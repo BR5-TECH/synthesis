@@ -124,6 +124,7 @@ export function Changes({
     setTargetBranch,
     restored,
     action,
+    actionNotSaved,
     selectAction,
   } = useChangesPanelState();
   const [branches, setBranches] = useState<BranchOption[]>([]);
@@ -981,6 +982,7 @@ export function Changes({
           preparing={preparing}
           onRollback={() => void runRollback()}
           action={action}
+          actionNotSaved={actionNotSaved}
           sync={sync}
           pushRunning={pushRunning}
           transferOperation={transferOperation}

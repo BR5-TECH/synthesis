@@ -7,6 +7,7 @@ import type {
   UpstreamSyncState,
 } from "../types";
 import { CHANGES_UPDATED, GIT_OPERATION_FINISHED } from "../events";
+import { resetLogBufferForTest } from "../logging";
 import { resetAppPreferencesCache } from "../state/appPreferences";
 import { resetPanelReveals } from "../state/panelReveal";
 import {
@@ -62,6 +63,7 @@ beforeEach(() => {
   // one counter for the app's life, so a suite that does not reset finds its
   // first request already consumed by the previous one.
   resetPanelReveals();
+  resetLogBufferForTest();
   invokeMock.mockReset();
   unlistenMock.mockReset();
   // The preferences record is a module-level cache shared across the process;
@@ -72,7 +74,10 @@ beforeEach(() => {
   backend();
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 // ---------------------------------------------------------------------------
 // The footer action control (CHG-FR-33, CHG-FR-34 .. CHG-FR-38)
@@ -93,6 +98,41 @@ describe("the footer action control", () => {
       (calls("save_app_preferences")[0][1] as { preferences: { changesCommitAction: string } })
         .preferences.changesCommitAction,
     ).toBe("commit_and_push");
+  });
+
+  it("CHG-FR-JLAI, CHG-FR-34: a refused save returns the control to the action before, and the footer says so", async () => {
+    backend({
+      uncommitted: changeSet([LIB]),
+      prefs: { changesCommitAction: "commit_and_push" },
+      fail: { save_app_preferences: "disk full" },
+    });
+    renderPanel();
+    await waitFor(() => expect(primary()).toHaveTextContent("Commit & Push"));
+
+    await chooseAction("Commit");
+
+    await waitFor(() => expect(primary()).toHaveTextContent("Commit & Push"));
+    expect(screen.getByTestId("changes-action-not-saved")).toHaveTextContent(
+      "The commit action choice was not saved.",
+    );
+  });
+
+  it("CHG-FR-JLAI: a later pick that saves clears the statement", async () => {
+    backend({ uncommitted: changeSet([LIB]), fail: { save_app_preferences: "disk full" } });
+    renderPanel();
+    await screen.findByText(/files selected/);
+    await chooseAction("Commit & Push");
+    await screen.findByTestId("changes-action-not-saved");
+    expect(primary()).toHaveTextContent(/^Commit$/);
+
+    backend({ uncommitted: changeSet([LIB]) });
+    await chooseAction("Commit & Push");
+
+    // The second save reached the backend and settled: nothing rolls back.
+    await waitFor(() => expect(calls("save_app_preferences")).toHaveLength(2));
+    await act(async () => {});
+    expect(screen.queryByTestId("changes-action-not-saved")).not.toBeInTheDocument();
+    expect(primary()).toHaveTextContent("Commit & Push");
   });
 
   it("CHG-FR-33, CHG-FR-34 reads the stored action on mount, whichever project is open", async () => {

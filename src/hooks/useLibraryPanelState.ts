@@ -27,6 +27,7 @@ import {
   lensToFilter,
   type TypeLens,
 } from "../artifactTypes";
+import { logWarn } from "../logging";
 
 /**
  * How long a burst of panel-state changes is coalesced before one write
@@ -108,7 +109,10 @@ export function useLibraryPanelState(): LibraryPanel {
         null;
       try {
         state = await api.loadLibraryPanelState();
-      } catch {
+      } catch (error) {
+        logWarn(["frontend"], "library panel state could not be read", {
+          error: String(error),
+        });
         // A state that cannot be read leaves the panel on its defaults rather
         // than blocking it; nothing here is worth an error banner.
       }
@@ -188,7 +192,11 @@ export function useLibraryPanelState(): LibraryPanel {
         .then(() => {
           if (ticket === writeSeq.current) persisted.current = next;
         })
-        .catch(() => {});
+        .catch((error) => {
+          logWarn(["frontend"], "library panel state could not be saved", {
+            error: String(error),
+          });
+        });
     }, PERSIST_DEBOUNCE_MS);
     // Cancelling rather than flushing is deliberate. This hook is unmounted
     // only by a project or worktree switch, and by then the backend already

@@ -1,10 +1,12 @@
 /**
  * The persisted state of the Changes panel: the mode and the target branch,
  * per machine and project-local (CHG-FR-06, CHG-FR-07), and the selected
- * footer action, user-global (CHG-FR-34, GSS-FR-25).
+ * footer action, user-global (CHG-FR-34, GSS-FR-25). A refused save of the
+ * action rolls the control back (CHG-FR-JLAI).
  */
 import { useEffect, useRef, useState } from "react";
 import * as api from "../../api";
+import { logWarn } from "../../logging";
 import {
   loadAppPreferences,
   patchAppPreferences,
@@ -19,6 +21,12 @@ export function useChangesPanelState() {
   const [restored, setRestored] = useState(false);
   /** CHG-FR-34: the selected action, read on mount from user-global preferences. */
   const [action, setAction] = useState<ChangesCommitAction>("commit");
+  /** CHG-FR-JLAI: the save of the last picked action failed. */
+  const [actionNotSaved, setActionNotSaved] = useState(false);
+  /** CHG-FR-JLAI: the action that the stored record holds, to roll back to. */
+  const savedAction = useRef<ChangesCommitAction>("commit");
+  /** CHG-FR-JLAI: the newest pick. Only its save decides what stays. */
+  const latestPick = useRef(0);
 
   // The mode + target the panel last wrote, so a value that merely arrived from
   // the backend is never written straight back. Declared here, beside the state
@@ -38,9 +46,12 @@ export function useChangesPanelState() {
         restoredMode = state.mode;
         restoredTarget = state.targetBranch;
         setMode(state.mode);
-      } catch {
+      } catch (error) {
         // A state that cannot be read leaves the panel on its defaults rather
         // than blocking it; nothing here is worth an error banner.
+        logWarn(["frontend"], "changes panel state could not be read", {
+          error: String(error),
+        });
       }
       if (!restoredTarget) {
         try {
@@ -77,7 +88,12 @@ export function useChangesPanelState() {
         mode,
         targetBranch: targetBranch ?? undefined,
       })
-      .catch(() => {});
+      .catch((error) => {
+        logWarn(["frontend"], "changes panel state could not be saved", {
+          mode,
+          error: String(error),
+        });
+      });
   }, [mode, targetBranch, restored]);
 
   /**
@@ -88,7 +104,10 @@ export function useChangesPanelState() {
   useEffect(() => {
     let cancelled = false;
     void loadAppPreferences().then((prefs) => {
-      if (!cancelled) setAction(prefs.changesCommitAction ?? "commit");
+      if (cancelled) return;
+      const stored = prefs.changesCommitAction ?? "commit";
+      savedAction.current = stored;
+      setAction(stored);
     });
     return () => {
       cancelled = true;
@@ -99,9 +118,25 @@ export function useChangesPanelState() {
     // CHG-FR-35: an unavailable action is still selectable — the selection
     // describes the author's habit rather than what the repository can do at
     // this moment.
+    const pick = ++latestPick.current;
     setAction(next);
+    setActionNotSaved(false);
     // GSS-FR-20: a whole-record write that carries every other field through.
-    void patchAppPreferences({ changesCommitAction: next }).catch(() => {});
+    patchAppPreferences({ changesCommitAction: next })
+      .then(() => {
+        savedAction.current = next;
+      })
+      .catch((error) => {
+        logWarn(["frontend"], "changes commit action save failed", {
+          action: next,
+          error: String(error),
+        });
+        // A later pick is on screen already: its own save decides what stays.
+        if (pick !== latestPick.current) return;
+        // CHG-FR-JLAI: back to the action selected before, and say so.
+        setAction(savedAction.current);
+        setActionNotSaved(true);
+      });
   };
 
   return {
@@ -111,6 +146,7 @@ export function useChangesPanelState() {
     setTargetBranch,
     restored,
     action,
+    actionNotSaved,
     selectAction,
   };
 }

@@ -93,10 +93,17 @@ pub(super) fn stop_of_execution(execution: &AgentExecution, limit_ms: u64) -> Op
         ProcessOutcome::InvalidStructuredOutput => (
             GraduationInterruptionReason::UnreadableAnswer,
             match execution.refusal {
-                // GXD-FR-WJOW: the fixed words of the refusal, and no agent text.
+                // GXD-FR-WJOW: the fixed words of the refusal, and no agent
+                // text. Then the vendor's own failure message where the result
+                // carries one (EAC-FR-KBVA), which the executor masked.
                 Some(refusal) => format!(
-                    "The agent finished, but its answer was not in a shape this application can read: {}.",
-                    refusal.sentence()
+                    "The agent finished, but its answer was not in a shape this application can read: {}.{}",
+                    refusal.sentence(),
+                    execution
+                        .vendor_failure
+                        .as_deref()
+                        .map(|message| format!(" The agent CLI reported: {message}"))
+                        .unwrap_or_default()
                 ),
                 None => {
                     "The agent finished, but its answer was not in a shape this application can read."
@@ -392,6 +399,7 @@ mod tests {
             duration_ms,
             resume_unavailable: false,
             refusal: None,
+            vendor_failure: None,
             session: None,
             container_removed: true,
         }
@@ -455,6 +463,32 @@ mod tests {
         )
         .expect("an unreadable answer is a stop");
         assert_eq!(unreadable.reason, GraduationInterruptionReason::UnreadableAnswer);
+    }
+
+    // GXD-FR-WJOW / EAC-FR-KBVA: an unreadable answer gives the fixed words
+    // of its refusal, then the vendor's failure message where there is one.
+    #[test]
+    fn an_unreadable_answer_appends_the_vendor_failure() {
+        use crate::tools::agent_exec::protocol::EnvelopeInvalid;
+        let failed = AgentExecution {
+            refusal: Some(EnvelopeInvalid::VendorRunFailed),
+            vendor_failure: Some("usage limit reached".to_string()),
+            ..execution(ProcessOutcome::InvalidStructuredOutput, Some(0), 1_000)
+        };
+        let stop = stop_of_execution(&failed, TWO_HOURS).expect("a stop");
+        assert_eq!(
+            stop.detail,
+            format!(
+                "The agent finished, but its answer was not in a shape this application can read: {}. The agent CLI reported: usage limit reached",
+                EnvelopeInvalid::VendorRunFailed.sentence()
+            )
+        );
+
+        let silent = AgentExecution { vendor_failure: None, ..failed };
+        let stop = stop_of_execution(&silent, TWO_HOURS).expect("a stop");
+        assert!(stop
+            .detail
+            .ends_with(&format!("{}.", EnvelopeInvalid::VendorRunFailed.sentence())));
     }
 
     // GRD-FR-PUXO: a cancellation with no recorded cause is the one stop that

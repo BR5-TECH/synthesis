@@ -329,6 +329,17 @@ pub fn reported_session(stdout: &str) -> Option<String> {
         .filter(|id| !id.is_empty())
 }
 
+/// CDX-FR-16: the failure message of a failed run, the `error.message` of the
+/// last `turn.failed` event.
+pub fn reported_failure(stdout: &str) -> Option<String> {
+    stdout
+        .lines()
+        .rev()
+        .filter_map(|line| serde_json::from_str::<Value>(line.trim()).ok())
+        .find(|event| event.get("type").and_then(Value::as_str) == Some(EVENT_TURN_FAILED))
+        .and_then(|event| event.get("error")?.get("message")?.as_str().map(str::to_string))
+}
+
 // ---------------------------------------------------------------------------
 // Observed activity (CDX-FR-28)
 // ---------------------------------------------------------------------------

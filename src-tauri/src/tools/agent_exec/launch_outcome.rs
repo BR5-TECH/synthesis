@@ -53,6 +53,7 @@ impl AgentCliExecutor {
             resume_unavailable: false,
             session,
             refusal: None,
+            vendor_failure: None,
             container_removed,
         };
         // EAC-FR-22: a refused turn says why.
@@ -170,6 +171,7 @@ pub(super) fn resume_unavailable(started: Instant) -> AgentExecution {
         resume_unavailable: true,
         session: None,
         refusal: None,
+        vendor_failure: None,
         container_removed: true,
     }
 }
@@ -187,6 +189,7 @@ pub(super) fn cancelled_before_launch(started: Instant) -> AgentExecution {
         resume_unavailable: false,
         session: None,
         refusal: None,
+        vendor_failure: None,
         container_removed: true,
     }
 }

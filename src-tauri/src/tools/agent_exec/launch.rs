@@ -847,6 +847,17 @@ impl AgentCliExecutor {
             expected_session_id,
             request.task.result_contract,
         );
+        // EAC-FR-KBVA: a failed run carries what the vendor said about it,
+        // masked as every other path out of this tool is (EAC-FR-29).
+        if execution.refusal == Some(EnvelopeInvalid::VendorRunFailed) {
+            execution.vendor_failure = execution
+                .stdout
+                .as_utf8()
+                .and_then(|text| descriptor.reported_failure(text))
+                .and_then(|message| {
+                    protocol::vendor_failure_line(&message, &observer.secret_refs())
+                });
+        }
         // EAC-FR-IGXZ: a Codex session says which mode it ran under, whatever
         // the envelope reported, so a later resume can tell.
         if let (Some(mode), Some(session)) = (codex_auth_mode, execution.session.as_mut()) {

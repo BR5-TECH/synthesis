@@ -309,6 +309,23 @@ pub fn reported_session(stdout: &str) -> Option<String> {
         .filter(|id| !id.is_empty())
 }
 
+/// CCP-FR-NJKA: the failure message of a failed run. It is the `result` text
+/// of the last result event where `is_error` is `true` and that text is not
+/// blank; otherwise it is the `subtype`.
+pub fn reported_failure(stdout: &str) -> Option<String> {
+    let event = stdout
+        .lines()
+        .rev()
+        .filter_map(|line| serde_json::from_str::<Value>(line.trim()).ok())
+        .find(|event| event.get(KEY_TYPE).and_then(Value::as_str) == Some(EVENT_RESULT))?;
+    let is_error = event.get(KEY_IS_ERROR).and_then(Value::as_bool) == Some(true);
+    let result = event.get(KEY_RESULT).and_then(Value::as_str).filter(|t| !t.trim().is_empty());
+    match result {
+        Some(text) if is_error => Some(text.to_string()),
+        _ => event.get(KEY_SUBTYPE).and_then(Value::as_str).map(str::to_string),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Observed activity (CCP-FR-27)
 // ---------------------------------------------------------------------------

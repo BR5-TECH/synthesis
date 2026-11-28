@@ -962,6 +962,7 @@ fn execution(
         duration_ms: 0,
         resume_unavailable: false,
         refusal: None,
+        vendor_failure: None,
         session: session.map(|id| SessionRef { session_id: Some(id), continuation_token: None }),
         container_removed: true,
     }

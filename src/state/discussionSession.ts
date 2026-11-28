@@ -285,6 +285,14 @@ export function hasTerminalRecord(turnId: string): boolean {
 }
 
 /**
+ * Test-only: forget the terminal records, so a turn that ended in one test
+ * does not read as ended in the next one.
+ */
+export function resetTerminalTurnsForTest(): void {
+  terminalTurnIds = new Set();
+}
+
+/**
  * CTA-FR-GCKO: the ids of the turns this session has seen start. A running
  * record for an id not among them is a turn that starts now.
  */

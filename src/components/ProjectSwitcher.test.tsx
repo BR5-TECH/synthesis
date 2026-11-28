@@ -9,6 +9,7 @@ import {
 } from "./ProjectSwitcher";
 import type { ProjectHandle, RecentProject } from "../types";
 import { otherCommand } from "../test/invokeMocks";
+import { resetLogBufferForTest } from "../logging";
 
 // The top-chrome project switcher (SNV-FR-17..22). It reuses the existing
 // "list recent projects" (GSS-FR-05) and "open project at path" (PST-FR-01)
@@ -50,6 +51,7 @@ let recentsResult: RecentProject[];
 let openResult: ProjectHandle | Error;
 
 beforeEach(() => {
+  resetLogBufferForTest();
   recentsResult = [
     recent({ name: "acme", path: CURRENT_PATH }),
     recent({ name: "beta", path: "~/dev/beta", lastOpenedAt: "2026-06-19T10:00:00Z" }),
@@ -70,7 +72,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 function renderSwitcher(opts?: {
   onSwitch?: (h: ProjectHandle) => void;

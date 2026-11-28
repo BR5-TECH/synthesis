@@ -6,6 +6,7 @@ import { WorkStreamSelector } from "./WorkStreamSelector";
 import { summary } from "../test/streamFixtures";
 import type { WorkStreamSummary } from "../types";
 import { otherCommand } from "../test/invokeMocks";
+import { resetLogBufferForTest } from "../logging";
 
 // The delete confirmation of the Streams overlay (WSS-FR-BRMT, WSS-FR-NHCV,
 // WSS-FR-PKQD). The selector reaches the backend only through `invoke`, so
@@ -63,9 +64,13 @@ const deleteButton = (row: HTMLElement) =>
   within(row).getByRole("button", { name: /^(Delete|Discard changes and delete)$/ });
 
 beforeEach(() => {
+  resetLogBufferForTest();
   invokeMock.mockReset();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 describe("reading the uncommitted paths (WSS-FR-BRMT)", () => {
   it("WSS-FR-BRMT: the confirmation says it is checking and keeps Delete disabled until the read answers", async () => {

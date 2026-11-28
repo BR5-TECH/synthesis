@@ -43,6 +43,8 @@ import {
 import type { DraftHierarchy, DraftSummary } from "../types";
 import { pickSelector, selectorValue } from "../test/selectors";
 import { resetPanelReveals } from "../state/panelReveal";
+import { resetLogBufferForTest } from "../logging";
+import { otherCommand } from "../test/invokeMocks";
 
 /** Every `invoke` of one operation, in the order they were made. */
 const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd);
@@ -52,9 +54,11 @@ beforeEach(() => {
   // one counter for the app's life, so a suite that does not reset finds its
   // first request already consumed by the previous one.
   resetPanelReveals();
+  resetLogBufferForTest();
   invokeMock.mockReset();
   invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
     if (cmd === "list_drafts") return flat();
+    if (cmd === "delete_draft") return null;
     // DRS-FR-17: the real backend matches names *and* file contents. This
     // stand-in matches names alone, which is enough for every test that is not
     // about content matching; the ones that are override it.
@@ -64,10 +68,13 @@ beforeEach(() => {
         (d) => ({ draftId: d.id, matchedIn: "name" }),
       );
     }
-    return undefined;
+    return otherCommand(cmd);
   });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 describe("Drafts panel (DRP-drafts-panel.md)", () => {
   // -------------------------------------------------------------------------
@@ -76,7 +83,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
 
   it("DRP-FR-16, DRP-FR-24: at most one floating surface is open, and an inline field closes with it", async () => {
     invokeMock.mockImplementation(async (cmd) =>
-      cmd === "list_drafts" ? nested() : undefined,
+      cmd === "list_drafts" ? nested() : otherCommand(cmd),
     );
     renderPanel();
     await screen.findByText("scratch");
@@ -112,7 +119,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
 
   it("PVC-FR-HMJD, DRP-FR-06, DRP-FR-29, DRP-FR-15, SNV-FR-60, SNV-FR-61: a worktree holding neither draft nor folder is the first-class empty state, in the words of a change", async () => {
     invokeMock.mockImplementation(async (cmd) =>
-      cmd === "list_drafts" ? { folders: [], drafts: [] } : undefined,
+      cmd === "list_drafts" ? { folders: [], drafts: [] } : otherCommand(cmd),
     );
     const { onCreateDraft } = renderPanel();
     await screen.findByText("No changes yet.");
@@ -129,7 +136,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
     invokeMock.mockImplementation(async (cmd) =>
       cmd === "list_drafts"
         ? { folders: [{ path: "UI", parent: "" }], drafts: [] }
-        : undefined,
+        : otherCommand(cmd),
     );
     renderPanel();
     await screen.findByRole("treeitem", { name: "Folder UI" });
@@ -142,7 +149,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
     invokeMock.mockImplementation(async (cmd) => {
       if (cmd === "list_drafts") return flat();
       if (cmd === "search_drafts") return [];
-      return undefined;
+      return otherCommand(cmd);
     });
     renderPanel();
     await screen.findByText("artifact-window");
@@ -180,7 +187,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
       if (cmd === "list_drafts")
         return { folders: [{ path: "UI", parent: "" }], drafts: [{ ...DRAFTS[0], folder: "UI" }] };
       if (cmd === "rename_draft") return { ...DRAFTS[0], name: "renamed" };
-      return undefined;
+      return otherCommand(cmd);
     });
     const { onDraftRenamed } = renderPanel({ expanded: ["UI"] });
     await screen.findByText("artifact-window");
@@ -206,7 +213,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
         return new Promise((resolve) => {
           release = () => resolve({ ...DRAFTS[0], name: "renamed" });
         });
-      return undefined;
+      return otherCommand(cmd);
     });
     const { onDraftRenamed } = renderPanel();
     await screen.findByText("artifact-window");
@@ -236,7 +243,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
         if (refuse) throw new Error("already exists in this draft: notes.md");
         return { ...DRAFTS[0], name: "notes-2" };
       }
-      return undefined;
+      return otherCommand(cmd);
     });
     const { onDraftRenamed } = renderPanel();
     await screen.findByText("artifact-window");
@@ -260,7 +267,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
       if (cmd === "list_drafts") return flat();
       if (cmd === "rename_draft")
         throw new Error("already exists in this change: notes.md");
-      return undefined;
+      return otherCommand(cmd);
     });
     renderPanel();
     await screen.findByText("artifact-window");
@@ -312,7 +319,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
         };
         return { ...listed.drafts.find((d) => d.id === id) };
       }
-      return undefined;
+      return otherCommand(cmd);
     });
     const { onDraftChanged, onDraftDeleted } = renderPanel({
       filter: "active",
@@ -357,7 +364,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
         };
         return { ...listed.drafts.find((d) => d.id === id) };
       }
-      return undefined;
+      return otherCommand(cmd);
     });
     renderPanel({ filter: "archived", expanded: ["UI"] });
     await screen.findByText("artifact-window");
@@ -381,7 +388,7 @@ describe("a proposed change (DRP-FR-19)", () => {
     invokeMock.mockImplementation(async (cmd) =>
       cmd === "list_drafts"
         ? flat([{ ...DRAFTS[1], hasPendingProposal: true }])
-        : undefined,
+        : otherCommand(cmd),
     );
     renderPanel();
     await screen.findByText("editor-tweaks");
@@ -412,7 +419,7 @@ describe("a proposed change (DRP-FR-19)", () => {
 describe("the status filter's toggle row (DRP-FR-07)", () => {
   it("narrows the tree when a position is activated, not only when one is injected", async () => {
     invokeMock.mockImplementation(async (cmd) =>
-      cmd === "list_drafts" ? flat() : undefined,
+      cmd === "list_drafts" ? flat() : otherCommand(cmd),
     );
     renderPanel({ filter: "active" });
     await screen.findByText("editor-tweaks");
@@ -433,7 +440,7 @@ describe("the status filter's toggle row (DRP-FR-07)", () => {
 
   it("sits beneath the text filter, both above the tree (SNV-FR-58)", async () => {
     invokeMock.mockImplementation(async (cmd) =>
-      cmd === "list_drafts" ? flat() : undefined,
+      cmd === "list_drafts" ? flat() : otherCommand(cmd),
     );
     renderPanel({ filter: "all" });
     await screen.findByText("editor-tweaks");
@@ -458,7 +465,7 @@ describe("the status filter's toggle row (DRP-FR-07)", () => {
       { id: "d-pub", name: "relay-endpoint", status: "published", folder: "", updatedAt: "2026-07-31T07:30:00Z" },
     ];
     invokeMock.mockImplementation(async (cmd: string) =>
-      cmd === "list_drafts" ? { folders: [], drafts: rows } : undefined,
+      cmd === "list_drafts" ? { folders: [], drafts: rows } : otherCommand(cmd),
     );
     renderPanel({ filter: "all" });
     await screen.findByText("relay-endpoint");
@@ -480,7 +487,7 @@ describe("the status filter's toggle row (DRP-FR-07)", () => {
       { id: "d-pub", name: "relay-endpoint", status: "published", folder: "", updatedAt: "2026-07-31T07:30:00Z" },
     ];
     invokeMock.mockImplementation(async (cmd: string) =>
-      cmd === "list_drafts" ? { folders: [], drafts: rows } : undefined,
+      cmd === "list_drafts" ? { folders: [], drafts: rows } : otherCommand(cmd),
     );
     renderPanel({ filter: "all" });
     await screen.findByText("relay-endpoint");

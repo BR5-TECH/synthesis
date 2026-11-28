@@ -539,7 +539,8 @@ fn a_structured_provider_refusal_keeps_the_code_the_id_and_the_reason() {
         400,
         "Item 'rs_1' of type 'reasoning' was provided without its required following item.",
     ));
-    assert_eq!(refused.failure, FAIL_UNREACHABLE);
+    // CVL-FR-ACWU: a 400 refuses this request, and is not repeated.
+    assert_eq!(refused.failure, FAIL_REFUSED_REQUEST);
     assert_eq!(refused.class, class::HTTP_STATUS);
     assert_eq!(refused.status, Some(400));
     assert_eq!(refused.provider_code.as_deref(), Some("400"));

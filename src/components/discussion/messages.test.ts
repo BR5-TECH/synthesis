@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { AGENT_TURN_FAILURES } from "../../types";
-import { commentErrorMessage, loggableTurnFailure, turnFailureMessage } from "./messages";
+import type { AgentTurn } from "../../types";
+import {
+  commentErrorMessage,
+  failedTurnDetail,
+  loggableTurnFailure,
+  turnFailureMessage,
+} from "./messages";
 
 describe("what a refused dispatch puts in the log", () => {
   it.each(Object.values(AGENT_TURN_FAILURES))(
@@ -39,6 +45,30 @@ describe("what a typed failure says", () => {
     expect(turnFailureMessage("invalid_request")).toBe(
       "The app could not make a request for the agent's provider.",
     );
+  });
+
+  it("CTA-FR-GGWV, AGC-FR-15: a request the provider refused uses the one refusal sentence", () => {
+    expect(turnFailureMessage("refused_request")).toBe(
+      "The agent's provider refused the request.",
+    );
+  });
+});
+
+describe("the detail of a failed contribution", () => {
+  const turn = (fields: Partial<AgentTurn>) =>
+    ({ failure: "unreachable", tlsFailure: null, providerMessage: null, ...fields }) as AgentTurn;
+
+  it("CTA-FR-GGWV, AGC-FR-MPWR: a refused request states the sentence, then the provider message", () => {
+    expect(
+      failedTurnDetail(turn({ failure: "refused_request", providerMessage: "  model not found  " })),
+    ).toBe("The agent's provider refused the request. model not found");
+    expect(failedTurnDetail(turn({ failure: "refused_request" }))).toBe(
+      "The agent's provider refused the request.",
+    );
+  });
+
+  it("CTA-FR-EXVN: another failure names no detail, also with a provider message", () => {
+    expect(failedTurnDetail(turn({ failure: "unreachable", providerMessage: "x" }))).toBeNull();
   });
 });
 

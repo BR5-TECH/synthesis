@@ -379,6 +379,9 @@ fn a_tool_heavy_turn_reports_each_call_begun_and_finished_and_nothing_else() {
                 "imagesOmitted",
                 "nickname",
                 "origin",
+                // AGC-FR-MPWR: the provider's message of a refused request,
+                // and null on every other turn.
+                "providerMessage",
                 "replyHeld",
                 "retryPermitted",
                 // AGC-FR-QYNZ: the open speech the turn is bound to.

@@ -73,6 +73,12 @@ export const AGENT_TURN_FAILURES = {
    * Recoverable: the author can retry, but the loop does not repeat it.
    */
   invalidRequest: "invalid_request",
+  /**
+   * CVL-FR-ACWU / AGC-FR-MPWR: the provider answered a 4xx status that refuses
+   * this request. The turn also carries `providerMessage`. Recoverable: the
+   * author can retry, but the loop does not repeat it.
+   */
+  refusedRequest: "refused_request",
 } as const;
 
 export type AgentTurnFailure =
@@ -106,6 +112,11 @@ export interface AgentTurn {
    * when `failure` is `tls_untrusted`.
    */
   tlsFailure?: { host: string; cause: TlsCause } | null;
+  /**
+   * AGC-FR-MPWR: the provider's own bounded message. Present only when
+   * `failure` is `refused_request` and the provider gave one.
+   */
+  providerMessage?: string | null;
   /**
    * AGC-FR-31: true only while this turn is its conversation's **current**
    * recoverable failure.

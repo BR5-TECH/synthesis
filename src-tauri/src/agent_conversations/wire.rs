@@ -277,6 +277,9 @@ pub struct AgentTurn {
     /// AGC-FR-RWPT: the host and the cause of a refused certificate. Present
     /// only when `failure` is `tls_untrusted`.
     pub tls_failure: Option<AgentTlsFailure>,
+    /// AGC-FR-MPWR: the provider's own message, bounded (CVL-FR-35). Present
+    /// only when `failure` is `refused_request` and the provider gave one.
+    pub provider_message: Option<String>,
     /// AGC-FR-31: true only while this turn is its conversation's **current**
     /// recoverable failure.
     ///

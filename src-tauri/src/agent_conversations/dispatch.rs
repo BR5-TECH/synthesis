@@ -67,6 +67,9 @@ pub(super) struct TurnPlan {
     /// CVL-FR-PFNV: set when the last failed invocation ended on a context
     /// overflow, so the loop can recover (CVL-FR-QJLU). The loop clears it.
     pub(super) overflowed: AtomicBool,
+    /// AGC-FR-MPWR: the provider's message of the last invocation that ended
+    /// on `refused_request`. The terminal state writes it to the turn.
+    pub(super) refused_message: std::sync::Mutex<Option<String>>,
     /// CVL-FR-28: the turn's input tokens, split by whether the provider served
     /// them from its cache (CVL-FR-23), accumulated over every call that
     /// reported the split.
@@ -666,6 +669,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         model_calls: AtomicUsize::new(0),
         physical_calls: AtomicUsize::new(0),
         overflowed: AtomicBool::new(false),
+        refused_message: std::sync::Mutex::new(None),
         cached_input_tokens: AtomicU64::new(0),
         uncached_input_tokens: AtomicU64::new(0),
         tokens_reported: AtomicBool::new(false),
@@ -837,6 +841,12 @@ pub(super) fn run_turn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: TurnP
         // AGC-FR-GNMP: the advice went to the group, and nothing was appended.
         Err(TurnEnd::Advised) => (AgentTurnState::Delivered, None, false),
         Err(TurnEnd::Failed(reason)) => {
+            // AGC-FR-MPWR: the provider's message is written to the live turn
+            // first, so the terminal event and the recovery registry carry it.
+            if reason == FAIL_REFUSED_REQUEST {
+                let message = plan.refused_message.lock().unwrap_or_else(|e| e.into_inner()).take();
+                turns.note_provider_message(&plan.turn_id, message);
+            }
             (AgentTurnState::Failed, Some(reason), is_recoverable(reason))
         }
         // AGC-FR-RWPT: the host and the cause are written to the live turn

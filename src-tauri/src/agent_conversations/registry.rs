@@ -297,6 +297,7 @@ impl TurnRegistry {
             state: AgentTurnState::Running,
             failure: None,
             tls_failure: None,
+            provider_message: None,
             // AGC-FR-31: set only where the turn terminates on a recoverable
             // failure and becomes its conversation's registry entry.
             retry_permitted: false,
@@ -765,6 +766,14 @@ impl TurnRegistry {
                 host: tls.host.clone(),
                 cause: tls.cause.as_str().to_string(),
             });
+        }
+    }
+
+    /// AGC-FR-MPWR: record the provider's message of a refused request on the
+    /// live turn, before it terminates.
+    pub(super) fn note_provider_message(&self, turn_id: &str, message: Option<String>) {
+        if let Some(live) = self.lock().live.get_mut(turn_id) {
+            live.turn.provider_message = message;
         }
     }
 

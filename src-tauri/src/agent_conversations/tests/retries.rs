@@ -483,6 +483,9 @@ fn the_recovery_registry_answers_for_a_conversation_and_carries_nothing_else() {
         // AGC-FR-RWPT: carried, and null unless the turn failed on a refused
         // certificate.
         "tlsFailure",
+        // AGC-FR-MPWR: carried, and null unless the turn failed on a refused
+        // request.
+        "providerMessage",
         // AGC-FR-NJXW: carried, and null until a call answered.
         "context",
         // AGC-FR-SEZK: carried, and empty — an entry holds no tool call.

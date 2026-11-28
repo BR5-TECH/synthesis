@@ -116,6 +116,16 @@ describe("Export to... in the action control", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
+  it("EXD-FR-DPHQ, ACT-FR-04: the host gets the toggle of the control as the opener, as the entry closes with the menu", () => {
+    const action = host("Export to...");
+    render(<ActionControl discussions={discussions()} discussionsInRail exportTo={action} />);
+    fireEvent.click(within(expand()).getByRole("menuitem", { name: /Export to/ }));
+    const opener = vi.mocked(action.onActivate).mock.calls[0][0];
+    expect(opener).toBeInstanceOf(HTMLButtonElement);
+    expect(opener).toHaveAttribute("aria-haspopup", "menu");
+    expect(opener?.isConnected).toBe(true);
+  });
+
   it("ACT-FR-07: the entry is disabled when the file is gone", () => {
     render(
       <ActionControl

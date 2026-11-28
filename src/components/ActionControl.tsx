@@ -34,7 +34,11 @@ import type { AttachmentInput, NodeType } from "../types";
 /** One entry a host contributes to the control's column (ACT-FR-04). */
 export interface HostAction {
   label: string;
-  onActivate: () => void;
+  /**
+   * `opener` is the control's toggle. The entry closes with the menu, so a
+   * dialog the entry opens gives focus back to the toggle.
+   */
+  onActivate: (opener: HTMLElement | null) => void;
   disabled?: boolean;
   title?: string;
 }
@@ -644,7 +648,7 @@ export function ActionControl({
               }
               onClick={() => {
                 setFloating("none");
-                exportTo.onActivate();
+                exportTo.onActivate(toggleRef.current);
               }}
             >
               <Icon.PullDown size={13} /> {exportTo.label}
@@ -661,7 +665,7 @@ export function ActionControl({
               title={graduate.title}
               onClick={() => {
                 setFloating("none");
-                graduate.onActivate();
+                graduate.onActivate(toggleRef.current);
               }}
             >
               <Icon.Graduate size={13} /> {graduate.label}
@@ -698,7 +702,7 @@ export function ActionControl({
               title={publish.title}
               onClick={() => {
                 setFloating("none");
-                publish.onActivate();
+                publish.onActivate(toggleRef.current);
               }}
             >
               <Icon.Link size={13} /> {publish.label}
@@ -712,7 +716,7 @@ export function ActionControl({
               title={archive.title}
               onClick={() => {
                 setFloating("none");
-                archive.onActivate();
+                archive.onActivate(toggleRef.current);
               }}
             >
               <Icon.Archive size={13} /> {archive.label}

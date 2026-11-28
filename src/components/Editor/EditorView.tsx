@@ -819,12 +819,11 @@ export function EditorView(props: EditorViewProps) {
             ? {
                 label: "Export to...",
                 title: "Export this document to PDF or DOCX",
-                onActivate: () => {
+                onActivate: (opener) => {
                   // EXD-FR-CDYS: the buffer reaches disk before the dialog opens.
-                  void openExportDialog(artifactId, {
-                    sessions,
-                    opener: document.activeElement as HTMLElement | null,
-                  });
+                  // Focus goes back to the toggle of the control, because the
+                  // menu entry is gone when the dialog closes.
+                  void openExportDialog(artifactId, { sessions, opener });
                 },
               }
             : undefined

@@ -154,3 +154,19 @@ fn create_file_impl_returns_a_node_inheriting_the_destination_folders_type() {
         "create_file must record no per-file assignment"
     );
 }
+
+// PST-FR-26: the create that writes the file is the one that decides. A file
+// that appears after the check and before the write (here written straight
+// to the target, past the check) is a collision, and its bytes stay.
+#[test]
+fn the_exclusive_create_refuses_a_file_made_after_the_check() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = &crate::fs::RootFs::for_root(dir.path());
+    let target = root.join("late.txt");
+    std::fs::write(&target, b"written in between").unwrap();
+
+    let err = create_empty_exclusive(root, &target, "late.txt").unwrap_err();
+
+    assert_eq!(err, "already exists: late.txt");
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "written in between");
+}

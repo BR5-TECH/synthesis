@@ -574,8 +574,23 @@ fn create_file_impl(
     }
     // An empty body: there is nothing to apply the project's line-ending
     // convention to (PST-FR-23), so no normalisation step is involved.
-    root.write_text_atomic(&target, "").map_err(|e| e.to_string())?;
+    create_empty_exclusive(root, &target, &rel)?;
     Ok(scanning::node_at(root, &rel).unwrap_or_else(|| created_file_node(&rel)))
+}
+
+/// PST-FR-26: create `target` empty, and only where nothing occupies it. The
+/// check before the call answers the common case early; this create is the one
+/// that decides, so an entry made between the two is never replaced.
+fn create_empty_exclusive(
+    root: &fs::RootFs,
+    target: &std::path::Path,
+    rel: &str,
+) -> Result<(), String> {
+    match root.create_file(target, fs::CreateMode::Exclusive) {
+        Ok(()) => Ok(()),
+        Err(fs::FsError::AlreadyExists { .. }) => Err(format!("already exists: {rel}")),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// PST-FR-29: the typed validation error a `create_typed_file` carrying no
@@ -638,7 +653,7 @@ fn create_typed_file_impl(
     // here opens on the empty graph its empty body deserializes to
     // (`../core/FGV-flow-graph-validation.md` FGV-FR-05) rather than in an
     // error state. Nothing to normalise for PST-FR-23 either.
-    root.write_text_atomic(&target, "").map_err(|e| e.to_string())?;
+    create_empty_exclusive(root, &target, &rel)?;
     if let Err(e) = scanning::assign(root, &rel, artifact_type, scanning::Scope::File) {
         // ASC-FR-24 / PST-FR-29: put the project back exactly as this call
         // found it. Best-effort, in that a rollback which cannot proceed must

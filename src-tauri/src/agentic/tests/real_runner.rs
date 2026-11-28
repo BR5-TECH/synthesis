@@ -54,6 +54,32 @@ fn pid_in(file: &Path) -> libc::pid_t {
     std::fs::read_to_string(file).expect("the pid file").trim().parse().expect("a pid")
 }
 
+/// Kills the process whose pid is in the file when the test ends, also where
+/// an assert failed, so no `sleep 120` outlives the test.
+#[cfg(unix)]
+struct KillOnDrop(PathBuf);
+
+#[cfg(unix)]
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        let pid = std::fs::read_to_string(&self.0).ok().and_then(|t| t.trim().parse().ok());
+        if let Some(pid) = pid {
+            // SAFETY: `kill` touches no memory of this process.
+            unsafe {
+                libc::kill(pid, libc::SIGKILL);
+            }
+        }
+    }
+}
+
+/// A script that starts a `sleep 120` grandchild, writes its pid to `file`
+/// whole (a reader never sees half a pid), and then runs `then`.
+#[cfg(unix)]
+fn grandchild_script(file: &Path, then: &str) -> String {
+    let file = file.to_string_lossy();
+    format!("sleep 120 & echo $! > '{file}.tmp' && mv '{file}.tmp' '{file}'; {then}")
+}
+
 // AIC-FR-04: on the deadline the runner kills the whole process group, so a
 // grandchild that holds the output pipe dies too, and the call returns. Before
 // the group kill the grandchild kept the pipe for 120 s.
@@ -62,10 +88,11 @@ fn pid_in(file: &Path) -> libc::pid_t {
 fn the_real_runner_kills_a_grandchild_that_holds_the_pipe_on_timeout() {
     let dir = tempfile::tempdir().expect("dir");
     let pid_file = dir.path().join("grandchild");
-    let script = format!("sleep 120 & echo $! > '{}'; wait", pid_file.to_string_lossy());
+    let _guard = KillOnDrop(pid_file.clone());
+    let script = grandchild_script(&pid_file, "wait");
 
     let runner = RealCliRunner;
-    let result = runner.run(Path::new("/bin/sh"), &["-c", &script], Duration::from_secs(1));
+    let result = runner.run(Path::new("/bin/sh"), &["-c", &script], Duration::from_secs(5));
 
     assert_eq!(result.unwrap_err(), RunError::TimedOut);
     assert!(gone(pid_in(&pid_file)), "the grandchild is killed with its group");
@@ -79,7 +106,8 @@ fn the_real_runner_kills_a_grandchild_that_holds_the_pipe_on_timeout() {
 fn the_real_runner_returns_when_a_grandchild_outlives_the_child() {
     let dir = tempfile::tempdir().expect("dir");
     let pid_file = dir.path().join("grandchild");
-    let script = format!("sleep 120 & echo $! > '{}'; echo done", pid_file.to_string_lossy());
+    let _guard = KillOnDrop(pid_file.clone());
+    let script = grandchild_script(&pid_file, "echo done");
 
     let runner = RealCliRunner;
     let out = runner

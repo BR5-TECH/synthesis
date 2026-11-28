@@ -7,9 +7,15 @@ use crate::tools::agent_exec::image_probe::{ImageProbeOutcome, ImageProbeRequest
 
 /// A stand-in `docker` that has no image and answers `pull` with `pull_body`.
 fn docker_that_pulls(dir: &Path, pull_body: &str) -> PathBuf {
+    stand_in(dir, "exit 1", pull_body)
+}
+
+/// A stand-in `docker` that answers `image inspect` with `image_body` and
+/// `pull` with `pull_body`.
+fn stand_in(dir: &Path, image_body: &str, pull_body: &str) -> PathBuf {
     let path = dir.join("docker");
     let script = format!(
-        "#!/bin/sh\ncase \"$1\" in\n  image) exit 1 ;;\n  pull) {pull_body} ;;\n  *) exit 0 ;;\nesac\n"
+        "#!/bin/sh\ncase \"$1\" in\n  image) {image_body} ;;\n  pull) {pull_body} ;;\n  *) exit 0 ;;\nesac\n"
     );
     std::fs::write(&path, script).expect("the stand-in");
     #[cfg(unix)]
@@ -26,7 +32,7 @@ fn docker_that_pulls(dir: &Path, pull_body: &str) -> PathBuf {
 #[tokio::test]
 async fn eac_grvn_a_pull_past_its_bound_is_an_unavailable_image() {
     let dir = tempfile::TempDir::new().expect("a directory");
-    let program = docker_that_pulls(dir.path(), "sleep 30");
+    let program = docker_that_pulls(dir.path(), "exec sleep 30");
     let seam = HostDockerCli::with_program(program.to_string_lossy().into_owned())
         .with_pull_timeout(Duration::from_millis(200));
 
@@ -43,21 +49,163 @@ async fn eac_grvn_a_pull_past_its_bound_is_an_unavailable_image() {
 async fn eac_grvn_a_cancel_during_the_pull_stops_it() {
     let dir = tempfile::TempDir::new().expect("a directory");
     let mark = dir.path().join("pull-started");
-    let program =
-        docker_that_pulls(dir.path(), &format!("touch '{}'; sleep 30", mark.to_string_lossy()));
+    let program = docker_that_pulls(
+        dir.path(),
+        &format!("touch '{}'; exec sleep 30", mark.to_string_lossy()),
+    );
     let seam = HostDockerCli::with_program(program.to_string_lossy().into_owned());
     let cancel = CancellationToken::new();
 
     let cancel_when_started = async {
-        // Wait for the state "the pull runs", then cancel.
-        while !mark.exists() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+        // Wait for the state "the pull runs", then cancel. The wait has a
+        // bound, so a pull that never starts fails the test with a reason.
+        wait_for_file(&mark).await;
         cancel.cancel();
     };
     let (ready, ()) =
         tokio::join!(ensure_image(&Silent, &seam, "some/image:1", &cancel), cancel_when_started);
     assert_eq!(ready, Ok(ImageReady::Cancelled));
+}
+
+/// Wait for the state "`file` exists", for at most 30 s.
+async fn wait_for_file(file: &Path) {
+    let waited = tokio::time::timeout(Duration::from_secs(30), async {
+        while !file.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    assert!(waited.is_ok(), "{} was not written in 30 s", file.display());
+}
+
+/// Kills the process whose pid is in the file when the test ends, also where
+/// an assert failed, so no `sleep 120` outlives the test.
+struct KillOnDrop(PathBuf);
+
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        let pid = std::fs::read_to_string(&self.0).ok().and_then(|t| t.trim().parse().ok());
+        if let Some(pid) = pid {
+            // SAFETY: `kill` touches no memory of this process.
+            unsafe {
+                libc::kill(pid, libc::SIGKILL);
+            }
+        }
+    }
+}
+
+/// Wait for the state "process `pid` is gone", for at most 20 s. A killed
+/// process whose parent was killed too is reaped by the system.
+async fn gone(pid: libc::pid_t) -> bool {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        // SAFETY: signal 0 sends nothing; it asks whether the process exists.
+        while unsafe { libc::kill(pid, 0) } == 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .is_ok()
+}
+
+/// A pull body that starts a `sleep 120` grandchild, writes its pid to `file`
+/// whole, and waits.
+fn pull_with_grandchild(file: &Path) -> String {
+    let file = file.to_string_lossy();
+    format!("sleep 120 & echo $! > '{file}.tmp' && mv '{file}.tmp' '{file}'; wait")
+}
+
+fn pid_in(file: &Path) -> libc::pid_t {
+    std::fs::read_to_string(file).expect("the pid file").trim().parse().expect("a pid")
+}
+
+/// EAC-FR-GRVN (EAC-FR-25): a cancel stops the whole process group of the
+/// pull, so a process the client started does not outlive it.
+#[tokio::test]
+async fn eac_grvn_a_cancelled_pull_kills_its_process_group() {
+    let dir = tempfile::TempDir::new().expect("a directory");
+    let pid_file = dir.path().join("grandchild");
+    let _guard = KillOnDrop(pid_file.clone());
+    let program = docker_that_pulls(dir.path(), &pull_with_grandchild(&pid_file));
+    let seam = HostDockerCli::with_program(program.to_string_lossy().into_owned());
+    let cancel = CancellationToken::new();
+
+    let cancel_when_started = async {
+        wait_for_file(&pid_file).await;
+        cancel.cancel();
+    };
+    let (end, ()) =
+        tokio::join!(seam.pull_image("some/image:1", cancel.clone()), cancel_when_started);
+
+    assert_eq!(end, Ok(PullEnd::Cancelled));
+    assert!(gone(pid_in(&pid_file)).await, "the grandchild is killed with its group");
+}
+
+/// EAC-FR-GRVN: a pull that times out stops its whole process group.
+#[tokio::test]
+async fn eac_grvn_a_timed_out_pull_kills_its_process_group() {
+    let dir = tempfile::TempDir::new().expect("a directory");
+    let pid_file = dir.path().join("grandchild");
+    let _guard = KillOnDrop(pid_file.clone());
+    let program = docker_that_pulls(dir.path(), &pull_with_grandchild(&pid_file));
+    let seam = HostDockerCli::with_program(program.to_string_lossy().into_owned())
+        .with_pull_timeout(Duration::from_secs(5));
+
+    let end = seam.pull_image("some/image:1", CancellationToken::new()).await;
+
+    assert_eq!(end, Ok(PullEnd::TimedOut));
+    assert!(gone(pid_in(&pid_file)).await, "the grandchild is killed with its group");
+}
+
+/// EAC-FR-GRVN (EAC-FR-25): a token cancelled before the pull starts no
+/// process, and the pull reads `Cancelled`.
+#[tokio::test]
+async fn eac_grvn_a_pull_cancelled_before_it_starts_runs_nothing() {
+    let dir = tempfile::TempDir::new().expect("a directory");
+    let mark = dir.path().join("pull-started");
+    let program =
+        docker_that_pulls(dir.path(), &format!("touch '{}'; exit 0", mark.to_string_lossy()));
+    let seam = HostDockerCli::with_program(program.to_string_lossy().into_owned());
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+
+    assert_eq!(seam.pull_image("some/image:1", cancel).await, Ok(PullEnd::Cancelled));
+    assert!(!mark.exists(), "no pull process started");
+}
+
+/// EAC-FR-38 (EAC-FR-17): an image that is already present starts no pull.
+#[tokio::test]
+async fn eac_grvn_a_present_image_starts_no_pull() {
+    let dir = tempfile::TempDir::new().expect("a directory");
+    let mark = dir.path().join("pull-started");
+    let program =
+        stand_in(dir.path(), "exit 0", &format!("touch '{}'; exit 0", mark.to_string_lossy()));
+    let seam = HostDockerCli::with_program(program.to_string_lossy().into_owned());
+
+    let ready = ensure_image(&Silent, &seam, "some/image:1", &CancellationToken::new()).await;
+
+    assert_eq!(ready, Ok(ImageReady::Present));
+    assert!(!mark.exists(), "no pull was started");
+}
+
+/// EAC-FR-17: a pull client that cannot start is a machine without a
+/// runtime, `Unavailable`, and not an unavailable image.
+#[tokio::test]
+async fn eac_grvn_a_pull_client_that_cannot_start_is_an_unavailable_runtime() {
+    let dir = tempfile::TempDir::new().expect("a directory");
+    let seam = HostDockerCli::with_program(
+        dir.path().join("no-such-docker").to_string_lossy().into_owned(),
+    );
+    assert_eq!(
+        seam.pull_image("some/image:1", CancellationToken::new()).await,
+        Err(RuntimeError::Unavailable)
+    );
+
+    // The inspect answers, and the client is gone before the pull.
+    let other = tempfile::TempDir::new().expect("a directory");
+    let program = stand_in(other.path(), "rm -f \"$0\"; exit 1", "exit 0");
+    let seam = HostDockerCli::with_program(program.to_string_lossy().into_owned());
+    let ready = ensure_image(&Silent, &seam, "some/image:1", &CancellationToken::new()).await;
+    assert_eq!(ready, Err(RuntimeError::Unavailable));
 }
 
 /// EAC-FR-GRVN (EAC-FR-17): a pull that the runtime refuses is
@@ -80,7 +228,7 @@ async fn eac_grvn_a_refused_pull_is_an_unavailable_image_and_a_good_one_is_prese
 /// A recording runtime with no image, whose pull ends as `end`.
 struct PullingRuntime {
     inner: Arc<RecordingRuntime>,
-    end: PullEnd,
+    end: Result<PullEnd, RuntimeError>,
 }
 
 impl DockerRuntime for PullingRuntime {
@@ -97,12 +245,12 @@ impl DockerRuntime for PullingRuntime {
         _image: &'a str,
         cancel: CancellationToken,
     ) -> BoxFuture<'a, Result<PullEnd, RuntimeError>> {
-        let end = self.end;
+        let end = self.end.clone();
         Box::pin(async move {
-            if end == PullEnd::Cancelled {
+            if end == Ok(PullEnd::Cancelled) {
                 cancel.cancel();
             }
-            Ok(end)
+            end
         })
     }
 
@@ -118,7 +266,7 @@ impl DockerRuntime for PullingRuntime {
     }
 }
 
-fn pulling(end: PullEnd) -> (Arc<RecordingRuntime>, Arc<PullingRuntime>) {
+fn pulling(end: Result<PullEnd, RuntimeError>) -> (Arc<RecordingRuntime>, Arc<PullingRuntime>) {
     let inner = RecordingRuntime::broken(true, false, None);
     (inner.clone(), Arc::new(PullingRuntime { inner, end }))
 }
@@ -149,7 +297,7 @@ fn launch_with(
 #[test]
 fn eac_grvn_a_launch_cancelled_during_its_pull_is_cancelled() {
     let harness = harness_for("claude_code");
-    let (inner, runtime) = pulling(PullEnd::Cancelled);
+    let (inner, runtime) = pulling(Ok(PullEnd::Cancelled));
 
     let result = launch_with(&harness, runtime).expect("a result, not an error");
 
@@ -164,7 +312,7 @@ fn eac_grvn_a_launch_cancelled_during_its_pull_is_cancelled() {
 #[test]
 fn eac_grvn_a_launch_whose_pull_timed_out_is_image_unavailable() {
     let harness = harness_for("claude_code");
-    let (inner, runtime) = pulling(PullEnd::TimedOut);
+    let (inner, runtime) = pulling(Ok(PullEnd::TimedOut));
 
     let error = launch_with(&harness, runtime).expect_err("no launch");
 
@@ -172,12 +320,50 @@ fn eac_grvn_a_launch_whose_pull_timed_out_is_image_unavailable() {
     assert!(inner.runs.lock().unwrap().is_empty(), "no container was created");
 }
 
+/// EAC-FR-17: a launch whose pull client cannot start is `RuntimeUnavailable`.
+#[test]
+fn eac_grvn_a_launch_whose_pull_client_cannot_start_is_runtime_unavailable() {
+    let harness = harness_for("claude_code");
+    let (inner, runtime) = pulling(Err(RuntimeError::Unavailable));
+
+    let error = launch_with(&harness, runtime).expect_err("no launch");
+
+    assert!(matches!(error, AgentExecutionError::RuntimeUnavailable), "{error:?}");
+    assert!(inner.runs.lock().unwrap().is_empty(), "no container was created");
+}
+
+fn probe_with(
+    harness: &Harness,
+    runtime: Arc<PullingRuntime>,
+) -> Result<ImageProbeOutcome, AgentExecutionError> {
+    let executor =
+        AgentCliExecutor::new(runtime).with_isolation(crate::isolation::ResolvedIsolation::None);
+    let request = ImageProbeRequest {
+        command: ProbeCommand::OpenSpecVersion,
+        cancellation: CancellationToken::new(),
+    };
+    block_on(executor.probe_agent_image(&Silent, &harness.context(), request))
+}
+
+/// EAC-FR-GRVN (EAC-FR-WYYZ, EAC-FR-17): an image probe whose pull timed out
+/// or failed is `ImageUnavailable`, as a launch is.
+#[test]
+fn eac_grvn_an_image_probe_whose_pull_timed_out_or_failed_is_image_unavailable() {
+    let harness = harness_for("claude_code");
+    for end in [PullEnd::TimedOut, PullEnd::Failed] {
+        let (inner, runtime) = pulling(Ok(end));
+        let error = probe_with(&harness, runtime).expect_err("no probe");
+        assert!(matches!(error, AgentExecutionError::ImageUnavailable(_)), "{end:?}: {error:?}");
+        assert!(inner.runs.lock().unwrap().is_empty(), "no container was created");
+    }
+}
+
 /// EAC-FR-GRVN (EAC-FR-WYYZ): an image probe cancelled during its pull ends
 /// as cancelled, and creates no container.
 #[test]
 fn eac_grvn_an_image_probe_cancelled_during_its_pull_is_cancelled() {
     let harness = harness_for("claude_code");
-    let (inner, runtime) = pulling(PullEnd::Cancelled);
+    let (inner, runtime) = pulling(Ok(PullEnd::Cancelled));
     let executor =
         AgentCliExecutor::new(runtime).with_isolation(crate::isolation::ResolvedIsolation::None);
     let request = ImageProbeRequest {

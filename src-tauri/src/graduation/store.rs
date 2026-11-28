@@ -255,10 +255,66 @@ pub fn write_run_record(
     fs.write_toml_atomic(base.record(&run.id), run).map_err(|e| e.to_string())
 }
 
-/// GRD-FR-VLFO: the project's run order.
+/// GRD-FR-VLFO: the project's run order, for a reader that only shows it.
+///
+/// An order that cannot be read reads as empty here, and the failure is
+/// recorded as a `WARN`. A caller that writes the order back uses
+/// [`update_queue_index`], which refuses on such an order (GRD-FR-KYFJ).
 pub fn read_queue_index(fs: &fsa::FsAccess, base: &StoreBase, project_key: &str) -> QueueIndex {
-    fs.read_toml(base.queue_path(project_key))
-        .unwrap_or_else(|_| QueueIndex { project_key: project_key.to_string(), runs: Vec::new() })
+    try_read_queue_index(fs, base, project_key).unwrap_or_else(|error| {
+        // No app handle reaches this reader, so the record goes into the
+        // buffer without a publish. The Logs panel shows it with the next one.
+        logging::log_warn(
+            &logging::Unpublished,
+            &BUFFER,
+            &[Domain::Backend],
+            "graduation read an unreadable run order as empty",
+            log_fields! { "project_key" => project_key, "error" => error.to_string() },
+        );
+        QueueIndex { project_key: project_key.to_string(), runs: Vec::new() }
+    })
+}
+
+/// GRD-FR-KYFJ: the one hold that every change of a run order takes, so two
+/// read-modify-writes of one project's order never interleave.
+static QUEUE_INDEX_HOLD: Mutex<()> = Mutex::new(());
+
+/// GRD-FR-KYFJ: change the project's run order under [`QUEUE_INDEX_HOLD`].
+///
+/// The order is read strictly: only an order that does not exist reads as
+/// empty. An order that exists and cannot be read refuses the change. Then
+/// `change` does not run, the file stays as it is, and an `ERROR` record names
+/// the cause. When `change` returns an error, nothing is written either.
+pub fn update_queue_index<R: tauri::Runtime, T>(
+    app: &tauri::AppHandle<R>,
+    fs: &fsa::FsAccess,
+    base: &StoreBase,
+    project_key: &str,
+    change: impl FnOnce(&mut QueueIndex) -> Result<T, String>,
+) -> Result<T, String> {
+    let _hold = match QUEUE_INDEX_HOLD.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    let mut index = match try_read_queue_index(fs, base, project_key) {
+        Ok(index) => index,
+        Err(error) => {
+            logging::log_error(
+                app,
+                &BUFFER,
+                &[Domain::Backend],
+                "graduation refused to change a run order it cannot read",
+                log_fields! { "project_key" => project_key, "error" => error.to_string() },
+            );
+            return Err(format!("the run order cannot be read: {error}"));
+        }
+    };
+    // The path of the write comes from the key, so a stored order that lost its
+    // key is written back where it was read.
+    index.project_key = project_key.to_string();
+    let answer = change(&mut index)?;
+    write_queue_index(fs, base, &index)?;
+    Ok(answer)
 }
 
 /// WKS-FR-AUSI: the project's run order, or the reason it cannot be read. An

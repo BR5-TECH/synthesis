@@ -53,9 +53,11 @@ pub(super) fn remove_runs<R: tauri::Runtime>(
         .collect();
     // The order is written first. A crash after it leaves a directory nothing
     // lists, where the other order would leave a listed run with no record.
-    let mut index = store::read_queue_index(&fs, &base, &holder.project_key);
-    index.runs.retain(|entry| !removed.iter().any(|gone| gone.run_id == entry.run_id));
-    store::write_queue_index(&fs, &base, &index)?;
+    // GRD-FR-KYFJ: read strictly and written under the order's hold.
+    store::update_queue_index(app, &fs, &base, &holder.project_key, |index| {
+        index.runs.retain(|entry| !removed.iter().any(|gone| gone.run_id == entry.run_id));
+        Ok(())
+    })?;
     for entry in removed {
         let record = records.iter().find(|run| run.id == entry.run_id);
         if let Some(run) = record.filter(|run| run.is_merge()) {

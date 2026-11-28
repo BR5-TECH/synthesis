@@ -362,7 +362,10 @@
 .changes-branches-failed {
   font-size: var(--fs-ui-xs);
   color: var(--danger);
-  white-space: nowrap;
+  /* Wraps in a narrow panel rather than squeezing the mode selector. */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* CHG-FR-NUZB: the repositories a push skipped, below the push note. */

@@ -6,6 +6,8 @@ import userEvent from "@testing-library/user-event";
 import { refreshTerminals } from "../../state/terminals";
 import type { TerminalSummary } from "../../types";
 import { TerminalsPanel } from "./TerminalsPanel";
+import { resetToasts, visibleToasts } from "../../state/toasts";
+import { TERMINAL_CLOSE_FAILED_KEY, TERMINAL_PIN_FAILED_KEY } from "../../state/terminalToasts";
 import { commands, resetTerminalFixtures, serve, session } from "./terminalFixtures";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -357,5 +359,58 @@ describe("Restored persistent terminals", () => {
     ).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "End terminals" }));
     await waitFor(() => expect(commands("close_terminal")).toHaveLength(3));
+  });
+});
+
+describe("a failed close or pin (NTF-FR-TSRL)", () => {
+  beforeEach(() => resetToasts());
+  afterEach(() => resetToasts());
+
+  const toast = (key: string) => visibleToasts().find((t) => t.key === key);
+
+  it("NTF-FR-TSRL, TRM-FR-OCSN: a close that fails keeps the row and shows an Error toast", async () => {
+    await seed([session({ id: "a", state: "exited", exitCode: 0 })]);
+    serve("close_terminal", () => {
+      throw { code: "terminal_close_failed" };
+    });
+    renderPanel();
+    fireEvent.contextMenu(row("Host shell 1"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Close terminal" }));
+    await waitFor(() =>
+      expect(toast(TERMINAL_CLOSE_FAILED_KEY)).toMatchObject({
+        level: "Error",
+        body: "The terminal could not be closed.",
+      }),
+    );
+    expect(row("Host shell 1")).toBeInTheDocument();
+  });
+
+  it("NTF-FR-TSRL, TRM-FR-OCSN: a close of a session the backend does not know shows no toast", async () => {
+    await seed([session({ id: "a", state: "exited", exitCode: 0 })]);
+    serve("close_terminal", () => {
+      throw { code: "unknown_terminal" };
+    });
+    renderPanel();
+    fireEvent.contextMenu(row("Host shell 1"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Close terminal" }));
+    await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
+    expect(toast(TERMINAL_CLOSE_FAILED_KEY)).toBeUndefined();
+  });
+
+  it("NTF-FR-TSRL, TRM-FR-AHXU: a pin that fails shows an Error toast and leaves the row as it was", async () => {
+    await seed([session({ id: "a" })]);
+    serve("set_terminal_pinned", () => {
+      throw { code: "terminal_store_unavailable" };
+    });
+    renderPanel();
+    fireEvent.contextMenu(row("Host shell 1"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Pin terminal" }));
+    await waitFor(() =>
+      expect(toast(TERMINAL_PIN_FAILED_KEY)).toMatchObject({
+        level: "Error",
+        body: "The terminal could not be pinned.",
+      }),
+    );
+    expect(row("Host shell 1")).not.toHaveAttribute("data-pinned");
   });
 });

@@ -31,6 +31,7 @@ import {
 } from "../../state/terminalGroups";
 import { releaseTerminalView } from "../../state/terminalViews";
 import { setTerminalThemeOverride } from "../../state/terminalActions";
+import { showTerminalCloseFailed, showTerminalPinFailed } from "../../state/terminalToasts";
 import { useTerminalsSnapshot } from "../../hooks/shell/useTerminalTabs";
 import type { PanelRevealRequest, TerminalSummary } from "../../types";
 import { Icon } from "../icons";
@@ -61,19 +62,28 @@ interface PendingClose {
   rowId: string;
 }
 
-/** TRM-FR-OCSN: ends each session and takes it out of the list. */
+/**
+ * TRM-FR-OCSN: ends each session and takes it out of the list. The sessions
+ * that did not close stay, and one Error toast counts them (NTF-FR-TSRL).
+ */
 async function endSessions(ids: readonly string[]): Promise<void> {
+  let failed = 0;
   for (const id of ids) {
     try {
       await api.closeTerminal(id);
       logDebug(["frontend"], "terminal closed", { terminalId: id });
     } catch (err) {
       logWarn(["frontend"], "terminal close failed", { terminalId: id, code: errorCode(err) });
-      if (errorCode(err) !== "unknown_terminal") continue;
+      // A session the backend does not know is already gone.
+      if (errorCode(err) !== "unknown_terminal") {
+        failed += 1;
+        continue;
+      }
     }
     releaseTerminalView(id, false);
     removeTerminal(id);
   }
+  if (failed > 0) showTerminalCloseFailed(failed);
 }
 
 export function TerminalsPanel({
@@ -171,7 +181,10 @@ export function TerminalsPanel({
           upsertTerminal(summary);
           logDebug(["frontend"], "terminal pin changed", { terminalId: session.id, pinned: summary.pinned });
         })
-        .catch((err) => logWarn(["frontend"], "terminal pin failed", { terminalId: session.id, code: errorCode(err) }));
+        .catch((err) => {
+          logWarn(["frontend"], "terminal pin failed", { terminalId: session.id, code: errorCode(err) });
+          showTerminalPinFailed(!session.pinned);
+        });
       focusRow(session.id);
       return;
     }

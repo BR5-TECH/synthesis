@@ -1,4 +1,8 @@
-export { DiscussionColumn } from "./DiscussionColumn";
+export {
+  DiscussionColumn,
+  discussionsLoadFailures,
+  type ColumnLoadFailure,
+} from "./DiscussionColumn";
 export { GutterMap } from "./GutterMap";
 export { COMPARE_LABEL, HunkChip } from "./HunkChip";
 export { diagramSourceOf, type DiagramChange } from "./diagramFence";

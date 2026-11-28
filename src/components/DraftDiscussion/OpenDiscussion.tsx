@@ -156,6 +156,7 @@ export function OpenDiscussion({
   onOpen,
   onOpened,
   onCancel,
+  failure = null,
 }: {
   agents: readonly ProjectAgent[];
   disabled: boolean;
@@ -193,6 +194,11 @@ export function OpenDiscussion({
   onOpened: (discussion: Discussion) => void;
   /** The author discarded the composer. */
   onCancel: () => void;
+  /**
+   * CMT-FR-ESNG: the failed read of the column, shown in place of the
+   * statement. The composer below stays.
+   */
+  failure?: ReactNode;
 }) {
   const statement =
     copy?.statement?.(state, resolved) ?? statementFor(state, resolved, hunk, noun, material);
@@ -207,8 +213,12 @@ export function OpenDiscussion({
           state. It takes the measure a message takes, so what stands in the
           empty column is where the first message will come. */}
       <div className="dds-open__statement" data-state={state}>
-        <p className="dds-open__lead t-ui-sm">{statement.lead}</p>
-        <p className="dds-open__hint t-ui-xs">{statement.hint}</p>
+        {failure ?? (
+          <>
+            <p className="dds-open__lead t-ui-sm">{statement.lead}</p>
+            <p className="dds-open__hint t-ui-xs">{statement.hint}</p>
+          </>
+        )}
         {fragment !== null && (
           <p
             className="comment-card__quote"

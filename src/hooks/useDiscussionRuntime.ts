@@ -23,6 +23,7 @@ import {
   patchDiscussionSession,
   pendingTurnsOf,
   removeDiscussionTurn,
+  restoreDiscussionTurn,
   setDiscussionError,
   setDiscussionTurnFailure,
   setDiscussionTurns,
@@ -32,6 +33,7 @@ import { useImageNotices } from "./useImageNotices";
 import { useRecoverableFailures } from "./useRecoverableFailures";
 import type { AgentTurn } from "../types";
 import { isQuietGroupTurn } from "../state/turnActivity";
+import { reportAgentStopFailed } from "../state/agentTurnToasts";
 
 export interface DiscussionRuntime {
   /** CTA-FR-ZOLW: the turns still running. They draw as pending placeholders. */
@@ -146,8 +148,13 @@ export function useDiscussionRuntime(
 
   const cancelTurn = useCallback(
     (turnId: string) => {
+      const held = getDiscussionSession(discussionId).turns.find((t) => t.id === turnId);
       removeDiscussionTurn(discussionId, turnId);
-      void cancelAgentTurn(turnId).catch(() => {});
+      void cancelAgentTurn(turnId).catch((e: unknown) => {
+        // CTA-FR-ESAQ: the turn still runs, so it shows again as answering.
+        reportAgentStopFailed(turnId, "discussion_runtime", e);
+        if (held) restoreDiscussionTurn(discussionId, held);
+      });
     },
     [discussionId],
   );

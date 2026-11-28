@@ -37,6 +37,8 @@ function discussions(): UseDiscussionsResult {
     identityError: null,
     retryIdentity: async () => {},
     unresolved: 0,
+    loadFailed: false,
+    retryLoad: () => {},
     errors: {},
     open: async () => {
       throw new Error("not used");

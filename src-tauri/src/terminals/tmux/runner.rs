@@ -195,7 +195,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_lingering_process_of_the_command_does_not_hold_the_call() {
-        use crate::child_group::lingering::{gone, pid_in, script, KillOnDrop};
+        use crate::child_group::tests::lingering::{gone, pid_in, script, KillOnDrop};
         let dir = tempfile::tempdir().unwrap();
         let pid_file = dir.path().join("lingering");
         let _guard = KillOnDrop(pid_file.clone());

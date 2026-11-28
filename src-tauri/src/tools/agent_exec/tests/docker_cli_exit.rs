@@ -62,9 +62,10 @@ fn an_agent_that_ran_keeps_its_non_zero_exit() {
 #[test]
 fn a_stopped_run_with_exit_125_is_not_launch_failed() {
     let harness = harness_for("claude_code");
-    for (end, expected) in
-        [(RunEnd::TimedOut, ProcessOutcome::Timeout), (RunEnd::Cancelled, ProcessOutcome::Cancelled)]
-    {
+    for (end, expected) in [
+        (RunEnd::TimedOut, ProcessOutcome::Timeout),
+        (RunEnd::Cancelled, ProcessOutcome::Cancelled),
+    ] {
         let runtime = Arc::new(RecordingRuntime {
             script: Script::Stopped {
                 end,

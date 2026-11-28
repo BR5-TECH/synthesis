@@ -88,7 +88,7 @@ describe("GitHub section — listing and empty state", () => {
     render(<GithubTokens />);
 
     const failure = await screen.findByTestId("github-tokens-load-failed");
-    expect(failure.textContent).toMatch(/could not be read/);
+    expect(within(failure).getByRole("alert")).toHaveTextContent(/could not be read/);
     expect(failure.textContent).toMatch(/keychain is unavailable/);
     expect(screen.queryByTestId("github-tokens-empty")).not.toBeInTheDocument();
     expect(screen.queryByTestId("github-token-row")).not.toBeInTheDocument();

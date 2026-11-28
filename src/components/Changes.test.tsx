@@ -223,6 +223,26 @@ describe("modes (CHG-FR-02..FR-07)", () => {
     expect(screen.queryByLabelText("Target branch")).not.toBeInTheDocument();
   });
 
+  it("CHG-FR-HQLW: Branch mode entered again after a failed read shows the picker once the read succeeds", async () => {
+    backend({ fail: { list_comparison_branches: "git exploded" } });
+    renderPanel();
+    await waitFor(() => expect(calls("list_uncommitted_changes")).toHaveLength(1));
+    await userEvent.click(screen.getByRole("radio", { name: "Branch" }));
+    await screen.findByTestId("changes-branches-failed");
+
+    backend();
+    await userEvent.click(screen.getByRole("radio", { name: "Uncommitted" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Branch" }));
+
+    const picker = await screen.findByLabelText<HTMLSelectElement>("Target branch");
+    await waitFor(() =>
+      expect(within(picker).getAllByRole("option").map((o) => (o as HTMLOptionElement).value)).toContain(
+        "feature/x",
+      ),
+    );
+    expect(screen.queryByTestId("changes-branches-failed")).not.toBeInTheDocument();
+  });
+
   it("takes the initial target branch from the repository default (CHG-FR-06)", async () => {
     backend({ panelState: { mode: "uncommitted" }, defaultBranch: "trunk" });
     renderPanel();

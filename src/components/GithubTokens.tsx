@@ -193,7 +193,7 @@ export function AddTokenDialog({ onClose, onAdd, onOpenGithub }: AddTokenDialogP
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal" role="dialog" aria-labelledby="add-token-title">
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="add-token-title">
         <div className="modal__head">
           <Icon.Plus size={14} />
           <div className="modal__title" id="add-token-title">

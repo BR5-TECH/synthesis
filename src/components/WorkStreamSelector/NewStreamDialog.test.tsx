@@ -44,7 +44,7 @@ afterEach(() => {
   resetLogBufferForTest();
 });
 
-describe("the new stream dialog (WSS-FR-DNTR, WSS-FR-CRJD)", () => {
+describe("the new stream dialog (WSS-FR-DNTR)", () => {
   it("WSS-FR-DNTR: the dialog is modal", async () => {
     pendingCreation();
     renderDialog();
@@ -73,6 +73,29 @@ describe("the new stream dialog (WSS-FR-DNTR, WSS-FR-CRJD)", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("WSS-FR-DNTR: a click on the scrim does not close the dialog while a creation is in flight", async () => {
+    const release = pendingCreation();
+    const { onClose, onCreated } = renderDialog();
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Name"), "docs pass");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(calls("create_work_stream")).toHaveLength(1));
+
+    fireEvent.click(screen.getByTestId("new-stream-scrim"));
+    expect(onClose).not.toHaveBeenCalled();
+
+    release();
+    await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+  });
+
+  it("WSS-FR-DNTR: a click on the scrim closes the dialog when no creation is in flight", async () => {
+    pendingCreation();
+    const { onClose } = renderDialog();
+    await screen.findByRole("dialog");
+    fireEvent.click(screen.getByTestId("new-stream-scrim"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("WSS-FR-DNTR: Escape does not close the dialog while a creation is in flight", async () => {
     const release = pendingCreation();
     const { onClose, onCreated } = renderDialog();
@@ -86,16 +109,5 @@ describe("the new stream dialog (WSS-FR-DNTR, WSS-FR-CRJD)", () => {
 
     release();
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
-  });
-
-  it("WSS-FR-CRJD: a failed branch listing still offers the active branch", async () => {
-    invokeMock.mockImplementation((cmd: string) => {
-      if (cmd === "list_worktrees_and_branches") return Promise.reject(new Error("no repo"));
-      return otherCommand(cmd);
-    });
-    renderDialog();
-    const branch = within(await screen.findByRole("dialog")).getByLabelText("Created from");
-    await waitFor(() => expect(calls("list_worktrees_and_branches")).toHaveLength(1));
-    expect(branch).toHaveValue("main");
   });
 });

@@ -58,6 +58,21 @@ const backend = makeBackend(invokeMock);
 
 const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd);
 
+/**
+ * CHG-FR-JLAI: answer each `save_app_preferences` with a promise that the test
+ * settles, so the order of two saves is the test's choice.
+ */
+function heldSaves() {
+  const held: { resolve: () => void; reject: (e: unknown) => void }[] = [];
+  const answer = invokeMock.getMockImplementation()!;
+  invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) =>
+    cmd === "save_app_preferences"
+      ? new Promise<void>((resolve, reject) => held.push({ resolve, reject }))
+      : answer(cmd, args),
+  );
+  return held;
+}
+
 beforeEach(() => {
   // Module-level, like the preferences cache: reveal nonces are minted from
   // one counter for the app's life, so a suite that does not reset finds its
@@ -105,6 +120,7 @@ describe("the footer action control", () => {
       uncommitted: changeSet([LIB]),
       prefs: { changesCommitAction: "commit_and_push" },
       fail: { save_app_preferences: "disk full" },
+      strict: true,
     });
     renderPanel();
     await waitFor(() => expect(primary()).toHaveTextContent("Commit & Push"));
@@ -117,22 +133,68 @@ describe("the footer action control", () => {
     );
   });
 
-  it("CHG-FR-JLAI: a later pick that saves clears the statement", async () => {
-    backend({ uncommitted: changeSet([LIB]), fail: { save_app_preferences: "disk full" } });
+  it("CHG-FR-JLAI: a new pick removes the statement at once, and its save that lands keeps the new action", async () => {
+    backend({ uncommitted: changeSet([LIB]), fail: { save_app_preferences: "disk full" }, strict: true });
     renderPanel();
     await screen.findByText(/files selected/);
     await chooseAction("Commit & Push");
     await screen.findByTestId("changes-action-not-saved");
     expect(primary()).toHaveTextContent(/^Commit$/);
 
-    backend({ uncommitted: changeSet([LIB]) });
+    backend({ uncommitted: changeSet([LIB]), strict: true });
+    const saves = heldSaves();
     await chooseAction("Commit & Push");
 
-    // The second save reached the backend and settled: nothing rolls back.
-    await waitFor(() => expect(calls("save_app_preferences")).toHaveLength(2));
-    await act(async () => {});
+    // The save has not settled yet, and the old statement is already gone.
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(screen.queryByTestId("changes-action-not-saved")).not.toBeInTheDocument();
+
+    await act(async () => saves[0].resolve());
     expect(screen.queryByTestId("changes-action-not-saved")).not.toBeInTheDocument();
     expect(primary()).toHaveTextContent("Commit & Push");
+  });
+
+  it("CHG-FR-JLAI: a refused save of an older pick does not roll back a newer pick", async () => {
+    backend({ uncommitted: changeSet([LIB]), strict: true });
+    renderPanel();
+    await screen.findByText(/files selected/);
+    const saves = heldSaves();
+
+    await chooseAction("Commit & Push");
+    await waitFor(() => expect(saves).toHaveLength(1));
+    await chooseAction("Commit");
+
+    // The older save is refused while the newer one waits behind it.
+    await act(async () => saves[0].reject(new Error("disk full")));
+    expect(primary()).toHaveTextContent(/^Commit$/);
+    expect(screen.queryByTestId("changes-action-not-saved")).not.toBeInTheDocument();
+
+    await waitFor(() => expect(saves).toHaveLength(2));
+    await act(async () => saves[1].resolve());
+    expect(primary()).toHaveTextContent(/^Commit$/);
+    expect(screen.queryByTestId("changes-action-not-saved")).not.toBeInTheDocument();
+  });
+
+  it("CHG-FR-JLAI: after a pick that saved, a refused pick returns to that pick, not to the mount value", async () => {
+    backend({
+      uncommitted: changeSet([LIB]),
+      prefs: { changesCommitAction: "commit_and_push" },
+      strict: true,
+    });
+    renderPanel();
+    await waitFor(() => expect(primary()).toHaveTextContent("Commit & Push"));
+    const saves = heldSaves();
+
+    await chooseAction("Commit");
+    await waitFor(() => expect(saves).toHaveLength(1));
+    await act(async () => saves[0].resolve());
+
+    await chooseAction("Commit & Push");
+    await waitFor(() => expect(saves).toHaveLength(2));
+    await act(async () => saves[1].reject(new Error("disk full")));
+
+    expect(primary()).toHaveTextContent(/^Commit$/);
+    expect(screen.getByTestId("changes-action-not-saved")).toBeInTheDocument();
   });
 
   it("CHG-FR-33, CHG-FR-34 reads the stored action on mount, whichever project is open", async () => {

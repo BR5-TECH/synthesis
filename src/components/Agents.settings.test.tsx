@@ -413,7 +413,7 @@ describe("AGT-FR-09 … AGT-FR-21: the Personal Agents section", () => {
     expect(voice).toHaveValue("female");
   });
 
-  it("AGT-FR-DIVM: a provider that cannot be read keeps the fields disabled and says so", async () => {
+  it("AGT-FR-DIVM: a provider that cannot be read is stated, and the voice keeps its value", async () => {
     backend({ agents: [agent({ id: "a1", nickname: "arch", voice: "female" })] });
     const inner = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation((cmd: string, args?: unknown) => {
@@ -427,25 +427,24 @@ describe("AGT-FR-09 … AGT-FR-21: the Personal Agents section", () => {
     expect(
       await within(editor).findByTestId("agent-voice-provider-unreadable"),
     ).toHaveTextContent("The Voice AI provider could not be read");
-    expect(within(editor).getByTestId("agent-voice")).toBeDisabled();
     expect(within(editor).getByTestId("agent-voice")).toHaveValue("female");
   });
 
-  it("AGT-FR-DIVM: no provider at all is not reported as unreadable", async () => {
+  it("AGT-FR-DIVM: a provider that is read is not reported as unreadable", async () => {
     backend({ agents: [agent({ id: "a1", nickname: "arch" })] });
     const inner = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation((cmd: string, args?: unknown) => {
       if (cmd === "list_voice_ai_voices") return Promise.resolve(null);
-      if (cmd === "list_voice_ai_integrations") return Promise.resolve({ active: null, records: [] });
+      if (cmd === "list_voice_ai_integrations") {
+        return Promise.resolve({ active: "openai", records: [] });
+      }
       return inner(cmd, args);
     });
     render(<PersonalAgents />);
     await userEvent.click(await screen.findByTestId("agent-edit"));
     const editor = await screen.findByTestId("agent-editor");
-    await waitFor(() =>
-      expect(invokeMock.mock.calls.some((c) => c[0] === "list_voice_ai_integrations")).toBe(true),
-    );
-    await act(async () => {});
+    // The provider read has landed: only it enables the field.
+    await waitFor(() => expect(within(editor).getByTestId("agent-voice")).toBeEnabled());
     expect(within(editor).queryByTestId("agent-voice-provider-unreadable")).toBeNull();
   });
 

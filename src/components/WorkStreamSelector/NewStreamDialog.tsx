@@ -92,7 +92,12 @@ export function NewStreamDialog({
   };
 
   return (
-    <div className="scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className="scrim"
+      data-testid="new-stream-scrim"
+      // WSS-FR-DNTR: a creation in flight keeps the dialog open.
+      onClick={(e) => e.target === e.currentTarget && !running && onClose()}
+    >
       <div
         className="modal"
         role="dialog"

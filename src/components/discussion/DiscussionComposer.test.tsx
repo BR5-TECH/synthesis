@@ -382,10 +382,23 @@ describe("DiscussionComposer attachments", () => {
     drop([file("gone.png", () => Promise.reject(new Error("file removed")))]);
 
     expect(await screen.findByTestId("discussion-composer-attach-error")).toHaveTextContent(
-      "The file could not be read, so it was not attached.",
+      "gone.png could not be read, so it was not attached.",
     );
     expect(screen.queryByTestId("comment-pending-attachments")).toBeNull();
     expect(getDiscussionSession("d1").attachments).toHaveLength(0);
+  });
+
+  it("CMT-FR-45: of two dropped files, the readable one is attached and the error names the other", async () => {
+    render(<DiscussionComposer {...replyProps()} />);
+    drop([readable("shot.png"), file("gone.png", () => Promise.reject(new Error("file removed")))]);
+
+    const error = await screen.findByTestId("discussion-composer-attach-error");
+    expect(error).toHaveTextContent("gone.png could not be read, so it was not attached.");
+    expect(error).not.toHaveTextContent("shot.png");
+    const strip = screen.getByTestId("comment-pending-attachments");
+    expect(strip).toHaveTextContent("shot.png");
+    expect(strip).not.toHaveTextContent("gone.png");
+    expect(getDiscussionSession("d1").attachments).toHaveLength(1);
   });
 
   it("CMT-FR-45: a later file that can be read clears the statement and attaches", async () => {

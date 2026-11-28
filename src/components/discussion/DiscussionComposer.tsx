@@ -29,6 +29,7 @@ import { Icon } from "../icons";
 import {
   AttachControl,
   PendingAttachmentStrip,
+  UnreadableFilesError,
   useAttachmentDraft,
 } from "../CommentAttachments";
 import { MentionComposer } from "../Agents";
@@ -200,14 +201,17 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
   const addFiles = (files: File[]) => {
     setAttachError(null);
     attachments.addFiles(files).catch((e: unknown) => {
+      const names = e instanceof UnreadableFilesError ? e.names : [];
       logWarn(["frontend"], "attachment could not be read", {
-        count: files.length,
+        count: names.length > 0 ? names.length : files.length,
         error: errorText(e),
       });
       setAttachError(
-        files.length === 1
-          ? "The file could not be read, so it was not attached."
-          : "The files could not be read, so they were not attached.",
+        names.length === 1
+          ? `${names[0]} could not be read, so it was not attached.`
+          : names.length > 1
+            ? `${names.join(", ")} could not be read, so they were not attached.`
+            : "The files could not be read, so they were not attached.",
       );
     });
   };

@@ -8,6 +8,22 @@ import { useRef, useState } from "react";
 import { fileToInput, guessMediaType } from "./attachmentInput";
 import type { AttachmentInput } from "../types";
 
+/** The name a pending entry shows for a file. */
+function fileName(file: File): string {
+  return file.name !== "" ? file.name : "attachment";
+}
+
+/**
+ * CMT-FR-45: the rejection of `addFiles` when one or more files could not be
+ * read. The files that could be read are already attached.
+ */
+export class UnreadableFilesError extends Error {
+  constructor(readonly names: readonly string[]) {
+    super(`${names.length} file(s) could not be read`);
+    this.name = "UnreadableFilesError";
+  }
+}
+
 /** A pending attachment, with the label the strip shows for it. */
 export interface PendingAttachment {
   input: AttachmentInput;
@@ -53,13 +69,18 @@ export function useAttachmentDraft(controlled?: {
   };
 
   const addFiles = async (files: readonly File[]) => {
-    const encoded = await Promise.all(
+    const read = await Promise.allSettled(
       files.map(async (file) => ({
         input: await fileToInput(file),
-        name: file.name !== "" ? file.name : "attachment",
+        name: fileName(file),
       })),
     );
-    setPending((prev) => [...prev, ...encoded]);
+    // CMT-FR-45: each file that can be read is attached, also when another
+    // file of the same gesture cannot be read.
+    const encoded = read.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    if (encoded.length > 0) setPending((prev) => [...prev, ...encoded]);
+    const unreadable = files.filter((_, i) => read[i].status === "rejected").map(fileName);
+    if (unreadable.length > 0) throw new UnreadableFilesError(unreadable);
   };
 
   const addLink = (url: string, label: string) => {

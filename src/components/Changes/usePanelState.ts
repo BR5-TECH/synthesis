@@ -27,6 +27,11 @@ export function useChangesPanelState() {
   const savedAction = useRef<ChangesCommitAction>("commit");
   /** CHG-FR-JLAI: the newest pick. Only its save decides what stays. */
   const latestPick = useRef(0);
+  /**
+   * CHG-FR-JLAI: the newest pick whose save landed. A save that lands after a
+   * newer one did must not move `savedAction` back to an older choice.
+   */
+  const appliedPick = useRef(0);
 
   // The mode + target the panel last wrote, so a value that merely arrived from
   // the backend is never written straight back. Declared here, beside the state
@@ -104,7 +109,8 @@ export function useChangesPanelState() {
   useEffect(() => {
     let cancelled = false;
     void loadAppPreferences().then((prefs) => {
-      if (cancelled) return;
+      // A pick made before the read landed is the author's choice: it stays.
+      if (cancelled || latestPick.current > 0) return;
       const stored = prefs.changesCommitAction ?? "commit";
       savedAction.current = stored;
       setAction(stored);
@@ -124,6 +130,8 @@ export function useChangesPanelState() {
     // GSS-FR-20: a whole-record write that carries every other field through.
     patchAppPreferences({ changesCommitAction: next })
       .then(() => {
+        if (pick < appliedPick.current) return;
+        appliedPick.current = pick;
         savedAction.current = next;
       })
       .catch((error) => {

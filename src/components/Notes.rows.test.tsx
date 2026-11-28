@@ -518,6 +518,27 @@ describe("moving a note (NTS-FR-22)", () => {
     expect(within(picker).getByText("Project level")).toBeInTheDocument();
   });
 
+  it("NTS-FR-22: a move picker opened again after a failed read shows the list once the read succeeds", async () => {
+    const answer = invokeMock.getMockImplementation()!;
+    let failing = true;
+    invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (cmd === "list_project_artifacts" && failing) throw new Error("index unreadable");
+      return answer(cmd, args);
+    });
+    render(<Harness entity={ARTIFACT_A} />);
+    await screen.findByText("misfiled");
+    await userEvent.click(within(await openMenu("misfiled")).getByText("Move…"));
+    await within(document.querySelector(".notes-move") as HTMLElement).findByRole("alert");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(document.querySelector(".notes-move")).toBeNull());
+
+    failing = false;
+    await userEvent.click(within(await openMenu("misfiled")).getByText("Move…"));
+    const picker = document.querySelector(".notes-move") as HTMLElement;
+    expect(await within(picker).findByText("b.md")).toBeInTheDocument();
+    expect(within(picker).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("NTS-FR-22: lists the targets from list project artifacts, Flows included and folders left out", async () => {
     render(<Harness entity={ARTIFACT_A} />);
     await screen.findByText("misfiled");

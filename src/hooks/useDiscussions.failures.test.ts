@@ -356,7 +356,7 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
       id: "turn-1",
       nickname: "arch",
       origin: draftDiscussionOrigin("t1", DRAFT),
-      activeToolCalls: [{ id: "call-a", name: "read_file", state: "running" }] as never,
+      activeToolCalls: [{ id: "call-a", tool: "read_file", activationSeq: 1 }],
     });
     backend.lists = [[discussion("t1", [comment("c1", HUMAN, "@arch hello")])]];
     backend.turns = [running];
@@ -371,7 +371,7 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
     });
     const newer = {
       ...running,
-      activeToolCalls: [{ id: "call-b", name: "write_file", state: "running" }] as never,
+      activeToolCalls: [{ id: "call-b", tool: "search_notes", activationSeq: 2 }],
     };
     emitTurn(newer);
     await cancelSent();

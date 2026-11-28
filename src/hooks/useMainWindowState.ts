@@ -14,6 +14,7 @@ import {
   patchLayoutPreferences,
 } from "../state/layoutPreferences";
 import type { LayoutPreferences } from "../types";
+import { logWarn } from "../logging";
 
 /**
  * True when a logical width/height fits inside the given monitor's logical
@@ -130,7 +131,7 @@ export function useMainWindowState(
       try {
         await w.setResizable(true);
       } catch (err) {
-        console.warn("setResizable(true) failed", err);
+        logWarn(["frontend"], "window setResizable failed", { error: String(err) });
       }
       try {
         // `setMaximizable` was added to @tauri-apps/api/window in v2; guard
@@ -146,7 +147,7 @@ export function useMainWindowState(
           await maybeSetMaximizable.call(w, true);
         }
       } catch (err) {
-        console.warn("setMaximizable(true) failed", err);
+        logWarn(["frontend"], "window setMaximizable failed", { error: String(err) });
       }
 
       const restore = restoreRef.current;
@@ -215,7 +216,7 @@ export function useMainWindowState(
           } catch (err) {
             // A platform that refuses full-screen leaves the window at its
             // restored geometry — degraded, but usable.
-            console.warn("setFullscreen(true) failed", err);
+            logWarn(["frontend"], "window setFullscreen failed", { error: String(err) });
           }
         }
         // Seed from what the window ACTUALLY is, not from what we asked for. The

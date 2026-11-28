@@ -322,6 +322,7 @@ fn process(args: &[String]) -> SandboxProcess<'_> {
         stderr_limit: 1024,
         observer: None,
         final_event: None,
+        unread_event: None,
     }
 }
 

@@ -232,6 +232,27 @@ pub fn stderr_excerpt(stderr: &[u8], truncated: bool, secrets: &[&str]) -> Optio
     Some(format!("…{}", text[start..].trim_start()))
 }
 
+/// EAC-FR-KBVA: the longest `vendor_failure`, in characters.
+pub const VENDOR_FAILURE_LIMIT: usize = 300;
+
+/// EAC-FR-KBVA: a vendor's failure message as a result carries it. Masked by
+/// [`mask_secrets`] over the whole message before anything is cut (EAC-FR-29),
+/// put on one line with no control character, and cut to
+/// [`VENDOR_FAILURE_LIMIT`] characters. `None` where nothing is left.
+pub fn vendor_failure_line(message: &str, secrets: &[&str]) -> Option<String> {
+    let masked = mask_secrets(message, secrets);
+    let line = masked
+        .split_whitespace()
+        .map(|word| word.chars().filter(|c| !c.is_control()).collect::<String>())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if line.is_empty() {
+        return None;
+    }
+    Some(line.chars().take(VENDOR_FAILURE_LIMIT).collect())
+}
+
 /// The narrowest deadline a turn may be given. Below this no agent can reach
 /// its own service and answer, so a smaller value does not express impatience —
 /// it guarantees a `timeout` outcome that says nothing about the work.

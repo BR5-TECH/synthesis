@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../../api";
-import { onDocumentsChanged } from "../../events";
+import { DOCUMENTS_CHANGED, onDocumentsChanged } from "../../events";
 import { logError } from "../../logging";
 import { documentErrorCode } from "../../state/documentErrors";
 import type { DocumentsSnapshot } from "../../types";
@@ -72,7 +72,12 @@ export function useDocumentsSnapshot(): DocumentsSnapshotState {
         if (cancelled) fn();
         else unlisten = fn;
       })
-      .catch(() => {});
+      .catch((error) => {
+        logError(["frontend"], "event subscription failed", {
+          event: DOCUMENTS_CHANGED,
+          error: String(error),
+        });
+      });
     list();
     return () => {
       cancelled = true;

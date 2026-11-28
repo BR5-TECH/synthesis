@@ -145,6 +145,7 @@ mod tests {
             duration_ms,
             resume_unavailable: false,
             refusal: None,
+            vendor_failure: None,
             session: None,
             container_removed: true,
         }

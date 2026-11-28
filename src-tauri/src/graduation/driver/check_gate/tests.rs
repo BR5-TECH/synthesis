@@ -24,6 +24,7 @@ fn answer(outcome: AgentOutcome, result: Option<serde_json::Value>) -> AgentExec
         resume_unavailable: false,
         session: None,
         refusal: None,
+        vendor_failure: None,
         container_removed: true,
     }
 }

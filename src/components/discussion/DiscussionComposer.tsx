@@ -29,6 +29,7 @@ import { Icon } from "../icons";
 import {
   AttachControl,
   PendingAttachmentStrip,
+  UnreadableFilesError,
   useAttachmentDraft,
 } from "../CommentAttachments";
 import { MentionComposer } from "../Agents";
@@ -194,6 +195,26 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
     pending: session.attachments,
     onChange: (next) => setComposerAttachments(sessionKey, next),
   });
+  // CMT-FR-45: a file that could not be read is not attached, and the
+  // composer says so. Nothing else is lost.
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const addFiles = (files: File[]) => {
+    setAttachError(null);
+    attachments.addFiles(files).catch((e: unknown) => {
+      const names = e instanceof UnreadableFilesError ? e.names : [];
+      logWarn(["frontend"], "attachment could not be read", {
+        count: names.length > 0 ? names.length : files.length,
+        error: errorText(e),
+      });
+      setAttachError(
+        names.length === 1
+          ? `${names[0]} could not be read, so it was not attached.`
+          : names.length > 1
+            ? `${names.join(", ")} could not be read, so they were not attached.`
+            : "The files could not be read, so they were not attached.",
+      );
+    });
+  };
 
   // AGT-FR-29 / AGT-FR-38: both lists, so a live `@all` is bold while one in a
   // project where nobody can answer is left as prose.
@@ -485,7 +506,7 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
           const files = Array.from(e.dataTransfer?.files ?? []);
           if (files.length === 0) return;
           e.preventDefault();
-          void attachments.addFiles(files);
+          addFiles(files);
         }}
       >
         {/* CVP-FR-55: one field. Attach leads, the message is between, Post
@@ -511,7 +532,7 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
         <div className="comment-composer__row">
           <AttachControl
             disabled={disabled || blocked}
-            onFiles={(files) => void attachments.addFiles([...files])}
+            onFiles={(files) => addFiles([...files])}
             onLink={attachments.addLink}
             onOpen={props.onAttachOpen}
             dismissSignal={props.attachDismissSignal}
@@ -540,7 +561,7 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
               const files = Array.from(e.clipboardData?.files ?? []);
               if (files.length === 0) return;
               e.preventDefault();
-              void attachments.addFiles(files);
+              addFiles(files);
             }}
             dismissSignal={props.dismissSignal}
           />
@@ -598,6 +619,15 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
           data-testid="discussion-composer-error"
         >
           {commentErrorMessage(error)}
+        </div>
+      )}
+      {attachError && (
+        <div
+          className="comment-card__error"
+          role="alert"
+          data-testid="discussion-composer-attach-error"
+        >
+          {attachError}
         </div>
       )}
       {voiceOn && <VoiceFeedback />}

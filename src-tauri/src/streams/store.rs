@@ -80,7 +80,7 @@ pub(super) fn read_stream(
     stream_id: &str,
 ) -> Option<WorkStream> {
     let mut stream: WorkStream = fs.read_toml(store.record(stream_id)).ok()?;
-    mark_missing(&mut stream);
+    mark_missing(fs, &mut stream);
     Some(stream)
 }
 
@@ -101,7 +101,7 @@ pub(super) fn remove_stream_home(
     stream_id: &str,
 ) -> Result<(), String> {
     let dir = store.worktree(stream_id);
-    if dir.exists() {
+    if fs.exists(&dir) {
         // FSA-FR-ZUCF: the working copy holds whatever the project's own
         // install put there, and a store of symbolic links is not a reason to
         // refuse the removal. The record below is one file and stays strict.
@@ -118,7 +118,7 @@ pub(super) fn remove_stream_record(
     stream_id: &str,
 ) -> Result<(), String> {
     let record = store.record(stream_id);
-    if record.exists() {
+    if fs.exists(&record) {
         fs.delete_path(&record, false).map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -153,7 +153,7 @@ pub(super) fn list_streams(
 
 /// WKS-FR-IPCE: create a directory through the guarded instance.
 pub(super) fn ensure_dir(fs: &fsa::FsAccess, dir: &Path) -> Result<(), String> {
-    if dir.is_dir() {
+    if fs.is_dir(dir) {
         return Ok(());
     }
     fs.create_dir(dir).map_err(|e| e.to_string())

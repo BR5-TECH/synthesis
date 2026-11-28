@@ -220,7 +220,7 @@ describe("the new-draft card", () => {
     const field = await screen.findByLabelText("Feedback for the agent (optional)");
     fireEvent.change(field, { target: { value: "Keep." } });
     fireEvent.click(screen.getByRole("button", { name: "Accept" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("discussion_resolved");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/discussion this proposal was posted in is resolved/);
     expect(field).toHaveValue("Keep.");
     expect(screen.getByTestId("new-draft-card")).toHaveTextContent("Waiting for you");
   });
@@ -243,7 +243,7 @@ describe("the new-draft card", () => {
     });
     renderCard();
     fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("discussion_resolved");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/discussion this proposal was posted in is resolved/);
     expect(getDiscussionSession("t1")).toMatchObject({ atTail: false, footRequest: 0 });
   });
 
@@ -343,6 +343,35 @@ describe("the What next? row", () => {
     noteNewDraftChanged({ draftId: "d1", cause: "confirmed" });
     expect(await screen.findByTestId("decomposition-confirmed")).toHaveTextContent("relay-auth");
     expect(calls("dispatch_agent_turn")).toHaveLength(0);
+  });
+
+  it("DCR-FR-TOOT: a refused confirmation shows its typed error in words, not the code", async () => {
+    listed = [proposal({ state: "accepted", decidedAt: "x", createdDraftId: "n1" })];
+    const answer = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) =>
+      cmd === "confirm_draft_decomposition"
+        ? Promise.reject("new_draft_proposal_pending")
+        : answer(cmd, args),
+    );
+    renderCard();
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm decomposition done" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("A proposed change is still waiting for a decision. Decide it first.");
+    expect(alert).not.toHaveTextContent("new_draft_proposal_pending");
+  });
+
+  it("DCR-FR-TOOT: a refused decision with an unknown cause shows a plain sentence, not the raw text", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "list_new_draft_proposals") return Promise.resolve(listed);
+      if (cmd === "accept_new_draft_proposal") return Promise.reject(new Error("io: EPIPE at 0x7f"));
+      if (cmd === "read_discussion" || cmd === "list_project_agents") return new Promise(() => {});
+      return otherCommand(cmd);
+    });
+    renderCard();
+    fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The proposed change could not be decided. Nothing was changed.");
+    expect(alert).not.toHaveTextContent("EPIPE");
   });
 
   it("DCR-FR-KYJS: a confirmation by tool replaces the row with the statement, with no click", async () => {

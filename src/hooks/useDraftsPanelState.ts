@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
 import type { DraftsStatusFilter } from "../types";
+import { logWarn } from "../logging";
 
 /**
  * How long a burst of panel-state changes is coalesced before one write
@@ -122,7 +123,10 @@ export function useDraftsPanelState(): DraftsPanel {
         null;
       try {
         state = await api.loadDraftsPanelState();
-      } catch {
+      } catch (error) {
+        logWarn(["frontend"], "drafts panel state could not be read", {
+          error: String(error),
+        });
         // A state that cannot be read leaves the panel on its defaults rather
         // than blocking it; nothing here is worth an error banner
         // (DRP non-functional requirements).
@@ -188,7 +192,11 @@ export function useDraftsPanelState(): DraftsPanel {
         .then(() => {
           if (ticket === writeSeq.current) persisted.current = next;
         })
-        .catch(() => {});
+        .catch((error) => {
+          logWarn(["frontend"], "drafts panel state could not be saved", {
+            error: String(error),
+          });
+        });
     }, PERSIST_DEBOUNCE_MS);
     // Cancelled rather than flushed, for the reason the Library's is: by the
     // time this hook unmounts the backend already resolves project-local storage

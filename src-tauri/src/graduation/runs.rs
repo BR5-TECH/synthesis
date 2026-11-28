@@ -9,11 +9,35 @@ pub fn load_run<R: tauri::Runtime>(
 ) -> Result<GraduationRun, String> {
     let fs = store::store_fs(app)?;
     let base = store::store_base(app)?;
-    let mut run =
-        store::read_run_record(&fs, &base, run_id).map_err(|_| ERR_UNKNOWN_RUN.to_string())?;
+    let mut run = read_record(app, &fs, &base, run_id)?;
     // GRS-FR-ZTCF: a run this process writes is read with its live log indexes.
     logs::overlay_live(app, &mut run);
     Ok(run)
+}
+
+/// One run's record. A record that is not there is an unknown run. Any other
+/// failure is an unknown run to the caller too, and its cause is recorded as a
+/// `WARN`.
+fn read_record<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    fs: &fsa::FsAccess,
+    base: &StoreBase,
+    run_id: &str,
+) -> Result<GraduationRun, String> {
+    match fs.read_toml::<GraduationRun>(base.record(run_id)) {
+        Ok(run) => Ok(run),
+        Err(fsa::FsError::NotFound { .. }) => Err(ERR_UNKNOWN_RUN.to_string()),
+        Err(error) => {
+            logging::log_warn(
+                app,
+                &BUFFER,
+                &[Domain::Backend],
+                "graduation could not read a run record",
+                log_fields! { "run_id" => run_id, "error" => error.to_string() },
+            );
+            Err(ERR_UNKNOWN_RUN.to_string())
+        }
+    }
 }
 
 /// GXD-FR-QGYA: write one run durably, and tell every reader.
@@ -29,54 +53,81 @@ pub fn save_run<R: tauri::Runtime>(
     let base = store::store_base(app)?;
     // The order's index carries a summary of each run, so a reader that needs
     // the order or a draft's lock opens one file rather than every record.
-    let mut index = store::read_queue_index(&fs, &base, &run.project_key);
-    // GRD-FR-KSMB: a write is a move too. A loop that a command stopped saves
-    // a copy that still reads `working`, and that copy must not bring back a
-    // run the command rested or ended.
-    let stored = index.runs.iter().find(|e| e.run_id == run.id).map(|e| e.state);
-    if let Some(stored) =
-        stored.filter(|stored| transitions::agent_work_refused(app, *stored, run.state, &run.id))
-    {
-        logging::log_warn(
+    // GRD-FR-KYFJ: the record and the order are written under the order's
+    // hold, and an order that cannot be read refuses the save.
+    let project_key = run.project_key.clone();
+    store::update_queue_index(app, &fs, &base, &project_key, |index| {
+        // GRD-FR-KSMB: a write is a move too. A loop that a command stopped
+        // saves a copy that still reads `working`, and that copy must not bring
+        // back a run the command rested or ended.
+        let stored = index.runs.iter().find(|e| e.run_id == run.id).map(|e| e.state);
+        if let Some(stored) = stored
+            .filter(|stored| transitions::agent_work_refused(app, *stored, run.state, &run.id))
+        {
+            logging::log_warn(
+                app,
+                &BUFFER,
+                &[Domain::Backend],
+                "graduation refused to save a run at rest as agent work",
+                log_fields! {
+                    "run_id" => run.id.clone(),
+                    "stored_state" => stored.as_str().to_string(),
+                    "state" => run.state.as_str().to_string(),
+                },
+            );
+            return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", stored.as_str()));
+        }
+        store::write_run_record(&fs, &base, run)?;
+        let entry = store::QueueIndexEntry {
+            run_id: run.id.clone(),
+            stream_id: run.stream_id.clone(),
+            draft_id: run.input.draft_id.clone(),
+            state: run.state,
+            worktree_path: run
+                .direct_target
+                .as_ref()
+                .map(|target| target.worktree_path.clone())
+                .unwrap_or_default(),
+            dispatched_direct: run.is_dispatched_direct(),
+            merge: run.merge.is_some(),
+            archived: run.archived,
+            dispatched: run.dispatched,
+            pr_summary: run.is_pr_summary(),
+            pr_head: run.pr_summary.as_ref().map(|data| data.head.clone()).unwrap_or_default(),
+        };
+        match index.runs.iter_mut().find(|e| e.run_id == run.id) {
+            Some(existing) => *existing = entry,
+            // GRD-FR-VLFO: a new run is inserted at the latest end of the order.
+            None => index.runs.push(entry),
+        }
+        Ok(())
+    })?;
+    events::announce_run(app, run);
+    Ok(())
+}
+
+/// [`save_run`] for a caller that goes on whether or not the save landed.
+///
+/// A failed save is recorded as an `ERROR` that names the run and the
+/// operation, so that it is not lost where the caller drops the result.
+pub fn save_run_logged<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &mut GraduationRun,
+    op: &str,
+) -> Result<(), String> {
+    let saved = save_run(app, run);
+    // A refused move is recorded as a `WARN` where it is refused (GRD-FR-KSMB).
+    let refused_move = |error: &String| error.starts_with(ERR_RUN_STATE_NOT_PERMITTED);
+    if let Some(error) = saved.as_ref().err().filter(|error| !refused_move(error)) {
+        logging::log_error(
             app,
             &BUFFER,
             &[Domain::Backend],
-            "graduation refused to save a run at rest as agent work",
-            log_fields! {
-                "run_id" => run.id.clone(),
-                "stored_state" => stored.as_str().to_string(),
-                "state" => run.state.as_str().to_string(),
-            },
+            "graduation could not save a run",
+            log_fields! { "run_id" => run.id.clone(), "op" => op, "error" => error.clone() },
         );
-        return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", stored.as_str()));
     }
-    store::write_run_record(&fs, &base, run)?;
-    index.project_key = run.project_key.clone();
-    let entry = store::QueueIndexEntry {
-        run_id: run.id.clone(),
-        stream_id: run.stream_id.clone(),
-        draft_id: run.input.draft_id.clone(),
-        state: run.state,
-        worktree_path: run
-            .direct_target
-            .as_ref()
-            .map(|target| target.worktree_path.clone())
-            .unwrap_or_default(),
-        dispatched_direct: run.is_dispatched_direct(),
-        merge: run.merge.is_some(),
-        archived: run.archived,
-        dispatched: run.dispatched,
-        pr_summary: run.is_pr_summary(),
-        pr_head: run.pr_summary.as_ref().map(|data| data.head.clone()).unwrap_or_default(),
-    };
-    match index.runs.iter_mut().find(|e| e.run_id == run.id) {
-        Some(existing) => *existing = entry,
-        // GRD-FR-VLFO: a new run is inserted at the latest end of the order.
-        None => index.runs.push(entry),
-    }
-    store::write_queue_index(&fs, &base, &index)?;
-    events::announce_run(app, run);
-    Ok(())
+    saved
 }
 
 /// GXD-FR-HGSU: record what an agent stopped to ask.

@@ -11,6 +11,8 @@ interface NoteOverlayProps {
   publishAvailability: PublishAvailability;
   onPublish: (item: NoteListItem) => void;
   moveTargets: MoveTarget[] | null;
+  /** The artifacts to move to could not be read. */
+  moveTargetsFailed?: boolean;
   moveFilter: string;
   setMoveFilter: (text: string) => void;
   reminderDraft: string;
@@ -85,6 +87,7 @@ export function NoteOverlay({
   publishAvailability,
   onPublish,
   moveTargets,
+  moveTargetsFailed = false,
   moveFilter,
   setMoveFilter,
   reminderDraft,
@@ -268,7 +271,12 @@ export function NoteOverlay({
       <div className="menu-sep"></div>
       <div className="notes-move__list">
         {moveTargets === null && <div className="menu-item menu-item--disabled">Loading…</div>}
-        {moveTargets !== null && matches.length === 0 && (
+        {moveTargetsFailed && (
+          <div className="menu-item menu-item--disabled" role="alert">
+            The artifacts could not be read.
+          </div>
+        )}
+        {!moveTargetsFailed && moveTargets !== null && matches.length === 0 && (
           <div className="menu-item menu-item--disabled">No artifact matches.</div>
         )}
         {matches.map((target) => (

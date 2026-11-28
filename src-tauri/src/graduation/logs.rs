@@ -230,7 +230,7 @@ pub fn retry_pending<R: tauri::Runtime>(
                 "graduation replayed the log writes a run was resting on",
                 log_fields! { "run_id" => run.id.clone() },
             );
-            let _ = super::save_run(app, run);
+            let _ = super::save_run_logged(app, run, "logs::retry_pending");
             true
         }
         Err(failure) => {
@@ -239,7 +239,7 @@ pub fn retry_pending<R: tauri::Runtime>(
             let settled = indexes.clone();
             drop(held);
             run.logs = settled;
-            let _ = super::save_run(app, run);
+            let _ = super::save_run_logged(app, run, "logs::retry_pending");
             false
         }
     }

@@ -71,6 +71,21 @@ impl Default for GuardCommand {
     }
 }
 
+/// The words of a process that could not start: the guest's message, then
+/// the step and the errno name where the guest gave them.
+fn exec_failure_text(error: &microsandbox::protocol::exec::ExecFailed) -> String {
+    let detail: Vec<String> =
+        [error.stage.as_deref().map(|stage| format!("stage {stage}")), error.errno_name.clone()]
+            .into_iter()
+            .flatten()
+            .collect();
+    if detail.is_empty() {
+        error.message.clone()
+    } else {
+        format!("{} ({})", error.message, detail.join(", "))
+    }
+}
+
 impl MicrosandboxRuntime {
     /// EAC-FR-JRVY / EAC-FR-WTFH: run one `/bin/sh -c` script of this module
     /// in the running `vm` as root, bounded by [`REFRESH_BOUND`].
@@ -553,9 +568,19 @@ impl SandboxRuntime for MicrosandboxRuntime {
                             break;
                         }
                         ExecEvent::Failed(error) => {
-                            return Err(RuntimeError::LaunchFailed(format!("{error:?}")));
+                            return Err(RuntimeError::LaunchFailed(exec_failure_text(&error)));
                         }
-                        _ => {}
+                        // The start of the process changes nothing in the run.
+                        ExecEvent::Started { .. } => {}
+                        // EAC-FR-33: a stdin write that failed is not an error,
+                        // as the agent may stop reading once it has what it
+                        // needs. It is logged rather than dropped.
+                        ExecEvent::StdinError(error) => {
+                            if let Some(note) = process.unread_event {
+                                let errno = error.errno_name.as_deref().unwrap_or("no errno");
+                                note(&format!("stdin write failed ({errno})"));
+                            }
+                        }
                     },
                 }
             }
@@ -639,6 +664,23 @@ mod tests {
         MicrosandboxError::Image(ImageError::Io(std::io::Error::other(
             "database error: Connection Error: error returned from database: (code: 26) file is not a database",
         )))
+    }
+
+    // EAC-FR-33: a process that could not start is told in the guest's words,
+    // with its step and errno name, and not as a debug dump.
+    #[test]
+    fn a_failed_start_is_told_in_words() {
+        use microsandbox::protocol::exec::{ExecFailed, ExecFailureKind};
+        let failed = ExecFailed {
+            kind: ExecFailureKind::NotFound,
+            errno: Some(2),
+            errno_name: Some("ENOENT".to_string()),
+            message: "claude: not found".to_string(),
+            stage: Some("execvp".to_string()),
+        };
+        assert_eq!(exec_failure_text(&failed), "claude: not found (stage execvp, ENOENT)");
+        let bare = ExecFailed { errno: None, errno_name: None, stage: None, ..failed };
+        assert_eq!(exec_failure_text(&bare), "claude: not found");
     }
 
     // EAC-FR-SQWO: the message of a catalog that cannot be read names a

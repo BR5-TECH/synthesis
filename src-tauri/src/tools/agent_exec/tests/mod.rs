@@ -61,6 +61,7 @@ mod final_event_launch;
 mod final_event_runs;
 mod gateway_env;
 mod image_probe;
+mod image_pull;
 mod merge_turns;
 mod milestones;
 mod observers;
@@ -71,6 +72,7 @@ mod sandbox_launch;
 mod sandbox_probe;
 mod surface;
 mod task_document;
+mod vendor_failure;
 mod watching;
 
 /// The sample well-formed token AIC's own suite uses (AIC-FR-27). It is a fake value.
@@ -342,14 +344,12 @@ impl DockerRuntime for RecordingRuntime {
         })
     }
 
-    fn ensure_image<'a>(&'a self, image: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
+    /// An image that is not available is absent, and the default pull of the
+    /// seam fails, so the launch reads `ImageUnavailable`.
+    fn has_image<'a>(&'a self, image: &'a str) -> BoxFuture<'a, Result<bool, RuntimeError>> {
         Box::pin(async move {
             self.images_asked.lock().unwrap().push(image.to_string());
-            if self.image_available {
-                Ok(())
-            } else {
-                Err(RuntimeError::ImageUnavailable)
-            }
+            Ok(self.image_available)
         })
     }
 

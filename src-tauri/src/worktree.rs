@@ -412,7 +412,9 @@ pub(crate) fn head_of(path: &Path) -> (Option<String>, String, bool) {
 }
 
 fn entry_for(path: &Path, is_primary: bool, missing_branch: Option<String>) -> WorktreeEntry {
-    let is_missing = !path.is_dir();
+    // A linked worktree stands anywhere on the machine, outside every root of
+    // the instance, so its folder is asked with the named probe.
+    let is_missing = !crate::fs::probe_is_dir(path);
     let (branch, head_short_hash, is_detached) =
         if is_missing { (missing_branch, String::new(), false) } else { head_of(path) };
     WorktreeEntry {

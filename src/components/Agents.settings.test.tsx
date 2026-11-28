@@ -413,6 +413,41 @@ describe("AGT-FR-09 … AGT-FR-21: the Personal Agents section", () => {
     expect(voice).toHaveValue("female");
   });
 
+  it("AGT-FR-DIVM: a provider that cannot be read is stated, and the voice keeps its value", async () => {
+    backend({ agents: [agent({ id: "a1", nickname: "arch", voice: "female" })] });
+    const inner = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd === "list_voice_ai_voices") return Promise.resolve(null);
+      if (cmd === "list_voice_ai_integrations") return Promise.reject(new Error("store unreadable"));
+      return inner(cmd, args);
+    });
+    render(<PersonalAgents />);
+    await userEvent.click(await screen.findByTestId("agent-edit"));
+    const editor = await screen.findByTestId("agent-editor");
+    expect(
+      await within(editor).findByTestId("agent-voice-provider-unreadable"),
+    ).toHaveTextContent("The Voice AI provider could not be read");
+    expect(within(editor).getByTestId("agent-voice")).toHaveValue("female");
+  });
+
+  it("AGT-FR-DIVM: a provider that is read is not reported as unreadable", async () => {
+    backend({ agents: [agent({ id: "a1", nickname: "arch" })] });
+    const inner = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd === "list_voice_ai_voices") return Promise.resolve(null);
+      if (cmd === "list_voice_ai_integrations") {
+        return Promise.resolve({ active: "openai", records: [] });
+      }
+      return inner(cmd, args);
+    });
+    render(<PersonalAgents />);
+    await userEvent.click(await screen.findByTestId("agent-edit"));
+    const editor = await screen.findByTestId("agent-editor");
+    // The provider read has landed: only it enables the field.
+    await waitFor(() => expect(within(editor).getByTestId("agent-voice")).toBeEnabled());
+    expect(within(editor).queryByTestId("agent-voice-provider-unreadable")).toBeNull();
+  });
+
   it("AGT-FR-HXVQ: a Custom provider gets the two selectors, and a choice saves the composed name", async () => {
     const b = backend({ agents: [agent({ id: "a1", nickname: "arch", voice: "female-polish" })] });
     const inner = invokeMock.getMockImplementation()!;

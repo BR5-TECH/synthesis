@@ -5,6 +5,7 @@ use super::*;
 use crate::global_settings::GlobalSettingsStore;
 use crate::project::OpenProject as _;
 use crate::project::ProjectState;
+use crate::project_scope::context::JoinLogged as _;
 use crate::project_scope::events::EmitToProject;
 use tauri::Manager;
 
@@ -188,6 +189,7 @@ pub async fn confirm_change_action_request<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
+    let log_sink = app.clone();
     crate::project_scope::context::spawn_blocking(move || {
         let (store, by) = decision_context(&app).inspect_err(|code| {
             log_refusal(&app, "confirm", code, Subject::unknown(&request_id))
@@ -195,6 +197,7 @@ where
         confirm_action_request(&app, &store, &AppStarter { app: &app }, &request_id, &by)
     })
     .await
+    .join_logged(&log_sink, "change_action_requests::confirm_change_action_request")
     .map_err(|_| crate::openspec::Refusal::from(ERR_WRITE_FAILED))?
 }
 

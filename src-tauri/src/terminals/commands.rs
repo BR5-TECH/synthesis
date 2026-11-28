@@ -1,6 +1,7 @@
 //! The Tauri commands of the terminal session module. Names match
 //! `../ui/TRM-terminals.md` (TRS contract surface).
 
+use crate::project_scope::context::JoinLogged as _;
 use std::sync::Arc;
 
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -70,6 +71,7 @@ pub async fn create_terminal(
         service::create(&worker, target, kind, vendor, start_folder)
     })
     .await
+    .join_logged(&app, "terminals::create_terminal")
     .unwrap_or_else(|_| Err(TerminalError::new("start_failed")));
     logged(&app, "create", result)
 }

@@ -8,6 +8,7 @@ import { useState } from "react";
 import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
 import type { NewDraftProposal } from "../../../types";
+import { newDraftMessage } from "../messages";
 import { askForNextDraft } from "./decompositionDispatch";
 
 export function DecompositionNextStep({
@@ -40,7 +41,7 @@ export function DecompositionNextStep({
       },
       (e: unknown) => {
         setBusy(false);
-        setError(String(e));
+        setError(newDraftMessage(e, "The decomposition could not be confirmed. Nothing was changed."));
         logWarn(["frontend"], "decomposition could not be confirmed", {
           draftId: newest.draftId,
           error: String(e).slice(0, 80),

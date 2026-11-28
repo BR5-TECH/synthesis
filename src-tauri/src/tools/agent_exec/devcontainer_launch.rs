@@ -264,7 +264,9 @@ impl AgentCliExecutor {
             .map_err(|e| start_failed_because("override_not_written", e.to_string()))?;
         // DVC-FR-DCQG: the folder is the owner's alone, so an env file in it
         // is never readable by another user, also while it is written.
-        restrict_to_owner(&folder, 0o700);
+        // A folder that cannot be made private refuses the launch.
+        restrict_to_owner(&folder, 0o700)
+            .map_err(|e| start_failed_because("folder_not_private", e))?;
         let start = DevcontainerStart {
             scope_key: scope_key.clone(),
             project_key: context.project_key.to_string(),
@@ -296,7 +298,22 @@ impl AgentCliExecutor {
                     .fs
                     .write_text_atomic(&env_file, &text)
                     .map_err(|e| RuntimeError::LaunchFailed(e.to_string()))?;
-                restrict_to_owner(&env_file, 0o600);
+                // DVC-FR-DCQG: an env file that cannot be made private holds
+                // values another user could read, so it goes and the launch is
+                // refused.
+                if let Err(kind) = restrict_to_owner(&env_file, 0o600) {
+                    let _ = context.fs.delete_path(&env_file, false);
+                    logging::log_error(
+                        sink,
+                        &BUFFER,
+                        &[Domain::Ai, Domain::Backend],
+                        "dev container env file could not be made private",
+                        log_fields! { "container" => running.container_id.as_str(), "error" => kind },
+                    );
+                    return Err(RuntimeError::LaunchFailed(
+                        "the env file of the turn could not be made private".to_string(),
+                    ));
+                }
                 let argv = exec_args(
                     &running,
                     run.worktree,
@@ -428,17 +445,23 @@ impl AgentCliExecutor {
 }
 
 /// DVC-FR-DCQG: an owner-only mode for the scope folder and its env files.
-pub(super) fn restrict_to_owner(path: &Path, mode: u32) {
+///
+/// The error is the kind of the failure alone, which names no path.
+pub(super) fn restrict_to_owner(path: &Path, mode: u32) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         // FSA-FR-19 exception, deliberate: the entry is one the executor itself
         // just wrote under the application data folder, and FsAccess has no
         // operation that sets a mode.
-        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+            .map_err(|e| e.kind().to_string())
     }
     #[cfg(not(unix))]
-    let _ = (path, mode);
+    {
+        let _ = (path, mode);
+        Ok(())
+    }
 }
 
 #[cfg(test)]

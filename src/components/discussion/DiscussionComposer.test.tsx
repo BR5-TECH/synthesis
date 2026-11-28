@@ -20,10 +20,17 @@ import {
   setComposerAttachments,
   setComposerBody,
 } from "../../state/discussionSession";
+import { resetLogBufferForTest } from "../../logging";
 import type { Agent, Discussion, ProjectAgent } from "../../types";
 
-beforeEach(() => clearAllDiscussionSessions());
-afterEach(cleanup);
+beforeEach(() => {
+  clearAllDiscussionSessions();
+  resetLogBufferForTest();
+});
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 const human = { kind: "human", login: "raver119" } as const;
 
@@ -352,5 +359,69 @@ describe("DiscussionComposer opening mode", () => {
     render(<DiscussionComposer {...opening({ alwaysShowCancel: true, onCancel })} />);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** A file whose bytes answer `read`, so a test decides if the read fails. */
+function file(name: string, read: () => Promise<ArrayBuffer>): File {
+  const f = new File(["x"], name, { type: "image/png" });
+  Object.defineProperty(f, "arrayBuffer", { value: read });
+  return f;
+}
+
+const readable = (name: string) => file(name, () => Promise.resolve(new Uint8Array([1]).buffer));
+
+function drop(files: File[]) {
+  const target = document.querySelector(".comment-composer") as HTMLElement;
+  fireEvent.drop(target, { dataTransfer: { files } });
+}
+
+describe("DiscussionComposer attachments", () => {
+  it("CMT-FR-45: a dropped file that cannot be read is not attached, and the composer says so", async () => {
+    render(<DiscussionComposer {...replyProps()} />);
+    drop([file("gone.png", () => Promise.reject(new Error("file removed")))]);
+
+    expect(await screen.findByTestId("discussion-composer-attach-error")).toHaveTextContent(
+      "gone.png could not be read, so it was not attached.",
+    );
+    expect(screen.queryByTestId("comment-pending-attachments")).toBeNull();
+    expect(getDiscussionSession("d1").attachments).toHaveLength(0);
+  });
+
+  it("CMT-FR-45: of two dropped files, the readable one is attached and the error names the other", async () => {
+    render(<DiscussionComposer {...replyProps()} />);
+    drop([readable("shot.png"), file("gone.png", () => Promise.reject(new Error("file removed")))]);
+
+    const error = await screen.findByTestId("discussion-composer-attach-error");
+    expect(error).toHaveTextContent("gone.png could not be read, so it was not attached.");
+    expect(error).not.toHaveTextContent("shot.png");
+    const strip = screen.getByTestId("comment-pending-attachments");
+    expect(strip).toHaveTextContent("shot.png");
+    expect(strip).not.toHaveTextContent("gone.png");
+    expect(getDiscussionSession("d1").attachments).toHaveLength(1);
+  });
+
+  it("CMT-FR-45: a later file that can be read clears the statement and attaches", async () => {
+    render(<DiscussionComposer {...replyProps()} />);
+    drop([file("gone.png", () => Promise.reject(new Error("file removed")))]);
+    await screen.findByTestId("discussion-composer-attach-error");
+
+    drop([readable("shot.png")]);
+
+    expect(await screen.findByTestId("comment-pending-attachments")).toHaveTextContent("shot.png");
+    expect(screen.queryByTestId("discussion-composer-attach-error")).toBeNull();
+  });
+
+  it("CMT-FR-46: removing a pending chip keeps the next chip's own element", async () => {
+    render(<DiscussionComposer {...replyProps()} />);
+    drop([readable("one.png"), readable("two.png")]);
+    const strip = await screen.findByTestId("comment-pending-attachments");
+    await screen.findByText("two.png");
+    const second = screen.getByText("two.png").closest(".comment-attach__chip");
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove attachment one.png" }));
+
+    expect(strip.querySelectorAll(".comment-attach__chip")).toHaveLength(1);
+    expect(screen.getByText("two.png").closest(".comment-attach__chip")).toBe(second);
   });
 });

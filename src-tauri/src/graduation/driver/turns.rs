@@ -45,7 +45,7 @@ pub(super) fn record_turn_end<R: tauri::Runtime>(
     // read it, so the record is brought up to what both threads wrote before
     // it is saved.
     logs::refresh(app, run);
-    let _ = crate::graduation::save_run(app, run);
+    let _ = crate::graduation::save_run_logged(app, run, "turns::record_turn_end");
 }
 
 /// The outcomes every turn shares, and what each rests the run on.

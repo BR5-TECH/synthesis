@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use super::final_event::FinalEventRule;
-use super::launch_outcome::{remove_confirmed, resume_unavailable};
+use super::launch_outcome::{cancelled_before_launch, remove_confirmed, resume_unavailable};
 use super::*;
 
 impl AgentCliExecutor {
@@ -456,13 +456,37 @@ impl AgentCliExecutor {
             // that cannot find or fetch it is `ImageUnavailable`. `ensure_image`
             // inspects before it pulls, so an image the author built locally runs
             // without a registry ever being reached.
-            runtime.ensure_image(&image).await.map_err(|error| match error {
+            // EAC-FR-GRVN: the pull has its own bound and the launch's token.
+            let ready = super::image_pull::ensure_image(
+                sink,
+                runtime.as_ref(),
+                &image,
+                &request.cancellation,
+            )
+            .await
+            .map_err(|error| match error {
                 RuntimeError::ImageUnavailable => {
                     AgentExecutionError::ImageUnavailable(vendor.clone())
                 }
                 RuntimeError::Unavailable => AgentExecutionError::RuntimeUnavailable,
                 RuntimeError::LaunchFailed(reason) => AgentExecutionError::LaunchFailed(reason),
             })?;
+            if ready == super::image_pull::ImageReady::Cancelled {
+                // EAC-FR-25: a cancel during the pull is a cancelled run. No
+                // container was created, so there is nothing to remove.
+                logging::log_info(
+                    sink,
+                    &BUFFER,
+                    &[Domain::Ai, Domain::Backend],
+                    "agent execution finished",
+                    log_fields! {
+                        "vendor" => vendor.as_str(),
+                        "outcome" => ProcessOutcome::Cancelled.as_str(),
+                        "duration_ms" => started.elapsed().as_millis() as u64,
+                    },
+                );
+                return Ok(cancelled_before_launch(started));
+            }
         }
 
         // --- 7. The invocation ------------------------------------------------
@@ -743,6 +767,20 @@ impl AgentCliExecutor {
                         final_event,
                     })
                     .await;
+                // EAC-FR-24: a kill that the runtime refused. The forced
+                // removal below still asks for the container to go.
+                if outcome.as_ref().is_ok_and(|ran| ran.stop_unconfirmed) {
+                    logging::log_warn(
+                        sink,
+                        &BUFFER,
+                        &[Domain::Ai, Domain::Backend],
+                        "agent container kill was not confirmed",
+                        log_fields! {
+                            "vendor" => vendor.as_str(),
+                            "container" => container_name.as_str(),
+                        },
+                    );
+                }
 
                 // EAC-FR-26: removal is confirmed on *every* path out, including the
                 // one where the run itself failed. `--rm` handles a clean exit; a
@@ -809,6 +847,19 @@ impl AgentCliExecutor {
             expected_session_id,
             request.task.result_contract,
         );
+        // EAC-FR-KBVA: a failed run carries what the vendor said about it,
+        // masked as every other path out of this tool is (EAC-FR-29). A
+        // semantic-rebase execution gives no stream excerpt anywhere
+        // (EAC-FR-42), so it carries none.
+        if execution.refusal == Some(EnvelopeInvalid::VendorRunFailed) && observer.logs_activity {
+            execution.vendor_failure = execution
+                .stdout
+                .as_utf8()
+                .and_then(|text| descriptor.reported_failure(text))
+                .and_then(|message| {
+                    protocol::vendor_failure_line(&message, &observer.secret_refs())
+                });
+        }
         // EAC-FR-IGXZ: a Codex session says which mode it ran under, whatever
         // the envelope reported, so a later resume can tell.
         if let (Some(mode), Some(session)) = (codex_auth_mode, execution.session.as_mut()) {
@@ -884,69 +935,12 @@ impl AgentCliExecutor {
             }));
         }
         if execution.process_outcome != ProcessOutcome::Completed {
-            // EAC-FR-29: the excerpt is masked against everything this launch
-            // handed the container that a record may not carry — the secrets in
-            // its environment, the credential paths that are a credential's
-            // location rather than its value, and the session identities. The
-            // session ids are here because EAC-FR-29 bars a session or resume
-            // field from *any* record without exception, and a CLI that cannot
-            // find a session names it in the sentence that says so — which is
-            // exactly the sentence this excerpt exists to carry.
-            // EAC-FR-42: an execution carrying the semantic-rebase mount gets
-            // no excerpt at all. Its streams are file contents rather than
-            // diagnostics, and an excerpt cut from them would put specification
-            // text in the session buffer by the one route nobody writes on
-            // purpose.
-            let stderr_excerpt = if observer.logs_activity {
-                protocol::stderr_excerpt(
-                    &execution.stderr.bytes,
-                    execution.stderr.truncated,
-                    &observer.secret_refs(),
-                )
-            } else {
-                None
-            };
-            logging::log_warn(
+            super::finish::warn_incomplete(
                 sink,
-                &BUFFER,
-                &[Domain::Ai, Domain::Backend],
-                "agent execution did not complete",
-                log_fields! {
-                    "vendor" => vendor.as_str(),
-                    // The one thing that makes a failed turn findable while it
-                    // is still on the machine: `docker logs` is gone with the
-                    // container, but the name is what a reader searches their
-                    // own shell history and this session's INFO records for.
-                    "container" => container_name.as_str(),
-                    "outcome" => execution.process_outcome.as_str(),
-                    // Why the output was rejected, where that is the reason.
-                    // "invalid_structured_output" alone leaves a reader unable
-                    // to tell prose from a schema violation from a stream that
-                    // was cut short.
-                    "reason" => execution.refusal.as_ref().map(EnvelopeInvalid::as_str),
-                    // EAC-FR-29 keeps every byte of both streams out of a
-                    // record. Their shape is not a byte of them, and it is what
-                    // separates the failures a reader would otherwise have to
-                    // guess between: a CLI that refused its arguments writes a
-                    // line to stderr and nothing to stdout, one that died
-                    // mid-answer writes to stdout and stops, and one that never
-                    // started writes to neither.
-                    "exit_code" => execution.exit_code,
-                    "stdout_bytes" => execution.stdout.bytes.len(),
-                    "stderr_bytes" => execution.stderr.bytes.len(),
-                    "stdout_truncated" => execution.stdout.truncated,
-                    "stderr_truncated" => execution.stderr.truncated,
-                    // The same number the INFO record above carries, not a
-                    // second reading of the clock. Two records a reader lines up
-                    // side by side should not disagree about how long one run
-                    // took.
-                    "duration_ms" => execution.duration_ms,
-                    // The sentence the CLI itself wrote about why it stopped.
-                    // Everything above narrows a failure down; this is what
-                    // names it, and without it a reader has to reproduce the
-                    // container by hand to read one line.
-                    "stderr_excerpt" => stderr_excerpt,
-                },
+                &observer,
+                vendor.as_str(),
+                &container_name,
+                &execution,
             );
         }
 

@@ -224,7 +224,8 @@ pub fn start_watching<R: tauri::Runtime>(
     watcher: &ProjectWatcher,
     root: &crate::fs::RootFs,
 ) {
-    if !root.exists() {
+    // The root itself, asked through its instance.
+    if !root.exists("") {
         // Nothing to watch (e.g. a not-yet-cloned git URL handle); leave any
         // prior watcher torn down.
         watcher.stop();

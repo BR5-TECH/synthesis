@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import * as api from "../../api";
+import { logWarn } from "../../logging";
 import { imageRefusal } from "./labels";
 
 export function useDraftImages(input: {
@@ -145,7 +146,12 @@ export function useDraftImages(input: {
       announceImage("The prompt could not be written. The image was not inserted.");
       try {
         await api.discardDraftImage(draftId, path);
-      } catch {
+      } catch (error) {
+        logWarn(["frontend"], "draft image could not be discarded", {
+          draftId,
+          path,
+          error: String(error),
+        });
         // DAS-FR-28: left for the next pass, and never reported to the author —
         // the failure they are owed is the write's, which they already have.
       }
@@ -164,10 +170,16 @@ export function useDraftImages(input: {
    * rather than to the author.
    */
   useEffect(() => {
-    void api.sweepDraftAssets(draftId).catch(() => {});
-    return () => {
-      void api.sweepDraftAssets(draftId).catch(() => {});
-    };
+    const sweep = (trigger: "open" | "close") =>
+      void api.sweepDraftAssets(draftId).catch((error) => {
+        logWarn(["frontend"], "draft asset sweep failed", {
+          draftId,
+          trigger,
+          error: String(error),
+        });
+      });
+    sweep("open");
+    return () => sweep("close");
   }, [draftId]);
 
   return { imageStatus, imageError, imageHost, announceImage };

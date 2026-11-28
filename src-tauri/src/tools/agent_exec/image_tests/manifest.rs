@@ -11,6 +11,8 @@ fn no_image_identity_is_named_outside_the_manifest() {
         ("descriptor.rs", include_str!("../descriptor.rs")),
         ("protocol.rs", include_str!("../protocol.rs")),
         ("runtime.rs", include_str!("../runtime.rs")),
+        ("runtime/engine.rs", include_str!("../runtime/engine.rs")),
+        ("runtime/pull.rs", include_str!("../runtime/pull.rs")),
     ] {
         for identity in ["ghcr.io/", "sha256:"] {
             // `descriptor.rs` names the unpublished sentinel by construction —
@@ -34,6 +36,8 @@ fn no_image_identity_is_named_outside_the_manifest() {
             ("descriptor/claude_code.rs", include_str!("../descriptor/claude_code.rs")),
             ("descriptor/codex.rs", include_str!("../descriptor/codex.rs")),
             ("runtime.rs", include_str!("../runtime.rs")),
+            ("runtime/engine.rs", include_str!("../runtime/engine.rs")),
+            ("runtime/pull.rs", include_str!("../runtime/pull.rs")),
         ] {
             assert!(!source.contains(version.as_str()), "{name} hardcodes {vendor}'s CLI version");
         }
@@ -86,6 +90,8 @@ fn nothing_in_the_application_writes_the_shipped_manifest() {
     for (name, source) in [
         ("agent_exec.rs", include_str!("../../agent_exec.rs")),
         ("runtime.rs", include_str!("../runtime.rs")),
+        ("runtime/engine.rs", include_str!("../runtime/engine.rs")),
+        ("runtime/pull.rs", include_str!("../runtime/pull.rs")),
         ("images.rs", include_str!("../../../project_settings/images.rs")),
         ("image_builder.rs", include_str!("../../../project_settings/image_builder.rs")),
     ] {
@@ -98,6 +104,8 @@ fn nothing_in_the_application_writes_the_shipped_manifest() {
         ("agent_exec.rs", include_str!("../../agent_exec.rs")),
         ("descriptor.rs", include_str!("../descriptor.rs")),
         ("runtime.rs", include_str!("../runtime.rs")),
+        ("runtime/engine.rs", include_str!("../runtime/engine.rs")),
+        ("runtime/pull.rs", include_str!("../runtime/pull.rs")),
         ("images.rs", include_str!("../../../project_settings/images.rs")),
         ("image_builder.rs", include_str!("../../../project_settings/image_builder.rs")),
     ] {

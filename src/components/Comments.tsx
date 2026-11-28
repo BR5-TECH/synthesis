@@ -18,7 +18,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import * as api from "../api";
 import type { CommentsPanel } from "../hooks/useCommentsPanelState";
-import { onDiscussionChanged } from "../events";
+import { DISCUSSION_CHANGED, onDiscussionChanged } from "../events";
+import { logError } from "../logging";
 import {
   type Discussion,
   type DiscussionListItem,
@@ -183,7 +184,12 @@ export function Comments({ panel, onReveal }: CommentsProps) {
         if (cancelled) fn();
         else unlisten = fn;
       })
-      .catch(() => {});
+      .catch((error) => {
+        logError(["frontend"], "event subscription failed", {
+          event: DISCUSSION_CHANGED,
+          error: String(error),
+        });
+      });
     return () => {
       cancelled = true;
       unlisten?.();

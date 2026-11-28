@@ -316,7 +316,7 @@ async fn drive<R: tauri::Runtime>(
     // later interruption of this same run skip a work turn it never stopped in.
     if run.checkpoint.resume_part.is_some() {
         run.checkpoint.resume_part = None;
-        let _ = crate::graduation::save_run(app, &mut run);
+        let _ = crate::graduation::save_run_logged(app, &mut run, "drive::drive");
     }
     loop {
         if let Some(reason) = cancellation_reason(app, run_id, &cancellation) {
@@ -686,7 +686,7 @@ async fn review_turn<R: tauri::Runtime>(
                 "refusals" => run.checkpoint.verdict_refusals as i64,
             },
         );
-        let _ = crate::graduation::save_run(app, run);
+        let _ = crate::graduation::save_run_logged(app, run, "drive::review_turn");
         if run.checkpoint.verdict_refusals >= phases::VERDICT_REFUSAL_BOUND {
             note_blocked(app, run, "review_verdict_invalid");
             let _ = transitions::block(
@@ -832,7 +832,7 @@ pub(super) fn revise_or_rest<R: tauri::Runtime>(
     }
     // GRL-FR-ARPX: this is the one place a pass advances.
     run.checkpoint.pass = run.pass() + 1;
-    let _ = crate::graduation::save_run(app, run);
+    let _ = crate::graduation::save_run_logged(app, run, "drive::revise_or_rest");
     let _ = transitions::enter_stage(
         app,
         run,

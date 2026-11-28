@@ -1,16 +1,18 @@
 /**
  * Creating a work stream
  * (`../../../specifications/ui/WSS-work-stream-selector.md` WSS-FR-XZRO,
- * WSS-FR-CRJD).
+ * WSS-FR-CRJD, WSS-FR-DNTR).
  *
  * Two inputs and no more: a name, and the branch the stream is created from.
  * A refusal renders inline against the field it is about and the dialog stays
- * open with what the author typed.
+ * open with what the author typed. While a creation runs, no second creation
+ * starts, and Escape does not close the dialog.
  */
 
 import { useEffect, useState } from "react";
 
 import * as api from "../../api";
+import { logWarn } from "../../logging";
 import { STREAM_ERRORS, type BranchEntry } from "../../types";
 import { refusalText, splitRefusal } from "./refusals";
 
@@ -34,10 +36,27 @@ export function NewStreamDialog({
     api
       .listWorktreesAndBranches()
       .then((listing) => setBranches(listing.branches))
-      .catch(() => setBranches([]));
+      .catch((error) => {
+        // The select falls back to the active branch alone.
+        logWarn(["frontend"], "new stream dialog could not list branches", {
+          error: String(error),
+        });
+        setBranches([]);
+      });
   }, []);
 
+  // WSS-FR-DNTR: Escape closes the dialog when no creation is in flight.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !running) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [running, onClose]);
+
   const submit = () => {
+    // WSS-FR-DNTR: a creation in flight blocks a second one.
+    if (running) return;
     setNameError(null);
     setBranchError(null);
     if (name.trim() === "") {
@@ -53,9 +72,10 @@ export function NewStreamDialog({
       })
       .catch((reason) => {
         setRunning(false);
+        const [code] = splitRefusal(String(reason));
+        logWarn(["frontend"], "work stream creation refused", { code });
         // WSS-FR-CRJD: rendered against the field it is about, and the dialog
         // stays open with what the author typed still in it.
-        const [code] = splitRefusal(String(reason));
         if (
           code === STREAM_ERRORS.nameTaken ||
           code === STREAM_ERRORS.nameInvalid
@@ -72,8 +92,18 @@ export function NewStreamDialog({
   };
 
   return (
-    <div className="scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-labelledby="new-stream-title">
+    <div
+      className="scrim"
+      data-testid="new-stream-scrim"
+      // WSS-FR-DNTR: a creation in flight keeps the dialog open.
+      onClick={(e) => e.target === e.currentTarget && !running && onClose()}
+    >
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="new-stream-title"
+      >
         <div className="modal__head">
           <h2 className="modal__title" id="new-stream-title">
             New work stream

@@ -141,3 +141,23 @@ fn a_dev_container_launch_is_resolved_or_refused() {
     assert_eq!(launch.config_hash, config::config_hash(&root, &launch.config).unwrap());
     assert_eq!(launch.docker, docker.to_string_lossy());
 }
+
+// DVC-FR-DCQG: the owner-only mode is set, and a mode that cannot be set is an
+// error that the launch acts on, never a silent pass. The error names the kind
+// of failure and no path.
+#[cfg(unix)]
+#[test]
+fn restrict_to_owner_reports_a_mode_it_cannot_set() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().expect("a directory");
+    let file = dir.path().join("turn.env");
+    std::fs::write(&file, "A=1\n").expect("the env file");
+
+    restrict_to_owner(&file, 0o600).expect("the mode is set");
+    let mode = std::fs::metadata(&file).expect("metadata").permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+
+    let absent = dir.path().join("absent.env");
+    let error = restrict_to_owner(&absent, 0o600).expect_err("no file, no mode");
+    assert!(!error.contains("absent.env"), "{error}");
+}

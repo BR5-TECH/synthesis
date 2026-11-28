@@ -67,7 +67,7 @@ pub(super) fn finish<R: tauri::Runtime>(
         .map(|summary| summary.description.clone())
         .unwrap_or_else(|| verdict.rationale.clone());
     run.run_summary = summary;
-    let _ = crate::graduation::save_run(app, run);
+    let _ = crate::graduation::save_run_logged(app, run, "rework_finish::finish");
     record(app, run, worktree, &rationale)
 }
 
@@ -161,7 +161,7 @@ fn complete<R: tauri::Runtime>(
     }
     run.checkpoint.resume_part = None;
     transitions::clear_block_count(run);
-    let _ = crate::graduation::save_run(app, run);
+    let _ = crate::graduation::save_run_logged(app, run, "rework_finish::complete");
     let recorded = StructuredEvent::new(GraduationLogProducer::Commit, "rework recorded")
         .with("hunks", hunk_count as u64)
         .with("proposal", proposal_id.is_some());

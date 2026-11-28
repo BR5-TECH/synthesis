@@ -221,6 +221,42 @@ fn claude_codes_events_are_read_as_activity() {
     assert_eq!(multiline.summary, "one two three");
 }
 
+/// EAC-FR-33 / CCP-FR-27 — a content block outside the vocabulary is named in
+/// the summary and never dropped. With nothing more than text beside it the
+/// event is unrecognized; a tool call keeps its kind.
+#[test]
+fn claude_codes_unread_content_blocks_are_named_and_not_dropped() {
+    let read = |value: serde_json::Value| descriptor::CLAUDE_CODE.activity(&value.to_string());
+    use descriptor::ActivityKind as K;
+
+    let unread = read(json!({
+        "type": "assistant",
+        "message": { "content": [
+            { "type": "text", "text": "hello" },
+            { "type": "server_tool_use", "id": "x" }
+        ] }
+    }));
+    assert_eq!(unread.kind, K::Unrecognized);
+    assert_eq!(unread.summary, "hello · unread block server_tool_use");
+
+    let beside_a_call = read(json!({
+        "type": "assistant",
+        "message": { "content": [
+            { "type": "tool_use", "name": "Read", "input": { "file_path": "/w/a.md" } },
+            { "type": "image" }
+        ] }
+    }));
+    assert_eq!(beside_a_call.kind, K::ToolCall);
+    assert!(beside_a_call.summary.contains("unread block image"), "{}", beside_a_call.summary);
+
+    let untyped = read(json!({
+        "type": "assistant",
+        "message": { "content": [ { "text": "no type" }, 42 ] }
+    }));
+    assert_eq!(untyped.kind, K::Unrecognized);
+    assert_eq!(untyped.summary, "unread block without a type · unread block 42");
+}
+
 /// CDX-FR-28 — Codex's event stream, read as activity.
 #[test]
 fn codexs_events_are_read_as_activity() {

@@ -179,8 +179,10 @@ where
     let proposal_id = record.id.clone();
 
     // DCP-FR-FKMH: the bytes the update would have to put back.
-    let prior_hunks = root.read_text(hunks_path(&dir, &proposal_id)).ok();
-    let prior_record = root.read_text(record_path(&dir, &proposal_id)).ok();
+    let rollback = crate::prompt_proposals::rollback::UpdateRollback::capture(
+        root,
+        [hunks_path(&dir, &proposal_id), record_path(&dir, &proposal_id)],
+    );
 
     // DCP-FR-QLMH: a legacy proposal is given the row its one change is named by.
     backfill_legacy_ledger(root, &dir, &mut record, &prompt);
@@ -224,19 +226,7 @@ where
     record.legacy = false;
     resettle(&mut record);
 
-    let restore = || {
-        match &prior_hunks {
-            Some(text) => {
-                let _ = root.write_text_atomic(hunks_path(&dir, &proposal_id), text);
-            }
-            None => {
-                let _ = root.delete_under(&dir, format!("{proposal_id}.{HUNKS_EXT}"), false);
-            }
-        }
-        if let Some(text) = &prior_record {
-            let _ = root.write_text_atomic(record_path(&dir, &proposal_id), text);
-        }
-    };
+    let restore = || rollback.restore(app, "draft_proposals::update");
     if root.write_text_atomic(hunks_path(&dir, &proposal_id), &plan.doc.to_toml()).is_err() {
         restore();
         return Err(UpdateRefusal::NotRecorded);

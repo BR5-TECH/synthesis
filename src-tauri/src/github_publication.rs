@@ -31,6 +31,7 @@
 //! GHP-FR-AKUM), and hosts other than `github.com`.
 
 use crate::project::OpenProject as _;
+use crate::project_scope::context::JoinLogged as _;
 use crate::project_scope::events::EmitToProject;
 use tauri::Manager;
 
@@ -152,6 +153,7 @@ where
 {
     crate::project_scope::context::spawn_blocking(work)
         .await
+        .join_logged(&crate::logging::Unpublished, "github_publication::off_thread")
         .map_err(|_| ERR_GITHUB_UNREACHABLE.to_string())?
 }
 

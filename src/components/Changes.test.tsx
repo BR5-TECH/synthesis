@@ -14,6 +14,7 @@ import {
 import type {
   UpstreamSyncState,
 } from "../types";
+import { resetLogBufferForTest } from "../logging";
 import { resetAppPreferencesCache } from "../state/appPreferences";
 import { resetPanelReveals } from "../state/panelReveal";
 import {
@@ -62,6 +63,7 @@ beforeEach(() => {
   // one counter for the app's life, so a suite that does not reset finds its
   // first request already consumed by the previous one.
   resetPanelReveals();
+  resetLogBufferForTest();
   invokeMock.mockReset();
   unlistenMock.mockReset();
   // The preferences record is a module-level cache shared across the process;
@@ -72,7 +74,10 @@ beforeEach(() => {
   backend();
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 // ---------------------------------------------------------------------------
 // Pure tree assembly (CHG-FR-08 / CHG-FR-09)
@@ -203,6 +208,39 @@ describe("modes (CHG-FR-02..FR-07)", () => {
           .map((o) => (o as HTMLOptionElement).value),
       ).toContain("feature/x"),
     );
+  });
+
+  it("CHG-FR-HQLW: a branch list that cannot be read shows the failure at the picker", async () => {
+    backend({ fail: { list_comparison_branches: "git exploded" } });
+    renderPanel();
+    await waitFor(() => expect(calls("list_uncommitted_changes")).toHaveLength(1));
+
+    await userEvent.click(screen.getByRole("radio", { name: "Branch" }));
+
+    expect(await screen.findByTestId("changes-branches-failed")).toHaveTextContent(
+      "Branches could not be loaded",
+    );
+    expect(screen.queryByLabelText("Target branch")).not.toBeInTheDocument();
+  });
+
+  it("CHG-FR-HQLW: Branch mode entered again after a failed read shows the picker once the read succeeds", async () => {
+    backend({ fail: { list_comparison_branches: "git exploded" } });
+    renderPanel();
+    await waitFor(() => expect(calls("list_uncommitted_changes")).toHaveLength(1));
+    await userEvent.click(screen.getByRole("radio", { name: "Branch" }));
+    await screen.findByTestId("changes-branches-failed");
+
+    backend();
+    await userEvent.click(screen.getByRole("radio", { name: "Uncommitted" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Branch" }));
+
+    const picker = await screen.findByLabelText<HTMLSelectElement>("Target branch");
+    await waitFor(() =>
+      expect(within(picker).getAllByRole("option").map((o) => (o as HTMLOptionElement).value)).toContain(
+        "feature/x",
+      ),
+    );
+    expect(screen.queryByTestId("changes-branches-failed")).not.toBeInTheDocument();
   });
 
   it("takes the initial target branch from the repository default (CHG-FR-06)", async () => {

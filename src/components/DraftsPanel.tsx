@@ -215,6 +215,7 @@ export function DraftsPanel({
           return next;
         })
         .catch((e) => {
+          logWarn(["frontend"], "drafts could not be listed", { error: String(e) });
           // Deliberately NOT an empty hierarchy: an empty one is the first-class
           // "this worktree has nothing yet" state (DRP-FR-15), and rendering it
           // for a failed read would present a backend fault as a confirmed-empty
@@ -397,6 +398,7 @@ export function DraftsPanel({
     try {
       await work();
     } catch (e) {
+      logWarn(["frontend"], "draft operation failed", { key, error: String(e) });
       setRowError(key, String(e));
       ok = false;
     } finally {

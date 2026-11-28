@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 
 import { GithubTokens, tokenErrorMessage } from "./GithubTokens";
+import { resetLogBufferForTest } from "../logging";
 import { GITHUB_TOKEN_ERRORS, type GithubTokenRecord } from "../types";
 
 // The section reaches the backend only through `invoke`; mock the bridge so
@@ -41,6 +42,7 @@ function backend(
         case "list_github_tokens":
           return tokens;
         case "open_github_token_creation_page":
+        case "append_log_records":
           return undefined;
         default:
           throw new Error(`unexpected command ${cmd}`);
@@ -50,6 +52,7 @@ function backend(
 }
 
 beforeEach(() => {
+  resetLogBufferForTest();
   invokeMock.mockReset();
   promptMock.mockReset();
   vi.stubGlobal("prompt", promptMock);
@@ -57,6 +60,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  resetLogBufferForTest();
   vi.unstubAllGlobals();
 });
 
@@ -73,6 +77,44 @@ describe("GitHub section — listing and empty state", () => {
     expect(screen.queryByText(/✗/)).not.toBeInTheDocument();
     // The way out of the empty state is offered right there.
     expect(screen.getByRole("button", { name: /Add token/ })).toBeInTheDocument();
+  });
+
+  it("GHA-FR-ENYA, GHA-FR-04: a list that cannot be read renders the failure, not the empty state", async () => {
+    backend([], {
+      list_github_tokens: () => {
+        throw new Error(GITHUB_TOKEN_ERRORS.keychainUnavailable);
+      },
+    });
+    render(<GithubTokens />);
+
+    const failure = await screen.findByTestId("github-tokens-load-failed");
+    expect(within(failure).getByRole("alert")).toHaveTextContent(/could not be read/);
+    expect(failure.textContent).toMatch(/keychain is unavailable/);
+    expect(screen.queryByTestId("github-tokens-empty")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("github-token-row")).not.toBeInTheDocument();
+    expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
+  });
+
+  it("GHA-FR-ENYA: a token added after a failed read reads the list again", async () => {
+    let reads = 0;
+    const added = token({ id: "t2", label: "new one" });
+    backend([], {
+      list_github_tokens: () => {
+        reads += 1;
+        if (reads === 1) throw new Error("io");
+        return [token(), added];
+      },
+      add_github_token: () => added,
+    });
+    render(<GithubTokens />);
+    await screen.findByTestId("github-tokens-load-failed");
+
+    await userEvent.click(screen.getByRole("button", { name: /Add token/ }));
+    await userEvent.type(screen.getByLabelText("Token"), "ghp_secret");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(screen.getAllByTestId("github-token-row")).toHaveLength(2));
+    expect(screen.queryByTestId("github-tokens-load-failed")).not.toBeInTheDocument();
   });
 
   it("GHA-FR-02, GHA-FR-03 shows every field of a row and never more than the masked hint", async () => {

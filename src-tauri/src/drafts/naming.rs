@@ -157,10 +157,14 @@ pub(super) fn staging_name(new_name: &str) -> String {
 /// The staging path a case-only rename of `primary` would have parked it at, if
 /// one is sitting there — which means a rename was interrupted between its two
 /// legs and the file is still present under a name nothing points at.
-pub(super) fn staged_leftover(files_dir: &Path, primary: &str) -> Option<String> {
+pub(super) fn staged_leftover(
+    root: &fs::RootFs,
+    files_dir: &Path,
+    primary: &str,
+) -> Option<String> {
     let (_, current) = split_path(primary);
     let staged = with_basename(primary, &staging_name(current));
-    files_dir.join(&staged).is_file().then_some(staged)
+    root.is_file(files_dir.join(&staged)).then_some(staged)
 }
 
 /// Whether renaming `current` to `new_name` changes nothing but capitalisation

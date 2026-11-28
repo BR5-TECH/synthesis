@@ -17,6 +17,7 @@ pub mod milestones;
 pub mod publish;
 
 use crate::project::OpenProject as _;
+use crate::project_scope::context::JoinLogged as _;
 use crate::project_scope::events::EmitToProject;
 use std::collections::HashSet;
 use std::time::Instant;
@@ -416,12 +417,15 @@ where
     T: Send + 'static,
     F: FnOnce() -> Result<T, DeliveryError> + Send + 'static,
 {
-    crate::project_scope::context::spawn_blocking(work).await.map_err(|_| {
-        DeliveryError::new(
-            crate::github_polling::records::ERR_GITHUB_UNREACHABLE,
-            "The operation stopped unexpectedly.",
-        )
-    })?
+    crate::project_scope::context::spawn_blocking(work)
+        .await
+        .join_logged(&crate::logging::Unpublished, "delivery::off_thread")
+        .map_err(|_| {
+            DeliveryError::new(
+                crate::github_polling::records::ERR_GITHUB_UNREACHABLE,
+                "The operation stopped unexpectedly.",
+            )
+        })?
 }
 
 /// DSR contract surface: `"get delivery settings"`.

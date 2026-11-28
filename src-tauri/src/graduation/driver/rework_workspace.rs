@@ -57,7 +57,7 @@ pub(crate) fn ensure<R: tauri::Runtime>(
     let main = primary(app)?;
     let name = registration(&run.id);
 
-    let stands = crate::graduation::is_directory(&fs, &target);
+    let stands = fs.is_dir(&target);
     let registered = crate::streams::registers_worktree(&main, &name);
     if let (true, true, Some(seed)) = (stands, registered, run.base_commit.clone()) {
         return Ok((target, seed));
@@ -79,7 +79,7 @@ pub(crate) fn ensure<R: tauri::Runtime>(
         )?;
     }
     if let Some(parent) = target.parent() {
-        if !crate::graduation::is_directory(&fs, parent) {
+        if !fs.is_dir(parent) {
             fs.create_dir(parent).map_err(|e| e.to_string())?;
         }
     }
@@ -136,7 +136,7 @@ pub(super) fn prepare<R: tauri::Runtime>(
         Ok((path, seed)) => {
             if run.base_commit.as_deref() != Some(seed.as_str()) {
                 run.base_commit = Some(seed);
-                let _ = crate::graduation::save_run(app, run);
+                let _ = crate::graduation::save_run_logged(app, run, "rework_workspace::prepare");
             }
             Some(path)
         }
@@ -287,9 +287,7 @@ pub(crate) fn stands<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &Graduat
         return false;
     };
     let worktree = base.rework_worktree(&run.id);
-    if crate::graduation::store_fs(app)
-        .is_ok_and(|fs| crate::graduation::is_directory(&fs, &worktree))
-    {
+    if crate::graduation::store_fs(app).is_ok_and(|fs| fs.is_dir(&worktree)) {
         return true;
     }
     let Ok(main) = primary(app) else {

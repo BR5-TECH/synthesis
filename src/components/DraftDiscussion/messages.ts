@@ -6,7 +6,7 @@
  * draft, which is the thing they most need to know. Nothing here is a colour or
  * a tone: a refusal is legible without colour discrimination (DCR-FR-28).
  */
-import { PROMPT_PROPOSAL_ERRORS, PROPOSAL_ERRORS } from "../../types";
+import { COMMENT_IDENTITY_ERRORS, PROMPT_PROPOSAL_ERRORS, PROPOSAL_ERRORS } from "../../types";
 import type { DraftChangeProposal } from "../../types";
 
 /** The proposing agent, as the surface names it. */
@@ -101,4 +101,53 @@ export function fileDecisionMessage(error: string): string {
     return "This proposed edit is no longer available.";
   }
   return error;
+}
+
+/**
+ * DCR-FR-TOOT: a typed refusal of a new-draft decision or of a confirmation of
+ * the decomposition, in words (the codes of `DCP-draft-change-proposals.md`,
+ * "New-draft proposals"). A code that is not known here gets the `fallback`
+ * sentence, so no raw backend text reaches the card.
+ */
+export function newDraftMessage(error: unknown, fallback: string): string {
+  const code = typeof error === "string" ? error : error instanceof Error ? error.message : "";
+  const comment = identityBlockText(code);
+  if (comment !== null) return comment;
+  if (code.includes("already_decided")) return "This proposed change has already been decided.";
+  if (code.includes("proposal_not_found")) return "This proposed change is no longer available.";
+  if (code.includes("draft_not_found")) return "The original change is no longer in the project. Nothing was changed.";
+  if (code.includes("decomposition_confirmed")) return "The decomposition of this change is confirmed.";
+  if (code.includes("new_draft_proposal_pending")) {
+    return "A proposed change is still waiting for a decision. Decide it first.";
+  }
+  if (code.includes("nothing_accepted")) {
+    return "No proposed change is accepted, so there is no decomposition to confirm.";
+  }
+  if (code.includes("draft_archived")) return "This change is archived. Restore it to decide its proposals.";
+  if (code.includes("draft_graduated")) return "This change is implemented, so its proposals can not be decided.";
+  if (code.includes("draft_locked_by_graduation")) {
+    return "An implementation run holds this change. Decide when the run ends.";
+  }
+  if (code.includes("draft_github_shadow")) {
+    return "This change mirrors a GitHub task, so its proposals can not be decided.";
+  }
+  if (code.includes("discussion_resolved")) {
+    return "The discussion this proposal was posted in is resolved. Reopen it to decide. Nothing was changed.";
+  }
+  if (code.includes("write_failed")) return "The files could not be written. Nothing was changed.";
+  return fallback;
+}
+
+/** CMS-FR-12: the identity refusals that a decision takes from the comment it appends. */
+function identityBlockText(code: string): string | null {
+  switch (code) {
+    case COMMENT_IDENTITY_ERRORS.selectionRequired:
+      return "Choose which GitHub token this project uses before deciding.";
+    case COMMENT_IDENTITY_ERRORS.githubUnreachable:
+      return "Could not reach GitHub, so the decision could not be attributed. Nothing was changed.";
+    case COMMENT_IDENTITY_ERRORS.keychainUnavailable:
+      return "The system keychain is unavailable, so the decision could not be attributed. Nothing was changed.";
+    default:
+      return null;
+  }
 }

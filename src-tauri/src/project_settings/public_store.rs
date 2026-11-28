@@ -33,10 +33,30 @@ use super::{
 /// typed error.
 pub(crate) fn load_public(root: &crate::fs::RootFs) -> Result<toml::Table, String> {
     let path = project_toml_path(root);
-    if !path.exists() {
-        return Ok(toml::Table::new());
+    match root.read_toml::<toml::Table>(&path) {
+        Ok(table) => Ok(table),
+        Err(crate::fs::FsError::NotFound { .. }) => Ok(toml::Table::new()),
+        Err(error) => {
+            // PSS-FR-10 names one code for a file that cannot be read. The
+            // record keeps the cause: a parse failure or an I/O failure.
+            let cause = match &error {
+                crate::fs::FsError::Toml { .. } => "parse",
+                _ => "io",
+            };
+            crate::logging::log_warn(
+                &crate::logging::Unpublished,
+                &crate::logging::BUFFER,
+                &[crate::logging::Domain::Backend],
+                "project settings could not read project.toml",
+                crate::log_fields! {
+                    "path" => path.display().to_string(),
+                    "cause" => cause,
+                    "error" => error.to_string(),
+                },
+            );
+            Err(ERR_MALFORMED_PROJECT_CONFIG.to_string())
+        }
     }
-    root.read_toml::<toml::Table>(path).map_err(|_| ERR_MALFORMED_PROJECT_CONFIG.to_string())
 }
 
 /// Write `project.toml` atomically (PSS-FR-04). Unlike the project-local store

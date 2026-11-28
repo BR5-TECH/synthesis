@@ -70,7 +70,7 @@ pub(super) fn stage_attachment(
             // CMS-FR-44: byte-identical content is one file. An existing digest
             // is left untouched rather than rewritten — the bytes cannot differ,
             // and not writing keeps a re-attach free.
-            let already = path.exists();
+            let already = root.exists(&path);
             Ok(StagedAttachment {
                 attachment: Attachment::Blob {
                     digest,

@@ -45,7 +45,7 @@ async fn eac_ts49_the_seam_finds_a_runtime_path_does_not_hold() {
 
     // Resolved once: a later operation runs the same program rather than
     // searching again.
-    seam.ensure_image("some/image:1").await.expect("the same program");
+    seam.has_image("some/image:1").await.expect("the same program");
     assert_eq!(seam.resolved_program().as_deref(), Some(found.to_string_lossy().as_ref()),);
 }
 
@@ -830,5 +830,25 @@ fn the_work_result_document_states_the_shape_alone() {
         ("an escalation", request),
     ] {
         assert!(!schema_admits(schema, &value), "work_result refuses {case}: {value}");
+    }
+}
+
+/// AIC-FR-09, CCP-FR-05, CDX-FR-SDOV — the efforts the catalog offers for a
+/// vendor are the efforts that vendor's descriptor accepts, in the same order.
+/// The catalog is a layer below the executor, so the two lists are kept
+/// apart and held together here.
+#[test]
+fn the_catalog_efforts_are_the_efforts_each_descriptor_accepts() {
+    for (vendor, accepted) in [
+        ("claude_code", descriptor::claude_code::EFFORT_LEVELS),
+        ("codex", descriptor::codex::EFFORT_LEVELS),
+    ] {
+        let offered: Vec<&str> = crate::agentic::vendor_descriptor(vendor)
+            .expect("a catalog entry")
+            .reasoning_efforts
+            .iter()
+            .map(|(id, _)| *id)
+            .collect();
+        assert_eq!(offered, accepted, "{vendor}'s efforts differ between the two lists");
     }
 }

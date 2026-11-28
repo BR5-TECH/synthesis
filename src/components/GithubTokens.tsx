@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import * as api from "../api";
+import { logWarn } from "../logging";
 import { Icon } from "./icons";
 import { tlsErrorMessage } from "../tlsError";
 import {
@@ -63,6 +64,18 @@ export function tokenErrorMessage(e: unknown): string {
     default:
       return raw || "operation failed";
   }
+}
+
+/**
+ * Log a failed token operation. The record carries the sentence the author
+ * sees and the ids it names, never a secret (GTS-FR-01).
+ */
+function logTokenFailure(
+  message: string,
+  e: unknown,
+  fields: Record<string, unknown> = {},
+): void {
+  logWarn(["frontend", "remote"], message, { ...fields, error: tokenErrorMessage(e) });
 }
 
 const STATE_LABEL: Record<GithubTokenRecord["state"], string> = {
@@ -152,6 +165,7 @@ export function AddTokenDialog({ onClose, onAdd, onOpenGithub }: AddTokenDialogP
       await onAdd(label.trim(), secret.trim(), host);
       // The parent unmounts this dialog on success (GHA-FR-08).
     } catch (e) {
+      logTokenFailure("github token add refused", e, { host });
       // GHA-FR-10, GHA-FR-OGNL: stay open, keep the label and the domain so
       // they need not be retyped, and clear the secret — a rejected paste is the thing to redo.
       setError(tokenErrorMessage(e));
@@ -167,6 +181,7 @@ export function AddTokenDialog({ onClose, onAdd, onOpenGithub }: AddTokenDialogP
     try {
       await onOpenGithub(host);
     } catch (e) {
+      logTokenFailure("github token creation page could not open", e, { host });
       setError(tokenErrorMessage(e));
     }
   };
@@ -178,7 +193,7 @@ export function AddTokenDialog({ onClose, onAdd, onOpenGithub }: AddTokenDialogP
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal" role="dialog" aria-labelledby="add-token-title">
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="add-token-title">
         <div className="modal__head">
           <Icon.Plus size={14} />
           <div className="modal__title" id="add-token-title">
@@ -292,6 +307,11 @@ export function AddTokenDialog({ onClose, onAdd, onOpenGithub }: AddTokenDialogP
  */
 export function GithubTokens() {
   const [tokens, setTokens] = useState<GithubTokenRecord[] | null>(null);
+  /**
+   * GHA-FR-ENYA: why the list could not be read. It renders in place of the
+   * list, so a failed read never looks like the empty state of GHA-FR-04.
+   */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -304,11 +324,12 @@ export function GithubTokens() {
         // Defensive: the section must not crash on a backend (or a test double)
         // that answers with nothing where a list was promised.
         setTokens(Array.isArray(list) ? list : []);
-        setError("");
+        setLoadError(null);
       })
       .catch((e) => {
-        setTokens([]);
-        setError(tokenErrorMessage(e));
+        logTokenFailure("github token list could not be read", e);
+        setTokens(null);
+        setLoadError(tokenErrorMessage(e));
       });
 
   useEffect(() => {
@@ -326,6 +347,7 @@ export function GithubTokens() {
         (prev ?? []).map((t) => (t.id === updated.id ? updated : t)),
       );
     } catch (e) {
+      logTokenFailure("github token verify failed", e, { tokenId: id });
       setError(tokenErrorMessage(e));
     } finally {
       setBusyId(null);
@@ -344,6 +366,7 @@ export function GithubTokens() {
         (prev ?? []).map((t) => (t.id === updated.id ? updated : t)),
       );
     } catch (e) {
+      logTokenFailure("github token rename refused", e, { tokenId: token.id });
       setError(tokenErrorMessage(e));
     } finally {
       setBusyId(null);
@@ -359,6 +382,7 @@ export function GithubTokens() {
       await api.removeGithubToken(id);
       setTokens((prev) => (prev ?? []).filter((t) => t.id !== id));
     } catch (e) {
+      logTokenFailure("github token removal failed", e, { tokenId: id });
       setError(tokenErrorMessage(e));
     } finally {
       setBusyId(null);
@@ -374,10 +398,19 @@ export function GithubTokens() {
         keychain; Synthesis never shows one again after you add it.
       </p>
 
-      {tokens === null && <div className="t-muted">Loading…</div>}
+      {tokens === null && loadError === null && <div className="t-muted">Loading…</div>}
+
+      {/* GHA-FR-ENYA: a failed read renders in place of the list. */}
+      {loadError !== null && (
+        <div className="card" style={{ padding: "16px 20px" }} data-testid="github-tokens-load-failed">
+          <span className="picker-error" role="alert">
+            ✗ The GitHub tokens could not be read. {loadError}
+          </span>
+        </div>
+      )}
 
       {/* GHA-FR-04: a first-class empty state, not an error. */}
-      {tokens !== null && tokens.length === 0 && (
+      {loadError === null && tokens !== null && tokens.length === 0 && (
         <div
           className="card"
           style={{ padding: "32px 20px", textAlign: "center", color: "var(--fg-3)" }}
@@ -390,7 +423,7 @@ export function GithubTokens() {
         </div>
       )}
 
-      {tokens !== null && tokens.length > 0 && (
+      {loadError === null && tokens !== null && tokens.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {tokens.map((t) => (
             <div
@@ -502,6 +535,9 @@ export function GithubTokens() {
             const created = await api.addGithubToken(label, secret, host);
             setTokens((prev) => [...(prev ?? []), created]);
             setAdding(false);
+            // GHA-FR-ENYA: a list that could not be read is read again, so the
+            // new row does not stand alone in place of the rest.
+            if (loadError !== null) void load();
           }}
         />
       )}

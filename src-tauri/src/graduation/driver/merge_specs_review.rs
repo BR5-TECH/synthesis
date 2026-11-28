@@ -9,6 +9,7 @@
 //! `ready` over specifications that are not valid is never applied.
 
 use crate::project::OpenProject as _;
+use crate::project_scope::context::JoinLogged as _;
 use std::path::Path;
 
 use super::*;
@@ -49,6 +50,7 @@ pub async fn specs_validation<R: tauri::Runtime>(
         )
     })
     .await
+    .join_logged(app, "graduation::merge_specs_review::specs_validation")
     .unwrap_or(Err(OpenSpecReadError::CliOutputUnreadable));
     match outcome {
         Ok(validation) => {

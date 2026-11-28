@@ -428,7 +428,7 @@ pub(super) fn resolve_drafts_folder(root: &fs::RootFs, folder: &str) -> Result<P
         }
         current.push(segment);
     }
-    if !current.is_dir() || is_draft_folder(root, &current) {
+    if !root.is_dir(&current) || is_draft_folder(root, &current) {
         return Err(no_such_folder(folder));
     }
     Ok(abs)

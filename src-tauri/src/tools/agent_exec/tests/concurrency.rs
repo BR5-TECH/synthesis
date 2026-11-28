@@ -504,6 +504,8 @@ fn every_parameter_is_a_descriptor_or_a_named_constant() {
         ("agent_exec.rs", include_str!("../../agent_exec.rs")),
         ("protocol.rs", include_str!("../protocol.rs")),
         ("runtime.rs", include_str!("../runtime.rs")),
+        ("runtime/engine.rs", include_str!("../runtime/engine.rs")),
+        ("runtime/pull.rs", include_str!("../runtime/pull.rs")),
     ] {
         for flag in [
             "--rm",
@@ -531,7 +533,8 @@ fn every_parameter_is_a_descriptor_or_a_named_constant() {
     // image inspect, a pull, a removal. Those are the runtime's own vocabulary
     // rather than the container invocation EAC-FR-10 governs, and they are
     // named here so that adding a fifth is a deliberate edit to this list.
-    let runtime = include_str!("../runtime.rs");
+    // The pull lives in its own file, with its own bound (EAC-FR-GRVN).
+    let runtime = [include_str!("../runtime.rs"), include_str!("../runtime/pull.rs")].concat();
     let control_commands = ["version", "image", "inspect", "pull", "rm"];
     for command in control_commands {
         assert!(

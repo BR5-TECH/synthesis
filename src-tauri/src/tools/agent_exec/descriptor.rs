@@ -515,6 +515,9 @@ pub struct VendorExecutionDescriptor {
     /// EAC-FR-21: the session the stream reports, at the position
     /// `session_source` names.
     session_reader: fn(&str) -> Option<String>,
+    /// EAC-FR-KBVA: the failure message of a failed run, as the vendor's
+    /// protocol defines it (CCP-FR-NJKA, CDX-FR-16).
+    failure_reader: fn(&str) -> Option<String>,
     activity: ActivityReader,
     /// EAC-FR-19's ordered positions, as data.
     pub response_sources: &'static [ResponseSource],
@@ -574,6 +577,7 @@ pub static CLAUDE_CODE: VendorExecutionDescriptor = VendorExecutionDescriptor {
     launch_files: Vec::new,
     extractor: claude_code::extract,
     session_reader: claude_code::reported_session,
+    failure_reader: claude_code::reported_failure,
     activity: claude_code::activity_filtered,
     // CCP-FR-09: the schema-validated object first, the text form second.
     response_sources: &[
@@ -607,6 +611,7 @@ pub static CODEX: VendorExecutionDescriptor = VendorExecutionDescriptor {
     launch_files: codex::launch_files,
     extractor: codex::extract,
     session_reader: codex::reported_session,
+    failure_reader: codex::reported_failure,
     activity: codex::activity_filtered,
     // CDX-FR-12: exactly one position.
     response_sources: &[ResponseSource::JsonlLastItem {
@@ -742,6 +747,12 @@ impl VendorExecutionDescriptor {
     /// session to ask the turn again. A vendor that cannot resume reports none.
     pub fn reported_session(&self, stdout: &str) -> Option<String> {
         self.supports_resume().then(|| (self.session_reader)(stdout)).flatten()
+    }
+
+    /// EAC-FR-KBVA: the failure message a failed run reported, as the vendor
+    /// wrote it. The caller masks it before it goes anywhere.
+    pub fn reported_failure(&self, stdout: &str) -> Option<String> {
+        (self.failure_reader)(stdout)
     }
 
     /// Read one line of this vendor's stdout as an activity (EAC-FR-33).

@@ -135,7 +135,8 @@ pub(super) async fn probe_before_dispatch<R: tauri::Runtime>(
                 },
             );
             run.checkpoint.openspec_image_cli = Some(OpenSpecImageCli { version });
-            let _ = crate::graduation::save_run(app, run);
+            let _ =
+                crate::graduation::save_run_logged(app, run, "image_probe::probe_before_dispatch");
             true
         }
         // The loop finds the cancellation and stops the run.

@@ -252,6 +252,7 @@ fn plan_update_execution(questions: usize) -> crate::tools::agent_exec::AgentExe
         resume_unavailable: false,
         session: None,
         refusal: None,
+        vendor_failure: None,
         container_removed: true,
     }
 }

@@ -1,7 +1,7 @@
 /**
  * The control stack of the Changes panel, beneath its header: the text filter,
  * the mode selector with the target-branch picker, and the artifact-type lens
- * (CHG-FR-02, CHG-FR-05, CHG-FR-14, SNV-FR-58, SNV-FR-60).
+ * (CHG-FR-02, CHG-FR-05, CHG-FR-HQLW, CHG-FR-14, SNV-FR-58, SNV-FR-60).
  */
 import type { TypeLens } from "../../artifactTypes";
 import type { BranchOption, ChangesMode } from "../../types";
@@ -29,6 +29,8 @@ interface ChangesControlsProps {
   targetBranch: string | null;
   onTargetBranch: (next: string) => void;
   branches: BranchOption[];
+  /** CHG-FR-HQLW: the branch list could not be read. */
+  branchesFailed?: boolean;
   lensPositions: SelectorPosition<TypeLens>[];
   typeFilter: TypeLens;
   onTypeFilter: (next: TypeLens) => void;
@@ -43,6 +45,7 @@ export function ChangesControls({
   targetBranch,
   onTargetBranch,
   branches,
+  branchesFailed = false,
   lensPositions,
   typeFilter,
   onTypeFilter,
@@ -90,26 +93,38 @@ export function ChangesControls({
             <span style={{ fontSize: "var(--fs-ui-xs)", color: "var(--fg-3)" }}>
               against
             </span>
-            <select
-              className="select select--sm"
-              aria-label="Target branch"
-              value={targetBranch ?? ""}
-              onChange={(e) => onTargetBranch(e.target.value)}
-            >
-              {/* A persisted branch that no longer exists is still shown as
-                  the current value, so the picker never silently retargets
-                  the comparison (CHG-FR-27). */}
-              {targetBranch != null &&
-                !branches.some((b) => b.name === targetBranch) && (
-                  <option value={targetBranch}>{targetBranch}</option>
-                )}
-              {branches.map((b) => (
-                <option key={b.name} value={b.name}>
-                  {b.name}
-                  {b.isDefault ? " (default)" : ""}
-                </option>
-              ))}
-            </select>
+            {/* CHG-FR-HQLW: a failed read shows in place of an empty list. */}
+            {branchesFailed && (
+              <span
+                className="changes-branches-failed"
+                role="alert"
+                data-testid="changes-branches-failed"
+              >
+                Branches could not be loaded
+              </span>
+            )}
+            {!branchesFailed && (
+              <select
+                className="select select--sm"
+                aria-label="Target branch"
+                value={targetBranch ?? ""}
+                onChange={(e) => onTargetBranch(e.target.value)}
+              >
+                {/* A persisted branch that no longer exists is still shown as
+                    the current value, so the picker never silently retargets
+                    the comparison (CHG-FR-27). */}
+                {targetBranch != null &&
+                  !branches.some((b) => b.name === targetBranch) && (
+                    <option value={targetBranch}>{targetBranch}</option>
+                  )}
+                {branches.map((b) => (
+                  <option key={b.name} value={b.name}>
+                    {b.name}
+                    {b.isDefault ? " (default)" : ""}
+                  </option>
+                ))}
+              </select>
+            )}
           </>
         )}
       </div>

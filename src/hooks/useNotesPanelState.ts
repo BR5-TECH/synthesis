@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
 import type { NotesScopePosition } from "../types";
+import { logWarn } from "../logging";
 
 /**
  * How long a burst of changes is coalesced before one write: a run of
@@ -90,7 +91,10 @@ export function useNotesPanelState(): NotesPanel {
         null;
       try {
         state = await api.loadNotesPanelState();
-      } catch {
+      } catch (error) {
+        logWarn(["frontend"], "notes panel state could not be read", {
+          error: String(error),
+        });
         // A record that cannot be read leaves the panel on its defaults rather
         // than blocking it.
       }
@@ -140,7 +144,11 @@ export function useNotesPanelState(): NotesPanel {
         .then(() => {
           if (ticket === writeSeq.current) persisted.current = next;
         })
-        .catch(() => {});
+        .catch((error) => {
+          logWarn(["frontend"], "notes panel state could not be saved", {
+            error: String(error),
+          });
+        });
     }, NOTES_PERSIST_DEBOUNCE_MS);
     // Cancelling rather than flushing, for the reason in the module doc: by
     // unmount time the backend already resolves project-local storage against

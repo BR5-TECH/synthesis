@@ -222,6 +222,18 @@ impl<R: tauri::Runtime> LogSink for tauri::AppHandle<R> {
     }
 }
 
+/// A sink that publishes nothing, for an emit site that no app handle reaches:
+/// a store at bootstrap, or a reader that takes only a filesystem instance.
+///
+/// The record still goes into the buffer. The Logs panel shows it when it next
+/// reads the buffer, or with the next publish of a sink that has a handle.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Unpublished;
+
+impl LogSink for Unpublished {
+    fn publish(&self, _state: &BufferState) {}
+}
+
 // ---------------------------------------------------------------------------
 // The buffer
 // ---------------------------------------------------------------------------

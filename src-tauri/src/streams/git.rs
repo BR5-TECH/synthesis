@@ -135,7 +135,7 @@ pub(super) fn remove_worktree(
     path: &Path,
     registration: Option<&str>,
 ) -> Result<(), String> {
-    if path.exists() {
+    if fs.exists(path) {
         // FSA-FR-ZUCF: a linked worktree is the application's own directory,
         // and a checkout the project's own install has run in holds a
         // dependency store of symbolic links. The strict removal refuses over

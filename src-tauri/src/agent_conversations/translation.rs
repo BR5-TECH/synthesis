@@ -2,6 +2,7 @@
 //! document language of its target (AGC-FR-QEOF, AGC-FR-WSKP, AGC-FR-SBGB).
 
 use super::*;
+use crate::project_scope::context::JoinLogged as _;
 use crate::project_scope::ProjectStores;
 use crate::voice_ai::languages::{spoken_language, SpokenLanguage};
 use tauri::Manager;
@@ -236,10 +237,12 @@ pub async fn translate_voice_transcript<R: tauri::Runtime>(
     let key = project.anchor().ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())?;
     let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
     let store = project.require_store()?;
+    let log_sink = app.clone();
     crate::project_scope::context::spawn_blocking(move || {
         let roots = Roots { worktree: &root, store: &store };
         translate_impl(&app, roots, &key, &text, &nicknames, &target)
     })
     .await
+    .join_logged(&log_sink, "agent_conversations::translate_voice_transcript")
     .map_err(|_| ERR_TRANSLATION_FAILED.to_string())?
 }

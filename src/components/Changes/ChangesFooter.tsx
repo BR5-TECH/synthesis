@@ -3,7 +3,8 @@
  * Create a PR button after it, and the commit split control on the trailing edge
  * (CHG-FR-33, CHG-FR-47, CHG-FR-56, CHG-FR-UPFP). Below it stands the read-only
  * Completed runs list (CHG-FR-QLZO), which is absent with the footer outside a
- * Git repository (CHG-FR-SUTJ).
+ * Git repository (CHG-FR-SUTJ). A picked action that could not be saved is
+ * stated below the actions row (CHG-FR-JLAI).
  */
 import { pushUnavailableReason } from "../../gitSync";
 import type { ChangesCommitAction, UpstreamSyncState } from "../../types";
@@ -31,6 +32,8 @@ interface ChangesFooterProps {
   preparing: boolean;
   onRollback: () => void;
   action: ChangesCommitAction;
+  /** CHG-FR-JLAI: the save of the last picked action failed. */
+  actionNotSaved?: boolean;
   sync: UpstreamSyncState | null;
   pushRunning: boolean;
   /** CHG-FR-44: which transfer runs, so the reason names it. */
@@ -51,6 +54,7 @@ export function ChangesFooter({
   preparing,
   onRollback,
   action,
+  actionNotSaved = false,
   sync,
   pushRunning,
   transferOperation = "push",
@@ -141,6 +145,17 @@ export function ChangesFooter({
           menuLabel="Commit action"
         />
       </div>
+      {/* CHG-FR-JLAI: the control is back on the action selected before. */}
+      {actionNotSaved && (
+        <div
+          className="changes-note"
+          data-tone="error"
+          role="status"
+          data-testid="changes-action-not-saved"
+        >
+          The commit action choice was not saved.
+        </div>
+      )}
       {/* CHG-FR-QLZO: below the footer. */}
       <CompletedRuns />
     </>

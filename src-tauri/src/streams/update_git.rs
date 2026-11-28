@@ -124,7 +124,9 @@ pub(super) fn refuse_dirty_for_update(
     stream_worktree: &Path,
     base_worktree: Option<&Path>,
 ) -> Result<(), String> {
-    if !stream_worktree.is_dir() {
+    // Git opens this working copy itself, outside the instance, so the check
+    // before it asks the operating system the same way.
+    if !fsa::probe_is_dir(stream_worktree) {
         return Err(ERR_STREAM_MISSING.to_string());
     }
     // WKS-FR-JVLM: an update writes the stream's working copy and not the
@@ -448,7 +450,9 @@ fn open_stream_worktree(
     main: &git2::Repository,
     stream: &WorkStream,
 ) -> Result<git2::Repository, String> {
-    if !stream.worktree().is_dir() {
+    // Git opens this working copy itself, outside the instance, so the check
+    // before it asks the operating system the same way.
+    if !fsa::probe_is_dir(&stream.worktree()) {
         return Err(ERR_STREAM_MISSING.to_string());
     }
     let holder = git::worktree_holding(main, &stream.branch)

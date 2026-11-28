@@ -83,6 +83,7 @@ mod pr_summary_turn;
 mod prompts;
 mod propose_run;
 mod review_checkout;
+mod run_order_writes;
 mod run_progress;
 mod run_summary;
 mod scheduler;
@@ -962,6 +963,7 @@ fn execution(
         duration_ms: 0,
         resume_unavailable: false,
         refusal: None,
+        vendor_failure: None,
         session: session.map(|id| SessionRef { session_id: Some(id), continuation_token: None }),
         container_removed: true,
     }

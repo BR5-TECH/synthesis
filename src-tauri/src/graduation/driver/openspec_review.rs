@@ -7,6 +7,7 @@
 //! change that does not validate never ends the loop.
 
 use crate::project::OpenProject as _;
+use crate::project_scope::context::JoinLogged as _;
 use std::path::Path;
 
 use super::*;
@@ -41,6 +42,7 @@ pub async fn validation<R: tauri::Runtime>(
         seam.validate_change(&owned, &crate::logging::BUFFER, active.as_ref(), &at, &name)
     })
     .await
+    .join_logged(app, "graduation::openspec_review::validation")
     .unwrap_or(Err(crate::openspec::OpenSpecReadError::CliOutputUnreadable));
     match outcome {
         Ok(validation) => {

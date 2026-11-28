@@ -65,9 +65,9 @@ pub fn output_schema_file(contract: ResultContract) -> &'static str {
 /// CDX-FR-WJZY: the fixed output of the milestone reminder hook.
 pub const MILESTONE_REMINDER_FILE: &str = "milestone-reminder.json";
 
-/// The contract surface's fixed reminder text (CDX-FR-WJZY).
-pub const MILESTONE_REMINDER: &str = "Milestone reminder: if you are now in a different milestone, \
-write its start marker in your next text message. A start marker marks every earlier milestone done.";
+// The contract surface's fixed reminder text (CDX-FR-WJZY). One text for both
+// vendors.
+use super::super::milestone::REMINDER as MILESTONE_REMINDER;
 
 /// CDX-FR-OQVA: an override hook runs without stored trust only with this.
 const HOOK_TRUST_BYPASS_FLAG: &str = "--dangerously-bypass-hook-trust";
@@ -327,6 +327,17 @@ pub fn reported_session(stdout: &str) -> Option<String> {
         .find(|event| event.get("type").and_then(Value::as_str) == Some(EVENT_THREAD_STARTED))
         .and_then(|event| event.get(KEY_THREAD_ID)?.as_str().map(str::to_string))
         .filter(|id| !id.is_empty())
+}
+
+/// CDX-FR-16: the failure message of a failed run, the `error.message` of the
+/// last `turn.failed` event.
+pub fn reported_failure(stdout: &str) -> Option<String> {
+    stdout
+        .lines()
+        .rev()
+        .filter_map(|line| serde_json::from_str::<Value>(line.trim()).ok())
+        .find(|event| event.get("type").and_then(Value::as_str) == Some(EVENT_TURN_FAILED))
+        .and_then(|event| event.get("error")?.get("message")?.as_str().map(str::to_string))
 }
 
 // ---------------------------------------------------------------------------

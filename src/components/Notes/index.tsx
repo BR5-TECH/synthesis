@@ -36,7 +36,7 @@ import {
 import { formatRelative } from "../ProjectPicker";
 import { rememberNoteLabel } from "../../state/ownerAvailability";
 import type { DiscussionReveal } from "../../state/revealDiscussion";
-import { logInfo } from "../../logging";
+import { logInfo, logWarn } from "../../logging";
 import { onDiscussionChanged } from "../../events";
 import {
   TIMESTAMP_REFRESH_MS,
@@ -135,6 +135,8 @@ export function Notes({
   /** A create is in flight, so a second click cannot write the note twice. */
   const [creating, setCreating] = useState(false);
   const [moveTargets, setMoveTargets] = useState<MoveTarget[] | null>(null);
+  /** The artifacts to move a note to could not be read. */
+  const [moveTargetsFailed, setMoveTargetsFailed] = useState(false);
   const [moveFilter, setMoveFilter] = useState("");
   const [reminderDraft, setReminderDraft] = useState("");
 
@@ -218,6 +220,7 @@ export function Notes({
       setItems(loaded);
       setLoadError("");
     } catch (e) {
+      logWarn(["frontend"], "notes could not be listed", { position, error: errorMessage(e) });
       if (ticket !== loadSeq.current) return;
       setItems([]);
       setLoadError(errorMessage(e));
@@ -300,7 +303,12 @@ export function Notes({
       void api
         .deleteNote(closing)
         .then(() => load())
-        .catch(() => {});
+        .catch((e) => {
+          logWarn(["frontend"], "blank note could not be removed", {
+            noteId: closing,
+            error: errorMessage(e),
+          });
+        });
     }
   });
 
@@ -310,7 +318,13 @@ export function Notes({
   useEffect(
     () => () => {
       const abandoned = blankRef.current;
-      if (abandoned) void api.deleteNote(abandoned).catch(() => {});
+      if (abandoned)
+        void api.deleteNote(abandoned).catch((e) => {
+          logWarn(["frontend"], "blank note could not be removed", {
+            noteId: abandoned,
+            error: errorMessage(e),
+          });
+        });
     },
     [],
   );
@@ -323,6 +337,7 @@ export function Notes({
       setRowError(null);
       await load();
     } catch (e) {
+      logWarn(["frontend"], "note operation failed", { noteId, error: errorMessage(e) });
       setRowError({ id: noteId, message: errorMessage(e) });
     }
   };
@@ -394,6 +409,7 @@ export function Notes({
       setRowError(null);
       await load();
     } catch (e) {
+      logWarn(["frontend"], "edited note could not be removed", { noteId: id, error: errorMessage(e) });
       setRowError({ id, message: errorMessage(e) });
     } finally {
       setBusy(null);
@@ -461,6 +477,7 @@ export function Notes({
         setRowError(null);
         await load();
       } catch (e) {
+        logWarn(["frontend"], "note could not be saved", { noteId: id, error: errorMessage(e) });
         setRowError({ id, message: errorMessage(e) });
       } finally {
         setBusy(null);
@@ -501,6 +518,7 @@ export function Notes({
           setDraft("");
         }
       } catch (e) {
+        logWarn(["frontend"], "note could not be created", { error: errorMessage(e) });
         setCreateError(errorMessage(e));
       } finally {
         setCreating(false);
@@ -545,22 +563,27 @@ export function Notes({
    * The project's artifacts and Flows. Read from `"list project artifacts"`,
    * the one operation NTS-FR-22 delegates for this — and the only place the artifact
    * *type* of a note's entity is knowable, which NTS-FR-11's routing needs.
-   * Never throws: a tree that cannot be read leaves an empty list rather than
-   * an overlay stuck on "Loading…".
+   * Never throws: a tree that cannot be read answers `null`, so the move
+   * overlay can say so rather than stay on "Loading…" or look empty.
    */
-  const loadTargets = async (): Promise<MoveTarget[]> => {
+  const loadTargets = async (): Promise<MoveTarget[] | null> => {
     try {
       return artifactTargets(await api.loadProjectArtifactsTree());
-    } catch {
-      return [];
+    } catch (e) {
+      logWarn(["frontend"], "note targets could not be read", { error: errorMessage(e) });
+      return null;
     }
   };
 
   const startMove = (noteId: string, anchor: DOMRect) => {
     setMoveFilter("");
     setMoveTargets(null);
+    setMoveTargetsFailed(false);
     openOverlay("move", noteId, anchor);
-    void loadTargets().then(setMoveTargets);
+    void loadTargets().then((targets) => {
+      setMoveTargetsFailed(targets === null);
+      setMoveTargets(targets ?? []);
+    });
   };
 
   /**
@@ -571,7 +594,7 @@ export function Notes({
    */
   const openEntity = (entityId: string, name: string) => {
     void (async () => {
-      const target = (await loadTargets()).find((t) => t.id === entityId);
+      const target = (await loadTargets())?.find((t) => t.id === entityId);
       onOpenArtifact({
         id: entityId,
         name,
@@ -892,6 +915,7 @@ export function Notes({
           onPublish={(item) => startPublish(item)}
           item={noteById(overlay.noteId)}
           moveTargets={moveTargets}
+          moveTargetsFailed={moveTargetsFailed}
           moveFilter={moveFilter}
           setMoveFilter={setMoveFilter}
           reminderDraft={reminderDraft}

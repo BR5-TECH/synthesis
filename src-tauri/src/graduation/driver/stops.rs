@@ -176,9 +176,7 @@ pub(super) fn stop_of_launch_error(error: &AgentExecutionError, limit_ms: u64) -
         AgentExecutionError::UnsupportedIntegration(_) => {
             "The project's agentic integration cannot run implementation turns."
         }
-        AgentExecutionError::CredentialUnavailable(_) => {
-            "The credential of the project's agentic integration was not available."
-        }
+        AgentExecutionError::CredentialUnavailable(code) => credential_detail(code),
         AgentExecutionError::ExecutionDirectoryInvalid(_) => {
             "The run's working directory could not be used."
         }
@@ -217,6 +215,27 @@ pub(super) fn stop_of_launch_error(error: &AgentExecutionError, limit_ms: u64) -
             exit_code: None,
             refusal: None,
         },
+    }
+}
+
+/// GXD-FR-WTPM: the cause of a `CredentialUnavailable` (AIC-FR-30) and its
+/// correction. The value is a typed code and never a credential; a code with
+/// no sentence of its own gets the general one.
+fn credential_detail(code: &str) -> &'static str {
+    match code {
+        crate::agentic::ERR_TOKEN_MISSING => {
+            "The project's agentic integration has no stored token. Add one in Global settings, in the Agentic AI section. Then use Continue."
+        }
+        crate::agentic::ERR_KEYCHAIN_UNAVAILABLE => {
+            "The system keychain is not available, so the credential of the project's agentic integration could not be read. Make the keychain available, then use Continue."
+        }
+        crate::agentic::ERR_REGISTRY_UNAVAILABLE => {
+            "The settings of the project's agentic integration cannot be read. Check the integration in Global settings, in the Agentic AI section. Then use Continue."
+        }
+        crate::agentic::ERR_CODEX_CONFIG_MISSING => {
+            "Codex is not signed in on this machine. Run codex login in a terminal, then use Continue."
+        }
+        _ => "The credential of the project's agentic integration was not available.",
     }
 }
 
@@ -576,6 +595,36 @@ mod tests {
         let credential = AgentExecutionError::CredentialUnavailable("token abc".to_string());
         assert!(launch_error_text(&credential).is_none());
         assert!(!stop_of_launch_error(&credential, TWO_HOURS).detail.contains("abc"));
+    }
+
+    // GXD-FR-WTPM: a credential stop names its cause and the correction, and a
+    // code with no sentence of its own gets the general one.
+    #[test]
+    fn a_credential_stop_names_its_cause_and_the_correction() {
+        let detail = |code: &str| {
+            stop_of_launch_error(
+                &AgentExecutionError::CredentialUnavailable(code.to_string()),
+                TWO_HOURS,
+            )
+            .detail
+        };
+        let missing = detail(crate::agentic::ERR_TOKEN_MISSING);
+        assert!(missing.contains("no stored token"), "{missing}");
+        assert!(missing.contains("Global settings"), "{missing}");
+        let keychain = detail(crate::agentic::ERR_KEYCHAIN_UNAVAILABLE);
+        assert!(keychain.contains("system keychain is not available"), "{keychain}");
+        let registry = detail(crate::agentic::ERR_REGISTRY_UNAVAILABLE);
+        assert!(registry.contains("settings of the project's agentic integration cannot be read"));
+        let codex = detail(crate::agentic::ERR_CODEX_CONFIG_MISSING);
+        assert!(codex.contains("codex login"), "{codex}");
+        assert_eq!(
+            detail(crate::agentic::ERR_NOT_AN_EXECUTABLE_CLI),
+            "The credential of the project's agentic integration was not available."
+        );
+        assert_eq!(
+            detail("something else"),
+            "The credential of the project's agentic integration was not available."
+        );
     }
 
     // GRD-FR-PUXO: a record written with `retryable_failure` still loads, and

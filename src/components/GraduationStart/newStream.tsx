@@ -6,12 +6,17 @@
  * `WSS-work-stream-selector.md` WSS-FR-XZRO, without a second overlay.
  */
 
+/** GSD-FR-YCOM: the id of the line that says the branches could not be read. */
+export const BRANCHES_FAILED_ID = "graduation-new-stream-branches-failed";
+
 export interface NewStreamFieldsProps {
   name: string;
   onName: (name: string) => void;
   branch: string;
   onBranch: (branch: string) => void;
   branches: string[];
+  /** GSD-FR-YCOM: the branches could not be read. */
+  branchesFailed?: boolean;
   nameError: string | null;
   disabled: boolean;
   nameRef: React.RefObject<HTMLInputElement | null>;
@@ -28,6 +33,7 @@ export function NewStreamFields({
   branch,
   onBranch,
   branches,
+  branchesFailed = false,
   nameError,
   disabled,
   nameRef,
@@ -64,6 +70,7 @@ export function NewStreamFields({
           className="select"
           value={branch}
           disabled={disabled}
+          aria-describedby={branchesFailed ? BRANCHES_FAILED_ID : undefined}
           onChange={(event) => onBranch(event.target.value)}
         >
           {branches.map((entry) => (
@@ -73,6 +80,16 @@ export function NewStreamFields({
           ))}
         </select>
       </label>
+      {branchesFailed && (
+        <p
+          className="stream-select__error"
+          id={BRANCHES_FAILED_ID}
+          role="alert"
+          data-testid="graduation-new-stream-branches-failed"
+        >
+          The branches could not be read.
+        </p>
+      )}
       <p className="t-ui-xs graduation-start__note">
         The stream is free, so the run starts at once.
       </p>

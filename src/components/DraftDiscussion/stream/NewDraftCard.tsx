@@ -36,6 +36,7 @@ import {
   type NewDraftState,
 } from "../../../types";
 import { formatRelative } from "../../ProjectPicker";
+import { newDraftMessage } from "../messages";
 import { DecompositionNextStep } from "./DecompositionNextStep";
 import { dispatchAfterDecision } from "./decompositionDispatch";
 import { TypeChip } from "./TypeChip";
@@ -178,7 +179,7 @@ export function NewDraftCard({
       (e: unknown) => {
         // DCR-FR-TOOT: the error stands beside the card, and the feedback stays.
         setBusy(false);
-        setError(String(e));
+        setError(newDraftMessage(e, "The proposed change could not be decided. Nothing was changed."));
         logWarn(["frontend"], "a proposed draft could not be decided", {
           proposalId: proposal.id,
           error: String(e).slice(0, 80),

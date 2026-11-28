@@ -109,6 +109,9 @@ function PersonaEditor({ scope, agent, catalog, onCancel, onSaved }: PersonaEdit
   const [voices, setVoices] = useState<string[] | null | undefined>(undefined);
   // AGT-FR-DIVM, AGT-FR-HXVQ: the active Voice AI provider, or null for none.
   const [voiceProvider, setVoiceProvider] = useState<VoiceProviderId | null>(null);
+  // The Voice AI provider could not be read: the voice fields say so, rather
+  // than look as if no provider is set up.
+  const [voiceProviderUnreadable, setVoiceProviderUnreadable] = useState(false);
   // AGT-FR-XGWD: a new agent selects no project skill; an existing one opens
   // on its stored selection.
   const [skills, setSkills] = useState<string[]>(agent?.skills ?? []);
@@ -127,7 +130,10 @@ function PersonaEditor({ scope, agent, catalog, onCancel, onSaved }: PersonaEdit
       .then((list) => {
         if (!cancelled) setVoiceProvider(list.active);
       })
-      .catch(() => undefined);
+      .catch((error) => {
+        logWarn(["frontend"], "voice ai provider could not be read", { error: String(error) });
+        if (!cancelled) setVoiceProviderUnreadable(true);
+      });
     void api
       .listVoiceAiVoices()
       .then((list) => {
@@ -372,6 +378,7 @@ function PersonaEditor({ scope, agent, catalog, onCancel, onSaved }: PersonaEdit
         value={{ voice, speedPercent: voiceSpeed, style: voiceStyle }}
         voices={voices}
         provider={voiceProvider}
+        providerUnreadable={voiceProviderUnreadable}
         onChange={(next) => {
           setVoice(next.voice);
           setVoiceSpeed(next.speedPercent);

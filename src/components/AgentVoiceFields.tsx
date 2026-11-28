@@ -17,6 +17,7 @@ export function AgentVoiceFields({
   value,
   voices,
   provider,
+  providerUnreadable = false,
   onChange,
 }: {
   value: AgentVoiceValue;
@@ -24,6 +25,8 @@ export function AgentVoiceFields({
   voices: string[] | null | undefined;
   /** The active Voice AI provider, or null for none. */
   provider: VoiceProviderId | null;
+  /** The active provider could not be read, so the fields stay disabled. */
+  providerUnreadable?: boolean;
   onChange: (next: AgentVoiceValue) => void;
 }) {
   const { voice } = value;
@@ -118,6 +121,11 @@ export function AgentVoiceFields({
           />
         </label>
       </div>
+      {providerUnreadable && (
+        <span className="t-ui-sm t-muted" role="status" data-testid="agent-voice-provider-unreadable">
+          The Voice AI provider could not be read, so the voice can not be changed now.
+        </span>
+      )}
     </>
   );
 }

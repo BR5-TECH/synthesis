@@ -53,6 +53,7 @@ mod controls;
 mod decoding;
 #[cfg(unix)]
 mod devcontainer;
+mod docker_cli_exit;
 mod docker_in_docker;
 mod durable;
 mod env_values;

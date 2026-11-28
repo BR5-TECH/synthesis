@@ -117,6 +117,34 @@ impl AgentCliExecutor {
     }
 }
 
+/// EAC-FR-17: the exit statuses with which the Docker CLI says that it did not
+/// start the agent. 125 is a refusal of the daemon, 126 a command that could
+/// not be invoked, and 127 a command that was not found.
+const DOCKER_CLI_LAUNCH_STATUSES: [i32; 3] = [125, 126, 127];
+
+/// EAC-FR-17: the reason of a container launch that the runtime refused, read
+/// from a run that ended with one of [`DOCKER_CLI_LAUNCH_STATUSES`] and wrote
+/// nothing on stdout. The Engine backend reports the same refusal as
+/// `LaunchFailed`, so the two backends give the same failure. The reason is
+/// the masked tail of stderr (EAC-FR-29), or the exit status where stderr is
+/// empty. `None` for every other run, which is the agent's own result.
+pub(super) fn docker_cli_launch_failure(
+    outcome: &runtime::RuntimeOutcome,
+    secrets: &[&str],
+) -> Option<String> {
+    let code = outcome.exit_code?;
+    if outcome.end != RunEnd::Exited
+        || !DOCKER_CLI_LAUNCH_STATUSES.contains(&code)
+        || !outcome.stdout.bytes.is_empty()
+    {
+        return None;
+    }
+    Some(
+        protocol::stderr_excerpt(&outcome.stderr.bytes, outcome.stderr.truncated, secrets)
+            .unwrap_or_else(|| format!("the container runtime ended with exit status {code}")),
+    )
+}
+
 /// EAC-FR-26: how many times a removal is asked for before it is reported as
 /// not confirmed, and the pause between two attempts.
 const REMOVE_ATTEMPTS: usize = 3;

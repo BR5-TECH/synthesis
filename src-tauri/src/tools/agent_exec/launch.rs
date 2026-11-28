@@ -9,7 +9,9 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use super::final_event::FinalEventRule;
-use super::launch_outcome::{cancelled_before_launch, remove_confirmed, resume_unavailable};
+use super::launch_outcome::{
+    cancelled_before_launch, docker_cli_launch_failure, remove_confirmed, resume_unavailable,
+};
 use super::*;
 
 impl AgentCliExecutor {
@@ -815,6 +817,23 @@ impl AgentCliExecutor {
                     }
                     RuntimeError::LaunchFailed(reason) => AgentExecutionError::LaunchFailed(reason),
                 })?;
+                // EAC-FR-17: the CLI refused to start the container, and the
+                // agent never ran.
+                if let Some(reason) = docker_cli_launch_failure(&outcome, &observer.secret_refs()) {
+                    logging::log_error(
+                        sink,
+                        &BUFFER,
+                        &[Domain::Ai, Domain::Backend],
+                        "agent container could not be started",
+                        log_fields! {
+                            "vendor" => vendor.as_str(),
+                            "container" => container_name.as_str(),
+                            "exit_code" => outcome.exit_code,
+                            "stderr_tail" => reason.as_str(),
+                        },
+                    );
+                    return Err(AgentExecutionError::LaunchFailed(reason));
+                }
                 (outcome, container_removed)
             }
             _ => return Err(AgentExecutionError::RuntimeUnavailable),

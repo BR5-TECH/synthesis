@@ -1,7 +1,9 @@
 //! PSS-FR-GHXF / PSS-FR-ZYDN: the locked read-modify-write of `local.toml`.
 
 use super::*;
-use crate::project_settings::agent_environment::{write_agent_environment_to, AgentEnvironment};
+use crate::project_settings::agent_environment::{
+    write_agent_environment_to, write_devcontainer_probe_to, AgentEnvironment, DevcontainerProbe,
+};
 use tempfile::TempDir;
 
 /// A project root whose `local.toml` holds `text` as it is.
@@ -35,7 +37,25 @@ fn every_local_save(root: &crate::fs::RootFs) -> Vec<(&'static str, Result<(), S
         ),
         ("agent environment", write_agent_environment_to(root, &AgentEnvironment::default())),
         ("github pending claims", save_github_pending_claims_to(root, &[])),
+        ("devcontainer probe", write_devcontainer_probe_to(root, &DevcontainerProbe::default())),
     ]
+}
+
+const REFUSED: &str = "project-local store unreadable; save refused";
+
+/// The `ERROR` records of a refused save that name the `local.toml` of `root`.
+fn refusals(root: &crate::fs::RootFs) -> Vec<crate::logging::LogRecord> {
+    let path = local_toml_path(root).display().to_string();
+    let filter: crate::logging::LogFilter =
+        serde_json::from_value(serde_json::json!({ "query": path })).unwrap();
+    crate::logging::BUFFER
+        .query(&filter, None, 5000)
+        .expect("a page")
+        .records
+        .into_iter()
+        .filter(|r| r.level == crate::logging::LogLevel::Error && r.message == REFUSED)
+        .filter(|r| r.fields.get("path") == Some(&serde_json::json!(path)))
+        .collect()
 }
 
 // PSS-FR-ZYDN: a `local.toml` that exists and does not parse refuses every
@@ -46,10 +66,20 @@ fn a_malformed_local_file_refuses_every_save_and_is_not_written() {
     let damaged = "not = [valid\n[layout]\nwidth = 280\n";
     let root = root_with_local(&dir, damaged);
 
-    for (save, outcome) in every_local_save(&root) {
-        assert_eq!(outcome, Err(ERR_LOCAL_STORE_UNREADABLE.to_string()), "{save}");
+    let saves = every_local_save(&root);
+    for (save, outcome) in &saves {
+        assert_eq!(outcome, &Err(ERR_LOCAL_STORE_UNREADABLE.to_string()), "{save}");
     }
     assert_eq!(std::fs::read_to_string(local_toml_path(&root)).unwrap(), damaged);
+    // Each refusal is an ERROR record with the path and the kind of error, and
+    // no content of the file.
+    let logged = refusals(&root);
+    assert_eq!(logged.len(), saves.len());
+    for record in &logged {
+        assert_eq!(record.fields.get("error_kind"), Some(&serde_json::json!("toml")));
+        let line = serde_json::to_string(record).unwrap();
+        assert!(!line.contains("valid"), "no content of the file: {line}");
+    }
 }
 
 // PSS-FR-ZYDN: a `local.toml` that cannot be read at all (here a directory in
@@ -64,6 +94,10 @@ fn an_unreadable_local_file_refuses_the_save() {
 
     assert_eq!(outcome, Err(ERR_LOCAL_STORE_UNREADABLE.to_string()));
     assert!(local_toml_path(&root).is_dir());
+    let logged = refusals(&root);
+    assert_eq!(logged.len(), 1, "the refusal is an ERROR record");
+    let kind = logged[0].fields.get("error_kind").and_then(|v| v.as_str()).expect("a kind");
+    assert_ne!(kind, "not_found");
 }
 
 // PSS-FR-ZYDN: only a missing file reads as an empty store, so every save of

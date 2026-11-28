@@ -105,6 +105,39 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
     expect(folderRow("research")).toHaveAttribute("aria-expanded", "true");
   });
 
+  it("DRP-FR-23: a second Enter while the creation is in flight creates no second folder", async () => {
+    let tree = nested();
+    let release: () => void = () => {};
+    invokeMock.mockImplementation(async (cmd, args) => {
+      if (cmd === "list_drafts") return tree;
+      if (cmd === "create_drafts_folder") {
+        const { parent, name } = args as { parent: string; name: string };
+        return new Promise((resolve) => {
+          release = () => {
+            tree = { ...tree, folders: [...tree.folders, { path: name, parent }] };
+            resolve({ path: name, parent });
+          };
+        });
+      }
+      return undefined;
+    });
+    renderPanel();
+    await screen.findByText("scratch");
+
+    await userEvent.click(screen.getByRole("button", { name: "Changes actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "New Folder" }));
+    const field = screen.getByLabelText("New folder name");
+    await userEvent.type(field, "research{Enter}");
+    await waitFor(() => expect(calls("create_drafts_folder")).toHaveLength(1));
+    await waitFor(() => expect(field).toHaveAttribute("readonly"));
+    await userEvent.type(field, "{Enter}");
+    expect(calls("create_drafts_folder")).toHaveLength(1);
+
+    await act(async () => release());
+    expect(await screen.findByRole("treeitem", { name: "Folder research" })).toBeInTheDocument();
+    expect(calls("create_drafts_folder")).toHaveLength(1);
+  });
+
   it("DRP-FR-20, DRP-FR-23, DRP-FR-26, DRP-FR-32: New Folder inside a collapsed folder expands it and files the folder there", async () => {
     let tree = nested();
     invokeMock.mockImplementation(async (cmd, args) => {

@@ -198,6 +198,63 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
     expect(calls("move_draft_to_folder")).toHaveLength(0);
   });
 
+  it("DRP-FR-11: a second Enter while the rename is in flight invokes nothing, and the field is read-only meanwhile", async () => {
+    let release: () => void = () => {};
+    invokeMock.mockImplementation(async (cmd) => {
+      if (cmd === "list_drafts") return flat();
+      if (cmd === "rename_draft")
+        return new Promise((resolve) => {
+          release = () => resolve({ ...DRAFTS[0], name: "renamed" });
+        });
+      return undefined;
+    });
+    const { onDraftRenamed } = renderPanel();
+    await screen.findByText("artifact-window");
+
+    await act(async () => void openDraftMenu("artifact-window"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
+    const field = screen.getByLabelText("Change name");
+    await userEvent.clear(field);
+    await userEvent.type(field, "renamed{Enter}");
+    await waitFor(() => expect(calls("rename_draft")).toHaveLength(1));
+    await waitFor(() => expect(field).toHaveAttribute("readonly"));
+
+    await userEvent.type(field, "{Enter}{Enter}");
+    expect(calls("rename_draft")).toHaveLength(1);
+    expect(field).toHaveValue("renamed");
+
+    await act(async () => release());
+    await waitFor(() => expect(onDraftRenamed).toHaveBeenCalledTimes(1));
+    expect(calls("rename_draft")).toHaveLength(1);
+  });
+
+  it("DRP-FR-11: after a refused rename the field is editable again and a new Enter commits", async () => {
+    let refuse = true;
+    invokeMock.mockImplementation(async (cmd) => {
+      if (cmd === "list_drafts") return flat();
+      if (cmd === "rename_draft") {
+        if (refuse) throw new Error("already exists in this draft: notes.md");
+        return { ...DRAFTS[0], name: "notes-2" };
+      }
+      return undefined;
+    });
+    const { onDraftRenamed } = renderPanel();
+    await screen.findByText("artifact-window");
+
+    await act(async () => void openDraftMenu("artifact-window"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
+    const field = screen.getByLabelText("Change name");
+    await userEvent.clear(field);
+    await userEvent.type(field, "notes{Enter}");
+    await screen.findByRole("alert");
+    expect(field).not.toHaveAttribute("readonly");
+
+    refuse = false;
+    await userEvent.type(field, "-2{Enter}");
+    await waitFor(() => expect(onDraftRenamed).toHaveBeenCalledTimes(1));
+    expect(calls("rename_draft")).toHaveLength(2);
+  });
+
   it("DRP-FR-11, NAW-FR-25: a name the binding cannot honour is refused against the field", async () => {
     invokeMock.mockImplementation(async (cmd) => {
       if (cmd === "list_drafts") return flat();

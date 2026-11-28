@@ -10,6 +10,7 @@
 //! module, writes nothing, and keeps no result between two loads.
 
 use crate::project::OpenProject as _;
+use crate::project_scope::context::JoinLogged as _;
 use std::time::Instant;
 
 use serde::Serialize;
@@ -308,7 +309,9 @@ pub fn load_specification_map_now<R: tauri::Runtime>(
 pub async fn load_specification_map<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<SpecificationMapLoad, Box<super::OpenSpecFailure>> {
+    let log_sink = app.clone();
     crate::project_scope::context::spawn_blocking(move || load_specification_map_now(&app))
         .await
+        .join_logged(&log_sink, "openspec::load_specification_map")
         .map_err(|_| Box::new(super::OpenSpecFailure::new(super::failure::CODE_FAILED)))?
 }

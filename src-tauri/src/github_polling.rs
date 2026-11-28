@@ -20,6 +20,7 @@
 //! status update of a claim to the In Progress status (GPP-FR-ILGG).
 
 use crate::project::OpenProject as _;
+use crate::project_scope::context::JoinLogged as _;
 use crate::project_scope::events::EmitToProject;
 use crate::project_scope::ProjectStores;
 use std::sync::Mutex;
@@ -256,6 +257,7 @@ where
 {
     crate::project_scope::context::spawn_blocking(work)
         .await
+        .join_logged(&crate::logging::Unpublished, "github_polling::off_thread")
         .map_err(|_| ERR_GITHUB_UNREACHABLE.to_string())?
 }
 

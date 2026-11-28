@@ -113,6 +113,47 @@ where
     tauri::async_runtime::spawn_blocking(wrap_fn(work))
 }
 
+/// Record a blocking task that did not return a value, because it panicked or
+/// was cancelled, as an `ERROR` that names `op`. The result is given back as it
+/// is, so the caller maps the failure to its own code after the record.
+pub fn join_logged<S, T>(sink: &S, op: &str, joined: tauri::Result<T>) -> tauri::Result<T>
+where
+    S: crate::logging::LogSink + Clone + Send + 'static,
+{
+    if let Err(error) = &joined {
+        let outcome = match error {
+            tauri::Error::JoinError(join) if join.is_panic() => "panicked",
+            tauri::Error::JoinError(join) if join.is_cancelled() => "cancelled",
+            _ => "failed",
+        };
+        crate::logging::log_error(
+            sink,
+            &crate::logging::BUFFER,
+            &[crate::logging::Domain::Backend],
+            "a blocking task did not return",
+            crate::log_fields! { "op" => op, "outcome" => outcome },
+        );
+    }
+    joined
+}
+
+/// [`join_logged`] as a method of the awaited result:
+/// `spawn_blocking(work).await.join_logged(&app, "op")`.
+pub trait JoinLogged<T> {
+    fn join_logged<S>(self, sink: &S, op: &str) -> tauri::Result<T>
+    where
+        S: crate::logging::LogSink + Clone + Send + 'static;
+}
+
+impl<T> JoinLogged<T> for tauri::Result<T> {
+    fn join_logged<S>(self, sink: &S, op: &str) -> tauri::Result<T>
+    where
+        S: crate::logging::LogSink + Clone + Send + 'static,
+    {
+        join_logged(sink, op, self)
+    }
+}
+
 /// `std::thread::spawn`, with the context of the caller.
 pub fn thread_spawn<F, R>(work: F) -> std::thread::JoinHandle<R>
 where
@@ -152,6 +193,30 @@ mod tests {
     fn a_blocking_task_carries_the_context() {
         let seen = run_in("a", || tauri::async_runtime::block_on(spawn_blocking(current)).unwrap());
         assert_eq!(seen.as_deref(), Some("a"));
+    }
+
+    // PWN-FR-CTXT: a blocking task that panicked is an ERROR record that names
+    // the operation and the outcome, and the result goes back to the caller
+    // as it was.
+    #[test]
+    fn a_panicked_task_is_recorded_before_the_caller_maps_it() {
+        let joined = tauri::async_runtime::block_on(spawn_blocking(|| -> u8 {
+            panic!("the work failed");
+        }));
+        let given = join_logged(&crate::logging::Unpublished, "test::panicking_work", joined);
+        assert!(given.is_err(), "the failure is given back");
+        let filter: crate::logging::LogFilter =
+            serde_json::from_value(serde_json::json!({ "query": "test::panicking_work" })).unwrap();
+        let records = crate::logging::BUFFER.query(&filter, None, 100).unwrap().records;
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].level, crate::logging::LogLevel::Error);
+        assert_eq!(records[0].fields.get("outcome"), Some(&serde_json::json!("panicked")));
+
+        let ok = join_logged(&crate::logging::Unpublished, "test::fine", Ok(7u8));
+        assert_eq!(ok.unwrap(), 7, "a value goes back and records nothing");
+        let filter: crate::logging::LogFilter =
+            serde_json::from_value(serde_json::json!({ "query": "test::fine" })).unwrap();
+        assert!(crate::logging::BUFFER.query(&filter, None, 100).unwrap().records.is_empty());
     }
 
     #[test]

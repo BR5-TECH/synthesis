@@ -6,6 +6,7 @@
 //! is replaced, and the handle ends only when the tmux session or its process
 //! ends, or when the module ends the client.
 
+use crate::project_scope::context::JoinLogged as _;
 use std::collections::VecDeque;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -263,6 +264,7 @@ async fn watch(
         let probe = persistence.clone();
         let pane = tauri::async_runtime::spawn_blocking(move || probe.pane())
             .await
+            .join_logged(&crate::logging::Unpublished, "terminals::tmux::pane_probe")
             .unwrap_or(Err(TmuxError::Spawn));
         match pane {
             Ok(None) => return None,

@@ -5,6 +5,7 @@
 //! the move of a read onto a blocking thread. Each tool keeps its own name,
 //! description, schema, output, and log record.
 
+use crate::project_scope::context::JoinLogged as _;
 use tauri::Manager;
 
 use super::refusals::FixedKind;
@@ -99,5 +100,8 @@ where
     T: Send + 'static,
     F: FnOnce() -> T + Send + 'static,
 {
-    crate::project_scope::context::spawn_blocking(work).await.unwrap_or(lost)
+    crate::project_scope::context::spawn_blocking(work)
+        .await
+        .join_logged(&crate::logging::Unpublished, "tools::openspec_shared::on_blocking_thread")
+        .unwrap_or(lost)
 }

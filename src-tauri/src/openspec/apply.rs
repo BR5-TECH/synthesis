@@ -7,6 +7,7 @@
 //! reads nothing of the change itself: the CLI parses `tasks.md`.
 
 use crate::project::OpenProject as _;
+use crate::project_scope::context::JoinLogged as _;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -243,11 +244,13 @@ pub async fn read_apply_progress<R: tauri::Runtime>(
     stream_id: String,
     change: String,
 ) -> Result<ApplyProgress, Box<super::OpenSpecFailure>> {
+    let log_sink = app.clone();
     crate::project_scope::context::spawn_blocking(move || {
         read_apply_progress_now(&app, &stream_id, &change)
             .map(|read| read.progress())
             .map_err(|e| Box::new(e.to_failure()))
     })
     .await
+    .join_logged(&log_sink, "openspec::read_apply_progress")
     .map_err(|_| Box::new(super::OpenSpecFailure::new(super::failure::CODE_FAILED)))?
 }

@@ -10,6 +10,7 @@ use crate::agent_groups::{
     JoinOutcome, MemberStatus, PlannedMode,
 };
 use crate::agents::Agent;
+use crate::project_scope::context::JoinLogged as _;
 use crate::project_scope::ProjectStores;
 
 /// CVL-FR-VUDT: the fixed prompt of the classifier.
@@ -854,10 +855,12 @@ pub async fn dispatch_agent_group<R: tauri::Runtime>(
     let store = project.require_store()?;
     // The classifier is a model call, so the command runs off the main thread
     // and returns once the turns are registered.
+    let log_sink = app.clone();
     crate::project_scope::context::spawn_blocking(move || {
         let roots = Roots { worktree: &root, store: &store };
         dispatch_group_impl(&app, roots, &key, &nicknames, origin, &trigger_comment_id)
     })
     .await
+    .join_logged(&log_sink, "agent_conversations::dispatch_agent_group")
     .map_err(|_| FAIL_UNREACHABLE.to_string())?
 }

@@ -3,6 +3,7 @@
 //! working copy, for the Rich view of the change workspace.
 
 use crate::project::OpenProject as _;
+use crate::project_scope::context::JoinLogged as _;
 use serde::Serialize;
 
 use crate::fs as fsa;
@@ -16,6 +17,9 @@ pub const ERR_PATH_OUTSIDE_CHANGE: &str = "path_outside_change";
 pub const ERR_NOT_AN_IMAGE: &str = "not_an_image";
 pub const ERR_IMAGE_TOO_LARGE: &str = "image_too_large";
 pub const ERR_FILE_NOT_FOUND: &str = "file_not_found";
+/// The crate's code for a read that did not finish, as `change_history` and
+/// `document_export` use it. The change view treats every refusal the same.
+pub const ERR_READ_FAILED: &str = "read_failed";
 
 /// What `"read change image"` returns.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -75,6 +79,7 @@ pub async fn read_change_image<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
+    let log_sink = app.clone();
     crate::project_scope::context::spawn_blocking(move || {
         let outcome = (|| {
             app.open_project_state()
@@ -113,7 +118,9 @@ where
         outcome.map(|(image, _)| image)
     })
     .await
-    .map_err(|_| ERR_FILE_NOT_FOUND.to_string())?
+    .join_logged(&log_sink, "openspec::read_change_image")
+    // A read that did not finish is not a file that is not there.
+    .map_err(|_| ERR_READ_FAILED.to_string())?
 }
 
 #[cfg(test)]

@@ -48,10 +48,12 @@ import * as api from "./api";
 import { useProjectArtifacts } from "./hooks/useProjectArtifacts";
 import type { DraftSummary, PanelRevealRequest } from "./types";
 import {
+  AGENT_TURN_STATE_CHANGED,
   onAgentTurnStateChanged,
   onDiscussionChanged,
   onDiscussionQuestionSetChanged,
 } from "./events";
+import { logError } from "./logging";
 import { followAgentTurn } from "./state/discussionSession";
 import { useAgentGroupSwitch } from "./state/agentGroupSwitch";
 import { publishThread } from "./state/conversationThreads";
@@ -413,7 +415,12 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
         if (cancelled) fn();
         else unlisten = fn;
       })
-      .catch(() => {});
+      .catch((error) => {
+        logError(["frontend"], "event subscription failed", {
+          event: AGENT_TURN_STATE_CHANGED,
+          error: String(error),
+        });
+      });
     return () => {
       cancelled = true;
       unlisten?.();

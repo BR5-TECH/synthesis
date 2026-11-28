@@ -25,7 +25,8 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../api";
-import { onAgentTurnStateChanged } from "../events";
+import { AGENT_TURN_STATE_CHANGED, onAgentTurnStateChanged } from "../events";
+import { logError } from "../logging";
 import { useAgentsChanged } from "../hooks/useAgentsChanged";
 import {
   publishProjectAgents,
@@ -190,7 +191,12 @@ export function useAgentTurns(enabled: boolean): AgentTurn[] {
         if (cancelled) fn();
         else unlisten = fn;
       })
-      .catch(() => {});
+      .catch((error) => {
+        logError(["frontend"], "event subscription failed", {
+          event: AGENT_TURN_STATE_CHANGED,
+          error: String(error),
+        });
+      });
     return () => {
       cancelled = true;
       unlisten?.();

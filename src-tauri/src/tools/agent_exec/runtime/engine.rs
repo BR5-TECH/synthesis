@@ -312,6 +312,13 @@ impl DockerRuntime for BollardDocker {
                     let slice = deadline.min(tokio::time::Instant::now() + POLL_SLICE);
                     match tokio::time::timeout_at(slice, wait.next()).await {
                         Ok(Some(Ok(response))) => break Some(response.status_code as i32),
+                        // The Engine client reports a non-zero exit as an error
+                        // that carries the exit code. It is an exit, not a
+                        // termination from outside.
+                        Ok(Some(Err(bollard::errors::Error::DockerContainerWaitError {
+                            code,
+                            ..
+                        }))) => break Some(code as i32),
                         // A container removed by `auto_remove` before the wait
                         // arrived has already exited; the streams say what it did.
                         Ok(Some(Err(_))) | Ok(None) => break None,
@@ -415,7 +422,9 @@ fn kill_confirmed(answer: &Result<(), bollard::errors::Error>) -> bool {
 
 /// How long the Engine loop waits for a line before asking the cancellation
 /// token again.
-#[allow(dead_code)]
+// The Engine loop is compiled out under `cfg(test)`, so the constant is unused
+// there.
+#[cfg_attr(test, allow(dead_code))]
 const POLL_SLICE: Duration = Duration::from_millis(100);
 
 #[cfg(test)]

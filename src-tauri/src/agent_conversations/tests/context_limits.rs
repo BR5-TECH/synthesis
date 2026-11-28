@@ -11,13 +11,13 @@ use crate::agent_conversations::scripted::SCRIPTED_STRUCTURED;
 
 /// A file of `chars` characters in the worktree, opening and ending with a
 /// mark this test alone uses.
-fn big_file(h: &Harness, name: &str, chars: usize, mark: &str) {
+pub(super) fn big_file(h: &Harness, name: &str, chars: usize, mark: &str) {
     let fill = chars - 2 * mark.len();
     let text = format!("{mark}{}{mark}", "x".repeat(fill));
     std::fs::write(h.root().join(name), text).expect("write the file");
 }
 
-fn reads(name: &str) -> ScriptedReply {
+pub(super) fn reads(name: &str) -> ScriptedReply {
     ScriptedReply::calls("read_file", serde_json::json!({ "path": name }))
 }
 
@@ -31,20 +31,21 @@ fn refusal(status: u16, message: &str) -> CallFailure {
     }
 }
 
-/// A structured refusal that the loop repeats on the usual terms.
-fn repeatable_refusal(status: u16, message: &str) -> CallFailure {
+/// A structured refusal of the request itself, as both carriers report a 4xx
+/// status other than 401, 403, 408, and 429 (CVL-FR-ACWU).
+fn refused_request(status: u16, message: &str) -> CallFailure {
     CallFailure {
         status: Some(status),
         provider_message: Some(message.to_string()),
-        ..CallFailure::unreachable(class::HTTP_STATUS)
+        ..CallFailure::new(FAIL_REFUSED_REQUEST, class::HTTP_STATUS)
     }
 }
 
-const RECOVERY: &str = "agent turn recovering from a context overflow; set the provider's max context size to the real window of the model";
+pub(super) const RECOVERY: &str = "agent turn recovering from a context overflow; set the provider's max context size to the real window of the model";
 
-const TOO_LONG: &str = "prompt is too long: 250000 tokens > 200000 maximum";
+pub(super) const TOO_LONG: &str = "prompt is too long: 250000 tokens > 200000 maximum";
 
-fn records_of(turn_id: &str, message: &str) -> Vec<LogRecord> {
+pub(super) fn records_of(turn_id: &str, message: &str) -> Vec<LogRecord> {
     all_records()
         .into_iter()
         .filter(|r| r.message == message && field(r, "turnId") == turn_id)
@@ -270,8 +271,9 @@ fn a_second_overflow_fails_the_turn() {
     assert_eq!(records_of(&terminal.id, RECOVERY,).len(), 1);
 }
 
-// CVL-FR-PFNV: a 400 without an overflow marker is no overflow: it is
-// repeated on the usual terms and no recovery starts.
+// CVL-FR-PFNV, CVL-FR-ACWU, CVL-FR-18: a 400 without an overflow marker is no
+// overflow: no recovery starts. It is `refused_request`, so the turn fails
+// after the one call and the call is not repeated.
 #[test]
 fn another_refusal_does_not_recover() {
     let h = sized_harness(
@@ -279,12 +281,11 @@ fn another_refusal_does_not_recover() {
         Some(200_000),
         None,
     );
-    for _ in 0..3 {
-        h.seam.push_structured(repeatable_refusal(400, "Invalid value for 'messages[2].content'"));
-    }
+    h.seam.push_structured(refused_request(400, "Invalid value for 'messages[2].content'"));
     let (terminal, _) = run_one(&h, "arch");
     assert_eq!(terminal.state, AgentTurnState::Failed);
-    assert_eq!(h.seam.call_count(), 3);
+    assert_eq!(terminal.failure.as_deref(), Some(FAIL_REFUSED_REQUEST));
+    assert_eq!(h.seam.call_count(), 1, "a refused request is not repeated");
     assert!(records_of(&terminal.id, RECOVERY,).is_empty());
     assert!(records_of(&terminal.id, "conversation history compaction").is_empty());
 }

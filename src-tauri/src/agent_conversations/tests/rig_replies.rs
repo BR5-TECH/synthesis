@@ -386,20 +386,19 @@ impl CompletionSeam for StructuredRefusal {
         _endpoint: &AiApiCall,
         _timeout: Duration,
     ) -> Result<ModelReply, CallFailure> {
+        // CVL-FR-ACWU: a 400 is `refused_request`, as both carriers report it.
         Err(CallFailure {
-            failure: FAIL_UNREACHABLE,
-            class: class::HTTP_STATUS,
             status: Some(400),
             provider_code: Some("invalid_request_error".into()),
             provider_request_id: Some("req_refused".into()),
             provider_message: Some("Refused.".into()),
-            ..CallFailure::unreachable(class::HTTP_STATUS)
+            ..CallFailure::new(FAIL_REFUSED_REQUEST, class::HTTP_STATUS)
         })
     }
 }
 
-// CVL-FR-35, CVL-FR-28: the record of a failed attempt names the provider's
-// code as text, its id for the request, and its message.
+// CVL-FR-35, CVL-FR-28, CVL-FR-ACWU: the record of a failed attempt names the
+// provider's code as text, its id for the request, and its message.
 #[test]
 fn the_record_of_a_failed_attempt_names_the_providers_terms() {
     let h = Harness::with_patient_seam(Box::new(StructuredRefusal));
@@ -413,6 +412,8 @@ fn the_record_of_a_failed_attempt_names_the_providers_terms() {
     assert_eq!(require(&failed, "providerCode"), "invalid_request_error");
     assert_eq!(require(&failed, "providerRequestId"), "req_refused");
     assert_eq!(require(&failed, "providerMessage"), "Refused.");
+    assert_eq!(require(&failed, "failure"), FAIL_REFUSED_REQUEST);
+    assert_eq!(require(&failed, "retrying"), "false");
 }
 
 /// A seam whose every reply the framework reported as filtered: nothing to

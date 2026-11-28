@@ -45,12 +45,13 @@ fn openrouter_api_failure(status: u16, message: &str) -> CallFailure {
 }
 
 // CVL-FR-ACWU: 401 and 403 are `rejected`; 408, 429, and 5xx are
-// `unreachable`; every other 4xx is `refused_request`.
+// `unreachable`; every other 4xx is `refused_request`. A status outside 4xx
+// and 5xx is never `refused_request`.
 #[test]
 fn the_status_decides_the_failure() {
     assert_eq!(failure_for_status(401), (FAIL_REJECTED, class::AUTH));
     assert_eq!(failure_for_status(403), (FAIL_REJECTED, class::AUTH));
-    for status in REPEATED {
+    for status in REPEATED.into_iter().chain([599]) {
         assert_eq!(failure_for_status(status), (FAIL_UNREACHABLE, class::HTTP_STATUS), "{status}");
     }
     for status in REFUSING.into_iter().chain([499]) {
@@ -60,9 +61,12 @@ fn the_status_decides_the_failure() {
             "{status}"
         );
     }
+    for status in [399, 600] {
+        assert_ne!(failure_for_status(status).0, FAIL_REFUSED_REQUEST, "{status}");
+    }
 }
 
-// CVL-FR-ACWU, CVL-FR-18, CVL-FR-35: through both carriers, a refusing status
+// CVL-FR-ACWU, CVL-FR-18, CVL-FR-35, AGC-FR-15: through both carriers, a refusing status
 // is `refused_request` with the provider's message, recoverable and never
 // repeated; a status that repeating can help stays `unreachable`.
 #[test]
@@ -84,12 +88,23 @@ fn both_carriers_report_a_refused_request_and_repeat_only_the_others() {
     }
 }
 
-// CVL-FR-18, AGC-FR-15: `refused_request` is recoverable by the author and is
-// never repeated by the loop itself.
+// CVL-FR-35: through both carriers, a provider message above the bound is
+// cut to its first PROVIDER_MESSAGE_LIMIT characters and marked; one at the
+// bound stands whole.
 #[test]
-fn a_refused_request_is_offered_again_but_not_repeated() {
-    assert!(is_recoverable(FAIL_REFUSED_REQUEST));
-    assert!(!is_repeated_automatically(FAIL_REFUSED_REQUEST));
+fn an_overlong_provider_message_is_cut_to_the_bound() {
+    let at = "a".repeat(PROVIDER_MESSAGE_LIMIT);
+    // A character of more than one byte, so the cut is by character.
+    let above = format!("{}{}", "é".repeat(PROVIDER_MESSAGE_LIMIT), "TAIL");
+    let bounded = format!("{}…", "é".repeat(PROVIDER_MESSAGE_LIMIT));
+    for status in [400, 413] {
+        for failure in [rig_failure(status, &at), openrouter_api_failure(status, &at)] {
+            assert_eq!(failure.provider_message.as_deref(), Some(at.as_str()), "{status}");
+        }
+        for failure in [rig_failure(status, &above), openrouter_api_failure(status, &above)] {
+            assert_eq!(failure.provider_message.as_deref(), Some(bounded.as_str()), "{status}");
+        }
+    }
 }
 
 fn refusal(status: u16, message: Option<&str>) -> CallFailure {
@@ -144,4 +159,75 @@ fn a_provider_message_is_null_where_there_is_none() {
     let (terminal, _) = run_one(&h, "arch");
     assert_eq!(terminal.failure.as_deref(), Some(FAIL_UNREACHABLE));
     assert_eq!(terminal.provider_message, None);
+}
+
+use super::context_limits::{big_file, reads, records_of, RECOVERY, TOO_LONG};
+
+// CVL-FR-ACWU, CVL-FR-PFNV, CVL-FR-QJLU, CVL-FR-18: a context overflow that a
+// carrier reports as `refused_request` (a 400 or a 413 with a marker in a
+// message above the bound) is not repeated, and the loop still recovers from
+// it once: the turn is delivered.
+#[test]
+fn an_overflow_refused_as_a_refused_request_still_recovers() {
+    let long = format!("{TOO_LONG} {}", "x".repeat(2 * PROVIDER_MESSAGE_LIMIT));
+    for status in [400, 413] {
+        let h = super::compaction::sized_harness(
+            vec![
+                Ok(reads("big.md")),
+                Ok(reads("big.md")),
+                Err(SCRIPTED_STRUCTURED),
+                Ok(ScriptedReply::unspoken("SUMMARY-ACWU")),
+                Ok(ScriptedReply::answer("Final.")),
+            ],
+            Some(200_000),
+            None,
+        );
+        let failure = rig_failure(status, &long);
+        assert_eq!(failure.failure, FAIL_REFUSED_REQUEST, "{status}");
+        h.seam.push_structured(failure);
+        big_file(&h, "big.md", 100_000, "MARK-ACWU");
+        let (terminal, _) = run_one(&h, "arch");
+
+        assert_eq!(terminal.state, AgentTurnState::Delivered, "{status}");
+        assert_eq!(terminal.failure, None);
+        assert_eq!(terminal.provider_message, None, "a delivered turn carries no message");
+        // Two rounds, the refused call once, the compaction call, the recovery.
+        assert_eq!(h.seam.call_count(), 5, "{status}");
+        assert_eq!(records_of(&terminal.id, RECOVERY).len(), 1, "{status}");
+    }
+}
+
+// CVL-FR-ACWU, CVL-FR-LQDM, CVL-FR-18, CVL-FR-35, AGC-FR-MPWR: when the one
+// recovery is spent, a second overflow refused as `refused_request` fails the
+// turn as `refused_request` with the bounded provider message. The loop does
+// not repeat the call, and the author can send the turn again.
+#[test]
+fn an_overflow_refused_after_the_recovery_fails_as_a_refused_request() {
+    let long = format!("{TOO_LONG} {}", "x".repeat(2 * PROVIDER_MESSAGE_LIMIT));
+    let h = super::compaction::sized_harness(
+        vec![
+            Ok(reads("big.md")),
+            Ok(reads("big.md")),
+            Err(SCRIPTED_STRUCTURED),
+            Ok(ScriptedReply::unspoken("SUMMARY")),
+            Err(SCRIPTED_STRUCTURED),
+            Ok(ScriptedReply::answer("never")),
+        ],
+        Some(200_000),
+        None,
+    );
+    h.seam.push_structured(rig_failure(400, &long));
+    let second = rig_failure(413, &long);
+    let bounded = second.provider_message.clone().expect("the carrier keeps the message");
+    assert_eq!(bounded.chars().count(), PROVIDER_MESSAGE_LIMIT + 1, "cut and marked");
+    h.seam.push_structured(second);
+    big_file(&h, "big.md", 100_000, "MARK-ACWU-TWICE");
+    let (terminal, _) = run_one(&h, "arch");
+
+    assert_eq!(terminal.state, AgentTurnState::Failed);
+    assert_eq!(terminal.failure.as_deref(), Some(FAIL_REFUSED_REQUEST));
+    assert_eq!(terminal.provider_message.as_deref(), Some(bounded.as_str()));
+    assert!(terminal.retry_permitted, "a refused request is recoverable");
+    assert_eq!(h.seam.call_count(), 5, "no automatic repeat: the spare reply is never used");
+    assert_eq!(records_of(&terminal.id, RECOVERY).len(), 1);
 }

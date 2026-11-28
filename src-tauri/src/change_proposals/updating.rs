@@ -321,16 +321,13 @@ where
     resettle(&mut record);
 
     let proposal_id = record.id.clone();
-    let prior_hunks = store.read_text(at(&dir, &proposal_id, HUNKS_EXT)).ok();
-    let prior_record = store.read_text(at(&dir, &proposal_id, RECORD_EXT)).ok();
-    let restore = || {
-        if let Some(text) = &prior_hunks {
-            let _ = store.write_text_atomic(at(&dir, &proposal_id, HUNKS_EXT), text);
-        }
-        if let Some(text) = &prior_record {
-            let _ = store.write_text_atomic(at(&dir, &proposal_id, RECORD_EXT), text);
-        }
-    };
+    // CEP-FR-AXEV, DCP-FR-FKMH: a refused update leaves the proposal as it was,
+    // so a hunks file the update created where none stood is removed too.
+    let rollback = crate::prompt_proposals::rollback::UpdateRollback::capture(
+        store,
+        [at(&dir, &proposal_id, HUNKS_EXT), at(&dir, &proposal_id, RECORD_EXT)],
+    );
+    let restore = || rollback.restore(app, "change_proposals::update");
     let hunks_written = set.to_toml().and_then(|text| {
         store.write_text_atomic(at(&dir, &proposal_id, HUNKS_EXT), &text).map_err(|e| e.to_string())
     });

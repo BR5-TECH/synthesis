@@ -34,6 +34,63 @@ fn the_real_runner_terminates_a_binary_that_never_answers() {
     );
 }
 
+/// Wait for the state "process `pid` is gone". A killed process whose parent
+/// was killed too is reaped by the system, which can take a moment.
+#[cfg(unix)]
+fn gone(pid: libc::pid_t) -> bool {
+    let until = std::time::Instant::now() + Duration::from_secs(20);
+    while std::time::Instant::now() < until {
+        // SAFETY: signal 0 sends nothing; it asks whether the process exists.
+        if unsafe { libc::kill(pid, 0) } == -1 {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    false
+}
+
+#[cfg(unix)]
+fn pid_in(file: &Path) -> libc::pid_t {
+    std::fs::read_to_string(file).expect("the pid file").trim().parse().expect("a pid")
+}
+
+// AIC-FR-04: on the deadline the runner kills the whole process group, so a
+// grandchild that holds the output pipe dies too, and the call returns. Before
+// the group kill the grandchild kept the pipe for 120 s.
+#[cfg(unix)]
+#[test]
+fn the_real_runner_kills_a_grandchild_that_holds_the_pipe_on_timeout() {
+    let dir = tempfile::tempdir().expect("dir");
+    let pid_file = dir.path().join("grandchild");
+    let script = format!("sleep 120 & echo $! > '{}'; wait", pid_file.to_string_lossy());
+
+    let runner = RealCliRunner;
+    let result = runner.run(Path::new("/bin/sh"), &["-c", &script], Duration::from_secs(1));
+
+    assert_eq!(result.unwrap_err(), RunError::TimedOut);
+    assert!(gone(pid_in(&pid_file)), "the grandchild is killed with its group");
+}
+
+// AIC-FR-04: a child that exits while a process it started holds the output
+// pipe does not make the runner wait for that process. The runner keeps the
+// output and kills the rest of the group.
+#[cfg(unix)]
+#[test]
+fn the_real_runner_returns_when_a_grandchild_outlives_the_child() {
+    let dir = tempfile::tempdir().expect("dir");
+    let pid_file = dir.path().join("grandchild");
+    let script = format!("sleep 120 & echo $! > '{}'; echo done", pid_file.to_string_lossy());
+
+    let runner = RealCliRunner;
+    let out = runner
+        .run(Path::new("/bin/sh"), &["-c", &script], Duration::from_secs(20))
+        .expect("the child exited on its own");
+
+    assert!(out.success);
+    assert_eq!(out.stdout, "done\n");
+    assert!(gone(pid_in(&pid_file)), "the rest of the group is killed");
+}
+
 #[cfg(unix)]
 #[test]
 fn the_real_runner_drains_output_larger_than_a_pipe_buffer() {

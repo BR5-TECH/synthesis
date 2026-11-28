@@ -72,4 +72,23 @@ mod tests {
             assert!(probe_is_executable(&binary));
         }
     }
+
+    // FSA-FR-19: a probe follows a link to a directory where the guarded
+    // instance does not, and a link whose target is gone still exists.
+    #[cfg(unix)]
+    #[test]
+    fn a_probe_follows_links_and_the_instance_does_not() {
+        let root = tempfile::tempdir().unwrap();
+        let target = root.path().join("target");
+        std::fs::create_dir(&target).unwrap();
+        let link = root.path().join("link");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let fs = crate::fs::FsAccess::builder().allow_root(root.path()).build().unwrap();
+        assert!(probe_is_dir(&link), "the probe follows the link");
+        assert!(!fs.is_dir(&link), "the instance does not");
+
+        let dangling = root.path().join("dangling");
+        std::os::unix::fs::symlink(root.path().join("gone"), &dangling).unwrap();
+        assert!(probe_exists(&dangling) && !probe_is_dir(&dangling) && !probe_is_file(&dangling));
+    }
 }

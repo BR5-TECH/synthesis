@@ -61,6 +61,8 @@ fn a_save_over_an_unreadable_order_is_refused_and_changes_nothing() {
     let refused = crate::graduation::save_run(&fx.app, &mut second);
     assert!(refused.is_err(), "the save is refused: {refused:?}");
     assert_eq!(std::fs::read(&path).expect("the order"), corrupt, "the order is unchanged");
+    let base = crate::graduation::store_base(&fx.app).expect("a store root");
+    assert!(std::fs::metadata(base.record(&second.id)).is_err(), "no record is written");
 
     // A save of a run the order already holds is refused the same way.
     let mut again = fx.reload(&first.id);
@@ -69,7 +71,9 @@ fn a_save_over_an_unreadable_order_is_refused_and_changes_nothing() {
 }
 
 // GRD-FR-KYFJ: a reorder over an order that cannot be read is refused, and the
-// stored order keeps every byte it had.
+// stored order keeps every byte it had. The listing reads the order leniently
+// and refuses first, so this covers the command; the strict write path is
+// covered by the test below.
 #[test]
 fn a_reorder_over_an_unreadable_order_is_refused_and_changes_nothing() {
     let fx = quiet_fixture();
@@ -89,6 +93,70 @@ fn a_reorder_over_an_unreadable_order_is_refused_and_changes_nothing() {
     );
     assert!(refused.is_err(), "the reorder is refused: {refused:?}");
     assert_eq!(std::fs::read(&path).expect("the order"), corrupt, "the order is unchanged");
+    let warned = records(
+        crate::logging::LogLevel::Warn,
+        "graduation read an unreadable run order as empty",
+        &fx.project_key(),
+    );
+    assert!(!warned.is_empty(), "the lenient read records its fallback");
+}
+
+// GRD-FR-KYFJ: the strict write path does not run its change over an order it
+// cannot read, writes nothing, and records an ERROR.
+#[test]
+fn a_change_over_an_unreadable_order_does_not_run() {
+    let fx = quiet_fixture();
+    let stream = fx.stream("editor");
+    fx.enqueue(&stream, "first");
+    let path = order_path(&fx);
+    let corrupt = b"runs = [".to_vec();
+    std::fs::write(&path, &corrupt).expect("a corrupt order");
+
+    let fs = crate::graduation::store_fs(&fx.app).expect("an instance");
+    let base = crate::graduation::store_base(&fx.app).expect("a store root");
+    let mut ran = false;
+    let changed = crate::graduation::store::update_queue_index(
+        &fx.app,
+        &fs,
+        &base,
+        &fx.project_key(),
+        |_| {
+            ran = true;
+            Ok(())
+        },
+    );
+    assert!(changed.is_err(), "the change is refused");
+    assert!(!ran, "the change does not run");
+    assert_eq!(std::fs::read(&path).expect("the order"), corrupt, "the order is unchanged");
+    let refusal = "graduation refused to change a run order it cannot read";
+    assert!(!records(crate::logging::LogLevel::Error, refusal, &fx.project_key()).is_empty());
+}
+
+// GRD-FR-KSMB: a refused move is recorded once as a WARN, and the logged save
+// adds no ERROR for it.
+#[test]
+fn a_refused_move_is_not_recorded_as_a_failed_save() {
+    let fx = quiet_fixture();
+    let stream = fx.stream("editor");
+    let run = fx.enqueue(&stream, "first");
+    let mut rested = fx.reload(&run.id);
+    rested.state = GraduationRunState::Failed;
+    crate::graduation::save_run(&fx.app, &mut rested).expect("rested");
+
+    let mut stale = fx.reload(&run.id);
+    stale.state = GraduationRunState::Working;
+    let refused = crate::graduation::save_run_logged(&fx.app, &mut stale, "test::stale");
+    let error = refused.expect_err("the move is refused");
+    assert!(error.starts_with(crate::graduation::ERR_RUN_STATE_NOT_PERMITTED), "{error}");
+    let failed =
+        records(crate::logging::LogLevel::Error, "graduation could not save a run", &run.id);
+    assert!(failed.is_empty(), "no ERROR for a refused move");
+    let warned = records(
+        crate::logging::LogLevel::Warn,
+        "graduation refused to save a run at rest as agent work",
+        &run.id,
+    );
+    assert_eq!(warned.len(), 1);
 }
 
 // GRD-FR-KYFJ: an order that does not exist reads as empty, and the first save
@@ -106,6 +174,8 @@ fn a_save_with_no_order_creates_the_order() {
 
 // GRD-FR-KYFJ: two saves of one project's order that land at the same time
 // both survive, because neither read-modify-write interleaves with the other.
+// It cannot fail while the hold stands. Without the hold it fails often, but
+// not always, so it finds such a change by chance.
 #[test]
 fn two_saves_at_the_same_time_both_survive() {
     let fx = quiet_fixture();

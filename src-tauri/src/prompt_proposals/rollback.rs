@@ -120,6 +120,40 @@ mod tests {
         rollback.restore(&Silent, "test::again");
         assert!(std::fs::metadata(&hunks).is_err());
         assert_eq!(std::fs::read_to_string(&record).unwrap(), "before");
+        let filter: crate::logging::LogFilter =
+            serde_json::from_value(serde_json::json!({ "query": "test::again" })).unwrap();
+        assert!(BUFFER.query(&filter, None, 100).unwrap().records.is_empty());
+    }
+
+    // DCP-FR-FKMH: a restore step that fails is an ERROR that names the file,
+    // and the files after it are still restored.
+    #[test]
+    fn a_failed_step_is_recorded_and_the_rest_are_restored() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = RootFs::for_root(dir.path());
+        let first = dir.path().join("p1.hunks");
+        let second = dir.path().join("p1.toml");
+        std::fs::write(&first, "hunks before").unwrap();
+        std::fs::write(&second, "record before").unwrap();
+        let rollback = UpdateRollback::capture(&root, [first.clone(), second.clone()]);
+
+        // A folder with an entry now stands where the first file was, so its
+        // bytes cannot be written back.
+        std::fs::remove_file(&first).unwrap();
+        std::fs::create_dir(&first).unwrap();
+        std::fs::write(first.join("inside"), "x").unwrap();
+        std::fs::write(&second, "record after").unwrap();
+        rollback.restore(&Silent, "test::failed_step");
+
+        assert_eq!(std::fs::read_to_string(&second).unwrap(), "record before");
+        let filter: crate::logging::LogFilter =
+            serde_json::from_value(serde_json::json!({ "query": "test::failed_step" })).unwrap();
+        let records = BUFFER.query(&filter, None, 100).unwrap().records;
+        assert_eq!(records.len(), 1, "one record for the failed step");
+        assert_eq!(
+            records[0].fields.get("path"),
+            Some(&serde_json::json!(first.display().to_string()))
+        );
     }
 
     // DCP-FR-FKMH: a file that could not be read before the update is left as

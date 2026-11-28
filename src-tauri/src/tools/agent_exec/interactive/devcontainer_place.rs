@@ -97,7 +97,10 @@ impl AgentCliExecutor {
         let override_text = serde_json::to_string_pretty(&generated).unwrap_or_default();
         let override_path = folder.join("devcontainer.json");
         fs.write_text_atomic(&override_path, &override_text).map_err(|e| e.to_string())?;
-        restrict_to_owner(&folder, 0o700);
+        // DVC-FR-DCQG: a folder that cannot be made private refuses the launch.
+        restrict_to_owner(&folder, 0o700).map_err(|kind| {
+            format!("the dev container folder could not be made private: {kind}")
+        })?;
         let compose_file = config::is_compose(&parsed);
         let start = DevcontainerStart {
             scope_key: scope_key.clone(),
@@ -157,7 +160,13 @@ impl AgentCliExecutor {
             removal.run();
             return Err(e.to_string());
         }
-        restrict_to_owner(&env_file, 0o600);
+        // DVC-FR-DCQG: an env file that cannot be made private goes, and the
+        // launch is refused.
+        if let Err(kind) = restrict_to_owner(&env_file, 0o600) {
+            let _ = fs.delete_path(&env_file, false);
+            removal.run();
+            return Err(format!("the dev container env file could not be made private: {kind}"));
+        }
         let argv = devcontainer_argv(&request.program);
         let args = compose::interactive_exec_args(
             &running,

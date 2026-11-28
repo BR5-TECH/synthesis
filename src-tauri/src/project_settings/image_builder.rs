@@ -84,7 +84,8 @@ fn build_with_cli(
 
     let args =
         docker_build_args(&request.dockerfile, &request.image_reference, &request.context_root);
-    let mut child = match Command::new(program)
+    let mut command = Command::new(program);
+    command
         .with_inherited_hub_environment()
         .args(&args)
         // `docker build` resolves `--file` against the directory it is run in,
@@ -93,9 +94,12 @@ fn build_with_cli(
         .current_dir(&request.project_root)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-    {
+        .stderr(Stdio::piped());
+    // The CLI runs its build plugin as a process of its own, and that process
+    // holds the output pipes. A cancel stops the whole group, or the plugin
+    // builds on and the readers never end.
+    crate::child_group::lead_group(&mut command);
+    let mut child = match command.spawn() {
         Ok(child) => child,
         Err(e) => return BuildTerminal::Failed(format!("the Docker CLI could not be run: {e}")),
     };
@@ -122,6 +126,7 @@ fn build_with_cli(
             report(sink, &line, &mut last_position, &mut tail);
         }
         if sink.cancelled() {
+            crate::child_group::kill_group(&child);
             let _ = child.kill();
             break true;
         }
@@ -129,7 +134,7 @@ fn build_with_cli(
             Ok(Some(_)) => break false,
             Ok(None) => std::thread::sleep(POLL_INTERVAL),
             Err(e) => {
-                let _ = child.kill();
+                crate::child_group::stop(&mut child);
                 return BuildTerminal::Failed(format!(
                     "the Docker CLI could not be waited on: {e}"
                 ));
@@ -137,9 +142,16 @@ fn build_with_cli(
         }
     };
 
-    // Whatever the readers still hold, once the child is gone.
+    // Whatever the readers still hold, once the child is gone. A process of
+    // the group that outlived the CLI is stopped first, and each join has a
+    // limit, so a pipe held open elsewhere cannot hold the build open.
+    crate::child_group::kill_group(&child);
     for reader in readers {
-        let _ = reader.join();
+        let _ = crate::child_group::join_bounded(
+            reader,
+            crate::child_group::READER_JOIN_LIMIT,
+            "docker build output",
+        );
     }
     while let Ok(line) = lines_rx.try_recv() {
         report(sink, &line, &mut last_position, &mut tail);

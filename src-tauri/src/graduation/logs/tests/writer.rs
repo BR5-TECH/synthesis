@@ -60,18 +60,77 @@ fn an_unreadable_pending_queue_stops_the_replay_and_is_not_cleared() {
 }
 
 // GRS-FR-MXDJ: a stream that exists and cannot be read stops the replay, so
-// no pending record is appended a second time, and the queue stays.
+// no pending record is appended a second time, and the queue stays. The
+// stream can take an append and cannot be read, so a replay that read it as
+// empty would append the record it already holds.
+#[cfg(unix)]
 #[test]
 fn an_unreadable_stream_stops_the_replay_and_keeps_the_queue() {
+    if crate::fs::permission_probe::skip_without_enforcement(
+        "an_unreadable_stream_stops_the_replay_and_keeps_the_queue",
+        crate::fs::permission_probe::Injection::Read,
+    ) {
+        return;
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let (_dir, fs, paths) = fixture();
+    let stream = paths.stream(GraduationLogStream::Structured);
+    let mut held = structured("r-1");
+    held.attribution_mut().sequence = 1;
+    std::fs::write(&stream, format!("{}\n", held.to_line().unwrap())).unwrap();
+    std::fs::write(paths.pending(), format!("{}\n", pending_line(&structured("r-1")))).unwrap();
+    std::fs::set_permissions(&stream, std::fs::Permissions::from_mode(0o200)).unwrap();
+    let mut indexes = GraduationLogIndexes::default();
+    indexes.structured.latest_sequence = 1;
+
+    let outcome = replay_pending(&fs, &paths, &mut indexes);
+    std::fs::set_permissions(&stream, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+    let failure = outcome.expect_err("refused");
+    assert_eq!(failure.code, CODE_APPEND_FAILED);
+    assert_eq!(failure.pending_record_ids, vec!["r-1".to_string()], "the failure names the record");
+    assert_eq!(ids_in_stream(&paths), vec!["r-1".to_string()], "the record is there once");
+    assert!(paths.pending().is_file(), "the queue is kept");
+}
+
+// GRS-FR-KQHY, GRS-FR-MXDJ: a queue that cannot be read before an append to
+// it gets the records again, and a WARN with the kind of error. The replay
+// reads each id once, so no record is appended twice.
+#[cfg(unix)]
+#[test]
+fn an_unreadable_queue_gets_the_records_again_and_the_replay_reads_each_once() {
+    if crate::fs::permission_probe::skip_without_enforcement(
+        "an_unreadable_queue_gets_the_records_again_and_the_replay_reads_each_once",
+        crate::fs::permission_probe::Injection::Read,
+    ) {
+        return;
+    }
+    use std::os::unix::fs::PermissionsExt;
     let (_dir, fs, paths) = fixture();
     std::fs::write(paths.pending(), format!("{}\n", pending_line(&structured("r-1")))).unwrap();
-    std::fs::create_dir_all(paths.stream(GraduationLogStream::Structured)).unwrap();
+    std::fs::set_permissions(paths.pending(), std::fs::Permissions::from_mode(0o200)).unwrap();
+
+    let queued = queue_pending(&fs, &paths, &[structured("r-1"), structured("r-2")]);
+    std::fs::set_permissions(paths.pending(), std::fs::Permissions::from_mode(0o644)).unwrap();
+
+    assert_eq!(queued, Ok(()));
+    let text = std::fs::read_to_string(paths.pending()).unwrap();
+    let ids: Vec<String> = text.lines().filter_map(record_id_of_line).collect();
+    assert_eq!(ids, vec!["r-1", "r-1", "r-2"], "the records are appended again");
+    let warned: Vec<_> = crate::logging::BUFFER
+        .query(&crate::logging::LogFilter::default(), None, 5000)
+        .expect("a page")
+        .records
+        .into_iter()
+        .filter(|r| r.message == "graduation log queue could not be read before an append to it")
+        .collect();
+    assert_eq!(warned.len(), 1);
+    assert_eq!(warned[0].level, crate::logging::LogLevel::Warn);
+    assert_eq!(warned[0].fields.get("error_kind"), Some(&serde_json::json!("io")));
+
     let mut indexes = GraduationLogIndexes::default();
-
-    let failure = replay_pending(&fs, &paths, &mut indexes).expect_err("refused");
-
-    assert_eq!(failure.pending_record_ids, vec!["r-1".to_string()], "the failure names the record");
-    assert!(paths.pending().is_file(), "the queue is kept");
+    assert_eq!(replay_pending(&fs, &paths, &mut indexes).unwrap(), 0);
+    assert_eq!(ids_in_stream(&paths), vec!["r-1".to_string(), "r-2".to_string()]);
 }
 
 // GRS-FR-KQHY, GRS-FR-MXDJ: bytes that are not UTF-8 cost their own line

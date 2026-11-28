@@ -461,9 +461,10 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
                 "attempt" => attempt,
                 "maxAttempts" => policy.max_attempts,
                 // CVL-FR-21: the normalized class, and — where the provider
-                // answered — the status it chose. The provider's own message is
-                // deliberately not carried through: an HTTP client's error
-                // routinely echoes the request it made, headers included.
+                // answered — the status it chose. The HTTP client's error text
+                // is not carried: it can echo the request it made, headers
+                // included. The provider's own message is carried only as
+                // `providerMessage` below, from a structured error alone.
                 "failure" => failure.failure,
                 "failureClass" => failure.class,
                 "status" => failure.status,

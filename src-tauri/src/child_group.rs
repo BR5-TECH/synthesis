@@ -83,51 +83,5 @@ fn log_reader(message: &str, what: &str) {
     );
 }
 
-#[cfg(all(test, unix))]
-mod tests {
-    use super::*;
-    use std::io::Read;
-    use std::process::{Command, Stdio};
-
-    /// A shell that starts a background process holding its standard output,
-    /// then exits at once.
-    fn shell_with_a_lingering_child() -> std::process::Child {
-        let mut command = Command::new("/bin/sh");
-        command.args(["-c", "sleep 30 & echo started"]).stdin(Stdio::null()).stdout(Stdio::piped());
-        lead_group(&mut command);
-        command.spawn().unwrap()
-    }
-
-    // TRS-FR-OMYR: a process the child started is stopped with the group, so
-    // the reader of the pipe it held ends.
-    #[test]
-    fn killing_the_group_ends_a_reader_that_a_grandchild_held_open() {
-        let mut child = shell_with_a_lingering_child();
-        let mut stdout = child.stdout.take().unwrap();
-        let reader = std::thread::spawn(move || {
-            let mut out = String::new();
-            let _ = stdout.read_to_string(&mut out);
-            out
-        });
-        let _ = child.wait();
-        kill_group(&child);
-        let out = join_bounded(reader, Duration::from_secs(30), "test").expect("the reader ends");
-        assert_eq!(out, "started\n");
-    }
-
-    // TRS-FR-OMYR: a reader that does not end inside its limit is given up,
-    // and the join answers `None` rather than waiting.
-    #[test]
-    fn a_reader_past_its_limit_is_given_up() {
-        let (_hold, rx) = std::sync::mpsc::channel::<()>();
-        let reader = std::thread::spawn(move || rx.recv().is_ok());
-        assert_eq!(join_bounded(reader, Duration::ZERO, "test"), None);
-    }
-
-    // A reader that ends answers its value.
-    #[test]
-    fn a_finished_reader_answers_its_value() {
-        let reader = std::thread::spawn(|| 7);
-        assert_eq!(join_bounded(reader, Duration::from_secs(30), "test"), Some(7));
-    }
-}
+#[cfg(test)]
+pub(crate) mod tests;

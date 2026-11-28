@@ -59,7 +59,7 @@ fn read_record<R: tauri::Runtime>(
                 &BUFFER,
                 &[Domain::Backend],
                 "graduation could not read a run record",
-                log_fields! { "run_id" => run_id, "error" => error.to_string() },
+                log_fields! { "run_id" => run_id, "error_kind" => error.kind_name() },
             );
             Err(RunReadError::Unreadable)
         }

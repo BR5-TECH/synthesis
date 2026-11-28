@@ -382,3 +382,43 @@ fn atomic_write_keeps_a_read_only_mode_and_leaves_no_temp_file() {
     let names: Vec<_> = fs::read_dir(tmp.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(names.len(), 1, "unexpected entries: {names:?}");
 }
+
+// FSA-FR-13: a copy that fails after the destination was made leaves no
+// partial destination, so a later copy to the same path is not refused with
+// `AlreadyExists` (GSS-FR-TVIZ retries its copy on each save). A directory
+// opens as a file on unix and fails on the first read, after `create_new`.
+#[cfg(unix)]
+#[test]
+fn failed_copy_removes_the_partial_destination() {
+    let tmp = TempDir::new().unwrap();
+    let src = tmp.path().join("source-dir");
+    fs::create_dir(&src).unwrap();
+    let dst = tmp.path().join("copy");
+
+    let result = copy_file_no_overwrite(&src, &dst);
+
+    assert!(matches!(result, Err(FsError::Io(_))), "got {result:?}");
+    assert!(!dst.exists(), "the failed copy left its destination behind");
+
+    // The same destination takes a later copy that can succeed.
+    let good = tmp.path().join("good.txt");
+    fs::write(&good, b"kept bytes").unwrap();
+    copy_file_no_overwrite(&good, &dst).unwrap();
+    assert_eq!(fs::read(&dst).unwrap(), b"kept bytes");
+}
+
+// FSA-FR-13: a destination that is already there is not removed by the copy
+// that is refused for it.
+#[test]
+fn refused_copy_keeps_the_existing_destination() {
+    let tmp = TempDir::new().unwrap();
+    let src = tmp.path().join("a.txt");
+    fs::write(&src, b"new").unwrap();
+    let dst = tmp.path().join("b.txt");
+    fs::write(&dst, b"old").unwrap();
+
+    let result = copy_file_no_overwrite(&src, &dst);
+
+    assert!(matches!(result, Err(FsError::AlreadyExists { .. })), "got {result:?}");
+    assert_eq!(fs::read(&dst).unwrap(), b"old");
+}

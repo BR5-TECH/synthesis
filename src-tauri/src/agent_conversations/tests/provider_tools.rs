@@ -698,6 +698,8 @@ fn a_count_beyond_what_the_provider_could_have_run_is_capped() {
     );
 }
 
+// CVL-FR-36, CVL-FR-ACWU: the narrowing reads a 400 `refused_request` by the
+// provider's own message.
 #[test]
 fn a_refusal_naming_a_server_tool_narrows_the_entries_and_a_plain_400_does_not() {
     // CVL-FR-36: the provider refuses a whole request when it cannot serve one
@@ -706,8 +708,9 @@ fn a_refusal_naming_a_server_tool_narrows_the_entries_and_a_plain_400_does_not()
     // unservable entry from costing a turn the capability that works — and it is
     // told from every other 400 by the provider's own message, because narrowing
     // on any 400 would strip an agent's tools over a malformed message.
+    // CVL-FR-ACWU: a 400 is `refused_request`, as both carriers report it.
     let refusal = |message: &str| CallFailure {
-        failure: FAIL_UNREACHABLE,
+        failure: FAIL_REFUSED_REQUEST,
         class: class::HTTP_STATUS,
         status: Some(400),
         provider_code: Some("400".into()),

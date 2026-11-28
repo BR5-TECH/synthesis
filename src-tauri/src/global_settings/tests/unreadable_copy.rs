@@ -107,3 +107,87 @@ fn a_failed_copy_blocks_every_save_until_a_retry_succeeds() {
     let reloaded = GlobalSettingsStore::with_path(path);
     assert_eq!(reloaded.load_app_preferences().unwrap().theme, Theme::Light);
 }
+
+/// The records of the diagnostic buffer at `level` with `message`, which
+/// mention `needle`.
+fn records(
+    level: crate::logging::LogLevel,
+    message: &str,
+    needle: &str,
+) -> Vec<crate::logging::LogRecord> {
+    let filter: crate::logging::LogFilter =
+        serde_json::from_value(serde_json::json!({ "query": needle })).unwrap();
+    crate::logging::BUFFER
+        .query(&filter, None, 5000)
+        .expect("a page")
+        .records
+        .into_iter()
+        .filter(|r| r.level == level && r.message == message)
+        .collect()
+}
+
+// GSS-FR-13, GSS-FR-TVIZ: through load. A damaged store in a folder that
+// cannot take a new file gets no copy, and the ERROR record names the kind of
+// error. Each save is refused and writes nothing. When the folder can take the
+// copy again, the next save makes the copy byte for byte, records its path,
+// and then writes the defaults with the change.
+#[cfg(unix)]
+#[test]
+fn a_copy_that_load_could_not_make_is_made_by_a_later_save() {
+    if crate::fs::permission_probe::skip_without_enforcement(
+        "a_copy_that_load_could_not_make_is_made_by_a_later_save",
+        crate::fs::permission_probe::Injection::Write,
+    ) {
+        return;
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new().unwrap();
+    let folder = dir.path().join("store");
+    std::fs::create_dir(&folder).unwrap();
+    let path = folder.join("synthesis.toml");
+    let damaged = b"theme = \"dark\"\nnot valid toml = = =\n";
+    std::fs::write(&path, damaged).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+    let store = GlobalSettingsStore::with_path(path.clone());
+    let loaded = store.load_app_preferences();
+    let refused =
+        store.save_app_preferences(AppPreferences { theme: Theme::Light, ..Default::default() });
+    let copies_while_locked = copies(&folder);
+    let bytes_while_locked = std::fs::read(&path).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert_eq!(loaded.unwrap().theme, Theme::System, "reads answer the defaults");
+    assert!(refused.expect_err("refused").contains("could not be copied"));
+    assert!(copies_while_locked.is_empty(), "no copy: {copies_while_locked:?}");
+    assert_eq!(bytes_while_locked, damaged, "nothing was written");
+    let needle = folder.display().to_string();
+    let failed = records(
+        crate::logging::LogLevel::Error,
+        "global settings could not copy the unreadable store",
+        &needle,
+    );
+    assert!(!failed.is_empty(), "the failed copy is an ERROR record");
+    assert_eq!(failed[0].fields.get("error_kind"), Some(&serde_json::json!("io")));
+
+    store
+        .save_app_preferences(AppPreferences { theme: Theme::Light, ..Default::default() })
+        .unwrap();
+
+    let found = copies(&folder);
+    assert_eq!(found.len(), 1, "one copy: {found:?}");
+    assert_eq!(std::fs::read(&found[0]).unwrap(), damaged, "byte for byte");
+    let kept = records(
+        crate::logging::LogLevel::Info,
+        "global settings kept a copy of the unreadable store",
+        &needle,
+    );
+    assert_eq!(kept.len(), 1, "the copy is an INFO record");
+    assert_eq!(
+        kept[0].fields.get("copy_path"),
+        Some(&serde_json::json!(found[0].display().to_string()))
+    );
+    let reloaded = GlobalSettingsStore::with_path(path);
+    assert_eq!(reloaded.load_app_preferences().unwrap().theme, Theme::Light);
+    assert_eq!(copies(&folder).len(), 1, "a readable store gets no other copy");
+}

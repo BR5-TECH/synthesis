@@ -848,8 +848,10 @@ impl AgentCliExecutor {
             request.task.result_contract,
         );
         // EAC-FR-KBVA: a failed run carries what the vendor said about it,
-        // masked as every other path out of this tool is (EAC-FR-29).
-        if execution.refusal == Some(EnvelopeInvalid::VendorRunFailed) {
+        // masked as every other path out of this tool is (EAC-FR-29). A
+        // semantic-rebase execution gives no stream excerpt anywhere
+        // (EAC-FR-42), so it carries none.
+        if execution.refusal == Some(EnvelopeInvalid::VendorRunFailed) && observer.logs_activity {
             execution.vendor_failure = execution
                 .stdout
                 .as_utf8()

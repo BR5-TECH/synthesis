@@ -111,3 +111,25 @@ fn a_failed_run_carries_the_vendor_failure_and_others_carry_none() {
     assert_eq!(prose.refusal, Some(EnvelopeInvalid::NotFound));
     assert_eq!(prose.vendor_failure, None);
 }
+
+// EAC-FR-KBVA, EAC-FR-42: a semantic-rebase execution gives no stream excerpt
+// anywhere, so a failed run of one carries no vendor failure.
+#[test]
+fn a_semantic_rebase_run_carries_no_vendor_failure() {
+    let harness = harness_for("claude_code");
+    let bundle = rebase_bundle(&harness.sessions_root(), "vendor-failure-bundle");
+    let stdout = claude_result(json!({
+        "type": "result", "subtype": "success", "is_error": true,
+        "result": "THE-REBASE-FAILURE-TEXT",
+        "session_id": SESSION_PLACEHOLDER
+    }));
+    let outcome = run_with_mount(
+        &harness,
+        RecordingRuntime::replying(&stdout),
+        Some(SupplementaryMount::SemanticRebaseArtifact { host_path: bundle }),
+        None,
+    )
+    .expect("ran");
+    assert_eq!(outcome.refusal, Some(EnvelopeInvalid::VendorRunFailed));
+    assert_eq!(outcome.vendor_failure, None);
+}

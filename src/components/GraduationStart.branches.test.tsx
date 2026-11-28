@@ -17,6 +17,8 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import { GraduationStart } from "./GraduationStart";
 import { flushLogs, resetLogBufferForTest } from "../logging";
+import { otherCommand } from "../test/invokeMocks";
+import { BRANCHES_FAILED_ID } from "./GraduationStart/newStream";
 
 /** Whether `list_worktrees_and_branches` fails. */
 let branchesFail: boolean;
@@ -50,9 +52,10 @@ beforeEach(() => {
       case "list_worktrees_and_branches":
         if (branchesFail) throw new Error("git_unavailable");
         return LISTING;
+      case "get_graduation_capacity":
+        return { limit: 2, inUse: 0, waitingForSlot: [] };
       default:
-        // The capacity, the guard and the OpenSpec reads answer nothing here.
-        return undefined;
+        return otherCommand(command);
     }
   });
 });
@@ -87,6 +90,8 @@ describe("a failed read of the branches (GSD-FR-YCOM)", () => {
     );
     expect(confirm()).toBeDisabled();
     expect(confirm().getAttribute("aria-describedby") ?? "").toContain(line.id);
+    // No run can start, so the dialog does not say that one starts at once.
+    expect(screen.queryByText("The stream is free, so the run starts at once.")).not.toBeInTheDocument();
   });
 
   it("GSD-FR-YCOM: Temporary stream's confirm is unavailable with that reason too", async () => {
@@ -120,5 +125,8 @@ describe("a failed read of the branches (GSD-FR-YCOM)", () => {
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Created from" })).toHaveValue("main"));
     expect(screen.queryByTestId("graduation-new-stream-branches-failed")).not.toBeInTheDocument();
     await waitFor(() => expect(confirm()).toBeEnabled());
+    expect(confirm().getAttribute("aria-describedby") ?? "").not.toContain(BRANCHES_FAILED_ID);
+    expect(screen.getByRole("combobox", { name: "Created from" })).not.toHaveAttribute("aria-describedby");
+    expect(screen.getByText("The stream is free, so the run starts at once.")).toBeInTheDocument();
   });
 });

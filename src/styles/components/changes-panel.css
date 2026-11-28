@@ -357,6 +357,14 @@
 }
 .changes-note[data-tone="error"] { color: var(--danger); }
 
+/* CHG-FR-HQLW: a branch list that could not be read, in place of the target
+   branch picker. */
+.changes-branches-failed {
+  font-size: var(--fs-ui-xs);
+  color: var(--danger);
+  white-space: nowrap;
+}
+
 /* CHG-FR-NUZB: the repositories a push skipped, below the push note. */
 .changes-note__skipped {
   margin: var(--sp-1) 0 0;

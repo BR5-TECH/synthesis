@@ -27,7 +27,7 @@ import {
   useState,
 } from "react";
 import * as api from "../api";
-import { onChangesUpdated, onGitOperationFinished } from "../events";
+import { CHANGES_UPDATED, onChangesUpdated, onGitOperationFinished } from "../events";
 import { tokenErrorMessage } from "./GithubTokens";
 // One implementation of "is there anything to push", shared with the Git panel
 // so the two surfaces can never disagree about it (CHG-FR-37).
@@ -63,7 +63,8 @@ import type { CommitFile } from "./CommitMessageModal";
 import type { RollbackFile } from "./RollbackConfirm";
 import type { ChangesProps } from "./Changes/props";
 import { useChangesPanelState } from "./Changes/usePanelState";
-import { logWarn } from "../logging";
+import { useComparisonBranches } from "./Changes/useComparisonBranches";
+import { logError, logWarn } from "../logging";
 import {
   DEFAULT_TYPE_LENS,
   matchesLens,
@@ -90,7 +91,7 @@ import {
   diffScopeFor,
 } from "../comparison";
 import { coalescedRun } from "../coalescedRun";
-import type { BranchOption, ChangeSet } from "../types";
+import type { ChangeSet } from "../types";
 
 export { canPush };
 export {
@@ -127,7 +128,8 @@ export function Changes({
     actionNotSaved,
     selectAction,
   } = useChangesPanelState();
-  const [branches, setBranches] = useState<BranchOption[]>([]);
+  // CHG-FR-05 / CHG-FR-HQLW: the picker's options, read in Branch mode.
+  const { branches, branchesFailed } = useComparisonBranches(mode, restored);
   const [changeSet, setChangeSet] = useState<ChangeSet | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -226,6 +228,7 @@ export function Changes({
       publishChangeSet.current?.(next.entries.map((e) => e.path));
       setError(null);
     } catch (e) {
+      logWarn(["frontend"], "changes list could not be read", { mode, error: String(e) });
       if (ticket !== requestSeq.current) return;
       setChangeSet(null);
       setError(String(e));
@@ -250,34 +253,23 @@ export function Changes({
       // CHG-FR-38: the push state re-reads the branch's standing on the same
       // event, so Push becomes available as soon as a commit lands.
       runner.run();
-    }).then((fn) => {
-      if (cancelled) fn();
-      else unlisten = fn;
-    });
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch((error) => {
+        logError(["frontend"], "event subscription failed", {
+          event: CHANGES_UPDATED,
+          error: String(error),
+        });
+      });
     return () => {
       cancelled = true;
       runner.dispose();
       unlisten?.();
     };
   }, [load]);
-
-  // CHG-FR-05: the picker's options. Fetched when Branch mode is entered, since
-  // Uncommitted mode shows no picker at all.
-  useEffect(() => {
-    if (mode !== "branch" || !restored) return;
-    let cancelled = false;
-    void api
-      .listComparisonBranches()
-      .then((list) => {
-        if (!cancelled) setBranches(list);
-      })
-      .catch(() => {
-        // The tree's own inline error already explains a repository problem.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [mode, restored]);
 
   const toggleFolder = (node: ChangeNode) => {
     setSelectedKey(node.key);
@@ -870,6 +862,7 @@ export function Changes({
           targetBranch={targetBranch}
           onTargetBranch={setTargetBranch}
           branches={branches}
+          branchesFailed={branchesFailed}
           lensPositions={lensPositions}
           typeFilter={typeFilter}
           onTypeFilter={setTypeFilter}

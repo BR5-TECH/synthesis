@@ -8591,7 +8591,23 @@ function publicationMetadataMock() {
 /** The Open In hand-offs sent this session (PST-FR-JJGI, PST-FR-ZGNE). */
 const openInCalls: { cmd: string; path: string }[] = [];
 
+/**
+ * A generic read failure, for the failure lines of a listing (CMT-FR-ESNG,
+ * WSS-FR-UTJN, SET-FR-XEAU, GSD-FR-YCOM). `?mockFail=cmd1,cmd2` makes those
+ * commands reject with `mockFailCode` (default `io_error`) from the start.
+ * In the console, `window.__mockFailCommands.add("cmd")` / `.delete("cmd")`
+ * changes the set at run time, so a Retry can succeed.
+ */
+const mockFailCommands = new Set(
+  (typeof location === "undefined" ? "" : (harnessValue("mockFail") ?? ""))
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean),
+);
+(globalThis as Record<string, unknown>).__mockFailCommands = mockFailCommands;
+
 export async function invoke(cmd: string, args?: Record<string, any>): Promise<any> {
+  if (mockFailCommands.has(cmd)) throw harnessValue("mockFailCode") ?? "io_error";
   // OCW-FR-TRLG / OCW-FR-COLR: the discussions and the edit proposal of the
   // demo change on its stream (see mock-openspec.ts).
   const change = openspecDiscussionInvoke(cmd, args ?? {});
@@ -12491,6 +12507,41 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
        seed above for the URL flags that force a condition. */
     case "get_draft_publication":
       return publicationView(String(a.draftId ?? a.id ?? "d-1"));
+    /* DFI-draft-information.md: the statistics of the Information modal,
+       the same figures for every draft (copied from its test fixture). */
+    case "read_draft_statistics": {
+      const m = (value: number) => ({ value, availability: "available" });
+      const p = (input: number, output: number) => ({ input: m(input), output: m(output) });
+      return {
+        draftId: String(a.draftId ?? "d-1"),
+        boundaryAt: "2026-03-14T09:12:00.000Z",
+        editingTimeMs: m(15_120_000),
+        aiInteractions: m(37),
+        draftEdits: m(6),
+        acceptedProposals: m(5),
+        rejectedProposals: m(2),
+        conversationTokens: p(412_908, 12_880),
+        agentTimeMs: {
+          refinement: m(3_840_000),
+          authoring: m(9_060_000),
+          validationHandoffPublication: m(1_080_000),
+          implementation: m(11_220_000),
+          reviews: m(2_460_000),
+          reconciliation: m(600_000),
+          total: m(28_260_000),
+        },
+        agentTokens: {
+          refinement: p(91_204, 12_880),
+          authoring: p(302_771, 44_190),
+          validationHandoffPublication: p(28_004, 3_112),
+          implementation: p(511_663, 77_421),
+          reviews: p(63_900, 9_004),
+          reconciliation: p(1_000, 100),
+          total: p(998_542, 146_707),
+        },
+        unreadableLines: 0,
+      };
+    }
     case "list_publication_remotes":
       return publicationRemotes;
     /* GHP-FR-FTMC / CPR-FR-GDDO: the remote the Features selector of the

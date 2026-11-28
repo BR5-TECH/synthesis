@@ -243,6 +243,7 @@ mod mcp_trust;
 mod model_downgrades;
 pub use model_downgrades::LoadedSuppressions;
 mod recents;
+mod unreadable_copy;
 mod voice_ai;
 pub use document_limit::*;
 pub use extracted_text_limit::*;
@@ -271,6 +272,9 @@ pub struct GlobalSettingsStore {
     /// GSS-FR-OTOZ: why this store cannot write, where it was meant to persist
     /// and cannot. Every save then returns this reason as its error.
     unavailable: Option<String>,
+    /// GSS-FR-TVIZ: the copy of an unreadable `synthesis.toml` that failed at
+    /// load. Each save tries it again first and writes nothing while it fails.
+    owed_copy: Mutex<Option<PathBuf>>,
 }
 
 /// GSS-FR-OTOZ: record a failure of the store. No app handle reaches the
@@ -315,6 +319,7 @@ impl GlobalSettingsStore {
             path: None,
             access: None,
             unavailable: None,
+            owed_copy: Mutex::new(None),
         }
     }
 
@@ -332,7 +337,8 @@ impl GlobalSettingsStore {
             Some(dir) => Self::bootstrap_access(dir),
             None => (None, Some("the store path names no folder".to_string())),
         };
-        let mut state = access.as_ref().map(|a| load_or_default(a, &path)).unwrap_or_default();
+        let (mut state, owed_copy) =
+            access.as_ref().map(|a| unreadable_copy::load_or_default(a, &path)).unwrap_or_default();
         // GSS-FR-31: the one-time migration. A slot that still carries the
         // earlier enrolment loses it and the store is written once without it.
         // Every agent stays in the registry as a Personal agent, and none is
@@ -344,6 +350,7 @@ impl GlobalSettingsStore {
             path: Some(path),
             access,
             unavailable,
+            owed_copy: Mutex::new(owed_copy),
         };
         if migrated {
             let persisted = store.lock().and_then(|state| store.persist(&state));
@@ -402,9 +409,9 @@ impl GlobalSettingsStore {
             (Some(reason), _, _) => Err(reason.clone()),
             (None, None, _) => return Ok(()),
             (None, Some(_), None) => Err("the store has no access to its folder".to_string()),
-            (None, Some(path), Some(access)) => {
-                access.write_toml_atomic(path, state).map_err(|e| e.to_string())
-            }
+            (None, Some(path), Some(access)) => self
+                .settle_owed_copy(access, path)
+                .and_then(|()| access.write_toml_atomic(path, state).map_err(|e| e.to_string())),
         };
         written.map_err(|reason| {
             log_store_error(
@@ -972,25 +979,6 @@ impl GlobalSettingsStore {
     #[cfg(test)]
     pub fn replace_recents(&self, entries: Vec<RecentProjectEntry>) {
         self.state.lock().unwrap().recent_projects = entries;
-    }
-}
-
-/// Read `synthesis.toml` into a `PersistedState`, or return defaults when the
-/// file is missing or malformed (GSS-FR-13: repair, never panic).
-fn load_or_default(access: &crate::fs::RootFs, path: &Path) -> PersistedState {
-    match access.read_toml::<PersistedState>(path) {
-        Ok(state) => state,
-        Err(fs::FsError::NotFound { .. }) => PersistedState::default(),
-        Err(e) => {
-            crate::logging::log_warn(
-                &crate::logging::Unpublished,
-                &crate::logging::BUFFER,
-                &[crate::logging::Domain::Backend],
-                "global settings repaired an unreadable store to defaults",
-                crate::log_fields! { "path" => path.display().to_string(), "error" => e.to_string() },
-            );
-            PersistedState::default()
-        }
     }
 }
 

@@ -93,8 +93,7 @@ impl MicrosandboxRuntime {
     /// EAC-FR-QMRW: run [`START_DOCKERD`] in the running `vm` as root. An error
     /// is the script's own words, or why the script did not run.
     pub(super) async fn docker_daemon_exec(&self, vm: &str, group: u32) -> Result<(), String> {
-        let vms = self.vms.lock().await;
-        let Some(booted) = vms.get(vm) else {
+        let Some(booted) = self.running(vm).await else {
             return Err("the sandbox VM is not running".to_string());
         };
         let args = vec![
@@ -112,7 +111,6 @@ impl MicrosandboxRuntime {
             .exec_stream_with("/bin/sh", move |o| o.args(args).user("0:0").tty(false).stdin_null())
             .await
             .map_err(|e| format!("the daemon start did not run: {e}"))?;
-        drop(vms);
         let mut output = Vec::new();
         let ended = tokio::time::timeout(DAEMON_EXEC_BOUND, async {
             while let Some(event) = handle.recv().await {

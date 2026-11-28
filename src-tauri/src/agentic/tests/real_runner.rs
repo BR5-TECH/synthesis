@@ -199,3 +199,16 @@ fn identity_is_what_verification_confirms_not_the_mere_fact_of_running() {
         &CliOutput { stdout: String::new(), stderr: "claude 2.1.4".into(), success: true }
     ));
 }
+
+// AIC-FR-05: the identity check reads the banner. A byte in the output that
+// is not UTF-8 must not make the whole output empty, or a real vendor CLI
+// reads as `not_the_expected_cli`.
+#[cfg(unix)]
+#[test]
+fn the_real_runner_keeps_output_that_holds_a_non_utf8_byte() {
+    let runner = RealCliRunner;
+    let output = runner
+        .run(Path::new("/bin/sh"), &["-c", "printf 'claude \\377 1.0'"], Duration::from_secs(30))
+        .expect("the run ends");
+    assert_eq!(output.stdout, "claude \u{FFFD} 1.0");
+}

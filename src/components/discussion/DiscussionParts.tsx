@@ -10,7 +10,7 @@
  * entry because a discussion has one lifecycle flag (CMS-FR-18).
  */
 import { Icon } from "../icons";
-import { isFragmentTargeted } from "../../types";
+import { AGENT_TURN_FAILURES, isFragmentTargeted } from "../../types";
 import type { AgentTurn, Discussion } from "../../types";
 import { failedTurnDetail } from "./messages";
 
@@ -127,7 +127,11 @@ export function TurnOutcomes({
         {failedTurnDetail(failedTurn) && (
           <p
             className="comment__body comment__body--failed"
-            data-testid="comment-failed-tls"
+            data-testid={
+              failedTurn.failure === AGENT_TURN_FAILURES.tlsUntrusted
+                ? "comment-failed-tls"
+                : "comment-failed-detail"
+            }
           >
             {failedTurnDetail(failedTurn)}
           </p>

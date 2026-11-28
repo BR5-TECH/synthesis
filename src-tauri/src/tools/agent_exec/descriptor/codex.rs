@@ -329,15 +329,20 @@ pub fn reported_session(stdout: &str) -> Option<String> {
         .filter(|id| !id.is_empty())
 }
 
-/// CDX-FR-16: the failure message of a failed run, the `error.message` of the
-/// last `turn.failed` event.
+/// CDX-FR-16, CDX-FR-PEPH: the failure message of a run. It is the
+/// `error.message` of the last `turn.failed` event. Where the stream holds no
+/// such event, it is the `message` of the last top-level `error` event. The
+/// caller reads it whatever the exit status.
 pub fn reported_failure(stdout: &str) -> Option<String> {
-    stdout
-        .lines()
-        .rev()
-        .filter_map(|line| serde_json::from_str::<Value>(line.trim()).ok())
-        .find(|event| event.get("type").and_then(Value::as_str) == Some(EVENT_TURN_FAILED))
-        .and_then(|event| event.get("error")?.get("message")?.as_str().map(str::to_string))
+    let events: Vec<Value> =
+        stdout.lines().filter_map(|line| serde_json::from_str::<Value>(line.trim()).ok()).collect();
+    let last_of = |kind: &str| {
+        events.iter().rev().find(|event| event.get("type").and_then(Value::as_str) == Some(kind))
+    };
+    match last_of(EVENT_TURN_FAILED) {
+        Some(event) => event.get("error")?.get("message")?.as_str().map(str::to_string),
+        None => last_of(EVENT_ERROR)?.get("message")?.as_str().map(str::to_string),
+    }
 }
 
 // ---------------------------------------------------------------------------

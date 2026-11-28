@@ -28,8 +28,21 @@ pub(super) async fn ensure_image<S: LogSink + Clone + Send + Sync + 'static>(
     image: &str,
     cancel: &CancellationToken,
 ) -> Result<ImageReady, RuntimeError> {
-    if runtime.has_image(image).await? {
-        return Ok(ImageReady::Present);
+    match runtime.has_image(image).await {
+        Ok(true) => return Ok(ImageReady::Present),
+        Ok(false) => {}
+        Err(error) => {
+            // EAC-FR-17: an inspection the runtime did not answer is no
+            // answer about the image, so no pull is started.
+            logging::log_warn(
+                sink,
+                &BUFFER,
+                &[Domain::Ai, Domain::Backend],
+                "configured image could not be inspected",
+                log_fields! { "image" => image, "error" => format!("{error:?}") },
+            );
+            return Err(error);
+        }
     }
     let started = Instant::now();
     logging::log_info(
@@ -77,13 +90,15 @@ pub(super) async fn ensure_image<S: LogSink + Clone + Send + Sync + 'static>(
             );
             Ok(ImageReady::Cancelled)
         }
-        PullEnd::Failed => {
+        PullEnd::Failed(cause) => {
+            // The runtime's own words, bounded, say why: a reference that
+            // does not exist, a registry that refused, or no network.
             logging::log_warn(
                 sink,
                 &BUFFER,
                 &[Domain::Ai, Domain::Backend],
                 "configured image pull failed",
-                log_fields! { "image" => image, "duration_ms" => duration_ms },
+                log_fields! { "image" => image, "duration_ms" => duration_ms, "cause" => cause },
             );
             Err(RuntimeError::ImageUnavailable)
         }

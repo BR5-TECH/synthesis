@@ -309,7 +309,9 @@ pub fn reported_session(stdout: &str) -> Option<String> {
 
 /// CCP-FR-NJKA: the failure message of a failed run. It is the `result` text
 /// of the last result event where `is_error` is `true` and that text is not
-/// blank; otherwise it is the `subtype`.
+/// blank; otherwise it is the `subtype`. A result event that reports no
+/// failure (CCP-FR-12) gives no message, because the caller reads it whatever
+/// the exit status.
 pub fn reported_failure(stdout: &str) -> Option<String> {
     let event = stdout
         .lines()
@@ -317,6 +319,10 @@ pub fn reported_failure(stdout: &str) -> Option<String> {
         .filter_map(|line| serde_json::from_str::<Value>(line.trim()).ok())
         .find(|event| event.get(KEY_TYPE).and_then(Value::as_str) == Some(EVENT_RESULT))?;
     let is_error = event.get(KEY_IS_ERROR).and_then(Value::as_bool) == Some(true);
+    let subtype = event.get(KEY_SUBTYPE).and_then(Value::as_str);
+    if !is_error && subtype == Some(SUBTYPE_SUCCESS) {
+        return None;
+    }
     let result = event.get(KEY_RESULT).and_then(Value::as_str).filter(|t| !t.trim().is_empty());
     match result {
         Some(text) if is_error => Some(text.to_string()),

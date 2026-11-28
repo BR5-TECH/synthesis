@@ -727,6 +727,7 @@ mod prose_replies;
 mod provider_failures;
 mod provider_tools;
 mod question_set_turns;
+mod refused_requests;
 mod replay_compaction;
 mod replay_turns;
 mod request_failures;

@@ -135,14 +135,32 @@ fn stored_holds<R: tauri::Runtime>(
 /// left standing in the working copy is what the author clears the stop against,
 /// so the queue waits rather than starting the run behind it on top of that
 /// work. Only a run that is `completed` or `discarded` gives the stream back.
-pub(super) fn release_claim<R: tauri::Runtime>(
+/// A run whose record is not there holds nothing. A run whose record cannot be
+/// read is taken to hold its queue: what it holds is not known, so nothing is
+/// freed under it.
+pub(crate) fn release_claim<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run_id: &str,
     stream_id: &str,
     loop_id: u64,
 ) {
-    let holds =
-        crate::graduation::load_run(app, run_id).map(|run| run.holds_queue()).unwrap_or(false);
+    let holds = match crate::graduation::load_run_if_present(app, run_id) {
+        Ok(run) => run.is_some_and(|run| run.holds_queue()),
+        Err(error) => {
+            logging::log_warn(
+                app,
+                &crate::logging::BUFFER,
+                &[Domain::Backend],
+                "graduation kept a queue whose run could not be read",
+                log_fields! {
+                    "run_id" => run_id.to_string(),
+                    "stream_id" => stream_id.to_string(),
+                    "error" => format!("{error:?}"),
+                },
+            );
+            true
+        }
+    };
     if let Some(state) = app.try_project_store::<GraduationState>() {
         state.release_loop_claim(stream_id, run_id, loop_id);
     }

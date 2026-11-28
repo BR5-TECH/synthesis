@@ -350,8 +350,8 @@ fn probe_with(
 #[test]
 fn eac_grvn_an_image_probe_whose_pull_timed_out_or_failed_is_image_unavailable() {
     let harness = harness_for("claude_code");
-    for end in [PullEnd::TimedOut, PullEnd::Failed] {
-        let (inner, runtime) = pulling(Ok(end));
+    for end in [PullEnd::TimedOut, PullEnd::Failed(None)] {
+        let (inner, runtime) = pulling(Ok(end.clone()));
         let error = probe_with(&harness, runtime).expect_err("no probe");
         assert!(matches!(error, AgentExecutionError::ImageUnavailable(_)), "{end:?}: {error:?}");
         assert!(inner.runs.lock().unwrap().is_empty(), "no container was created");
@@ -379,4 +379,30 @@ fn eac_grvn_an_image_probe_cancelled_during_its_pull_is_cancelled() {
         ImageProbeOutcome::Skipped => panic!("a probe under `none` is not skipped"),
     }
     assert!(inner.runs.lock().unwrap().is_empty(), "no container was created");
+}
+
+/// EAC-FR-GRVN (EAC-FR-17): a refused CLI pull gives the runtime's own words
+/// as its cause, and a silent one gives none.
+#[tokio::test]
+async fn eac_grvn_a_refused_cli_pull_gives_the_stderr_of_the_runtime_as_its_cause() {
+    let dir = tempfile::TempDir::new().expect("a directory");
+    let refused = docker_that_pulls(
+        dir.path(),
+        "echo 'Error response from daemon: manifest for some/image:1 not found' >&2; exit 1",
+    );
+    let seam = HostDockerCli::with_program(refused.to_string_lossy().into_owned());
+    assert_eq!(
+        seam.pull_image("some/image:1", CancellationToken::new()).await,
+        Ok(PullEnd::Failed(Some(
+            "Error response from daemon: manifest for some/image:1 not found".to_string()
+        )))
+    );
+
+    let silent = tempfile::TempDir::new().expect("a directory");
+    let program = docker_that_pulls(silent.path(), "exit 1");
+    let seam = HostDockerCli::with_program(program.to_string_lossy().into_owned());
+    assert_eq!(
+        seam.pull_image("some/image:1", CancellationToken::new()).await,
+        Ok(PullEnd::Failed(None))
+    );
 }

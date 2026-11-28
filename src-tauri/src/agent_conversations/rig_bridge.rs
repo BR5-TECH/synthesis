@@ -267,11 +267,11 @@ pub(super) mod rig_seam {
                 structured_failure(response, FAIL_REJECTED, class::AUTH)
             }
             ProviderError::ProviderResponse(response) => match response.status {
-                Some(status) if matches!(status.as_u16(), 401 | 403) => {
-                    structured_failure(response, FAIL_REJECTED, class::AUTH)
-                }
+                // CVL-FR-ACWU: the status decides the failure. Only 408, 429,
+                // and 5xx are repeated; another 4xx refuses this request.
                 Some(status) if !status.is_success() => {
-                    structured_failure(response, FAIL_UNREACHABLE, class::HTTP_STATUS)
+                    let (failure, class) = failure_for_status(status.as_u16());
+                    structured_failure(response, failure, class)
                 }
                 // An error envelope the provider returned without a failure
                 // status: a structured refusal all the same, so its code, its

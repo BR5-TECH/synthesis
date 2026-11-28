@@ -509,6 +509,12 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
             if !compaction && overflow {
                 plan.overflowed.store(true, Ordering::SeqCst);
             }
+            // AGC-FR-MPWR: the provider's own message, which the turn carries
+            // where it ends on this refusal.
+            if failure.failure == FAIL_REFUSED_REQUEST {
+                *plan.refused_message.lock().unwrap_or_else(|e| e.into_inner()) =
+                    failure.provider_message.clone();
+            }
             return Err(TurnEnd::Failed(failure.failure));
         }
 

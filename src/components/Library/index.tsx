@@ -23,6 +23,7 @@ import { noteOwnerDeleted } from "../../voice/voiceController";
 import { runMainBranchWrite, WRITE_CANCELLED } from "../../state/mainBranchWrite";
 import { isWindowsPlatform } from "../../platform";
 import { useOpenIn } from "./useOpenIn";
+import { pasteFailureLine, reportLibraryFailure } from "./operationFailure";
 import {
   ContextMenu,
   RecursiveDeleteConfirm,
@@ -283,7 +284,7 @@ export function Library({
       const next = await api.assignArtifactType(node.path, type, scope);
       tree.replaceNode(next);
     } catch (e) {
-      setError(String(e));
+      reportLibraryFailure("assign_type", e);
     }
   };
 
@@ -293,7 +294,7 @@ export function Library({
       const next = await api.clearArtifactType(node.path);
       tree.replaceNode(next);
     } catch (e) {
-      setError(String(e));
+      reportLibraryFailure("clear_type", e);
     }
   };
 
@@ -330,7 +331,7 @@ export function Library({
         setConfirmRecursive(node);
         return;
       }
-      setError(String(e));
+      reportLibraryFailure("delete", e);
     }
   };
 
@@ -348,7 +349,7 @@ export function Library({
       // LCM-FR-11, VOM-FR-LSBQ: and with a folder that holds that file.
       noteOwnerDeleted({ kind: "artifact", artifactId: node.path });
     } catch (e) {
-      setError(String(e));
+      reportLibraryFailure("delete", e);
     }
   };
 
@@ -372,7 +373,7 @@ export function Library({
       if (done === WRITE_CANCELLED) return;
       setError(null);
     } catch (e) {
-      setError(String(e));
+      setError(pasteFailureLine(e));
     }
   };
 
@@ -387,7 +388,7 @@ export function Library({
       if (done === WRITE_CANCELLED) return;
       setError(null);
     } catch (e) {
-      setError(String(e));
+      reportLibraryFailure("rename", e);
     }
   };
 

@@ -273,6 +273,8 @@ describe("the History detail owner and an unavailable owner", () => {
       identityError: null,
       retryIdentity: async () => {},
       unresolved: 1,
+      loadFailed: false,
+      retryLoad: () => {},
       errors: {},
       open: vi.fn(async () => discussion({ id: "d-new" })),
       reply: async () => {},

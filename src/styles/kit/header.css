@@ -161,6 +161,14 @@
   margin-top: 4px;
   display: inline-block;
 }
+/* A failed read and its Retry, on one line where the content would stand. */
+.load-failure {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.load-failure__line { margin-top: 0; overflow-wrap: anywhere; }
 
 /* ---------- IDE shell grid ----------
    ┌──────────────────────────────────────────────┐

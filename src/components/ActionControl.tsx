@@ -23,6 +23,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { isDiagramEditorOpen } from "./DiagramEditor/store";
 import { DiscussionComposer, DiscussionSurface } from "./discussion";
+import { LoadFailureLine } from "./LoadFailureLine";
+import { DISCUSSIONS_LOAD_FAILED } from "./loadFailureText";
 import type { UseDiscussionsResult } from "../hooks/useDiscussions";
 import { identityBlockFor } from "../hooks/useComments";
 import { logDebug } from "../logging";
@@ -480,7 +482,10 @@ export function ActionControl({
 
   /** ACT-FR-20: the count the discussions control carries. */
   const unresolved = discussions.unresolved;
-  const hasDiscussions = discussions.discussions.length > 0;
+  // ACT-FR-KWTE: a failed read still renders the control, with no count, so
+  // the panel that says so can be opened.
+  const loadFailed = discussions.loadFailed;
+  const hasDiscussions = discussions.discussions.length > 0 || loadFailed;
   const unresolvedList = discussions.discussions
     .map((entry) => entry.thread)
     .filter((d) => !d.resolved);
@@ -535,6 +540,14 @@ export function ActionControl({
               owner renders. The resolved ones sit behind the disclosure that
               closes the panel. */}
           <div className="action-control__panel-body">
+            {/* ACT-FR-KWTE: a failed read in place of the discussions. */}
+            {loadFailed && (
+              <LoadFailureLine
+                line={DISCUSSIONS_LOAD_FAILED}
+                onRetry={discussions.retryLoad}
+                testId="action-control-discussions-failed"
+              />
+            )}
             {unresolvedList.map((d) => surfaceOf(d))}
             {resolvedList.length > 0 && (
               <div className="action-control__resolved">
@@ -724,7 +737,11 @@ export function ActionControl({
           <button
             className="action-control__discussions"
             aria-label={
-              panelOpen ? "Hide discussion" : `Show discussion (${unresolved})`
+              panelOpen
+                ? "Hide discussion"
+                : loadFailed
+                  ? "Show discussion"
+                  : `Show discussion (${unresolved})`
             }
             aria-expanded={panelOpen}
             data-open={panelOpen}
@@ -737,7 +754,7 @@ export function ActionControl({
             }}
           >
             <Icon.Comment size={13} />
-            <span className="t-ui-xs">{unresolved}</span>
+            {!loadFailed && <span className="t-ui-xs">{unresolved}</span>}
           </button>
         )}
 

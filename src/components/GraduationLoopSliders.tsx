@@ -61,7 +61,7 @@ export function GraduationLoopSliders({
 }: GraduationLoopSlidersProps) {
   /** What the store holds: `undefined` while the read is outstanding. */
   const [stored, setStored] = useState<PerKey<number | null> | undefined>(undefined);
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState(false);
   /** The value while a slider moves, so a drag does not write each step. */
   const [drafts, setDrafts] = useState<PerKey<number | null>>(() => perKey(null));
   /**
@@ -93,7 +93,8 @@ export function GraduationLoopSliders({
         });
       })
       .catch((e) => {
-        if (mounted.current) setLoadError(String(e));
+        // The author sees a sentence, and the record keeps the code.
+        if (mounted.current) setLoadError(true);
         logWarn(["frontend"], "the graduation loop settings could not be read", {
           reason: loopRefusalCode(e),
         });
@@ -163,7 +164,7 @@ export function GraduationLoopSliders({
         style={{ display: "block", marginBottom: 18 }}
         data-testid="graduation-loop-load-error"
       >
-        ✗ The pass and time limits could not be read: {loadError}
+        ✗ The pass and time limits could not be read.
       </p>
     );
   }

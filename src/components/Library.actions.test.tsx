@@ -598,8 +598,12 @@ describe("Library filesystem tree", () => {
     menu = document.querySelector(".menu") as HTMLElement;
     fireEvent.click(within(menu).getByText("Paste"));
 
-    // The typed error is shown inline…
-    expect(await screen.findByText(/already exists/)).toBeInTheDocument();
+    // The typed error is shown inline, as a sentence…
+    expect(
+      await screen.findByText(
+        "The item could not be pasted. An item with that name is already there.",
+      ),
+    ).toBeInTheDocument();
     // …and the tree is unchanged (the folder and file are still present).
     expect(screen.getByText("specifications")).toBeInTheDocument();
     expect(screen.getByText("onboarding.md")).toBeInTheDocument();

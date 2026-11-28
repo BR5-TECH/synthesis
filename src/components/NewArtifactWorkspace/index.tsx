@@ -21,6 +21,7 @@ import type { EditMode } from "../../state/editHistory";
 import { AUTOSAVE_DELAY_MS } from "../../state/editSessions";
 import {
   DiscussionColumn,
+  discussionsLoadFailures,
   Splitter,
   gridTemplate,
   useDiscussionSplit,
@@ -853,6 +854,7 @@ export function NewArtifactWorkspace({
           onFocusFragment={fragmentsGroup.focusFragment}
           ownerLabel={name}
           focusSignal={discussFocus}
+          loadFailures={discussionsLoadFailures(discussions)}
         />
         </div>
 

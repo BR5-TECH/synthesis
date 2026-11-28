@@ -259,7 +259,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
     invokeMock.mockImplementation(async (cmd) => {
       if (cmd === "list_drafts") return flat();
       if (cmd === "rename_draft")
-        throw new Error("already exists in this draft: notes.md");
+        throw new Error("already exists in this change: notes.md");
       return undefined;
     });
     renderPanel();
@@ -271,7 +271,10 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
     await userEvent.clear(field);
     await userEvent.type(field, "notes{Enter}");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("notes.md");
+    // A sentence, not the backend's text.
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The change already holds a file with that name.",
+    );
     expect(screen.getByLabelText("Change name")).toHaveValue("notes");
   });
 

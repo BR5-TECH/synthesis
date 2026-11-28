@@ -231,8 +231,24 @@ describe("SNV-FR-60, SNV-FR-61 / CMP-FR-21 / CMP-FR-24: the two empty states", (
   it("renders a failed read as a message rather than an empty project", async () => {
     invokeMock.mockRejectedValue("no_project_open");
     render(<Harness />);
-    expect(await screen.findByText("no_project_open")).toBeInTheDocument();
+    // A sentence, never the code the backend gave.
+    expect(await screen.findByText(/Comments could not be loaded\./)).toBeInTheDocument();
+    expect(screen.queryByText(/no_project_open/)).not.toBeInTheDocument();
     expect(screen.queryByText("No comments yet.")).not.toBeInTheDocument();
+  });
+
+  it("CMP-FR-18: Retry on a failed read reads the project's discussions again", async () => {
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === "list_all_discussions"
+        ? Promise.reject("no_project_open")
+        : Promise.resolve(localHuman),
+    );
+    render(<Harness />);
+    const line = await screen.findByTestId("comments-load-failed");
+    listReturns([thread({ id: "t1" })]);
+    await userEvent.click(within(line).getByRole("button", { name: "Retry" }));
+    await screen.findByText("Which session?");
+    expect(screen.queryByTestId("comments-load-failed")).not.toBeInTheDocument();
   });
 
   it("clears a read error once a later read succeeds", async () => {
@@ -242,7 +258,7 @@ describe("SNV-FR-60, SNV-FR-61 / CMP-FR-21 / CMP-FR-24: the two empty states", (
         : Promise.resolve(localHuman),
     );
     render(<Harness />);
-    await screen.findByText("no_project_open");
+    await screen.findByText(/Comments could not be loaded\./);
 
     listReturns([thread({ id: "t1" })]);
     // A failed read left no list to update in place, so the next event is what
@@ -253,7 +269,7 @@ describe("SNV-FR-60, SNV-FR-61 / CMP-FR-21 / CMP-FR-24: the two empty states", (
     )?.[1] as (event: { payload: unknown }) => void;
     act(() => emit({ payload: thread({ id: "t1" }).discussion }));
     await screen.findByText("Which session?");
-    expect(screen.queryByText("no_project_open")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Comments could not be loaded\./)).not.toBeInTheDocument();
   });
 });
 

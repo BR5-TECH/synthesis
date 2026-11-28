@@ -376,9 +376,11 @@ describe("Project settings — Graduation loop sliders", () => {
         sectionRequest={{ section: "project/graduation", nonce: 1 }}
       />,
     );
+    // A sentence, never the text the backend gave.
     expect(await screen.findByTestId("graduation-loop-load-error")).toHaveTextContent(
-      "project.toml is not valid TOML",
+      "The pass and time limits could not be read.",
     );
+    expect(screen.getByTestId("graduation-loop-load-error")).not.toHaveTextContent("TOML");
     expect(screen.queryByTestId("graduation-loop-settings")).toBeNull();
   });
 });

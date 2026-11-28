@@ -19,7 +19,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../api";
 import type { CommentsPanel } from "../hooks/useCommentsPanelState";
 import { DISCUSSION_CHANGED, onDiscussionChanged } from "../events";
-import { logError } from "../logging";
+import { logError, logWarn } from "../logging";
+import { LoadFailureLine } from "./LoadFailureLine";
 import {
   type Discussion,
   type DiscussionListItem,
@@ -218,9 +219,13 @@ export function Comments({ panel, onReveal }: CommentsProps) {
         failedRef.current = false;
       })
       .catch((e) => {
+        // The author sees a sentence, and the record keeps what the backend said.
+        logWarn(["frontend"], "the project's discussions could not be listed", {
+          error: errorText(e),
+        });
         if (cancelled) return;
         setItems([]);
-        setLoadError(errorText(e));
+        setLoadError("Comments could not be loaded.");
         failedRef.current = true;
       });
     return () => {
@@ -456,7 +461,15 @@ export function Comments({ panel, onReveal }: CommentsProps) {
               : "vpanel__body"
         }
       >
-        {loadError && <div className="notes__message">{loadError}</div>}
+        {loadError && (
+          <div className="notes__message">
+            <LoadFailureLine
+              line={loadError}
+              onRetry={() => setRecoveries((n) => n + 1)}
+              testId="comments-load-failed"
+            />
+          </div>
+        )}
 
         {/* CMP-FR-21 / SNV-FR-60: no action, rather than a disabled one — this
             panel writes nothing anywhere (CMP-FR-16), so the block names where

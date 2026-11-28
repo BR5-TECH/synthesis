@@ -29,6 +29,11 @@ export function devcontainerCliFailureMessage(error: unknown): string {
   }
 }
 
+/** The text of a failed save, for a log record. The store answers a string. */
+function devcontainerCliSaveReason(reason: unknown): string {
+  return typeof reason === "string" ? reason : reason instanceof Error ? reason.message : "unknown";
+}
+
 export function DevcontainerCliSettings() {
   const [cli, setCli] = useState<DevcontainerCli | null>(null);
   const [path, setPath] = useState("");
@@ -72,7 +77,11 @@ export function DevcontainerCliSettings() {
       const saved = await api.saveDevcontainerCli(path.trim());
       if (live.current) setCli(saved);
     } catch (reason) {
-      if (live.current) setFailure(String(reason));
+      // The author sees a sentence, and the record keeps what the backend said.
+      logWarn(["frontend"], "the dev container CLI path could not be saved", {
+        reason: devcontainerCliSaveReason(reason),
+      });
+      if (live.current) setFailure("The path could not be saved. The stored path is unchanged.");
     }
   };
 

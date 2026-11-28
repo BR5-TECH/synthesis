@@ -14,6 +14,7 @@
 import type { MutableRefObject } from "react";
 
 import * as api from "../api";
+import { inlineFailureText } from "./draftsFailures";
 import { runMainBranchWrite, WRITE_CANCELLED } from "../state/mainBranchWrite";
 import {
   ancestorsOf,
@@ -149,7 +150,7 @@ export function createDraftActions(deps: DraftActionDeps) {
       } catch (e) {
         // DRP-FR-11 / NAW-FR-26: refused inline against the field, leaving the
         // row as it was.
-        setInlineError(String(e));
+        setInlineError(inlineFailureText("rename-draft", e));
       }
       return;
     }
@@ -180,7 +181,7 @@ export function createDraftActions(deps: DraftActionDeps) {
         setAnnouncement(`Folder renamed to ${value}.`);
         await reload();
       } catch (e) {
-        setInlineError(String(e));
+        setInlineError(inlineFailureText("rename-folder", e));
       }
       return;
     }
@@ -197,7 +198,7 @@ export function createDraftActions(deps: DraftActionDeps) {
       setAnnouncement(`Folder ${value} created.`);
       await reload();
     } catch (e) {
-      setInlineError(String(e));
+      setInlineError(inlineFailureText("create-folder", e));
     }
   };
 

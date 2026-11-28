@@ -473,8 +473,9 @@ impl GlobalSettingsStore {
                 missing: false,
             },
         );
-        // The failure is recorded as an `ERROR` where it happens (GSS-FR-OTOZ).
-        if self.persist(&state).is_err() {}
+        // Best effort: the failure is recorded as an `ERROR` where it happens
+        // (GSS-FR-OTOZ), and the open goes on.
+        let _ = self.persist(&state);
         Ok(())
     }
 

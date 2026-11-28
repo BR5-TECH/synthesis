@@ -572,8 +572,11 @@ export function Logs() {
           </button>
         </div>
         <div className="logs__row">
+          {/* LOG-FR-05 / LOG-FR-09: a placeholder is not a name, so the box
+              names itself for assistive tech. */}
           <input
             className="input input--sm logs__search"
+            aria-label="Filter logs"
             placeholder="Filter logs…"
             value={filter.query ?? ""}
             onChange={(e) => setFilter({ query: e.target.value })}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import { logDebug, logError, logInfo } from "../logging";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -97,6 +97,8 @@ export function ProjectPicker({
 
   const [name, setName] = useState("");
   const [mode, setMode] = useState<CreateMode>("standalone");
+  /** The base of the ids that tie each label of the right column to its field. */
+  const fieldId = useId();
   const [createTarget, setCreateTarget] = useState<string | null>(null);
   const [createError, setCreateError] = useState("");
 
@@ -468,8 +470,12 @@ export function ProjectPicker({
               )}
               <div className="picker-or">or</div>
               <div className="picker-field">
-                <label className="picker-field__label">Open from Git URL</label>
+                {/* PPK-FR-04: the label names the input for assistive tech. */}
+                <label className="picker-field__label" htmlFor={`${fieldId}-git-url`}>
+                  Open from Git URL
+                </label>
                 <input
+                  id={`${fieldId}-git-url`}
                   className="input input--mono"
                   placeholder="git@github.com:org/repo.git"
                   value={git}
@@ -493,8 +499,11 @@ export function ProjectPicker({
             <div className="picker-card">
               <h3 className="picker-card__title">Create new project</h3>
               <div className="picker-field">
-                <label className="picker-field__label">Name</label>
+                <label className="picker-field__label" htmlFor={`${fieldId}-name`}>
+                  Name
+                </label>
                 <input
+                  id={`${fieldId}-name`}
                   className="input"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -502,11 +511,20 @@ export function ProjectPicker({
                 />
               </div>
               <div className="picker-field">
-                <label className="picker-field__label">Mode</label>
-                <div className="picker-radio-row">
+                {/* PPK-FR-05: the two modes are one group, so the arrow keys move
+                    between them and one is chosen at a time. */}
+                <label className="picker-field__label" id={`${fieldId}-mode`}>
+                  Mode
+                </label>
+                <div
+                  className="picker-radio-row"
+                  role="radiogroup"
+                  aria-labelledby={`${fieldId}-mode`}
+                >
                   <label className="picker-radio">
                     <input
                       type="radio"
+                      name={`${fieldId}-mode`}
                       checked={mode === "standalone"}
                       onChange={() => setMode("standalone")}
                     />{" "}
@@ -515,6 +533,7 @@ export function ProjectPicker({
                   <label className="picker-radio">
                     <input
                       type="radio"
+                      name={`${fieldId}-mode`}
                       checked={mode === "colocated"}
                       onChange={() => setMode("colocated")}
                     />{" "}

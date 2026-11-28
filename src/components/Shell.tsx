@@ -344,8 +344,11 @@ export function TopChrome({
               </button>
             ))}
           </div>
+          {/* SCH-FR-01: a placeholder is not a name, so the universal search
+              input names itself for assistive tech. */}
           <input
             ref={searchInputRef}
+            aria-label="Search"
             placeholder="Search artifacts, flows, runs…"
             value={query}
             onChange={(e) => {

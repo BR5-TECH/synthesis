@@ -238,6 +238,15 @@ describe("expanding a record (LOG-FR-04)", () => {
 });
 
 describe("the filter controls (LOG-FR-05 – LOG-FR-08)", () => {
+  it("LOG-FR-05, LOG-FR-09: the search box has an accessible name", async () => {
+    servePages(page());
+    await renderLogs();
+    expect(screen.getByRole("textbox", { name: "Filter logs" })).toHaveAttribute(
+      "placeholder",
+      "Filter logs…",
+    );
+  });
+
   it("pins the level/domain row above the search row, above the list (LOG-FR-05)", async () => {
     servePages(page());
     await renderLogs();

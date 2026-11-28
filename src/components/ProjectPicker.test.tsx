@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { readFileSync } from "node:fs";
@@ -130,6 +130,21 @@ describe("ProjectPicker — initial render", () => {
     expect(screen.getAllByRole("button", { name: /browse folder/i })).toHaveLength(2);
     expect(screen.getByPlaceholderText(/git@github.com/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /create/i })).toBeInTheDocument();
+  });
+
+  it("PPK-FR-04, PPK-FR-05: each field is named by its label, and the two modes are one radio group", async () => {
+    setupInvoke((cmd) => {
+      if (cmd === "list_recent_projects") return RECENTS;
+      throw new Error(`unexpected ${cmd}`);
+    });
+    render(<ProjectPicker onOpen={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText("acme-platform")).toBeInTheDocument());
+    expect(screen.getByLabelText("Open from Git URL")).toHaveAttribute("placeholder", "git@github.com:org/repo.git");
+    expect(screen.getByLabelText("Name")).toHaveAttribute("placeholder", "my-project");
+    const group = screen.getByRole("radiogroup", { name: "Mode" });
+    const [standalone, colocated] = within(group).getAllByRole("radio");
+    expect(standalone).toHaveAttribute("name", colocated.getAttribute("name"));
+    expect(standalone.getAttribute("name")).not.toBe("");
   });
 
   it("renders empty-state when recents list is empty (PPK-FR-RQZV)", async () => {

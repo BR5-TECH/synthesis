@@ -360,16 +360,40 @@ fn build_over_connection(
         // made on the blocking pool rather than on the runtime's own thread —
         // a body that blocked the executor would stop the build's own output
         // being read at the same time.
+        //
+        // A wait that did not return (the blocking task panicked or was
+        // cancelled) also ends the body, but it is not the end of the archive:
+        // it is logged and marked, and the build reports it as a failure.
         let chunks = std::sync::Arc::new(std::sync::Mutex::new(chunks_rx));
-        let body = futures_util::stream::unfold(chunks, |chunks| async move {
-            let handle = std::sync::Arc::clone(&chunks);
-            let next = tokio::task::spawn_blocking(move || {
-                handle.lock().ok().and_then(|rx| rx.recv().ok())
-            })
-            .await
-            .ok()
-            .flatten()?;
-            Some((next.into(), chunks))
+        let body_broken = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let broken = std::sync::Arc::clone(&body_broken);
+        let body = futures_util::stream::unfold(chunks, move |chunks| {
+            let broken = std::sync::Arc::clone(&broken);
+            async move {
+                let handle = std::sync::Arc::clone(&chunks);
+                let joined = tokio::task::spawn_blocking(move || {
+                    handle.lock().ok().and_then(|rx| rx.recv().ok())
+                })
+                .await;
+                let next = match joined {
+                    Ok(next) => next?,
+                    Err(e) => {
+                        crate::logging::log_error(
+                            &crate::logging::Unpublished,
+                            &crate::logging::BUFFER,
+                            &[crate::logging::Domain::Backend],
+                            "a blocking task did not return",
+                            crate::log_fields! {
+                                "op" => "image_builder::build_context_body",
+                                "outcome" => if e.is_panic() { "panicked" } else { "cancelled" },
+                            },
+                        );
+                        broken.store(true, std::sync::atomic::Ordering::SeqCst);
+                        return None;
+                    }
+                };
+                Some((next.into(), chunks))
+            }
         });
         let mut stream = docker.build_image(
             options,
@@ -425,6 +449,11 @@ fn build_over_connection(
         // cancellation and never a result to report in place of it.
         if sink.cancelled() {
             return BuildTerminal::Cancelled;
+        }
+        if body_broken.load(std::sync::atomic::Ordering::SeqCst) {
+            return BuildTerminal::Failed(
+                "the build context could not be sent to the Docker Engine".to_string(),
+            );
         }
         // A project the packer could not read is the build's failure, and it is
         // the one the author can act on — the daemon's own "unexpected EOF" is

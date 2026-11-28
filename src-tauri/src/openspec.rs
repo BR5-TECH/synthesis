@@ -14,6 +14,7 @@
 //! async path runs the seam on a blocking thread.
 
 use crate::project::OpenProject as _;
+use crate::project_scope::context::JoinLogged;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -658,6 +659,7 @@ pub async fn get_openspec_status<R: tauri::Runtime>(
     let recheck = recheck.unwrap_or(false);
     crate::project_scope::context::spawn_blocking(move || status_now(&app, recheck))
         .await
+        .join_logged(&crate::logging::Unpublished, "openspec::get_openspec_status")
         .map_err(|e| format!("openspec status failed: {e}"))
 }
 

@@ -26,6 +26,7 @@
 //! wrappers thread the managed state, persist the choice (WTC-FR-17), and emit
 //! `"worktree context changed"` (WTC-FR-16).
 
+use crate::project_scope::context::JoinLogged;
 use crate::project_scope::events::EmitToProject;
 use crate::project_scope::ProjectStores;
 use std::collections::BTreeSet;
@@ -944,6 +945,7 @@ pub async fn refresh_worktrees_and_branches(
         })
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "worktree::refresh_worktrees_and_branches")
     // A panic inside the attributed work is re-raised by `progress::attribute`
     // after terminating the operation, so it lands here as a join error rather
     // than as a stranded in-flight operation.

@@ -27,6 +27,7 @@ use crate::delivery::github::plan_reads::{self, PlanFactsQuery};
 use crate::delivery::DeliveryError;
 use crate::logging::{LogBuffer, LogSink, BUFFER};
 use crate::map_plan::{self, MapPlanError, MapPlanProposal, ProposalComment, RowFields};
+use crate::project_scope::context::JoinLogged;
 use updates::PlanUpdateArg;
 
 pub mod rows;
@@ -406,6 +407,7 @@ where
             map_plan::read_open_proposal(&app, &id)
         })
         .await
+        .join_logged(&crate::logging::Unpublished, "propose_plan_changes::read_open_proposal")
         .map_err(|_| not_recorded())
     }
 
@@ -481,6 +483,7 @@ where
             map_plan::record_map_plan_proposal(&app, &origin, built, comment)
         })
         .await
+        .join_logged(&crate::logging::Unpublished, "propose_plan_changes::record")
         .map_err(|_| not_recorded())?
         .map_err(|e| record_refusal(&e))?;
         // PPT-FR-ZMBA: set only after the record and its comment both landed.
@@ -522,6 +525,7 @@ where
             map_plan::update_map_plan_proposal(&app, &origin, built, comment)
         })
         .await
+        .join_logged(&crate::logging::Unpublished, "propose_plan_changes::update")
         .map_err(|_| not_recorded())?
         .map_err(|e| updates::update_refusal(&e).unwrap_or_else(|| record_refusal(&e)))?;
         // PPT-FR-ZMBA, PPT-FR-IRFE: set only after the update landed. The

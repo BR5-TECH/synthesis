@@ -12,7 +12,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{load_local, load_public, local_store_lock, local_toml_path, save_public, write_local};
+use super::{load_local, load_public, save_public, update_local};
 
 /// PSS-FR-OPQD: the project-public table the polling settings live in.
 const GITHUB_POLLING_KEY: &str = "githubPolling";
@@ -196,23 +196,19 @@ pub fn update_github_pending_claims(
     root: &crate::fs::RootFs,
     change: impl FnOnce(&mut Vec<GithubPendingClaim>),
 ) -> Result<(), String> {
-    let _guard = local_store_lock();
-    let mut config = match root.read_toml::<toml::Table>(local_toml_path(root)) {
-        Ok(table) => table,
-        Err(crate::fs::FsError::NotFound { .. }) => toml::Table::new(),
-        Err(_) => return Err("the project-local store is malformed".to_string()),
-    };
-    let mut claims = claims_of(&config);
-    change(&mut claims);
-    if claims.is_empty() {
-        config.remove(PENDING_CLAIMS_KEY);
-    } else {
-        let items = claims
-            .iter()
-            .map(toml::Value::try_from)
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| "failed to encode the GitHub pending claims".to_string())?;
-        config.insert(PENDING_CLAIMS_KEY.to_string(), toml::Value::Array(items));
-    }
-    write_local(root, &config)
+    update_local(root, |config| {
+        let mut claims = claims_of(config);
+        change(&mut claims);
+        if claims.is_empty() {
+            config.remove(PENDING_CLAIMS_KEY);
+        } else {
+            let items = claims
+                .iter()
+                .map(toml::Value::try_from)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| "failed to encode the GitHub pending claims".to_string())?;
+            config.insert(PENDING_CLAIMS_KEY.to_string(), toml::Value::Array(items));
+        }
+        Ok(())
+    })
 }

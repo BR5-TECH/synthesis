@@ -114,6 +114,36 @@ pub enum FsError {
     UnsupportedPlatform { operation: &'static str },
 }
 
+impl FsError {
+    /// A stable short name of the variant, for a log field. It carries no path
+    /// and no file content, so it is safe to log where the message is not.
+    pub fn kind_name(&self) -> &'static str {
+        match self {
+            FsError::NotFound { .. } => "not_found",
+            FsError::Io(_) => "io",
+            FsError::Utf8 { .. } => "utf8",
+            FsError::Toml { .. } => "toml",
+            FsError::PathEscape { .. } => "path_escape",
+            FsError::AlreadyExists { .. } => "already_exists",
+            FsError::InvalidName { .. } => "invalid_name",
+            FsError::NotEmpty { .. } => "not_empty",
+            FsError::SymlinkRefused { .. } => "symlink_refused",
+            FsError::NotAProject => "not_a_project",
+            FsError::EscapesAllowedRoots { .. } => "escapes_allowed_roots",
+            FsError::RelativePath { .. } => "relative_path",
+            FsError::NotADirectory { .. } => "not_a_directory",
+            FsError::WrongMode { .. } => "wrong_mode",
+            FsError::SymlinkCycle { .. } => "symlink_cycle",
+            FsError::InvalidDestination { .. } => "invalid_destination",
+            FsError::ReadOnly { .. } => "read_only",
+            FsError::RootGone { .. } => "root_gone",
+            FsError::NotRegular { .. } => "not_regular",
+            FsError::TooLarge { .. } => "too_large",
+            FsError::UnsupportedPlatform { .. } => "unsupported_platform",
+        }
+    }
+}
+
 impl fmt::Display for FsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

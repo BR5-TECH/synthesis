@@ -328,3 +328,57 @@ fn a_test_build_makes_no_sync_request() {
     assert!(pipe.sync_data().is_err(), "the operating system refuses a sync of a pipe");
     assert!(super::sync_to_device(&pipe).is_ok(), "the test build made no sync request");
 }
+
+// FSA-FR-WTCL: an atomic write over an executable file keeps its mode.
+#[cfg(unix)]
+#[test]
+fn atomic_write_keeps_the_mode_of_the_replaced_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = TempDir::new().unwrap();
+    let script = tmp.path().join("build.sh");
+    fs::write(&script, b"#!/bin/sh\necho old\n").unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o750)).unwrap();
+
+    write_bytes_at(&script, b"#!/bin/sh\necho new\n").unwrap();
+
+    let mode = fs::metadata(&script).unwrap().permissions().mode() & 0o7777;
+    assert_eq!(mode, 0o750);
+    assert_eq!(fs::read(&script).unwrap(), b"#!/bin/sh\necho new\n");
+}
+
+// FSA-FR-WTCL: a write that creates a file gives it the default mode of a
+// new file, the same mode that `File::create` gives.
+#[cfg(unix)]
+#[test]
+fn atomic_write_of_a_new_file_gets_the_default_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = TempDir::new().unwrap();
+    let reference = tmp.path().join("reference");
+    fs::File::create(&reference).unwrap();
+    let default_mode = fs::metadata(&reference).unwrap().permissions().mode() & 0o7777;
+
+    let fresh = tmp.path().join("fresh.txt");
+    write_bytes_at(&fresh, b"text").unwrap();
+
+    let mode = fs::metadata(&fresh).unwrap().permissions().mode() & 0o7777;
+    assert_eq!(mode, default_mode);
+}
+
+// FSA-FR-WTCL: the kept mode also holds for a read-only file the owner
+// replaces, and the write leaves no temp file behind.
+#[cfg(unix)]
+#[test]
+fn atomic_write_keeps_a_read_only_mode_and_leaves_no_temp_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = TempDir::new().unwrap();
+    let file = tmp.path().join("notes.md");
+    fs::write(&file, b"old").unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o444)).unwrap();
+
+    write_bytes_at(&file, b"new").unwrap();
+
+    let mode = fs::metadata(&file).unwrap().permissions().mode() & 0o7777;
+    assert_eq!(mode, 0o444);
+    let names: Vec<_> = fs::read_dir(tmp.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(names.len(), 1, "unexpected entries: {names:?}");
+}

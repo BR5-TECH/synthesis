@@ -162,11 +162,23 @@ fn write_bytes_at(target: &Path, bytes: &[u8]) -> FsResult<()> {
     // future caller needs hardened uniqueness we can swap in `tempfile`.
     let tmp = sibling_tmp_path(target);
 
+    // FSA-FR-WTCL: a replaced file keeps its permission bits. Read them before
+    // the temp file exists, so the rename cannot drop them. A new file keeps
+    // the default mode.
+    let kept_permissions = replaced_file_permissions(target);
+
     // Write the temp file. Scope the file handle so it's closed before the
     // rename (Windows requires the source file be closed for `rename` to
     // succeed when overwriting a target).
     {
         let mut f = fs::File::create(&tmp).map_err(FsError::Io)?;
+        if let Some(permissions) = kept_permissions {
+            if let Err(e) = f.set_permissions(permissions) {
+                drop(f);
+                let _ = fs::remove_file(&tmp);
+                return Err(FsError::Io(e));
+            }
+        }
         f.write_all(bytes).map_err(FsError::Io)?;
         // Flush + sync_data so the bytes are durably on disk before the
         // rename advertises them. Without this a crash between rename and
@@ -184,6 +196,23 @@ fn write_bytes_at(target: &Path, bytes: &[u8]) -> FsResult<()> {
         return Err(FsError::Io(e));
     }
     Ok(())
+}
+
+/// FSA-FR-WTCL: the permission bits of the regular file that a write replaces,
+/// or `None` when no such file exists. Only Unix has mode bits to keep.
+#[cfg(unix)]
+fn replaced_file_permissions(target: &Path) -> Option<fs::Permissions> {
+    use std::os::unix::fs::PermissionsExt;
+    let meta = fs::metadata(target).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    Some(fs::Permissions::from_mode(meta.permissions().mode() & 0o7777))
+}
+
+#[cfg(not(unix))]
+fn replaced_file_permissions(_target: &Path) -> Option<fs::Permissions> {
+    None
 }
 
 /// Build a sibling temp-file path for a target. The path lives in the same

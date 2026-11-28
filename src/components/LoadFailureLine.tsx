@@ -17,19 +17,23 @@ const SURFACE_DEPTH = 4;
 /**
  * Keeps the focus in the surface after a Retry that succeeded. The line goes
  * away with its Retry button, so the focus goes to the first control of the
- * nearest container that is still in the document, else to that container.
+ * nearest container that is still in the document and has one. With no such
+ * control, the nearest container itself takes the focus.
  */
 function keepFocusIn(ancestors: readonly HTMLElement[]): void {
   const active = document.activeElement;
   const lost = !active || active === document.body || !active.isConnected;
   if (!lost) return;
-  const region = ancestors.find((el) => el.isConnected);
-  if (!region) return;
-  const first = modalFocusables(region)[0];
-  if (first) {
-    first.focus();
-    return;
+  const regions = ancestors.filter((el) => el.isConnected);
+  if (regions.length === 0) return;
+  for (const region of regions) {
+    const first = modalFocusables(region)[0];
+    if (first) {
+      first.focus();
+      return;
+    }
   }
+  const region = regions[0];
   if (!region.hasAttribute("tabindex")) region.setAttribute("tabindex", "-1");
   region.focus();
 }

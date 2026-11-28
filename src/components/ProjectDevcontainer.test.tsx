@@ -302,6 +302,28 @@ describe("a failed read of the configs (SET-FR-XEAU)", () => {
     expect(screen.queryByTestId("devcontainer-configs-failed")).not.toBeInTheDocument();
   });
 
+  it("SET-FR-XEAU: a Retry that fails again keeps the line and the focus on Retry", async () => {
+    failListings = 2;
+    render(<ProjectAgentEnvironment />);
+    const line = await screen.findByTestId("devcontainer-configs-failed");
+    const retry = within(line).getByRole("button", { name: "Retry" });
+    retry.focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(calls("list_devcontainer_configs")).toHaveLength(2));
+    expect(screen.getByTestId("devcontainer-configs-failed")).toBe(line);
+    expect(retry).toHaveFocus();
+  });
+
+  it("SET-FR-XEAU: a Retry from the keyboard that answers gives the focus to the select", async () => {
+    failListings = 1;
+    render(<ProjectAgentEnvironment />);
+    const line = await screen.findByTestId("devcontainer-configs-failed");
+    within(line).getByRole("button", { name: "Retry" }).focus();
+    await userEvent.keyboard("{Enter}");
+    const select = await screen.findByRole("combobox", { name: "Configuration" });
+    expect(select).toHaveFocus();
+  });
+
   it("SET-FR-XEAU: the failure is logged", async () => {
     failListings = 1;
     render(<ProjectAgentEnvironment />);

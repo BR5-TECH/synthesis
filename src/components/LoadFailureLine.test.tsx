@@ -15,11 +15,19 @@ afterEach(cleanup);
  * A surface whose read fails `failures` times. The content after the read is
  * a button, or text alone with `withControl` false.
  */
-function Surface({ failures, withControl = true }: { failures: number; withControl?: boolean }) {
+function Surface({
+  failures,
+  withControl = true,
+  withHeader = true,
+}: {
+  failures: number;
+  withControl?: boolean;
+  withHeader?: boolean;
+}) {
   const [left, setLeft] = useState(failures);
   return (
     <section aria-label="Surface">
-      <button>Header</button>
+      {withHeader && <button>Header</button>}
       <div data-testid="body">
         {left > 0 ? (
           <div className="wrapper">
@@ -46,8 +54,15 @@ describe("the focus after a Retry", () => {
     expect(screen.getByRole("button", { name: "First thread" })).toHaveFocus();
   });
 
-  it("CMT-FR-ESNG: with no control after the read, the container of the line takes the focus", () => {
+  it("ACT-FR-KWTE: with no control after the read, the first control of an outer container takes the focus", () => {
     render(<Surface failures={1} withControl={false} />);
+    retry().focus();
+    fireEvent.click(retry());
+    expect(screen.getByRole("button", { name: "Header" })).toHaveFocus();
+  });
+
+  it("CMT-FR-ESNG: with no control in the surface at all, the container of the line takes the focus", () => {
+    render(<Surface failures={1} withControl={false} withHeader={false} />);
     retry().focus();
     fireEvent.click(retry());
     const body = screen.getByTestId("body");

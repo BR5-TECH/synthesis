@@ -127,12 +127,16 @@ export function ProjectDevcontainer({ state, onState }: ProjectDevcontainerProps
       });
 
   /** SET-FR-XEAU: read the configs. A failure is its own state, never "none". */
+  // SET-FR-XEAU: a Retry keeps the failure line until the answer, so the
+  // line does not go away and come back when the read fails again.
   const listConfigs = () => {
-    setConfigsFailed(false);
-    setConfigs(null);
     api
       .listDevcontainerConfigs()
-      .then((found) => live.current && setConfigs(found))
+      .then((found) => {
+        if (!live.current) return;
+        setConfigsFailed(false);
+        setConfigs(found);
+      })
       .catch((reason) => {
         logWarn(["frontend"], "devcontainer.json files could not be listed", {
           reason: String(reason),

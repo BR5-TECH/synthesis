@@ -820,6 +820,10 @@ export function WorktreeSelector({
             aria-labelledby="new-worktree-title"
             onClose={() => setDraft(null)}
             returnFocus={triggerRef.current}
+            // The Branch field takes focus. Named here and not left
+            // to `autoFocus`, because the dropdown that closes as the dialog
+            // opens can take the focus away from the field.
+            initialFocus={() => branchRef.current}
           >
             <div className="modal__head">
               <div className="modal__title" id="new-worktree-title">

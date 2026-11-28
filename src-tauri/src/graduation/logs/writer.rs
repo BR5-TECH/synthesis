@@ -385,5 +385,5 @@ fn ids_of(records: &[GraduationLogRecord]) -> Vec<String> {
 }
 
 #[cfg(test)]
-#[path = "writer_tests.rs"]
+#[path = "tests/writer.rs"]
 mod tests;

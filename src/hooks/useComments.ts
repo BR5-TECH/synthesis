@@ -206,10 +206,13 @@ export function useComments(
   // CMT-FR-04: one load when the artifact opens. Everything after that arrives
   // on the event — a thread a *different process* appends becomes visible when
   // the artifact is next opened, nothing watching the logs (CMS-FR-31).
+  // CMT-FR-ZZSU: the failure of one artifact's read does not show for the
+  // next artifact while that read runs. A Retry of the same artifact keeps
+  // the line until the answer.
+  useEffect(() => setLoadFailed(false), [artifactId, enabled]);
   useEffect(() => {
     if (!artifactId || !enabled) {
       setThreads([]);
-      setLoadFailed(false);
       return;
     }
     let cancelled = false;

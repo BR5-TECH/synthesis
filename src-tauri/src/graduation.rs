@@ -105,6 +105,7 @@ pub use queue::{
 };
 pub use record::*;
 pub use run_progress::{end_with_loop as end_run_progress, PROGRESS_KIND_GRADUATION};
+pub(crate) use runs::load_run_if_present;
 pub use runs::{
     load_run, record_checkpoint, record_escalation, save_run, save_run_logged,
     validate_escalation_request,

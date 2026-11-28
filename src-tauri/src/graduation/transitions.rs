@@ -63,10 +63,11 @@ pub fn transition<R: tauri::Runtime>(
 
     // GRD-FR-BNTC: a run that has stopped holding its queue releases it, and
     // the stream's record is cleared with it (WKS-FR-JQJA). A run that rests
-    // keeps both: only `completed` and `discarded` free a queue.
-    if held_queue && !run.holds_queue() {
-        release_stream(app, run);
-    } else if !next.is_agent_work() {
+    // keeps both: only `completed` and `discarded` free a queue. The release
+    // comes after the save below, so a save that fails leaves the stream held
+    // as the stored run still holds it.
+    let releases = held_queue && !run.holds_queue();
+    if !releases && !next.is_agent_work() {
         // The loop that drove the run is ending. Its claim is not the hold, which
         // the stored run carries (GRD-FR-BSWV), so a Continue that follows finds
         // no stale claim in its way.
@@ -77,7 +78,10 @@ pub fn transition<R: tauri::Runtime>(
     // GRD-FR-GMTX: a run reaching a terminal state reclaims nothing of the
     // stream. No branch is deleted, no working copy removed, no commit undone.
 
-    runs::save_run(app, run)?;
+    runs::save_run_logged(app, run, "transition")?;
+    if releases {
+        release_stream(app, run);
+    }
     events::announce_queue(app, run);
     // GRD-FR-UESX: a run that is completed or discarded can leave its queue
     // idle, and an idle queue's sandbox VM stops (EAC-FR-LQRI). A `failed` run
@@ -174,7 +178,8 @@ pub fn enter_stage<R: tauri::Runtime>(
 ) -> Result<(), String> {
     let pass = run.pass();
     run.observability.note_stage(stage, pass, crate::notes::now_rfc3339(), reason);
-    runs::save_run(app, run)
+    // Most callers go on after a failed save, so it is logged here.
+    runs::save_run_logged(app, run, "enter_stage")
 }
 
 /// GRD-FR-BNTC / WKS-FR-JQJA: release the stream this run was holding, in

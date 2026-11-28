@@ -421,8 +421,13 @@ fn message_activity(
 
     let mut kind = ActivityKind::Message;
     let mut parts: Vec<String> = Vec::new();
+    // EAC-FR-33 / CCP-FR-27: a block outside the vocabulary is named, never
+    // dropped.
+    let mut unread = false;
     for block in blocks {
         let Some(block) = block.as_object() else {
+            unread = true;
+            parts.push(format!("unread block {}", one_line(&block.to_string())));
             continue;
         };
         match block.get(KEY_TYPE).and_then(Value::as_str) {
@@ -454,12 +459,25 @@ fn message_activity(
                 let marker = if failed { "failed" } else { "ok" };
                 parts.push(format!("← {marker}"));
             }
-            _ => {}
+            Some(other) => {
+                unread = true;
+                parts.push(format!("unread block {}", one_line(other)));
+            }
+            None => {
+                unread = true;
+                parts.push("unread block without a type".to_string());
+            }
         }
     }
 
     if parts.is_empty() {
         parts.push(event_type.to_string());
+    }
+    // A tool call, a tool result, or reasoning keeps its kind beside an unread
+    // block, because that is what the reader is following. An event with
+    // nothing more than text and an unread block is unrecognized.
+    if unread && kind == ActivityKind::Message {
+        kind = ActivityKind::Unrecognized;
     }
     VendorActivity { kind, summary: parts.join(" · ") }
 }

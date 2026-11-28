@@ -177,6 +177,10 @@ pub struct SandboxProcess<'a> {
     pub observer: Option<&'a dyn StreamObserver>,
     /// EAC-FR-HZIE: the vendor's final event and its grace.
     pub final_event: Option<super::final_event::FinalEventRule>,
+    /// EAC-FR-33: told of a runtime event that changes nothing in the run, so
+    /// it reaches the log rather than being dropped. It is given a short
+    /// description, never output of the process.
+    pub unread_event: Option<&'a (dyn Fn(&str) + Send + Sync)>,
 }
 
 /// EAC-FR-PWLA: the environment of a sandbox process. The image's `Env` comes

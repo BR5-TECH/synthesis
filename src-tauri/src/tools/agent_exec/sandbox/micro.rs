@@ -34,9 +34,16 @@ const PIN_HOSTS: &str = "set -e; new=$( { grep -v ' # synthesis-gateway$' /etc/h
 const REFRESH_BOUND: Duration = Duration::from_secs(30);
 /// EAC-FR-SQWO: how long the earlier catalog connections may take to close.
 const CLOSE_BOUND: Duration = Duration::from_secs(10);
+/// EAC-FR-ABHG: how long a graceful stop of a VM may take before it is killed.
+const STOP_BOUND: Duration = Duration::from_secs(20);
+/// EAC-FR-ABHG: how long a kill of a VM may take to be seen. A stop that
+/// reaches no end in both bounds is logged, so a shutdown never hangs on it.
+const VM_KILL_BOUND: Duration = Duration::from_secs(10);
 
 /// One booted VM: its handle, and the entrypoint and the `Env` of the image it
-/// booted from.
+/// booted from. A clone is the same VM: a caller clones it out of the table,
+/// so the global lock is not held across a call into the VM.
+#[derive(Clone)]
 struct BootedVm {
     sandbox: Sandbox,
     entrypoint: Vec<String>,
@@ -96,8 +103,7 @@ impl MicrosandboxRuntime {
         stdin: Option<Vec<u8>>,
         what: &str,
     ) -> Result<(), String> {
-        let vms = self.vms.lock().await;
-        let Some(booted) = vms.get(vm) else {
+        let Some(booted) = self.running(vm).await else {
             return Err("the sandbox VM is not running".to_string());
         };
         let mut handle = booted
@@ -111,7 +117,6 @@ impl MicrosandboxRuntime {
             })
             .await
             .map_err(|e| e.to_string())?;
-        drop(vms);
         let ended = tokio::time::timeout(REFRESH_BOUND, async {
             while let Some(event) = handle.recv().await {
                 match event {
@@ -164,22 +169,75 @@ impl MicrosandboxRuntime {
             .map(|_| ())
     }
 
+    /// The running `vm`, cloned out of the table. The lock is held only for
+    /// the look-up, so a call into one VM does not wait on a call into another.
+    async fn running(&self, vm: &str) -> Option<BootedVm> {
+        self.vms.lock().await.get(vm).cloned()
+    }
+
     /// EAC-FR-HUXS: stop a VM whose boot could not finish, and remove it.
     async fn discard(vm: &str, sandbox: Sandbox) {
         Self::stop_handle(vm, sandbox).await;
-        let _ = Sandbox::remove(vm).await;
+        Self::remove_stopped(vm).await;
     }
 
-    /// Stop the VM of `sandbox`. EAC-FR-SQWO: the handle can hold a catalog
-    /// connection that no longer reads, so where its stop fails the VM is
-    /// stopped through the current connection.
+    /// Remove the stopped `vm`. A VM that is not there is removed. Another
+    /// failure is logged: the VM can still hold its mounts.
+    async fn remove_stopped(vm: &str) {
+        match Sandbox::remove(vm).await {
+            Ok(()) => {}
+            Err(MicrosandboxError::SandboxNotFound(_)) => {}
+            Err(error) => crate::logging::log_warn(
+                &crate::logging::Unpublished,
+                &crate::logging::BUFFER,
+                &[crate::logging::Domain::Ai, crate::logging::Domain::Backend],
+                "sandbox VM could not be removed",
+                crate::log_fields! { "vm" => vm, "error" => error.to_string() },
+            ),
+        }
+    }
+
+    /// Stop the VM of `sandbox`, with a bound. EAC-FR-SQWO: the handle can
+    /// hold a catalog connection that no longer reads, so where its stop fails
+    /// the VM is stopped through the current connection. EAC-FR-ABHG: a stop
+    /// that does not end in [`STOP_BOUND`] is a kill, so a shutdown cannot
+    /// hang on one VM.
     async fn stop_handle(vm: &str, sandbox: Sandbox) {
-        stop_with_fallback(sandbox.stop(), || async move {
-            if let Ok(current) = Sandbox::get(vm).await {
-                let _ = current.stop().await;
-            }
+        let earlier = sandbox.clone();
+        stop_with_fallback(sandbox.stop_with_timeout(STOP_BOUND), || async move {
+            Self::stop_current(vm, Some(earlier)).await;
         })
         .await;
+    }
+
+    /// EAC-FR-SQWO / EAC-FR-ABHG: stop `vm` through the current connection,
+    /// with a bound, and kill it where the stop does not end. `earlier` is a
+    /// handle through an earlier connection, killed where the current
+    /// connection does not know the VM.
+    async fn stop_current(vm: &str, earlier: Option<Sandbox>) {
+        let current = tokio::time::timeout(CLOSE_BOUND, Sandbox::get(vm)).await;
+        let ended = match current {
+            Ok(Ok(current)) => {
+                current.stop_with_timeout(STOP_BOUND).await.is_ok()
+                    || current.kill_with_timeout(VM_KILL_BOUND).await.is_ok()
+            }
+            // The current connection holds no VM of the name: it is not
+            // running, or only the earlier connection knows it.
+            Ok(Err(MicrosandboxError::SandboxNotFound(_))) if earlier.is_none() => true,
+            _ => match earlier {
+                Some(sandbox) => sandbox.kill_with_timeout(VM_KILL_BOUND).await.is_ok(),
+                None => false,
+            },
+        };
+        if !ended {
+            crate::logging::log_warn(
+                &crate::logging::Unpublished,
+                &crate::logging::BUFFER,
+                &[crate::logging::Domain::Ai, crate::logging::Domain::Backend],
+                "sandbox VM stop was not confirmed",
+                crate::log_fields! { "vm" => vm },
+            );
+        }
     }
 }
 
@@ -496,8 +554,7 @@ impl SandboxRuntime for MicrosandboxRuntime {
         process: SandboxProcess<'a>,
     ) -> BoxFuture<'a, Result<RuntimeOutcome, RuntimeError>> {
         Box::pin(async move {
-            let vms = self.vms.lock().await;
-            let Some(booted) = vms.get(vm) else {
+            let Some(booted) = self.running(vm).await else {
                 return Err(RuntimeError::LaunchFailed("the sandbox VM is not running".into()));
             };
             let mut argv: Vec<String> = booted
@@ -525,7 +582,6 @@ impl SandboxRuntime for MicrosandboxRuntime {
                 })
                 .await
                 .map_err(|e| RuntimeError::LaunchFailed(e.to_string()))?;
-            drop(vms);
 
             let mut stdout = StreamCapture::new(process.stdout_limit, StreamChannel::Stdout);
             let mut stderr = StreamCapture::new(process.stderr_limit, StreamChannel::Stderr);
@@ -536,6 +592,7 @@ impl SandboxRuntime for MicrosandboxRuntime {
             let watch =
                 process.final_event.map(|rule| FinalEventWatch::new(rule, process.observer));
             let observer = observer_of(&watch, process.observer);
+            let mut stream_closed = false;
             loop {
                 if process.cancel.is_cancelled() {
                     end = RunEnd::Cancelled;
@@ -556,8 +613,12 @@ impl SandboxRuntime for MicrosandboxRuntime {
                         break;
                     }
                     Err(_) => continue,
+                    // The event stream closed with no exit: the end of the
+                    // process is not known. EAC-FR-KWXB: it is killed, and
+                    // its end is not confirmed, so the pool stops the VM.
                     Ok(None) => {
                         end = RunEnd::Terminated;
+                        stream_closed = true;
                         break;
                     }
                     Ok(Some(event)) => match event {
@@ -600,6 +661,10 @@ impl SandboxRuntime for MicrosandboxRuntime {
                 .await;
                 stop_unconfirmed = ended.is_err();
             }
+            if stream_closed {
+                let _ = handle.kill().await;
+                stop_unconfirmed = true;
+            }
             Ok(RuntimeOutcome {
                 stop_unconfirmed,
                 end,
@@ -634,10 +699,14 @@ impl SandboxRuntime for MicrosandboxRuntime {
     fn stop<'a>(&'a self, vm: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let booted = self.vms.lock().await.remove(vm);
-            if let Some(booted) = booted {
-                Self::stop_handle(vm, booted.sandbox).await;
+            match booted {
+                Some(booted) => Self::stop_handle(vm, booted.sandbox).await,
+                // A boot that was cancelled or timed out after the VM was
+                // created left no entry, and the VM can still run. It is
+                // stopped through the current connection.
+                None => Self::stop_current(vm, None).await,
             }
-            let _ = Sandbox::remove(vm).await;
+            Self::remove_stopped(vm).await;
         })
     }
 

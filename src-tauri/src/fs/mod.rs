@@ -729,6 +729,10 @@ fn is_valid_basename(name: &str) -> bool {
 /// rather than overwriting if `dst` springs into existence after `copy_path`'s
 /// pre-check (the TOCTOU window). `create_new` maps to `O_EXCL`, so the kernel —
 /// not a racy userspace check — enforces "must not exist".
+///
+/// A copy that fails after `dst` was made removes `dst` again, so a failed
+/// copy leaves nothing behind. A partial copy that stays would make each later
+/// copy to the same path fail with `AlreadyExists`.
 fn copy_file_no_overwrite(src: &Path, dst: &Path) -> FsResult<()> {
     let mut reader = fs::File::open(src).map_err(FsError::Io)?;
     let mut writer = match fs::OpenOptions::new().write(true).create_new(true).open(dst) {
@@ -738,7 +742,17 @@ fn copy_file_no_overwrite(src: &Path, dst: &Path) -> FsResult<()> {
         }
         Err(e) => return Err(FsError::Io(e)),
     };
-    io::copy(&mut reader, &mut writer).map(|_| ()).map_err(FsError::Io)
+    match io::copy(&mut reader, &mut writer) {
+        Ok(_) => Ok(()),
+        Err(e) => {
+            drop(writer);
+            // This call made `dst` (`create_new`), so the file it removes is
+            // its own partial copy. A removal that fails does not change the
+            // error that is returned.
+            let _ = fs::remove_file(dst);
+            Err(FsError::Io(e))
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

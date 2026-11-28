@@ -809,7 +809,6 @@ export function EditorView(props: EditorViewProps) {
         discussions={control.discussions}
         composer={control.composer}
         onComposerChange={control.setComposer}
-        attachments={control.attachments}
         /* ACT-FR-04: Discuss on everything the Editor opens, and Implement in
            addition on an artifact whose type is `spec`. */
         artifactType={artifactType === "spec" ? "spec" : undefined}

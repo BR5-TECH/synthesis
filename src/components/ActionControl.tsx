@@ -29,16 +29,6 @@ import { logDebug } from "../logging";
 import { focusDiscussion, requestPendingFocus } from "../state/discussionFocus";
 import type { AttachmentInput, NodeType } from "../types";
 
-/** ACT-FR-13: what a composer queues before it is posted. */
-export interface ComposerAttachments {
-  pending: readonly { input: AttachmentInput; name: string }[];
-  inputs: AttachmentInput[];
-  addFiles: (files: File[]) => Promise<void>;
-  addLink: (url: string, label?: string) => void;
-  removeAt: (index: number) => void;
-  clear: () => void;
-}
-
 /** One entry a host contributes to the control's column (ACT-FR-04). */
 export interface HostAction {
   label: string;
@@ -75,7 +65,6 @@ export interface ActionControlProps {
    */
   composer?: string;
   onComposerChange?: (text: string) => void;
-  attachments?: ComposerAttachments;
   /**
    * ACT-FR-04: the item's resolved artifact type, which decides the noun the
    * control names the item by.

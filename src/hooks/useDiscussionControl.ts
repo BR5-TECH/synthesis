@@ -11,9 +11,6 @@
  * (ACT-FR-19); a host without one lets the control render the floating panel
  * (ACT-FR-20). Either way there is one read of the log per tab, not two.
  */
-import { useMemo } from "react";
-import { fileToInput, guessMediaType } from "../components/CommentAttachments";
-import type { ComposerAttachments } from "../components/ActionControl";
 import {
   useDiscussions,
   type SharedConversationContext,
@@ -48,7 +45,6 @@ export interface DiscussionControl {
   discussions: UseDiscussionsResult;
   composer: string;
   setComposer: (text: string) => void;
-  attachments: ComposerAttachments;
 }
 
 export function useDiscussionControl(
@@ -63,50 +59,11 @@ export function useDiscussionControl(
     shared,
   );
   const fallback = useDiscussionComposer(target);
-  const { body, attachments, setBody, setAttachments, current } =
-    composerStore ?? fallback;
-
-  const composerAttachments: ComposerAttachments = useMemo(
-    () => ({
-      pending: attachments,
-      inputs: attachments.map((p) => p.input),
-      addFiles: async (files: File[]) => {
-        const encoded: PendingComposerAttachment[] = await Promise.all(
-          files.map(async (file) => ({
-            input: await fileToInput(file),
-            name: file.name !== "" ? file.name : "attachment",
-          })),
-        );
-        setAttachments([...current(), ...encoded]);
-      },
-      addLink: (url: string, label = "") => {
-        const trimmed = url.trim();
-        if (trimmed === "") return;
-        const named = label.trim();
-        setAttachments([
-          ...current(),
-          {
-            input: {
-              kind: "url",
-              url: trimmed,
-              mediaType: guessMediaType(trimmed),
-              ...(named === "" ? {} : { label: named }),
-            },
-            name: named === "" ? trimmed : named,
-          },
-        ]);
-      },
-      removeAt: (index: number) =>
-        setAttachments(current().filter((_, i) => i !== index)),
-      clear: () => setAttachments([]),
-    }),
-    [attachments, setAttachments, current],
-  );
+  const { body, setBody } = composerStore ?? fallback;
 
   return {
     discussions,
     composer: body,
     setComposer: setBody,
-    attachments: composerAttachments,
   };
 }

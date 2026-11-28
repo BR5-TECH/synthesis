@@ -170,3 +170,63 @@ fn the_exclusive_create_refuses_a_file_made_after_the_check() {
     assert_eq!(err, "already exists: late.txt");
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "written in between");
 }
+
+/// Run `create` and an exclusive write of other bytes to the same path at the
+/// same time, behind a barrier, for `rounds` fresh names. In each round only
+/// one of the two makes the file: where the other write made it, `create` is
+/// refused with "already exists" and the bytes stay, and where `create` made
+/// it, the other write is refused and the file is empty.
+fn race_against_a_late_writer(
+    rounds: usize,
+    create: impl Fn(&crate::fs::RootFs, &str) -> Result<scanning::TreeNode, String> + Sync,
+) {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = &crate::fs::RootFs::for_root(dir.path());
+    for round in 0..rounds {
+        let name = format!("race-{round}.md");
+        let target = root.join(&name);
+        let barrier = std::sync::Barrier::new(2);
+        let (created, written) = std::thread::scope(|scope| {
+            let writer = scope.spawn(|| {
+                use std::io::Write;
+                barrier.wait();
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&target)
+                    .and_then(|mut file| file.write_all(b"written in between"))
+                    .is_ok()
+            });
+            barrier.wait();
+            let created = create(root, &name);
+            (created, writer.join().unwrap())
+        });
+        let bytes = std::fs::read(&target).unwrap();
+        match created {
+            Ok(_) => {
+                assert!(!written, "round {round}: both made the file");
+                assert!(bytes.is_empty(), "round {round}: the created file is empty");
+            }
+            Err(err) => {
+                assert_eq!(err, format!("already exists: {name}"), "round {round}");
+                assert!(written, "round {round}: refused, but nobody else made the file");
+                assert_eq!(bytes, b"written in between", "round {round}: the bytes stay");
+            }
+        }
+    }
+}
+
+// PST-FR-26: through `create_file_impl`, a file that another writer makes at
+// the same time is never replaced. Each round has one creator.
+#[test]
+fn create_file_impl_never_replaces_a_file_made_at_the_same_time() {
+    race_against_a_late_writer(50, |root, name| create_file_impl(root, None, name));
+}
+
+// PST-FR-29, PST-FR-26: through `create_typed_file_impl` the same holds.
+#[test]
+fn create_typed_file_impl_never_replaces_a_file_made_at_the_same_time() {
+    race_against_a_late_writer(50, |root, name| {
+        create_typed_file_impl(root, None, name, Some(scanning::ArtifactType::Scenario))
+    });
+}

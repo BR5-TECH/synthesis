@@ -14,6 +14,22 @@ use super::{
 use super::{BoxFuture, DockerRuntime, RunRequest, RuntimeError, RuntimeOutcome};
 use crate::agentic::SecretString;
 
+/// EAC-FR-38, EAC-FR-17: what one image inspection says. A 404 is an image
+/// that is absent, which a pull can correct. Another error is a daemon that
+/// did not answer, which is `Unavailable`: a pull would fail for the same
+/// cause and report it as an image that is not available.
+pub(crate) fn image_presence(
+    answer: Result<(), bollard::errors::Error>,
+) -> Result<bool, RuntimeError> {
+    match answer {
+        Ok(()) => Ok(true),
+        Err(bollard::errors::Error::DockerResponseServerError { status_code: 404, .. }) => {
+            Ok(false)
+        }
+        Err(_) => Err(RuntimeError::Unavailable),
+    }
+}
+
 /// EAC-FR-15: the Engine backend's environment for one container, in the
 /// Engine API's `NAME=value` form. Each name the spec passes takes its value
 /// from `env`, in the spec's order, and the executor's own literals follow.
@@ -166,7 +182,7 @@ impl DockerRuntime for BollardDocker {
     fn has_image<'a>(&'a self, image: &'a str) -> BoxFuture<'a, Result<bool, RuntimeError>> {
         Box::pin(async move {
             let docker = self.connect()?;
-            Ok(docker.inspect_image(image).await.is_ok())
+            image_presence(docker.inspect_image(image).await.map(|_| ()))
         })
     }
 
@@ -449,6 +465,19 @@ mod tests {
         assert!(!kill_confirmed(&refused(500)));
         // A failure with no answer from the daemon confirms nothing.
         assert!(!kill_confirmed(&Err(bollard::errors::Error::RequestTimeoutError)));
+    }
+
+    // EAC-FR-38, EAC-FR-17: a 404 is an absent image, which a pull corrects.
+    // Another error is a daemon that did not answer, and no pull is started.
+    #[test]
+    fn only_a_404_inspection_is_an_absent_image() {
+        assert_eq!(image_presence(Ok(())), Ok(true));
+        assert_eq!(image_presence(refused(404)), Ok(false));
+        assert_eq!(image_presence(refused(500)), Err(RuntimeError::Unavailable));
+        assert_eq!(
+            image_presence(Err(bollard::errors::Error::RequestTimeoutError)),
+            Err(RuntimeError::Unavailable)
+        );
     }
 
     // EAC-FR-24, EAC-FR-25, EAC-FR-HZIE: the backend stops a run that timed

@@ -15,6 +15,7 @@ import { logDebug, logInfo } from "../logging";
 import type { GraduationRun, GraduationRunState, WorkStreamSummary } from "../types";
 import { makeQueue, makeRun } from "../test/graduationFixtures";
 import { conflictedResult, mergedResult, mergeRunLink, summary } from "../test/streamFixtures";
+import { otherCommand } from "../test/invokeMocks";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -61,7 +62,7 @@ function backend() {
     if (cmd === "delete_work_stream") return deleteAnswer();
     if (cmd === "get_work_stream_uncommitted_paths") return [];
     if (cmd === "append_log_records") return undefined;
-    return undefined;
+    return otherCommand(cmd);
   });
 }
 

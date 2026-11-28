@@ -12,6 +12,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { DirectGraduationPreflight, WorkStreamSummary } from "../types";
 import { GraduationStart } from "./GraduationStart";
+import { otherCommand } from "../test/invokeMocks";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 
@@ -110,7 +111,7 @@ beforeEach(() => {
         if (startRefusal) throw startRefusal;
         return { id: "g-1" };
       default:
-        return undefined;
+        return otherCommand(command);
     }
   });
 });
@@ -377,7 +378,7 @@ describe("working directly", () => {
           release = resolve;
         });
       }
-      return undefined;
+      return otherCommand(command);
     });
     draw();
     await chooseDirectly();

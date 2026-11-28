@@ -34,6 +34,7 @@ import {
   rows,
   TREE,
 } from "../test/notesFixtures";
+import { otherCommand } from "../test/invokeMocks";
 
 const invokeMock = vi.fn();
 
@@ -99,7 +100,7 @@ beforeEach(() => {
       case "append_log_records":
         return undefined;
       default:
-        throw new Error(`unexpected command ${cmd}`);
+        return otherCommand(cmd);
     }
   });
 });
@@ -293,7 +294,7 @@ describe("inline editing (NTS-FR-16 / NTS-FR-17)", () => {
       if (cmd === "update_note") throw "note not found";
       if (cmd === "list_project_notes") return served.project;
       if (cmd === "load_notes_panel_state") return served.panelState;
-      return undefined;
+      return otherCommand(cmd);
     });
     await userEvent.click(screen.getByRole("button", { name: "Save note" }));
 

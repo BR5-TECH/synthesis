@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 import { GithubTokenPicker } from "./GithubTokenPicker";
 import type { GithubTokenRecord } from "../types";
+import { otherCommand } from "../test/invokeMocks";
 
 const invokeMock = vi.fn();
 
@@ -38,7 +39,7 @@ function backend(
       if (cmd === "list_github_tokens") return tokens;
       if (cmd === "set_project_github_token_binding")
         return { tokenId: args?.tokenId, resolution: "bound" };
-      throw new Error(`unexpected command ${cmd}`);
+      return otherCommand(cmd);
     },
   );
 }

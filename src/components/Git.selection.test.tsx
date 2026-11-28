@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 import { Git } from "./Git";
 import type { GitBranch } from "../types";
+import { otherCommand } from "../test/invokeMocks";
 
 // GIT-FR-FZMS: the Git panel selects the branch a status bar row named, opened
 // from a `git_push` activation (STB-FR-RWPD).
@@ -33,7 +34,7 @@ beforeEach(() => {
     if (cmd === "list_branches") return branches;
     if (cmd === "get_upstream_sync_state")
       return { hasRemote: true, hasUpstream: true, ahead: 1, behind: 0 };
-    return undefined;
+    return otherCommand(cmd);
   });
 });
 
@@ -138,7 +139,7 @@ describe("a branch selection request (GIT-FR-FZMS)", () => {
         return new Promise<GitBranch[]>((resolve) => {
           resolveBranches = resolve;
         });
-      return undefined;
+      return otherCommand(cmd);
     });
     panel({ branch: "develop", nonce: 1 });
     await openBranchesTab();

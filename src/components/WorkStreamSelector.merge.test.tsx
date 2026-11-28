@@ -24,6 +24,7 @@ import {
   mergeRunLink,
   summary,
 } from "../test/streamFixtures";
+import { otherCommand } from "../test/invokeMocks";
 
 // The selector reaches the backend only through `invoke` (`../api`).
 const invokeMock = vi.fn();
@@ -57,7 +58,7 @@ function backend(
     if (cmd === "merge_work_stream") return merge(args);
     // WSS-FR-BRMT: opening a delete reads the stream's uncommitted paths.
     if (cmd === "get_work_stream_uncommitted_paths") return [];
-    return undefined;
+    return otherCommand(cmd);
   });
 }
 

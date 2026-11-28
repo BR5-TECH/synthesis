@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { WorkStreamSelector } from "./WorkStreamSelector";
 import { summary } from "../test/streamFixtures";
 import type { WorkStreamSummary } from "../types";
+import { otherCommand } from "../test/invokeMocks";
 
 // The delete confirmation of the Streams overlay (WSS-FR-BRMT, WSS-FR-NHCV,
 // WSS-FR-PKQD). The selector reaches the backend only through `invoke`, so
@@ -32,7 +33,7 @@ function backend(streams: WorkStreamSummary[], over: Backend = {}) {
     if (cmd === "get_work_stream_uncommitted_paths")
       return over.paths ? over.paths() : [];
     if (cmd === "delete_work_stream") return over.remove ? over.remove() : undefined;
-    return undefined;
+    return otherCommand(cmd);
   });
 }
 

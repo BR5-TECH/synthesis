@@ -29,6 +29,8 @@ import {
   rows,
   TREE,
 } from "../test/notesFixtures";
+import { otherCommand } from "../test/invokeMocks";
+import { resetLogBufferForTest } from "../logging";
 
 const invokeMock = vi.fn();
 
@@ -63,6 +65,7 @@ let served: {
 
 beforeEach(() => {
   invokeMock.mockReset();
+  resetLogBufferForTest();
   served = {
     entity: [],
     project: [],
@@ -96,7 +99,7 @@ beforeEach(() => {
       case "delete_note":
         return undefined;
       default:
-        throw new Error(`unexpected command ${cmd}`);
+        return otherCommand(cmd);
     }
   });
 });
@@ -331,7 +334,7 @@ describe("Discuss (NTS-FR-26 … NTS-FR-31)", () => {
       if (cmd === "delete_note") throw "discussion_cleanup_failed";
       if (cmd === "list_project_notes") return served.project;
       if (cmd === "load_notes_panel_state") return served.panelState;
-      return undefined;
+      return otherCommand(cmd);
     });
 
     await userEvent.click(

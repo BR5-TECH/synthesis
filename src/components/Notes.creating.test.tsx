@@ -29,6 +29,8 @@ import {
   rows,
   TREE,
 } from "../test/notesFixtures";
+import { otherCommand } from "../test/invokeMocks";
+import { resetLogBufferForTest } from "../logging";
 
 const invokeMock = vi.fn();
 
@@ -59,6 +61,7 @@ let served: {
 
 beforeEach(() => {
   invokeMock.mockReset();
+  resetLogBufferForTest();
   served = {
     entity: [],
     project: [],
@@ -92,7 +95,7 @@ beforeEach(() => {
       case "delete_note":
         return undefined;
       default:
-        throw new Error(`unexpected command ${cmd}`);
+        return otherCommand(cmd);
     }
   });
 });
@@ -126,7 +129,7 @@ describe("creating a note (NTS-FR-04 / NTS-FR-10)", () => {
       if (cmd === "list_notes_for_entity") return served.entity;
       if (cmd === "load_notes_panel_state") return served.panelState;
       if (cmd === "update_note") return undefined;
-      return undefined;
+      return otherCommand(cmd);
     });
     served.entity = [created("9", "specs/a.md")];
     await userEvent.click(screen.getByRole("button", { name: "New note" }));
@@ -164,7 +167,7 @@ describe("creating a note (NTS-FR-04 / NTS-FR-10)", () => {
       if (cmd === "create_note") return created("9", "specs/b.md").note;
       if (cmd === "list_all_notes") return served.all;
       if (cmd === "load_notes_panel_state") return served.panelState;
-      return undefined;
+      return otherCommand(cmd);
     });
     served.all = [created("9", "specs/b.md"), ...served.all];
     await userEvent.click(screen.getByRole("button", { name: "New note" }));
@@ -376,7 +379,7 @@ describe("creating a note (NTS-FR-04 / NTS-FR-10)", () => {
       if (cmd === "delete_note") throw "note is locked";
       if (cmd === "list_project_notes") return served.project;
       if (cmd === "load_notes_panel_state") return served.panelState;
-      return undefined;
+      return otherCommand(cmd);
     });
     await userEvent.click(screen.getByRole("button", { name: "Cancel edit" }));
 
@@ -409,7 +412,7 @@ describe("creating a note (NTS-FR-04 / NTS-FR-10)", () => {
       if (cmd === "create_note") throw "no project open";
       if (cmd === "list_project_notes") return served.project;
       if (cmd === "load_notes_panel_state") return served.panelState;
-      return undefined;
+      return otherCommand(cmd);
     });
     await userEvent.click(screen.getByRole("button", { name: "New note" }));
     await screen.findByText("no project open");

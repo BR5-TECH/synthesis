@@ -12,6 +12,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { GraduationCapacity, WorkStreamSummary } from "../types";
 import { GraduationStart } from "./GraduationStart";
+import { otherCommand } from "../test/invokeMocks";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 
@@ -82,7 +83,7 @@ beforeEach(() => {
     }
     if (command === "create_work_stream") return { id: "made" };
     if (command === "start_graduation") return { id: "g-1" };
-    return undefined;
+    return otherCommand(command);
   });
 });
 afterEach(cleanup);

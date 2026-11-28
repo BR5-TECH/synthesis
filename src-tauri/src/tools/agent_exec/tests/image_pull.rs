@@ -225,10 +225,13 @@ async fn eac_grvn_a_refused_pull_is_an_unavailable_image_and_a_good_one_is_prese
     assert_eq!(ready, Ok(ImageReady::Present));
 }
 
-/// A recording runtime with no image, whose pull ends as `end`.
+/// A recording runtime with no image, whose pull ends as `end`. Where
+/// `inspection` holds an error, the inspection of the image fails with it.
 struct PullingRuntime {
     inner: Arc<RecordingRuntime>,
     end: Result<PullEnd, RuntimeError>,
+    inspection: Option<RuntimeError>,
+    pulls: std::sync::atomic::AtomicUsize,
 }
 
 impl DockerRuntime for PullingRuntime {
@@ -237,7 +240,13 @@ impl DockerRuntime for PullingRuntime {
     }
 
     fn has_image<'a>(&'a self, image: &'a str) -> BoxFuture<'a, Result<bool, RuntimeError>> {
-        self.inner.has_image(image)
+        match &self.inspection {
+            Some(error) => {
+                let error = error.clone();
+                Box::pin(async move { Err(error) })
+            }
+            None => self.inner.has_image(image),
+        }
     }
 
     fn pull_image<'a>(
@@ -245,6 +254,7 @@ impl DockerRuntime for PullingRuntime {
         _image: &'a str,
         cancel: CancellationToken,
     ) -> BoxFuture<'a, Result<PullEnd, RuntimeError>> {
+        self.pulls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let end = self.end.clone();
         Box::pin(async move {
             if end == Ok(PullEnd::Cancelled) {
@@ -268,7 +278,60 @@ impl DockerRuntime for PullingRuntime {
 
 fn pulling(end: Result<PullEnd, RuntimeError>) -> (Arc<RecordingRuntime>, Arc<PullingRuntime>) {
     let inner = RecordingRuntime::broken(true, false, None);
-    (inner.clone(), Arc::new(PullingRuntime { inner, end }))
+    let runtime = PullingRuntime { inner: inner.clone(), end, inspection: None, pulls: 0.into() };
+    (inner, Arc::new(runtime))
+}
+
+/// A runtime whose inspection of the image is not answered.
+fn uninspectable() -> (Arc<RecordingRuntime>, Arc<PullingRuntime>) {
+    let inner = RecordingRuntime::broken(true, false, None);
+    let runtime = PullingRuntime {
+        inner: inner.clone(),
+        end: Ok(PullEnd::Pulled),
+        inspection: Some(RuntimeError::Unavailable),
+        pulls: 0.into(),
+    };
+    (inner, Arc::new(runtime))
+}
+
+/// EAC-FR-17, EAC-FR-38: an inspection that the runtime does not answer is no
+/// answer about the image. No pull starts, the check is `Unavailable`, and a
+/// WARN names the image.
+#[tokio::test]
+async fn eac_17_an_uninspectable_image_starts_no_pull() {
+    let (_inner, runtime) = uninspectable();
+
+    let ready =
+        ensure_image(&Silent, runtime.as_ref(), "uninspectable/image:1", &CancellationToken::new())
+            .await;
+
+    assert_eq!(ready, Err(RuntimeError::Unavailable));
+    assert_eq!(runtime.pulls.load(std::sync::atomic::Ordering::SeqCst), 0, "no pull");
+    let filter: crate::logging::LogFilter =
+        serde_json::from_value(serde_json::json!({ "query": "uninspectable/image:1" })).unwrap();
+    let warned: Vec<_> = crate::logging::BUFFER
+        .query(&filter, None, 5000)
+        .expect("a page")
+        .records
+        .into_iter()
+        .filter(|r| r.message == "configured image could not be inspected")
+        .collect();
+    assert_eq!(warned.len(), 1);
+    assert_eq!(warned[0].level, crate::logging::LogLevel::Warn);
+}
+
+/// EAC-FR-17: a launch whose image inspection is not answered is
+/// `RuntimeUnavailable`. No pull starts and no container is created.
+#[test]
+fn eac_17_a_launch_whose_image_cannot_be_inspected_is_runtime_unavailable() {
+    let harness = harness_for("claude_code");
+    let (inner, runtime) = uninspectable();
+
+    let error = launch_with(&harness, runtime.clone()).expect_err("no launch");
+
+    assert!(matches!(error, AgentExecutionError::RuntimeUnavailable), "{error:?}");
+    assert_eq!(runtime.pulls.load(std::sync::atomic::Ordering::SeqCst), 0, "no pull");
+    assert!(inner.runs.lock().unwrap().is_empty(), "no container was created");
 }
 
 fn launch_with(

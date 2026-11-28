@@ -51,7 +51,7 @@ fn no_backend_module_reaches_the_filesystem_outside_the_helper() {
         ("worktree.rs", "branch_from_head_file"),
         // The user-global store's bootstrap: its scope is the directory it
         // must first create, so no instance can exist to create it with.
-        ("global_settings.rs", "with_path"),
+        ("global_settings.rs", "bootstrap_access"),
         // Establishes what a path *is* rather than reading it — the same job
         // FSA-FR-18 does when it canonicalises a root. It runs on git workdirs
         // and git directories, which for a linked worktree sit outside the

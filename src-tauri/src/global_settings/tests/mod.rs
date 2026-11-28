@@ -28,5 +28,6 @@ mod recents;
 mod registries;
 mod switches;
 mod terminal_theme;
+mod unwritable;
 mod viewer_modes;
 mod wire_shape;

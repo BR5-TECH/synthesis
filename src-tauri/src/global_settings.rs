@@ -268,6 +268,21 @@ pub struct GlobalSettingsStore {
     /// also what lets it answer on a fresh machine with no project open
     /// (GSS-FR-01, per FSA-FR-21's pre-project instance).
     access: Option<crate::fs::RootFs>,
+    /// GSS-FR-OTOZ: why this store cannot write, where it was meant to persist
+    /// and cannot. Every save then returns this reason as its error.
+    unavailable: Option<String>,
+}
+
+/// GSS-FR-OTOZ: record a failure of the store. No app handle reaches the
+/// store, so the record goes into the buffer without a publish.
+fn log_store_error(message: &str, fields: crate::logging::Fields) {
+    crate::logging::log_error(
+        &crate::logging::Unpublished,
+        &crate::logging::BUFFER,
+        &[crate::logging::Domain::Backend],
+        message,
+        fields,
+    );
 }
 
 impl Default for GlobalSettingsStore {
@@ -278,10 +293,14 @@ impl Default for GlobalSettingsStore {
         match fs::app_data_dir() {
             Ok(dir) => Self::with_path(dir.join("synthesis.toml")),
             Err(e) => {
-                eprintln!(
-                    "synthesis: app_data_dir() unavailable, global settings will not persist: {e}"
+                log_store_error(
+                    "global settings found no application data folder",
+                    crate::log_fields! { "error" => e.to_string() },
                 );
-                Self::in_memory()
+                Self {
+                    unavailable: Some(format!("no application data folder: {e}")),
+                    ..Self::in_memory()
+                }
             }
         }
     }
@@ -295,6 +314,7 @@ impl GlobalSettingsStore {
             open_project_enabled_plugins: Mutex::new(HashSet::new()),
             path: None,
             access: None,
+            unavailable: None,
         }
     }
 
@@ -308,21 +328,10 @@ impl GlobalSettingsStore {
         // returns `Ok(())` when there is no access. Previously the directory
         // came into being with the first write via FSA-FR-05; now it has to
         // exist before the instance that would perform that write.
-        let access = path.parent().and_then(|dir| {
-            // FSA-FR-19 exception, deliberate and narrow: this is the bootstrap.
-            // An `FsAccess` cannot be built over a directory that does not
-            // exist (FSA-FR-18), and this store's scope IS that directory, so
-            // there is no instance available to create it with — the same
-            // chicken-and-egg `app_data_dir()` resolves by creating its own
-            // directory as a free function. One `create_dir_all` on the store's
-            // own root, before any instance exists; nothing is read or written.
-            let _ = std::fs::create_dir_all(dir);
-            crate::fs::FsAccess::builder()
-                .allow_root(dir)
-                .build()
-                .ok()
-                .map(|a| crate::fs::RootFs::new(dir.to_path_buf(), std::sync::Arc::new(a)))
-        });
+        let (access, unavailable) = match path.parent() {
+            Some(dir) => Self::bootstrap_access(dir),
+            None => (None, Some("the store path names no folder".to_string())),
+        };
         let mut state = access.as_ref().map(|a| load_or_default(a, &path)).unwrap_or_default();
         // GSS-FR-31: the one-time migration. A slot that still carries the
         // earlier enrolment loses it and the store is written once without it.
@@ -334,28 +343,76 @@ impl GlobalSettingsStore {
             open_project_enabled_plugins: Mutex::new(HashSet::new()),
             path: Some(path),
             access,
+            unavailable,
         };
         if migrated {
             let persisted = store.lock().and_then(|state| store.persist(&state));
             if let Err(e) = persisted {
-                eprintln!("synthesis: could not write the migrated global settings: {e}");
+                log_store_error(
+                    "global settings could not write the migrated store",
+                    crate::log_fields! { "error" => e },
+                );
             }
         }
         store
     }
 
+    /// The guarded access over the store's own folder `dir`, or why there is
+    /// none (GSS-FR-OTOZ). Each failure is recorded as an `ERROR`.
+    fn bootstrap_access(dir: &Path) -> (Option<crate::fs::RootFs>, Option<String>) {
+        // FSA-FR-19 exception, deliberate and narrow: this is the bootstrap.
+        // An `FsAccess` cannot be built over a directory that does not exist
+        // (FSA-FR-18), and this store's scope IS that directory, so there is
+        // no instance available to create it with — the same chicken-and-egg
+        // `app_data_dir()` resolves by creating its own directory as a free
+        // function. One `create_dir_all` on the store's own root, before any
+        // instance exists; nothing is read or written.
+        if let Err(e) = std::fs::create_dir_all(dir) {
+            log_store_error(
+                "global settings could not create the store folder",
+                crate::log_fields! { "path" => dir.display().to_string(), "error" => e.to_string() },
+            );
+            return (None, Some(format!("the store folder cannot be created: {e}")));
+        }
+        match crate::fs::FsAccess::builder().allow_root(dir).build() {
+            Ok(access) => {
+                let root = crate::fs::RootFs::new(dir.to_path_buf(), std::sync::Arc::new(access));
+                (Some(root), None)
+            }
+            Err(e) => {
+                log_store_error(
+                    "global settings could not build the access to the store folder",
+                    crate::log_fields! {
+                        "path" => dir.display().to_string(),
+                        "error" => e.to_string(),
+                    },
+                );
+                (None, Some(format!("the store folder cannot be accessed: {e}")))
+            }
+        }
+    }
+
     /// Write the current state to disk atomically (GSS-FR-03). No-op for an
     /// in-memory store.
+    ///
+    /// GSS-FR-OTOZ: a store that cannot write reports every save as an error
+    /// and records it as an `ERROR`. It never reports a save it did not write.
     fn persist(&self, state: &PersistedState) -> Result<(), String> {
-        let Some(path) = &self.path else {
-            return Ok(());
+        let written = match (&self.unavailable, &self.path, &self.access) {
+            (Some(reason), _, _) => Err(reason.clone()),
+            (None, None, _) => return Ok(()),
+            (None, Some(_), None) => Err("the store has no access to its folder".to_string()),
+            (None, Some(path), Some(access)) => {
+                access.write_toml_atomic(path, state).map_err(|e| e.to_string())
+            }
         };
-        let Some(access) = &self.access else {
-            return Ok(());
-        };
-        access
-            .write_toml_atomic(path, state)
-            .map_err(|e| format!("failed to persist synthesis.toml: {e}"))
+        written.map_err(|reason| {
+            log_store_error(
+                "global settings could not save the store",
+                crate::log_fields! { "error" => reason.clone() },
+            );
+            format!("failed to persist synthesis.toml: {reason}")
+        })
     }
 
     fn lock(&self) -> Result<std::sync::MutexGuard<'_, PersistedState>, String> {
@@ -416,9 +473,8 @@ impl GlobalSettingsStore {
                 missing: false,
             },
         );
-        if let Err(e) = self.persist(&state) {
-            eprintln!("synthesis: {e}");
-        }
+        // The failure is recorded as an `ERROR` where it happens (GSS-FR-OTOZ).
+        if self.persist(&state).is_err() {}
         Ok(())
     }
 
@@ -925,7 +981,13 @@ fn load_or_default(access: &crate::fs::RootFs, path: &Path) -> PersistedState {
         Ok(state) => state,
         Err(fs::FsError::NotFound { .. }) => PersistedState::default(),
         Err(e) => {
-            eprintln!("synthesis: malformed/unreadable {path:?}, repairing to defaults: {e}");
+            crate::logging::log_warn(
+                &crate::logging::Unpublished,
+                &crate::logging::BUFFER,
+                &[crate::logging::Domain::Backend],
+                "global settings repaired an unreadable store to defaults",
+                crate::log_fields! { "path" => path.display().to_string(), "error" => e.to_string() },
+            );
             PersistedState::default()
         }
     }

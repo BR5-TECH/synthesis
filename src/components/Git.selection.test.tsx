@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { Git } from "./Git";
 import type { GitBranch } from "../types";
 import { otherCommand } from "../test/invokeMocks";
+import { resetLogBufferForTest } from "../logging";
 
 // GIT-FR-FZMS: the Git panel selects the branch a status bar row named, opened
 // from a `git_push` activation (STB-FR-RWPD).
@@ -21,6 +22,7 @@ let branches: GitBranch[];
 let resolveBranches: ((value: GitBranch[]) => void) | null;
 
 beforeEach(() => {
+  resetLogBufferForTest();
   resolveBranches = null;
   branches = [
     { name: "develop", kind: "local", isCurrent: false },
@@ -38,7 +40,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 const onSwitchWorktree = vi.fn(async () => ({ ok: true as const }));
 

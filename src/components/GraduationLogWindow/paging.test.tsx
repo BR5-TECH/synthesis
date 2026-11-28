@@ -14,6 +14,7 @@ import {
 import type { GraduationLogCursor, GraduationLogPage } from "../../types";
 import { PAGE_LIMIT } from "./useLogScope";
 import { GraduationLogWindow } from ".";
+import { resetLogBufferForTest } from "../../logging";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -21,10 +22,14 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 let backend: LogBackend;
 
 beforeEach(() => {
+  resetLogBufferForTest();
   backend = installLogBackend();
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 const RUN_LEVEL = "Run-level agent activity of this phase";
 

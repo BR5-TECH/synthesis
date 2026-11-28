@@ -195,6 +195,10 @@ beforeEach(async () => {
   // window, so a legend hidden in one test must not stay hidden in the next.
   const { resetDiagramLegendForTest } = await import("../state/diagramLegend");
   resetDiagramLegendForTest();
+  // CTA-FR-ESAQ: the terminal records of agent turns are module state, so a
+  // turn that ended in one test does not read as ended in the next one.
+  const { resetTerminalTurnsForTest } = await import("../state/discussionSession");
+  resetTerminalTurnsForTest();
   // PWN-FR-WRAP: the window project id is module state. Each test starts with no
   // project in its window, and with the payload field off, so a test of one
   // feature compares the arguments of that feature alone. The tests of the

@@ -214,4 +214,65 @@ describe("useModalFocus", () => {
     expect(names).toEqual(["B", "C", "D"]);
     expect(screen.getByLabelText("B")).toHaveFocus();
   });
+
+  it("DFI-FR-EBIL: an inner control that uses Escape itself (stops it) leaves the dialog open", () => {
+    const onClose = vi.fn();
+    render(
+      <FocusTrapDialog aria-label="Inner" onClose={onClose}>
+        <input
+          aria-label="Combo"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") e.stopPropagation();
+          }}
+        />
+      </FocusTrapDialog>,
+    );
+    fireEvent.keyDown(screen.getByLabelText("Combo"), { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("DFI-FR-EBIL: an inner control that prevents the default of Escape leaves the dialog open", () => {
+    const onClose = vi.fn();
+    render(
+      <FocusTrapDialog aria-label="Inner" onClose={onClose}>
+        <input
+          aria-label="Combo"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") e.preventDefault();
+          }}
+        />
+      </FocusTrapDialog>,
+    );
+    fireEvent.keyDown(screen.getByLabelText("Combo"), { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    // The same key from a control that does not use it closes the dialog.
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("CMW-FR-12, DFI-FR-EBIL: a click on the Close button of the dialog gives focus back to the opener", () => {
+    function Host() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Open</button>
+          {open && (
+            <FocusTrapDialog aria-label="Closable" onClose={() => setOpen(false)}>
+              <input aria-label="Field" />
+              <button onClick={() => setOpen(false)}>Close</button>
+            </FocusTrapDialog>
+          )}
+        </>
+      );
+    }
+    render(<Host />);
+    const opener = screen.getByRole("button", { name: "Open" });
+    opener.focus();
+    fireEvent.click(opener);
+    const close = screen.getByRole("button", { name: "Close" });
+    close.focus();
+    fireEvent.click(close);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
 });

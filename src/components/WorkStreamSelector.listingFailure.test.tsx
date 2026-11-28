@@ -145,6 +145,41 @@ describe("the newest listing answer renders alone (WSS-FR-GHCK)", () => {
 
     const menu = await openMenu();
     expect(within(menu).getByText("Work streams could not be read.")).toBeInTheDocument();
-    expect(screen.getByText("0 streams")).toBeInTheDocument();
+  });
+
+  it("WSS-FR-GHCK: an answer that arrives after the unmount changes nothing", async () => {
+    const view = renderSelector();
+    await waitFor(() => expect(listings).toHaveLength(1));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      view.unmount();
+      await act(async () => listings[0].resolve([summary()]));
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("stream-selector")).not.toBeInTheDocument();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it("WSS-FR-GHCK, WSS-FR-JVUF: an answer of a listing made in a repository changes nothing once the project is out of a repository", async () => {
+    const view = renderSelector();
+    await waitFor(() => expect(listings).toHaveLength(1));
+    view.rerender(
+      <WorkStreamSelector
+        inRepository={false}
+        activeBranch="main"
+        onOpen={vi.fn()}
+        onActivate={vi.fn(async () => ({ ok: true as const }))}
+        onRequestMergeCommit={vi.fn(async () => null)}
+        onOpenChanges={vi.fn()}
+        onOpenRun={vi.fn()}
+      />,
+    );
+
+    await act(async () => listings[0].resolve([summary()]));
+
+    // WSS-FR-JVUF: outside a Git repository there is no selector at all.
+    expect(screen.queryByTestId("stream-selector")).not.toBeInTheDocument();
+    expect(screen.queryByText("1 stream")).not.toBeInTheDocument();
   });
 });

@@ -92,6 +92,10 @@ function route(cmd: string): Promise<unknown> {
   }
 }
 
+/** Waits until the hook sent the stop, so a rejection reaches that stop. */
+const cancelSent = () =>
+  waitFor(() => expect(invokeMock).toHaveBeenCalledWith("cancel_agent_turn", expect.anything()));
+
 const listCalls = () => invokeMock.mock.calls.filter((c) => c[0] === "list_discussions");
 
 /** The records with this message that the log buffer sent so far. */
@@ -256,7 +260,7 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
 
     expect(result.current.pendingTurns).toEqual([running]);
     expect(stopToast()).toMatchObject({ level: "Error", body: AGENT_STOP_FAILED_TEXT });
-    expect(logRecords("an agent turn could not be cancelled")).toHaveLength(1);
+    expect(logRecords("an agent turn could not be cancelled").map((r) => r.level)).toEqual(["WARN"]);
   });
 
   it("CTA-FR-ESAQ: useDiscussions does not bring back a turn that ended while the stop was out", async () => {
@@ -273,6 +277,7 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
       stop = result.current.cancelTurn("turn-1");
     });
     emitTurn({ ...running, state: "delivered", endedAt: "2026-01-01T00:01:00Z" });
+    await cancelSent();
     await act(async () => {
       held.reject(new Error("turn not running"));
       await stop;
@@ -296,6 +301,7 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
       stop = result.current.cancelTurn("turn-1");
     });
     emitTurn({ ...running, state: "delivered", endedAt: "2026-01-01T00:01:00Z" });
+    await cancelSent();
     await act(async () => {
       held.reject(new Error("turn not running"));
       await stop;
@@ -315,11 +321,15 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
     // Optimistic: the turn is gone while the stop is out.
     expect(result.current.pendingTurns).toEqual([]);
 
+    await cancelSent();
     await act(async () => held.reject(new Error("refused")));
 
     await waitFor(() => expect(result.current.pendingTurns.map((t) => t.id)).toEqual(["turn-1"]));
     expect(hasTurnEnded("turn-1")).toBe(false);
     expect(stopToast()).toMatchObject({ level: "Error", body: AGENT_STOP_FAILED_TEXT });
+    const records = logRecords("an agent turn could not be cancelled");
+    expect(records.map((r) => r.level)).toEqual(["WARN"]);
+    expect(records[0].fields).toMatchObject({ turnId: "turn-1", error: "refused" });
   });
 
   it("CTA-FR-ESAQ: useDiscussionRuntime keeps a terminal record that arrived while the stop was out", async () => {
@@ -332,10 +342,102 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
       mergeDiscussionTurn("t1", { ...running, state: "cancelled", endedAt: "2026-01-01T00:01:00Z" }),
     );
 
+    await cancelSent();
     await act(async () => held.reject(new Error("turn not running")));
 
     await waitFor(() => expect(stopToast()).toBeDefined());
     expect(result.current.pendingTurns).toEqual([]);
     expect(getDiscussionSession("t1").turns).toEqual([]);
+    expect(logRecords("an agent turn could not be cancelled").map((r) => r.level)).toEqual(["WARN"]);
+  });
+
+  it("CTA-FR-ESAQ: useDiscussions brings back the newest record of a turn that a running event changed while the stop was out", async () => {
+    const running = turn({
+      id: "turn-1",
+      nickname: "arch",
+      origin: draftDiscussionOrigin("t1", DRAFT),
+      activeToolCalls: [{ id: "call-a", tool: "read_file", activationSeq: 1 }],
+    });
+    backend.lists = [[discussion("t1", [comment("c1", HUMAN, "@arch hello")])]];
+    backend.turns = [running];
+    const held = holdCancel();
+    const { result } = renderHook(() => useDiscussions(TARGET, true));
+    await waitFor(() => expect(result.current.pendingTurns).toHaveLength(1));
+    await waitFor(() => expect(listeners.get("agent-turn-state-changed")?.length ?? 0).toBeGreaterThan(0));
+
+    let stop!: Promise<void>;
+    act(() => {
+      stop = result.current.cancelTurn("turn-1");
+    });
+    const newer = {
+      ...running,
+      activeToolCalls: [{ id: "call-b", tool: "search_notes", activationSeq: 2 }],
+    };
+    emitTurn(newer);
+    await cancelSent();
+    await act(async () => {
+      held.reject(new Error("refused"));
+      await stop;
+    });
+
+    expect(result.current.pendingTurns).toEqual([newer]);
+    expect(stopToast()).toBeDefined();
+  });
+});
+
+describe("a failed read and the next target (CMT-FR-ESNG, CMT-FR-ZZSU)", () => {
+  it("CMT-FR-ESNG: the failure of one target does not show for the next target while its read runs", async () => {
+    let answerNext!: (list: Discussion[]) => void;
+    backend.lists = [new Error("io error: disk")];
+    const { result, rerender } = renderHook(({ target }) => useDiscussions(target, true), {
+      initialProps: { target: TARGET as { kind: "draft"; draftId: string } },
+    });
+    await waitFor(() => expect(result.current.loadFailed).toBe(true));
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === "list_discussions" ? new Promise((resolve) => (answerNext = resolve)) : route(cmd),
+    );
+
+    rerender({ target: { kind: "draft", draftId: "other-draft" } });
+
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+    expect(result.current.loadFailed).toBe(false);
+    await act(async () => answerNext([]));
+    expect(result.current.loadFailed).toBe(false);
+  });
+
+  it("CMT-FR-ZZSU: the failure of one artifact does not show for the next artifact while its read runs", async () => {
+    let answerNext!: (list: Discussion[]) => void;
+    backend.lists = [new Error("io error: disk")];
+    const { result, rerender } = renderHook(({ id }) => useComments(id, () => "", true), {
+      initialProps: { id: "a.md" },
+    });
+    await waitFor(() => expect(result.current.loadFailed).toBe(true));
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === "list_discussions" ? new Promise((resolve) => (answerNext = resolve)) : route(cmd),
+    );
+
+    rerender({ id: "b.md" });
+
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+    expect(result.current.loadFailed).toBe(false);
+    await act(async () => answerNext([]));
+    expect(result.current.loadFailed).toBe(false);
+  });
+
+  it("CMT-FR-ESNG, ACT-FR-KWTE: a Retry of the same target keeps the failure until the answer", async () => {
+    let answerRetry!: (list: Discussion[]) => void;
+    backend.lists = [new Error("io error: disk")];
+    const { result } = renderHook(() => useDiscussions(TARGET, true));
+    await waitFor(() => expect(result.current.loadFailed).toBe(true));
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === "list_discussions" ? new Promise((resolve) => (answerRetry = resolve)) : route(cmd),
+    );
+
+    act(() => result.current.retryLoad());
+
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+    expect(result.current.loadFailed).toBe(true);
+    await act(async () => answerRetry([]));
+    expect(result.current.loadFailed).toBe(false);
   });
 });

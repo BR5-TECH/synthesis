@@ -294,6 +294,27 @@ describe("CTA-FR-MGVJ … CTA-FR-XZUO: the failed contribution and its Retry", (
     expect(postedComments()).toHaveLength(1);
   });
 
+  it("CTA-FR-ZDDI, CTA-FR-GGWV: a refused request replaces the pending contribution in place, with Retry", async () => {
+    await mount({ turns: [turn({ id: "turn-1", nickname: "arch" })] });
+    await screen.findByTestId("dds-transient");
+
+    emitTurn(
+      failedTurn({
+        failure: "refused_request",
+        providerMessage: "No endpoints found that support tool use.",
+      }),
+    );
+
+    const failed = await screen.findByTestId("comment-failed");
+    expect(screen.queryByTestId("dds-transient")).not.toBeInTheDocument();
+    expect(card()).toContainElement(failed);
+    expect(screen.getByTestId("comment-failed-detail")).toHaveTextContent(
+      "The agent's provider refused the request. No endpoints found that support tool use.",
+    );
+    expect(within(failed).getByTestId("comment-failed-retry")).toBeInTheDocument();
+    expect(postedComments()).toHaveLength(1);
+  });
+
   it("CTA-FR-QDDG, CTA-FR-XNBS, CTA-FR-CERW: Retry starts a fresh turn, posts nothing, and disables while it dispatches", async () => {
     const b = await mount({ recoverable: [failedTurn()] });
     const retry = await screen.findByTestId("comment-failed-retry");

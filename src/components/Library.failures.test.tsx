@@ -130,4 +130,63 @@ describe("a failed operation in the panel (NTF-FR-TSRL)", () => {
     );
     expect(screen.getByText("AGENTS.md")).toBeInTheDocument();
   });
+
+  it("NTF-FR-TSRL, LCM-FR-04: an assign of a type that fails shows an Error toast and logs the code", async () => {
+    mockInvoke(
+      {
+        tree: () => baseTree(),
+        assign_artifact_type: () => {
+          throw "path escapes project root";
+        },
+      },
+      expandedAll(baseTree()),
+    );
+    renderLibrary();
+
+    fireEvent.contextMenu(await screen.findByText("onboarding.md"));
+    const menu = document.querySelector(".menu") as HTMLElement;
+    fireEvent.click(within(menu).getByText("Artifact Type"));
+    fireEvent.click(within(menu).getByText("Spec"));
+
+    await waitFor(() =>
+      expect(visibleToasts().find((t) => t.key === "library-assign_type-failed")).toMatchObject({
+        level: "Error",
+        title: "Type not assigned",
+        body: "The item is not inside the project.",
+      }),
+    );
+    const records = failureRecords();
+    expect(records.map((r) => r.level)).toEqual(["WARN"]);
+    expect(records[0].fields).toEqual({ operation: "assign_type", code: "path escapes project root" });
+  });
+
+  it("NTF-FR-TSRL, LCM-FR-04: a clear of a type that fails shows an Error toast and logs the code", async () => {
+    mockInvoke(
+      {
+        tree: () => baseTree(),
+        clear_artifact_type: () => {
+          throw new Error("io error: Permission denied at /Users/me/project/.claude");
+        },
+      },
+      expandedAll(baseTree()),
+    );
+    renderLibrary();
+
+    fireEvent.contextMenu(await screen.findByText("onboarding.md"));
+    const menu = document.querySelector(".menu") as HTMLElement;
+    fireEvent.click(within(menu).getByText("Artifact Type"));
+    fireEvent.click(within(menu).getByText("Clear Type"));
+
+    await waitFor(() =>
+      expect(visibleToasts().find((t) => t.key === "library-clear_type-failed")).toMatchObject({
+        level: "Error",
+        title: "Type not cleared",
+        body: "The file system refused the change.",
+      }),
+    );
+    const records = failureRecords();
+    expect(records.map((r) => r.level)).toEqual(["WARN"]);
+    expect(records[0].fields).toEqual({ operation: "clear_type", code: "unknown" });
+    expect(JSON.stringify(records[0])).not.toContain("/Users/me");
+  });
 });

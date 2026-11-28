@@ -25,6 +25,7 @@ import {
   summary,
 } from "../test/streamFixtures";
 import { otherCommand } from "../test/invokeMocks";
+import { resetLogBufferForTest } from "../logging";
 
 // The selector reaches the backend only through `invoke` (`../api`).
 const invokeMock = vi.fn();
@@ -98,11 +99,15 @@ const startUncommitted = async () => {
 };
 
 beforeEach(() => {
+  resetLogBufferForTest();
   invokeMock.mockReset();
   handlers = [];
   listing = [];
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 describe("a merge call that is out (WSS-FR-HGWL)", () => {
   /** Never settles on its own, so the row is looked at while the call is out. */

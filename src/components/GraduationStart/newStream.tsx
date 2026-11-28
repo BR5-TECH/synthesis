@@ -90,9 +90,12 @@ export function NewStreamFields({
           The branches could not be read.
         </p>
       )}
-      <p className="t-ui-xs graduation-start__note">
-        The stream is free, so the run starts at once.
-      </p>
+      {/* GSD-FR-YCOM: no run starts while no base branch is known. */}
+      {branch !== "" && (
+        <p className="t-ui-xs graduation-start__note">
+          The stream is free, so the run starts at once.
+        </p>
+      )}
       {/* GSD-FR-XNPD */}
       {temporary && (
         <p className="t-ui-xs graduation-start__note" data-testid="graduation-temporary-note">

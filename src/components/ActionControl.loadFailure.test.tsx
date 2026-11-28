@@ -62,9 +62,11 @@ afterEach(() => {
 
 describe("a failed read of the discussions (ACT-FR-KWTE)", () => {
   it("ACT-FR-KWTE, ACT-FR-20: the discussions control renders with no count", () => {
-    render(<ActionControl discussions={discussions({ loadFailed: true })} itemNoun="flow" />);
+    // A count that the hook still holds does not show while the read failed.
+    render(<ActionControl discussions={discussions({ loadFailed: true, unresolved: 2 })} itemNoun="flow" />);
     const control = screen.getByRole("button", { name: "Show discussion" });
     expect(control.textContent?.trim()).toBe("");
+    expect(control).not.toHaveTextContent("2");
   });
 
   it("ACT-FR-KWTE: the panel shows the line and Retry in place of the discussions", async () => {
@@ -77,6 +79,10 @@ describe("a failed read of the discussions (ACT-FR-KWTE)", () => {
     const panel = screen.getByRole("dialog", { name: "Discussion" });
     const line = within(panel).getByTestId("action-control-discussions-failed");
     expect(line).toHaveTextContent(DISCUSSIONS_LOAD_FAILED);
+    // The line stands alone: no discussion, no resolved disclosure beside it.
+    const body = panel.querySelector(".action-control__panel-body")!;
+    expect(Array.from(body.children)).toEqual([line]);
+    expect(within(panel).queryByRole("button", { name: /resolved/ })).not.toBeInTheDocument();
     await userEvent.click(within(line).getByRole("button", { name: "Retry" }));
     expect(retryLoad).toHaveBeenCalledTimes(1);
   });

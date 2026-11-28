@@ -245,11 +245,14 @@ export function useDiscussions(
    * anchored threads and leaves these as they stand, which is why nothing here
    * is keyed on the selection.
    */
+  // CMT-FR-ESNG / ACT-FR-KWTE: the failure of one target's read does not
+  // show for the next target while that read runs. A Retry of the same
+  // target keeps the line until the answer.
+  useEffect(() => setLoadFailed(false), [targetKey, enabled]);
   useEffect(() => {
     const current = targetRef.current;
     if (!targetKey || !current || !enabled) {
       setThreads([]);
-      setLoadFailed(false);
       return;
     }
     let cancelled = false;

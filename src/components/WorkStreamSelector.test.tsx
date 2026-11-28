@@ -6,6 +6,7 @@ import { WorkStreamSelector } from "./WorkStreamSelector";
 import { STREAM_ERRORS, type WorkStreamSummary } from "../types";
 import { stream, summary } from "../test/streamFixtures";
 import { otherCommand } from "../test/invokeMocks";
+import { resetLogBufferForTest } from "../logging";
 
 // The selector reaches the backend only through `invoke` (`../api`) and hands
 // every checkout switch to `onActivate` — the shell owns that transition — so
@@ -81,10 +82,14 @@ const openMenu = async () => {
 };
 
 beforeEach(() => {
+  resetLogBufferForTest();
   invokeMock.mockReset();
   handlers = [];
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 describe("the resting control (WSS-FR-JVUF, WSS-FR-DGAG)", () => {
   it("WSS-FR-JVUF: nothing renders at all outside a Git repository", async () => {

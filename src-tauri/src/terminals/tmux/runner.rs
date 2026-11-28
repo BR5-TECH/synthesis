@@ -192,11 +192,17 @@ mod tests {
     // TRS-FR-OMYR: a command that exits while a process it started still
     // holds its output, as a login shell can, answers at once with the output
     // the command wrote. The process it started is stopped.
+    #[cfg(unix)]
     #[test]
     fn a_lingering_process_of_the_command_does_not_hold_the_call() {
+        use crate::child_group::lingering::{gone, pid_in, script, KillOnDrop};
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("lingering");
+        let _guard = KillOnDrop(pid_file.clone());
         let mut command = std::process::Command::new("/bin/sh");
-        command.args(["-c", "sleep 120 & printf done"]);
+        command.args(["-c", &script(&pid_file, "printf done")]);
         assert_eq!(run_bounded(command, Duration::from_secs(20)).unwrap(), "done");
+        assert!(gone(pid_in(&pid_file)), "the process the command started is stopped");
     }
 
     // TRS-FR-OMYR: a failure status and a missing program are typed errors.

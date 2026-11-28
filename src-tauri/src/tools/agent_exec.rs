@@ -57,6 +57,7 @@ pub mod devcontainer_pool;
 mod docker_in_docker;
 mod host_dirs;
 pub mod image_probe;
+mod image_pull;
 pub mod interactive;
 mod launch;
 mod launch_env;

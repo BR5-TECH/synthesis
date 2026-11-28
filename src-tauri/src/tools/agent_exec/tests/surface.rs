@@ -43,12 +43,14 @@ fn the_executor_is_not_reachable_from_the_frontend() {
 /// them: `agent_exec.rs` delegates argv building to `descriptor.rs` and process
 /// handling to `runtime.rs`, so scanning it alone checks the one file that
 /// architecturally cannot hold what is being looked for.
-fn module_sources() -> [&'static str; 4] {
+fn module_sources() -> [&'static str; 6] {
     [
         include_str!("../../agent_exec.rs"),
         include_str!("../descriptor.rs"),
         include_str!("../protocol.rs"),
         include_str!("../runtime.rs"),
+        include_str!("../runtime/engine.rs"),
+        include_str!("../runtime/pull.rs"),
     ]
 }
 

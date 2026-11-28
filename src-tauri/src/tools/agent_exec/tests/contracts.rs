@@ -45,7 +45,7 @@ async fn eac_ts49_the_seam_finds_a_runtime_path_does_not_hold() {
 
     // Resolved once: a later operation runs the same program rather than
     // searching again.
-    seam.ensure_image("some/image:1").await.expect("the same program");
+    seam.has_image("some/image:1").await.expect("the same program");
     assert_eq!(seam.resolved_program().as_deref(), Some(found.to_string_lossy().as_ref()),);
 }
 

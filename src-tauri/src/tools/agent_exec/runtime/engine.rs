@@ -447,6 +447,8 @@ mod tests {
         assert!(kill_confirmed(&refused(404)));
         assert!(kill_confirmed(&refused(409)));
         assert!(!kill_confirmed(&refused(500)));
+        // A failure with no answer from the daemon confirms nothing.
+        assert!(!kill_confirmed(&Err(bollard::errors::Error::RequestTimeoutError)));
     }
 
     // EAC-FR-24, EAC-FR-25, EAC-FR-HZIE: the backend stops a run that timed

@@ -65,9 +65,9 @@ pub fn output_schema_file(contract: ResultContract) -> &'static str {
 /// CDX-FR-WJZY: the fixed output of the milestone reminder hook.
 pub const MILESTONE_REMINDER_FILE: &str = "milestone-reminder.json";
 
-/// The contract surface's fixed reminder text (CDX-FR-WJZY).
-pub const MILESTONE_REMINDER: &str = "Milestone reminder: if you are now in a different milestone, \
-write its start marker in your next text message. A start marker marks every earlier milestone done.";
+// The contract surface's fixed reminder text (CDX-FR-WJZY). One text for both
+// vendors.
+use super::super::milestone::REMINDER as MILESTONE_REMINDER;
 
 /// CDX-FR-OQVA: an override hook runs without stored trust only with this.
 const HOOK_TRUST_BYPASS_FLAG: &str = "--dangerously-bypass-hook-trust";

@@ -156,11 +156,9 @@ pub fn resume_argv(
     args
 }
 
-/// CCP-FR-WZJS: the text the milestone reminder hook gives the agent after
-/// each tool call. Fixed, and it holds no single quote, so the hook command can
-/// quote it whole.
-pub const MILESTONE_REMINDER: &str = "Milestone reminder: if you are now in a different milestone, \
-write its start marker in your next text message. A start marker marks every earlier milestone done.";
+// CCP-FR-WZJS: the text the milestone reminder hook gives the agent after
+// each tool call. One text for both vendors.
+use super::super::milestone::REMINDER as MILESTONE_REMINDER;
 
 /// CCP-FR-WZJS / EAC-FR-WBIF: `--settings` with one `PostToolUse` hook for every
 /// tool, whose command prints the fixed `additionalContext` object.

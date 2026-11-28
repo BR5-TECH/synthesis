@@ -8,6 +8,12 @@
 
 use serde::Deserialize;
 
+/// CCP-FR-WZJS / CDX-FR-WJZY: the text the milestone reminder hook of either
+/// vendor gives the agent. Fixed, and it holds no single quote, so a hook
+/// command can quote it whole.
+pub(super) const REMINDER: &str = "Milestone reminder: if you are now in a different milestone, \
+write its start marker in your next text message. A start marker marks every earlier milestone done.";
+
 /// EAC-FR-PQLW: what starts a marker line.
 const PREFIX: &str = "SYNTHESIS_MILESTONE ";
 

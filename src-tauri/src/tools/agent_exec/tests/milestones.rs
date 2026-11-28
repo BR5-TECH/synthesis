@@ -340,7 +340,7 @@ fn the_reminder_hook_prints_the_fixed_context() {
     assert_eq!(output["hookSpecificOutput"]["hookEventName"], "PostToolUse");
     assert_eq!(
         output["hookSpecificOutput"]["additionalContext"],
-        descriptor::claude_code::MILESTONE_REMINDER
+        super::super::milestone::REMINDER
     );
     // The text of the contract surface of `CCP-claude-code-cli-protocol.md`.
     assert_eq!(
@@ -377,7 +377,7 @@ fn the_reminder_hook_command_prints_one_line_in_a_shell() {
     let output: serde_json::Value = serde_json::from_str(lines[0]).expect("one JSON object");
     assert_eq!(
         output["hookSpecificOutput"]["additionalContext"],
-        descriptor::claude_code::MILESTONE_REMINDER
+        super::super::milestone::REMINDER
     );
 }
 

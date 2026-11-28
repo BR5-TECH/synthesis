@@ -767,6 +767,20 @@ impl AgentCliExecutor {
                         final_event,
                     })
                     .await;
+                // EAC-FR-24: a kill that the runtime refused. The forced
+                // removal below still asks for the container to go.
+                if outcome.as_ref().is_ok_and(|ran| ran.stop_unconfirmed) {
+                    logging::log_warn(
+                        sink,
+                        &BUFFER,
+                        &[Domain::Ai, Domain::Backend],
+                        "agent container kill was not confirmed",
+                        log_fields! {
+                            "vendor" => vendor.as_str(),
+                            "container" => container_name.as_str(),
+                        },
+                    );
+                }
 
                 // EAC-FR-26: removal is confirmed on *every* path out, including the
                 // one where the run itself failed. `--rm` handles a clean exit; a

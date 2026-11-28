@@ -5,9 +5,10 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use super::RunEnd;
 #[cfg(not(test))]
 use super::{
-    observer_of, pull, CancellationToken, FinalEventWatch, PullEnd, RunEnd, SocketGroupProbe,
+    observer_of, pull, CancellationToken, FinalEventWatch, PullEnd, SocketGroupProbe,
     StreamCapture, StreamChannel, CONTROL_TIMEOUT, PULL_TIMEOUT,
 };
 use super::{BoxFuture, DockerRuntime, RunRequest, RuntimeError, RuntimeOutcome};
@@ -293,47 +294,56 @@ impl DockerRuntime for BollardDocker {
                 }
             }
 
-            if matches!(end, RunEnd::TimedOut | RunEnd::Cancelled | RunEnd::EndedAfterFinalEvent) {
+            let exit_code = if stopping(end) {
+                None
+            } else {
+                // EAC-FR-25: the wait for the exit code also looks at the
+                // cancellation token, so a cancel after the streams closed does
+                // not wait for the run deadline.
+                let mut wait = docker.wait_container(
+                    &spec.name,
+                    None::<bollard::query_parameters::WaitContainerOptions>,
+                );
+                loop {
+                    if request.cancel.is_cancelled() {
+                        end = RunEnd::Cancelled;
+                        break None;
+                    }
+                    let slice = deadline.min(tokio::time::Instant::now() + POLL_SLICE);
+                    match tokio::time::timeout_at(slice, wait.next()).await {
+                        Ok(Some(Ok(response))) => break Some(response.status_code as i32),
+                        // A container removed by `auto_remove` before the wait
+                        // arrived has already exited; the streams say what it did.
+                        Ok(Some(Err(_))) | Ok(None) => break None,
+                        Err(_) if tokio::time::Instant::now() >= deadline => {
+                            end = RunEnd::TimedOut;
+                            break None;
+                        }
+                        Err(_) => continue,
+                    }
+                }
+            };
+
+            let mut stop_unconfirmed = false;
+            if stopping(end) {
                 // EAC-FR-24 / EAC-FR-25 / EAC-FR-HZIE: the container and its
                 // whole process tree are terminated, and removal is confirmed
-                // by the caller's own `remove_container` on the way out.
-                let _ = docker
+                // by the caller's own `remove_container` on the way out. A kill
+                // that the daemon refuses leaves the end of the container not
+                // confirmed (EAC-FR-KWXB), and the caller logs it.
+                let killed = docker
                     .kill_container(
                         &spec.name,
                         None::<bollard::query_parameters::KillContainerOptions>,
                     )
                     .await;
-                return Ok(RuntimeOutcome {
-                    stop_unconfirmed: false,
-                    end,
-                    exit_code: None,
-                    stdout: stdout.finish(observer),
-                    stderr: stderr.finish(observer),
-                });
-            }
-
-            let exit_code = {
-                let mut wait = docker.wait_container(
-                    &spec.name,
-                    None::<bollard::query_parameters::WaitContainerOptions>,
-                );
-                match tokio::time::timeout_at(deadline, wait.next()).await {
-                    Ok(Some(Ok(response))) => Some(response.status_code as i32),
-                    // A container removed by `auto_remove` before the wait
-                    // arrived has already exited; the streams say what it did.
-                    Ok(Some(Err(_))) | Ok(None) => None,
-                    Err(_) => {
-                        end = RunEnd::TimedOut;
-                        None
-                    }
-                }
-            };
-            if exit_code.is_none() && end == RunEnd::Exited {
+                stop_unconfirmed = !kill_confirmed(&killed);
+            } else if exit_code.is_none() {
                 end = RunEnd::Terminated;
             }
 
             Ok(RuntimeOutcome {
-                stop_unconfirmed: false,
+                stop_unconfirmed,
                 end,
                 exit_code,
                 stdout: stdout.finish(observer),
@@ -386,7 +396,58 @@ impl DockerRuntime for BollardDocker {
     }
 }
 
+/// The ends of a run that the backend stops itself.
+fn stopping(end: RunEnd) -> bool {
+    matches!(end, RunEnd::TimedOut | RunEnd::Cancelled | RunEnd::EndedAfterFinalEvent)
+}
+
+/// Whether a kill ended the container. A container that is already gone
+/// (404) or no longer runs (409) has ended, which is what the kill asks for.
+fn kill_confirmed(answer: &Result<(), bollard::errors::Error>) -> bool {
+    match answer {
+        Ok(()) => true,
+        Err(bollard::errors::Error::DockerResponseServerError { status_code, .. }) => {
+            matches!(status_code, 404 | 409)
+        }
+        Err(_) => false,
+    }
+}
+
 /// How long the Engine loop waits for a line before asking the cancellation
 /// token again.
 #[allow(dead_code)]
 const POLL_SLICE: Duration = Duration::from_millis(100);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn refused(status_code: u16) -> Result<(), bollard::errors::Error> {
+        Err(bollard::errors::Error::DockerResponseServerError {
+            status_code,
+            message: "refused".to_string(),
+        })
+    }
+
+    // EAC-FR-24, EAC-FR-KWXB: a kill that the daemon refuses leaves the end of
+    // the container not confirmed. A container that is gone or stopped has
+    // ended.
+    #[test]
+    fn a_refused_kill_leaves_the_end_not_confirmed() {
+        assert!(kill_confirmed(&Ok(())));
+        assert!(kill_confirmed(&refused(404)));
+        assert!(kill_confirmed(&refused(409)));
+        assert!(!kill_confirmed(&refused(500)));
+    }
+
+    // EAC-FR-24, EAC-FR-25, EAC-FR-HZIE: the backend stops a run that timed
+    // out, was cancelled, or ended after its final event, and no other.
+    #[test]
+    fn the_backend_stops_only_the_ends_it_caused() {
+        assert!(stopping(RunEnd::TimedOut));
+        assert!(stopping(RunEnd::Cancelled));
+        assert!(stopping(RunEnd::EndedAfterFinalEvent));
+        assert!(!stopping(RunEnd::Exited));
+        assert!(!stopping(RunEnd::Terminated));
+    }
+}

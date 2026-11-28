@@ -229,8 +229,11 @@ fn read_preflight<R: tauri::Runtime>(
 // ---------------------------------------------------------------------------
 
 /// The branch a worktree holds, or `None` where it is detached or gone.
+///
+/// A pinned worktree can be any worktree of the repository, outside every root
+/// of the instance, so its directory is asked with the named probe.
 pub(crate) fn branch_of(worktree: &Path) -> Option<String> {
-    if !worktree.is_dir() {
+    if !fsa::probe_is_dir(worktree) {
         return None;
     }
     crate::worktree::head_of(worktree).0
@@ -243,7 +246,7 @@ pub(crate) fn branch_of(worktree: &Path) -> Option<String> {
 /// directory that is not there.
 pub(super) fn dispatch_hold(target: &DirectTarget) -> Option<TargetHold> {
     let path = Path::new(&target.worktree_path);
-    if !path.is_dir() {
+    if !fsa::probe_is_dir(path) {
         return None;
     }
     let actual = branch_of(path);
@@ -311,12 +314,13 @@ pub fn target_worktree<R: tauri::Runtime>(
     // stream's working copy.
     if run.is_merge() {
         let path = store::store_base(app).ok()?.merge_worktree(&run.id);
-        return path.is_dir().then_some(path);
+        return store::store_fs(app).ok()?.is_dir(&path).then_some(path);
     }
     match &run.direct_target {
         Some(target) => {
+            // A pinned worktree can stand outside every root of the instance.
             let path = PathBuf::from(&target.worktree_path);
-            path.is_dir().then_some(path)
+            fsa::probe_is_dir(&path).then_some(path)
         }
         None => crate::streams::worktree_of(app, &run.stream_id),
     }

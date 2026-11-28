@@ -33,17 +33,15 @@ fn no_backend_module_reaches_the_filesystem_outside_the_helper() {
     /// any other `runner.rs` in the crate. Matching on the suffix keeps an
     /// exemption attached to the function it was granted for.
     const EXCEPTIONS: &[(&str, &str)] = &[
-        // A user-named CLI binary, anywhere on the machine (AII-FR-05).
-        ("agentic/runner.rs", "is_executable"),
         // DVC-FR-DCQG: an owner-only mode for the folder and the env file the
         // executor itself just wrote under the application data folder.
         // FsAccess has no operation that sets a mode; no content is read.
         ("tools/agent_exec/devcontainer_launch.rs", "restrict_to_owner"),
         // OSM-FR-EZKW, OSM-FR-ZNVZ: the OpenSpec CLI, installed anywhere on
-        // the machine, on the terms of the line above. These ask whether it is
-        // executable, when it last changed, and which Node version folders
-        // stand under `~/.nvm/versions/node`. No content is read.
-        ("openspec/cli.rs", "is_executable"),
+        // the machine. These ask when it last changed, and which Node version
+        // folders stand under `~/.nvm/versions/node`. No content is read.
+        // Whether a binary is executable is asked through the named probe
+        // `crate::fs::probe_is_executable`, which `src/fs` holds.
         ("openspec/cli.rs", "modified"),
         ("openspec/cli.rs", "subfolders"),
         // Git's own admin directory, which for a linked worktree lives under
@@ -115,6 +113,14 @@ fn no_backend_module_reaches_the_filesystem_outside_the_helper() {
         ".canonicalize()",
         ".read_link()",
         ".metadata()",
+        // Path predicates stat the entry exactly as `metadata()` does, and
+        // `is_dir`, `is_file` and `exists` follow links on the way. On a
+        // `RootFs` they read the root's own path, outside every guard.
+        ".exists()",
+        ".try_exists()",
+        ".is_dir()",
+        ".is_file()",
+        ".is_symlink()",
     ];
 
     /// The production half of a source file.
@@ -236,6 +242,24 @@ fn no_backend_module_reaches_the_filesystem_outside_the_helper() {
     // is exempt on exactly the proof above and on nothing else: an undeclared
     // one is swept like any other production directory, so the name alone buys
     // nothing.
+    //
+    // A proven test module can also declare such a directory through `#[path]`
+    // (`agent_exec/tests/mod.rs` declares `mock_tests` so). Whatever a test
+    // module declares is test code on the proof of that module, so the
+    // `#[path]` line and the `mod` line after it are the evidence here.
+    let declared_by_a_test_module = |dir: &Path| -> bool {
+        let (Some(name), Some(parent)) = (dir.file_name().and_then(|n| n.to_str()), dir.parent())
+        else {
+            return false;
+        };
+        let attribute = format!("#[path = \"../{name}/mod.rs\"]");
+        let declaration = format!("mod {name};");
+        exempt_directories.iter().filter(|tests| tests.parent() == Some(parent)).any(|tests| {
+            let source = fs::read_to_string(tests.join("mod.rs")).unwrap_or_default();
+            let lines: Vec<&str> = source.lines().map(str::trim).collect();
+            lines.windows(2).any(|pair| pair[0] == attribute && pair[1].ends_with(&declaration))
+        })
+    };
     let mut proven_test_directories: BTreeSet<PathBuf> = BTreeSet::new();
     for file in &files {
         if let Some(dir) = file.parent() {
@@ -243,7 +267,7 @@ fn no_backend_module_reaches_the_filesystem_outside_the_helper() {
                 dir.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with("_tests"));
             if named_for_tests
                 && !proven_test_directories.contains(dir)
-                && declared_under_cfg_test(dir)
+                && (declared_under_cfg_test(dir) || declared_by_a_test_module(dir))
             {
                 proven_test_directories.insert(dir.to_path_buf());
             }
@@ -252,12 +276,17 @@ fn no_backend_module_reaches_the_filesystem_outside_the_helper() {
 
     // The one predicate both the sweep and its exhaustiveness check use, so
     // they can never drift apart.
+    //
+    // A folder inside a proven test directory (`graduation/tests/e2e/`) is a
+    // submodule of that test module, so it is test code on the same proof.
     let is_exempt = |file: &PathBuf| -> bool {
         let name = file.file_name().unwrap_or_default();
         file.parent().is_some_and(|p| p.ends_with("fs"))
             || name == "tests.rs"
             || file.parent().is_some_and(|p| p.ends_with("tests"))
-            || file.parent().is_some_and(|p| proven_test_directories.contains(p))
+            || file.ancestors().skip(1).any(|dir| {
+                exempt_directories.contains(dir) || proven_test_directories.contains(dir)
+            })
     };
 
     let mut swept = 0usize;

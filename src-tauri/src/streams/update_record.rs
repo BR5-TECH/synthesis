@@ -259,7 +259,7 @@ pub(super) fn remove_update(
     stream_id: &str,
 ) -> Result<(), String> {
     let path = store.update_record(stream_id);
-    if !path.exists() {
+    if !fs.exists(&path) {
         return Ok(());
     }
     fs.delete_path(&path, false).map_err(|e| e.to_string())

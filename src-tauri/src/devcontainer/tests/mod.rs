@@ -264,6 +264,11 @@ impl crate::agentic::FileProbe for Files {
     fn is_executable(&self, path: &Path) -> bool {
         self.exists(path)
     }
+    /// A real scratch folder, as the default answered before this method was
+    /// required: a test that cares points it at one.
+    fn dir_exists(&self, path: &Path) -> bool {
+        path.is_dir()
+    }
 }
 
 fn verified_cli() -> cli::DevcontainerCliRecord {

@@ -249,7 +249,7 @@ pub fn write_run_record(
     run: &GraduationRun,
 ) -> Result<(), String> {
     let home = base.home(&run.id);
-    if !home.is_dir() {
+    if !fs.is_dir(&home) {
         fs.create_dir(&home).map_err(|e| e.to_string())?;
     }
     fs.write_toml_atomic(base.record(&run.id), run).map_err(|e| e.to_string())
@@ -341,7 +341,7 @@ pub fn write_queue_index(
 ) -> Result<(), String> {
     let path = base.queue_path(&index.project_key);
     if let Some(parent) = path.parent() {
-        if !parent.is_dir() {
+        if !fs.is_dir(parent) {
             fs.create_dir(parent).map_err(|e| e.to_string())?;
         }
     }
@@ -355,7 +355,7 @@ pub fn write_queue_index(
 /// the stream outlives it.
 pub fn remove_run_home(fs: &fsa::FsAccess, base: &StoreBase, run_id: &str) -> Result<(), String> {
     let dir = base.home(run_id);
-    if dir.exists() {
+    if fs.exists(&dir) {
         // FSA-FR-ZUCF: a run's home holds its review checkout, which the
         // review's own build and test commands write into.
         fs.delete_owned_tree(&dir).map_err(|e| e.to_string())?;
@@ -368,14 +368,6 @@ pub fn store_fs<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
 ) -> Result<Arc<fsa::FsAccess>, String> {
     fsa::ide_instance(app).ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())
-}
-
-/// Whether a directory stands at `path`, read through the guarded instance.
-///
-/// The entry itself is read and no link is followed, so a link to a directory
-/// is not a directory here. A path the instance cannot read is not one either.
-pub fn is_directory(fs: &fsa::FsAccess, path: &Path) -> bool {
-    fs.file_info(path).is_ok_and(|info| info.kind == fsa::EntryKind::Dir)
 }
 
 /// The store root: `short_data_dir()`, or whatever root the managed state names.

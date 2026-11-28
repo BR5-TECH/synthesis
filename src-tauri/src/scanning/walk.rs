@@ -19,7 +19,13 @@ use super::{
     classify_file_in_repo, is_pruned_dir, markdown_facts, to_forward, ArtifactType,
     LibraryAssignments, TypeSource, LIBRARY_TOML_REL,
 };
-use crate::fs::RootFs;
+use crate::fs::{EntryKind, RootFs};
+
+/// The kind of a walked entry, as the walker read it with the directory
+/// listing. Nothing is read again.
+fn listed_kind(entry: &DirEntry) -> Option<EntryKind> {
+    entry.file_type().map(EntryKind::of_type)
+}
 
 /// The classification of one file, as the walk resolved it (ASC-FR-06,
 /// ASC-FR-19).
@@ -228,7 +234,7 @@ fn keep_entry(
         return true;
     }
     // ASC-FR-23: never descend a symbolic link, and never surface one.
-    if entry.file_type().is_some_and(|t| t.is_symlink()) {
+    if listed_kind(entry) == Some(EntryKind::Symlink) {
         return false;
     }
     // ASC-FR-SFCR: the `.git` entry of every repository root is skipped.
@@ -241,7 +247,7 @@ fn keep_entry(
     if is_pruned_dir(&rel) {
         return false;
     }
-    if entry.file_type().is_some_and(|t| t.is_dir()) && repos::is_repo_root(root, &rel) {
+    if listed_kind(entry) == Some(EntryKind::Dir) && repos::is_repo_root(root, &rel) {
         if let Ok(mut guard) = nested.lock() {
             guard.push(rel);
         }
@@ -297,10 +303,10 @@ impl ParallelVisitor for Visitor {
         if rel.is_empty() || rel == LIBRARY_TOML_REL {
             return WalkState::Continue;
         }
-        if entry.file_type().is_some_and(|t| t.is_symlink()) {
+        if listed_kind(&entry) == Some(EntryKind::Symlink) {
             return WalkState::Continue;
         }
-        let is_dir = entry.file_type().is_some_and(|t| t.is_dir());
+        let is_dir = listed_kind(&entry) == Some(EntryKind::Dir);
         let class = match (&self.assignments, is_dir) {
             (Some(assignments), false) => {
                 classify_walked(&self.root, &rel, &self.repo, assignments)

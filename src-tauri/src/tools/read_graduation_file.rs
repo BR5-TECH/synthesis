@@ -133,7 +133,7 @@ pub fn read(
 ) -> Result<String, ToolRefusal> {
     // RGF-FR-14: a working copy that is gone is said plainly to be over, rather
     // than reported as a missing file for every path in turn.
-    if !root.is_dir() {
+    if !access.is_dir(root) {
         return Err(ToolRefusal::GraduationWorkingCopyUnavailable);
     }
     let absolute = resolve(root, &args.path)?;

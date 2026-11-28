@@ -175,7 +175,10 @@ pub(super) fn create_worktree_seamed(
         return Err(ERR_UNKNOWN_BRANCH.to_string());
     }
     let target = canonicalize_lenient(Path::new(path));
-    if target.exists() {
+    // The author names the new worktree's folder anywhere on the machine,
+    // outside every root of the instance, so it is asked with the named probe.
+    // Any entry occupies the path, a link whose target is gone too.
+    if crate::fs::probe_exists(&target) {
         return Err(ERR_WORKTREE_PATH_EXISTS.to_string());
     }
 

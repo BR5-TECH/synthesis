@@ -316,8 +316,8 @@ impl WorkStream {
 }
 
 /// WKS-FR-AXRD: a stream Git still knows whose directory has gone.
-pub(crate) fn mark_missing(stream: &mut WorkStream) {
-    stream.is_missing = !Path::new(&stream.worktree_path).is_dir();
+pub(crate) fn mark_missing(fs: &fsa::FsAccess, stream: &mut WorkStream) {
+    stream.is_missing = !fs.is_dir(&stream.worktree_path);
 }
 
 /// WTC-FR-QKZD: the stream each worktree belongs to, filled in on a listing.
@@ -438,7 +438,7 @@ pub fn worktree_of<R: tauri::Runtime>(
     let fs = access_for(app)?;
     let stream = store::read_stream(&fs, &store, stream_id)?;
     let path = stream.worktree();
-    path.is_dir().then_some(path)
+    fs.is_dir(&path).then_some(path)
 }
 
 /// The stream, whether or not a run holds it.

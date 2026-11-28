@@ -53,6 +53,11 @@ impl FileProbe for Arc<FakeFs> {
     fn is_executable(&self, path: &Path) -> bool {
         self.executable.lock().unwrap().contains(&path.to_string_lossy().to_string())
     }
+    /// A real scratch folder, as the default answered before this method was
+    /// required: a test that cares points it at one.
+    fn dir_exists(&self, path: &Path) -> bool {
+        path.is_dir()
+    }
 }
 
 #[derive(Default)]

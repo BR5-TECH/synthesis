@@ -443,7 +443,8 @@ fn commit_now(
         (Some(skip.reason()), std::mem::take(&mut records))
     };
 
-    if !job.root.path().exists() {
+    // The root itself, asked through its instance.
+    if !job.root.exists("") {
         return report(Skip::RootUnavailable, 0);
     }
     let Ok(repo) = crate::changes::open_repo(job.root.path()) else {

@@ -29,7 +29,7 @@ pub fn follow_rename(
         return 0;
     }
     let dir = comments_dir(root);
-    if !dir.is_dir() {
+    if !root.is_dir(&dir) {
         return 0;
     }
     // The correlation runs off the *filename*, which is `log_id(current path)`
@@ -58,20 +58,30 @@ pub fn follow_rename(
         }
         for marker in ["", DISCUSSION_LOG_MARKER] {
             let old_name = format!("{old_id}{marker}.jsonl");
-            if !dir.join(&old_name).is_file() {
+            if !root.is_file(dir.join(&old_name)) {
                 continue;
             }
             let new_name = format!("{new_id}{marker}.jsonl");
             // Never overwrite: if the destination already holds a log, the new path
             // has its own conversation and merging the two is not this module's call.
-            if dir.join(&new_name).exists() {
+            if root.exists(dir.join(&new_name)) {
                 continue;
             }
-            if root
-                .rename_under(root.path(), format!("{COMMENTS_REL}/{old_name}"), &new_name)
-                .is_ok()
-            {
-                moved += 1;
+            match root.rename_under(root.path(), format!("{COMMENTS_REL}/{old_name}"), &new_name) {
+                Ok(_) => moved += 1,
+                // Best effort: the log stays under its old id (CMS-FR-25), and
+                // the cause is recorded. No app handle reaches this function.
+                Err(error) => crate::logging::log_warn(
+                    &crate::logging::Unpublished,
+                    &crate::logging::BUFFER,
+                    &[crate::logging::Domain::Backend],
+                    "comments could not rename a log after its artifact",
+                    crate::log_fields! {
+                        "old_log" => old_name.clone(),
+                        "new_log" => new_name.clone(),
+                        "error" => error.to_string(),
+                    },
+                ),
             }
         }
     };
@@ -81,7 +91,7 @@ pub fn follow_rename(
     let Ok(target) = fsa::resolve_under(worktree, new_rel) else {
         return 0;
     };
-    if target.is_dir() {
+    if worktree.is_dir(&target) {
         for tail in relative_files(worktree, &target, String::new()) {
             rename_log(&format!("{old_rel}/{tail}"), &format!("{new_rel}/{tail}"));
         }

@@ -337,13 +337,13 @@ pub fn rename_draft_impl(
         let target = prompt_file_name(trimmed);
         let (_, current) = split_path(&primary);
         if current != target {
-            if files_dir.join(&primary).is_file() {
+            if root.is_file(files_dir.join(&primary)) {
                 // DRS-FR-26: a collision names the path it refused, so the
                 // author corrects the one name that could not be honoured.
                 rename_entry(root, &files_dir, &primary, &target)?;
                 moved = Some((with_basename(&primary, &target), primary.clone()));
                 record.prompt_path = Some(with_basename(&primary, &target));
-            } else if let Some(staged) = staged_leftover(&files_dir, &primary) {
+            } else if let Some(staged) = staged_leftover(root, &files_dir, &primary) {
                 // A case-only rename was interrupted between its two legs and
                 // the file is parked under the staging name. Finish the move
                 // rather than reading the gap as a deleted file, which would end

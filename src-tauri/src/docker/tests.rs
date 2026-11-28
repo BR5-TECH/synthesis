@@ -17,6 +17,11 @@ impl FileProbe for StubProbe {
     fn is_executable(&self, path: &Path) -> bool {
         self.executable.iter().any(|p| p == path)
     }
+    /// A real scratch folder, as the default answered before this method was
+    /// required: a test that cares points it at one.
+    fn dir_exists(&self, path: &Path) -> bool {
+        path.is_dir()
+    }
 }
 
 struct StubRunner {

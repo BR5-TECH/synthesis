@@ -101,7 +101,9 @@ pub(crate) fn ssh_key_candidates() -> Vec<PathBuf> {
     ["id_ed25519", "id_ecdsa", "id_rsa"]
         .iter()
         .map(|name| home.join(".ssh").join(name))
-        .filter(|path| path.is_file())
+        // The author's own key folder, outside every root of the instance. Only
+        // the kind of the entry is asked; the key is never read here.
+        .filter(|path| crate::fs::probe_is_file(path))
         .collect()
 }
 
@@ -160,7 +162,7 @@ pub(crate) fn next_credential(
                 let public = path.with_extension("pub");
                 return git2::Cred::ssh_key(
                     username,
-                    public.is_file().then_some(public.as_path()),
+                    crate::fs::probe_is_file(&public).then_some(public.as_path()),
                     path,
                     None,
                 );

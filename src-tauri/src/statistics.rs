@@ -302,7 +302,7 @@ fn writer() -> &'static Writer {
 fn ensure_thread() {
     static STARTED: OnceLock<()> = OnceLock::new();
     STARTED.get_or_init(|| {
-        std::thread::Builder::new()
+        let spawned = std::thread::Builder::new()
             .name("draft-statistics-writer".to_string())
             .spawn(|| loop {
                 let writer = writer();
@@ -322,11 +322,28 @@ fn ensure_thread() {
                     // A panic in one batch must not take the writer with it:
                     // every later event would then be dropped silently for the
                     // rest of the session.
-                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(task));
+                    // The panic is logged, so a lost batch can be explained.
+                    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(task)).is_err() {
+                        log_writer_failure("a draft statistics batch panicked and was lost");
+                    }
                 }
-            })
-            .ok();
+            });
+        if spawned.is_err() {
+            log_writer_failure("the draft statistics writer thread could not start");
+        }
     });
+}
+
+/// A failure of the writer thread, at `ERROR`. No app handle reaches the
+/// writer, so the record goes into the buffer without a publish.
+fn log_writer_failure(message: &str) {
+    crate::logging::log_error(
+        &crate::logging::Unpublished,
+        &crate::logging::BUFFER,
+        &[crate::logging::Domain::Backend],
+        message,
+        crate::logging::Fields::new(),
+    );
 }
 
 /// Hand a batch to the writer and return. Reports how many batches the bound has

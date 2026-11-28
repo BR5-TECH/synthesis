@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import * as api from "../api";
 import { logWarn } from "../logging";
+import { FocusTrapDialog } from "./FocusTrapDialog";
 import { Icon } from "./icons";
 import { tlsErrorMessage } from "../tlsError";
 import {
@@ -143,14 +144,6 @@ export function AddTokenDialog({ onClose, onAdd, onOpenGithub }: AddTokenDialogP
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [onClose]);
-
   // GHA-FR-07: the only client-side validation. The label is optional — the
   // backend names an unlabelled token after the account it verified it against
   // (GTS-FR-05) — so the token itself is the one thing that must be present.
@@ -193,7 +186,14 @@ export function AddTokenDialog({ onClose, onAdd, onOpenGithub }: AddTokenDialogP
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="add-token-title">
+      {/* Escape closes the dialog and Tab stays inside it. The token takes
+          focus: it is the one value the author must always give (GHA-FR-07). */}
+      <FocusTrapDialog
+        className="modal"
+        aria-labelledby="add-token-title"
+        onClose={onClose}
+        initialFocus={() => document.getElementById("gh-token-secret")}
+      >
         <div className="modal__head">
           <Icon.Plus size={14} />
           <div className="modal__title" id="add-token-title">
@@ -294,7 +294,7 @@ export function AddTokenDialog({ onClose, onAdd, onOpenGithub }: AddTokenDialogP
             Add
           </button>
         </div>
-      </div>
+      </FocusTrapDialog>
     </div>
   );
 }
@@ -551,7 +551,12 @@ export function GithubTokens() {
             if (e.target === e.currentTarget) setConfirmRemove(null);
           }}
         >
-          <div className="modal" role="dialog" aria-labelledby="remove-token-title">
+          {/* GHA-FR-13: Escape cancels like Cancel, and Tab stays inside. */}
+          <FocusTrapDialog
+            className="modal"
+            aria-labelledby="remove-token-title"
+            onClose={() => setConfirmRemove(null)}
+          >
             <div className="modal__head">
               <div className="modal__title" id="remove-token-title">
                 Remove token
@@ -577,7 +582,7 @@ export function GithubTokens() {
                 Remove
               </button>
             </div>
-          </div>
+          </FocusTrapDialog>
         </div>
       )}
     </div>

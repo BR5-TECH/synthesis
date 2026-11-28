@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ARTIFACT_TYPES } from "../artifactTypes";
 import type { FolderOption } from "../hooks/useProjectFolders";
+import { FocusTrapDialog } from "./FocusTrapDialog";
 import { Icon } from "./icons";
 import type { ArtifactType, NewFolderSeed } from "../types";
 
@@ -64,15 +65,6 @@ export function NewFolderModal({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // NFW-FR-12: Escape dismisses without creating anything.
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [onClose]);
-
   // The seeded parent may name a folder the published list does not carry yet —
   // a folder created moments ago, in the window before the list refreshed. Offer
   // it regardless, so a context-menu invocation never opens showing a parent
@@ -117,7 +109,10 @@ export function NewFolderModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal" role="dialog" aria-labelledby="new-folder-title">
+      {/* NFW-FR-01 / NFW-FR-12: a modal overlay. Escape dismisses it without
+          creating anything, Tab stays inside, and focus goes back to the
+          opener when it closes. */}
+      <FocusTrapDialog className="modal" aria-labelledby="new-folder-title" onClose={onClose}>
         <div className="modal__head">
           <Icon.Folder size={14} />
           <div className="modal__title" id="new-folder-title">
@@ -212,7 +207,7 @@ export function NewFolderModal({
             <Icon.Plus size={12} /> Create
           </button>
         </div>
-      </div>
+      </FocusTrapDialog>
     </div>
   );
 }

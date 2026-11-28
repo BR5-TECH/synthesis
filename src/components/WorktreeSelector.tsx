@@ -10,6 +10,7 @@ import { normalizeBranchInput } from "../state/worktreeBranchName";
 import { Icon } from "./icons";
 import { logInfo } from "../logging";
 import { onNewWorktreeRequested } from "../state/newWorktreeRequests";
+import { FocusTrapDialog } from "./FocusTrapDialog";
 import {
   newWorktreeStackBlock,
   planCreate,
@@ -202,6 +203,7 @@ export function WorktreeSelector({
   const rootRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLInputElement>(null);
   const branchRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   /** WTS-FR-UKSX: where the caret goes once the normalized branch renders. */
   const branchCaret = useRef<number | null>(null);
 
@@ -587,6 +589,7 @@ export function WorktreeSelector({
     <div className="wt-select" ref={rootRef}>
       <button
         type="button"
+        ref={triggerRef}
         className="top-chrome__project"
         data-testid="worktree-selector"
         aria-haspopup="menu"
@@ -809,10 +812,14 @@ export function WorktreeSelector({
             if (e.target === e.currentTarget) setDraft(null);
           }}
         >
-          <div
+          {/* SNV-FR-56: a modal overlay. Escape closes it like Cancel, and
+              focus goes back to the selector, as the menu entry that opened
+              it is gone. */}
+          <FocusTrapDialog
             className="modal"
-            role="dialog"
             aria-labelledby="new-worktree-title"
+            onClose={() => setDraft(null)}
+            returnFocus={triggerRef.current}
           >
             <div className="modal__head">
               <div className="modal__title" id="new-worktree-title">
@@ -923,7 +930,7 @@ export function WorktreeSelector({
                 Create
               </button>
             </div>
-          </div>
+          </FocusTrapDialog>
         </div>
       )}
     </div>

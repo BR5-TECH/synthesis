@@ -301,6 +301,25 @@ describe("the dialog", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("EXD-FR-SVLO, SNV-FR-56: the dialog is modal, takes the focus, keeps Tab inside, and gives the focus back when it closes", async () => {
+    render(<button>Opener</button>);
+    const opener = screen.getByRole("button", { name: "Opener" });
+    opener.focus();
+    const dialog = await openDialog();
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    // The first Tab stop is the checked format.
+    expect(within(dialog).getByRole("radio", { name: ".pdf" })).toHaveFocus();
+    // Export is disabled until a destination is chosen, so Cancel is last.
+    within(dialog).getByRole("button", { name: "Cancel" }).focus();
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(within(dialog).getByRole("radio", { name: ".pdf" })).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(opener).toHaveFocus();
+  });
+
   it("EXD-FR-XNLZ: opening closes the window's other overlays, and another overlay closes the dialog", async () => {
     const closeOthers = vi.fn();
     setExportDialogOpening(closeOthers);

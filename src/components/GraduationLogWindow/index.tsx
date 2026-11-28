@@ -27,6 +27,7 @@ import {
   UnavailableState,
 } from "./viewport";
 import { useLogScope } from "./useLogScope";
+import { useModalFocus } from "../../hooks/useModalFocus";
 
 /** How long the window waits before a typed query is sent. */
 export const SEARCH_DEBOUNCE_MS = 200;
@@ -142,44 +143,8 @@ export function GraduationLogWindow({
 
   // GLW-FR-ONEV / GLW-FR-OOYK: focus moves into the overlay and stays there,
   // Escape closes it, and closing returns focus to the phase that opened it.
-  useEffect(() => {
-    const opener = returnFocus ?? (document.activeElement as HTMLElement | null);
-    const focusables = () =>
-      Array.from(
-        overlay.current?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ) ?? [],
-      );
-    focusables()[0]?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const items = focusables();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement as HTMLElement | null;
-      if (event.shiftKey && (active === first || !overlay.current?.contains(active))) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      if (opener?.isConnected) opener.focus();
-    };
-    // Mount-only: re-running would take focus back to the close control every
-    // time an arriving page redrew the viewport.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // The hook reads `onClose` through a ref, so Escape calls the current one.
+  useModalFocus(overlay, onClose, { returnFocus });
 
   // GLW-FR-QNHH: moving between the entries of the pass list with the keyboard
   // selects the entry, and the viewport re-reads the newly selected scope.

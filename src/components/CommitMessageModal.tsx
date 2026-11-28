@@ -12,6 +12,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
+import { FocusTrapDialog } from "./FocusTrapDialog";
 import { Icon } from "./icons";
 import { worktreeIdentityChanged } from "../state/graduation";
 import { partialCommit } from "../api/git";
@@ -290,16 +291,6 @@ export function CommitMessageModal({
     if (answer !== null) editorRef.current?.focus();
   }, [answer]);
 
-  // CMW-FR-09 / CMW-FR-12: Escape dismisses — but not while a commit is in
-  // flight, which nothing may abandon.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !committing) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, committing]);
-
   // CMW-FR-05: the window's only client-side validation. Whether the commit can
   // actually be created is the backend's decision (GTC-FR-20).
   // CMW-FR-RMCO: the guard of the active worktree's branch is read when the
@@ -394,7 +385,13 @@ export function CommitMessageModal({
         if (e.target === e.currentTarget && !committing) onClose();
       }}
     >
-      <div className="modal" role="dialog" aria-labelledby="commit-message-title">
+      {/* CMW-FR-09 / CMW-FR-12: Escape dismisses, but not while a commit is in
+          flight, which nothing may abandon. Tab stays inside the modal. */}
+      <FocusTrapDialog
+        className="modal"
+        aria-labelledby="commit-message-title"
+        onClose={committing ? null : onClose}
+      >
         <div className="modal__head">
           <Icon.Commit size={14} />
           <div className="modal__title" id="commit-message-title">
@@ -590,7 +587,7 @@ export function CommitMessageModal({
         </div>
         </>
         )}
-      </div>
+      </FocusTrapDialog>
     </div>
   );
 }

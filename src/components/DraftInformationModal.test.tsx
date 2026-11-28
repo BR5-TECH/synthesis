@@ -29,6 +29,8 @@ import {
   NOT_CAPTURED,
   PARTIAL_RECORD,
 } from "./DraftInformationModal";
+import { resetLogBufferForTest } from "../logging";
+import { otherCommand } from "../test/invokeMocks";
 import type {
   DraftPublicationView,
   DraftStatistics,
@@ -90,10 +92,10 @@ function renderModal(
   onClose = vi.fn(),
   publication: DraftPublicationView = NO_PUBLICATION,
 ) {
-  invokeMock.mockImplementation(async (cmd: string) => {
-    if (cmd === "read_draft_statistics") return payload;
-    if (cmd === "get_draft_publication") return publication;
-    return undefined;
+  answer({
+    read_draft_statistics: () => payload,
+    get_draft_publication: () => publication,
+    open_publication_issue: () => undefined,
   });
   render(
     <DraftInformationModal
@@ -106,6 +108,20 @@ function renderModal(
 }
 
 const calls = (name: string) => invokeMock.mock.calls.filter(([cmd]) => cmd === name);
+
+/**
+ * Routes the mock by command name. The log flush (`append_log_records`) is
+ * answered, and every other command is rejected, never thrown.
+ */
+function answer(routes: Record<string, () => unknown>) {
+  invokeMock.mockImplementation((cmd: string) =>
+    cmd in routes ? Promise.resolve().then(routes[cmd]) : otherCommand(cmd),
+  );
+}
+
+/** The commands the modal sent, without the background log flush. */
+const sentCommands = () =>
+  invokeMock.mock.calls.map(([cmd]) => cmd as string).filter((cmd) => cmd !== "append_log_records");
 
 /** One publication record, as the backend returns one. */
 const record = (issueNumber: number, marker: string, publishedAt: string): PublicationRecord => ({
@@ -126,8 +142,12 @@ describe("DraftInformationModal", () => {
   beforeEach(() => {
     invokeMock.mockReset();
     listeners.length = 0;
+    resetLogBufferForTest();
   });
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    resetLogBufferForTest();
+  });
 
   it("DFI-FR-ZGBU, DFI-FR-LTJA: opening reads the draft's statistics once and invokes nothing else", async () => {
     renderModal(statistics());
@@ -138,7 +158,7 @@ describe("DraftInformationModal", () => {
     // DFI-FR-LTJA / DFI-FR-KAVX: no draft, conversation, proposal, history,
     // graduation, or publishing operation is invoked by this surface. The
     // publication read beside the statistics read is exactly that — a read.
-    expect(invokeMock.mock.calls.map(([cmd]) => cmd).sort()).toEqual([
+    expect(sentCommands().sort()).toEqual([
       "get_draft_publication",
       "read_draft_statistics",
     ]);
@@ -287,7 +307,7 @@ describe("DraftInformationModal", () => {
     ).toBeInTheDocument();
     // DFI-FR-NTPG: opening the modal records nothing of any kind — its two
     // calls are both reads.
-    expect(invokeMock.mock.calls.map(([cmd]) => cmd).sort()).toEqual([
+    expect(sentCommands().sort()).toEqual([
       "get_draft_publication",
       "read_draft_statistics",
     ]);
@@ -309,10 +329,29 @@ describe("DraftInformationModal", () => {
     expect(onClose).toHaveBeenCalledTimes(3);
     // DFI-FR-EBIL: dismissing invokes nothing anywhere — the two reads the
     // modal opened with are all it ever made.
-    expect(invokeMock.mock.calls.map(([cmd]) => cmd).sort()).toEqual([
+    expect(sentCommands().sort()).toEqual([
       "get_draft_publication",
       "read_draft_statistics",
     ]);
+  });
+
+  it("DFI-FR-EBIL: Escape calls the close handler of the last render, not of the first", async () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    answer({
+      read_draft_statistics: () => statistics(),
+      get_draft_publication: () => NO_PUBLICATION,
+    });
+    const { rerender } = render(
+      <DraftInformationModal draftId="d-1" draftName="artifact-window" onClose={first} />,
+    );
+    await screen.findByText("Time spent editing");
+    rerender(<DraftInformationModal draftId="d-1" draftName="artifact-window" onClose={second} />);
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
   });
 
   it("DFI-FR-ZGBU: it re-reads on a change event for this draft and ignores another's", async () => {
@@ -321,11 +360,10 @@ describe("DraftInformationModal", () => {
     // Two subscriptions: the statistics one and the publication one.
     await waitFor(() => expect(listeners).toHaveLength(2));
 
-    invokeMock.mockImplementation(async (cmd: string) =>
-      cmd === "read_draft_statistics"
-        ? statistics({ aiInteractions: available(99) })
-        : undefined,
-    );
+    answer({
+      read_draft_statistics: () => statistics({ aiInteractions: available(99) }),
+      get_draft_publication: () => NO_PUBLICATION,
+    });
     // Both channels are fired: the modal follows its own and ignores the rest.
     await act(async () => {
       for (const handler of [...listeners]) handler({ draftId: "d-1" });
@@ -340,8 +378,9 @@ describe("DraftInformationModal", () => {
   });
 
   it("DFI-FR-CVAX: a failed read is stated with a retry rather than shown as zeros", async () => {
-    invokeMock.mockImplementation(async () => {
-      throw new Error("read_failed");
+    answer({
+      read_draft_statistics: () => Promise.reject(new Error("read_failed")),
+      get_draft_publication: () => NO_PUBLICATION,
     });
     render(
       <DraftInformationModal draftId="d-1" draftName="artifact-window" onClose={vi.fn()} />,
@@ -351,7 +390,10 @@ describe("DraftInformationModal", () => {
     );
     expect(screen.queryByText("0")).toBeNull();
 
-    invokeMock.mockImplementation(async () => statistics());
+    answer({
+      read_draft_statistics: () => statistics(),
+      get_draft_publication: () => NO_PUBLICATION,
+    });
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Time spent editing")).toBeInTheDocument();
   });
@@ -417,7 +459,7 @@ describe("DraftInformationModal", () => {
     // The modal stays open on the draft it was reading, and it offers no
     // control that starts, retries, recovers, or abandons a publication.
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    const invoked = invokeMock.mock.calls.map(([cmd]) => cmd);
+    const invoked = sentCommands();
     for (const forbidden of [
       "publish_draft_to_github",
       "retry_draft_publication",

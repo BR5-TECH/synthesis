@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 import { GithubTokens, tokenErrorMessage } from "./GithubTokens";
 import { resetLogBufferForTest } from "../logging";
+import { otherCommand } from "../test/invokeMocks";
 import { GITHUB_TOKEN_ERRORS, type GithubTokenRecord } from "../types";
 
 // The section reaches the backend only through `invoke`; mock the bridge so
@@ -42,10 +43,10 @@ function backend(
         case "list_github_tokens":
           return tokens;
         case "open_github_token_creation_page":
-        case "append_log_records":
           return undefined;
         default:
-          throw new Error(`unexpected command ${cmd}`);
+          // The log flush is answered, and every other command is rejected.
+          return otherCommand(cmd);
       }
     },
   );
@@ -179,6 +180,16 @@ describe("Add token dialog", () => {
     await userEvent.click(screen.getByRole("button", { name: /Add token/ }));
     return screen.getByRole("dialog");
   };
+
+  it("GHA-FR-05, GHA-FR-07: the dialog is modal, the Token field has the focus, and Escape closes it", async () => {
+    backend([]);
+    const dialog = await openDialog();
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(screen.getByLabelText("Token")).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Add token/ })).toHaveFocus();
+  });
 
   it("GHA-FR-05, GHA-FR-06 walks to GitHub without closing or disturbing what is typed", async () => {
     // GHA-FR-06: the token comes back by paste, so the dialog must survive the
@@ -600,6 +611,22 @@ describe("Row actions", () => {
 
     expect(invokeMock).not.toHaveBeenCalledWith("remove_github_token", expect.anything());
     expect(screen.getByTestId("github-token-row")).toBeInTheDocument();
+  });
+
+  it("GHA-FR-13: the confirmation is modal, and Escape cancels it and removes nothing", async () => {
+    backend([token()]);
+    render(<GithubTokens />);
+    await waitFor(() =>
+      expect(screen.getByTestId("github-token-row")).toBeInTheDocument(),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Remove work laptop/ }));
+    const dialog = screen.getByRole("dialog", { name: "Remove token" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(invokeMock).not.toHaveBeenCalledWith("remove_github_token", expect.anything());
+    expect(screen.getByRole("button", { name: /Remove work laptop/ })).toHaveFocus();
   });
 });
 

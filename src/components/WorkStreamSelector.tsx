@@ -963,6 +963,7 @@ export function WorkStreamSelector({
       {creating && (
         <NewStreamDialog
           activeBranch={activeBranch ?? ""}
+          returnFocus={triggerRef.current}
           onClose={() => setCreating(false)}
           onCreated={() => {
             setCreating(false);

@@ -198,3 +198,36 @@ fn a_semantic_rebase_run_carries_no_vendor_failure() {
     assert_eq!(outcome.refusal, Some(EnvelopeInvalid::VendorRunFailed));
     assert_eq!(outcome.vendor_failure, None);
 }
+
+// CDX-FR-PEPH, EAC-FR-KBVA: a Codex run that exits 0 with a valid answer is
+// completed, also where its stream holds a top-level `error` notice. Only a
+// failed run or a non-zero exit carries a vendor failure.
+#[test]
+fn a_completed_codex_run_with_an_error_notice_carries_no_vendor_failure() {
+    let harness = harness_for("codex");
+    let mut stdout = codex_stdout(&envelope_json("success"));
+    stdout.insert_str(
+        stdout.find('\n').expect("a first line") + 1,
+        &format!("{}\n", json!({"type":"error","message":"Reconnecting 1/5"})),
+    );
+    let outcome = run(&harness, RecordingRuntime::replying(&stdout), task("go")).expect("ran");
+    assert_eq!(outcome.process_outcome, ProcessOutcome::Completed);
+    assert_eq!(outcome.refusal, None);
+    assert_eq!(outcome.vendor_failure, None);
+}
+
+// CCP-FR-NJKA, EAC-FR-KBVA: a Claude Code run that exits non-zero with a
+// result of subtype `success` and `is_error` false reports no failure, so it
+// carries no vendor failure.
+#[test]
+fn a_non_zero_claude_exit_with_a_success_result_carries_no_vendor_failure() {
+    let harness = harness_for("claude_code");
+    let stdout = claude_result(json!({
+        "type": "result", "subtype": "success", "is_error": false,
+        "result": "done", "session_id": SESSION_PLACEHOLDER
+    }));
+    let outcome =
+        run(&harness, RecordingRuntime::refused(&stdout, "", 1), task("go")).expect("ran");
+    assert_eq!(outcome.process_outcome, ProcessOutcome::NonZeroExit);
+    assert_eq!(outcome.vendor_failure, None);
+}

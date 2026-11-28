@@ -55,3 +55,36 @@ fn an_agent_that_ran_keeps_its_non_zero_exit() {
     assert_eq!(other.process_outcome, ProcessOutcome::NonZeroExit);
     assert_eq!(other.exit_code, Some(1));
 }
+
+// EAC-FR-17, EAC-FR-24: a run that the deadline or the caller stopped is that
+// stop, also where the Docker CLI then ended with 125 and wrote nothing on
+// stdout. Only a run that ended on its own is read as a refused launch.
+#[test]
+fn a_stopped_run_with_exit_125_is_not_launch_failed() {
+    let harness = harness_for("claude_code");
+    for (end, expected) in
+        [(RunEnd::TimedOut, ProcessOutcome::Timeout), (RunEnd::Cancelled, ProcessOutcome::Cancelled)]
+    {
+        let runtime = Arc::new(RecordingRuntime {
+            script: Script::Stopped {
+                end,
+                exit_code: 125,
+                stderr: "docker: Error response from daemon: container stopped.\n".into(),
+            },
+            available: true,
+            image_available: true,
+            launch_error: None,
+            remove_fails: false,
+            runs: StdMutex::new(Vec::new()),
+            removed: StdMutex::new(Vec::new()),
+            images_asked: StdMutex::new(Vec::new()),
+            socket_group: StdMutex::new(None),
+            socket_probes: StdMutex::new(Vec::new()),
+            socket_cancels_seen: StdMutex::new(Vec::new()),
+        });
+        let outcome = run(&harness, runtime.clone(), task("go"))
+            .unwrap_or_else(|e| panic!("{end:?}: not a launch failure, got {e:?}"));
+        assert_eq!(outcome.process_outcome, expected, "{end:?}");
+        assert_eq!(runtime.removed.lock().unwrap().len(), 1, "the container is removed");
+    }
+}

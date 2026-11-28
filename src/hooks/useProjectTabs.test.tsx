@@ -388,8 +388,14 @@ describe("closing a project tab (PJT-FR-PCCL)", () => {
 
   it("NTF-FR-TSRL: a tab that activates shows no toast", async () => {
     const { result } = mount(deps());
-    act(() => result.current.activateTab("/work/b"));
-    await waitFor(() => expect(api.activateProjectWindow).toHaveBeenCalled());
+    await act(async () => {
+      result.current.activateTab("/work/b");
+      // The activation answered, and the handler of its answer ran.
+      const answers = api.activateProjectWindow.mock.results;
+      await answers[answers.length - 1]?.value;
+      await Promise.resolve();
+    });
+    expect(api.activateProjectWindow).toHaveBeenCalledWith("/work/b");
     expect(visibleToasts()).toEqual([]);
   });
 });

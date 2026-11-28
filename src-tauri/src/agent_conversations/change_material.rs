@@ -6,6 +6,40 @@
 
 use super::*;
 
+/// AGC-FR-HETC: the line that stands in place of a file that cannot be read.
+pub(super) const UNREADABLE_CHANGE_FILE: &str =
+    "[This file could not be read. Its content is not included.]\n\n";
+
+/// AGC-FR-HETC: the bytes of the change file `path` at `at`. A file that went
+/// away after the listing reads as empty. A file that is there and cannot be
+/// read gives the line that names it with no content, so the agent never takes
+/// it for an empty file. The cause is logged.
+pub(super) fn change_file_bytes(
+    site: &crate::change_proposals::ChangeSite,
+    path: &str,
+    at: &std::path::Path,
+) -> Result<Vec<u8>, InputPart> {
+    match site.working_copy.read_bytes(at) {
+        Ok(bytes) => Ok(bytes),
+        Err(crate::fs::FsError::NotFound { .. }) => Ok(Vec::new()),
+        Err(e) => {
+            crate::logging::log_warn(
+                &crate::logging::Unpublished,
+                &crate::logging::BUFFER,
+                &[crate::logging::Domain::Ai, crate::logging::Domain::Backend],
+                "a change file could not be read for the agent material",
+                crate::log_fields! {
+                    "stream_id" => site.stream_id.as_str(),
+                    "change" => site.change.as_str(),
+                    "path" => path,
+                    "error_kind" => e.kind_name(),
+                },
+            );
+            Err(InputPart::Text(UNREADABLE_CHANGE_FILE.to_string()))
+        }
+    }
+}
+
 /// AGC-FR-NBZN: the tag of the material section of a change.
 pub(crate) const TAG_OPENSPEC_CHANGE: &str = "openspec_change";
 
@@ -25,28 +59,10 @@ pub(super) fn change_material(
             continue;
         };
         parts.push(InputPart::Text(format!("--- {path} ---\n")));
-        // AGC-FR-HETC: a file that went away after the listing reads as
-        // empty. A file that is there and cannot be read is named, with no
-        // content, so the agent never takes it for an empty file.
-        let bytes = match site.working_copy.read_bytes(&at) {
+        let bytes = match change_file_bytes(&site, &path, &at) {
             Ok(bytes) => bytes,
-            Err(crate::fs::FsError::NotFound { .. }) => Vec::new(),
-            Err(e) => {
-                crate::logging::log_warn(
-                    &crate::logging::Unpublished,
-                    &crate::logging::BUFFER,
-                    &[crate::logging::Domain::Ai, crate::logging::Domain::Backend],
-                    "a change file could not be read for the agent material",
-                    crate::log_fields! {
-                        "stream_id" => stream_id,
-                        "change" => change,
-                        "path" => path.clone(),
-                        "error_kind" => e.kind_name(),
-                    },
-                );
-                parts.push(InputPart::Text(
-                    "[This file could not be read. Its content is not included.]\n\n".to_string(),
-                ));
+            Err(unreadable) => {
+                parts.push(unreadable);
                 continue;
             }
         };

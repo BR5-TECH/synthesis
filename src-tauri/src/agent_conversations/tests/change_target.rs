@@ -123,6 +123,49 @@ fn an_unreadable_change_file_is_named_and_not_read_as_empty() {
     assert!(body.contains("Users need to log in."), "the other files are read");
 }
 
+// AGC-FR-HETC: for any process, root included. An entry of the change that is
+// there and cannot be read as a file (here a folder at the path of the file)
+// gives the line that names it with no content, and a WARN with the kind of
+// error. A file that went away after the listing reads as empty.
+#[test]
+fn a_change_file_that_cannot_be_read_gives_the_unreadable_line() {
+    let wc = working_copy("ct-unreadable-any");
+    let site = crate::change_proposals::ChangeSite {
+        stream_id: "ct-unreadable-any".into(),
+        change: CHANGE.into(),
+        working_copy: crate::fs::RootFs::for_root(wc.path()),
+    };
+    let folder = site.file_path("specs").expect("a path of the change");
+    assert!(folder.is_dir());
+
+    let Err(InputPart::Text(line)) =
+        crate::agent_conversations::change_material::change_file_bytes(&site, "specs", &folder)
+    else {
+        panic!("a folder is not read as a file");
+    };
+    assert_eq!(line, crate::agent_conversations::change_material::UNREADABLE_CHANGE_FILE);
+    let filter: crate::logging::LogFilter =
+        serde_json::from_value(serde_json::json!({ "query": "ct-unreadable-any" })).unwrap();
+    let logged: Vec<_> = crate::logging::BUFFER
+        .query(&filter, None, 5000)
+        .expect("a page")
+        .records
+        .into_iter()
+        .filter(|r| r.message == "a change file could not be read for the agent material")
+        .collect();
+    assert_eq!(logged.len(), 1);
+    assert_eq!(logged[0].level, crate::logging::LogLevel::Warn);
+    assert_eq!(logged[0].fields.get("path"), Some(&serde_json::json!("specs")));
+    let kind = logged[0].fields.get("error_kind").and_then(|v| v.as_str()).expect("a kind");
+    assert_ne!(kind, "not_found");
+
+    let gone = site.file_path("gone.md").expect("a path of the change");
+    assert_eq!(
+        crate::agent_conversations::change_material::change_file_bytes(&site, "gone.md", &gone),
+        Ok(Vec::new())
+    );
+}
+
 // AGC-FR-OYJX: a change whose stream is not live, or whose folder is gone, has
 // no context.
 #[test]

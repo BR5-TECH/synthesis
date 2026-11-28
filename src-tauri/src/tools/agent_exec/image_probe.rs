@@ -119,7 +119,7 @@ impl AgentCliExecutor {
         let started = Instant::now();
         let result = match self.probe_isolation_is_sandbox(context) {
             Ok(true) => Ok(ImageProbeOutcome::Skipped),
-            Ok(false) => self.probe(context, request).await,
+            Ok(false) => self.probe(sink, context, request).await,
             Err(_) => {
                 logging::log_warn(
                     sink,
@@ -146,8 +146,9 @@ impl AgentCliExecutor {
         result
     }
 
-    async fn probe(
+    async fn probe<S: LogSink + Clone + Send + Sync + 'static>(
         &self,
+        sink: &S,
         context: &LaunchContext<'_>,
         request: ImageProbeRequest,
     ) -> Result<ImageProbeOutcome, AgentExecutionError> {
@@ -177,11 +178,26 @@ impl AgentCliExecutor {
         if runtime.ensure_available().await.is_err() {
             return Err(AgentExecutionError::RuntimeUnavailable);
         }
-        runtime.ensure_image(&image).await.map_err(|error| match error {
-            RuntimeError::ImageUnavailable => AgentExecutionError::ImageUnavailable(vendor.clone()),
-            RuntimeError::Unavailable => AgentExecutionError::RuntimeUnavailable,
-            RuntimeError::LaunchFailed(reason) => AgentExecutionError::LaunchFailed(reason),
-        })?;
+        // EAC-FR-GRVN: a cancel during the pull ends the probe as cancelled,
+        // with no container created.
+        let ready =
+            super::image_pull::ensure_image(sink, runtime.as_ref(), &image, &request.cancellation)
+                .await
+                .map_err(|error| match error {
+                    RuntimeError::ImageUnavailable => {
+                        AgentExecutionError::ImageUnavailable(vendor.clone())
+                    }
+                    RuntimeError::Unavailable => AgentExecutionError::RuntimeUnavailable,
+                    RuntimeError::LaunchFailed(reason) => AgentExecutionError::LaunchFailed(reason),
+                })?;
+        if ready == super::image_pull::ImageReady::Cancelled {
+            return Ok(ImageProbeOutcome::Ran(ImageProbe {
+                end: RunEnd::Cancelled,
+                exit_status: None,
+                stdout: Vec::new(),
+                stderr: Vec::new(),
+            }));
+        }
 
         let spec = probe_spec(&image, request.command);
         let argv = spec.docker_run_args();

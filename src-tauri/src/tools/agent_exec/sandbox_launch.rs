@@ -201,6 +201,17 @@ impl AgentCliExecutor {
             export_root: self.export_root()?,
             gateway: gateway.route.as_ref(),
         };
+        // EAC-FR-33: an event of the sandbox runtime that the run does not
+        // read goes to the log at debug level.
+        let unread_event = |event: &str| {
+            logging::log_debug(
+                sink,
+                &BUFFER,
+                &[Domain::Ai, Domain::Backend],
+                "sandbox process event was not read",
+                log_fields! { "vm" => vm, "event" => event },
+            );
+        };
         let process = SandboxProcess {
             vendor_args: &run.container.vendor_args,
             workdir: &run.container.workdir,
@@ -213,6 +224,7 @@ impl AgentCliExecutor {
             stderr_limit: protocol::LIMIT_STDERR,
             observer: Some(run.observer),
             final_event: run.final_event,
+            unread_event: Some(&unread_event),
         };
         logging::log_info(
             sink,

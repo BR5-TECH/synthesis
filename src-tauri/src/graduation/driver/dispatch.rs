@@ -130,6 +130,7 @@ fn not_dispatched() -> AgentExecution {
         resume_unavailable: false,
         session: None,
         refusal: None,
+        vendor_failure: None,
         container_removed: true,
     }
 }

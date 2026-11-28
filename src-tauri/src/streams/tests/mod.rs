@@ -282,6 +282,7 @@ impl crate::graduation::driver::GraduationDispatch<tauri::test::MockRuntime> for
                 duration_ms: 0,
                 resume_unavailable: false,
                 refusal: None,
+                vendor_failure: None,
                 session: None,
                 container_removed: true,
             })

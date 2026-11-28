@@ -191,8 +191,8 @@ impl DockerRuntime for MockDockerRuntime {
         Box::pin(async { Ok(()) })
     }
 
-    fn ensure_image<'a>(&'a self, _image: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
-        Box::pin(async { Ok(()) })
+    fn has_image<'a>(&'a self, _image: &'a str) -> BoxFuture<'a, Result<bool, RuntimeError>> {
+        Box::pin(async { Ok(true) })
     }
 
     fn run<'a>(

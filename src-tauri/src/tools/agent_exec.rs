@@ -57,6 +57,7 @@ pub mod devcontainer_pool;
 mod docker_in_docker;
 mod host_dirs;
 pub mod image_probe;
+mod image_pull;
 pub mod interactive;
 mod launch;
 mod launch_env;
@@ -385,6 +386,11 @@ pub struct AgentExecution {
     /// EAC-FR-22: why the answer was refused. Present only for
     /// [`ProcessOutcome::InvalidStructuredOutput`].
     pub refusal: Option<protocol::EnvelopeInvalid>,
+    /// EAC-FR-KBVA: the failure message the vendor reported, masked by the
+    /// rule of EAC-FR-29, on one line, and cut to at most 300 characters.
+    /// Present only where `refusal` is `vendor_run_failed` and the vendor
+    /// reported a message.
+    pub vendor_failure: Option<String>,
     /// EAC-FR-26: whether the container's removal was confirmed. `false` means
     /// one may still be running under a name this application will never reuse
     /// — a fact a caller can act on, and one that would otherwise be visible

@@ -156,11 +156,9 @@ pub fn resume_argv(
     args
 }
 
-/// CCP-FR-WZJS: the text the milestone reminder hook gives the agent after
-/// each tool call. Fixed, and it holds no single quote, so the hook command can
-/// quote it whole.
-pub const MILESTONE_REMINDER: &str = "Milestone reminder: if you are now in a different milestone, \
-write its start marker in your next text message. A start marker marks every earlier milestone done.";
+// CCP-FR-WZJS: the text the milestone reminder hook gives the agent after
+// each tool call. One text for both vendors.
+use super::super::milestone::REMINDER as MILESTONE_REMINDER;
 
 /// CCP-FR-WZJS / EAC-FR-WBIF: `--settings` with one `PostToolUse` hook for every
 /// tool, whose command prints the fixed `additionalContext` object.
@@ -309,6 +307,23 @@ pub fn reported_session(stdout: &str) -> Option<String> {
         .filter(|id| !id.is_empty())
 }
 
+/// CCP-FR-NJKA: the failure message of a failed run. It is the `result` text
+/// of the last result event where `is_error` is `true` and that text is not
+/// blank; otherwise it is the `subtype`.
+pub fn reported_failure(stdout: &str) -> Option<String> {
+    let event = stdout
+        .lines()
+        .rev()
+        .filter_map(|line| serde_json::from_str::<Value>(line.trim()).ok())
+        .find(|event| event.get(KEY_TYPE).and_then(Value::as_str) == Some(EVENT_RESULT))?;
+    let is_error = event.get(KEY_IS_ERROR).and_then(Value::as_bool) == Some(true);
+    let result = event.get(KEY_RESULT).and_then(Value::as_str).filter(|t| !t.trim().is_empty());
+    match result {
+        Some(text) if is_error => Some(text.to_string()),
+        _ => event.get(KEY_SUBTYPE).and_then(Value::as_str).map(str::to_string),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Observed activity (CCP-FR-27)
 // ---------------------------------------------------------------------------
@@ -404,8 +419,13 @@ fn message_activity(
 
     let mut kind = ActivityKind::Message;
     let mut parts: Vec<String> = Vec::new();
+    // EAC-FR-33 / CCP-FR-27: a block outside the vocabulary is named, never
+    // dropped.
+    let mut unread = false;
     for block in blocks {
         let Some(block) = block.as_object() else {
+            unread = true;
+            parts.push(format!("unread block {}", one_line(&block.to_string())));
             continue;
         };
         match block.get(KEY_TYPE).and_then(Value::as_str) {
@@ -437,12 +457,25 @@ fn message_activity(
                 let marker = if failed { "failed" } else { "ok" };
                 parts.push(format!("← {marker}"));
             }
-            _ => {}
+            Some(other) => {
+                unread = true;
+                parts.push(format!("unread block {}", one_line(other)));
+            }
+            None => {
+                unread = true;
+                parts.push("unread block without a type".to_string());
+            }
         }
     }
 
     if parts.is_empty() {
         parts.push(event_type.to_string());
+    }
+    // A tool call, a tool result, or reasoning keeps its kind beside an unread
+    // block, because that is what the reader is following. An event with
+    // nothing more than text and an unread block is unrecognized.
+    if unread && kind == ActivityKind::Message {
+        kind = ActivityKind::Unrecognized;
     }
     VendorActivity { kind, summary: parts.join(" · ") }
 }

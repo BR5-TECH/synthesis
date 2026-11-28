@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use super::final_event::FinalEventRule;
-use super::launch_outcome::{remove_confirmed, resume_unavailable};
+use super::launch_outcome::{cancelled_before_launch, remove_confirmed, resume_unavailable};
 use super::*;
 
 impl AgentCliExecutor {
@@ -456,13 +456,37 @@ impl AgentCliExecutor {
             // that cannot find or fetch it is `ImageUnavailable`. `ensure_image`
             // inspects before it pulls, so an image the author built locally runs
             // without a registry ever being reached.
-            runtime.ensure_image(&image).await.map_err(|error| match error {
+            // EAC-FR-GRVN: the pull has its own bound and the launch's token.
+            let ready = super::image_pull::ensure_image(
+                sink,
+                runtime.as_ref(),
+                &image,
+                &request.cancellation,
+            )
+            .await
+            .map_err(|error| match error {
                 RuntimeError::ImageUnavailable => {
                     AgentExecutionError::ImageUnavailable(vendor.clone())
                 }
                 RuntimeError::Unavailable => AgentExecutionError::RuntimeUnavailable,
                 RuntimeError::LaunchFailed(reason) => AgentExecutionError::LaunchFailed(reason),
             })?;
+            if ready == super::image_pull::ImageReady::Cancelled {
+                // EAC-FR-25: a cancel during the pull is a cancelled run. No
+                // container was created, so there is nothing to remove.
+                logging::log_info(
+                    sink,
+                    &BUFFER,
+                    &[Domain::Ai, Domain::Backend],
+                    "agent execution finished",
+                    log_fields! {
+                        "vendor" => vendor.as_str(),
+                        "outcome" => ProcessOutcome::Cancelled.as_str(),
+                        "duration_ms" => started.elapsed().as_millis() as u64,
+                    },
+                );
+                return Ok(cancelled_before_launch(started));
+            }
         }
 
         // --- 7. The invocation ------------------------------------------------
@@ -743,6 +767,20 @@ impl AgentCliExecutor {
                         final_event,
                     })
                     .await;
+                // EAC-FR-24: a kill that the runtime refused. The forced
+                // removal below still asks for the container to go.
+                if outcome.as_ref().is_ok_and(|ran| ran.stop_unconfirmed) {
+                    logging::log_warn(
+                        sink,
+                        &BUFFER,
+                        &[Domain::Ai, Domain::Backend],
+                        "agent container kill was not confirmed",
+                        log_fields! {
+                            "vendor" => vendor.as_str(),
+                            "container" => container_name.as_str(),
+                        },
+                    );
+                }
 
                 // EAC-FR-26: removal is confirmed on *every* path out, including the
                 // one where the run itself failed. `--rm` handles a clean exit; a
@@ -809,6 +847,17 @@ impl AgentCliExecutor {
             expected_session_id,
             request.task.result_contract,
         );
+        // EAC-FR-KBVA: a failed run carries what the vendor said about it,
+        // masked as every other path out of this tool is (EAC-FR-29).
+        if execution.refusal == Some(EnvelopeInvalid::VendorRunFailed) {
+            execution.vendor_failure = execution
+                .stdout
+                .as_utf8()
+                .and_then(|text| descriptor.reported_failure(text))
+                .and_then(|message| {
+                    protocol::vendor_failure_line(&message, &observer.secret_refs())
+                });
+        }
         // EAC-FR-IGXZ: a Codex session says which mode it ran under, whatever
         // the envelope reported, so a later resume can tell.
         if let (Some(mode), Some(session)) = (codex_auth_mode, execution.session.as_mut()) {

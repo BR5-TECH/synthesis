@@ -53,6 +53,7 @@ impl AgentCliExecutor {
             resume_unavailable: false,
             session,
             refusal: None,
+            vendor_failure: None,
             container_removed,
         };
         // EAC-FR-22: a refused turn says why.
@@ -170,6 +171,25 @@ pub(super) fn resume_unavailable(started: Instant) -> AgentExecution {
         resume_unavailable: true,
         session: None,
         refusal: None,
+        vendor_failure: None,
+        container_removed: true,
+    }
+}
+
+/// EAC-FR-GRVN / EAC-FR-25: the result of a launch that the caller cancelled
+/// before its container was created, for example during the image pull.
+pub(super) fn cancelled_before_launch(started: Instant) -> AgentExecution {
+    AgentExecution {
+        process_outcome: ProcessOutcome::Cancelled,
+        exit_code: None,
+        response: None,
+        stdout: CapturedStream::default(),
+        stderr: CapturedStream::default(),
+        duration_ms: started.elapsed().as_millis() as u64,
+        resume_unavailable: false,
+        session: None,
+        refusal: None,
+        vendor_failure: None,
         container_removed: true,
     }
 }

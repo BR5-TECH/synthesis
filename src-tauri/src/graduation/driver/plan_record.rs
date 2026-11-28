@@ -32,7 +32,7 @@ pub(super) fn begin<R: tauri::Runtime>(
     // A plan update is read in place of the check gate (OPU-FR-MBIY).
     run.checkpoint.check_gate = None;
     run.checkpoint.continue_check_correction = None;
-    let _ = crate::graduation::save_run(app, run);
+    let _ = crate::graduation::save_run_logged(app, run, "plan_record::begin");
     proceed(app, run, worktree)
 }
 
@@ -114,7 +114,7 @@ fn keep<R: tauri::Runtime>(
     recording: &PlanRecording,
 ) {
     run.checkpoint.plan.recording = Some(recording.clone());
-    let _ = crate::graduation::save_run(app, run);
+    let _ = crate::graduation::save_run_logged(app, run, "plan_record::keep");
 }
 
 /// OPU-FR-FOPN, OPU-FR-MCSG: every step has succeeded. The rest is written

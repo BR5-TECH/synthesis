@@ -27,7 +27,12 @@ pub enum EntryKind {
 
 impl EntryKind {
     pub(super) fn of(meta: &fs::Metadata) -> EntryKind {
-        let ft = meta.file_type();
+        EntryKind::of_type(meta.file_type())
+    }
+
+    /// The kind that a file type names, for a walker that read the type with
+    /// the directory listing. Nothing is read again.
+    pub fn of_type(ft: fs::FileType) -> EntryKind {
         if ft.is_symlink() {
             EntryKind::Symlink
         } else if ft.is_dir() {

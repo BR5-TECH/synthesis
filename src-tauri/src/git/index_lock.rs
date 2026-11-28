@@ -47,7 +47,7 @@ impl IndexLock {
         // rather than by a bare path call (FSA-FR-18).
         let fs =
             fsa::FsAccess::builder().allow_root(&git_dir).build().map_err(|e| e.to_string())?;
-        if git_dir.join("index.lock").exists() {
+        if fs.exists(git_dir.join("index.lock")) {
             return Ok(None);
         }
         let path = git_dir.join(OWN_LOCK);

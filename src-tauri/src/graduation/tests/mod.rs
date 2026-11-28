@@ -83,6 +83,7 @@ mod pr_summary_turn;
 mod prompts;
 mod propose_run;
 mod review_checkout;
+mod run_order_writes;
 mod run_progress;
 mod run_summary;
 mod scheduler;

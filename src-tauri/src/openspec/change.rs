@@ -9,6 +9,7 @@
 //! in the working copy of the location (OSM-FR-HHUD).
 
 use crate::project::OpenProject as _;
+use crate::project_scope::context::JoinLogged as _;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -561,10 +562,12 @@ pub async fn read_openspec_change<R: tauri::Runtime>(
     location: ChangeLocation,
     name: String,
 ) -> Result<ChangeDetail, Box<OpenSpecFailure>> {
+    let log_sink = app.clone();
     crate::project_scope::context::spawn_blocking(move || {
         read_openspec_change_now(&app, location, &name)
     })
     .await
+    .join_logged(&log_sink, "openspec::read_openspec_change")
     .map_err(|_| Box::new(OpenSpecFailure::new(super::failure::CODE_FAILED)))?
 }
 

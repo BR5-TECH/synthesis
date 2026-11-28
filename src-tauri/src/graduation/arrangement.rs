@@ -56,23 +56,30 @@ pub fn reorder_graduation_run<R: tauri::Runtime>(
     // project keeps its place in the order.
     let fs = store::store_fs(&app)?;
     let base = store::store_base(&app)?;
-    let mut index = store::read_queue_index(&fs, &base, &queue.project_key);
-    let mut ours: Vec<usize> = index
-        .runs
-        .iter()
-        .enumerate()
-        .filter(|(_, e)| members.iter().any(|m| m == &e.run_id))
-        .map(|(i, _)| i)
-        .collect();
-    ours.sort_unstable();
-    let mut ordered: Vec<store::QueueIndexEntry> =
-        ours.iter().map(|i| index.runs[*i].clone()).collect();
-    let moved = ordered.remove(actual);
-    ordered.insert(new_position, moved);
-    for (slot, entry) in ours.iter().zip(ordered) {
-        index.runs[*slot] = entry;
-    }
-    store::write_queue_index(&fs, &base, &index)?;
+    // GRD-FR-KYFJ: the order is read strictly and written under its hold.
+    store::update_queue_index(&app, &fs, &base, &queue.project_key, |index| {
+        let mut ours: Vec<usize> = index
+            .runs
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| members.iter().any(|m| m == &e.run_id))
+            .map(|(i, _)| i)
+            .collect();
+        ours.sort_unstable();
+        let mut ordered: Vec<store::QueueIndexEntry> =
+            ours.iter().map(|i| index.runs[*i].clone()).collect();
+        // The listing and the stored order can differ when a write landed
+        // between them, so a position the stored order lacks is stale.
+        if actual >= ordered.len() || new_position >= ordered.len() {
+            return Err(format!("{ERR_QUEUE_POSITION_STALE}: {actual}"));
+        }
+        let moved = ordered.remove(actual);
+        ordered.insert(new_position, moved);
+        for (slot, entry) in ours.iter().zip(ordered) {
+            index.runs[*slot] = entry;
+        }
+        Ok(())
+    })?;
     events::announce_queue(&app, &announced);
     queue::project_queue(&app).ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())
 }

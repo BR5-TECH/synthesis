@@ -32,7 +32,9 @@ pub(super) fn refuse_dirty(
     // A working copy that cannot be opened reports no uncommitted path, which
     // would read as clean. A stream whose directory has gone is refused here
     // rather than merged from a tree nothing can see (WKS-FR-AXRD).
-    if !stream_worktree.is_dir() {
+    // Git opens this working copy itself, outside the instance, so the check
+    // before it asks the operating system the same way.
+    if !fsa::probe_is_dir(stream_worktree) {
         return Err(ERR_STREAM_MISSING.to_string());
     }
     // WKS-FR-JVLM: a merge writes the base worktree and not the stream's.

@@ -112,6 +112,43 @@ fn a_malformed_project_config_is_a_typed_error_unlike_the_local_store() {
     assert_eq!(line_endings_for(&crate::fs::RootFs::for_root(dir.path())), LineEndings::Lf);
 }
 
+/// The `WARN` records that name why `project.toml` could not be read.
+fn unreadable_config_causes() -> Vec<serde_json::Value> {
+    let filter: crate::logging::LogFilter = serde_json::from_value(serde_json::json!({})).unwrap();
+    crate::logging::BUFFER
+        .query(&filter, None, 5000)
+        .unwrap()
+        .records
+        .into_iter()
+        .filter(|r| r.message == "project settings could not read project.toml")
+        .filter_map(|r| r.fields.get("cause").cloned())
+        .collect()
+}
+
+// PSS-FR-10: a `project.toml` that cannot be read for an I/O cause has the one
+// typed error too, and the record tells it apart from a parse failure. An
+// absent file is the defaults and records nothing.
+#[test]
+fn an_unreadable_project_config_records_its_cause() {
+    let dir = TempDir::new().unwrap();
+    let root = crate::fs::RootFs::for_root(dir.path());
+    assert!(load_project_config_from(&root).is_ok(), "an absent file is the defaults");
+    assert!(unreadable_config_causes().is_empty());
+
+    // A folder where the file should be cannot be read as one.
+    std::fs::create_dir_all(dir.path().join(".synthesis/project.toml")).unwrap();
+    assert_eq!(load_project_config_from(&root).unwrap_err(), ERR_MALFORMED_PROJECT_CONFIG);
+    assert_eq!(unreadable_config_causes(), vec![serde_json::json!("io")]);
+
+    std::fs::remove_dir(dir.path().join(".synthesis/project.toml")).unwrap();
+    std::fs::write(dir.path().join(".synthesis/project.toml"), "not = [valid").unwrap();
+    assert_eq!(load_project_config_from(&root).unwrap_err(), ERR_MALFORMED_PROJECT_CONFIG);
+    assert_eq!(
+        unreadable_config_causes(),
+        vec![serde_json::json!("io"), serde_json::json!("parse")]
+    );
+}
+
 #[test]
 fn an_unknown_line_ending_value_falls_back_to_the_default() {
     // A `project.toml` written by a newer build must not break the status

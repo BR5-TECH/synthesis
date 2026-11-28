@@ -141,13 +141,23 @@ fn to_entries(root: &crate::fs::RootFs, changes: Vec<MemberChanges<'_>>) -> Vec<
         if !rel.to_ascii_lowercase().ends_with(".md") {
             return scanning::ContentFacts::default();
         }
-        let path = root_owned.join(rel);
-        if !path.is_file() {
-            return scanning::ContentFacts::default();
-        }
-        match root.read_text(path) {
+        // `read_text` refuses a path that is not a readable file, so no
+        // separate check stands before it.
+        match root.read_text(root_owned.join(rel)) {
             Ok(text) => scanning::read_content_facts(&text),
-            Err(_) => scanning::ContentFacts::default(),
+            Err(error) => {
+                // The type then comes from path convention and assignments
+                // alone. A listing repeats on every change, so the record is
+                // DEBUG. No app handle reaches this function.
+                crate::logging::log_debug(
+                    &crate::logging::Unpublished,
+                    &crate::logging::BUFFER,
+                    &[crate::logging::Domain::Backend],
+                    "changes classified a file without its content",
+                    crate::log_fields! { "path" => rel, "error" => error.to_string() },
+                );
+                scanning::ContentFacts::default()
+            }
         }
     };
 

@@ -6,6 +6,7 @@ use super::errors::error;
 use super::model::{MapPlanError, MapPlanProposal};
 use super::recording::open_store;
 use super::{deciding, rules, store};
+use crate::project_scope::context::JoinLogged as _;
 
 /// MPR-FR-TQVZ, `"list map plan proposals (discussion id)"`: the proposals of the
 /// Map discussion, oldest first, each row with its `blocked_by` (MPR-FR-YLKL).
@@ -90,5 +91,6 @@ where
 {
     crate::project_scope::context::spawn_blocking(work)
         .await
+        .join_logged(&crate::logging::Unpublished, "map_plan::run_off_thread")
         .map_err(|_| error("store_unavailable", "The operation stopped unexpectedly."))?
 }

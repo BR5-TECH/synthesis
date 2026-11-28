@@ -172,7 +172,7 @@ impl<'a> Throwaway<'a> {
         main: &git2::Repository,
         commit: git2::Oid,
     ) -> Result<(git2::Repository, PathBuf), String> {
-        if !crate::graduation::is_directory(fs, &self.home) {
+        if !fs.is_dir(&self.home) {
             fs.create_dir(&self.home).map_err(|e| e.to_string())?;
         }
         let nonce = self.free_nonce(fs, main, new_checkout_nonce)?;

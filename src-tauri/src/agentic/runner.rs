@@ -20,12 +20,10 @@ pub trait FileProbe: Send + Sync {
     /// vendor's own login directory is on this machine (AIC-FR-30); nothing
     /// here opens it or reads a byte of it.
     ///
-    /// Defaulted rather than required so the module's existing probe stubs stay
-    /// as they are — a test that cares points this at a real scratch directory,
-    /// which is a truer fixture than a stubbed boolean anyway.
-    fn dir_exists(&self, path: &Path) -> bool {
-        path.is_dir()
-    }
+    /// Required, so that no probe reaches the disk by a default: a test probe
+    /// answers from its own fixture, and the real probe asks through the named
+    /// exception of `crate::fs::path_probe`.
+    fn dir_exists(&self, path: &Path) -> bool;
 }
 
 /// What a finished child process said.
@@ -63,29 +61,24 @@ pub trait CliRunner: Send + Sync {
 /// Production filesystem probe.
 pub struct RealFileProbe;
 
+/// FSA-FR-19 exception, deliberate: `path` is a CLI binary the *user* named
+/// (AII-FR-05) or one detection found on `PATH` — `/usr/local/bin/claude`,
+/// somewhere in a Homebrew prefix, anywhere on the machine — or a vendor's own
+/// login folder. It is not project content and lies outside every allowlisted
+/// root by construction, so routing it through the shared instance would
+/// refuse every real path. Each answer comes from the named probes of
+/// `crate::fs::path_probe`, which read nothing.
 impl FileProbe for RealFileProbe {
     fn exists(&self, path: &Path) -> bool {
-        path.is_file()
+        crate::fs::probe_is_file(path)
     }
 
-    /// FSA-FR-19 exception, deliberate: `path` is a CLI binary the *user*
-    /// named (AII-FR-05) or one detection found on `PATH` — `/usr/local/bin/claude`,
-    /// somewhere in a Homebrew prefix, anywhere on the machine. It is not
-    /// project content and lies outside every allowlisted root by construction,
-    /// so routing it through the shared instance would refuse every real
-    /// binary. Nothing is read: this asks the OS whether a path is an
-    /// executable file and discards everything else.
-    #[cfg(unix)]
     fn is_executable(&self, path: &Path) -> bool {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::metadata(path)
-            .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-            .unwrap_or(false)
+        crate::fs::probe_is_executable(path)
     }
 
-    #[cfg(not(unix))]
-    fn is_executable(&self, path: &Path) -> bool {
-        path.is_file()
+    fn dir_exists(&self, path: &Path) -> bool {
+        crate::fs::probe_is_dir(path)
     }
 }
 

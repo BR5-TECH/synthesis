@@ -368,6 +368,9 @@ mod model;
 mod reconcile;
 /// The one path that records a proposal.
 mod recording;
+/// The rollback of an update that did not complete, which every proposal store
+/// shares.
+pub(crate) mod rollback;
 /// The one path that updates the open proposal.
 mod updating;
 

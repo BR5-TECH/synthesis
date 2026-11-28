@@ -52,7 +52,7 @@ pub(crate) fn ensure<R: tauri::Runtime>(
     let main = primary(app)?;
     let name = registration(&run.id);
 
-    let stands = crate::graduation::is_directory(&fs, &target);
+    let stands = fs.is_dir(&target);
     if stands && crate::streams::registers_worktree(&main, &name) {
         return Ok(target);
     }
@@ -73,7 +73,7 @@ pub(crate) fn ensure<R: tauri::Runtime>(
         )?;
     }
     if let Some(parent) = target.parent() {
-        if !crate::graduation::is_directory(&fs, parent) {
+        if !fs.is_dir(parent) {
             fs.create_dir(parent).map_err(|e| e.to_string())?;
         }
     }
@@ -138,9 +138,7 @@ pub(crate) fn stands<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &Graduat
         return false;
     };
     let worktree = base.merge_worktree(&run.id);
-    if crate::graduation::store_fs(app)
-        .is_ok_and(|fs| crate::graduation::is_directory(&fs, &worktree))
-    {
+    if crate::graduation::store_fs(app).is_ok_and(|fs| fs.is_dir(&worktree)) {
         return true;
     }
     let Ok(main) = primary(app) else {

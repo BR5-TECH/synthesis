@@ -242,6 +242,9 @@ mod tests {
         fn is_executable(&self, path: &Path) -> bool {
             self.exists(path)
         }
+        fn dir_exists(&self, _path: &Path) -> bool {
+            false
+        }
     }
 
     // DVC-FR-XZCD: the login PATH comes first, then the npm global folders.

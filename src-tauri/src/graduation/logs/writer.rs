@@ -53,7 +53,7 @@ impl LogPaths {
 /// GRS-FR-KDOY: create both streams, so a run that has emitted nothing still
 /// has two readable ones.
 pub fn initialize(fs: &FsAccess, paths: &LogPaths) -> Result<(), Box<GraduationLogFailure>> {
-    if !paths.directory.is_dir() {
+    if !fs.is_dir(&paths.directory) {
         fs.create_dir(&paths.directory).map_err(|error| {
             GraduationLogFailure::write(
                 CODE_STREAM_CREATE_FAILED,
@@ -65,7 +65,7 @@ pub fn initialize(fs: &FsAccess, paths: &LogPaths) -> Result<(), Box<GraduationL
     }
     for stream in [GraduationLogStream::Activity, GraduationLogStream::Structured] {
         let path = paths.stream(stream);
-        if path.is_file() {
+        if fs.is_file(&path) {
             continue;
         }
         fs.create_file(&path, fsa::CreateMode::Exclusive).map_err(|error| {
@@ -312,7 +312,7 @@ fn read_pending(fs: &FsAccess, paths: &LogPaths) -> Vec<GraduationLogRecord> {
 
 fn clear_pending(fs: &FsAccess, paths: &LogPaths) {
     let path = paths.pending();
-    if path.exists() {
+    if fs.exists(&path) {
         let _ = fs.delete_path(&path, false);
     }
 }

@@ -2,6 +2,7 @@
 //! a long turn runs (AGC-FR-YMFC, AGC-FR-PGSJ, AGC-FR-TUNO).
 
 use super::*;
+use crate::project_scope::context::JoinLogged as _;
 use crate::project_scope::ProjectStores;
 use tauri::Manager;
 
@@ -160,9 +161,11 @@ pub async fn write_voice_progress_update<R: tauri::Runtime>(
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<ProgressUpdate, String> {
     let key = project.anchor().ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())?;
+    let log_sink = app.clone();
     crate::project_scope::context::spawn_blocking(move || {
         progress_update_impl(&app, &key, &activity, &spoken_language)
     })
     .await
+    .join_logged(&log_sink, "agent_conversations::write_voice_progress_update")
     .map_err(|_| ERR_PROGRESS_UPDATE_FAILED.to_string())?
 }

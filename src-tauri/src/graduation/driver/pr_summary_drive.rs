@@ -39,7 +39,7 @@ pub(super) async fn drive<R: tauri::Runtime>(
     if run.checkpoint.answer_correction.is_some() || run.checkpoint.resume.is_some() {
         run.checkpoint.answer_correction = None;
         run.checkpoint.resume = None;
-        let _ = crate::graduation::save_run(app, run);
+        let _ = crate::graduation::save_run_logged(app, run, "pr_summary_drive::drive");
     }
     // GRD-FR-TYVT: the head tip and the merge base are pinned once.
     if !pin(app, run) {
@@ -272,7 +272,7 @@ fn pin<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &mut GraduationRun) ->
                 data.head_tip = Some(head.to_string());
                 data.merge_base = Some(merge_base.to_string());
             }
-            let _ = crate::graduation::save_run(app, run);
+            let _ = crate::graduation::save_run_logged(app, run, "pr_summary_drive::pin");
             logging::log_info(
                 app,
                 &crate::logging::BUFFER,

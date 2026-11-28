@@ -9,6 +9,7 @@
 //! (GRL-FR-HSZD).
 
 use crate::project::OpenProject as _;
+use crate::project_scope::context::JoinLogged as _;
 use std::path::Path;
 
 use super::*;
@@ -46,6 +47,7 @@ pub async fn apply_progress<R: tauri::Runtime>(
         seam.apply_instructions(&owned, &crate::logging::BUFFER, active.as_ref(), &at, &name)
     })
     .await
+    .join_logged(app, "graduation::change_review::apply_progress")
     .unwrap_or(Err(crate::openspec::OpenSpecReadError::CliOutputUnreadable));
     match outcome {
         Ok(progress) => {

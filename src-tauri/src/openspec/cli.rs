@@ -62,17 +62,8 @@ pub trait CliProbe: Send + Sync {
 pub struct RealCliProbe;
 
 impl CliProbe for RealCliProbe {
-    #[cfg(unix)]
     fn is_executable(&self, path: &Path) -> bool {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::metadata(path)
-            .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-            .unwrap_or(false)
-    }
-
-    #[cfg(not(unix))]
-    fn is_executable(&self, path: &Path) -> bool {
-        path.is_file()
+        crate::fs::probe_is_executable(path)
     }
 
     fn modified(&self, path: &Path) -> Option<SystemTime> {

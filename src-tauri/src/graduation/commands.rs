@@ -644,7 +644,8 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
     // the caller names belong to a stream run and are not read.
     if let Some(target) = discarded.direct_target.clone() {
         image_preflight(&app)?;
-        if !std::path::Path::new(&target.worktree_path).is_dir() {
+        // A pinned worktree can stand outside every root of the instance.
+        if !fsa::probe_is_dir(std::path::Path::new(&target.worktree_path)) {
             return Err(ERR_DIRECT_WORKTREE_MISSING.to_string());
         }
         let stream_name = crate::streams::stream_of(&app, &discarded.stream_id)

@@ -161,8 +161,10 @@ where
     let proposal_id = record.id.clone();
 
     // PCP-FR-RKJI: the bytes a failed append puts back.
-    let prior_hunks = root.read_text(at(&dir, &proposal_id, HUNKS_EXT)).ok();
-    let prior_record = root.read_text(at(&dir, &proposal_id, RECORD_EXT)).ok();
+    let rollback = super::rollback::UpdateRollback::capture(
+        root,
+        [at(&dir, &proposal_id, HUNKS_EXT), at(&dir, &proposal_id, RECORD_EXT)],
+    );
 
     // PCP-FR-FDBD: a legacy proposal names its one hunk `legacy`.
     ledger::backfill_legacy_ledger(&mut record);
@@ -220,19 +222,7 @@ where
     record.legacy = false;
     ledger::resettle(&mut record);
 
-    let restore = || {
-        match &prior_hunks {
-            Some(text) => {
-                let _ = root.write_text_atomic(at(&dir, &proposal_id, HUNKS_EXT), text);
-            }
-            None => {
-                let _ = root.delete_under(&dir, format!("{proposal_id}.{HUNKS_EXT}"), false);
-            }
-        }
-        if let Some(text) = &prior_record {
-            let _ = root.write_text_atomic(at(&dir, &proposal_id, RECORD_EXT), text);
-        }
-    };
+    let restore = || rollback.restore(app, "prompt_proposals::update");
     if root.write_text_atomic(at(&dir, &proposal_id, HUNKS_EXT), &plan.doc.to_toml()).is_err()
         || root.write_toml_atomic(at(&dir, &proposal_id, RECORD_EXT), &record).is_err()
     {

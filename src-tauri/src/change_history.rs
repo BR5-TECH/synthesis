@@ -5,6 +5,7 @@
 //! reads the versions from Git and keeps no record of its own. It reads Git
 //! objects alone and writes nothing (CVH-FR-DVTL).
 
+use crate::project_scope::context::JoinLogged as _;
 use std::path::Path;
 
 use git2::{Oid, Repository, Tree};
@@ -349,6 +350,7 @@ pub async fn list_change_versions<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
+    let log_sink = app.clone();
     crate::project_scope::context::spawn_blocking(move || {
         let started = std::time::Instant::now();
         let outcome =
@@ -357,6 +359,7 @@ where
         outcome
     })
     .await
+    .join_logged(&log_sink, "change_history::list_change_versions")
     .map_err(|_| ERR_READ_FAILED.to_string())?
 }
 
@@ -372,6 +375,7 @@ pub async fn read_change_version<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
+    let log_sink = app.clone();
     crate::project_scope::context::spawn_blocking(move || {
         let started = std::time::Instant::now();
         let outcome = resolve(&app, &stream_id, &change)
@@ -380,6 +384,7 @@ where
         outcome
     })
     .await
+    .join_logged(&log_sink, "change_history::read_change_version")
     .map_err(|_| ERR_READ_FAILED.to_string())?
 }
 

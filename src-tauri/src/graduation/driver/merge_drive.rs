@@ -180,7 +180,7 @@ pub(super) fn prepare<R: tauri::Runtime>(
     // merge snapshot.
     if run.base_commit.is_none() {
         run.base_commit = run.merge.as_ref().map(|data| data.snapshot_commit.clone());
-        let _ = crate::graduation::save_run(app, run);
+        let _ = crate::graduation::save_run_logged(app, run, "merge_drive::prepare");
     }
     Some(worktree)
 }
@@ -225,7 +225,7 @@ pub(super) fn apply_again<R: tauri::Runtime>(
         return Step::Stop;
     }
     run.checkpoint.resume_part = None;
-    let _ = crate::graduation::save_run(app, run);
+    let _ = crate::graduation::save_run_logged(app, run, "merge_drive::apply_again");
     finish_merge(app, run, worktree)
 }
 
@@ -285,7 +285,7 @@ pub(super) fn finish_merge<R: tauri::Runtime>(
             // The result is durable before anything that can fail is attempted:
             // the merge has reached the base branch, and a loop that stopped now
             // completes the run rather than applying the merge a second time.
-            let _ = crate::graduation::save_run(app, run);
+            let _ = crate::graduation::save_run_logged(app, run, "merge_drive::finish_merge");
             // GRD-FR-UXXF: the stream's completed draft runs land on the base
             // branch in the operation that applied the merge.
             record_merge_landings(app, run);

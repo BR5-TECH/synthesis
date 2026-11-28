@@ -136,7 +136,7 @@ pub(super) fn prepare<R: tauri::Runtime>(
         Ok((path, seed)) => {
             if run.base_commit.as_deref() != Some(seed.as_str()) {
                 run.base_commit = Some(seed);
-                let _ = crate::graduation::save_run(app, run);
+                let _ = crate::graduation::save_run_logged(app, run, "rework_workspace::prepare");
             }
             Some(path)
         }

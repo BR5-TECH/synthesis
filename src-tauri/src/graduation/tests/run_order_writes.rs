@@ -137,3 +137,64 @@ fn two_saves_at_the_same_time_both_survive() {
     expected.sort();
     assert_eq!(stored, expected, "every saved run is in the order");
 }
+
+/// The records of `level` that the diagnostic buffer holds with `message` and
+/// a field equal to `needle`.
+fn records(
+    level: crate::logging::LogLevel,
+    message: &str,
+    needle: &str,
+) -> Vec<crate::logging::LogRecord> {
+    let filter: crate::logging::LogFilter =
+        serde_json::from_value(serde_json::json!({ "query": needle })).unwrap();
+    crate::logging::BUFFER
+        .query(&filter, None, 5000)
+        .expect("a page")
+        .records
+        .into_iter()
+        .filter(|r| r.level == level && r.message == message)
+        .collect()
+}
+
+// GRD-FR-KYFJ: the refused write emits an `ERROR` record, and a save whose
+// result the caller drops names the run and the operation in a second one.
+#[test]
+fn a_refused_save_is_recorded_with_the_run_and_the_operation() {
+    let fx = quiet_fixture();
+    let stream = fx.stream("editor");
+    fx.enqueue(&stream, "first");
+    std::fs::write(order_path(&fx), b"runs = [").expect("a corrupt order");
+
+    let mut run = unsaved_run(&fx, &stream, "second");
+    let saved = crate::graduation::save_run_logged(&fx.app, &mut run, "test::save");
+    assert!(saved.is_err(), "the save is refused");
+
+    use crate::logging::LogLevel;
+    let refusal = "graduation refused to change a run order it cannot read";
+    assert!(
+        !records(LogLevel::Error, refusal, &fx.project_key()).is_empty(),
+        "the refusal is an ERROR record"
+    );
+    let failed = records(LogLevel::Error, "graduation could not save a run", &run.id);
+    assert_eq!(failed.len(), 1, "one record names the failed save");
+    assert_eq!(failed[0].fields.get("op"), Some(&serde_json::json!("test::save")));
+}
+
+// GRD-FR-LGDV: a run whose record is not there is an unknown run, and so is a
+// run whose record cannot be read, with its cause recorded as a `WARN`.
+#[test]
+fn an_unreadable_run_record_is_an_unknown_run_with_its_cause_recorded() {
+    let fx = quiet_fixture();
+    let stream = fx.stream("editor");
+    let absent = crate::graduation::load_run(&fx.app, "g-not-there");
+    assert_eq!(absent.err().as_deref(), Some(crate::graduation::ERR_UNKNOWN_RUN));
+
+    let run = fx.enqueue(&stream, "first");
+    let base = crate::graduation::store_base(&fx.app).expect("a store root");
+    std::fs::write(base.record(&run.id), b"id = ").expect("a corrupt record");
+    let unreadable = crate::graduation::load_run(&fx.app, &run.id);
+    assert_eq!(unreadable.err().as_deref(), Some(crate::graduation::ERR_UNKNOWN_RUN));
+    let warned =
+        records(crate::logging::LogLevel::Warn, "graduation could not read a run record", &run.id);
+    assert_eq!(warned.len(), 1, "the cause is recorded");
+}

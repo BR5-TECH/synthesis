@@ -284,7 +284,7 @@ pub(super) fn record_hold<R: tauri::Runtime>(
         log_fields! { "run_id" => run_id.to_string() },
     );
     run.target_hold = hold;
-    let _ = runs::save_run(app, &mut run);
+    let _ = runs::save_run_logged(app, &mut run, "direct::record_hold");
     events::announce_queue(app, &run);
 }
 

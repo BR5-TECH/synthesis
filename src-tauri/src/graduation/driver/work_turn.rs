@@ -91,14 +91,14 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
         if matches!(kind, TurnKind::Continued(_)) && (settled.is_some() || escalated) {
             run.checkpoint.continue_check_correction = None;
             if escalated {
-                let _ = crate::graduation::save_run(app, run);
+                let _ = crate::graduation::save_run_logged(app, run, "work_turn::work_turn");
             }
         }
         // OPU-FR-XSRD: a plan update correction turn may answer an escalation,
         // which spends the correction.
         if matches!(kind, TurnKind::Plan(_)) && escalated {
             run.checkpoint.plan.correction = None;
-            let _ = crate::graduation::save_run(app, run);
+            let _ = crate::graduation::save_run_logged(app, run, "work_turn::work_turn");
         }
         let Some(execution) = settled else {
             return Step::Stop;
@@ -149,7 +149,7 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
         // GRL-FR-BVTS: saved before the step is dispatched.
         run.checkpoint.check_gate =
             Some(GraduationCheckGate { cause, step, resume: session_of(&execution) });
-        let _ = crate::graduation::save_run(app, run);
+        let _ = crate::graduation::save_run_logged(app, run, "work_turn::work_turn");
     }
 }
 
@@ -336,7 +336,7 @@ fn accept<R: tauri::Runtime>(
         );
     }
     run.checkpoint.agent_account = account_of(execution);
-    let _ = crate::graduation::save_run(app, run);
+    let _ = crate::graduation::save_run_logged(app, run, "work_turn::accept");
     if !logs::emit(
         app,
         run,

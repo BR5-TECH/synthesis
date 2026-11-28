@@ -9,11 +9,35 @@ pub fn load_run<R: tauri::Runtime>(
 ) -> Result<GraduationRun, String> {
     let fs = store::store_fs(app)?;
     let base = store::store_base(app)?;
-    let mut run =
-        store::read_run_record(&fs, &base, run_id).map_err(|_| ERR_UNKNOWN_RUN.to_string())?;
+    let mut run = read_record(app, &fs, &base, run_id)?;
     // GRS-FR-ZTCF: a run this process writes is read with its live log indexes.
     logs::overlay_live(app, &mut run);
     Ok(run)
+}
+
+/// One run's record. A record that is not there is an unknown run. Any other
+/// failure is an unknown run to the caller too, and its cause is recorded as a
+/// `WARN`.
+fn read_record<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    fs: &fsa::FsAccess,
+    base: &StoreBase,
+    run_id: &str,
+) -> Result<GraduationRun, String> {
+    match fs.read_toml::<GraduationRun>(base.record(run_id)) {
+        Ok(run) => Ok(run),
+        Err(fsa::FsError::NotFound { .. }) => Err(ERR_UNKNOWN_RUN.to_string()),
+        Err(error) => {
+            logging::log_warn(
+                app,
+                &BUFFER,
+                &[Domain::Backend],
+                "graduation could not read a run record",
+                log_fields! { "run_id" => run_id, "error" => error.to_string() },
+            );
+            Err(ERR_UNKNOWN_RUN.to_string())
+        }
+    }
 }
 
 /// GXD-FR-QGYA: write one run durably, and tell every reader.
@@ -80,6 +104,30 @@ pub fn save_run<R: tauri::Runtime>(
     })?;
     events::announce_run(app, run);
     Ok(())
+}
+
+/// [`save_run`] for a caller that goes on whether or not the save landed.
+///
+/// A failed save is recorded as an `ERROR` that names the run and the
+/// operation, so that it is not lost where the caller drops the result.
+pub fn save_run_logged<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &mut GraduationRun,
+    op: &str,
+) -> Result<(), String> {
+    let saved = save_run(app, run);
+    // A refused move is recorded as a `WARN` where it is refused (GRD-FR-KSMB).
+    let refused_move = |error: &String| error.starts_with(ERR_RUN_STATE_NOT_PERMITTED);
+    if let Some(error) = saved.as_ref().err().filter(|error| !refused_move(error)) {
+        logging::log_error(
+            app,
+            &BUFFER,
+            &[Domain::Backend],
+            "graduation could not save a run",
+            log_fields! { "run_id" => run.id.clone(), "op" => op, "error" => error.clone() },
+        );
+    }
+    saved
 }
 
 /// GXD-FR-HGSU: record what an agent stopped to ask.

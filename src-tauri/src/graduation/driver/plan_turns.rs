@@ -75,7 +75,7 @@ pub(super) fn route_plan_findings<R: tauri::Runtime>(
         findings: verdict.findings.clone(),
         resume: run.checkpoint.plan.last_work_session.clone(),
     });
-    let _ = crate::graduation::save_run(app, run);
+    let _ = crate::graduation::save_run_logged(app, run, "plan_turns::route_plan_findings");
     let plans = verdict.findings.iter().filter(|f| f.is_plan()).count();
     logging::log_info(
         app,
@@ -285,7 +285,7 @@ pub(super) fn after_answer<R: tauri::Runtime>(
                 findings: Vec::new(),
                 resume: work_turn::session_of(execution),
             });
-            let _ = crate::graduation::save_run(app, run);
+            let _ = crate::graduation::save_run_logged(app, run, "plan_turns::after_answer");
             PlanNext::Correct
         }
         (None, None, _) => PlanNext::Gate,

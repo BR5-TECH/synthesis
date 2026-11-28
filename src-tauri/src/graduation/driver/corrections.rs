@@ -91,11 +91,15 @@ pub(super) async fn execute_with_correction<R: tauri::Runtime>(
     if cancellation.is_cancelled() || cancellation_reason_of(app, &run.id).is_some() {
         if let Ok(mut stored) = crate::graduation::load_run(app, &run.id) {
             stored.checkpoint.answer_correction = Some(pending.clone());
-            let _ = crate::graduation::save_run(app, &mut stored);
+            let _ = crate::graduation::save_run_logged(
+                app,
+                &mut stored,
+                "corrections::execute_with_correction",
+            );
         }
         return Corrected::Settle(Box::new(outcome), bound);
     }
-    let _ = crate::graduation::save_run(app, run);
+    let _ = crate::graduation::save_run_logged(app, run, "corrections::execute_with_correction");
     logging::log_warn(
         app,
         &crate::logging::BUFFER,

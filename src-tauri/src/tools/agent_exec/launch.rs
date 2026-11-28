@@ -935,69 +935,12 @@ impl AgentCliExecutor {
             }));
         }
         if execution.process_outcome != ProcessOutcome::Completed {
-            // EAC-FR-29: the excerpt is masked against everything this launch
-            // handed the container that a record may not carry — the secrets in
-            // its environment, the credential paths that are a credential's
-            // location rather than its value, and the session identities. The
-            // session ids are here because EAC-FR-29 bars a session or resume
-            // field from *any* record without exception, and a CLI that cannot
-            // find a session names it in the sentence that says so — which is
-            // exactly the sentence this excerpt exists to carry.
-            // EAC-FR-42: an execution carrying the semantic-rebase mount gets
-            // no excerpt at all. Its streams are file contents rather than
-            // diagnostics, and an excerpt cut from them would put specification
-            // text in the session buffer by the one route nobody writes on
-            // purpose.
-            let stderr_excerpt = if observer.logs_activity {
-                protocol::stderr_excerpt(
-                    &execution.stderr.bytes,
-                    execution.stderr.truncated,
-                    &observer.secret_refs(),
-                )
-            } else {
-                None
-            };
-            logging::log_warn(
+            super::finish::warn_incomplete(
                 sink,
-                &BUFFER,
-                &[Domain::Ai, Domain::Backend],
-                "agent execution did not complete",
-                log_fields! {
-                    "vendor" => vendor.as_str(),
-                    // The one thing that makes a failed turn findable while it
-                    // is still on the machine: `docker logs` is gone with the
-                    // container, but the name is what a reader searches their
-                    // own shell history and this session's INFO records for.
-                    "container" => container_name.as_str(),
-                    "outcome" => execution.process_outcome.as_str(),
-                    // Why the output was rejected, where that is the reason.
-                    // "invalid_structured_output" alone leaves a reader unable
-                    // to tell prose from a schema violation from a stream that
-                    // was cut short.
-                    "reason" => execution.refusal.as_ref().map(EnvelopeInvalid::as_str),
-                    // EAC-FR-29 keeps every byte of both streams out of a
-                    // record. Their shape is not a byte of them, and it is what
-                    // separates the failures a reader would otherwise have to
-                    // guess between: a CLI that refused its arguments writes a
-                    // line to stderr and nothing to stdout, one that died
-                    // mid-answer writes to stdout and stops, and one that never
-                    // started writes to neither.
-                    "exit_code" => execution.exit_code,
-                    "stdout_bytes" => execution.stdout.bytes.len(),
-                    "stderr_bytes" => execution.stderr.bytes.len(),
-                    "stdout_truncated" => execution.stdout.truncated,
-                    "stderr_truncated" => execution.stderr.truncated,
-                    // The same number the INFO record above carries, not a
-                    // second reading of the clock. Two records a reader lines up
-                    // side by side should not disagree about how long one run
-                    // took.
-                    "duration_ms" => execution.duration_ms,
-                    // The sentence the CLI itself wrote about why it stopped.
-                    // Everything above narrows a failure down; this is what
-                    // names it, and without it a reader has to reproduce the
-                    // container by hand to read one line.
-                    "stderr_excerpt" => stderr_excerpt,
-                },
+                &observer,
+                vendor.as_str(),
+                &container_name,
+                &execution,
             );
         }
 

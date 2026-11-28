@@ -9,6 +9,7 @@ import { TerminalsPanel } from "./TerminalsPanel";
 import { resetToasts, visibleToasts } from "../../state/toasts";
 import { TERMINAL_CLOSE_FAILED_KEY, TERMINAL_PIN_FAILED_KEY } from "../../state/terminalToasts";
 import { commands, resetTerminalFixtures, serve, session } from "./terminalFixtures";
+import { logWarn } from "../../logging";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const f = await import("./terminalFixtures");
@@ -363,7 +364,10 @@ describe("Restored persistent terminals", () => {
 });
 
 describe("a failed close or pin (NTF-FR-TSRL)", () => {
-  beforeEach(() => resetToasts());
+  beforeEach(() => {
+    resetToasts();
+    vi.mocked(logWarn).mockClear();
+  });
   afterEach(() => resetToasts());
 
   const toast = (key: string) => visibleToasts().find((t) => t.key === key);
@@ -383,6 +387,32 @@ describe("a failed close or pin (NTF-FR-TSRL)", () => {
       }),
     );
     expect(row("Host shell 1")).toBeInTheDocument();
+    expect(vi.mocked(logWarn)).toHaveBeenCalledWith(["frontend"], "terminal close failed", {
+      terminalId: "a",
+      code: "terminal_close_failed",
+    });
+  });
+
+  it("NTF-FR-TSRL, TRM-FR-OCSN: when more than one close fails, one Error toast counts them", async () => {
+    await seed([
+      session({ id: "a", label: "Host shell 1", state: "exited", exitCode: 0 }),
+      session({ id: "b", label: "Host shell 2", state: "exited", exitCode: 0 }),
+    ]);
+    serve("close_terminal", () => {
+      throw { code: "terminal_close_failed" };
+    });
+    renderPanel();
+    fireEvent.contextMenu(row("Host shell 1"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Close all terminals" }));
+    await waitFor(() =>
+      expect(toast(TERMINAL_CLOSE_FAILED_KEY)).toMatchObject({
+        level: "Error",
+        body: "2 terminals could not be closed.",
+      }),
+    );
+    expect(row("Host shell 1")).toBeInTheDocument();
+    expect(row("Host shell 2")).toBeInTheDocument();
+    expect(vi.mocked(logWarn)).toHaveBeenCalledTimes(2);
   });
 
   it("NTF-FR-TSRL, TRM-FR-OCSN: a close of a session the backend does not know shows no toast", async () => {
@@ -412,5 +442,30 @@ describe("a failed close or pin (NTF-FR-TSRL)", () => {
       }),
     );
     expect(row("Host shell 1")).not.toHaveAttribute("data-pinned");
+    expect(vi.mocked(logWarn)).toHaveBeenCalledWith(["frontend"], "terminal pin failed", {
+      terminalId: "a",
+      code: "terminal_store_unavailable",
+    });
+  });
+
+  it("NTF-FR-TSRL, TRM-FR-AHXU: an unpin that fails shows an Error toast and leaves the row pinned", async () => {
+    await seed([session({ id: "a", pinned: true })]);
+    serve("set_terminal_pinned", () => {
+      throw { code: "terminal_store_unavailable" };
+    });
+    renderPanel();
+    fireEvent.contextMenu(row("Host shell 1"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Unpin terminal" }));
+    await waitFor(() =>
+      expect(toast(TERMINAL_PIN_FAILED_KEY)).toMatchObject({
+        level: "Error",
+        body: "The terminal could not be unpinned.",
+      }),
+    );
+    expect(row("Host shell 1")).toHaveAttribute("data-pinned", "true");
+    expect(vi.mocked(logWarn)).toHaveBeenCalledWith(["frontend"], "terminal pin failed", {
+      terminalId: "a",
+      code: "terminal_store_unavailable",
+    });
   });
 });

@@ -199,7 +199,18 @@ fn committer() -> &'static Committer {
 fn ensure_thread() {
     static STARTED: OnceLock<()> = OnceLock::new();
     STARTED.get_or_init(|| {
-        std::thread::Builder::new().name("draft-event-committer".to_string()).spawn(run).ok();
+        if std::thread::Builder::new().name("draft-event-committer".to_string()).spawn(run).is_err()
+        {
+            // No draft event is committed in this session. The drafts stay on
+            // disk, and the author can commit them by hand.
+            crate::logging::log_error(
+                &crate::logging::Unpublished,
+                &crate::logging::BUFFER,
+                &[crate::logging::Domain::Backend],
+                "the draft event committer thread could not start",
+                crate::logging::Fields::new(),
+            );
+        }
     });
 }
 

@@ -24,8 +24,32 @@ pub(super) fn change_material(
         let Ok(at) = site.file_path(&path) else {
             continue;
         };
-        let bytes = site.working_copy.read_bytes(&at).unwrap_or_default();
         parts.push(InputPart::Text(format!("--- {path} ---\n")));
+        // AGC-FR-HETC: a file that went away after the listing reads as
+        // empty. A file that is there and cannot be read is named, with no
+        // content, so the agent never takes it for an empty file.
+        let bytes = match site.working_copy.read_bytes(&at) {
+            Ok(bytes) => bytes,
+            Err(crate::fs::FsError::NotFound { .. }) => Vec::new(),
+            Err(e) => {
+                crate::logging::log_warn(
+                    &crate::logging::Unpublished,
+                    &crate::logging::BUFFER,
+                    &[crate::logging::Domain::Ai, crate::logging::Domain::Backend],
+                    "a change file could not be read for the agent material",
+                    crate::log_fields! {
+                        "stream_id" => stream_id,
+                        "change" => change,
+                        "path" => path.clone(),
+                        "error_kind" => e.kind_name(),
+                    },
+                );
+                parts.push(InputPart::Text(
+                    "[This file could not be read. Its content is not included.]\n\n".to_string(),
+                ));
+                continue;
+            }
+        };
         match String::from_utf8(bytes) {
             // AGC-FR-HETC: a file that is not text is named, with no content.
             Err(_) => parts.push(InputPart::Text(

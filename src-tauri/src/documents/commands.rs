@@ -7,6 +7,7 @@
 //! before the user has chosen it (DPN-FR-FDVO). Each command refuses with the
 //! typed error code of `DocumentsError` as a string.
 
+use crate::project_scope::context::JoinLogged;
 use std::path::PathBuf;
 
 use tauri_plugin_dialog::DialogExt;
@@ -64,6 +65,7 @@ pub async fn pick_document_sources(
         lifecycle::add_picked_sources(&handle, mode, picked).map_err(String::from)
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "documents::commands::pick_document_sources")
     .map_err(|e| format!("picker task failed: {e}"))?
 }
 
@@ -97,6 +99,7 @@ pub async fn remove_document_source(
         lifecycle::remove_source(&app, &path).map_err(String::from)
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "documents::commands::remove_document_source")
     .map_err(|e| format!("remove task failed: {e}"))?
 }
 
@@ -116,6 +119,7 @@ pub async fn read_document(app: tauri::AppHandle, id: String) -> Result<Document
         })
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "documents::commands::read_document")
     .map_err(|e| format!("read task failed: {e}"))?
 }
 
@@ -136,5 +140,6 @@ pub async fn read_document_pdf(app: tauri::AppHandle, id: String) -> Result<Docu
         })
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "documents::commands::read_document_pdf")
     .map_err(|e| format!("read task failed: {e}"))?
 }

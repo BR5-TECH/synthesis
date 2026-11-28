@@ -141,6 +141,48 @@ fn a_cancelled_cli_build_reports_cancelled() {
     );
 }
 
+/// PSS-FR-28, PSS-FR-29: a CLI that started a process of its own, as the
+/// Docker CLI starts its build plugin, does not hold the build open. A cancel
+/// stops the whole group and is reported, and a CLI that exits while that
+/// process still holds its output reports its own result at once.
+#[cfg(unix)]
+#[test]
+fn a_process_the_cli_started_does_not_hold_the_build_open() {
+    struct Cancelled(bool);
+    impl ImageBuildSink for Cancelled {
+        fn progress(&self, _: &str, _: Option<u64>, _: Option<u64>, _: &str) {}
+        fn cancelled(&self) -> bool {
+            self.0
+        }
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let request = ImageBuildRequest {
+        vendor: "codex".into(),
+        operation_id: "op-3".into(),
+        image_reference: "acme/agent".into(),
+        dockerfile: "Dockerfile".into(),
+        project_root: dir.path().to_path_buf(),
+        context_root: dir.path().to_path_buf(),
+        placement: DockerfilePlacement::InContext("Dockerfile".into()),
+    };
+    let plugin = dir.path().join("plugin-docker");
+    std::fs::write(&plugin, "#!/bin/sh\nsleep 120 &\nsleep 120\n").unwrap();
+    std::fs::set_permissions(&plugin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        build_with_cli(plugin.to_str().unwrap(), &request, &Cancelled(true)),
+        BuildTerminal::Cancelled
+    );
+
+    let exits = dir.path().join("exits-docker");
+    std::fs::write(&exits, "#!/bin/sh\nsleep 120 &\necho built\nexit 0\n").unwrap();
+    std::fs::set_permissions(&exits, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        build_with_cli(exits.to_str().unwrap(), &request, &Cancelled(false)),
+        BuildTerminal::Succeeded
+    );
+}
+
 // -- the build context (PSS-FR-26) -----------------------------------
 
 /// The archive `pack_context` produces for `root`, as the entries it holds

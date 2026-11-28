@@ -79,7 +79,10 @@ pub(super) fn read_stream(
     store: &StreamStore,
     stream_id: &str,
 ) -> Option<WorkStream> {
-    let mut stream: WorkStream = fs.read_toml(store.record(stream_id)).ok()?;
+    let mut stream: WorkStream = fs
+        .read_toml(store.record(stream_id))
+        .map_err(|e| crate::logging::log_skipped_record("work stream", stream_id, &e))
+        .ok()?;
     mark_missing(fs, &mut stream);
     Some(stream)
 }

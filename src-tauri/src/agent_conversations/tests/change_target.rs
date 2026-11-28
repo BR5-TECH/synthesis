@@ -87,6 +87,42 @@ fn the_change_builder_holds_every_file_of_the_change() {
     assert_eq!(tags, crate::agent_conversations::CHANGE_INPUT_TAGS.to_vec());
 }
 
+// AGC-FR-HETC: a file of the change that cannot be read is named with no
+// content. The agent never sees it as an empty file, and the other files are
+// still there.
+#[cfg(unix)]
+#[test]
+fn an_unreadable_change_file_is_named_and_not_read_as_empty() {
+    if crate::fs::permission_probe::skip_without_enforcement(
+        "an_unreadable_change_file_is_named_and_not_read_as_empty",
+        crate::fs::permission_probe::Injection::Read,
+    ) {
+        return;
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let h = Harness::new(vec![]);
+    let wc = working_copy("ct-unreadable");
+    let tasks = wc.path().join(format!("openspec/changes/{CHANGE}/tasks.md"));
+    std::fs::set_permissions(&tasks, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let thread = open(&h, "ct-unreadable", None);
+    let input = build_input(
+        Roots::same(&h.root()),
+        &ConversationOrigin::of(&thread),
+        &thread.comments[0].id,
+    );
+    std::fs::set_permissions(&tasks, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+    let body = &input[0].body;
+    let at = body.find("--- tasks.md ---").expect("the file is named");
+    assert!(
+        body[at..].starts_with(
+            "--- tasks.md ---\n[This file could not be read. Its content is not included.]"
+        ),
+        "{body}"
+    );
+    assert!(body.contains("Users need to log in."), "the other files are read");
+}
+
 // AGC-FR-OYJX: a change whose stream is not live, or whose folder is gone, has
 // no context.
 #[test]

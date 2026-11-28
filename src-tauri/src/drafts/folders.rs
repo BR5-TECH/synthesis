@@ -149,6 +149,15 @@ pub fn move_draft_to_folder_impl(
     id: &str,
     folder: &str,
 ) -> Result<DraftSummary, String> {
+    super::draft_lock::with_draft_lock(id, || move_draft_to_folder_locked(root, id, folder))
+}
+
+/// [`move_draft_to_folder_impl`] for a caller that holds the draft lock.
+fn move_draft_to_folder_locked(
+    root: &fs::RootFs,
+    id: &str,
+    folder: &str,
+) -> Result<DraftSummary, String> {
     let at = find_draft(root, id)?;
     // DRS-FR-QPSC: a GitHub-shadow draft stays where it was created.
     if let Ok(record) = read_record_at(root, &at.dir, id) {

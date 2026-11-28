@@ -6,6 +6,7 @@
 //! the destination the author chose in the save dialog.
 
 use crate::project::OpenProject as _;
+use crate::project_scope::context::JoinLogged;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -143,7 +144,8 @@ pub async fn export_document<R: tauri::Runtime>(
         let render = diagram_renderer(&pictures, &diagrams::render_png);
         run_export(&worker, &BUFFER, root.as_ref(), &job, &render, &emit)
     })
-    .await;
+    .await
+    .join_logged(&crate::logging::Unpublished, "document_export::commands::export_document");
     match joined {
         Ok(outcome) => outcome.map_err(str::to_string),
         Err(_) => {
@@ -247,7 +249,11 @@ pub async fn list_export_calm_sources<R: tauri::Runtime>(
         let root = worker.open_project_state().and_then(|p| p.require_root().ok());
         run_list_calm_sources(&worker, &BUFFER, root.as_ref(), &path)
     })
-    .await;
+    .await
+    .join_logged(
+        &crate::logging::Unpublished,
+        "document_export::commands::list_export_calm_sources",
+    );
     match joined {
         Ok(outcome) => outcome.map_err(str::to_string),
         Err(_) => Err(ERR_READ_FAILED.to_string()),

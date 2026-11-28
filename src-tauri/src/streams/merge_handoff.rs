@@ -14,6 +14,7 @@
 //! In OpenSpec mode the request first archives, on the stream branch, each
 //! OpenSpec change that the stream built (WKS-FR-PXYH, `OAR-openspec-archive.md`).
 
+use crate::project_scope::context::JoinLogged;
 use crate::project_scope::ProjectStores;
 
 use super::commands::{
@@ -64,6 +65,7 @@ pub async fn merge_work_stream<R: tauri::Runtime>(
         merge_work_stream_blocking(&app, &stream_id, publication)
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "streams::merge_handoff::merge_work_stream")
     .map_err(|error| Refusal::Code(format!("the merge check did not finish: {error}")))?
 }
 

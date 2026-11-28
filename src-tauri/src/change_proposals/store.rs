@@ -58,7 +58,12 @@ pub(super) fn read_change(
         .filter(|id| is_valid_proposal_id(id))
         // A record that does not read is skipped: one damaged proposal never
         // costs the author the rest.
-        .filter_map(|id| store.read_toml::<ChangeEditProposal>(at(&dir, &id, RECORD_EXT)).ok())
+        .filter_map(|id| {
+            store
+                .read_toml::<ChangeEditProposal>(at(&dir, &id, RECORD_EXT))
+                .map_err(|e| crate::logging::log_skipped_record("change edit proposal", &id, &e))
+                .ok()
+        })
         .collect();
     // CEP-FR-HUFE: most recently created first. Two records of one second are
     // ordered by id, which grows with time, so the newer still comes first.

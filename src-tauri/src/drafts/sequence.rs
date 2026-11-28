@@ -63,6 +63,15 @@ pub fn mark_draft_superseded(
     id: &str,
     marker: SupersededMarker,
 ) -> Result<DraftRecord, String> {
+    super::draft_lock::with_draft_lock(id, || mark_draft_superseded_locked(root, id, marker))
+}
+
+/// [`mark_draft_superseded`] for a caller that holds the draft lock.
+fn mark_draft_superseded_locked(
+    root: &fs::RootFs,
+    id: &str,
+    marker: SupersededMarker,
+) -> Result<DraftRecord, String> {
     let dir = draft_dir(root, id)?;
     let mut record = read_record_at(root, &dir, id)?;
     refuse_shadow_record(&record)?;

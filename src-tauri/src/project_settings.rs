@@ -38,6 +38,7 @@ pub mod image_builder;
 pub mod images;
 use build_seam::AppBuildEvents;
 pub use build_seam::ImageBuilderSeam;
+pub mod local_store;
 pub mod loop_settings;
 pub mod openspec_mode;
 pub mod public_store;
@@ -47,6 +48,8 @@ pub use concurrency::GraduationConcurrency;
 pub use delivery_settings::*;
 pub use docker_in_docker::*;
 pub use github_polling::*;
+pub use local_store::ERR_LOCAL_STORE_UNREADABLE;
+use local_store::{load_local, update_local};
 pub use public_store::*;
 use public_store::{load_public, save_public};
 pub use publication_remote::*;
@@ -405,68 +408,6 @@ pub fn project_toml_path(root: &Path) -> PathBuf {
     synthesis_dir(root).join("project.toml")
 }
 
-/// Read the project-local config, repairing a missing or malformed file to
-/// defaults (PSS-FR-10). Never errors: project-local state is per-machine
-/// convenience, and a damaged file must not block opening the project.
-///
-/// The file is read as a generic table rather than a struct because
-/// `local.toml` is shared with every other project-local consumer. A typed
-/// struct would silently drop the sections it does not declare, and the next
-/// atomic write would delete them from disk.
-///
-/// PSS-FR-14: a `recently_edited` key written by an earlier layout is read back
-/// with the rest and applied to nothing — no `load_*` command of this module
-/// looks at it, so persisted data from that layout influences no command and no
-/// widget. [`save_local`] is what takes it off disk.
-fn load_local(root: &crate::fs::RootFs) -> toml::Table {
-    root.read_toml::<toml::Table>(local_toml_path(root)).unwrap_or_default()
-}
-
-/// Write the project-local config atomically (PSS-FR-04) and make sure
-/// `.synthesis/` carries the ignore rules that keep `local.toml` out of the
-/// repository (PSS-FR-03).
-fn save_local(root: &crate::fs::RootFs, value: &toml::Table) -> Result<(), String> {
-    let _guard = local_store_lock();
-    write_local(root, value)
-}
-
-/// One write of `local.toml` at a time in this process. A read-modify-write
-/// that must not interleave with another holds it across its read too.
-static LOCAL_STORE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-fn local_store_lock() -> std::sync::MutexGuard<'static, ()> {
-    LOCAL_STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-/// [`save_local`] for a caller that already holds [`local_store_lock`].
-fn write_local(root: &crate::fs::RootFs, value: &toml::Table) -> Result<(), String> {
-    // PSS-FR-14: the legacy recently-edited key is dropped by the ordinary write
-    // path rather than by a migration command. Every `save_*` of this module
-    // rewrites the whole table, so the first one a project performs takes the
-    // key off disk and every other persisted value survives the write; a project
-    // never written to again keeps a key that changes nothing.
-    let dropped;
-    let value = if value.contains_key(LEGACY_RECENTLY_EDITED_KEY) {
-        let mut without = value.clone();
-        without.remove(LEGACY_RECENTLY_EDITED_KEY);
-        dropped = without;
-        &dropped
-    } else {
-        // The ordinary path copies nothing: almost every project has no such
-        // key, and every panel state save comes through here.
-        value
-    };
-    let dir = synthesis_dir(root);
-    // No explicit mkdir: every write primitive creates its parents on demand
-    // (FSA-FR-05), so `.synthesis/` comes into being with the first file
-    // written into it.
-    // Best-effort: an ignore file that cannot be written must not lose the
-    // user's setting, but it is attempted before the write so a fresh project
-    // never commits its local state.
-    let _ = root.ensure_gitignored(&dir);
-    root.write_toml_atomic(local_toml_path(root), value).map_err(|e| e.to_string())
-}
-
 // ---------------------------------------------------------------------------
 // Docker image configuration (PSS-FR-22..PSS-FR-30)
 // ---------------------------------------------------------------------------
@@ -723,11 +664,12 @@ pub fn save_changes_panel_state_to(
     root: &crate::fs::RootFs,
     state: ChangesPanelState,
 ) -> Result<(), String> {
-    let mut config = load_local(root);
     let value = toml::Value::try_from(state)
         .map_err(|e| format!("failed to encode changes panel state: {e}"))?;
-    config.insert(CHANGES_PANEL_KEY.to_string(), value);
-    save_local(root, &config)
+    update_local(root, |config| {
+        config.insert(CHANGES_PANEL_KEY.to_string(), value);
+        Ok(())
+    })
 }
 
 #[project_scope_macros::project_scoped]
@@ -793,11 +735,12 @@ pub fn save_library_panel_state_to(
     root: &crate::fs::RootFs,
     state: LibraryPanelState,
 ) -> Result<(), String> {
-    let mut config = load_local(root);
     let value = toml::Value::try_from(state)
         .map_err(|e| format!("failed to encode library panel state: {e}"))?;
-    config.insert(LIBRARY_PANEL_KEY.to_string(), value);
-    save_local(root, &config)
+    update_local(root, |config| {
+        config.insert(LIBRARY_PANEL_KEY.to_string(), value);
+        Ok(())
+    })
 }
 
 #[project_scope_macros::project_scoped]
@@ -856,11 +799,12 @@ pub fn save_notes_panel_state_to(
     root: &crate::fs::RootFs,
     state: NotesPanelState,
 ) -> Result<(), String> {
-    let mut config = load_local(root);
     let value = toml::Value::try_from(state)
         .map_err(|e| format!("failed to encode notes panel state: {e}"))?;
-    config.insert(NOTES_PANEL_KEY.to_string(), value);
-    save_local(root, &config)
+    update_local(root, |config| {
+        config.insert(NOTES_PANEL_KEY.to_string(), value);
+        Ok(())
+    })
 }
 
 #[project_scope_macros::project_scoped]
@@ -923,11 +867,12 @@ pub fn save_drafts_panel_state_to(
     root: &crate::fs::RootFs,
     state: DraftsPanelState,
 ) -> Result<(), String> {
-    let mut config = load_local(root);
     let value = toml::Value::try_from(state)
         .map_err(|e| format!("failed to encode drafts panel state: {e}"))?;
-    config.insert(DRAFTS_PANEL_KEY.to_string(), value);
-    save_local(root, &config)
+    update_local(root, |config| {
+        config.insert(DRAFTS_PANEL_KEY.to_string(), value);
+        Ok(())
+    })
 }
 
 #[project_scope_macros::project_scoped]

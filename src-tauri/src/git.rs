@@ -71,6 +71,7 @@ pub use write_guard::{BranchWriteGuard, ERR_MAIN_BRANCH_WRITE_UNCONFIRMED};
 // Every record helper is this crate's alone; nothing outside reports git.
 pub(crate) use telemetry::*;
 
+use crate::project_scope::context::JoinLogged;
 use crate::project_scope::events::EmitToProject;
 use crate::project_scope::ProjectStores;
 use std::path::Path;
@@ -481,6 +482,7 @@ pub async fn push_current_branch(
         )
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "git::push_current_branch")
     .map_err(|e| format!("push failed: {e}"))?
 }
 
@@ -521,6 +523,7 @@ pub async fn push_branch(
         )
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "git::push_branch")
     .map_err(|e| format!("push failed: {e}"))?
 }
 

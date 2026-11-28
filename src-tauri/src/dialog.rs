@@ -5,6 +5,7 @@
 //! is unit-testable without a real dialog.
 
 use crate::fs;
+use crate::project_scope::context::JoinLogged;
 use tauri_plugin_dialog::DialogExt;
 
 /// FSA-FR-01: open the OS-native folder picker via the Tauri `dialog` plugin and
@@ -31,6 +32,7 @@ pub async fn browse_for_folder(app: tauri::AppHandle) -> Result<fs::BrowseResult
         dialog.blocking_pick_folder().and_then(|fp| fp.into_path().ok())
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "dialog::browse_for_folder")
     .map_err(|e| format!("dialog task failed: {e}"))?;
     Ok(fs::map_dialog_result(picked))
 }
@@ -51,6 +53,7 @@ pub async fn browse_for_file(app: tauri::AppHandle) -> Result<fs::BrowseResult, 
         app.dialog().file().blocking_pick_file().and_then(|fp| fp.into_path().ok())
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "dialog::browse_for_file")
     .map_err(|e| format!("dialog task failed: {e}"))?;
     Ok(fs::map_dialog_result(picked))
 }
@@ -77,6 +80,7 @@ pub async fn browse_for_save_path(
             .and_then(|fp| fp.into_path().ok())
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "dialog::browse_for_save_path")
     .map_err(|e| format!("dialog task failed: {e}"))?;
     Ok(fs::map_dialog_result(picked))
 }

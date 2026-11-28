@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{load_local, save_local, PUBLICATION_REMOTE_KEY};
+use super::{load_local, update_local, PUBLICATION_REMOTE_KEY};
 
 /// PSS-FR-TQFB: the remote a draft publication reuses — a configured Git
 /// remote's name together with its canonicalized URL.
@@ -41,16 +41,19 @@ pub fn save_publication_remote_selection_to(
     root: &crate::fs::RootFs,
     selection: Option<PublicationRemoteSelection>,
 ) -> Result<(), String> {
-    let mut config = load_local(root);
-    match selection {
-        Some(selection) => {
-            let value = toml::Value::try_from(selection)
-                .map_err(|e| format!("failed to encode publication remote: {e}"))?;
-            config.insert(PUBLICATION_REMOTE_KEY.to_string(), value);
+    let value = selection
+        .map(toml::Value::try_from)
+        .transpose()
+        .map_err(|e| format!("failed to encode publication remote: {e}"))?;
+    update_local(root, |config| {
+        match value {
+            Some(value) => {
+                config.insert(PUBLICATION_REMOTE_KEY.to_string(), value);
+            }
+            None => {
+                config.remove(PUBLICATION_REMOTE_KEY);
+            }
         }
-        None => {
-            config.remove(PUBLICATION_REMOTE_KEY);
-        }
-    }
-    save_local(root, &config)
+        Ok(())
+    })
 }

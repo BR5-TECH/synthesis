@@ -27,6 +27,7 @@ pub(crate) mod stack_model;
 pub(crate) mod stack_record;
 mod timeline;
 
+use crate::project_scope::context::JoinLogged;
 use std::time::Instant;
 
 use tauri::Manager;
@@ -362,6 +363,7 @@ pub async fn list_pull_requests(
         list_pull_requests_reported(&app, &logging::BUFFER, &access, &state)
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "git::pull_requests::list_pull_requests")
     .map_err(join_error)?
 }
 
@@ -390,6 +392,7 @@ pub async fn get_pull_request_detail(
         get_pull_request_detail_reported(&app, &logging::BUFFER, &access, id)
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "git::pull_requests::get_pull_request_detail")
     .map_err(join_error)?
 }
 
@@ -418,6 +421,7 @@ pub async fn list_pull_request_timeline(
         list_pull_request_timeline_reported(&app, &logging::BUFFER, &access, id)
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "git::pull_requests::list_pull_request_timeline")
     .map_err(join_error)?
 }
 
@@ -452,6 +456,7 @@ pub async fn create_pull_request(
         create::create_pull_request_reported(&app, &logging::BUFFER, &access, &request)
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "git::pull_requests::create_pull_request")
     .map_err(join_error)?
 }
 
@@ -482,6 +487,7 @@ pub async fn link_pull_request_issues(
         link::link_pull_request_issues_reported(&app, &logging::BUFFER, &access, number, &issues)
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "git::pull_requests::link_pull_request_issues")
     .map_err(join_error)?
 }
 
@@ -499,6 +505,7 @@ pub async fn get_pull_request_head_state(
         create::head_state_reported(&app, &logging::BUFFER, &root, &head, base.as_deref())
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "git::pull_requests::get_pull_request_head_state")
     .map_err(join_error)?
 }
 
@@ -542,6 +549,7 @@ pub async fn get_branch_stack(
         })
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "git::pull_requests::get_branch_stack")
     .map_err(join_error)?
 }
 
@@ -570,6 +578,7 @@ pub async fn add_branch_to_stack(
         })
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "git::pull_requests::add_branch_to_stack")
     .map_err(join_error)?
 }
 
@@ -607,5 +616,6 @@ pub async fn submit_pull_request_to_stack(
         })
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "git::pull_requests::submit_pull_request_to_stack")
     .map_err(join_error)?
 }

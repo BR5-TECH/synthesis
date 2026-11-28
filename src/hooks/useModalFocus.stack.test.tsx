@@ -75,7 +75,7 @@ function TwoDialogs({
 }
 
 describe("two modal dialogs at once", () => {
-  it("SNV-FR-56, GLW-FR-ONEV: a dialog that opens under the dialog on top does not take the focus", () => {
+  it("SNV-FR-MDKF, SNV-FR-56, GLW-FR-ONEV: a dialog that opens under the dialog on top does not take the focus", () => {
     render(<TwoDialogs />);
     fireEvent.click(screen.getByRole("button", { name: "Open upper" }));
     expect(screen.getByRole("button", { name: "Upper first" })).toHaveFocus();
@@ -85,14 +85,14 @@ describe("two modal dialogs at once", () => {
     expect(screen.getByRole("button", { name: "Upper first" })).toHaveFocus();
   });
 
-  it("SNV-FR-56, GLW-FR-ONEV: an autoFocus field of the dialog under it gives the focus back", () => {
+  it("SNV-FR-MDKF, SNV-FR-56, GLW-FR-ONEV: an autoFocus field of the dialog under it gives the focus back", () => {
     render(<TwoDialogs lowerAutoFocus />);
     fireEvent.click(screen.getByRole("button", { name: "Open upper" }));
     fireEvent.click(screen.getByRole("button", { name: "Open lower" }));
     expect(screen.getByRole("button", { name: "Upper first" })).toHaveFocus();
   });
 
-  it("SNV-FR-56, GLW-FR-ONEV: only the dialog on top handles Tab", () => {
+  it("SNV-FR-MDKF, SNV-FR-56, GLW-FR-ONEV: only the dialog on top handles Tab", () => {
     render(<TwoDialogs />);
     fireEvent.click(screen.getByRole("button", { name: "Open upper" }));
     fireEvent.click(screen.getByRole("button", { name: "Open lower" }));
@@ -104,7 +104,7 @@ describe("two modal dialogs at once", () => {
     expect(upperDone).toHaveFocus();
   });
 
-  it("SNV-FR-56, DFI-FR-EBIL: only the dialog on top handles Escape", () => {
+  it("SNV-FR-MDKF, SNV-FR-56, DFI-FR-EBIL: only the dialog on top handles Escape", () => {
     const onCloseUpper = vi.fn();
     const onCloseLower = vi.fn();
     render(<TwoDialogs onCloseUpper={onCloseUpper} onCloseLower={onCloseLower} />);
@@ -117,7 +117,7 @@ describe("two modal dialogs at once", () => {
     expect(screen.getByRole("dialog", { name: "Lower" })).toBeInTheDocument();
   });
 
-  it("SNV-FR-56, GLW-FR-ONEV: when the dialog on top closes, the dialog under it takes its first focus and the keyboard", () => {
+  it("SNV-FR-MDKF, SNV-FR-56, GLW-FR-ONEV: when the dialog on top closes, the dialog under it takes its first focus and the keyboard", () => {
     const onCloseLower = vi.fn();
     render(<TwoDialogs onCloseLower={onCloseLower} />);
     fireEvent.click(screen.getByRole("button", { name: "Open upper" }));
@@ -132,7 +132,7 @@ describe("two modal dialogs at once", () => {
     expect(onCloseLower).toHaveBeenCalledTimes(1);
   });
 
-  it("SNV-FR-56, CMW-FR-12: the dialog that waited gives the focus back to the element that had it before it took the focus", () => {
+  it("SNV-FR-MDKF, SNV-FR-56, CMW-FR-12: the dialog that waited gives the focus back to the element that had it before it took the focus", () => {
     render(<TwoDialogs />);
     const openUpper = screen.getByRole("button", { name: "Open upper" });
     openUpper.focus();
@@ -146,7 +146,7 @@ describe("two modal dialogs at once", () => {
     expect(openUpper).toHaveFocus();
   });
 
-  it("SNV-FR-56, GLW-FR-ONEV: a dialog that opens above the open one takes the focus, and gives it back into that dialog", () => {
+  it("SNV-FR-MDKF, SNV-FR-56, GLW-FR-ONEV: a dialog that opens above the open one takes the focus, and gives it back into that dialog", () => {
     render(<TwoDialogs />);
     fireEvent.click(screen.getByRole("button", { name: "Open lower" }));
     const field = screen.getByRole("textbox", { name: "Lower field" });
@@ -169,7 +169,7 @@ describe("two modal dialogs at once", () => {
     expect(upperFirst).toHaveFocus();
   });
 
-  it("SNV-FR-56, GLW-FR-ONEV: of two dialogs with the same z-index, the one later in the document is on top", () => {
+  it("SNV-FR-MDKF, SNV-FR-56, GLW-FR-ONEV: of two dialogs with the same z-index, the one later in the document is on top", () => {
     function SameLevel() {
       const [early, setEarly] = useState(false);
       return (
@@ -195,7 +195,7 @@ describe("two modal dialogs at once", () => {
     expect(screen.getByRole("button", { name: "Late button" })).toHaveFocus();
   });
 
-  it("SNV-FR-56, GLW-FR-ONEV: a dialog inside another dialog is on top of it", () => {
+  it("SNV-FR-MDKF, SNV-FR-56, GLW-FR-ONEV: a dialog inside another dialog is on top of it", () => {
     function Nested() {
       const [inner, setInner] = useState(false);
       return (

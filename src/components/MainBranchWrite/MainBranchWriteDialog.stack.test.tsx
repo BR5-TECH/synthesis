@@ -71,13 +71,13 @@ async function openBoth(onLoad = vi.fn()) {
 }
 
 describe("the main branch write confirmation over the external-change modal", () => {
-  it("MBW-FR-GYVD, EXC-FR-TYKX: the confirmation keeps the focus when the external-change modal opens under it", async () => {
+  it("SNV-FR-MDKF, MBW-FR-GYVD, EXC-FR-TYKX: the confirmation keeps the focus when the external-change modal opens under it", async () => {
     const { cancel } = await openBoth();
     expect(cancel).toHaveFocus();
     expect(screen.getByRole("button", { name: "Load from filesystem" })).not.toHaveFocus();
   });
 
-  it("MBW-FR-GYVD: Tab stays in the confirmation, not in the modal under it", async () => {
+  it("SNV-FR-MDKF, MBW-FR-GYVD: Tab stays in the confirmation, not in the modal under it", async () => {
     await openBoth();
     const dialog = screen.getByTestId("main-branch-write-dialog");
     for (let i = 0; i < 4; i++) {
@@ -101,7 +101,7 @@ describe("the main branch write confirmation over the external-change modal", ()
     expect(onLoad).not.toHaveBeenCalled();
   });
 
-  it("MBW-FR-XBJS, EXC-FR-TYKX: Escape cancels the confirmation, and then the external-change modal takes the focus", async () => {
+  it("SNV-FR-MDKF, MBW-FR-XBJS, EXC-FR-TYKX: Escape cancels the confirmation, and then the external-change modal takes the focus", async () => {
     const { run, result } = await openBoth();
     fireEvent.keyDown(document, { key: "Escape" });
     await act(async () => {

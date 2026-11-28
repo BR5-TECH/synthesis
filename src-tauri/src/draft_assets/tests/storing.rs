@@ -324,3 +324,48 @@ fn das_ts03_a_temporary_name_an_interrupted_store_left_behind_is_retained() {
     assert_eq!((pass.scanned, pass.removed, pass.retained), (1, 0, 1));
     assert_eq!(asset_names(&root, &id), vec![".tmp-abc123".to_string()]);
 }
+
+/// DAS-FR-02: a filename record that exists and does not parse is not written
+/// over, so the names it holds are not lost. The image is still stored.
+#[test]
+fn a_damaged_filename_record_is_kept_and_the_image_still_stores() {
+    let dir = project();
+    let root = crate::fs::RootFs::for_root(dir.path());
+    let id = draft(&root, "spec");
+    let record = assets_of(&root, &id).join(FILENAMES_FILE);
+    std::fs::create_dir_all(assets_of(&root, &id)).unwrap();
+    std::fs::write(&record, "names = { broken").unwrap();
+
+    let asset = store_png(&root, &id, "Shot.png", "kept");
+
+    assert_eq!(std::fs::read_to_string(&record).unwrap(), "names = { broken");
+    assert!(read_image_impl(&root, &id, &asset.path).is_ok(), "the image is stored");
+}
+
+/// DAS-FR-02: two images stored at the same time both keep their names.
+#[test]
+fn two_images_stored_at_the_same_time_both_keep_their_names() {
+    let dir = project();
+    let root = crate::fs::RootFs::for_root(dir.path());
+    let id = draft(&root, "spec");
+    let barrier = std::sync::Barrier::new(2);
+    let (one, two) = std::thread::scope(|scope| {
+        let one = scope.spawn(|| {
+            barrier.wait();
+            store_png(&root, &id, "One.png", "one")
+        });
+        let two = scope.spawn(|| {
+            barrier.wait();
+            store_png(&root, &id, "Two.png", "two")
+        });
+        (one.join().unwrap(), two.join().unwrap())
+    });
+    assert_eq!(
+        read_image_impl(&root, &id, &one.path).unwrap().filename.as_deref(),
+        Some("One.png")
+    );
+    assert_eq!(
+        read_image_impl(&root, &id, &two.path).unwrap().filename.as_deref(),
+        Some("Two.png")
+    );
+}

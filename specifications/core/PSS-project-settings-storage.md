@@ -127,6 +127,8 @@ Docker-in-Docker (per `../ui/SET-project-settings.md` SET-FR-21; project-local s
 - `"load docker in docker settings"` → `load_docker_in_docker_settings`
 - `"save docker in docker settings"` → `save_docker_in_docker_settings`
 
+Every save of a project-local section, the internal ones included, can return the refusal `local_store_unreadable` (PSS-FR-ZYDN).
+
 ### Events (Tauri event bus)
 
 - `"project image build progress"` — emitted while a build runs. Payload: `{ vendor, operation_id, phase, completed?, total?, message }`.
@@ -151,6 +153,9 @@ The registry reads `list_installed_plugins` and `list_agent_adapters` are owned 
 2. **PSS-FR-02** Project-public config is read from `<active_worktree>/.synthesis/project.toml`. The file is created by `PST-project-storage.md::create_project` (PST-FR-02) and is always present for an opened project; it is committed to the project's Git repository, so a repository with several worktrees holds one copy per worktree and the active one is authoritative.
 3. **PSS-FR-03** Project-local config is read from `<active_worktree>/.synthesis/local.toml`. The file is gitignored via `FSA-filesystem-access.md::ensure_gitignored`. If missing on open, defaults are returned and the file is created on first save. Because it is gitignored it is genuinely per-worktree: each checkout accumulates its own, and none is ever copied between worktrees.
 4. **PSS-FR-04** Every save command writes its store atomically via `FSA-filesystem-access.md::write_toml_atomic`.
+4. **PSS-FR-GHXF** Every change to `local.toml` is one read-modify-write. One in-process lock is held from the read of the file to the write of the new file, and the change replaces only its own section. So two saves of different sections that run at the same time both persist, and neither loses the section of the other.
+4. **PSS-FR-ZYDN** In the read of a change to `local.toml`, only a missing file reads as an empty store. When the file exists but cannot be read or parsed, the save is refused with `local_store_unreadable`, the failure is logged, and the file is not written.
+    - *Why:* A repair here replaces every other section of the file with its defaults to record one value.
 5. **PSS-FR-05** Each save command corresponds to one logical section of `../ui/SET-project-settings.md` so that the UI's per-section dirty/save model (SET-FR-08 of that spec) is one-to-one with backend operations. `save_layout_preferences`, `save_changes_panel_state`, `save_library_panel_state`, and `save_notes_panel_state` are independent of every other save command and are not tied to any Project settings tab section — they are driven by the shell, the Commits panel, the Project panel, and the Notes panel respectively, not by the settings UI. `save_docker_in_docker_settings` is independent in the same way: the Docker section writes it at once from its Docker-in-Docker controls and it takes no part in the per-section dirty state.
 6. **PSS-FR-06** `load_layout_preferences` and `save_layout_preferences` read and write the open project's layout through the user-global per-project slot (`GSS-global-settings-storage.md` GSS-FR-17) rather than either project store, so the shell's shape is a property of the project and survives a change of active worktree unchanged. When no project is open, the pair falls back to a global default slot under `FSA-filesystem-access.md::app_data_dir()`, so the first project opened inherits a sensible layout.
 7. **PSS-FR-07** Plugin **enablement** lives in project-public; `enable_plugin`, `disable_plugin`, and `configure_plugin` mutate only project-public. Plugin **installation** is user-global and owned by `GSS-global-settings-storage.md` GSS-FR-11.

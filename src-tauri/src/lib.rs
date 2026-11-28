@@ -274,7 +274,13 @@ pub fn run() {
             // SNV-FR-14: install the native Edit menu so OS-level edit
             // accelerators reach the focused webview (EDT-FR-15). Best-effort.
             if let Err(e) = menu::install_app_menu(app) {
-                eprintln!("synthesis: failed to install application menu: {e}");
+                crate::logging::log_warn(
+                    app.handle(),
+                    &crate::logging::BUFFER,
+                    &[crate::logging::Domain::Backend],
+                    "the application menu could not be installed",
+                    crate::log_fields! { "error" => e.to_string() },
+                );
             }
             // PST-FR-36: the application-wide Dashboard refresh timer. Started
             // here rather than when a project opens, and never stopped until the

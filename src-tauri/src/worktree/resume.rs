@@ -11,7 +11,13 @@ use super::*;
 /// that fails must not undo a switch that already happened.
 pub(super) fn remember(store: &GlobalSettingsStore, anchor: &Path, worktree: &Path) {
     if let Err(e) = store.save_active_worktree(&to_string_path(anchor), &to_string_path(worktree)) {
-        eprintln!("synthesis: failed to persist active worktree: {e}");
+        crate::logging::log_warn(
+            &crate::logging::Unpublished,
+            &crate::logging::BUFFER,
+            &[crate::logging::Domain::Backend],
+            "the active worktree could not be remembered",
+            crate::log_fields! { "error" => e },
+        );
     }
 }
 

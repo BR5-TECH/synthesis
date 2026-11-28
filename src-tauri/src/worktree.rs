@@ -715,7 +715,7 @@ fn reroot_with<R: tauri::Runtime>(
         // The switch itself has already happened; an undelivered announcement
         // must not undo it. Logged rather than swallowed, because a silent
         // failure here leaves every surface bound to the content root stale.
-        eprintln!("synthesis: failed to emit {WORKTREE_CONTEXT_CHANGED}: {e}");
+        log_emit_failure(app, WORKTREE_CONTEXT_CHANGED, &e);
     }
     // WTC-FR-UMGY: a direct run held for its branch starts when the branch is
     // back, so the queues are offered a dispatch once the switch is announced.
@@ -850,6 +850,22 @@ pub(crate) fn check_out_branch_at<R: tauri::Runtime>(
     reroot_with(app, project, watcher, store, &root, buffer, project::Diagnostics::AlreadyDiscarded)
 }
 
+/// An event that could not be delivered. The change it announces has already
+/// happened, so it stays.
+fn log_emit_failure<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    event: &str,
+    error: &tauri::Error,
+) {
+    crate::logging::log_error(
+        app,
+        &crate::logging::BUFFER,
+        &[crate::logging::Domain::Backend],
+        "an event could not be delivered",
+        crate::log_fields! { "event" => event, "error" => error.to_string() },
+    );
+}
+
 /// WTC-FR-22 .. WTC-FR-25: refresh, then announce that the branch set may have
 /// moved.
 ///
@@ -879,7 +895,7 @@ pub(crate) fn refresh_and_announce<R: tauri::Runtime>(
         // The refresh itself has already happened; an undelivered announcement
         // must not undo it. Logged rather than swallowed, because a silent
         // failure here leaves the Git panel's branch listing stale.
-        eprintln!("synthesis: failed to emit {BRANCHES_CHANGED}: {e}");
+        log_emit_failure(app, BRANCHES_CHANGED, &e);
     }
     Ok(outcome)
 }

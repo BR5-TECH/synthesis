@@ -198,10 +198,26 @@ impl OnceGate {
 /// "authoritative" size after Tauri/the OS finished applying decorations and
 /// DPI scaling). See PPK-FR-12 of `specifications/ui/PPK-project-picker.md`.
 ///
-/// Failures are intentionally swallowed (logged via `eprintln!`) so a flaky
+/// Failures are intentionally swallowed (logged as `WARN`) so a flaky
 /// cursor / monitor probe never blocks app startup. The caller may retry on
 /// later events (we do — see the `WindowEvent::Resized` listener installed in
 /// `center_picker_window`).
+/// PPK-FR-12: a centering step that failed. The window still opens, where the
+/// platform put it.
+fn log_centering_failure<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    step: &str,
+    error: &tauri::Error,
+) {
+    crate::logging::log_warn(
+        app,
+        &crate::logging::BUFFER,
+        &[crate::logging::Domain::Backend],
+        "the picker window could not be centered",
+        crate::log_fields! { "step" => step, "error" => error.to_string() },
+    );
+}
+
 fn apply_centering<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     window: &tauri::WebviewWindow<R>,
@@ -226,7 +242,7 @@ fn apply_centering<R: tauri::Runtime>(
 
     let (x, y) = center_window_on_display(target, window_size);
     if let Err(e) = window.set_position(PhysicalPosition::new(x, y)) {
-        eprintln!("synthesis: set_position() failed during picker centering: {e}");
+        log_centering_failure(app, "set_position", &e);
     }
 }
 
@@ -248,7 +264,7 @@ fn apply_centering<R: tauri::Runtime>(
 ///    subsequent resizes (per PPK-FR-09 the user can't resize the picker, but the
 ///    OS can still emit spurious Resized events) do not perturb position.
 ///
-/// Failures are intentionally swallowed (logged via `eprintln!`) so a flaky
+/// Failures are intentionally swallowed (logged as `WARN`) so a flaky
 /// cursor / monitor probe never blocks app startup; in that case the window
 /// retains whatever position the previous stage produced.
 pub fn center_picker_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
@@ -261,7 +277,7 @@ pub fn center_picker_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     // OS lands on, which is exactly what stage 2 corrects.
     match window.outer_size() {
         Ok(s) => apply_centering(app, &window, (s.width, s.height)),
-        Err(e) => eprintln!("synthesis: outer_size() failed during initial picker centering: {e}"),
+        Err(e) => log_centering_failure(app, "outer_size", &e),
     }
 
     // Stage 2: re-center exactly once on the first Resized event. The event
@@ -321,7 +337,7 @@ pub fn center_picker(app: tauri::AppHandle, window: tauri::Window) {
     };
     match window.outer_size() {
         Ok(s) => apply_centering(&app, &window, (s.width, s.height)),
-        Err(e) => eprintln!("synthesis: outer_size() failed during picker re-center: {e}"),
+        Err(e) => log_centering_failure(&app, "outer_size", &e),
     }
 }
 

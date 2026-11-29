@@ -7,7 +7,7 @@
  * export request opened it — ends that request with the outcome (EXD-FR-DHAN).
  */
 import { isImeComposing } from "../../imeComposition";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { browseForSavePath, exportDocument, resolveExportRequest } from "../../api";
 import { onDocumentExportProgress } from "../../events";
@@ -310,17 +310,26 @@ export function ExportDialog({ opening }: { opening: ExportDialogRequest }) {
     else finish("cancelled", {});
   }, [finish, phase, running, written]);
 
+  // EXD-FR-SVLO: Escape always calls the `cancel` of the latest commit. A
+  // listener that a passive effect registered again would keep the `cancel`
+  // of the render before it until that effect runs, so an Escape right after
+  // a failed export would find the export still running and do nothing.
+  const cancelRef = useRef(cancel);
+  useLayoutEffect(() => {
+    cancelRef.current = cancel;
+  }, [cancel]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || isImeComposing(e)) return;
       // EXD-FR-ESQB: Escape does nothing while an export runs.
       e.preventDefault();
       e.stopPropagation();
-      cancel();
+      cancelRef.current();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [cancel]);
+  }, []);
 
   /** EXD-FR-LQAW: the OS-native save dialog. A cancel keeps what was chosen. */
   const choose = async () => {

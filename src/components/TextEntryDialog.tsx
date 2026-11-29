@@ -15,6 +15,7 @@
  */
 import { useId, useState } from "react";
 
+import { isImeComposing } from "../imeComposition";
 import { FocusTrapDialog } from "./FocusTrapDialog";
 import { Icon } from "./icons";
 
@@ -117,7 +118,7 @@ export function TextEntryDialog({
               value={value}
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                if (e.key !== "Enter" || isImeComposing(e)) return;
                 e.preventDefault();
                 void submit();
               }}

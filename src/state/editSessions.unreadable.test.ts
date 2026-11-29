@@ -9,6 +9,14 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+let externalChange: ((p: { artifactId: string; checksum: string }) => void) | null = null;
+vi.mock("../events", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../events")>()),
+  onArtifactChangedExternally: vi.fn(async (handler: typeof externalChange) => {
+    externalChange = handler;
+    return () => {};
+  }),
+}));
 vi.mock("../logging", () => ({
   logDebug: vi.fn(),
   logInfo: vi.fn(),
@@ -23,6 +31,7 @@ import { readFailureKind } from "../hooks/useArtifactDocument";
 const ID = "data.csv";
 
 beforeEach(() => {
+  externalChange = null;
   invokeMock.mockReset();
   invokeMock.mockImplementation(async (cmd: string) => {
     if (cmd === "save_artifact_contents") return { checksum: "ck-saved" };
@@ -95,6 +104,36 @@ describe("a record that never read its file", () => {
     store.setFind(ID, { form: "find", query: "x" });
     store.closeTab(ID);
     expect(store.get(ID)).toBeUndefined();
+  });
+});
+
+describe("a never-read record and the other store routes", () => {
+  it("EDT-FR-SRAH: a change on disk raises no external-change modal over it", async () => {
+    const store = unreadableStore();
+    const stop = store.watchExternalChanges();
+    await vi.waitFor(() => expect(externalChange).not.toBeNull());
+    externalChange!({ artifactId: ID, checksum: "ck-disk" });
+    expect(store.get(ID)!.conflict).toBeFalsy();
+    stop();
+  });
+
+  it("EDT-FR-SRAH: a read record still raises the modal on a change on disk", async () => {
+    const store = new EditSessionStore();
+    store.adoptLoad(ID, "a,b\n", "ck1");
+    const stop = store.watchExternalChanges();
+    await vi.waitFor(() => expect(externalChange).not.toBeNull());
+    externalChange!({ artifactId: ID, checksum: "ck-disk" });
+    expect(store.get(ID)!.conflict).toBe(true);
+    stop();
+  });
+
+  it("EDT-FR-SRAH: marking open tabs dirty skips it, so no dirty marker stays that no save clears", () => {
+    const store = new EditSessionStore();
+    store.ensure(ID);
+    store.update(ID, { error: "invalid utf-8", loaded: true });
+    store.openTab(ID);
+    store.markOpenTabsDirty();
+    expect(store.get(ID)!.dirty).toBeFalsy();
   });
 });
 

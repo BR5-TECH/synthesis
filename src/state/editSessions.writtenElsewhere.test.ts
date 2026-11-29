@@ -38,7 +38,7 @@ beforeEach(() => {
 function dirtyStore(): EditSessionStore {
   const store = new EditSessionStore();
   store.ensure(ID);
-  store.update(ID, { buffer: "typed", baseline: "ck-1", dirty: true, loaded: true });
+  store.update(ID, { buffer: "typed", baseline: "ck-1", dirty: true, loaded: true, adopted: true });
   return store;
 }
 

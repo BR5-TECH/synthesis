@@ -142,6 +142,10 @@ export class EditSessionStore {
   private applyExternalChange(p: ArtifactChangedPayload): void {
     const s = this.sessions.get(p.artifactId);
     if (!s || p.checksum === s.baseline) return;
+    // EDT-FR-SRAH: a record that never read its file has no buffer to keep, so
+    // a change on disk raises no modal over its unreadable panel; Retry reads
+    // the new content.
+    if (neverRead(s)) return;
     // EDT-FR-84 / PCR-FR-AXPW: an artifact with an acceptance of a proposed
     // change in flight takes no external-change modal while it stands. The
     // divergence is still recorded — it is what is raised once the reason for
@@ -465,7 +469,9 @@ export class EditSessionStore {
   markOpenTabsDirty(): void {
     let changed = false;
     this.sessions.forEach((s, id) => {
-      if (!s.tabOpen) return;
+      // EDT-FR-SRAH: a record that never read its file is never written, so it
+      // takes no dirty marker that no save can clear.
+      if (!s.tabOpen || neverRead(s)) return;
       if (!s.dirty) {
         s.dirty = true;
         changed = true;

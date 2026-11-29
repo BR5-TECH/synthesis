@@ -6,6 +6,10 @@
 use super::*;
 use crate::project_scope::ProjectStores;
 
+/// Tools that a test adds to each turn it dispatches, as managed state.
+#[cfg(test)]
+pub(super) struct TestTools(pub(super) Vec<rig::tool::DynamicTool>);
+
 /// Everything a running turn needs, gathered before the thread starts so the
 /// thread borrows nothing.
 pub(super) struct TurnPlan {
@@ -589,6 +593,12 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             setup: advisors,
             calls: Arc::clone(calls),
         }));
+    }
+    // A test can add tools of its own, last, for the paths no real tool can
+    // drive. Each has a name of an MCP tool, which stands last too.
+    #[cfg(test)]
+    if let Some(extra) = app.try_state::<TestTools>() {
+        tools.extend(extra.0.iter().cloned());
     }
     let group = setup.as_ref().map(|s| GroupBinding {
         state: Arc::clone(&s.state),

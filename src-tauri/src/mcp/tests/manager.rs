@@ -339,6 +339,7 @@ async fn a_dropped_session_is_connecting_during_the_wait() {
         connect_limit: Duration::from_secs(10),
         reconnect_waits: vec![Duration::from_secs(3600); 5],
         stable_after: Duration::ZERO,
+        ..Timing::default()
     };
     let manager =
         McpManager::new(Arc::new(MemoryMcpSecrets::default()), Arc::new(connector.clone()), timing);
@@ -397,6 +398,7 @@ async fn a_connection_over_the_limit_times_out() {
         connect_limit: Duration::from_millis(50),
         reconnect_waits: vec![Duration::from_millis(5); 5],
         stable_after: Duration::ZERO,
+        ..Timing::default()
     };
     let manager =
         McpManager::new(Arc::new(MemoryMcpSecrets::default()), Arc::new(connector.clone()), timing);
@@ -463,6 +465,7 @@ async fn a_flapping_server_ends_failed() {
         connect_limit: Duration::from_secs(10),
         reconnect_waits: vec![Duration::from_millis(5); 5],
         stable_after: Duration::from_secs(3600),
+        ..Timing::default()
     };
     let manager =
         McpManager::new(Arc::new(MemoryMcpSecrets::default()), Arc::new(connector.clone()), timing);

@@ -5,7 +5,9 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use super::*;
-use crate::mcp::connect::{read_stderr, RealConnector, StderrTail, STDERR_LINE_BYTES};
+use crate::mcp::connect::{
+    drain_stderr, read_stderr, RealConnector, StderrTail, STDERR_LINE_BYTES,
+};
 use crate::mcp::operations::{run_test, TestPlan};
 use crate::mcp::secrets::McpSecrets;
 use crate::mcp::status::McpTestResult;
@@ -24,6 +26,24 @@ impl tokio::io::AsyncRead for FailsAfter {
         }
         let bytes = std::mem::take(&mut self.0);
         buf.put_slice(&bytes);
+        Poll::Ready(Ok(()))
+    }
+}
+
+/// A stream that gives one byte on each read, and then its end.
+struct OneByteAtATime(Vec<u8>, usize);
+
+impl tokio::io::AsyncRead for OneByteAtATime {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        _cx: &mut Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        let at = self.1;
+        if let Some(byte) = self.0.get(at).copied() {
+            buf.put_slice(&[byte]);
+            self.1 += 1;
+        }
         Poll::Ready(Ok(()))
     }
 }
@@ -74,6 +94,68 @@ async fn a_read_error_stops_the_read_and_is_returned() {
     let error = read_stderr(FailsAfter(b"kept\n".to_vec()), &tail, &[]).await.unwrap_err();
     assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe);
     assert_eq!(tail.lines(), vec!["kept"]);
+}
+
+// MCS-FR-ROVQ: a read error of standard error gives one WARN record that names
+// the server and the kind of the error and holds no line of the stream, and
+// the tail is closed.
+#[tokio::test]
+async fn a_read_error_is_recorded_without_the_stream_and_closes_the_tail() {
+    let tail = StderrTail::default();
+    let observer = RecordingObserver::default();
+    let secret = "sk-secret-0123456789abcdef".to_string();
+    let stream = FailsAfter(format!("kept {secret}\n").into_bytes());
+    drain_stderr(stream, &tail, std::slice::from_ref(&secret), &observer, "leaky").await;
+    assert!(tail.is_closed(), "the tail is closed after the error");
+    assert_eq!(tail.lines(), vec!["kept sk-s…cdef"]);
+    {
+        let logs = observer.logs.lock().unwrap();
+        assert_eq!(logs.len(), 1, "one record");
+        let (level, message, fields) = &logs[0];
+        assert_eq!(*level, LogLevel::Warn);
+        assert_eq!(message, "mcp server standard error could not be read");
+        assert_eq!(fields.get("server").and_then(|v| v.as_str()), Some("leaky"));
+        assert_eq!(fields.get("errorKind").and_then(|v| v.as_str()), Some("BrokenPipe"));
+    }
+    let text = observer.log_text();
+    assert!(!text.contains("kept"), "no line of the stream: {text}");
+    assert!(!text.contains("0123456789"), "no part of the secret: {text}");
+}
+
+// MCS-FR-ROVQ: a stream that ends closes the tail and records nothing.
+#[tokio::test]
+async fn a_stream_that_ends_closes_the_tail_and_records_nothing() {
+    let tail = StderrTail::default();
+    let observer = RecordingObserver::default();
+    drain_stderr(b"one\n".as_slice(), &tail, &[], &observer, "quiet").await;
+    assert!(tail.is_closed());
+    assert_eq!(tail.lines(), vec!["one"]);
+    assert!(observer.logs.lock().unwrap().is_empty());
+}
+
+// MCS-FR-ROVQ, MCS-FR-TNYA: a stream that gives one byte on each read gives
+// the same masked, lossy lines as one that gives all of them at once.
+#[tokio::test]
+async fn a_stream_read_one_byte_at_a_time_gives_the_same_lines() {
+    let secret = "sk-live-0123456789abcdef".to_string();
+    let mut stream = format!("head {secret} tail ").into_bytes();
+    stream.extend_from_slice(b"\xff end\r\nnext\n");
+    let whole = StderrTail::default();
+    read_stderr(stream.as_slice(), &whole, std::slice::from_ref(&secret)).await.expect("read");
+    let bytewise = StderrTail::default();
+    read_stderr(OneByteAtATime(stream, 0), &bytewise, std::slice::from_ref(&secret))
+        .await
+        .expect("read");
+    assert_eq!(whole.lines(), vec!["head sk-l…cdef tail \u{fffd} end", "next"]);
+    assert_eq!(bytewise.lines(), whole.lines());
+}
+
+// MCS-FR-TNYA: an empty secret value masks nothing, and the read goes on.
+#[tokio::test]
+async fn an_empty_secret_value_masks_nothing() {
+    let tail = StderrTail::default();
+    read_stderr(b"a line\nanother\n".as_slice(), &tail, &[String::new()]).await.expect("read");
+    assert_eq!(tail.lines(), vec!["a line", "another"]);
 }
 
 // MCS-FR-TNYA: a secret value is masked in a kept line, also where it stands

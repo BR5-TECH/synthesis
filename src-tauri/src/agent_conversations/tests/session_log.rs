@@ -266,25 +266,20 @@ fn a_cancelled_turn_ends_at_info_rather_than_error() {
     // turns somebody changed their mind about. Cancellation terminates through
     // `cancel_impl` rather than `finish`, which is a second emit site for the
     // same record and the reason this is asserted separately.
-    let h = Harness::with(vec![Ok("too late".into())], Duration::from_millis(400), 4);
+    let (call, entered, gate) = BlockingCall::new();
+    let h = Harness::with_patient_seam(Box::new(call));
     h.create_agent("scribe", "");
     let thread = h.seed_artifact_thread("spec.md", "Some artifact source here.");
     let turn = h
         .dispatch("scribe", ConversationOrigin::of(&thread), &thread.comments[0].id)
         .expect("dispatch");
 
-    // Cancel while the model call is actually in flight, rather than while the
-    // worker is still resolving: that is the race AGC-FR-20 is about, and it is
-    // the only path on which the worker reaches its *own* exit — the second of
-    // the two sites that can emit a terminal record. The seam records a request
-    // as it enters, so this waits on the call rather than on a clock.
-    for _ in 0..1000 {
-        if h.seam.requests_len() > 0 {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    assert_eq!(h.seam.requests().len(), 1, "the model call never started");
+    // Cancel while the model call is in flight, rather than while the worker
+    // is still resolving: that is the race AGC-FR-20 is about, and it is the
+    // only path on which the worker reaches its *own* exit — the second of the
+    // two sites that can emit a terminal record. The call blocks until the gate
+    // opens, so the cancel always meets it.
+    entered.wait_for(1);
     cancel_impl(&h.app.handle().clone(), &h.turns(), &h.progress(), &turn.id).expect("cancel");
 
     let ended = find(&records_where("turnId", &turn.id), "agent turn ended");
@@ -297,11 +292,11 @@ fn a_cancelled_turn_ends_at_info_rather_than_error() {
     // inside the model call. The second emit site — `finish`, on the worker's
     // own exit — has not run yet, and counting here would pass against a turn
     // that goes on to emit a second terminal record a moment later. So wait for
-    // the worker to reach its own end by joining its thread. It abandons the
-    // call (AGC-FR-KXTB), or discards the answer where the call had already
-    // returned (AGC-FR-20).
+    // the worker to reach its own end by joining its thread. The call answers
+    // after the cancel, so the worker discards the answer (AGC-FR-20).
+    open(&gate);
     h.turns().join_turn_threads();
-    let discarded = cancelled_worker_record(&turn.id);
+    let discarded = wait_for_record(&turn.id, "agent answer discarded: the turn was cancelled");
     assert!(
         discarded.sequence > ended.sequence,
         "the worker exits after the cancellation, which is what makes the count below a test",

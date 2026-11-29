@@ -119,6 +119,11 @@ impl StderrTail {
         self.closed.send_replace(true);
     }
 
+    /// Whether the pipe reached its end.
+    pub fn is_closed(&self) -> bool {
+        *self.closed.borrow()
+    }
+
     /// Wait until the pipe reaches its end, or until `limit` passes.
     pub async fn wait_closed(&self, limit: std::time::Duration) {
         let mut closed = self.closed.subscribe();
@@ -234,6 +239,28 @@ async fn connect_stdio(
     request: &ConnectRequest,
     stdio: &StdioTransport,
 ) -> Result<McpSession, ConnectError> {
+    let transport = match start_stdio(request, stdio) {
+        Ok(transport) => transport,
+        Err(error) => {
+            // No reader of standard error started, so no line comes: the tail
+            // is at its end now, and a failed test does not wait for it.
+            request.stderr.close();
+            return Err(error);
+        }
+    };
+    let mut client = request.client.clone();
+    client.group = transport.id().map(|pid| Arc::new(ProcessGroup(pid)));
+    rmcp::serve_client(client, transport)
+        .await
+        .map_err(|error| classify(&error, true, McpAuth::None, None))
+}
+
+/// Start the process of a `stdio` server, and the reader of its standard
+/// error. Called on a Tokio runtime, which runs the reader.
+fn start_stdio(
+    request: &ConnectRequest,
+    stdio: &StdioTransport,
+) -> Result<rmcp::transport::TokioChildProcess, ConnectError> {
     let workdir = working_directory(&request.root, stdio);
     let env = CliEnvironment::from_process();
     let probe = RealCliProbe;
@@ -274,22 +301,34 @@ async fn connect_stdio(
         let observer = Arc::clone(&request.observer);
         let server = request.server.id.clone();
         tokio::spawn(async move {
-            if let Err(error) = read_stderr(stderr, &tail, &secret_values).await {
-                // MCS-FR-ROVQ: the kind of the error, and no line of the stream.
-                observer.log(
-                    LogLevel::Warn,
-                    "mcp server standard error could not be read",
-                    log_fields! { "server" => &server, "errorKind" => format!("{:?}", error.kind()) },
-                );
-            }
-            tail.close();
+            drain_stderr(stderr, &tail, &secret_values, observer.as_ref(), &server).await;
         });
+    } else {
+        request.stderr.close();
     }
-    let mut client = request.client.clone();
-    client.group = transport.id().map(|pid| Arc::new(ProcessGroup(pid)));
-    rmcp::serve_client(client, transport)
-        .await
-        .map_err(|error| classify(&error, true, McpAuth::None, None))
+    Ok(transport)
+}
+
+/// MCS-FR-ROVQ, MCS-FR-TNYA: read standard error of `server` to its end into
+/// `tail`, record a read error at `WARN`, and close the tail.
+pub async fn drain_stderr<R>(
+    stream: R,
+    tail: &StderrTail,
+    secrets: &[String],
+    observer: &dyn McpObserver,
+    server: &str,
+) where
+    R: tokio::io::AsyncRead + Unpin,
+{
+    if let Err(error) = read_stderr(stream, tail, secrets).await {
+        // MCS-FR-ROVQ: the kind of the error, and no line of the stream.
+        observer.log(
+            LogLevel::Warn,
+            "mcp server standard error could not be read",
+            log_fields! { "server" => server, "errorKind" => format!("{:?}", error.kind()) },
+        );
+    }
+    tail.close();
 }
 
 /// MCS-FR-ROVQ, MCS-FR-TNYA: read standard error to its end into `tail`.
@@ -359,11 +398,12 @@ fn stderr_cut(bytes: &[u8], secrets: &[String]) -> usize {
         let mut moved = false;
         for secret in secrets.iter().map(String::as_bytes).filter(|s| !s.is_empty()) {
             let first = cut.saturating_sub(secret.len() - 1);
-            let across = (first..cut)
-                .map(|start| start + secret.len())
-                .find(|&end| end > cut && bytes.get(end - secret.len()..end) == Some(secret));
-            if let Some(end) = across {
-                cut = end;
+            let across = (first..cut).find(|&start| {
+                let end = start + secret.len();
+                end > cut && bytes.get(start..end) == Some(secret)
+            });
+            if let Some(start) = across {
+                cut = start + secret.len();
                 moved = true;
             }
         }

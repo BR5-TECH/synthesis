@@ -522,6 +522,30 @@ fn log_synthesis_skipped<R: tauri::Runtime>(app: &tauri::AppHandle<R>, group_id:
     );
 }
 
+/// AGC-FR-CZCU: what the monitor does once the join of its group is over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum AfterJoin {
+    /// AGC-FR-WZUL: no turn finished, so there is nothing to combine.
+    Nothing,
+    /// AGC-FR-PMWQ: the project closed, so no synthesis turn starts.
+    Skip,
+    /// AGC-FR-CZCU: the synthesis turn of the driver starts.
+    Synthesize,
+}
+
+/// AGC-FR-CZCU, AGC-FR-WZUL, AGC-FR-PMWQ: the next step of the monitor from
+/// how many members finished and whether the project closed. A join that
+/// ended before the close starts nothing after it.
+pub(super) fn after_join(finished: usize, closed: bool) -> AfterJoin {
+    if finished == 0 {
+        AfterJoin::Nothing
+    } else if closed {
+        AfterJoin::Skip
+    } else {
+        AfterJoin::Synthesize
+    }
+}
+
 /// AGC-FR-CZCU: wait for the join of a synthesis group, skip what did not
 /// finish, and start the synthesis turn of the driver.
 fn run_synthesis_monitor<R: tauri::Runtime>(app: &tauri::AppHandle<R>, monitor: SynthesisMonitor) {
@@ -556,14 +580,13 @@ fn run_monitor_body<R: tauri::Runtime>(app: &tauri::AppHandle<R>, monitor: &Synt
             "timedOut" => timed_out,
         },
     );
-    // AGC-FR-WZUL: no turn finished, so there is nothing to combine.
-    if finished == 0 {
-        return;
-    }
-    // AGC-FR-PMWQ: a join that ended before the close starts nothing after it.
-    if cancel.load(Ordering::SeqCst) {
-        log_synthesis_skipped(app, &state.id);
-        return;
+    match after_join(finished, cancel.load(Ordering::SeqCst)) {
+        AfterJoin::Nothing => return,
+        AfterJoin::Skip => {
+            log_synthesis_skipped(app, &state.id);
+            return;
+        }
+        AfterJoin::Synthesize => {}
     }
     let setup = GroupSetup {
         state: Arc::clone(state),

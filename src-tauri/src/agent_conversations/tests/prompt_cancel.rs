@@ -1,35 +1,12 @@
-//! A cancel that reaches the call in flight, and the call slot that a cancel
-//! frees (AGC-FR-KXTB), and a call that ends at its deadline (CVL-FR-HQZD).
+//! A cancel that reaches the model call or the tool call in flight, and the
+//! call slot that a cancel frees (AGC-FR-KXTB), and a call that ends at its
+//! deadline (CVL-FR-HQZD).
 //!
 //! One part of `../tests/mod.rs`, which holds the harness these all run
 //! against and the rule they are all written under.
 
 use super::*;
 use std::sync::mpsc;
-
-/// The longest a test waits for a state before it fails. It is a guard against
-/// a hang, not a measure: each wait below ends as soon as its state holds.
-const STATE_WAIT: Duration = Duration::from_secs(30);
-
-/// Counts the calls that entered a seam, and lets a test wait for a count.
-#[derive(Default)]
-struct Entered(Mutex<usize>, Condvar);
-
-impl Entered {
-    fn enter(&self) {
-        *self.0.lock().unwrap_or_else(|e| e.into_inner()) += 1;
-        self.1.notify_all();
-    }
-
-    fn wait_for(&self, count: usize) {
-        let guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        let (guard, _) = self
-            .1
-            .wait_timeout_while(guard, STATE_WAIT, |entered| *entered < count)
-            .unwrap_or_else(|e| e.into_inner());
-        assert!(*guard >= count, "the model call never started");
-    }
-}
 
 /// Sends on its channel when it drops, which is when the future that holds it
 /// is dropped.
@@ -69,34 +46,29 @@ impl CompletionSeam for HangingCall {
     }
 }
 
-/// A call that blocks its thread until the test opens the gate, and reads no
-/// cancel: the thread of its turn goes on after the cancel.
-struct BlockingCall {
-    entered: Arc<Entered>,
-    gate: Arc<(Mutex<bool>, Condvar)>,
-}
+/// The name of the tool of [`hanging_tool`]. It has the form of the name of an
+/// MCP tool, as a tool that a test adds stands where those stand.
+const HANGING_TOOL: &str = "mcp__test__hang";
 
-impl CompletionSeam for BlockingCall {
-    fn complete(
-        &self,
-        _request: &AgentRequest,
-        _exchange: &[rig::completion::Message],
-        _endpoint: &AiApiCall,
-        _timeout: Duration,
-    ) -> Result<ModelReply, CallFailure> {
-        self.entered.enter();
-        let (lock, cvar) = &*self.gate;
-        let mut open = lock.lock().unwrap_or_else(|e| e.into_inner());
-        while !*open {
-            open = cvar.wait(open).unwrap_or_else(|e| e.into_inner());
-        }
-        Ok(ModelReply { text: said("too late"), ..Default::default() })
-    }
-}
-
-fn open(gate: &(Mutex<bool>, Condvar)) {
-    *gate.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
-    gate.1.notify_all();
+/// A tool whose call never ends. The future of each call holds a
+/// [`DropSignal`], and each call reports to `entered` when it begins.
+fn hanging_tool(entered: Arc<Entered>, dropped: mpsc::Sender<()>) -> rig::tool::DynamicTool {
+    let dropped = Mutex::new(dropped);
+    rig::tool::DynamicTool::new(
+        rig::completion::message::ToolName::new(HANGING_TOOL).expect("a tool name"),
+        "Never answers.",
+        serde_json::json!({ "type": "object", "properties": {} }),
+        move |_arguments: serde_json::Value| {
+            let signal = DropSignal(dropped.lock().unwrap_or_else(|e| e.into_inner()).clone());
+            let entered = Arc::clone(&entered);
+            Box::pin(async move {
+                let _signal = signal;
+                entered.enter();
+                std::future::pending::<Result<rig::tool::ToolOutput, rig::tool::ToolExecutionError>>()
+                    .await
+            })
+        },
+    )
 }
 
 // AGC-FR-KXTB, AGC-FR-20: a cancel drops the model call in flight, long before
@@ -130,15 +102,45 @@ fn a_cancel_abandons_the_model_call_in_flight() {
     assert_eq!(h.threads("spec.md")[0].comments.len(), 1, "a cancelled turn contributes nothing");
 }
 
+// AGC-FR-KXTB, AGC-FR-20: a cancel drops the tool call in flight, the turn
+// records that it abandoned the call, and the loop makes no further model call.
+#[test]
+fn a_cancel_abandons_the_tool_call_in_flight() {
+    let entered = Arc::new(Entered::default());
+    let (tx, rx) = mpsc::channel();
+    let h = Harness::scripted(vec![
+        Ok(ScriptedReply::calls(HANGING_TOOL, serde_json::json!({}))),
+        Ok(ScriptedReply::answer("Never asked for.")),
+    ]);
+    h.app.manage(TestTools(vec![hanging_tool(Arc::clone(&entered), tx)]));
+    h.create_agent("arch", "");
+    let thread = h.seed_artifact_thread("spec.md", "Some artifact source here.");
+    let turn = h
+        .dispatch("arch", ConversationOrigin::of(&thread), &thread.comments[0].id)
+        .expect("dispatch");
+    entered.wait_for(1);
+
+    let cancelled =
+        cancel_impl(&h.app.handle().clone(), &h.turns(), &h.progress(), &turn.id).expect("cancel");
+    assert_eq!(cancelled.state, AgentTurnState::Cancelled);
+
+    // A bound on a hang only: the drop ends the wait as soon as it occurs.
+    rx.recv_timeout(STATE_WAIT).expect("the tool call was not dropped");
+    h.turns().join_turn_threads();
+    let record = wait_for_record(&turn.id, "agent tool call abandoned: the turn was cancelled");
+    assert_eq!(require(&record, "tool"), HANGING_TOOL);
+    assert_eq!(h.seam.call_count(), 1, "no model call follows the cancel");
+    assert_eq!(h.threads("spec.md")[0].comments.len(), 1, "a cancelled turn contributes nothing");
+}
+
 // AGC-FR-KXTB, AGC-FR-25: a cancel frees the slot of the turn at once, while
 // the thread of the turn is still blocked, and the later end of that thread
 // frees no slot that another turn holds.
 #[test]
 fn a_cancel_frees_the_call_slot_at_the_termination() {
-    let entered = Arc::new(Entered::default());
-    let gate = Arc::new((Mutex::new(false), Condvar::new()));
+    let (call, entered, gate) = BlockingCall::new();
     let h = Harness::build_with(
-        Box::new(BlockingCall { entered: Arc::clone(&entered), gate: Arc::clone(&gate) }),
+        Box::new(call),
         Arc::new(ScriptedCompletion::new(vec![])),
         1,
         Box::new(FixedSecrets),
@@ -187,6 +189,28 @@ fn a_freed_slot_is_not_taken_again_by_its_turn() {
     assert_eq!(turns.permits_available(), 1);
 }
 
+// AGC-FR-KXTB, AGC-FR-HVQD: a cancel of a turn that lent its slot to its
+// advisors frees no slot, the turn takes no slot again, and the later end of
+// the turn frees no slot that another turn holds.
+#[test]
+fn a_cancel_of_a_turn_that_lent_its_slot_frees_nothing_and_takes_none_again() {
+    let h = Harness::with(vec![], Duration::ZERO, 1);
+    let turns = h.turns();
+    let slot = turns.take_slot("t1");
+    turns.release_slot("t1");
+    assert_eq!(turns.permits_available(), 1, "the lent slot is free");
+    assert!(!turns.free_slot_of_terminated("t1"), "a lent slot is not freed again");
+    assert_eq!(turns.permits_available(), 1);
+    assert!(!turns.ensure_slot("t1"), "the cancelled turn takes no slot again");
+    assert_eq!(turns.permits_available(), 1);
+    let other = turns.take_slot("t2");
+    assert_eq!(turns.permits_available(), 0);
+    drop(slot);
+    assert_eq!(turns.permits_available(), 0, "the end of the turn frees nothing more");
+    drop(other);
+    assert_eq!(turns.permits_available(), 1);
+}
+
 // AGC-FR-KXTB: the call runner reads the cancel flag while the call is in
 // flight, drops the future, and returns the cancelled outcome.
 #[test]
@@ -232,24 +256,63 @@ fn a_call_of_a_cancelled_turn_does_not_start() {
     assert_eq!(after.expect("no flag is set"), 7);
 }
 
+/// A call future that starts a blocking task, which reports on `started` and
+/// then blocks until `release` drops, and then never ends. The task stays
+/// behind on the runtime of the call.
+// Reason: `CallFailure` is the error of the whole completion seam.
+#[allow(clippy::result_large_err)]
+async fn leaves_blocking_work(
+    started: mpsc::Sender<()>,
+    release: mpsc::Receiver<()>,
+) -> Result<(), CallFailure> {
+    let _left = tokio::task::spawn_blocking(move || {
+        let _ = started.send(());
+        let _ = release.recv();
+    });
+    std::future::pending::<()>().await;
+    Ok(())
+}
+
+// CVL-FR-HQZD, AGC-FR-KXTB: a call returns at its end also when it left a
+// blocking task behind that never ends, such as a name lookup that hangs. The
+// cancel comes only after the task has started, so the task is always there.
+#[test]
+// Reason: `CallFailure` is the error of the whole completion seam.
+#[allow(clippy::result_large_err)]
+fn a_cancelled_call_does_not_wait_on_work_it_left() {
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let (started_tx, started_rx) = mpsc::channel();
+    let (done_tx, done_rx) = mpsc::channel();
+    let flag = Arc::new(AtomicBool::new(false));
+    let runner_flag = Arc::clone(&flag);
+    std::thread::spawn(move || {
+        let outcome = block_on_cancellable(
+            leaves_blocking_work(started_tx, release_rx),
+            Duration::from_secs(600),
+            Some(runner_flag),
+        );
+        let _ = done_tx.send(outcome);
+    });
+    started_rx.recv_timeout(STATE_WAIT).expect("the blocking task never started");
+    flag.store(true, Ordering::SeqCst);
+    let outcome = done_rx.recv_timeout(STATE_WAIT).expect("the call waited on the work it left");
+    assert_eq!(outcome.unwrap_err().class, class::CANCELLED);
+    drop(release_tx);
+}
+
 // CVL-FR-HQZD, CVL-FR-17: a call ends at its deadline also when it left a
-// blocking task behind that never ends, such as a name lookup that hangs.
+// blocking task behind. The deadline can come before the task starts, so this
+// case asserts the outcome alone; the case above always has the task.
 #[test]
 // Reason: `CallFailure` is the error of the whole completion seam.
 #[allow(clippy::result_large_err)]
 fn a_call_ends_at_its_deadline_and_does_not_wait_on_work_it_left() {
     let (release_tx, release_rx) = mpsc::channel::<()>();
+    let (started_tx, _started_rx) = mpsc::channel();
     let (done_tx, done_rx) = mpsc::channel();
     std::thread::spawn(move || {
         let outcome = block_on_cancellable(
-            async move {
-                // A blocking task that ends only when the test releases it.
-                let _left = tokio::task::spawn_blocking(move || {
-                    let _ = release_rx.recv();
-                });
-                std::future::pending::<()>().await;
-                Ok::<(), CallFailure>(())
-            },
+            leaves_blocking_work(started_tx, release_rx),
             Duration::from_millis(20),
             None,
         );

@@ -181,3 +181,88 @@ fn a_turn_reaches_the_synthesis_skills_its_agent_does_not_turn_off() {
     assert!(results[0].contains("style"), "and only it");
     assert!(results[1].contains("No skill by that name"), "{}", results[1]);
 }
+
+// LSK-FR-14, LSK-FR-WJFE, CVL-FR-UOKM, CVL-FR-XMGI, CVL-FR-ZJLK: in a window
+// where the result bound bites, the instructions of a skill reach the model
+// whole, and a large file of the skill is cut at the bound with the cut line.
+#[test]
+fn a_small_window_keeps_skill_instructions_whole_and_cuts_a_skill_file() {
+    const WINDOW: u64 = 200_000;
+    let h = Harness::scripted(vec![
+        Ok(ScriptedReply::calls("load_skill", serde_json::json!({ "name": "analyst" })).and_calls(
+            "load_skill",
+            serde_json::json!({ "name": "analyst", "file": "references/x.md" }),
+        )),
+        // The instructions take the next call over the compaction mark, so the
+        // discussion history of the thread is compacted first (CVL-FR-LCXM).
+        Ok(ScriptedReply::unspoken("SUMMARY-OF-OLDER-HISTORY")),
+        Ok(ScriptedReply::answer("Done.")),
+    ]);
+    // About 175,000 tokens: above the room of the result, below the window.
+    let instructions = format!("STEPS-HEAD{}STEPS-TAIL", "i".repeat(700_000));
+    crate::tools::tests::write_skill(
+        h.root().path(),
+        ".claude/skills",
+        "analyst",
+        "name: analyst\ndescription: Author specifications for this project.",
+        &instructions,
+    );
+    let reference = format!("FILE-HEAD{}FILE-TAIL", "f".repeat(40_000));
+    let references = h.root().path().join(".claude/skills/analyst/references");
+    std::fs::create_dir_all(&references).expect("the references folder");
+    std::fs::write(references.join("x.md"), &reference).expect("the reference file");
+    h.mount();
+    h.seed_second_provider("custom");
+    let mut records = h.store().load_ai_api_registry().unwrap().0;
+    let custom = records.iter_mut().find(|r| r.provider == "custom").unwrap();
+    custom.models =
+        vec![ModelOption { detected_context_size: Some(WINDOW), ..ModelOption::new("m", "m") }];
+    h.store().save_ai_api_registry(records, Some("custom".into())).unwrap();
+    agents::create_agent_impl(
+        &h.store(),
+        "",
+        Some(&crate::fs::RootFs::for_root(h.root().path())),
+        agents::AgentScope::Project,
+        &AgentDraft {
+            nickname: "arch".into(),
+            model_id: "m".into(),
+            skills: vec![".claude/skills/analyst/SKILL.md".into()],
+            reasoning: None,
+            ..AgentDraft::default()
+        },
+    )
+    .expect("project agent");
+
+    let (terminal, _) = run_one(&h, "arch");
+    assert_eq!(terminal.state, AgentTurnState::Delivered, "{:?}", terminal.failure);
+    assert_eq!(h.seam.call_count(), 3, "the first call, the compaction call, the next call");
+    let exchange = h.seam.exchanges()[2].clone();
+    let request = h.seam.requests()[2].0.clone();
+    let results = tool_results(&exchange);
+    assert_eq!(results.len(), 2);
+
+    // The instructions met a room smaller than themselves, and stand whole.
+    // The request of the next call is the compacted one, which is smaller than
+    // the one the results met, so the room found here is not below theirs.
+    let before = &exchange[..exchange.len() - 2];
+    let estimate = crate::agent_conversations::compaction::estimate_input_tokens(&request, before);
+    let room = crate::agent_conversations::result_cap::result_bound(WINDOW, estimate);
+    assert!(instructions.len() > room, "the bound bites: room {room}");
+    assert!(results[0].contains(&instructions), "the instructions are whole");
+
+    // The file is cut, and ends with the line that names its whole size.
+    let line = format!(" of {} characters.]", reference.chars().count());
+    assert!(results[1].starts_with("FILE-HEAD"));
+    assert!(!results[1].contains("FILE-TAIL"), "the file is cut");
+    assert!(results[1].contains("\n\n[The result was cut at "));
+    assert!(results[1].ends_with(&line), "the file ends with the cut line");
+    let cuts: Vec<LogRecord> = all_records()
+        .into_iter()
+        .filter(|r| {
+            r.message == "agent tool result cut to the result bound"
+                && field(r, "turnId") == terminal.id
+        })
+        .collect();
+    assert_eq!(cuts.len(), 1, "one cut, of the file");
+    assert_eq!(require(&cuts[0], "tool"), "load_skill");
+}

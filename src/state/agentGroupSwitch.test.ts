@@ -68,6 +68,7 @@ beforeEach(() => {
 
 afterEach(() => {
   resetAgentGroupSwitch();
+  resetLogBufferForTest();
 });
 
 describe("the agent group switch", () => {
@@ -87,10 +88,16 @@ describe("the agent group switch", () => {
     await refreshAgentGroupSwitch();
     flushLogs();
     const records = calls("append_log_records").flatMap(
-      (c) => (c[1] as { records: Array<{ level: string; message: string; fields: object }> }).records,
+      (c) =>
+        (
+          c[1] as {
+            records: Array<{ level: string; message: string; domains: string[]; fields: object }>;
+          }
+        ).records,
     );
     const warning = records.find((r) => r.message === "the agent group switch could not be read");
     expect(warning?.level).toBe("WARN");
+    expect(warning?.domains).toEqual(["ai", "frontend"]);
     expect(warning?.fields).toEqual({ code: "agent_group_switch_unreadable" });
     expect(JSON.stringify(records)).not.toContain("/Users/someone");
   });

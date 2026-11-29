@@ -35,6 +35,9 @@ pub const RECONNECT_WAITS: [Duration; 5] = [
 ];
 /// MCS-FR-EMPU: how long a session must live before its end restarts the waits.
 pub const STABLE_AFTER: Duration = Duration::from_secs(10);
+/// MCS-FR-ERQP, MCS-FR-ROVQ: how long a failed test waits for the reader of
+/// standard error to reach the end of the pipe.
+pub const STDERR_CLOSE_LIMIT: Duration = Duration::from_secs(1);
 /// MCS-FR-QTSW: how long a stop waits for a session to end.
 pub const STOP_LIMIT: Duration = Duration::from_secs(5);
 
@@ -151,6 +154,8 @@ pub struct Timing {
     pub reconnect_waits: Vec<Duration>,
     /// MCS-FR-EMPU: a session that ends sooner counts as a failed attempt.
     pub stable_after: Duration,
+    /// How long a failed test waits for standard error to close.
+    pub stderr_close_limit: Duration,
 }
 
 impl Default for Timing {
@@ -159,6 +164,7 @@ impl Default for Timing {
             connect_limit: CONNECT_LIMIT,
             reconnect_waits: RECONNECT_WAITS.to_vec(),
             stable_after: STABLE_AFTER,
+            stderr_close_limit: STDERR_CLOSE_LIMIT,
         }
     }
 }
@@ -238,6 +244,10 @@ impl McpManager {
 
     pub fn connect_limit(&self) -> Duration {
         self.inner.timing.connect_limit
+    }
+
+    pub fn stderr_close_limit(&self) -> Duration {
+        self.inner.timing.stderr_close_limit
     }
 
     pub(crate) fn observer(&self) -> Arc<dyn McpObserver> {

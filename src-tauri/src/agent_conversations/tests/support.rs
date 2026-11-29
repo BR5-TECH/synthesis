@@ -564,17 +564,72 @@ pub(super) fn tree_snapshot(root: &Path) -> std::collections::BTreeMap<String, V
     out
 }
 
-/// AGC-FR-KXTB, AGC-FR-20: the record a cancelled worker leaves as it stops —
-/// the model call it abandoned, or the answer it discarded where the call had
-/// already returned. Read after the turn threads are joined.
-pub(super) fn cancelled_worker_record(turn_id: &str) -> LogRecord {
-    TEST_BUFFER
-        .find(|r| {
-            (r.message == "model call abandoned: the turn was cancelled"
-                || r.message == "agent answer discarded: the turn was cancelled")
-                && r.fields.get("turnId").and_then(|v| v.as_str()) == Some(turn_id)
-        })
-        .unwrap_or_else(|| panic!("the cancelled worker of {turn_id} left no record"))
+/// The longest a test waits for a state before it fails. It is a guard against
+/// a hang, not a measure: each wait ends as soon as its state holds.
+pub(super) const STATE_WAIT: Duration = Duration::from_secs(30);
+
+/// Counts the calls that entered a seam, and lets a test wait for a count.
+#[derive(Default)]
+pub(super) struct Entered(Mutex<usize>, Condvar);
+
+impl Entered {
+    pub(super) fn enter(&self) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+        self.1.notify_all();
+    }
+
+    pub(super) fn wait_for(&self, count: usize) {
+        let guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let (guard, _) = self
+            .1
+            .wait_timeout_while(guard, STATE_WAIT, |entered| *entered < count)
+            .unwrap_or_else(|e| e.into_inner());
+        assert!(*guard >= count, "the call never started");
+    }
+}
+
+/// The gate of a [`BlockingCall`]: set to `true` to let the calls go on.
+pub(super) type Gate = Arc<(Mutex<bool>, Condvar)>;
+
+/// A call that blocks its thread until the test opens the gate, and reads no
+/// cancel: the thread of its turn goes on after the cancel. Each call then
+/// answers, so a cancelled turn discards that answer (AGC-FR-20).
+pub(super) struct BlockingCall {
+    pub(super) entered: Arc<Entered>,
+    pub(super) gate: Gate,
+}
+
+impl BlockingCall {
+    /// A blocking call, and the two handles a test reads and opens it by.
+    pub(super) fn new() -> (Self, Arc<Entered>, Gate) {
+        let entered = Arc::new(Entered::default());
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        (Self { entered: Arc::clone(&entered), gate: Arc::clone(&gate) }, entered, gate)
+    }
+}
+
+impl CompletionSeam for BlockingCall {
+    fn complete(
+        &self,
+        _request: &AgentRequest,
+        _exchange: &[rig::completion::Message],
+        _endpoint: &AiApiCall,
+        _timeout: Duration,
+    ) -> Result<ModelReply, CallFailure> {
+        self.entered.enter();
+        let (lock, cvar) = &*self.gate;
+        let mut open = lock.lock().unwrap_or_else(|e| e.into_inner());
+        while !*open {
+            open = cvar.wait(open).unwrap_or_else(|e| e.into_inner());
+        }
+        Ok(ModelReply { text: said("too late"), ..Default::default() })
+    }
+}
+
+/// Open the gate of a [`BlockingCall`].
+pub(super) fn open(gate: &(Mutex<bool>, Condvar)) {
+    *gate.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    gate.1.notify_all();
 }
 
 /// Wait for one record about `turn_id` to appear, for the assertions that have

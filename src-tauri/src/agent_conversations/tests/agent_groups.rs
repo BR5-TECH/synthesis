@@ -599,7 +599,25 @@ fn a_closed_project_starts_no_synthesis_turn() {
         r.message == "synthesis turn skipped: the project closed"
             && r.fields.get("groupId").and_then(|v| v.as_str()) == Some(group_id.as_str())
     });
-    assert!(skipped.is_some(), "the monitor records the skip");
+    let skipped = skipped.expect("the monitor records the skip");
+    assert_eq!(skipped.level, LogLevel::Info, "a close is not a fault");
+}
+
+// AGC-FR-CZCU, AGC-FR-WZUL, AGC-FR-PMWQ: the step after the join. A join that
+// ended before the close starts no synthesis turn after it, and a group with
+// no finished member starts nothing whether the project closed or not.
+#[test]
+fn the_step_after_the_join_reads_the_finished_members_and_the_close() {
+    for (finished, closed, expected) in [
+        (0, false, AfterJoin::Nothing),
+        (0, true, AfterJoin::Nothing),
+        (1, true, AfterJoin::Skip),
+        (2, true, AfterJoin::Skip),
+        (1, false, AfterJoin::Synthesize),
+        (2, false, AfterJoin::Synthesize),
+    ] {
+        assert_eq!(after_join(finished, closed), expected, "finished {finished}, closed {closed}");
+    }
 }
 
 // AGC-FR-BIPE: a tool call that an advisor makes is recorded on the Meta turn

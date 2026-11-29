@@ -69,11 +69,15 @@ impl EmbeddingsService {
                         // Marked under the state lock, so a mount that comes
                         // after this starts a new worker, and a mount that came
                         // before it cleared the flag and kept this one.
+                        // Read before a new worker can start: a model that
+                        // worker loads changes the serial, so this worker does
+                        // not release it.
+                        let serial = self.embedder_serial.load(Ordering::SeqCst);
                         if let Ok(mut started) = self.worker_started.lock() {
                             *started = false;
                         }
                         drop(st);
-                        self.release_embedder();
+                        self.drop_embedder(serial);
                         log_info(
                             app,
                             &BUFFER,

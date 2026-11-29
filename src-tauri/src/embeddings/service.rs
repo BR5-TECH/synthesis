@@ -344,7 +344,7 @@ impl EmbeddingsService {
 
     /// Remove the model that was loaded when `serial` was read, and not a model
     /// loaded since.
-    fn drop_embedder(&self, serial: u64) {
+    pub(super) fn drop_embedder(&self, serial: u64) {
         let mut slot = match self.embedder.lock() {
             Ok(slot) => slot,
             Err(poisoned) => poisoned.into_inner(),
@@ -464,16 +464,6 @@ impl EmbeddingsService {
             }
         }
         self.wake.notify_all();
-    }
-
-    /// EMB-FR-RMZH: release the loaded model. The worker calls this when it
-    /// ends.
-    pub(super) fn release_embedder(&self) {
-        let mut slot = match self.embedder.lock() {
-            Ok(slot) => slot,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        *slot = None;
     }
 
     /// EMB-FR-HWRQ, EMB-FR-IBXK, EMB-FR-WWMW, EMB-FR-KPWZ: the BM25 index

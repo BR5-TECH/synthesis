@@ -261,14 +261,33 @@ pub fn revert_run_commits(worktree: &Path, revisions: &[String]) -> Result<usize
     }
     let original = repo.head().and_then(|h| h.peel_to_commit()).map_err(|e| e.to_string())?;
     let tip = revert_in_memory(&repo, &original, revisions)?;
-    if let Err(error) = move_to(&repo, &tip) {
-        // A checkout that failed part of the way leaves the tree between two
-        // states. The original head is put back: the tree the author had a
-        // moment ago.
-        let _ = repo.reset(original.as_object(), git2::ResetType::Hard, None);
+    let mut written = Vec::new();
+    if let Err(error) = move_to(&repo, &tip, &mut written) {
+        // GRD-FR-TXNE: put back only the files this move wrote. A safe
+        // checkout writes no file the author changed, so a file the author
+        // saved during the revert is kept.
+        if !written.is_empty() && restore_paths(&repo, &original, &written).is_err() {
+            return Err(format!("{ERR_REVERT_RESTORE_FAILED}: {error}"));
+        }
         return Err(error);
     }
     Ok(revisions.len())
+}
+
+/// GRD-FR-TXNE: the files `paths` as `original` holds them, in the working
+/// tree and the index. Each of them was written by the failed move a moment
+/// ago, so the force writes over nothing of the author's.
+pub(super) fn restore_paths(
+    repo: &git2::Repository,
+    original: &git2::Commit<'_>,
+    paths: &[std::path::PathBuf],
+) -> Result<(), git2::Error> {
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout.force().remove_untracked(false).overwrite_ignored(false);
+    for path in paths {
+        checkout.path(path);
+    }
+    repo.checkout_tree(original.as_object(), Some(&mut checkout))
 }
 
 /// GRD-FR-TMFL: whether the worktree holds uncommitted work. The check folder
@@ -284,7 +303,7 @@ fn holds_standing_work(repo: &git2::Repository) -> Result<bool, String> {
 
 /// GRD-FR-TXNE: the chain of revert commits, newest run commit first, made
 /// without a move of any reference. Returns the last of them.
-fn revert_in_memory<'r>(
+pub(super) fn revert_in_memory<'r>(
     repo: &'r git2::Repository,
     original: &git2::Commit<'r>,
     revisions: &[String],
@@ -312,11 +331,26 @@ fn revert_in_memory<'r>(
 }
 
 /// GRD-FR-TXNE: the one move of the working tree, the index, and the branch,
-/// to `tip`.
-fn move_to(repo: &git2::Repository, tip: &git2::Commit<'_>) -> Result<(), String> {
-    let mut checkout = git2::build::CheckoutBuilder::new();
-    checkout.safe();
-    repo.checkout_tree(tip.as_object(), Some(&mut checkout)).map_err(|e| e.to_string())?;
+/// to `tip`. Each file the checkout writes is added to `written`, so a move
+/// that fails can be put back file by file.
+pub(super) fn move_to(
+    repo: &git2::Repository,
+    tip: &git2::Commit<'_>,
+    written: &mut Vec<std::path::PathBuf>,
+) -> Result<(), String> {
+    {
+        let mut checkout = git2::build::CheckoutBuilder::new();
+        // A file ignored by the author is the author's too.
+        checkout.safe().overwrite_ignored(false);
+        checkout.notify_on(git2::CheckoutNotificationType::UPDATED);
+        checkout.notify(|_, path, _, _, _| {
+            if let Some(path) = path {
+                written.push(path.to_path_buf());
+            }
+            true
+        });
+        repo.checkout_tree(tip.as_object(), Some(&mut checkout)).map_err(|e| e.to_string())?;
+    }
     let mut head = repo.head().map_err(|e| e.to_string())?;
     head.set_target(tip.id(), "revert of a graduation run").map_err(|e| e.to_string())?;
     Ok(())

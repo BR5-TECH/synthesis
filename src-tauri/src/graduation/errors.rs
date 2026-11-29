@@ -29,6 +29,9 @@ pub const ERR_REVERT_INDEX_HELD: &str = "revert_index_held";
 /// GRD-FR-TXNE: one commit does not revert cleanly, so nothing was reverted.
 /// The refusal carries the commit: `revert_conflict: <first 12 characters>`.
 pub const ERR_REVERT_CONFLICT: &str = "revert_conflict";
+/// GRD-FR-TXNE: a revert failed part of the way and the files it wrote could
+/// not be put back. The worktree needs the author's look.
+pub const ERR_REVERT_RESTORE_FAILED: &str = "revert_restore_failed";
 /// GSU-FR-SQRC: the image preflight's five refusals.
 pub const ERR_VENDOR_IMAGE_UNCONFIGURED: &str = "vendor_image_unconfigured";
 pub const ERR_VENDOR_IMAGE_INVALID: &str = "vendor_image_invalid";

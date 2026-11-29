@@ -140,3 +140,46 @@ fn a_held_index_refuses_the_revert() {
     assert_eq!(head_of(&worktree), first);
     assert_eq!(read(&worktree, "a.txt").as_deref(), Some("1\n"));
 }
+
+// GRD-FR-TXNE: a file the author saves after the dirty check, and before the
+// move, stops the safe move before it writes anything. The move reports no
+// written file, so the put-back changes nothing, and the author's text stays.
+#[test]
+fn a_move_stopped_by_an_author_edit_writes_nothing_and_keeps_the_edit() {
+    let fx = Fixture::new();
+    let worktree = fx.stream("editor").worktree();
+    let run = commit_file(&worktree, "a.txt", "run\n");
+    let repo = git2::Repository::open(&worktree).expect("the stream's repository");
+    let original = repo.head().and_then(|head| head.peel_to_commit()).expect("the head");
+    let tip = crate::graduation::commit::revert_in_memory(&repo, &original, &[run])
+        .expect("the revert in memory");
+    access(&worktree).write_text_atomic(worktree.join("a.txt"), "author\n").expect("saved");
+
+    let mut written = Vec::new();
+    let moved = crate::graduation::commit::move_to(&repo, &tip, &mut written);
+
+    assert!(moved.is_err(), "the safe move does not write over the author's file");
+    assert!(written.is_empty(), "nothing was written, so nothing is put back");
+    assert_eq!(read(&worktree, "a.txt").as_deref(), Some("author\n"));
+    assert_eq!(head_of(&worktree), original.id().to_string(), "the branch did not move");
+}
+
+// GRD-FR-TXNE: the put-back writes the files a failed move wrote, as the
+// original head holds them, and leaves every other file alone.
+#[test]
+fn the_put_back_restores_only_the_files_it_is_given() {
+    let fx = Fixture::new();
+    let worktree = fx.stream("editor").worktree();
+    commit_file(&worktree, "a.txt", "before\n");
+    commit_file(&worktree, "b.txt", "before\n");
+    let repo = git2::Repository::open(&worktree).expect("the stream's repository");
+    let original = repo.head().and_then(|head| head.peel_to_commit()).expect("the head");
+    access(&worktree).write_text_atomic(worktree.join("a.txt"), "moved\n").expect("written");
+    access(&worktree).write_text_atomic(worktree.join("b.txt"), "author\n").expect("written");
+
+    crate::graduation::commit::restore_paths(&repo, &original, &["a.txt".into()])
+        .expect("put back");
+
+    assert_eq!(read(&worktree, "a.txt").as_deref(), Some("before\n"));
+    assert_eq!(read(&worktree, "b.txt").as_deref(), Some("author\n"));
+}

@@ -80,6 +80,8 @@ export function graduationErrorMessage(error: string): string {
       return detail
         ? `Commit ${detail} does not revert cleanly against the branch as it is now, so nothing was reverted.`
         : "A commit of this run does not revert cleanly against the branch as it is now, so nothing was reverted.";
+    case "revert_restore_failed":
+      return "The revert stopped part of the way, and some files it changed could not be put back. Look at the worktree before you continue.";
     case "vendor_image_unconfigured":
       return "This project has no agent image configured for the active agent.";
     case "vendor_image_invalid":

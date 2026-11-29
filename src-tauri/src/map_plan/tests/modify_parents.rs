@@ -32,7 +32,11 @@ fn a_changed_issue_takes_the_number_of_its_new_parent() {
     let proposal = record(&plan, vec![create_row("epic", new_epic()), moved_under("epic")]);
     assert_eq!(
         row_of(&listed(&plan)[0], "move").blocked_by,
-        Some(RowBlock { row_key: "epic".into(), reason: RowState::Waiting })
+        Some(RowBlock {
+            row_key: "epic".into(),
+            reason: RowState::Waiting,
+            on: crate::map_plan::BlockOn::Parent
+        })
     );
     let refused = accept(&plan, &proposal, "move").unwrap_err();
     assert_eq!(refused.code, "parent_not_accepted");

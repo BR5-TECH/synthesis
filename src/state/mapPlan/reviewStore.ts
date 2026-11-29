@@ -86,6 +86,10 @@ function appliedSentence(row: MapPlanRow): string {
     return `Issue #${row.result.issueNumber} was created.`;
   }
   if (row.kind === "modify_issue") return `Issue #${row.fields.number} was changed on GitHub.`;
+  if (row.kind === "create_milestone" && row.result?.milestoneNumber !== undefined) {
+    return `Milestone ${row.result.milestoneNumber} was created.`;
+  }
+  if (row.kind === "modify_milestone") return `Milestone ${row.fields.number} was changed on GitHub.`;
   return "The row was applied.";
 }
 

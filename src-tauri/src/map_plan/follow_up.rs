@@ -67,6 +67,8 @@ fn title_of(row: &MapPlanRow) -> String {
     match &row.fields {
         RowFields::CreateIssue(fields) => fields.title.clone(),
         RowFields::ModifyIssue(fields) => fields.title.clone(),
+        RowFields::CreateMilestone(fields) => fields.title.clone(),
+        RowFields::ModifyMilestone(fields) => fields.title.clone(),
         RowFields::NewDraft(fields) => fields.name.clone(),
     }
 }
@@ -78,6 +80,15 @@ fn subject(row: &MapPlanRow) -> String {
     let result = row.result.as_ref();
     match (&row.fields, row.state) {
         (RowFields::NewDraft(_), _) => format!("the new change \"{title}\""),
+        (RowFields::CreateMilestone(_) | RowFields::ModifyMilestone(_), RowState::Accepted) => {
+            let number = result.and_then(|r| r.milestone_number);
+            let url = result.and_then(|r| r.milestone_url.clone());
+            match (number, url) {
+                (Some(n), Some(url)) => format!("milestone {n} \"{title}\" ({url})"),
+                (Some(n), None) => format!("milestone {n} \"{title}\""),
+                _ => format!("the milestone \"{title}\""),
+            }
+        }
         (_, RowState::Accepted) => {
             let number = result.and_then(|r| r.issue_number);
             let url = result.and_then(|r| r.issue_url.clone());
@@ -89,6 +100,10 @@ fn subject(row: &MapPlanRow) -> String {
         }
         (RowFields::ModifyIssue(fields), _) => format!("#{} \"{title}\"", fields.number),
         (RowFields::CreateIssue(_), _) => format!("the new issue \"{title}\""),
+        (RowFields::CreateMilestone(_), _) => format!("the new milestone \"{title}\""),
+        (RowFields::ModifyMilestone(fields), _) => {
+            format!("milestone {} \"{title}\"", fields.number)
+        }
     }
 }
 

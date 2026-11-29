@@ -14,6 +14,7 @@ use crate::tools::tests::plan_fixture::{agent, human, PlanFixture};
 mod batch;
 mod cache_reads;
 mod chaining;
+mod milestones;
 mod other_discussions;
 mod updates;
 
@@ -196,7 +197,13 @@ fn the_description_and_the_schema_are_fixed() {
     assert_eq!(row["required"], json!(["key", "op"]));
     assert_eq!(
         row["properties"]["op"]["enum"],
-        json!(["create_issue", "modify_issue", "new_change"])
+        json!([
+            "create_issue",
+            "modify_issue",
+            "create_milestone",
+            "modify_milestone",
+            "new_change"
+        ])
     );
     assert_eq!(row["properties"]["close_reason"]["enum"], json!(["completed", "not_planned"]));
     assert_eq!(

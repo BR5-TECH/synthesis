@@ -120,6 +120,8 @@ export function bodiesOf(row: MapPlanRow): { before: string | null; after: strin
   if (row.kind === "create_issue") {
     return row.fields.body && row.fields.body.trim() !== "" ? { before: null, after: row.fields.body } : null;
   }
+  // MPV-FR-MSKC: a milestone row shows its description in the grid of fields.
+  if (row.kind === "create_milestone" || row.kind === "modify_milestone") return null;
   return row.fields.body.trim() !== "" ? { before: null, after: row.fields.body } : null;
 }
 

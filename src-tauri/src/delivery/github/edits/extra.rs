@@ -224,4 +224,71 @@ impl TrackerEdit<'_> {
         }
         self.with_refresh(&[PlanRef::Issue(n)], |e, w| w.run(e.adapter.set_milestone(n, milestone)))
     }
+
+    /// GDP-FR-DTMT: refuse a title that another milestone of the repository,
+    /// open or closed, has already. Titles compare without case and without the
+    /// space at either end. `except` is the milestone that is being renamed.
+    pub(super) fn check_milestone_title(
+        &self,
+        title: &str,
+        except: Option<u64>,
+    ) -> Result<(), DeliveryError> {
+        let wanted = title.trim().to_lowercase();
+        let all = self.adapter.read_milestones().map_err(|c| github_error(&c))?;
+        if all.iter().any(|m| Some(m.number) != except && m.title.trim().to_lowercase() == wanted) {
+            return Err(refusal(
+                ERR_MILESTONE_TITLE_TAKEN,
+                "Another milestone of the repository has this title.",
+            ));
+        }
+        Ok(())
+    }
+
+    /// GDP-FR-SMOP: the plan issues of the milestone that are open on GitHub
+    /// now, as a refusal where there is one.
+    pub(super) fn check_no_open_plan_issues(&self, number: u64) -> Result<(), DeliveryError> {
+        let open = self.adapter.read_milestone_open_issues(number).map_err(|c| github_error(&c))?;
+        let in_plan: Vec<u64> = open
+            .into_iter()
+            .filter(|n| self.plan.document.items.iter().any(|i| i.id == issue_id(*n)))
+            .collect();
+        if in_plan.is_empty() {
+            return Ok(());
+        }
+        let shown: Vec<String> = in_plan.iter().take(20).map(|n| format!("#{n}")).collect();
+        let more = in_plan.len().saturating_sub(20);
+        let tail = if more > 0 { format!(" and {more} more") } else { String::new() };
+        Err(refusal(
+            ERR_MILESTONE_HAS_OPEN_ISSUES,
+            &format!(
+                "The milestone has open plan issues: {}{tail}. Close them first. Nothing was sent.",
+                shown.join(", ")
+            ),
+        ))
+    }
+
+    /// GDP-FR-SMOP: close or reopen a milestone of the repository by number.
+    pub(super) fn set_milestone_state(
+        &mut self,
+        number: u64,
+        state: MilestoneState,
+        updated_at: &str,
+    ) -> Result<(), DeliveryError> {
+        let item = PlanRef::Milestone(number);
+        self.check_fresh(item, updated_at)?;
+        let wanted = match state {
+            MilestoneState::Open => "open",
+            MilestoneState::Closed => "closed",
+        };
+        if self.read.milestone(number).ok_or_else(not_found)?.state == wanted {
+            return Err(refusal(ERR_NO_CHANGE, "The milestone has this state already."));
+        }
+        if state == MilestoneState::Closed {
+            self.check_no_open_plan_issues(number)?;
+        }
+        self.with_refresh(&[item], |e, w| match state {
+            MilestoneState::Closed => w.run(e.adapter.close_milestone(number)),
+            MilestoneState::Open => w.run(e.adapter.reopen_milestone(number)),
+        })
+    }
 }

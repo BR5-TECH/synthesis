@@ -221,7 +221,14 @@ fn decide_in<R: tauri::Runtime>(
         Decision::Accept => {
             // MPR-FR-YLKL: a blocked row is refused, and nothing changes.
             if let Some(block) = rules::block_of(&proposal.rows, at) {
-                return Err(super::errors::parent_not_accepted(block.reason));
+                return Err(match block.on {
+                    super::model::BlockOn::Parent => {
+                        super::errors::parent_not_accepted(block.reason)
+                    }
+                    super::model::BlockOn::Milestone => {
+                        super::errors::milestone_not_accepted(block.reason)
+                    }
+                });
             }
             let project = app.open_project_state().ok_or_else(no_project)?;
             match apply_row_kind(app, &project, store, &proposal, at) {
@@ -229,7 +236,7 @@ fn decide_in<R: tauri::Runtime>(
                 Applied::Done(result) => {
                     let row = &mut proposal.rows[at];
                     row.state = RowState::Accepted;
-                    row.result = Some(result);
+                    row.result = Some(*result);
                 }
                 Applied::Failed(failure) => {
                     let row = &mut proposal.rows[at];

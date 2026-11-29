@@ -11,7 +11,7 @@ import type { RowStatus } from "../../state/mapPlan/derive";
 import { Icon } from "../icons";
 import type { MapPlanHost } from "./host";
 import { StatusWord } from "./parts";
-import { blockWord, closedWord, errorText } from "./words";
+import { blockWord, closedWord, errorText, milestoneStateWord } from "./words";
 import { rowTitle } from "../../state/mapPlan/derive";
 
 export interface FooterActions {
@@ -40,6 +40,33 @@ function Applied({ row, host }: { row: MapPlanRow; host: MapPlanHost | null }) {
             Open change
           </button>
         )}
+      </div>
+    );
+  }
+  // MPV-FR-MSOK: a milestone row links to its milestone.
+  if (row.kind === "create_milestone" || row.kind === "modify_milestone") {
+    const milestone = row.kind === "modify_milestone" ? row.fields.number : row.result?.milestoneNumber;
+    const link = row.result?.milestoneUrl;
+    const text = milestone === undefined ? null : `milestone ${milestone}`;
+    return (
+      <div className="pp-out">
+        <span>Applied to GitHub</span>
+        {text !== null &&
+          (link ? (
+            <a
+              className="mono"
+              href={link}
+              onClick={(e) => {
+                e.preventDefault();
+                openLink(link);
+              }}
+            >
+              {text}
+              <Icon.ExternalLink size={11} aria-hidden="true" />
+            </a>
+          ) : (
+            <span className="mono">{text}</span>
+          ))}
       </div>
     );
   }
@@ -168,6 +195,9 @@ export function RowFooter({
   const parent = parentKey ? proposal.rows.find((r) => r.key === parentKey) : undefined;
   const blocked = word === null ? null : parent ? `${word}: ${rowTitle(parent)}` : word;
   const close = row.kind === "modify_issue" ? row.fields.changes.find((c) => c.field === "close") : undefined;
+  // MPV-FR-MSCL: the new state of a milestone is part of the name of Accept.
+  const stateChange =
+    row.kind === "modify_milestone" ? row.fields.changes.find((c) => c.field === "state") : undefined;
   return (
     <>
       {refusalLine}
@@ -190,7 +220,13 @@ export function RowFooter({
           className="btn btn--primary btn--sm"
           disabled={blocked !== null}
           aria-describedby={blocked ? reasonId : undefined}
-          aria-label={close ? `Accept: ${closedWord(close)}` : undefined}
+          aria-label={
+            close
+              ? `Accept: ${closedWord(close)}`
+              : stateChange
+                ? `Accept: milestone ${milestoneStateWord(stateChange)}`
+                : undefined
+          }
           onClick={actions.accept}
         >
           Accept

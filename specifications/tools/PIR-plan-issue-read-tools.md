@@ -3,10 +3,10 @@
 **Spec code:** `PIR`
 
 ## Intent
-The three tools that an agent in a discussion uses to read the issues of the delivery plan: `list_plan_issues`, `search_plan_issues`, and `read_plan_issue`. They read the issues of the selected GitHub Project that are part of the plan, and no other issue of the repository. They reuse the project token, the selected Project, and the read path of `../core/GDP-github-delivery-plan.md`. They are the agent's eyes for gap analysis between a design document and the plan, and for a check of what the plan holds before the agent proposes an issue from any discussion. They write nothing. Out of scope: proposing a change, which is `PPT-propose-plan-changes-tool.md`; and reading the design document, which `RFT-read-file-tool.md` does.
+The four tools that an agent in a discussion uses to read the delivery plan: `list_plan_issues`, `search_plan_issues`, and `read_plan_issue` read the issues of the selected GitHub Project that are part of the plan, and no other issue of the repository; `list_plan_milestones` reads the milestones of the polling repository, with the count of plan issues of each. They reuse the project token, the selected Project, and the read path of `../core/GDP-github-delivery-plan.md`. They are the agent's eyes for gap analysis between a design document and the plan, and for a check of what the plan holds before the agent proposes an issue from any discussion. They write nothing. Out of scope: proposing a change, which is `PPT-propose-plan-changes-tool.md`; and reading the design document, which `RFT-read-file-tool.md` does.
 
 ## Functional requirements
-1. **PIR-FR-NBCT** Each of the three is a `rig` portable tool that conforms to `TLC-tool-conventions.md` in full, and is declared read-only (per TLC-FR-17). A call creates, modifies, and deletes no file, mutates no store, and changes nothing on GitHub.
+1. **PIR-FR-NBCT** Each of the four is a `rig` portable tool that conforms to `TLC-tool-conventions.md` in full, and is declared read-only (per TLC-FR-17). A call creates, modifies, and deletes no file, mutates no store, and changes nothing on GitHub.
 2. **PIR-FR-VMSF** `description()` returns the fixed text of the contract surface and `parameters()` returns the JSON Schema of the contract surface (per TLC-FR-05, TLC-FR-06). Neither varies by conversation, agent, or project.
 3. **PIR-FR-HRXN** The tools are attached to the turns of every discussion while the delivery source is a GitHub Project with a `valid` configuration, and to no turn otherwise (per `../core/MPR-map-plan-proposals.md` MPR-FR-ZCAM, `../ai/CVL-conversation-loop.md` CVL-FR-RWQB). A call while the source is any other is the **plan unavailable** refusal. With no project open a call is the shared **no open project** refusal (per TLC-FR-13).
 4. **PIR-FR-JEBI** The tools reach **plan issues** only: the issues of the selected Project that are of the polling repository and whose kind is mapped (per `../core/DSR-delivery-source.md` DSR-FR-MKIG, DSR-FR-TZDZ). A pull request, an excluded issue, an unmapped issue, and an issue of another repository are never listed, found, or read.
@@ -18,23 +18,29 @@ The three tools that an agent in a discussion uses to read the issues of the del
 10. **PIR-FR-ZVSC** The tools use the token and host of `../core/GDP-github-delivery-plan.md` (GDP-FR-ZGJB). They add no token flow, no second credential, and no MCP server. They never put a token in a result.
 11. **PIR-FR-APMQ** The refusals are those of the contract surface. A refusal ends nothing: the agent corrects the call or answers in prose.
 12. **PIR-FR-VNGK** Each call emits under the `ai` and `backend` domains (per TLC-FR-14): one `DEBUG` record naming the tool and the count returned, and one `WARN` record on a refusal naming the tool and the reason. No record carries a title, a body, a query, or a token.
+13. **PIR-FR-QMLB** `list_plan_milestones` returns the milestones of the polling repository in the order GitHub gives them, filtered by the optional `state` (`open` or `closed`). It returns at most `limit` milestones (default 50, at most 100) from `offset`, and the total that matches. It lists **every milestone of the repository, open and closed**, because a reopen needs the closed ones. This is wider than the plan milestones of `../core/GDP-github-delivery-plan.md` GDP-FR-MYLM.
+14. **PIR-FR-TWKD** A row of `list_plan_milestones` holds the number, title, description, due date or null, state, count of open plan issues, count of closed plan issues, and URL. The description is cut at 2000 characters, and the row carries a flag when it is cut. The counts are of plan issues only (PIR-FR-JEBI), counted from the read cache of the plan.
+15. **PIR-FR-HCYN** `list_plan_milestones` reads the milestones from GitHub with the read of every milestone of the adapter (per `../core/GDP-github-delivery-plan.md` GDP-FR-RPLM), so the milestones are current, and it puts what it read into the read cache. Where that read fails, it answers from the read cache, marked `stale`, with the plan milestones only (GDP-FR-MYLM) and no more, and the output names the error. The output carries `readAt` and `stale`. A call changes nothing on GitHub.
+16. **PIR-FR-ZNSA** The description of `list_plan_milestones` says that the tool reads milestones, and that the issues of the plan come from `list_plan_issues`, so a model does not use it to look for issues.
 
 ## Contract surface
-Three tools, conforming to `TLC-tool-conventions.md` in full. They are attached by `../ai/CVL-conversation-loop.md` (CVL-FR-LCSN) and have no Tauri command, event, or frontend reach of their own.
+Four tools, conforming to `TLC-tool-conventions.md` in full. They are attached by `../ai/CVL-conversation-loop.md` (CVL-FR-LCSN) and have no Tauri command, event, or frontend reach of their own.
 
 ### The tools
-`list_plan_issues`, `search_plan_issues`, `read_plan_issue` — `rig` portable tools, constructed per turn (per TLC-FR-15). Each constructor takes the turn's project handle and nothing that names an issue or a repository.
+`list_plan_issues`, `search_plan_issues`, `read_plan_issue`, `list_plan_milestones` — `rig` portable tools, constructed per turn (per TLC-FR-15). Each constructor takes the turn's project handle and nothing that names an issue or a repository.
 
 ### The descriptions
 - `list_plan_issues` — *"List the issues of the delivery plan: the issues of the selected GitHub Project. Filter by state, Type, milestone, Status, label, or parent. The first page also gives the catalog: the milestones, the Types, the Status options, and the labels that exist. Use it to see what the plan holds before you propose a change."*
 - `search_plan_issues` — *"Search the issues of the delivery plan by words in the title or the body. Use it to find out whether the plan already holds an issue for a part of a design."*
 - `read_plan_issue` — *"Read one issue of the delivery plan in full by its number: body, labels, milestone, parent, sub-issues, Status, and relations. It reads no issue that is not part of the plan."*
+- `list_plan_milestones` — *"List the milestones of the repository of the delivery plan, open and closed: number, title, description, due date, state, and the count of open and closed plan issues of each. It reads milestones only. The issues of a milestone come from `list_plan_issues`. Use it before you propose to create, change, close, or reopen a milestone."*
 
 ### Arguments
 ```
 ListPlanIssuesArgs   { state?: "open"|"closed", type?: string, milestone?: string, status?: string, label?: string, parent?: integer, limit?: integer, offset?: integer }
 SearchPlanIssuesArgs { query: string, limit?: integer }
 ReadPlanIssueArgs    { number: integer }
+ListPlanMilestonesArgs { state?: "open"|"closed", limit?: integer, offset?: integer }
 ```
 
 ### Output
@@ -44,6 +50,8 @@ ListPlanIssuesOutput   { total, offset, readAt, stale, issues: PlanIssueRow[], c
 SearchPlanIssuesOutput { total, readAt, stale, issues: (PlanIssueRow & { snippet })[] }
 ReadPlanIssueOutput    { number, title, body, bodyCut, type, state, closeReason, milestone, parent, subIssues: number[], labels: string[], status, blockedBy: number[], updatedAt, url }
 PlanIssueRow           { number, title, type, state, closeReason, milestone, parent, status }
+ListPlanMilestonesOutput { total, offset, readAt, stale, error?: string, milestones: PlanMilestoneRow[] }
+PlanMilestoneRow       { number, title, description, descriptionCut, due: string | null, state, openIssues, closedIssues, url }
 ```
 
 ### Refusals
@@ -54,8 +62,8 @@ PlanIssueRow           { number, title, type, state, closeReason, milestone, par
 - **could not read** — kind `Other`, retryable: *"The plan could not be read."*
 
 ### Side effects
-Declared in full (per TLC-FR-17): none. The tools are read-only. `read_plan_issue` makes one read request to GitHub and `list_plan_issues` makes one read request for the labels of the first page, and neither changes anything.
+Declared in full (per TLC-FR-17): none. The tools are read-only. `read_plan_issue` makes one read request to GitHub, `list_plan_issues` makes one read request for the labels of the first page, and `list_plan_milestones` makes one read of every milestone, and none of them changes anything on GitHub.
 
 ## Non-functional requirements
-- A list or a search of a plan of several hundred issues makes no request to GitHub, except the one label read of a first page and the reads of a `label` filter (PIR-FR-JPMU).
+- A list or a search of a plan of several hundred issues makes no request to GitHub, except the one label read of a first page and the reads of a `label` filter (PIR-FR-JPMU). A list of milestones makes the one read of PIR-FR-HCYN and no read for each issue.
 - The descriptions say that the tools read the plan only, so a model does not use them to look for other issues of the repository.

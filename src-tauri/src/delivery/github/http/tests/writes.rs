@@ -257,6 +257,41 @@ fn milestone_writes_send_their_fields() {
     );
 }
 
+/// GDP-FR-SMOP, GDP-FR-UPXR: a reopen patches the state of the milestone to
+/// `open`.
+#[test]
+fn reopen_milestone_patches_the_state_to_open() {
+    let (t, r) = recorded(vec![]);
+    t.reopen_milestone(5).unwrap();
+    assert_eq!(sent(&r), [rest("PATCH", "/milestones/5", Some(json!({ "state": "open" })))]);
+}
+
+/// GDP-FR-SMOP, GDP-FR-UPXR: the open issues of a milestone come from the pages
+/// of one GraphQL connection. A milestone that does not exist has none.
+#[test]
+fn the_open_issues_of_a_milestone_are_read_page_by_page() {
+    let page = |numbers: &[u64], next: Option<&str>| {
+        json!({ "data": { "repository": { "milestone": { "issues": {
+            "nodes": numbers.iter().map(|n| json!({ "number": n })).collect::<Vec<_>>(),
+            "pageInfo": { "hasNextPage": next.is_some(), "endCursor": next },
+        } } } } })
+    };
+    let (t, r) = recorded(vec![page(&[4, 5], Some("c1")), page(&[9], None)]);
+    assert_eq!(t.read_milestone_open_issues(2).unwrap(), [4, 5, 9]);
+    let requests = sent(&r);
+    assert_eq!(requests.len(), 2);
+    for (method, url, body) in &requests {
+        assert_eq!((method.as_str(), url.as_str()), ("POST", GRAPHQL));
+        let query = body.as_ref().unwrap()["query"].as_str().unwrap().to_string();
+        assert!(query.contains("states: [OPEN]"), "{query}");
+    }
+    assert_eq!(requests[0].2.as_ref().unwrap()["variables"]["number"], 2);
+    assert_eq!(requests[1].2.as_ref().unwrap()["variables"]["cursor"], "c1");
+    let none = json!({ "data": { "repository": { "milestone": null } } });
+    let (t, _) = recorded(vec![none]);
+    assert_eq!(t.read_milestone_open_issues(9).unwrap(), Vec::<u64>::new());
+}
+
 /// GDP-FR-DTPB: `close_issue` patches the state with the reason
 /// `not_planned`.
 #[test]

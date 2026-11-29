@@ -37,11 +37,34 @@ pub(crate) struct IssueChangeRow {
     pub close: Option<CloseReason>,
 }
 
+/// MPR-FR-CMLR: the values of a new milestone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct NewMilestoneRow {
+    pub title: String,
+    pub description: Option<String>,
+    pub due: Option<String>,
+}
+
+/// MPR-FR-MMLS: the changed fields of a milestone. A field that is `None` is
+/// not changed. For `due`, `Some(None)` removes the date.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct MilestoneChangeRow {
+    pub number: u64,
+    /// MPR-FR-MSTL: the `updated_at` of the milestone at the proposal.
+    pub base_updated_at: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub due: Option<Option<String>>,
+    pub state: Option<MilestoneState>,
+}
+
 /// One accepted row, ready to write.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum RowWrite {
     Create(NewIssueRow),
     Modify(IssueChangeRow),
+    CreateMilestone(NewMilestoneRow),
+    ModifyMilestone(MilestoneChangeRow),
 }
 
 /// What an applied row produced.
@@ -80,6 +103,77 @@ impl TrackerEdit<'_> {
             },
             row.parent,
         )
+    }
+
+    /// MPR-FR-CMLR: create the milestone of a row. A title that another milestone
+    /// has refuses the row and writes nothing (GDP-FR-DTMT).
+    fn create_milestone_row(
+        &mut self,
+        row: &NewMilestoneRow,
+    ) -> Result<(u64, String), DeliveryError> {
+        self.check_milestone_title(&row.title, None)?;
+        let created = self
+            .adapter
+            .create_milestone(&NewMilestone {
+                title: row.title.clone(),
+                description: row.description.clone().unwrap_or_default(),
+                due: row.due.clone(),
+            })
+            .map_err(|c| github_error(&c))?;
+        let applied = (created.number, created.url.clone());
+        self.read.replace_milestone(created);
+        Ok(applied)
+    }
+
+    /// MPR-FR-MMLS, MPR-FR-MSTL, MPR-FR-MCLS: apply the changed fields of a
+    /// milestone. The checks come first, so a refusal writes nothing: the
+    /// `updated_at` of the proposal, a title that another milestone has, and the
+    /// open plan issues of a close. Then the title, the description, and the due
+    /// date are written in one update, and the state last. `done` names the
+    /// fields written, also where a later write fails.
+    fn modify_milestone_row(
+        &mut self,
+        row: &MilestoneChangeRow,
+        done: &mut Vec<String>,
+    ) -> Result<(), DeliveryError> {
+        let n = row.number;
+        let item = PlanRef::Milestone(n);
+        self.check_fresh(item, &row.base_updated_at)?;
+        if let Some(title) = &row.title {
+            self.check_milestone_title(title, Some(n))?;
+        }
+        if row.state == Some(MilestoneState::Closed) {
+            self.check_no_open_plan_issues(n)?;
+        }
+        let fields = MilestoneChange {
+            title: row.title.clone(),
+            description: row.description.clone(),
+            due: row.due.clone(),
+        };
+        let mut writes = Writes::default();
+        let result = (|| {
+            if fields != MilestoneChange::default() {
+                writes.run(self.adapter.update_milestone(n, &fields))?;
+                for (name, set) in [
+                    ("title", row.title.is_some()),
+                    ("description", row.description.is_some()),
+                    ("due", row.due.is_some()),
+                ] {
+                    if set {
+                        done.push(name.to_string());
+                    }
+                }
+            }
+            match row.state {
+                Some(MilestoneState::Closed) => writes.run(self.adapter.close_milestone(n))?,
+                Some(MilestoneState::Open) => writes.run(self.adapter.reopen_milestone(n))?,
+                None => return Ok(()),
+            }
+            done.push("state".to_string());
+            Ok(())
+        })();
+        self.refresh(&[item]);
+        result
     }
 
     /// MPR-FR-FBSH: write the Type of an issue.
@@ -223,6 +317,18 @@ pub(crate) fn apply_row<R: Runtime>(
             url: Some(url),
             fields: Vec::new(),
         }),
+        RowWrite::CreateMilestone(row) => edit
+            .create_milestone_row(row)
+            .map(|(number, url)| RowApplied { number, url: Some(url), fields: Vec::new() }),
+        RowWrite::ModifyMilestone(row) => {
+            let mut done = Vec::new();
+            let url = edit.read.milestone(row.number).map(|m| m.url.clone());
+            edit.modify_milestone_row(row, &mut done).map(|_| RowApplied {
+                number: row.number,
+                url,
+                fields: done,
+            })
+        }
         RowWrite::Modify(row) => {
             let mut done = Vec::new();
             edit.modify_row(row, &mut done).map(|_| RowApplied {

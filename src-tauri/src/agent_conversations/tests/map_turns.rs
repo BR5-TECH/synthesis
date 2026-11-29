@@ -15,10 +15,11 @@ use crate::map_plan::{
 };
 use crate::tools::tests::plan_fixture::PlanFixture;
 
-const PLAN_TOOLS: [&str; 4] = [
+const PLAN_TOOLS: [&str; 5] = [
     crate::tools::plan_issue_read::LIST_NAME,
     crate::tools::plan_issue_read::SEARCH_NAME,
     crate::tools::plan_issue_read::READ_NAME,
+    crate::tools::plan_issue_read::milestones::NAME,
     crate::tools::propose_plan_changes::NAME,
 ];
 
@@ -195,6 +196,7 @@ fn rows() -> Vec<MapPlanRow> {
             body: None,
             issue_type: None,
             milestone: None,
+            milestone_row: None,
             parent,
             labels: Vec::new(),
         })
@@ -310,6 +312,7 @@ fn an_accepted_issue_row_names_its_number() {
             body: None,
             issue_type: Some("Task".into()),
             milestone: None,
+            milestone_row: None,
             parent: None,
             labels: Vec::new(),
         }),

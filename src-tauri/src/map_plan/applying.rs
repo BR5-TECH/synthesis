@@ -2,7 +2,8 @@
 
 use crate::delivery::github::delivery_target;
 use crate::delivery::github::edits::{
-    apply_row, CloseReason, IssueChangeRow, NewIssueRow, RowWrite,
+    apply_row, CloseReason, IssueChangeRow, MilestoneChangeRow, MilestoneState, NewIssueRow,
+    NewMilestoneRow, RowWrite,
 };
 use crate::fs::RootFs;
 use crate::github_polling::records::is_configuration_error;
@@ -10,14 +11,14 @@ use crate::project::ProjectState;
 
 use super::errors::{error, ERR_DRAFT_CREATE_FAILED, ERR_ROW_INVALID, ERR_ROW_NOT_FOUND};
 use super::model::{
-    CreateIssueFields, MapPlanError, MapPlanProposal, ModifyIssueFields, NewDraftFields, ParentRef,
-    RowError, RowFields, RowResult,
+    CreateIssueFields, CreateMilestoneFields, MapPlanError, MapPlanProposal, ModifyIssueFields,
+    ModifyMilestoneFields, NewDraftFields, ParentRef, RowError, RowFields, RowResult,
 };
 
 /// What the write of a row came to.
 pub(super) enum Applied {
     /// The row is `accepted` with this result.
-    Done(RowResult),
+    Done(Box<RowResult>),
     /// The row is `failed` with this error. It is final (MPR-FR-QUYY).
     Failed(RowError),
     /// The decision is refused, and the row stays `waiting` (MPR-FR-VMXC).
@@ -46,6 +47,11 @@ pub(super) fn apply_row_kind<R: tauri::Runtime>(
             Ok(write) => write_issue_row(app, write),
             Err(applied) => applied,
         },
+        RowFields::CreateMilestone(fields) => write_issue_row(app, create_milestone_write(fields)),
+        RowFields::ModifyMilestone(fields) => match milestone_write(fields) {
+            Ok(write) => write_issue_row(app, write),
+            Err(applied) => applied,
+        },
     }
 }
 
@@ -58,12 +64,22 @@ fn write_issue_row<R: tauri::Runtime>(app: &tauri::AppHandle<R>, write: RowWrite
         Err(e) => return Applied::Refused(error(&e.code, &e.message)),
     };
     match apply_row(app, &target, &write) {
-        Ok(done) => Applied::Done(RowResult {
-            issue_number: Some(done.number),
-            issue_url: done.url,
-            draft_id: None,
-            applied_changes: matches!(write, RowWrite::Modify(_)).then_some(done.fields),
-        }),
+        Ok(done) => Applied::Done(Box::new(match write {
+            // MPR-FR-CMLR, MPR-FR-MMLS: a milestone row names its milestone.
+            RowWrite::CreateMilestone(_) | RowWrite::ModifyMilestone(_) => RowResult {
+                milestone_number: Some(done.number),
+                milestone_url: done.url,
+                applied_changes: matches!(write, RowWrite::ModifyMilestone(_))
+                    .then_some(done.fields),
+                ..RowResult::default()
+            },
+            _ => RowResult {
+                issue_number: Some(done.number),
+                issue_url: done.url,
+                applied_changes: matches!(write, RowWrite::Modify(_)).then_some(done.fields),
+                ..RowResult::default()
+            },
+        })),
         // MPR-FR-VMXC: a configuration that is not valid is a refusal.
         Err(e) if is_configuration_error(&e.code) => Applied::Refused(error(&e.code, &e.message)),
         Err(e) => Applied::Failed(RowError { code: e.code, message: e.message }),
@@ -81,6 +97,56 @@ fn parent_row_number(proposal: &MapPlanProposal, key: &str) -> Result<u64, Appli
         .ok_or_else(|| Applied::Refused(error(ERR_ROW_NOT_FOUND, "The parent row made no issue.")))
 }
 
+/// MPR-FR-MDAP: the real number of the milestone that the milestone row
+/// created.
+fn milestone_row_number(proposal: &MapPlanProposal, key: &str) -> Result<u64, Applied> {
+    proposal
+        .rows
+        .iter()
+        .find(|r| r.key == key)
+        .and_then(|r| r.result.as_ref())
+        .and_then(|r| r.milestone_number)
+        .ok_or_else(|| {
+            Applied::Refused(error(ERR_ROW_NOT_FOUND, "The milestone row made no milestone."))
+        })
+}
+
+/// MPR-FR-CMLR: the write of a new milestone.
+fn create_milestone_write(fields: &CreateMilestoneFields) -> RowWrite {
+    RowWrite::CreateMilestone(NewMilestoneRow {
+        title: fields.title.clone(),
+        description: fields.description.clone(),
+        due: fields.due.clone(),
+    })
+}
+
+/// MPR-FR-MMLS, MPR-FR-MSTL: the write of the changes of a milestone row.
+fn milestone_write(fields: &ModifyMilestoneFields) -> Result<RowWrite, Applied> {
+    let invalid = || failed(ERR_ROW_INVALID, "The row holds a change that cannot be applied.");
+    let mut row = MilestoneChangeRow {
+        number: fields.number,
+        base_updated_at: fields.base_updated_at.clone(),
+        ..MilestoneChangeRow::default()
+    };
+    for change in &fields.changes {
+        let text = || change.after.as_str().map(str::to_string);
+        match change.field.as_str() {
+            "title" => row.title = Some(text().ok_or_else(invalid)?),
+            "description" => row.description = Some(text().ok_or_else(invalid)?),
+            "due" => row.due = Some(if change.after.is_null() { None } else { text() }),
+            "state" => {
+                row.state = Some(match change.after.as_str() {
+                    Some("open") => MilestoneState::Open,
+                    Some("closed") => MilestoneState::Closed,
+                    _ => return Err(invalid()),
+                })
+            }
+            _ => return Err(invalid()),
+        }
+    }
+    Ok(RowWrite::ModifyMilestone(row))
+}
+
 /// MPR-FR-YCHW, MPR-FR-EQAX: the write of a new issue. A parent row gives the
 /// real number of the issue that it created.
 fn create_write(
@@ -96,7 +162,10 @@ fn create_write(
         title: fields.title.clone(),
         body: fields.body.clone(),
         issue_type: fields.issue_type.clone(),
-        milestone: fields.milestone.as_ref().map(|m| m.number),
+        milestone: match &fields.milestone_row {
+            Some(key) => Some(milestone_row_number(proposal, key)?),
+            None => fields.milestone.as_ref().map(|m| m.number),
+        },
         parent,
         labels: fields.labels.clone(),
     }))
@@ -134,7 +203,12 @@ fn modify_write(
             "title" => row.title = Some(text().ok_or_else(invalid)?),
             "body" => row.body = Some(text().ok_or_else(invalid)?),
             "type" => row.issue_type = Some(text().ok_or_else(invalid)?),
-            "milestone" => row.milestone = Some(number_or_null(&change.after).ok_or_else(invalid)?),
+            "milestone" => {
+                row.milestone = Some(match change.after.get("row").and_then(|k| k.as_str()) {
+                    Some(key) => Some(milestone_row_number(proposal, key)?),
+                    None => number_or_null(&change.after).ok_or_else(invalid)?,
+                })
+            }
             "parent" => {
                 row.parent = Some(match change.after.get("row").and_then(|k| k.as_str()) {
                     Some(key) => Some(parent_row_number(proposal, key)?),
@@ -180,5 +254,5 @@ fn create_draft<R: tauri::Runtime>(
     }
     crate::drafts::git_storage::ensure_private_ignored(&root);
     crate::drafts::announce(app, crate::drafts::DraftChange::to(&id, vec![created.file]));
-    Applied::Done(RowResult { draft_id: Some(id), ..RowResult::default() })
+    Applied::Done(Box::new(RowResult { draft_id: Some(id), ..RowResult::default() }))
 }

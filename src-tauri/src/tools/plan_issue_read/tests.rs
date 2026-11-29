@@ -10,6 +10,8 @@ use crate::delivery::settings::{DeliverySettings, MappedKind, ReadEntry};
 use crate::logging::{Domain, LogFilter, LogLevel};
 use crate::tools::tests::plan_fixture::PlanFixture;
 
+mod milestones;
+
 type List = ListPlanIssuesTool<Mock>;
 type Search = SearchPlanIssuesTool<Mock>;
 type Read = ReadPlanIssueTool<Mock>;

@@ -450,6 +450,21 @@ impl TrackerAdapter for FakeTracker {
         Ok(())
     }
 
+    fn reopen_milestone(&self, number: u64) -> Result<(), String> {
+        let mut s = self.write(format!("reopen_milestone {number}"))?;
+        s.milestone_mut(number)?.state = "open".into();
+        Ok(())
+    }
+
+    fn read_milestone_open_issues(&self, number: u64) -> Result<Vec<u64>, String> {
+        let s = self.read(format!("read_milestone_open_issues {number}"))?;
+        Ok(s.issues
+            .iter()
+            .filter(|i| i.milestone == Some(number) && i.state == "open")
+            .map(|i| i.number)
+            .collect())
+    }
+
     fn close_issue(&self, number: u64, reason: CloseWith) -> Result<(), String> {
         let mut s = self.write(format!("close_issue {number} {reason:?}"))?;
         let issue = s.issue_mut(number)?;

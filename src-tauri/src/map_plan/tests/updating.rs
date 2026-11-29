@@ -257,7 +257,11 @@ fn a_decision_after_an_update_sees_the_new_rows() {
     let updated = update(&plan, vec![MapPlanUpdate::Add(create_row("c", child))]).unwrap();
     assert_eq!(
         row_of(&updated, "c").blocked_by,
-        Some(RowBlock { row_key: "p".into(), reason: RowState::Waiting })
+        Some(RowBlock {
+            row_key: "p".into(),
+            reason: RowState::Waiting,
+            on: crate::map_plan::BlockOn::Parent
+        })
     );
     let refused = accept(&plan, &proposal, "c").unwrap_err();
     assert_eq!(refused.code, "parent_not_accepted");

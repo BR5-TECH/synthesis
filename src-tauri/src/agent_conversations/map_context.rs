@@ -70,6 +70,10 @@ fn row_subject(fields: &crate::map_plan::RowFields) -> String {
     match fields {
         RowFields::CreateIssue(f) => format!("new issue \"{}\"", f.title),
         RowFields::ModifyIssue(f) => format!("change to issue {} \"{}\"", f.number, f.title),
+        RowFields::CreateMilestone(f) => format!("new milestone \"{}\"", f.title),
+        RowFields::ModifyMilestone(f) => {
+            format!("change to milestone {} \"{}\"", f.number, f.title)
+        }
         RowFields::NewDraft(f) => format!("new change \"{}\"", f.name),
     }
 }
@@ -109,6 +113,15 @@ pub(crate) fn proposal_rows_summary(roots: Roots<'_>, discussion_id: &str) -> Ve
                     (crate::map_plan::RowFields::NewDraft(_), _) => {
                         line.push_str(" (change created)")
                     }
+                    (
+                        crate::map_plan::RowFields::CreateMilestone(_)
+                        | crate::map_plan::RowFields::ModifyMilestone(_),
+                        _,
+                    ) => {
+                        if let Some(number) = result.and_then(|r| r.milestone_number) {
+                            line.push_str(&format!(" (milestone {number})"));
+                        }
+                    }
                     (_, Some(number)) => line.push_str(&format!(" (issue #{number})")),
                     _ => {}
                 }
@@ -117,8 +130,12 @@ pub(crate) fn proposal_rows_summary(roots: Roots<'_>, discussion_id: &str) -> Ve
                 line.push_str(&format!(" (error {})", error.code));
             }
             if let Some(block) = &row.blocked_by {
+                let on = match block.on {
+                    crate::map_plan::BlockOn::Parent => "",
+                    crate::map_plan::BlockOn::Milestone => " milestone",
+                };
                 line.push_str(&format!(
-                    " (blocked: row \"{}\" is {})",
+                    " (blocked: row \"{}\"{on} is {})",
                     block.row_key,
                     state_word(block.reason)
                 ));

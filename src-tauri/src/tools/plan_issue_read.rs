@@ -24,6 +24,8 @@ use crate::delivery::github::plan_reads::{
 use crate::delivery::DeliveryError;
 use crate::logging::{LogBuffer, LogSink, BUFFER};
 
+pub mod milestones;
+
 #[cfg(test)]
 mod tests;
 
@@ -50,16 +52,16 @@ pub fn not_a_plan_issue(number: i64) -> String {
 }
 
 /// PIR-FR-JPMU, PIR-FR-APBD: the page sizes.
-const LIST_DEFAULT: usize = 50;
-const LIST_MAX: usize = 100;
+pub(super) const LIST_DEFAULT: usize = 50;
+pub(super) const LIST_MAX: usize = 100;
 const SEARCH_DEFAULT: usize = 20;
 const SEARCH_MAX: usize = 50;
 /// PIR-FR-GYHA: the body of an issue is cut at this many characters.
 const BODY_MAX_CHARS: usize = 20_000;
 
-const WORDS: GateWords = GateWords { plan_unavailable: PLAN_UNAVAILABLE };
+pub(super) const WORDS: GateWords = GateWords { plan_unavailable: PLAN_UNAVAILABLE };
 
-fn read_refusal(error: &DeliveryError) -> PlanRefusal {
+pub(super) fn read_refusal(error: &DeliveryError) -> PlanRefusal {
     if error.code == crate::delivery::ERR_NO_PROJECT_OPEN {
         return ToolRefusal::NoProjectOpen.into();
     }
@@ -285,24 +287,24 @@ pub fn read_parameters() -> serde_json::Value {
 
 /// The part of a tool that the three share: the handle of the project and the
 /// origin of the turn.
-struct Turn<R: tauri::Runtime> {
-    app: tauri::AppHandle<R>,
-    origin: ConversationOrigin,
-    buffer: &'static LogBuffer,
+pub(super) struct Turn<R: tauri::Runtime> {
+    pub(super) app: tauri::AppHandle<R>,
+    pub(super) origin: ConversationOrigin,
+    pub(super) buffer: &'static LogBuffer,
 }
 
 impl<R: tauri::Runtime> Turn<R>
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    fn new(app: tauri::AppHandle<R>, origin: ConversationOrigin) -> Self {
+    pub(super) fn new(app: tauri::AppHandle<R>, origin: ConversationOrigin) -> Self {
         Turn { app, origin, buffer: &BUFFER }
     }
 }
 
 /// PIR-FR-VNGK: the log record of the end of a call. It holds the tool and a
 /// count or a reason, and never a title, a body, a query, or a token.
-fn log_outcome<S: LogSink + Clone + Send + 'static, T>(
+pub(super) fn log_outcome<S: LogSink + Clone + Send + 'static, T>(
     sink: &S,
     buffer: &'static LogBuffer,
     tool: &'static str,
@@ -351,7 +353,7 @@ constructors!(SearchPlanIssuesTool);
 constructors!(ReadPlanIssueTool);
 
 /// A positive size from the model, inside `1..=max`; `default` where absent.
-fn size_of(wanted: Option<i64>, default: usize, max: usize) -> usize {
+pub(super) fn size_of(wanted: Option<i64>, default: usize, max: usize) -> usize {
     match wanted {
         None => default,
         Some(n) => usize::try_from(n).unwrap_or(0).clamp(1, max),
@@ -359,7 +361,7 @@ fn size_of(wanted: Option<i64>, default: usize, max: usize) -> usize {
 }
 
 /// A filter text, or `None` where it is absent or blank.
-fn text_of(value: &Option<String>) -> Option<String> {
+pub(super) fn text_of(value: &Option<String>) -> Option<String> {
     value.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_string)
 }
 

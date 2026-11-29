@@ -13,6 +13,7 @@ use crate::delivery::github::tests::fake::{Harness, PROJECT};
 
 mod decisions;
 mod drafts;
+mod edits;
 mod follow_up;
 mod issue_rows;
 mod milestone_rows;

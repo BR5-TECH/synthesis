@@ -62,6 +62,10 @@ pub struct RowResult {
     pub draft_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub applied_changes: Option<Vec<String>>,
+    /// MPR-FR-EDST: the names of the fields that the author edited at the
+    /// accept. Absent where the row was accepted as the agent proposed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edited_fields: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

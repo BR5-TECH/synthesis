@@ -126,6 +126,20 @@ pub(crate) fn proposal_rows_summary(roots: Roots<'_>, discussion_id: &str) -> Ve
                     _ => {}
                 }
             }
+            // MPR-FR-CPGZ: the row shows the applied values and the mark
+            // `edited`, with the names of the fields, never their text.
+            if let Some(names) = row.result.as_ref().and_then(|r| r.edited_fields.as_ref()) {
+                line.push_str(&format!(" (edited: {})", names.join(", ")));
+            }
+            if row.state == RowState::Accepted
+                && row
+                    .result
+                    .as_ref()
+                    .and_then(|r| r.applied_changes.as_ref())
+                    .is_some_and(Vec::is_empty)
+            {
+                line.push_str(" (no change applied)");
+            }
             if let Some(error) = &row.error {
                 line.push_str(&format!(" (error {})", error.code));
             }

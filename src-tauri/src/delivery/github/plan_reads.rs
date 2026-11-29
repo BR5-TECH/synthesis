@@ -448,7 +448,80 @@ pub async fn plan_catalog<R: Runtime>(app: AppHandle<R>) -> Result<PlanCatalog, 
     source::off_thread(move || plan_catalog_blocking(&app)).await
 }
 
-fn plan_catalog_blocking<R: Runtime>(app: &AppHandle<R>) -> Result<PlanCatalog, DeliveryError> {
+/// MPR-FR-CTLG: one plan issue as a picker lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct CatalogIssue {
+    pub number: u64,
+    pub title: String,
+    /// The number of the parent issue, where the parent is in the repository.
+    pub parent: Option<u64>,
+}
+
+/// MPR-FR-CTLG: the plan catalog with the plan issues, for the pickers of an
+/// edit of a plan proposal.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MapPlanCatalog {
+    #[serde(flatten)]
+    pub catalog: PlanCatalog,
+    pub issues: Vec<CatalogIssue>,
+}
+
+/// MPR-FR-CTLG, MPR-FR-EDVL: the plan issues, from the read cache. A parent that
+/// an edit names must be one of them.
+pub(crate) fn plan_issue_list<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<Vec<CatalogIssue>, DeliveryError> {
+    let (_, read, built) = plan_of(app)?;
+    Ok(plan_issues(&read, &built)
+        .into_iter()
+        .map(|(issue, _)| CatalogIssue {
+            number: issue.number,
+            title: issue.title.clone(),
+            parent: own_parent(&read, issue),
+        })
+        .collect())
+}
+
+/// MPR-FR-EDST: a plan issue as the plan holds it now, for the values before of
+/// an edited row. The read cache has no labels, so only where `with_labels` is
+/// true GitHub is read. The flag in the answer is true where the labels are
+/// known. A refusal is the typed error of the read.
+pub(crate) fn plan_issue_now<R: Runtime>(
+    app: &AppHandle<R>,
+    number: u64,
+    with_labels: bool,
+) -> Result<(PlanIssueDetail, bool), DeliveryError> {
+    if with_labels {
+        let read = read_plan_issue_blocking(app, number)?;
+        return Ok((read.issue, !read.stale));
+    }
+    let (_, read, built) = plan_of(app)?;
+    plan_issues(&read, &built)
+        .into_iter()
+        .find(|(i, _)| i.number == number)
+        .map(|(issue, status)| (detail_from_cache(&read, issue, status), false))
+        .ok_or_else(|| {
+            DeliveryError::new(
+                ERR_TRACKER_ITEM_NOT_FOUND,
+                "The issue is not part of the delivery plan.",
+            )
+        })
+}
+
+/// MPR-FR-CTLG: the plan catalog with the plan issues.
+pub async fn map_plan_catalog<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<MapPlanCatalog, DeliveryError> {
+    source::off_thread(move || {
+        Ok(MapPlanCatalog { catalog: plan_catalog_blocking(&app)?, issues: plan_issue_list(&app)? })
+    })
+    .await
+}
+
+/// The catalog of the plan, on the thread of the caller (MPR-FR-EDVL).
+pub(crate) fn plan_catalog_blocking<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<PlanCatalog, DeliveryError> {
     let started = Instant::now();
     let (_, read, built) = plan_of(app)?;
     let adapter = connect(app);

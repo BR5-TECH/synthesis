@@ -274,6 +274,37 @@ fn the_input_holds_each_row_with_its_state() {
     assert!(f.h.fake.calls().is_empty(), "the builder makes no request: {:?}", f.h.fake.calls());
 }
 
+// MPR-FR-CPGZ, MPR-FR-EDST: a row that the author accepted with edits shows the
+// mark `edited` with the names of the fields, and never their text.
+#[test]
+fn an_edited_row_shows_the_mark_and_no_text() {
+    let f = PlanFixture::new();
+    let roots = Roots { worktree: &f.h.root(), store: &f.store() };
+    let origin = f.origin();
+    let comment = ProposalComment {
+        body: "Rows. <spoken>Rows.</spoken>".into(),
+        author: agent("a1", "arch"),
+        spoken_original: None,
+    };
+    let proposal =
+        crate::map_plan::record_map_plan_proposal(&f.app(), &f.discussion_id, rows(), comment)
+            .unwrap();
+    let edits: crate::map_plan::RowEdits =
+        serde_json::from_value(serde_json::json!({ "name": "Secret edited name" })).unwrap();
+    crate::map_plan::accept_row_with_edits(
+        &f.app(),
+        &f.discussion_id,
+        &proposal.id,
+        "b",
+        Some(&edits),
+    )
+    .unwrap();
+    let input =
+        build_input(roots, &origin, &thread_of(roots.store, &f.discussion_id).comments[0].id);
+    let body = &input[3].body;
+    assert!(body.contains("(change created) (edited: name)"), "{body}");
+}
+
 // PPT-FR-FFML, CVL-FR-KYBE: the Map prompt asks for one complete step of 5 to
 // 10 rows, says the turn goes on after a proposal, and says what the follow-up
 // comment of Synthesis asks.

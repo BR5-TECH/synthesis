@@ -28,6 +28,12 @@ pub const ERR_PARENT_WITHDRAWN: &str = "parent_withdrawn";
 pub const ERR_MILESTONE_NOT_ACCEPTED: &str = "milestone_not_accepted";
 /// MPR-FR-MWDR.
 pub const ERR_MILESTONE_WITHDRAWN: &str = "milestone_withdrawn";
+/// MPR-FR-EDVL: an edit with a value that the row cannot take.
+/// MPR-FR-NGSK, MPR-FR-EDVL.
+pub const ERR_LABEL_UNKNOWN_CODE: &str = "label_unknown";
+/// MPR-FR-GOHN, MPR-FR-EDVL.
+pub const ERR_STATUS_UNKNOWN_CODE: &str = "status_unknown";
+pub const ERR_FIELD_INVALID: &str = "field_invalid";
 /// A stored row whose change cannot be read as a write.
 pub const ERR_ROW_INVALID: &str = "row_invalid";
 
@@ -110,4 +116,10 @@ pub fn log_operation<R: tauri::Runtime>(
             fields,
         );
     }
+}
+
+/// MPR-FR-EDVL: the refusal of an edit. The message names the field and the
+/// rule, never the value.
+pub fn field_invalid(field: &str, reason: &str) -> MapPlanError {
+    error(ERR_FIELD_INVALID, &format!("The edit of {field} is not valid: {reason}."))
 }

@@ -12,7 +12,7 @@ import { closedWord, FIELD_ORDER, MILESTONE_FIELD_ORDER, milestoneCounts, plainV
 
 type Tone = "old" | "new";
 
-function Value({ tone, mono, children }: { tone: Tone; mono?: boolean; children: ReactNode }) {
+export function Value({ tone, mono, children }: { tone: Tone; mono?: boolean; children: ReactNode }) {
   return <span className={`pp-v${mono ? " pp-v--mono" : ""} pp-v--${tone}`}>{children}</span>;
 }
 
@@ -94,7 +94,7 @@ function side(proposal: MapPlanProposal, change: RowChange, tone: Tone): ReactNo
 }
 
 /** MPV-FR-CCDM / MPV-FR-JBNC / MPV-FR-LYKS: the value cell of one change. */
-function ChangeValue({ proposal, change }: { proposal: MapPlanProposal; change: RowChange }) {
+export function ChangeValue({ proposal, change }: { proposal: MapPlanProposal; change: RowChange }) {
   if (change.field === "title" || change.field === "description") {
     return (
       <div className="pp-fields__v pp-fields__v--stack">

@@ -40,6 +40,8 @@ export interface MapPlanRowResult {
   milestoneUrl?: string;
   draftId?: string;
   appliedChanges?: unknown;
+  /** MPR-FR-EDST: the names of the fields that the author edited at the accept. */
+  editedFields?: string[];
 }
 
 /** MPR-FR-YCHW: the fields of a new issue. */
@@ -160,4 +162,33 @@ export interface MapPlanProposalReference {
   proposalId: string;
   /** CMS-FR-BSQB: present on the comment an update of the proposal appended. */
   update?: ProposalUpdateCounts;
+}
+
+/** MPR-FR-EDTS: the edited fields of one row. A field that is present is an edit; `null` removes a value. */
+export interface RowEdits {
+  title?: string;
+  body?: string;
+  type?: string | null;
+  milestone?: { number: number; title: string } | null;
+  parent?: { issue: number } | { row: string } | null;
+  /** A new issue: the full list of labels. */
+  labels?: string[];
+  /** A changed issue: the labels to add and to remove. */
+  labelsAdd?: string[];
+  labelsRemove?: string[];
+  status?: string;
+  close?: "none" | "completed" | "not_planned";
+  /** A new draft. */
+  name?: string;
+  prompt?: string;
+}
+
+/** MPR-FR-CTLG: the lists from which an edit chooses its values. `labels` is null where they cannot be read. */
+export interface PlanCatalog {
+  milestones: { number: number; title: string; state: "open" | "closed" }[];
+  types: string[];
+  statuses: string[];
+  labels: string[] | null;
+  /** The plan issues, for the parent picker. */
+  issues: { number: number; title: string; parent?: number | null }[];
 }

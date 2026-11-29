@@ -181,6 +181,11 @@ fn the_description_and_the_schema_are_fixed() {
     assert!(DESCRIPTION.contains("A step of 5 to 10 related rows is normal."));
     assert!(!DESCRIPTION.contains("propose one step"));
     assert!(DESCRIPTION.contains("send `updates` in place of `rows`"));
+    // PPT-FR-AUED: the agent knows that the author may edit a row.
+    assert!(DESCRIPTION.contains("The author may edit the fields of a row before they accept it."));
+    assert!(
+        DESCRIPTION.contains("An update of a row discards the edit of the author for that row.")
+    );
     let schema = f.tool().parameters();
     assert_eq!(schema.get("required"), None, "rationale is optional after the card");
     let update = &schema["properties"]["updates"]["items"];

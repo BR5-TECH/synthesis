@@ -11,18 +11,22 @@
 //!
 //! Every error is a fixed code. A transport error never reaches a caller as
 //! text, because the client's message can echo the request it made. The codes
-//! are those of `GPP-github-polling.md` GPP-FR-SUFH:
+//! are those of `GPP-github-polling.md` GPP-FR-SUFH and GDP-FR-MHKY:
 //!
 //! - `github_unreachable`: no answer, or an answer with no readable body.
+//! - `github_rate_limited`, `github_unavailable`: a rate limit, or a 5xx. These
+//!   and `github_unreachable` are temporary, and the request goes again
+//!   (`retry`, GDP-FR-CJVB).
+//! - `github_outcome_unknown`: a create with no answer (GDP-FR-WMQK).
 //! - a TLS code of AAP-FR-PKWE: the server's certificate was refused.
-//! - `github_request_failed`: a 4xx or 5xx answer, an answer that is not the
-//!   expected JSON, a GraphQL error other than `NOT_FOUND`, a page that names
-//!   its own cursor again, and a Project with more items than
-//!   `MAX_ITEM_PAGES` pages hold (GDP-FR-BGIT: a cut list never reads as
-//!   whole).
+//! - `github_request_failed`: any other 4xx answer (with its status after
+//!   `#`), an answer that is not the expected JSON, a GraphQL error other than
+//!   `NOT_FOUND`, a page that names its own cursor again, and a Project with
+//!   more items than `MAX_ITEM_PAGES` pages hold (GDP-FR-BGIT: a cut list
+//!   never reads as whole).
 //! - `project_unavailable`: the Project node is not found or not readable.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -35,6 +39,10 @@ use crate::github_polling::records::{
 use super::adapter::*;
 
 mod detail;
+mod found;
+pub mod retry;
+
+use retry::{Answer, Fault, Resend};
 
 /// The whole request budget of one call.
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -55,6 +63,17 @@ impl TrackerConnector for HttpConnector {
     fn connect(&self, repository: &TrackerRepository, secret: &str) -> Arc<dyn TrackerAdapter> {
         Arc::new(GithubTracker::new(repository.clone(), secret.to_string()))
     }
+
+    fn connect_logged(
+        &self,
+        repository: &TrackerRepository,
+        secret: &str,
+        log: retry::AttemptLog,
+    ) -> Arc<dyn TrackerAdapter> {
+        let mut tracker = GithubTracker::new(repository.clone(), secret.to_string());
+        tracker.attempt_log = Some(log);
+        Arc::new(tracker)
+    }
 }
 
 /// The adapter of one GitHub repository, with the secret it sends.
@@ -65,6 +84,18 @@ pub struct GithubTracker {
     graphql: String,
     /// GitHub's numeric id of each issue, which the relation endpoints name.
     ids: Mutex<HashMap<u64, u64>>,
+    /// GDP-FR-PKOL: the numbers and node ids of the issues this adapter
+    /// created. GitHub can need a moment before other endpoints know them.
+    created: Mutex<HashSet<String>>,
+    /// GDP-FR-LQWE: the login of the token's user, once read.
+    login: Mutex<Option<String>>,
+    /// GDP-FR-LQWE: the issues that a lookup never takes, because other rows
+    /// of the same batch hold them.
+    excluded: Mutex<HashSet<u64>>,
+    /// GDP-FR-CJVB: the clock, the sleep, and the random source of resends.
+    pacer: Arc<dyn retry::Pacer>,
+    /// GDP-FR-CZSY: where each failed attempt is reported.
+    attempt_log: Option<retry::AttemptLog>,
     /// GDP-FR-UPXR: in a test, the transport that records each request and
     /// gives its answer, so no request leaves the process.
     #[cfg(test)]
@@ -79,20 +110,48 @@ impl GithubTracker {
             repository,
             secret,
             ids: Mutex::new(HashMap::new()),
+            created: Mutex::new(HashSet::new()),
+            login: Mutex::new(None),
+            excluded: Mutex::new(HashSet::new()),
+            pacer: Arc::new(retry::RealPacer),
+            attempt_log: None,
             #[cfg(test)]
             transport: None,
         }
     }
 
-    /// The text of the answer to `request`. A body that is not UTF-8 is
+    /// The answer to `request`, with any status. A body that is not UTF-8 is
     /// `HttpError::Body`.
-    fn exchange(&self, request: crate::http::Request) -> Result<String, crate::http::HttpError> {
+    fn exchange(&self, request: crate::http::Request) -> Result<Answer, crate::http::HttpError> {
         #[cfg(test)]
         if let Some(transport) = &self.transport {
             return transport.lock().unwrap_or_else(|e| e.into_inner()).answer(request.test_view());
         }
-        let response = request.send()?;
-        response.text().map(str::to_string)
+        let response = request.statuses_as_responses().send()?;
+        let headers = retry::READ_HEADERS
+            .iter()
+            .filter_map(|name| response.header(name).map(|v| (name.to_string(), v.to_string())))
+            .collect();
+        Ok(Answer { status: response.status, headers, body: response.text()?.to_string() })
+    }
+
+    /// GDP-FR-MHKY: one attempt. A 4xx or 5xx answer is a typed failure.
+    /// A body that cannot be read is `HttpError::Body`, which the caller maps.
+    fn attempt(
+        &self,
+        request: crate::http::Request,
+    ) -> Result<Result<String, Fault>, crate::http::HttpError> {
+        let answer = self.exchange(request)?;
+        if answer.status >= 400 {
+            return Ok(Err(retry::status_fault(&answer, self.pacer.now())));
+        }
+        Ok(Ok(answer.body))
+    }
+
+    /// Whether this adapter created the issue with the number or node id
+    /// `key` (GDP-FR-PKOL).
+    fn made(&self, key: &str) -> bool {
+        self.created.lock().map(|c| c.contains(key)).unwrap_or(false)
     }
 
     fn request(&self, method: &str, url: &str) -> crate::http::Request {
@@ -107,14 +166,6 @@ impl GithubTracker {
             .header("User-Agent", "synthesis")
     }
 
-    /// GPP-FR-SUFH: a fixed code for a failed request.
-    fn fail(error: &crate::http::HttpError) -> String {
-        match error {
-            crate::http::HttpError::Status(_) => ERR_REQUEST_FAILED.to_string(),
-            other => other.tls_wire().unwrap_or_else(|| ERR_GITHUB_UNREACHABLE.to_string()),
-        }
-    }
-
     /// GDP-FR-ZGJB: one GraphQL request to the GraphQL base of the host.
     fn graphql_request(&self, query: &str, variables: Value) -> crate::http::Request {
         let payload = json!({ "query": query, "variables": variables });
@@ -124,14 +175,28 @@ impl GithubTracker {
             .json(&payload)
     }
 
-    /// The whole answer of one GraphQL request.
-    fn graphql_raw(&self, query: &str, variables: Value) -> Result<Value, String> {
-        let body = match self.exchange(self.graphql_request(query, variables)) {
-            Ok(body) => body,
-            Err(crate::http::HttpError::Body) => return Err(ERR_GITHUB_UNREACHABLE.to_string()),
-            Err(e) => return Err(Self::fail(&e)),
+    /// One attempt of a GraphQL request: its whole answer.
+    fn graphql_once(&self, query: &str, variables: &Value) -> Result<Value, Fault> {
+        let body = match self.attempt(self.graphql_request(query, variables.clone())) {
+            Ok(Ok(body)) => body,
+            Ok(Err(fault)) => return Err(fault),
+            Err(crate::http::HttpError::Body) => return Err(Fault::new(ERR_GITHUB_UNREACHABLE)),
+            Err(e) => return Err(retry::transport_fault(&e)),
         };
-        serde_json::from_str(&body).map_err(|_| ERR_REQUEST_FAILED.to_string())
+        let value: Value =
+            serde_json::from_str(&body).map_err(|_| Fault::new(ERR_REQUEST_FAILED))?;
+        match retry::graphql_fault(&value) {
+            Some(fault) => Err(fault),
+            None => Ok(value),
+        }
+    }
+
+    /// The whole answer of one GraphQL request, sent again after a temporary
+    /// failure (GDP-FR-CJVB). Every GraphQL request of the adapter is a read
+    /// or a write with the same result when sent twice (GDP-FR-WMQK).
+    fn graphql_raw(&self, query: &str, variables: Value) -> Result<Value, String> {
+        self.resending("graphql", Resend::Always, |_| self.graphql_once(query, &variables))
+            .map_err(|f| f.wire())
     }
 
     /// The `data` of one GraphQL request.
@@ -170,14 +235,52 @@ impl GithubTracker {
         }
     }
 
-    /// One REST request. An answer with no body reads as `null`.
+    /// One attempt of a REST request. An answer with no body reads as `null`.
+    fn rest_once(&self, method: &str, path: &str, payload: &Option<Value>) -> Result<Value, Fault> {
+        match self.attempt(self.rest_request(method, path, payload.clone())) {
+            Ok(Ok(body)) => Ok(serde_json::from_str(&body).unwrap_or(Value::Null)),
+            Ok(Err(fault)) => Err(fault),
+            Err(crate::http::HttpError::Body) => Ok(Value::Null),
+            Err(e) => Err(retry::transport_fault(&e)),
+        }
+    }
+
+    /// One REST request that is a read, or a write with the same result when
+    /// sent twice, sent again after a temporary failure (GDP-FR-WMQK).
     fn rest(&self, method: &str, path: &str, payload: Option<Value>) -> Result<Value, String> {
-        let body = match self.exchange(self.rest_request(method, path, payload)) {
-            Ok(body) => body,
-            Err(crate::http::HttpError::Body) => return Ok(Value::Null),
-            Err(e) => return Err(Self::fail(&e)),
-        };
-        Ok(serde_json::from_str(&body).unwrap_or(Value::Null))
+        self.rest_with(method, path, payload, Resend::Always).map_err(|f| f.wire())
+    }
+
+    /// GDP-FR-WMQK: a removal, or an add of a relation, that is sent again
+    /// after a temporary failure. The first attempt can have reached GitHub
+    /// with its answer lost, so on a later attempt the answer `settled` (a 404
+    /// for a removal, a 422 for an add) means the write is done.
+    fn rest_settled(
+        &self,
+        method: &str,
+        path: &str,
+        payload: Option<Value>,
+        settled: u16,
+    ) -> Result<(), String> {
+        self.resending("rest", Resend::Always, |attempt| {
+            match self.rest_once(method, path, &payload) {
+                Err(fault) if attempt > 1 && fault.status == Some(settled) => Ok(Value::Null),
+                other => other,
+            }
+        })
+        .map(|_| ())
+        .map_err(|f| f.wire())
+    }
+
+    /// One REST request with the resend rule `resend` (GDP-FR-WMQK).
+    fn rest_with(
+        &self,
+        method: &str,
+        path: &str,
+        payload: Option<Value>,
+        resend: Resend,
+    ) -> Result<Value, Fault> {
+        self.resending("rest", resend, |_| self.rest_once(method, path, &payload))
     }
 
     fn repo_path(&self) -> String {
@@ -582,43 +685,17 @@ impl TrackerAdapter for GithubTracker {
     }
 
     fn create_issue(&self, issue: &NewIssue) -> Result<TrackerIssue, String> {
-        let mut payload = json!({ "title": issue.title, "body": issue.body });
-        if let Some(t) = &issue.issue_type {
-            payload["type"] = Value::String(t.clone());
+        self.create_once(issue)
+    }
+
+    fn find_created_issue(&self, title: &str, since: &str) -> Result<Option<TrackerIssue>, String> {
+        self.find_created(title, since)
+    }
+
+    fn exclude_from_lookup(&self, numbers: &[u64]) {
+        if let Ok(mut excluded) = self.excluded.lock() {
+            excluded.extend(numbers.iter().copied());
         }
-        if let Some(m) = issue.milestone {
-            payload["milestone"] = Value::from(m);
-        }
-        if !issue.labels.is_empty() {
-            payload["labels"] = json!(issue.labels);
-        }
-        let value = self.rest("POST", &format!("{}/issues", self.repo_path()), Some(payload))?;
-        let number = value.get("number").and_then(Value::as_u64).ok_or(ERR_REQUEST_FAILED)?;
-        if let (Some(id), Ok(mut ids)) = (value.get("id").and_then(Value::as_u64), self.ids.lock())
-        {
-            ids.insert(number, id);
-        }
-        Ok(TrackerIssue {
-            number,
-            url: str_of(&value, "html_url"),
-            node_id: str_of(&value, "node_id"),
-            owner: self.repository.owner.clone(),
-            repo: self.repository.name.clone(),
-            title: str_of(&value, "title"),
-            body: str_of(&value, "body"),
-            state: str_of(&value, "state").to_ascii_lowercase(),
-            state_reason: None,
-            issue_type: value
-                .get("type")
-                .and_then(|t| t.get("name"))
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            milestone: value.get("milestone").and_then(|m| m.get("number")).and_then(Value::as_u64),
-            parent: None,
-            blocked_by: Vec::new(),
-            assignees: assignees_of(&value),
-            updated_at: str_of(&value, "updated_at"),
-        })
     }
 
     fn update_issue(&self, number: u64, change: &IssueChange) -> Result<(), String> {
@@ -644,23 +721,33 @@ impl TrackerAdapter for GithubTracker {
     ) -> Result<(), String> {
         let id = self.database_id(number)?;
         match (parent, current) {
-            (Some(parent), _) => self
-                .rest(
-                    "POST",
-                    &format!("{}/issues/{parent}/sub_issues", self.repo_path()),
-                    Some(json!({ "sub_issue_id": id, "replace_parent": true })),
-                )
-                .map(|_| ()),
-            (None, Some(current)) => self
-                .rest(
-                    "DELETE",
-                    &format!(
-                        "/repos/{}/{}/issues/{}/sub_issue",
-                        current.owner, current.repo, current.number
-                    ),
-                    Some(json!({ "sub_issue_id": id })),
-                )
-                .map(|_| ()),
+            (Some(parent), _) => {
+                // GDP-FR-PKOL: a 404 for an issue this adapter just created is
+                // GitHub that does not know it yet.
+                let fresh = self.made(&number.to_string());
+                let path = format!("{}/issues/{parent}/sub_issues", self.repo_path());
+                let payload = Some(json!({ "sub_issue_id": id, "replace_parent": true }));
+                self.resending("rest", Resend::Always, |_| {
+                    self.rest_once("POST", &path, &payload).map_err(|fault| {
+                        if fresh && fault.status == Some(404) {
+                            Fault { code: retry::ERR_UNAVAILABLE.into(), ..fault }
+                        } else {
+                            fault
+                        }
+                    })
+                })
+                .map(|_| ())
+                .map_err(|f| f.wire())
+            }
+            (None, Some(current)) => self.rest_settled(
+                "DELETE",
+                &format!(
+                    "/repos/{}/{}/issues/{}/sub_issue",
+                    current.owner, current.repo, current.number
+                ),
+                Some(json!({ "sub_issue_id": id })),
+                404,
+            ),
             (None, None) => Ok(()),
         }
     }
@@ -673,35 +760,47 @@ impl TrackerAdapter for GithubTracker {
 
     fn add_blocked_by(&self, number: u64, blocker: u64) -> Result<(), String> {
         let id = self.database_id(blocker)?;
-        self.rest(
+        self.rest_settled(
             "POST",
             &format!("{}/issues/{number}/dependencies/blocked_by", self.repo_path()),
             Some(json!({ "issue_id": id })),
+            422,
         )
-        .map(|_| ())
     }
 
     fn remove_blocked_by(&self, number: u64, blocker: u64) -> Result<(), String> {
         let id = self.database_id(blocker)?;
-        self.rest(
+        self.rest_settled(
             "DELETE",
             &format!("{}/issues/{number}/dependencies/blocked_by/{id}", self.repo_path()),
             None,
+            404,
         )
-        .map(|_| ())
     }
 
     fn add_project_item(&self, project_id: &str, issue_node_id: &str) -> Result<String, String> {
         let query = "mutation($project: ID!, $content: ID!) { addProjectV2ItemById(input: \
                      { projectId: $project, contentId: $content }) { item { id } } }";
-        let data =
-            self.graphql_data(query, json!({ "project": project_id, "content": issue_node_id }))?;
-        data.get("addProjectV2ItemById")
-            .and_then(|a| a.get("item"))
-            .and_then(|i| i.get("id"))
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .ok_or_else(|| ERR_REQUEST_FAILED.to_string())
+        // GDP-FR-PKOL: a `NOT_FOUND` for an issue this adapter just created is
+        // GitHub that does not know it yet, so the request goes again.
+        let fresh = self.made(issue_node_id);
+        let variables = json!({ "project": project_id, "content": issue_node_id });
+        self.resending("graphql", Resend::Always, |_| {
+            let value = self.graphql_once(query, &variables)?;
+            let item = data_of(value)
+                .map_err(|code| Fault::new(&code))?
+                .get("addProjectV2ItemById")
+                .and_then(|a| a.get("item"))
+                .and_then(|i| i.get("id"))
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            match item {
+                Some(item) => Ok(item),
+                None if fresh => Err(Fault::new(retry::ERR_UNAVAILABLE)),
+                None => Err(Fault::new(ERR_REQUEST_FAILED)),
+            }
+        })
+        .map_err(|f| f.wire())
     }
 
     fn remove_project_item(&self, project_id: &str, item_id: &str) -> Result<(), String> {
@@ -715,8 +814,17 @@ impl TrackerAdapter for GithubTracker {
         if let Some(due) = &milestone.due {
             payload["due_on"] = due_on(Some(due));
         }
+        // GDP-FR-WMQK: a create goes again after a rate limit only.
+        let path = format!("{}/milestones", self.repo_path());
         let value =
-            self.rest("POST", &format!("{}/milestones", self.repo_path()), Some(payload))?;
+            self.rest_with("POST", &path, Some(payload), Resend::OnRateLimit).map_err(|fault| {
+                match fault.code.as_str() {
+                    retry::ERR_UNAVAILABLE | ERR_GITHUB_UNREACHABLE => {
+                        retry::ERR_OUTCOME_UNKNOWN.to_string()
+                    }
+                    _ => fault.wire(),
+                }
+            })?;
         milestone_of(&value).ok_or_else(|| ERR_REQUEST_FAILED.to_string())
     }
 

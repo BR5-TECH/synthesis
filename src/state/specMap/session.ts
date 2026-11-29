@@ -10,13 +10,18 @@
  * and closing the tab resets only the views (SMP-FR-BXAP).
  */
 import { specMapOps, type SpecMapOps } from "../../api/specMap";
-import { logError, logInfo, logWarn } from "../../logging";
+import { logDebug, logError, logInfo, logWarn } from "../../logging";
 import type { OpenSpecFailure } from "../../types";
 import type { DeliverySource } from "../../types/delivery";
-import type { MapNodeRef } from "../../types";
+import type { Discussion, MapNodeRef } from "../../types";
 import { hasNotice, toOpenSpecFailure } from "../openspec/failureNotice";
 import { cycleRatio, type SplitRatio } from "../../components/DraftDiscussion/ratio";
-import { initialDiscussionState, sameMapNode, type MapDiscussionState } from "./discussion";
+import {
+  initialDiscussionState,
+  latestWholeMapThread,
+  sameMapNode,
+  type MapDiscussionState,
+} from "./discussion";
 import { buildTree, refExists, type TreeIndex } from "./tree";
 import { isOpenSpecIndex, type MapRef, type SpecificationIndex } from "./types";
 
@@ -522,6 +527,44 @@ export class SpecMapSessionStore {
     this.setDiscussion({ composing: false, node: null });
   };
 
+  /**
+   * SMP-FR-XASD: the **Whole map** control. Show the open whole-map thread with
+   * the latest `updated_at`. Where none is open, show the focused opening
+   * composer of a whole-map thread. Returns the id of the thread shown, or null
+   * for the composer.
+   */
+  showWholeMap = (threads: readonly Discussion[]): string | null => {
+    const latest = latestWholeMapThread(threads);
+    logDebug(["frontend"], "map discussion returns to the whole map", { thread: latest !== null });
+    if (latest) {
+      this.setDiscussion({ threadId: latest.id, composing: false, node: null });
+      return latest.id;
+    }
+    const held = this.state.discussion;
+    this.setDiscussion({ composing: true, node: null, focusSignal: held.focusSignal + 1 });
+    return null;
+  };
+
+  /**
+   * SMP-FR-HZIG: Cancel in the opening composer of a node. Show the thread the
+   * column showed before the last Discuss, where that thread is still open.
+   * Else act as **Whole map**. Returns the id of the thread shown, or null for
+   * the composer.
+   */
+  cancelNodeComposer = (threads: readonly Discussion[]): string | null => {
+    const back = this.state.discussion.returnTo;
+    const open = threads.filter((t) => !t.resolved);
+    // Where the column showed the first open tab, that tab is the thread to show.
+    const id = back ? (back.threadId ?? open[0]?.id ?? null) : null;
+    if (id !== null && open.some((t) => t.id === id)) {
+      logDebug(["frontend"], "map discussion node composer cancelled", { returned: "thread" });
+      this.setDiscussion({ threadId: id, composing: false, node: null });
+      return id;
+    }
+    logDebug(["frontend"], "map discussion node composer cancelled", { returned: "whole map" });
+    return this.showWholeMap(threads);
+  };
+
   /** SMP-FR-HSZM / CMT-FR-17: expand or collapse the resolved disclosure. */
   setDiscussionShowResolved = (showResolved: boolean): void => {
     if (this.state.discussion.showResolved === showResolved) return;
@@ -540,6 +583,9 @@ export class SpecMapSessionStore {
       visible: true,
       composing: true,
       node,
+      // SMP-FR-HZIG: the thread the column showed before this Discuss. An
+      // opening composer is no thread.
+      returnTo: held.composing ? null : { threadId: held.threadId },
       focusSignal: held.focusSignal + 1,
       discussSignal: held.discussSignal + 1,
     });

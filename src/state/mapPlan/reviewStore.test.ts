@@ -232,6 +232,51 @@ describe("decisions (MPV-FR-XYDR, MPV-FR-QOPR, MPV-FR-WKVL)", () => {
   });
 });
 
+describe("retry (MPV-FR-NOZO, MPV-FR-BCWB, MPV-FR-WKVL)", () => {
+  const temporary = { code: "github_unavailable", message: "Down.", retryable: true };
+
+  it("MPV-FR-NOZO, MPV-FR-JXFA, MPV-FR-WKVL: a retry is busy while it runs and reports as an accept does", async () => {
+    const p = proposal([createRow("a", "A", { state: "failed", error: temporary })]);
+    await held(p);
+    const answer = deferred<MapPlanProposal>();
+    routes.retry_map_plan_row = () => answer.promise;
+    const run = store.decide("t1", "p1", "a", "retry");
+    expect(store.snapshot().busy.has(rowId("p1", "a"))).toBe(true);
+    answer.resolve(withRow(p, "a", { state: "failed", error: { ...temporary, message: "Still down." } }));
+    expect(await run).toBe(true);
+    expect(visibleToasts().find((t) => t.level === "Error")?.body).toBe("Still down.");
+    routes.retry_map_plan_row = async () => withRow(p, "a", { state: "accepted", error: null, result: { issueNumber: 3 } });
+    await store.decide("t1", "p1", "a", "retry");
+    expect(visibleToasts().find((t) => t.title === "Plan change applied")?.body).toBe("Issue #3 was created.");
+  });
+
+  it("MPV-FR-NOZO: a refused retry shows its own toast title", async () => {
+    const p = proposal([createRow("a", "A", { state: "failed", error: temporary })]);
+    await held(p);
+    routes.retry_map_plan_row = async () => {
+      throw { code: "row_not_retryable", message: "Not now." };
+    };
+    expect(await store.decide("t1", "p1", "a", "retry")).toBe(false);
+    expect(visibleToasts().find((t) => t.level === "Error")?.title).toBe("Plan change not retried");
+  });
+
+  it("MPV-FR-BCWB: retryFailed sends each retryable failed row once, in order, past a failure", async () => {
+    const p = proposal([
+      createRow("a", "A", { state: "failed", error: temporary }),
+      createRow("b", "B", { state: "failed", error: { code: "label_unknown", message: "x", retryable: false } }),
+      createRow("c", "C"),
+      createRow("d", "D", { state: "failed", error: temporary }),
+    ]);
+    await held(p);
+    routes.retry_map_plan_row = async (args) => {
+      if (args.rowKey === "a") throw { code: "github_unreachable", message: "No." };
+      return withRow(p, String(args.rowKey), { state: "accepted", error: null });
+    };
+    expect(await store.retryFailed("t1", "p1")).toEqual(["a", "d"]);
+    expect(callsOf("retry_map_plan_row").map((c) => c.rowKey)).toEqual(["a", "d"]);
+  });
+});
+
 describe("Accept all and Reject all (MPV-FR-TWSY)", () => {
   it("MPV-FR-TWSY: accepts in order, skips decided rows, and accepts a child its parent's answer unblocked", async () => {
     let p = proposal([

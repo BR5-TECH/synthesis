@@ -10,10 +10,10 @@
 //!
 //! How to call them:
 //!
-//! - [`list_plan_issues`] and [`search_plan_issues`] are synchronous. They
-//!   answer from the read cache and make no request. Where no cache exists,
-//!   they make one GitHub read of the Project, so call them from a blocking
-//!   context (for example `tauri::async_runtime::spawn_blocking`).
+//! - [`list_plan_issues`] and [`search_plan_issues`] are synchronous. A first
+//!   page and a search read the plan from GitHub, and replace the read cache
+//!   (PIR-FR-NRLP). A later page answers from the read cache. So call them
+//!   from a blocking context (for example `tauri::async_runtime::spawn_blocking`).
 //! - [`plan_catalog`] and [`read_plan_issue_detail`] are asynchronous. They
 //!   run their blocking work on a worker thread.
 //!
@@ -109,6 +109,8 @@ pub struct PlanIssuePage {
     pub offset: usize,
     /// The instant of the GitHub read that the cache holds.
     pub read_at: String,
+    /// PIR-FR-QKAT: the GitHub read failed, and the read cache answered.
+    pub stale: bool,
     pub rows: Vec<PlanIssueRow>,
 }
 
@@ -183,12 +185,42 @@ fn cache_or_read<R: Runtime>(
 fn plan_of<R: Runtime>(
     app: &AppHandle<R>,
 ) -> Result<(GithubTarget, TrackerRead, BuiltPlan), DeliveryError> {
+    plan_read(app, false).map(|(target, read, built, _)| (target, read, built))
+}
+
+/// PIR-FR-NRLP, PIR-FR-QKAT, PPT-FR-IPBW: the plan, read from GitHub now where
+/// `fresh` holds, else from the read cache. A GitHub read replaces the read
+/// cache (GDP-FR-YOSF). Where it fails, the plan comes from the read cache and
+/// the last value is `true` (stale). Where no cache exists, the read error is
+/// the answer.
+fn plan_read<R: Runtime>(
+    app: &AppHandle<R>,
+    fresh: bool,
+) -> Result<(GithubTarget, TrackerRead, BuiltPlan, bool), DeliveryError> {
     let target = delivery_target(app)?;
-    let read = cache_or_read(app, &target)?;
+    let (read, stale) = if fresh {
+        match shared_read(app, &target) {
+            Ok(read) => (read, false),
+            Err(error) => match cached(app, &target)? {
+                Some(read) => {
+                    log(
+                        app,
+                        LogLevel::Warn,
+                        "plan read failed, the cache answers",
+                        crate::log_fields! { "code" => &error.code },
+                    );
+                    (read, true)
+                }
+                None => return Err(error),
+            },
+        }
+    } else {
+        (cache_or_read(app, &target)?, false)
+    };
     let store = machine_store(app)?;
     let overlay = read_delivery_overlay(app, buffer_of(app), &store, &target.project_node_id)?;
     let built = build_plan(&read, &target.settings, &overlay, &target.statuses);
-    Ok((target, read, built))
+    Ok((target, read, built, stale))
 }
 
 /// The plan issues of `read` in Project order, each with its Status.
@@ -266,6 +298,7 @@ pub fn page_of(read: &TrackerRead, built: &BuiltPlan, filter: &PlanIssueFilter) 
         total,
         offset: filter.offset,
         read_at: read.read_at.clone(),
+        stale: false,
         rows: matching
             .into_iter()
             .skip(filter.offset)
@@ -341,9 +374,14 @@ pub fn list_plan_issues<R: Runtime>(
     filter: &PlanIssueFilter,
 ) -> Result<PlanIssuePage, DeliveryError> {
     let started = Instant::now();
-    let result = plan_of(app).and_then(|(target, read, built)| match filter.label {
-        None => Ok(page_of(&read, &built, filter)),
-        Some(_) => labelled_page(app, &target, &read, &built, filter),
+    // PIR-FR-NRLP, PIR-FR-QKAT: a first page reads GitHub, and a later page
+    // answers from the read cache that the first page stored.
+    let result = plan_read(app, filter.offset == 0).and_then(|(target, read, built, stale)| {
+        let page = match filter.label {
+            None => Ok(page_of(&read, &built, filter)),
+            Some(_) => labelled_page(app, &target, &read, &built, filter),
+        };
+        page.map(|page| PlanIssuePage { stale, ..page })
     });
     log_read(app, "plan issues listed", &result.as_ref().map(|p| p.rows.len()), started);
     result
@@ -381,6 +419,7 @@ fn labelled_page<R: Runtime>(
         total: matching.len(),
         offset: filter.offset,
         read_at: read.read_at.clone(),
+        stale: false,
         rows: matching
             .into_iter()
             .skip(filter.offset)
@@ -396,6 +435,8 @@ pub struct PlanIssueSearch {
     pub total: usize,
     /// The instant of the GitHub read that the cache holds.
     pub read_at: String,
+    /// PIR-FR-QKAT: the GitHub read failed, and the read cache answered.
+    pub stale: bool,
     /// The best `limit` hits, best first.
     pub hits: Vec<PlanIssueHit>,
 }
@@ -409,11 +450,12 @@ pub fn search_plan_issues<R: Runtime>(
     limit: usize,
 ) -> Result<PlanIssueSearch, DeliveryError> {
     let started = Instant::now();
-    let result = plan_of(app).map(|(_, read, built)| {
+    // PIR-FR-NRLP: a search reads the plan from GitHub.
+    let result = plan_read(app, true).map(|(_, read, built, stale)| {
         let mut hits = hits_of(&read, &built, query, usize::MAX);
         let total = hits.len();
         hits.truncate(limit);
-        PlanIssueSearch { total, read_at: read.read_at.clone(), hits }
+        PlanIssueSearch { total, read_at: read.read_at.clone(), stale, hits }
     });
     log_read(app, "plan issues searched", &result.as_ref().map(|s| s.hits.len()), started);
     result
@@ -650,6 +692,9 @@ pub struct PlanFactsQuery {
     pub need_types: bool,
     /// Read the label names of the repository.
     pub need_labels: bool,
+    /// PPT-FR-IPBW: read the plan from GitHub before the milestones and the
+    /// Status options are checked.
+    pub need_plan: bool,
     /// The plan issues that a change names. GitHub is read for each of them
     /// (GDP-FR-PBSD).
     pub numbers: Vec<u64>,
@@ -674,8 +719,9 @@ pub struct PlanFacts {
 
 /// PPT-FR-XMZF, PPT-FR-UZEK, GDP-FR-PBSD: the facts for a proposal. It makes at
 /// most one request for the Types, one for the labels, and two for each named
-/// plan issue: its detail, and the issue as the read cache holds it. The
-/// milestones and the Status options come from the read cache. It changes
+/// plan issue: its detail, and the issue as the read cache holds it. It first
+/// reads the plan from GitHub, and the milestones and the Status options come
+/// from that read (PPT-FR-IPBW), or from the read cache where it fails. It changes
 /// nothing on GitHub. It puts each issue that it read into the read cache.
 pub async fn plan_facts<R: Runtime>(
     app: AppHandle<R>,
@@ -689,7 +735,9 @@ fn plan_facts_blocking<R: Runtime>(
     query: &PlanFactsQuery,
 ) -> Result<PlanFacts, DeliveryError> {
     let started = Instant::now();
-    let (target, read, built) = plan_of(app)?;
+    // PPT-FR-IPBW: the milestones and the Status options are checked against a
+    // plan read from GitHub now, or against the read cache where that fails.
+    let (target, read, built, _) = plan_read(app, query.need_plan)?;
     let plan = plan_issues(&read, &built);
     let mut issues = std::collections::HashMap::new();
     for number in &query.numbers {

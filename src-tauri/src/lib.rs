@@ -19,6 +19,7 @@ pub mod ai_api;
 pub mod ai_openrouter;
 pub mod ai_shared;
 pub mod artifacts;
+pub mod backoff;
 pub mod bm25_index;
 pub mod change_action_requests;
 pub mod change_history;
@@ -608,6 +609,7 @@ pub fn run() {
             map_plan::reject_map_plan_row,
             map_plan::reopen_map_plan_row,
             map_plan::request_map_plan_reprepare,
+            map_plan::retry_map_plan_row,
             comments::add_comment,
             comments::set_discussion_resolution,
             comments::reanchor_discussion_fragment,

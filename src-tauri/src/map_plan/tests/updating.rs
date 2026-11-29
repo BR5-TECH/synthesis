@@ -272,13 +272,13 @@ fn changed_and_added_rows_come_in_waiting() {
     let stale = |key: &str| {
         let mut row = draft_row(key, "R", "x");
         row.state = RowState::Accepted;
-        row.error = Some(RowError { code: "x".into(), message: "y".into() });
+        row.error = Some(RowError { code: "x".into(), message: "y".into(), ..Default::default() });
         row.result = Some(RowResult { draft_id: Some("d".into()), ..RowResult::default() });
         row
     };
     let mut rejected = draft_row("a", "A", "x");
     rejected.state = RowState::Rejected;
-    rejected.error = Some(RowError { code: "x".into(), message: "y".into() });
+    rejected.error = Some(RowError { code: "x".into(), message: "y".into(), ..Default::default() });
     let proposal = MapPlanProposal {
         id: "p".into(),
         discussion_id: "d".into(),

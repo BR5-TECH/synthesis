@@ -9,6 +9,7 @@ import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent } from "rea
 
 import type { MapPlanProposal } from "../../types";
 import {
+  isRetryable,
   rowId,
   rowStatuses,
   rowTitle,
@@ -20,7 +21,7 @@ import { Icon } from "../icons";
 import { Detail } from "./Detail";
 import type { MapPlanHost } from "./host";
 import { OpBadge, RowKind, RowRef, StatusDot } from "./parts";
-import { issueCount } from "./words";
+import { issueCount, retryFailedLabel } from "./words";
 
 /** MPV-FR-ENVX / MPV-FR-XAOG: the list of rows. An entry takes Enter or Space. */
 function NavList({
@@ -84,16 +85,27 @@ function ReviewBar({
   selectedKey,
   onSelect,
   onAll,
+  onRetryFailed,
 }: {
   proposal: MapPlanProposal;
   statuses: readonly RowStatus[];
   selectedKey: string | null;
   onSelect: (key: string) => void;
   onAll: (action: "accept" | "reject") => void;
+  onRetryFailed: () => void;
 }) {
   const n = proposal.rows.length;
   const at = Math.max(0, proposal.rows.findIndex((r) => r.key === selectedKey));
-  if (!statuses.includes("pending") && !statuses.includes("applying")) {
+  const busy = statuses.includes("applying");
+  // MPV-FR-BCWB: every row that failed for a temporary cause can go again.
+  const retryable = proposal.rows.filter((r, i) => statuses[i] === "failed" && isRetryable(r)).length;
+  const retryAll =
+    retryable > 0 ? (
+      <button type="button" className="btn btn--default btn--sm" disabled={busy} onClick={onRetryFailed}>
+        {retryFailedLabel(retryable)}
+      </button>
+    ) : null;
+  if (!statuses.includes("pending") && !busy) {
     const count = (s: RowStatus) => statuses.filter((x) => x === s).length;
     const failed = count("failed");
     return (
@@ -106,10 +118,11 @@ function ReviewBar({
             </>
           )}
         </span>
+        {retryAll && <span className="pp-bar__spacer" />}
+        {retryAll}
       </div>
     );
   }
-  const busy = statuses.includes("applying");
   return (
     <div className="pp-bar" data-testid="pp-bar">
       <span>
@@ -132,6 +145,7 @@ function ReviewBar({
         Next
       </button>
       <span className="pp-bar__spacer" />
+      {retryAll}
       <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => onAll("reject")}>
         Reject all
       </button>
@@ -195,7 +209,7 @@ export function ReviewSheet({
   const keepFocus = () => {
     refocus.current = true;
   };
-  const decide = (action: "accept" | "reject" | "reopen") => {
+  const decide = (action: "accept" | "reject" | "reopen" | "retry") => {
     keepFocus();
     // MPV-FR-CAQL: only a decision the backend answered moves the selection.
     void store.decide(discussionId, proposal.id, row.key, action).then((answered) => {
@@ -264,6 +278,7 @@ export function ReviewSheet({
             accept: () => decide("accept"),
             reject: () => decide("reject"),
             reopen: () => decide("reopen"),
+            retry: () => decide("retry"),
             reprepare: () => void store.requestReprepare(discussionId, proposal.id),
             discuss: () => host?.discuss(row.kind === "modify_issue" ? row.fields.number : null),
           }}
@@ -281,6 +296,12 @@ export function ReviewSheet({
             store.closeWhenDecided(discussionId, proposal.id, sent);
             keepFocus();
           });
+        }}
+        onRetryFailed={() => {
+          // MPV-FR-XAOG: the run removes the control that has the focus, so the
+          // sheet takes it back.
+          keepFocus();
+          void store.retryFailed(discussionId, proposal.id).then(() => keepFocus());
         }}
       />
     </div>

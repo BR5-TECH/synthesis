@@ -14,7 +14,7 @@ use crate::github_polling::records::{
 
 mod writes;
 
-const SECRET: &str = "ghp_test_secret";
+pub(crate) const SECRET: &str = "ghp_test_secret";
 
 /// GDP-FR-UPXR: a transport that records each request and gives the next
 /// answer of a list, or `null` when the list is empty. No request leaves the
@@ -23,15 +23,21 @@ const SECRET: &str = "ghp_test_secret";
 pub(crate) struct Recorder {
     pub(crate) requests: Vec<crate::http::RequestView>,
     pub(crate) answers: std::collections::VecDeque<Value>,
+    /// GDP-FR-MHKY: answers of any status, or failures with no answer. While
+    /// it holds one, it answers before `answers`.
+    pub(crate) scripted: std::collections::VecDeque<Result<retry::Answer, crate::http::HttpError>>,
 }
 
 impl Recorder {
     pub(crate) fn answer(
         &mut self,
         request: crate::http::RequestView,
-    ) -> Result<String, crate::http::HttpError> {
+    ) -> Result<retry::Answer, crate::http::HttpError> {
         self.requests.push(request);
-        Ok(self.answers.pop_front().unwrap_or(Value::Null).to_string())
+        if let Some(scripted) = self.scripted.pop_front() {
+            return scripted;
+        }
+        Ok(retry::Answer::ok(self.answers.pop_front().unwrap_or(Value::Null).to_string()))
     }
 }
 
@@ -324,20 +330,18 @@ fn graphql_errors_map_to_codes() {
     assert_eq!(data_of(json!({})).unwrap_err(), ERR_REQUEST_FAILED);
 }
 
-/// GPP-FR-SUFH: a failed request is a fixed code that carries no request
-/// text: a status is `github_request_failed`, a refused certificate is its
-/// TLS code, and every other failure is `github_unreachable`.
+/// GPP-FR-SUFH, GDP-FR-MHKY: a failed request is a fixed code that carries no
+/// request text: a refused certificate is its TLS code, and every other
+/// request with no answer is `github_unreachable`.
 #[test]
 fn a_failed_request_maps_to_a_fixed_code() {
     use crate::http::HttpError;
-    assert_eq!(GithubTracker::fail(&HttpError::Status(404)), ERR_REQUEST_FAILED);
-    assert_eq!(GithubTracker::fail(&HttpError::Status(502)), ERR_REQUEST_FAILED);
     for other in [HttpError::Timeout, HttpError::Transport, HttpError::Redirect, HttpError::Body] {
-        assert_eq!(GithubTracker::fail(&other), ERR_GITHUB_UNREACHABLE, "{other:?}");
+        assert_eq!(retry::transport_fault(&other).code, ERR_GITHUB_UNREACHABLE, "{other:?}");
     }
     let tls = crate::tls::TlsFailure::new("ghe.example.com", crate::tls::TlsCause::Expired);
     let wire = tls.wire();
-    assert_eq!(GithubTracker::fail(&HttpError::Tls(tls)), wire);
+    assert_eq!(retry::transport_fault(&HttpError::Tls(tls)).code, wire);
 }
 
 /// GDP-FR-ZGJB: every request goes to the GraphQL or REST base of the

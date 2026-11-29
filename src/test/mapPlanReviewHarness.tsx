@@ -20,6 +20,7 @@ export interface Backend {
   accept?: (args: { rowKey: string }) => Promise<MapPlanProposal>;
   reject?: (args: { rowKey: string }) => Promise<MapPlanProposal>;
   reopen?: (args: { rowKey: string }) => Promise<MapPlanProposal>;
+  retry?: (args: { rowKey: string }) => Promise<MapPlanProposal>;
   reprepare?: () => Promise<MapPlanProposal>;
 }
 
@@ -35,6 +36,8 @@ export function wire(invokeMock: Mock, b: Backend) {
         return b.reject ? b.reject(args as { rowKey: string }) : Promise.resolve(b.proposal);
       case "reopen_map_plan_row":
         return b.reopen ? b.reopen(args as { rowKey: string }) : Promise.resolve(b.proposal);
+      case "retry_map_plan_row":
+        return b.retry ? b.retry(args as { rowKey: string }) : Promise.resolve(b.proposal);
       case "request_map_plan_reprepare":
         return b.reprepare ? b.reprepare() : Promise.resolve(b.proposal);
       case "open_tracker_link":

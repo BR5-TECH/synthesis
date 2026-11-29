@@ -196,6 +196,13 @@ export interface DiscussionColumnProps {
    */
   composing?: boolean;
   onComposingChange?: (composing: boolean) => void;
+  /**
+   * SMP-FR-HZIG / SMP-FR-YLRJ: the host has its own way back from the opening
+   * composer that is not about a passage or a change. While it is set, that
+   * composer always shows Cancel, Escape with no text cancels, and Cancel calls
+   * this in place of `onComposingChange(false)`.
+   */
+  onCancelOpening?: () => void;
   /** SMP-FR-EIUP: what the header shows after its title. */
   headerAccessory?: ReactNode;
   /** SMP-FR-DUUU: a control that each composer of the column carries. */
@@ -657,7 +664,13 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
               setComposingNew(false);
               props.onOpened?.(created);
             }}
+            cancellable={props.onCancelOpening !== undefined && hunk === null && fragment === null}
             onCancel={() => {
+              if (props.onCancelOpening && hunk === null && fragment === null) {
+                setHeldComposing(false);
+                props.onCancelOpening();
+                return;
+              }
               setComposingNew(false);
               if (hunk !== null) props.onCancelHunk?.();
               else props.onCancelFragment?.();

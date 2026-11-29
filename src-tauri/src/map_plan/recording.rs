@@ -117,5 +117,6 @@ fn as_new_row(mut row: MapPlanRow) -> MapPlanRow {
     row.blocked_by = None;
     row.error = None;
     row.result = None;
+    row.progress = None;
     row
 }

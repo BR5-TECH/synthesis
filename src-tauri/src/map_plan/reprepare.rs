@@ -8,7 +8,7 @@
 
 use super::errors::{
     error, log_operation, store_unavailable, ERR_DISCUSSION_NOT_FOUND, ERR_NOTHING_FAILED,
-    ERR_PROPOSAL_OPEN, ERR_REPREPARE_REQUESTED,
+    ERR_PROPOSAL_OPEN, ERR_REPREPARE_REQUESTED, ERR_RETRY_FIRST,
 };
 use super::model::{MapPlanError, MapPlanProposal, MapPlanRow, RowFields, RowState};
 use super::{rules, store};
@@ -39,6 +39,15 @@ pub struct DispatchSeam(pub std::sync::Arc<DispatchFn>);
 
 fn failed_rows(proposal: &MapPlanProposal) -> impl Iterator<Item = &MapPlanRow> {
     proposal.rows.iter().filter(|r| r.state == RowState::Failed)
+}
+
+/// MPR-FR-GIJN, MPR-FR-NWEZ: a failed create whose issue GitHub can hold, and
+/// that no read of the plan shows. Only a retry finds it (MPR-FR-CKKE); an
+/// agent that proposes it again makes a second issue.
+pub fn unknown_create(row: &MapPlanRow) -> bool {
+    matches!(row.fields, RowFields::CreateIssue(_))
+        && rules::retryable_failure(row)
+        && row.progress.as_ref().and_then(|p| p.issue.as_ref()).is_none()
 }
 
 fn changed_on_tracker(row: &MapPlanRow) -> bool {
@@ -72,6 +81,12 @@ pub fn manual_refusal(
     if proposal.reprepare_requested_at.is_some() {
         return Some(error(ERR_REPREPARE_REQUESTED, "The agent was asked already."));
     }
+    if failed_rows(proposal).any(unknown_create) {
+        return Some(error(
+            ERR_RETRY_FIRST,
+            "Retry the failed new issue first. GitHub can hold it, and a new proposal can make it twice.",
+        ));
+    }
     None
 }
 
@@ -90,7 +105,20 @@ pub(super) fn join(items: &[String]) -> String {
 fn subject(row: &MapPlanRow) -> String {
     match &row.fields {
         RowFields::ModifyIssue(fields) => format!("#{}", fields.number),
-        RowFields::CreateIssue(fields) => format!("the new issue \"{}\"", fields.title),
+        // MPR-FR-NWEZ: a create that made its issue names that issue, so the
+        // agent proposes a change of it and not a second issue.
+        RowFields::CreateIssue(fields) => {
+            match row.progress.as_ref().and_then(|p| p.issue.as_ref()) {
+                Some(issue) if issue.project_item => {
+                    format!("#{} (\"{}\", which exists on GitHub)", issue.number, fields.title)
+                }
+                Some(issue) => format!(
+                    "#{} (\"{}\", which exists on GitHub and is not on the Project)",
+                    issue.number, fields.title
+                ),
+                None => format!("the new issue \"{}\"", fields.title),
+            }
+        }
         RowFields::NewDraft(fields) => format!("the new change \"{}\"", fields.name),
     }
 }
@@ -99,8 +127,10 @@ fn subject(row: &MapPlanRow) -> String {
 /// asks the agent, by its handle, to read the issues again and to propose
 /// again.
 pub fn request_body(proposal: &MapPlanProposal, handle: &str) -> String {
+    // MPR-FR-NWEZ: a create whose issue GitHub can hold is the author's to
+    // retry, so the agent is not asked to propose it again.
     let (changed, other): (Vec<&MapPlanRow>, Vec<&MapPlanRow>) =
-        failed_rows(proposal).partition(|r| changed_on_tracker(r));
+        failed_rows(proposal).filter(|r| !unknown_create(r)).partition(|r| changed_on_tracker(r));
     let names = |rows: &[&MapPlanRow]| {
         let text = join(&rows.iter().map(|r| subject(r)).collect::<Vec<_>>());
         let mut chars = text.chars();

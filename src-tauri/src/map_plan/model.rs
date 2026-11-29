@@ -25,10 +25,38 @@ pub struct RowBlock {
 }
 
 /// MPR contract: the typed error of a row.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RowError {
     pub code: String,
     pub message: String,
+    /// GDP-FR-MSVS: the code of the error that stopped a `partial_edit`.
+    /// `None` for another code, and for a row stored before the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+    /// MPR-FR-MKZB: whether a retry can succeed. Computed at each read.
+    #[serde(default)]
+    pub retryable: bool,
+}
+
+/// MPR-FR-TVOR: what the attempts of a `create_issue` or `modify_issue` row
+/// wrote. A row keeps it until it is accepted.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RowProgress {
+    /// MPR-FR-CKKE: the RFC 3339 instant from which a retry looks for an issue
+    /// that an earlier attempt made: the first attempt, less a margin for the
+    /// clock of this machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_attempt_at: Option<String>,
+    /// GDP-FR-WIJB: the issue that a create made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<crate::delivery::github::edits::CreatedIssue>,
+    /// GDP-FR-WIJB: the fields that a change wrote.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields_done: Vec<String>,
+    /// GDP-FR-WIJB: the `updated_at` of the issue after the last field write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at_after: Option<String>,
 }
 
 /// MPR contract: what an accepted row produced.
@@ -153,6 +181,9 @@ pub struct MapPlanRow {
     pub error: Option<RowError>,
     #[serde(default)]
     pub result: Option<RowResult>,
+    /// MPR-FR-TVOR: what the attempts of the row wrote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<RowProgress>,
 }
 
 /// MPR-FR-TQVZ: one batch of rows that belongs to one comment.

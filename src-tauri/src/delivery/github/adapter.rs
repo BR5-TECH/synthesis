@@ -271,7 +271,19 @@ pub trait TrackerAdapter: Send + Sync {
     /// The issue Types the repository offers. Empty where it offers none.
     fn list_issue_types(&self) -> Result<Vec<String>, String>;
 
+    /// GDP-FR-WMQK: create an issue. A create goes again after a rate limit
+    /// only, and only where no issue of an earlier attempt exists. A create
+    /// with no answer is `github_outcome_unknown`.
     fn create_issue(&self, issue: &NewIssue) -> Result<TrackerIssue, String>;
+
+    /// GDP-FR-LQWE: the newest issue of the repository with the exact title
+    /// `title`, created by the token's user at the RFC 3339 instant `since`
+    /// or later, or `None`.
+    fn find_created_issue(&self, title: &str, since: &str) -> Result<Option<TrackerIssue>, String>;
+
+    /// GDP-FR-LQWE: issues that a lookup of a create never takes, because
+    /// other items of the same batch hold them.
+    fn exclude_from_lookup(&self, numbers: &[u64]);
 
     fn update_issue(&self, number: u64, change: &IssueChange) -> Result<(), String>;
 
@@ -340,6 +352,17 @@ pub trait TrackerAdapter: Send + Sync {
 /// Makes the adapter of one repository with one secret.
 pub trait TrackerConnector: Send + Sync {
     fn connect(&self, repository: &TrackerRepository, secret: &str) -> Arc<dyn TrackerAdapter>;
+
+    /// GDP-FR-CZSY: the adapter, with `log` to report each failed attempt.
+    fn connect_logged(
+        &self,
+        repository: &TrackerRepository,
+        secret: &str,
+        log: super::http::retry::AttemptLog,
+    ) -> Arc<dyn TrackerAdapter> {
+        let _ = log;
+        self.connect(repository, secret)
+    }
 }
 
 /// The managed seam, so a test drives the plan against a fake adapter.

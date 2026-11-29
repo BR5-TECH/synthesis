@@ -177,3 +177,4 @@ Typed errors: `platform_unsupported`, `terminal_limit_reached`, `unknown_target`
 - A test that starts a real tmux server ends that server and removes its socket when the test ends, also when the test fails.
 - A keystroke reaches the process with no batching delay on the input path. Output reaches the tab at most 16 ms after the process writes it, while the channel is not held back by flow control.
 - A session never blocks the async runtime: the module reads and writes each pseudo-terminal on a task of its own.
+- Each check of TRS-FR-RKAW, which opens repositories and lists worktrees, runs on a blocking thread, and so does the kill of the tmux session of a dead pane. A check that does not return is an `ERROR` record.

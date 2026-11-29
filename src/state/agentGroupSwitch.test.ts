@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetLogBufferForTest } from "../logging";
+import { flushLogs, resetLogBufferForTest } from "../logging";
 import { otherCommand } from "../test/invokeMocks";
 import type { AgentGroup, AgentTurn, ConversationOrigin } from "../types";
 
@@ -76,6 +76,23 @@ describe("the agent group switch", () => {
     invokeMock.mockImplementation((cmd: string) => otherCommand(cmd));
     await refreshAgentGroupSwitch();
     expect(agentGroupSwitchOn()).toBe(false);
+  });
+
+  it("CTA-FR-VEKD: a failed read is a warning with a code and no error text", async () => {
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === "load_agent_group_settings"
+        ? Promise.reject("store_failed: /Users/someone/secret/path")
+        : otherCommand(cmd),
+    );
+    await refreshAgentGroupSwitch();
+    flushLogs();
+    const records = calls("append_log_records").flatMap(
+      (c) => (c[1] as { records: Array<{ level: string; message: string; fields: object }> }).records,
+    );
+    const warning = records.find((r) => r.message === "the agent group switch could not be read");
+    expect(warning?.level).toBe("WARN");
+    expect(warning?.fields).toEqual({ code: "agent_group_switch_unreadable" });
+    expect(JSON.stringify(records)).not.toContain("/Users/someone");
   });
 
   it("CTA-FR-QOLD: with the switch off a comment is one dispatch for each agent", async () => {

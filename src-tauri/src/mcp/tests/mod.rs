@@ -13,6 +13,7 @@ mod oauth_flow;
 mod operations;
 mod scope_setup;
 mod scopes;
+mod stderr;
 mod stdio;
 mod tool;
 

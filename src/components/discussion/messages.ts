@@ -73,6 +73,9 @@ export function turnFailureMessage(raw: string): string {
       return "The app could not make a request for the agent's provider.";
     case AGENT_TURN_FAILURES.refusedRequest:
       return REFUSED_REQUEST_SENTENCE;
+    case AGENT_TURN_FAILURES.outputLimit:
+      // CTA-FR-OBRZ.
+      return "The agent used its whole output limit before it answered.";
     default:
       return raw;
   }

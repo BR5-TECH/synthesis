@@ -35,8 +35,8 @@ pub(super) fn is_context_overflow(failure: &CallFailure) -> bool {
         .any(|text| OVERFLOW_MARKERS.iter().any(|marker| text.contains(marker)))
 }
 
-/// CVL-FR-QJLU: cut each tool result of the latest round, other than that of
-/// `load_skill`, to `max_chars`. Returns how many results were cut.
+/// CVL-FR-QJLU: cut each tool result of the latest round, other than the
+/// instructions of `load_skill` (CVL-FR-UOKM), to `max_chars`. Returns how many results were cut.
 #[cfg(test)]
 pub(super) fn cut_latest_results(exchange: &mut [Message], max_chars: usize) -> usize {
     cut_latest_results_after(exchange, max_chars, 0)
@@ -50,6 +50,27 @@ pub(super) fn cut_latest_results_after(
     opening: usize,
 ) -> usize {
     let start = compaction::latest_round_start_after(exchange, opening);
+    // CVL-FR-UOKM: the calls whose results are skill instructions. A result
+    // holds no arguments, so they are read from the call it answers.
+    let instructions: Vec<_> = exchange
+        .iter()
+        .filter_map(|message| match message {
+            Message::Assistant(assistant) => Some(assistant.content.iter()),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|content| match content {
+            rig::completion::AssistantContent::ToolCall(call)
+                if result_cap::is_skill_instructions(
+                    call.function.name.as_str(),
+                    &call.function.arguments_value(),
+                ) =>
+            {
+                Some(call.id.clone())
+            }
+            _ => None,
+        })
+        .collect();
     let mut cut = 0;
     for message in exchange.iter_mut().skip(start) {
         let Message::User { content } = message else {
@@ -59,6 +80,9 @@ pub(super) fn cut_latest_results_after(
             let UserContent::ToolResult(result) = part else {
                 continue;
             };
+            if instructions.contains(&result.call) {
+                continue;
+            }
             let text: String = result
                 .content
                 .iter()

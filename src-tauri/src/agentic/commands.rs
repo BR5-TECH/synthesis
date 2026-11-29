@@ -20,9 +20,12 @@ pub fn list_agentic_integrations(
 #[project_scope_macros::blocking_command]
 pub fn detect_agentic_cli_binary(
     vendor: String,
+    app: tauri::AppHandle,
     ai: State<'_, AgenticIntegrations>,
 ) -> Result<DetectedBinary, String> {
-    detect_binary_impl(&ai, &vendor)
+    let result = detect_binary_impl(&ai, &vendor);
+    log_detect_outcome(&app, &logging::BUFFER, &vendor, &result);
+    result
 }
 
 #[project_scope_macros::project_scoped]
@@ -102,10 +105,13 @@ pub fn set_agentic_integration_effort(
 #[project_scope_macros::blocking_command]
 pub fn set_active_agentic_integration(
     vendor: String,
+    app: tauri::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AgenticIntegrations>,
 ) -> Result<Vec<AgenticIntegration>, String> {
-    set_active_impl(&store, &ai, &vendor)
+    let result = set_active_impl(&store, &ai, &vendor);
+    log_selection_outcome(&app, &logging::BUFFER, "active", Some(&vendor), &result);
+    result
 }
 
 #[project_scope_macros::project_scoped]
@@ -156,9 +162,12 @@ pub fn get_project_agentic_integration(
 #[project_scope_macros::blocking_command]
 pub fn set_project_agentic_integration(
     vendor: Option<String>,
+    app: tauri::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     ai: State<'_, AgenticIntegrations>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<ProjectAgenticIntegration, String> {
-    set_project_impl(&store, &ai, &project.slot_key(), vendor.as_deref())
+    let result = set_project_impl(&store, &ai, &project.slot_key(), vendor.as_deref());
+    log_selection_outcome(&app, &logging::BUFFER, "project", vendor.as_deref(), &result);
+    result
 }

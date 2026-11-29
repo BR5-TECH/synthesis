@@ -77,11 +77,13 @@ fn the_module_enumerates_no_folder_of_its_own() {
     }
     // And exactly two read calls — one for the `SKILL.md`, one for `file` —
     // each on its own path, so a call reads one file and a second file cannot
-    // be picked up beside it (LSK-FR-03, LSK-FR-KDVE).
+    // be picked up beside it (LSK-FR-03, LSK-FR-KDVE). The read of `file` is
+    // the bounded one (LSK-FR-WJFE).
+    assert_eq!(code.matches("read_text").count(), 1, "LSK-FR-03: one read for the instructions");
     assert_eq!(
-        code.matches("read_text").count(),
-        2,
-        "LSK-FR-03: one read for the instructions and one for a named file",
+        code.matches("read_regular_bytes").count(),
+        1,
+        "LSK-FR-03, LSK-FR-WJFE: one bounded read for a named file",
     );
 }
 

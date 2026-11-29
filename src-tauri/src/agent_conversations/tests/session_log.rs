@@ -297,9 +297,11 @@ fn a_cancelled_turn_ends_at_info_rather_than_error() {
     // inside the model call. The second emit site — `finish`, on the worker's
     // own exit — has not run yet, and counting here would pass against a turn
     // that goes on to emit a second terminal record a moment later. So wait for
-    // the worker to reach its own end, which it announces by discarding the
-    // answer it can no longer deliver (AGC-FR-20).
-    let discarded = wait_for_record(&turn.id, "agent answer discarded: the turn was cancelled");
+    // the worker to reach its own end by joining its thread. It abandons the
+    // call (AGC-FR-KXTB), or discards the answer where the call had already
+    // returned (AGC-FR-20).
+    h.turns().join_turn_threads();
+    let discarded = cancelled_worker_record(&turn.id);
     assert!(
         discarded.sequence > ended.sequence,
         "the worker exits after the cancellation, which is what makes the count below a test",

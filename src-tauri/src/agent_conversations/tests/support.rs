@@ -564,6 +564,19 @@ pub(super) fn tree_snapshot(root: &Path) -> std::collections::BTreeMap<String, V
     out
 }
 
+/// AGC-FR-KXTB, AGC-FR-20: the record a cancelled worker leaves as it stops —
+/// the model call it abandoned, or the answer it discarded where the call had
+/// already returned. Read after the turn threads are joined.
+pub(super) fn cancelled_worker_record(turn_id: &str) -> LogRecord {
+    TEST_BUFFER
+        .find(|r| {
+            (r.message == "model call abandoned: the turn was cancelled"
+                || r.message == "agent answer discarded: the turn was cancelled")
+                && r.fields.get("turnId").and_then(|v| v.as_str()) == Some(turn_id)
+        })
+        .unwrap_or_else(|| panic!("the cancelled worker of {turn_id} left no record"))
+}
+
 /// Wait for one record about `turn_id` to appear, for the assertions that have
 /// to observe a *thread's* progress rather than a command's return.
 pub(super) fn wait_for_record(turn_id: &str, message: &str) -> LogRecord {

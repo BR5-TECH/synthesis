@@ -411,16 +411,29 @@ fn dispatch_synthesis<R: tauri::Runtime>(
         "synthesis group dispatched",
         log_fields! { "groupId" => &state.id, "members" => state.member_count() },
     );
+    // AGC-FR-PMWQ: registered before the monitor starts, so a close from now on
+    // stops it.
+    let monitor_cancel = turns.register_group_monitor(&state.id);
     let monitor = {
         let app = app.clone();
         let state = Arc::clone(&state);
+        let monitor_cancel = Arc::clone(&monitor_cancel);
         let owned = roots.owned();
         let project_key = project_key.to_string();
         let origin = origin.clone();
         let trigger = trigger_comment_id.to_string();
         let driver = driver.clone();
         crate::project_scope::context::thread_spawn(move || {
-            run_synthesis_monitor(&app, owned, &project_key, state, &driver, origin, &trigger)
+            let monitor = SynthesisMonitor {
+                roots: owned,
+                project_key,
+                state,
+                driver,
+                origin,
+                trigger,
+                cancel: monitor_cancel,
+            };
+            run_synthesis_monitor(&app, monitor)
         })
     };
     turns.keep_turn_thread(monitor);
@@ -456,25 +469,79 @@ pub(super) fn skip_pending<R: tauri::Runtime>(
     }
 }
 
+impl TurnRegistry {
+    /// AGC-FR-PMWQ: the cancel flag of the monitor of `group_id`.
+    pub(super) fn register_group_monitor(&self, group_id: &str) -> Arc<AtomicBool> {
+        let flag = Arc::new(AtomicBool::new(false));
+        self.group_monitors
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(group_id.to_string(), Arc::clone(&flag));
+        flag
+    }
+
+    /// AGC-FR-PMWQ: the monitor of `group_id` has ended.
+    pub(super) fn end_group_monitor(&self, group_id: &str) {
+        self.group_monitors.lock().unwrap_or_else(|e| e.into_inner()).remove(group_id);
+    }
+
+    /// AGC-FR-PMWQ: stop every monitor, for a project that closes. Returns how
+    /// many it stopped.
+    pub(super) fn cancel_group_monitors(&self) -> usize {
+        let monitors =
+            std::mem::take(&mut *self.group_monitors.lock().unwrap_or_else(|e| e.into_inner()));
+        for flag in monitors.values() {
+            flag.store(true, Ordering::SeqCst);
+        }
+        monitors.len()
+    }
+}
+
+/// What the monitor of one synthesis group holds (AGC-FR-CZCU).
+struct SynthesisMonitor {
+    roots: OwnedRoots,
+    project_key: String,
+    state: Arc<GroupState>,
+    driver: String,
+    origin: ConversationOrigin,
+    trigger: String,
+    /// AGC-FR-PMWQ: set when the project closes.
+    cancel: Arc<AtomicBool>,
+}
+
+/// AGC-FR-PMWQ: the record of a synthesis turn that the close of the project
+/// stopped.
+fn log_synthesis_skipped<R: tauri::Runtime>(app: &tauri::AppHandle<R>, group_id: &str) {
+    let turns = app.project_store::<TurnRegistry>();
+    logging::log_info(
+        app,
+        turns.buffer(),
+        &[Domain::Ai],
+        "synthesis turn skipped: the project closed",
+        log_fields! { "groupId" => group_id },
+    );
+}
+
 /// AGC-FR-CZCU: wait for the join of a synthesis group, skip what did not
 /// finish, and start the synthesis turn of the driver.
-fn run_synthesis_monitor<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    roots: OwnedRoots,
-    project_key: &str,
-    state: Arc<GroupState>,
-    driver: &str,
-    origin: ConversationOrigin,
-    trigger_comment_id: &str,
-) {
+fn run_synthesis_monitor<R: tauri::Runtime>(app: &tauri::AppHandle<R>, monitor: SynthesisMonitor) {
     let turns = app.project_store::<TurnRegistry>();
-    let never = AtomicBool::new(false);
-    let timed_out = match state.wait_join(&never) {
+    run_monitor_body(app, &monitor);
+    turns.end_group_monitor(&monitor.state.id);
+}
+
+fn run_monitor_body<R: tauri::Runtime>(app: &tauri::AppHandle<R>, monitor: &SynthesisMonitor) {
+    let SynthesisMonitor { roots, project_key, state, driver, origin, trigger, cancel } = monitor;
+    let turns = app.project_store::<TurnRegistry>();
+    let timed_out = match state.wait_join(cancel) {
         JoinOutcome::Over { pending, timed_out } => {
             skip_pending(app, &pending, SkipReason::TimedOut);
             timed_out
         }
-        JoinOutcome::Cancelled => return,
+        JoinOutcome::Cancelled => {
+            log_synthesis_skipped(app, &state.id);
+            return;
+        }
     };
     let finished = state.finished_count();
     logging::log_info(
@@ -493,30 +560,46 @@ fn run_synthesis_monitor<R: tauri::Runtime>(
     if finished == 0 {
         return;
     }
+    // AGC-FR-PMWQ: a join that ended before the close starts nothing after it.
+    if cancel.load(Ordering::SeqCst) {
+        log_synthesis_skipped(app, &state.id);
+        return;
+    }
     let setup = GroupSetup {
-        state: Arc::clone(&state),
+        state: Arc::clone(state),
         role: GroupRole::Synthesis,
         meta_turn_id: None,
-        extra_sections: synthesis_sections(&state, &origin),
+        extra_sections: synthesis_sections(state, origin),
         instructions_suffix: Some(SYNTHESIS_PROMPT.to_string()),
         advisors: None,
     };
-    if let Err(refusal) = dispatch_grouped(
+    match dispatch_grouped(
         app,
         roots.borrowed(),
         project_key,
         driver,
-        origin,
-        Trigger::Comment(trigger_comment_id),
+        origin.clone(),
+        Trigger::Comment(trigger),
         Some(setup),
     ) {
-        logging::log_warn(
-            app,
-            turns.buffer(),
-            &[Domain::Ai],
-            "the synthesis turn could not be dispatched",
-            log_fields! { "refusal" => refusal, "groupId" => &state.id },
-        );
+        // AGC-FR-PMWQ: the close began while the turn was registered. The close
+        // sets the flag before it reads the turns, so a turn it did not read
+        // is cancelled here.
+        Ok(turn) if cancel.load(Ordering::SeqCst) => {
+            let progress_registry = app.project_store::<ProgressRegistry>();
+            let _ = cancel_impl(app, &turns, &progress_registry, &turn.id);
+            log_synthesis_skipped(app, &state.id);
+        }
+        Ok(_) => {}
+        Err(refusal) => {
+            logging::log_warn(
+                app,
+                turns.buffer(),
+                &[Domain::Ai],
+                "the synthesis turn could not be dispatched",
+                log_fields! { "refusal" => refusal, "groupId" => &state.id },
+            );
+        }
     }
 }
 

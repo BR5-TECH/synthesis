@@ -15,12 +15,18 @@ use rmcp::{ClientHandler, RoleClient};
 use tokio::sync::mpsc;
 
 use super::config::{HttpTransport, McpAuth, McpServer, McpTransport, StdioTransport};
+use super::manager::McpObserver;
 use super::secrets::{env_slot, header_slot, McpSecrets, SecretOwner, BEARER_SLOT};
 use super::status::McpFailure;
+use crate::log_fields;
+use crate::logging::LogLevel;
 use crate::openspec::cli::{search_directories, CliEnvironment, CliProbe, RealCliProbe};
 
 /// MCS-FR-ROVQ: how many lines of standard error a session keeps.
 pub const STDERR_TAIL_LINES: usize = 20;
+
+/// MCS-FR-ROVQ: how many bytes of one line of standard error a session keeps.
+pub const STDERR_LINE_BYTES: usize = 4096;
 
 /// Something a server told this client after the handshake.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,6 +136,8 @@ pub struct ConnectRequest {
     pub secrets: Arc<dyn McpSecrets>,
     pub client: McpClient,
     pub stderr: StderrTail,
+    /// MCS-FR-ROVQ: where a read error of standard error is recorded.
+    pub observer: Arc<dyn McpObserver>,
 }
 
 /// Why an attempt did not give a session.
@@ -237,8 +245,12 @@ async fn connect_stdio(
     for (name, value) in &stdio.env {
         command.env(name, value);
     }
+    // MCS-FR-TNYA: the values are kept to mask them in standard error.
+    let mut secret_values = Vec::with_capacity(stdio.secret_env.len());
     for name in &stdio.secret_env {
-        command.env(name, secret(request, &env_slot(name))?);
+        let value = secret(request, &env_slot(name))?;
+        command.env(name, &value);
+        secret_values.push(value);
     }
     let mut wrapped = process_wrap::tokio::CommandWrap::from(command);
     // MCS-FR-BLBG: the server leads its own group, so a stop reaches every
@@ -259,11 +271,16 @@ async fn connect_stdio(
         })?;
     if let Some(stderr) = stderr {
         let tail = request.stderr.clone();
+        let observer = Arc::clone(&request.observer);
+        let server = request.server.id.clone();
         tokio::spawn(async move {
-            use tokio::io::AsyncBufReadExt;
-            let mut lines = tokio::io::BufReader::new(stderr).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
-                tail.push(line);
+            if let Err(error) = read_stderr(stderr, &tail, &secret_values).await {
+                // MCS-FR-ROVQ: the kind of the error, and no line of the stream.
+                observer.log(
+                    LogLevel::Warn,
+                    "mcp server standard error could not be read",
+                    log_fields! { "server" => &server, "errorKind" => format!("{:?}", error.kind()) },
+                );
             }
             tail.close();
         });
@@ -273,6 +290,60 @@ async fn connect_stdio(
     rmcp::serve_client(client, transport)
         .await
         .map_err(|error| classify(&error, true, McpAuth::None, None))
+}
+
+/// MCS-FR-ROVQ, MCS-FR-TNYA: read standard error to its end into `tail`.
+///
+/// A line is decoded with the replacement of each byte that is not UTF-8, has
+/// each of `secrets` masked, and keeps its first [`STDERR_LINE_BYTES`] bytes. The
+/// rest of an over-long line is read and dropped, so a line with no line break
+/// takes no more memory than that. Only the end of the stream or a read error
+/// stops the read: a pipe that is read to its end never fills, so the server
+/// never blocks or fails on a write to it.
+pub async fn read_stderr<R>(stream: R, tail: &StderrTail, secrets: &[String]) -> std::io::Result<()>
+where
+    R: tokio::io::AsyncRead + Unpin,
+{
+    use tokio::io::AsyncBufReadExt;
+    let longest = secrets.iter().map(String::len).max().unwrap_or(0);
+    // The kept bytes hold a whole secret that starts inside the first
+    // `STDERR_LINE_BYTES`, so no part of one is left after the cut.
+    let keep = STDERR_LINE_BYTES + longest;
+    let mut reader = tokio::io::BufReader::new(stream);
+    let mut line: Vec<u8> = Vec::new();
+    loop {
+        let chunk = reader.fill_buf().await?;
+        if chunk.is_empty() {
+            if !line.is_empty() {
+                push_stderr_line(tail, &line, secrets);
+            }
+            return Ok(());
+        }
+        let (part, consumed, ended) = match chunk.iter().position(|byte| *byte == b'\n') {
+            Some(at) => (&chunk[..at], at + 1, true),
+            None => (chunk, chunk.len(), false),
+        };
+        let room = keep.saturating_sub(line.len());
+        line.extend_from_slice(&part[..part.len().min(room)]);
+        reader.consume(consumed);
+        if ended {
+            push_stderr_line(tail, &line, secrets);
+            line.clear();
+        }
+    }
+}
+
+/// MCS-FR-ROVQ, MCS-FR-TNYA: one line of standard error, as the tail keeps it.
+fn push_stderr_line(tail: &StderrTail, bytes: &[u8], secrets: &[String]) {
+    let text = String::from_utf8_lossy(bytes);
+    let text = text.strip_suffix('\r').unwrap_or(&text);
+    let refs: Vec<&str> = secrets.iter().map(String::as_str).collect();
+    let masked = crate::tools::agent_exec::protocol::mask_secrets(text, &refs);
+    let mut cut = masked.len().min(STDERR_LINE_BYTES);
+    while !masked.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    tail.push(masked[..cut].to_string());
 }
 
 // ---------------------------------------------------------------------------

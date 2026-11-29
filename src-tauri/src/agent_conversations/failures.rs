@@ -45,6 +45,9 @@ pub const FAIL_INVALID_REQUEST: &str = "invalid_request";
 /// The provider answered a 4xx status that refuses this request
 /// (CVL-FR-ACWU, AGC-FR-MPWR). The turn also carries the provider's message.
 pub const FAIL_REFUSED_REQUEST: &str = "refused_request";
+/// CVL-FR-RLOV: the reply used the whole output budget of the model before it
+/// wrote anything to deliver.
+pub const FAIL_OUTPUT_LIMIT: &str = "output_limit";
 /// Every command here answers only while a project is open.
 pub const ERR_NO_PROJECT_OPEN: &str = "no_project_open";
 /// `cancel_agent_turn` was given an id no turn carries.
@@ -129,6 +132,12 @@ pub mod class {
     /// A request the framework refused to build before it sent anything
     /// (CVL-FR-21).
     pub const REQUEST: &str = "request";
+    /// AGC-FR-KXTB: a call that the cancel of its turn abandoned. The turn
+    /// ends `cancelled`, so this class reaches no surface.
+    pub const CANCELLED: &str = "cancelled";
+    /// CVL-FR-RLOV: a reply that ended at the output-token limit with nothing
+    /// to deliver.
+    pub const OUTPUT_LIMIT: &str = "output_limit";
 }
 
 /// CVL-FR-ACWU: the failure and the class of a response the provider returned
@@ -276,6 +285,7 @@ pub fn is_recoverable(failure: &str) -> bool {
             | FAIL_INVALID_RESPONSE
             | FAIL_INVALID_REQUEST
             | FAIL_REFUSED_REQUEST
+            | FAIL_OUTPUT_LIMIT
     )
 }
 

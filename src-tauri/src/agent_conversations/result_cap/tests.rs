@@ -93,11 +93,25 @@ fn the_cut_counts_characters_not_bytes() {
     assert_cut(&text, cut, &whole, 500, FILE_HINT);
 }
 
-// CVL-FR-UOKM: the result of `load_skill` is never cut.
+// CVL-FR-UOKM, LSK-FR-14, LSK-FR-WJFE: the instructions of a skill are never
+// cut; a file of a skill is cut as any other result.
 #[test]
-fn a_skill_is_never_cut() {
+fn skill_instructions_are_never_cut_and_a_skill_file_is() {
+    let skill = crate::tools::skill_load::NAME;
+    assert!(is_skill_instructions(skill, &serde_json::json!({ "name": "a" })));
+    assert!(is_skill_instructions(skill, &serde_json::json!({ "name": "a", "file": null })));
+    assert!(is_skill_instructions(skill, &serde_json::json!({ "name": "a", "file": "  " })));
+    assert!(!is_skill_instructions(
+        skill,
+        &serde_json::json!({ "name": "a", "file": "references/x.md" })
+    ));
+    assert!(!is_skill_instructions("read_file", &serde_json::json!({ "path": "a" })));
     let body = "s".repeat(1_000);
-    assert_eq!(cap_result(crate::tools::skill_load::NAME, body.clone(), 10, false), (body, None));
+    let (text, cut) = cap_result(skill, body, 500, false);
+    let (whole, kept) = cut.expect("a file of a skill is cut");
+    assert_eq!(whole, 1_000);
+    assert!(text.chars().count() <= 500);
+    assert!(text.ends_with(&format!("[The result was cut at {kept} of 1000 characters.]")));
 }
 
 // CVL-FR-QJLU, CVL-FR-ZJLK: a result cut a second time keeps the size of the

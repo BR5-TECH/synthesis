@@ -432,6 +432,7 @@ pub async fn run_test(manager: &McpManager, plan: TestPlan) -> McpTestResult {
         secrets: manager.secrets(),
         client,
         stderr: stderr.clone(),
+        observer: manager.observer(),
     };
     let connector = manager.connector();
     match McpManager::open(connector.as_ref(), request, manager.connect_limit()).await {

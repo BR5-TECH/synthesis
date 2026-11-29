@@ -31,6 +31,18 @@ pub fn cancel_impl<R: tauri::Runtime>(
             .or_else(|| turns.in_flight(None).into_iter().find(|t| t.id == turn_id))
             .ok_or_else(|| ERR_TURN_NOT_FOUND.to_string());
     };
+    // AGC-FR-KXTB / AGC-FR-25: the turn is terminated, so its slot is free now
+    // rather than when its thread stops.
+    let freed = turns.free_slot_of_terminated(turn_id);
+    if freed {
+        logging::log_debug(
+            app,
+            turns.buffer(),
+            &[Domain::Ai],
+            "call slot freed by a cancel",
+            log_fields! { "turnId" => turn_id },
+        );
+    }
     log_turn_ended(app, turns.buffer(), &turn, TurnCounts::default());
     // AGC-FR-YQMD: a cancellation terminates the turn here rather than through
     // `finish`, so the one lifecycle line the turn leaves is recorded here too.
@@ -154,6 +166,18 @@ pub fn cancel_all_turns<R: tauri::Runtime>(
     turns: &TurnRegistry,
     progress_registry: &ProgressRegistry,
 ) {
+    // AGC-FR-PMWQ: the monitors stop first, so a synthesis turn that a monitor
+    // registers after this reads is in the list below or sees its flag.
+    let monitors = turns.cancel_group_monitors();
+    if monitors > 0 {
+        logging::log_info(
+            app,
+            turns.buffer(),
+            &[Domain::Ai],
+            "stopping the synthesis-group monitors",
+            log_fields! { "monitors" => monitors },
+        );
+    }
     let turn_ids = turns.all_turn_ids();
     if !turn_ids.is_empty() {
         // Emitted before the clear that a project close performs (LGC-FR-15) is

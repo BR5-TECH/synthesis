@@ -240,7 +240,7 @@ impl McpManager {
         self.inner.timing.connect_limit
     }
 
-    fn observer(&self) -> Arc<dyn McpObserver> {
+    pub(crate) fn observer(&self) -> Arc<dyn McpObserver> {
         self.inner
             .observer
             .read()
@@ -522,6 +522,7 @@ impl McpManager {
                 secrets: Arc::clone(&self.inner.secrets),
                 client,
                 stderr: stderr.clone(),
+                observer: self.observer(),
             };
             let started = std::time::Instant::now();
             let opened = tokio::select! {

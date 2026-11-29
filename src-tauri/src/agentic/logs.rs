@@ -171,3 +171,76 @@ pub(super) fn log_clear_outcome<S: LogSink + Clone + Send + 'static>(
         ),
     }
 }
+
+/// AIC-FR-GBLX: the outcome code of a refusal of this module. A code of this
+/// module passes as it is. Any other text is a store error, which can name a
+/// path, so it is the code `store_failed` and never its text.
+pub(super) fn outcome_code(error: &str) -> &str {
+    const CODES: &[&str] = &[
+        ERR_UNKNOWN_VENDOR,
+        ERR_NOT_VERIFIED,
+        ERR_NOT_A_CLI_INTEGRATION,
+        ERR_KEYCHAIN_UNAVAILABLE,
+        ERR_NO_PROJECT,
+    ];
+    if CODES.contains(&error) {
+        error
+    } else {
+        "store_failed"
+    }
+}
+
+/// AIC-FR-GBLX: one record for the outcome of a selection — the active
+/// integration (`scope = "active"`) or the override of a project
+/// (`scope = "project"`). `vendor` is `None` for a project override that was
+/// cleared.
+pub(super) fn log_selection_outcome<S: LogSink + Clone + Send + 'static, T>(
+    sink: &S,
+    buffer: &'static LogBuffer,
+    scope: &str,
+    vendor: Option<&str>,
+    result: &Result<T, String>,
+) {
+    match result {
+        Ok(_) => logging::log_info(
+            sink,
+            buffer,
+            &[Domain::Ai],
+            "agentic integration selected",
+            log_fields! { "scope" => scope, "vendor" => vendor, "outcome" => "ok" },
+        ),
+        Err(error) => logging::log_warn(
+            sink,
+            buffer,
+            &[Domain::Ai],
+            "agentic integration selection refused",
+            log_fields! { "scope" => scope, "vendor" => vendor, "outcome" => outcome_code(error) },
+        ),
+    }
+}
+
+/// AIC-FR-GBLX: one record for the outcome of a detection. Whether a binary
+/// was found, and never its path.
+pub(super) fn log_detect_outcome<S: LogSink + Clone + Send + 'static>(
+    sink: &S,
+    buffer: &'static LogBuffer,
+    vendor: &str,
+    result: &Result<DetectedBinary, String>,
+) {
+    match result {
+        Ok(detected) => logging::log_info(
+            sink,
+            buffer,
+            &[Domain::Ai],
+            "agentic cli binary detection finished",
+            log_fields! { "vendor" => vendor, "outcome" => "ok", "found" => detected.path.is_some() },
+        ),
+        Err(error) => logging::log_warn(
+            sink,
+            buffer,
+            &[Domain::Ai],
+            "agentic cli binary detection refused",
+            log_fields! { "vendor" => vendor, "outcome" => outcome_code(error) },
+        ),
+    }
+}

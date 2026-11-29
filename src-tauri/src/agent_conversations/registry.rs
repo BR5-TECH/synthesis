@@ -164,6 +164,8 @@ pub struct TurnRegistry {
     pub(super) concurrency: usize,
     /// AGC-FR-25: the slot that each running turn holds, or released for a wait.
     pub(super) held_slots: Mutex<HashMap<String, Option<PermitGuard>>>,
+    /// AGC-FR-PMWQ: the cancel flag of each synthesis-group monitor, by group id.
+    pub(super) group_monitors: Mutex<HashMap<String, Arc<AtomicBool>>>,
     pub(super) timeout: Duration,
     /// CVL-FR-19: where a backoff delay's jitter comes from. A collaborator like
     /// the seam beside it, so a test asserts a schedule exactly rather than
@@ -214,6 +216,7 @@ impl TurnRegistry {
             permits: Arc::new((Mutex::new(concurrency.max(1)), Condvar::new())),
             concurrency: concurrency.max(1),
             held_slots: Mutex::new(HashMap::new()),
+            group_monitors: Mutex::new(HashMap::new()),
             timeout,
             jitter: Box::new(SystemJitter),
             retry: RetryPolicy::default(),

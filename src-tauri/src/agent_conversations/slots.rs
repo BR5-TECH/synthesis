@@ -58,6 +58,19 @@ impl TurnRegistry {
         drop(released);
     }
 
+    /// AGC-FR-KXTB: free the slot of a turn that a cancel terminated, before
+    /// its thread ends. The record of the turn goes with it, so the
+    /// [`TurnSlot`] of the turn frees nothing more when it drops, and
+    /// [`ensure_slot`](Self::ensure_slot) takes no slot for the turn again. A
+    /// turn that holds no slot is not changed.
+    pub(super) fn free_slot_of_terminated(&self, turn_id: &str) -> bool {
+        let removed = {
+            let mut slots = self.held_slots.lock().unwrap_or_else(|e| e.into_inner());
+            slots.remove(turn_id)
+        };
+        matches!(removed, Some(Some(_)))
+    }
+
     /// AGC-FR-HVQD: take a slot again for a turn that freed its own. Returns
     /// whether the turn had to take one, which can block as `acquire` does.
     pub(super) fn ensure_slot(&self, turn_id: &str) -> bool {

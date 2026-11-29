@@ -44,10 +44,12 @@ fn cancelling_terminates_the_turn_appends_nothing_and_is_idempotent() {
     // a **negative** assertion — it passes trivially against a worker that has
     // not got there yet. `settle()` is not enough either: `terminate` empties
     // the in-flight set, so it returns while the worker is still inside the
-    // call. So wait for the worker to reach its own end, which it announces by
-    // discarding the answer it can no longer deliver (AGC-FR-20). A clock could
-    // only ever say "not yet, probably".
-    wait_for_record(&turn.id, "agent answer discarded: the turn was cancelled");
+    // call. So wait for the worker to reach its own end by joining its thread.
+    // It abandons the call (AGC-FR-KXTB), or discards the answer where the call
+    // had already returned (AGC-FR-20). A clock could only ever say "not yet,
+    // probably".
+    h.turns().join_turn_threads();
+    cancelled_worker_record(&turn.id);
     assert_eq!(h.threads("spec.md")[0].comments.len(), 1, "a cancelled turn contributes nothing",);
 }
 
@@ -255,11 +257,12 @@ fn deleting_an_agent_cancels_its_turns_and_a_withdrawal_cancels_only_that_projec
     assert!(h.turns().in_flight(None).is_empty());
     // The count below is a **negative** assertion, so it passes trivially
     // against workers that have not reached their delivery yet. Both workers
-    // are waited out on the record each one writes as it discards the answer it
-    // can no longer deliver — the loop this replaces named neither turn and
-    // slept past both, which is the same as not waiting at all.
+    // are joined, and each left the record of a cancelled worker — the loop
+    // this replaces named neither turn and slept past both, which is the same
+    // as not waiting at all.
+    h.turns().join_turn_threads();
     for id in [&arch_turn.id, &sec_turn.id] {
-        wait_for_record(id, "agent answer discarded: the turn was cancelled");
+        cancelled_worker_record(id);
     }
     assert_eq!(h.threads("spec.md")[0].comments.len(), 1);
 }

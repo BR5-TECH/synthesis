@@ -117,32 +117,58 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
             },
         );
         let started = std::time::Instant::now();
-        let outcome =
-            turns.seam.complete(request, exchange, endpoint, call_timeout).map(|mut reply| {
-                // CVL-FR-VSSU: the markers go before anything reads the reply,
-                // so a reply that held markers alone is empty (CVL-FR-POAR).
-                let removed = strip_reply_citation_markers(&mut reply);
-                if removed > 0 {
-                    // CVL-FR-POAR: how many characters, and nothing of the text.
-                    logging::log_debug(
-                        app,
-                        turns.buffer(),
-                        &[Domain::Ai, Domain::Backend],
-                        "removed citation markers from model reply",
-                        log_fields! {
-                            "turnId" => &plan.turn_id,
-                            "agent" => &plan.agent.nickname,
-                            "agentId" => &plan.agent.id,
-                            "provider" => &endpoint.provider,
-                            "model" => model_label,
-                            "modelCall" => model_calls,
-                            "attempt" => attempt,
-                            "markerCharsRemoved" => removed,
-                        },
-                    );
-                }
-                reply
-            });
+        // AGC-FR-KXTB: the call ends when the turn is cancelled.
+        // Reason: `CallFailure` is the error of the whole completion seam; a box would change about 26 signatures.
+        #[allow(clippy::result_large_err)]
+        let outcome = with_call_cancel(&plan.cancelled, || {
+            turns.seam.complete(request, exchange, endpoint, call_timeout)
+        })
+        .map(|mut reply| {
+            // CVL-FR-VSSU: the markers go before anything reads the reply,
+            // so a reply that held markers alone is empty (CVL-FR-POAR).
+            let removed = strip_reply_citation_markers(&mut reply);
+            if removed > 0 {
+                // CVL-FR-POAR: how many characters, and nothing of the text.
+                logging::log_debug(
+                    app,
+                    turns.buffer(),
+                    &[Domain::Ai, Domain::Backend],
+                    "removed citation markers from model reply",
+                    log_fields! {
+                        "turnId" => &plan.turn_id,
+                        "agent" => &plan.agent.nickname,
+                        "agentId" => &plan.agent.id,
+                        "provider" => &endpoint.provider,
+                        "model" => model_label,
+                        "modelCall" => model_calls,
+                        "attempt" => attempt,
+                        "markerCharsRemoved" => removed,
+                    },
+                );
+            }
+            reply
+        });
+        // AGC-FR-KXTB: a call that the cancel abandoned is no failure of the
+        // provider, so it gets no failure record.
+        if matches!(&outcome, Err(failure) if failure.class == class::CANCELLED) {
+            logging::log_info(
+                app,
+                turns.buffer(),
+                &[Domain::Ai, Domain::Backend],
+                "model call abandoned: the turn was cancelled",
+                log_fields! {
+                    "turnId" => &plan.turn_id,
+                    "agent" => &plan.agent.nickname,
+                    "agentId" => &plan.agent.id,
+                    "provider" => &endpoint.provider,
+                    "model" => model_label,
+                    "modelCall" => model_calls,
+                    "attempt" => attempt,
+                    "durationMs" => started.elapsed().as_millis() as u64,
+                },
+            );
+            return Err(TurnEnd::Cancelled);
+        }
         // CVL-FR-MOTF, CVL-FR-XTMG: one record for the first attempt of each
         // invocation, with what the provider reported of its cache.
         if attempt == 1 {
@@ -392,7 +418,12 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
                         );
                     }
                 }
-                CallFailure::new(FAIL_EMPTY_REPLY, class::EMPTY_REPLY)
+                if ended_at_output_limit(&rejected) && rejected.text.trim().is_empty() {
+                    // CVL-FR-RLOV: the same budget is spent the same way again.
+                    CallFailure::new(FAIL_OUTPUT_LIMIT, class::OUTPUT_LIMIT)
+                } else {
+                    CallFailure::new(FAIL_EMPTY_REPLY, class::EMPTY_REPLY)
+                }
             }
             Err(failure) => failure,
         };
@@ -548,6 +579,45 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
     // Unreachable: the loop returns on every path of its last iteration, the
     // attempt budget being spent there by construction.
     Err(TurnEnd::Failed(FAIL_UNREACHABLE))
+}
+
+/// CVL-FR-RLOV: the fixed line after the text of a reply that the output-token
+/// limit cut.
+pub(super) const OUTPUT_LIMIT_LINE: &str = "[This reply was cut at the output limit of the model.]";
+
+/// CVL-FR-RLOV: whether the provider ended the reply at the output-token limit.
+pub(super) fn ended_at_output_limit(reply: &ModelReply) -> bool {
+    reply.finish_reason.as_deref() == Some("length")
+}
+
+/// CVL-FR-RLOV: the text a final reply delivers. A reply that the output-token
+/// limit cut gets [`OUTPUT_LIMIT_LINE`] after a blank line and a `WARN` record
+/// of its size alone.
+pub(super) fn final_text<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    turns: &TurnRegistry,
+    plan: &TurnPlan,
+    reply: ModelReply,
+) -> String {
+    if !ended_at_output_limit(&reply) || reply.text.trim().is_empty() {
+        return reply.text;
+    }
+    logging::log_warn(
+        app,
+        turns.buffer(),
+        &[Domain::Ai, Domain::Backend],
+        "agent reply cut at the output limit",
+        log_fields! {
+            "turnId" => &plan.turn_id,
+            "agent" => &plan.agent.nickname,
+            "agentId" => &plan.agent.id,
+            "provider" => &plan.provider,
+            "model" => &plan.agent.model_id,
+            "replyChars" => reply.text.chars().count(),
+            "outputTokens" => reported(reply.output_tokens),
+        },
+    );
+    format!("{}\n\n{OUTPUT_LIMIT_LINE}", reply.text.trim_end())
 }
 
 /// CVL-FR-19: sleep out a planned backoff, abandoning it the moment the turn is

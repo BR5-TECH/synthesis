@@ -307,7 +307,7 @@ where
     use tokio::io::AsyncBufReadExt;
     let longest = secrets.iter().map(String::len).max().unwrap_or(0);
     // The kept bytes hold a whole secret that starts inside the first
-    // `STDERR_LINE_BYTES`, so no part of one is left after the cut.
+    // `STDERR_LINE_BYTES`, so the cut can move to its end (`stderr_cut`).
     let keep = STDERR_LINE_BYTES + longest;
     let mut reader = tokio::io::BufReader::new(stream);
     let mut line: Vec<u8> = Vec::new();
@@ -334,16 +334,65 @@ where
 }
 
 /// MCS-FR-ROVQ, MCS-FR-TNYA: one line of standard error, as the tail keeps it.
+///
+/// The cut is made on the raw bytes, before the mask. A masked form is shorter
+/// than its secret, so a cut made after the mask could keep the head of a later
+/// secret that the mask did not see whole.
 fn push_stderr_line(tail: &StderrTail, bytes: &[u8], secrets: &[String]) {
-    let text = String::from_utf8_lossy(bytes);
-    let text = text.strip_suffix('\r').unwrap_or(&text);
+    let cut = stderr_cut(bytes, secrets);
+    let kept = &bytes[..cut];
+    let kept = if cut == bytes.len() { kept.strip_suffix(b"\r").unwrap_or(kept) } else { kept };
+    let text = String::from_utf8_lossy(kept);
     let refs: Vec<&str> = secrets.iter().map(String::as_str).collect();
-    let masked = crate::tools::agent_exec::protocol::mask_secrets(text, &refs);
-    let mut cut = masked.len().min(STDERR_LINE_BYTES);
-    while !masked.is_char_boundary(cut) {
-        cut -= 1;
+    tail.push(crate::tools::agent_exec::protocol::mask_secrets(&text, &refs));
+}
+
+/// MCS-FR-ROVQ, MCS-FR-TNYA: where a line of standard error is cut.
+///
+/// At most [`STDERR_LINE_BYTES`], moved forward to the end of a secret that
+/// stands across that point, so the mask sees each kept secret whole and no
+/// part of a secret after the cut is kept. Then moved back to the start of a
+/// character, so the cut splits no character.
+fn stderr_cut(bytes: &[u8], secrets: &[String]) -> usize {
+    let mut cut = bytes.len().min(STDERR_LINE_BYTES);
+    loop {
+        let mut moved = false;
+        for secret in secrets.iter().map(String::as_bytes).filter(|s| !s.is_empty()) {
+            let first = cut.saturating_sub(secret.len() - 1);
+            for start in first..cut {
+                let end = start + secret.len();
+                if end > cut && bytes.get(start..end) == Some(secret) {
+                    cut = end;
+                    moved = true;
+                    break;
+                }
+            }
+        }
+        if !moved {
+            break;
+        }
     }
-    tail.push(masked[..cut].to_string());
+    // The reader can stop a long line inside a character, so the end is
+    // checked too. A secret is text, so the end of one is a whole character.
+    without_partial_character(bytes, cut)
+}
+
+/// `cut`, moved back to the start of a character that does not end before it.
+fn without_partial_character(bytes: &[u8], cut: usize) -> usize {
+    for at in (cut.saturating_sub(3)..cut).rev() {
+        let byte = bytes[at];
+        if byte & 0b1100_0000 == 0b1000_0000 {
+            continue;
+        }
+        let width = match byte {
+            0xF0.. => 4,
+            0xE0.. => 3,
+            0xC0.. => 2,
+            _ => 1,
+        };
+        return if at + width > cut { at } else { cut };
+    }
+    cut
 }
 
 // ---------------------------------------------------------------------------

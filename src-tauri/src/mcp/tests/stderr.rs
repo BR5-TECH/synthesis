@@ -93,6 +93,39 @@ async fn secret_values_are_masked_in_kept_lines() {
     assert!(lines.iter().all(|line| !line.contains(&secret)));
 }
 
+// MCS-FR-TNYA: masked secrets before the cut make the line shorter, and a
+// later secret across the cut still leaves no part of itself in the line.
+#[tokio::test]
+async fn a_secret_across_the_cut_after_masked_secrets_leaves_no_part() {
+    let tail = StderrTail::default();
+    let secret = "sk-live-0123456789abcdefghijklmnopqrstuv".to_string();
+    let mut long = format!("{secret} {secret} ");
+    long.push_str(&"b".repeat(STDERR_LINE_BYTES + 4 - long.len()));
+    long.push_str(&secret);
+    let stream = format!("{long}\n");
+    read_stderr(stream.as_bytes(), &tail, std::slice::from_ref(&secret)).await.expect("read");
+    let line = &tail.lines()[0];
+    assert!(!line.contains("0123456789"), "no part of a secret is kept: {line}");
+    assert!(line.starts_with("sk-l…stuv sk-l…stuv b"));
+    assert!(line.len() <= STDERR_LINE_BYTES);
+}
+
+// MCS-FR-TNYA: a secret that starts before the cut and ends after it is kept
+// whole, so it is masked.
+#[tokio::test]
+async fn a_secret_that_starts_before_the_cut_is_masked_whole() {
+    let tail = StderrTail::default();
+    let secret = "sk-live-0123456789abcdefghijklmnopqrstuv".to_string();
+    let mut long = "b".repeat(STDERR_LINE_BYTES - 10);
+    long.push_str(&secret);
+    long.push_str(&"c".repeat(100));
+    let stream = format!("{long}\n");
+    read_stderr(stream.as_bytes(), &tail, std::slice::from_ref(&secret)).await.expect("read");
+    let line = &tail.lines()[0];
+    assert!(line.ends_with("sk-l…stuv"), "the secret is kept whole and masked");
+    assert!(!line.contains('c'));
+}
+
 // MCS-FR-TNYA, MCS-FR-ERQP: a failed test of a real server that writes its
 // secret variable to standard error shows the masked form alone.
 #[tokio::test(flavor = "multi_thread")]

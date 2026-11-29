@@ -167,7 +167,8 @@ pub(super) fn log_clear_outcome<S: LogSink + Clone + Send + 'static>(
             buffer,
             &[Domain::Ai],
             "clearing agentic integration failed",
-            log_fields! { "vendor" => vendor, "error" => error.as_str() },
+            // AIC-FR-GBLX: a code, never a store error text that can name a path.
+            log_fields! { "vendor" => vendor, "error" => outcome_code(error.as_str()) },
         ),
     }
 }

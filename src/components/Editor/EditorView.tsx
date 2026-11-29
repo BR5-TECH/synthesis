@@ -27,6 +27,7 @@ import { SourceReview } from "./SourceReview";
 import type { HunkOpening } from "../DraftDiscussion/OpenDiscussion";
 import { ActionControl } from "../ActionControl";
 import { PageWidthRuler } from "./PageWidthRuler";
+import { UnreadableFile } from "./UnreadableFile";
 import { openExportDialog } from "../../state/exportDialog";
 import { EditSessionStore } from "../../state/editSessions";
 import type { EditSession } from "../../state/editSessions/types";
@@ -588,7 +589,10 @@ export function EditorView(props: EditorViewProps) {
    * column, outside the zoom region (EZM-FR-UJWE), so it keeps its own size and
    * does not scroll with the page.
    */
-  const documentColumn = (
+  const documentColumn = doc.unreadable ? (
+    // EDT-FR-BBJK: a file that could not be read shows no editing surface.
+    <UnreadableFile reason={doc.error} onRetry={() => void doc.retryLoad()} />
+  ) : (
     <>
       {zoomRegion}
       <PageWidthRuler />
@@ -771,7 +775,7 @@ export function EditorView(props: EditorViewProps) {
           it arrives without the author having asked for anything — nobody is
           watching for it. `role="alert"` is what makes it announced rather than
           merely rendered, on the same footing as the Flow tab's own. */}
-      {doc.error && (
+      {doc.error && !doc.unreadable && (
         <div
           role="alert"
           style={{ padding: "6px 20px", fontSize: "var(--fs-ui-sm)", color: "var(--fg-3)" }}

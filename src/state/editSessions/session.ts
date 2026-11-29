@@ -26,6 +26,7 @@ export function newSession(artifactId: string): EditSession {
     resolvedOpen: false,
     error: null,
     loaded: false,
+    adopted: false,
     revalidate: false,
     tabOpen: false,
     heldWrite: false,

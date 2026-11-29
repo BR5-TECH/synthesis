@@ -300,7 +300,10 @@ function LiveEditor({
   // EXC-FR-VTUH/EXC-FR-QDMC: the external-change modal blocks the tab outright —
   // every edit operation is inert while it is unresolved, and the write the
   // author had scheduled is held rather than performed (EDT-FR-70).
-  const blocked = doc.conflict || readOnly === true;
+  // EDT-FR-BBJK: so does a file whose first read failed — its buffer holds
+  // nothing of the file, and an edit to it could only be lost or written over
+  // the real file.
+  const blocked = doc.conflict || doc.unreadable || readOnly === true;
 
   // EXC-FR-VTUH: the modal is blocking — editing is disabled while it is up.
   // `false` suppresses Tiptap's update event so toggling editability never

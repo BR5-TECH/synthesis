@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -634,7 +635,7 @@ describe("Inline states (DFV-FR-27 .. DFV-FR-29)", () => {
     expect(await screen.findByText(/failed to read revisions/)).toBeInTheDocument();
   });
 
-  it("surfaces a target read failure inline, and retries when the mode is left and returned to", async () => {
+  it("DFV-FR-RPUD: surfaces a target read failure inline, and Retry reads the target again", async () => {
     // DFV-FR-25: there is now ONE read of the target — the artifact's own
     // contents (DFV-FR-42) — so a failure of it is a failure of the tab rather
     // than of one mode, and the read that answers it is the editing session's.
@@ -653,7 +654,16 @@ describe("Inline states (DFV-FR-27 .. DFV-FR-29)", () => {
     expect(await screen.findByText(/failed to read the file/)).toBeInTheDocument();
     // The toolbar still renders — the tab does not fail (DFV-FR-29).
     expect(toolbarGroup("Diff visualization")).toBeInTheDocument();
+    // DFV-FR-RPUD: no editable target stands while the failure does, and the
+    // failure is not reported as a failed write.
+    expect(screen.queryAllByRole("textbox")).toHaveLength(0);
+    expect(screen.queryByText(/Not saved/)).not.toBeInTheDocument();
     failing = false;
+    fireEvent.click(within(screen.getByTestId("unreadable-file")).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByTestId("unreadable-file")).not.toBeInTheDocument());
+    expect(
+      invokeMock.mock.calls.filter(([cmd]) => cmd === "load_artifact_contents_by_id"),
+    ).toHaveLength(2);
   });
 
   it("writes no state after unmounting mid-fetch", async () => {

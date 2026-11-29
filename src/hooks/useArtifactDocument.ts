@@ -1,6 +1,20 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
-import type { EditSession, EditSessionStore } from "../state/editSessions";
+import { neverRead, type EditSession, type EditSessionStore } from "../state/editSessions";
 import { primeEditGate } from "../state/mainBranchWrite";
+import { logError, logWarn } from "../logging";
+
+/**
+ * The kind of a failed read, for the log (for example `invalid utf-8` or
+ * `file not found`). The transport's own message can carry the file's absolute
+ * path, so only its leading words are kept, and a head that still names a path
+ * reads as `other`.
+ */
+export function readFailureKind(e: unknown): string {
+  if (e instanceof Error) return e.name;
+  if (typeof e !== "string") return typeof e;
+  const head = e.split(":")[0].split(" at ")[0].trim();
+  return head === "" || /[\\/]/.test(head) ? "other" : head;
+}
 
 /**
  * The Editor's live document lifecycle for one artifact (`EXC-editor-external-change.md`,
@@ -43,6 +57,13 @@ export interface UseArtifactDocument {
   conflict: boolean;
   /** Last load/save error, if any. */
   error: string | null;
+  /**
+   * EDT-FR-BBJK: the first load failed and nothing was ever read, so the tab
+   * shows the unreadable state instead of an editing surface.
+   */
+  unreadable: boolean;
+  /** EDT-FR-BBJK: read the file again; success adopts it as a first open. */
+  retryLoad: () => Promise<void>;
   /**
    * EDT-FR-70: the editor reports a user edit. Marks the artifact dirty and
    * restarts the rest after which it writes itself.
@@ -112,6 +133,19 @@ export function useArtifactDocument(
           loaded: true,
           revalidate: false,
         });
+        // EDT-FR-BBJK: a first load that failed leaves the tab unreadable; a
+        // reopen that failed keeps the retained buffer (EDT-FR-29).
+        if (reopening) {
+          logWarn(["frontend"], "an artifact could not be read again on reopen", {
+            artifact: artifactId,
+            kind: readFailureKind(e),
+          });
+        } else {
+          logError(["frontend"], "an artifact could not be read", {
+            artifact: artifactId,
+            kind: readFailureKind(e),
+          });
+        }
       }
     })();
     // Publish it so a write that races this load waits for the answer instead
@@ -138,6 +172,10 @@ export function useArtifactDocument(
         sessions.adoptLoad(artifactId, res.body, res.checksum);
       } catch (e) {
         sessions.update(artifactId, { error: String(e), loaded: true });
+        logError(["frontend"], "an artifact could not be loaded from the filesystem", {
+          artifact: artifactId,
+          kind: readFailureKind(e),
+        });
       }
     })();
     s.pendingLoad = settled;
@@ -174,6 +212,10 @@ export function useArtifactDocument(
       dirty: session.dirty,
       conflict: session.conflict,
       error: session.error,
+      unreadable: neverRead(session),
+      // EDT-FR-BBJK: the same read as "Load from filesystem" — on a record
+      // that holds nothing yet, adopting the answer is a first open.
+      retryLoad: loadFromFilesystem,
       markDirty,
       loadFromFilesystem,
       keepMine,
@@ -184,6 +226,7 @@ export function useArtifactDocument(
       session.dirty,
       session.conflict,
       session.error,
+      session.adopted,
       markDirty,
       loadFromFilesystem,
       keepMine,

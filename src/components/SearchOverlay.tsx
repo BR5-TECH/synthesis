@@ -1,7 +1,24 @@
 import { useEffect } from "react";
-import type { RefObject } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from "react";
 import { SearchResultList } from "./SearchResultList";
+import { isImeComposing } from "../imeComposition";
 import type { SearchHit } from "../types";
+
+/** SCH-FR-MWBM: the results the arrow keys move between, in the order shown. */
+function shownResults(overlay: HTMLElement): HTMLElement[] {
+  return Array.from(overlay.querySelectorAll<HTMLElement>(".search-result"));
+}
+
+/**
+ * SCH-FR-MWBM: put the focus on the first result of the overlay. Returns false
+ * when the overlay shows no result, so the key stays with the input.
+ */
+export function focusFirstResult(overlay: HTMLElement): boolean {
+  const first = shownResults(overlay)[0];
+  if (!first) return false;
+  first.focus();
+  return true;
+}
 
 interface SearchOverlayProps {
   onClose: () => void;
@@ -44,7 +61,8 @@ export function SearchOverlay({
   // which knows the bounds of both the input and the overlay.
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      // SNV-FR-PZJJ: an Escape that drops an IME composition closes nothing.
+      if (e.key === "Escape" && !isImeComposing(e)) {
         inputRef.current?.focus();
         onClose();
       }
@@ -53,8 +71,31 @@ export function SearchOverlay({
     return () => window.removeEventListener("keydown", h);
   }, [onClose, inputRef]);
 
+  /**
+   * SCH-FR-MWBM: Down and Up on a result move the focus to the next and the
+   * previous result shown. A group header and the rows of a collapsed group
+   * are not results, so the keys pass them. Up on the first result gives the
+   * focus back to the input. Enter on a result is the result's own (SCH-FR-09).
+   */
+  const onResultKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const target = e.target as HTMLElement;
+    if (!target.classList.contains("search-result")) return;
+    const results = shownResults(e.currentTarget);
+    const at = results.indexOf(target);
+    if (at < 0) return;
+    e.preventDefault();
+    if (e.key === "ArrowDown") {
+      results[at + 1]?.focus();
+    } else if (at === 0) {
+      inputRef.current?.focus();
+    } else {
+      results[at - 1].focus();
+    }
+  };
+
   return (
-    <div className="search-overlay" data-floating-overlay="">
+    <div className="search-overlay" data-floating-overlay="" onKeyDown={onResultKey}>
       <div style={{ flex: 1, overflow: "auto" }}>
         <SearchResultList
           hits={hits}

@@ -1,3 +1,4 @@
+import { isImeComposing } from "../imeComposition";
 import { useRef, useState } from "react";
 
 import * as api from "../api";
@@ -135,7 +136,7 @@ export function AiApiTurnTimeoutRow({
             onChange={(e) => setText(e.target.value)}
             onBlur={() => void commit()}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !invalid) void commit();
+              if (e.key === "Enter" && !isImeComposing(e) && !invalid) void commit();
             }}
           />
           <span className="t-ui-xs t-muted">s</span>

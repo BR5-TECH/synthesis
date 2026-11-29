@@ -1,3 +1,4 @@
+import { isImeComposing } from "../imeComposition";
 import { useState } from "react";
 import { ARTIFACT_TYPES } from "../artifactTypes";
 import type { FolderOption } from "../hooks/useProjectFolders";
@@ -160,7 +161,7 @@ export function NewFolderModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && canCreate) void submit();
+                if (e.key === "Enter" && !isImeComposing(e) && canCreate) void submit();
               }}
             />
           </div>

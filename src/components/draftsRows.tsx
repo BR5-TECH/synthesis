@@ -9,6 +9,7 @@
  * nothing the context does not, and would have to be restated at each level of
  * the recursion.
  */
+import { isImeComposing } from "../imeComposition";
 import type React from "react";
 
 import { Icon } from "./icons";
@@ -219,8 +220,8 @@ export function makeRowRenderers(ctx: DraftRowContext) {
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           e.stopPropagation();
-          if (e.key === "Enter") void commitInline();
-          if (e.key === "Escape") onCancel();
+          if (e.key === "Enter" && !isImeComposing(e)) void commitInline();
+          if (e.key === "Escape" && !isImeComposing(e)) onCancel();
         }}
       />
       {inlineError && (

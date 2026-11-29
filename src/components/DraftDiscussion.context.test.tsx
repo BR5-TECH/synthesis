@@ -349,7 +349,7 @@ describe("the context indicator in the column header", () => {
     const indicator = await screen.findByTestId("context-indicator");
     const warning = screen.getByTestId("context-warning");
     const trigger = within(screen.getByTestId("discussion-header-actions")).getByRole("button", {
-      name: "Thread actions for disc-1",
+      name: "Discussion actions",
     });
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "true");

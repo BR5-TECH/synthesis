@@ -243,7 +243,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     // DDS-FR-MZQJ: the discussion's menu stands in the column header.
     expect(
       await within(screen.getByTestId("discussion-header-actions")).findByRole("button", {
-        name: "Thread actions for disc-1",
+        name: "Discussion actions",
       }),
     ).toBeInTheDocument();
     // …and none that does: no anchor quote, and nothing offering to reanchor it.
@@ -414,7 +414,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     const card = await within(column).findByTestId("comment-thread-disc-1");
     await userEvent.click(
       await within(screen.getByTestId("discussion-header-actions")).findByRole("button", {
-        name: "Thread actions for disc-1",
+        name: "Discussion actions",
       }),
     );
     await userEvent.click(screen.getByRole("menuitem", { name: "Mark resolved" }));
@@ -450,7 +450,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     const card = await within(column).findByTestId("comment-thread-disc-1");
     await userEvent.click(
       await within(screen.getByTestId("discussion-header-actions")).findByRole("button", {
-        name: "Thread actions for disc-1",
+        name: "Discussion actions",
       }),
     );
     await userEvent.click(screen.getByRole("menuitem", { name: "Mark resolved" }));

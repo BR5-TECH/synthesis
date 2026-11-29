@@ -8,6 +8,7 @@
  * own chrome rather than being a floating overlay, so nothing here participates
  * in the main window's overlay mutual exclusion (STB-FR-12).
  */
+import { isImeComposing } from "../imeComposition";
 import { useEffect, useRef } from "react";
 import { Icon } from "./icons";
 import { LITERAL_QUERY_MODES } from "../hooks/useSearchQueryMode";
@@ -76,7 +77,7 @@ export function FindPanel({
   // container rather than per-input so the mode toggles and the action buttons
   // answer it too.
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key !== "Escape") return;
+    if (e.key !== "Escape" || isImeComposing(e)) return;
     e.preventDefault();
     e.stopPropagation();
     onClose();
@@ -90,7 +91,7 @@ export function FindPanel({
    */
   const stepOnEnter =
     (onEnter: () => void) => (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key !== "Enter") return;
+      if (e.key !== "Enter" || isImeComposing(e)) return;
       e.preventDefault();
       if (e.shiftKey) onStep(-1);
       else onEnter();

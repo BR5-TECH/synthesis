@@ -21,6 +21,7 @@
  * lives in `DiffRichTarget.tsx`, but it addresses the buffer through the same
  * `TargetEditing` record defined here.
  */
+import { isImeComposing } from "../imeComposition";
 import {
   useCallback,
   useLayoutEffect,
@@ -320,7 +321,7 @@ export function EditableLine({
       if (!host) return;
       const text = host.textContent ?? "";
       const at = caretOffset(host) ?? text.length;
-      if (event.key === "Enter") {
+      if (event.key === "Enter" && !isImeComposing(event)) {
         // A row is one line, so a new line is a new row: split the target here
         // rather than letting the browser put a `<br>` inside a row and make its
         // text two lines the gutter has one number for.

@@ -7,6 +7,7 @@
  * persist at once, outside the section dirty state and the save-before-close
  * sweep.
  */
+import { isImeComposing } from "../imeComposition";
 import { useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
@@ -145,7 +146,7 @@ export function ProjectAgentGroupSettings() {
           }}
           onBlur={commitTimeout}
           onKeyDown={(event) => {
-            if (event.key === "Enter") commitTimeout();
+            if (event.key === "Enter" && !isImeComposing(event)) commitTimeout();
           }}
         />
         <p id="agent-group-timeout-note" className="t-ui-xs t-muted">

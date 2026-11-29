@@ -2,6 +2,7 @@
  * MIV-FR-XMMS: the main column of the issue view: the title with **Rename**,
  * the error text, the description, and what the host adds below it.
  */
+import { isImeComposing } from "../../../imeComposition";
 import { useEffect, useRef, useState } from "react";
 
 import { DescriptionSection, ISSUE_LOOK } from "../panelSections";
@@ -52,8 +53,8 @@ function TitleField({
       onChange={(e) => setText(e.target.value)}
       onBlur={() => finish(true)}
       onKeyDown={(e) => {
-        if (e.key === "Enter") finish(true);
-        if (e.key === "Escape") {
+        if (e.key === "Enter" && !isImeComposing(e)) finish(true);
+        if (e.key === "Escape" && !isImeComposing(e)) {
           e.stopPropagation();
           finish(false);
         }

@@ -16,6 +16,7 @@
  * (WSS-FR-NRCQ).
  */
 
+import { isImeComposing } from "../../imeComposition";
 import { useEffect, useRef } from "react";
 
 import * as api from "../../api";
@@ -69,7 +70,7 @@ export function StreamUpdateResolution({
   // window.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape" && !isImeComposing(event)) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

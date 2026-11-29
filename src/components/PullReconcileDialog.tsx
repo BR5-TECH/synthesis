@@ -12,6 +12,7 @@
  * It is a floating overlay of the main window and is mutually exclusive with the
  * others (SNV-FR-56), so the shell mounts it.
  */
+import { isImeComposing } from "../imeComposition";
 import { useEffect, useRef, useState } from "react";
 
 import { useGitTransfer } from "../hooks/useGitTransfer";
@@ -75,7 +76,7 @@ export function PullReconcileDialog({
   // Escape dismisses, unless a reconcile runs: the dialog stays to report it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !running) {
+      if (e.key === "Escape" && !isImeComposing(e) && !running) {
         e.stopPropagation();
         onClose();
       }

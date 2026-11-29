@@ -710,7 +710,7 @@ describe("the chooser offers one conversation once (CMT-FR-29, CMT-FR-56)", () =
     const b = await mount();
     await show("d1");
     // DDS-FR-MZQJ: the column's header holds the discussion's menu.
-    await userEvent.click(screen.getByRole("button", { name: "Thread actions for d1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Discussion actions" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Mark resolved" }));
 
     await waitFor(() =>
@@ -729,7 +729,7 @@ describe("the chooser offers one conversation once (CMT-FR-29, CMT-FR-56)", () =
     // against the anchored hook it would leave the discussion's tab standing.
     await mount();
     await show("d1");
-    await userEvent.click(screen.getByRole("button", { name: "Thread actions for d1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Discussion actions" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: /resolve/i }));
 
     await waitFor(() => expect(chooserTabs()).toHaveLength(0));

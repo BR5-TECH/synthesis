@@ -216,6 +216,20 @@ describe("New File modal (NFI-new-file.md)", () => {
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
   });
 
+  it("SNV-FR-PZJJ: an Enter that confirms an IME composition does not submit", async () => {
+    const { onSubmit } = renderModal();
+
+    const name = screen.getByLabelText("Name");
+    await userEvent.type(name, "ok.ts");
+    fireEvent.keyDown(name, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(name, { key: "Enter", keyCode: 229 });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Name")).toBeInTheDocument();
+
+    fireEvent.keyDown(name, { key: "Enter" });
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+  });
+
   // NFI-FR-09, NFI-FR-10: confirming submits the current inputs; an unset location is null,
   // which the backend resolves to the project root (NFI-FR-09).
   it("NFI-FR-09, NFI-FR-10: submits an unset location as null", async () => {

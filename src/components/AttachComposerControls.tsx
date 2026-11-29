@@ -2,6 +2,7 @@
  * The Attach control of a comment composer and the strip that shows what is
  * queued (`CMT-comments.md` CMT-FR-45, CMT-FR-46, CMT-FR-HQDV).
  */
+import { isImeComposing } from "../imeComposition";
 import { useEffect, useRef, useState } from "react";
 import {
   ATTACH_ACCEPT,
@@ -77,7 +78,7 @@ export function AttachControl({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || isImeComposing(e)) return;
       e.stopPropagation();
       close(true);
     };
@@ -167,7 +168,7 @@ export function AttachControl({
             autoFocus
             onChange={(e) => setUrl(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (e.key === "Enter" && !isImeComposing(e)) {
                 e.preventDefault();
                 confirmLink();
               }

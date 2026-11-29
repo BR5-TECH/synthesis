@@ -254,11 +254,11 @@ describe("a submitted exchange is one card (DQA-FR-KYWR, DQA-FR-ZPGM, DQA-FR-BHX
     ]);
     const card = await screen.findByTestId("dds-question-card");
     expect(
-      within(card).queryByRole("button", { name: "Thread actions for disc-1" }),
+      within(card).queryByRole("button", { name: "Discussion actions" }),
     ).toBeNull();
     const header = screen.getByTestId("discussion-header-actions");
     expect(
-      await within(header).findByRole("button", { name: "Thread actions for disc-1" }),
+      await within(header).findByRole("button", { name: "Discussion actions" }),
     ).toBeInTheDocument();
   });
 

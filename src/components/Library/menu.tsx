@@ -1,3 +1,4 @@
+import { isImeComposing } from "../../imeComposition";
 import { useEffect, useRef, useState } from "react";
 import { logError } from "../../logging";
 import { ARTIFACT_TYPES } from "../../artifactTypes";
@@ -272,7 +273,7 @@ export function ContextMenu({
         onClose();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !isImeComposing(e)) onClose();
     };
     window.addEventListener("click", onPointer);
     window.addEventListener("mousedown", onPointer);
@@ -329,8 +330,8 @@ export function ContextMenu({
               setRenameError(null);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") submitRename();
-              if (e.key === "Escape") onClose();
+              if (e.key === "Enter" && !isImeComposing(e)) submitRename();
+              if (e.key === "Escape" && !isImeComposing(e)) onClose();
             }}
           />
           {renameError && (

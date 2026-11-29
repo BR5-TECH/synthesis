@@ -582,8 +582,10 @@ export function Logs() {
             onChange={(e) => setFilter({ query: e.target.value })}
           />
           <label className="logs__check" title="Match as a regular expression">
+            {/* LOG-FR-OHCW: the glyph `.*` is not a name. */}
             <input
               type="checkbox"
+              aria-label="Regular expression"
               checked={filter.queryIsRegex}
               onChange={(e) => setFilter({ queryIsRegex: e.target.checked })}
             />

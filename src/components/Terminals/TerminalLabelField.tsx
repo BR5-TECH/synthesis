@@ -3,6 +3,7 @@
  * TRM-FR-SHKD, TRM-FR-LIRN, TRM-FR-MOVS): the row of the Terminals panel and
  * the terminal tab show it in place of the label while the author renames.
  */
+import { isImeComposing } from "../../imeComposition";
 import { useLayoutEffect, useRef, useState } from "react";
 import { renameTerminal } from "../../state/terminalActions";
 
@@ -70,10 +71,10 @@ export function TerminalLabelField({
         onKeyDown={(e) => {
           // TRM-FR-SHKD: no key in the field reaches the row or the tab.
           e.stopPropagation();
-          if (e.key === "Enter") {
+          if (e.key === "Enter" && !isImeComposing(e)) {
             e.preventDefault();
             void commit(true);
-          } else if (e.key === "Escape") {
+          } else if (e.key === "Escape" && !isImeComposing(e)) {
             e.preventDefault();
             close(true);
           }

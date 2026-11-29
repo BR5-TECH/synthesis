@@ -360,7 +360,7 @@ export function Dashboard({
           stale={drafts.state.stale}
         >
           {drafts.state.error !== null ? (
-            <WidgetNotice kind="error">Active changes could not be read</WidgetNotice>
+            <WidgetNotice kind="error">Active workstreams could not be read</WidgetNotice>
           ) : drafts.state.loading ? (
             <WidgetNotice kind="loading">Loading…</WidgetNotice>
           ) : (

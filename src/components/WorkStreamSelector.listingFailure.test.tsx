@@ -98,6 +98,48 @@ describe("a failed listing (WSS-FR-UTJN)", () => {
     expect(logRecords("work streams could not be listed")).toHaveLength(1);
   });
 
+  it("WSS-FR-UTJN, WSS-FR-DGAG: the resting label says the streams are unavailable, not 0 streams", async () => {
+    renderSelector();
+    await waitFor(() => expect(listings).toHaveLength(1));
+    await act(async () => listings[0].reject(new Error("git_unavailable")));
+
+    const control = await screen.findByTestId("stream-selector");
+    await waitFor(() => expect(control).toHaveTextContent("Streams unavailable"));
+    expect(control).not.toHaveTextContent("0 streams");
+    expect(control).toHaveAccessibleName("Work streams: Streams unavailable");
+  });
+
+  it("WSS-FR-UTJN, LOG-FR-20: the failure log carries the refusal code and not the text of the refusal", async () => {
+    renderSelector();
+    await waitFor(() => expect(listings).toHaveLength(1));
+    await act(async () => listings[0].reject(new Error("io_failed: /Users/someone/private/repo")));
+    await screen.findByText("Streams unavailable");
+
+    const records = logRecords("work streams could not be listed") as unknown as Array<{
+      fields?: Record<string, unknown>;
+    }>;
+    expect(records).toHaveLength(1);
+    expect(records[0].fields).toEqual({ code: "io_failed" });
+    expect(JSON.stringify(records[0])).not.toContain("/Users/someone");
+  });
+
+  it("WSS-FR-UTJN: the next listing that answers restores the count in the label", async () => {
+    renderSelector();
+    await waitFor(() => expect(listings).toHaveLength(1));
+    await act(async () => listings[0].reject(new Error("git_unavailable")));
+    await screen.findByText("Streams unavailable");
+
+    const asked = listings.length;
+    streamsChanged();
+    await waitFor(() => expect(listings.length).toBeGreaterThan(asked));
+    await act(async () => {
+      for (const held of listings.slice(asked)) held.resolve([summary()]);
+    });
+
+    expect(await screen.findByText("1 stream")).toBeInTheDocument();
+    expect(screen.queryByText("Streams unavailable")).not.toBeInTheDocument();
+  });
+
   it("WSS-FR-UTJN: the next listing that answers replaces the line", async () => {
     renderSelector();
     await waitFor(() => expect(listings).toHaveLength(1));

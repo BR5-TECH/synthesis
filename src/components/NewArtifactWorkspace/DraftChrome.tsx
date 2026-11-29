@@ -3,6 +3,7 @@
  * rail's toggle, the draft's name, the tags beside it, and the split controls.
  * Split out of `index.tsx` to keep that file within the size rule.
  */
+import { isImeComposing } from "../../imeComposition";
 import { DecompositionTags } from "./DecompositionTags";
 import type { DraftSequence, SupersededMarker } from "../../types";
 import { undecidedCount } from "../../types";
@@ -113,8 +114,8 @@ export function DraftChrome({
             // field it belongs to.
             onBlur={() => (rename.nameError ? rename.cancel() : void rename.commit())}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void rename.commit();
-              if (e.key === "Escape") rename.cancel();
+              if (e.key === "Enter" && !isImeComposing(e)) void rename.commit();
+              if (e.key === "Escape" && !isImeComposing(e)) rename.cancel();
             }}
           />
           {rename.nameError && (

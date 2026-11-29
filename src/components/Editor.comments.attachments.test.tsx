@@ -468,7 +468,7 @@ describe("CMT-FR-14 / CMT-FR-50: an attachment is immutable with its comment", (
     // comment's list is not a strip.
     expect(within(posted).queryByRole("button")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Thread actions/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Discussion actions" }));
     const menu = screen.getByRole("menu");
     // CMT-FR-15: the menu holds its one entry, and nothing about attachments.
     expect(within(menu).getAllByRole("menuitem")).toHaveLength(1);
@@ -792,7 +792,7 @@ describe("CMT-FR-32: the attach menu is one of the card's transient surfaces", (
     // Opening the overflow menu dismisses the attach menu…
     fireEvent.click(screen.getByTestId("comment-attach-button"));
     expect(attachOpen()).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: /Thread actions/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Discussion actions" }));
     await waitFor(() => expect(attachOpen()).toBe(false));
     expect(screen.getByRole("menu")).toBeInTheDocument();
 

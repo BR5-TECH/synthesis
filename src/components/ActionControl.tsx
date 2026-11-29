@@ -19,6 +19,7 @@
  * a diff, an Editor in raw-text mode — reads them in the floating panel this
  * component renders (ACT-FR-20).
  */
+import { isImeComposing } from "../imeComposition";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { isDiagramEditorOpen } from "./DiagramEditor/store";
@@ -294,7 +295,7 @@ export function ActionControl({
   useEffect(() => {
     if (floating === "none") return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || isImeComposing(e)) return;
       // EDT-FR-SJGJ: the diagram editor overlay holds the keyboard of the
       // window, so its Escape closes the overlay alone. This listener can be
       // registered ahead of the overlay's, so it must yield by itself.

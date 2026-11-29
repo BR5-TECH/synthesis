@@ -36,7 +36,7 @@ export function ThreadActions({
     <>
       <button
         className="btn btn--ghost btn--icon comment-card__menu-button"
-        aria-label={`Thread actions for ${thread.id}`}
+        aria-label="Discussion actions"
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         onClick={(e) => {

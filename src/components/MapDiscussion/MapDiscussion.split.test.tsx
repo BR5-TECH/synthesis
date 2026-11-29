@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { commandHint } from "../../shortcutHint";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -178,7 +179,7 @@ describe("the presets in the toolbar (SMP-FR-VDND)", () => {
     const split = screen.getByTestId("map-discussion-split");
     const toggle = screen.getByRole("button", { name: "Discussion" });
     expect(split.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(split).toHaveTextContent("⌘\\");
+    expect(split).toHaveTextContent(commandHint("\\"));
     const user = userEvent.setup();
     expect(screen.getByRole("radio", { name: "Document" })).toHaveAttribute("aria-checked", "true");
     await user.click(screen.getByRole("radio", { name: "Discussion" }));
@@ -198,7 +199,7 @@ describe("the presets in the toolbar (SMP-FR-VDND)", () => {
   it("SMP-FR-VDND: a narrow tab hides the hint, and a narrower one the presets, and the toggle stays", async () => {
     const view = render(<DiscussionToggle store={store} labelled presets hint={false} />);
     expect(screen.getByRole("radiogroup")).toBeInTheDocument();
-    expect(screen.queryByText("⌘\\")).toBeNull();
+    expect(screen.queryByText(commandHint("\\"))).toBeNull();
     view.rerender(<DiscussionToggle store={store} labelled presets={false} hint={false} />);
     expect(screen.queryByTestId("map-discussion-split")).toBeNull();
     expect(screen.getByRole("button", { name: "Discussion" })).toBeInTheDocument();

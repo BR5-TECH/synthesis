@@ -7,6 +7,7 @@
  * change is under review, what a decision invokes, what a refusal leaves
  * standing, and the guard on the accelerators that decide.
  */
+import { altHint } from "../shortcutHint";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import {
   act,
@@ -148,8 +149,8 @@ describe("the review bar (DCR-FR-11)", () => {
     // that does the same job rather than having to be known first.
     const previous = screen.getByRole("button", { name: /Previous/ });
     const next = screen.getByRole("button", { name: /Next/ });
-    expect(previous).toHaveTextContent("⌥↑");
-    expect(next).toHaveTextContent("⌥↓");
+    expect(previous).toHaveTextContent(altHint("↑"));
+    expect(next).toHaveTextContent(altHint("↓"));
     await userEvent.click(previous);
     await userEvent.click(next);
     expect(onPrevious).toHaveBeenCalledTimes(1);

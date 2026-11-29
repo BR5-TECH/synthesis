@@ -13,6 +13,7 @@ import { useSyncExternalStore } from "react";
 import type { SpecMapSessionStore } from "../../state/specMap/session";
 import { RatioControl } from "../DraftDiscussion/RatioControl";
 import { Icon } from "../icons";
+import { commandHint } from "../../shortcutHint";
 
 export function DiscussionToggle({
   store,
@@ -36,8 +37,9 @@ export function DiscussionToggle({
         <span className="mdc-split" data-testid="map-discussion-split">
           <RatioControl ratio={ratio} onChange={store.setDiscussionRatio} />
           {hint && (
+            // SNV-FR-OBPP: the key in the form of the platform.
             <kbd className="dds-kbd t-meta" title="Cycle the split">
-              ⌘\
+              {commandHint("\\")}
             </kbd>
           )}
         </span>

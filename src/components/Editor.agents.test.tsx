@@ -762,7 +762,7 @@ describe("AGT-FR-30 / CMT-FR-32: the picker is the card's transient surface", ()
     await screen.findByTestId("mention-picker");
 
     await userEvent.click(
-      screen.getByRole("button", { name: "Thread actions for t1" }),
+      screen.getByRole("button", { name: "Discussion actions" }),
     );
     await waitFor(() =>
       expect(screen.queryByTestId("mention-picker")).not.toBeInTheDocument(),

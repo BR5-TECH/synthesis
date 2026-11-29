@@ -1,3 +1,4 @@
+import { isImeComposing } from "../imeComposition";
 import { useEffect, useRef, useState } from "react";
 import { ARTIFACT_TYPES } from "../artifactTypes";
 import type { FolderOption } from "../hooks/useProjectFolders";
@@ -111,7 +112,7 @@ export function NewTypedArtifactModal({
   // without leaving it (NTA-FR-15).
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !isImeComposing(e)) {
         onClose();
         return;
       }
@@ -257,7 +258,7 @@ export function NewTypedArtifactModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && canCreate) void submit();
+                if (e.key === "Enter" && !isImeComposing(e) && canCreate) void submit();
               }}
             />
           </div>

@@ -8,6 +8,7 @@
  * did not agree: some had no Escape, some let Tab go to the tree behind the
  * scrim, and some read a stale close handler.
  */
+import { isImeComposing } from "../imeComposition";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { closeModal, openModal, startTopModal, topModal, type OpenModal } from "./modalStack";
@@ -175,7 +176,8 @@ export function useModalFocus(
 
     const onKey = (e: KeyboardEvent) => {
       if (topModal() !== entry) return;
-      if (e.key === "Escape") {
+      // SNV-FR-PZJJ: an Escape that drops an IME composition closes no dialog.
+      if (e.key === "Escape" && !isImeComposing(e)) {
         // An inner control that used the Escape itself (a list that closes)
         // keeps the dialog open.
         if (e.defaultPrevented) return;

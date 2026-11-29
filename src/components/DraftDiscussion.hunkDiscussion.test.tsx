@@ -296,8 +296,8 @@ describe("DDS-FR-MZQJ: the discussion's menu in the column header", () => {
     const onSetResolved = vi.fn(async () => {});
     render(columnElement({ onSetResolved }));
     const header = screen.getByTestId("discussion-header-actions");
-    const menu = await within(header).findByRole("button", { name: "Thread actions for disc-1" });
-    expect(screen.getAllByRole("button", { name: "Thread actions for disc-1" })).toHaveLength(1);
+    const menu = await within(header).findByRole("button", { name: "Discussion actions" });
+    expect(screen.getAllByRole("button", { name: "Discussion actions" })).toHaveLength(1);
 
     await userEvent.click(menu);
     await userEvent.click(screen.getByRole("menuitem", { name: "Mark resolved" }));
@@ -312,7 +312,7 @@ describe("DDS-FR-MZQJ: the discussion's menu in the column header", () => {
     expect(screen.queryByRole("textbox", { name: "Reply to thread disc-1" })).toBeNull();
     const header = screen.getByTestId("discussion-header-actions");
     await userEvent.click(
-      await within(header).findByRole("button", { name: "Thread actions for disc-1" }),
+      await within(header).findByRole("button", { name: "Discussion actions" }),
     );
     expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
       "Reopen discussion",

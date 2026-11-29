@@ -3,6 +3,7 @@
  * viewer overlay (EDT-FR-KMSI) share: the scrim, the modal dialog, its title
  * bar, its geometry, and its focus trap. Only the content differs.
  */
+import { isImeComposing } from "../../imeComposition";
 import {
   useEffect,
   useRef,
@@ -105,7 +106,7 @@ export function OverlayFrame({
         home.current?.focus();
         return;
       }
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !isImeComposing(e)) {
         e.preventDefault();
         e.stopImmediatePropagation();
         closeRef.current("escape");

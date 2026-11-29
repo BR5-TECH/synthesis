@@ -4,6 +4,7 @@
  * title and the rich body, and a sidebar with the fields. It covers the canvas,
  * is not modal, and holds every edit of the selected item (MIV-FR-HHQR).
  */
+import { isImeComposing } from "../../../imeComposition";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import type { ArtifactOption } from "../../../hooks/useProjectArtifacts";
@@ -107,7 +108,7 @@ export function IssueView(props: IssueViewProps) {
       onKeyDown={(e) => {
         // MIV-FR-YPWK: Escape closes the view. A field that handles Escape
         // itself stops it first (MIV-FR-SWZY).
-        if (e.key === "Escape") {
+        if (e.key === "Escape" && !isImeComposing(e)) {
           e.stopPropagation();
           props.onClose();
         }

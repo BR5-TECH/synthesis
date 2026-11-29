@@ -744,7 +744,7 @@ describe("where the discussions are read (ACT-FR-19, ACT-FR-20)", () => {
     await openActions();
     expect(screen.getByRole("menu")).toBeInTheDocument();
     await userEvent.click(
-      screen.getByRole("button", { name: "Thread actions for d1" }),
+      screen.getByRole("button", { name: "Discussion actions" }),
     );
     await waitFor(() =>
       // The control's own column is gone; what is open now is the menu of the

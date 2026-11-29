@@ -266,3 +266,39 @@ describe("overlay and full results tab are two searches (SCH-FR-18, SCH-FR-20)",
     expect(tabLabels()).toContain("Search: find me");
   });
 });
+
+describe("the key of the search overlay (SCH-FR-BMTH, SCH-FR-PGIB)", () => {
+  it("SCH-FR-BMTH, SCH-FR-PGIB: Cmd+K opens the overlay with the focus in the input, and closes it again", async () => {
+    render(<App />);
+    await enterIde();
+    const input = screen.getByPlaceholderText(/Search artifacts/i);
+    // Another surface has the focus, as an Editor tab would.
+    const other = document.createElement("textarea");
+    document.body.appendChild(other);
+    other.focus();
+
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+    expect(await screen.findByRole("button", { name: /View all results/i })).toBeInTheDocument();
+    await waitFor(() => expect(input).toHaveFocus());
+    await userEvent.keyboard("find");
+    expect(input).toHaveValue("find");
+    expect(other).toHaveValue("");
+
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /View all results/i })).not.toBeInTheDocument(),
+    );
+    other.remove();
+  });
+
+  it("SCH-FR-BMTH, SCH-FR-PGIB: Ctrl+K opens the overlay with the focus in the input", async () => {
+    render(<App />);
+    await enterIde();
+    const input = screen.getByPlaceholderText(/Search artifacts/i);
+    (document.activeElement as HTMLElement | null)?.blur();
+
+    await userEvent.keyboard("{Control>}k{/Control}");
+    expect(await screen.findByRole("button", { name: /View all results/i })).toBeInTheDocument();
+    await waitFor(() => expect(input).toHaveFocus());
+  });
+});

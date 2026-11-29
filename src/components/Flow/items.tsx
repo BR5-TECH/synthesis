@@ -1,3 +1,4 @@
+import { isImeComposing } from "../../imeComposition";
 import { useContext, useEffect, useRef, useState } from "react";
 
 import type { ArtifactOption } from "../../hooks/useProjectArtifacts";
@@ -105,8 +106,8 @@ function NameField({
       }}
       onBlur={() => end(true)}
       onKeyDown={(e) => {
-        if (e.key === "Enter") end(true);
-        if (e.key === "Escape") end(false);
+        if (e.key === "Enter" && !isImeComposing(e)) end(true);
+        if (e.key === "Escape" && !isImeComposing(e)) end(false);
       }}
     />
   );

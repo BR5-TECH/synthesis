@@ -12,6 +12,7 @@
  * and renders the refusal inline. Mounting reads the stored record and the
  * facts of this machine, and boots no VM.
  */
+import { isImeComposing } from "../imeComposition";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
@@ -486,7 +487,7 @@ export function IsolationSettings() {
                   setEntryProblem(null);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") addEntry();
+                  if (e.key === "Enter" && !isImeComposing(e)) addEntry();
                 }}
                 style={{ flex: 1 }}
               />

@@ -13,6 +13,7 @@
  * this file decides is presentation: grouping, ordering, filtering, and the four
  * floating overlays, of which at most one is ever open (NTS-FR-24).
  */
+import { isImeComposing } from "../../imeComposition";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import * as api from "../../api";
@@ -687,7 +688,7 @@ export function Notes({
             }}
             onKeyDown={(e) => {
               // NTS-FR-16: Escape is Cancel — the stored note is untouched.
-              if (e.key === "Escape") {
+              if (e.key === "Escape" && !isImeComposing(e)) {
                 e.stopPropagation();
                 cancelEdit();
               }

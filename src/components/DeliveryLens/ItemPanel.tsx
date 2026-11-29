@@ -5,6 +5,7 @@
  * MDL-FR-QEXS, MDL-FR-UKGH), and **Add existing issue** of a container
  * (MDL-FR-PUKL).
  */
+import { isImeComposing } from "../../imeComposition";
 import { useState } from "react";
 
 import type { GithubPollingController } from "../../hooks/useGithubPolling";
@@ -188,8 +189,8 @@ export function AddExistingIssue({
           autoFocus={autoFocus}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") void submit();
-            if (e.key === "Escape" && onDone) {
+            if (e.key === "Enter" && !isImeComposing(e)) void submit();
+            if (e.key === "Escape" && !isImeComposing(e) && onDone) {
               e.stopPropagation();
               onDone();
             }

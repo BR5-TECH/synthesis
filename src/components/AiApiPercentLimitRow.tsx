@@ -1,3 +1,4 @@
+import { isImeComposing } from "../imeComposition";
 import { useEffect, useRef, useState } from "react";
 
 import { logWarn } from "../logging";
@@ -151,7 +152,7 @@ export function AiApiPercentLimitRow({ config }: { config: PercentLimitConfig })
             onChange={(e) => setText(e.target.value)}
             onBlur={() => void commit()}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !invalid) void commit();
+              if (e.key === "Enter" && !isImeComposing(e) && !invalid) void commit();
             }}
           />
           <span className="t-ui-xs t-muted">{config.suffix ?? "% of the context window"}</span>

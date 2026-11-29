@@ -9,6 +9,7 @@
  * the control that opened it. Where that control is gone, for example an
  * entry of the band menu, focus goes to the band menu trigger of the lens.
  */
+import { isImeComposing } from "../../imeComposition";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import type { FlowItemKind } from "../../state/flowDocument";
@@ -64,7 +65,7 @@ export function LensDialog({
       el?.querySelector<HTMLElement>(FOCUSABLE);
     first?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !isImeComposing(e)) {
         e.stopPropagation();
         cancel.current();
         return;
@@ -430,7 +431,7 @@ export function ExportDialog({
           aria-invalid={!valid}
           onChange={(e) => setPath(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && valid && !busy) onConfirm(path.trim());
+            if (e.key === "Enter" && !isImeComposing(e) && valid && !busy) onConfirm(path.trim());
           }}
         />
       </label>

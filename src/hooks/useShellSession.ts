@@ -383,7 +383,9 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     if (editContext !== null) noteEditContext(editContext);
   }, [editContext]);
 
-  // Cmd/Ctrl+K toggles the search overlay. Opening it closes the New Artifact and
+  // SCH-FR-BMTH: Cmd/Ctrl+K toggles the search overlay; the search input takes
+  // the focus when it opens (SCH-FR-PGIB). A focused terminal keeps the key
+  // for its session (TRM-FR-RFVP). Opening it closes the New Artifact and
   // New Folder modals so at most one overlay is mounted (single-overlay
   // invariant, NAW-FR-01 / NFW-FR-01).
   useEffect(() => {

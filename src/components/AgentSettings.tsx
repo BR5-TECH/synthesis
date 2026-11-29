@@ -8,6 +8,7 @@
  * actions are the same for both (AGT-FR-11), which is why they are not two
  * copies.
  */
+import { isImeComposing } from "../imeComposition";
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { useActiveAiApiCatalog } from "../hooks/useActiveAiApiCatalog";
@@ -243,7 +244,7 @@ function PersonaEditor({ scope, agent, catalog, onCancel, onSaved }: PersonaEdit
         // and a confirm action below the fold in a surface with no other way out
         // is a trap rather than a modal.
         onKeyDown={(e) => {
-          if (e.key === "Escape") {
+          if (e.key === "Escape" && !isImeComposing(e)) {
             e.stopPropagation();
             onCancel();
           }

@@ -1,3 +1,4 @@
+import { isImeComposing } from "../imeComposition";
 import { useState } from "react";
 import type { FolderOption } from "../hooks/useProjectFolders";
 import { FocusTrapDialog } from "./FocusTrapDialog";
@@ -165,7 +166,7 @@ export function NewFileModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && canCreate) void submit();
+                if (e.key === "Enter" && !isImeComposing(e) && canCreate) void submit();
               }}
             />
           </div>

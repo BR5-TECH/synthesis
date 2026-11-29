@@ -4,6 +4,7 @@
  * bar. Its host is the positioned box of the canvas area, so the Discussion
  * column and its composer stay usable while it shows.
  */
+import { isImeComposing } from "../../imeComposition";
 import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent } from "react";
 
 import type { MapPlanProposal } from "../../types";
@@ -219,7 +220,7 @@ export function ReviewSheet({
       tabIndex={-1}
       data-testid="pp-sheet"
       onKeyDown={(e) => {
-        if (e.key === "Escape") {
+        if (e.key === "Escape" && !isImeComposing(e)) {
           e.stopPropagation();
           store.closeReview(true);
         }

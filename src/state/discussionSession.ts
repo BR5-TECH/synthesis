@@ -29,6 +29,7 @@ import { mergeKnownTurn } from "./activeAgents";
 import { clearTurnContexts, noteTurnContext } from "./turnContexts";
 import { withEndedTurn, type ActivityRow } from "./turnActivity";
 import type { AgentTurn, CommentQuote } from "../types";
+import { followerOf, withTurnRestored } from "./turnOrder";
 
 export interface DiscussionSession {
   /** The unsent text of the composer. */
@@ -416,12 +417,17 @@ export function upsertDiscussionTurn(key: string, turn: AgentTurn): void {
   });
 }
 
-/** Optimistic cancel. CVP-FR-HWTN: the turn never draws as pending again. */
-export function removeDiscussionTurn(key: string, turnId: string): void {
+/**
+ * Optimistic cancel. CVP-FR-HWTN: the turn never draws as pending again.
+ * Returns the id of the turn that followed it, for CTA-FR-ESAQ.
+ */
+export function removeDiscussionTurn(key: string, turnId: string): string | null {
   noteTurnEnded(turnId);
   const held = getDiscussionSession(key).turns;
-  if (!held.some((t) => t.id === turnId)) return;
+  if (!held.some((t) => t.id === turnId)) return null;
+  const follower = followerOf(held, turnId);
   patchDiscussionSession(key, { turns: held.filter((t) => t.id !== turnId) });
+  return follower;
 }
 
 /**
@@ -429,7 +435,11 @@ export function removeDiscussionTurn(key: string, turnId: string): void {
  * as running, and it is no longer counted as ended. A turn whose record
  * arrived meanwhile is newer, so it stays and nothing changes.
  */
-export function restoreDiscussionTurn(key: string, turn: AgentTurn): void {
+export function restoreDiscussionTurn(
+  key: string,
+  turn: AgentTurn,
+  follower: string | null = null,
+): void {
   if (key === "" || hasTerminalRecord(turn.id)) return;
   const held = getDiscussionSession(key).turns;
   if (held.some((t) => t.id === turn.id)) return;
@@ -438,7 +448,7 @@ export function restoreDiscussionTurn(key: string, turn: AgentTurn): void {
     next.delete(turn.id);
     endedTurnIds = next;
   }
-  patchDiscussionSession(key, { turns: [...held, turn] });
+  patchDiscussionSession(key, { turns: withTurnRestored(held, turn, follower) });
 }
 
 /** CTA-FR-ZOLW: the turns still running, which draw as pending placeholders. */

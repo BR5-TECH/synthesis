@@ -820,7 +820,9 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                                 protocol_version: PROTOCOL_VERSION,
                                 outcome: AgentOutcome::Success,
                                 summary: summary.clone(),
-                                result: None,
+                                // GRL-FR-IJTT: a scripted success passes the
+                                // check gate as a real one does.
+                                result: object_of(passing_record()),
                                 failure: None,
                                 escalation: None,
                                 session: None,
@@ -828,7 +830,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                             }),
                             None,
                         )
-                    })
+                    });
                 }
                 // GRL-FR-IJTT: a scripted success carries a passing check
                 // record, so it passes the check gate as a real one does.

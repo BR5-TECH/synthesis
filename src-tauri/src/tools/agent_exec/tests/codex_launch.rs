@@ -387,3 +387,27 @@ fn the_launch_files_directory_is_reused_and_a_failure_leaves_nothing() {
     let entries: Vec<_> = std::fs::read_dir(blocked.path()).unwrap().collect();
     assert_eq!(entries.len(), 1, "nothing is left beside the blocking file");
 }
+
+// GRL-FR-ZOBN, EAC-FR-IGXZ, EAC-FR-30: only a resume that was refused before
+// launch, which reports no session, ran nothing. A run that was not refused,
+// and a `resume_unavailable` run that the vendor ran as a fresh session, did
+// run.
+#[test]
+fn only_a_resume_refused_before_launch_ran_nothing() {
+    let refused = super::super::launch_outcome::resume_unavailable(std::time::Instant::now());
+    assert!(refused.resume_refused_before_launch());
+
+    let fresh = AgentExecution {
+        session: Some(SessionRef {
+            session_id: Some(CODEX_THREAD_ID.to_string()),
+            continuation_token: None,
+        }),
+        ..super::super::launch_outcome::resume_unavailable(std::time::Instant::now())
+    };
+    assert!(!fresh.resume_refused_before_launch());
+
+    let resumed = AgentExecution { resume_unavailable: false, ..fresh.clone() };
+    assert!(!resumed.resume_refused_before_launch());
+    let not_resumed = AgentExecution { session: None, ..resumed };
+    assert!(!not_resumed.resume_refused_before_launch());
+}

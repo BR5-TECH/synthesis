@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { GithubTokens, tokenErrorMessage } from "./GithubTokens";
@@ -94,6 +94,48 @@ describe("GitHub section — listing and empty state", () => {
     expect(screen.queryByTestId("github-tokens-empty")).not.toBeInTheDocument();
     expect(screen.queryByTestId("github-token-row")).not.toBeInTheDocument();
     expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
+  });
+
+  it("GHA-FR-ENYA: Retry reads the list again, and the list renders in place of the failure", async () => {
+    let reads = 0;
+    backend([], {
+      list_github_tokens: () => {
+        reads += 1;
+        if (reads === 1) throw new Error("io");
+        return [token()];
+      },
+    });
+    render(<GithubTokens />);
+    const failure = await screen.findByTestId("github-tokens-load-failed");
+
+    await userEvent.click(within(failure).getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => expect(screen.getAllByTestId("github-token-row")).toHaveLength(1));
+    expect(reads).toBe(2);
+    expect(screen.queryByTestId("github-tokens-load-failed")).not.toBeInTheDocument();
+  });
+
+  it("GHA-FR-ENYA: a Retry that fails again keeps the failure and its Retry", async () => {
+    let reads = 0;
+    let failSecond: (e: Error) => void = () => {};
+    backend([], {
+      list_github_tokens: () => {
+        reads += 1;
+        if (reads === 1) throw new Error("io");
+        return new Promise((_, reject) => (failSecond = reject));
+      },
+    });
+    render(<GithubTokens />);
+    const failure = await screen.findByTestId("github-tokens-load-failed");
+
+    await userEvent.click(within(failure).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(reads).toBe(2));
+    // The second read settles before the assertions below.
+    await act(async () => failSecond(new Error("io")));
+
+    const again = await screen.findByTestId("github-tokens-load-failed");
+    expect(within(again).getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByTestId("github-tokens-empty")).not.toBeInTheDocument();
   });
 
   it("GHA-FR-ENYA: a token added after a failed read reads the list again", async () => {

@@ -46,6 +46,17 @@ const CONTENT = [
   ".miv-desc",
   ".miv-error",
   ".git-info__message",
+  ".dds-question__ask-body",
+  ".graduation__pr-summary-body",
+  ".git-pr__body",
+  ".agent-surface__markdown-body",
+  ".create-pr__preview-body",
+  ".picker-error",
+  ".graduation__error",
+  ".draft-info__failure",
+  ".flow-error",
+  ".mermaid-error__detail",
+  ".ntf-toast__text",
 ];
 
 /** The surfaces that keep a selectable rule of their own. */
@@ -56,7 +67,25 @@ const OWN_RULES: [string, string][] = [
   ["components/diagram-editor.css", ".diagram-comparison__failed .mermaid-error"],
   ["components/diagram-hunk.css", ".hunk__diagram-source"],
   ["components/calm-diagram.css", ".calm-details"],
+  ["components/pdf-viewer.css", ".pdf-text-layer span"],
+  ["components/openspec-failure-notice.css", ".ofn__diagnostics"],
+  ["components/logs.css", ".docker-in-docker__dockerfile"],
 ];
+
+/** Every style sheet under `src/styles`, as a path relative to it. */
+function allSheets(): string[] {
+  const root = join(SRC, "styles");
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (name.endsWith(".css")) out.push(path.slice(root.length + 1));
+    }
+  };
+  walk(root);
+  return out;
+}
 
 /** Every rule of a sheet, as selector list and block. */
 function rules(css: string): { selectors: string[]; block: string }[] {
@@ -111,6 +140,24 @@ describe("text selection (SNV-FR-TLXS)", () => {
     const block = blocksFor(sheet(file), selector).find((b) => decl(b, "user-select") !== null);
     expect(block && decl(block, "user-select"), selector).toBe("text");
     expect(block && decl(block, "-webkit-user-select"), selector).toBe("text");
+  });
+
+  it("SNV-FR-TLXS: every rule that makes text selectable also sets the WebKit form", () => {
+    // WKWebView and WebKitGTK read only `-webkit-user-select`, and carry the
+    // inherited `none` of the body into a rule that sets only the other form.
+    const missing: string[] = [];
+    for (const file of allSheets()) {
+      for (const { selectors, block } of rules(sheet(file))) {
+        if (decl(block, "user-select") !== "text") continue;
+        if (decl(block, "-webkit-user-select") !== "text") missing.push(`${file}: ${selectors.join(", ")}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("SNV-FR-TLXS: the toast title and body carry the reading-content class", () => {
+    const text = readFileSync(join(SRC, "components", "NotificationToasts.tsx"), "utf8");
+    expect(text.match(/className="ntf-toast__text"/g)?.length).toBe(2);
   });
 
   it("SNV-FR-TLXS: a field that `all: unset` resets is selectable again in the same rule", () => {

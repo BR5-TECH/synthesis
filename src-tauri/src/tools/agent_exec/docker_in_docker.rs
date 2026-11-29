@@ -159,7 +159,18 @@ where
         }
         Ok(outcome) => return parse_socket_group(&outcome.stdout.bytes),
     };
-    let _ = runtime.remove_container(&spec.name).await;
+    // EAC-FR-26: a removal that is not confirmed is reported. No application
+    // handle reaches here, so the record goes into the buffer alone.
+    let sink = logging::Unpublished;
+    if !super::launch_outcome::remove_confirmed(&sink, runtime, &spec.name).await {
+        logging::log_error(
+            &sink,
+            &BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "socket group helper container could not be removed",
+            log_fields! { "container" => spec.name.as_str() },
+        );
+    }
     read
 }
 
@@ -290,6 +301,8 @@ mod tests {
         cancels: Mutex<Vec<CancellationToken>>,
         names: Mutex<Vec<String>>,
         removed: Mutex<Vec<String>>,
+        /// EAC-FR-26: the runtime refuses every removal.
+        refuses_removal: bool,
     }
 
     fn answering(outcome: Result<RuntimeOutcome, RuntimeError>) -> HelperRuntime {
@@ -299,6 +312,7 @@ mod tests {
             cancels: Mutex::new(Vec::new()),
             names: Mutex::new(Vec::new()),
             removed: Mutex::new(Vec::new()),
+            refuses_removal: false,
         }
     }
 
@@ -335,7 +349,14 @@ mod tests {
             name: &'a str,
         ) -> BoxFuture<'a, Result<(), RuntimeError>> {
             self.removed.lock().unwrap().push(name.to_string());
-            Box::pin(async { Ok(()) })
+            let refuses = self.refuses_removal;
+            Box::pin(async move {
+                if refuses {
+                    Err(RuntimeError::LaunchFailed("refused".into()))
+                } else {
+                    Ok(())
+                }
+            })
         }
     }
 
@@ -437,5 +458,38 @@ mod tests {
         assert_eq!(parse_socket_group(b"  993\n"), Ok(993));
         assert!(parse_socket_group(b"-1").is_err());
         assert!(parse_socket_group(b"1 2").is_err());
+    }
+
+    // EAC-FR-26, EAC-FR-29: a helper container whose removal the runtime
+    // refuses is one ERROR record that names it, and the read still gives its
+    // cause.
+    #[tokio::test(start_paused = true)]
+    async fn a_helper_whose_removal_is_refused_is_reported_and_still_answers() {
+        let runtime = HelperRuntime {
+            refuses_removal: true,
+            ..answering(Ok(ended(RunEnd::Exited, Some(1), "", "stat: not found")))
+        };
+        let error =
+            read_socket_group(&runtime, &probe(), CancellationToken::new()).await.unwrap_err();
+        assert!(error.contains("stat: not found"), "{error}");
+        let name = runtime.names.lock().unwrap()[0].clone();
+        let records = crate::logging::LogBuffer::query(
+            &BUFFER,
+            &crate::logging::LogFilter::default(),
+            None,
+            20_000,
+        )
+        .expect("query")
+        .records;
+        let named = records
+            .iter()
+            .filter(|record| {
+                record.level == crate::logging::LogLevel::Error
+                    && record.message == "socket group helper container could not be removed"
+                    && record.fields.get("container").and_then(|v| v.as_str())
+                        == Some(name.as_str())
+            })
+            .count();
+        assert_eq!(named, 1);
     }
 }

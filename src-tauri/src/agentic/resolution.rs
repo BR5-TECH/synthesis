@@ -212,14 +212,20 @@ pub fn integrations_from(
                 (false, false) => KeyState::Unset,
             };
             // AIC-FR-25: the credential fields follow the credential, not the
-            // kind. OpenCode holds nothing, and Codex in `login_folder` mode
-            // reads nothing, so neither reports a credential as set or missing.
+            // kind. OpenCode holds nothing. Codex reports its stored access
+            // token in both modes, so a return to `access_token` mode can
+            // verify with it (AIC-FR-OFEO); the token is missing only in the
+            // mode that needs it.
             let codex_token_mode = descriptor.holds_access_token()
                 && stored.codex_auth_mode == CodexAuthMode::AccessToken;
-            let key_state = if !descriptor.holds_credential()
-                || (descriptor.holds_access_token() && !codex_token_mode)
-            {
+            let key_state = if !descriptor.holds_credential() {
                 KeyState::Unset
+            } else if descriptor.holds_access_token() && !codex_token_mode {
+                if present.has(&stored.vendor) {
+                    KeyState::Set
+                } else {
+                    KeyState::Unset
+                }
             } else if codex_token_mode {
                 // As Claude Code's token below: unavailable once a path is
                 // stored, unset before that.
@@ -267,10 +273,9 @@ pub fn integrations_from(
                 key_state,
                 // AIC-FR-25: a vendor that holds nothing reports no hint, even
                 // if a hand-edited store put one there.
-                // AIC-FR-25: Codex shows its hint in `access_token` mode only.
-                masked_hint: if descriptor.holds_credential()
-                    && (!descriptor.holds_access_token() || codex_token_mode)
-                {
+                // AIC-FR-25: Codex shows the hint of its stored access token
+                // in both modes.
+                masked_hint: if descriptor.holds_credential() {
                     stored.masked_hint.clone()
                 } else {
                     None

@@ -123,6 +123,40 @@ describe("what a toast shows (NTF-FR-DGLS)", () => {
   });
 });
 
+describe("text selection in a toast (SNV-FR-TLXS)", () => {
+  afterEach(() => window.getSelection()?.removeAllRanges());
+
+  it("SNV-FR-TLXS: a click that ends a text selection in the toast does not act and keeps the toast", () => {
+    const onActivate = renderStack();
+    show(input("a"));
+    const target = screen.getByTestId("notification-toast-target");
+    const range = document.createRange();
+    range.selectNodeContents(within(target).getByText("Body a"));
+    window.getSelection()?.addRange(range);
+
+    fireEvent.click(target);
+
+    expect(onActivate).not.toHaveBeenCalled();
+    expect(titles()).toEqual(["InfoTitle aBody a"]);
+  });
+
+  it("SNV-FR-TLXS: a selection outside the toast does not stop its activation", () => {
+    const onActivate = renderStack();
+    const outside = document.createElement("p");
+    outside.textContent = "elsewhere";
+    document.body.appendChild(outside);
+    show(input("a"));
+    const range = document.createRange();
+    range.selectNodeContents(outside);
+    window.getSelection()?.addRange(range);
+
+    fireEvent.click(screen.getByTestId("notification-toast-target"));
+
+    expect(onActivate).toHaveBeenCalledWith(ADDRESS, "a");
+    outside.remove();
+  });
+});
+
 describe("the Info timer (NTF-FR-YJAE) and the persistence of Warn and Error (NTF-FR-RUBT)", () => {
   it("NTF-FR-YJAE: an Info toast goes away by itself after about 5 s", () => {
     renderStack();

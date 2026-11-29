@@ -68,6 +68,9 @@ struct FakeRunner {
     /// test can give a model probe an answer of its own (AIC-FR-TBTH).
     by_args: StdMutex<HashMap<(String, String), CliOutput>>,
     error: StdMutex<Option<&'static str>>,
+    /// (path, args joined by spaces) -> the error kind of `error`, for one
+    /// call alone (AIC-FR-08).
+    error_by_args: StdMutex<HashMap<(String, String), &'static str>>,
     calls: StdMutex<Vec<(String, Vec<String>)>>,
 }
 
@@ -112,7 +115,10 @@ impl CliRunner for Arc<FakeRunner> {
             path.to_string_lossy().to_string(),
             args.iter().map(|s| s.to_string()).collect(),
         ));
-        if let Some(kind) = *self.error.lock().unwrap() {
+        let key = (path.to_string_lossy().to_string(), args.join(" "));
+        let kind =
+            self.error.lock().unwrap().or(self.error_by_args.lock().unwrap().get(&key).copied());
+        if let Some(kind) = kind {
             return Err(match kind {
                 "timeout" => RunError::TimedOut,
                 "notfound" => RunError::NotFound,
@@ -120,7 +126,6 @@ impl CliRunner for Arc<FakeRunner> {
                 _ => RunError::Failed("boom".into()),
             });
         }
-        let key = (path.to_string_lossy().to_string(), args.join(" "));
         if let Some(output) = self.by_args.lock().unwrap().get(&key).cloned() {
             return Ok(output);
         }

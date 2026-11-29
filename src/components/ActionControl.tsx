@@ -490,6 +490,15 @@ export function ActionControl({
   // the panel that says so can be opened.
   const loadFailed = discussions.loadFailed;
   const hasDiscussions = discussions.discussions.length > 0 || loadFailed;
+  // ACT-FR-KWTE: a Retry whose answer holds no discussion leaves the panel
+  // with nothing to show, and the discussions control goes. The panel closes,
+  // and the focus goes back to the control, not to the document body.
+  const emptyPanel = panelOpen && !discussionsInRail && !hasDiscussions;
+  useEffect(() => {
+    if (!emptyPanel) return;
+    setFloating("none");
+    restoreFocus();
+  }, [emptyPanel, restoreFocus]);
   const unresolvedList = discussions.discussions
     .map((entry) => entry.thread)
     .filter((d) => !d.resolved);

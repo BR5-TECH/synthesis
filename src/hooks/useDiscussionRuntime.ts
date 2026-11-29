@@ -149,11 +149,11 @@ export function useDiscussionRuntime(
   const cancelTurn = useCallback(
     (turnId: string) => {
       const held = getDiscussionSession(discussionId).turns.find((t) => t.id === turnId);
-      removeDiscussionTurn(discussionId, turnId);
+      const follower = removeDiscussionTurn(discussionId, turnId);
       void cancelAgentTurn(turnId).catch((e: unknown) => {
         // CTA-FR-ESAQ: the turn still runs, so it shows again as answering.
         reportAgentStopFailed(turnId, "discussion_runtime", e);
-        if (held) restoreDiscussionTurn(discussionId, held);
+        if (held) restoreDiscussionTurn(discussionId, held, follower);
       });
     },
     [discussionId],

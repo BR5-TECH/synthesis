@@ -97,6 +97,28 @@ fn an_answered_escalation_the_vendor_cannot_resume_goes_into_a_fresh_work_turn()
         .expect_committed_paths(&["src/panel.ts"]);
 }
 
+// GRL-FR-ZOBN / EAC-FR-30: a work turn whose answers the vendor ran as a fresh
+// session (CDX-FR-22) already got the input a second turn would get. It
+// settles on its own answer, and no second work turn runs.
+#[test]
+fn answers_that_the_vendor_ran_in_a_fresh_session_are_not_sent_again() {
+    Scenario::named("answers run in a fresh session")
+        .work_turn(Script::escalates(&["Which panel is meant?"]).leaves_a_session())
+        .run()
+        .answered(
+            &["The editor's."],
+            vec![
+                Script::answers_from_a_fresh_session().writes("src/panel.ts", "1\n"),
+                Script::answers_ready("The work answers the prompt."),
+            ],
+        )
+        .expect_state(GraduationRunState::Completed)
+        .expect_dispatch_order(&["work", "review"])
+        .expect_dispatch(0, |d| d.purpose("escalation_answer").resumes_session("s1"))
+        .expect_commits(1)
+        .expect_committed_paths(&["src/panel.ts"]);
+}
+
 // GTE-FR-RZKC / GXD-FR-BJYT: a set that does not answer every question is
 // refused and records nothing. The whole set then continues the run.
 #[test]

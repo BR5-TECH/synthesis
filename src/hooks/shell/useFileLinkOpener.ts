@@ -53,8 +53,10 @@ export function useFileLinkOpener(
             if (fragment !== null && isMarkdownFile(path)) {
               pending.current = { path, fragment };
             }
+            // The record names the kind of file and no path: a link can
+            // point at any file of the project.
             logDebug(["frontend"], "link file opened", {
-              path,
+              markdown: isMarkdownFile(path),
               fragment: fragment !== null,
               rule: "EDT-FR-GEHE",
             });
@@ -62,9 +64,11 @@ export function useFileLinkOpener(
           },
           (e: unknown) => {
             if (mine !== generation.current) return;
+            // The kind of error and no text of it: the text can hold the path.
             logWarn(["frontend"], "link file not found", {
-              path,
-              error: e instanceof Error ? e.message : String(e),
+              markdown: isMarkdownFile(path),
+              fragment: fragment !== null,
+              error_kind: e instanceof Error ? e.name : typeof e,
               rule: "EDT-FR-HYVP",
             });
             showLinkTargetMissing();

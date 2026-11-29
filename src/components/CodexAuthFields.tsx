@@ -70,8 +70,8 @@ export function CodexAccessTokenRow({
 }) {
   const vendor = integration.vendor;
   const validation = accessTokenValidation(draft.accessToken);
-  // AIC-FR-25: in `access_token` mode the record's key fields describe the
-  // stored access token.
+  // AIC-FR-25 / AII-FR-NXAV: in both modes the record's key fields describe
+  // the stored access token, so a return to this sub-tab can verify with it.
   const stored = integration.keyState === "set";
   const source = "The token comes from the access-token settings of your ChatGPT workspace.";
   return (

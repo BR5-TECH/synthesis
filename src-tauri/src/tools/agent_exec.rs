@@ -62,6 +62,7 @@ pub mod interactive;
 mod launch;
 mod launch_env;
 mod launch_outcome;
+pub mod live_containers;
 mod milestone;
 mod observer;
 mod repository;
@@ -376,8 +377,11 @@ pub struct AgentExecution {
     pub stdout: CapturedStream,
     pub stderr: CapturedStream,
     pub duration_ms: u64,
-    /// EAC-FR-30: the caller asked to resume a session and the pinned vendor
-    /// cannot, so a fresh session was *not* silently started — nothing ran.
+    /// EAC-FR-30: the caller asked to resume a session and the vendor did not
+    /// continue it. Either nothing ran (EAC-FR-IGXZ, with no `session`), or
+    /// the vendor ran the turn as a fresh session and reported that session
+    /// (CDX-FR-22). [`AgentExecution::resume_refused_before_launch`] tells
+    /// the two apart.
     pub resume_unavailable: bool,
     /// The session reference to carry into a later turn, where the vendor
     /// supports one (EAC-FR-21). Never a credential. A refused document keeps
@@ -396,6 +400,15 @@ pub struct AgentExecution {
     /// — a fact a caller can act on, and one that would otherwise be visible
     /// only to whoever ran `docker ps`.
     pub container_removed: bool,
+}
+
+impl AgentExecution {
+    /// EAC-FR-IGXZ / EAC-FR-30: the resume was refused before any container
+    /// was created, so the turn ran nothing. A `resume_unavailable` run that
+    /// reports a session is one that the vendor ran as a fresh session.
+    pub fn resume_refused_before_launch(&self) -> bool {
+        self.resume_unavailable && self.session.is_none()
+    }
 }
 
 /// EAC's typed pre-launch failures. Every one is returned before any container

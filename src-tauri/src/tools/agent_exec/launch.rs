@@ -755,6 +755,10 @@ impl AgentCliExecutor {
                 (outcome, true)
             }
             (Some(runtime), _, _, _) => {
+                // EAC-FR-XPCH: from here until its removal is confirmed, the
+                // application exit removes this container.
+                let live = super::live_containers::production();
+                live.register(&container_name, runtime.clone());
                 let outcome = runtime
                     .run(RunRequest {
                         argv: &argv,
@@ -795,6 +799,9 @@ impl AgentCliExecutor {
                 // unless it is reported (EAC-FR-29), so it is logged and returned.
                 let container_removed =
                     remove_confirmed(sink, runtime.as_ref(), &container_name).await;
+                if container_removed {
+                    live.removed(&container_name);
+                }
                 if !container_removed {
                     logging::log_error(
                         sink,

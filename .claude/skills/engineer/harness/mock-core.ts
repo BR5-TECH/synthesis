@@ -8606,8 +8606,17 @@ const mockFailCommands = new Set(
 );
 (globalThis as Record<string, unknown>).__mockFailCommands = mockFailCommands;
 
+/**
+ * An empty answer for a listing, for the paths where a Retry reads nothing
+ * (ACT-FR-KWTE). `window.__mockEmptyCommands.add("list_discussions")` makes
+ * that command answer `[]` until it is deleted from the set.
+ */
+const mockEmptyCommands = new Set<string>();
+(globalThis as Record<string, unknown>).__mockEmptyCommands = mockEmptyCommands;
+
 export async function invoke(cmd: string, args?: Record<string, any>): Promise<any> {
   if (mockFailCommands.has(cmd)) throw harnessValue("mockFailCode") ?? "io_error";
+  if (mockEmptyCommands.has(cmd)) return [];
   // OCW-FR-TRLG / OCW-FR-COLR: the discussions and the edit proposal of the
   // demo change on its stream (see mock-openspec.ts).
   const change = openspecDiscussionInvoke(cmd, args ?? {});

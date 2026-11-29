@@ -265,8 +265,17 @@ impl<'a, S: LogSink + Clone + Send + Sync + 'static> runtime::StreamObserver
         // ending may have been cut through a credential. Holding back the last
         // `carry_len` bytes means the two halves are rejoined before anything
         // is masked, so no fragment of a secret is ever emitted (EAC-FR-29).
-        let emit_upto =
-            if whole { piece.len() } else { piece.len().saturating_sub(self.carry_len) };
+        // A secret that lies wholly in the piece but reaches into that tail is
+        // held back whole, as its tail alone would leave its head unmasked.
+        let emit_upto = if whole {
+            piece.len()
+        } else {
+            straddle_free_cut(
+                &piece,
+                piece.len().saturating_sub(self.carry_len),
+                &self.secret_refs(),
+            )
+        };
         if !whole {
             carry.extend_from_slice(&piece[emit_upto..]);
         }
@@ -277,6 +286,31 @@ impl<'a, S: LogSink + Clone + Send + Sync + 'static> runtime::StreamObserver
         }
         let text = String::from_utf8_lossy(&piece[..emit_upto]);
         self.observe(channel, &text);
+    }
+}
+
+/// EAC-FR-32 / EAC-FR-29: the cut `at` of a piece, moved back to the start of
+/// each secret that starts before it and ends after it, so that no secret is
+/// emitted in two parts. Each move can bring the cut into another secret, so
+/// it repeats until no secret crosses it.
+pub(super) fn straddle_free_cut(piece: &[u8], at: usize, secrets: &[&str]) -> usize {
+    let mut cut = at.min(piece.len());
+    loop {
+        let earlier = secrets
+            .iter()
+            .map(|secret| secret.as_bytes())
+            .filter(|secret| secret.len() > 1)
+            .filter_map(|secret| {
+                // A start at or after the cut is held back already, and a
+                // start before `cut + 1 - len` ends at or before the cut.
+                let first = (cut + 1).saturating_sub(secret.len());
+                (first..cut).find(|&start| piece[start..].starts_with(secret))
+            })
+            .min();
+        match earlier {
+            Some(start) if start < cut => cut = start,
+            _ => return cut,
+        }
     }
 }
 

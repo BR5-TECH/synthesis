@@ -240,6 +240,9 @@ pub(super) fn finish_exit_for<R: tauri::Runtime>(
         // EAC-FR-ABHG: the runs are stopped, so every sandbox VM stops before
         // the process goes.
         crate::tools::agent_exec::sandbox::stop_all_before_exit(app);
+        // EAC-FR-XPCH: and every agent container that a cancelled turn did
+        // not yet remove.
+        crate::tools::agent_exec::live_containers::remove_all_before_exit(app);
         app.exit(0);
         return true;
     }

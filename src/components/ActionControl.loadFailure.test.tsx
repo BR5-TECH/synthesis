@@ -87,6 +87,42 @@ describe("a failed read of the discussions (ACT-FR-KWTE)", () => {
     expect(retryLoad).toHaveBeenCalledTimes(1);
   });
 
+  it("ACT-FR-KWTE: a Retry whose answer holds no discussion closes the panel and gives the focus back", async () => {
+    const view = render(<ActionControl discussions={discussions({ loadFailed: true })} itemNoun="flow" />);
+    await userEvent.click(screen.getByRole("button", { name: "Show discussion" }));
+    const line = screen.getByTestId("action-control-discussions-failed");
+    within(line).getByRole("button", { name: "Retry" }).focus();
+
+    // The read answers with no discussion.
+    view.rerender(<ActionControl discussions={discussions({ loadFailed: false })} itemNoun="flow" />);
+
+    expect(screen.queryByRole("dialog", { name: "Discussion" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Show discussion/ })).not.toBeInTheDocument();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.className).toContain("draft-actions__toggle");
+  });
+
+  it("ACT-FR-KWTE: a Retry whose answer holds a discussion keeps the panel open", async () => {
+    const view = render(<ActionControl discussions={discussions({ loadFailed: true })} itemNoun="flow" />);
+    await userEvent.click(screen.getByRole("button", { name: "Show discussion" }));
+
+    const thread = {
+      id: "d1",
+      target: { kind: "artifact", artifactId: "review.flow" },
+      resolved: false,
+      comments: [],
+    } as unknown as UseDiscussionsResult["discussions"][number]["thread"];
+    view.rerender(
+      <ActionControl
+        discussions={discussions({ discussions: [{ thread, anchor: null }], unresolved: 1 })}
+        itemNoun="flow"
+      />,
+    );
+
+    expect(screen.getByRole("dialog", { name: "Discussion" })).toBeInTheDocument();
+    expect(screen.queryByTestId("action-control-discussions-failed")).not.toBeInTheDocument();
+  });
+
   it("ACT-FR-20: with no failure and no discussion, no discussions control renders", () => {
     render(<ActionControl discussions={discussions()} itemNoun="flow" />);
     expect(screen.queryByRole("button", { name: /Show discussion/ })).not.toBeInTheDocument();

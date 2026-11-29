@@ -216,8 +216,17 @@ impl AgentCliExecutor {
                 final_event: None,
             })
             .await;
-        // EAC-FR-26: the container goes on every path out.
-        let _ = runtime.remove_container(&spec.name).await;
+        // EAC-FR-26: the container goes on every path out, and a removal
+        // that is not confirmed is reported.
+        if !super::launch_outcome::remove_confirmed(sink, runtime.as_ref(), &spec.name).await {
+            logging::log_error(
+                sink,
+                &BUFFER,
+                &[Domain::Ai, Domain::Backend],
+                "image probe container could not be removed",
+                log_fields! { "container" => spec.name.as_str() },
+            );
+        }
         let outcome = outcome.map_err(|error| match error {
             RuntimeError::Unavailable => AgentExecutionError::RuntimeUnavailable,
             RuntimeError::ImageUnavailable => AgentExecutionError::ImageUnavailable(vendor),

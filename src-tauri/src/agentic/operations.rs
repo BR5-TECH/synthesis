@@ -38,6 +38,20 @@ pub fn detect_binary_impl(
     Ok(DetectedBinary { path: detect_in(&dirs, descriptor.executable_names, &*ai.probe) })
 }
 
+/// AIC-FR-08: why a model probe gave no models, or `None` where it gave some.
+pub(super) fn probe_failure(
+    ran: &Result<CliOutput, RunError>,
+    no_models: bool,
+) -> Option<&'static str> {
+    match ran {
+        Err(RunError::TimedOut) => Some("timeout"),
+        Err(_) => Some("launch_failed"),
+        Ok(out) if !out.success => Some("non_zero_exit"),
+        Ok(_) if no_models => Some("unreadable_output"),
+        Ok(_) => None,
+    }
+}
+
 /// What a successful verification of either kind produced, before it is written.
 pub(super) struct VerifiedConfig {
     binary_path: Option<String>,
@@ -95,15 +109,26 @@ pub(super) fn verify_cli(
         let args = match probe {
             ModelProbe::Lines(args) | ModelProbe::CodexCatalog(args) => args,
         };
-        ai.runner
-            .run(&binary, args, VERIFY_TIMEOUT)
-            .ok()
-            .filter(|out| out.success)
-            .map(|out| match probe {
-                ModelProbe::Lines(_) => parse_probed_models(&out),
-                ModelProbe::CodexCatalog(_) => parse_codex_models(&out),
-            })
-            .filter(|models| !models.is_empty())
+        let ran = ai.runner.run(&binary, args, VERIFY_TIMEOUT);
+        let models = match &ran {
+            Ok(out) if out.success => match probe {
+                ModelProbe::Lines(_) => parse_probed_models(out),
+                ModelProbe::CodexCatalog(_) => parse_codex_models(out),
+            },
+            _ => Vec::new(),
+        };
+        if let Some(cause) = probe_failure(&ran, models.is_empty()) {
+            // AIC-FR-08: the kind of failure alone. The probe's output is the
+            // CLI's own text and stays out of the log.
+            crate::logging::log_warn(
+                &crate::logging::Unpublished,
+                &crate::logging::BUFFER,
+                &[crate::logging::Domain::Ai, crate::logging::Domain::Backend],
+                "agentic model probe failed; the bundled catalog is used",
+                crate::log_fields! { "vendor" => descriptor.vendor, "cause" => cause },
+            );
+        }
+        Some(models).filter(|models| !models.is_empty())
     });
     let (models, models_origin) = match probed {
         Some(models) => (models, ModelsOrigin::Probed),

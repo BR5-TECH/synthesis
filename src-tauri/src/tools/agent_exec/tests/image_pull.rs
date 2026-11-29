@@ -7,8 +7,11 @@ use crate::tools::agent_exec::image_probe::{ImageProbeOutcome, ImageProbeRequest
 
 /// A stand-in `docker` that has no image and answers `pull` with `pull_body`.
 fn docker_that_pulls(dir: &Path, pull_body: &str) -> PathBuf {
-    stand_in(dir, "exit 1", pull_body)
+    stand_in(dir, NO_IMAGE, pull_body)
 }
+
+/// The answer of `docker image inspect` for an image that is not present.
+const NO_IMAGE: &str = "echo 'Error: No such image: some/image:1' >&2; exit 1";
 
 /// A stand-in `docker` that answers `image inspect` with `image_body` and
 /// `pull` with `pull_body`.
@@ -202,7 +205,7 @@ async fn eac_grvn_a_pull_client_that_cannot_start_is_an_unavailable_runtime() {
 
     // The inspect answers, and the client is gone before the pull.
     let other = tempfile::TempDir::new().expect("a directory");
-    let program = stand_in(other.path(), "rm -f \"$0\"; exit 1", "exit 0");
+    let program = stand_in(other.path(), &format!("rm -f \"$0\"; {NO_IMAGE}"), "exit 0");
     let seam = HostDockerCli::with_program(program.to_string_lossy().into_owned());
     let ready = ensure_image(&Silent, &seam, "some/image:1", &CancellationToken::new()).await;
     assert_eq!(ready, Err(RuntimeError::Unavailable));
@@ -468,4 +471,45 @@ async fn eac_grvn_a_refused_cli_pull_gives_the_stderr_of_the_runtime_as_its_caus
         seam.pull_image("some/image:1", CancellationToken::new()).await,
         Ok(PullEnd::Failed(None))
     );
+}
+
+/// EAC-FR-17: only an inspect answer that names the image as absent is an
+/// absent image. Any other failed inspect is a runtime that did not answer,
+/// and no pull starts on it.
+#[test]
+fn eac_17_only_a_named_absence_is_an_absent_image() {
+    use crate::tools::agent_exec::runtime::image_presence;
+    assert_eq!(image_presence(true, b""), Ok(true));
+    for absent in [
+        &b"Error: No such image: some/image:1\n"[..],
+        b"Error response from daemon: No such image: some/image:1",
+        b"Error: No such object: some/image:1",
+        b"Error: some/image:1: image not known",
+    ] {
+        assert_eq!(image_presence(false, absent), Ok(false), "{}", String::from_utf8_lossy(absent));
+    }
+    for unanswered in [
+        &b""[..],
+        b"Cannot connect to the Docker daemon at unix:///var/run/docker.sock.",
+        b"permission denied while trying to connect to the Docker daemon socket",
+    ] {
+        assert_eq!(image_presence(false, unanswered), Err(RuntimeError::Unavailable));
+    }
+}
+
+/// EAC-FR-17: a CLI whose inspect fails for a reason other than an absent
+/// image starts no pull.
+#[tokio::test]
+async fn eac_17_an_inspect_that_fails_for_another_reason_starts_no_pull() {
+    let dir = tempfile::TempDir::new().expect("a directory");
+    let mark = dir.path().join("pulled");
+    let program = stand_in(
+        dir.path(),
+        "echo 'Cannot connect to the Docker daemon' >&2; exit 1",
+        &format!("touch '{}'; exit 0", mark.to_string_lossy()),
+    );
+    let seam = HostDockerCli::with_program(program.to_string_lossy().into_owned());
+    let ready = ensure_image(&Silent, &seam, "some/image:1", &CancellationToken::new()).await;
+    assert_eq!(ready, Err(RuntimeError::Unavailable));
+    assert!(!mark.exists(), "no pull started");
 }

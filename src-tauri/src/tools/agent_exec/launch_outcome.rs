@@ -152,11 +152,11 @@ const REMOVE_RETRY_PAUSE: Duration = Duration::from_millis(500);
 
 /// EAC-FR-26: remove the container, and ask again where the runtime refused.
 /// A refusal can be short-lived, such as a removal that is already in progress.
-pub(super) async fn remove_confirmed<S: LogSink + Clone + Send + Sync + 'static>(
-    sink: &S,
-    runtime: &dyn DockerRuntime,
-    name: &str,
-) -> bool {
+pub(super) async fn remove_confirmed<S, R>(sink: &S, runtime: &R, name: &str) -> bool
+where
+    S: LogSink + Clone + Send + Sync + 'static,
+    R: DockerRuntime + ?Sized,
+{
     for attempt in 1..=REMOVE_ATTEMPTS {
         let refusal = match runtime.remove_container(name).await {
             Ok(()) => return true,

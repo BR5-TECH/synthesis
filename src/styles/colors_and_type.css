@@ -501,7 +501,8 @@ html, body {
    inherited `none` into it. This file loads first, so a local rule of the same
    weight (a diff gutter, a code label, a control) still makes its own part
    unselectable. The diff, PDF, CALM and diagram surfaces keep their own
-   selectable rules. */
+   selectable rules. Error and diagnostic text is reading content too, so a
+   user can copy a failure into a search or a report. */
 input,
 textarea,
 [contenteditable]:not([contenteditable="false"]),
@@ -519,7 +520,18 @@ textarea,
 .pp-detail__scroll,
 .miv-desc,
 .miv-error,
-.git-info__message {
+.git-info__message,
+.dds-question__ask-body,
+.graduation__pr-summary-body,
+.git-pr__body,
+.agent-surface__markdown-body,
+.create-pr__preview-body,
+.picker-error,
+.graduation__error,
+.draft-info__failure,
+.flow-error,
+.mermaid-error__detail,
+.ntf-toast__text {
   -webkit-user-select: text;
   user-select: text;
   cursor: auto;

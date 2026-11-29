@@ -300,5 +300,5 @@ impl<R: tauri::Runtime> rig::tool::PortableTool for ReadGraduationFileTool<R> {
 }
 
 #[cfg(test)]
-#[path = "read_graduation_file_tests.rs"]
+#[path = "tests/read_graduation_file_special.rs"]
 mod tests;

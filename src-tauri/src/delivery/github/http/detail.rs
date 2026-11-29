@@ -156,8 +156,8 @@ impl GithubTracker {
     /// in the address.
     pub(super) fn label_removed(&self, number: u64, label: &str) -> Result<(), String> {
         let name = crate::github_publication::client::urlencode(label);
-        self.rest("DELETE", &format!("{}/issues/{number}/labels/{name}", self.repo_path()), None)
-            .map(|_| ())
+        let path = format!("{}/issues/{number}/labels/{name}", self.repo_path());
+        self.rest_settled("DELETE", &path, None, 404)
     }
 
     /// GDP-FR-KOWL: set the `Status` of a Project item.

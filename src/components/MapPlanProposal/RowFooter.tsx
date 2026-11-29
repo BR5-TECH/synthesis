@@ -11,13 +11,15 @@ import type { RowStatus } from "../../state/mapPlan/derive";
 import { Icon } from "../icons";
 import type { MapPlanHost } from "./host";
 import { StatusWord } from "./parts";
-import { blockWord, closedWord, errorText } from "./words";
-import { rowTitle } from "../../state/mapPlan/derive";
+import { blockWord, closedWord, errorText, orphanSentence } from "./words";
+import { isRetryable, rowTitle } from "../../state/mapPlan/derive";
 
 export interface FooterActions {
   accept: () => void;
   reject: () => void;
   reopen: () => void;
+  /** MPV-FR-NOZO: apply the failed row again, with no agent. */
+  retry: () => void;
   reprepare: () => void;
   discuss: () => void;
 }
@@ -124,11 +126,36 @@ export function RowFooter({
   if (status === "failed") {
     const agent = proposer ? `@${proposer}` : "the agent";
     const pending = proposal.rows.some((r) => r.state === "waiting");
+    const retryable = isRetryable(row);
+    // MPV-FR-XNSC: the issue that a failed create made.
+    const made = row.kind === "create_issue" ? row.progress?.issue : undefined;
+    // MPV-FR-NOZO: GitHub can hold the issue of this create, so only a retry
+    // finds it; a re-prepare could make it twice.
+    const unknownCreate = row.kind === "create_issue" && retryable && made === undefined;
     return (
       <>
         <div className="pp-err" role="alert" data-testid="pp-failure">
           <Icon.ErrorCircle size={12} aria-hidden="true" />
-          <span>{errorText(row)}</span>
+          <span>
+            {errorText(row)}
+            {made && (
+              <>
+                {" "}
+                <a
+                  className="mono"
+                  href={made.url}
+                  data-testid="pp-orphan"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openLink(made.url);
+                  }}
+                >
+                  #{made.number}
+                </a>{" "}
+                {orphanSentence(made.projectItem)}
+              </>
+            )}
+          </span>
         </div>
         {reprepareRefusal && (
           <div className="pp-err" role="alert">
@@ -137,14 +164,14 @@ export function RowFooter({
         )}
         <div className="pp-act">
           <span className="pp-act__spacer" />
-          {proposal.reprepareRequestedAt ? (
+          {unknownCreate ? null : proposal.reprepareRequestedAt ? (
             <span className="pp-out" data-testid="pp-reprepare-asked">
               {agent} was asked to prepare it again
             </span>
           ) : (
             <button
               type="button"
-              className="btn btn--default btn--sm"
+              className={retryable ? "btn btn--ghost btn--sm" : "btn btn--default btn--sm"}
               disabled={pending || reprepareBusy}
               aria-describedby={pending ? reasonId : undefined}
               onClick={actions.reprepare}
@@ -152,7 +179,12 @@ export function RowFooter({
               Ask {agent} to re-prepare
             </button>
           )}
-          {pending && !proposal.reprepareRequestedAt && (
+          {retryable && (
+            <button type="button" className="btn btn--primary btn--sm" onClick={actions.retry}>
+              Retry
+            </button>
+          )}
+          {pending && !unknownCreate && !proposal.reprepareRequestedAt && (
             <span id={reasonId} className="pp-sr-only">
               Decide every pending change first.
             </span>

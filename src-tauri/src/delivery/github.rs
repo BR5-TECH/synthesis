@@ -198,7 +198,28 @@ pub(crate) fn log<R: Runtime>(app: &AppHandle<R>, level: LogLevel, message: &str
 /// The typed error of a GitHub code of `GPP-github-polling.md` (GPP-FR-SUFH)
 /// or of GitHub publication.
 pub fn github_error(code: &str) -> DeliveryError {
-    DeliveryError::new(code, error_text(code))
+    // GDP-FR-MHKY: a refusal names its HTTP status after `#`.
+    let (code, status) = match code.split_once('#') {
+        Some((code, status)) => (code, Some(status)),
+        None => (code, None),
+    };
+    let text = match code {
+        http::retry::ERR_RATE_LIMITED => {
+            "GitHub limited the rate of requests. Try again in a minute.".to_string()
+        }
+        http::retry::ERR_UNAVAILABLE => "GitHub is not available now. Try again.".to_string(),
+        http::retry::ERR_OUTCOME_UNKNOWN => "GitHub did not answer the create, so the issue can \
+             exist on GitHub. A retry looks for it before it creates it."
+            .to_string(),
+        other => error_text(other),
+    };
+    match status {
+        Some(status) => DeliveryError::new(
+            code,
+            format!("{} (HTTP {status})", text.trim_end_matches('.')) + ".",
+        ),
+        None => DeliveryError::new(code, text),
+    }
 }
 
 /// The typed error of a configuration that is not valid (GPP-FR-EHRC).
@@ -267,7 +288,30 @@ pub(crate) fn connect<R: Runtime>(
     let seam = app.state::<TrackerSeam>();
     let bound =
         TrackerRepository { host: repository.host, owner: repository.owner, name: repository.name };
-    Ok(seam.0.connect(&bound, &token.secret))
+    // GDP-FR-CZSY: each failed attempt of a request is a record. It names the
+    // operation, the status, and the GraphQL error type, and no request text.
+    let sink = app.clone();
+    let attempt_log: http::retry::AttemptLog = Arc::new(move |record| {
+        let level = if record.wait.is_some() { LogLevel::Warn } else { LogLevel::Error };
+        log(
+            &sink,
+            level,
+            if record.wait.is_some() {
+                "github request failed, sent again"
+            } else {
+                "github request failed"
+            },
+            crate::log_fields! {
+                "operation" => record.operation,
+                "code" => record.code.clone(),
+                "status" => record.status.map(|s| s.to_string()).unwrap_or_default(),
+                "graphql_type" => record.graphql_type.clone().unwrap_or_default(),
+                "attempt" => record.attempt,
+                "wait_ms" => record.wait.map(|w| w.as_millis() as u64).unwrap_or(0),
+            },
+        );
+    });
+    Ok(seam.0.connect_logged(&bound, &token.secret, attempt_log))
 }
 
 pub(crate) fn machine_store<R: Runtime>(

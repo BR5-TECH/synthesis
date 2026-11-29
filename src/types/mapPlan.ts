@@ -27,6 +27,19 @@ export interface MapPlanBlock {
 export interface MapPlanRowError {
   code: string;
   message: string;
+  /** GDP-FR-MSVS: the code of the error that stopped a `partial_edit`. */
+  cause?: string;
+  /** MPR-FR-MKZB: a retry can succeed. */
+  retryable?: boolean;
+}
+
+/** MPR-FR-TVOR: what the attempts of a row wrote. */
+export interface MapPlanRowProgress {
+  firstAttemptAt?: string;
+  /** GDP-FR-WIJB: the issue that a failed create made. */
+  issue?: { number: number; url: string; nodeId: string; projectItem: boolean; parent: boolean };
+  fieldsDone?: string[];
+  updatedAtAfter?: string;
 }
 
 /** MPR contract: what an accepted row produced. */
@@ -81,6 +94,8 @@ interface MapPlanRowBase {
   blockedBy: MapPlanBlock | null;
   error: MapPlanRowError | null;
   result: MapPlanRowResult | null;
+  /** MPR-FR-TVOR. */
+  progress?: MapPlanRowProgress | null;
 }
 
 /** MPR-FR-TQVZ: one row of a proposal. */

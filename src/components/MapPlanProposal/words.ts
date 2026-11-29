@@ -34,6 +34,16 @@ export function errorText(row: MapPlanRow): string {
   return error.message && error.message !== "" ? error.message : error.code;
 }
 
+/** MPV-FR-XNSC: what the strip says after the number of an issue that a failed create made. */
+export function orphanSentence(onProject: boolean): string {
+  return onProject ? "exists on GitHub." : "exists on GitHub and is not on the Project yet.";
+}
+
+/** MPV-FR-BCWB: the control that retries every row that failed for a temporary cause. */
+export function retryFailedLabel(count: number): string {
+  return `Retry failed (${count})`;
+}
+
 /** A field value as plain words, or the word for none. */
 export function plainValue(value: unknown, none = "none"): string {
   if (value === null || value === undefined || value === "") return none;

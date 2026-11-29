@@ -147,6 +147,7 @@ fn as_waiting(mut row: MapPlanRow) -> MapPlanRow {
     row.blocked_by = None;
     row.error = None;
     row.result = None;
+    row.progress = None;
     row
 }
 

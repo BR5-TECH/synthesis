@@ -67,6 +67,11 @@ export function rowStatus(row: MapPlanRow, busy: boolean): RowStatus {
   }
 }
 
+/** MPR-FR-MKZB, MPV-FR-NOZO: the row failed for a cause that a retry can get past. */
+export function isRetryable(row: MapPlanRow): boolean {
+  return row.state === "failed" && row.error?.retryable === true;
+}
+
 /** The key of a row of a proposal in a set of busy rows. */
 export function rowId(proposalId: string, rowKey: string): string {
   return `${proposalId}\u0000${rowKey}`;

@@ -392,6 +392,7 @@ where
             PlanFactsQuery {
                 need_types: needs.types,
                 need_labels: needs.labels,
+                need_plan: needs.plan,
                 numbers: needs.numbers,
             },
         )

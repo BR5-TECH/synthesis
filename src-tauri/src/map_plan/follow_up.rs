@@ -48,7 +48,8 @@ fn turn_runs<R: tauri::Runtime>(
 }
 
 /// MPR-FR-IANE: whether the proposal wants its follow-up now. No row waits, a
-/// row is accepted, no row failed with `changed_on_tracker`, and the proposal
+/// row is accepted, no row failed with `changed_on_tracker` or with a
+/// retryable error (MPR-FR-MKZB), and the proposal
 /// records no re-prepare request and no follow-up request.
 pub fn wants_follow_up(proposal: &MapPlanProposal) -> bool {
     let rows = &proposal.rows;
@@ -60,6 +61,7 @@ pub fn wants_follow_up(proposal: &MapPlanProposal) -> bool {
             r.state == RowState::Failed
                 && r.error.as_ref().is_some_and(|e| e.code == ERR_CHANGED_ON_TRACKER)
         })
+        && !rows.iter().any(super::rules::retryable_failure)
 }
 
 /// The title of the issue of a row, or the name of its draft.

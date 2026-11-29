@@ -845,7 +845,10 @@ fn nothing_an_author_can_reach_varies_the_retry_policy() {
     // deadline. `retry_voice_capture` (per
     // `../specifications/core/VOP-voice-ai-providers.md` VOP-FR-IAFL) sends
     // one held recording again, and it carries none of these either.
-    const ASKS_AGAIN: [&str; 6] = [
+    // `retry_map_plan_row` (MPR-FR-SKZQ) applies one failed plan row again, and
+    // carries no attempt count or wait either.
+    const ASKS_AGAIN: [&str; 7] = [
+        "retry_map_plan_row",
         "retry_agent_turn",
         "retry_work_stream_update",
         "retry_draft_publication",

@@ -25,7 +25,7 @@ mod updating;
 mod tests;
 
 pub use commands::*;
-pub use deciding::{accept_row, reject_row, reopen_row, request_reprepare};
+pub use deciding::{accept_row, reject_row, reopen_row, request_reprepare, retry_row};
 pub use errors::MAP_PLAN_PROPOSALS_CHANGED;
 pub use fingerprints::{
     fingerprint_of, read_fingerprints, write_fingerprints, FingerprintRecord, ReferenceFingerprint,

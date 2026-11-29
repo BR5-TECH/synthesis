@@ -285,8 +285,9 @@ fn the_first_page_gives_the_catalog() {
     assert_eq!(calls.iter().filter(|c| c.as_str() == "list_labels").count(), 1);
 }
 
-// PIR-FR-DFKG: where the labels cannot be read, the catalog holds `labels: null`
-// and the call still succeeds.
+// PIR-FR-DFKG, PIR-FR-QKAT: where the labels cannot be read, the catalog holds
+// `labels: null` and the call still succeeds. The failed plan read makes the
+// page come from the read cache, marked stale.
 #[test]
 fn unreadable_labels_leave_the_catalog_without_labels() {
     let f = PlanFixture::new();
@@ -294,6 +295,7 @@ fn unreadable_labels_leave_the_catalog_without_labels() {
     f.h.fake.lock().read_error = Some("github_request_failed".into());
     let again = run(&list(&f), json!({})).unwrap();
     assert_eq!(again["catalog"]["labels"], Value::Null);
+    assert_eq!(again["stale"], json!(true));
     assert_eq!(numbers(&again), vec![1, 2, 3]);
     assert_eq!(again["catalog"]["types"], json!(["Epic", "Feature", "Task"]));
 }
@@ -399,10 +401,11 @@ fn a_number_that_is_not_a_plan_issue_is_refused() {
     );
 }
 
-// PIR-FR-NRLP, GDP-FR-LKXA: a list and a search answer from the read cache and
-// name its `read_at`; a read of one issue asks GitHub now.
+// PIR-FR-NRLP, PIR-FR-QKAT, GDP-FR-LKXA: a later page answers from the read
+// cache and names its `read_at`; a first page and a search read the plan from
+// GitHub and replace the cache; a read of one issue asks GitHub now.
 #[test]
-fn a_list_and_a_search_answer_from_the_cache_and_a_read_asks_github() {
+fn a_first_page_and_a_search_read_github_and_a_later_page_the_cache() {
     let f = PlanFixture::new();
     run(&list(&f), json!({})).unwrap();
     let cached = f.h.cache().expect("a read cache");
@@ -411,17 +414,45 @@ fn a_list_and_a_search_answer_from_the_cache_and_a_read_asks_github() {
         "Changed on GitHub".into();
 
     let listed = run(&list(&f), json!({ "offset": 1 })).unwrap();
-    let found = run(&search(&f), json!({ "query": "Issue" })).unwrap();
     assert_eq!(listed["readAt"], json!(cached.read_at));
-    assert_eq!(found["readAt"], json!(cached.read_at));
-    assert_eq!((listed["stale"].clone(), found["stale"].clone()), (json!(false), json!(false)));
+    assert_eq!(listed["stale"], json!(false));
     assert!(f.h.fake.calls().is_empty(), "no request: {:?}", f.h.fake.calls());
     assert_eq!(listed["issues"][0]["title"], "Issue 2");
 
+    let found = run(&search(&f), json!({ "query": "Changed" })).unwrap();
+    assert_eq!(found["stale"], json!(false));
+    assert_eq!(found["issues"][0]["title"], "Changed on GitHub");
+    assert!(f.h.fake.calls().iter().any(|c| c.starts_with("read_project")));
+    assert_eq!(f.h.cache().unwrap().issue(2).unwrap().title, "Changed on GitHub");
+
+    f.h.fake.lock().issues.iter_mut().find(|i| i.number == 2).unwrap().title = "Again".into();
+    let first = run(&list(&f), json!({})).unwrap();
+    let titles: Vec<&Value> =
+        first["issues"].as_array().unwrap().iter().map(|i| &i["title"]).collect();
+    assert!(titles.contains(&&json!("Again")), "{titles:?}");
+
+    f.h.fake.lock().issues.iter_mut().find(|i| i.number == 2).unwrap().title = "Current".into();
     let current = run(&read(&f), json!({ "number": 2 })).unwrap();
-    assert_eq!(current["title"], "Changed on GitHub");
+    assert_eq!(current["title"], "Current");
     assert_eq!(current["stale"], false);
     assert!(f.h.fake.calls().iter().any(|c| c.starts_with("read_issue_detail 2")));
+}
+
+// PIR-FR-QKAT: a first page and a search whose GitHub read fails answer from
+// the read cache, marked stale.
+#[test]
+fn a_failed_plan_read_answers_from_the_cache_marked_stale() {
+    let f = PlanFixture::new();
+    run(&list(&f), json!({})).unwrap();
+    let cached = f.h.cache().expect("a read cache");
+    f.h.fake.lock().read_error = Some("github_unreachable".into());
+    let listed = run(&list(&f), json!({})).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        (listed["stale"].clone(), listed["readAt"].clone()),
+        (json!(true), json!(cached.read_at))
+    );
+    let found = run(&search(&f), json!({ "query": "Issue" })).unwrap();
+    assert_eq!(found["stale"], json!(true));
 }
 
 // PIR-FR-NRLP: a failed read falls back to the cache and says so.

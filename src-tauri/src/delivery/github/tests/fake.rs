@@ -43,7 +43,15 @@ pub struct FakeState {
     pub calls: Vec<String>,
     /// Fail every write after this many writes succeeded.
     pub writes_before_failure: Option<usize>,
+    /// The code of the failure of `writes_before_failure`, else
+    /// `github_request_failed`.
+    pub failure_code: Option<String>,
     pub writes: usize,
+    /// GDP-FR-WMQK: the next `create_issue` makes the issue and answers
+    /// `github_outcome_unknown`. It applies once.
+    pub create_lost: bool,
+    /// GDP-FR-LQWE: the issues that a lookup never takes.
+    pub excluded: Vec<u64>,
     /// The start of the call text of one write whose answer is lost: the
     /// write takes effect, and the call answers `github_unreachable`. It
     /// applies once. Only `add_project_item` honours it.
@@ -163,6 +171,9 @@ impl FakeTracker {
                 pull_requests: Vec::new(),
                 current_parents: Vec::new(),
                 on_write: None,
+                failure_code: None,
+                create_lost: false,
+                excluded: Vec::new(),
             }),
         }
     }
@@ -208,7 +219,10 @@ impl FakeTracker {
         }
         s.calls.push(call);
         if s.writes_before_failure.is_some_and(|n| s.writes >= n) {
-            return Err(crate::github_polling::records::ERR_REQUEST_FAILED.into());
+            let code = s.failure_code.clone();
+            return Err(
+                code.unwrap_or_else(|| crate::github_polling::records::ERR_REQUEST_FAILED.into())
+            );
         }
         s.writes += 1;
         s.clock += 1;
@@ -353,7 +367,28 @@ impl TrackerAdapter for FakeTracker {
         if !new.labels.is_empty() {
             s.issue_labels.insert(number, new.labels.clone());
         }
+        if std::mem::take(&mut s.create_lost) {
+            return Err(super::super::http::retry::ERR_OUTCOME_UNKNOWN.into());
+        }
         Ok(created)
+    }
+
+    fn find_created_issue(&self, title: &str, since: &str) -> Result<Option<TrackerIssue>, String> {
+        let mut s = self.lock();
+        s.calls.push(format!("list_created_issues {since}"));
+        if let Some(code) = &s.read_error {
+            return Err(code.clone());
+        }
+        let excluded = s.excluded.clone();
+        Ok(s.issues
+            .iter()
+            .rev()
+            .find(|i| i.title == title && !excluded.contains(&i.number))
+            .cloned())
+    }
+
+    fn exclude_from_lookup(&self, numbers: &[u64]) {
+        self.lock().excluded.extend(numbers.iter().copied());
     }
 
     fn update_issue(&self, number: u64, change: &IssueChange) -> Result<(), String> {
@@ -407,7 +442,10 @@ impl TrackerAdapter for FakeTracker {
         let number: u64 =
             issue_node_id.trim_start_matches("I_").parse().map_err(|_| "github_request_failed")?;
         let item = format!("ITEM_{number}");
-        s.board.push((item.clone(), None, Board::Issue(number)));
+        // An issue that is on the Project gives its item, as GitHub does.
+        if !s.board.iter().any(|(id, _, _)| id == &item) {
+            s.board.push((item.clone(), None, Board::Issue(number)));
+        }
         s.lose(&call)?;
         Ok(item)
     }

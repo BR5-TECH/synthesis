@@ -108,9 +108,10 @@ fn create_issue_posts_the_issue() {
     };
     t.create_issue(&plain).unwrap();
     assert_eq!(sent(&r), [rest("POST", "/issues", Some(json!({ "title": "T", "body": "" })))]);
-    // An answer with no number is a failed request.
+    // GDP-FR-WMQK: an answer with no number can follow a create that made the
+    // issue, so its outcome is unknown.
     let (t, _) = recorded(vec![json!({})]);
-    assert_eq!(t.create_issue(&plain).unwrap_err(), ERR_REQUEST_FAILED);
+    assert_eq!(t.create_issue(&plain).unwrap_err(), retry::ERR_OUTCOME_UNKNOWN);
 }
 
 /// GDP-FR-DTPB, GDP-FR-EJTS: `update_issue` patches only the fields it is

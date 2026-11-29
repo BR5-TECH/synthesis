@@ -53,6 +53,38 @@
 .mdc__node:hover { border-color: var(--border-3); }
 .mdc__node-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* SMP-FR-XASD: the way back from a node, before its name. It reads as the
+   parent step of a trail (Whole map > node), so it is quiet: no fill, the
+   secondary text colour, and the chip border only on hover. */
+/* SMP-FR-XASD, SMP-FR-EIUP: in a narrow Map column the eyebrow gives up its
+   room to the way back and to the node name. */
+.map-discussion .dds-discussion__title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The node name keeps its room: in a narrow column the control gives up its
+   words first, down to the icon. */
+.mdc__whole {
+  flex: 0 100 auto;
+  min-width: calc(var(--ctl-h-xs) + 2px);
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: var(--ctl-h-xs);
+  padding: 0 var(--sp-2);
+  font-family: inherit;
+  font-size: var(--fs-ui-xs);
+  white-space: nowrap;
+  color: var(--fg-3);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.mdc__whole-label { min-width: 0; overflow: hidden; text-overflow: clip; white-space: nowrap; }
+.mdc__whole > svg { flex: none; }
+.mdc__whole:hover { color: var(--fg-1); border-color: var(--border-3); }
+.mdc__whole:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+
 /* SMP-FR-DUUU: the Focus chip, above the field of the composer. */
 .mdc-focus {
   display: flex;

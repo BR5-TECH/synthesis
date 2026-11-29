@@ -365,3 +365,87 @@ fn every_outcome_releases_the_index() {
     crate::graduation::revert_run_commits(&worktree, &[run]).expect("reverted");
     assert_index_free(&worktree);
 }
+
+// GRD-FR-TXNE: a file the failed move created, which the original head does
+// not hold, is taken out of the tree and the index again, so the worktree is
+// as it was.
+#[test]
+fn the_put_back_removes_a_file_the_move_created() {
+    let fx = Fixture::new();
+    let worktree = fx.stream("editor").worktree();
+    commit_file(&worktree, "a.txt", "before\n");
+    let repo = git2::Repository::open(&worktree).expect("the stream's repository");
+    let original = repo.head().and_then(|head| head.peel_to_commit()).expect("the head");
+    // What a move that stopped part of the way leaves: a new file, staged.
+    access(&worktree).write_text_atomic(worktree.join("new.txt"), "moved\n").expect("written");
+    let mut index = repo.index().expect("the index");
+    index.add_path(Path::new("new.txt")).expect("staged");
+    index.write().expect("written");
+
+    crate::graduation::commit::restore_paths(&repo, &original, &["new.txt".into()])
+        .expect("put back");
+
+    assert_eq!(read(&worktree, "new.txt"), None, "the created file is gone");
+    let statuses = repo.statuses(None).expect("statuses");
+    assert!(statuses.is_empty(), "the tree and the index are as the original head");
+}
+
+// GRD-FR-TXNE: the put-back reads each path as a path, not as a pattern, so a
+// written file named like a pattern does not reach the author's other files.
+#[test]
+fn the_put_back_reads_a_path_with_pattern_characters_as_a_path() {
+    let fx = Fixture::new();
+    let worktree = fx.stream("editor").worktree();
+    commit_file(&worktree, "a1.txt", "before\n");
+    commit_file(&worktree, "a[1].txt", "before\n");
+    let repo = git2::Repository::open(&worktree).expect("the stream's repository");
+    let original = repo.head().and_then(|head| head.peel_to_commit()).expect("the head");
+    access(&worktree).write_text_atomic(worktree.join("a[1].txt"), "moved\n").expect("written");
+    access(&worktree).write_text_atomic(worktree.join("a1.txt"), "author\n").expect("written");
+
+    crate::graduation::commit::restore_paths(&repo, &original, &["a[1].txt".into()])
+        .expect("put back");
+
+    assert_eq!(read(&worktree, "a[1].txt").as_deref(), Some("before\n"));
+    assert_eq!(read(&worktree, "a1.txt").as_deref(), Some("author\n"), "the author's file is kept");
+}
+
+// GRD-FR-TMFL: an ignored file where the revert writes a file back is work at
+// that path, so the revert refuses `revert_worktree_dirty` and keeps it.
+#[test]
+fn an_ignored_file_where_the_revert_writes_refuses_and_is_kept() {
+    let fx = Fixture::new();
+    let worktree = fx.stream("editor").worktree();
+    commit_file(&worktree, "local.cfg", "tracked\n");
+    let repo = git2::Repository::open(&worktree).expect("the stream's repository");
+    let mut index = repo.index().expect("the index");
+    index.remove_path(Path::new("local.cfg")).expect("removed from the index");
+    index.write().expect("written");
+    let tree = repo.find_tree(index.write_tree().expect("a tree")).expect("a tree");
+    let signature = repo.signature().expect("a signature");
+    let head = repo.head().and_then(|head| head.peel_to_commit()).expect("the head");
+    let run = repo
+        .commit(Some("HEAD"), &signature, &signature, "run removes local.cfg", &tree, &[&head])
+        .expect("committed")
+        .to_string();
+    let exclude = repo.commondir().join("info").join("exclude");
+    crate::fs::FsAccess::builder()
+        .allow_root(repo.commondir().to_path_buf())
+        .build()
+        .expect("the Git folder")
+        .write_text_atomic(&exclude, "local.cfg\n")
+        .expect("the exclude file is written");
+    access(&worktree).write_text_atomic(worktree.join("local.cfg"), "author\n").expect("written");
+    let repo = git2::Repository::open(&worktree).expect("read again, with the new exclude");
+    assert!(
+        repo.status_file(Path::new("local.cfg")).expect("a status").is_ignored(),
+        "the file is ignored, not only untracked"
+    );
+    let before = head_of(&worktree);
+
+    let refused = crate::graduation::revert_run_commits(&worktree, &[run]);
+
+    assert_eq!(refused, Err(crate::graduation::ERR_REVERT_WORKTREE_DIRTY.to_string()));
+    assert_eq!(read(&worktree, "local.cfg").as_deref(), Some("author\n"));
+    assert_eq!(head_of(&worktree), before);
+}

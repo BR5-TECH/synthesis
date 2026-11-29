@@ -283,6 +283,8 @@ pub(super) fn restore_paths(
 ) -> Result<(), git2::Error> {
     let mut checkout = git2::build::CheckoutBuilder::new();
     checkout.force().remove_untracked(false).overwrite_ignored(false);
+    // Each entry is a path, not a pattern: `a[1].txt` must not reach `a1.txt`.
+    checkout.disable_pathspec_match(true);
     for path in paths {
         checkout.path(path);
     }
@@ -305,7 +307,10 @@ fn holds_work_at(repo: &git2::Repository, changed: &[String]) -> Result<bool, St
         return Ok(false);
     }
     let mut status = git2::StatusOptions::new();
-    status.include_untracked(true).recurse_untracked_dirs(true).include_ignored(false);
+    // An ignored file is the author's too: the safe move does not write over
+    // it, so it is named here as work at the path rather than left to fail
+    // the move with Git's own words.
+    status.include_untracked(true).recurse_untracked_dirs(true).include_ignored(true);
     let statuses = repo.statuses(Some(&mut status)).map_err(|e| e.to_string())?;
     Ok(statuses.iter().any(|e| {
         let Ok(path) = e.path() else {

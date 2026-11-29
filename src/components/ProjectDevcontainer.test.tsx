@@ -43,6 +43,10 @@ let configs: string[];
 /** SET-FR-XEAU: how many of the next "list devcontainer configs" calls fail. */
 let failListings: number;
 let cli: DevcontainerCli;
+/** SET-FR-FTQV: how many of the next "load devcontainer cli" calls fail. */
+let failCliReads: number;
+/** SET-FR-FTQV: "load isolation settings" fails. */
+let failIsolation: boolean;
 let isolationMode: "none" | "microsandbox";
 let refuseBuild: string | null;
 let refuseFeature: unknown;
@@ -57,6 +61,8 @@ beforeEach(() => {
   failListings = 0;
   cli = { path: "/usr/local/bin/devcontainer", state: "verified", version: "0.91.0", verifiedAt: "t" };
   isolationMode = "none";
+  failCliReads = 0;
+  failIsolation = false;
   refuseBuild = null;
   refuseFeature = null;
   inFlight = null;
@@ -89,8 +95,13 @@ beforeEach(() => {
         });
         return stored;
       case "load_devcontainer_cli":
+        if (failCliReads > 0) {
+          failCliReads -= 1;
+          throw "settings_read_failed: /Users/someone/.synthesis/settings.toml";
+        }
         return cli;
       case "load_isolation_settings":
+        if (failIsolation) throw "settings_read_failed: /Users/someone/.synthesis/isolation.toml";
         return { settings: { mode: isolationMode } };
       case "get_project_agentic_integration":
         return { vendor: "claude_code", resolution: "inherited", override: null };
@@ -334,5 +345,68 @@ describe("a failed read of the configs (SET-FR-XEAU)", () => {
       .flatMap((c) => (c[1] as { records: Array<{ message: string; level: string }> }).records)
       .filter((r) => r.message === "devcontainer.json files could not be listed");
     expect(records.map((r) => r.level)).toEqual(["WARN"]);
+  });
+});
+
+/** The log records with this message, read after a flush. */
+function logged(message: string) {
+  flushLogs();
+  return invokeMock.mock.calls
+    .filter((c) => c[0] === "append_log_records")
+    .flatMap((c) => (c[1] as { records: Array<{ message: string; level: string; fields?: unknown }> }).records)
+    .filter((r) => r.message === message);
+}
+
+describe("a failed read of the dev container CLI (SET-FR-FTQV)", () => {
+  it("SET-FR-FTQV: the panel says so with Retry in place of the CLI state, and Build stays disabled", async () => {
+    failCliReads = 1;
+    render(<ProjectAgentEnvironment />);
+    const line = await screen.findByTestId("devcontainer-cli-failed");
+    expect(line).toHaveTextContent("The dev container CLI could not be read.");
+    expect(screen.queryByText("Reading the dev container CLI…")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Global settings → Docker" })).toBeInTheDocument();
+    expect(screen.getByText("Verify the dev container CLI in Global settings first.")).toBeInTheDocument();
+  });
+
+  it("SET-FR-FTQV: Retry reads the CLI again, and its state replaces the line", async () => {
+    failCliReads = 1;
+    render(<ProjectAgentEnvironment />);
+    const line = await screen.findByTestId("devcontainer-cli-failed");
+    await userEvent.click(within(line).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Dev container CLI verified (0.91.0)")).toBeInTheDocument();
+    expect(screen.queryByTestId("devcontainer-cli-failed")).not.toBeInTheDocument();
+    expect(calls("load_devcontainer_cli")).toHaveLength(2);
+  });
+
+  it("SET-FR-FTQV: a Retry that fails again keeps the line", async () => {
+    failCliReads = 2;
+    render(<ProjectAgentEnvironment />);
+    const line = await screen.findByTestId("devcontainer-cli-failed");
+    await userEvent.click(within(line).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(calls("load_devcontainer_cli")).toHaveLength(2));
+    expect(screen.getByTestId("devcontainer-cli-failed")).toBe(line);
+  });
+
+  it("SET-FR-FTQV: the failure is logged with its kind and without its text", async () => {
+    failCliReads = 1;
+    render(<ProjectAgentEnvironment />);
+    await screen.findByTestId("devcontainer-cli-failed");
+    const records = logged("the dev container CLI could not be read");
+    expect(records.map((r) => r.level)).toEqual(["WARN"]);
+    expect(JSON.stringify(records)).not.toContain("/Users/someone");
+  });
+
+  it("SET-FR-FTQV, SET-FR-CLXD: a failed isolation read states nothing about Microsandbox, and is logged", async () => {
+    failIsolation = true;
+    // The mode the read would have answered, had it not failed.
+    isolationMode = "microsandbox";
+    render(<ProjectAgentEnvironment />);
+    await screen.findByText(/Dev container CLI verified/);
+    await waitFor(() =>
+      expect(logged("the isolation settings could not be read for the dev container panel")).toHaveLength(1),
+    );
+    expect(screen.queryByText(/Microsandbox does not apply/)).not.toBeInTheDocument();
+    const records = logged("the isolation settings could not be read for the dev container panel");
+    expect(JSON.stringify(records)).not.toContain("/Users/someone");
   });
 });

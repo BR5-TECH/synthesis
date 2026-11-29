@@ -73,8 +73,8 @@ impl DockerRuntime for Removing {
 fn a_container_is_live_until_its_removal_is_confirmed() {
     let live = LiveContainers::default();
     let runtime = Removing::new(&[]);
-    live.register("synthesis-agent-a", runtime.clone());
-    live.register("synthesis-agent-b", runtime);
+    assert!(live.register("synthesis-agent-a", runtime.clone()));
+    assert!(live.register("synthesis-agent-b", runtime));
     let mut names = live.names();
     names.sort();
     assert_eq!(names, ["synthesis-agent-a", "synthesis-agent-b"]);
@@ -86,6 +86,30 @@ fn a_container_is_live_until_its_removal_is_confirmed() {
     assert_eq!(live.names(), ["synthesis-agent-b"]);
 }
 
+// EAC-FR-KCVM: after the exit removal started, the registry takes no new
+// container, and the exit has nothing more to remove.
+#[tokio::test(start_paused = true)]
+async fn after_the_exit_removal_no_container_registers() {
+    let live = LiveContainers::default();
+    let runtime = Removing::new(&[]);
+    assert!(live.register("synthesis-agent-before", runtime.clone()));
+
+    assert!(remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await.is_empty());
+
+    assert!(!live.register("synthesis-agent-after", runtime.clone()), "refused after exit");
+    assert!(live.names().is_empty());
+    assert!(remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await.is_empty());
+    assert_eq!(runtime.asked(), ["synthesis-agent-before"], "the late one was never asked");
+}
+
+// EAC-FR-KCVM: the registry closes also where the exit found it empty.
+#[tokio::test(start_paused = true)]
+async fn an_empty_exit_closes_the_registry_too() {
+    let live = LiveContainers::default();
+    assert!(remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await.is_empty());
+    assert!(!live.register("synthesis-agent-late", Removing::new(&[])));
+}
+
 // EAC-FR-XPCH, EAC-FR-26: at exit, every live container is removed through the
 // runtime that created it, and the registry is then empty.
 #[tokio::test(start_paused = true)]
@@ -93,8 +117,8 @@ async fn the_exit_removes_every_live_container_through_its_own_runtime() {
     let live = LiveContainers::default();
     let first = Removing::new(&[]);
     let second = Removing::new(&[]);
-    live.register("synthesis-agent-a", first.clone());
-    live.register("synthesis-agent-b", second.clone());
+    assert!(live.register("synthesis-agent-a", first.clone()));
+    assert!(live.register("synthesis-agent-b", second.clone()));
 
     let failed = remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await;
 
@@ -110,8 +134,8 @@ async fn the_exit_removes_every_live_container_through_its_own_runtime() {
 async fn a_refused_removal_is_named_and_the_others_still_go() {
     let live = LiveContainers::default();
     let runtime = Removing::new(&[("synthesis-agent-bad", Answer::Refused)]);
-    live.register("synthesis-agent-bad", runtime.clone());
-    live.register("synthesis-agent-good", runtime.clone());
+    assert!(live.register("synthesis-agent-bad", runtime.clone()));
+    assert!(live.register("synthesis-agent-good", runtime.clone()));
 
     let failed = remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await;
 
@@ -128,8 +152,8 @@ async fn a_runtime_that_never_answers_cannot_hold_the_exit_past_the_bound() {
         ("synthesis-agent-a", Answer::NeverAnswers),
         ("synthesis-agent-b", Answer::NeverAnswers),
     ]);
-    live.register("synthesis-agent-a", hung.clone());
-    live.register("synthesis-agent-b", hung.clone());
+    assert!(live.register("synthesis-agent-a", hung.clone()));
+    assert!(live.register("synthesis-agent-b", hung.clone()));
 
     let started = tokio::time::Instant::now();
     let mut failed = remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await;
@@ -156,8 +180,8 @@ async fn a_bound_that_passes_names_only_the_removals_that_did_not_confirm() {
         ("synthesis-agent-mixed-done", Answer::Removed),
         ("synthesis-agent-mixed-hung", Answer::NeverAnswers),
     ]);
-    live.register("synthesis-agent-mixed-done", runtime.clone());
-    live.register("synthesis-agent-mixed-hung", runtime.clone());
+    assert!(live.register("synthesis-agent-mixed-done", runtime.clone()));
+    assert!(live.register("synthesis-agent-mixed-hung", runtime.clone()));
 
     let failed = remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await;
 
@@ -198,8 +222,8 @@ async fn each_failed_removal_is_one_error_that_names_the_container() {
         ("synthesis-agent-records-bad", Answer::Refused),
         ("synthesis-agent-records-good", Answer::Removed),
     ]);
-    live.register("synthesis-agent-records-bad", runtime.clone());
-    live.register("synthesis-agent-records-good", runtime);
+    assert!(live.register("synthesis-agent-records-bad", runtime.clone()));
+    assert!(live.register("synthesis-agent-records-good", runtime));
 
     remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await;
 

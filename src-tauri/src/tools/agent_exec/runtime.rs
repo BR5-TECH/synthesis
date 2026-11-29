@@ -162,6 +162,18 @@ pub enum RuntimeError {
     LaunchFailed(String),
 }
 
+impl RuntimeError {
+    /// A short, stable token for a log field. It carries none of the runtime's
+    /// own words (EAC-FR-29).
+    pub fn kind(&self) -> &'static str {
+        match self {
+            RuntimeError::Unavailable => "runtime_unavailable",
+            RuntimeError::ImageUnavailable => "image_unavailable",
+            RuntimeError::LaunchFailed(_) => "launch_failed",
+        }
+    }
+}
+
 /// EAC-FR-GRVN: how one pull of a configured image ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PullEnd {

@@ -39,7 +39,9 @@ pub(super) async fn ensure_image<S: LogSink + Clone + Send + Sync + 'static>(
                 &BUFFER,
                 &[Domain::Ai, Domain::Backend],
                 "configured image could not be inspected",
-                log_fields! { "image" => image, "error" => format!("{error:?}") },
+                // The kind and no text: the runtime's own words stay out of
+                // the log (EAC-FR-29).
+                log_fields! { "image" => image, "error" => error.kind() },
             );
             return Err(error);
         }

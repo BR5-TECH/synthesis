@@ -757,8 +757,24 @@ impl AgentCliExecutor {
             (Some(runtime), _, _, _) => {
                 // EAC-FR-XPCH: from here until its removal is confirmed, the
                 // application exit removes this container.
-                let live = super::live_containers::production();
-                live.register(&container_name, runtime.clone());
+                let live = self.live_containers;
+                // EAC-FR-KCVM: after the exit removal started, nothing would
+                // remove this container, so it is not started.
+                if !live.register(&container_name, runtime.clone()) {
+                    logging::log_warn(
+                        sink,
+                        &BUFFER,
+                        &[Domain::Ai, Domain::Backend],
+                        "agent container not started: the application is exiting",
+                        log_fields! {
+                            "vendor" => vendor.as_str(),
+                            "container" => container_name.as_str(),
+                        },
+                    );
+                    return Err(AgentExecutionError::LaunchFailed(
+                        "the application is exiting".to_string(),
+                    ));
+                }
                 let outcome = runtime
                     .run(RunRequest {
                         argv: &argv,

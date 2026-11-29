@@ -612,15 +612,28 @@ pub fn check_targets<R: Runtime>(app: &AppHandle<R>) {
 pub const CHECK_PERIOD: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Starts the watch of TRS-FR-RKAW once for the process. It runs for every open
-/// project, in that project's context.
+/// project, in that project's context. Each pass opens repositories and lists
+/// worktrees, so it runs on a blocking thread and never on an async worker.
 pub fn start_watch<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         loop {
             tokio::time::sleep(CHECK_PERIOD).await;
-            crate::project_scope::for_each_project(&app, || check_targets(&app));
+            run_check_pass(&app).await;
         }
     });
+}
+
+/// TRS-FR-RKAW: one pass of the watch, on a blocking thread. A pass that does
+/// not return is an `ERROR` record, and the next pass runs as usual.
+async fn run_check_pass<R: Runtime>(app: &AppHandle<R>) {
+    use crate::project_scope::context::JoinLogged as _;
+    let pass = app.clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        crate::project_scope::for_each_project(&pass, || check_targets(&pass));
+    })
+    .await
+    .join_logged(app, "terminals::check_targets");
 }
 
 /// TRS-FR-OTLH: an application exit ends every session of every project.

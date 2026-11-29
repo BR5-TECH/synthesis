@@ -574,6 +574,47 @@ fn labels_read_from_json_and_reach_the_request() {
     assert_eq!(labelled["labels"], serde_json::json!(["bug"]));
 }
 
+// GHP-FR-RVCF: two publications of one note run one at a time. The second
+// waits for the first, reads the note after it was deleted, is refused with
+// `note_not_found`, and creates no issue.
+#[test]
+fn a_second_publication_of_a_note_creates_no_second_issue() {
+    let (s, id) = note_session();
+    s.app.manage(note::NotePublications::default());
+    let publications = s.app.state::<note::NotePublications>();
+    let held = publications.turns.enter();
+    let spawn = |id: String| {
+        let app = s.handle();
+        std::thread::spawn(move || {
+            note::publish_note_to_github_impl(
+                &app,
+                id,
+                "Check numbering".to_string(),
+                "The body.".to_string(),
+                NotePublicationChoiceInput::default(),
+            )
+        })
+    };
+    let first = spawn(id.clone());
+    crate::delivery::github::tests::wait_until("the first publication waits", || {
+        publications.turns.tickets_taken() >= 2
+    });
+    let second = spawn(id.clone());
+    crate::delivery::github::tests::wait_until("the second publication waits", || {
+        publications.turns.tickets_taken() >= 3
+    });
+    assert_eq!(creates(&s), 0, "no issue while the turn is held");
+
+    drop(held);
+    let first = first.join().unwrap().expect("the first publication completes");
+    let second = second.join().unwrap();
+
+    assert!(matches!(first, NotePublicationOutcome::Published { .. }), "{first:?}");
+    assert_eq!(second, Err(ERR_NOTE_NOT_FOUND.to_string()));
+    assert_eq!(creates(&s), 1, "one issue");
+    assert!(!note_exists(&s, &id));
+}
+
 // GHP-FR-JGNI: the outcome serializes as the frontend reads it.
 #[test]
 fn the_outcome_serializes_as_the_frontend_reads_it() {

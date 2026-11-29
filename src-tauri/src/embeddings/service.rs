@@ -193,6 +193,9 @@ pub(super) struct State {
     pub project: Option<Project>,
     pub next_serial: u64,
     pub last_progress_emit: Option<Instant>,
+    /// EMB-FR-RMZH: the project closed and no mount came after it. The worker
+    /// thread ends when it sees this, and no model is loaded while it holds.
+    pub closed: bool,
 }
 
 /// What a mount hands the service.
@@ -248,6 +251,7 @@ impl EmbeddingsService {
                 project: None,
                 next_serial: 1,
                 last_progress_emit: None,
+                closed: false,
             }),
             wake: Condvar::new(),
             epoch: AtomicU64::new(0),
@@ -409,6 +413,9 @@ impl EmbeddingsService {
         let works = embeddings_work(st.settings.enabled, input.mode);
         let serial = st.next_serial;
         st.next_serial += 1;
+        // EMB-FR-RMZH: a mount after a close works again; `ensure_worker`
+        // starts a new worker where the old one has ended.
+        st.closed = false;
         st.project = Some(Project {
             serial,
             key: input.key,
@@ -439,11 +446,34 @@ impl EmbeddingsService {
         self.wake.notify_all();
     }
 
-    /// EMB-FR-RMZH: the project closed.
+    /// EMB-FR-RMZH: the project closed. The running job stops, the loaded
+    /// model is released, and the worker thread ends.
     pub fn unmount(&self) {
         self.cancel_running();
-        self.lock().project = None;
+        let serial = self.embedder_serial.load(Ordering::SeqCst);
+        let mut st = self.lock();
+        st.project = None;
+        st.closed = true;
+        st.model.loaded = None;
+        drop(st);
+        // A running batch holds the model, and the close does not wait for it.
+        // Where the model is held, the worker releases it when it ends.
+        if let Ok(mut slot) = self.embedder.try_lock() {
+            if self.embedder_serial.load(Ordering::SeqCst) == serial {
+                *slot = None;
+            }
+        }
         self.wake.notify_all();
+    }
+
+    /// EMB-FR-RMZH: release the loaded model. The worker calls this when it
+    /// ends.
+    pub(super) fn release_embedder(&self) {
+        let mut slot = match self.embedder.lock() {
+            Ok(slot) => slot,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        *slot = None;
     }
 
     /// EMB-FR-HWRQ, EMB-FR-IBXK, EMB-FR-WWMW, EMB-FR-KPWZ: the BM25 index

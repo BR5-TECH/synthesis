@@ -320,6 +320,13 @@ pub async fn publish_note_to_github(
     off_thread(move || publish_note_to_github_impl(&app, note_id, title, body, choice)).await
 }
 
+/// GHP-FR-RVCF: the note publications of one project, one at a time, in the
+/// order they arrive.
+#[derive(Default)]
+pub struct NotePublications {
+    pub(super) turns: crate::delivery::github::EditQueue,
+}
+
 pub(super) fn publish_note_to_github_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     note_id: String,
@@ -327,6 +334,13 @@ pub(super) fn publish_note_to_github_impl<R: tauri::Runtime>(
     body: String,
     choice: NotePublicationChoiceInput,
 ) -> Result<NotePublicationOutcome, String> {
+    // GHP-FR-RVCF: the turn comes first, so a publication that waited behind
+    // another one reads the note that one left. A note it published and
+    // deleted is `note_not_found` here, and no second issue is created.
+    // The application always holds the store. Only a test app can hold none.
+    let publications =
+        crate::project_scope::ProjectStores::try_project_store::<NotePublications>(app);
+    let _turn = publications.as_ref().map(|publications| publications.turns.enter());
     let (root, repository, token) =
         run_condition(app).map_err(|code| warn(app, &note_id, &code))?;
     crate::notes::note_record(&root, &note_id)

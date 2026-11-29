@@ -362,6 +362,10 @@ pub fn publish_impl<R: Runtime>(app: &AppHandle<R>) -> Result<PublishResult, Del
     log(app, LogLevel::Info, true, "delivery publish started", crate::log_fields! {});
     let fail = |e| refuse(app, op, started, e);
     let root = project_root(app).map_err(fail)?;
+    // DSR-FR-RCLA: the turn comes first. A publish that waited behind another
+    // reads the source that one left, and a completed publish left `github`.
+    let state = app.project_store::<GithubDeliveryState>();
+    let _turn = state.edits.enter();
     let (mut settings, resolved) = resolve_local(&root).map_err(fail)?;
     let Resolved::File { flow_id } = resolved else {
         return Err(fail(DeliveryError::new(
@@ -385,8 +389,6 @@ pub fn publish_impl<R: Runtime>(app: &AppHandle<R>) -> Result<PublishResult, Del
         )));
     }
     let store = github::machine_store(app).map_err(fail)?;
-    let state = app.project_store::<GithubDeliveryState>();
-    let _turn = state.edits.enter();
     // A read first: it checks the configuration (GPP-FR-DEZO) before anything
     // is written, and it gives the edits a read cache.
     github::shared_read(app, &target).map_err(fail)?;

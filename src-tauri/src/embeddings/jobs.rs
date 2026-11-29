@@ -36,6 +36,10 @@ impl EmbeddingsService {
         if !self.spawn_worker {
             return;
         }
+        // EMB-FR-RMZH: a closed project gets no worker until it mounts again.
+        if self.lock().closed {
+            return;
+        }
         let Ok(mut started) = self.worker_started.lock() else {
             return;
         };
@@ -55,11 +59,30 @@ impl EmbeddingsService {
         }
     }
 
-    fn worker_loop<R: tauri::Runtime>(&self, app: &tauri::AppHandle<R>) {
+    /// The worker thread. It ends when the project closes (EMB-FR-RMZH).
+    pub(super) fn worker_loop<R: tauri::Runtime>(&self, app: &tauri::AppHandle<R>) {
         loop {
             let work = {
                 let mut st = self.lock();
                 loop {
+                    if st.closed {
+                        // Marked under the state lock, so a mount that comes
+                        // after this starts a new worker, and a mount that came
+                        // before it cleared the flag and kept this one.
+                        if let Ok(mut started) = self.worker_started.lock() {
+                            *started = false;
+                        }
+                        drop(st);
+                        self.release_embedder();
+                        log_info(
+                            app,
+                            &BUFFER,
+                            &[Domain::Backend],
+                            "embeddings worker ended",
+                            crate::log_fields! {},
+                        );
+                        return;
+                    }
                     let now = Instant::now();
                     if let Some(work) = self.next_work(&mut st, now) {
                         break work;
@@ -113,7 +136,8 @@ impl EmbeddingsService {
     /// The next job, in the order: model, Reindex, full job, root check,
     /// incremental pass. Takes it off the pending set.
     pub(super) fn next_work(&self, st: &mut super::service::State, now: Instant) -> Option<Work> {
-        if !st.settings.enabled {
+        // EMB-FR-RMZH: a closed project has no work, a model load included.
+        if !st.settings.enabled || st.closed {
             return None;
         }
         let model_id = st.settings.model_id();
@@ -682,6 +706,10 @@ impl EmbeddingsService {
 /// was turned off meanwhile, the model state goes back to not downloaded, so
 /// the status does not keep a download or a load that was abandoned.
 fn still_wanted(st: &mut super::service::State, id: &str) -> bool {
+    // EMB-FR-RMZH: a closed project loads no model.
+    if st.closed {
+        return false;
+    }
     if !st.settings.enabled {
         st.model.state = ModelState::NotDownloaded;
         st.model.download = None;

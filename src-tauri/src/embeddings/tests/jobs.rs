@@ -418,6 +418,47 @@ fn closing_the_project_cancels_the_job_and_keeps_the_store() {
     assert!(h.app.state::<crate::progress::ProgressRegistry>().in_flight().is_empty());
 }
 
+// EMB-FR-RMZH: closing the project ends the worker thread and releases the
+// loaded model. A later mount lets a new worker start and loads the model
+// again.
+#[test]
+fn closing_the_project_ends_the_worker_and_releases_the_model() {
+    let h = Harness::new();
+    h.ready();
+    assert!(h.service().embedder.lock().unwrap().is_some(), "a model is loaded");
+    *h.service().worker_started.lock().unwrap() = true;
+    let app = h.handle().clone();
+    let worker = std::thread::spawn(move || {
+        let service = app.state::<EmbeddingsService>();
+        service.worker_loop(&app);
+    });
+
+    h.service().unmount();
+    worker.join().expect("the worker thread ends");
+
+    assert!(h.service().embedder.lock().unwrap().is_none(), "the model is released");
+    assert!(!*h.service().worker_started.lock().unwrap(), "a new worker can start");
+    h.mount(ProjectEmbeddingsMode::UseGlobal);
+    h.pass();
+    h.settle(Instant::now());
+    assert_eq!(h.phase(), Some(Phase::Ready));
+    assert!(h.service().embedder.lock().unwrap().is_some(), "the model loads again");
+}
+
+// EMB-FR-RMZH: while the project is closed, no job and no model load runs.
+#[test]
+fn a_closed_project_runs_no_work() {
+    let h = Harness::new();
+    h.ready();
+    h.service().unmount();
+
+    h.service()
+        .apply_settings(EmbeddingsRecord { enabled: true, model: Some("AllMiniLML6V2".into()) });
+
+    assert!(!h.service().run_next(h.handle(), Instant::now()), "nothing is due");
+    assert!(h.service().embedder.lock().unwrap().is_none());
+}
+
 // EMB-FR-HDPR, EMB-FR-WJCW: each job registers one `embed` operation with
 // its label and terminates it; nothing is left in flight.
 #[test]

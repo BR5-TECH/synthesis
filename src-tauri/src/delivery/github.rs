@@ -119,6 +119,13 @@ impl EditQueue {
         }
         EditTurn(self)
     }
+
+    /// How many callers took a ticket, so a test outside this module can see
+    /// an edit wait for its turn.
+    #[cfg(test)]
+    pub(crate) fn tickets_taken(&self) -> u64 {
+        self.next.load(Ordering::SeqCst)
+    }
 }
 
 impl Drop for EditTurn<'_> {

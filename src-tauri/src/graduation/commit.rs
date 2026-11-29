@@ -241,42 +241,83 @@ pub fn commit_author_work(worktree: &Path, message: &str) -> Result<Option<Strin
     Ok(Some(oid.to_string()))
 }
 
-/// GRD-FR-BLCR: revert the commits one run made, as new commits.
+/// GRD-FR-BLCR, GRD-FR-TMFL, GRD-FR-TXNE: revert the commits one run made, as
+/// new commits, all or nothing.
 ///
 /// Rewrites no history: what a run did stays in the log, and the revert stands
-/// beside it.
+/// beside it. Every revert is made in memory first. The branch and the working
+/// tree move only when every step succeeded, so a conflict leaves the worktree
+/// as it was.
 pub fn revert_run_commits(worktree: &Path, revisions: &[String]) -> Result<usize, String> {
     if revisions.is_empty() {
         return Err(ERR_RUN_NOT_REVERTABLE.to_string());
     }
     let repo = git2::Repository::open(worktree).map_err(|e| e.to_string())?;
-    let mut reverted = 0usize;
+    // GRD-FR-TMFL: the revert writes the worktree's own index.
+    let _lock = crate::git::index_lock::IndexLock::try_acquire(&repo)?
+        .ok_or_else(|| ERR_REVERT_INDEX_HELD.to_string())?;
+    if holds_standing_work(&repo)? {
+        return Err(ERR_REVERT_WORKTREE_DIRTY.to_string());
+    }
+    let original = repo.head().and_then(|h| h.peel_to_commit()).map_err(|e| e.to_string())?;
+    let tip = revert_in_memory(&repo, &original, revisions)?;
+    if let Err(error) = move_to(&repo, &tip) {
+        // A checkout that failed part of the way leaves the tree between two
+        // states. The original head is put back: the tree the author had a
+        // moment ago.
+        let _ = repo.reset(original.as_object(), git2::ResetType::Hard, None);
+        return Err(error);
+    }
+    Ok(revisions.len())
+}
+
+/// GRD-FR-TMFL: whether the worktree holds uncommitted work. The check folder
+/// is not standing work (GRL-FR-DCKG).
+fn holds_standing_work(repo: &git2::Repository) -> Result<bool, String> {
+    let mut status = git2::StatusOptions::new();
+    status.include_untracked(true).recurse_untracked_dirs(true).include_ignored(false);
+    let statuses = repo.statuses(Some(&mut status)).map_err(|e| e.to_string())?;
+    Ok(statuses.iter().any(|e| {
+        !e.status().is_empty() && !e.path().is_ok_and(super::driver::checks_folder::is_check_path)
+    }))
+}
+
+/// GRD-FR-TXNE: the chain of revert commits, newest run commit first, made
+/// without a move of any reference. Returns the last of them.
+fn revert_in_memory<'r>(
+    repo: &'r git2::Repository,
+    original: &git2::Commit<'r>,
+    revisions: &[String],
+) -> Result<git2::Commit<'r>, String> {
+    let signature = repo.signature().map_err(|e| e.to_string())?;
+    let mut tip = original.clone();
     // Newest first, so each revert applies against the tree the one before it
     // left behind.
     for revision in revisions.iter().rev() {
         let oid = git2::Oid::from_str(revision).map_err(|e| e.to_string())?;
         let commit = repo.find_commit(oid).map_err(|e| e.to_string())?;
-        repo.revert(&commit, None).map_err(|e| e.to_string())?;
-        let mut index = repo.index().map_err(|e| e.to_string())?;
+        let short = &revision[..revision.len().min(12)];
+        let mut index = repo.revert_commit(&commit, &tip, 0, None).map_err(|e| e.to_string())?;
         if index.has_conflicts() {
-            repo.cleanup_state().ok();
-            return Err(format!("revert of {revision} conflicts"));
+            return Err(format!("{ERR_REVERT_CONFLICT}: {short}"));
         }
-        let tree_oid = index.write_tree().map_err(|e| e.to_string())?;
+        let tree_oid = index.write_tree_to(repo).map_err(|e| e.to_string())?;
         let tree = repo.find_tree(tree_oid).map_err(|e| e.to_string())?;
-        let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(|e| e.to_string())?;
-        let signature = repo.signature().map_err(|e| e.to_string())?;
-        repo.commit(
-            Some("HEAD"),
-            &signature,
-            &signature,
-            &format!("Revert {}", &revision[..revision.len().min(12)]),
-            &tree,
-            &[&head],
-        )
-        .map_err(|e| e.to_string())?;
-        repo.cleanup_state().ok();
-        reverted += 1;
+        let next = repo
+            .commit(None, &signature, &signature, &format!("Revert {short}"), &tree, &[&tip])
+            .map_err(|e| e.to_string())?;
+        tip = repo.find_commit(next).map_err(|e| e.to_string())?;
     }
-    Ok(reverted)
+    Ok(tip)
+}
+
+/// GRD-FR-TXNE: the one move of the working tree, the index, and the branch,
+/// to `tip`.
+fn move_to(repo: &git2::Repository, tip: &git2::Commit<'_>) -> Result<(), String> {
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout.safe();
+    repo.checkout_tree(tip.as_object(), Some(&mut checkout)).map_err(|e| e.to_string())?;
+    let mut head = repo.head().map_err(|e| e.to_string())?;
+    head.set_target(tip.id(), "revert of a graduation run").map_err(|e| e.to_string())?;
+    Ok(())
 }

@@ -18,7 +18,7 @@
 //!
 //! ## Why the whole file is read even for a line range
 //!
-//! A range is cut from what one `read_text` returned rather than by seeking, so
+//! A range is cut from what one bounded read returned rather than by seeking, so
 //! a paged call costs what an unpaged one costs and paging buys context rather
 //! than I/O. That is the spec's non-functional posture, and it is also what
 //! makes RFT-FR-11 cheap to honour: the terminators are still attached to the
@@ -150,8 +150,58 @@ fn refusal_for(error: FsError) -> ToolRefusal {
         | FsError::PathEscape { .. }
         | FsError::RelativePath { .. } => ToolRefusal::PathOutsideProject,
         FsError::NotADirectory { .. } => ToolRefusal::PathIsFolder,
+        FsError::NotRegular { .. } => not_regular_refusal(),
+        FsError::TooLarge { .. } => too_large_refusal(TOO_LARGE),
         _ => ToolRefusal::FileNotFound,
     }
+}
+
+// ---------------------------------------------------------------------------
+// The bounded read (RFT-FR-05, RFT-FR-UDBH, RFT-FR-LHSW)
+// ---------------------------------------------------------------------------
+
+/// RFT-FR-LHSW, RGF-FR-BBFK, MDT-FR-KFPP: the most a read tool reads of one
+/// file. It guards the memory of the application and is not a bound of the
+/// context.
+pub(crate) const MAX_READ_BYTES: u64 = 16 * 1024 * 1024;
+
+/// RFT-FR-UDBH, RGF-FR-BBFK: the words of the not-a-regular-file refusal.
+pub(crate) const NOT_REGULAR: &str = "That path names a pipe, a socket, or a device rather than a regular file. Call again with the path of a regular file.";
+
+/// RFT-FR-LHSW, RGF-FR-BBFK: the words of the too-large refusal.
+pub(crate) const TOO_LARGE: &str =
+    "That file is larger than 16 MiB, which is the most this tool reads. It cannot be returned.";
+
+/// RFT-FR-UDBH: a FIFO, a socket, or a device where a file was wanted.
+pub(crate) fn not_regular_refusal() -> ToolRefusal {
+    ToolRefusal::Fixed {
+        kind: super::FixedKind::InvalidArgs,
+        message: NOT_REGULAR,
+        code: "not_regular_file",
+        retryable: true,
+    }
+}
+
+/// RFT-FR-LHSW: a file over [`MAX_READ_BYTES`], with the words of the tool.
+pub(crate) fn too_large_refusal(message: &'static str) -> ToolRefusal {
+    ToolRefusal::Fixed {
+        kind: super::FixedKind::Other,
+        message,
+        code: "file_too_large",
+        retryable: false,
+    }
+}
+
+/// RFT-FR-05, RFT-FR-UDBH, RFT-FR-LHSW: the text of the regular file at
+/// `path`, at most [`MAX_READ_BYTES`] of it. A FIFO, a socket, or a device is
+/// refused and never blocks the read.
+pub(crate) fn read_regular_text(
+    access: &FsAccess,
+    path: &std::path::Path,
+) -> Result<String, FsError> {
+    let bytes = access.read_regular_bytes(path, MAX_READ_BYTES)?;
+    String::from_utf8(bytes)
+        .map_err(|e| FsError::Utf8 { path: path.to_path_buf(), source: e.utf8_error() })
 }
 
 // ---------------------------------------------------------------------------
@@ -242,16 +292,20 @@ pub fn read(
 ) -> Result<String, ToolRefusal> {
     let absolute = resolve(root, &args.path)?;
 
-    // A folder is the one kind `read_text` cannot tell apart usefully: it fails
+    // A folder is the one kind the read cannot tell apart usefully: it fails
     // with an I/O error indistinguishable from any other, and RFT-FR-14 wants
     // the model told which mistake it made. A link needs no arm here — the
     // helper refuses one before opening anything (FSA-FR-17), which is
     // RFT-FR-16 already served by the gate RFT-FR-05 says owns it.
-    if access.file_info(&absolute).map_err(refusal_for)?.kind == EntryKind::Dir {
-        return Err(ToolRefusal::PathIsFolder);
+    match access.file_info(&absolute).map_err(refusal_for)?.kind {
+        EntryKind::Dir => return Err(ToolRefusal::PathIsFolder),
+        // RFT-FR-UDBH: refused before anything opens it. The bounded read
+        // checks the opened entry again, for an entry swapped after this check.
+        EntryKind::Other => return Err(not_regular_refusal()),
+        EntryKind::File | EntryKind::Symlink => {}
     }
 
-    let text = access.read_text(&absolute).map_err(refusal_for)?;
+    let text = read_regular_text(access, &absolute).map_err(refusal_for)?;
     let (offset, limit) = normalize_range(args.offset, args.limit);
     Ok(slice_lines(&text, offset, limit).to_string())
 }

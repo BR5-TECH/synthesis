@@ -330,6 +330,21 @@ describe("the selected run's action row", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
+  it.each([
+    ["revert_worktree_dirty", "The worktree holds uncommitted work"],
+    ["revert_index_held", "Another Git operation holds the worktree"],
+    ["revert_conflict: c0ffee1c0ffe", "Commit c0ffee1c0ffe does not revert cleanly"],
+  ])("GRU-FR-KUFH: a revert refused with %s renders its sentence and says nothing was reverted", async (raw, words) => {
+    queue = makeQueue([makeRun("r1", "interrupted", { commits: ["c0ffee1"] })]);
+    refusals = { revert_graduation_run: raw };
+    await open();
+    const region = await screen.findByRole("region", { name: "The selected run" });
+    await userEvent.click(within(region).getByRole("button", { name: "Revert" }));
+    const refusal = await within(region).findByTestId("graduation-action-refusal");
+    expect(refusal).toHaveTextContent(words);
+    expect(refusal).toHaveTextContent("nothing was reverted");
+  });
+
   it("GRU-FR-KQPE / GRU-FR-XQVG: a list-row refusal replaces the row's refusal, so one alert shows", async () => {
     queue = makeQueue([makeRun("r1", "working")]);
     refusals = { pause_graduation_run: "run_state_not_permitted" };

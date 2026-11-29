@@ -21,6 +21,14 @@ pub const ERR_QUEUE_POSITION_OUT_OF_RANGE: &str = "queue_position_out_of_range";
 pub const ERR_RUN_ARCHIVED: &str = "run_archived";
 /// GRD-FR-BLCR: the run made no commit, so there is nothing to revert.
 pub const ERR_RUN_NOT_REVERTABLE: &str = "run_not_revertable";
+/// GRD-FR-TMFL: the target's worktree holds uncommitted work, so nothing was
+/// reverted.
+pub const ERR_REVERT_WORKTREE_DIRTY: &str = "revert_worktree_dirty";
+/// GRD-FR-TMFL: another write holds the index of the target's worktree.
+pub const ERR_REVERT_INDEX_HELD: &str = "revert_index_held";
+/// GRD-FR-TXNE: one commit does not revert cleanly, so nothing was reverted.
+/// The refusal carries the commit: `revert_conflict: <first 12 characters>`.
+pub const ERR_REVERT_CONFLICT: &str = "revert_conflict";
 /// GSU-FR-SQRC: the image preflight's five refusals.
 pub const ERR_VENDOR_IMAGE_UNCONFIGURED: &str = "vendor_image_unconfigured";
 pub const ERR_VENDOR_IMAGE_INVALID: &str = "vendor_image_invalid";

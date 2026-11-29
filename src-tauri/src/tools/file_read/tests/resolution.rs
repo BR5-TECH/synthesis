@@ -88,9 +88,13 @@ fn the_read_goes_through_the_filesystem_helper() {
             "`{forbidden}` bypasses the helper that owns containment (RFT-FR-05)",
         );
     }
-    assert!(body.contains("access.read_text"), "the read is the instance's own (RFT-FR-05)",);
+    assert!(
+        body.contains("access.read_regular_bytes"),
+        "the read is the instance's own bounded read (RFT-FR-05)",
+    );
+    assert!(!body.contains("access.read_text"), "no unbounded read (RFT-FR-05)");
     assert_eq!(
-        body.matches("access.read_text").count(),
+        body.matches("access.read_regular_bytes").count(),
         1,
         "exactly one read of the file (RFT-FR-05, and the spec's I/O posture)",
     );

@@ -70,6 +70,16 @@ export function graduationErrorMessage(error: string): string {
       return "A run you have filed away is not one you are arranging.";
     case "run_not_revertable":
       return "This run committed nothing, so there is nothing to revert.";
+    // GRU-FR-KUFH: the refusals of a revert. Each says that nothing was
+    // reverted.
+    case "revert_worktree_dirty":
+      return "The worktree holds uncommitted work, so nothing was reverted. Commit or discard it, then revert again.";
+    case "revert_index_held":
+      return "Another Git operation holds the worktree, so nothing was reverted. Wait for it to end, then revert again.";
+    case "revert_conflict":
+      return detail
+        ? `Commit ${detail} does not revert cleanly against the branch as it is now, so nothing was reverted.`
+        : "A commit of this run does not revert cleanly against the branch as it is now, so nothing was reverted.";
     case "vendor_image_unconfigured":
       return "This project has no agent image configured for the active agent.";
     case "vendor_image_invalid":

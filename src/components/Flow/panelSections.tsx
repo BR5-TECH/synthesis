@@ -5,6 +5,7 @@
  * footprint, and the references. Each surface gives its own look: the classes
  * of its buttons and controls.
  */
+import { isImeComposing } from "../../imeComposition";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import * as api from "../../api";
@@ -198,7 +199,7 @@ export function DescriptionSection({
           onKeyDown={(e) => {
             // MIV-FR-SWZY: in the issue view, Escape leaves the source and
             // keeps the view open.
-            if (e.key === "Escape" && onEditingChange) {
+            if (e.key === "Escape" && !isImeComposing(e) && onEditingChange) {
               e.stopPropagation();
               setEditing(false);
             }
@@ -484,7 +485,7 @@ export function FootprintSection({
           else setQuery(value);
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter") {
+          if (e.key === "Enter" && !isImeComposing(e)) {
             e.preventDefault();
             add(query);
           }

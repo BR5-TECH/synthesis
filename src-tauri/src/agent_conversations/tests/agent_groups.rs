@@ -558,6 +558,68 @@ fn no_synthesis_is_posted_when_no_agent_finished() {
     assert!(seam.requests().iter().all(|r| !r.instructions.contains(SYNTHESIS_MARK)));
 }
 
+// AGC-FR-PMWQ, AGC-FR-20: a project that closes while a member still runs
+// starts no synthesis turn, also when another member has finished, and the
+// monitor records the skip.
+#[test]
+fn a_closed_project_starts_no_synthesis_turn() {
+    let latch = Arc::new(Latch::default());
+    let held = Arc::clone(&latch);
+    let seam = RoutedSeam::new(move |r| {
+        if r.instructions.contains(CLASSIFIER_MARK) {
+            Ok("sec".into())
+        } else if r.instructions.contains(SYNTHESIS_MARK) {
+            Ok(said("The synthesis."))
+        } else if persona_of(r) == "ARCH" {
+            held.wait();
+            Ok(said("late reply of ARCH"))
+        } else {
+            Ok(said(format!("reply of {}", persona_of(r))))
+        }
+    });
+    let (h, thread) = group_harness(seam.clone());
+    switch(&h, true, 600);
+    let group = dispatch_group(&h, &["arch", "sec"], &thread).expect("dispatch");
+    let group_id = group.group_id.clone().expect("a synthesis group");
+    for _ in 0..3000 {
+        if !terminal_of(&h, "sec").is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(terminal_of(&h, "sec")[0].state, AgentTurnState::Delivered);
+
+    cancel_all_turns(&h.app.handle().clone(), &h.turns(), &h.progress());
+    latch.open();
+    h.settle();
+
+    assert!(seam.requests().iter().all(|r| !r.instructions.contains(SYNTHESIS_MARK)));
+    assert_eq!(agent_comments(&h).len(), 1, "only the reply that finished before the close");
+    let skipped = TEST_BUFFER.find(|r| {
+        r.message == "synthesis turn skipped: the project closed"
+            && r.fields.get("groupId").and_then(|v| v.as_str()) == Some(group_id.as_str())
+    });
+    let skipped = skipped.expect("the monitor records the skip");
+    assert_eq!(skipped.level, LogLevel::Info, "a close is not a fault");
+}
+
+// AGC-FR-CZCU, AGC-FR-WZUL, AGC-FR-PMWQ: the step after the join. A join that
+// ended before the close starts no synthesis turn after it, and a group with
+// no finished member starts nothing whether the project closed or not.
+#[test]
+fn the_step_after_the_join_reads_the_finished_members_and_the_close() {
+    for (finished, closed, expected) in [
+        (0, false, AfterJoin::Nothing),
+        (0, true, AfterJoin::Nothing),
+        (1, true, AfterJoin::Skip),
+        (2, true, AfterJoin::Skip),
+        (1, false, AfterJoin::Synthesize),
+        (2, false, AfterJoin::Synthesize),
+    ] {
+        assert_eq!(after_join(finished, closed), expected, "finished {finished}, closed {closed}");
+    }
+}
+
 // AGC-FR-BIPE: a tool call that an advisor makes is recorded on the Meta turn
 // under the advisor's name.
 #[test]

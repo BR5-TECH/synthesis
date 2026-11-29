@@ -1,13 +1,10 @@
-import { useEffect, useRef, useState } from "react";
 import { TerminalsPanel, type TerminalsPanelProps } from "./Terminals/TerminalsPanel";
 import { isWindowsPlatform } from "../platform";
 import * as api from "../api";
 import { useGoneActiveRoot } from "../state/activeRootHealth";
 import { Icon } from "./icons";
 import { AppIcon } from "./AppIcon";
-import { SearchOverlay } from "./SearchOverlay";
-import { useSearch } from "../hooks/useSearch";
-import { QUERY_MODES, useSearchQueryMode } from "../hooks/useSearchQueryMode";
+import { TopChromeSearch } from "./TopChromeSearch";
 import { useMirroredClusterWidth } from "../hooks/useMirroredClusterWidth";
 import { useDraftsPanelState } from "../hooks/useDraftsPanelState";
 import { useLibraryPanelState } from "../hooks/useLibraryPanelState";
@@ -168,57 +165,10 @@ export function TopChrome({
   // WTS-FR-BYBD: each selector keeps its own overlays to itself, so a remount is
   // what closes them when the worktree gone dialog opens.
   const rootGone = useGoneActiveRoot() !== null;
-  // SCH-FR-12 / SCH-FR-13: the active query mode, user-global and persisted.
-  const { mode, selectMode } = useSearchQueryMode();
-  const [query, setQuery] = useState("");
-  /**
-   * SCH-FR-18 / SCH-FR-20: the overlay's own capped search. `enabled` is the
-   * overlay's open state, so dismissing it cancels exactly this search — the
-   * Search results tab mounts its own hook and keeps sweeping (SCH-FR-18, SCH-FR-20).
-   */
-  const search = useSearch({
-    query,
-    mode,
-    scope: "capped",
-    enabled: searchOpen,
-  });
 
-  // SCH-FR-08: Enter, and the "View all results" button, both open the tab over
-  // the current query and mode, and dismiss the overlay (SCH-FR-07).
-  const openFullResults = () => {
-    if (query.trim().length === 0) return;
-    onOpenSearchResults(query, mode);
-    setSearchOpen(false);
-  };
-
-  // SCH-FR-07: a pointer-down anywhere outside both the search input and the
-  // overlay dismisses the overlay. The ref wraps both regions, so a click that
-  // lands inside either — a result, a group collapse, the "View all results"
-  // button, the input itself — is "inside" and keeps the overlay open.
-  const searchRef = useRef<HTMLDivElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
   // SNV-FR-HMCZ: both side tracks take the width of the wider cluster, so the
   // search bar between them is on the window's midline.
   const clusters = useMirroredClusterWidth<HTMLDivElement, HTMLDivElement>();
-  useEffect(() => {
-    if (!searchOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
-        setSearchOpen(false);
-      }
-    };
-    // SCH-FR-07: the window itself losing focus (switching to another app,
-    // ⌘-Tab) dismisses the overlay. The input's blur carries a null
-    // relatedTarget in that case, so window focus loss is handled here rather
-    // than in the input's onBlur guard.
-    const onWindowBlur = () => setSearchOpen(false);
-    document.addEventListener("mousedown", onDown);
-    window.addEventListener("blur", onWindowBlur);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("blur", onWindowBlur);
-    };
-  }, [searchOpen, setSearchOpen]);
 
   return (
     <div className="top-chrome" style={clusters.style}>
@@ -298,100 +248,13 @@ export function TopChrome({
         />
       </div>
 
-      <div style={{ position: "relative" }} ref={searchRef}>
-        <div className="search-input" onClick={() => setSearchOpen(true)}>
-          <Icon.Search size={12} />
-          {/* SCH-FR-12: the four query-mode toggles sit INSIDE the input at its
-              leading edge, ahead of the text caret, with exactly one active.
-              Activating one deactivates the other three; there is no state in
-              which none is active. */}
-          <div
-            role="radiogroup"
-            aria-label="Query mode"
-            data-testid="query-mode-toggles"
-            className="search-input__modes"
-          >
-            {QUERY_MODES.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={mode === option.value}
-                // The glyph alone says nothing, so the accessible name carries
-                // the mode and its effect — the same thing the visible tooltip
-                // below shows on hover and on keyboard focus.
-                aria-label={`${option.title} — ${option.description}`}
-                className="search-input__mode"
-                data-active={mode === option.value}
-                // The toggles live inside the input's region, so clicking one
-                // must not bubble up and re-open the overlay behaviour of the
-                // wrapper before the mode change is applied.
-                onClick={(e) => {
-                  e.stopPropagation();
-                  selectMode(option.value);
-                  searchInputRef.current?.focus();
-                }}
-              >
-                {option.label}
-                {/* A real tooltip rather than the native `title`, which takes a
-                    second to appear, never shows on keyboard focus, and cannot
-                    hold two lines. `aria-hidden` because the button's own label
-                    already carries this text to assistive tech. */}
-                <span className="search-input__tip" aria-hidden="true">
-                  <strong>{option.title}</strong>
-                  {option.description}
-                </span>
-              </button>
-            ))}
-          </div>
-          {/* SCH-FR-01: a placeholder is not a name, so the universal search
-              input names itself for assistive tech. */}
-          <input
-            ref={searchInputRef}
-            aria-label="Search"
-            placeholder="Search artifacts, flows, runs…"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSearchOpen(true);
-            }}
-            onKeyDown={(e) => {
-              // SCH-FR-08: submitting the query opens the Search results tab.
-              if (e.key === "Enter") {
-                e.preventDefault();
-                openFullResults();
-              }
-            }}
-            onFocus={() => setSearchOpen(true)}
-            // SCH-FR-07: the input losing keyboard focus to a control outside
-            // the search region dismisses the overlay. Guarding on a
-            // relatedTarget outside the ref keeps it open when focus moves to
-            // an in-overlay control (e.g. a group header) and avoids the
-            // blur-vs-click race for non-focusable result rows (relatedTarget
-            // null), whose dismissal is governed by the outside-pointer rule.
-            onBlur={(e) => {
-              const next = e.relatedTarget as Node | null;
-              if (next && searchRef.current && !searchRef.current.contains(next)) {
-                setSearchOpen(false);
-              }
-            }}
-          />
-          <kbd>⌘K</kbd>
-        </div>
-        {searchOpen && (
-          <SearchOverlay
-            inputRef={searchInputRef}
-            onClose={() => setSearchOpen(false)}
-            onOpenFullResults={openFullResults}
-            hits={search.hits}
-            running={search.running}
-            ended={search.ended}
-            error={search.error}
-            hasQuery={query.trim().length > 0}
-            onActivate={onActivateSearchHit}
-          />
-        )}
-      </div>
+      {/* SCH-FR-01: the universal search input and its overlay. */}
+      <TopChromeSearch
+        searchOpen={searchOpen}
+        setSearchOpen={setSearchOpen}
+        onOpenSearchResults={onOpenSearchResults}
+        onActivateSearchHit={onActivateSearchHit}
+      />
 
       <div className="top-chrome__right" ref={clusters.rightRef}>
         {projectTabs}

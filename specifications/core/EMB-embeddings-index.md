@@ -80,7 +80,7 @@ The optional vector index that improves the ranking of specifications and docume
 60. **EMB-FR-ZFGT** `get_embeddings_status` returns the status of the model and of the open project. The event `"embeddings status changed"` carries the same status each time a field changes, at most a few times per second.
 61. **EMB-FR-OLDK** Each job emits through `LGC-logging.md` under the `backend` domain: an `INFO` record when it starts and when it ends, with its counts of compared, embedded, and removed chunks and its duration; a `WARN` record for a skipped file or document; and an `ERROR` record when it fails.
 62. **EMB-FR-EYGO** No record carries a chunk text, a query, a vector, or a document path. A record names a document by its id.
-63. **EMB-FR-RMZH** Closing a project stops every job of that project, keeps its store on disk, and closes the store file.
+63. **EMB-FR-RMZH** Closing a project stops every job of that project, keeps its store on disk, closes the store file, releases the loaded model, and ends the worker thread of that project. A later mount starts a new worker thread.
 64. **EMB-FR-VVBY** This module reads the working copy through `FSA-filesystem-access.md` and the documents through `DCL-documents-collection.md` (DCL-FR-GLUS). It writes only the store, the model cache, and its settings through `GSS-global-settings-storage.md`. It changes no file of a worktree, no Git object, no ref, and no index of Git.
 65. **EMB-FR-NFGZ** The embeddings store, its layers, and its build are held per open project. Every command takes `project_id`. A build for a project tab that is not in front continues. A search in one project reads the vectors of that project only (`PWN-project-windows.md` PWN-FR-NXQW).
 

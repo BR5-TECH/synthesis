@@ -106,3 +106,36 @@ fn a_container_whose_removal_failed_stays_for_the_exit() {
     assert!(!outcome.container_removed);
     assert!(live_containers::production().names().contains(&name));
 }
+
+/// EAC-FR-KCVM — after the exit removal started, a launch starts no container
+/// and fails with `launch_failed`.
+#[test]
+fn a_launch_after_the_exit_removal_starts_no_container() {
+    let live: &'static live_containers::LiveContainers =
+        Box::leak(Box::new(live_containers::LiveContainers::default()));
+    block_on(live_containers::remove_all(&Silent, live, live_containers::EXIT_REMOVAL_BOUND));
+    let harness = harness_for("claude_code");
+    let runtime = RecordingRuntime::replying(&valid_claude_stdout());
+    let executor = AgentCliExecutor::new(runtime.clone())
+        .with_session_state_root(harness.sessions_root())
+        .with_live_containers(live);
+
+    let outcome = block_on(executor.execute_agent_cli(
+        &Silent,
+        &harness.context(),
+        AgentExecutionRequest {
+            sandbox_scope: None,
+            turn_kind: super::super::TurnKind::Work,
+            execution_directory: harness.workspace(),
+            task: task("go"),
+            cancellation: CancellationToken::new(),
+            activity: None,
+            durable_output: None,
+            supplementary_mount: None,
+        },
+    ));
+
+    assert!(matches!(outcome, Err(AgentExecutionError::LaunchFailed(_))), "{outcome:?}");
+    assert!(runtime.runs.lock().unwrap().is_empty(), "no container was started");
+    assert!(live.names().is_empty());
+}

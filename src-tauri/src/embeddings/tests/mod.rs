@@ -54,6 +54,23 @@ impl Harness {
     }
 
     fn with_factory(files: &[(&str, &str)], factory: FakeFactory, log: Arc<Log>) -> Harness {
+        Harness::build(files, factory, log, false)
+    }
+
+    /// A harness whose service starts its worker thread for real, through
+    /// `ensure_worker`. Its tests leave embeddings off, so the worker finds no
+    /// work and the test thread alone drives what happens.
+    fn spawning() -> Harness {
+        let (factory, log) = FakeFactory::new();
+        Harness::build(&[("specifications/a.md", SPEC_A)], factory, log, true)
+    }
+
+    fn build(
+        files: &[(&str, &str)],
+        factory: FakeFactory,
+        log: Arc<Log>,
+        spawn_worker: bool,
+    ) -> Harness {
         let repo_dir = tempfile::tempdir().unwrap();
         let repo = init(repo_dir.path());
         commit(&repo, files);
@@ -68,7 +85,7 @@ impl Harness {
         app.manage(crate::global_settings::GlobalSettingsStore::with_path(
             settings_dir.path().join("synthesis.toml"),
         ));
-        app.manage(EmbeddingsService::new(Box::new(factory), false));
+        app.manage(EmbeddingsService::new(Box::new(factory), spawn_worker));
         let rooted = crate::fs::RootFs::for_root(repo_dir.path());
         let store_root = crate::fs::RootFs::for_root(store_dir.path());
         Harness {

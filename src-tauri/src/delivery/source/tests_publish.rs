@@ -488,3 +488,43 @@ fn a_github_plan_answers_and_exports_its_milestones_in_milestone_order() {
         .collect();
     assert_eq!(exported, expected, "the file holds the milestone items in milestone order");
 }
+
+/// DSR-FR-RCLA, GDP-FR-IRDD: a publish takes its turn before it reads the
+/// source. A second publish that waited behind the first reads the `github`
+/// source the first left, is refused with `not_file_source`, and creates
+/// nothing.
+#[test]
+fn a_publish_that_waited_for_another_publish_creates_nothing() {
+    use tauri::Manager as _;
+    let h = Harness::new();
+    h.select_project(Some(PROJECT));
+    file_source(&h, &epic_and_task());
+    let app = h.handle();
+    let state = app.state::<crate::delivery::github::GithubDeliveryState>();
+    let held = state.edits.enter();
+    let first = {
+        let app = h.handle();
+        std::thread::spawn(move || publish_impl(&app))
+    };
+    crate::delivery::github::tests::wait_until("the first publish takes its ticket", || {
+        state.edits.tickets_taken() >= 2
+    });
+    let second = {
+        let app = h.handle();
+        std::thread::spawn(move || publish_impl(&app))
+    };
+    crate::delivery::github::tests::wait_until("the second publish takes its ticket", || {
+        state.edits.tickets_taken() >= 3
+    });
+    assert!(h.fake.writes().is_empty(), "no request while the turn is held");
+
+    drop(held);
+    let first = first.join().unwrap().expect("the first publish completes");
+    let second = second.join().unwrap().expect_err("the second publish is refused");
+
+    assert_eq!(first.issues, 2);
+    assert_eq!(second.code, ERR_NOT_FILE_SOURCE);
+    let creates = h.fake.writes().iter().filter(|w| w.as_str() == "create_issue").count();
+    assert_eq!(creates, 2, "each item is created once");
+    assert_eq!(h.delivery_settings().source, DeliverySourceChoice::Github);
+}

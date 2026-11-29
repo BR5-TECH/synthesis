@@ -24,6 +24,7 @@ use super::{log_tool_refusal_with, log_tool_success, ToolRefusal, GRADUATION_PAT
 use crate::fs::{EntryKind, FsAccess, FsError};
 use crate::log_fields;
 use crate::logging::{LogBuffer, BUFFER};
+use crate::tools::file_read;
 
 // ---------------------------------------------------------------------------
 // The contract surface (RGF contract surface)
@@ -117,6 +118,9 @@ fn refusal_for(error: FsError) -> ToolRefusal {
         | FsError::PathEscape { .. }
         | FsError::RelativePath { .. } => ToolRefusal::GraduationPathOutside,
         FsError::NotADirectory { .. } => ToolRefusal::PathIsFolder,
+        // RGF-FR-BBFK: the words are those of the read-file tool.
+        FsError::NotRegular { .. } => file_read::not_regular_refusal(),
+        FsError::TooLarge { .. } => file_read::too_large_refusal(file_read::TOO_LARGE),
         _ => ToolRefusal::GraduationFileNotFound,
     }
 }
@@ -138,13 +142,18 @@ pub fn read(
     }
     let absolute = resolve(root, &args.path)?;
 
-    // A folder is the one kind `read_text` cannot tell apart usefully; a link
+    // A folder is the one kind the read cannot tell apart usefully; a link
     // needs no arm, the helper refusing one before opening anything
-    // (FSA-FR-17).
-    if access.file_info(&absolute).map_err(refusal_for)?.kind == EntryKind::Dir {
-        return Err(ToolRefusal::PathIsFolder);
+    // (FSA-FR-17). RGF-FR-BBFK: a FIFO, a socket, or a device is refused
+    // before anything opens it, and the bounded read checks the opened entry
+    // again.
+    match access.file_info(&absolute).map_err(refusal_for)?.kind {
+        EntryKind::Dir => return Err(ToolRefusal::PathIsFolder),
+        EntryKind::Other => return Err(file_read::not_regular_refusal()),
+        EntryKind::File | EntryKind::Symlink => {}
     }
-    let text = access.read_text(&absolute).map_err(refusal_for)?;
+    // RGF-FR-07, RGF-FR-BBFK: at most 16 MiB of a regular file.
+    let text = file_read::read_regular_text(access, &absolute).map_err(refusal_for)?;
     // RGF-FR-09 … RGF-FR-12: the same paging the read-file tool performs, and
     // for the same reason — each line keeps the terminator the file gave it, so
     // a range is precisely the span of the file those lines occupy and nothing
@@ -289,3 +298,7 @@ impl<R: tauri::Runtime> rig::tool::PortableTool for ReadGraduationFileTool<R> {
         std::future::ready(self.run(arguments))
     }
 }
+
+#[cfg(test)]
+#[path = "tests/read_graduation_file_special.rs"]
+mod tests;

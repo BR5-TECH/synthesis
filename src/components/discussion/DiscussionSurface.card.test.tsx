@@ -121,7 +121,7 @@ describe("CMT-FR-08, CMT-FR-15: a card leads with a message, not with a header",
     expect(messages).toHaveLength(1);
     // The menu is inside the message, so no headed row is left to read as an
     // empty first message.
-    const menu = screen.getByRole("button", { name: "Thread actions for t1" });
+    const menu = screen.getByRole("button", { name: "Discussion actions" });
     expect(menu.closest(".comment")).toBe(messages[0]);
     expect(card.querySelector(".comment-card__head")).toBeNull();
   });
@@ -134,7 +134,7 @@ describe("CMT-FR-08, CMT-FR-15: a card leads with a message, not with a header",
         }),
       ),
     );
-    expect(screen.getAllByRole("button", { name: "Thread actions for t1" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Discussion actions" })).toHaveLength(1);
   });
 });
 
@@ -394,7 +394,7 @@ describe("a discussion holding a question set (DQA-discussion-question-answering
     expect(document.querySelector(".comment-composer")).toBeNull();
     // Reading and the menu stand.
     expect(screen.getByText(/what would you change/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Thread actions for t1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Discussion actions" })).toBeInTheDocument();
   });
 
   it("DQA-FR-NRZB: a discussion holding no set renders the ordinary composer and no block", () => {

@@ -11,7 +11,7 @@
 import { useEffect } from "react";
 
 import { dispatchAgentGroup, dispatchAgentTurn, loadAgentGroupSettings } from "../api";
-import { logDebug } from "../logging";
+import { logDebug, logWarn } from "../logging";
 import type { AgentTurn, ConversationOrigin } from "../types";
 import { noteGroupDispatched } from "./groupSpeech";
 
@@ -40,6 +40,10 @@ export async function refreshAgentGroupSwitch(): Promise<void> {
     }
     enabled = next;
   } catch {
+    // CTA-FR-VEKD: a code alone, as the error text can quote what it refused.
+    logWarn(["ai", "frontend"], "the agent group switch could not be read", {
+      code: "agent_group_switch_unreadable",
+    });
     enabled = false;
   }
 }

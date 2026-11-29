@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { commandHint } from "../shortcutHint";
 import {
   act,
   cleanup,
@@ -333,7 +334,7 @@ describe("DDS-FR-PNXR: the split presets and the accelerator", () => {
       "aria-checked",
       "true",
     );
-    const hint = within(cluster).getByText("⌘\\");
+    const hint = within(cluster).getByText(commandHint("\\"));
     // The toggle stands at the trailing end, with the presets leading of it.
     expect(cluster.lastElementChild?.lastElementChild).toBe(discussionToggle());
     expect(
@@ -346,7 +347,7 @@ describe("DDS-FR-PNXR: the split presets and the accelerator", () => {
 
     fireEvent.click(discussionToggle());
     expect(within(cluster).queryAllByRole("radio")).toHaveLength(0);
-    expect(within(cluster).queryByText("⌘\\")).toBeNull();
+    expect(within(cluster).queryByText(commandHint("\\"))).toBeNull();
     expect(discussionToggle()).toBeInTheDocument();
   });
 
@@ -496,7 +497,7 @@ describe("CMT-FR-11 / CMT-FR-14 / CMT-FR-15: replying, immutability, the menu", 
     // CMT-FR-14: comments are immutable once posted.
     await mount({ threads: [makeThread()] });
     const column = await openColumn();
-    fireEvent.click(screen.getByRole("button", { name: /Thread actions/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Discussion actions" }));
 
     const labels = Array.from(column.querySelectorAll("button")).map(
       (b) => `${b.textContent ?? ""} ${b.getAttribute("aria-label") ?? ""}`.toLowerCase(),
@@ -515,7 +516,7 @@ describe("CMT-FR-11 / CMT-FR-14 / CMT-FR-15: replying, immutability, the menu", 
   it("CMT-FR-15, CMT-FR-16, CTA-FR-CSZT: resolving hides the composer, and reopening restores it and dispatches nothing", async () => {
     const { backend } = await mount({ threads: [makeThread()] });
     await openColumn();
-    fireEvent.click(screen.getByRole("button", { name: /Thread actions/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Discussion actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark resolved" }));
 
     await waitFor(() =>
@@ -533,7 +534,7 @@ describe("CMT-FR-11 / CMT-FR-14 / CMT-FR-15: replying, immutability, the menu", 
     expect(card).toHaveTextContent("Which session?");
 
     // Reopening brings the composer back and starts no agent turn.
-    fireEvent.click(screen.getByRole("button", { name: /Thread actions/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Discussion actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Reopen discussion" }));
     await screen.findByLabelText("Reply to thread t1");
     expect(backend.calls.some((c) => c.cmd === "dispatch_agent_turn")).toBe(false);
@@ -553,7 +554,7 @@ describe("CMT-FR-16 / CMT-FR-17: resolving", () => {
     // The column reads the first discussion where none is chosen.
     expect(screen.getByTestId("comment-thread-t1")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Thread actions for t1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discussion actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark resolved" }));
 
     await waitFor(() =>
@@ -577,7 +578,7 @@ describe("CMT-FR-16 / CMT-FR-17: resolving", () => {
     expect(await screen.findByTestId("comment-thread-t1")).toHaveTextContent(
       "Which session?",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Thread actions for t1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discussion actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Reopen discussion" }));
     await waitFor(() =>
       expect(within(column).queryByRole("button", { name: /^\d+ resolved$/ })).toBeNull(),
@@ -593,7 +594,7 @@ describe("CMT-FR-16 / CMT-FR-17: resolving", () => {
       within(column).getByText("The discussion about this file is resolved."),
     ).toBeInTheDocument();
     fireEvent.click(resolvedDisclosure(column));
-    fireEvent.click(await screen.findByRole("button", { name: /Thread actions/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discussion actions" }));
     const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
     expect(items).toEqual(["Reopen discussion"]);
   });
@@ -616,7 +617,7 @@ describe("CMT-FR-19: orphaned threads", () => {
     expect(card).toHaveTextContent("a passage that is not in the file");
     expect(card).toHaveAttribute("data-availability", "orphaned");
     // Fully readable, still carries its menu, and still accepts a reply.
-    expect(screen.getByRole("button", { name: /Thread actions/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Discussion actions" })).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByLabelText("Reply to thread t-orphan")).toBeEnabled(),
     );
@@ -840,7 +841,7 @@ describe("CMT-FR-31 / EDT-FR-61: the column is not part of the editing surface",
     const before = sessions.get("a.md")?.history;
     const depthBefore = JSON.stringify(before);
 
-    fireEvent.click(screen.getByRole("button", { name: /Thread actions/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Discussion actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark resolved" }));
     await waitFor(() =>
       expect(screen.queryByTestId("comment-thread-t1")).toBeNull(),
@@ -859,9 +860,9 @@ describe("CMT-FR-32: the column's own transient surfaces", () => {
     const column = await openColumn();
     await waitFor(() => expect(chooserTabs(column)).toHaveLength(2));
     // One discussion reads at a time, so one menu control stands.
-    expect(screen.getAllByRole("button", { name: /Thread actions/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Discussion actions" })).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Thread actions for t1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discussion actions" }));
     expect(screen.getAllByRole("menuitem")).toHaveLength(1);
 
     // Choosing the other discussion with the pointer leaves no menu open: the
@@ -870,8 +871,9 @@ describe("CMT-FR-32: the column's own transient surfaces", () => {
     fireEvent.mouseDown(tab);
     fireEvent.click(tab);
     await screen.findByTestId("comment-thread-t2");
-    expect(screen.queryByRole("button", { name: "Thread actions for t1" })).toBeNull();
-    const second = screen.getByRole("button", { name: "Thread actions for t2" });
+    // CMT-FR-15: the shown discussion's menu control replaces the first one.
+    expect(screen.getAllByRole("button", { name: "Discussion actions" })).toHaveLength(1);
+    const second = screen.getByRole("button", { name: "Discussion actions" });
     expect(screen.queryAllByRole("menuitem")).toHaveLength(0);
 
     fireEvent.click(second);

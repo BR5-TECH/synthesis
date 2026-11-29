@@ -413,10 +413,10 @@ describe("accessibility", () => {
     expect(screen.getByTestId("discussion-unread-status")).toHaveAttribute("role", "status");
   });
 
-  it("CVP-FR-44: every control carries the name it would have spelled out", () => {
+  it("CVP-FR-44, CMT-FR-15: every control carries the name it would have spelled out", () => {
     render(surface(discussion()));
     expect(screen.getByRole("button", { name: "Quote comment 2 by raver119" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Thread actions for d1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Discussion actions" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Post" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Reply to thread d1" })).toBeInTheDocument();
   });
@@ -453,13 +453,13 @@ describe("lifecycle and operations", () => {
   it("CMT-FR-15, CVP-FR-34: the thread menu holds one entry, Mark resolved or Reopen discussion", () => {
     const onSetResolved = vi.fn(async () => undefined);
     const view = render(surface(discussion(), { onSetResolved }));
-    fireEvent.click(screen.getByRole("button", { name: "Thread actions for d1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discussion actions" }));
     expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Mark resolved"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark resolved" }));
     expect(onSetResolved).toHaveBeenCalledWith("d1", true);
 
     view.rerender(surface(discussion({ resolved: true }), { onSetResolved }));
-    fireEvent.click(screen.getByRole("button", { name: "Thread actions for d1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discussion actions" }));
     expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
       "Reopen discussion",
     ]);
@@ -510,8 +510,8 @@ describe("lifecycle and operations", () => {
     const host = document.createElement("span");
     document.body.appendChild(host);
     render(surface(discussion(), { actionsHost: host }));
-    expect(host.querySelector('[aria-label="Thread actions for d1"]')).not.toBeNull();
-    expect(screen.getAllByRole("button", { name: "Thread actions for d1" })).toHaveLength(1);
+    expect(host.querySelector('[aria-label="Discussion actions"]')).not.toBeNull();
+    expect(screen.getAllByRole("button", { name: "Discussion actions" })).toHaveLength(1);
     host.remove();
   });
 

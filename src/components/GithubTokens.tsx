@@ -4,6 +4,7 @@ import { logWarn } from "../logging";
 import { FocusTrapDialog } from "./FocusTrapDialog";
 import { Icon } from "./icons";
 import { LoadFailureLine } from "./LoadFailureLine";
+import { TextEntryDialog } from "./TextEntryDialog";
 import { tlsErrorMessage } from "../tlsError";
 import {
   DEFAULT_GITHUB_HOST,
@@ -317,6 +318,8 @@ export function GithubTokens() {
   const [adding, setAdding] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  /** GHA-FR-12: the token whose Rename dialog is open. */
+  const [renaming, setRenaming] = useState<GithubTokenRecord | null>(null);
 
   const load = () =>
     api
@@ -355,10 +358,10 @@ export function GithubTokens() {
     }
   };
 
-  // GHA-FR-12: a colliding label is refused by the backend and surfaces here.
-  const onRename = async (token: GithubTokenRecord) => {
-    const next = window.prompt("Token name", token.label)?.trim();
-    if (!next || next === token.label) return;
+  // GHA-FR-12: the dialog sends the trimmed label. A colliding label is refused
+  // by the backend, and the refusal goes back to the dialog, which stays open
+  // with what the author typed.
+  const onRename = async (token: GithubTokenRecord, next: string) => {
     setBusyId(token.id);
     setError("");
     try {
@@ -366,9 +369,10 @@ export function GithubTokens() {
       setTokens((prev) =>
         (prev ?? []).map((t) => (t.id === updated.id ? updated : t)),
       );
+      setRenaming(null);
     } catch (e) {
       logTokenFailure("github token rename refused", e, { tokenId: token.id });
-      setError(tokenErrorMessage(e));
+      throw tokenErrorMessage(e);
     } finally {
       setBusyId(null);
     }
@@ -499,7 +503,7 @@ export function GithubTokens() {
                 <button
                   className="btn btn--ghost btn--sm"
                   disabled={busyId === t.id}
-                  onClick={() => void onRename(t)}
+                  onClick={() => setRenaming(t)}
                 >
                   Rename
                 </button>
@@ -543,6 +547,21 @@ export function GithubTokens() {
             // new row does not stand alone in place of the rest.
             if (loadError !== null) void load();
           }}
+        />
+      )}
+
+      {/* GHA-FR-12: the application's own dialog, not the browser prompt,
+          which the macOS webview does not show. */}
+      {renaming && (
+        <TextEntryDialog
+          title="Rename token"
+          label="Token name"
+          confirmLabel="Rename"
+          initialValue={renaming.label}
+          unchangedFrom={renaming.label}
+          testId="rename-token-dialog"
+          onCancel={() => setRenaming(null)}
+          onSubmit={(next) => onRename(renaming, next)}
         />
       )}
 

@@ -130,6 +130,34 @@ fn the_latest_results_are_cut_and_a_skill_is_kept() {
     assert_eq!(result_text(&exchange[4]), "n".repeat(50));
 }
 
+// CVL-FR-QJLU, CVL-FR-UOKM, LSK-FR-WJFE: a file of a skill is cut like any
+// other result, and the instructions of a skill in the same round are kept.
+#[test]
+fn a_skill_file_is_cut_and_skill_instructions_are_kept() {
+    use rig::completion::message::AssistantContent;
+    let calls = vec![
+        AssistantContent::ToolCall(rig_tool_call(
+            "call-0",
+            "load_skill",
+            serde_json::json!({ "name": "a", "file": "references/big.md" }),
+        )),
+        AssistantContent::ToolCall(rig_tool_call(
+            "call-1",
+            "load_skill",
+            serde_json::json!({ "name": "a" }),
+        )),
+    ];
+    let mut exchange = vec![
+        Message::user("input"),
+        Message::Assistant(rig::completion::AssistantMessage::new(calls)),
+        tool_result_message("call-0", "load_skill", "r".repeat(5_000)),
+        tool_result_message("call-1", "load_skill", "s".repeat(5_000)),
+    ];
+    assert_eq!(cut_latest_results(&mut exchange, 1_000), 1);
+    assert!(result_text(&exchange[2]).chars().count() <= 1_000);
+    assert_eq!(result_text(&exchange[3]), "s".repeat(5_000));
+}
+
 // CVL-FR-LQDM: an exchange with nothing to cut changes nothing.
 #[test]
 fn nothing_above_the_bound_cuts_nothing() {

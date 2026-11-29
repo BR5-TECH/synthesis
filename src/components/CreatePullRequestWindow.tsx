@@ -24,6 +24,7 @@
  * the token picker (CPR-FR-VZUZ) by handing back what the author typed through
  * `onRequestToken` and unmounting; the shell mounts it again with `resume`.
  */
+import { isImeComposing } from "../imeComposition";
 import { useEffect, useId, useRef, useState } from "react";
 
 import * as api from "../api";
@@ -417,7 +418,7 @@ export function CreatePullRequestWindow({
   // CPR-FR-SSQI / CPR-FR-XMRL: Escape closes the window unless a request runs.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || isImeComposing(e)) return;
       // An open feature list owns the key: it closes itself first.
       if (e.target instanceof Element && e.target.closest(".fsel__menu")) return;
       e.stopPropagation();

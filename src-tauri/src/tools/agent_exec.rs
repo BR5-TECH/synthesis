@@ -647,6 +647,9 @@ pub struct AgentCliExecutor {
     /// EAC-FR-GOAR: the pool dev container launches go through. `None` is the
     /// one production pool.
     devcontainer_pool: Option<Arc<devcontainer_pool::DevcontainerPool>>,
+    /// EAC-FR-XPCH, EAC-FR-KCVM: the registry of live containers. The one of
+    /// the process in production; a test names its own.
+    live_containers: &'static live_containers::LiveContainers,
 }
 
 /// EAC-FR-FNFV: what [`AgentCliExecutor::repository_mounts`] grants one launch:
@@ -664,6 +667,7 @@ impl Default for AgentCliExecutor {
             image_exporter: None,
             gateway_resolver: None,
             devcontainer_pool: None,
+            live_containers: live_containers::production(),
         }
     }
 }
@@ -678,6 +682,7 @@ impl AgentCliExecutor {
             image_exporter: None,
             gateway_resolver: None,
             devcontainer_pool: None,
+            live_containers: live_containers::production(),
         }
     }
 
@@ -748,6 +753,17 @@ impl AgentCliExecutor {
         resolver: Arc<dyn sandbox::gateway::GatewayResolver>,
     ) -> Self {
         self.gateway_resolver = Some(resolver);
+        self
+    }
+
+    /// The same executor with its own registry of live containers
+    /// (EAC-FR-KCVM).
+    #[cfg(test)]
+    pub(crate) fn with_live_containers(
+        mut self,
+        live: &'static live_containers::LiveContainers,
+    ) -> Self {
+        self.live_containers = live;
         self
     }
 

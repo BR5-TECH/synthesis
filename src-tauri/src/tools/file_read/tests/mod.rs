@@ -22,6 +22,7 @@ mod posture;
 mod refusals;
 mod resolution;
 mod slicing;
+mod special_files;
 
 // ---------------------------------------------------------------------------
 // Fixtures

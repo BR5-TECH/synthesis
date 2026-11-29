@@ -6,6 +6,7 @@
  */
 import { Icon } from "../icons";
 import { RatioControl } from "./RatioControl";
+import { commandHint } from "../../shortcutHint";
 import type { SplitRatio } from "./ratio";
 
 export function SplitControls({
@@ -30,8 +31,9 @@ export function SplitControls({
       {!hidden && (
         <>
           <RatioControl ratio={ratio} onChange={onRatioChange} />
+          {/* SNV-FR-OBPP: the key in the form of the platform. */}
           <kbd className="dds-kbd t-meta" title="Cycle the split">
-            ⌘\
+            {commandHint("\\")}
           </kbd>
         </>
       )}

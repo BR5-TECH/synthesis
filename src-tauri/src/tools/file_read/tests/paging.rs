@@ -3,13 +3,13 @@
 use super::*;
 
 // ---------------------------------------------------------------------------
-// RFT-FR-06 — the whole file, uncapped (RFT-FR-06)
+// RFT-FR-06 — the whole file, with no truncation (RFT-FR-06)
 // ---------------------------------------------------------------------------
 
 #[test]
 fn a_large_file_is_returned_whole() {
     let project = project();
-    // Comfortably past anything that would tempt a ceiling.
+    // Large, and far below the limit of RFT-FR-LHSW.
     let big: String = (0..120_000).map(|i| format!("row {i}\n")).collect();
     write(&project.root, "big.txt", &big);
 

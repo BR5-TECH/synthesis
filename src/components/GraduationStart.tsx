@@ -20,6 +20,7 @@
  * another one asks the author nothing when it starts.
  */
 
+import { isImeComposing } from "../imeComposition";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
@@ -148,7 +149,7 @@ export function GraduationStart({
   // other window of the shell sets.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) onClose();
+      if (event.key === "Escape" && !isImeComposing(event) && !busy) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

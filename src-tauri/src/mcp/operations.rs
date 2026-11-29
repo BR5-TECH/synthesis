@@ -432,6 +432,7 @@ pub async fn run_test(manager: &McpManager, plan: TestPlan) -> McpTestResult {
         secrets: manager.secrets(),
         client,
         stderr: stderr.clone(),
+        observer: manager.observer(),
     };
     let connector = manager.connector();
     match McpManager::open(connector.as_ref(), request, manager.connect_limit()).await {
@@ -456,7 +457,7 @@ pub async fn run_test(manager: &McpManager, plan: TestPlan) -> McpTestResult {
             };
             let lines = if stdio {
                 // The reader of standard error may still hold the last lines.
-                stderr.wait_closed(std::time::Duration::from_secs(1)).await;
+                stderr.wait_closed(manager.stderr_close_limit()).await;
                 stderr.lines()
             } else {
                 Vec::new()

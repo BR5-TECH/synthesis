@@ -418,6 +418,47 @@ fn closing_the_project_cancels_the_job_and_keeps_the_store() {
     assert!(h.app.state::<crate::progress::ProgressRegistry>().in_flight().is_empty());
 }
 
+// EMB-FR-RMZH: closing the project ends the worker thread and releases the
+// loaded model. A later mount lets a new worker start and loads the model
+// again.
+#[test]
+fn closing_the_project_ends_the_worker_and_releases_the_model() {
+    let h = Harness::new();
+    h.ready();
+    assert!(h.service().embedder.lock().unwrap().is_some(), "a model is loaded");
+    *h.service().worker_started.lock().unwrap() = true;
+    let app = h.handle().clone();
+    let worker = std::thread::spawn(move || {
+        let service = app.state::<EmbeddingsService>();
+        service.worker_loop(&app);
+    });
+
+    h.service().unmount();
+    worker.join().expect("the worker thread ends");
+
+    assert!(h.service().embedder.lock().unwrap().is_none(), "the model is released");
+    assert!(!*h.service().worker_started.lock().unwrap(), "a new worker can start");
+    h.mount(ProjectEmbeddingsMode::UseGlobal);
+    h.pass();
+    h.settle(Instant::now());
+    assert_eq!(h.phase(), Some(Phase::Ready));
+    assert!(h.service().embedder.lock().unwrap().is_some(), "the model loads again");
+}
+
+// EMB-FR-RMZH: while the project is closed, no job and no model load runs.
+#[test]
+fn a_closed_project_runs_no_work() {
+    let h = Harness::new();
+    h.ready();
+    h.service().unmount();
+
+    h.service()
+        .apply_settings(EmbeddingsRecord { enabled: true, model: Some("AllMiniLML6V2".into()) });
+
+    assert!(!h.service().run_next(h.handle(), Instant::now()), "nothing is due");
+    assert!(h.service().embedder.lock().unwrap().is_none());
+}
+
 // EMB-FR-HDPR, EMB-FR-WJCW: each job registers one `embed` operation with
 // its label and terminates it; nothing is left in flight.
 #[test]
@@ -454,4 +495,146 @@ fn the_status_event_follows_the_status() {
     h.ready();
     let status = serde_json::to_value(h.service().status()).unwrap();
     assert_eq!(last.lock().unwrap().clone(), Some(status));
+}
+
+/// Take the worker threads that `ensure_worker` started so far.
+fn spawned_workers(h: &Harness) -> Vec<std::thread::JoinHandle<()>> {
+    std::mem::take(&mut *h.service().workers_spawned.lock().unwrap())
+}
+
+// EMB-FR-RMZH: `ensure_worker` starts one worker for a mounted project and no
+// second one while it runs. After a close it starts none. After a new mount it
+// starts exactly one new worker, which ends at the next close.
+#[test]
+fn a_close_lets_no_worker_start_and_a_new_mount_starts_one() {
+    let h = Harness::spawning();
+    h.mount(ProjectEmbeddingsMode::UseGlobal);
+    h.service().ensure_worker(h.handle());
+    h.service().ensure_worker(h.handle());
+    let first = spawned_workers(&h);
+    assert_eq!(first.len(), 1, "one worker for the mount");
+
+    h.service().unmount();
+    for worker in first {
+        worker.join().expect("the worker ends at the close");
+    }
+    h.service().ensure_worker(h.handle());
+    assert!(spawned_workers(&h).is_empty(), "a closed project gets no worker");
+
+    h.mount(ProjectEmbeddingsMode::UseGlobal);
+    h.service().ensure_worker(h.handle());
+    h.service().ensure_worker(h.handle());
+    let second = spawned_workers(&h);
+    assert_eq!(second.len(), 1, "exactly one new worker for the new mount");
+
+    h.service().unmount();
+    for worker in second {
+        worker.join().expect("the new worker ends at the next close");
+    }
+    assert!(!*h.service().worker_started.lock().unwrap());
+}
+
+/// Start the worker loop on a thread of the test, as `ensure_worker` does.
+fn start_worker(h: &Harness) -> std::thread::JoinHandle<()> {
+    *h.service().worker_started.lock().unwrap() = true;
+    let app = h.handle().clone();
+    std::thread::spawn(move || {
+        let service = app.state::<EmbeddingsService>();
+        service.worker_loop(&app);
+    })
+}
+
+/// Wait until the worker has marked itself ended. It does that before it takes
+/// the model slot, so a test that holds the slot holds the worker there.
+fn wait_until_the_worker_ends(h: &Harness) {
+    while *h.service().worker_started.lock().unwrap() {
+        std::thread::yield_now();
+    }
+}
+
+// EMB-FR-RMZH: a close while something holds the model does not wait for it.
+// The worker releases the model when it ends, after the holder lets it go.
+#[test]
+fn a_close_while_the_model_is_held_does_not_block_and_the_worker_releases_it() {
+    let h = Harness::new();
+    h.ready();
+    let worker = start_worker(&h);
+    let service = h.service();
+    let slot = service.embedder.lock().unwrap();
+    assert!(slot.is_some(), "a model is loaded");
+
+    service.unmount();
+    wait_until_the_worker_ends(&h);
+    drop(slot);
+    worker.join().expect("the worker ends");
+
+    assert!(service.embedder.lock().unwrap().is_none(), "the model is released");
+}
+
+// EMB-FR-RMZH: a worker that ends releases only the model that was loaded
+// when it read the model serial. A model that a newer mount loaded after that
+// stays loaded.
+#[test]
+fn an_ending_worker_keeps_a_model_that_a_newer_mount_loaded() {
+    let h = Harness::new();
+    h.ready();
+    let worker = start_worker(&h);
+    let service = h.service();
+    let mut slot = service.embedder.lock().unwrap();
+
+    service.unmount();
+    wait_until_the_worker_ends(&h);
+    // The worker waits for the slot. A new mount loads its model into it, as
+    // the model load does: under the slot lock, with a new serial.
+    h.mount(ProjectEmbeddingsMode::UseGlobal);
+    let spec = super::catalog::find(&service.settings().model_id()).expect("the model");
+    let embedder = service.factory.load(&spec).expect("the model loads");
+    *slot = Some(super::service::LoadedModel { embedder, prefixes: spec.prefixes });
+    service.embedder_serial.fetch_add(1, Ordering::SeqCst);
+    drop(slot);
+    worker.join().expect("the worker ends");
+
+    assert!(service.embedder.lock().unwrap().is_some(), "the newer model stays loaded");
+}
+
+// EMB-FR-RMZH, EMB-FR-ZFGT: after a close the status reports no model as
+// loaded. A new mount loads the model from the cache again, with no second
+// download, and the status is `ready` again.
+#[test]
+fn after_a_close_the_status_reports_no_loaded_model() {
+    let h = Harness::new();
+    h.ready();
+    assert_eq!(h.service().status().model_state, ModelState::Ready);
+
+    h.service().unmount();
+
+    let status = h.service().status();
+    assert_eq!(status.model_state, ModelState::NotDownloaded);
+    assert!(status.download.is_none());
+    assert!(status.project.is_none());
+
+    h.mount(ProjectEmbeddingsMode::UseGlobal);
+    h.pass();
+    h.settle(Instant::now());
+    assert_eq!(h.service().status().model_state, ModelState::Ready);
+    assert_eq!(h.log.downloads.load(Ordering::SeqCst), 1, "the cache holds the model");
+}
+
+// EMB-FR-RMZH, EMB-FR-KEGS: a close keeps a failed download failed, so a new
+// mount does not start it again by itself.
+#[test]
+fn a_close_keeps_a_failed_download_failed() {
+    let (factory, log) = FakeFactory::new();
+    *factory.fail_download.lock().unwrap() = true;
+    let h = Harness::with_factory(&[("specifications/a.md", SPEC_A)], factory, log);
+    h.enable();
+    h.mount(ProjectEmbeddingsMode::UseGlobal);
+    h.settle(Instant::now());
+    assert_eq!(h.service().status().model_state, ModelState::Failed);
+
+    h.service().unmount();
+    assert_eq!(h.service().status().model_state, ModelState::Failed);
+    h.mount(ProjectEmbeddingsMode::UseGlobal);
+    h.settle(Instant::now());
+    assert_eq!(h.log.downloads.load(Ordering::SeqCst), 1, "no automatic retry");
 }

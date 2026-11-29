@@ -314,6 +314,27 @@ fn a_file_reached_through_a_symbolic_link_is_refused() {
     }
 }
 
+// LSK-FR-WJFE: a file above the ceiling is the retryable `InvalidArgs`
+// refusal *file too large*, and a file at the ceiling is returned whole.
+#[test]
+fn a_file_above_the_ceiling_is_refused_and_one_at_it_is_returned() {
+    use crate::tools::skill_load::{SKILL_FILE_MAX_BYTES, SKILL_FILE_TOO_LARGE};
+    let fixture = referencing_project();
+    let root = fixture.app.state::<Bm25Indexer>().root().unwrap();
+    let skill = root.join(".claude/skills/release");
+    let ceiling = usize::try_from(SKILL_FILE_MAX_BYTES).unwrap();
+    std::fs::write(skill.join("big.md"), "b".repeat(ceiling + 1)).unwrap();
+    std::fs::write(skill.join("full.md"), "f".repeat(ceiling)).unwrap();
+
+    let refusal = load(&fixture, only_release(), "release", Some("big.md")).unwrap_err();
+    assert_eq!(refusal, ToolRefusal::InvalidArguments(SKILL_FILE_TOO_LARGE));
+    assert_eq!(refusal.kind(), ToolErrorKind::InvalidArgs);
+    assert!(refusal.retryable());
+
+    let text = load(&fixture, only_release(), "release", Some("full.md")).unwrap();
+    assert_eq!(text.len(), ceiling);
+}
+
 // LSK-FR-02: the schema declares `file` as an optional string, and
 // `ecosystem` accepts `builtin`.
 #[test]

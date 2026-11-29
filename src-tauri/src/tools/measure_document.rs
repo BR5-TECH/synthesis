@@ -112,18 +112,30 @@ fn target_of(args: &MeasureDocumentArgs) -> Result<Target<'_>, ToolRefusal> {
 fn file_refusal(error: FsError) -> ToolRefusal {
     match error {
         FsError::Utf8 { .. } | FsError::Io(_) => ToolRefusal::MeasureUnreadable,
+        // MDT-FR-KFPP: a file over the limit of the bounded read.
+        FsError::TooLarge { .. } => super::file_read::too_large_refusal(MEASURE_TOO_LARGE),
         _ => ToolRefusal::MeasureFileNotFound,
     }
 }
+
+/// MDT-FR-KFPP: the words of the too-large refusal.
+const MEASURE_TOO_LARGE: &str = "That file is larger than 16 MiB, which is the most this tool reads. It is far above the size limit for documents.";
 
 /// MDT-FR-TWVZ: the text of a project file.
 fn file_text(root: &crate::fs::RootFs, path: &str) -> Result<String, ToolRefusal> {
     let absolute = super::file_read::resolve(root.path(), path)
         .map_err(|_| ToolRefusal::MeasureFileNotFound)?;
-    if root.file_info(&absolute).map_err(file_refusal)?.kind == crate::fs::EntryKind::Dir {
-        return Err(ToolRefusal::MeasureFileNotFound);
+    // MDT-FR-TWVZ: only a regular file is measured. A FIFO, a socket, or a
+    // device is refused before anything opens it, and the bounded read checks
+    // the opened entry again, so the call never blocks on it.
+    match root.file_info(&absolute).map_err(file_refusal)?.kind {
+        crate::fs::EntryKind::Dir | crate::fs::EntryKind::Other => {
+            return Err(ToolRefusal::MeasureFileNotFound)
+        }
+        crate::fs::EntryKind::File | crate::fs::EntryKind::Symlink => {}
     }
-    root.read_text(&absolute).map_err(file_refusal)
+    // MDT-FR-KFPP: at most 16 MiB of it.
+    super::file_read::read_regular_text(root.access(), &absolute).map_err(file_refusal)
 }
 
 /// MDT-FR-TVWI: the live prompt of a draft, on the terms of `read_change`.

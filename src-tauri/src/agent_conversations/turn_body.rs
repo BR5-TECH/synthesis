@@ -417,7 +417,8 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
                 conversation.exchange.push(assistant_message(&reply));
                 continue;
             }
-            break reply.text;
+            // CVL-FR-RLOV: a reply cut at the output limit says so.
+            break final_text(app, turns, plan, reply);
         }
 
         // CVL-FR-13: at the bound the turn delivers whatever prose this reply

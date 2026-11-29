@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { commandHint } from "../shortcutHint";
 import {
   act,
   cleanup,
@@ -332,7 +333,7 @@ describe("EDT-FR-16, CMT-FR-29: the column's controls in the toolbar cluster", (
       "toc",
       "Edit as Markdown source",
       "presets",
-      "⌘\\",
+      commandHint("\\"),
       "toggle",
     ]);
     const presets = screen.getByRole("radiogroup");
@@ -364,11 +365,11 @@ describe("EDT-FR-16, CMT-FR-29: the column's controls in the toolbar cluster", (
   it("CMT-FR-29: keeps the column's controls in raw Markdown, and holds them alone over a source file", async () => {
     await mount({ toc: true });
     await toRaw();
-    expect(clusterOrder()).toEqual(["toc", "Edit as rich text", "presets", "⌘\\", "toggle"]);
+    expect(clusterOrder()).toEqual(["toc", "Edit as rich text", "presets", commandHint("\\"), "toggle"]);
     cleanup();
 
     await mount({ artifactId: "src/main.rs", load: { body: RUST, checksum: "ck1" } });
-    expect(clusterOrder()).toEqual(["presets", "⌘\\", "toggle"]);
+    expect(clusterOrder()).toEqual(["presets", commandHint("\\"), "toggle"]);
   });
 });
 

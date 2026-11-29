@@ -93,7 +93,7 @@ describe("New Artifact discussions: the surfaces, the event path, and what is st
     // DDS-FR-MZQJ: the column header carries the discussion's menu.
     const menuButton = await within(
       screen.getByTestId("discussion-header-actions"),
-    ).findByRole("button", { name: "Thread actions for disc-1" });
+    ).findByRole("button", { name: "Discussion actions" });
 
     invokeMock.mockClear();
     await userEvent.click(menuButton);

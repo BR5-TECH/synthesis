@@ -359,7 +359,8 @@ describe("another discussion (SMP-FR-KHKC)", () => {
 
 describe("resolve and reopen (SMP-FR-HSZM, SMP-FR-UHZK)", () => {
   async function resolveShown(user: ReturnType<typeof userEvent.setup>, id: string) {
-    await user.click(await screen.findByRole("button", { name: `Thread actions for ${id}` }));
+    await screen.findByTestId(`comment-thread-${id}`);
+    await user.click(await screen.findByRole("button", { name: "Discussion actions" }));
     await user.click(screen.getByRole("menuitem", { name: "Mark resolved" }));
   }
 
@@ -369,7 +370,7 @@ describe("resolve and reopen (SMP-FR-HSZM, SMP-FR-UHZK)", () => {
     await renderColumn();
     await screen.findByTestId("comment-thread-t2");
     const header = screen.getByTestId("discussion-header-actions");
-    expect(within(header).getByRole("button", { name: "Thread actions for t2" })).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: "Discussion actions" })).toBeInTheDocument();
     const user = userEvent.setup();
     await resolveShown(user, "t2");
     await waitFor(() => expect(callsOf(b, "set_discussion_resolution")).toHaveLength(1));
@@ -400,7 +401,7 @@ describe("resolve and reopen (SMP-FR-HSZM, SMP-FR-UHZK)", () => {
     expect(screen.getByTestId("discussion-resolved-state")).toHaveTextContent("resolved");
     expect(screen.queryByRole("textbox", { name: "Reply to thread t1" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Quote comment/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Thread actions for t1" }));
+    await user.click(screen.getByRole("button", { name: "Discussion actions" }));
     await user.click(screen.getByRole("menuitem", { name: "Reopen discussion" }));
     await waitFor(() =>
       expect(callsOf(b, "set_discussion_resolution")[0]).toMatchObject({ discussionId: "t1", resolved: false }),

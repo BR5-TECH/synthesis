@@ -92,11 +92,12 @@ pub(crate) fn record_revert<R: tauri::Runtime>(
     run: &mut GraduationRun,
     worktree: &Path,
 ) {
-    let read = || -> Result<Landing, String> {
-        let repo = git2::Repository::open(worktree).map_err(|e| e.to_string())?;
-        let head = repo.head().map_err(|e| e.to_string())?;
+    // The step that failed, never the Git text, which can name the path.
+    let read = || -> Result<Landing, &'static str> {
+        let repo = git2::Repository::open(worktree).map_err(|_| "open")?;
+        let head = repo.head().map_err(|_| "head")?;
         let branch = head.shorthand().unwrap_or_default().to_string();
-        let commit = head.peel_to_commit().map_err(|e| e.to_string())?.id().to_string();
+        let commit = head.peel_to_commit().map_err(|_| "peel")?.id().to_string();
         Ok(Landing { branch, commit, at: crate::notes::now_rfc3339() })
     };
     match read() {
@@ -106,9 +107,36 @@ pub(crate) fn record_revert<R: tauri::Runtime>(
             &BUFFER,
             &[Domain::Backend],
             "graduation could not record a revert",
-            log_fields! { "run_id" => run.id.clone(), "reason" => reason },
+            log_fields! { "run_id" => run.id.clone(), "step" => reason },
         ),
     }
+}
+
+/// GRD-FR-TMFL / GRD-FR-TXNE: one record for a refused revert. It carries the
+/// code alone: the text after the code can be Git's, which names paths.
+pub(super) fn log_revert_refusal<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    error: &str,
+) {
+    let code = error.split(':').next().unwrap_or_default();
+    let known = [
+        ERR_RUN_NOT_REVERTABLE,
+        ERR_REVERT_INDEX_HELD,
+        ERR_REVERT_WORKTREE_DIRTY,
+        ERR_REVERT_CONFLICT,
+        ERR_REVERT_RESTORE_FAILED,
+    ];
+    let code = if known.contains(&code) { code } else { "git_failed" };
+    let log =
+        if code == ERR_REVERT_RESTORE_FAILED { logging::log_error } else { logging::log_warn };
+    log(
+        app,
+        &BUFFER,
+        &[Domain::Backend],
+        "graduation run revert refused",
+        log_fields! { "run_id" => run_id.to_string(), "code" => code },
+    );
 }
 
 /// GRD-FR-UXXF / WKS-FR-JXPV: a stream merged into `base_branch` at `commit`.

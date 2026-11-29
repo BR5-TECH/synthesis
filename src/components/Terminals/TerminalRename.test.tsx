@@ -90,6 +90,18 @@ describe("rename a terminal from its row", () => {
     expect(commands("set_terminal_label")).toHaveLength(0);
   });
 
+  it("SNV-FR-PZJJ, TRM-FR-LIRN: Enter and Escape that end an IME composition neither save nor close the field", async () => {
+    await seed([session({ id: "a" })]);
+    renderPanel();
+    const field = await startRename();
+    await userEvent.clear(field);
+    await userEvent.type(field, "ビルド");
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(field, { key: "Escape", keyCode: 229 });
+    expect(screen.getByRole("textbox", { name: "Terminal name" })).toBe(field);
+    expect(commands("set_terminal_label")).toHaveLength(0);
+  });
+
   it("TRM-FR-LIRN: empty or unchanged text closes the field with no call", async () => {
     await seed([session({ id: "a" })]);
     renderPanel();

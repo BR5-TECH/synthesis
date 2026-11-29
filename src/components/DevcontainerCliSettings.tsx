@@ -6,6 +6,7 @@
  * devcontainer cli" and makes the status unverified, so the subsection holds no
  * dirty state and takes no part in the save-before-close sweep.
  */
+import { isImeComposing } from "../imeComposition";
 import { useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
@@ -134,7 +135,7 @@ export function DevcontainerCliSettings() {
           }}
           onBlur={() => void commit()}
           onKeyDown={(e) => {
-            if (e.key === "Enter") void commit();
+            if (e.key === "Enter" && !isImeComposing(e)) void commit();
           }}
           style={{ flex: 1 }}
         />

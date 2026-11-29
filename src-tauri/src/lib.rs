@@ -796,6 +796,9 @@ pub fn run() {
                 }
                 // TRS-FR-OTLH: no terminal process outlives the application.
                 terminals::service::end_all(app);
+                // EAC-FR-ABHG: every sandbox VM stops on this path too. After
+                // `finish_exit` the stop already ran, so this does nothing.
+                tools::agent_exec::sandbox::stop_all_before_exit(app);
                 // EAC-FR-XPCH: also on an exit that did not pass through the
                 // exit gate. After `finish_exit` the registry is empty, so this
                 // does nothing.

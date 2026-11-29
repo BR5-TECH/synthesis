@@ -788,6 +788,7 @@ fn lifecycle(runtime: &RecordingSandbox) -> Vec<&'static str> {
 mod catalog_lock;
 mod causes;
 mod daemon;
+mod exit_stop;
 mod gateway;
 mod idle;
 mod project_stop;

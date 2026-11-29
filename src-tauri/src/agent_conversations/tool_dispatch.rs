@@ -51,9 +51,11 @@ pub(super) fn dispatch_tool<R: tauri::Runtime>(
         // cancel of the turn, and not by the whole-turn deadline.
         let remaining = if is_advisors_call(&name) { ADVISORS_CALL_LIMIT } else { remaining };
         // MCT-FR-NJNW: an MCP tool reads the time that remains from this scope.
-        let outcome = block_on_with_timeout(
+        // AGC-FR-KXTB: the call ends when the turn is cancelled.
+        let outcome = block_on_cancellable(
             async move { Ok(crate::mcp::tool::with_deadline(remaining, tool.execute(arguments)).await) },
             remaining,
+            Some(Arc::clone(&plan.cancelled)),
         );
         if is_advisors_call(&name) {
             turns.restart_deadline(app, &plan.turn_id);
@@ -155,6 +157,22 @@ pub(super) fn dispatch_tool<R: tauri::Runtime>(
         // reads the log: one is a slow tool, the other is a broken one. Reported
         // to the model as the same kind of thing — something it cannot fix by
         // calling differently — but never as a timeout that did not happen.
+        // AGC-FR-KXTB: the turn was cancelled during the call. Its result is
+        // read by nobody, because the loop stops at its next check.
+        Err(failure) if failure.class == class::CANCELLED => {
+            logging::log_info(
+                app,
+                turns.buffer(),
+                &[Domain::Ai, Domain::Backend],
+                "agent tool call abandoned: the turn was cancelled",
+                log_fields! {
+                    "turnId" => &plan.turn_id,
+                    "tool" => &name,
+                    "durationMs" => started.elapsed().as_millis() as u64,
+                },
+            );
+            ("The turn was cancelled.".to_string(), ToolCallState::Failed)
+        }
         Err(failure) if failure.failure == FAIL_TIMED_OUT => {
             logging::log_warn(
                 app,

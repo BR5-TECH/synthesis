@@ -345,15 +345,69 @@ pub use rig_seam::build_completion_request;
 /// use, rather than constructing a [`ModelReply`] beside them.
 pub use rig_seam::run_model;
 
+/// AGC-FR-KXTB: how often a call in flight reads the cancel of its turn.
+pub(super) const CANCEL_POLL: Duration = Duration::from_millis(20);
+
+thread_local! {
+    /// AGC-FR-KXTB: the cancel flag of the turn whose call runs on this thread,
+    /// set by [`with_call_cancel`]. A seam implementation takes no flag, so the
+    /// turn lends its flag to every call it makes through this scope.
+    static CALL_CANCEL: std::cell::RefCell<Option<Arc<AtomicBool>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// AGC-FR-KXTB: run `work` with `flag` as the cancel flag of every call that
+/// [`block_on_with_timeout`] makes on this thread. The flag that was set
+/// before is set again when `work` returns or panics.
+pub(super) fn with_call_cancel<T>(flag: &Arc<AtomicBool>, work: impl FnOnce() -> T) -> T {
+    struct Restore(Option<Arc<AtomicBool>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let earlier = self.0.take();
+            CALL_CANCEL.with(|cell| *cell.borrow_mut() = earlier);
+        }
+    }
+    let earlier = CALL_CANCEL.with(|cell| cell.replace(Some(Arc::clone(flag))));
+    let _restore = Restore(earlier);
+    work()
+}
+
+/// AGC-FR-KXTB: the outcome of a call that a cancel abandoned. The loop reads
+/// the cancel flag of the turn after the call and ends the turn `cancelled`,
+/// so no surface reports this failure.
+pub(super) fn cancelled_call() -> CallFailure {
+    CallFailure::new(FAIL_UNREACHABLE, class::CANCELLED)
+}
+
 /// Run one future to completion on a thread this call owns, under a deadline.
 ///
 /// A dedicated thread rather than a bare `block_on` for the reason
 /// `crate::ai_openrouter` documents: a Tauri command may already be executing
 /// inside a Tokio worker, and driving a nested runtime from there panics at
 /// runtime — a failure no test without the full Tauri runtime would catch.
+///
+/// AGC-FR-KXTB: the call also ends when the cancel flag of
+/// [`with_call_cancel`] is set on the calling thread.
 // Reason: `CallFailure` is the error of the whole completion seam; a box would change about 26 signatures.
 #[allow(clippy::result_large_err)]
 pub(super) fn block_on_with_timeout<F, T>(future: F, timeout: Duration) -> Result<T, CallFailure>
+where
+    F: std::future::Future<Output = Result<T, CallFailure>> + Send + 'static,
+    T: Send + 'static,
+{
+    let cancel = CALL_CANCEL.with(|cell| cell.borrow().clone());
+    block_on_cancellable(future, timeout, cancel)
+}
+
+/// [`block_on_with_timeout`] with the cancel flag given, `None` for a call that
+/// no cancel ends.
+// Reason: `CallFailure` is the error of the whole completion seam; a box would change about 26 signatures.
+#[allow(clippy::result_large_err)]
+pub(super) fn block_on_cancellable<F, T>(
+    future: F,
+    timeout: Duration,
+    cancel: Option<Arc<AtomicBool>>,
+) -> Result<T, CallFailure>
 where
     F: std::future::Future<Output = Result<T, CallFailure>> + Send + 'static,
     T: Send + 'static,
@@ -365,12 +419,34 @@ where
         };
         // CVL-FR-16: the request is abandoned rather than waited on, so an
         // unanswering provider cannot leave a conversation waiting indefinitely.
-        runtime.block_on(async move {
-            match tokio::time::timeout(timeout, future).await {
-                Ok(result) => result,
-                Err(_) => Err(CallFailure::new(FAIL_TIMED_OUT, class::PROVIDER_TIMEOUT)),
+        let result = runtime.block_on(async move {
+            let call = tokio::time::timeout(timeout, future);
+            let Some(cancel) = cancel else {
+                return call
+                    .await
+                    .unwrap_or(Err(CallFailure::new(FAIL_TIMED_OUT, class::PROVIDER_TIMEOUT)));
+            };
+            tokio::pin!(call);
+            loop {
+                // AGC-FR-KXTB: dropping the call future drops its request.
+                if cancel.load(Ordering::SeqCst) {
+                    return Err(cancelled_call());
+                }
+                tokio::select! {
+                    outcome = &mut call => {
+                        return outcome.unwrap_or(Err(CallFailure::new(
+                            FAIL_TIMED_OUT,
+                            class::PROVIDER_TIMEOUT,
+                        )));
+                    }
+                    _ = tokio::time::sleep(CANCEL_POLL) => {}
+                }
             }
-        })
+        });
+        // CVL-FR-HQZD: work the call left behind, such as a name lookup that
+        // hangs on a blocking thread of this runtime, is not waited on.
+        runtime.shutdown_background();
+        result
     });
     handle.join().unwrap_or(Err(CallFailure::unreachable(class::TRANSPORT_OTHER)))
 }

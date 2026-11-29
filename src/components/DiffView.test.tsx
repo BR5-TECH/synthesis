@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -15,6 +16,8 @@ import { EditSessionStore } from "../state/editSessions";
 import { comparisonLabel, diffScopeFor } from "../comparison";
 import { peekDiffModes, resetDiffModes } from "../state/diffModes";
 import { resetAppPreferencesCache } from "../state/appPreferences";
+import { resetLogBufferForTest } from "../logging";
+import { otherCommand } from "../test/invokeMocks";
 import { CHANGES_UPDATED } from "../events";
 import type {
   DiffRenderingMode,
@@ -59,6 +62,7 @@ const callsTo = (name: string) =>
   invokeMock.mock.calls.filter((c) => c[0] === name);
 
 beforeEach(() => {
+  resetLogBufferForTest();
   invokeMock.mockReset();
   unlistenMock.mockReset();
   listeners = {};
@@ -634,26 +638,41 @@ describe("Inline states (DFV-FR-27 .. DFV-FR-29)", () => {
     expect(await screen.findByText(/failed to read revisions/)).toBeInTheDocument();
   });
 
-  it("surfaces a target read failure inline, and retries when the mode is left and returned to", async () => {
+  it("DFV-FR-RPUD: surfaces a target read failure inline, and Retry reads the target again", async () => {
     // DFV-FR-25: there is now ONE read of the target — the artifact's own
     // contents (DFV-FR-42) — so a failure of it is a failure of the tab rather
     // than of one mode, and the read that answers it is the editing session's.
     let failing = true;
     invokeMock.mockImplementation(async (cmd: string) => {
-      if (cmd === "get_file_revisions") return revs("a\n", "b\n");
+      if (cmd === "get_file_revisions") return revs("the original line\n", "the line read\n");
       if (cmd === "load_artifact_contents_by_id") {
         if (failing) throw "failed to read the file: boom";
-        return { body: "b\n", checksum: "sum" };
+        return { body: "the line read\n", checksum: "sum" };
       }
       if (cmd === "load_app_preferences") return { theme: "system" };
-      return undefined;
+      // The log flush is answered, and every other command is rejected.
+      return otherCommand(cmd);
     });
     renderDiff(target());
 
     expect(await screen.findByText(/failed to read the file/)).toBeInTheDocument();
     // The toolbar still renders — the tab does not fail (DFV-FR-29).
     expect(toolbarGroup("Diff visualization")).toBeInTheDocument();
+    // DFV-FR-RPUD: no editable target stands while the failure does, and the
+    // failure is not reported as a failed write.
+    expect(screen.queryAllByRole("textbox")).toHaveLength(0);
+    expect(screen.queryByText(/Not saved/)).not.toBeInTheDocument();
     failing = false;
+    fireEvent.click(within(screen.getByTestId("unreadable-file")).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByTestId("unreadable-file")).not.toBeInTheDocument());
+    expect(
+      invokeMock.mock.calls.filter(([cmd]) => cmd === "load_artifact_contents_by_id"),
+    ).toHaveLength(2);
+    // The comparison shows the line that the Retry read, in an editable target.
+    const added = await findDiffLine("the line read");
+    expect(added.querySelector('[contenteditable][data-target="true"]')).not.toBeNull();
+    expect(diffLine("the original line")).toBeTruthy();
+    expect(screen.queryByText(/failed to read the file/)).not.toBeInTheDocument();
   });
 
   it("writes no state after unmounting mid-fetch", async () => {

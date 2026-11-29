@@ -25,6 +25,15 @@ export type {
   QuiesceFailure,
 } from "./types";
 
+/**
+ * EDT-FR-BBJK / EDT-FR-SRAH: the first load of the record settled and adopted
+ * nothing, so its buffer holds nothing of the file. Every surface shows such a
+ * record unreadable and no route writes it.
+ */
+export function neverRead(s: EditSession): boolean {
+  return s.loaded && !s.adopted;
+}
+
 export class EditSessionStore {
   /**
    * How this store's documents are read and written. Artifacts by default; a
@@ -133,6 +142,10 @@ export class EditSessionStore {
   private applyExternalChange(p: ArtifactChangedPayload): void {
     const s = this.sessions.get(p.artifactId);
     if (!s || p.checksum === s.baseline) return;
+    // EDT-FR-SRAH: a record that never read its file has no buffer to keep, so
+    // a change on disk raises no modal over its unreadable panel; Retry reads
+    // the new content.
+    if (neverRead(s)) return;
     // EDT-FR-84 / PCR-FR-AXPW: an artifact with an acceptance of a proposed
     // change in flight takes no external-change modal while it stands. The
     // divergence is still recorded — it is what is raised once the reason for
@@ -402,6 +415,7 @@ export class EditSessionStore {
     s.conflict = false;
     s.error = null;
     s.loaded = true;
+    s.adopted = true;
     s.history = createHistory(body);
     // EDT-FR-37: detection runs once over the body as the artifact loads, not
     // per keystroke. An override the user chose earlier in the session outranks
@@ -455,7 +469,9 @@ export class EditSessionStore {
   markOpenTabsDirty(): void {
     let changed = false;
     this.sessions.forEach((s, id) => {
-      if (!s.tabOpen) return;
+      // EDT-FR-SRAH: a record that never read its file is never written, so it
+      // takes no dirty marker that no save can clear.
+      if (!s.tabOpen || neverRead(s)) return;
       if (!s.dirty) {
         s.dirty = true;
         changed = true;
@@ -488,11 +504,14 @@ export class EditSessionStore {
     if (!s) return;
     s.tabOpen = false;
     if (
-      !hasEdits(s.history) &&
+      // EDT-FR-BBJK: a record whose first read failed holds nothing to keep,
+      // so the next open is a first load again.
+      neverRead(s) ||
+      (!hasEdits(s.history) &&
       !s.dirty &&
       !s.indentationOverridden &&
       !s.resolvedOpen &&
-      findStateIsPristine(s.find)
+      findStateIsPristine(s.find))
     ) {
       this.cancelWrite(artifactId);
       this.sessions.delete(artifactId);
@@ -734,6 +753,21 @@ export class EditSessionStore {
       }
       return { ok: false, blocked: "conflict", artifactId };
     }
+    // EDT-FR-SRAH: a buffer that was never read from the file is not the
+    // author's version of it. Writing it would put an empty document over a
+    // file that could not be read, so every route skips it — and quietly, as
+    // nothing the author made is at stake and a close must not be held on it.
+    // A first load still in flight was awaited above, so by here it has
+    // either adopted the file or settled as failed.
+    if (neverRead(s)) {
+      if (s.dirty || opts.force) {
+        logDebug(["frontend"], "artifact write skipped: the file was never read", {
+          artifact: artifactId,
+        });
+      }
+      return { ok: true };
+    }
+
     // A teardown writes only what is unsaved (EDT-FR-31); an explicit Save
     // writes whatever the buffer holds, dirty or not.
     if (!s.dirty && !opts.force) return { ok: true };

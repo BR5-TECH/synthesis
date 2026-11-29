@@ -21,12 +21,13 @@
  * patching what it thinks its own act did (WSS-FR-JBYF).
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
 import { runMainBranchWrite, WRITE_CANCELLED } from "../state/mainBranchWrite";
 import { onWorkStreamUpdateProgress, onWorkStreamsChanged } from "../events";
 import { logError, logInfo, logWarn } from "../logging";
+import { errorLogCode } from "../errorLogCode";
 import type {
   StreamMergePublication,
   StreamMergeResult,
@@ -101,6 +102,7 @@ import { useMenuInWindow } from "./WorkStreamSelector/menuInWindow";
 import { useTemporaryStreams } from "./WorkStreamSelector/temporary";
 import type { PullRequestSource } from "./CreatePullRequest/types";
 import { streamPullRequestSource } from "./WorkStreamSelector/pullRequestSource";
+import { streamsChromeLabel } from "./WorkStreamSelector/chromeLabel";
 import { openPullRequestFor, useOpenPullRequestList } from "../state/openPullRequests";
 import type {
   MergeOutcome,
@@ -205,7 +207,8 @@ export function WorkStreamSelector({
         setListingFailed(false);
       })
       .catch((reason) => {
-        logError(["frontend"], "work streams could not be listed", { reason: String(reason) });
+        // WSS-FR-UTJN: the refusal code alone; its text can hold a path.
+        logError(["frontend"], "work streams could not be listed", { code: errorLogCode(reason) });
         // WSS-FR-GHCK: an older failure never replaces a newer answer.
         if (!mounted.current || mine !== listingSeq.current) return;
         setStreams([]);
@@ -241,7 +244,7 @@ export function WorkStreamSelector({
           draftReads.current.delete(runId);
           logWarn(["frontend"], "busy run's draft name could not be read", {
             runId,
-            reason: String(reason),
+            code: errorLogCode(reason),
           });
         });
     }
@@ -376,11 +379,8 @@ export function WorkStreamSelector({
   })();
   const busyCount = live.filter((s) => s.stream.busyRunId).length;
 
-  /** WSS-FR-DGAG: how many streams, and whether one is busy. */
-  const label = useMemo(() => {
-    const count = `${live.length} stream${live.length === 1 ? "" : "s"}`;
-    return busyCount > 0 ? `${count} · ${busyCount} busy` : count;
-  }, [live.length, busyCount]);
+  /** WSS-FR-DGAG / WSS-FR-UTJN: the resting label. */
+  const label = streamsChromeLabel(live.length, busyCount, listingFailed);
 
   const menuRef = useRef<HTMLDivElement | null>(null);
   useMenuInWindow(menuRef, open, live.length + removed.notices.length);

@@ -13,6 +13,7 @@
  * The section checks nothing about the socket and reaches no daemon. The socket
  * is checked when a run starts and when a container launches.
  */
+import { isImeComposing } from "../imeComposition";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
@@ -326,7 +327,7 @@ export function ProjectDockerInDocker() {
               onChange={(e) => setPathDraft(e.target.value)}
               onBlur={commitPath}
               onKeyDown={(e) => {
-                if (e.key === "Enter") commitPath();
+                if (e.key === "Enter" && !isImeComposing(e)) commitPath();
               }}
             />
             <span className="docker-state docker-in-docker__note">

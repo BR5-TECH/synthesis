@@ -1,3 +1,4 @@
+import { isImeComposing } from "../imeComposition";
 import {
   useEffect,
   useLayoutEffect,
@@ -349,6 +350,9 @@ export function FilterableSelect({
    * key press — left and right still move within the text.
    */
   const onKeyDown = (e: React.KeyboardEvent) => {
+    // SNV-FR-PZJJ: Enter and Escape that end an IME composition in the
+    // filter belong to the composition.
+    if ((e.key === "Enter" || e.key === "Escape") && isImeComposing(e)) return;
     switch (e.key) {
       case "ArrowDown":
         e.preventDefault();

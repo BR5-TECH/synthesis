@@ -120,6 +120,21 @@ describe("useModalFocus", () => {
     expect(opener).toHaveFocus();
   });
 
+  it("SNV-FR-PZJJ: an Escape that drops an IME composition leaves the dialog open, and the next Escape closes it", () => {
+    const onClose = vi.fn();
+    render(<Page onClose={onClose} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    const note = screen.getByRole("textbox", { name: "Note" });
+    note.focus();
+    fireEvent.keyDown(note, { key: "Escape", isComposing: true });
+    fireEvent.keyDown(note, { key: "Escape", keyCode: 229 });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Probe" })).toBeInTheDocument();
+
+    fireEvent.keyDown(note, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("WSS-FR-DNTR, CMW-FR-09: with no close handler (busy), Escape leaves the dialog open", () => {
     render(<Page busy />);
     fireEvent.click(screen.getByRole("button", { name: "Open" }));

@@ -7,6 +7,7 @@
  * viewer offers no control to change, save, print, or export the PDF
  * (PDV-FR-INXM).
  */
+import { isImeComposing } from "../../imeComposition";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import {
   ChevronDownIcon,
@@ -65,7 +66,7 @@ export function PdfToolbar({
   };
 
   const onSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || isImeComposing(event)) return;
     event.preventDefault();
     if (event.shiftKey) onPreviousMatch();
     else onNextMatch();
@@ -94,7 +95,7 @@ export function PdfToolbar({
           onChange={(event) => setDraft(event.target.value)}
           onBlur={() => setDraft(String(page))}
           onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
+            if (event.key !== "Enter" || isImeComposing(event)) return;
             event.preventDefault();
             commitPage();
           }}

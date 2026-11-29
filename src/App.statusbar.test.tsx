@@ -541,7 +541,8 @@ describe("progress (STB-FR-15 / STB-FR-12)", () => {
     await userEvent.click(await screen.findByTestId("status-bar-progress"));
     expect(screen.getByTestId("in-flight-overlay")).toBeInTheDocument();
 
-    await userEvent.keyboard("{Meta>}k{/Meta}");
+    // SCH-FR-BMTH: jsdom names no macOS platform, so the search key is Ctrl+K.
+    await userEvent.keyboard("{Control>}k{/Control}");
     await waitFor(() =>
       expect(screen.queryByTestId("in-flight-overlay")).not.toBeInTheDocument(),
     );
@@ -563,7 +564,8 @@ describe("progress (STB-FR-15 / STB-FR-12)", () => {
     await enterIde();
 
     // Open the search overlay first.
-    await userEvent.keyboard("{Meta>}k{/Meta}");
+    // SCH-FR-BMTH: jsdom names no macOS platform, so the search key is Ctrl+K.
+    await userEvent.keyboard("{Control>}k{/Control}");
     await waitFor(() =>
       expect(document.querySelector(".search-overlay")).not.toBeNull(),
     );

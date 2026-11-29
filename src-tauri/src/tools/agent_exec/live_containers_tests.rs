@@ -73,8 +73,8 @@ impl DockerRuntime for Removing {
 fn a_container_is_live_until_its_removal_is_confirmed() {
     let live = LiveContainers::default();
     let runtime = Removing::new(&[]);
-    live.register("synthesis-agent-a", runtime.clone());
-    live.register("synthesis-agent-b", runtime);
+    assert!(live.register("synthesis-agent-a", runtime.clone()));
+    assert!(live.register("synthesis-agent-b", runtime));
     let mut names = live.names();
     names.sort();
     assert_eq!(names, ["synthesis-agent-a", "synthesis-agent-b"]);
@@ -86,6 +86,30 @@ fn a_container_is_live_until_its_removal_is_confirmed() {
     assert_eq!(live.names(), ["synthesis-agent-b"]);
 }
 
+// EAC-FR-KCVM: after the exit removal started, the registry takes no new
+// container, and the exit has nothing more to remove.
+#[tokio::test(start_paused = true)]
+async fn after_the_exit_removal_no_container_registers() {
+    let live = LiveContainers::default();
+    let runtime = Removing::new(&[]);
+    assert!(live.register("synthesis-agent-before", runtime.clone()));
+
+    assert!(remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await.is_empty());
+
+    assert!(!live.register("synthesis-agent-after", runtime.clone()), "refused after exit");
+    assert!(live.names().is_empty());
+    assert!(remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await.is_empty());
+    assert_eq!(runtime.asked(), ["synthesis-agent-before"], "the late one was never asked");
+}
+
+// EAC-FR-KCVM: the registry closes also where the exit found it empty.
+#[tokio::test(start_paused = true)]
+async fn an_empty_exit_closes_the_registry_too() {
+    let live = LiveContainers::default();
+    assert!(remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await.is_empty());
+    assert!(!live.register("synthesis-agent-late", Removing::new(&[])));
+}
+
 // EAC-FR-XPCH, EAC-FR-26: at exit, every live container is removed through the
 // runtime that created it, and the registry is then empty.
 #[tokio::test(start_paused = true)]
@@ -93,8 +117,8 @@ async fn the_exit_removes_every_live_container_through_its_own_runtime() {
     let live = LiveContainers::default();
     let first = Removing::new(&[]);
     let second = Removing::new(&[]);
-    live.register("synthesis-agent-a", first.clone());
-    live.register("synthesis-agent-b", second.clone());
+    assert!(live.register("synthesis-agent-a", first.clone()));
+    assert!(live.register("synthesis-agent-b", second.clone()));
 
     let failed = remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await;
 
@@ -110,8 +134,8 @@ async fn the_exit_removes_every_live_container_through_its_own_runtime() {
 async fn a_refused_removal_is_named_and_the_others_still_go() {
     let live = LiveContainers::default();
     let runtime = Removing::new(&[("synthesis-agent-bad", Answer::Refused)]);
-    live.register("synthesis-agent-bad", runtime.clone());
-    live.register("synthesis-agent-good", runtime.clone());
+    assert!(live.register("synthesis-agent-bad", runtime.clone()));
+    assert!(live.register("synthesis-agent-good", runtime.clone()));
 
     let failed = remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await;
 
@@ -128,8 +152,8 @@ async fn a_runtime_that_never_answers_cannot_hold_the_exit_past_the_bound() {
         ("synthesis-agent-a", Answer::NeverAnswers),
         ("synthesis-agent-b", Answer::NeverAnswers),
     ]);
-    live.register("synthesis-agent-a", hung.clone());
-    live.register("synthesis-agent-b", hung.clone());
+    assert!(live.register("synthesis-agent-a", hung.clone()));
+    assert!(live.register("synthesis-agent-b", hung.clone()));
 
     let started = tokio::time::Instant::now();
     let mut failed = remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await;
@@ -156,8 +180,8 @@ async fn a_bound_that_passes_names_only_the_removals_that_did_not_confirm() {
         ("synthesis-agent-mixed-done", Answer::Removed),
         ("synthesis-agent-mixed-hung", Answer::NeverAnswers),
     ]);
-    live.register("synthesis-agent-mixed-done", runtime.clone());
-    live.register("synthesis-agent-mixed-hung", runtime.clone());
+    assert!(live.register("synthesis-agent-mixed-done", runtime.clone()));
+    assert!(live.register("synthesis-agent-mixed-hung", runtime.clone()));
 
     let failed = remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await;
 
@@ -198,8 +222,8 @@ async fn each_failed_removal_is_one_error_that_names_the_container() {
         ("synthesis-agent-records-bad", Answer::Refused),
         ("synthesis-agent-records-good", Answer::Removed),
     ]);
-    live.register("synthesis-agent-records-bad", runtime.clone());
-    live.register("synthesis-agent-records-good", runtime);
+    assert!(live.register("synthesis-agent-records-bad", runtime.clone()));
+    assert!(live.register("synthesis-agent-records-good", runtime));
 
     remove_all(&Silent, &live, EXIT_REMOVAL_BOUND).await;
 
@@ -218,19 +242,69 @@ async fn each_failed_removal_is_one_error_that_names_the_container() {
     assert!(counts, "one INFO record gives 2 containers and 1 failed");
 }
 
-// EAC-FR-XPCH: with an empty registry, the exit returns at once and asks no
-// runtime anything.
+// EAC-FR-XPCH, EAC-FR-KCVM: with an empty registry, the exit removes nothing
+// and writes no removal record, and it still closes the registry: a launch
+// that comes after it is refused and records nothing.
 #[test]
-fn the_exit_with_an_empty_registry_returns_at_once() {
+fn the_exit_with_an_empty_registry_removes_nothing_and_closes_the_registry() {
     use tauri::Manager as _;
     // nextest runs each test in a process of its own, so this registry holds
     // nothing that another test put there.
     assert!(production().names().is_empty());
     let app = tauri::test::mock_app();
-    let started = std::time::Instant::now();
+
     remove_all_before_exit(app.app_handle());
-    assert!(started.elapsed() < Duration::from_secs(1));
+
     assert!(exit_records()
         .iter()
         .all(|record| record.message != "agent containers removed before exit"));
+    let late = Removing::new(&[("late", Answer::Removed)]);
+    assert!(!production().register("late", late.clone()), "the exit closed the registry");
+    assert!(production().names().is_empty());
+    assert!(late.asked().is_empty(), "no runtime is asked anything");
+}
+
+/// The block that opens at the first `{` after the end of `marker` in `source`,
+/// braces included.
+fn block_after<'s>(source: &'s str, marker: &str) -> &'s str {
+    let start = source.find(marker).unwrap_or_else(|| panic!("`{marker}` is in the source"));
+    let after = start + marker.len();
+    let open = after + source[after..].find('{').expect("a block after the marker");
+    let mut depth = 0usize;
+    for (offset, c) in source[open..].char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return &source[open..=open + offset];
+                }
+            }
+            _ => {}
+        }
+    }
+    panic!("the block after `{marker}` closes");
+}
+
+// EAC-FR-ABHG, EAC-FR-XPCH: both exit paths stop every sandbox VM and remove
+// every agent container: the exit through the exit gate (`finish_exit_for`)
+// and the `ExitRequested` arm of the run loop, which also sees an exit that did
+// not pass through the gate.
+#[test]
+fn both_exit_paths_stop_the_sandboxes_and_remove_the_containers() {
+    const MENU_EXIT: &str = include_str!("../../menu/exit.rs");
+    const LIB: &str = include_str!("../../lib.rs");
+    let paths = [
+        ("menu/exit.rs", block_after(MENU_EXIT, "fn finish_exit_for")),
+        ("lib.rs", block_after(LIB, "tauri::RunEvent::ExitRequested { api, code, .. }")),
+    ];
+    for (file, body) in paths {
+        for call in ["stop_all_before_exit(app)", "remove_all_before_exit(app)"] {
+            assert_eq!(
+                body.matches(call).count(),
+                1,
+                "{file} calls `{call}` once on its exit path"
+            );
+        }
+    }
 }

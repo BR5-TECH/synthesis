@@ -13,25 +13,17 @@ use super::*;
 #[test]
 fn cancelling_terminates_the_turn_appends_nothing_and_is_idempotent() {
     // AGC-FR-20.
-    let h = Harness::with(vec![Ok("never delivered".into())], Duration::from_millis(400), 4);
+    let (call, entered, gate) = BlockingCall::new();
+    let h = Harness::with_patient_seam(Box::new(call));
     h.create_agent("arch", "");
     let thread = h.seed_artifact_thread("spec.md", "Some artifact source here.");
     let turn = h
         .dispatch("arch", ConversationOrigin::of(&thread), &thread.comments[0].id)
         .expect("dispatch");
 
-    // Cancel while the model call is actually in flight rather than while the
-    // worker is still resolving. The seam records a request as it enters, so
-    // this waits on the call rather than on a clock: without it a preempted
-    // test thread could reach the cancel after the seam's delay had already
-    // elapsed, and the turn would be `delivered` rather than `cancelled`.
-    for _ in 0..1000 {
-        if h.seam.requests_len() > 0 {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    assert_eq!(h.seam.requests().len(), 1, "the model call never started");
+    // Cancel while the model call is in flight. The call blocks until the gate
+    // opens, so the cancel always meets a running call, also on a slow runner.
+    entered.wait_for(1);
 
     let handle = h.app.handle().clone();
     let cancelled = cancel_impl(&handle, &h.turns(), &h.progress(), &turn.id).expect("cancel");
@@ -40,13 +32,11 @@ fn cancelling_terminates_the_turn_appends_nothing_and_is_idempotent() {
     let again = cancel_impl(&handle, &h.turns(), &h.progress(), &turn.id).expect("idempotent");
     assert_eq!(again, cancelled);
 
-    // The model call is still running on its own thread, and the count below is
-    // a **negative** assertion — it passes trivially against a worker that has
-    // not got there yet. `settle()` is not enough either: `terminate` empties
-    // the in-flight set, so it returns while the worker is still inside the
-    // call. So wait for the worker to reach its own end, which it announces by
-    // discarding the answer it can no longer deliver (AGC-FR-20). A clock could
-    // only ever say "not yet, probably".
+    // The call answers only after the cancel, so the worker discards the
+    // answer. The count below is a **negative** assertion, so the worker must
+    // reach its own end first: join its thread.
+    open(&gate);
+    h.turns().join_turn_threads();
     wait_for_record(&turn.id, "agent answer discarded: the turn was cancelled");
     assert_eq!(h.threads("spec.md")[0].comments.len(), 1, "a cancelled turn contributes nothing",);
 }
@@ -216,7 +206,8 @@ impl CompletionSeam for GatedCompletion {
 #[test]
 fn deleting_an_agent_cancels_its_turns_and_a_withdrawal_cancels_only_that_projects() {
     // AGC-FR-20, per AGR-FR-11 and AGR-FR-15.
-    let h = Harness::with(vec![Ok("a".into()), Ok("b".into())], Duration::from_millis(500), 4);
+    let (call, entered, gate) = BlockingCall::new();
+    let h = Harness::with_patient_seam(Box::new(call));
     let arch = h.create_agent("arch", "");
     let sec = h.create_agent("sec", "");
     let thread = h.seed_artifact_thread("spec.md", "Some artifact source here.");
@@ -227,17 +218,9 @@ fn deleting_an_agent_cancels_its_turns_and_a_withdrawal_cancels_only_that_projec
     assert_eq!(h.turns().in_flight(None).len(), 2);
 
     // Both model calls must be **in flight** before anything is cancelled: the
-    // race AGC-FR-20 is about is a cancellation meeting a running call, and a
-    // preempted test thread that cancelled after the seam's delay had elapsed
-    // would be testing a delivered turn instead. The seam records a request as
-    // it enters, so this waits on the calls rather than on a clock.
-    for _ in 0..1000 {
-        if h.seam.requests_len() == 2 {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    assert_eq!(h.seam.requests().len(), 2, "both model calls never started");
+    // race AGC-FR-20 is about is a cancellation meeting a running call. Each
+    // call blocks until the gate opens, so no clock decides this.
+    entered.wait_for(2);
 
     let handle = h.app.handle().clone();
     agents::delete_agent_impl(&h.store(), "", None, agents::AgentScope::Personal, &arch.id)
@@ -254,10 +237,11 @@ fn deleting_an_agent_cancels_its_turns_and_a_withdrawal_cancels_only_that_projec
     cancel_turns_for_agent(&handle, &h.turns(), &h.progress(), &sec.id, Some(PROJECT_KEY));
     assert!(h.turns().in_flight(None).is_empty());
     // The count below is a **negative** assertion, so it passes trivially
-    // against workers that have not reached their delivery yet. Both workers
-    // are waited out on the record each one writes as it discards the answer it
-    // can no longer deliver — the loop this replaces named neither turn and
-    // slept past both, which is the same as not waiting at all.
+    // against workers that have not reached their delivery yet. The calls
+    // answer after the cancels, both workers are joined, and each discarded
+    // its answer.
+    open(&gate);
+    h.turns().join_turn_threads();
     for id in [&arch_turn.id, &sec_turn.id] {
         wait_for_record(id, "agent answer discarded: the turn was cancelled");
     }

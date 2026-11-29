@@ -43,6 +43,7 @@ import { ActionControl } from "../ActionControl";
 import { MapPlanReviewLayer } from "../MapPlanProposal";
 import { useDiscussionControl } from "../../hooks/useDiscussionControl";
 import { useArtifactDocument } from "../../hooks/useArtifactDocument";
+import { UnreadableFile } from "../Editor/UnreadableFile";
 import { useExternalChanges } from "../../hooks/useExternalChanges";
 import { useHistoryAccelerators } from "../../hooks/useHistoryAccelerators";
 import { recordEdit, redoStep, undoStep } from "../../state/editHistory";
@@ -521,7 +522,8 @@ function DiffTargetView({
       // `buffer` field is mutated in place, so a snapshot captured here would
       // never be recomputed by any amount of typing.
       currentText: () => session.buffer,
-      disabled: doc.conflict,
+      // DFV-FR-RPUD: a target that could not be read is not editable either.
+      disabled: doc.conflict || doc.unreadable,
       replaceLines: (from, to, replacement) => {
         const next = replaceLineRange(session.buffer, from, to, replacement);
         // EDT-FR-UPNU: the editable target saves through "save artifact
@@ -545,6 +547,7 @@ function DiffTargetView({
     session,
     sessions,
     doc.conflict,
+    doc.unreadable,
     seedEpoch,
   ]);
 
@@ -566,7 +569,7 @@ function DiffTargetView({
    */
   const traverse = useCallback(
     (direction: "undo" | "redo") => {
-      if (doc.conflict) return;
+      if (doc.conflict || doc.unreadable) return;
       const move =
         direction === "undo"
           ? undoStep(session.history)
@@ -585,7 +588,7 @@ function DiffTargetView({
       // standing, exactly as it does in an Editor tab.
       sessions.noteEdit(target.path);
     },
-    [adopt, doc.conflict, session, sessions, target.path],
+    [adopt, doc.conflict, doc.unreadable, session, sessions, target.path],
   );
   useHistoryAccelerators(rootRef, traverse);
 
@@ -620,7 +623,8 @@ function DiffTargetView({
         writeState={
           <TargetWriteState
             dirty={doc.dirty}
-            error={doc.error}
+            // DFV-FR-RPUD: a read that failed is no failed write; the body says it.
+            error={doc.unreadable ? null : doc.error}
             conflict={doc.conflict}
           />
         }
@@ -651,6 +655,11 @@ function DiffTargetView({
           setHeld(false);
         }}
       >
+        {doc.unreadable ? (
+          // DFV-FR-RPUD: a comparison against a target that holds nothing of
+          // the file would show the whole file as removed.
+          <UnreadableFile reason={doc.error} onRetry={() => void doc.retryLoad()} />
+        ) : (
         <DiffComparisonBody
           payload={derived.payload}
           revisions={derived.pair}
@@ -664,6 +673,7 @@ function DiffTargetView({
           editing={editing}
           emptyTargetLabel="The new revision of this file holds nothing. Type to give it content."
         />
+        )}
       </div>
 
       {/* DFV-FR-53: a target that changed outside the application is answered by

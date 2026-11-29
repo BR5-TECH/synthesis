@@ -259,6 +259,45 @@ fn a_path_that_names_no_file_is_not_found() {
     }
 }
 
+// MDT-FR-TWVZ: a FIFO is no regular file, so it is the retryable NotFound
+// refusal, and the call does not wait for a writer.
+#[cfg(unix)]
+#[test]
+fn a_fifo_is_not_found_and_never_blocks() {
+    let fixture = MeasureFixture::new();
+    // A writer waits on the FIFO, so a read that opens it gets data and fails
+    // the test at once instead of waiting for ever.
+    let writer =
+        crate::tools::tests::fifo_writer::FifoWriter::make(&fixture.root().path().join("pipe.md"));
+
+    let refusal = fixture.call(None, serde_json::json!({ "path": "pipe.md" })).expect_err("no");
+
+    assert_eq!(refusal, ToolRefusal::MeasureFileNotFound);
+    writer.release();
+}
+
+// MDT-FR-KFPP: a file over 16 MiB is the not-retryable too-large refusal; a
+// file of exactly 16 MiB is measured.
+#[test]
+fn a_file_over_the_limit_is_too_large() {
+    let fixture = MeasureFixture::new();
+    let sized = |rel: &str, len: u64| {
+        let file = std::fs::File::create(fixture.root().path().join(rel)).unwrap();
+        file.set_len(len).unwrap();
+    };
+    sized("huge.md", crate::tools::file_read::MAX_READ_BYTES + 1);
+    sized("full.md", crate::tools::file_read::MAX_READ_BYTES);
+
+    let refusal = fixture.call(None, serde_json::json!({ "path": "huge.md" })).expect_err("no");
+    assert_eq!(refusal, crate::tools::file_read::too_large_refusal(MEASURE_TOO_LARGE));
+    let error = refusal.to_execution_error();
+    assert_eq!(error.kind(), rig::tool::ToolErrorKind::Other);
+    assert_eq!(error.retryable(), Some(false));
+
+    let measured = fixture.call(None, serde_json::json!({ "path": "full.md" })).expect("measures");
+    assert_eq!(measured.characters as u64, crate::tools::file_read::MAX_READ_BYTES);
+}
+
 // MDT-FR-VHHI: a file that does not decode is the retryable unreadable
 // refusal, kind Other, and no byte of it reaches the message.
 #[test]

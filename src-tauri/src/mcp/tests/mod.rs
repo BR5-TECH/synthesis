@@ -13,6 +13,7 @@ mod oauth_flow;
 mod operations;
 mod scope_setup;
 mod scopes;
+mod stderr;
 mod stdio;
 mod tool;
 
@@ -230,6 +231,8 @@ pub fn fast_timing() -> Timing {
         connect_limit: Duration::from_secs(10),
         reconnect_waits: vec![Duration::from_millis(5); 5],
         stable_after: Duration::ZERO,
+        // A guard against a hang, not a measure: the wait ends at the close.
+        stderr_close_limit: Duration::from_secs(30),
     }
 }
 

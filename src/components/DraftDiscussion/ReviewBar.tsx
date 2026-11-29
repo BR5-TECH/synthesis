@@ -9,6 +9,7 @@
 import type { HunkCounts, HunkLedgerRow } from "../../types";
 import { undecidedCount } from "../../types";
 import { reviewedHunkTotal } from "../../state/draftProposals";
+import { altHint } from "../../shortcutHint";
 
 export function ReviewBar({
   proposal,
@@ -154,7 +155,7 @@ export function ReviewBar({
             title="Go to the previous edit"
             onClick={onPrevious}
           >
-            Previous <kbd className="dds-review__key">⌥↑</kbd>
+            Previous <kbd className="dds-review__key">{altHint("↑")}</kbd>
           </button>
           <button
             className="btn btn--ghost btn--sm"
@@ -162,7 +163,7 @@ export function ReviewBar({
             title="Go to the next edit"
             onClick={onNext}
           >
-            Next <kbd className="dds-review__key">⌥↓</kbd>
+            Next <kbd className="dds-review__key">{altHint("↓")}</kbd>
           </button>
         </div>
         <div className="spacer" />

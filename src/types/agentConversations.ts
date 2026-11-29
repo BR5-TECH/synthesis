@@ -79,6 +79,11 @@ export const AGENT_TURN_FAILURES = {
    * author can retry, but the loop does not repeat it.
    */
   refusedRequest: "refused_request",
+  /**
+   * CVL-FR-RLOV: the reply used the whole output limit of the model before it
+   * answered. Recoverable: the author can retry, but the loop does not repeat it.
+   */
+  outputLimit: "output_limit",
 } as const;
 
 export type AgentTurnFailure =

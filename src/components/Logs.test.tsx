@@ -335,14 +335,17 @@ describe("the filter controls (LOG-FR-05 – LOG-FR-08)", () => {
 });
 
 describe("the search box (LOG-FR-09)", () => {
-  it("sends the text as a substring query by default, and as a regex on opt-in", async () => {
+  it("LOG-FR-09, LOG-FR-OHCW: sends the text as a substring query by default, and as a regex on opt-in", async () => {
     servePages(page());
     await renderLogs();
     await userEvent.type(screen.getByPlaceholderText("Filter logs…"), "ABORT");
     await waitFor(() => expect(lastFilter().query).toBe("ABORT"));
     expect(lastFilter().queryIsRegex).toBe(false);
+    // LOG-FR-OHCW: the toggle shows the glyph, and its name says what it is.
+    const toggle = screen.getByRole("checkbox", { name: "Regular expression" });
+    expect(toggle.closest("label")).toHaveTextContent(".*");
 
-    await userEvent.click(screen.getByRole("checkbox", { name: ".*" }));
+    await userEvent.click(toggle);
     await waitFor(() => expect(lastFilter().queryIsRegex).toBe(true));
   });
 
@@ -358,7 +361,7 @@ describe("the search box (LOG-FR-09)", () => {
       if (name === "query_logs") throw "invalid query";
       return undefined;
     });
-    await userEvent.click(screen.getByRole("checkbox", { name: ".*" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Regular expression" }));
     await userEvent.type(screen.getByPlaceholderText("Filter logs…"), "(");
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("invalid query"));

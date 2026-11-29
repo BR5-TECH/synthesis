@@ -40,7 +40,18 @@ pub(super) fn cut_line(tool: &str, kept: usize, whole: usize) -> String {
     format!("[The result was cut at {kept} of {whole} characters.{hint}]")
 }
 
-/// CVL-FR-XMGI, CVL-FR-ZJLK, CVL-FR-UOKM: the result as it reaches the model,
+/// CVL-FR-UOKM: whether a result is the instructions of a skill — a
+/// `load_skill` call with no `file`, which is never cut. A file of a skill is
+/// cut as any other result (LSK-FR-WJFE).
+pub(super) fn is_skill_instructions(tool: &str, arguments: &serde_json::Value) -> bool {
+    tool == crate::tools::skill_load::NAME
+        && arguments
+            .get("file")
+            .and_then(serde_json::Value::as_str)
+            .is_none_or(|file| file.trim().is_empty())
+}
+
+/// CVL-FR-XMGI, CVL-FR-ZJLK: the result as it reaches the model,
 /// at most `bound` characters with its line, and the characters of the whole
 /// and of the kept text where it was cut.
 ///
@@ -52,10 +63,6 @@ pub(super) fn cap_result(
     bound: usize,
     recut: bool,
 ) -> (String, Option<(usize, usize)>) {
-    // CVL-FR-UOKM: half a procedure is worse than none (LSK-FR-14).
-    if tool == crate::tools::skill_load::NAME {
-        return (text, None);
-    }
     // A result that was cut before keeps the size of the whole result in its
     // line; a second cut (CVL-FR-QJLU) cuts the kept text and names that size.
     let earlier = if recut { earlier_cut(&text) } else { None };
@@ -121,7 +128,13 @@ pub(super) fn push_tool_result<R: tauri::Runtime>(
     let estimate =
         compaction::estimate_input_tokens(conversation.request(plan), &conversation.exchange);
     let bound = result_bound(context_size, estimate);
-    let (text, cut) = cap_result(&call.function.name, result, bound, false);
+    // CVL-FR-UOKM: half a procedure is worse than none (LSK-FR-14).
+    let (text, cut) =
+        if is_skill_instructions(&call.function.name, &call.function.arguments_value()) {
+            (result, None)
+        } else {
+            cap_result(&call.function.name, result, bound, false)
+        };
     if let Some((whole, kept)) = cut {
         logging::log_debug(
             app,

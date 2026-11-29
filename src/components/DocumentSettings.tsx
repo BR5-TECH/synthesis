@@ -12,6 +12,7 @@
  * commits on Enter and on blur. It writes through `patchAppPreferences`, which
  * carries every other field of the record through unchanged (GSS-FR-20).
  */
+import { isImeComposing } from "../imeComposition";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -161,7 +162,7 @@ function WholeField({
           }}
           onBlur={() => void commit()}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !invalid) void commit();
+            if (e.key === "Enter" && !isImeComposing(e) && !invalid) void commit();
           }}
         />
         <span className="t-ui-xs t-muted">{suffix}</span>

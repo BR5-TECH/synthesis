@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
+import { errorLogCode } from "../errorLogCode";
 import { onDevcontainerBuildFinished, onDevcontainerBuildProgress } from "../events";
 import { logInfo, logWarn } from "../logging";
 import { formatSectionAddress } from "../settingsWindow";
@@ -96,6 +97,8 @@ export function ProjectDevcontainer({ state, onState }: ProjectDevcontainerProps
   /** SET-FR-XEAU: the newest "list devcontainer configs" failed. */
   const [configsFailed, setConfigsFailed] = useState(false);
   const [cli, setCli] = useState<DevcontainerCli | null>(null);
+  /** SET-FR-FTQV: the newest "load devcontainer cli" failed. */
+  const [cliFailed, setCliFailed] = useState(false);
   const [sandboxed, setSandboxed] = useState(false);
   const [resolvedVendor, setResolvedVendor] = useState<string | null>(null);
   const [panelError, setPanelError] = useState<string | null>(null);
@@ -145,17 +148,42 @@ export function ProjectDevcontainer({ state, onState }: ProjectDevcontainerProps
       });
   };
 
-  useEffect(() => {
-    listConfigs();
+  /**
+   * SET-FR-FTQV: read the CLI. A failure is its own state, never "reading" for
+   * ever; a Retry keeps the failure line until the answer, as SET-FR-XEAU does.
+   */
+  const loadCli = () => {
     api
       .loadDevcontainerCli()
-      .then((loaded) => live.current && setCli(loaded))
-      .catch(() => live.current && setCli(null));
+      .then((loaded) => {
+        if (!live.current) return;
+        setCliFailed(false);
+        setCli(loaded);
+      })
+      .catch((reason) => {
+        logWarn(["frontend"], "the dev container CLI could not be read", {
+          // SET-FR-FTQV: the backend code of the error (LOG-FR-20), never its text.
+          kind: errorLogCode(reason),
+        });
+        if (live.current) setCliFailed(true);
+      });
+  };
+
+  useEffect(() => {
+    listConfigs();
+    loadCli();
     // SET-FR-CLXD: the isolation mode decides one statement only.
+    // SET-FR-FTQV: a failed read states nothing about Microsandbox.
     api
       .loadIsolationSettings()
       .then((loaded) => live.current && setSandboxed(loaded?.settings.mode === "microsandbox"))
-      .catch(() => live.current && setSandboxed(false));
+      .catch((reason) => {
+        logWarn(["frontend"], "the isolation settings could not be read for the dev container panel", {
+          // SET-FR-FTQV: the backend code of the error (LOG-FR-20), never its text.
+          kind: errorLogCode(reason),
+        });
+        if (live.current) setSandboxed(false);
+      });
     // SET-FR-PYRJ: the vendor this project resolves to, as SET-FR-13 names it.
     api
       .getProjectAgenticIntegration()
@@ -174,7 +202,7 @@ export function ProjectDevcontainer({ state, onState }: ProjectDevcontainerProps
       .catch(() => {
         // No build in flight is what a failed read means for this panel.
       });
-    // `listConfigs` reads only refs and state setters.
+    // `listConfigs` and `loadCli` read only refs and state setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -308,16 +336,25 @@ export function ProjectDevcontainer({ state, onState }: ProjectDevcontainerProps
     <section aria-label="Dev container">
       {/* SET-FR-VXQZ: the CLI governs Build, so its state stands first. */}
       <div className="docker-backend">
-        <span
-          className="docker-backend__state"
-          data-state={cli === null ? "reading" : cliVerified ? "verified" : "unverified"}
-        >
-          {cli === null
-            ? "Reading the dev container CLI…"
-            : cliVerified
-              ? `Dev container CLI verified${cli.version ? ` (${cli.version})` : ""}`
-              : "The dev container CLI is not verified"}
-        </span>
+        {cliFailed ? (
+          /* SET-FR-FTQV: a failed read, with a Retry, in place of the state. */
+          <LoadFailureLine
+            line="The dev container CLI could not be read."
+            onRetry={loadCli}
+            testId="devcontainer-cli-failed"
+          />
+        ) : (
+          <span
+            className="docker-backend__state"
+            data-state={cli === null ? "reading" : cliVerified ? "verified" : "unverified"}
+          >
+            {cli === null
+              ? "Reading the dev container CLI…"
+              : cliVerified
+                ? `Dev container CLI verified${cli.version ? ` (${cli.version})` : ""}`
+                : "The dev container CLI is not verified"}
+          </span>
+        )}
         <button type="button" className="docker-backend__link" onClick={openGlobalDocker}>
           Global settings → Docker
         </button>

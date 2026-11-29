@@ -163,7 +163,8 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     // Open the search overlay over it.
-    await userEvent.keyboard("{Meta>}k{/Meta}");
+    // SCH-FR-BMTH: jsdom names no macOS platform, so the search key is Ctrl+K.
+    await userEvent.keyboard("{Control>}k{/Control}");
 
     // The workspace is still mounted: a tab is not an overlay.
     expect(

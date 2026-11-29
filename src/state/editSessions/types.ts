@@ -74,6 +74,13 @@ export interface EditSession {
   /** True once the first load attempt has settled. */
   loaded: boolean;
   /**
+   * EDT-FR-SRAH / EDT-FR-BBJK: a load was adopted (`adoptLoad`) at least once in
+   * this session. Until then `buffer` holds nothing that was read from the file,
+   * so no route writes it, and a settled load that set no buffer is the
+   * unreadable state of the tab.
+   */
+  adopted: boolean;
+  /**
    * Set when the artifact's tab closes: the next open re-invokes the load and
    * compares its checksum against `baseline` before resuming (EDT-FR-29).
    */

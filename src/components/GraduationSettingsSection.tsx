@@ -9,6 +9,7 @@
  * (SET-FR-PSLD).
  */
 
+import { isImeComposing } from "../imeComposition";
 import { useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
@@ -158,7 +159,7 @@ export function GraduationSettingsSection() {
             }}
             onBlur={() => void commit()}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void commit();
+              if (e.key === "Enter" && !isImeComposing(e)) void commit();
             }}
           />
           <span className="t-ui-xs t-muted">min</span>

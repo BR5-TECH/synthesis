@@ -522,7 +522,10 @@ pub fn revert_graduation_run<R: tauri::Runtime>(
     if !direct::commit_target_ok(&run, &worktree) {
         return Err(ERR_DIRECT_TARGET_CHANGED.to_string());
     }
-    commit::revert_run_commits(&worktree, &run.commits)?;
+    if let Err(error) = commit::revert_run_commits(&worktree, &run.commits) {
+        landings::log_revert_refusal(&app, &run.id, &error);
+        return Err(error);
+    }
     landings::record_revert(&app, &mut run, &worktree);
     logging::log_info(
         &app,

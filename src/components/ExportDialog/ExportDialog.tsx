@@ -6,6 +6,7 @@
  * the choices, starts the export, shows its progress, and — when an agent's
  * export request opened it — ends that request with the outcome (EXD-FR-DHAN).
  */
+import { isImeComposing } from "../../imeComposition";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { browseForSavePath, exportDocument, resolveExportRequest } from "../../api";
@@ -311,7 +312,7 @@ export function ExportDialog({ opening }: { opening: ExportDialogRequest }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || isImeComposing(e)) return;
       // EXD-FR-ESQB: Escape does nothing while an export runs.
       e.preventDefault();
       e.stopPropagation();

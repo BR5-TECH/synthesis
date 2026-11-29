@@ -12,6 +12,7 @@
 import { useEffect, useState } from "react";
 
 import * as api from "../../api";
+import { isImeComposing } from "../../imeComposition";
 import { logWarn } from "../../logging";
 import { STREAM_ERRORS, type BranchEntry } from "../../types";
 import { FocusTrapDialog } from "../FocusTrapDialog";
@@ -117,7 +118,7 @@ export function NewStreamDialog({
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && submit()}
+              onKeyDown={(e) => e.key === "Enter" && !isImeComposing(e) && submit()}
             />
           </label>
           {nameError && (

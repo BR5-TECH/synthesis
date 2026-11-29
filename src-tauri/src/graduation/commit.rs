@@ -212,23 +212,21 @@ pub fn commit_author_work(worktree: &Path, message: &str) -> Result<Option<Strin
         .ok_or_else(|| "the repository index is held by another write".to_string())?;
     let mut status = git2::StatusOptions::new();
     status.include_untracked(true).recurse_untracked_dirs(true).include_ignored(false);
-    // GRL-FR-DCKG: the check folder is not standing work, also where the
-    // repository's `info/exclude` does not hide it.
-    let is_check =
-        |path: Option<&str>| path.is_some_and(super::driver::checks_folder::is_check_path);
+    // GRL-FR-DCKG / OPU-FR-WINO: the check folder and the scratch folder of a
+    // plan update are not standing work, also where the repository's
+    // `info/exclude` does not hide them.
     let dirty = repo
         .statuses(Some(&mut status))
-        .map(|s| s.iter().any(|e| !e.status().is_empty() && !is_check(e.path().ok())))
+        .map(|s| s.iter().any(|e| !e.status().is_empty() && !e.path().is_ok_and(is_app_folder)))
         .unwrap_or(false);
     if !dirty {
         return Ok(None);
     }
     let mut index = repo.index().map_err(|e| e.to_string())?;
-    let mut skip_checks = |path: &Path, _spec: &[u8]| -> i32 {
-        i32::from(super::driver::checks_folder::is_check_path(&path.to_string_lossy()))
-    };
+    let mut skip_app_folders =
+        |path: &Path, _spec: &[u8]| -> i32 { i32::from(is_app_folder(&path.to_string_lossy())) };
     index
-        .add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, Some(&mut skip_checks))
+        .add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, Some(&mut skip_app_folders))
         .map_err(|e| e.to_string())?;
     index.write().map_err(|e| e.to_string())?;
     let tree_oid = index.write_tree().map_err(|e| e.to_string())?;
@@ -241,42 +239,151 @@ pub fn commit_author_work(worktree: &Path, message: &str) -> Result<Option<Strin
     Ok(Some(oid.to_string()))
 }
 
-/// GRD-FR-BLCR: revert the commits one run made, as new commits.
+/// GRD-FR-BLCR, GRD-FR-TMFL, GRD-FR-TXNE: revert the commits one run made, as
+/// new commits, all or nothing.
 ///
 /// Rewrites no history: what a run did stays in the log, and the revert stands
-/// beside it.
+/// beside it. Every revert is made in memory first. The branch and the working
+/// tree move only when every step succeeded, so a conflict leaves the worktree
+/// as it was.
 pub fn revert_run_commits(worktree: &Path, revisions: &[String]) -> Result<usize, String> {
     if revisions.is_empty() {
         return Err(ERR_RUN_NOT_REVERTABLE.to_string());
     }
     let repo = git2::Repository::open(worktree).map_err(|e| e.to_string())?;
-    let mut reverted = 0usize;
+    // GRD-FR-TMFL: the revert writes the worktree's own index.
+    let _lock = crate::git::index_lock::IndexLock::try_acquire(&repo)?
+        .ok_or_else(|| ERR_REVERT_INDEX_HELD.to_string())?;
+    let original = repo.head().and_then(|h| h.peel_to_commit()).map_err(|e| e.to_string())?;
+    let tip = revert_in_memory(&repo, &original, revisions)?;
+    let changed = paths_between(&repo, original.tree_id(), tip.tree_id())?;
+    if holds_work_at(&repo, &changed)? {
+        return Err(ERR_REVERT_WORKTREE_DIRTY.to_string());
+    }
+    let mut written = Vec::new();
+    if let Err(error) = move_to(&repo, &tip, &mut written) {
+        // GRD-FR-TXNE: put back only the files this move wrote. A safe
+        // checkout writes no file the author changed, so a file the author
+        // saved during the revert is kept.
+        if !written.is_empty() && restore_paths(&repo, &original, &written).is_err() {
+            return Err(format!("{ERR_REVERT_RESTORE_FAILED}: {error}"));
+        }
+        return Err(error);
+    }
+    Ok(revisions.len())
+}
+
+/// GRD-FR-TXNE: the files `paths` as `original` holds them, in the working
+/// tree and the index. Each of them was written by the failed move a moment
+/// ago, so the force writes over nothing of the author's.
+pub(super) fn restore_paths(
+    repo: &git2::Repository,
+    original: &git2::Commit<'_>,
+    paths: &[std::path::PathBuf],
+) -> Result<(), git2::Error> {
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout.force().remove_untracked(false).overwrite_ignored(false);
+    // Each entry is a path, not a pattern: `a[1].txt` must not reach `a1.txt`.
+    checkout.disable_pathspec_match(true);
+    for path in paths {
+        checkout.path(path);
+    }
+    repo.checkout_tree(original.as_object(), Some(&mut checkout))
+}
+
+/// GRL-FR-DCKG / OPU-FR-WINO: whether `path` is in the check folder or in the
+/// scratch folder of a plan update. Neither is ever the author's work.
+fn is_app_folder(path: &str) -> bool {
+    super::driver::checks_folder::is_check_path(path)
+        || super::plan_updates::scratch::is_scratch_path(path)
+}
+
+/// GRD-FR-TMFL: whether the worktree holds uncommitted work, staged or not,
+/// tracked or untracked, at one of `changed`, or at a folder that holds one of
+/// them, or at a file inside one of them. Work at every other path is safe:
+/// the move writes no file the author changed.
+fn holds_work_at(repo: &git2::Repository, changed: &[String]) -> Result<bool, String> {
+    if changed.is_empty() {
+        return Ok(false);
+    }
+    let mut status = git2::StatusOptions::new();
+    // An ignored file is the author's too: the safe move does not write over
+    // it, so it is named here as work at the path rather than left to fail
+    // the move with Git's own words.
+    status.include_untracked(true).recurse_untracked_dirs(true).include_ignored(true);
+    let statuses = repo.statuses(Some(&mut status)).map_err(|e| e.to_string())?;
+    Ok(statuses.iter().any(|e| {
+        let Ok(path) = e.path() else {
+            // A path that is not UTF-8 cannot be compared, so it counts.
+            return !e.status().is_empty();
+        };
+        !e.status().is_empty()
+            && !is_app_folder(path)
+            && changed.iter().any(|changed| paths_overlap(path, changed))
+    }))
+}
+
+/// Whether two repository-relative paths are one path, or one is a folder that
+/// holds the other.
+fn paths_overlap(a: &str, b: &str) -> bool {
+    let (a, b) = (a.trim_end_matches('/'), b.trim_end_matches('/'));
+    let holds = |outer: &str, inner: &str| {
+        inner.strip_prefix(outer).is_some_and(|rest| rest.starts_with('/'))
+    };
+    a == b || holds(a, b) || holds(b, a)
+}
+
+/// GRD-FR-TXNE: the chain of revert commits, newest run commit first, made
+/// without a move of any reference. Returns the last of them.
+pub(super) fn revert_in_memory<'r>(
+    repo: &'r git2::Repository,
+    original: &git2::Commit<'r>,
+    revisions: &[String],
+) -> Result<git2::Commit<'r>, String> {
+    let signature = repo.signature().map_err(|e| e.to_string())?;
+    let mut tip = original.clone();
     // Newest first, so each revert applies against the tree the one before it
     // left behind.
     for revision in revisions.iter().rev() {
         let oid = git2::Oid::from_str(revision).map_err(|e| e.to_string())?;
         let commit = repo.find_commit(oid).map_err(|e| e.to_string())?;
-        repo.revert(&commit, None).map_err(|e| e.to_string())?;
-        let mut index = repo.index().map_err(|e| e.to_string())?;
+        let short = &revision[..revision.len().min(12)];
+        let mut index = repo.revert_commit(&commit, &tip, 0, None).map_err(|e| e.to_string())?;
         if index.has_conflicts() {
-            repo.cleanup_state().ok();
-            return Err(format!("revert of {revision} conflicts"));
+            return Err(format!("{ERR_REVERT_CONFLICT}: {short}"));
         }
-        let tree_oid = index.write_tree().map_err(|e| e.to_string())?;
+        let tree_oid = index.write_tree_to(repo).map_err(|e| e.to_string())?;
         let tree = repo.find_tree(tree_oid).map_err(|e| e.to_string())?;
-        let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(|e| e.to_string())?;
-        let signature = repo.signature().map_err(|e| e.to_string())?;
-        repo.commit(
-            Some("HEAD"),
-            &signature,
-            &signature,
-            &format!("Revert {}", &revision[..revision.len().min(12)]),
-            &tree,
-            &[&head],
-        )
-        .map_err(|e| e.to_string())?;
-        repo.cleanup_state().ok();
-        reverted += 1;
+        let next = repo
+            .commit(None, &signature, &signature, &format!("Revert {short}"), &tree, &[&tip])
+            .map_err(|e| e.to_string())?;
+        tip = repo.find_commit(next).map_err(|e| e.to_string())?;
     }
-    Ok(reverted)
+    Ok(tip)
+}
+
+/// GRD-FR-TXNE: the one move of the working tree, the index, and the branch,
+/// to `tip`. Each file the checkout writes is added to `written`, so a move
+/// that fails can be put back file by file.
+pub(super) fn move_to(
+    repo: &git2::Repository,
+    tip: &git2::Commit<'_>,
+    written: &mut Vec<std::path::PathBuf>,
+) -> Result<(), String> {
+    {
+        let mut checkout = git2::build::CheckoutBuilder::new();
+        // A file ignored by the author is the author's too.
+        checkout.safe().overwrite_ignored(false);
+        checkout.notify_on(git2::CheckoutNotificationType::UPDATED);
+        checkout.notify(|_, path, _, _, _| {
+            if let Some(path) = path {
+                written.push(path.to_path_buf());
+            }
+            true
+        });
+        repo.checkout_tree(tip.as_object(), Some(&mut checkout)).map_err(|e| e.to_string())?;
+    }
+    let mut head = repo.head().map_err(|e| e.to_string())?;
+    head.set_target(tip.id(), "revert of a graduation run").map_err(|e| e.to_string())?;
+    Ok(())
 }

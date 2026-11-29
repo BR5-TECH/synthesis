@@ -11,6 +11,8 @@ use tauri::Manager;
 use tempfile::TempDir;
 
 pub(crate) mod document_fixture;
+#[cfg(unix)]
+pub(crate) mod fifo_writer;
 pub(crate) mod plan_fixture;
 
 use super::*;

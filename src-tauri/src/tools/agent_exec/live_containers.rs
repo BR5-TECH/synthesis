@@ -4,7 +4,8 @@
 //! A cancelled turn removes its container only after its run returns, and the
 //! application exit does not wait for that. So each launch puts its container
 //! here before the run starts, and takes it out when its removal is confirmed.
-//! At exit, every container still here is removed.
+//! At exit, every container still here is removed, and the registry closes:
+//! a launch that comes later starts no container (EAC-FR-KCVM).
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -18,34 +19,63 @@ pub(crate) const EXIT_REMOVAL_BOUND: Duration = Duration::from_secs(10);
 /// runtime that created it.
 #[derive(Default)]
 pub(crate) struct LiveContainers {
-    entries: Mutex<HashMap<String, Arc<dyn DockerRuntime>>>,
+    state: Mutex<Registry>,
+}
+
+#[derive(Default)]
+struct Registry {
+    entries: HashMap<String, Arc<dyn DockerRuntime>>,
+    /// EAC-FR-KCVM: the exit removal started. Under the same lock as the
+    /// entries, so no registration slips in after the exit took them.
+    closed: bool,
 }
 
 impl LiveContainers {
-    /// The container `name` is about to be created by `runtime`.
-    pub(crate) fn register(&self, name: &str, runtime: Arc<dyn DockerRuntime>) {
-        self.lock().insert(name.to_string(), runtime);
+    /// The container `name` is about to be created by `runtime`. Answers
+    /// `false`, and records nothing, after the exit removal started: that
+    /// launch must not start its container (EAC-FR-KCVM).
+    #[must_use]
+    pub(crate) fn register(&self, name: &str, runtime: Arc<dyn DockerRuntime>) -> bool {
+        let mut registry = self.lock();
+        if registry.closed {
+            return false;
+        }
+        registry.entries.insert(name.to_string(), runtime);
+        true
     }
 
     /// The removal of `name` is confirmed, so the exit has nothing to do for
     /// it. A container whose removal failed stays, so the exit tries it again.
     /// The exit takes every entry once and puts none back.
     pub(crate) fn removed(&self, name: &str) {
-        self.lock().remove(name);
+        self.lock().entries.remove(name);
     }
 
     /// The names that are not yet removed, in no particular order.
+    #[cfg(test)]
     pub(crate) fn names(&self) -> Vec<String> {
-        self.lock().keys().cloned().collect()
+        self.lock().entries.keys().cloned().collect()
     }
 
-    fn take_all(&self) -> Vec<(String, Arc<dyn DockerRuntime>)> {
-        self.lock().drain().collect()
+    /// EAC-FR-KCVM: close the registry. Answers whether it still holds a
+    /// container.
+    fn close(&self) -> bool {
+        let mut registry = self.lock();
+        registry.closed = true;
+        !registry.entries.is_empty()
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<dyn DockerRuntime>>> {
+    /// EAC-FR-KCVM: close the registry and take every entry. No entry comes
+    /// after this.
+    fn close_and_take_all(&self) -> Vec<(String, Arc<dyn DockerRuntime>)> {
+        let mut registry = self.lock();
+        registry.closed = true;
+        registry.entries.drain().collect()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Registry> {
         // A panic while the lock was held leaves a map that is still valid.
-        self.entries.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
@@ -56,13 +86,14 @@ pub(crate) fn production() -> &'static LiveContainers {
     &LIVE
 }
 
-/// EAC-FR-XPCH: remove every container of `live` at the same time, with one
-/// bound for all of them. Returns the names whose removal was not confirmed.
+/// EAC-FR-XPCH, EAC-FR-KCVM: close `live` and remove every container it held,
+/// at the same time, with one bound for all of them. Returns the names whose
+/// removal was not confirmed.
 pub(crate) async fn remove_all<S>(sink: &S, live: &LiveContainers, bound: Duration) -> Vec<String>
 where
     S: LogSink + Clone + Send + Sync + 'static,
 {
-    let entries = live.take_all();
+    let entries = live.close_and_take_all();
     if entries.is_empty() {
         return Vec::new();
     }
@@ -111,7 +142,9 @@ where
 /// application exits. Runs on a thread of its own, so it never blocks inside
 /// an asynchronous runtime.
 pub fn remove_all_before_exit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    if production().names().is_empty() {
+    // EAC-FR-KCVM: closed first, so no launch adds a container after the
+    // check below.
+    if !production().close() {
         return;
     }
     let sink = app.clone();

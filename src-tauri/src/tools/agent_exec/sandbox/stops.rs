@@ -148,19 +148,38 @@ pub fn stop_project_in_background<R: tauri::Runtime>(
     });
 }
 
+/// EAC-FR-ABHG: whether the exit stop already ran in this process. Both exit
+/// paths call the stop, and the second call does nothing.
+static EXIT_STOP_CLAIMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// EAC-FR-ABHG: claim the one exit stop of `flag`. Answers `true` once.
+pub(super) fn claim_exit_stop(flag: &std::sync::atomic::AtomicBool) -> bool {
+    !flag.swap(true, std::sync::atomic::Ordering::SeqCst)
+}
+
 /// EAC-FR-ABHG: stop every VM before the application exits, bounded so a VM
 /// that does not answer cannot hold the exit. Runs on a thread of its own, so
-/// it never blocks inside an asynchronous runtime.
+/// it never blocks inside an asynchronous runtime. It runs once per process,
+/// whichever exit path calls it first.
 pub fn stop_all_before_exit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    let app = app.clone();
+    if !claim_exit_stop(&EXIT_STOP_CLAIMED) {
+        return;
+    }
+    let sink = app.clone();
     let stopped = crate::project_scope::context::thread_spawn(move || {
         tauri::async_runtime::block_on(async move {
-            let _ = tokio::time::timeout(EXIT_STOP_BOUND, stop_all(&app)).await;
+            let _ = tokio::time::timeout(EXIT_STOP_BOUND, stop_all(&sink)).await;
         });
     })
     .join();
     if stopped.is_err() {
         // The thread panicked. The VMs still end with the process.
-        eprintln!("synthesis: the sandbox VMs could not be stopped before exit");
+        logging::log_error(
+            app,
+            &BUFFER,
+            &DOMAINS,
+            "sandbox VMs could not be stopped before exit",
+            log_fields! {},
+        );
     }
 }

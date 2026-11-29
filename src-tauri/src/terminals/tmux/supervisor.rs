@@ -269,7 +269,14 @@ async fn watch(
         match pane {
             Ok(None) => return None,
             Ok(Some(PaneState::Dead(code))) => {
-                if persistence.kill().is_err() {
+                // The kill runs a tmux command and waits for it, so it runs
+                // on a blocking thread, as the pane probe above does.
+                let session = persistence.clone();
+                let killed = tauri::async_runtime::spawn_blocking(move || session.kill())
+                    .await
+                    .join_logged(&crate::logging::Unpublished, "terminals::tmux::kill")
+                    .unwrap_or(Err(TmuxError::Spawn));
+                if killed.is_err() {
                     warn("tmux_kill_failed");
                 }
                 return code;

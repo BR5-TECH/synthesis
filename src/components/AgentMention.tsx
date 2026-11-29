@@ -2,6 +2,7 @@
  * The mention picker and composer (`specifications/ui/AGT-agents.md`
  * AGT-FR-25 … AGT-FR-30).
  */
+import { isImeComposing } from "../imeComposition";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ALL_HANDLE, activeMention, applyMention } from "./agentTags";
 import type { ProjectAgent } from "../types";
@@ -665,7 +666,7 @@ export function MentionComposer({
           } else if (e.key === "ArrowUp") {
             e.preventDefault();
             setHighlight((h) => step(h, -1));
-          } else if (e.key === "Enter") {
+          } else if (e.key === "Enter" && !isImeComposing(e)) {
             // Prevented unconditionally while the picker is open. An Enter that
             // reached the textarea would put a newline into the message the
             // author is writing — which is what happens if the guard below is
@@ -694,7 +695,7 @@ export function MentionComposer({
             // prevented. Swallowing it would strand the author's focus in a
             // composer whose picker is showing a row that says there is nothing
             // there.
-          } else if (e.key === "Escape") {
+          } else if (e.key === "Escape" && !isImeComposing(e)) {
             e.preventDefault();
             // Not `stopPropagation`: the surface owning this composer may also
             // want the Escape, and swallowing it would strand a card open.

@@ -364,6 +364,7 @@ mod launch_handoff;
 mod listing_detection;
 mod models_and_efforts;
 mod oauth_token;
+mod outcome_logs;
 mod project_override;
 mod real_runner;
 mod record_shape;

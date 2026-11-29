@@ -668,6 +668,26 @@ describe("Dashboard — error and stale states (DSH-FR-18 / DSH-FR-19)", () => {
     expect(screen.getByText("a.md")).toBeInTheDocument();
   });
 
+  it("DSH-FR-18, DSH-FR-03: the Active workstreams widget's error names the widget by its name", async () => {
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === "list_active_drafts") throw new Error("drafts are unwell");
+      if (cmd === "load_delivery_milestones") return NO_DELIVERY;
+      if (cmd === "append_log_records") return undefined;
+      if (["list_recently_edited_artifacts", "list_pending_git_activity", "list_recent_agent_runs"].includes(cmd)) return [];
+      throw new Error(`unexpected command ${cmd}`);
+    });
+    render(
+      <Dashboard
+        onOpenArtifact={vi.fn()}
+        onOpenRuns={vi.fn()}
+        onOpenGit={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("Active workstreams could not be read")).toBeInTheDocument();
+    expect(screen.queryByText("Active changes could not be read")).not.toBeInTheDocument();
+  });
+
   it("DSH-FR-18: a widget refreshing keeps its rows, marked stale, rather than emptying", async () => {
     let resolveSecond!: (v: ActiveDraftItem[]) => void;
     let first = true;

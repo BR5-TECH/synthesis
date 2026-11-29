@@ -52,6 +52,12 @@ describe("what a typed failure says", () => {
       "The agent's provider refused the request.",
     );
   });
+
+  it("CTA-FR-OBRZ, AGC-FR-15: a reply that used the whole output limit has its own message", () => {
+    expect(turnFailureMessage("output_limit")).toBe(
+      "The agent used its whole output limit before it answered.",
+    );
+  });
 });
 
 describe("the detail of a failed contribution", () => {

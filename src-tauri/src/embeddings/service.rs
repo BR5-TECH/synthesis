@@ -193,6 +193,9 @@ pub(super) struct State {
     pub project: Option<Project>,
     pub next_serial: u64,
     pub last_progress_emit: Option<Instant>,
+    /// EMB-FR-RMZH: the project closed and no mount came after it. The worker
+    /// thread ends when it sees this, and no model is loaded while it holds.
+    pub closed: bool,
 }
 
 /// What a mount hands the service.
@@ -225,6 +228,10 @@ pub struct EmbeddingsService {
     /// themselves.
     pub(super) spawn_worker: bool,
     pub(super) worker_started: Mutex<bool>,
+    /// Every worker thread that `ensure_worker` started, for the tests that
+    /// count them and join them.
+    #[cfg(test)]
+    pub(super) workers_spawned: Mutex<Vec<std::thread::JoinHandle<()>>>,
     /// Every job that started, for the tests that count passes.
     #[cfg(test)]
     pub(super) jobs_run: Mutex<Vec<JobKind>>,
@@ -248,6 +255,7 @@ impl EmbeddingsService {
                 project: None,
                 next_serial: 1,
                 last_progress_emit: None,
+                closed: false,
             }),
             wake: Condvar::new(),
             epoch: AtomicU64::new(0),
@@ -258,6 +266,8 @@ impl EmbeddingsService {
             factory,
             spawn_worker,
             worker_started: Mutex::new(false),
+            #[cfg(test)]
+            workers_spawned: Mutex::new(Vec::new()),
             #[cfg(test)]
             jobs_run: Mutex::new(Vec::new()),
             #[cfg(test)]
@@ -340,7 +350,7 @@ impl EmbeddingsService {
 
     /// Remove the model that was loaded when `serial` was read, and not a model
     /// loaded since.
-    fn drop_embedder(&self, serial: u64) {
+    pub(super) fn drop_embedder(&self, serial: u64) {
         let mut slot = match self.embedder.lock() {
             Ok(slot) => slot,
             Err(poisoned) => poisoned.into_inner(),
@@ -409,6 +419,9 @@ impl EmbeddingsService {
         let works = embeddings_work(st.settings.enabled, input.mode);
         let serial = st.next_serial;
         st.next_serial += 1;
+        // EMB-FR-RMZH: a mount after a close works again; `ensure_worker`
+        // starts a new worker where the old one has ended.
+        st.closed = false;
         st.project = Some(Project {
             serial,
             key: input.key,
@@ -439,10 +452,30 @@ impl EmbeddingsService {
         self.wake.notify_all();
     }
 
-    /// EMB-FR-RMZH: the project closed.
+    /// EMB-FR-RMZH: the project closed. The running job stops, the loaded
+    /// model is released, and the worker thread ends.
     pub fn unmount(&self) {
         self.cancel_running();
-        self.lock().project = None;
+        let serial = self.embedder_serial.load(Ordering::SeqCst);
+        let mut st = self.lock();
+        st.project = None;
+        st.closed = true;
+        st.model.loaded = None;
+        // EMB-FR-RMZH, EMB-FR-ZFGT: no model is loaded now, so the status does
+        // not report one as `ready`, and no download or load runs. A failed
+        // download stays failed until the author retries it (EMB-FR-KEGS).
+        if st.model.state != ModelState::Failed {
+            st.model.state = ModelState::NotDownloaded;
+            st.model.download = None;
+        }
+        drop(st);
+        // A running batch holds the model, and the close does not wait for it.
+        // Where the model is held, the worker releases it when it ends.
+        if let Ok(mut slot) = self.embedder.try_lock() {
+            if self.embedder_serial.load(Ordering::SeqCst) == serial {
+                *slot = None;
+            }
+        }
         self.wake.notify_all();
     }
 

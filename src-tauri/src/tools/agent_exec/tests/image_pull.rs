@@ -323,6 +323,34 @@ async fn eac_17_an_uninspectable_image_starts_no_pull() {
     assert_eq!(warned[0].level, crate::logging::LogLevel::Warn);
 }
 
+/// EAC-FR-17, EAC-FR-29: a refused inspection is logged by its kind. The
+/// runtime's own words stay out of the record.
+#[tokio::test]
+async fn eac_29_a_refused_inspection_logs_its_kind_and_no_runtime_words() {
+    let inner = RecordingRuntime::broken(true, false, None);
+    let runtime = PullingRuntime {
+        inner,
+        end: Ok(PullEnd::Pulled),
+        inspection: Some(RuntimeError::LaunchFailed("RUNTIMEWORDS-7731".to_string())),
+        pulls: 0.into(),
+    };
+
+    let _ = ensure_image(&Silent, &runtime, "refused/image:1", &CancellationToken::new()).await;
+
+    let filter: crate::logging::LogFilter =
+        serde_json::from_value(serde_json::json!({ "query": "refused/image:1" })).unwrap();
+    let warned: Vec<_> = crate::logging::BUFFER
+        .query(&filter, None, 5000)
+        .expect("a page")
+        .records
+        .into_iter()
+        .filter(|r| r.message == "configured image could not be inspected")
+        .collect();
+    assert_eq!(warned.len(), 1);
+    assert_eq!(warned[0].fields["error"], serde_json::json!("launch_failed"));
+    assert!(!serde_json::to_string(&warned[0]).unwrap().contains("RUNTIMEWORDS-7731"));
+}
+
 /// EAC-FR-17: a launch whose image inspection is not answered is
 /// `RuntimeUnavailable`. No pull starts and no container is created.
 #[test]

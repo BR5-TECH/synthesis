@@ -332,6 +332,56 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
     expect(records[0].fields).toMatchObject({ turnId: "turn-1", error: "refused" });
   });
 
+  it("CTA-FR-ESAQ: useDiscussions puts the turn back at its place, before a turn that started in the same second", async () => {
+    const origin = draftDiscussionOrigin("t1", DRAFT);
+    const first = turn({ id: "turn-1", nickname: "arch", origin, startedAt: "2026-01-01T00:00:00Z" });
+    const second = turn({ id: "turn-2", nickname: "dev", origin, startedAt: "2026-01-01T00:00:00Z" });
+    backend.lists = [[discussion("t1", [comment("c1", HUMAN, "@arch @dev hello")])]];
+    backend.turns = [first, second];
+    backend.cancel = new Error("refused");
+    const { result } = renderHook(() => useDiscussions(TARGET, true));
+    await waitFor(() => expect(result.current.pendingTurns.map((t) => t.id)).toEqual(["turn-1", "turn-2"]));
+
+    await act(async () => {
+      await result.current.cancelTurn("turn-1");
+    });
+
+    expect(result.current.pendingTurns.map((t) => t.id)).toEqual(["turn-1", "turn-2"]);
+  });
+
+  it("CTA-FR-ESAQ: useComments puts the turn back at its place, before a turn that started in the same second", async () => {
+    const origin = artifactCommentOrigin("t1");
+    const first = turn({ id: "turn-1", nickname: "arch", origin, startedAt: "2026-01-01T00:00:00Z" });
+    const second = turn({ id: "turn-2", nickname: "dev", origin, startedAt: "2026-01-01T00:00:00Z" });
+    backend.lists = [[makeThread()]];
+    backend.turns = [first, second];
+    backend.cancel = new Error("refused");
+    const { result } = renderHook(() => useComments("a.md", () => "", true));
+    await waitFor(() => expect(result.current.pendingTurns.map((t) => t.id)).toEqual(["turn-1", "turn-2"]));
+
+    await act(async () => {
+      await result.current.cancelTurn("turn-1");
+    });
+
+    expect(result.current.pendingTurns.map((t) => t.id)).toEqual(["turn-1", "turn-2"]);
+  });
+
+  it("CTA-FR-ESAQ: useDiscussionRuntime puts the turn back at its place, before a turn that started in the same second", async () => {
+    const origin = draftDiscussionOrigin("t1", DRAFT);
+    const first = turn({ id: "turn-1", nickname: "arch", origin, startedAt: "2026-01-01T00:00:00Z" });
+    const second = turn({ id: "turn-2", nickname: "dev", origin, startedAt: "2026-01-01T00:00:00Z" });
+    setDiscussionTurns("t1", [first, second]);
+    const held = holdCancel();
+    const { result } = renderHook(() => useDiscussionRuntime("t1"));
+
+    act(() => result.current.cancelTurn("turn-1"));
+    expect(result.current.pendingTurns.map((t) => t.id)).toEqual(["turn-2"]);
+    await cancelSent();
+    await act(async () => held.reject(new Error("refused")));
+
+    await waitFor(() => expect(result.current.pendingTurns.map((t) => t.id)).toEqual(["turn-1", "turn-2"]));
+  });
+
   it("CTA-FR-ESAQ: useDiscussionRuntime keeps a terminal record that arrived while the stop was out", async () => {
     const running = turn({ id: "turn-1", nickname: "arch", origin: draftDiscussionOrigin("t1", DRAFT) });
     setDiscussionTurns("t1", [running]);

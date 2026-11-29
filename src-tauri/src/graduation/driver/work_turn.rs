@@ -270,9 +270,11 @@ fn prepare<'a, R: tauri::Runtime>(
     })
 }
 
-/// GRL-FR-SMQK: dispatch one turn. A gate step whose resume the vendor did
-/// not honour ran nothing, so it runs once more as a fresh turn in the same
-/// working copy.
+/// GRL-FR-SMQK / GRL-FR-ZOBN: dispatch one turn. A resume that the executor
+/// refused before it created a container ran nothing, so the turn runs once
+/// more as a fresh turn in the same working copy. A turn that the vendor ran
+/// as a fresh session already got that same input, so it settles on its own
+/// answer.
 async fn execute_step<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
@@ -295,7 +297,7 @@ async fn execute_step<R: tauri::Runtime>(
         return corrected;
     };
     let unresumed = matches!(&corrected, Corrected::Settle(outcome, _) if outcome.as_ref().as_ref().is_ok_and(|execution| {
-        execution.resume_unavailable
+        execution.resume_refused_before_launch()
             && execution.process_outcome != ProcessOutcome::InvalidStructuredOutput
     }));
     if !unresumed {

@@ -58,6 +58,7 @@
   line-height: var(--ofn-line);
   overflow-wrap: break-word;
   word-break: normal;
+  -webkit-user-select: text;
   user-select: text;
 }
 /* Each line keeps its spaces. The newline between two lines stands in the

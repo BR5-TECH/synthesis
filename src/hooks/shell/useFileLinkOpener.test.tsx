@@ -8,7 +8,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 import { useFileLinkOpener } from "./useFileLinkOpener";
-import { resetLogBufferForTest } from "../../logging";
+import { flushLogs, resetLogBufferForTest } from "../../logging";
 import { resetToasts, visibleToasts } from "../../state/toasts";
 
 const EXISTING = new Set(["docs/guide.md", "src/main.rs", "docs/manual.pdf"]);
@@ -30,6 +30,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
+  resetLogBufferForTest();
 });
 
 function setup(roots: readonly string[] = ["/p"]) {
@@ -73,6 +74,28 @@ describe("useFileLinkOpener", () => {
     );
     expect(open).not.toHaveBeenCalled();
     expect(hook.result.current.takePendingFragment("docs/missing.md")).toBeNull();
+  });
+
+  it("EDT-FR-GEHE, EDT-FR-HYVP: the log records name the kind of file and no path", async () => {
+    const { open, hook } = setup();
+    act(() => hook.result.current.openFile("docs/guide.md", "Setup"));
+    await waitFor(() => expect(open).toHaveBeenCalled());
+    act(() => hook.result.current.openFile("docs/secret-plan.md", null));
+    await waitFor(() => expect(visibleToasts()).toHaveLength(1));
+    flushLogs();
+    const records = invokeMock.mock.calls
+      .filter(([cmd]) => cmd === "append_log_records")
+      .flatMap(([, args]) => (args as { records: { message: string; fields: Record<string, unknown> }[] }).records);
+    const opened = records.find((r) => r.message === "link file opened");
+    const missing = records.find((r) => r.message === "link file not found");
+    expect(opened?.fields).toEqual(expect.objectContaining({ markdown: true, fragment: true }));
+    expect(missing?.fields).toEqual(
+      expect.objectContaining({ markdown: true, fragment: false, error_kind: "Error" }),
+    );
+    const text = JSON.stringify(records);
+    expect(text).not.toContain("guide");
+    expect(text).not.toContain("secret-plan");
+    expect(text).not.toContain("not a file");
   });
 
   it("EDT-FR-HYVP: a link to the project folder itself names no file", () => {

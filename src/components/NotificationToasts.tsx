@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Icon } from "./icons";
 import { ToastActionMenu } from "./ToastActionMenu";
 import {
@@ -67,7 +67,18 @@ function ToastItem({
 
   // The activation runs first. An unreachable address then shows its toast in
   // the slot this click frees (NTF-FR-20).
-  const onClick = () => {
+  const onClick = (e: MouseEvent<HTMLButtonElement>) => {
+    // SNV-FR-TLXS: a press that ends a text selection in the toast is a copy
+    // gesture, so the toast stays and does not act.
+    const selection = window.getSelection();
+    if (
+      selection !== null &&
+      !selection.isCollapsed &&
+      selection.toString() !== "" &&
+      selection.anchorNode !== null &&
+      e.currentTarget.contains(selection.anchorNode)
+    )
+      return;
     if (toast.address) onActivate(toast.address, toast.key);
     dismissToast(toast.key);
   };
@@ -153,7 +164,9 @@ function ToastItem({
               </span>
             ) : null}
           </span>
+          {/* SNV-FR-TLXS: the title and body are reading content. */}
           <span
+            className="ntf-toast__text"
             style={{
               fontSize: "var(--fs-ui-sm)",
               fontWeight: 600,
@@ -165,6 +178,7 @@ function ToastItem({
           </span>
           {toast.body !== "" && (
             <span
+              className="ntf-toast__text"
               style={{
                 fontSize: "var(--fs-ui-sm)",
                 lineHeight: 1.45,

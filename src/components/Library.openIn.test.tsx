@@ -452,6 +452,73 @@ describe("submenu placement and hover intent", () => {
     await waitFor(() => expect(sub.style.top).toBe(`${-(subTop + 300 - (window.innerHeight - 4))}px`));
   });
 
+  /** Boxes for a parent entry at `parentLeft` with a 200 px wide submenu. */
+  function boxesAt(parentLeft: number) {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const isParent = this.classList.contains("menu-item--parent");
+      const isSub = this.classList.contains("menu--sub");
+      const left = isParent ? parentLeft : 0;
+      const width = isParent ? 140 : isSub ? 200 : 0;
+      return { x: left, y: 0, top: 0, left, right: left + width, bottom: 20, width, height: 20, toJSON: () => ({}) } as DOMRect;
+    });
+  }
+
+  it("LCM-FR-PDXH: a submenu that would overhang the right edge opens on the left of its parent entry", async () => {
+    boxesAt(window.innerWidth - 150);
+    serve();
+    renderPanel();
+    const menu = await openSubmenu("AGENTS.md");
+    const sub = parentOf(menu, "Open In").querySelector(".menu--sub") as HTMLElement;
+    await waitFor(() => expect(sub.style.right).toBe("100%"));
+    expect(sub.style.left).toBe("auto");
+  });
+
+  it("LCM-FR-PDXH: a submenu with room on the right opens on the right of its parent entry", async () => {
+    boxesAt(100);
+    serve();
+    renderPanel();
+    const menu = await openSubmenu("AGENTS.md");
+    const sub = parentOf(menu, "Open In").querySelector(".menu--sub") as HTMLElement;
+    // A layout pass that changes nothing: the style stays the default side.
+    await waitFor(() => expect(within(menu).getByText("Finder")).toBeInTheDocument());
+    expect(sub.style.right).toBe("");
+    expect(sub.style.left).toBe("");
+  });
+
+  it("LCM-FR-PDXH: a submenu that opens on the left with too little room moves right until it is inside the window", async () => {
+    // 150 px on the left and less on the right; the submenu is 200 px wide.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const isParent = this.classList.contains("menu-item--parent");
+      const isSub = this.classList.contains("menu--sub");
+      const left = isParent ? 154 : 0;
+      const width = isParent ? window.innerWidth - 154 - 100 : isSub ? 200 : 0;
+      return { x: left, y: 0, top: 0, left, right: left + width, bottom: 20, width, height: 20, toJSON: () => ({}) } as DOMRect;
+    });
+    serve();
+    renderPanel();
+    const menu = await openSubmenu("AGENTS.md");
+    const sub = parentOf(menu, "Open In").querySelector(".menu--sub") as HTMLElement;
+    await waitFor(() => expect(sub.style.right).toBe("calc(100% - 50px)"));
+    expect(sub.style.left).toBe("auto");
+  });
+
+  it("LCM-FR-PDXH: a submenu with no room on either side stays on the right of its parent entry", async () => {
+    // The parent entry fills the window, so neither side has room; the right
+    // side has no less room than the left.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const isParent = this.classList.contains("menu-item--parent");
+      const isSub = this.classList.contains("menu--sub");
+      const width = isParent ? window.innerWidth : isSub ? 200 : 0;
+      return { x: 0, y: 0, top: 0, left: 0, right: width, bottom: 20, width, height: 20, toJSON: () => ({}) } as DOMRect;
+    });
+    serve();
+    renderPanel();
+    const menu = await openSubmenu("AGENTS.md");
+    const sub = parentOf(menu, "Open In").querySelector(".menu--sub") as HTMLElement;
+    await waitFor(() => expect(within(menu).getByText("Finder")).toBeInTheDocument());
+    expect(sub.style.right).toBe("");
+  });
+
   it("LCM-FR-UCJY: crossing Artifact Type on the way into Open In keeps Open In open", async () => {
     serve();
     renderPanel();

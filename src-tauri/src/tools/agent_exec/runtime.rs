@@ -451,9 +451,10 @@ impl DockerRuntime for HostDockerCli {
     }
 
     fn has_image<'a>(&'a self, image: &'a str) -> BoxFuture<'a, Result<bool, RuntimeError>> {
-        Box::pin(
-            async move { Ok(self.control(&["image", "inspect", image]).await?.status.success()) },
-        )
+        Box::pin(async move {
+            let output = self.control(&["image", "inspect", image]).await?;
+            image_presence(output.status.success(), &output.stderr)
+        })
     }
 
     /// EAC-FR-GRVN: one pull, with its own bound and the launch's token. A
@@ -608,6 +609,25 @@ pub(crate) fn removal_outcome(success: bool, stderr: &[u8]) -> Result<(), String
         return Ok(());
     }
     Err(text.trim().to_string())
+}
+
+/// EAC-FR-17: read the answer of `image inspect`. Only an answer that names
+/// the image as absent is an absent image. Any other failure means the runtime
+/// did not answer the question, so no pull starts on it.
+pub(crate) fn image_presence(success: bool, stderr: &[u8]) -> Result<bool, RuntimeError> {
+    if success {
+        return Ok(true);
+    }
+    let lower = String::from_utf8_lossy(stderr).to_lowercase();
+    // Docker says "No such image" (older releases "No such object"); Podman
+    // says "image not known".
+    if lower.contains("no such image")
+        || lower.contains("no such object")
+        || lower.contains("image not known")
+    {
+        return Ok(false);
+    }
+    Err(RuntimeError::Unavailable)
 }
 
 /// Kill the child and, on Unix, everything it forked.

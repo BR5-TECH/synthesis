@@ -3,6 +3,7 @@ import * as api from "../api";
 import { logWarn } from "../logging";
 import { FocusTrapDialog } from "./FocusTrapDialog";
 import { Icon } from "./icons";
+import { LoadFailureLine } from "./LoadFailureLine";
 import { tlsErrorMessage } from "../tlsError";
 import {
   DEFAULT_GITHUB_HOST,
@@ -400,12 +401,15 @@ export function GithubTokens() {
 
       {tokens === null && loadError === null && <div className="t-muted">Loading…</div>}
 
-      {/* GHA-FR-ENYA: a failed read renders in place of the list. */}
+      {/* GHA-FR-ENYA: a failed read renders in place of the list, with a
+          Retry that reads the list again. */}
       {loadError !== null && (
         <div className="card" style={{ padding: "16px 20px" }} data-testid="github-tokens-load-failed">
-          <span className="picker-error" role="alert">
-            ✗ The GitHub tokens could not be read. {loadError}
-          </span>
+          <LoadFailureLine
+            line={`The GitHub tokens could not be read. ${loadError}`}
+            onRetry={() => void load()}
+            testId="github-tokens-load-failed-line"
+          />
         </div>
       )}
 

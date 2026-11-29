@@ -64,6 +64,7 @@ import {
 } from "../types";
 import { isQuietGroupTurn } from "../state/turnActivity";
 import { reportAgentStopFailed } from "../state/agentTurnToasts";
+import { followerOf, withTurnRestored } from "../state/turnOrder";
 
 /**
  * The key a draft card's error is filed under. A draft has no thread id yet, so
@@ -500,6 +501,7 @@ export function useComments(
     // Optimistic: the turn is gone from the card the moment the author asks,
     // and the terminal event that follows removes it again harmlessly.
     const held = knownTurnsRef.current.find((t) => t.id === turnId);
+    const follower = followerOf(knownTurnsRef.current, turnId);
     setKnownTurns((prev) => prev.filter((t) => t.id !== turnId));
     try {
       await cancelAgentTurn(turnId);
@@ -508,7 +510,7 @@ export function useComments(
       // record the terminal event put back meanwhile is newer, and stays.
       reportAgentStopFailed(turnId, "comment_rail", e);
       if (held && !hasTerminalRecord(turnId))
-        setKnownTurns((prev) => (prev.some((t) => t.id === turnId) ? prev : [...prev, held]));
+        setKnownTurns((prev) => withTurnRestored(prev, held, follower));
     }
   }, []);
 

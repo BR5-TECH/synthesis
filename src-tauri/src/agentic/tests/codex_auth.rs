@@ -226,8 +226,9 @@ fn an_access_token_payload_without_a_token_keeps_the_stored_one() {
     );
 }
 
-// AIC-FR-OFEO / AIC-FR-UFYH: a `login_folder` verification never touches the
-// stored token, so a return to `access_token` mode verifies with it.
+// AIC-FR-OFEO / AIC-FR-UFYH / AIC-FR-25: a `login_folder` verification never
+// touches the stored token, the record still reports that token and its hint,
+// so a return to `access_token` mode verifies with it.
 #[test]
 fn a_login_folder_verification_keeps_the_access_token() {
     let h = codex_harness();
@@ -238,8 +239,8 @@ fn a_login_folder_verification_keeps_the_access_token() {
     assert!(h.keys.calls_for("codex").is_empty(), "the vault is not touched");
     assert_eq!(h.keys.get_raw("codex").as_deref(), Some(CODEX_TOKEN));
     assert_eq!(folder.codex_auth_mode, Some(CodexAuthMode::LoginFolder));
-    assert_eq!(folder.key_state, KeyState::Unset, "login_folder mode reads no token");
-    assert_eq!(folder.masked_hint, None);
+    assert_eq!(folder.key_state, KeyState::Set, "the stored token is reported in both modes");
+    assert_eq!(folder.masked_hint.as_deref(), Some("wxyz"));
 
     // A locked vault does not fail a verification that needs no token.
     h.keys.lock_it();
@@ -249,6 +250,17 @@ fn a_login_folder_verification_keeps_the_access_token() {
     let back = verify_integration_impl(&h.store, &h.ai, "codex", &token_config(None)).unwrap();
     assert_eq!(back.codex_auth_mode, Some(CodexAuthMode::AccessToken));
     assert_eq!(back.masked_hint.as_deref(), Some("wxyz"));
+}
+
+// AIC-FR-25: in `login_folder` mode, a Codex record with no stored access
+// token reads `unset` with no hint: the mode needs no token, so its absence is
+// not a missing credential.
+#[test]
+fn a_login_folder_record_with_no_token_reads_unset() {
+    let h = codex_harness();
+    let folder = verify_integration_impl(&h.store, &h.ai, "codex", &folder_config()).unwrap();
+    assert_eq!(folder.key_state, KeyState::Unset);
+    assert_eq!(folder.masked_hint, None);
 }
 
 // AIC-FR-28 / AIC-FR-06: a verification that fails after its token was

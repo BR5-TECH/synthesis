@@ -172,3 +172,36 @@ fn a_dev_container_skips_the_probe() {
     assert_eq!(outcome, Ok(ImageProbeOutcome::Skipped));
     assert_eq!(runtime.launched(), 0);
 }
+
+// EAC-FR-26, EAC-FR-29: a probe container whose removal the runtime refuses is
+// one ERROR record that names it, and the probe still answers.
+#[test]
+fn a_probe_whose_removal_is_refused_is_reported_and_still_answers() {
+    let harness = harness_for("claude_code");
+    let replying = RecordingRuntime::replying("1.17.0\n");
+    let runtime = Arc::new(RecordingRuntime {
+        remove_fails: true,
+        ..Arc::try_unwrap(replying).ok().expect("one owner")
+    });
+    let answer = probe(runtime.clone(), &harness).expect("a probe");
+    assert_eq!(answer.exit_status, Some(0));
+
+    let name = runtime.only_run().container.expect("a container").name;
+    let records = crate::logging::LogBuffer::query(
+        super::super::log_buffer(),
+        &crate::logging::LogFilter::default(),
+        None,
+        20_000,
+    )
+    .expect("query")
+    .records;
+    let named = records
+        .iter()
+        .filter(|record| {
+            record.level == crate::logging::LogLevel::Error
+                && record.message == "image probe container could not be removed"
+                && record.fields.get("container").and_then(|v| v.as_str()) == Some(name.as_str())
+        })
+        .count();
+    assert_eq!(named, 1);
+}

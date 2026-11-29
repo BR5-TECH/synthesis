@@ -507,6 +507,77 @@ fn a_credential_split_across_a_delivery_boundary_is_still_masked() {
     );
 }
 
+/// EAC-FR-32, EAC-FR-29 — a credential that lies wholly inside a cut piece but
+/// reaches into the tail held back is held back whole. Emitting up to the
+/// usual cut would send its head now and its tail later, each too short for
+/// the mask to match.
+#[test]
+fn a_credential_that_crosses_the_held_back_tail_is_held_whole() {
+    let sink = Arc::new(CollectedActivity::default());
+    let held: Arc<dyn AgentActivitySink> = sink.clone();
+    let carry_len = protocol::longest_secret(&[SAMPLE_TOKEN]).saturating_sub(1);
+    let observer = LaunchObserver {
+        descriptor: &descriptor::CLAUDE_CODE,
+        carry_len,
+        secrets: vec![SAMPLE_TOKEN.to_string()],
+        sink: Some(&held),
+        durable: None,
+        cancel: CancellationToken::new(),
+        durable_failure: StdMutex::new(None),
+        log: Silent,
+        logs_activity: true,
+        milestones: None,
+        vendor: "claude_code".to_string(),
+        container: "synthesis-agent-test".to_string(),
+        carry: StdMutex::new((Vec::new(), Vec::new())),
+    };
+
+    // The whole token is in the piece, and its last few bytes fall inside the
+    // tail that is held back: it starts before the usual cut and ends after it.
+    let filler = "F".repeat(8 * 1024);
+    let after = "G".repeat(carry_len / 2);
+    observer.line(
+        StreamChannel::Stdout,
+        format!("{filler}{SAMPLE_TOKEN}{after}").as_bytes(),
+        false,
+    );
+    // What a cut at the usual place would emit of it.
+    let head = &SAMPLE_TOKEN[..SAMPLE_TOKEN.len() - (carry_len - carry_len / 2)];
+    assert!(!sink.rendered().contains(head), "the head of a credential was emitted");
+    assert!(
+        sink.rendered().contains(&"F".repeat(filler.len() - 8)),
+        "the text before it was emitted"
+    );
+
+    observer.line(StreamChannel::Stdout, b"end\n", true);
+
+    let rendered = sink.rendered();
+    assert!(!rendered.contains(SAMPLE_TOKEN));
+    assert!(!rendered.contains(head), "a fragment of the credential was emitted");
+    assert!(rendered.contains(&masked_form(SAMPLE_TOKEN)), "it was never masked whole: {rendered}");
+}
+
+/// EAC-FR-32, EAC-FR-29 — the cut moves back to the start of each secret that
+/// crosses it, also where the move brings it into another secret.
+#[test]
+fn the_cut_of_a_piece_moves_before_every_secret_that_crosses_it() {
+    use crate::tools::agent_exec::observer::straddle_free_cut;
+    let piece = b"xxAAAABBBByy";
+    // No secret crosses the cut.
+    assert_eq!(straddle_free_cut(piece, 2, &["AAAA"]), 2);
+    assert_eq!(straddle_free_cut(piece, 6, &["AAAA"]), 6);
+    // "AAAA" spans 2..6: a cut at 4 moves to 2.
+    assert_eq!(straddle_free_cut(piece, 4, &["AAAA"]), 2);
+    // "ABBB" spans 5..9 and "AAAA" spans 2..6: from 7 to 5, then from 5 to 2.
+    assert_eq!(straddle_free_cut(piece, 7, &["ABBB", "AAAA"]), 2);
+    // "xAAA" spans 1..5 and ends at the cut of 5, so it does not cross it.
+    assert_eq!(straddle_free_cut(piece, 5, &["xAAA"]), 5);
+    // A secret that only begins in the piece is the carry's to hold.
+    assert_eq!(straddle_free_cut(piece, 11, &["yyZZ"]), 11);
+    // A cut past the end is the end.
+    assert_eq!(straddle_free_cut(piece, 40, &[]), piece.len());
+}
+
 /// The same seam, where the piece is shorter than what must be held back: it is
 /// held whole and emitted once the rest arrives, rather than being emitted in a
 /// form that could carry a fragment.

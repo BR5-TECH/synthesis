@@ -245,3 +245,70 @@ fn the_bundled_codex_catalog_is_the_cdx_table() {
         assert_eq!(ladder(model), *ladder_of_row, "{slug}");
     }
 }
+
+/// The WARN records of a failed model probe.
+fn probe_warnings() -> Vec<crate::logging::LogRecord> {
+    crate::logging::LogBuffer::query(
+        &crate::logging::BUFFER,
+        &crate::logging::LogFilter::default(),
+        None,
+        20_000,
+    )
+    .expect("query")
+    .records
+    .into_iter()
+    .filter(|record| record.message == "agentic model probe failed; the bundled catalog is used")
+    .collect()
+}
+
+// AIC-FR-08: each failed probe is one WARN record that names the vendor and
+// the cause, and carries none of the CLI's output. The verification still
+// succeeds, with the bundled catalog.
+#[test]
+fn a_failed_codex_probe_is_one_warning_that_names_its_cause() {
+    const OUTPUT: &str = "PROBE-OUTPUT-THAT-STAYS-OUT";
+    // (forced runner error, probe answer, expected cause)
+    type Case<'a> = (&'a str, Option<(&'a str, bool)>, &'a str);
+    let cases: [Case; 3] = [
+        ("timeout", None, "timeout"),
+        ("", Some((OUTPUT, false)), "non_zero_exit"),
+        ("", Some((OUTPUT, true)), "unreadable_output"),
+    ];
+    for (index, (error, answer, cause)) in cases.into_iter().enumerate() {
+        let h = codex_harness();
+        if !error.is_empty() {
+            h.runner
+                .error_by_args
+                .lock()
+                .unwrap()
+                .insert(("/usr/bin/codex".to_string(), "debug models".to_string()), "timeout");
+        }
+        if let Some((stdout, success)) = answer {
+            h.runner.answer("/usr/bin/codex", &["debug", "models"], stdout, success);
+        }
+        let record =
+            verify_integration_impl(&h.store, &h.ai, "codex", &cli_config("/usr/bin/codex"))
+                .unwrap();
+        assert_eq!(record.models_origin, ModelsOrigin::Catalog, "{cause}");
+
+        let warnings = probe_warnings();
+        assert_eq!(warnings.len(), index + 1, "one more WARN for {cause}");
+        let last = warnings.last().unwrap();
+        assert_eq!(last.level, crate::logging::LogLevel::Warn);
+        assert_eq!(last.fields.get("vendor").and_then(|v| v.as_str()), Some("codex"));
+        assert_eq!(last.fields.get("cause").and_then(|v| v.as_str()), Some(cause));
+        let text = serde_json::to_string(last).unwrap();
+        assert!(!text.contains(OUTPUT), "no probe output in the record: {text}");
+    }
+}
+
+// AIC-FR-08: a probe that gives models is no failure, and no WARN is written.
+#[test]
+fn a_codex_probe_that_gives_models_writes_no_warning() {
+    let h = codex_harness();
+    h.runner.answer("/usr/bin/codex", &["debug", "models"], PROBE_DOCUMENT, true);
+    let record =
+        verify_integration_impl(&h.store, &h.ai, "codex", &cli_config("/usr/bin/codex")).unwrap();
+    assert_eq!(record.models_origin, ModelsOrigin::Probed);
+    assert!(probe_warnings().is_empty());
+}

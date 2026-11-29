@@ -81,6 +81,7 @@ import {
 } from "../types";
 import { isQuietGroupTurn } from "../state/turnActivity";
 import { reportAgentStopFailed } from "../state/agentTurnToasts";
+import { followerOf, withTurnRestored } from "../state/turnOrder";
 
 function errorText(e: unknown): string {
   return typeof e === "string" ? e : e instanceof Error ? e.message : String(e);
@@ -712,6 +713,7 @@ export function useDiscussions(
     // simply put it back — leaving the card claiming an answer is coming after
     // the author said they no longer want it.
     const held = turnsRef.current.find((t) => t.id === turnId);
+    const follower = followerOf(turnsRef.current, turnId);
     setKnownTurns((prev) => prev.filter((t) => t.id !== turnId));
     setCancelledTurns((prev) =>
       prev.has(turnId) ? prev : new Set(prev).add(turnId),
@@ -729,7 +731,7 @@ export function useDiscussions(
         return next;
       });
       if (held && !hasTerminalRecord(turnId))
-        setKnownTurns((prev) => (prev.some((t) => t.id === turnId) ? prev : [...prev, held]));
+        setKnownTurns((prev) => withTurnRestored(prev, held, follower));
     }
   }, []);
 

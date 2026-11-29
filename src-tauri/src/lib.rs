@@ -62,6 +62,7 @@ pub mod map_plan;
 pub mod mcp;
 pub mod menu;
 pub mod model_downgrades;
+mod navigation_guard;
 pub mod new_change_proposals;
 pub mod new_draft_proposals;
 pub mod notes;
@@ -125,6 +126,8 @@ pub fn run() {
     embeddings::pin_model_cache_environment();
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        // SNV-FR-GLBN: no window leaves the pages of the application.
+        .plugin(navigation_guard::init())
         .plugin(tauri_plugin_dialog::init())
         // FSA-FR-21: the shared filesystem instance every backend module reaches
         // the disk through. Installed in `setup` below — the pre-project
@@ -793,6 +796,10 @@ pub fn run() {
                 }
                 // TRS-FR-OTLH: no terminal process outlives the application.
                 terminals::service::end_all(app);
+                // EAC-FR-XPCH: also on an exit that did not pass through the
+                // exit gate. After `finish_exit` the registry is empty, so this
+                // does nothing.
+                tools::agent_exec::live_containers::remove_all_before_exit(app);
                 // NTD-FR-12: the exit is going ahead, so the notification centre
                 // must not be left holding banners from a process that no longer
                 // exists — one of those clicked later would raise a relaunched

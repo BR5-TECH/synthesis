@@ -194,3 +194,18 @@ fn aic_ts08_a_path_the_author_supplied_is_never_replaced_by_detection() {
     let list = list_integrations_impl(&h.store, &h.ai).unwrap();
     assert_eq!(find(&list, "claude_code").binary_path.as_deref(), Some("/custom/claude"));
 }
+
+// AIC-FR-08: a probe that gives no models names why: a timeout, a launch
+// failure, a non-zero exit, or output that cannot be read. A probe that gives
+// models is no failure.
+#[test]
+fn a_failed_model_probe_names_its_cause() {
+    use crate::agentic::operations::probe_failure;
+    let out = |success: bool| CliOutput { stdout: String::new(), stderr: String::new(), success };
+    assert_eq!(probe_failure(&Err(RunError::TimedOut), true), Some("timeout"));
+    assert_eq!(probe_failure(&Err(RunError::NotFound), true), Some("launch_failed"));
+    assert_eq!(probe_failure(&Err(RunError::Failed("x".into())), true), Some("launch_failed"));
+    assert_eq!(probe_failure(&Ok(out(false)), true), Some("non_zero_exit"));
+    assert_eq!(probe_failure(&Ok(out(true)), true), Some("unreadable_output"));
+    assert_eq!(probe_failure(&Ok(out(true)), false), None);
+}

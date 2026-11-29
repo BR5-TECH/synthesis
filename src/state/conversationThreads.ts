@@ -18,15 +18,19 @@
  *
  * Session-only, like everything else about a presentation (CVP-FR-48).
  */
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { readDiscussion } from "../api";
 import { logWarn } from "../logging";
 import type { Discussion } from "../types";
 
 let threads: ReadonlyMap<string, Discussion> = new Map();
-/** Threads whose read is in flight or done, so a render never re-asks. */
+/**
+ * Threads whose read is in flight or has answered, so a render never re-asks.
+ * A read that failed leaves this set again (CVP-FR-EHDA), so the next
+ * presentation of the conversation reads it once more.
+ */
 const asked = new Set<string>();
-/** Ids the backend answered `discussion_not_found` for, so it is asked once. */
+/** Ids whose newest read failed, so the presentation shows its failure line. */
 const missing = new Set<string>();
 
 const listeners = new Set<() => void>();
@@ -77,7 +81,7 @@ export function threadById(threadId: string): Discussion | undefined {
   return threads.get(threadId);
 }
 
-/** Whether the backend has told us this conversation is gone (CMS-FR-30). */
+/** Whether the newest read of this conversation failed (CMS-FR-30, CVP-FR-EHDA). */
 export function threadIsMissing(threadId: string): boolean {
   return missing.has(threadId);
 }
@@ -100,6 +104,10 @@ export function ensureThreadLoaded(threadId: string): void {
       // Recorded rather than surfaced: the presentation renders its own
       // unavailable state, and a conversation that could not be read is
       // otherwise invisible to anyone debugging it.
+      // CVP-FR-EHDA: a failure is not an answer to keep. The id leaves `asked`,
+      // so a Retry or a later presentation reads again; a re-render does not,
+      // because it does not subscribe again (`useConversationThread`).
+      asked.delete(threadId);
       missing.add(threadId);
       logWarn(["frontend"], "could not read a conversation by id", {
         threadId,
@@ -107,6 +115,17 @@ export function ensureThreadLoaded(threadId: string): void {
       });
       emit();
     });
+}
+
+/**
+ * CVP-FR-EHDA: the Retry of a conversation whose read failed. The failure line
+ * goes away while the read is out, and comes back only if it fails again.
+ */
+export function retryThreadLoad(threadId: string): void {
+  if (!missing.has(threadId)) return;
+  missing.delete(threadId);
+  emit();
+  ensureThreadLoaded(threadId);
 }
 
 /**
@@ -183,14 +202,18 @@ function snapshot(): number {
 export function useConversationThread(
   threadId: string | null,
 ): Discussion | undefined {
-  useSyncExternalStore(
-    (listener) => {
+  // Stable per conversation, so React subscribes once per mount rather than on
+  // every render. Each subscription asks for the read, and a failed read is
+  // forgotten (CVP-FR-EHDA): a fresh subscription per render would read again
+  // after every failure, for ever.
+  const subscribeAndLoad = useCallback(
+    (listener: () => void) => {
       const unsubscribe = subscribe(listener);
       if (threadId) ensureThreadLoaded(threadId);
       return unsubscribe;
     },
-    snapshot,
-    snapshot,
+    [threadId],
   );
+  useSyncExternalStore(subscribeAndLoad, snapshot, snapshot);
   return threadId ? threads.get(threadId) : undefined;
 }

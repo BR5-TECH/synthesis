@@ -19,6 +19,7 @@ import { useEffect, useRef } from "react";
 import * as api from "../api";
 import { DiscussionComposer, DiscussionSurface } from "./discussion";
 import { MapPlanReviewLayer } from "./MapPlanProposal";
+import { LoadFailureLine } from "./LoadFailureLine";
 import type { OpenDiscussionRequest } from "./discussion";
 import { identityBlockFor } from "../hooks/useComments";
 import {
@@ -28,6 +29,7 @@ import {
 import { logInfo } from "../logging";
 import {
   publishThread,
+  retryThreadLoad,
   threadIsMissing,
 } from "../state/conversationThreads";
 import { announceDiscussion } from "../state/discussionAnnouncer";
@@ -196,11 +198,18 @@ export function ConversationTabView({
               />
             </div>
           </div>
+        ) : threadId && threadIsMissing(threadId) ? (
+          // CVP-FR-EHDA: a failed read offers a Retry that reads it again.
+          <div className="conversation-tab__loading">
+            <LoadFailureLine
+              line="This conversation could not be read."
+              onRetry={() => retryThreadLoad(threadId)}
+              testId="conversation-load-failed"
+            />
+          </div>
         ) : (
           <div className="conversation-tab__loading" role="status">
-            {threadId && threadIsMissing(threadId)
-              ? "This conversation could not be read."
-              : "Loading the conversation…"}
+            Loading the conversation…
           </div>
         )}
       </div>

@@ -324,3 +324,94 @@ fn das_ts03_a_temporary_name_an_interrupted_store_left_behind_is_retained() {
     assert_eq!((pass.scanned, pass.removed, pass.retained), (1, 0, 1));
     assert_eq!(asset_names(&root, &id), vec![".tmp-abc123".to_string()]);
 }
+
+/// DAS-FR-02: a filename record that exists and does not parse is not written
+/// over, so the names it holds are not lost. The image is still stored.
+#[test]
+fn a_damaged_filename_record_is_kept_and_the_image_still_stores() {
+    let dir = project();
+    let root = crate::fs::RootFs::for_root(dir.path());
+    let id = draft(&root, "spec");
+    let record = assets_of(&root, &id).join(FILENAMES_FILE);
+    std::fs::create_dir_all(assets_of(&root, &id)).unwrap();
+    std::fs::write(&record, "names = { broken").unwrap();
+
+    let asset = store_png(&root, &id, "Shot.png", "kept");
+
+    assert_eq!(std::fs::read_to_string(&record).unwrap(), "names = { broken");
+    assert!(read_image_impl(&root, &id, &asset.path).is_ok(), "the image is stored");
+}
+
+/// DAS-FR-02: two images stored at the same time both keep their names, in
+/// each of 25 rounds.
+#[test]
+fn two_images_stored_at_the_same_time_both_keep_their_names() {
+    let dir = project();
+    let root = crate::fs::RootFs::for_root(dir.path());
+    let id = draft(&root, "spec");
+    for round in 0..25 {
+        let (first, second) = (format!("One-{round}.png"), format!("Two-{round}.png"));
+        let barrier = std::sync::Barrier::new(2);
+        let (one, two) = std::thread::scope(|scope| {
+            let one = scope.spawn(|| {
+                barrier.wait();
+                store_png(&root, &id, &first, &format!("one-{round}"))
+            });
+            let two = scope.spawn(|| {
+                barrier.wait();
+                store_png(&root, &id, &second, &format!("two-{round}"))
+            });
+            (one.join().unwrap(), two.join().unwrap())
+        });
+        assert_eq!(
+            read_image_impl(&root, &id, &one.path).unwrap().filename.as_deref(),
+            Some(first.as_str()),
+            "round {round}"
+        );
+        assert_eq!(
+            read_image_impl(&root, &id, &two.path).unwrap().filename.as_deref(),
+            Some(second.as_str()),
+            "round {round}"
+        );
+    }
+}
+
+/// DAS-FR-02: names recorded from several threads at the same time are all
+/// kept. Each round starts four writes of the record behind one barrier.
+#[test]
+fn names_recorded_at_the_same_time_are_all_kept() {
+    let dir = project();
+    let root = crate::fs::RootFs::for_root(dir.path());
+    let id = draft(&root, "spec");
+    let assets = assets_of(&root, &id);
+    std::fs::create_dir_all(&assets).unwrap();
+    for round in 0..25 {
+        let barrier = std::sync::Barrier::new(4);
+        std::thread::scope(|scope| {
+            for writer in 0..4 {
+                let (root, id, assets, barrier) = (&root, &id, &assets, &barrier);
+                scope.spawn(move || {
+                    barrier.wait();
+                    super::super::storage::record_filename(
+                        root,
+                        id,
+                        assets,
+                        &format!("asset-{round}-{writer}"),
+                        &format!("Name {round} {writer}.png"),
+                    );
+                });
+            }
+        });
+        for writer in 0..4 {
+            assert_eq!(
+                super::super::storage::recorded_filename(
+                    &root,
+                    &assets,
+                    &format!("asset-{round}-{writer}")
+                ),
+                Some(format!("Name {round} {writer}.png")),
+                "round {round}, writer {writer}"
+            );
+        }
+    }
+}

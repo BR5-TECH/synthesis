@@ -245,6 +245,20 @@ describe("New File modal (NFI-new-file.md)", () => {
   });
 
   // NFI-FR-13: every dismissal path cancels without invoking anything.
+  it("NFI-FR-01, NFI-FR-13: the window is modal, the Name field has the focus, and Tab stays inside", async () => {
+    renderModal();
+    expect(screen.getByRole("dialog")).toHaveAttribute("aria-modal", "true");
+    const name = screen.getByLabelText("Name");
+    expect(name).toHaveFocus();
+    // Create is disabled while Name is empty, so Cancel is the last control.
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    cancel.focus();
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(cancel).toHaveFocus();
+  });
+
   it("NFI-FR-13: Escape dismisses without creating anything", async () => {
     const { onClose, onSubmit } = renderModal();
 

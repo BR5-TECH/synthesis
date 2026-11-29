@@ -16,6 +16,7 @@ import {
   resetNotifications,
 } from "../state/notifications";
 import type { NotificationPermissionState } from "../types";
+import { otherCommand } from "../test/invokeMocks";
 
 /**
  * The Global settings Notifications section (`GLS-global-settings.md`
@@ -69,7 +70,7 @@ function wireBackend({
       case "post_notification":
         return { id: "notif-0" };
       default:
-        return undefined;
+        return otherCommand(cmd);
     }
   });
 }
@@ -138,7 +139,7 @@ describe("the switch (GLS-FR-25)", () => {
       if (cmd === "save_app_preferences") throw new Error("disk is full");
       if (cmd === "load_app_preferences") return { theme: "system" };
       if (cmd === "get_notification_permission") return "granted";
-      return undefined;
+      return otherCommand(cmd);
     });
     fireEvent.click(box);
     await waitFor(() => expect(box).toBeChecked());
@@ -225,7 +226,7 @@ describe("the operating system's disposition (GLS-FR-26)", () => {
       if (cmd === "save_app_preferences") throw new Error("disk is full");
       if (cmd === "load_app_preferences") return { theme: "system" };
       if (cmd === "get_notification_permission") return "granted";
-      return undefined;
+      return otherCommand(cmd);
     });
     fireEvent.click(box);
     await waitFor(() => expect(box).toBeChecked());
@@ -261,7 +262,7 @@ describe("the operating system's disposition (GLS-FR-26)", () => {
     invokeMock.mockImplementation(async (cmd: string) => {
       if (cmd === "get_notification_permission") throw new Error("no backend");
       if (cmd === "load_app_preferences") return { theme: "system" };
-      return undefined;
+      return otherCommand(cmd);
     });
     renderSection();
     expect(await screen.findByText(/no notification centre/)).toBeInTheDocument();

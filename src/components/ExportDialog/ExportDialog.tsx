@@ -18,6 +18,7 @@ import {
   type ExportDialogRequest,
 } from "../../state/exportDialog";
 import { dispatchDecision } from "../DraftDiscussion/decisionDispatch";
+import { FocusTrapDialog } from "../FocusTrapDialog";
 import { Icon } from "../icons";
 import { drawCalmPictures } from "./calmPictures";
 import type {
@@ -433,12 +434,13 @@ export function ExportDialog({ opening }: { opening: ExportDialogRequest }) {
         if (e.target === e.currentTarget) cancel();
       }}
     >
-      <div
+      {/* Escape has its own handler above (EXD-FR-SVLO, EXD-FR-ESQB), so the
+          frame only moves focus in, keeps Tab inside, and gives focus back. */}
+      <FocusTrapDialog
         className="modal export-dialog"
-        role="dialog"
-        aria-modal="true"
         aria-labelledby="export-dialog-title"
         aria-busy={running}
+        onClose={null}
       >
         <div className="modal__head">
           <Icon.Doc size={14} />
@@ -546,7 +548,7 @@ export function ExportDialog({ opening }: { opening: ExportDialogRequest }) {
             </>
           )}
         </div>
-      </div>
+      </FocusTrapDialog>
     </div>
   );
 }

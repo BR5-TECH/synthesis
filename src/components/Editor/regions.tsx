@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef } from "react";
 import type { Editor as TiptapEditor } from "@tiptap/react";
 import { Icon } from "../icons";
+import { FocusTrapDialog } from "../FocusTrapDialog";
 import {
   analyzeFrontmatter,
   DESCRIPTION_LIMIT,
@@ -296,11 +297,12 @@ interface ExternalChangeModalProps {
 export function ExternalChangeModal({ name, onLoad, onKeep }: ExternalChangeModalProps) {
   return (
     <div className="scrim">
-      <div
+      {/* SNV-FR-56: focus moves in and Tab stays inside. Escape takes no
+          resolution, so it does not close the modal (EXC-FR-TYKX). */}
+      <FocusTrapDialog
         className="modal"
-        role="dialog"
-        aria-modal="true"
         aria-labelledby="external-change-title"
+        onClose={null}
       >
         <div className="modal__head">
           <span className="modal__title" id="external-change-title">
@@ -320,7 +322,7 @@ export function ExternalChangeModal({ name, onLoad, onKeep }: ExternalChangeModa
             Keep my version
           </button>
         </div>
-      </div>
+      </FocusTrapDialog>
     </div>
   );
 }

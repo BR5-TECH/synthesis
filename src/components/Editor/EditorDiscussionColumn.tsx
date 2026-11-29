@@ -9,7 +9,13 @@
  */
 import { useMemo, type RefObject } from "react";
 
-import { DiscussionColumn, Splitter } from "../DraftDiscussion";
+import { COMMENTS_LOAD_FAILED } from "../loadFailureText";
+import {
+  DiscussionColumn,
+  Splitter,
+  discussionsLoadFailures,
+  type ColumnLoadFailure,
+} from "../DraftDiscussion";
 import { COMPOSER_KEY } from "../../hooks/useDiscussions";
 import { DRAFT_KEY } from "../../hooks/useComments";
 import { requestPendingFocus } from "../../state/discussionFocus";
@@ -110,6 +116,23 @@ export function EditorDiscussionColumn({
     [group.railErrors, draft, comments.errors, control.discussions.errors],
   );
 
+  /**
+   * CMT-FR-ZZSU / CMT-FR-ESNG: the column holds the file's fragment
+   * discussions and its whole-file ones, read apart, so each read that
+   * failed has its own line and its own Retry.
+   */
+  const { loadFailed: commentsFailed, retryLoad: retryComments } = comments;
+  const { loadFailed: discussionsFailed, retryLoad: retryDiscussions } = control.discussions;
+  const loadFailures = useMemo<ColumnLoadFailure[]>(
+    () => [
+      ...(commentsFailed
+        ? [{ key: "comments", line: COMMENTS_LOAD_FAILED, onRetry: retryComments }]
+        : []),
+      ...discussionsLoadFailures({ loadFailed: discussionsFailed, retryLoad: retryDiscussions }),
+    ],
+    [commentsFailed, retryComments, discussionsFailed, retryDiscussions],
+  );
+
   return (
     <>
       {/* DDS-FR-PNXR: the splitter, dragged and also moved by keyboard. It
@@ -183,6 +206,7 @@ export function EditorDiscussionColumn({
         turnsFor={group.turnsFor}
         showResolved={showResolved}
         onShowResolved={onShowResolved}
+        loadFailures={loadFailures}
       />
     </>
   );

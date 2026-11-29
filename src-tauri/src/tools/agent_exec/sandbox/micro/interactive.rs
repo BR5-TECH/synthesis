@@ -1,9 +1,11 @@
 //! EAC-FR-QQMA / EAC-FR-INWE: one process with a terminal in a running VM, as
 //! the terminal sessions of `TRS-terminal-sessions.md` hold it.
 //!
-//! The VM map is locked only while the process starts. The process holds no
-//! lock afterwards, so a stop of the VM never waits for it, and the stop ends
-//! it.
+//! The VM map is locked only to look up the VM, as every other call into a VM
+//! does. The start of the process does not hold the lock, so a call into
+//! another VM does not wait for it. The process holds no lock, so a stop of the
+//! VM never waits for it, and the stop ends it. A stop that comes while the
+//! process starts makes the start fail, or ends the process that started.
 
 use std::collections::HashMap;
 use std::io;
@@ -53,8 +55,7 @@ pub(super) async fn attach(
     vm: &str,
     process: InteractiveVmProcess,
 ) -> Result<ProcessHandle, String> {
-    let guard = vms.lock().await;
-    let Some(booted) = guard.get(vm) else {
+    let Some(booted) = vms.lock().await.get(vm).cloned() else {
         return Err(super::super::NO_VM_RUNNING.to_string());
     };
     let mut argv = process.argv.clone();
@@ -81,7 +82,6 @@ pub(super) async fn attach(
         })
         .await
         .map_err(|e| e.to_string())?;
-    drop(guard);
 
     let stdin = handle.take_stdin();
     let control = handle.control();

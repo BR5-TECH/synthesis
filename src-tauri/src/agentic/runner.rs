@@ -185,14 +185,28 @@ impl CliRunner for RealCliRunner {
 fn drain<R: std::io::Read + Send + 'static>(pipe: Option<R>) -> std::sync::mpsc::Receiver<String> {
     let (sender, receiver) = std::sync::mpsc::channel();
     crate::project_scope::context::thread_spawn(move || {
-        let mut buf = String::new();
-        if let Some(mut pipe) = pipe {
-            let _ = pipe.read_to_string(&mut buf);
-        }
+        let text = pipe.map(read_lossy).unwrap_or_default();
         // The caller may have stopped waiting; nothing reads the text then.
-        let _ = sender.send(buf);
+        let _ = sender.send(text);
     });
     receiver
+}
+
+/// AIC-FR-05: read a pipe to its end as text. A byte that is not UTF-8
+/// becomes U+FFFD, so one bad byte in a banner does not make the whole output
+/// empty. A read error keeps the bytes that came before it, and is logged.
+fn read_lossy<R: std::io::Read>(mut pipe: R) -> String {
+    let mut bytes = Vec::new();
+    if let Err(error) = pipe.read_to_end(&mut bytes) {
+        logging::log_warn(
+            &logging::Unpublished,
+            &logging::BUFFER,
+            &[Domain::Backend],
+            "agentic CLI output read failed",
+            log_fields! { "error_kind" => format!("{:?}", error.kind()), "bytes_read" => bytes.len() },
+        );
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 /// Wait, for one [`DRAIN_GRACE`] in all, for the text of the drains that have

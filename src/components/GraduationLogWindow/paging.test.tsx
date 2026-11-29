@@ -14,6 +14,7 @@ import {
 import type { GraduationLogCursor, GraduationLogPage } from "../../types";
 import { PAGE_LIMIT } from "./useLogScope";
 import { GraduationLogWindow } from ".";
+import { resetLogBufferForTest } from "../../logging";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -21,10 +22,14 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 let backend: LogBackend;
 
 beforeEach(() => {
+  resetLogBufferForTest();
   backend = installLogBackend();
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 const RUN_LEVEL = "Run-level agent activity of this phase";
 
@@ -402,6 +407,25 @@ describe("the graduation log window", () => {
     unmount();
     expect(document.activeElement).toBe(opener);
     opener.remove();
+  });
+
+  it("GLW-FR-OOYK: Escape calls the close handler of the last render, not of the first", async () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const { rerender } = render(
+      <GraduationLogWindow run={workingRun()} stage={WORKING} onClose={first} returnFocus={null} />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("graduation-log-window").contains(document.activeElement)).toBe(
+        true,
+      ),
+    );
+    rerender(
+      <GraduationLogWindow run={workingRun()} stage={WORKING} onClose={second} returnFocus={null} />,
+    );
+    await userEvent.keyboard("{Escape}");
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
   });
 
   it("GLW-FR-ZPUH: every read the window makes is bounded to one page", async () => {

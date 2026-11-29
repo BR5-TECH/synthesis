@@ -11,6 +11,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { announceModalOpening } from "../state/modalOpening";
+import { useModalFocus } from "../hooks/useModalFocus";
 import { FilterableSelect, type FilterableOption } from "./FilterableSelect";
 import { folderName, type MenuAnchor, type TreeItem } from "./draftsTree";
 import { ROOT, ROOT_OPTION } from "./draftsTree";
@@ -125,55 +126,11 @@ export function Modal({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  // Read through a ref: the effect below is mount-only, and the caller's
-  // handler changes identity on every render.
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
   useEffect(() => {
-    const opener = returnFocus ?? (document.activeElement as HTMLElement | null);
     // SNV-FR-56: the dialog is a floating overlay, so every other one closes.
     announceModalOpening();
-    const focusables = () =>
-      Array.from(
-        ref.current?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ) ?? [],
-      );
-    focusables()[0]?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-      if (e.key !== "Tab") return;
-      const items = focusables();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement as HTMLElement | null;
-      // Wrapped rather than allowed to escape: the tree behind the scrim is not
-      // reachable while a modal is over it.
-      if (e.shiftKey && (active === first || !ref.current?.contains(active))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      // Focus goes back where it came from, so dismissing lands the author on
-      // the row they opened it from rather than at the top of the document.
-      if (opener?.isConnected) opener.focus();
-    };
-    // Deliberately mount-only: re-running would steal focus back to the first
-    // control every time the caller re-renders.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useModalFocus(ref, onClose, { returnFocus });
 
   return (
     <div

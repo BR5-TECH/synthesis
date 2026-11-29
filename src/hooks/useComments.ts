@@ -36,7 +36,7 @@ import {
 } from "../state/activeAgents";
 import { addressesEveryone, agentRoster } from "../components/agentTags";
 import { logDebug, logWarn } from "../logging";
-import { hasTurnEnded } from "../state/discussionSession";
+import { hasTerminalRecord, hasTurnEnded, noteTerminalTurn } from "../state/discussionSession";
 import { dispatchComment } from "../state/agentGroupSwitch";
 import { useAgentRegistryRevision } from "../state/agentRegistry";
 import { loggableTurnFailure } from "../components/discussion/messages";
@@ -63,6 +63,7 @@ import {
   type ProjectAgent,
 } from "../types";
 import { isQuietGroupTurn } from "../state/turnActivity";
+import { reportAgentStopFailed } from "../state/agentTurnToasts";
 
 /**
  * The key a draft card's error is filed under. A draft has no thread id yet, so
@@ -125,6 +126,13 @@ export interface UseCommentsResult {
   identityError: string | null;
   /** CMT-FR-29: unresolved threads, orphaned ones included. */
   unresolved: number;
+  /**
+   * CMT-FR-ZZSU: the newest read of the artifact's discussions failed, so the
+   * column shows a failure line, and no fragment discussion.
+   */
+  loadFailed: boolean;
+  /** CMT-FR-ZZSU: invoke the read again. */
+  retryLoad: () => void;
   errors: Record<string, string>;
   openThread: (
     fragmentTarget: FragmentTarget,
@@ -154,6 +162,10 @@ export function useComments(
   enabled: boolean,
 ): UseCommentsResult {
   const [threads, setThreads] = useState<AnchoredThread[]>([]);
+  /** CMT-FR-ZZSU: the newest read failed. */
+  const [loadFailed, setLoadFailed] = useState(false);
+  /** CMT-FR-ZZSU: counts the Retry presses, so each one reads again. */
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [identityState, setIdentityState] = useState<IdentityState>({
     identity: null,
     error: null,
@@ -175,6 +187,9 @@ export function useComments(
    * turns a freshly-opened artifact is supposed to show (CTA-FR-ZOLW).
    */
   const [knownTurns, setKnownTurns] = useState<AgentTurn[]>([]);
+  /** CTA-FR-ESAQ: read by a cancel, to put the turn back when the stop fails. */
+  const knownTurnsRef = useRef<AgentTurn[]>(knownTurns);
+  knownTurnsRef.current = knownTurns;
   // CTA-FR-QTNB: a turn that failed renders its typed failure at the foot of its
   // card, and leaves every comment in the thread untouched.
   const [turnFailures, setTurnFailures] = useState<Record<string, string>>({});
@@ -191,6 +206,10 @@ export function useComments(
   // CMT-FR-04: one load when the artifact opens. Everything after that arrives
   // on the event — a thread a *different process* appends becomes visible when
   // the artifact is next opened, nothing watching the logs (CMS-FR-31).
+  // CMT-FR-ZZSU: the failure of one artifact's read does not show for the
+  // next artifact while that read runs. A Retry of the same artifact keeps
+  // the line until the answer.
+  useEffect(() => setLoadFailed(false), [artifactId, enabled]);
   useEffect(() => {
     if (!artifactId || !enabled) {
       setThreads([]);
@@ -199,15 +218,26 @@ export function useComments(
     let cancelled = false;
     void listDiscussions({ kind: "artifact", artifactId })
       .then((loaded) => {
-        if (!cancelled) applyThreads(loaded.filter(isFragmentTargeted));
+        if (cancelled) return;
+        // A payload that is not a list is read as no discussions, as the
+        // discussion column reads it (CMT-FR-54).
+        applyThreads(Array.isArray(loaded) ? loaded.filter(isFragmentTargeted) : []);
+        setLoadFailed(false);
       })
-      .catch(() => {
-        if (!cancelled) setThreads([]);
+      .catch((e: unknown) => {
+        // CMT-FR-ZZSU: a failed read is a failure line with Retry, and the
+        // column shows no fragment discussion, as for an artifact with none.
+        logWarn(["frontend"], "comments could not be loaded", { error: errorText(e) });
+        if (cancelled) return;
+        setThreads([]);
+        setLoadFailed(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [artifactId, enabled, applyThreads]);
+  }, [artifactId, enabled, applyThreads, loadAttempt]);
+
+  const retryLoad = useCallback(() => setLoadAttempt((n) => n + 1), []);
 
   // CTA-FR-VQFJ: read the project's roster when the rail comes up, and again
   // whenever an agent is created, edited, or deleted (AGT-FR-NJXP). A project
@@ -286,6 +316,7 @@ export function useComments(
     let unlisten: (() => void) | undefined;
     let cancelled = false;
     void onAgentTurnStateChanged((turn) => {
+      noteTerminalTurn(turn);
       if (!isArtifactTurn(turn)) return;
       // CTA-FR-ZOLW: replaced where it already stands rather than moved to the
       // end, so the many activity events a running turn now emits (AGC-FR-34)
@@ -468,8 +499,17 @@ export function useComments(
   const cancelTurn = useCallback(async (turnId: string) => {
     // Optimistic: the turn is gone from the card the moment the author asks,
     // and the terminal event that follows removes it again harmlessly.
+    const held = knownTurnsRef.current.find((t) => t.id === turnId);
     setKnownTurns((prev) => prev.filter((t) => t.id !== turnId));
-    await cancelAgentTurn(turnId).catch(() => {});
+    try {
+      await cancelAgentTurn(turnId);
+    } catch (e) {
+      // CTA-FR-ESAQ: the turn still runs, so it shows again as answering. A
+      // record the terminal event put back meanwhile is newer, and stays.
+      reportAgentStopFailed(turnId, "comment_rail", e);
+      if (held && !hasTerminalRecord(turnId))
+        setKnownTurns((prev) => (prev.some((t) => t.id === turnId) ? prev : [...prev, held]));
+    }
   }, []);
 
   // CMT-FR-24: resolve who the rail writes as before the author types anything,
@@ -803,6 +843,8 @@ export function useComments(
     identity: identityState.identity,
     identityError: identityState.error,
     unresolved,
+    loadFailed,
+    retryLoad,
     errors,
     openThread,
     reply,

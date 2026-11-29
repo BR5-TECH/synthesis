@@ -265,6 +265,32 @@ export function setDiscussionSeen(key: string, ids: readonly string[]): void {
  * that was in flight while the turn ended.
  */
 let endedTurnIds: ReadonlySet<string> = new Set();
+/**
+ * CTA-FR-ESAQ: the turns whose terminal record arrived. Apart from
+ * `endedTurnIds`, which also holds a turn the author asked to stop, so a stop
+ * that fails can tell a turn that runs on from one that ended meanwhile.
+ */
+let terminalTurnIds: ReadonlySet<string> = new Set();
+
+/** CTA-FR-ESAQ: note a turn record that says the turn is over. */
+export function noteTerminalTurn(turn: AgentTurn): void {
+  if (turn.state === "running" || turn.state === "awaiting_reply") return;
+  if (terminalTurnIds.has(turn.id)) return;
+  terminalTurnIds = new Set(terminalTurnIds).add(turn.id);
+}
+
+/** CTA-FR-ESAQ: true when the terminal record of this turn arrived. */
+export function hasTerminalRecord(turnId: string): boolean {
+  return terminalTurnIds.has(turnId);
+}
+
+/**
+ * Test-only: forget the terminal records, so a turn that ended in one test
+ * does not read as ended in the next one.
+ */
+export function resetTerminalTurnsForTest(): void {
+  terminalTurnIds = new Set();
+}
 
 /**
  * CTA-FR-GCKO: the ids of the turns this session has seen start. A running
@@ -344,6 +370,7 @@ export function setDiscussionTurns(
  * swap when either agent begins a tool call.
  */
 export function mergeDiscussionTurn(key: string, turn: AgentTurn): void {
+  noteTerminalTurn(turn);
   if (turn.state !== "running") noteTurnEnded(turn.id);
   else if (isStale(turn)) {
     logStale(key, turn, "event");
@@ -397,6 +424,23 @@ export function removeDiscussionTurn(key: string, turnId: string): void {
   patchDiscussionSession(key, { turns: held.filter((t) => t.id !== turnId) });
 }
 
+/**
+ * CTA-FR-ESAQ: a stop of `turn` failed, so the turn runs on. It is held again
+ * as running, and it is no longer counted as ended. A turn whose record
+ * arrived meanwhile is newer, so it stays and nothing changes.
+ */
+export function restoreDiscussionTurn(key: string, turn: AgentTurn): void {
+  if (key === "" || hasTerminalRecord(turn.id)) return;
+  const held = getDiscussionSession(key).turns;
+  if (held.some((t) => t.id === turn.id)) return;
+  if (endedTurnIds.has(turn.id)) {
+    const next = new Set(endedTurnIds);
+    next.delete(turn.id);
+    endedTurnIds = next;
+  }
+  patchDiscussionSession(key, { turns: [...held, turn] });
+}
+
 /** CTA-FR-ZOLW: the turns still running, which draw as pending placeholders. */
 export function pendingTurnsOf(turns: readonly AgentTurn[]): AgentTurn[] {
   return turns.filter((t) => t.state === "running");
@@ -421,6 +465,7 @@ export function clearAllDiscussionSessions(): void {
   forgetEveryDraft();
   clearTurnContexts();
   endedTurnIds = new Set();
+  terminalTurnIds = new Set();
   startedTurnIds = new Set();
   rowedTurnIds = new Set();
   if (sessions.size === 0) return;

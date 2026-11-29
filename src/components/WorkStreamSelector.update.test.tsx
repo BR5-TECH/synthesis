@@ -24,6 +24,7 @@ import {
   updateAskedOnce,
   updateRecord,
 } from "../test/streamFixtures";
+import { otherCommand } from "../test/invokeMocks";
 
 // The selector reaches the backend only through `invoke` (`../api`).
 const invokeMock = vi.fn();
@@ -50,7 +51,7 @@ function backend(
   invokeMock.mockImplementation(async (cmd: string) => {
     if (overrides[cmd]) return overrides[cmd]();
     if (cmd === "list_work_streams") return streams;
-    return undefined;
+    return otherCommand(cmd);
   });
 }
 

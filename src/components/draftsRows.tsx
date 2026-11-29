@@ -83,6 +83,8 @@ export interface DraftRowContext {
   setInlineText: (next: string) => void;
   inlineError: string | null;
   setInlineError: (next: string | null) => void;
+  /** The field is read-only while its commit is in flight. */
+  inlineCommitting: boolean;
   inlineRef: React.RefObject<HTMLInputElement | null>;
   openInline: (next: Inline, seed: string) => void;
   closeInline: () => void;
@@ -138,6 +140,7 @@ export function makeRowRenderers(ctx: DraftRowContext) {
     setInlineText,
     inlineError,
     setInlineError,
+    inlineCommitting,
     inlineRef,
     openInline,
     closeInline,
@@ -205,6 +208,10 @@ export function makeRowRenderers(ctx: DraftRowContext) {
         className="input input--sm"
         aria-label={label}
         value={inlineText}
+        // DRP-FR-11 / DRP-FR-23 / DRP-FR-24: the name that is being committed
+        // does not change under the commit.
+        readOnly={inlineCommitting}
+        aria-busy={inlineCommitting || undefined}
         onChange={(e) => {
           setInlineText(e.target.value);
           setInlineError(null);

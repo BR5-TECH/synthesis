@@ -38,6 +38,8 @@ pub mod change_review;
 pub mod check_gate;
 pub mod checks_folder;
 mod claim;
+#[cfg(test)]
+pub(crate) use claim::release_claim;
 pub mod corrections;
 mod dispatch;
 pub mod drive;

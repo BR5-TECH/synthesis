@@ -48,7 +48,9 @@ import { logDebug, logWarn } from "../logging";
 import { loggableTurnFailure } from "../components/discussion/messages";
 import {
   setDiscussionTurnFailure,
+  hasTerminalRecord,
   hasTurnEnded,
+  noteTerminalTurn,
   upsertDiscussionTurn,
 } from "../state/discussionSession";
 import { dispatchComment } from "../state/agentGroupSwitch";
@@ -78,6 +80,7 @@ import {
   type ProjectAgent,
 } from "../types";
 import { isQuietGroupTurn } from "../state/turnActivity";
+import { reportAgentStopFailed } from "../state/agentTurnToasts";
 
 function errorText(e: unknown): string {
   return typeof e === "string" ? e : e instanceof Error ? e.message : String(e);
@@ -120,6 +123,13 @@ export interface UseDiscussionsResult {
   retryIdentity: () => Promise<void>;
   /** CMT-FR-56: unresolved discussions, counted in the action row's total. */
   unresolved: number;
+  /**
+   * CMT-FR-ESNG / ACT-FR-KWTE: the newest read of the discussions failed, so
+   * the surface shows a failure line, never the empty state.
+   */
+  loadFailed: boolean;
+  /** CMT-FR-ESNG / ACT-FR-KWTE: invoke the read again. */
+  retryLoad: () => void;
   /** Per-thread inline error from the last failed operation (CMT-FR-34). */
   errors: Record<string, string>;
   /** NAW-FR-32: open a discussion and dispatch for the agents it addressed. */
@@ -178,6 +188,10 @@ export function useDiscussions(
   const overridesRef = useRef(overrides);
   overridesRef.current = overrides;
   const [threads, setThreads] = useState<Discussion[]>([]);
+  /** CMT-FR-ESNG: the newest read failed. */
+  const [loadFailed, setLoadFailed] = useState(false);
+  /** CMT-FR-ESNG: counts the Retry presses, so each one reads again. */
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [identity, setIdentity] = useState<Participant | null>(null);
   const [identityError, setIdentityError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -231,6 +245,10 @@ export function useDiscussions(
    * anchored threads and leaves these as they stand, which is why nothing here
    * is keyed on the selection.
    */
+  // CMT-FR-ESNG / ACT-FR-KWTE: the failure of one target's read does not
+  // show for the next target while that read runs. A Retry of the same
+  // target keeps the line until the answer.
+  useEffect(() => setLoadFailed(false), [targetKey, enabled]);
   useEffect(() => {
     const current = targetRef.current;
     if (!targetKey || !current || !enabled) {
@@ -253,15 +271,26 @@ export function useDiscussions(
           : [];
         publishThreads(list);
         setThreads(list);
+        setLoadFailed(false);
       })
-      .catch(() => {
-        if (!cancelled) setThreads([]);
+      .catch((e: unknown) => {
+        // CMT-FR-ESNG / ACT-FR-KWTE: a failed read is a failure line with
+        // Retry, never the empty state of an item nobody discussed.
+        logWarn(["frontend"], "discussions could not be loaded", {
+          targetKind: current.kind,
+          error: errorText(e),
+        });
+        if (cancelled) return;
+        setThreads([]);
+        setLoadFailed(true);
       });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetKey, enabled]);
+  }, [targetKey, enabled, loadAttempt]);
+
+  const retryLoad = useCallback(() => setLoadAttempt((n) => n + 1), []);
 
   const mergeThread = useCallback((updated: Discussion) => {
     // CVP-FR-53: published so a discussion detached from this panel renders
@@ -435,6 +464,7 @@ export function useDiscussions(
     let unlisten: (() => void) | undefined;
     let cancelled = false;
     void onAgentTurnStateChanged((turn) => {
+      noteTerminalTurn(turn);
       if (!isMine(turn)) return;
       // CTA-FR-ZOLW: replaced where it already stands rather than moved to the
       // end, so the many activity events a running turn now emits (AGC-FR-34)
@@ -681,11 +711,26 @@ export function useDiscussions(
     // holds it until the backend's terminal event lands and the merge would
     // simply put it back — leaving the card claiming an answer is coming after
     // the author said they no longer want it.
+    const held = turnsRef.current.find((t) => t.id === turnId);
     setKnownTurns((prev) => prev.filter((t) => t.id !== turnId));
     setCancelledTurns((prev) =>
       prev.has(turnId) ? prev : new Set(prev).add(turnId),
     );
-    await cancelAgentTurn(turnId).catch(() => {});
+    try {
+      await cancelAgentTurn(turnId);
+    } catch (e) {
+      // CTA-FR-ESAQ: the turn still runs, so it shows again as answering. A
+      // record the terminal event put back meanwhile is newer, and stays.
+      reportAgentStopFailed(turnId, "discussion", e);
+      setCancelledTurns((prev) => {
+        if (!prev.has(turnId)) return prev;
+        const next = new Set(prev);
+        next.delete(turnId);
+        return next;
+      });
+      if (held && !hasTerminalRecord(turnId))
+        setKnownTurns((prev) => (prev.some((t) => t.id === turnId) ? prev : [...prev, held]));
+    }
   }, []);
 
   const discussions = useMemo(
@@ -751,6 +796,8 @@ export function useDiscussions(
     identityError,
     retryIdentity: loadIdentity,
     unresolved,
+    loadFailed,
+    retryLoad,
     errors,
     open,
     reply,

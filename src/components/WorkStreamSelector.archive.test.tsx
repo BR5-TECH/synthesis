@@ -16,6 +16,7 @@ import { conflictedResult, mergedResult, summary } from "../test/streamFixtures"
 import { flushLogs, resetLogBufferForTest } from "../logging";
 import { configureOpenSpecChangeRoutes } from "../state/openspec/changeRoutes";
 import { configureRunRoute } from "../state/graduation/runRoute";
+import { otherCommand } from "../test/invokeMocks";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -60,7 +61,7 @@ function backend(
         return undefined;
       default:
         unknown.push(cmd);
-        throw new Error(`unexpected invoke ${cmd}`);
+        return otherCommand(cmd);
     }
   });
 }

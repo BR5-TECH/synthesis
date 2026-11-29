@@ -8,6 +8,8 @@ import {
   SWITCHER_ROW_PX,
 } from "./ProjectSwitcher";
 import type { ProjectHandle, RecentProject } from "../types";
+import { otherCommand } from "../test/invokeMocks";
+import { resetLogBufferForTest } from "../logging";
 
 // The top-chrome project switcher (SNV-FR-17..22). It reuses the existing
 // "list recent projects" (GSS-FR-05) and "open project at path" (PST-FR-01)
@@ -49,6 +51,7 @@ let recentsResult: RecentProject[];
 let openResult: ProjectHandle | Error;
 
 beforeEach(() => {
+  resetLogBufferForTest();
   recentsResult = [
     recent({ name: "acme", path: CURRENT_PATH }),
     recent({ name: "beta", path: "~/dev/beta", lastOpenedAt: "2026-06-19T10:00:00Z" }),
@@ -65,11 +68,14 @@ beforeEach(() => {
       if (openResult instanceof Error) throw openResult;
       return openResult;
     }
-    return undefined;
+    return otherCommand(cmd);
   });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 function renderSwitcher(opts?: {
   onSwitch?: (h: ProjectHandle) => void;
@@ -266,7 +272,7 @@ describe("Project switcher (SNV-FR-17..22)", () => {
   it("shows an inline error (and keeps 'Open another…' usable) when 'list recent projects' fails", async () => {
     invokeMock.mockImplementation(async (cmd: string) => {
       if (cmd === "list_recent_projects") throw new Error("store unreadable");
-      return undefined;
+      return otherCommand(cmd);
     });
     renderSwitcher();
 
@@ -321,7 +327,7 @@ describe("Project switcher (SNV-FR-17..22)", () => {
           resolveOpen = res;
         });
       }
-      return undefined;
+      return otherCommand(cmd);
     });
     const { onSwitch } = renderSwitcher();
 
@@ -364,7 +370,7 @@ describe("Project switcher flush gate (OVW-FR-11, EDT-FR-28, EDT-FR-33)", () => 
           activeWorktreePath: "~/dev/beta",
         };
       }
-      return undefined;
+      return otherCommand(cmd);
     });
     const { onSwitch } = renderSwitcher({ onBeforeSwitch });
 

@@ -116,7 +116,9 @@ fn records_in(root: &fs::RootFs, dir: &Path) -> Vec<NewDraftProposal> {
             if !is_valid_id(id) {
                 return None;
             }
-            root.read_toml::<NewDraftProposal>(&record_path(dir, id)).ok()
+            root.read_toml::<NewDraftProposal>(&record_path(dir, id))
+                .map_err(|e| crate::logging::log_skipped_record("new draft proposal", id, &e))
+                .ok()
         })
         .collect()
 }

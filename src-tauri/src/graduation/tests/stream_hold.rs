@@ -351,3 +351,73 @@ fn an_answered_escalation_continues_its_pass() {
     assert!(run.checkpoint.pending_escalation_answers.is_empty());
     assert!(run.checkpoint.resume.is_none());
 }
+
+/// A run at rest `blocked` on `stream`, which holds the stream.
+fn blocked_run(fx: &Fixture, stream: &crate::streams::WorkStream) -> GraduationRun {
+    let blocked = fx.enqueue(stream, "   ");
+    let blocked = fx.drive(&blocked, ScriptedDispatch::new(Vec::new()));
+    assert_eq!(blocked.state, GraduationRunState::Blocked);
+    blocked
+}
+
+fn busy_run_of(fx: &Fixture, stream_id: &str) -> Option<String> {
+    crate::streams::stream_of(&fx.app, stream_id).expect("the stream").busy_run_id
+}
+
+// GRD-FR-BNTC, GXD-FR-QGYA, GRD-FR-KYFJ: a run that stops holding its queue
+// frees the stream only once the save of that state has landed. A save that fails
+// leaves the stream held, as the stored run still holds it.
+#[test]
+fn a_failed_save_of_a_discard_leaves_the_stream_held() {
+    let fx = Fixture::new();
+    let stream = fx.stream("editor");
+    let blocked = blocked_run(&fx, &stream);
+    let order =
+        crate::graduation::store_base(&fx.app).expect("a store root").queue_path(&fx.project_key());
+    let kept = std::fs::read(&order).expect("the order");
+    std::fs::write(&order, b"runs = [").expect("a corrupt order");
+
+    let mut run = fx.reload(&blocked.id);
+    let moved = crate::graduation::transition(&fx.app, &mut run, GraduationRunState::Discarded);
+    assert!(moved.is_err(), "the save is refused: {moved:?}");
+    assert_eq!(busy_run_of(&fx, &stream.id).as_deref(), Some(blocked.id.as_str()));
+    // The failed save is logged, also for a caller that drops the result.
+    let filter: crate::logging::LogFilter =
+        serde_json::from_value(serde_json::json!({ "query": blocked.id })).unwrap();
+    let logged = crate::logging::BUFFER
+        .query(&filter, None, 5000)
+        .expect("a page")
+        .records
+        .into_iter()
+        .filter(|r| {
+            r.message == "graduation could not save a run"
+                && r.fields.get("op") == Some(&serde_json::json!("transition"))
+        })
+        .count();
+    assert_eq!(logged, 1, "one record names the failed save");
+
+    std::fs::write(&order, kept).expect("the order again");
+    let mut run = fx.reload(&blocked.id);
+    crate::graduation::transition(&fx.app, &mut run, GraduationRunState::Discarded)
+        .expect("the discard is saved");
+    assert_eq!(busy_run_of(&fx, &stream.id), None, "the saved discard frees the stream");
+}
+
+// GRD-FR-BNTC: at the end of a loop, a run whose record cannot be read is
+// taken to hold its queue, so the stream stays held. A run whose record is
+// not there holds nothing, and the stream is freed.
+#[test]
+fn a_loop_end_keeps_the_stream_of_a_run_that_cannot_be_read() {
+    let fx = Fixture::new();
+    let stream = fx.stream("editor");
+    let blocked = blocked_run(&fx, &stream);
+    let record = crate::graduation::store_base(&fx.app).expect("a store root").record(&blocked.id);
+    std::fs::write(&record, b"id = ").expect("a corrupt record");
+
+    crate::graduation::driver::release_claim(&fx.app, &blocked.id, &stream.id, 0);
+    assert_eq!(busy_run_of(&fx, &stream.id).as_deref(), Some(blocked.id.as_str()));
+
+    std::fs::remove_file(&record).expect("the record goes");
+    crate::graduation::driver::release_claim(&fx.app, &blocked.id, &stream.id, 0);
+    assert_eq!(busy_run_of(&fx, &stream.id), None, "a run that is gone holds nothing");
+}

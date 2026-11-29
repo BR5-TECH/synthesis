@@ -9,6 +9,7 @@
 //! stream store at the moment of the call (WTC-FR-BHFE): a result read earlier
 //! is never trusted. The remote leg lives in `branch_deletion_remote.rs`.
 
+use crate::project_scope::context::JoinLogged;
 use std::path::Path;
 use std::time::Instant;
 
@@ -484,5 +485,6 @@ pub async fn delete_branch(
         )
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "git::branch_deletion::delete_branch")
     .map_err(|e| format!("branch deletion failed: {e}"))?
 }

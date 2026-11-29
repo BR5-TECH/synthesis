@@ -499,6 +499,7 @@ fn agc_ts58_the_notice_registry_replaces_and_retires_its_entry() {
         state: AgentTurnState::Delivered,
         failure: None,
         tls_failure: None,
+        provider_message: None,
         retry_permitted: false,
         started_at: "2026-01-01T00:00:00Z".into(),
         ended_at: Some("2026-01-01T00:00:01Z".into()),

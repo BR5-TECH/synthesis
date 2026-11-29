@@ -47,6 +47,8 @@ vi.mock("../events", () => ({
 
 import { setWindowProjectId } from "../api/invoke";
 import { resetLogBufferForTest } from "../logging";
+import { PROJECT_TAB_CLOSE_FAILED_KEY, PROJECT_TAB_SWITCH_FAILED_KEY } from "../state/shellToasts";
+import { resetToasts, visibleToasts } from "../state/toasts";
 import {
   countRunsInFlight,
   restoresGeometry,
@@ -107,6 +109,7 @@ beforeEach(() => {
   api.closeProjectWindow.mockResolvedValue({ lastClosed: false });
   api.appendLogRecords.mockResolvedValue(undefined);
   resetLogBufferForTest();
+  resetToasts();
   listeners.changed = null;
   listeners.closeRequested = null;
   listeners.menu.clear();
@@ -345,6 +348,55 @@ describe("closing a project tab (PJT-FR-PCCL)", () => {
     const { result } = mount(deps());
     act(() => result.current.activateTab("/work/b"));
     expect(api.activateProjectWindow).toHaveBeenCalledWith("/work/b");
+  });
+
+  it("NTF-FR-TSRL: a tab that cannot be activated shows an Error toast", async () => {
+    api.activateProjectWindow.mockRejectedValue(new Error("window_not_found"));
+    const { result } = mount(deps());
+    act(() => result.current.activateTab("/work/b"));
+    await waitFor(() =>
+      expect(visibleToasts().find((t) => t.key === PROJECT_TAB_SWITCH_FAILED_KEY)).toMatchObject({
+        level: "Error",
+        body: "The project tab could not be brought to the front.",
+      }),
+    );
+  });
+
+  it("NTF-FR-TSRL: a project that a tab holds, chosen again and not activated, shows an Error toast", async () => {
+    api.activateProjectWindow.mockRejectedValue(new Error("window_not_found"));
+    const { result } = mount(deps());
+    await waitFor(() => expect(listeners.changed).not.toBeNull());
+    act(() => listeners.changed?.({ windows: [win("a"), win("b")], activeProjectId: "/work/a" }));
+    await act(() => result.current.chooseProject(handle("b")));
+    await waitFor(() =>
+      expect(visibleToasts().map((t) => t.key)).toContain(PROJECT_TAB_SWITCH_FAILED_KEY),
+    );
+  });
+
+  it("NTF-FR-TSRL: a close of another tab that fails shows an Error toast", async () => {
+    setWindowProjectId("/work/a");
+    api.requestProjectWindowClose.mockRejectedValue(new Error("window_not_found"));
+    const { result } = mount(deps());
+    await act(async () => result.current.closeTab("/work/b"));
+    await waitFor(() =>
+      expect(visibleToasts().find((t) => t.key === PROJECT_TAB_CLOSE_FAILED_KEY)).toMatchObject({
+        level: "Error",
+        body: "The project tab could not be closed.",
+      }),
+    );
+  });
+
+  it("NTF-FR-TSRL: a tab that activates shows no toast", async () => {
+    const { result } = mount(deps());
+    await act(async () => {
+      result.current.activateTab("/work/b");
+      // The activation answered, and the handler of its answer ran.
+      const answers = api.activateProjectWindow.mock.results;
+      await answers[answers.length - 1]?.value;
+      await Promise.resolve();
+    });
+    expect(api.activateProjectWindow).toHaveBeenCalledWith("/work/b");
+    expect(visibleToasts()).toEqual([]);
   });
 });
 

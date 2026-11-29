@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { resetLogBufferForTest } from "../logging";
+import { flushLogs, resetLogBufferForTest } from "../logging";
 import type { AgentEnvironmentState, DevcontainerCli } from "../types";
 
 const invokeMock = vi.fn();
@@ -40,6 +40,8 @@ function environment(patch: Partial<AgentEnvironmentState> = {}): AgentEnvironme
 
 let stored: AgentEnvironmentState;
 let configs: string[];
+/** SET-FR-XEAU: how many of the next "list devcontainer configs" calls fail. */
+let failListings: number;
 let cli: DevcontainerCli;
 let isolationMode: "none" | "microsandbox";
 let refuseBuild: string | null;
@@ -52,6 +54,7 @@ beforeEach(() => {
   listeners.clear();
   stored = environment();
   configs = [CONFIG];
+  failListings = 0;
   cli = { path: "/usr/local/bin/devcontainer", state: "verified", version: "0.91.0", verifiedAt: "t" };
   isolationMode = "none";
   refuseBuild = null;
@@ -70,6 +73,10 @@ beforeEach(() => {
         return stored;
       }
       case "list_devcontainer_configs":
+        if (failListings > 0) {
+          failListings -= 1;
+          throw new Error("io error: permission denied");
+        }
         return configs;
       case "create_devcontainer_config":
         configs = [CONFIG];
@@ -270,5 +277,62 @@ describe("refusal words", () => {
     expect(agentEnvironmentErrorMessage({ code: "no_known_feature" })).toMatch(/no known Feature/);
     expect(devcontainerBuildRefusalMessage(new Error("docker_cli_required"))).toMatch(/No Docker CLI/);
     expect(devcontainerBuildRefusalMessage("devcontainer_cli_missing")).toMatch(/not verified/);
+  });
+});
+
+describe("a failed read of the configs (SET-FR-XEAU)", () => {
+  it("SET-FR-XEAU: the panel says so with Retry in place of the select, and offers no Create", async () => {
+    failListings = 1;
+    configs = [];
+    render(<ProjectAgentEnvironment />);
+    const line = await screen.findByTestId("devcontainer-configs-failed");
+    expect(line).toHaveTextContent("The devcontainer.json files could not be read.");
+    expect(screen.queryByRole("combobox", { name: "Configuration" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create devcontainer.json" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/has no devcontainer.json/)).not.toBeInTheDocument();
+  });
+
+  it("SET-FR-XEAU: Retry invokes the read again, and the select replaces the line", async () => {
+    failListings = 1;
+    render(<ProjectAgentEnvironment />);
+    const line = await screen.findByTestId("devcontainer-configs-failed");
+    await userEvent.click(within(line).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("combobox", { name: "Configuration" })).toHaveValue(CONFIG);
+    expect(calls("list_devcontainer_configs")).toHaveLength(2);
+    expect(screen.queryByTestId("devcontainer-configs-failed")).not.toBeInTheDocument();
+  });
+
+  it("SET-FR-XEAU: a Retry that fails again keeps the line and the focus on Retry", async () => {
+    failListings = 2;
+    render(<ProjectAgentEnvironment />);
+    const line = await screen.findByTestId("devcontainer-configs-failed");
+    const retry = within(line).getByRole("button", { name: "Retry" });
+    retry.focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(calls("list_devcontainer_configs")).toHaveLength(2));
+    expect(screen.getByTestId("devcontainer-configs-failed")).toBe(line);
+    expect(retry).toHaveFocus();
+  });
+
+  it("SET-FR-XEAU: a Retry from the keyboard that answers gives the focus to the select", async () => {
+    failListings = 1;
+    render(<ProjectAgentEnvironment />);
+    const line = await screen.findByTestId("devcontainer-configs-failed");
+    within(line).getByRole("button", { name: "Retry" }).focus();
+    await userEvent.keyboard("{Enter}");
+    const select = await screen.findByRole("combobox", { name: "Configuration" });
+    expect(select).toHaveFocus();
+  });
+
+  it("SET-FR-XEAU: the failure is logged", async () => {
+    failListings = 1;
+    render(<ProjectAgentEnvironment />);
+    await screen.findByTestId("devcontainer-configs-failed");
+    flushLogs();
+    const records = invokeMock.mock.calls
+      .filter((c) => c[0] === "append_log_records")
+      .flatMap((c) => (c[1] as { records: Array<{ message: string; level: string }> }).records)
+      .filter((r) => r.message === "devcontainer.json files could not be listed");
+    expect(records.map((r) => r.level)).toEqual(["WARN"]);
   });
 });

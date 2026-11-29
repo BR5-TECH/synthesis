@@ -138,7 +138,17 @@ impl<R: tauri::Runtime> ProgressSink for tauri::AppHandle<R> {
         // the status bar's in-flight set (STB-FR-06), which leaves an
         // indeterminate progress bar animating forever on an idle window.
         if let Err(e) = self.emit_project(OPERATION_PROGRESS, operation) {
-            eprintln!("synthesis: failed to emit {OPERATION_PROGRESS} for {}: {e}", operation.id);
+            crate::logging::log_warn(
+                self,
+                &crate::logging::BUFFER,
+                &[crate::logging::Domain::Backend],
+                "a progress event could not be delivered",
+                crate::log_fields! {
+                    "event" => OPERATION_PROGRESS,
+                    "operation_id" => operation.id.clone(),
+                    "error" => e.to_string(),
+                },
+            );
         }
     }
 }

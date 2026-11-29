@@ -236,6 +236,20 @@ describe("New Folder modal (NFW-new-folder.md)", () => {
   });
 
   // NFW-FR-12: every dismissal route cancels without a backend call.
+  it("NFW-FR-01, NFW-FR-12: the window is modal, the Name field has the focus, and Tab stays inside", async () => {
+    renderModal();
+    expect(screen.getByRole("dialog")).toHaveAttribute("aria-modal", "true");
+    const name = screen.getByLabelText("Name");
+    expect(name).toHaveFocus();
+    // Create is disabled while Name is empty, so Cancel is the last control.
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    cancel.focus();
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(cancel).toHaveFocus();
+  });
+
   it("NFW-FR-12: Escape, an outside click, and the close control each cancel", async () => {
     // Escape.
     let handles = renderModal();

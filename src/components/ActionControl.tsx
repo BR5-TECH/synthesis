@@ -23,26 +23,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { isDiagramEditorOpen } from "./DiagramEditor/store";
 import { DiscussionComposer, DiscussionSurface } from "./discussion";
+import { LoadFailureLine } from "./LoadFailureLine";
+import { DISCUSSIONS_LOAD_FAILED } from "./loadFailureText";
 import type { UseDiscussionsResult } from "../hooks/useDiscussions";
 import { identityBlockFor } from "../hooks/useComments";
 import { logDebug } from "../logging";
 import { focusDiscussion, requestPendingFocus } from "../state/discussionFocus";
 import type { AttachmentInput, NodeType } from "../types";
 
-/** ACT-FR-13: what a composer queues before it is posted. */
-export interface ComposerAttachments {
-  pending: readonly { input: AttachmentInput; name: string }[];
-  inputs: AttachmentInput[];
-  addFiles: (files: File[]) => Promise<void>;
-  addLink: (url: string, label?: string) => void;
-  removeAt: (index: number) => void;
-  clear: () => void;
-}
-
 /** One entry a host contributes to the control's column (ACT-FR-04). */
 export interface HostAction {
   label: string;
-  onActivate: () => void;
+  /**
+   * `opener` is the control's toggle. The entry closes with the menu, so a
+   * dialog the entry opens gives focus back to the toggle.
+   */
+  onActivate: (opener: HTMLElement | null) => void;
   disabled?: boolean;
   title?: string;
 }
@@ -75,7 +71,6 @@ export interface ActionControlProps {
    */
   composer?: string;
   onComposerChange?: (text: string) => void;
-  attachments?: ComposerAttachments;
   /**
    * ACT-FR-04: the item's resolved artifact type, which decides the noun the
    * control names the item by.
@@ -491,7 +486,10 @@ export function ActionControl({
 
   /** ACT-FR-20: the count the discussions control carries. */
   const unresolved = discussions.unresolved;
-  const hasDiscussions = discussions.discussions.length > 0;
+  // ACT-FR-KWTE: a failed read still renders the control, with no count, so
+  // the panel that says so can be opened.
+  const loadFailed = discussions.loadFailed;
+  const hasDiscussions = discussions.discussions.length > 0 || loadFailed;
   const unresolvedList = discussions.discussions
     .map((entry) => entry.thread)
     .filter((d) => !d.resolved);
@@ -546,6 +544,14 @@ export function ActionControl({
               owner renders. The resolved ones sit behind the disclosure that
               closes the panel. */}
           <div className="action-control__panel-body">
+            {/* ACT-FR-KWTE: a failed read in place of the discussions. */}
+            {loadFailed && (
+              <LoadFailureLine
+                line={DISCUSSIONS_LOAD_FAILED}
+                onRetry={discussions.retryLoad}
+                testId="action-control-discussions-failed"
+              />
+            )}
             {unresolvedList.map((d) => surfaceOf(d))}
             {resolvedList.length > 0 && (
               <div className="action-control__resolved">
@@ -642,7 +648,7 @@ export function ActionControl({
               }
               onClick={() => {
                 setFloating("none");
-                exportTo.onActivate();
+                exportTo.onActivate(toggleRef.current);
               }}
             >
               <Icon.PullDown size={13} /> {exportTo.label}
@@ -659,7 +665,7 @@ export function ActionControl({
               title={graduate.title}
               onClick={() => {
                 setFloating("none");
-                graduate.onActivate();
+                graduate.onActivate(toggleRef.current);
               }}
             >
               <Icon.Graduate size={13} /> {graduate.label}
@@ -696,7 +702,7 @@ export function ActionControl({
               title={publish.title}
               onClick={() => {
                 setFloating("none");
-                publish.onActivate();
+                publish.onActivate(toggleRef.current);
               }}
             >
               <Icon.Link size={13} /> {publish.label}
@@ -710,7 +716,7 @@ export function ActionControl({
               title={archive.title}
               onClick={() => {
                 setFloating("none");
-                archive.onActivate();
+                archive.onActivate(toggleRef.current);
               }}
             >
               <Icon.Archive size={13} /> {archive.label}
@@ -735,7 +741,11 @@ export function ActionControl({
           <button
             className="action-control__discussions"
             aria-label={
-              panelOpen ? "Hide discussion" : `Show discussion (${unresolved})`
+              panelOpen
+                ? "Hide discussion"
+                : loadFailed
+                  ? "Show discussion"
+                  : `Show discussion (${unresolved})`
             }
             aria-expanded={panelOpen}
             data-open={panelOpen}
@@ -748,7 +758,7 @@ export function ActionControl({
             }}
           >
             <Icon.Comment size={13} />
-            <span className="t-ui-xs">{unresolved}</span>
+            {!loadFailed && <span className="t-ui-xs">{unresolved}</span>}
           </button>
         )}
 

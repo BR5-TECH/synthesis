@@ -14,6 +14,7 @@
 import type { MutableRefObject } from "react";
 
 import * as api from "../api";
+import { inlineFailureText } from "./draftsFailures";
 import { runMainBranchWrite, WRITE_CANCELLED } from "../state/mainBranchWrite";
 import {
   ancestorsOf,
@@ -37,6 +38,13 @@ export interface DraftActionDeps {
   openInline: (next: Inline, seed: string) => void;
   closeInline: () => void;
   setInlineError: (next: string | null) => void;
+  /**
+   * DRP-FR-11 / DRP-FR-23 / DRP-FR-24: true while a commit of the inline field
+   * is in flight. A ref, so a second Enter in the same render sees it.
+   */
+  inlineCommitting: MutableRefObject<boolean>;
+  /** Shows the in-flight state on the field, which is read-only meanwhile. */
+  setInlineCommitting: (next: boolean) => void;
   setOverlay: (next: Overlay | null) => void;
   setSelected: (key: string | null) => void;
   setAnnouncement: (message: string) => void;
@@ -72,6 +80,8 @@ export function createDraftActions(deps: DraftActionDeps) {
     openInline,
     closeInline,
     setInlineError,
+    inlineCommitting,
+    setInlineCommitting,
     setOverlay,
     setSelected,
     setAnnouncement,
@@ -127,7 +137,24 @@ export function createDraftActions(deps: DraftActionDeps) {
       );
   };
 
+  /**
+   * DRP-FR-11 / DRP-FR-23 / DRP-FR-24: one commit at a time. A second Enter
+   * while the first commit is in flight invokes nothing, so one rename or one
+   * creation is never sent twice.
+   */
   const commitInline = async () => {
+    if (!inline || inlineCommitting.current) return;
+    inlineCommitting.current = true;
+    setInlineCommitting(true);
+    try {
+      await commitInlineOnce();
+    } finally {
+      inlineCommitting.current = false;
+      setInlineCommitting(false);
+    }
+  };
+
+  const commitInlineOnce = async () => {
     if (!inline) return;
     const value = inlineText.trim();
 
@@ -149,7 +176,7 @@ export function createDraftActions(deps: DraftActionDeps) {
       } catch (e) {
         // DRP-FR-11 / NAW-FR-26: refused inline against the field, leaving the
         // row as it was.
-        setInlineError(String(e));
+        setInlineError(inlineFailureText("rename-draft", e));
       }
       return;
     }
@@ -180,7 +207,7 @@ export function createDraftActions(deps: DraftActionDeps) {
         setAnnouncement(`Folder renamed to ${value}.`);
         await reload();
       } catch (e) {
-        setInlineError(String(e));
+        setInlineError(inlineFailureText("rename-folder", e));
       }
       return;
     }
@@ -197,7 +224,7 @@ export function createDraftActions(deps: DraftActionDeps) {
       setAnnouncement(`Folder ${value} created.`);
       await reload();
     } catch (e) {
-      setInlineError(String(e));
+      setInlineError(inlineFailureText("create-folder", e));
     }
   };
 

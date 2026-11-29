@@ -42,6 +42,9 @@ pub const FAIL_INVALID_RESPONSE: &str = "invalid_response";
 /// The framework refused to build the request, so nothing was sent
 /// (CVL-FR-21).
 pub const FAIL_INVALID_REQUEST: &str = "invalid_request";
+/// The provider answered a 4xx status that refuses this request
+/// (CVL-FR-ACWU, AGC-FR-MPWR). The turn also carries the provider's message.
+pub const FAIL_REFUSED_REQUEST: &str = "refused_request";
 /// Every command here answers only while a project is open.
 pub const ERR_NO_PROJECT_OPEN: &str = "no_project_open";
 /// `cancel_agent_turn` was given an id no turn carries.
@@ -128,6 +131,19 @@ pub mod class {
     pub const REQUEST: &str = "request";
 }
 
+/// CVL-FR-ACWU: the failure and the class of a response the provider returned
+/// with the error status `status`. 401 and 403 are `rejected`; 408, 429, and
+/// 500 to 599 are `unreachable`; every other status from 400 to 499 is
+/// `refused_request`. A status outside those ranges is `unreachable`.
+pub fn failure_for_status(status: u16) -> (&'static str, &'static str) {
+    match status {
+        401 | 403 => (FAIL_REJECTED, class::AUTH),
+        408 | 429 | 500..=599 => (FAIL_UNREACHABLE, class::HTTP_STATUS),
+        400..=499 => (FAIL_REFUSED_REQUEST, class::HTTP_STATUS),
+        _ => (FAIL_UNREACHABLE, class::HTTP_STATUS),
+    }
+}
+
 /// CVL-FR-21: one failed attempt, reduced to what is safe to report.
 ///
 /// Carries no part of the provider's own message. The `status`, the
@@ -202,11 +218,11 @@ impl CallFailure {
     /// CVL-FR-18: whether repeating the same call, against the same exchange,
     /// could plausibly succeed.
     ///
-    /// Six failures are recoverable: `unreachable` — where a name that will
+    /// Seven failures are recoverable: `unreachable` — where a name that will
     /// not resolve, a connection that will not open, and a connection reset
     /// mid-answer all surface — the provider-call `timed_out` of CVL-FR-17,
-    /// `empty_reply`, `tls_untrusted`, `invalid_response`, and
-    /// `invalid_request`. Only the first
+    /// `empty_reply`, `tls_untrusted`, `invalid_response`, `invalid_request`,
+    /// and `refused_request`. Only the first
     /// three are repeated by the loop itself ([`Self::repeatable`]). Everything
     /// else names a condition of the application rather than of the call, and
     /// calling again changes none of them.
@@ -219,7 +235,8 @@ impl CallFailure {
     /// refused again until the author changes the trust on the machine. A reply
     /// that could not be read is not repeated either: the endpoint returns the
     /// same shape again. A request that could not be built is not repeated: the
-    /// same exchange builds the same request again.
+    /// same exchange builds the same request again. A request the provider
+    /// refused is not repeated: the provider refuses the same request again.
     pub fn repeatable(&self) -> bool {
         is_repeated_automatically(self.failure)
     }
@@ -258,6 +275,7 @@ pub fn is_recoverable(failure: &str) -> bool {
             | FAIL_TLS_UNTRUSTED
             | FAIL_INVALID_RESPONSE
             | FAIL_INVALID_REQUEST
+            | FAIL_REFUSED_REQUEST
     )
 }
 

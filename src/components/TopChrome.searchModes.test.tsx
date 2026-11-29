@@ -184,6 +184,11 @@ describe("query-mode toggles (SCH-FR-12 / SCH-FR-13 / SCH-FR-14)", () => {
     ).toHaveAttribute("aria-checked", "true");
   });
 
+  it("SCH-FR-01: the universal search input has an accessible name", () => {
+    render(<Harness />);
+    expect(screen.getByRole("textbox", { name: "Search" })).toBe(searchInput());
+  });
+
   it("each toggle describes what it does, on hover and to assistive tech", async () => {
     // `Aa` and `aA` are a character apart and mean genuinely different things,
     // so the difference has to be readable somewhere other than the glyph.

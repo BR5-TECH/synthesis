@@ -5,6 +5,8 @@ import userEvent from "@testing-library/user-event";
 import { WorkStreamSelector } from "./WorkStreamSelector";
 import { STREAM_ERRORS, type WorkStreamSummary } from "../types";
 import { stream, summary } from "../test/streamFixtures";
+import { otherCommand } from "../test/invokeMocks";
+import { resetLogBufferForTest } from "../logging";
 
 // The selector reaches the backend only through `invoke` (`../api`) and hands
 // every checkout switch to `onActivate` — the shell owns that transition — so
@@ -47,7 +49,7 @@ function backend(
       return { worktrees: [], branches: [{ name: "main" }, { name: "dev" }] };
     // WSS-FR-BRMT: opening a delete reads the stream's uncommitted paths.
     if (cmd === "get_work_stream_uncommitted_paths") return [];
-    return undefined;
+    return otherCommand(cmd);
   });
 }
 
@@ -80,10 +82,14 @@ const openMenu = async () => {
 };
 
 beforeEach(() => {
+  resetLogBufferForTest();
   invokeMock.mockReset();
   handlers = [];
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 describe("the resting control (WSS-FR-JVUF, WSS-FR-DGAG)", () => {
   it("WSS-FR-JVUF: nothing renders at all outside a Git repository", async () => {
@@ -310,7 +316,7 @@ describe("creating a stream (WSS-FR-PDFX, WSS-FR-XZRO, WSS-FR-CRJD)", () => {
       if (cmd === "list_worktrees_and_branches")
         return { worktrees: [], branches: [{ name: "main" }] };
       if (cmd === "create_work_stream") throw new Error(STREAM_ERRORS.nameTaken);
-      return undefined;
+      return otherCommand(cmd);
     });
     renderSelector();
     await openMenu();
@@ -391,7 +397,7 @@ describe("merging a stream (WSS-FR-YPDA, WSS-FR-VMNV, WSS-FR-OMAP)", () => {
       if (cmd === "list_work_streams") return [summary({}, { aheadOfBase: 1 })];
       if (cmd === "merge_work_stream")
         throw new Error(`${STREAM_ERRORS.dirty}: a.ts, b/c.md`);
-      return undefined;
+      return otherCommand(cmd);
     });
     const { onOpenChanges } = renderSelector();
     const row = await openMerge();
@@ -478,7 +484,7 @@ describe("deleting a stream (WSS-FR-UFZP)", () => {
       if (cmd === "list_worktrees_and_branches")
         return { worktrees: [], branches: [{ name: "main" }] };
       if (cmd === "get_work_stream_uncommitted_paths") return ["src/a.ts"];
-      return undefined;
+      return otherCommand(cmd);
     });
     renderSelector();
     const row = await openDelete();

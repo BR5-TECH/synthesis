@@ -7,35 +7,61 @@ pub fn load_run<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run_id: &str,
 ) -> Result<GraduationRun, String> {
-    let fs = store::store_fs(app)?;
-    let base = store::store_base(app)?;
-    let mut run = read_record(app, &fs, &base, run_id)?;
-    // GRS-FR-ZTCF: a run this process writes is read with its live log indexes.
-    logs::overlay_live(app, &mut run);
-    Ok(run)
+    // A record that cannot be read is an unknown run to this caller too.
+    match load_run_if_present(app, run_id) {
+        Ok(Some(run)) => Ok(run),
+        Ok(None) => Err(ERR_UNKNOWN_RUN.to_string()),
+        Err(RunReadError::Unreadable) => Err(ERR_UNKNOWN_RUN.to_string()),
+        Err(RunReadError::Store(error)) => Err(error),
+    }
 }
 
-/// One run's record. A record that is not there is an unknown run. Any other
-/// failure is an unknown run to the caller too, and its cause is recorded as a
-/// `WARN`.
+/// Why [`load_run_if_present`] has no answer about a run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum RunReadError {
+    /// The project's store is not open.
+    Store(String),
+    /// The record is there and cannot be read. The cause is logged.
+    Unreadable,
+}
+
+/// GRD-FR-BNTC: read one run, and tell a record that is not there (`None`)
+/// from one that cannot be read. A caller that frees what a run holds frees
+/// it only for the first.
+pub(crate) fn load_run_if_present<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+) -> Result<Option<GraduationRun>, RunReadError> {
+    let fs = store::store_fs(app).map_err(RunReadError::Store)?;
+    let base = store::store_base(app).map_err(RunReadError::Store)?;
+    let Some(mut run) = read_record(app, &fs, &base, run_id)? else {
+        return Ok(None);
+    };
+    // GRS-FR-ZTCF: a run this process writes is read with its live log indexes.
+    logs::overlay_live(app, &mut run);
+    Ok(Some(run))
+}
+
+/// One run's record. A record that is not there is `None`. Any other failure
+/// is `Unreadable`, and its cause is recorded as a `WARN`.
 fn read_record<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     fs: &fsa::FsAccess,
     base: &StoreBase,
     run_id: &str,
-) -> Result<GraduationRun, String> {
+) -> Result<Option<GraduationRun>, RunReadError> {
     match fs.read_toml::<GraduationRun>(base.record(run_id)) {
-        Ok(run) => Ok(run),
-        Err(fsa::FsError::NotFound { .. }) => Err(ERR_UNKNOWN_RUN.to_string()),
+        Ok(run) => Ok(Some(run)),
+        Err(fsa::FsError::NotFound { .. }) => Ok(None),
         Err(error) => {
             logging::log_warn(
                 app,
                 &BUFFER,
                 &[Domain::Backend],
                 "graduation could not read a run record",
-                log_fields! { "run_id" => run_id, "error" => error.to_string() },
+                log_fields! { "run_id" => run_id, "error_kind" => error.kind_name() },
             );
-            Err(ERR_UNKNOWN_RUN.to_string())
+            Err(RunReadError::Unreadable)
         }
     }
 }
@@ -146,7 +172,8 @@ pub fn record_escalation<R: tauri::Runtime>(
         raised_at: crate::notes::now_rfc3339(),
         resume,
     });
-    save_run(app, run)
+    // A caller that goes on after a failed save still has it logged.
+    save_run_logged(app, run, "record_escalation")
 }
 
 /// GXD-FR-GMDI: record what a stopped run is continued from.
@@ -156,7 +183,7 @@ pub fn record_checkpoint<R: tauri::Runtime>(
     checkpoint: GraduationCheckpoint,
 ) -> Result<(), String> {
     run.checkpoint = checkpoint;
-    save_run(app, run)
+    save_run_logged(app, run, "record_checkpoint")
 }
 
 /// ESU-FR-19: the rules an `escalate_to_user` request must satisfy.

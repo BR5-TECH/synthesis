@@ -18,12 +18,20 @@ export function loggableTurnFailure(raw: string): string {
     : "unexpected";
 }
 
+/** CTA-FR-GGWV: the sentence of a `refused_request` failure, on every surface. */
+export const REFUSED_REQUEST_SENTENCE = "The agent's provider refused the request.";
+
 /**
  * CTA-FR-EXVN: the one detail a failed contribution names — the host and the
- * cause of a refused certificate. `null` for every other failure, which names
- * nothing but the Retry beside it.
+ * cause of a refused certificate, or, for a refused request, the sentence and
+ * then the provider's own message (CTA-FR-GGWV). `null` for every other
+ * failure, which names nothing but the Retry beside it.
  */
 export function failedTurnDetail(turn: AgentTurn): string | null {
+  if (turn.failure === AGENT_TURN_FAILURES.refusedRequest) {
+    const message = turn.providerMessage?.trim();
+    return message ? `${REFUSED_REQUEST_SENTENCE} ${message}` : REFUSED_REQUEST_SENTENCE;
+  }
   if (turn.failure !== AGENT_TURN_FAILURES.tlsUntrusted || !turn.tlsFailure) {
     return null;
   }
@@ -63,6 +71,8 @@ export function turnFailureMessage(raw: string): string {
       return "The agent's provider answered with a reply the app could not read.";
     case AGENT_TURN_FAILURES.invalidRequest:
       return "The app could not make a request for the agent's provider.";
+    case AGENT_TURN_FAILURES.refusedRequest:
+      return REFUSED_REQUEST_SENTENCE;
     default:
       return raw;
   }

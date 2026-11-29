@@ -27,6 +27,8 @@ import {
   rows,
   TREE,
 } from "../test/notesFixtures";
+import { otherCommand } from "../test/invokeMocks";
+import { resetLogBufferForTest } from "../logging";
 
 const invokeMock = vi.fn();
 
@@ -57,6 +59,7 @@ let served: {
 
 beforeEach(() => {
   invokeMock.mockReset();
+  resetLogBufferForTest();
   served = {
     entity: [],
     project: [],
@@ -90,7 +93,7 @@ beforeEach(() => {
       case "delete_note":
         return undefined;
       default:
-        throw new Error(`unexpected command ${cmd}`);
+        return otherCommand(cmd);
     }
   });
 });
@@ -179,7 +182,7 @@ describe("emptying a note (NTS-FR-16)", () => {
           return undefined;
         }
         default:
-          return undefined;
+          return otherCommand(cmd);
       }
     });
   }
@@ -695,7 +698,7 @@ describe("emptying a note (NTS-FR-16)", () => {
             settleWrite = resolve;
           });
         default:
-          return undefined;
+          return otherCommand(cmd);
       }
     });
     served.entity = [blank];
@@ -766,7 +769,7 @@ describe("emptying a note (NTS-FR-16)", () => {
             settleDelete = resolve;
           });
         default:
-          return undefined;
+          return otherCommand(cmd);
       }
     });
     const { rerender } = render(<Harness entity={ARTIFACT_A} />);

@@ -11,6 +11,7 @@
 //! (GRD-FR-RVXK), because its work is not on the branch.
 
 use super::*;
+use crate::project_scope::context::JoinLogged;
 use crate::project_scope::ProjectStores;
 
 /// GRD-FR-PXQN: the work of a completed run is on a branch.
@@ -206,6 +207,7 @@ pub async fn list_branch_completed_runs<R: tauri::Runtime>(
         branch_completed_runs_blocking(&app, &branch)
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "graduation::landings::list_branch_completed_runs")
     .map_err(|error| format!("the completed runs read did not finish: {error}"))?
 }
 

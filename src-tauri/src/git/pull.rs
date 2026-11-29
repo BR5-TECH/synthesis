@@ -8,6 +8,7 @@
 //! reported and not written, because the author chooses how the two histories
 //! join (`reconcile_pull`).
 
+use crate::project_scope::context::JoinLogged;
 use crate::project_scope::events::EmitToProject;
 use crate::project_scope::ProjectStores;
 use std::path::Path;
@@ -459,6 +460,7 @@ pub async fn pull_current_branch(
         pull_current_branch_blocking(&app, &root, &project_key)
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "git::pull::pull_current_branch")
     .map_err(|e| format!("pull failed: {e}"))?
 }
 
@@ -518,5 +520,6 @@ pub async fn reconcile_pull(
         Ok(outcome)
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "git::pull::reconcile_pull")
     .map_err(|e| format!("pull failed: {e}"))?
 }

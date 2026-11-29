@@ -24,7 +24,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
 import { onWorktreeContextChanged } from "../events";
-import { logError, logInfo } from "../logging";
+import { logError, logInfo, logWarn } from "../logging";
 import {
   DEFAULT_STANDING_WORK,
   defaultCommitMessage,
@@ -52,7 +52,7 @@ import {
   type DestinationInput,
 } from "./GraduationStart/destination";
 import { DirectChoice, directBlocker } from "./GraduationStart/direct";
-import { NewStreamFields } from "./GraduationStart/newStream";
+import { BRANCHES_FAILED_ID, NewStreamFields } from "./GraduationStart/newStream";
 import {
   CHANGE_NAME_REFUSALS,
   ChangeNameField,
@@ -99,6 +99,8 @@ export function GraduationStart({
   /** GSD-FR-QGTC: the fields of New stream. */
   const [newName, setNewName] = useState("");
   const [newBranch, setNewBranch] = useState("");
+  /** GSD-FR-YCOM: the branches a new stream may be created from could not be read. */
+  const [branchesFailed, setBranchesFailed] = useState(false);
   const [branches, setBranches] = useState<string[]>([]);
   const [nameError, setNameError] = useState<string | null>(null);
   /** GSD-FR-FQQP: what the active worktree says, read when Work directly is chosen. */
@@ -265,10 +267,18 @@ export function GraduationStart({
         ].filter((name): name is string => Boolean(name));
         const unique = Array.from(new Set(names));
         setBranches(unique);
+        setBranchesFailed(false);
         setNewBranch((held) => held || unique[0] || "");
       })
-      .catch(() => {
-        if (live) setBranches([]);
+      .catch((reason: unknown) => {
+        // GSD-FR-YCOM: the failure is said under Created from, and a new
+        // stream cannot start while no base branch is known.
+        logWarn(["frontend"], "branches for a new stream could not be read", {
+          reason: String(reason),
+        });
+        if (!live) return;
+        setBranches([]);
+        setBranchesFailed(true);
       });
     return () => {
       live = false;
@@ -506,9 +516,9 @@ export function GraduationStart({
     (destination === "stream"
       ? Boolean(streamId)
       : destination === "new"
-        ? newName.trim() !== ""
+        ? newName.trim() !== "" && newBranch !== ""
         : destination === "temporary"
-          ? true
+          ? newBranch !== ""
           : Boolean(preflight) && !directBlocker(preflight, temporaryStreamIds));
 
   return (
@@ -702,6 +712,7 @@ export function GraduationStart({
               branch={newBranch}
               onBranch={setNewBranch}
               branches={branches}
+              branchesFailed={branchesFailed}
               nameError={nameError}
               disabled={busy}
               nameRef={nameRef}
@@ -779,7 +790,12 @@ export function GraduationStart({
             // focus stop, so the focus stays in the dialog.
             disabled={!canStart && !busy}
             aria-disabled={busy ? "true" : undefined}
-            aria-describedby={writeGuard.describedBy}
+            aria-describedby={
+              // GSD-FR-YCOM: the reason a new stream cannot start.
+              [writeGuard.describedBy, makesStream && branchesFailed ? BRANCHES_FAILED_ID : undefined]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
             data-testid="graduation-start-confirm"
           >
             {busy

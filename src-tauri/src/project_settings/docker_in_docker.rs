@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{load_local, local_store_lock, write_local};
+use super::{load_local, update_local};
 use crate::project::ProjectState;
 
 /// The key the settings live under in `.synthesis/local.toml`.
@@ -169,10 +169,10 @@ pub fn save_docker_in_docker_settings_to(
     let record = DockerInDockerSettings { socket_path, ..settings };
     let value = toml::Value::try_from(record)
         .map_err(|e| format!("failed to encode docker-in-docker settings: {e}"))?;
-    let _guard = local_store_lock();
-    let mut config = load_local(root);
-    config.insert(DOCKER_IN_DOCKER_KEY.to_string(), value);
-    write_local(root, &config)
+    update_local(root, |config| {
+        config.insert(DOCKER_IN_DOCKER_KEY.to_string(), value);
+        Ok(())
+    })
 }
 
 #[project_scope_macros::project_scoped]

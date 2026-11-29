@@ -110,6 +110,7 @@ Defines the chrome and zones of the main window: where content lives, how zones 
     - editable fields: text inputs, textareas, editable rich-text regions, and terminals;
     - reading content: chat and discussion messages, rendered documents and specifications, log lines, diff text, proposals, issue views, error and diagnostic text, PDF page text (`PDV-pdf-viewer.md` PDV-FR-KDVB), CALM details (`CAD-calm-architecture-diagrams.md` CAD-FR-MYHZ), and diagram source and error text.
    - The parts of reading content that are not its text stay unselectable: diff gutters and signs, line numbers, code language labels, and the controls inside the content.
+82. **SNV-FR-MDKF** Where two modal dialogs are open at the same time (an exception that SNV-FR-56 names, or a dialog that a surface opens over a floating overlay), only the dialog that shows on top has the keyboard: it holds the focus, and only it handles Tab, Shift+Tab, and Escape. A dialog that opens under it takes no focus. When the dialog on top closes, the dialog under it takes its first focus. A dialog that never held the focus gives no focus back when it closes.
 
 
 ## Non-functional requirements

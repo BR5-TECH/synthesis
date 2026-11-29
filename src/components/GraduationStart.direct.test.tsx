@@ -12,6 +12,8 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { DirectGraduationPreflight, WorkStreamSummary } from "../types";
 import { GraduationStart } from "./GraduationStart";
+import { otherCommand } from "../test/invokeMocks";
+import { resetLogBufferForTest } from "../logging";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 
@@ -68,6 +70,7 @@ let startRefusal: string | null;
 let createRefusal: string | null;
 
 beforeEach(() => {
+  resetLogBufferForTest();
   streams = [stream("editor-work")];
   preflight = clean;
   startRefusal = null;
@@ -110,11 +113,14 @@ beforeEach(() => {
         if (startRefusal) throw startRefusal;
         return { id: "g-1" };
       default:
-        return undefined;
+        return otherCommand(command);
     }
   });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 function draw() {
   const onClose = vi.fn();
@@ -377,7 +383,7 @@ describe("working directly", () => {
           release = resolve;
         });
       }
-      return undefined;
+      return otherCommand(command);
     });
     draw();
     await chooseDirectly();

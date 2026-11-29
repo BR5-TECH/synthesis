@@ -68,6 +68,7 @@ mod graduation_loop_settings;
 mod legacy_keys;
 mod library_panel;
 mod line_endings;
+mod local_store;
 mod notes_panel;
 mod openspec_mode_setting;
 mod publication_settings;

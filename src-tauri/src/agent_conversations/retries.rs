@@ -461,9 +461,10 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
                 "attempt" => attempt,
                 "maxAttempts" => policy.max_attempts,
                 // CVL-FR-21: the normalized class, and — where the provider
-                // answered — the status it chose. The provider's own message is
-                // deliberately not carried through: an HTTP client's error
-                // routinely echoes the request it made, headers included.
+                // answered — the status it chose. The HTTP client's error text
+                // is not carried: it can echo the request it made, headers
+                // included. The provider's own message is carried only as
+                // `providerMessage` below, from a structured error alone.
                 "failure" => failure.failure,
                 "failureClass" => failure.class,
                 "status" => failure.status,
@@ -508,6 +509,12 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
             // has nothing to recover with.
             if !compaction && overflow {
                 plan.overflowed.store(true, Ordering::SeqCst);
+            }
+            // AGC-FR-MPWR: the provider's own message, which the turn carries
+            // where it ends on this refusal.
+            if failure.failure == FAIL_REFUSED_REQUEST {
+                *plan.refused_message.lock().unwrap_or_else(|e| e.into_inner()) =
+                    failure.provider_message.clone();
             }
             return Err(TurnEnd::Failed(failure.failure));
         }

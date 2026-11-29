@@ -53,6 +53,7 @@ mod controls;
 mod decoding;
 #[cfg(unix)]
 mod devcontainer;
+mod docker_cli_exit;
 mod docker_in_docker;
 mod durable;
 mod env_values;
@@ -188,6 +189,9 @@ enum Script {
     Cancel,
     /// End with no exit code, as a signal from outside would.
     Terminate,
+    /// End as `end` with `exit_code`, nothing on stdout, and `stderr`: a run
+    /// the executor stopped whose Docker CLI still gave an exit status.
+    Stopped { end: RunEnd, exit_code: i32, stderr: String },
     /// Answer each vendor in its own output shape, decided from the argv.
     PerVendor,
     /// EAC-FR-HZIE: write a response, then stay alive until the executor
@@ -471,6 +475,13 @@ impl DockerRuntime for RecordingRuntime {
                     exit_code: None,
                     stdout: CapturedStream::default(),
                     stderr: CapturedStream::default(),
+                },
+                Script::Stopped { end, exit_code, stderr } => RuntimeOutcome {
+                    stop_unconfirmed: false,
+                    end: *end,
+                    exit_code: Some(*exit_code),
+                    stdout: CapturedStream::default(),
+                    stderr: CapturedStream { bytes: stderr.as_bytes().to_vec(), truncated: false },
                 },
             };
 

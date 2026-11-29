@@ -2,6 +2,7 @@
 //! each write command calls (`GTC-git.md` GTC-FR-JWOL, GTC-FR-EMLM).
 
 use crate::project::OpenProject as _;
+use crate::project_scope::context::JoinLogged;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -270,6 +271,7 @@ where
         .ok_or_else(|| ERR_WRITE_GUARD_UNAVAILABLE.to_string())
     })
     .await
+    .join_logged(&crate::logging::Unpublished, "git::write_guard::commands::get_branch_write_guard")
     .map_err(|error| format!("branch write guard read failed: {error}"))?
 }
 
@@ -295,5 +297,9 @@ where
         .unwrap_or_else(|| Err(ERR_WRITE_GUARD_UNAVAILABLE.to_string()))
     })
     .await
+    .join_logged(
+        &crate::logging::Unpublished,
+        "git::write_guard::commands::confirm_main_branch_write",
+    )
     .map_err(|error| format!("main branch write confirmation failed: {error}"))?
 }

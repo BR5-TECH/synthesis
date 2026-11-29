@@ -16,6 +16,7 @@ import {
   type MainBranchWriteRequest,
 } from "../../state/mainBranchWrite";
 import { requestNewWorktree } from "../../state/newWorktreeRequests";
+import { useModalFocus } from "../../hooks/useModalFocus";
 import { BranchName, MainBranchWriteText, isProtectedBranch } from "./Content";
 import { usePanelState } from "./usePanelState";
 
@@ -46,8 +47,6 @@ export function MainBranchWriteDialog({ request }: { request: MainBranchWriteReq
     logConfirmation("cancelled", write, branch, "dialog");
     close(false);
   };
-  const cancelRef2 = useRef(cancel);
-  cancelRef2.current = cancel;
 
   // A request with neither a guard nor an error reads the guard itself.
   useEffect(() => {
@@ -72,38 +71,14 @@ export function MainBranchWriteDialog({ request }: { request: MainBranchWriteReq
   }, [guard, write]);
 
   // MBW-FR-GYVD: focus on Cancel, kept inside, and given back to the opener.
-  useEffect(() => {
-    cancelRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        cancelRef2.current();
-        return;
-      }
-      if (e.key !== "Tab") return;
-      const items = Array.from(
-        surfaceRef.current?.querySelectorAll<HTMLElement>("button:not([disabled])") ?? [],
-      );
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement as HTMLElement | null;
-      if (e.shiftKey && (active === first || !surfaceRef.current?.contains(active))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (active === last || !surfaceRef.current?.contains(active))) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      if (!handedOff.current && opener?.isConnected) opener.focus();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // The keys are read before the page sees them, so no other handler of the
+  // page acts on an Escape that cancels the write.
+  useModalFocus(surfaceRef, cancel, {
+    returnFocus: opener,
+    initialFocus: () => cancelRef.current,
+    returnFocusOnClose: () => !handedOff.current,
+    capture: true,
+  });
 
   const confirm = async () => {
     if (await state.confirm()) close(true);

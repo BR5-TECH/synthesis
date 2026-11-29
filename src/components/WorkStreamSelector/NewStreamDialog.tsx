@@ -14,14 +14,21 @@ import { useEffect, useState } from "react";
 import * as api from "../../api";
 import { logWarn } from "../../logging";
 import { STREAM_ERRORS, type BranchEntry } from "../../types";
+import { FocusTrapDialog } from "../FocusTrapDialog";
 import { refusalText, splitRefusal } from "./refusals";
 
 export function NewStreamDialog({
   activeBranch,
+  returnFocus,
   onClose,
   onCreated,
 }: {
   activeBranch: string;
+  /**
+   * Where focus goes when the dialog closes: the selector, as the menu entry
+   * that opened the dialog is gone.
+   */
+  returnFocus?: HTMLElement | null;
   onClose: () => void;
   onCreated: () => void;
 }) {
@@ -44,15 +51,6 @@ export function NewStreamDialog({
         setBranches([]);
       });
   }, []);
-
-  // WSS-FR-DNTR: Escape closes the dialog when no creation is in flight.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !running) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [running, onClose]);
 
   const submit = () => {
     // WSS-FR-DNTR: a creation in flight blocks a second one.
@@ -98,11 +96,13 @@ export function NewStreamDialog({
       // WSS-FR-DNTR: a creation in flight keeps the dialog open.
       onClick={(e) => e.target === e.currentTarget && !running && onClose()}
     >
-      <div
+      {/* WSS-FR-DNTR: Escape closes the dialog when no creation is in flight.
+          Tab stays inside it, and focus goes back to the selector. */}
+      <FocusTrapDialog
         className="modal"
-        role="dialog"
-        aria-modal="true"
         aria-labelledby="new-stream-title"
+        onClose={running ? null : onClose}
+        returnFocus={returnFocus}
       >
         <div className="modal__head">
           <h2 className="modal__title" id="new-stream-title">
@@ -162,7 +162,7 @@ export function NewStreamDialog({
             Create
           </button>
         </div>
-      </div>
+      </FocusTrapDialog>
     </div>
   );
 }

@@ -34,6 +34,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useDiffScrollMemory } from "./scrollMemory";
+import { FocusTrapDialog } from "../FocusTrapDialog";
 import * as api from "../../api";
 import { onChangesUpdated } from "../../events";
 import { ERR_NOT_A_REPOSITORY } from "../../comparison";
@@ -736,8 +737,10 @@ function DiffExternalChangeModal({
   onKeep: () => void;
 }) {
   return (
-    <div className="scrim" role="dialog" aria-modal="true" aria-label="File changed on disk">
-      <div className="modal">
+    <div className="scrim">
+      {/* SNV-FR-56: focus moves in and Tab stays inside. Escape takes no
+          resolution, so it does not close the modal. */}
+      <FocusTrapDialog className="modal" aria-label="File changed on disk" onClose={null}>
         <p>
           <strong>{name}</strong> was changed outside the application while you
           were editing it here.
@@ -750,7 +753,7 @@ function DiffExternalChangeModal({
             Keep my version
           </button>
         </div>
-      </div>
+      </FocusTrapDialog>
     </div>
   );
 }

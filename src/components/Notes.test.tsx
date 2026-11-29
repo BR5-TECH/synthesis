@@ -33,6 +33,8 @@ import {
   scopeSelect,
   TREE,
 } from "../test/notesFixtures";
+import { otherCommand } from "../test/invokeMocks";
+import { resetLogBufferForTest } from "../logging";
 
 const invokeMock = vi.fn();
 
@@ -63,6 +65,7 @@ let served: {
 
 beforeEach(() => {
   invokeMock.mockReset();
+  resetLogBufferForTest();
   served = {
     entity: [],
     project: [],
@@ -96,7 +99,7 @@ beforeEach(() => {
       case "delete_note":
         return undefined;
       default:
-        throw new Error(`unexpected command ${cmd}`);
+        return otherCommand(cmd);
     }
   });
 });
@@ -513,7 +516,7 @@ describe("errors", () => {
       if (cmd === "delete_note") throw "note not found";
       if (cmd === "list_project_notes") return served.project;
       if (cmd === "load_notes_panel_state") return served.panelState;
-      return undefined;
+      return otherCommand(cmd);
     });
     await userEvent.click(within(await openMenu("a note")).getByText("Delete"));
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -528,7 +531,7 @@ describe("errors", () => {
       if (cmd === "load_notes_panel_state")
         return { scopePosition: "project", textFilter: "" };
       if (cmd === "list_project_notes") throw "no project open";
-      return undefined;
+      return otherCommand(cmd);
     });
     render(<Harness entity={null} />);
 

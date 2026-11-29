@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import {
@@ -268,6 +268,19 @@ describe("dismissal", () => {
     expect(onClose).toHaveBeenCalledOnce();
     expect(commitCalls()).toHaveLength(0);
     expect(onCommitted).not.toHaveBeenCalled();
+  });
+
+  it("CMW-FR-12, CMW-FR-09: the window is modal and Tab stays inside it", async () => {
+    renderWindow();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(messageEditor()).toHaveFocus();
+    await userEvent.type(messageEditor(), "msg");
+    commitButton().focus();
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(commitButton()).toHaveFocus();
   });
 
   it("CMW-FR-09 dismisses on the close control and on an outside click", async () => {

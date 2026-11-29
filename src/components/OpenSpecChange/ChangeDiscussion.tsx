@@ -43,6 +43,7 @@ import {
 } from "../../state/openspec/changeRoutes";
 import {
   DiscussionColumn,
+  discussionsLoadFailures,
   Splitter,
   useDiscussionSplit,
 } from "../DraftDiscussion";
@@ -372,6 +373,7 @@ export function ChangeDiscussionSplit({
         onFocusFragment={(fragment) => onFocusFragment(fragment)}
         ownerLabel={change}
         focusSignal={discussion.focusSignal}
+        loadFailures={discussionsLoadFailures(discussions)}
       />
     </div>
   );

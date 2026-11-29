@@ -163,12 +163,15 @@ pub enum RuntimeError {
 }
 
 /// EAC-FR-GRVN: how one pull of a configured image ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PullEnd {
     /// The image is now in the local image store.
     Pulled,
-    /// The runtime could not find or fetch the image.
-    Failed,
+    /// The runtime could not find or fetch the image. The cause is the
+    /// runtime's own words, on one line and bounded, or `None` where it gave
+    /// none. It names the image and the registry, and no credential: this
+    /// application authenticates to no registry.
+    Failed(Option<String>),
     /// The pull did not end in [`PULL_TIMEOUT`] and was stopped.
     TimedOut,
     /// The caller cancelled the launch during the pull, and the pull was
@@ -231,7 +234,7 @@ pub trait DockerRuntime: Send + Sync {
         cancel: CancellationToken,
     ) -> BoxFuture<'a, Result<PullEnd, RuntimeError>> {
         let _ = (image, cancel);
-        Box::pin(async move { Ok(PullEnd::Failed) })
+        Box::pin(async move { Ok(PullEnd::Failed(None)) })
     }
 
     fn run<'a>(

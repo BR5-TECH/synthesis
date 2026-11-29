@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { FolderOption } from "../hooks/useProjectFolders";
+import { FocusTrapDialog } from "./FocusTrapDialog";
 import { Icon } from "./icons";
 import type { NewFileSeed } from "../types";
 
@@ -64,15 +65,6 @@ export function NewFileModal({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // NFI-FR-13: Escape dismisses without creating anything.
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [onClose]);
-
   // The seeded location may name a folder the published list does not carry yet —
   // a folder created moments ago, in the window before the list refreshed. Offer
   // it regardless, so a context-menu invocation never opens showing a location
@@ -120,7 +112,10 @@ export function NewFileModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal" role="dialog" aria-labelledby="new-file-title">
+      {/* NFI-FR-01 / NFI-FR-13: a modal overlay. Escape dismisses it without
+          creating anything, Tab stays inside, and focus goes back to the
+          opener when it closes. */}
+      <FocusTrapDialog className="modal" aria-labelledby="new-file-title" onClose={onClose}>
         <div className="modal__head">
           <Icon.File size={14} />
           <div className="modal__title" id="new-file-title">
@@ -193,7 +188,7 @@ export function NewFileModal({
             <Icon.Plus size={12} /> Create
           </button>
         </div>
-      </div>
+      </FocusTrapDialog>
     </div>
   );
 }

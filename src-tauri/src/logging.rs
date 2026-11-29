@@ -689,6 +689,23 @@ pub fn log_warn<S: LogSink + Clone + Send + 'static>(
     log(sink, buffer, LogLevel::Warn, domains, message, fields);
 }
 
+/// A stored record that a listing or a lookup skips because it cannot be read
+/// or parsed, at `WARN`. It names the kind of record, its id, and the kind of
+/// error, and never the content. A missing record is no failure and is not
+/// logged.
+pub fn log_skipped_record(kind: &str, id: &str, error: &crate::fs::FsError) {
+    if matches!(error, crate::fs::FsError::NotFound { .. }) {
+        return;
+    }
+    log_warn(
+        &Unpublished,
+        &BUFFER,
+        &[Domain::Backend],
+        "a stored record could not be read and was skipped",
+        crate::log_fields! { "record" => kind, "id" => id, "error_kind" => error.kind_name() },
+    );
+}
+
 /// `log` at `ERROR`.
 pub fn log_error<S: LogSink + Clone + Send + 'static>(
     sink: &S,

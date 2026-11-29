@@ -301,11 +301,7 @@ impl OpenSpecRunner for RealRunner {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            command.process_group(0);
-        }
+        crate::child_group::lead_group(&mut command);
         for (key, value) in child_variables(executable, std::env::var_os("PATH").as_deref()) {
             command.env(key, value);
         }
@@ -329,27 +325,25 @@ impl OpenSpecRunner for RealRunner {
             match child.try_wait() {
                 Ok(Some(status)) => break status,
                 Ok(None) if started.elapsed() >= timeout => {
-                    kill_group(&child);
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    let _ = reader.join();
-                    let stderr = errors.join().unwrap_or_default();
+                    crate::child_group::stop(&mut child);
+                    let _ = join_reader(reader, "openspec stdout");
+                    let stderr = join_reader(errors, "openspec stderr");
                     return Err(ProcessError::TimedOut { stderr });
                 }
                 Ok(None) => std::thread::sleep(Duration::from_millis(20)),
                 Err(_) => {
-                    let _ = child.kill();
-                    let _ = reader.join();
-                    let _ = errors.join();
+                    crate::child_group::stop(&mut child);
+                    let _ = join_reader(reader, "openspec stdout");
+                    let _ = join_reader(errors, "openspec stderr");
                     return Err(ProcessError::NotExecutable);
                 }
             }
         };
         // A process the CLI started can outlive it and keep the pipe open, so
         // the rest of the group stops before the readers are joined.
-        kill_group(&child);
-        let stdout = reader.join().unwrap_or_default();
-        let stderr = errors.join().unwrap_or_default();
+        crate::child_group::kill_group(&child);
+        let stdout = join_reader(reader, "openspec stdout");
+        let stderr = join_reader(errors, "openspec stderr");
         Ok(ProcessOutput { exit_status: status.code(), stdout, stderr })
     }
 }
@@ -376,19 +370,11 @@ fn read_tail(stream: Option<impl std::io::Read>, keep: usize) -> Vec<u8> {
     tail
 }
 
-/// Stop every process of the child's group. The child was made the leader of
-/// its group at spawn, so one signal reaches the group.
-fn kill_group(child: &std::process::Child) {
-    #[cfg(unix)]
-    {
-        // SAFETY: `killpg` touches no memory of this process. A failure means
-        // the group is already gone, which is the result asked for.
-        unsafe {
-            libc::killpg(child.id() as libc::pid_t, libc::SIGKILL);
-        }
-    }
-    #[cfg(not(unix))]
-    let _ = child;
+/// The bytes a reader of the CLI's output collected, or none where it did not
+/// end inside the limit (a process outside the group holds the pipe).
+fn join_reader(reader: std::thread::JoinHandle<Vec<u8>>, what: &str) -> Vec<u8> {
+    crate::child_group::join_bounded(reader, crate::child_group::READER_JOIN_LIMIT, what)
+        .unwrap_or_default()
 }
 
 // ---------------------------------------------------------------------------

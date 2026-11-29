@@ -177,6 +177,32 @@ describe("the editable target (DFV-FR-41 .. DFV-FR-50)", () => {
     expect(sessions.get("notes.md")?.buffer).toBe("one\ntwo edited\nthree\n");
   });
 
+  it("DFV-FR-53, EXC-FR-TYKX, EXC-FR-VTUH: the external-change modal takes the focus, keeps Tab inside, and Escape takes no resolution", async () => {
+    wireBackend({ revisions: revs("one\nTWO\nthree\n", FILE) });
+    const { sessions } = renderDiff(target("notes.md"));
+    await awaitDiff();
+    typeInto(targetCell("two"), "two edited");
+    act(() => {
+      sessions.update("notes.md", { pending: "other", conflict: true });
+    });
+
+    const modal = await screen.findByRole("dialog", { name: "File changed on disk" });
+    expect(modal).toHaveAttribute("aria-modal", "true");
+    const load = within(modal).getByRole("button", { name: "Load from filesystem" });
+    const keep = within(modal).getByRole("button", { name: "Keep my version" });
+    expect(load).toHaveFocus();
+    keep.focus();
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(load).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(keep).toHaveFocus();
+
+    // EXC-FR-TYKX: two resolutions and no third, so Escape dismisses nothing.
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.getByRole("dialog", { name: "File changed on disk" })).toBeInTheDocument();
+    expect(sessions.get("notes.md")?.conflict).toBe(true);
+  });
+
   it("DFV-FR-54, DFV-FR-15 restores a deleted target and then edits it", async () => {
     let deleted = true;
     invokeMock.mockImplementation(async (cmd: string) => {

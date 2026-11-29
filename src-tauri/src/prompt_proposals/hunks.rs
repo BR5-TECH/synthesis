@@ -35,11 +35,28 @@ pub(super) fn read_hunk_document(
 ///
 /// A proposal whose file is gone still serves its hunks: every one of them
 /// resolves as lost, which is the state the author clears by rejecting.
+///
+/// A file that is there and cannot be read also reads as the empty string,
+/// because the contract has no typed error for it. That case is logged, so a
+/// list of lost hunks over a file that exists can be explained.
 pub(super) fn current_text(root: &fs::RootFs, artifact_id: &str) -> String {
-    fs::resolve_under(root.path(), artifact_id)
-        .ok()
-        .and_then(|path| root.read_text(path).ok())
-        .unwrap_or_default()
+    let Ok(path) = fs::resolve_under(root.path(), artifact_id) else {
+        return String::new();
+    };
+    match root.read_text(path) {
+        Ok(text) => text,
+        Err(fs::FsError::NotFound { .. }) => String::new(),
+        Err(e) => {
+            crate::logging::log_warn(
+                &crate::logging::Unpublished,
+                &crate::logging::BUFFER,
+                &[crate::logging::Domain::Backend],
+                "a prompt proposal's artifact could not be read; its hunks resolve as lost",
+                crate::log_fields! { "artifact_id" => artifact_id, "error_kind" => e.kind_name() },
+            );
+            String::new()
+        }
+    }
 }
 
 /// PCP-FR-LDHK: the hunks of any proposal, decided or not, each placed against

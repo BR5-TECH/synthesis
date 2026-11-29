@@ -65,6 +65,8 @@ use crate::project::ProjectState;
 use crate::project_settings;
 use crate::storage_floor::commit::DraftEvent;
 
+mod draft_lock;
+pub(crate) use draft_lock::with_draft_lock;
 pub mod git_storage;
 
 pub use git_storage::is_draft_event_rel;
@@ -319,6 +321,15 @@ pub fn rename_draft_impl(
     id: &str,
     name: &str,
 ) -> Result<DraftRecord, String> {
+    draft_lock::with_draft_lock(id, || rename_draft_impl_locked(root, id, name))
+}
+
+/// [`rename_draft_impl`] for a caller that holds the draft lock.
+fn rename_draft_impl_locked(
+    root: &crate::fs::RootFs,
+    id: &str,
+    name: &str,
+) -> Result<DraftRecord, String> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
         // DRP-FR-11: committing an empty name leaves the stored name untouched,
@@ -393,6 +404,15 @@ pub const ERR_STATUS_NOT_SETTABLE: &str = "draft_status_not_settable";
 /// `discarded` or `failed` — and the write normalises that record, which is the
 /// one path by which the stored value catches up with the resolved one.
 pub fn set_draft_status_impl(
+    root: &crate::fs::RootFs,
+    id: &str,
+    status: DraftStatus,
+) -> Result<DraftRecord, String> {
+    draft_lock::with_draft_lock(id, || set_draft_status_impl_locked(root, id, status))
+}
+
+/// [`set_draft_status_impl`] for a caller that holds the draft lock.
+fn set_draft_status_impl_locked(
     root: &crate::fs::RootFs,
     id: &str,
     status: DraftStatus,
@@ -522,6 +542,16 @@ pub fn save_draft_file_impl(
     file: &str,
     body: &str,
 ) -> Result<DraftSaveResult, String> {
+    draft_lock::with_draft_lock(id, || save_draft_file_impl_locked(root, id, file, body))
+}
+
+/// [`save_draft_file_impl`] for a caller that holds the draft lock.
+fn save_draft_file_impl_locked(
+    root: &fs::RootFs,
+    id: &str,
+    file: &str,
+    body: &str,
+) -> Result<DraftSaveResult, String> {
     let dir = draft_dir(root, id)?;
     let record = read_record_at(root, &dir, id)?;
     // DRS-FR-QPSC: a GitHub-shadow draft's prompt takes no write. Checked on
@@ -548,6 +578,17 @@ pub fn save_draft_file_impl(
 /// able to restore the prior bytes during a rollback without re-deriving either
 /// (DHS-FR-15, DHS-FR-19).
 pub(crate) fn save_prompt_at(
+    root: &fs::RootFs,
+    dir: &Path,
+    id: &str,
+    prompt: &str,
+    body: &str,
+) -> Result<DraftSaveResult, String> {
+    draft_lock::with_draft_lock(id, || save_prompt_at_locked(root, dir, id, prompt, body))
+}
+
+/// [`save_prompt_at`] for a caller that holds the draft lock.
+fn save_prompt_at_locked(
     root: &fs::RootFs,
     dir: &Path,
     id: &str,
@@ -628,6 +669,15 @@ fn draft_file_path_in(root: &fs::RootFs, dir: &Path, path: &str) -> Result<PathB
 /// the graduation queue's own record (DRS-FR-18), so nothing is copied into the
 /// draft that could fall out of step with it.
 pub fn set_draft_graduated(
+    root: &fs::RootFs,
+    id: &str,
+    run_id: &str,
+) -> Result<DraftRecord, String> {
+    draft_lock::with_draft_lock(id, || set_draft_graduated_locked(root, id, run_id))
+}
+
+/// [`set_draft_graduated`] for a caller that holds the draft lock.
+fn set_draft_graduated_locked(
     root: &fs::RootFs,
     id: &str,
     run_id: &str,

@@ -14,6 +14,7 @@ import * as api from "../api";
 import { onDevcontainerBuildFinished, onDevcontainerBuildProgress } from "../events";
 import { logInfo, logWarn } from "../logging";
 import { formatSectionAddress } from "../settingsWindow";
+import { LoadFailureLine } from "./LoadFailureLine";
 import type { AgentCliRow, AgentEnvironmentState, DevcontainerCli } from "../types";
 
 /** SET-FR-26: the output region keeps this many lines, oldest dropped first. */
@@ -92,6 +93,8 @@ interface ProjectDevcontainerProps {
 
 export function ProjectDevcontainer({ state, onState }: ProjectDevcontainerProps) {
   const [configs, setConfigs] = useState<string[] | null>(null);
+  /** SET-FR-XEAU: the newest "list devcontainer configs" failed. */
+  const [configsFailed, setConfigsFailed] = useState(false);
   const [cli, setCli] = useState<DevcontainerCli | null>(null);
   const [sandboxed, setSandboxed] = useState(false);
   const [resolvedVendor, setResolvedVendor] = useState<string | null>(null);
@@ -123,11 +126,27 @@ export function ProjectDevcontainer({ state, onState }: ProjectDevcontainerProps
         // The rows keep what they showed; the next action reads them again.
       });
 
-  useEffect(() => {
+  /** SET-FR-XEAU: read the configs. A failure is its own state, never "none". */
+  // SET-FR-XEAU: a Retry keeps the failure line until the answer, so the
+  // line does not go away and come back when the read fails again.
+  const listConfigs = () => {
     api
       .listDevcontainerConfigs()
-      .then((found) => live.current && setConfigs(found))
-      .catch(() => live.current && setConfigs([]));
+      .then((found) => {
+        if (!live.current) return;
+        setConfigsFailed(false);
+        setConfigs(found);
+      })
+      .catch((reason) => {
+        logWarn(["frontend"], "devcontainer.json files could not be listed", {
+          reason: String(reason),
+        });
+        if (live.current) setConfigsFailed(true);
+      });
+  };
+
+  useEffect(() => {
+    listConfigs();
     api
       .loadDevcontainerCli()
       .then((loaded) => live.current && setCli(loaded))
@@ -155,6 +174,8 @@ export function ProjectDevcontainer({ state, onState }: ProjectDevcontainerProps
       .catch(() => {
         // No build in flight is what a failed read means for this panel.
       });
+    // `listConfigs` reads only refs and state setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // SET-FR-MVKM: the lines and the result come from the backend's own events.
@@ -318,7 +339,14 @@ export function ProjectDevcontainer({ state, onState }: ProjectDevcontainerProps
         <label className="picker-field__label" htmlFor="devcontainer-config">
           Configuration
         </label>
-        {configs === null ? (
+        {configsFailed ? (
+          /* SET-FR-XEAU: a failed read, with no Create button. */
+          <LoadFailureLine
+            line="The devcontainer.json files could not be read."
+            onRetry={listConfigs}
+            testId="devcontainer-configs-failed"
+          />
+        ) : configs === null ? (
           <p className="docker-state">Looking for devcontainer.json files…</p>
         ) : configs.length === 0 ? (
           /* SET-FR-TEZH: the empty state is an invitation to create one. */

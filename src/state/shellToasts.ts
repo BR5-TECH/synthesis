@@ -42,3 +42,36 @@ export function showWorktreeFallback(projectKey: string): void {
     address: null,
   });
 }
+
+/** NTF-FR-TSRL: the key of the toast a failed switch of the project tab shows. */
+export const PROJECT_TAB_SWITCH_FAILED_KEY = "project-tab-switch-failed";
+/** NTF-FR-TSRL: the key of the toast a failed close of a project tab shows. */
+export const PROJECT_TAB_CLOSE_FAILED_KEY = "project-tab-close-failed";
+
+/** NTF-FR-TSRL: an Error toast for a project tab that did not come to the front. */
+export function showProjectTabSwitchFailed(): void {
+  showToast(
+    {
+      key: PROJECT_TAB_SWITCH_FAILED_KEY,
+      level: "Error",
+      title: "Project not shown",
+      body: "The project tab could not be brought to the front.",
+      address: null,
+    },
+    { priority: true },
+  );
+}
+
+/** NTF-FR-TSRL: an Error toast for a project tab that did not close. */
+export function showProjectTabCloseFailed(): void {
+  showToast(
+    {
+      key: PROJECT_TAB_CLOSE_FAILED_KEY,
+      level: "Error",
+      title: "Project not closed",
+      body: "The project tab could not be closed.",
+      address: null,
+    },
+    { priority: true },
+  );
+}

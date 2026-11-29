@@ -68,7 +68,6 @@ export function DraftActionControl({
       discussions={control.discussions}
       composer={control.composer}
       onComposerChange={control.setComposer}
-      attachments={control.attachments}
       /* CVP-FR-08 / CVP-FR-64: the same owner the rail's own cards name,
          so a discussion created here reads the draft's name rather than
          its opaque id wherever it is presented (per the CommentRail's

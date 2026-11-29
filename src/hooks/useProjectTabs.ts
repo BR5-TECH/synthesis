@@ -9,6 +9,7 @@ import {
 } from "../events";
 import { logDebug, logError, logInfo, logWarn } from "../logging";
 import { loadAppPreferences, patchAppPreferences } from "../state/appPreferences";
+import { showProjectTabCloseFailed, showProjectTabSwitchFailed } from "../state/shellToasts";
 import type {
   OpenProjectBehaviour,
   Operation,
@@ -345,7 +346,10 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
     setPickerOpen(false);
     setPickerIntent("ask");
     setPending(null);
-    void api.activateProjectWindow(handle.path).catch(() => {});
+    void api.activateProjectWindow(handle.path).catch((e: unknown) => {
+      logWarn(["frontend"], "project tab could not be activated", { error: String(e) });
+      showProjectTabSwitchFailed();
+    });
     return true;
   }, []);
 
@@ -476,7 +480,11 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
   }, []);
 
   const activateTab = useCallback((projectId: string) => {
-    void api.activateProjectWindow(projectId).catch(() => {});
+    void api.activateProjectWindow(projectId).catch((e: unknown) => {
+      // NTF-FR-TSRL: the author asked for the tab, so the failure is a toast.
+      logWarn(["frontend"], "project tab could not be activated", { error: String(e) });
+      showProjectTabSwitchFailed();
+    });
   }, []);
 
   const closeTab = useCallback(
@@ -490,7 +498,11 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
       void api
         .activateProjectWindow(projectId)
         .then(() => api.requestProjectWindowClose(projectId))
-        .catch(() => {});
+        .catch((e: unknown) => {
+          // NTF-FR-TSRL: the author asked for the close, so the failure is a toast.
+          logWarn(["frontend"], "project tab could not be closed", { error: String(e) });
+          showProjectTabCloseFailed();
+        });
     },
     [requestClose],
   );

@@ -26,6 +26,8 @@ import {
 } from "../discussion";
 import { OpenDiscussion, type HunkOpening, type OpeningCopy } from "./OpenDiscussion";
 import { HunkSubject } from "./HunkSubject";
+import { LoadFailureLine } from "../LoadFailureLine";
+import { DISCUSSIONS_LOAD_FAILED } from "../loadFailureText";
 import { ContextIndicator } from "./ContextIndicator";
 import { useDiscussionContext } from "../../hooks/useDiscussionContext";
 import { openingHunkOf } from "./hunkDiscussion";
@@ -202,6 +204,29 @@ export interface DiscussionColumnProps {
   composerAttachments?: AttachmentInput[];
   /** What the opening composer says and is called, for a host of its own words. */
   opening?: OpeningCopy;
+  /**
+   * CMT-FR-ESNG / CMT-FR-ZZSU: the reads of the column that failed, each with
+   * its line and its Retry. A failure stands where the empty-state statement
+   * would, and that statement never shows while one stands.
+   */
+  loadFailures?: readonly ColumnLoadFailure[];
+}
+
+/** CMT-FR-ESNG / CMT-FR-ZZSU: one failed read of the column. */
+export interface ColumnLoadFailure {
+  key: string;
+  line: string;
+  onRetry: () => void;
+}
+
+/** CMT-FR-ESNG: the failure of a `useDiscussions` read, as the column shows it. */
+export function discussionsLoadFailures(read: {
+  loadFailed: boolean;
+  retryLoad: () => void;
+}): ColumnLoadFailure[] {
+  return read.loadFailed
+    ? [{ key: "discussions", line: DISCUSSIONS_LOAD_FAILED, onRetry: read.retryLoad }]
+    : [];
 }
 
 export function DiscussionColumn(props: DiscussionColumnProps) {
@@ -270,6 +295,30 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
   const entry =
     offered.find((d) => d.id === props.selectedThreadId) ?? offered[0];
   const thread = composingNew ? undefined : entry;
+  const openState =
+    hunk !== null
+      ? "hunk"
+      : fragment !== null
+        ? "fragment"
+        : discussions.length === 0
+          ? "unspoken"
+          : open.length === 0
+            ? "resolved"
+            : "another";
+
+  // CMT-FR-ESNG / CMT-FR-ZZSU: a failed read takes the place of the statement
+  // of an item nobody spoke about. In every other state it stands at the head
+  // of the body, above what the column holds.
+  const failures = props.loadFailures ?? [];
+  const failureLines =
+    failures.length === 0 ? null : (
+      <div className="dds-discussion__failures" data-testid="discussion-load-failures">
+        {failures.map((f) => (
+          <LoadFailureLine key={f.key} line={f.line} onRetry={f.onRetry} />
+        ))}
+      </div>
+    );
+  const failureInStatement = !thread && openState === "unspoken";
 
   /**
    * DDS-FR-DPRJ / DDS-FR-GKMT: whether a transcript is on screen at all.
@@ -514,6 +563,7 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
       )}
 
       <div className="dds-discussion__body">
+        {!failureInStatement && failureLines}
         {!thread && props.identityBlock && (
           <div className="comment-rail__blocked" role="status">
             {props.identityBlock.message}
@@ -588,17 +638,8 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
              composer that begins the conversation rather than an empty
              transcript, which would read as one that failed to load. */
           <OpenDiscussion
-            state={
-              hunk !== null
-                ? "hunk"
-                : fragment !== null
-                ? "fragment"
-                : discussions.length === 0
-                  ? "unspoken"
-                  : open.length === 0
-                    ? "resolved"
-                    : "another"
-            }
+            state={openState}
+            failure={failureInStatement ? failureLines : null}
             fragment={fragment}
             hunk={hunk}
             resolved={resolved.length}

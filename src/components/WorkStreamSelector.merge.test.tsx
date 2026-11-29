@@ -24,6 +24,8 @@ import {
   mergeRunLink,
   summary,
 } from "../test/streamFixtures";
+import { otherCommand } from "../test/invokeMocks";
+import { resetLogBufferForTest } from "../logging";
 
 // The selector reaches the backend only through `invoke` (`../api`).
 const invokeMock = vi.fn();
@@ -57,7 +59,7 @@ function backend(
     if (cmd === "merge_work_stream") return merge(args);
     // WSS-FR-BRMT: opening a delete reads the stream's uncommitted paths.
     if (cmd === "get_work_stream_uncommitted_paths") return [];
-    return undefined;
+    return otherCommand(cmd);
   });
 }
 
@@ -97,11 +99,15 @@ const startUncommitted = async () => {
 };
 
 beforeEach(() => {
+  resetLogBufferForTest();
   invokeMock.mockReset();
   handlers = [];
   listing = [];
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 describe("a merge call that is out (WSS-FR-HGWL)", () => {
   /** Never settles on its own, so the row is looked at while the call is out. */

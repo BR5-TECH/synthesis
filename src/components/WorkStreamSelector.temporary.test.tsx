@@ -11,10 +11,11 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 
 import { WorkStreamSelector } from "./WorkStreamSelector";
-import { logDebug, logInfo } from "../logging";
+import { logDebug, logInfo, resetLogBufferForTest } from "../logging";
 import type { GraduationRun, GraduationRunState, WorkStreamSummary } from "../types";
 import { makeQueue, makeRun } from "../test/graduationFixtures";
 import { conflictedResult, mergedResult, mergeRunLink, summary } from "../test/streamFixtures";
+import { otherCommand } from "../test/invokeMocks";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -61,7 +62,7 @@ function backend() {
     if (cmd === "delete_work_stream") return deleteAnswer();
     if (cmd === "get_work_stream_uncommitted_paths") return [];
     if (cmd === "append_log_records") return undefined;
-    return undefined;
+    return otherCommand(cmd);
   });
 }
 
@@ -120,6 +121,7 @@ function renderSelector(onRequestMergeCommit = vi.fn(async () => null as string 
 const prompt = () => screen.queryByTestId("merge-prompt");
 
 beforeEach(() => {
+  resetLogBufferForTest();
   invokeMock.mockReset();
   vi.mocked(logDebug).mockClear();
   vi.mocked(logInfo).mockClear();
@@ -130,7 +132,10 @@ beforeEach(() => {
   deleteAnswer = () => Promise.resolve(undefined);
   backend();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 /** A temporary stream that is seen working, then finished, so the prompt is due. */
 async function finishWork() {

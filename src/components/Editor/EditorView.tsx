@@ -809,7 +809,6 @@ export function EditorView(props: EditorViewProps) {
         discussions={control.discussions}
         composer={control.composer}
         onComposerChange={control.setComposer}
-        attachments={control.attachments}
         /* ACT-FR-04: Discuss on everything the Editor opens, and Implement in
            addition on an artifact whose type is `spec`. */
         artifactType={artifactType === "spec" ? "spec" : undefined}
@@ -820,12 +819,11 @@ export function EditorView(props: EditorViewProps) {
             ? {
                 label: "Export to...",
                 title: "Export this document to PDF or DOCX",
-                onActivate: () => {
+                onActivate: (opener) => {
                   // EXD-FR-CDYS: the buffer reaches disk before the dialog opens.
-                  void openExportDialog(artifactId, {
-                    sessions,
-                    opener: document.activeElement as HTMLElement | null,
-                  });
+                  // Focus goes back to the toggle of the control, because the
+                  // menu entry is gone when the dialog closes.
+                  void openExportDialog(artifactId, { sessions, opener });
                 },
               }
             : undefined

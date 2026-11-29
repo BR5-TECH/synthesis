@@ -170,7 +170,12 @@ pub fn list_requests_impl(
         .into_iter()
         .filter_map(|e| e.name.strip_suffix(&format!(".{RECORD_EXT}")).map(str::to_string))
         .filter(|id| is_valid_id(id))
-        .filter_map(|id| store.read_toml::<ChangeActionRequest>(record_path(&dir, &id)).ok())
+        .filter_map(|id| {
+            store
+                .read_toml::<ChangeActionRequest>(record_path(&dir, &id))
+                .map_err(|e| crate::logging::log_skipped_record("change action request", &id, &e))
+                .ok()
+        })
         .collect();
     out.sort_by(|a, b| b.created_at.cmp(&a.created_at).then_with(|| b.id.cmp(&a.id)));
     out

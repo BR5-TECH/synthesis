@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{load_local, local_store_lock, write_local};
+use super::{load_local, update_local};
 
 /// The key the agent environment lives under in `.synthesis/local.toml`.
 const AGENT_ENVIRONMENT_KEY: &str = "agent_environment";
@@ -108,10 +108,10 @@ pub fn write_agent_environment_to(
     if let Some(path) = &environment.devcontainer_config {
         section.insert("devcontainer_config".to_string(), toml::Value::String(path.clone()));
     }
-    let _guard = local_store_lock();
-    let mut config = load_local(root);
-    config.insert(AGENT_ENVIRONMENT_KEY.to_string(), toml::Value::Table(section));
-    write_local(root, &config)
+    update_local(root, |config| {
+        config.insert(AGENT_ENVIRONMENT_KEY.to_string(), toml::Value::Table(section));
+        Ok(())
+    })
 }
 
 /// DVC-FR-EKAO: the probe results of the last build, or none.
@@ -126,10 +126,10 @@ pub fn write_devcontainer_probe_to(
 ) -> Result<(), String> {
     let value = toml::Value::try_from(probe)
         .map_err(|e| format!("failed to encode the dev container probe: {e}"))?;
-    let _guard = local_store_lock();
-    let mut config = load_local(root);
-    config.insert(DEVCONTAINER_PROBE_KEY.to_string(), value);
-    write_local(root, &config)
+    update_local(root, |config| {
+        config.insert(DEVCONTAINER_PROBE_KEY.to_string(), value);
+        Ok(())
+    })
 }
 
 #[cfg(test)]

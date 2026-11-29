@@ -657,7 +657,13 @@ pub fn deactivate_project(
 /// already opened successfully.
 fn record_open(store: &GlobalSettingsStore, handle: &ProjectHandle) {
     if let Err(e) = store.record_recent_project(&handle.name, &handle.path) {
-        eprintln!("synthesis: failed to record recent project: {e}");
+        crate::logging::log_warn(
+            &crate::logging::Unpublished,
+            &crate::logging::BUFFER,
+            &[crate::logging::Domain::Backend],
+            "the project could not be recorded in the recent projects",
+            crate::log_fields! { "error" => e },
+        );
     }
 }
 

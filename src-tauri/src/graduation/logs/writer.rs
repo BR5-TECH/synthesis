@@ -16,6 +16,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::fs::{self as fsa, FsAccess};
+use crate::logging::{log_error, log_warn, Domain, Unpublished, BUFFER};
 
 use super::index::{
     GraduationLogFailure, GraduationLogIndexes, GraduationStreamIndex, CODE_APPEND_FAILED,
@@ -206,13 +207,23 @@ pub fn replay_pending(
     paths: &LogPaths,
     indexes: &mut GraduationLogIndexes,
 ) -> Result<u32, Box<GraduationLogFailure>> {
-    let pending = read_pending(fs, paths);
+    // A queue or a stream that exists and cannot be read stops the replay. It
+    // is not read as empty: an empty queue is cleared, and an empty stream gets
+    // every pending record again (GRS-FR-CYAP, GRS-FR-MXDJ).
+    let pending = read_pending(fs, paths).map_err(|error| {
+        unreadable_for_replay(&paths.pending(), GraduationLogStream::Structured, &error)
+    })?;
     if pending.is_empty() {
         clear_pending(fs, paths);
         return Ok(0);
     }
     for stream in [GraduationLogStream::Structured, GraduationLogStream::Activity] {
-        let held = record_ids_in(fs, &paths.stream(stream));
+        let path = paths.stream(stream);
+        let held = record_ids_in(fs, &path).map_err(|error| {
+            let mut failure = unreadable_for_replay(&path, stream, &error);
+            failure.pending_record_ids = ids_of(&pending);
+            failure
+        })?;
         let outstanding: Vec<GraduationLogRecord> = pending
             .iter()
             .filter(|record| record.stream() == stream)
@@ -268,9 +279,44 @@ fn repair_partial_tail(
     Ok(())
 }
 
-/// Every `record_id` a stream's file already holds.
-fn record_ids_in(fs: &FsAccess, path: &Path) -> Vec<String> {
-    fs.read_text(path).unwrap_or_default().lines().filter_map(record_id_of_line).collect()
+/// Every `record_id` a stream's file already holds. A missing file holds none.
+fn record_ids_in(fs: &FsAccess, path: &Path) -> Result<Vec<String>, fsa::FsError> {
+    Ok(read_lossy(fs, path)?.lines().filter_map(record_id_of_line).collect())
+}
+
+/// The text of `path`, or an empty text when the file is missing. Bytes that
+/// are not UTF-8 are replaced, so one damaged line costs that line alone. Any
+/// other read failure is returned.
+fn read_lossy(fs: &FsAccess, path: &Path) -> Result<String, fsa::FsError> {
+    match fs.read_bytes(path) {
+        Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+        Err(fsa::FsError::NotFound { .. }) => Ok(String::new()),
+        Err(error) => Err(error),
+    }
+}
+
+/// The failure of a replay that could not read `path`, logged.
+fn unreadable_for_replay(
+    path: &Path,
+    stream: GraduationLogStream,
+    error: &fsa::FsError,
+) -> Box<GraduationLogFailure> {
+    log_error(
+        &Unpublished,
+        &BUFFER,
+        &[Domain::Backend],
+        "graduation log replay stopped: a file could not be read",
+        crate::log_fields! {
+            "path" => path.display().to_string(),
+            "error_kind" => error.kind_name(),
+        },
+    );
+    Box::new(GraduationLogFailure::write(
+        CODE_APPEND_FAILED,
+        stream,
+        format!("the pending log writes could not be replayed: {error}"),
+        Vec::new(),
+    ))
 }
 
 /// Keep records a write could not store, where a retry can find them.
@@ -279,8 +325,21 @@ fn queue_pending(
     paths: &LogPaths,
     records: &[GraduationLogRecord],
 ) -> Result<(), String> {
-    let queued: Vec<String> =
-        read_pending(fs, paths).iter().map(|record| record.record_id().to_string()).collect();
+    // The queue is read only to skip what it already holds. When it cannot be
+    // read, the records are appended again: the replay reads each id once.
+    let queued: Vec<String> = match read_pending(fs, paths) {
+        Ok(records) => records.iter().map(|record| record.record_id().to_string()).collect(),
+        Err(error) => {
+            log_warn(
+                &Unpublished,
+                &BUFFER,
+                &[Domain::Backend],
+                "graduation log queue could not be read before an append to it",
+                crate::log_fields! { "error_kind" => error.kind_name() },
+            );
+            Vec::new()
+        }
+    };
     let lines: Vec<String> = records
         .iter()
         .filter(|record| !queued.iter().any(|id| id == record.record_id()))
@@ -294,10 +353,13 @@ fn queue_pending(
 /// A retry that fails queues its records again, so the same `record_id` can
 /// stand in the queue more than once. GRS-FR-MXDJ is that a retry appends no
 /// record twice, and the first occurrence is the one that keeps the order.
-fn read_pending(fs: &FsAccess, paths: &LogPaths) -> Vec<GraduationLogRecord> {
+///
+/// A missing queue holds nothing. A queue that exists and cannot be read is an
+/// error, never an empty queue.
+fn read_pending(fs: &FsAccess, paths: &LogPaths) -> Result<Vec<GraduationLogRecord>, fsa::FsError> {
     let mut seen: Vec<String> = Vec::new();
     let mut out: Vec<GraduationLogRecord> = Vec::new();
-    for line in fs.read_text(paths.pending()).unwrap_or_default().lines() {
+    for line in read_lossy(fs, &paths.pending())?.lines() {
         let Ok(record) = serde_json::from_str::<GraduationLogRecord>(line) else {
             continue;
         };
@@ -307,7 +369,7 @@ fn read_pending(fs: &FsAccess, paths: &LogPaths) -> Vec<GraduationLogRecord> {
         seen.push(record.record_id().to_string());
         out.push(record);
     }
-    out
+    Ok(out)
 }
 
 fn clear_pending(fs: &FsAccess, paths: &LogPaths) {
@@ -321,3 +383,7 @@ fn clear_pending(fs: &FsAccess, paths: &LogPaths) {
 fn ids_of(records: &[GraduationLogRecord]) -> Vec<String> {
     records.iter().map(|record| record.record_id().to_string()).collect()
 }
+
+#[cfg(test)]
+#[path = "tests/writer.rs"]
+mod tests;

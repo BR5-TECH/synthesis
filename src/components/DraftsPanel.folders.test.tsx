@@ -41,6 +41,8 @@ import {
   renderPanel,
 } from "../test/draftsPanelFixtures";
 import { resetPanelReveals } from "../state/panelReveal";
+import { resetLogBufferForTest } from "../logging";
+import { otherCommand } from "../test/invokeMocks";
 
 /** Every `invoke` of one operation, in the order they were made. */
 const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd);
@@ -50,6 +52,7 @@ beforeEach(() => {
   // one counter for the app's life, so a suite that does not reset finds its
   // first request already consumed by the previous one.
   resetPanelReveals();
+  resetLogBufferForTest();
   invokeMock.mockReset();
   invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
     if (cmd === "list_drafts") return flat();
@@ -62,10 +65,13 @@ beforeEach(() => {
         (d) => ({ draftId: d.id, matchedIn: "name" }),
       );
     }
-    return undefined;
+    return otherCommand(cmd);
   });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 describe("Drafts panel (DRP-drafts-panel.md)", () => {
   // -------------------------------------------------------------------------
@@ -82,7 +88,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
         tree = { ...tree, folders: [...tree.folders, { path, parent }] };
         return { path, parent };
       }
-      return undefined;
+      return otherCommand(cmd);
     });
     renderPanel();
     await screen.findByText("scratch");
@@ -105,6 +111,39 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
     expect(folderRow("research")).toHaveAttribute("aria-expanded", "true");
   });
 
+  it("DRP-FR-23: a second Enter while the creation is in flight creates no second folder", async () => {
+    let tree = nested();
+    let release: () => void = () => {};
+    invokeMock.mockImplementation(async (cmd, args) => {
+      if (cmd === "list_drafts") return tree;
+      if (cmd === "create_drafts_folder") {
+        const { parent, name } = args as { parent: string; name: string };
+        return new Promise((resolve) => {
+          release = () => {
+            tree = { ...tree, folders: [...tree.folders, { path: name, parent }] };
+            resolve({ path: name, parent });
+          };
+        });
+      }
+      return otherCommand(cmd);
+    });
+    renderPanel();
+    await screen.findByText("scratch");
+
+    await userEvent.click(screen.getByRole("button", { name: "Changes actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "New Folder" }));
+    const field = screen.getByLabelText("New folder name");
+    await userEvent.type(field, "research{Enter}");
+    await waitFor(() => expect(calls("create_drafts_folder")).toHaveLength(1));
+    await waitFor(() => expect(field).toHaveAttribute("readonly"));
+    await userEvent.type(field, "{Enter}");
+    expect(calls("create_drafts_folder")).toHaveLength(1);
+
+    await act(async () => release());
+    expect(await screen.findByRole("treeitem", { name: "Folder research" })).toBeInTheDocument();
+    expect(calls("create_drafts_folder")).toHaveLength(1);
+  });
+
   it("DRP-FR-20, DRP-FR-23, DRP-FR-26, DRP-FR-32: New Folder inside a collapsed folder expands it and files the folder there", async () => {
     let tree = nested();
     invokeMock.mockImplementation(async (cmd, args) => {
@@ -115,7 +154,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
         tree = { ...tree, folders: [...tree.folders, { path, parent }] };
         return { path, parent };
       }
-      return undefined;
+      return otherCommand(cmd);
     });
     renderPanel();
     await screen.findByText("scratch");
@@ -137,7 +176,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
 
   it("DRP-FR-24, DRP-FR-31: a malformed folder name never reaches the backend, and Escape invokes nothing", async () => {
     invokeMock.mockImplementation(async (cmd) =>
-      cmd === "list_drafts" ? nested() : undefined,
+      cmd === "list_drafts" ? nested() : otherCommand(cmd),
     );
     renderPanel();
     await screen.findByText("scratch");
@@ -172,7 +211,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
       if (cmd === "list_drafts") return nested();
       if (cmd === "rename_drafts_folder")
         throw new Error('a folder called "BACKEND" is already here');
-      return undefined;
+      return otherCommand(cmd);
     });
     renderPanel();
     await screen.findByText("scratch");
@@ -190,7 +229,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
 
   it("DRP-FR-25: deleting a folder confirms, counting what moves, and reparents rather than deletes", async () => {
     invokeMock.mockImplementation(async (cmd) =>
-      cmd === "list_drafts" ? nested() : undefined,
+      cmd === "list_drafts" ? nested() : cmd === "delete_drafts_folder" ? null : otherCommand(cmd),
     );
     const { onDraftChanged } = renderPanel();
     await screen.findByText("scratch");
@@ -216,7 +255,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
 
   it("DRP-FR-25: dismissing the folder confirmation invokes nothing", async () => {
     invokeMock.mockImplementation(async (cmd) =>
-      cmd === "list_drafts" ? nested() : undefined,
+      cmd === "list_drafts" ? nested() : otherCommand(cmd),
     );
     renderPanel();
     await screen.findByText("scratch");
@@ -236,7 +275,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
 
   it("DRP-FR-25: the confirmation names the deleted folder's own parent, not the root", async () => {
     invokeMock.mockImplementation(async (cmd) =>
-      cmd === "list_drafts" ? nested() : undefined,
+      cmd === "list_drafts" ? nested() : otherCommand(cmd),
     );
     renderPanel({ expanded: ["UI"] });
     await screen.findByText("scratch");
@@ -254,7 +293,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
 
   it("DRP-FR-26, DRP-FR-06, DRP-FR-36, DRS-FR-39, NAW-FR-03: New Draft on a folder expands it and passes that folder, not a destination root", async () => {
     invokeMock.mockImplementation(async (cmd) =>
-      cmd === "list_drafts" ? nested() : undefined,
+      cmd === "list_drafts" ? nested() : otherCommand(cmd),
     );
     const { onCreateDraft } = renderPanel();
     await screen.findByText("scratch");
@@ -269,7 +308,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
 
   it("DRP-FR-06, DRP-FR-36, NAW-FR-03, NAW-FR-04: the pinned affordance and the root menu both create at the root", async () => {
     invokeMock.mockImplementation(async (cmd) =>
-      cmd === "list_drafts" ? nested() : undefined,
+      cmd === "list_drafts" ? nested() : otherCommand(cmd),
     );
     const { onCreateDraft } = renderPanel();
     await screen.findByText("scratch");
@@ -302,7 +341,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
     const created = { id: "d-new", name: "Untitled" };
     let exists = false;
     invokeMock.mockImplementation(async (cmd) => {
-      if (cmd !== "list_drafts") return undefined;
+      if (cmd !== "list_drafts") return otherCommand(cmd);
       const hierarchy = nested();
       if (exists)
         hierarchy.drafts.push({
@@ -371,9 +410,10 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
     // panel neither read the project's change template nor passed one — the copy
     // is the creation operation's (DRS-FR-39). Asserted over the panel's whole
     // backend traffic, which is `list_drafts` and nothing else.
-    expect([...new Set(invokeMock.mock.calls.map((c) => c[0]))]).toEqual([
-      "list_drafts",
-    ]);
+    // The log flush is not traffic of the panel.
+    expect(
+      [...new Set(invokeMock.mock.calls.map((c) => c[0]))].filter((cmd) => cmd !== "append_log_records"),
+    ).toEqual(["list_drafts"]);
     expect(onCreateDraft.mock.calls[0]).toEqual(["backend"]);
   });
 
@@ -434,7 +474,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
 
   it("DRP-FR-36: a refused creation opens no name field", async () => {
     invokeMock.mockImplementation(async (cmd) =>
-      cmd === "list_drafts" ? nested() : undefined,
+      cmd === "list_drafts" ? nested() : otherCommand(cmd),
     );
     // The shell reported the failure itself; there is no row to name.
     const onCreateDraft = vi.fn(async () => null);

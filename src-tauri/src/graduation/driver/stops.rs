@@ -64,6 +64,13 @@ pub(super) fn facts_of(execution: &AgentExecution, limit_ms: u64) -> StopFacts {
 /// the recorded cause first, so this is the fallback for that case alone.
 pub(super) fn stop_of_execution(execution: &AgentExecution, limit_ms: u64) -> Option<Stop> {
     let facts = facts_of(execution, limit_ms);
+    // GXD-FR-WJOW: the vendor's own failure message where the result carries
+    // one (EAC-FR-KBVA), which the executor masked.
+    let vendor_report = execution
+        .vendor_failure
+        .as_deref()
+        .map(|message| format!(" The agent CLI reported: {message}"))
+        .unwrap_or_default();
     let (reason, detail) = match execution.process_outcome {
         ProcessOutcome::Completed => return None,
         ProcessOutcome::Timeout => (
@@ -78,9 +85,11 @@ pub(super) fn stop_of_execution(execution: &AgentExecution, limit_ms: u64) -> Op
             GraduationInterruptionReason::AgentExited,
             match execution.exit_code {
                 Some(code) => format!(
-                    "The agent process stopped with exit code {code} before it gave an answer."
+                    "The agent process stopped with exit code {code} before it gave an answer.{vendor_report}"
                 ),
-                None => "The agent process stopped before it gave an answer.".to_string(),
+                None => {
+                    format!("The agent process stopped before it gave an answer.{vendor_report}")
+                }
             },
         ),
         ProcessOutcome::Terminated => (
@@ -94,21 +103,14 @@ pub(super) fn stop_of_execution(execution: &AgentExecution, limit_ms: u64) -> Op
             GraduationInterruptionReason::UnreadableAnswer,
             match execution.refusal {
                 // GXD-FR-WJOW: the fixed words of the refusal, and no agent
-                // text. Then the vendor's own failure message where the result
-                // carries one (EAC-FR-KBVA), which the executor masked.
+                // text. Then the vendor's own failure message.
                 Some(refusal) => format!(
-                    "The agent finished, but its answer was not in a shape this application can read: {}.{}",
+                    "The agent finished, but its answer was not in a shape this application can read: {}.{vendor_report}",
                     refusal.sentence(),
-                    execution
-                        .vendor_failure
-                        .as_deref()
-                        .map(|message| format!(" The agent CLI reported: {message}"))
-                        .unwrap_or_default()
                 ),
-                None => {
-                    "The agent finished, but its answer was not in a shape this application can read."
-                        .to_string()
-                }
+                None => format!(
+                    "The agent finished, but its answer was not in a shape this application can read.{vendor_report}"
+                ),
             },
         ),
         ProcessOutcome::Cancelled => (
@@ -437,6 +439,27 @@ mod tests {
         assert!(stop.detail.contains("exit code 137"), "{}", stop.detail);
         assert_eq!(stop.facts.exit_code, Some(137));
         assert_eq!(stop.facts.process_outcome, Some("non_zero_exit"));
+    }
+
+    // GXD-FR-WJOW / EAC-FR-KBVA: a non-zero exit ends with the vendor's
+    // failure message where the result carries one.
+    #[test]
+    fn a_non_zero_exit_appends_the_vendor_failure() {
+        let failed = AgentExecution {
+            vendor_failure: Some("stream disconnected".to_string()),
+            ..execution(ProcessOutcome::NonZeroExit, Some(1), 5_000)
+        };
+        let stop = stop_of_execution(&failed, TWO_HOURS).expect("a stop");
+        assert_eq!(
+            stop.detail,
+            "The agent process stopped with exit code 1 before it gave an answer. The agent CLI reported: stream disconnected"
+        );
+        let no_code = AgentExecution { exit_code: None, ..failed.clone() };
+        let stop = stop_of_execution(&no_code, TWO_HOURS).expect("a stop");
+        assert_eq!(
+            stop.detail,
+            "The agent process stopped before it gave an answer. The agent CLI reported: stream disconnected"
+        );
     }
 
     // GXD-FR-UZHX: an exit with no code still names the cause.

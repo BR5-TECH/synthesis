@@ -181,28 +181,35 @@ export function WorkStreamSelector({
 
   /** Which listing request is the newest, so a late older answer is dropped. */
   const listingSeq = useRef(0);
+  /** WSS-FR-UTJN: the newest listing failed. */
+  const [listingFailed, setListingFailed] = useState(false);
   const removed = useRemovedNotices(open, streams);
 
   const reload = useCallback(() => {
     if (!inRepository) {
+      // A later answer of a listing made while in a repository is dropped.
+      listingSeq.current += 1;
       setStreams(null);
+      setListingFailed(false);
       return;
     }
     const mine = ++listingSeq.current;
     api
       .listWorkStreams()
       .then((list) => {
-        // A merge run moves through many states, each of which asks for a
-        // listing, so an older answer that lands late must not overwrite a newer.
-        if (mounted.current && mine === listingSeq.current) setStreams(list);
+        // WSS-FR-GHCK: a merge run moves through many states, each of which
+        // asks for a listing, so an older answer that lands late must not
+        // overwrite a newer, and nothing changes after the unmount.
+        if (!mounted.current || mine !== listingSeq.current) return;
+        setStreams(list);
+        setListingFailed(false);
       })
       .catch((reason) => {
-        // A project outside a repository answers the typed refusal rather than
-        // an empty list, and either way there is nothing to list.
-        logError(["frontend"], "work streams could not be listed", {
-          reason: String(reason),
-        });
+        logError(["frontend"], "work streams could not be listed", { reason: String(reason) });
+        // WSS-FR-GHCK: an older failure never replaces a newer answer.
+        if (!mounted.current || mine !== listingSeq.current) return;
         setStreams([]);
+        setListingFailed(true);
       });
   }, [inRepository]);
 
@@ -779,8 +786,12 @@ export function WorkStreamSelector({
               />
             ))}
             {live.length === 0 && removed.notices.length === 0 && (
-              <p className="stream-select__empty t-muted">
-                This project holds no work stream yet.
+              // WSS-FR-UTJN: a failed listing is said in place of the empty text.
+              <p
+                className={`stream-select__empty ${listingFailed ? "stream-select__error" : "t-muted"}`}
+                role={listingFailed ? "alert" : undefined}
+              >
+                {listingFailed ? "Work streams could not be read." : "This project holds no work stream yet."}
               </p>
             )}
             {live.map((summary) => (
@@ -963,6 +974,7 @@ export function WorkStreamSelector({
       {creating && (
         <NewStreamDialog
           activeBranch={activeBranch ?? ""}
+          returnFocus={triggerRef.current}
           onClose={() => setCreating(false)}
           onCreated={() => {
             setCreating(false);

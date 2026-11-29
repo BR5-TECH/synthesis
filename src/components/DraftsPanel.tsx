@@ -174,6 +174,9 @@ export function DraftsPanel({
   const [inlineText, setInlineText] = useState("");
   /** DRP-FR-31: why the value typed into the open field could not be taken. */
   const [inlineError, setInlineError] = useState<string | null>(null);
+  /** DRP-FR-11 / DRP-FR-23 / DRP-FR-24: a commit of the open field is in flight. */
+  const inlineCommittingRef = useRef(false);
+  const [inlineCommitting, setInlineCommitting] = useState(false);
   /** DRP-FR-31: a typed backend error, against the row that initiated it. */
   const [rowErrors, setRowErrors] = useState<Map<string, string>>(new Map());
   /** DRP-FR-31: one gesture produces one call. */
@@ -777,6 +780,8 @@ export function DraftsPanel({
     openInline,
     closeInline,
     setInlineError,
+    inlineCommitting: inlineCommittingRef,
+    setInlineCommitting,
     setOverlay,
     setSelected,
     setAnnouncement,
@@ -855,6 +860,7 @@ export function DraftsPanel({
       setInlineText,
       inlineError,
       setInlineError,
+      inlineCommitting,
       inlineRef,
       openInline,
       closeInline,

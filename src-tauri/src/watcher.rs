@@ -219,6 +219,23 @@ pub fn git_watch_paths(
 /// opening the project. The pure change-summary half lives in
 /// `scanning::removed_rel_paths` and `scanning::changed_rel_paths`, both
 /// unit-tested there.
+/// A watch that could not be set up. The project still opens; its surfaces
+/// refresh by hand (CHC-FR-16).
+fn log_watch_failure<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    message: &str,
+    path: &std::path::Path,
+    error: &notify_debouncer_mini::notify::Error,
+) {
+    crate::logging::log_error(
+        app,
+        &crate::logging::BUFFER,
+        &[crate::logging::Domain::Backend],
+        message,
+        crate::log_fields! { "path" => path.display().to_string(), "error" => error.to_string() },
+    );
+}
+
 pub fn start_watching<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     watcher: &ProjectWatcher,
@@ -548,12 +565,12 @@ pub fn start_watching<R: tauri::Runtime>(
     let mut debouncer = match debouncer {
         Ok(d) => d,
         Err(e) => {
-            eprintln!("synthesis: failed to init filesystem watcher: {e}");
+            log_watch_failure(app, "the filesystem watcher could not start", root, &e);
             return;
         }
     };
     if let Err(e) = debouncer.watcher().watch(root, RecursiveMode::Recursive) {
-        eprintln!("synthesis: failed to watch project root {root:?}: {e}");
+        log_watch_failure(app, "the project root could not be watched", root, &e);
         return;
     }
     // CHC-FR-16, co-located mode: the host repository's Git directory sits
@@ -563,7 +580,7 @@ pub fn start_watching<R: tauri::Runtime>(
     // the common Git directory.
     for (gd, mode) in git_watch_paths(common_dir_owned.as_deref(), extra_git_watch.as_deref()) {
         if let Err(e) = debouncer.watcher().watch(&gd, mode) {
-            eprintln!("synthesis: failed to watch git directory {gd:?}: {e}");
+            log_watch_failure(app, "the Git directory could not be watched", &gd, &e);
         }
     }
     watcher.set(debouncer);

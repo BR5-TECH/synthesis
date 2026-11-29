@@ -31,8 +31,11 @@ where
     T: Send + 'static,
     F: FnOnce(tauri::AppHandle<R>) -> Result<T, String> + Send + 'static,
 {
+    use crate::project_scope::context::JoinLogged;
+    let sink = app.clone();
     crate::project_scope::context::spawn_blocking(move || work(app))
         .await
+        .join_logged(&sink, operation)
         .map_err(|error| format!("{operation} failed: {error}"))?
 }
 

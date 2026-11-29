@@ -99,13 +99,11 @@ pub(super) fn openrouter_failure(error: &openrouter_rs::error::OpenRouterError) 
     match error {
         OpenRouterError::Api(context) => {
             let status = context.status.as_u16();
-            // CVL-FR-18: the client knows which statuses repeating could help,
-            // and a refusal it calls unrepeatable is not made three times. A 400
-            // is the request's own shape, and the same request will be refused
-            // in the same way for as long as it is sent.
-            let failure =
-                if matches!(status, 401 | 403) { FAIL_REJECTED } else { FAIL_UNREACHABLE };
-            let class = if matches!(status, 401 | 403) { class::AUTH } else { class::HTTP_STATUS };
+            // CVL-FR-18 / CVL-FR-ACWU: a refusal that repeating cannot help is
+            // not made three times. A 4xx other than 408 and 429 is the
+            // request's own shape, and the same request is refused in the same
+            // way for as long as it is sent.
+            let (failure, class) = failure_for_status(status);
             CallFailure {
                 failure,
                 class,

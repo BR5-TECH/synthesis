@@ -27,7 +27,7 @@ import { MAP_COLUMN } from "../../state/discussionColumn";
 import { mapThreadKey, sameMapNode } from "../../state/specMap/discussion";
 import type { SpecMapSessionStore } from "../../state/specMap/session";
 import type { AttachmentInput, Discussion, DiscussionTarget, MapNodeRef } from "../../types";
-import { DiscussionColumn } from "../DraftDiscussion/DiscussionColumn";
+import { DiscussionColumn, discussionsLoadFailures } from "../DraftDiscussion/DiscussionColumn";
 import type { OpeningCopy, OpenState } from "../DraftDiscussion/OpenDiscussion";
 import { Icon } from "../icons";
 import { FocusChip } from "./FocusChip";
@@ -254,6 +254,7 @@ export function MapDiscussionColumn({ store, selected, planTool }: MapColumnProp
         composerAccessory={chip}
         composerAttachments={focusAttachments}
         opening={openingCopy(node, planTool)}
+        loadFailures={discussionsLoadFailures(discussions)}
       />
     </>
   );

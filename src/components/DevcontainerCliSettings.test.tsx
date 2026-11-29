@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { resetLogBufferForTest } from "../logging";
+import { flushLogs, resetLogBufferForTest } from "../logging";
 import type { DevcontainerCli } from "../types";
 
 const invokeMock = vi.fn();
@@ -17,6 +17,8 @@ const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd)
 let stored: DevcontainerCli;
 let detected: string | null;
 let verifyAnswer: DevcontainerCli | { code: string; message: string };
+/** What a failed `save_devcontainer_cli` rejects with, or null for a save. */
+let saveRefusal: unknown;
 
 beforeEach(() => {
   resetLogBufferForTest();
@@ -24,6 +26,7 @@ beforeEach(() => {
   stored = { path: "", state: "unverified", version: null, verifiedAt: null };
   detected = "/opt/homebrew/bin/devcontainer";
   verifyAnswer = { path: "", state: "verified", version: "0.91.0", verifiedAt: "t" };
+  saveRefusal = null;
   invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
     switch (cmd) {
       case "load_devcontainer_cli":
@@ -31,6 +34,7 @@ beforeEach(() => {
       case "detect_devcontainer_cli":
         return { path: detected };
       case "save_devcontainer_cli":
+        if (saveRefusal !== null) throw saveRefusal;
         stored = { path: String(args?.path), state: "unverified", version: null, verifiedAt: null };
         return stored;
       case "verify_devcontainer_cli":
@@ -93,5 +97,47 @@ describe("Global settings → Docker → Dev container CLI (GLS-FR-AGPG, GLS-FR-
     expect(devcontainerCliFailureMessage({ code: "timed_out" })).toMatch(/did not answer in time/);
     expect(devcontainerCliFailureMessage({ code: "not_executable" })).toMatch(/not executable/);
     expect(devcontainerCliFailureMessage({ code: "failed", message: "boom" })).toMatch(/boom/);
+  });
+});
+
+describe("a path that cannot be saved (GLS-FR-AGPG)", () => {
+  it("GLS-FR-AGPG: the status says so in a sentence, not in the text of the store, and logs it", async () => {
+    stored = { path: "/a/devcontainer", state: "verified", version: "0.90.0", verifiedAt: "t" };
+    saveRefusal = "global settings unreadable: synthesis.toml.unreadable-20261128T120000Z missing";
+    render(<DevcontainerCliSettings />);
+    await waitFor(() => expect(screen.getByTestId("devcontainer-cli-status")).toHaveTextContent("0.90.0"));
+    const field = screen.getByLabelText("Path");
+    await userEvent.clear(field);
+    await userEvent.type(field, "/b/devcontainer");
+    await userEvent.tab();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("devcontainer-cli-status")).toHaveTextContent(
+        "The path could not be saved. The stored path is unchanged.",
+      ),
+    );
+    expect(screen.getByTestId("devcontainer-cli-status")).not.toHaveTextContent("synthesis.toml");
+    flushLogs();
+    const records = invokeMock.mock.calls
+      .filter((c) => c[0] === "append_log_records")
+      .flatMap((c) => (c[1] as { records: Array<{ message: string; level: string }> }).records)
+      .filter((r) => r.message === "the dev container CLI path could not be saved");
+    expect(records.map((r) => r.level)).toEqual(["WARN"]);
+  });
+
+  it("GLS-FR-AGPG: a refusal that is not text gives the same sentence, never [object Object]", async () => {
+    stored = { path: "/a/devcontainer", state: "verified", version: "0.90.0", verifiedAt: "t" };
+    saveRefusal = { code: "store_unwritable" };
+    render(<DevcontainerCliSettings />);
+    await waitFor(() => expect(screen.getByTestId("devcontainer-cli-status")).toHaveTextContent("0.90.0"));
+    const field = screen.getByLabelText("Path");
+    await userEvent.clear(field);
+    await userEvent.type(field, "/b/devcontainer");
+    await userEvent.tab();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("devcontainer-cli-status")).toHaveTextContent("The path could not be saved."),
+    );
+    expect(screen.getByTestId("devcontainer-cli-status")).not.toHaveTextContent("object");
   });
 });

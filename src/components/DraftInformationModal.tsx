@@ -29,6 +29,7 @@ import type {
 } from "../types";
 import { Icon } from "./icons";
 import { describePublicationChoice } from "../state/publicationChoice";
+import { useModalFocus } from "../hooks/useModalFocus";
 
 /**
  * DFI-FR-BZQN / DFI-FR-TRXG / DFI-FR-WQLE / DFI-FR-KAVX: the publication group.
@@ -382,45 +383,9 @@ export function DraftInformationModal({
   }, [draftId, read]);
 
   // DFI-FR-EBIL: Escape and the backdrop dismiss it, and the modal takes and
-  // traps focus while it is open.
-  useEffect(() => {
-    const opener = returnFocus ?? (document.activeElement as HTMLElement | null);
-    const focusables = () =>
-      Array.from(
-        ref.current?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ) ?? [],
-      );
-    focusables()[0]?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-        return;
-      }
-      if (e.key !== "Tab") return;
-      const items = focusables();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement as HTMLElement | null;
-      if (e.shiftKey && (active === first || !ref.current?.contains(active))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      if (opener?.isConnected) opener.focus();
-    };
-    // Mount-only: re-running would steal focus back to the close control every
-    // time a change event redrew the body.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // traps focus while it is open. The hook reads `onClose` through a ref, so
+  // Escape calls the current handler, not the one of the first render.
+  useModalFocus(ref, onClose, { returnFocus });
 
   return (
     <div

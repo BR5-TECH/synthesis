@@ -110,4 +110,36 @@ describe("the new stream dialog (WSS-FR-DNTR)", () => {
     release();
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
   });
+
+  it("WSS-FR-DNTR: Tab and Shift+Tab stay inside the dialog", async () => {
+    pendingCreation();
+    renderDialog();
+    const dialog = await screen.findByRole("dialog");
+    const name = within(dialog).getByLabelText("Name");
+    const create = within(dialog).getByRole("button", { name: "Create" });
+    expect(name).toHaveFocus();
+    create.focus();
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(name).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(create).toHaveFocus();
+  });
+
+  it("WSS-FR-DNTR, WTS-FR-05: when the dialog closes, focus goes back to the selector it was opened from", async () => {
+    pendingCreation();
+    const trigger = document.createElement("button");
+    trigger.textContent = "Selector";
+    document.body.appendChild(trigger);
+    try {
+      const { unmount } = render(
+        <NewStreamDialog activeBranch="main" returnFocus={trigger} onClose={vi.fn()} onCreated={vi.fn()} />,
+      );
+      await screen.findByRole("dialog");
+      expect(trigger).not.toHaveFocus();
+      unmount();
+      expect(trigger).toHaveFocus();
+    } finally {
+      trigger.remove();
+    }
+  });
 });

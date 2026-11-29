@@ -124,7 +124,7 @@ pub fn store_image_impl(
     // asset with no recorded name rather than a failed store.
     let filename = filename.map(str::trim).filter(|f| !f.is_empty()).map(str::to_string);
     if let Some(supplied) = filename.as_deref() {
-        record_filename(root, &dir, &name, supplied);
+        record_filename(root, draft_id, &dir, &name, supplied);
     }
 
     Ok(DraftAsset {
@@ -186,11 +186,44 @@ pub(super) fn recorded_filename(root: &fs::RootFs, dir: &Path, name: &str) -> Op
 /// recorded", and this is that case. Failing the store here would be worse: it
 /// would report `asset_store_failed` for an asset that is on disk, which
 /// DAS-FR-04 says that value never means.
-pub(super) fn record_filename(root: &fs::RootFs, dir: &Path, name: &str, filename: &str) {
+///
+/// The read and the write of the record hold the lock of the draft, so two
+/// stores at the same time both keep their names. Only a missing record reads
+/// as empty: a record that exists and cannot be read or parsed is not written
+/// over, because that would lose every other name in it. The skip is logged.
+pub(super) fn record_filename(
+    root: &fs::RootFs,
+    draft_id: &str,
+    dir: &Path,
+    name: &str,
+    filename: &str,
+) {
     let path = dir.join(FILENAMES_FILE);
-    let mut recorded = root.read_toml::<RecordedFilenames>(&path).unwrap_or_default();
-    recorded.names.insert(name.to_string(), filename.to_string());
-    let _ = root.write_toml_atomic(&path, &recorded);
+    crate::drafts::with_draft_lock(draft_id, || {
+        let mut recorded = match root.read_toml::<RecordedFilenames>(&path) {
+            Ok(recorded) => recorded,
+            Err(fs::FsError::NotFound { .. }) => RecordedFilenames::default(),
+            Err(e) => {
+                log_filename_skip("the recorded image filenames could not be read", draft_id, &e);
+                return;
+            }
+        };
+        recorded.names.insert(name.to_string(), filename.to_string());
+        if let Err(e) = root.write_toml_atomic(&path, &recorded) {
+            log_filename_skip("the recorded image filenames could not be written", draft_id, &e);
+        }
+    });
+}
+
+/// DAS-FR-02: a filename that was not recorded. The asset itself is stored.
+fn log_filename_skip(message: &str, draft_id: &str, error: &fs::FsError) {
+    crate::logging::log_warn(
+        &crate::logging::Unpublished,
+        &crate::logging::BUFFER,
+        &[crate::logging::Domain::Backend],
+        message,
+        crate::log_fields! { "draft_id" => draft_id, "error_kind" => error.kind_name() },
+    );
 }
 
 /// DAS-FR-08: the stored bytes of one asset, together with its media type.

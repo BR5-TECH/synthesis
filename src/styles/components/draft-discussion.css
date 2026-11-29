@@ -514,6 +514,14 @@
 .dds-discussion__body > .comment-rail__blocked {
   margin: 0 var(--sp-4);
 }
+/* CMT-FR-ESNG / CMT-FR-ZZSU: a failed read at the head of the body. */
+.dds-discussion__body > .dds-discussion__failures {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: var(--sp-2) var(--sp-4);
+}
 
 /* DDS-FR-ZMXQ: the transcript is the column's full width and the **content
    column inside it** is what carries the measure, centred there. The card is

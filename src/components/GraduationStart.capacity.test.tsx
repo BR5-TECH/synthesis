@@ -12,6 +12,8 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { GraduationCapacity, WorkStreamSummary } from "../types";
 import { GraduationStart } from "./GraduationStart";
+import { otherCommand } from "../test/invokeMocks";
+import { resetLogBufferForTest } from "../logging";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 
@@ -67,6 +69,7 @@ let streams: WorkStreamSummary[];
 let capacity: GraduationCapacity | string | undefined;
 
 beforeEach(() => {
+  resetLogBufferForTest();
   streams = [stream("editor-work")];
   capacity = capacityOf(2, 0);
   handlers = [];
@@ -82,10 +85,13 @@ beforeEach(() => {
     }
     if (command === "create_work_stream") return { id: "made" };
     if (command === "start_graduation") return { id: "g-1" };
-    return undefined;
+    return otherCommand(command);
   });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogBufferForTest();
+});
 
 function draw() {
   const onStarted = vi.fn();

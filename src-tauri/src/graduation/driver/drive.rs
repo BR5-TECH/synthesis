@@ -450,6 +450,29 @@ pub(super) fn pass_task(run: &GraduationRun) -> String {
 
 /// GRL-FR-OTRH / GRL-FR-YKRI: the turn that judges what the work turn wrote,
 /// in a throwaway checkout of its own.
+/// GRL-FR-YKRI: remove the review checkout, and report a release that does
+/// not finish rather than drop it. What it leaves standing is what the next
+/// turn's `create` fails on, so a silent failure here is read as a failure one
+/// turn later and in another place.
+fn release_review_checkout<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &GraduationRun,
+    worktree: &std::path::Path,
+) {
+    if let Err(reason) = review_checkout::release(app, run, worktree) {
+        logging::log_warn(
+            app,
+            &crate::logging::BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "graduation could not remove a review checkout",
+            log_fields! {
+                "run_id" => run.id.clone(),
+                "reason" => reason,
+            },
+        );
+    }
+}
+
 async fn review_turn<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
@@ -585,7 +608,7 @@ async fn review_turn<R: tauri::Runtime>(
                 validation = result;
             }
             Err(()) => {
-                let _ = review_checkout::release(app, run, worktree);
+                release_review_checkout(app, run, worktree);
                 return Step::Stop;
             }
         }
@@ -596,7 +619,7 @@ async fn review_turn<R: tauri::Runtime>(
                 progress = result;
             }
             Err(()) => {
-                let _ = review_checkout::release(app, run, worktree);
+                release_review_checkout(app, run, worktree);
                 return Step::Stop;
             }
         }
@@ -607,7 +630,7 @@ async fn review_turn<R: tauri::Runtime>(
                 specs = result;
             }
             Err(()) => {
-                let _ = review_checkout::release(app, run, worktree);
+                release_review_checkout(app, run, worktree);
                 return Step::Stop;
             }
         }
@@ -624,23 +647,7 @@ async fn review_turn<R: tauri::Runtime>(
         let corrected =
             corrections::execute_with_correction(app, run, turn, cancellation, dispatch).await;
         // GRL-FR-YKRI: removed when the turn ends, whatever it decided.
-        //
-        // A release that does not finish is reported rather than dropped. What
-        // it leaves standing is what the next turn's `create` fails on, so a
-        // silent failure here is read as a failure one turn later and in
-        // another place.
-        if let Err(reason) = review_checkout::release(app, run, worktree) {
-            logging::log_warn(
-                app,
-                &crate::logging::BUFFER,
-                &[Domain::Ai, Domain::Backend],
-                "graduation could not remove a review checkout",
-                log_fields! {
-                    "run_id" => run.id.clone(),
-                    "reason" => reason,
-                },
-            );
-        }
+        release_review_checkout(app, run, worktree);
 
         let (outcome, bound) = match corrected {
             Corrected::Settle(outcome, bound) => (*outcome, bound),

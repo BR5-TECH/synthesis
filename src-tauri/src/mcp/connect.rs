@@ -359,13 +359,12 @@ fn stderr_cut(bytes: &[u8], secrets: &[String]) -> usize {
         let mut moved = false;
         for secret in secrets.iter().map(String::as_bytes).filter(|s| !s.is_empty()) {
             let first = cut.saturating_sub(secret.len() - 1);
-            for start in first..cut {
-                let end = start + secret.len();
-                if end > cut && bytes.get(start..end) == Some(secret) {
-                    cut = end;
-                    moved = true;
-                    break;
-                }
+            let across = (first..cut)
+                .map(|start| start + secret.len())
+                .find(|&end| end > cut && bytes.get(end - secret.len()..end) == Some(secret));
+            if let Some(end) = across {
+                cut = end;
+                moved = true;
             }
         }
         if !moved {

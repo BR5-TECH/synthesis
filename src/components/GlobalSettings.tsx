@@ -24,6 +24,8 @@ import { IndexingSettings } from "./IndexingSettings";
 import { RemoteConnectivitySettings } from "./RemoteConnectivitySettings";
 import { FontRoleControls } from "./FontRoleControls";
 import { GithubTokens } from "./GithubTokens";
+import { TextEntryDialog } from "./TextEntryDialog";
+import { UninstallPluginConfirm } from "./UninstallPluginConfirm";
 import {
   AgenticAiIntegrations,
   AiApiIntegrations,
@@ -149,6 +151,11 @@ export function resolveTheme(pref: ThemePreference): "light" | "dark" {
   return pref;
 }
 
+/** The kind of an error, for a log record that must not carry its text. */
+function errorKind(e: unknown): string {
+  return e instanceof Error ? e.name : typeof e;
+}
+
 function errorMessage(e: unknown): string {
   if (typeof e === "string") return e;
   if (e instanceof Error) return e.message;
@@ -246,6 +253,13 @@ export function GlobalSettings({
   // Installed adapters (GLS-FR-09).
   const [adapters, setAdapters] = useState<InstalledAdapter[] | null>(null);
   const [adaptersError, setAdaptersError] = useState("");
+
+  // GLS-FR-FAEZ: which Install dialog is open.
+  const [installing, setInstalling] = useState<"plugin" | "adapter" | null>(null);
+  // GLS-FR-LTWF: the plugin whose Uninstall is being confirmed, and the one
+  // whose request runs.
+  const [confirmUninstall, setConfirmUninstall] = useState<InstalledPlugin | null>(null);
+  const [uninstallingId, setUninstallingId] = useState<string | null>(null);
 
   // GLS-FR-10 / GLS-FR-13: the window's one pending change. In this build only
   // Appearance can strand one — a selection applied to the root whose
@@ -463,32 +477,38 @@ export function GlobalSettings({
     }
   };
 
-  const onInstallPlugin = async () => {
-    const source = window.prompt("Plugin source (path or git URL)")?.trim();
-    if (!source) return;
+  // GLS-FR-FAEZ: the dialog sends the trimmed source. A refusal goes back to
+  // the dialog, which stays open with what the author typed. The source is a
+  // path or a URL the author typed, so the log carries only the kind of error.
+  const onInstall = async (target: "plugin" | "adapter", source: string) => {
     try {
-      await api.installPlugin(source);
-      loadPlugins();
+      if (target === "plugin") {
+        await api.installPlugin(source);
+        loadPlugins();
+      } else {
+        await api.installAdapter(source);
+        loadAdapters();
+      }
+      setInstalling(null);
     } catch (e) {
-      setPluginsError(errorMessage(e));
+      logWarn(["frontend"], `${target} install refused`, { kind: errorKind(e) });
+      throw errorMessage(e);
     }
   };
-  const onUninstallPlugin = async (id: string) => {
+  // GLS-FR-LTWF: one request per row at a time.
+  const onUninstallPlugin = async (plugin: InstalledPlugin) => {
+    if (uninstallingId !== null) return;
+    setUninstallingId(plugin.id);
+    setPluginsError("");
     try {
-      await api.uninstallPlugin(id);
+      await api.uninstallPlugin(plugin.id);
       loadPlugins();
     } catch (e) {
+      logWarn(["frontend"], "plugin uninstall refused", { plugin: plugin.id, kind: errorKind(e) });
       setPluginsError(errorMessage(e));
-    }
-  };
-  const onInstallAdapter = async () => {
-    const source = window.prompt("Adapter source (path or git URL)")?.trim();
-    if (!source) return;
-    try {
-      await api.installAdapter(source);
-      loadAdapters();
-    } catch (e) {
-      setAdaptersError(errorMessage(e));
+    } finally {
+      setUninstallingId(null);
+      setConfirmUninstall(null);
     }
   };
 
@@ -686,7 +706,8 @@ export function GlobalSettings({
                   <button
                     className="btn btn--ghost btn--sm"
                     aria-label={`Uninstall ${p.name}`}
-                    onClick={() => onUninstallPlugin(p.id)}
+                    disabled={uninstallingId === p.id}
+                    onClick={() => setConfirmUninstall(p)}
                   >
                     Uninstall
                   </button>
@@ -697,7 +718,7 @@ export function GlobalSettings({
           <button
             className="btn btn--default btn--sm"
             style={{ alignSelf: "flex-start", marginTop: 12 }}
-            onClick={onInstallPlugin}
+            onClick={() => setInstalling("plugin")}
           >
             <Icon.Plus size={12} /> Install plugin…
           </button>
@@ -705,6 +726,14 @@ export function GlobalSettings({
             <span className="picker-error" style={{ display: "block", marginTop: 8 }}>
               ✗ {pluginsError}
             </span>
+          )}
+          {confirmUninstall && (
+            <UninstallPluginConfirm
+              name={confirmUninstall.name}
+              busy={uninstallingId !== null}
+              onCancel={() => setConfirmUninstall(null)}
+              onConfirm={() => void onUninstallPlugin(confirmUninstall)}
+            />
           )}
         </div>
       )}
@@ -746,7 +775,7 @@ export function GlobalSettings({
           <button
             className="btn btn--default btn--sm"
             style={{ alignSelf: "flex-start", marginTop: 12 }}
-            onClick={onInstallAdapter}
+            onClick={() => setInstalling("adapter")}
           >
             <Icon.Plus size={12} /> Install adapter…
           </button>
@@ -756,6 +785,20 @@ export function GlobalSettings({
             </span>
           )}
         </div>
+      )}
+
+      {/* GLS-FR-FAEZ: the application's own dialog, not the browser prompt,
+          which the macOS webview does not show. */}
+      {installing && (
+        <TextEntryDialog
+          title={installing === "plugin" ? "Install plugin" : "Install adapter"}
+          label="Source (path or git URL)"
+          confirmLabel="Install"
+          mono
+          testId="install-source-dialog"
+          onCancel={() => setInstalling(null)}
+          onSubmit={(source) => onInstall(installing, source)}
+        />
       )}
 
       {/* GLS-FR-15: every action in this section applies immediately, so it

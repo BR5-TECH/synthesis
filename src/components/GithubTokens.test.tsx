@@ -595,7 +595,39 @@ describe("Row actions", () => {
     expect(screen.getAllByTestId("token-state")[1]).toHaveTextContent("valid");
   });
 
-  it("GHA-FR-12 surfaces a colliding label and leaves the row's name alone", async () => {
+  it("GHA-FR-12: Rename opens a dialog with the current label, and renames the row in place", async () => {
+    backend([token(), token({ id: "t2", label: "personal" })], {
+      rename_github_token: (args) => token({ id: "t2", label: String(args?.label) }),
+    });
+    render(<GithubTokens />);
+    await waitFor(() =>
+      expect(screen.getAllByTestId("github-token-row")).toHaveLength(2),
+    );
+
+    await userEvent.click(screen.getAllByRole("button", { name: "Rename" })[1]);
+    const dialog = screen.getByTestId("rename-token-dialog");
+    const field = within(dialog).getByLabelText("Token name");
+    expect(field).toHaveValue("personal");
+    expect(field).toHaveFocus();
+    // An unchanged or empty label is no rename.
+    const rename = within(dialog).getByRole("button", { name: "Rename" });
+    expect(rename).toBeDisabled();
+    await userEvent.clear(field);
+    expect(rename).toBeDisabled();
+
+    await userEvent.type(field, "  home desktop ");
+    await userEvent.click(rename);
+
+    expect(invokeMock).toHaveBeenCalledWith("rename_github_token", { id: "t2", label: "home desktop" });
+    await waitFor(() => expect(screen.queryByTestId("rename-token-dialog")).not.toBeInTheDocument());
+    const rows = screen.getAllByTestId("github-token-row");
+    expect(rows[0]).toHaveTextContent("work laptop");
+    expect(rows[1]).toHaveTextContent("home desktop");
+    // The macOS webview answers the browser prompt with nothing; it is not used.
+    expect(promptMock).not.toHaveBeenCalled();
+  });
+
+  it("GHA-FR-12 surfaces a colliding label in the dialog and leaves the row's name alone", async () => {
     // GHA-FR-12: uniqueness is the backend's ruling (GTS-FR-05); the UI shows it.
     backend([token(), token({ id: "t2", label: "personal" })], {
       rename_github_token: () => {
@@ -607,13 +639,61 @@ describe("Row actions", () => {
       expect(screen.getAllByTestId("github-token-row")).toHaveLength(2),
     );
 
-    promptMock.mockReturnValue("work laptop");
     await userEvent.click(screen.getAllByRole("button", { name: "Rename" })[1]);
+    const dialog = screen.getByTestId("rename-token-dialog");
+    const field = within(dialog).getByLabelText("Token name");
+    await userEvent.clear(field);
+    await userEvent.type(field, "work laptop{Enter}");
 
-    await waitFor(() =>
-      expect(screen.getByText(/Another token already uses that name/)).toBeInTheDocument(),
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      /Another token already uses that name/,
     );
+    // The dialog stays open with what was typed, ready for another try.
+    expect(screen.getByTestId("rename-token-dialog")).toBeInTheDocument();
+    expect(field).toHaveValue("work laptop");
     expect(screen.getAllByTestId("github-token-row")[1]).toHaveTextContent("personal");
+  });
+
+  it("GHA-FR-12: Escape closes the Rename dialog without a request and gives focus back", async () => {
+    backend([token()]);
+    render(<GithubTokens />);
+    await waitFor(() =>
+      expect(screen.getByTestId("github-token-row")).toBeInTheDocument(),
+    );
+
+    const opener = screen.getByRole("button", { name: "Rename" });
+    await userEvent.click(opener);
+    await userEvent.type(screen.getByLabelText("Token name"), " x");
+    await userEvent.keyboard("{Escape}");
+
+    expect(screen.queryByTestId("rename-token-dialog")).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+    expect(invokeMock).not.toHaveBeenCalledWith("rename_github_token", expect.anything());
+  });
+
+  it("GHA-FR-12: the Rename action is disabled while the request runs", async () => {
+    let finish!: (record: GithubTokenRecord) => void;
+    backend([token()], {
+      rename_github_token: () =>
+        new Promise<GithubTokenRecord>((resolve) => (finish = resolve)),
+    });
+    render(<GithubTokens />);
+    await waitFor(() =>
+      expect(screen.getByTestId("github-token-row")).toBeInTheDocument(),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Rename" }));
+    const dialog = screen.getByTestId("rename-token-dialog");
+    await userEvent.type(within(dialog).getByLabelText("Token name"), " 2");
+    const rename = within(dialog).getByRole("button", { name: "Rename" });
+    await userEvent.click(rename);
+    expect(rename).toBeDisabled();
+    await userEvent.click(rename);
+    expect(
+      invokeMock.mock.calls.filter(([cmd]) => cmd === "rename_github_token"),
+    ).toHaveLength(1);
+    await act(async () => finish(token({ label: "work laptop 2" })));
+    await waitFor(() => expect(screen.queryByTestId("rename-token-dialog")).not.toBeInTheDocument());
   });
 
   it("GHA-FR-13 asks for confirmation before removing, and says what it costs", async () => {

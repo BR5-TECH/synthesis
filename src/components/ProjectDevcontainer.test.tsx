@@ -366,6 +366,7 @@ describe("a failed read of the dev container CLI (SET-FR-FTQV)", () => {
     expect(screen.queryByText("Reading the dev container CLI…")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Global settings → Docker" })).toBeInTheDocument();
     expect(screen.getByText("Verify the dev container CLI in Global settings first.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Build" })).toBeDisabled();
   });
 
   it("SET-FR-FTQV: Retry reads the CLI again, and its state replaces the line", async () => {
@@ -384,6 +385,8 @@ describe("a failed read of the dev container CLI (SET-FR-FTQV)", () => {
     const line = await screen.findByTestId("devcontainer-cli-failed");
     await userEvent.click(within(line).getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(calls("load_devcontainer_cli")).toHaveLength(2));
+    // The second read has answered once its failure is logged.
+    await waitFor(() => expect(logged("the dev container CLI could not be read")).toHaveLength(2));
     expect(screen.getByTestId("devcontainer-cli-failed")).toBe(line);
   });
 
@@ -393,6 +396,7 @@ describe("a failed read of the dev container CLI (SET-FR-FTQV)", () => {
     await screen.findByTestId("devcontainer-cli-failed");
     const records = logged("the dev container CLI could not be read");
     expect(records.map((r) => r.level)).toEqual(["WARN"]);
+    expect(records[0].fields).toEqual({ kind: "settings_read_failed" });
     expect(JSON.stringify(records)).not.toContain("/Users/someone");
   });
 
@@ -407,6 +411,7 @@ describe("a failed read of the dev container CLI (SET-FR-FTQV)", () => {
     );
     expect(screen.queryByText(/Microsandbox does not apply/)).not.toBeInTheDocument();
     const records = logged("the isolation settings could not be read for the dev container panel");
+    expect(records[0].fields).toEqual({ kind: "settings_read_failed" });
     expect(JSON.stringify(records)).not.toContain("/Users/someone");
   });
 });

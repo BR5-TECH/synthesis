@@ -15,7 +15,11 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import { ConversationTabView } from "./ConversationTabView";
-import { clearConversationThreads } from "../state/conversationThreads";
+import {
+  clearConversationThreads,
+  ensureThreadLoaded,
+  threadIsMissing,
+} from "../state/conversationThreads";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
 import { resetOwnerAvailability } from "../state/ownerAvailability";
@@ -52,13 +56,26 @@ const tab: Tab = {
 
 /** How many reads fail before one answers. */
 let failures = 0;
+/** A gate that holds each read until the test opens it, or null to answer at once. */
+let gate: Promise<void> | null = null;
 const reads = () => invokeMock.mock.calls.filter(([cmd]) => cmd === "read_discussion");
+
+/** Hold the next reads until the returned function is called. */
+function holdReads(): () => void {
+  let open = () => {};
+  gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return open;
+}
 
 beforeEach(() => {
   failures = 1;
+  gate = null;
   invokeMock.mockReset();
   invokeMock.mockImplementation(async (cmd: string) => {
     if (cmd === "read_discussion") {
+      if (gate) await gate;
       if (failures > 0) {
         failures -= 1;
         throw "io_error";
@@ -67,7 +84,8 @@ beforeEach(() => {
     }
     if (cmd === "resolve_comment_author_identity") return human;
     if (cmd === "list_agent_turns") return [];
-    return undefined;
+    if (cmd === "append_log_records") return undefined;
+    throw new Error(`unexpected command ${cmd}`);
   });
   clearConversationThreads();
   clearAllDiscussionSessions();
@@ -80,8 +98,19 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("CVP-FR-EHDA: a conversation that could not be read", () => {
-  it("shows the failure with a Retry, and a render alone reads nothing again", async () => {
+  it("CVP-FR-EHDA: a project close forgets a failed read, so the conversation is not missing", async () => {
+    ensureThreadLoaded("d1");
+    await waitFor(() => expect(threadIsMissing("d1")).toBe(true));
+
+    clearConversationThreads();
+    expect(threadIsMissing("d1")).toBe(false);
+  });
+
+  it("CVP-FR-EHDA: shows the failure with a Retry, and a render alone reads nothing again", async () => {
     const { rerender } = render(<ConversationTabView tab={tab} onOpened={vi.fn()} />);
+    // While the read is out, the tab says it is loading and states no failure.
+    expect(screen.getByText("Loading the conversation…")).toBeInTheDocument();
+    expect(screen.queryByTestId("conversation-load-failed")).not.toBeInTheDocument();
     const line = await screen.findByTestId("conversation-load-failed");
     expect(line).toHaveTextContent("This conversation could not be read.");
     expect(within(line).getByRole("button", { name: "Retry" })).toBeInTheDocument();
@@ -91,7 +120,7 @@ describe("CVP-FR-EHDA: a conversation that could not be read", () => {
     expect(reads()).toHaveLength(1);
   });
 
-  it("Retry reads the conversation again and shows it", async () => {
+  it("CVP-FR-EHDA: Retry reads the conversation again and shows it", async () => {
     render(<ConversationTabView tab={tab} onOpened={vi.fn()} />);
     await screen.findByTestId("conversation-load-failed");
 
@@ -101,17 +130,24 @@ describe("CVP-FR-EHDA: a conversation that could not be read", () => {
     expect(reads()).toHaveLength(2);
   });
 
-  it("a Retry that fails shows the failure again", async () => {
+  it("CVP-FR-EHDA: a Retry that fails shows the failure again", async () => {
     failures = 2;
     render(<ConversationTabView tab={tab} onOpened={vi.fn()} />);
     await screen.findByTestId("conversation-load-failed");
 
+    const release = holdReads();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    // While the second read is out, the line is gone and the tab is loading.
+    expect(screen.queryByTestId("conversation-load-failed")).not.toBeInTheDocument();
+    expect(screen.getByText("Loading the conversation…")).toBeInTheDocument();
     await waitFor(() => expect(reads()).toHaveLength(2));
+
+    release();
     expect(await screen.findByTestId("conversation-load-failed")).toBeInTheDocument();
+    expect(screen.queryByText("Loading the conversation…")).not.toBeInTheDocument();
   });
 
-  it("a later presentation of the same conversation reads it again", async () => {
+  it("CVP-FR-EHDA: a later presentation of the same conversation reads it again", async () => {
     const first = render(<ConversationTabView tab={tab} onOpened={vi.fn()} />);
     await screen.findByTestId("conversation-load-failed");
     first.unmount();

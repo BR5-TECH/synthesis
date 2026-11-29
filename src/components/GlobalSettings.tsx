@@ -9,6 +9,7 @@ import {
 
 import { registerSettingsSection } from "../state/settingsSweep";
 import { logWarn } from "../logging";
+import { errorLogCode } from "../errorLogCode";
 import type { GlobalSectionKey } from "../settingsWindow";
 import { Icon } from "./icons";
 import {
@@ -149,11 +150,6 @@ export function resolveTheme(pref: ThemePreference): "light" | "dark" {
     return "light";
   }
   return pref;
-}
-
-/** The kind of an error, for a log record that must not carry its text. */
-function errorKind(e: unknown): string {
-  return e instanceof Error ? e.name : typeof e;
 }
 
 function errorMessage(e: unknown): string {
@@ -491,7 +487,7 @@ export function GlobalSettings({
       }
       setInstalling(null);
     } catch (e) {
-      logWarn(["frontend"], `${target} install refused`, { kind: errorKind(e) });
+      logWarn(["frontend"], `${target} install refused`, { kind: errorLogCode(e) });
       throw errorMessage(e);
     }
   };
@@ -504,7 +500,7 @@ export function GlobalSettings({
       await api.uninstallPlugin(plugin.id);
       loadPlugins();
     } catch (e) {
-      logWarn(["frontend"], "plugin uninstall refused", { plugin: plugin.id, kind: errorKind(e) });
+      logWarn(["frontend"], "plugin uninstall refused", { plugin: plugin.id, kind: errorLogCode(e) });
       setPluginsError(errorMessage(e));
     } finally {
       setUninstallingId(null);

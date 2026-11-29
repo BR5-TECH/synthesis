@@ -10,6 +10,7 @@ import { expect } from "vitest";
 
 import { TopChrome } from "../components/Shell";
 import type { SearchHit, ThemePreference, WorktreeEntry } from "../types";
+import { otherCommand } from "./invokeMocks";
 import { createEventBus, emitEnded, emitResults } from "./searchEvents";
 
 type Bus = ReturnType<typeof createEventBus>;
@@ -117,7 +118,14 @@ export function topChromeInvoke(searchIds: string[]) {
     // SNV-FR-59 / AGT-FR-02: the agents control reads its count on mount.
     if (cmd === "list_project_agents") return [];
     if (cmd === "list_agent_turns") return [];
-    return undefined;
+    // SCH-FR-13: a change of the query mode is stored in app preferences.
+    if (cmd === "save_app_preferences") return undefined;
+    // SCH-FR-18: a dismissed overlay cancels its search.
+    if (cmd === "cancel_search") return undefined;
+    // CHG-FR-38: the push control reads the upstream state; this harness has none.
+    if (cmd === "get_upstream_sync_state") return null;
+    // The log flush is answered, and every other command is rejected.
+    return otherCommand(cmd);
   };
 }
 

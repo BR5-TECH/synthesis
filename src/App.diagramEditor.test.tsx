@@ -301,13 +301,15 @@ describe("the diagram editor overlay in the main window", () => {
     await enterIde();
     await openDiagramEditor();
 
-    await userEvent.keyboard("{Meta>}k{/Meta}");
+    // SCH-FR-BMTH: jsdom names no macOS platform, so the search key is Ctrl+K.
+    await userEvent.keyboard("{Control>}k{/Control}");
     expect(screen.queryByRole("dialog", { name: /search/i })).toBeNull();
     expect(document.querySelector(".search-overlay")).toBeNull();
 
     // Focus that has left the overlay comes back to it, and the key goes nowhere.
     act(() => (document.activeElement as HTMLElement | null)?.blur());
-    await userEvent.keyboard("{Meta>}k{/Meta}");
+    // SCH-FR-BMTH: jsdom names no macOS platform, so the search key is Ctrl+K.
+    await userEvent.keyboard("{Control>}k{/Control}");
     expect(document.querySelector(".search-overlay")).toBeNull();
     expect(screen.getByRole("textbox", { name: "Diagram source" })).toHaveFocus();
     expect(diagramEditor()).not.toBeNull();

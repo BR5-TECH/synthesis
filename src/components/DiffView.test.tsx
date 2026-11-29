@@ -16,6 +16,8 @@ import { EditSessionStore } from "../state/editSessions";
 import { comparisonLabel, diffScopeFor } from "../comparison";
 import { peekDiffModes, resetDiffModes } from "../state/diffModes";
 import { resetAppPreferencesCache } from "../state/appPreferences";
+import { resetLogBufferForTest } from "../logging";
+import { otherCommand } from "../test/invokeMocks";
 import { CHANGES_UPDATED } from "../events";
 import type {
   DiffRenderingMode,
@@ -60,6 +62,7 @@ const callsTo = (name: string) =>
   invokeMock.mock.calls.filter((c) => c[0] === name);
 
 beforeEach(() => {
+  resetLogBufferForTest();
   invokeMock.mockReset();
   unlistenMock.mockReset();
   listeners = {};
@@ -641,13 +644,14 @@ describe("Inline states (DFV-FR-27 .. DFV-FR-29)", () => {
     // than of one mode, and the read that answers it is the editing session's.
     let failing = true;
     invokeMock.mockImplementation(async (cmd: string) => {
-      if (cmd === "get_file_revisions") return revs("a\n", "b\n");
+      if (cmd === "get_file_revisions") return revs("the original line\n", "the line read\n");
       if (cmd === "load_artifact_contents_by_id") {
         if (failing) throw "failed to read the file: boom";
-        return { body: "b\n", checksum: "sum" };
+        return { body: "the line read\n", checksum: "sum" };
       }
       if (cmd === "load_app_preferences") return { theme: "system" };
-      return undefined;
+      // The log flush is answered, and every other command is rejected.
+      return otherCommand(cmd);
     });
     renderDiff(target());
 
@@ -664,6 +668,11 @@ describe("Inline states (DFV-FR-27 .. DFV-FR-29)", () => {
     expect(
       invokeMock.mock.calls.filter(([cmd]) => cmd === "load_artifact_contents_by_id"),
     ).toHaveLength(2);
+    // The comparison shows the line that the Retry read, in an editable target.
+    const added = await findDiffLine("the line read");
+    expect(added.querySelector('[contenteditable][data-target="true"]')).not.toBeNull();
+    expect(diffLine("the original line")).toBeTruthy();
+    expect(screen.queryByText(/failed to read the file/)).not.toBeInTheDocument();
   });
 
   it("writes no state after unmounting mid-fetch", async () => {

@@ -66,6 +66,30 @@ describe("a record that never read its file", () => {
     expect(saves()).toHaveLength(0);
   });
 
+  it("EDT-FR-SRAH: Save All (a flush of each dirty id) resolves ok without a write", async () => {
+    const store = unreadableStore();
+    const results = [];
+    for (const id of store.dirtyIds()) results.push(await store.flush(id));
+    expect(results.every((r) => r.ok)).toBe(true);
+    expect(saves()).toHaveLength(0);
+  });
+
+  it("EDT-FR-SRAH: the teardown flush of every record resolves ok without a write", async () => {
+    const store = unreadableStore();
+    expect(await store.flushAll()).toEqual({ ok: true });
+    expect(saves()).toHaveLength(0);
+  });
+
+  it("EDT-FR-SRAH: the teardown flush skips it and still writes a read record beside it", async () => {
+    const store = unreadableStore();
+    store.adoptLoad("notes.md", "old\n", "ck1");
+    store.ensure("notes.md").buffer = "new\n";
+    store.update("notes.md", { dirty: true });
+    expect(await store.flushAll()).toEqual({ ok: true });
+    expect(saves()).toHaveLength(1);
+    expect(saves()[0][1]).toEqual({ id: "notes.md", body: "new\n" });
+  });
+
   it("EDT-FR-SRAH: the rest after an edit writes nothing", async () => {
     vi.useFakeTimers();
     try {

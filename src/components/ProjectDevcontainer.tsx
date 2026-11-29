@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
+import { errorLogCode } from "../errorLogCode";
 import { onDevcontainerBuildFinished, onDevcontainerBuildProgress } from "../events";
 import { logInfo, logWarn } from "../logging";
 import { formatSectionAddress } from "../settingsWindow";
@@ -63,17 +64,6 @@ export function devcontainerBuildRefusalMessage(error: unknown): string {
   }
   if (raw.includes("devcontainer_config_missing")) return "Select a devcontainer.json first.";
   return raw || "The build could not start.";
-}
-
-/**
- * SET-FR-FTQV: the kind of a failed read, for the log. A typed refusal gives
- * its code; anything else gives only its type, never its text.
- */
-function failureKind(reason: unknown): string {
-  const code = (reason as { code?: unknown } | null)?.code;
-  if (typeof code === "string") return code;
-  if (reason instanceof Error) return reason.name;
-  return typeof reason;
 }
 
 /** SET-FR-PYRJ: the state of a row, in words. */
@@ -172,7 +162,8 @@ export function ProjectDevcontainer({ state, onState }: ProjectDevcontainerProps
       })
       .catch((reason) => {
         logWarn(["frontend"], "the dev container CLI could not be read", {
-          kind: failureKind(reason),
+          // SET-FR-FTQV: the backend code of the error (LOG-FR-20), never its text.
+          kind: errorLogCode(reason),
         });
         if (live.current) setCliFailed(true);
       });
@@ -188,7 +179,8 @@ export function ProjectDevcontainer({ state, onState }: ProjectDevcontainerProps
       .then((loaded) => live.current && setSandboxed(loaded?.settings.mode === "microsandbox"))
       .catch((reason) => {
         logWarn(["frontend"], "the isolation settings could not be read for the dev container panel", {
-          kind: failureKind(reason),
+          // SET-FR-FTQV: the backend code of the error (LOG-FR-20), never its text.
+          kind: errorLogCode(reason),
         });
         if (live.current) setSandboxed(false);
       });

@@ -181,7 +181,9 @@ export function forgetThreads(ids: readonly string[]): void {
  * to keep.
  */
 export function clearConversationThreads(): void {
-  if (threads.size === 0 && asked.size === 0) return;
+  // CVP-FR-EHDA: a failed read leaves `asked` but stays in `missing`, so all
+  // three sets must be empty before this can skip the notification.
+  if (threads.size === 0 && asked.size === 0 && missing.size === 0) return;
   threads = new Map();
   asked.clear();
   missing.clear();

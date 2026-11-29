@@ -7,10 +7,11 @@
  * with nothing — so a test passes only where the section does not rely on it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { GlobalSettings } from "../test/settingsHarness";
+import { flushLogs, resetLogBufferForTest } from "../logging";
 import { resetAppPreferencesCache } from "../state/appPreferences";
 import { resetSettingsSections } from "../state/settingsSweep";
 import type { InstalledAdapter, InstalledPlugin } from "../types";
@@ -69,7 +70,22 @@ function wireBackend(b: Backend) {
 
 const calls = (cmd: string) => invokeMock.mock.calls.filter(([c]) => c === cmd);
 
+interface LogRecord {
+  level: string;
+  message: string;
+  fields?: Record<string, unknown>;
+}
+
+/** The log records with this message, read after a flush. */
+function logged(message: string): LogRecord[] {
+  flushLogs();
+  return calls("append_log_records")
+    .flatMap(([, args]) => (args as { records: LogRecord[] }).records)
+    .filter((r) => r.message === message);
+}
+
 beforeEach(() => {
+  resetLogBufferForTest();
   invokeMock.mockReset();
   resetAppPreferencesCache();
   resetSettingsSections();
@@ -103,12 +119,13 @@ describe("Install dialogs (GLS-FR-FAEZ)", () => {
 
     await userEvent.type(field, "  https://x/markdown-toolbar  ");
     expect(install).toBeEnabled();
+    const listsBefore = calls("list_installed_plugins").length;
     await userEvent.click(install);
 
     expect(calls("install_plugin")[0][1]).toEqual({ source: "https://x/markdown-toolbar" });
     await waitFor(() => expect(screen.queryByTestId("install-source-dialog")).not.toBeInTheDocument());
-    // The list is read again after the install.
-    expect(calls("list_installed_plugins").length).toBeGreaterThanOrEqual(2);
+    // The list is read again once after the install.
+    await waitFor(() => expect(calls("list_installed_plugins")).toHaveLength(listsBefore + 1));
     expect(promptMock).not.toHaveBeenCalled();
   });
 
@@ -120,10 +137,13 @@ describe("Install dialogs (GLS-FR-FAEZ)", () => {
     await userEvent.click(screen.getByRole("button", { name: /Install adapter/ }));
     const dialog = screen.getByTestId("install-source-dialog");
     expect(dialog).toHaveTextContent("Install adapter");
+    const listsBefore = calls("list_agent_adapters").length;
     await userEvent.type(within(dialog).getByRole("textbox"), "https://x/codex{Enter}");
 
     expect(calls("install_adapter")[0][1]).toEqual({ source: "https://x/codex" });
     await waitFor(() => expect(screen.queryByTestId("install-source-dialog")).not.toBeInTheDocument());
+    // The list is read again once after the install.
+    await waitFor(() => expect(calls("list_agent_adapters")).toHaveLength(listsBefore + 1));
     expect(promptMock).not.toHaveBeenCalled();
   });
 
@@ -145,7 +165,22 @@ describe("Install dialogs (GLS-FR-FAEZ)", () => {
     expect(calls("install_plugin")).toHaveLength(0);
   });
 
-  it("GLS-FR-FAEZ: a refusal shows in the dialog, which keeps the typed source", async () => {
+  it("SNV-FR-PZJJ, GLS-FR-FAEZ: the Enter that ends an IME composition in the source field installs nothing", async () => {
+    wireBackend({});
+    await openSection("Installed plugins");
+    await screen.findByText(/No plugins installed/);
+
+    await userEvent.click(screen.getByRole("button", { name: /Install plugin/ }));
+    const field = within(screen.getByTestId("install-source-dialog")).getByRole("textbox");
+    await userEvent.type(field, "https://x/p");
+    // WebKit gives keyCode 229 to the Enter that confirms a composition.
+    fireEvent.keyDown(field, { key: "Enter", keyCode: 229 });
+
+    expect(screen.getByTestId("install-source-dialog")).toBeInTheDocument();
+    expect(calls("install_plugin")).toHaveLength(0);
+  });
+
+  it("GLS-FR-FAEZ: a refusal shows in the dialog, which keeps the typed source, and is logged without it", async () => {
     wireBackend({
       overrides: {
         install_plugin: () => Promise.reject("plugin_source_invalid: no manifest at /Users/a/p"),
@@ -163,6 +198,11 @@ describe("Install dialogs (GLS-FR-FAEZ)", () => {
     expect(screen.getByTestId("install-source-dialog")).toBeInTheDocument();
     expect(within(dialog).getByRole("textbox")).toHaveValue("/Users/a/p");
     expect(within(dialog).getByRole("button", { name: "Install" })).toBeEnabled();
+    // The log carries the code of the refusal, and no text of the typed source.
+    const records = logged("plugin install refused");
+    expect(records.map((r) => r.level)).toEqual(["WARN"]);
+    expect(records[0].fields).toEqual({ kind: "plugin_source_invalid" });
+    expect(JSON.stringify(records)).not.toContain("/Users/a/p");
   });
 
   it("GLS-FR-FAEZ: the Install action is disabled while the request runs", async () => {
@@ -199,9 +239,12 @@ describe("Plugin uninstall (GLS-FR-LTWF)", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("Uninstall git-pr");
 
+    const listsBefore = calls("list_installed_plugins").length;
     await userEvent.click(within(dialog).getByRole("button", { name: "Uninstall" }));
     expect(calls("uninstall_plugin")[0][1]).toEqual({ id: "git-pr" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // GLS-FR-LTWF: on success the section reads its list again, once.
+    await waitFor(() => expect(calls("list_installed_plugins")).toHaveLength(listsBefore + 1));
   });
 
   it("GLS-FR-LTWF: Cancel uninstalls nothing", async () => {
@@ -238,10 +281,10 @@ describe("Plugin uninstall (GLS-FR-LTWF)", () => {
     expect(screen.getByRole("button", { name: "Uninstall git-pr" })).toBeEnabled();
   });
 
-  it("GLS-FR-LTWF: a refusal shows in the section's error line", async () => {
+  it("GLS-FR-LTWF: a refusal shows in the section's error line and is logged without its text", async () => {
     wireBackend({
       plugins: [GIT_PR],
-      overrides: { uninstall_plugin: () => Promise.reject("plugin_in_use") },
+      overrides: { uninstall_plugin: () => Promise.reject("plugin_in_use: held by /Users/a/project") },
     });
     await openSection("Installed plugins");
     await screen.findByTestId("plugin-row");
@@ -250,6 +293,11 @@ describe("Plugin uninstall (GLS-FR-LTWF)", () => {
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Uninstall" }));
     expect(await screen.findByText(/plugin_in_use/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // The refusal is logged with its code, and no text of the error.
+    const records = logged("plugin uninstall refused");
+    expect(records.map((r) => r.level)).toEqual(["WARN"]);
+    expect(records[0].fields).toEqual({ plugin: "git-pr", kind: "plugin_in_use" });
+    expect(JSON.stringify(records)).not.toContain("/Users/a/project");
   });
 
   it("GLS-FR-12: shows a first-class empty state for each section", async () => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { GithubTokens, tokenErrorMessage } from "./GithubTokens";
@@ -668,6 +668,25 @@ describe("Row actions", () => {
 
     expect(screen.queryByTestId("rename-token-dialog")).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
+    expect(invokeMock).not.toHaveBeenCalledWith("rename_github_token", expect.anything());
+  });
+
+  it("SNV-FR-PZJJ, GHA-FR-12: the Enter that ends an IME composition in the Rename field renames nothing", async () => {
+    backend([token()], {
+      rename_github_token: (args) => token({ label: String(args?.label) }),
+    });
+    render(<GithubTokens />);
+    await waitFor(() =>
+      expect(screen.getByTestId("github-token-row")).toBeInTheDocument(),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Rename" }));
+    const field = screen.getByLabelText("Token name");
+    await userEvent.type(field, " 2");
+    // WebKit gives keyCode 229 to the Enter that confirms a composition.
+    fireEvent.keyDown(field, { key: "Enter", keyCode: 229 });
+
+    expect(screen.getByTestId("rename-token-dialog")).toBeInTheDocument();
     expect(invokeMock).not.toHaveBeenCalledWith("rename_github_token", expect.anything());
   });
 

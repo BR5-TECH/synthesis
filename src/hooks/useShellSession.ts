@@ -21,6 +21,7 @@ import { useExternalChanges } from "./useExternalChanges";
 import { onProjectTreeChanged } from "../events";
 import { logDebug, logWarn } from "../logging";
 import { formatSectionAddress } from "../settingsWindow";
+import { isMacPlatform } from "../platform";
 import { noteSettingsInvoker } from "../state/settingsInvoker";
 import { noteEditContext } from "../state/mainBranchWrite";
 import type {
@@ -383,14 +384,16 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     if (editContext !== null) noteEditContext(editContext);
   }, [editContext]);
 
-  // SCH-FR-BMTH: Cmd/Ctrl+K toggles the search overlay; the search input takes
-  // the focus when it opens (SCH-FR-PGIB). A focused terminal keeps the key
-  // for its session (TRM-FR-RFVP). Opening it closes the New Artifact and
-  // New Folder modals so at most one overlay is mounted (single-overlay
-  // invariant, NAW-FR-01 / NFW-FR-01).
+  // SCH-FR-BMTH: ⌘K on macOS and Ctrl+K on other platforms toggle the search
+  // overlay; the search input takes the focus when it opens (SCH-FR-PGIB). On
+  // macOS, Ctrl+K stays with the focused field (kill to the end of the line).
+  // A focused terminal keeps the key for its session (TRM-FR-RFVP). Opening it
+  // closes the New Artifact and New Folder modals so at most one overlay is
+  // mounted (single-overlay invariant, NAW-FR-01 / NFW-FR-01).
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      const commandKey = isMacPlatform() ? e.metaKey : e.ctrlKey;
+      if (commandKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSearchOpen((s) => {
           if (!s) {

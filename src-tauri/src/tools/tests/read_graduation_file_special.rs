@@ -31,14 +31,16 @@ fn sized(root: &std::path::Path, rel: &str, len: u64) {
 #[test]
 fn a_fifo_is_refused_and_never_blocks() {
     let (dir, access) = working_copy();
-    let name = std::ffi::CString::new(dir.path().join("pipe").to_str().unwrap()).unwrap();
-    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0, "the FIFO is made");
+    // A writer waits on the FIFO, so a read that opens it gets data and fails
+    // the test at once instead of waiting for ever.
+    let writer = crate::tools::tests::fifo_writer::FifoWriter::make(&dir.path().join("pipe"));
 
     let refusal = at(&access, dir.path(), "pipe").expect_err("a FIFO is not a regular file");
 
     assert_eq!(refusal, not_regular_refusal());
     assert!(refusal.retryable());
     assert_eq!(refusal.to_string(), NOT_REGULAR);
+    writer.release();
 }
 
 // RGF-FR-07, RGF-FR-09, RGF-FR-BBFK: a file over 16 MiB is the not-retryable

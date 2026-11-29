@@ -54,8 +54,16 @@ impl EmbeddingsService {
                 service.worker_loop(&app);
             }),
         );
-        if spawned.is_err() {
-            *started = false;
+        match spawned {
+            #[cfg(test)]
+            Ok(handle) => {
+                if let Ok(mut spawned) = self.workers_spawned.lock() {
+                    spawned.push(handle);
+                }
+            }
+            #[cfg(not(test))]
+            Ok(_) => {}
+            Err(_) => *started = false,
         }
     }
 

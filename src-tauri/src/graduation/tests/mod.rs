@@ -83,6 +83,7 @@ mod pr_summary_turn;
 mod prompts;
 mod propose_run;
 mod revert_commits;
+mod revert_refusals;
 mod review_checkout;
 mod run_order_writes;
 mod run_progress;

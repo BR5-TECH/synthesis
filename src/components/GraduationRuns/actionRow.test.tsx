@@ -14,7 +14,7 @@ import { listen } from "@tauri-apps/api/event";
 import { resetAppPreferencesCache } from "../../state/appPreferences";
 import { forgetEveryDraft } from "../../state/escalationDrafts";
 import { forgetEverything } from "../../state/graduationSelection";
-import { makeQueue, makeRun } from "../../test/graduationFixtures";
+import { makeLogPage, makeQueue, makeRun } from "../../test/graduationFixtures";
 import type { GraduationQueue } from "../../types";
 import { pickSelector } from "../../test/selectors";
 import { GraduationRuns } from ".";
@@ -24,6 +24,22 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) })
 
 const invoked = vi.mocked(invoke);
 const listened = vi.mocked(listen);
+
+/**
+ * The run acts the section sends. The section reads the queue again after each
+ * one, so their answer is not read.
+ */
+const ACTS = new Set([
+  "revert_graduation_run",
+  "discard_graduation_run",
+  "pause_graduation_run",
+  "continue_graduation_run",
+  "restart_graduation_run",
+  "set_graduation_auto_start",
+  "reorder_graduation_run",
+  "archive_graduation_run",
+  "unarchive_graduation_run",
+]);
 
 /** What the backend answers with, per command. */
 let queue: GraduationQueue;
@@ -42,8 +58,17 @@ beforeEach(() => {
         return { graduationRailWidthFraction: 0.2 };
       case "list_work_streams":
         return [];
-      default:
+      case "get_graduation_capacity":
+        return { limit: 1, inUse: 0, waitingForSlot: [] };
+      // The selected run's milestones and progress line read its logs.
+      case "read_graduation_logs":
+        return makeLogPage({ status: "empty", entries: [] });
+      // The log flush of `src/logging.ts`, which runs in the background.
+      case "append_log_records":
         return undefined;
+      default:
+        if (ACTS.has(command)) return undefined;
+        throw new Error(`unexpected command: ${command}`);
     }
   });
   listened.mockReset();
@@ -334,6 +359,7 @@ describe("the selected run's action row", () => {
     ["revert_worktree_dirty", "The worktree holds uncommitted work"],
     ["revert_index_held", "Another Git operation holds the worktree"],
     ["revert_conflict: c0ffee1c0ffe", "Commit c0ffee1c0ffe does not revert cleanly"],
+    ["revert_conflict", "A commit of this run does not revert cleanly"],
   ])("GRU-FR-KUFH: a revert refused with %s renders its sentence and says nothing was reverted", async (raw, words) => {
     queue = makeQueue([makeRun("r1", "interrupted", { commits: ["c0ffee1"] })]);
     refusals = { revert_graduation_run: raw };
@@ -343,6 +369,20 @@ describe("the selected run's action row", () => {
     const refusal = await within(region).findByTestId("graduation-action-refusal");
     expect(refusal).toHaveTextContent(words);
     expect(refusal).toHaveTextContent("nothing was reverted");
+  });
+
+  it("GRU-FR-KUFH: a revert refused with revert_restore_failed says that files could not be put back, and not that nothing was reverted", async () => {
+    queue = makeQueue([makeRun("r1", "interrupted", { commits: ["c0ffee1"] })]);
+    refusals = { revert_graduation_run: "revert_restore_failed: some Git text" };
+    await open();
+    const region = await screen.findByRole("region", { name: "The selected run" });
+    await userEvent.click(within(region).getByRole("button", { name: "Revert" }));
+    const refusal = await within(region).findByTestId("graduation-action-refusal");
+    expect(refusal).toHaveTextContent("The revert stopped part of the way");
+    expect(refusal).toHaveTextContent("could not be put back");
+    expect(refusal).toHaveTextContent("Look at the worktree before you continue");
+    expect(refusal).not.toHaveTextContent("nothing was reverted");
+    expect(refusal).not.toHaveTextContent("some Git text");
   });
 
   it("GRU-FR-KQPE / GRU-FR-XQVG: a list-row refusal replaces the row's refusal, so one alert shows", async () => {

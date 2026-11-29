@@ -668,6 +668,30 @@ fn the_scratch_folder_is_no_part_of_the_change_set_or_the_commit() {
     assert!(tree.get_path(Path::new(".synthesis-plan")).is_err());
 }
 
+// OPU-FR-WINO, GRD-FR-HQPD: the commit of the author's standing work leaves
+// the scratch folder out, also where `info/exclude` does not hide it. The
+// folder alone is no standing work.
+#[test]
+fn the_standing_commit_leaves_the_scratch_folder_out() {
+    let fx = Fixture::new();
+    let worktree = fx.stream("editor").worktree();
+    let repo = git2::Repository::open(&worktree).unwrap();
+    let _ = std::fs::remove_file(repo.commondir().join("info/exclude"));
+    std::fs::create_dir_all(worktree.join(plan::scratch::DIR)).unwrap();
+    std::fs::write(worktree.join(plan::scratch::DIR).join("design.md"), "# Design\n").unwrap();
+
+    let commit = crate::graduation::commit::commit_author_work(&worktree, "standing").unwrap();
+    assert!(commit.is_none(), "the scratch folder alone is no standing work");
+
+    std::fs::write(worktree.join("src.ts"), "1\n").unwrap();
+    let revision = crate::graduation::commit::commit_author_work(&worktree, "standing")
+        .unwrap()
+        .expect("the work is committed");
+    let tree = repo.find_commit(git2::Oid::from_str(&revision).unwrap()).unwrap().tree().unwrap();
+    assert!(tree.get_path(Path::new("src.ts")).is_ok());
+    assert!(tree.get_path(Path::new(plan::scratch::DIR)).is_err());
+}
+
 // GRL-FR-QSMY, OPU-FR-XSRD, OPU-FR-DTYE: `refusals.md` holds the two plan
 // corrections. Each tells the turn to change no file outside the scratch
 // folder and to answer a plan update. `plan_correction` names

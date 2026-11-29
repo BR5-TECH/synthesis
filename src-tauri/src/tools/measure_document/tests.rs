@@ -265,13 +265,15 @@ fn a_path_that_names_no_file_is_not_found() {
 #[test]
 fn a_fifo_is_not_found_and_never_blocks() {
     let fixture = MeasureFixture::new();
-    let fifo = fixture.root().path().join("pipe.md");
-    let name = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
-    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0, "the FIFO is made");
+    // A writer waits on the FIFO, so a read that opens it gets data and fails
+    // the test at once instead of waiting for ever.
+    let writer =
+        crate::tools::tests::fifo_writer::FifoWriter::make(&fixture.root().path().join("pipe.md"));
 
     let refusal = fixture.call(None, serde_json::json!({ "path": "pipe.md" })).expect_err("no");
 
     assert_eq!(refusal, ToolRefusal::MeasureFileNotFound);
+    writer.release();
 }
 
 // MDT-FR-KFPP: a file over 16 MiB is the not-retryable too-large refusal; a

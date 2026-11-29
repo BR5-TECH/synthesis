@@ -1,6 +1,6 @@
 //! The revert of a run's commits (`GRD-graduation.md` GRD-FR-BLCR,
 //! GRD-FR-TMFL, GRD-FR-TXNE): all or nothing, under the index hold, and never
-//! over uncommitted work.
+//! over uncommitted work at a path the revert changes.
 
 use super::*;
 
@@ -89,21 +89,134 @@ fn a_conflict_on_a_later_step_changes_nothing() {
     assert!(repo.statuses(None).expect("statuses").is_empty());
 }
 
-// GRD-FR-TMFL: a worktree with uncommitted work refuses the revert with
-// `revert_worktree_dirty`, and the work and the branch stay as they are.
+// GRD-FR-TMFL: uncommitted work at paths the revert does not change does not
+// refuse it. An unrelated tracked edit and an untracked file stay as they are.
 #[test]
-fn uncommitted_work_refuses_the_revert() {
+fn uncommitted_work_beside_the_reverted_paths_is_kept() {
     let fx = Fixture::new();
     let worktree = fx.stream("editor").worktree();
-    let first = commit_file(&worktree, "a.txt", "1\n");
+    commit_file(&worktree, "tracked.txt", "committed\n");
+    let run = commit_file(&worktree, "a.txt", "1\n");
+    access(&worktree).write_text_atomic(worktree.join("tracked.txt"), "edit\n").expect("written");
     access(&worktree).write_text_atomic(worktree.join("notes.txt"), "mine\n").expect("written");
 
-    let refused = crate::graduation::revert_run_commits(&worktree, std::slice::from_ref(&first));
+    let reverted = crate::graduation::revert_run_commits(&worktree, std::slice::from_ref(&run));
+
+    assert_eq!(reverted, Ok(1));
+    assert_eq!(read(&worktree, "a.txt"), None, "the run's file is gone");
+    assert_eq!(read(&worktree, "tracked.txt").as_deref(), Some("edit\n"));
+    assert_eq!(read(&worktree, "notes.txt").as_deref(), Some("mine\n"));
+    let repo = git2::Repository::open(&worktree).expect("the stream's repository");
+    let status = |path: &str| repo.status_file(Path::new(path)).expect("a status");
+    assert_eq!(status("tracked.txt"), git2::Status::WT_MODIFIED, "the edit stays uncommitted");
+    assert_eq!(status("notes.txt"), git2::Status::WT_NEW, "the file stays untracked");
+}
+
+// GRD-FR-TMFL: an uncommitted edit at a path the revert changes refuses the
+// revert with `revert_worktree_dirty`, and the edit and the branch stay.
+#[test]
+fn an_edit_at_a_reverted_path_refuses_the_revert() {
+    let fx = Fixture::new();
+    let worktree = fx.stream("editor").worktree();
+    let run = commit_file(&worktree, "a.txt", "1\n");
+    access(&worktree).write_text_atomic(worktree.join("a.txt"), "author\n").expect("written");
+
+    let refused = crate::graduation::revert_run_commits(&worktree, std::slice::from_ref(&run));
 
     assert_eq!(refused, Err(ERR_REVERT_WORKTREE_DIRTY.to_string()));
-    assert_eq!(head_of(&worktree), first);
-    assert_eq!(read(&worktree, "notes.txt").as_deref(), Some("mine\n"));
-    assert_eq!(read(&worktree, "a.txt").as_deref(), Some("1\n"));
+    assert_eq!(head_of(&worktree), run);
+    assert_eq!(read(&worktree, "a.txt").as_deref(), Some("author\n"));
+    let repo = git2::Repository::open(&worktree).expect("the stream's repository");
+    let status = repo.status_file(Path::new("a.txt")).expect("a status");
+    assert_eq!(status, git2::Status::WT_MODIFIED, "the index did not change");
+}
+
+// GRD-FR-TMFL: a change that is staged alone, with the working file as the
+// index holds it, at a path the revert changes refuses the revert.
+#[test]
+fn a_staged_change_at_a_reverted_path_refuses_the_revert() {
+    let fx = Fixture::new();
+    let worktree = fx.stream("editor").worktree();
+    let run = commit_file(&worktree, "a.txt", "1\n");
+    access(&worktree).write_text_atomic(worktree.join("a.txt"), "staged\n").expect("written");
+    let repo = git2::Repository::open(&worktree).expect("the stream's repository");
+    let mut index = repo.index().expect("the index");
+    index.add_path(Path::new("a.txt")).expect("staged");
+    index.write().expect("written");
+    assert_eq!(repo.status_file(Path::new("a.txt")).unwrap(), git2::Status::INDEX_MODIFIED);
+
+    let refused = crate::graduation::revert_run_commits(&worktree, std::slice::from_ref(&run));
+
+    assert_eq!(refused, Err(ERR_REVERT_WORKTREE_DIRTY.to_string()));
+    assert_eq!(head_of(&worktree), run);
+    assert_eq!(read(&worktree, "a.txt").as_deref(), Some("staged\n"));
+    let status = repo.status_file(Path::new("a.txt")).expect("a status");
+    assert_eq!(status, git2::Status::INDEX_MODIFIED, "the staged change stays staged");
+}
+
+/// A commit on the stream's branch that removes `path`, a file or a folder.
+fn commit_removal(worktree: &Path, path: &str) -> String {
+    access(worktree).delete_path(worktree.join(path), true).expect("removed");
+    let repo = git2::Repository::open(worktree).expect("the stream's repository");
+    let mut index = repo.index().expect("the index");
+    index.remove_all([path].iter(), None).expect("unstaged");
+    index.write().expect("written");
+    let tree = repo.find_tree(index.write_tree().expect("a tree")).expect("a tree");
+    let signature = repo.signature().expect("a signature");
+    let head = repo.head().and_then(|head| head.peel_to_commit()).expect("the head");
+    repo.commit(Some("HEAD"), &signature, &signature, path, &tree, &[&head])
+        .expect("committed")
+        .to_string()
+}
+
+// GRD-FR-TMFL: an untracked file at a path that the revert writes back, here a
+// file the run removed, refuses the revert, and the file stays.
+#[test]
+fn an_untracked_file_where_the_revert_writes_refuses_the_revert() {
+    let fx = Fixture::new();
+    let worktree = fx.stream("editor").worktree();
+    commit_file(&worktree, "a.txt", "before\n");
+    let run = commit_removal(&worktree, "a.txt");
+    access(&worktree).write_text_atomic(worktree.join("a.txt"), "mine\n").expect("written");
+
+    let refused = crate::graduation::revert_run_commits(&worktree, std::slice::from_ref(&run));
+
+    assert_eq!(refused, Err(ERR_REVERT_WORKTREE_DIRTY.to_string()));
+    assert_eq!(head_of(&worktree), run);
+    assert_eq!(read(&worktree, "a.txt").as_deref(), Some("mine\n"));
+}
+
+// GRD-FR-TMFL: an untracked file in place of a folder that the revert writes
+// into refuses the revert, and the file stays.
+#[test]
+fn an_untracked_file_in_place_of_a_reverted_folder_refuses_the_revert() {
+    let fx = Fixture::new();
+    let worktree = fx.stream("editor").worktree();
+    commit_file(&worktree, "dir/b.txt", "before\n");
+    let run = commit_removal(&worktree, "dir");
+    access(&worktree).write_text_atomic(worktree.join("dir"), "a file\n").expect("written");
+
+    let refused = crate::graduation::revert_run_commits(&worktree, std::slice::from_ref(&run));
+
+    assert_eq!(refused, Err(ERR_REVERT_WORKTREE_DIRTY.to_string()));
+    assert_eq!(head_of(&worktree), run);
+    assert_eq!(read(&worktree, "dir").as_deref(), Some("a file\n"));
+}
+
+// GRD-FR-TMFL: the scratch folder of a plan update is not uncommitted work, so
+// it does not refuse the revert, and the revert leaves it in place.
+#[test]
+fn the_scratch_folder_does_not_refuse_the_revert() {
+    let fx = Fixture::new();
+    let worktree = fx.stream("editor").worktree();
+    let run = commit_file(&worktree, "a.txt", "1\n");
+    let plan = worktree.join(".synthesis-plan").join("plan.md");
+    access(&worktree).write_text_atomic(&plan, "plan\n").expect("written");
+
+    crate::graduation::revert_run_commits(&worktree, &[run]).expect("reverted");
+
+    assert_eq!(read(&worktree, "a.txt"), None);
+    assert_eq!(access(&worktree).read_text(&plan).ok().as_deref(), Some("plan\n"));
 }
 
 // GRD-FR-TMFL: the check folder is not uncommitted work, so it does not refuse
@@ -182,4 +295,73 @@ fn the_put_back_restores_only_the_files_it_is_given() {
 
     assert_eq!(read(&worktree, "a.txt").as_deref(), Some("before\n"));
     assert_eq!(read(&worktree, "b.txt").as_deref(), Some("author\n"));
+}
+
+// GRD-FR-BLCR, GRD-FR-TXNE: a revert after an author commit that does not
+// conflict lands on top of that commit. The newest run commit is reverted
+// first, each revert commit is titled `Revert <short id>`, the author's file
+// stays, and the run's files are gone.
+#[test]
+fn a_revert_lands_on_top_of_a_later_author_commit() {
+    let fx = Fixture::new();
+    let worktree = fx.stream("editor").worktree();
+    let first = commit_file(&worktree, "a.txt", "1\n");
+    let second = commit_file(&worktree, "b.txt", "2\n");
+    let author = commit_file(&worktree, "author.txt", "mine\n");
+
+    let reverted =
+        crate::graduation::revert_run_commits(&worktree, &[first.clone(), second.clone()]);
+
+    assert_eq!(reverted, Ok(2));
+    let repo = git2::Repository::open(&worktree).expect("the stream's repository");
+    let head = repo.head().and_then(|head| head.peel_to_commit()).expect("the head");
+    let before = head.parent(0).expect("the first revert");
+    assert_eq!(before.parent(0).expect("the author commit").id().to_string(), author);
+    assert_eq!(before.message().ok(), Some(format!("Revert {}", &second[..12]).as_str()));
+    assert_eq!(head.message().ok(), Some(format!("Revert {}", &first[..12]).as_str()));
+    assert_eq!(read(&worktree, "author.txt").as_deref(), Some("mine\n"));
+    assert_eq!(read(&worktree, "a.txt"), None);
+    assert_eq!(read(&worktree, "b.txt"), None);
+    assert_eq!(repo.state(), git2::RepositoryState::Clean);
+    assert!(repo.statuses(None).expect("statuses").is_empty());
+}
+
+/// GTC-FR-19: the index lock is free, and its file is gone.
+fn assert_index_free(worktree: &Path) {
+    let repo = git2::Repository::open(worktree).expect("the stream's repository");
+    let git_dir = crate::fs::FsAccess::builder()
+        .allow_root(repo.path().to_path_buf())
+        .build()
+        .expect("the git directory");
+    assert!(!git_dir.exists(repo.path().join("synthesis-index.lock")), "the lock file is gone");
+    let held = crate::git::index_lock::IndexLock::try_acquire(&repo).expect("the lock");
+    assert!(held.is_some(), "the index is free");
+}
+
+// GRD-FR-TMFL: the revert releases the index hold after every outcome: a
+// refusal for uncommitted work, a revision that is not valid, a conflict, and
+// a clean revert.
+#[test]
+fn every_outcome_releases_the_index() {
+    let fx = Fixture::new();
+    let worktree = fx.stream("editor").worktree();
+    let run = commit_file(&worktree, "a.txt", "1\n");
+    let later = commit_file(&worktree, "b.txt", "2\n");
+
+    access(&worktree).write_text_atomic(worktree.join("b.txt"), "edit\n").expect("written");
+    let dirty = crate::graduation::revert_run_commits(&worktree, std::slice::from_ref(&later));
+    assert_eq!(dirty, Err(ERR_REVERT_WORKTREE_DIRTY.to_string()));
+    assert_index_free(&worktree);
+    commit_file(&worktree, "b.txt", "edit\n");
+
+    let invalid = crate::graduation::revert_run_commits(&worktree, &["not a revision".into()]);
+    assert!(invalid.is_err());
+    assert_index_free(&worktree);
+
+    let conflict = crate::graduation::revert_run_commits(&worktree, std::slice::from_ref(&later));
+    assert_eq!(conflict, Err(format!("{ERR_REVERT_CONFLICT}: {}", &later[..12])));
+    assert_index_free(&worktree);
+
+    crate::graduation::revert_run_commits(&worktree, &[run]).expect("reverted");
+    assert_index_free(&worktree);
 }

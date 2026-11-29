@@ -242,19 +242,69 @@ async fn each_failed_removal_is_one_error_that_names_the_container() {
     assert!(counts, "one INFO record gives 2 containers and 1 failed");
 }
 
-// EAC-FR-XPCH: with an empty registry, the exit returns at once and asks no
-// runtime anything.
+// EAC-FR-XPCH, EAC-FR-KCVM: with an empty registry, the exit removes nothing
+// and writes no removal record, and it still closes the registry: a launch
+// that comes after it is refused and records nothing.
 #[test]
-fn the_exit_with_an_empty_registry_returns_at_once() {
+fn the_exit_with_an_empty_registry_removes_nothing_and_closes_the_registry() {
     use tauri::Manager as _;
     // nextest runs each test in a process of its own, so this registry holds
     // nothing that another test put there.
     assert!(production().names().is_empty());
     let app = tauri::test::mock_app();
-    let started = std::time::Instant::now();
+
     remove_all_before_exit(app.app_handle());
-    assert!(started.elapsed() < Duration::from_secs(1));
+
     assert!(exit_records()
         .iter()
         .all(|record| record.message != "agent containers removed before exit"));
+    let late = Removing::new(&[("late", Answer::Removed)]);
+    assert!(!production().register("late", late.clone()), "the exit closed the registry");
+    assert!(production().names().is_empty());
+    assert!(late.asked().is_empty(), "no runtime is asked anything");
+}
+
+/// The block that opens at the first `{` after the end of `marker` in `source`,
+/// braces included.
+fn block_after<'s>(source: &'s str, marker: &str) -> &'s str {
+    let start = source.find(marker).unwrap_or_else(|| panic!("`{marker}` is in the source"));
+    let after = start + marker.len();
+    let open = after + source[after..].find('{').expect("a block after the marker");
+    let mut depth = 0usize;
+    for (offset, c) in source[open..].char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return &source[open..=open + offset];
+                }
+            }
+            _ => {}
+        }
+    }
+    panic!("the block after `{marker}` closes");
+}
+
+// EAC-FR-ABHG, EAC-FR-XPCH: both exit paths stop every sandbox VM and remove
+// every agent container: the exit through the exit gate (`finish_exit_for`)
+// and the `ExitRequested` arm of the run loop, which also sees an exit that did
+// not pass through the gate.
+#[test]
+fn both_exit_paths_stop_the_sandboxes_and_remove_the_containers() {
+    const MENU_EXIT: &str = include_str!("../../menu/exit.rs");
+    const LIB: &str = include_str!("../../lib.rs");
+    let paths = [
+        ("menu/exit.rs", block_after(MENU_EXIT, "fn finish_exit_for")),
+        ("lib.rs", block_after(LIB, "tauri::RunEvent::ExitRequested { api, code, .. }")),
+    ];
+    for (file, body) in paths {
+        for call in ["stop_all_before_exit(app)", "remove_all_before_exit(app)"] {
+            assert_eq!(
+                body.matches(call).count(),
+                1,
+                "{file} calls `{call}` once on its exit path"
+            );
+        }
+    }
 }

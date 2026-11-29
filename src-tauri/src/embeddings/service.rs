@@ -228,6 +228,10 @@ pub struct EmbeddingsService {
     /// themselves.
     pub(super) spawn_worker: bool,
     pub(super) worker_started: Mutex<bool>,
+    /// Every worker thread that `ensure_worker` started, for the tests that
+    /// count them and join them.
+    #[cfg(test)]
+    pub(super) workers_spawned: Mutex<Vec<std::thread::JoinHandle<()>>>,
     /// Every job that started, for the tests that count passes.
     #[cfg(test)]
     pub(super) jobs_run: Mutex<Vec<JobKind>>,
@@ -262,6 +266,8 @@ impl EmbeddingsService {
             factory,
             spawn_worker,
             worker_started: Mutex::new(false),
+            #[cfg(test)]
+            workers_spawned: Mutex::new(Vec::new()),
             #[cfg(test)]
             jobs_run: Mutex::new(Vec::new()),
             #[cfg(test)]
@@ -455,6 +461,13 @@ impl EmbeddingsService {
         st.project = None;
         st.closed = true;
         st.model.loaded = None;
+        // EMB-FR-RMZH, EMB-FR-ZFGT: no model is loaded now, so the status does
+        // not report one as `ready`, and no download or load runs. A failed
+        // download stays failed until the author retries it (EMB-FR-KEGS).
+        if st.model.state != ModelState::Failed {
+            st.model.state = ModelState::NotDownloaded;
+            st.model.download = None;
+        }
         drop(st);
         // A running batch holds the model, and the close does not wait for it.
         // Where the model is held, the worker releases it when it ends.

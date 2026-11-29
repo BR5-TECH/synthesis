@@ -16,9 +16,9 @@ fn sized(root: &std::path::Path, rel: &str, len: u64) {
 #[test]
 fn a_fifo_is_refused_and_never_blocks() {
     let project = project();
-    let fifo = project.root.join("pipe");
-    let name = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
-    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0, "the FIFO is made");
+    // A writer waits on the FIFO, so a read that opens it gets data and fails
+    // the test at once instead of waiting for ever.
+    let writer = crate::tools::tests::fifo_writer::FifoWriter::make(&project.root.join("pipe"));
 
     let refusal = project.at("pipe").expect_err("a FIFO is not a regular file");
 
@@ -26,6 +26,7 @@ fn a_fifo_is_refused_and_never_blocks() {
     assert_eq!(refusal.kind(), ToolErrorKind::InvalidArgs);
     assert!(refusal.retryable());
     assert_eq!(refusal.to_string(), NOT_REGULAR);
+    writer.release();
 }
 
 // RFT-FR-LHSW: a file over 16 MiB is the not-retryable too-large refusal, also

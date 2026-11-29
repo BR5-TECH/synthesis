@@ -27,7 +27,7 @@ import { SourceReview } from "./SourceReview";
 import type { HunkOpening } from "../DraftDiscussion/OpenDiscussion";
 import { ActionControl } from "../ActionControl";
 import { PageWidthRuler } from "./PageWidthRuler";
-import { UnreadableFile } from "./UnreadableFile";
+import { UnreadableFile, useFocusAfterRetry } from "./UnreadableFile";
 import { openExportDialog } from "../../state/exportDialog";
 import { EditSessionStore } from "../../state/editSessions";
 import type { EditSession } from "../../state/editSessions/types";
@@ -219,6 +219,8 @@ export function EditorView(props: EditorViewProps) {
 
   /** The name the chrome of a modal or a picker calls this artifact by. */
   const title = artifactName ?? artifactId;
+
+  const retryUnreadable = useFocusAfterRetry(doc.unreadable, rootRef, () => void doc.retryLoad());
 
   /**
    * EDT-FR-IPMX / EDT-FR-HAGB: the insert is one step of the history of its
@@ -591,7 +593,7 @@ export function EditorView(props: EditorViewProps) {
    */
   const documentColumn = doc.unreadable ? (
     // EDT-FR-BBJK: a file that could not be read shows no editing surface.
-    <UnreadableFile reason={doc.error} onRetry={() => void doc.retryLoad()} />
+    <UnreadableFile reason={doc.error} onRetry={retryUnreadable} />
   ) : (
     <>
       {zoomRegion}
@@ -654,7 +656,9 @@ export function EditorView(props: EditorViewProps) {
                source file the band holds the find panels alone and is otherwise
                empty — those controls format a rich Markdown document, and a source
                file has none to format. */
-            mode === "wysiwyg" && (
+            /* EDT-FR-BBJK: a file that could not be read has no document to
+               format, so the band holds no formatting controls. */
+            mode === "wysiwyg" && !doc.unreadable && (
               <FormattingButtons
                 editor={editor}
                 editable={!blocked}

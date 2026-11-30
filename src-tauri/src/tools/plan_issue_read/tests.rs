@@ -5,7 +5,8 @@ use rig::tool::{PortableTool, ToolErrorKind};
 use serde_json::{json, Value};
 
 use super::*;
-use crate::delivery::github::tests::fake::{issue, link, Board, Mock, SECRET};
+use crate::delivery::github::cache::{write_cache, TrackerRead};
+use crate::delivery::github::tests::fake::{issue, link, Board, Mock, PROJECT, SECRET};
 use crate::delivery::settings::{DeliverySettings, MappedKind, ReadEntry};
 use crate::logging::{Domain, LogFilter, LogLevel};
 use crate::tools::tests::plan_fixture::PlanFixture;
@@ -57,8 +58,21 @@ fn crowd(f: &PlanFixture, count: u64) {
     f.refresh();
 }
 
-// PIR-FR-NBCT, TLC-FR-17: the three tools are named as the spec says, and a
-// call writes nothing to GitHub, stores nothing, and appends no comment.
+/// A read instant that no real read writes.
+const SENTINEL: &str = "2001-02-03T04:05:06Z";
+
+/// Store the read cache again with `SENTINEL` as the instant of its read, so a
+/// test sees whether a call replaces the cache on any runner.
+fn mark_cache(f: &PlanFixture) -> TrackerRead {
+    let marked = TrackerRead { read_at: SENTINEL.into(), ..f.h.cache().expect("a read cache") };
+    write_cache(&f.h.machine_store(), PROJECT, &marked).expect("the cache is written");
+    marked
+}
+
+// PIR-FR-NBCT, PIR-FR-NRLP, TLC-FR-17: the three tools are named as the spec
+// says, and a call writes nothing to GitHub and appends no comment. A list or
+// a search replaces the read cache with a new read of the same plan, and the
+// read of one issue does not touch the read cache.
 #[test]
 fn the_tools_are_read_only() {
     let f = PlanFixture::new();
@@ -66,13 +80,28 @@ fn the_tools_are_read_only() {
     assert_eq!(<Search as PortableTool>::NAME, "search_plan_issues");
     assert_eq!(<Read as PortableTool>::NAME, "read_plan_issue");
     run(&list(&f), json!({})).unwrap();
-    let cached = f.h.cache();
     let comments = f.comments();
-    run(&list(&f), json!({ "label": "docs" })).unwrap();
-    run(&search(&f), json!({ "query": "Issue" })).unwrap();
+    for (name, args) in
+        [("list", json!({ "label": "docs" })), ("search", json!({ "query": "Issue" }))]
+    {
+        let marked = mark_cache(&f);
+        if name == "list" {
+            run(&list(&f), args).unwrap();
+        } else {
+            run(&search(&f), args).unwrap();
+        }
+        let fresh = f.h.cache().expect("a read cache");
+        assert_ne!(fresh.read_at, SENTINEL, "a {name} replaces the read cache");
+        assert_eq!(
+            TrackerRead { read_at: SENTINEL.into(), ..fresh },
+            marked,
+            "a {name} of an unchanged plan stores the same plan"
+        );
+    }
+    let marked = mark_cache(&f);
     run(&read(&f), json!({ "number": 2 })).unwrap();
+    assert_eq!(f.h.cache(), Some(marked), "the read of one issue never updates the read cache");
     assert!(f.h.fake.writes().is_empty(), "{:?}", f.h.fake.writes());
-    assert_eq!(f.h.cache(), cached, "a read never updates the read cache");
     assert_eq!(f.comments(), comments);
 }
 

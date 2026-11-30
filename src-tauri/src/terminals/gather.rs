@@ -77,7 +77,7 @@ pub fn environment<R: Runtime>(app: &AppHandle<R>, facts: &ProjectFacts) -> Envi
         && crate::devcontainer::state_of(root).config_exists;
     let work_vendor = match (&store, &ai) {
         (Some(store), Some(ai)) => {
-            match crate::agentic::resolve_agentic_invocation(
+            match crate::agentic::resolve_project_agentic_invocation(
                 store,
                 ai,
                 &facts.project_key,

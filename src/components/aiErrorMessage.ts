@@ -84,6 +84,8 @@ export function aiErrorMessage(e: unknown): string {
       return "That reasoning effort is not one this backend offers.";
     case AI_ERRORS.unknownTurnKind:
       return "That is not a kind of task this backend is given.";
+    case AI_ERRORS.unknownStage:
+      return "That is not a stage of an implementation run.";
     case AI_ERRORS.noModelSelected:
       return "Choose a model before setting how much it should reason.";
     case AI_ERRORS.reasoningUnsupported:

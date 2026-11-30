@@ -153,12 +153,14 @@ impl AgentCliExecutor {
         request: ImageProbeRequest,
     ) -> Result<ImageProbeOutcome, AgentExecutionError> {
         // EAC-FR-03, EAC-FR-38: the vendor and its image, as a launch finds
-        // them. No credential is asked for.
+        // them. No credential is asked for. OFP-FR-BZDP: the probe stands
+        // before the first work turn, so it checks the image of the vendor
+        // that the `work` stage resolves to (AIC-FR-ZTTQ).
         let invocation = agentic::resolve_agentic_invocation(
             context.store,
             context.integrations,
             context.project_key,
-            None,
+            Some("work"),
         )
         .map_err(AgentExecutionError::IntegrationUnresolved)?;
         let vendor = match invocation {

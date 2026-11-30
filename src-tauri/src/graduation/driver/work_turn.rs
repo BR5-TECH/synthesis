@@ -207,6 +207,7 @@ fn prepare<'a, R: tauri::Runtime>(
                         resume.session_id.clone().map(|session_id| SessionRef {
                             session_id: Some(session_id),
                             continuation_token: resume.continuation_token.clone(),
+                            vendor: resume.vendor.clone(),
                         })
                     },
                 );
@@ -434,6 +435,7 @@ pub(super) fn session_of(execution: &AgentExecution) -> Option<GraduationResumeR
     Some(GraduationResumeRef {
         session_id: Some(session_id),
         continuation_token: session.continuation_token.clone(),
+        vendor: session.vendor.clone(),
     })
 }
 

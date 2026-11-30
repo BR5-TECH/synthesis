@@ -273,6 +273,7 @@ mod tests {
             resume: Some(GraduationResumeRef {
                 session_id: Some("s1".into()),
                 continuation_token: None,
+                vendor: None,
             }),
         });
         checkpoint.continue_check_correction = Some(GraduationCheckCause::WorkFailed);
@@ -284,6 +285,25 @@ mod tests {
         assert_eq!(value["continueCheckCorrection"], "work_failed");
         let back: GraduationCheckpoint = serde_json::from_value(value).unwrap();
         assert_eq!(back, checkpoint);
+    }
+
+    // GXD-FR-GBBC, EAC-FR-WLOC: a resume reference carries the vendor the
+    // executor reported through the record unchanged, and one written before
+    // the field existed reads with no vendor.
+    #[test]
+    fn a_resume_reference_carries_its_vendor() {
+        let resume = GraduationResumeRef {
+            session_id: Some("s1".into()),
+            continuation_token: Some("login_folder".into()),
+            vendor: Some("codex".into()),
+        };
+        let value = serde_json::to_value(&resume).unwrap();
+        assert_eq!(value["vendor"], "codex");
+        let back: GraduationResumeRef = serde_json::from_value(value).unwrap();
+        assert_eq!(back, resume);
+        let old: GraduationResumeRef =
+            serde_json::from_value(serde_json::json!({ "sessionId": "s1" })).unwrap();
+        assert_eq!(old.vendor, None);
     }
 
     /// The TOML text of `text` without the tables whose header starts with one
@@ -316,6 +336,7 @@ mod tests {
             resume: Some(GraduationResumeRef {
                 session_id: Some("s1".into()),
                 continuation_token: None,
+                vendor: None,
             }),
         });
         run.checkpoint.continue_check_correction = Some(GraduationCheckCause::ChecksUnfinished);

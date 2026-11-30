@@ -394,6 +394,7 @@ fn an_assigned_session_must_be_reported_back_unchanged() {
     resumed.resume = Some(SessionRef {
         session_id: Some("someone-elses-session".into()),
         continuation_token: None,
+        vendor: None,
     });
     let outcome = run(&harness, RecordingRuntime::replying(&crossed), resumed).expect("ran");
     assert_eq!(outcome.process_outcome, ProcessOutcome::Completed);

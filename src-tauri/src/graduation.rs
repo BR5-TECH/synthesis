@@ -70,6 +70,7 @@ mod runs;
 mod scheduler;
 mod socket_preflight;
 mod standing;
+mod start_preflight;
 mod state;
 mod store;
 mod transitions;

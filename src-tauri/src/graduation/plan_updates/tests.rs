@@ -243,7 +243,11 @@ fn plan_update_execution(questions: usize) -> crate::tools::agent_exec::AgentExe
                     .map(|i| AgentEscalationQuestion { question: format!("q{i}"), options: vec![] })
                     .collect(),
             }),
-            session: Some(SessionRef { session_id: Some("s9".into()), continuation_token: None }),
+            session: Some(SessionRef {
+                session_id: Some("s9".into()),
+                continuation_token: None,
+                vendor: None,
+            }),
             metadata: None,
         }),
         stdout: Default::default(),

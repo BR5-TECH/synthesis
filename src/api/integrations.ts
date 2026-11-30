@@ -28,6 +28,8 @@ import type {
   GithubTokenBinding,
   GithubTokenRecord,
   ProjectAgenticIntegration,
+  ProjectAgenticStageIntegrations,
+  GraduationStage,
   ProjectAiApiIntegration,
   ReasoningChoice,
 } from "../types";
@@ -180,6 +182,24 @@ export const setActiveAgenticIntegration = (vendor: AgenticVendorId) =>
  */
 export const clearAgenticIntegration = (vendor: AgenticVendorId) =>
   invoke<AgenticIntegration[]>("clear_agentic_integration", { vendor });
+
+/** AIC-FR-TYCZ: which CLI each graduation stage of the open project uses, and how. */
+export const getProjectAgenticStageIntegrations = () =>
+  invoke<ProjectAgenticStageIntegrations>("get_project_agentic_stage_integrations");
+
+/**
+ * AIC-FR-STRK: give one graduation stage its own CLI, or `null` to follow the
+ * project's agentic integration again. Rejects `not_verified` and
+ * `unknown_stage`.
+ */
+export const setProjectAgenticStageIntegration = (
+  stage: GraduationStage,
+  vendor: AgenticVendorId | null,
+) =>
+  invoke<ProjectAgenticStageIntegrations>("set_project_agentic_stage_integration", {
+    stage,
+    vendor,
+  });
 
 /** AIC-FR-16: which agentic integration the open project resolves to, and how. */
 export const getProjectAgenticIntegration = () =>

@@ -682,6 +682,8 @@ pub fn run() {
             agentic::clear_agentic_integration,
             agentic::get_project_agentic_integration,
             agentic::set_project_agentic_integration,
+            agentic::get_project_agentic_stage_integrations,
+            agentic::set_project_agentic_stage_integration,
             project_settings::load_project_docker_images,
             openspec::get_openspec_status,
             openspec::change::read_openspec_change,

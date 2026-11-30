@@ -294,6 +294,19 @@ impl DispatchAssert {
         self
     }
 
+    /// EAC-FR-WLOC / GXD-FR-GBBC: the vendor of the session this dispatch
+    /// asked to resume, carried back unchanged.
+    pub(crate) fn resumes_vendor(self, vendor: &str) -> Self {
+        assert_eq!(
+            self.seen.resume_vendor.as_deref(),
+            Some(vendor),
+            "[{}] dispatch {} resumes the session of the vendor",
+            self.scenario,
+            self.index
+        );
+        self
+    }
+
     pub(crate) fn resumes_no_session(self) -> Self {
         assert_eq!(
             self.seen.resume_session, None,

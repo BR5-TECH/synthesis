@@ -316,6 +316,13 @@ pub struct SessionRef {
     pub session_id: Option<String>,
     #[serde(default)]
     pub continuation_token: Option<String>,
+    /// EAC-FR-WLOC: the vendor that ran the session. The executor sets it on
+    /// every session it returns, and ignores what an envelope reports. A
+    /// resume that names another vendor than the resolved one is refused
+    /// before any container exists. `None` on a reference written before the
+    /// field existed, which resumes as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vendor: Option<String>,
 }
 
 impl SessionRef {
@@ -335,7 +342,7 @@ impl SessionRef {
     /// filtered back to no-resume, so the turn starts fresh while the caller
     /// believes it continued.
     pub fn sanitized(mut self) -> Self {
-        for field in [&mut self.session_id, &mut self.continuation_token] {
+        for field in [&mut self.session_id, &mut self.continuation_token, &mut self.vendor] {
             if field.as_ref().is_some_and(|v| v.is_empty() || v.len() > LIMIT_SESSION_FIELD) {
                 *field = None;
             }

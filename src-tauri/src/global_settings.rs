@@ -234,6 +234,7 @@ pub struct PersistedState {
 }
 
 mod agent_group;
+mod agentic_stages;
 mod document_limit;
 mod embeddings;
 mod extracted_text_limit;

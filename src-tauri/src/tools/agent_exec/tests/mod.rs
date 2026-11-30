@@ -75,6 +75,7 @@ mod sandbox_probe;
 mod surface;
 mod task_document;
 mod vendor_failure;
+mod vendor_resume;
 mod watching;
 
 /// The sample well-formed token AIC's own suite uses (AIC-FR-27). It is a fake value.

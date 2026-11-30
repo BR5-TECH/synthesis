@@ -1,5 +1,6 @@
 //! The commands a graduation run is managed through (GRD contract surface).
 
+pub(crate) use super::start_preflight::image_preflight;
 use super::*;
 use crate::project::OpenProject as _;
 use crate::project_scope::ProjectStores;
@@ -822,53 +823,6 @@ pub(crate) fn build_run(
         created_at: now.clone(),
         updated_at: now,
     }
-}
-
-/// GSU-FR-GLVQ: the machine must be able to execute an agent before a run
-/// exists. It probes nothing: configuration and verification state alone.
-pub(crate) fn image_preflight<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<(), String> {
-    let root = app
-        .open_project_state()
-        .and_then(|state| state.require_root().ok())
-        .ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())?;
-    let store = app
-        .try_state::<crate::global_settings::GlobalSettingsStore>()
-        .ok_or_else(|| ERR_VENDOR_EXECUTION_UNSUPPORTED.to_string())?;
-    let integrations = app
-        .try_state::<crate::agentic::AgenticIntegrations>()
-        .ok_or_else(|| ERR_VENDOR_EXECUTION_UNSUPPORTED.to_string())?;
-    // GSU-FR-GLVQ: which vendor a turn would resolve to, read from
-    // configuration rather than by launching anything.
-    let invocation = crate::agentic::resolve_agentic_invocation(
-        &store,
-        &integrations,
-        &queue::project_key(app),
-        None,
-    )
-    .map_err(|_| ERR_VENDOR_EXECUTION_UNSUPPORTED.to_string())?;
-    // EAC-FR-04: only a CLI-kind vendor is executable in a container, so an
-    // API-kind one is refused here rather than at launch.
-    let vendor = match &invocation {
-        crate::agentic::AgenticInvocation::Cli { vendor, .. } => vendor.clone(),
-        crate::agentic::AgenticInvocation::Api { .. } => {
-            return Err(ERR_VENDOR_EXECUTION_UNSUPPORTED.to_string())
-        }
-    };
-    // GSU-FR-GLVQ / DVC-FR-HINW: a dev container has checks of its own.
-    if let Some(checked) = crate::devcontainer::preflight::check(&root, &store, &vendor) {
-        return checked;
-    }
-    // PSS-FR-30: the image the open project commits for that vendor. Read
-    // without probing a daemon or a registry.
-    crate::project_settings::resolve_project_vendor_image(&root, &vendor)
-        .map_err(|_| ERR_VENDOR_IMAGE_UNCONFIGURED.to_string())?;
-    // GSS-FR-40: the machine's Docker backend must say verified.
-    crate::docker::resolve_docker_backend(&store)
-        .map_err(|_| ERR_DOCKER_BACKEND_UNVERIFIED.to_string())?;
-    // GSU-FR-RQDS: the socket is checked only where the effective isolation
-    // is None.
-    super::socket_preflight::docker_socket_preflight(app, &root, &store)?;
-    Ok(())
 }
 
 /// A borrow the transition helper can take without moving the handle.

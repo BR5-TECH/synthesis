@@ -111,6 +111,9 @@
   display: flex; align-items: flex-start; gap: 6px; padding: 6px var(--sp-2); border-radius: var(--r-xs);
   background: var(--danger-soft); color: var(--danger); font-size: var(--fs-ui-xs); line-height: var(--lh-snug);
 }
+/* MPV-FR-XNSC: the issue that a failed create made, in the colour of the strip. */
+.pp-err a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.pp-err a:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; border-radius: 2px; }
 
 /* ---------- Map: markers and the ghost card for an issue that does not exist yet ---------- */
 .flow[data-board="true"] .dm-card--ghost { border-style: dashed; border-color: var(--ok); cursor: default; }

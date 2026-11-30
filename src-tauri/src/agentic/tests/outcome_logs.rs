@@ -80,3 +80,34 @@ fn a_detection_records_whether_a_binary_was_found_and_no_path() {
     let (text, _) = BUFFER.export_text(&LogFilter::default()).unwrap();
     assert!(!text.contains("/Users/someone"));
 }
+
+// AIC-FR-GBLX: a stage selection is one record with the stage, the vendor and
+// the outcome code. A stage outside the closed set is logged as `unknown`,
+// never as the text it carried.
+#[test]
+fn a_stage_selection_records_its_stage_vendor_and_outcome_code() {
+    static BUFFER: LogBuffer = LogBuffer::new();
+    let h = claude_harness();
+    verify_integration_impl(&h.store, &h.ai, "claude_code", &claude_config(Some(SAMPLE_TOKEN)))
+        .unwrap();
+
+    let ok = set_project_stage_impl(&h.store, &h.ai, "/dev/acme", "work", Some("claude_code"));
+    log_stage_selection_outcome(&Silent, &BUFFER, "work", Some("claude_code"), &ok);
+    let refused = set_project_stage_impl(&h.store, &h.ai, "/dev/acme", "review", Some("codex"));
+    log_stage_selection_outcome(&Silent, &BUFFER, "review", Some("codex"), &refused);
+    let odd = set_project_stage_impl(&h.store, &h.ai, "/dev/acme", "../x", None);
+    log_stage_selection_outcome(&Silent, &BUFFER, "../x", None, &odd);
+
+    let records = records(&BUFFER);
+    assert_eq!(records.len(), 3);
+    assert_eq!(records[0].level, LogLevel::Info);
+    assert_eq!(field(&records[0], "scope"), Some("stage"));
+    assert_eq!(field(&records[0], "stage"), Some("work"));
+    assert_eq!(field(&records[0], "vendor"), Some("claude_code"));
+    assert_eq!(field(&records[0], "outcome"), Some("ok"));
+    assert_eq!(records[1].level, LogLevel::Warn);
+    assert_eq!(field(&records[1], "stage"), Some("review"));
+    assert_eq!(field(&records[1], "outcome"), Some(ERR_NOT_VERIFIED));
+    assert_eq!(field(&records[2], "stage"), Some("unknown"));
+    assert_eq!(field(&records[2], "outcome"), Some(ERR_UNKNOWN_STAGE));
+}

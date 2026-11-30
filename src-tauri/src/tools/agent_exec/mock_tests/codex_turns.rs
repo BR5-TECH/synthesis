@@ -39,8 +39,11 @@ fn codex_runs_end_to_end_against_the_mock() {
 fn a_resumed_codex_turn_uses_its_own_grammar() {
     let harness = harness_for("codex");
     let mut request = task("continue");
-    request.resume =
-        Some(SessionRef { session_id: Some("sess-earlier".into()), continuation_token: None });
+    request.resume = Some(SessionRef {
+        session_id: Some("sess-earlier".into()),
+        continuation_token: None,
+        vendor: None,
+    });
 
     // The resumed vector carries the same bypass flag as a fresh one, and no
     // `--sandbox`, which `exec resume` does not accept (CDX-FR-04, CDX-FR-11).

@@ -248,6 +248,12 @@ impl TurnScript {
         self
     }
 
+    /// EAC-FR-WLOC: the executor reports `vendor` as the vendor of the session.
+    pub(crate) fn with_session_vendor(mut self, vendor: &str) -> Self {
+        self.inner = self.inner.with_session_vendor(vendor);
+        self
+    }
+
     /// The turn answers with a vendor session the next turn can resume.
     pub(crate) fn leaves_a_session(mut self) -> Self {
         self.inner = self.inner.with_session("s1");

@@ -35,8 +35,8 @@ pub const SEARCH_NAME: &str = "search_plan_issues";
 pub const READ_NAME: &str = "read_plan_issue";
 
 /// PIR-FR-VMSF: the fixed descriptions of the contract surface.
-pub const LIST_DESCRIPTION: &str = "List the issues of the delivery plan: the issues of the selected GitHub Project. Filter by state, Type, milestone, Status, label, or parent. The first page also gives the catalog: the milestones, the Types, the Status options, and the labels that exist. Use it to see what the plan holds before you propose a change.";
-pub const SEARCH_DESCRIPTION: &str = "Search the issues of the delivery plan by words in the title or the body. Use it to find out whether the plan already holds an issue for a part of a design.";
+pub const LIST_DESCRIPTION: &str = "List the issues of the delivery plan: the issues of the selected GitHub Project. Filter by state, Type, milestone, Status, label, or parent. The first page reads the plan from GitHub now, and also gives the catalog: the milestones, the Types, the Status options, and the labels that exist. Use it to see what the plan holds before you propose a change.";
+pub const SEARCH_DESCRIPTION: &str = "Search the issues of the delivery plan by words in the title or the body. It reads the plan from GitHub now. Use it to find out whether the plan already holds an issue for a part of a design.";
 pub const READ_DESCRIPTION: &str = "Read one issue of the delivery plan in full by its number: body, labels, milestone, parent, sub-issues, Status, and relations. It reads no issue that is not part of the plan.";
 
 /// PIR contract surface, "Refusals".
@@ -408,7 +408,7 @@ where
             total,
             offset: page.offset,
             read_at: page.read_at,
-            stale: false,
+            stale: page.stale,
             issues: rows.into_iter().map(PlanIssueRowOut::from).collect(),
             catalog,
         })
@@ -440,7 +440,7 @@ where
         Ok(SearchPlanIssuesOutput {
             total: found.total,
             read_at: found.read_at,
-            stale: false,
+            stale: found.stale,
             issues: found.hits.into_iter().map(SearchHitOut::from).collect(),
         })
     }

@@ -334,3 +334,24 @@ export interface ProjectAgenticIntegration {
   /** The recorded override, whether or not it still resolves. */
   overrideVendor: AgenticVendorId | null;
 }
+
+/** AIC-FR-HOCA: the two graduation stages a project can give their own CLI. */
+export type GraduationStage = "work" | "review";
+
+/** AIC-FR-TYCZ: how one graduation stage resolved. */
+export interface StageIntegration {
+  /** The vendor that runs the stage, or null when nothing resolves. */
+  vendor: AgenticVendorId | null;
+  /** `overridden`, `inherited` (follows the project), or `override_unavailable`. */
+  resolution: AiResolution;
+  /** The stored override, whether or not it still resolves. */
+  overrideVendor: AgenticVendorId | null;
+}
+
+/** AIC-FR-TYCZ: the answer of "get project agentic stage integrations". */
+export interface ProjectAgenticStageIntegrations {
+  work: StageIntegration;
+  review: StageIntegration;
+  /** The verified CLI-kind vendors, in catalog order. */
+  choosable: AgenticVendorId[];
+}

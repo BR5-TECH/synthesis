@@ -91,7 +91,9 @@ impl Fixture {
     /// Reject every row of every proposal, so no row waits.
     fn decide_all(&self) {
         for proposal in self.proposals() {
-            for row in &proposal.rows {
+            for row in
+                proposal.rows.iter().filter(|r| r.state == crate::map_plan::RowState::Waiting)
+            {
                 crate::map_plan::reject_row(
                     &self.plan.app(),
                     &self.plan.discussion_id,
@@ -801,9 +803,10 @@ fn each_call_is_logged_without_content() {
     }
 }
 
-// PPT-FR-XMZF, PPT-FR-UZEK, GDP-FR-PBSD, TLC-FR-18, TLC-FR-MOWF: the tool reads
-// the Types and the labels once each, and each changed issue in full and as the
-// read cache holds it. The Status options come from the read cache. It writes
+// PPT-FR-XMZF, PPT-FR-UZEK, PPT-FR-IPBW, GDP-FR-PBSD, TLC-FR-18, TLC-FR-MOWF:
+// the tool reads the Types and the labels once each, and each changed issue in
+// full and as the read cache holds it. A row with a milestone or a Status reads
+// the plan from GitHub once, and a call with neither does not. It writes
 // nothing, and carries no credential in an argument or a record.
 #[test]
 fn a_call_reads_only_what_it_needs_and_carries_no_credential() {
@@ -819,7 +822,18 @@ fn a_call_reads_only_what_it_needs_and_carries_no_credential() {
     calls.sort();
     let project = crate::delivery::github::tests::fake::PROJECT;
     let detail = format!("read_issue_detail 2 {project}");
-    assert_eq!(calls, ["list_issue_types", "list_labels", "read_issue 2", detail.as_str()]);
+    let project_read = format!("read_project {project}");
+    assert_eq!(
+        calls,
+        [
+            "list_issue_types",
+            "list_labels",
+            "read_issue 2",
+            detail.as_str(),
+            "read_milestones",
+            project_read.as_str()
+        ]
+    );
     assert!(f.plan.h.fake.writes().is_empty());
     f.decide_all();
     f.plan.h.fake.lock().calls.clear();
@@ -832,8 +846,18 @@ fn a_call_reads_only_what_it_needs_and_carries_no_credential() {
     calls.sort();
     assert_eq!(
         calls,
+        ["read_issue 2", detail.as_str(), "read_milestones", project_read.as_str()],
+        "one issue is read once, and the plan is read once for the Status options"
+    );
+    f.decide_all();
+    f.plan.h.fake.lock().calls.clear();
+    f.rows(json!([modify("a", 2, json!({ "title": "Again" }))])).unwrap();
+    let mut calls = f.plan.h.fake.calls();
+    calls.sort();
+    assert_eq!(
+        calls,
         ["read_issue 2", detail.as_str()],
-        "one issue is read once, and the Status options come from the cache"
+        "no milestone and no Status: no plan read"
     );
     let text = format!("{:?}{}", DESCRIPTION, f.tool().parameters());
     assert!(!text.contains(SECRET) && !text.to_lowercase().contains("token"));

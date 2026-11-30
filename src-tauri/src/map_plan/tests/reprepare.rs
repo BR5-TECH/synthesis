@@ -286,7 +286,7 @@ fn the_request_names_each_failed_row() {
     let mut proposal = record(&plan, vec![stale_row("m", 18), stale_row("n", 11)]);
     let fail = |row: &mut MapPlanRow, code: &str| {
         row.state = RowState::Failed;
-        row.error = Some(crate::map_plan::RowError { code: code.into(), message: String::new() });
+        row.error = Some(crate::map_plan::RowError { code: code.into(), ..Default::default() });
     };
     let mut created = create_row("c", new_issue("Docs"));
     fail(&mut created, "label_unknown");

@@ -34,6 +34,7 @@ fn resumed(token: Option<&str>) -> AgentTaskRequest {
     request.resume = Some(SessionRef {
         session_id: Some(CODEX_THREAD_ID.into()),
         continuation_token: token.map(str::to_string),
+        vendor: None,
     });
     request
 }
@@ -401,6 +402,7 @@ fn only_a_resume_refused_before_launch_ran_nothing() {
         session: Some(SessionRef {
             session_id: Some(CODEX_THREAD_ID.to_string()),
             continuation_token: None,
+            vendor: None,
         }),
         ..super::super::launch_outcome::resume_unavailable(std::time::Instant::now())
     };

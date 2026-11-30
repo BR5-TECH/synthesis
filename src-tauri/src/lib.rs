@@ -19,6 +19,7 @@ pub mod ai_api;
 pub mod ai_openrouter;
 pub mod ai_shared;
 pub mod artifacts;
+pub mod backoff;
 pub mod bm25_index;
 pub mod change_action_requests;
 pub mod change_history;
@@ -609,6 +610,7 @@ pub fn run() {
             map_plan::reopen_map_plan_row,
             map_plan::request_map_plan_reprepare,
             map_plan::read_map_plan_catalog,
+            map_plan::retry_map_plan_row,
             comments::add_comment,
             comments::set_discussion_resolution,
             comments::reanchor_discussion_fragment,
@@ -681,6 +683,8 @@ pub fn run() {
             agentic::clear_agentic_integration,
             agentic::get_project_agentic_integration,
             agentic::set_project_agentic_integration,
+            agentic::get_project_agentic_stage_integrations,
+            agentic::set_project_agentic_stage_integration,
             project_settings::load_project_docker_images,
             openspec::get_openspec_status,
             openspec::change::read_openspec_change,

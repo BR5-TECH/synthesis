@@ -142,6 +142,9 @@ pub fn refused_count(refusal: &PlanRefusal) -> usize {
 pub struct Needs {
     pub types: bool,
     pub labels: bool,
+    /// PPT-FR-IPBW: a row names a milestone or a Status, so the plan is read
+    /// from GitHub before the check.
+    pub plan: bool,
     /// The plan issues that the modify rows name.
     pub numbers: Vec<u64>,
     /// A milestone row needs every milestone of the repository (PPT-NFR).
@@ -299,6 +302,9 @@ fn check_issue_row(
     if given(&row.type_name).is_some() {
         needs.types = true;
     }
+    if row.milestone.is_some() || row.status.is_some() {
+        needs.plan = true;
+    }
     if !names(&row.labels).is_empty() {
         needs.labels = true;
     }
@@ -404,6 +410,7 @@ pub(super) fn waiting(key: &str, fields: RowFields) -> MapPlanRow {
         blocked_by: None,
         error: None,
         result: None,
+        progress: None,
     }
 }
 

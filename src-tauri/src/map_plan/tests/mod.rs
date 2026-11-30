@@ -23,6 +23,7 @@ mod recording;
 mod refusals;
 mod reopening;
 mod reprepare;
+mod retrying;
 mod updating;
 
 const AT: &str = "2026-03-01T10:00:00Z";
@@ -116,6 +117,7 @@ fn row(key: &str, fields: RowFields) -> MapPlanRow {
         blocked_by: None,
         error: None,
         result: None,
+        progress: None,
     }
 }
 

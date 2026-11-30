@@ -9,7 +9,7 @@ The surface on which the author decides the work that an agent proposed for the 
 
 ### Operations and statuses
 1. **MPV-FR-UXHR** Each row of a proposal has one **operation**: `added` for a `create_issue` row and for a `create_milestone` row, `withdrawn` for a `modify_issue` row that closes the issue with the reason `not_planned`, `changed` for every other `modify_issue` row and for every `modify_milestone` row, and `change` for a `new_draft` row.
-2. **MPV-FR-JXFA** Each row has one **status**: `applying` while its decision runs, else `pending` for `waiting`, `applied` for `accepted`, `rejected` for `rejected`, and `failed` for `failed`.
+2. **MPV-FR-JXFA** Each row has one **status**: `applying` while its decision or its retry runs, else `pending` for `waiting`, `applied` for `accepted`, `rejected` for `rejected`, and `failed` for `failed`.
 3. **MPV-FR-LOSO** The **status of a proposal** is `applying` while any row is `applying`, else `pending` while any row is `pending`, else `failed` while any row is `failed`, else `rejected` when every row is `rejected`, else `applied`.
 4. **MPV-FR-FDDK** A status always shows as a dot and its lowercase word together. `pending` uses `--warn`, `applying` uses `--live` with a pulsing dot, `applied` uses `--ok`, and `rejected` and `failed` use `--danger`. The one exception is a list entry (MPV-FR-ENVX), which shows the dot alone with the word as its accessible name.
 5. **MPV-FR-WKNB** The **summary** of a proposal counts its rows by operation in the order `changed`, `added`, `withdrawn`, `change`, and leaves out a count of zero: for example `2 changed, 1 added, 1 withdrawn`. A proposal of one issue row starts with the issue reference: `#18, 1 changed`.
@@ -62,6 +62,8 @@ The surface on which the author decides the work that an agent proposed for the 
 37. **MPV-FR-XYDR** **Accept** invokes `"accept map plan row (discussion id, proposal id, row key)"`, with the edits of the row where it has any (MPV-FR-EDAC), and **Reject** invokes `"reject map plan row (discussion id, proposal id, row key)"`, for that row alone. **Undo** invokes `"reopen map plan row (discussion id, proposal id, row key)"`. A decision changes no other row.
 38. **MPV-FR-PTUT** **Discuss** puts the focus on the composer of the discussion of the proposal. In the Map tab, the item of the row is its focus node, as **Discuss** of the issue view does (per `SMP-specification-map.md` SMP-FR-IHFM). An `added` or `change` row keeps the focus node of the thread. The sheet stays open.
 39. **MPV-FR-WQKV** The footer of a `failed` row shows a one-line strip on the danger-soft ground with the typed error text. A `changed_on_tracker` error says that the issue changed on GitHub after it was read, and that nothing was sent. A failed row offers neither **Accept** nor **Reject**.
+39. **MPV-FR-NOZO** Below the strip, a failed row whose error is retryable (per `../core/MPR-map-plan-proposals.md` MPR-FR-MKZB) shows **Retry** as the primary control, after the re-prepare control of MPV-FR-AAFF as **Accept** stands after **Reject**. It invokes `"retry map plan row (discussion id, proposal id, row key)"`. A row of `../core/MPR-map-plan-proposals.md` MPR-FR-OMDY shows no re-prepare control.
+39. **MPV-FR-XNSC** A failed row whose progress holds an issue (per `../core/MPR-map-plan-proposals.md` MPR-FR-TVOR) names that issue in the strip as `#N`, a link that opens through `"open tracker link (url)"`. Where its Project item is not written, the strip says that the issue is not on the Project yet.
 40. **MPV-FR-AAFF** Below the strip, a failed row shows `@agent was asked to prepare it again` where the proposal records a re-prepare request (per `../core/MPR-map-plan-proposals.md` MPR-FR-LJRO). Otherwise it shows **Ask @agent to re-prepare**, which invokes `"request map plan reprepare (discussion id, proposal id)"`. The control is disabled while a row is `pending`. `agent` is the handle of the agent that proposed.
 40. **MPV-FR-CGOG** A `changed` row whose new parent is an `added` row of the same proposal shows the Parent field change with the title of that row as the value after. The rules of MPV-FR-FUQG and MPV-FR-YEIH apply to it.
 41. **MPV-FR-FUQG** A row whose parent is an `added` row of the same proposal shows `Waiting for its parent` with the title of the parent while that parent is `pending`. Its **Accept** is disabled with that reason as its accessible description. When the parent is applied, the row is accepted as any row is.
@@ -91,14 +93,15 @@ The surface on which the author decides the work that an agent proposed for the 
 ### Review bar
 45. **MPV-FR-MTSP** While any row is `pending`, a **review bar** on the accent-soft ground ends the sheet: `reviewing change n of N` for the selected row, **Previous**, **Next**, a flexible space, **Reject all**, and **Accept all**. **Previous** is disabled on the first row and **Next** on the last.
 46. **MPV-FR-TWSY** **Accept all** accepts each `pending` row that is not blocked, one after the other, in proposal order, and sends each row with its edits (MPV-FR-EDAC). **Reject all** rejects each `pending` row the same way. A refused or failed row does not stop the next one. Rows that are not `pending` are not touched.
+46. **MPV-FR-BCWB** While any row is `failed` with a retryable error, the review bar, and the neutral line of MPV-FR-IZLJ, show **Retry failed (N)**, where N is the count of those rows. It retries each of them, one after the other, in proposal order. A failed retry does not stop the next one.
 47. **MPV-FR-IZLJ** When no row is `pending`, the review bar is a neutral line on the panel ground: `All rows decided: A applied, R rejected`, and `, F failed` where any row failed.
 
 ### State, keyboard, and feedback
 48. **MPV-FR-CZDO** The summary row, the sheet, and the map marks of `DBR-delivery-board.md` read one shared state of the proposals of the tab. That state follows `"map plan proposals changed"` and re-reads the proposals of the discussion. It also holds the draft edits of the rows (MPV-FR-LCDR). A decision made in another window shows without a reload.
 49. **MPV-FR-XAOG** Every list entry is focusable and **Enter** or **Space** selects it. Every control of the detail, the review bar, and the expand line of the body diff is reachable and operable by keyboard alone. A change of the status of a row is announced to assistive technology.
 50. **MPV-FR-FESO** The composer of the discussion stays usable while a proposal has a `pending` row.
-51. **MPV-FR-WKVL** An applied row that wrote to GitHub or created a draft shows an Info toast, and a failed decision shows an Error toast (per `NTF-notifications.md` NTF-FR-TSRL). The row keeps its own status and error.
-52. **MPV-FR-XYXY** A summary row whose rows are all decided stays in the thread as the record of what was decided. Its sheet stays readable, and offers only **Undo** and the re-prepare control.
+51. **MPV-FR-WKVL** An applied row that wrote to GitHub or created a draft shows an Info toast, and a failed decision or retry shows an Error toast (per `NTF-notifications.md` NTF-FR-TSRL). The row keeps its own status and error.
+52. **MPV-FR-XYXY** A summary row whose rows are all decided stays in the thread as the record of what was decided. Its sheet stays readable, and offers only **Undo**, **Retry**, **Retry failed (N)**, and the re-prepare control.
 53. **MPV-FR-KMJX** The surface logs a decision, its outcome, and its typed error through the frontend logging helper. No record carries a title, a body, a label name, or a draft name.
 
 ## Wireframes
@@ -143,7 +146,9 @@ Delivery canvas
   - `"reopen map plan row (discussion id, proposal id, row key)"` — owned by `../core/MPR-map-plan-proposals.md`.
   - `"read map plan catalog"` — owned by `../core/MPR-map-plan-proposals.md`.
   - `"read github plan issue (number)"` — owned by `../core/GDP-github-delivery-plan.md`.
+  - `"retry map plan row (discussion id, proposal id, row key)"` — owned by `../core/MPR-map-plan-proposals.md`.
   - `"request map plan reprepare (discussion id, proposal id)"` — owned by `../core/MPR-map-plan-proposals.md`.
+  - `"open tracker link (url)"` — owned by `../core/GDP-github-delivery-plan.md`.
   - `"map plan proposals changed"` — an event of `../core/MPR-map-plan-proposals.md`.
 
 ## Non-functional requirements

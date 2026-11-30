@@ -28,6 +28,8 @@ interface Backend {
   gate: (() => void)[];
   holdSaves: boolean;
   refuse: string | null;
+  /** The vendors "set project agentic stage integration" received. */
+  stageSets: (string | null)[];
 }
 
 function backend(stored: Partial<Stored> = {}): Backend {
@@ -37,7 +39,7 @@ function backend(stored: Partial<Stored> = {}): Backend {
     graduationTotalTimeLimitMs: null,
     ...stored,
   };
-  const b: Backend = { saves: [], gate: [], holdSaves: false, refuse: null };
+  const b: Backend = { saves: [], gate: [], holdSaves: false, refuse: null, stageSets: [] };
   invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
     switch (cmd) {
       case "append_log_records":
@@ -74,6 +76,22 @@ function backend(stored: Partial<Stored> = {}): Backend {
               reject(e);
             }
           });
+        });
+      }
+      // SET-FR-EHKP: two verified CLIs, so the stage rows render.
+      case "get_project_agentic_integration":
+        return Promise.resolve({ vendor: "claude_code", resolution: "inherited", overrideVendor: null });
+      case "get_project_agentic_stage_integrations":
+      case "set_project_agentic_stage_integration": {
+        const vendor = (args as { vendor?: string | null } | undefined)?.vendor ?? null;
+        if (cmd === "set_project_agentic_stage_integration") b.stageSets.push(vendor);
+        const work = vendor
+          ? { vendor, resolution: "overridden", overrideVendor: vendor }
+          : { vendor: "claude_code", resolution: "inherited", overrideVendor: null };
+        return Promise.resolve({
+          work,
+          review: { vendor: "claude_code", resolution: "inherited", overrideVendor: null },
+          choosable: ["claude_code", "codex"],
         });
       }
       default:
@@ -208,6 +226,20 @@ describe("Project settings — Graduation loop sliders", () => {
     });
     expect(slider("stage-time-limit")).toHaveAttribute("aria-valuetext", "4 h");
     // SET-FR-WTOS: outside the section dirty state — no save control.
+    expect(screen.queryByRole("button", { name: /^save/i })).toBeNull();
+  });
+
+  it("SET-FR-EHKP, SET-FR-NCSF: the stage rows follow the sliders and a choice saves at once, outside the sweep", async () => {
+    const b = backend();
+    const user = userEvent.setup();
+    await openGraduation();
+    const work = (await screen.findByLabelText("Work CLI")) as HTMLSelectElement;
+    const sliders = screen.getByTestId("graduation-loop-settings");
+    const card = screen.getByTestId("graduation-stage-clis");
+    expect(sliders.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.selectOptions(work, "codex");
+    await waitFor(() => expect(b.stageSets).toEqual(["codex"]));
+    expect(b.saves).toHaveLength(0);
     expect(screen.queryByRole("button", { name: /^save/i })).toBeNull();
   });
 

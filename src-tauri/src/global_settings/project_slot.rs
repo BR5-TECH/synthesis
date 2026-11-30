@@ -114,6 +114,12 @@ pub struct ProjectSlot {
     /// GSS-FR-KNUB: team MCP server id to its switch on this computer, a table.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub mcp_switches: std::collections::BTreeMap<String, bool>,
+    /// GSS-FR-XJYW: the graduation stage overrides, stage (`work` or
+    /// `review`) to vendor, a table, so after the scalars. Empty until the
+    /// author chooses. Stored as given; `crate::agentic` resolves a vendor that
+    /// is no longer usable (AIC-FR-TYCZ).
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub agentic_stage_vendors: std::collections::BTreeMap<String, String>,
     /// GSS-FR-EAJV: the personal MCP server records of this project, an array
     /// of tables in the shape of `.synthesis/project.toml`. Kept as tables, so
     /// a record that does not decode stays as it was.

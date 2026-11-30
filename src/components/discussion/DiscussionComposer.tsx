@@ -76,7 +76,7 @@ import {
   type FragmentTarget,
   type ProjectAgent,
 } from "../../types";
-import { isPostAccelerator } from "./composerKeys";
+import { isImeComposing, isPostAccelerator } from "./composerKeys";
 import { useParticipantLabel } from "../../state/projectIdentity";
 import type { TurnDeadline } from "../../state/turnDeadline";
 import { TimeoutBar } from "./TimeoutBar";
@@ -122,6 +122,11 @@ interface ComposerCommon {
    * the draft itself (CMT-FR-07).
    */
   alwaysShowCancel?: boolean;
+  /**
+   * SMP-FR-YLRJ: Escape in the composer with nothing in it acts as the discard
+   * control. Absent, Escape does nothing here.
+   */
+  escapeCancels?: boolean;
   /** Called when the author discards. The text and the attachments are cleared first. */
   onCancel?: () => void;
   /**
@@ -434,6 +439,14 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
    * not offer this event to us while the picker is open.
    */
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // SMP-FR-YLRJ: only a composer with nothing to lose discards on Escape.
+    if (e.key === "Escape" && props.escapeCancels === true && !isImeComposing(e)) {
+      if (body !== "" || quotes.length > 0 || attachments.pending.length > 0) return;
+      e.preventDefault();
+      logDebug(["frontend"], "empty composer discarded with Escape", { mode: props.mode });
+      discard();
+      return;
+    }
     if (!isPostAccelerator(e)) return;
     if (!canPost || postingRef.current) return;
     e.preventDefault();

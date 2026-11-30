@@ -15,6 +15,13 @@
  * `changed_on_tracker`. With `?mapProposalParent` #49 also moves under the
  * new issue `rnew`, and waits for it. Accept, reject, undo, and the re-prepare request change
  * the proposals in memory and emit `map-plan-proposals-changed`.
+ *
+ * With `?mapProposalRetry` (use it with `?mapProposal`) `map-1` holds a third
+ * proposal `pp-retry` (MPV-FR-NOZO, MPV-FR-XNSC, MPV-FR-BCWB): a change of #55
+ * and a new issue that failed with a retryable `partial_edit` (the new issue
+ * #91 exists and is not on the Project), a change of #57 that failed with
+ * `changed_on_tracker`, and a pending change of #58.
+ * `retry_map_plan_row` accepts a retryable failed row.
  */
 
 import { NOT_HANDLED } from "./mock-github-polling";
@@ -181,6 +188,56 @@ if (flag("mapProposal")) {
     createdAt: "2026-11-17T08:39:00Z",
     updatedAt: at,
   });
+  if (flag("mapProposalRetry")) {
+    const retryAt = "2026-11-17T09:20:00Z";
+    const unavailable = (message: string) => ({ code: "partial_edit", cause: "github_unavailable", message, retryable: true });
+    proposals.push({
+      id: "pp-retry",
+      discussionId: "map-1",
+      commentId: "map-1-c5",
+      createdAt: retryAt,
+      rows: [
+        row(
+          "r55",
+          "modify_issue",
+          { number: 55, title: "Payout limits", baseUpdatedAt: retryAt, changes: [{ field: "status", before: "Todo", after: "In Progress" }] },
+          {
+            state: "failed",
+            error: unavailable("GitHub did not answer. The change is not complete."),
+            progress: { firstAttemptAt: retryAt, fieldsDone: [] },
+          },
+        ),
+        row(
+          "rcreate",
+          "create_issue",
+          { title: "Payout audit log", type: "Task", milestone: { number: 4, title: "GA" }, labels: ["payments"], body: "## Description\n\nEach payout is logged.\n" },
+          {
+            state: "failed",
+            error: unavailable("GitHub did not answer while the issue was added to the Project."),
+            progress: {
+              firstAttemptAt: retryAt,
+              issue: { number: 91, url: "https://github.com/acme/platform/issues/91", nodeId: "I_91", projectItem: false, parent: false },
+            },
+          },
+        ),
+        row(
+          "r57",
+          "modify_issue",
+          { number: 57, title: "Refund webhook", baseUpdatedAt: retryAt, changes: [{ field: "status", before: "Todo", after: "Done" }] },
+          { state: "failed", error: { code: "changed_on_tracker", message: "The item changed on the tracker.", retryable: false } },
+        ),
+        row("r58", "modify_issue", {
+          number: 58,
+          title: "Payout currency",
+          baseUpdatedAt: retryAt,
+          changes: [{ field: "status", before: "Todo", after: "In Progress" }],
+        }),
+      ],
+    });
+    const t = threads[threads.length - 1];
+    t.comments.push(agentSays("map-1-c5", "I made the payout changes. Two of them failed because GitHub did not answer.", "pp-retry", retryAt));
+    t.updatedAt = retryAt;
+  }
   nextThread = 2;
 }
 
@@ -298,7 +355,15 @@ function decide(cmd: string, a: Record<string, any>): unknown {
   }
   const r = p.rows.find((x: any) => x.key === a.rowKey);
   if (!r) return Promise.reject({ code: "row_not_found", message: "The row is gone." });
-  if (cmd === "reopen_map_plan_row") {
+  if (cmd === "retry_map_plan_row") {
+    // MPR-FR-SKZQ: only a row that failed for a temporary cause goes again.
+    if (r.state !== "failed" || r.error?.retryable !== true)
+      return Promise.reject({ code: "row_not_retryable", message: "The row cannot be retried." });
+    r.state = "accepted";
+    r.error = null;
+    const number = r.kind === "modify_issue" ? r.fields.number : (r.progress?.issue?.number ?? 90);
+    r.result = { issueNumber: number, issueUrl: `https://github.com/acme/platform/issues/${number}` };
+  } else if (cmd === "reopen_map_plan_row") {
     if (r.state !== "rejected") return Promise.reject({ code: "row_not_rejected", message: "Only a rejected row can be reopened." });
     r.state = "waiting";
   } else if (r.state !== "waiting") {
@@ -397,6 +462,7 @@ export function mapDiscussionsInvoke(cmd: string, a: Record<string, any>): unkno
     case "accept_map_plan_row":
     case "reject_map_plan_row":
     case "reopen_map_plan_row":
+    case "retry_map_plan_row":
     case "request_map_plan_reprepare":
       return decide(cmd, a);
     default:

@@ -372,6 +372,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "reopen_map_plan_row",
     "request_map_plan_reprepare",
     "read_map_plan_catalog",
+    "retry_map_plan_row",
     "add_comment",
     "set_discussion_resolution",
     "reanchor_discussion_fragment",
@@ -473,6 +474,8 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "clear_agentic_integration",
     "get_project_agentic_integration",
     "set_project_agentic_integration",
+    "get_project_agentic_stage_integrations",
+    "set_project_agentic_stage_integration",
     // Docker backend (GSS-global-settings-storage.md GSS-FR-35..GSS-FR-40 /
     // GLS-global-settings.md GLS-FR-29..GLS-FR-31). `resolve_docker_backend` is
     // deliberately absent for the same reason `resolve_agentic_invocation` is:

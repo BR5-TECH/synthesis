@@ -100,7 +100,8 @@ fn the_body_names_urls_and_error_codes() {
         ..RowResult::default()
     });
     proposal.rows[1].state = RowState::Failed;
-    proposal.rows[1].error = Some(RowError { code: "label_unknown".into(), message: "m".into() });
+    proposal.rows[1].error =
+        Some(RowError { code: "label_unknown".into(), message: "m".into(), ..Default::default() });
     let body = follow_up_body(&proposal, "arch");
     assert!(body.contains("Accepted: #57 \"Epic\" (https://github.com/acme/widgets/issues/57)."));
     assert!(body.contains("Failed: #7 \"Issue 7\" (label_unknown)."), "{body}");

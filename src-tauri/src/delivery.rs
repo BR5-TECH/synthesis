@@ -52,11 +52,49 @@ pub struct DeliveryError {
     /// DSR-FR-ULON, GDP-FR-MSVS: the tracker items a failed call created.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_urls: Option<Vec<String>>,
+    /// GDP-FR-MSVS, GDP-FR-WIJB: why an edit stopped and what it wrote
+    /// before. Boxed, so the error stays small. In process only.
+    #[serde(skip)]
+    pub stop: Option<Box<EditStop>>,
+}
+
+/// GDP-FR-MSVS, GDP-FR-WIJB: why an edit of several writes stopped, and what
+/// it wrote before it stopped.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct EditStop {
+    /// The code of the error that stopped a `partial_edit`.
+    pub cause: Option<String>,
+    /// What an issue edit wrote before it stopped.
+    pub partial: Option<crate::delivery::github::edits::PartialWrite>,
 }
 
 impl DeliveryError {
     pub fn new(code: &str, message: impl Into<String>) -> Self {
-        Self { code: code.to_string(), message: message.into(), report: None, created_urls: None }
+        Self {
+            code: code.to_string(),
+            message: message.into(),
+            report: None,
+            created_urls: None,
+            stop: None,
+        }
+    }
+
+    /// GDP-FR-MSVS: the code of the error that stopped a `partial_edit`.
+    pub fn cause(&self) -> Option<&str> {
+        self.stop.as_ref().and_then(|s| s.cause.as_deref())
+    }
+
+    pub fn set_cause(&mut self, cause: String) {
+        self.stop.get_or_insert_with(Box::default).cause = Some(cause);
+    }
+
+    /// GDP-FR-WIJB: what an issue edit wrote before it stopped.
+    pub fn set_partial(&mut self, partial: crate::delivery::github::edits::PartialWrite) {
+        self.stop.get_or_insert_with(Box::default).partial = Some(partial);
+    }
+
+    pub fn take_partial(&mut self) -> Option<crate::delivery::github::edits::PartialWrite> {
+        self.stop.as_mut().and_then(|s| s.partial.take())
     }
 
     pub fn no_project() -> Self {

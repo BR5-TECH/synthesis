@@ -72,6 +72,7 @@ fn an_oversized_request_names_the_limit_it_exceeded() {
     huge_resume.resume = Some(SessionRef {
         session_id: Some("z".repeat(LIMIT_RESUME_FIELD + 1)),
         continuation_token: None,
+        vendor: None,
     });
     assert_eq!(
         run(&harness, runtime.clone(), huge_resume).unwrap_err(),
@@ -367,8 +368,11 @@ fn every_vendor_is_told_the_response_contract_in_the_same_words() {
     let mut input = serde_json::Map::new();
     input.insert("context".into(), json!(IN_INPUT));
     loaded.input = Some(input);
-    loaded.resume =
-        Some(SessionRef { session_id: Some(IN_RESUME.to_string()), continuation_token: None });
+    loaded.resume = Some(SessionRef {
+        session_id: Some(IN_RESUME.to_string()),
+        continuation_token: None,
+        vendor: None,
+    });
     run(&harness, runtime.clone(), loaded).expect("runs");
     let (_, second) = split_task_document(&runtime.only_run().stdin);
     assert_eq!(second, contracts[0], "the contract does not vary with the task");
@@ -406,7 +410,7 @@ fn envelope_field_names() -> Vec<String> {
             reason: "r".into(),
             questions: vec![AgentEscalationQuestion { question: "q".into(), options: Vec::new() }],
         }),
-        session: Some(SessionRef { session_id: None, continuation_token: None }),
+        session: Some(SessionRef { session_id: None, continuation_token: None, vendor: None }),
         metadata: Some(serde_json::Map::new()),
     };
     serde_json::to_value(populated)
@@ -594,8 +598,11 @@ fn task_data_appears_only_on_stdin() {
     let mut input = serde_json::Map::new();
     input.insert("secret_context".into(), json!(INPUT_VALUE));
     request.input = Some(input);
-    request.resume =
-        Some(SessionRef { session_id: Some(RESUME_TOKEN.to_string()), continuation_token: None });
+    request.resume = Some(SessionRef {
+        session_id: Some(RESUME_TOKEN.to_string()),
+        continuation_token: None,
+        vendor: None,
+    });
 
     let outcome = run(&harness, runtime.clone(), request).expect("runs");
     let recorded = runtime.only_run();

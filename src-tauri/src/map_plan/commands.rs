@@ -97,6 +97,19 @@ pub async fn reopen_map_plan_row(
     run_off_thread(move || deciding::reopen_row(&app, &discussion_id, &proposal_id, &row_key)).await
 }
 
+/// `"retry map plan row (discussion id, proposal id, row key)"` (MPR-FR-SKZQ).
+/// The body makes GitHub requests, so it runs off the window thread.
+#[project_scope_macros::project_scoped]
+#[tauri::command]
+pub async fn retry_map_plan_row(
+    app: tauri::AppHandle,
+    discussion_id: String,
+    proposal_id: String,
+    row_key: String,
+) -> Result<MapPlanProposal, MapPlanError> {
+    run_off_thread(move || deciding::retry_row(&app, &discussion_id, &proposal_id, &row_key)).await
+}
+
 /// `"request map plan reprepare (discussion id, proposal id)"` (MPR-FR-GIJN).
 #[project_scope_macros::project_scoped]
 #[tauri::command]

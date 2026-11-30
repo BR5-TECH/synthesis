@@ -223,6 +223,11 @@ pub struct GraduationResumeRef {
     pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub continuation_token: Option<String>,
+    /// GXD-FR-GBBC / EAC-FR-WLOC: the vendor the executor reported for the
+    /// session, carried back unchanged. `None` in a record written before the
+    /// field existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vendor: Option<String>,
 }
 
 // ---------------------------------------------------------------------------

@@ -8643,6 +8643,18 @@ function mockPathOrigin(vendor: string, path: string): "detected" | "user_suppli
   return path.trim() === mockDetectedCliPath(vendor) ? "detected" : "user_supplied";
 }
 
+/** SET-FR-EHKP: the stage overrides the harness holds for its one project. */
+const stageOverrides: Partial<Record<"work" | "review", string>> = {};
+function stageIntegrations() {
+  const stage = (name: "work" | "review") => {
+    const override = stageOverrides[name] ?? null;
+    return override
+      ? { vendor: override, resolution: "overridden", overrideVendor: override }
+      : { vendor: "claude_code", resolution: "inherited", overrideVendor: null };
+  };
+  return { work: stage("work"), review: stage("review"), choosable: ["claude_code", "codex"] };
+}
+
 async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<any> {
   const a = args ?? {};
   invokeLog.push({ cmd, args: a });
@@ -12127,6 +12139,14 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return { vendor: "claude_code", resolution: "inherited", overrideVendor: null };
     case "set_project_agentic_integration":
       return { vendor: a.vendor ?? null, resolution: a.vendor ? "overridden" : "inherited", overrideVendor: a.vendor ?? null };
+    // SET-FR-EHKP: both CLIs verified, so the Implementation section shows
+    // the Work CLI and Review CLI rows.
+    case "get_project_agentic_stage_integrations":
+      return stageIntegrations();
+    case "set_project_agentic_stage_integration":
+      if (a.vendor) stageOverrides[a.stage as "work" | "review"] = a.vendor;
+      else delete stageOverrides[a.stage as "work" | "review"];
+      return stageIntegrations();
 
     // ---- ai api integrations --------------------------------------------
     case "list_ai_api_integrations":

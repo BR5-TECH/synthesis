@@ -2,8 +2,8 @@
 
 use crate::delivery::github::delivery_target;
 use crate::delivery::github::edits::{
-    apply_row, CloseReason, IssueChangeRow, MilestoneChangeRow, MilestoneState, NewIssueRow,
-    NewMilestoneRow, RowWrite,
+    apply_row, CloseReason, CreateResume, IssueChangeRow, MilestoneChangeRow, MilestoneState,
+    NewIssueRow, NewMilestoneRow, PartialWrite, RowWrite,
 };
 use crate::fs::RootFs;
 use crate::github_polling::records::is_configuration_error;
@@ -12,21 +12,25 @@ use crate::project::ProjectState;
 use super::errors::{error, ERR_DRAFT_CREATE_FAILED, ERR_ROW_INVALID, ERR_ROW_NOT_FOUND};
 use super::model::{
     CreateIssueFields, CreateMilestoneFields, MapPlanError, MapPlanProposal, ModifyIssueFields,
-    ModifyMilestoneFields, NewDraftFields, ParentRef, RowError, RowFields, RowResult,
+    ModifyMilestoneFields, NewDraftFields, ParentRef, RowError, RowFields, RowProgress, RowResult,
 };
 
 /// What the write of a row came to.
 pub(super) enum Applied {
     /// The row is `accepted` with this result.
     Done(Box<RowResult>),
-    /// The row is `failed` with this error. It is final (MPR-FR-QUYY).
-    Failed(RowError),
+    /// The row is `failed` with this error, and with what the attempt wrote
+    /// (MPR-FR-TVOR). Only a retry moves it (MPR-FR-SKZQ).
+    Failed(RowError, Option<Box<PartialWrite>>),
     /// The decision is refused, and the row stays `waiting` (MPR-FR-VMXC).
     Refused(MapPlanError),
 }
 
 fn failed(code: &str, message: &str) -> Applied {
-    Applied::Failed(RowError { code: code.to_string(), message: message.to_string() })
+    Applied::Failed(
+        RowError { code: code.to_string(), message: message.to_string(), ..RowError::default() },
+        None,
+    )
 }
 
 /// Apply the row at `at`. A `new_draft` row makes no request to GitHub.
@@ -39,11 +43,11 @@ pub(super) fn apply_row_kind<R: tauri::Runtime>(
 ) -> Applied {
     match &proposal.rows[at].fields {
         RowFields::NewDraft(fields) => create_draft(app, project, store, fields),
-        RowFields::CreateIssue(fields) => match create_write(proposal, fields) {
+        RowFields::CreateIssue(fields) => match create_write(proposal, at, fields) {
             Ok(write) => write_issue_row(app, write),
             Err(applied) => applied,
         },
-        RowFields::ModifyIssue(fields) => match modify_write(proposal, fields) {
+        RowFields::ModifyIssue(fields) => match modify_write(proposal, at, fields) {
             Ok(write) => write_issue_row(app, write),
             Err(applied) => applied,
         },
@@ -82,7 +86,13 @@ fn write_issue_row<R: tauri::Runtime>(app: &tauri::AppHandle<R>, write: RowWrite
         })),
         // MPR-FR-VMXC: a configuration that is not valid is a refusal.
         Err(e) if is_configuration_error(&e.code) => Applied::Refused(error(&e.code, &e.message)),
-        Err(e) => Applied::Failed(RowError { code: e.code, message: e.message }),
+        Err(mut e) => {
+            let partial = e.take_partial();
+            let cause = e.cause().map(str::to_string);
+            let mut error = RowError { code: e.code, message: e.message, cause, retryable: false };
+            error.retryable = super::rules::retryable(&error);
+            Applied::Failed(error, partial.map(Box::new))
+        }
     }
 }
 
@@ -151,6 +161,7 @@ fn milestone_write(fields: &ModifyMilestoneFields) -> Result<RowWrite, Applied> 
 /// real number of the issue that it created.
 fn create_write(
     proposal: &MapPlanProposal,
+    at: usize,
     fields: &CreateIssueFields,
 ) -> Result<RowWrite, Applied> {
     let parent = match &fields.parent {
@@ -168,7 +179,60 @@ fn create_write(
         },
         parent,
         labels: fields.labels.clone(),
+        resume: create_resume(proposal, at),
+        taken: taken_issues(proposal, at),
     }))
+}
+
+/// GDP-FR-LQWE, MPR-FR-CKKE: the issues that the other rows of the proposal
+/// made or changed, so a lookup for the row at `at` takes none of them. Pure.
+fn taken_issues(proposal: &MapPlanProposal, at: usize) -> Vec<u64> {
+    let mut taken = Vec::new();
+    let others = proposal.rows.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, r)| r);
+    for row in others {
+        taken.extend(row.result.as_ref().and_then(|r| r.issue_number));
+        taken.extend(row.progress.as_ref().and_then(|p| p.issue.as_ref()).map(|i| i.number));
+        if let RowFields::ModifyIssue(fields) = &row.fields {
+            taken.push(fields.number);
+        }
+    }
+    taken
+}
+
+/// MPR-FR-SKZQ, MPR-FR-CKKE: where the retry of a failed create starts. A
+/// first attempt has no resume. A retry with no known issue looks for one from
+/// the first attempt, else from the creation of the proposal.
+fn create_resume(proposal: &MapPlanProposal, at: usize) -> Option<CreateResume> {
+    let row = &proposal.rows[at];
+    if row.state != super::model::RowState::Failed {
+        return None;
+    }
+    let progress = row.progress.clone().unwrap_or_default();
+    Some(CreateResume {
+        issue: progress.issue,
+        since: progress.first_attempt_at.unwrap_or_else(|| proposal.created_at.clone()),
+    })
+}
+
+/// MPR-FR-TVOR: the progress of a row after a failed attempt: what the attempt
+/// wrote, over what earlier attempts wrote. Pure.
+pub(super) fn merged_progress(
+    before: Option<RowProgress>,
+    partial: Option<Box<PartialWrite>>,
+) -> Option<RowProgress> {
+    let mut progress = before.unwrap_or_default();
+    if let Some(partial) = partial.map(|p| *p) {
+        if partial.issue.is_some() {
+            progress.issue = partial.issue;
+        }
+        if !partial.fields_done.is_empty() {
+            progress.fields_done = partial.fields_done;
+        }
+        if partial.updated_at_after.is_some() {
+            progress.updated_at_after = partial.updated_at_after;
+        }
+    }
+    (progress != RowProgress::default()).then_some(progress)
 }
 
 /// A number from a stored value: `7`, `{ "number": 7 }`, or `{ "issue": 7 }`.
@@ -189,6 +253,7 @@ fn number_or_null(value: &serde_json::Value) -> Option<Option<u64>> {
 /// the issue of that row (MPR-FR-EQAX).
 fn modify_write(
     proposal: &MapPlanProposal,
+    at: usize,
     fields: &ModifyIssueFields,
 ) -> Result<RowWrite, Applied> {
     let invalid = || failed(ERR_ROW_INVALID, "The row holds a change that cannot be applied.");
@@ -197,6 +262,15 @@ fn modify_write(
         base_updated_at: fields.base_updated_at.clone(),
         ..IssueChangeRow::default()
     };
+    // MPR-FR-SKZQ, GDP-FR-RXUD: a retry does not write a field again, and
+    // checks the issue against its `updated_at` after the last write.
+    let progress = &proposal.rows[at].progress;
+    if let Some(progress) = progress.as_ref().filter(|p| !p.fields_done.is_empty()) {
+        row.fields_done = progress.fields_done.clone();
+        if let Some(after) = &progress.updated_at_after {
+            row.base_updated_at = after.clone();
+        }
+    }
     for change in &fields.changes {
         let text = || change.after.as_str().map(str::to_string);
         match change.field.as_str() {

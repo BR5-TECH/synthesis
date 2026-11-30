@@ -203,6 +203,7 @@ fn correctable(
         resume: GraduationResumeRef {
             session_id: Some(session_id),
             continuation_token: session.continuation_token.clone(),
+            vendor: session.vendor.clone(),
         },
     })
 }
@@ -218,6 +219,7 @@ fn apply(turn: &mut TurnRequest<'_>, pending: &GraduationAnswerCorrection) {
     turn.resume = Some(SessionRef {
         session_id: pending.resume.session_id.clone(),
         continuation_token: pending.resume.continuation_token.clone(),
+        vendor: pending.resume.vendor.clone(),
     });
 }
 

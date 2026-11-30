@@ -17,6 +17,12 @@ pub(crate) struct NewIssueRow {
     pub milestone: Option<u64>,
     pub parent: Option<u64>,
     pub labels: Vec<String>,
+    /// MPR-FR-SKZQ, GDP-FR-RXUD: where a retry of the row starts, or `None`
+    /// for a first attempt.
+    pub resume: Option<CreateResume>,
+    /// GDP-FR-LQWE, MPR-FR-CKKE: the issues that other rows of the proposal
+    /// hold. A lookup for an issue of this row never takes one of them.
+    pub taken: Vec<u64>,
 }
 
 /// MPR-FR-FBSH: the changed fields of a plan issue. A field that is `None` is
@@ -35,6 +41,10 @@ pub(crate) struct IssueChangeRow {
     pub labels_remove: Vec<String>,
     pub status: Option<String>,
     pub close: Option<CloseReason>,
+    /// MPR-FR-SKZQ, GDP-FR-RXUD: the fields that an earlier attempt wrote.
+    /// A retry does not write them again, and `base_updated_at` is then the
+    /// `updated_at` after the last of them.
+    pub fields_done: Vec<String>,
 }
 
 /// MPR-FR-CMLR: the values of a new milestone.
@@ -90,7 +100,7 @@ impl TrackerEdit<'_> {
     }
 
     /// MPR-FR-YCHW: create the issue of a row and add it to the Project.
-    fn create_row(&mut self, row: &NewIssueRow) -> Result<(u64, String), DeliveryError> {
+    pub(super) fn create_row(&mut self, row: &NewIssueRow) -> Result<(u64, String), DeliveryError> {
         let issue_type = row.issue_type.as_deref().map(|t| self.canonical_type(t)).transpose()?;
         let labels = self.canonical_labels(&row.labels)?;
         self.write_new_issue(
@@ -204,6 +214,10 @@ impl TrackerEdit<'_> {
         field: &str,
         edit: impl FnOnce(&mut Self, &str) -> Result<(), DeliveryError>,
     ) -> Result<(), DeliveryError> {
+        // GDP-FR-RXUD: a resume does not write a field again.
+        if row.fields_done.iter().any(|f| f == field) {
+            return Ok(());
+        }
         let stamp = if done.is_empty() {
             row.base_updated_at.clone()
         } else {
@@ -215,14 +229,19 @@ impl TrackerEdit<'_> {
                 Ok(())
             }
             Err(error) if done.is_empty() || error.code == ERR_PARTIAL_EDIT => Err(error),
-            Err(error) => Err(refusal(
-                ERR_PARTIAL_EDIT,
-                &format!(
-                    "The change stopped after {} of its fields: {}",
-                    done.len(),
-                    error.message
-                ),
-            )),
+            Err(error) => {
+                let mut partial = refusal(
+                    ERR_PARTIAL_EDIT,
+                    &format!(
+                        "The change stopped after {} of its fields: {}",
+                        done.len(),
+                        error.message
+                    ),
+                );
+                // GDP-FR-MSVS, MPR-FR-MKZB: the code of the error that stopped it.
+                partial.set_cause(error.cause().unwrap_or(&error.code).to_string());
+                Err(partial)
+            }
         }
     }
 
@@ -312,11 +331,14 @@ pub(crate) fn apply_row<R: Runtime>(
         plan: &plan,
     };
     let result = match write {
-        RowWrite::Create(row) => edit.create_row(row).map(|(number, url)| RowApplied {
-            number,
-            url: Some(url),
-            fields: Vec::new(),
-        }),
+        RowWrite::Create(row) => {
+            edit.adapter.exclude_from_lookup(&row.taken);
+            let created = match &row.resume {
+                Some(from) => edit.resume_create(row, from),
+                None => edit.create_row(row),
+            };
+            created.map(|(number, url)| RowApplied { number, url: Some(url), fields: Vec::new() })
+        }
         RowWrite::CreateMilestone(row) => edit
             .create_milestone_row(row)
             .map(|(number, url)| RowApplied { number, url: Some(url), fields: Vec::new() }),
@@ -331,15 +353,48 @@ pub(crate) fn apply_row<R: Runtime>(
         }
         RowWrite::Modify(row) => {
             let mut done = Vec::new();
-            edit.modify_row(row, &mut done).map(|_| RowApplied {
-                number: row.number,
-                url: None,
-                fields: done,
-            })
+            let result = edit.modify_row(row, &mut done);
+            // GDP-FR-WIJB: every field written so far, over all attempts.
+            let mut fields = row.fields_done.clone();
+            fields.extend(done.iter().cloned());
+            match result {
+                Ok(()) => Ok(RowApplied { number: row.number, url: None, fields }),
+                Err(mut error) if !done.is_empty() => {
+                    error.set_partial(PartialWrite {
+                        issue: None,
+                        updated_at_after: edit.read.issue(row.number).map(|i| i.updated_at.clone()),
+                        fields_done: fields,
+                    });
+                    Err(error)
+                }
+                Err(error) => Err(error),
+            }
         }
     };
+    // GDP-FR-VNNU: a cache that cannot be stored is logged. The result of the
+    // writes still goes back, so a row keeps the issue it made.
     if read != before {
-        store_edit(app, target, &read)?;
+        if let Err(e) = store_edit(app, target, &read) {
+            log(
+                app,
+                LogLevel::Warn,
+                "plan row cache not stored",
+                crate::log_fields! { "code" => e.code },
+            );
+        }
+    }
+    if let RowWrite::Create(row) = write {
+        log(
+            app,
+            LogLevel::Info,
+            "plan row create written",
+            crate::log_fields! {
+                "resumed" => row.resume.is_some(),
+                "known_issue" => row.resume.as_ref().is_some_and(|r| r.issue.is_some()),
+                "number" => result.as_ref().map(|r| r.number).unwrap_or(0),
+                "code" => result.as_ref().err().map(|e| e.code.clone()).unwrap_or_default(),
+            },
+        );
     }
     result
 }

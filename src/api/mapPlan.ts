@@ -48,6 +48,10 @@ export const rejectMapPlanRow = (discussionId: string, proposalId: string, rowKe
 export const reopenMapPlanRow = (discussionId: string, proposalId: string, rowKey: string) =>
   invoke<MapPlanProposal>("reopen_map_plan_row", { discussionId, proposalId, rowKey });
 
+/** MPV-FR-NOZO / MPR-FR-SKZQ: apply a row that failed for a temporary cause again, with no agent. */
+export const retryMapPlanRow = (discussionId: string, proposalId: string, rowKey: string) =>
+  invoke<MapPlanProposal>("retry_map_plan_row", { discussionId, proposalId, rowKey });
+
 /** MPV-FR-AAFF / MPR-FR-GIJN: ask the agent that proposed to prepare the failed rows again. */
 export const requestMapPlanReprepare = (discussionId: string, proposalId: string) =>
   invoke<MapPlanProposal>("request_map_plan_reprepare", { discussionId, proposalId });

@@ -27,7 +27,11 @@ use super::plan::{build_plan, issue_id, milestone_id, parse_item_id, BuiltPlan, 
 use super::*;
 
 mod extra;
+mod resume;
 mod rows;
+
+pub(crate) use resume::CreateResume;
+pub use resume::{CreatedIssue, PartialWrite};
 
 pub(crate) use rows::{
     apply_row, IssueChangeRow, MilestoneChangeRow, NewIssueRow, NewMilestoneRow, RowWrite,
@@ -311,14 +315,18 @@ impl Writes {
                 Ok(value)
             }
             Err(code) if self.made == 0 => Err(github_error(&code)),
-            Err(code) => Err(DeliveryError::new(
-                ERR_PARTIAL_EDIT,
-                format!(
-                    "The edit stopped after {} of its writes: {}",
-                    self.made,
-                    crate::github_polling::records::error_text(&code)
-                ),
-            )),
+            Err(code) => {
+                let cause = github_error(&code);
+                let mut error = DeliveryError::new(
+                    ERR_PARTIAL_EDIT,
+                    format!(
+                        "The edit stopped after {} of its writes: {}",
+                        self.made, cause.message
+                    ),
+                );
+                error.set_cause(cause.code);
+                Err(error)
+            }
         }
     }
 }
@@ -705,26 +713,7 @@ impl TrackerEdit<'_> {
     ) -> Result<(u64, String), DeliveryError> {
         let mut writes = Writes::default();
         let created = writes.run(self.adapter.create_issue(&new))?;
-        let number = created.number;
-        let node_id = created.node_id.clone();
-        let url = created.url.clone();
-        let result = (|| {
-            let item_id = writes.run(self.adapter.add_project_item(self.project_id, &node_id))?;
-            self.read.push_issue(item_id, created);
-            if let Some(parent) = parent {
-                writes.run(self.adapter.set_parent(number, None, Some(parent)))?;
-            }
-            Ok(())
-        })();
-        let mut changed = vec![PlanRef::Issue(number)];
-        changed.extend(parent.map(PlanRef::Issue));
-        self.refresh(&changed);
-        // GDP-FR-MSVS, DSR-FR-ULON: a partial create names the issue it made,
-        // so a publish journals it and a retry does not make it twice.
-        result.map(|_| (number, url.clone())).map_err(|mut e: DeliveryError| {
-            e.created_urls = Some(vec![url]);
-            e
-        })
+        self.finish_new_issue(created, parent, CreatedIssue::default(), writes)
     }
 
     /// GDP-FR-WAKG: remove an item and each plan issue under it.

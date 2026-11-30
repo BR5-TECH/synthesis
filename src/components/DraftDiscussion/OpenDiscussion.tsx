@@ -156,6 +156,7 @@ export function OpenDiscussion({
   onOpen,
   onOpened,
   onCancel,
+  cancellable = false,
   failure = null,
 }: {
   agents: readonly ProjectAgent[];
@@ -194,6 +195,11 @@ export function OpenDiscussion({
   onOpened: (discussion: Discussion) => void;
   /** The author discarded the composer. */
   onCancel: () => void;
+  /**
+   * SMP-FR-HZIG / SMP-FR-YLRJ: the host has a way back from this composer.
+   * Cancel then shows with no text, and Escape with no text cancels.
+   */
+  cancellable?: boolean;
   /**
    * CMT-FR-ESNG: the failed read of the column, shown in place of the
    * statement. The composer below stays.
@@ -240,7 +246,8 @@ export function OpenDiscussion({
         placeholder={copy?.placeholder ?? `Ask an agent about this ${noun}…`}
         sessionKey={copy?.sessionKey}
         accessory={accessory}
-        alwaysShowCancel={fragment !== null || hunk !== null}
+        alwaysShowCancel={cancellable || fragment !== null || hunk !== null}
+        escapeCancels={cancellable}
         extraAttachments={extra.length > 0 ? extra : undefined}
         onOpen={onOpen}
         onOpened={onOpened}

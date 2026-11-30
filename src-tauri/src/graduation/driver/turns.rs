@@ -805,6 +805,7 @@ pub(super) fn resume_for(run: &GraduationRun, part: &str) -> Option<SessionRef> 
     Some(SessionRef {
         session_id: Some(session_id),
         continuation_token: resume.continuation_token.clone(),
+        vendor: resume.vendor.clone(),
     })
 }
 

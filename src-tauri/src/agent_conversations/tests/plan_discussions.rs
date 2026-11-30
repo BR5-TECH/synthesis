@@ -119,6 +119,7 @@ fn the_state_of_a_file_discussion_holds_the_rows_of_its_proposals() {
         blocked_by: None,
         error: None,
         result: None,
+        progress: None,
     };
     let comment = crate::map_plan::ProposalComment {
         body: said("One draft."),
@@ -216,6 +217,7 @@ fn the_estimate_of_a_file_discussion_counts_the_rows_of_its_proposals() {
         blocked_by: None,
         error: None,
         result: None,
+        progress: None,
     };
     crate::map_plan::record_map_plan_proposal(&handle, &origin, vec![row], comment).unwrap();
     let after = estimate();

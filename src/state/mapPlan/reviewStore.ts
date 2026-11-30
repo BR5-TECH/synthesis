@@ -26,6 +26,7 @@ import {
 } from "./edits";
 import {
   firstSelection,
+  isRetryable,
   nextPendingKey,
   rowId,
   rowItemId,
@@ -34,7 +35,7 @@ import {
   type RowStatus,
 } from "./derive";
 
-export type Decision = "accept" | "reject" | "reopen";
+export type Decision = "accept" | "reject" | "reopen" | "retry";
 
 export interface OpenReview {
   discussionId: string;
@@ -442,7 +443,9 @@ export class MapPlanReviewStore {
           ? await api.acceptMapPlanRow(discussionId, proposalId, rowKey, edits)
           : action === "reject"
             ? await api.rejectMapPlanRow(discussionId, proposalId, rowKey)
-            : await api.reopenMapPlanRow(discussionId, proposalId, rowKey);
+            : action === "retry"
+              ? await api.retryMapPlanRow(discussionId, proposalId, rowKey)
+              : await api.reopenMapPlanRow(discussionId, proposalId, rowKey);
       this.dropDraft(id);
       this.replace(answered);
       const decided = answered.rows.find((r) => r.key === rowKey);
@@ -453,9 +456,11 @@ export class MapPlanReviewStore {
         code: decided?.error?.code ?? "",
       });
       const key = `map-plan-row-${proposalId}-${rowKey}`;
-      if (action === "accept" && decided?.state === "accepted") {
+      // MPV-FR-WKVL: a retry reports as an accept does.
+      const applies = action === "accept" || action === "retry";
+      if (applies && decided?.state === "accepted") {
         showToast({ key, level: "Info", title: "Plan change applied", body: appliedSentence(decided), address: null });
-      } else if (action === "accept" && decided?.state === "failed") {
+      } else if (applies && decided?.state === "failed") {
         showToast({ key, level: "Error", title: "Plan change failed", body: decided.error?.message ?? "", address: null });
       }
       return true;
@@ -471,7 +476,9 @@ export class MapPlanReviewStore {
             ? "Plan change not accepted"
             : action === "reject"
               ? "Plan change not rejected"
-              : "Plan change not reopened",
+              : action === "retry"
+                ? "Plan change not retried"
+                : "Plan change not reopened",
         body: text,
         address: null,
       });
@@ -637,6 +644,24 @@ export class MapPlanReviewStore {
     );
   };
   private catalogReading = false;
+
+  /**
+   * MPV-FR-BCWB: retry each row that failed for a temporary cause, one after
+   * the other, in proposal order. A failed retry does not stop the next one.
+   * Each row is sent once. Resolves to the keys that were sent.
+   */
+  retryFailed = async (discussionId: string, proposalId: string): Promise<string[]> => {
+    const keys =
+      this.proposalOf(discussionId, proposalId)
+        ?.rows.filter(isRetryable)
+        .map((r) => r.key) ?? [];
+    logInfo(["frontend"], "map plan failed rows retried", { rows: keys.length });
+    for (const key of keys) {
+      const row = this.proposalOf(discussionId, proposalId)?.rows.find((r) => r.key === key);
+      if (row && isRetryable(row)) await this.decide(discussionId, proposalId, key, "retry");
+    }
+    return keys;
+  };
 
   /** MPV-FR-AAFF: ask the agent that proposed to prepare the failed rows again. */
   requestReprepare = async (discussionId: string, proposalId: string): Promise<void> => {

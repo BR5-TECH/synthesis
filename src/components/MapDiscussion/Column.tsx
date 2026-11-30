@@ -193,19 +193,40 @@ export function MapDiscussionColumn({ store, selected, planTool }: MapColumnProp
     ? { message: identityBlock.message, route: identityBlock.route }
     : null;
 
+  // SMP-FR-XASD / SMP-FR-HZIG: the column leaves a node for the whole map. A
+  // thread it shows takes the caret in its reply composer, as after Discuss.
+  const leaveNode = (to: (threads: readonly Discussion[]) => string | null) => {
+    const id = to(threads);
+    if (id !== null) requestPendingFocus(id, "composer");
+  };
+
   // SMP-FR-EIUP: the header names the node of the thread, and selecting the
-  // name selects the node on the canvas of its lens.
+  // name selects the node on the canvas of its lens. SMP-FR-XASD: the Whole map
+  // control stands before the name, as the way back from the node.
   const header = subject ? (
-    <button
-      type="button"
-      className="mdc__node"
-      title="Select this node on the canvas"
-      data-testid="map-discussion-node"
-      onClick={() => store.showMapNode(subject)}
-    >
-      <Icon.Node size={11} />
-      <span className="mdc__node-name">{subject.label}</span>
-    </button>
+    <>
+      <button
+        type="button"
+        className="mdc__whole"
+        aria-label="Back to the whole-map discussion"
+        title="Back to the whole-map discussion"
+        data-testid="map-discussion-whole-map"
+        onClick={() => leaveNode(store.showWholeMap)}
+      >
+        <Icon.Layers size={11} />
+        <span className="mdc__whole-label">Whole map</span>
+      </button>
+      <button
+        type="button"
+        className="mdc__node"
+        title="Select this node on the canvas"
+        data-testid="map-discussion-node"
+        onClick={() => store.showMapNode(subject)}
+      >
+        <Icon.Node size={11} />
+        <span className="mdc__node-name">{subject.label}</span>
+      </button>
+    </>
   ) : null;
 
   return (
@@ -250,6 +271,9 @@ export function MapDiscussionColumn({ store, selected, planTool }: MapColumnProp
           if (next) store.composeDiscussion(null);
           else store.cancelDiscussionComposer();
         }}
+        // SMP-FR-HZIG / SMP-FR-YLRJ: the opening composer of a node always has
+        // a way back. The composer of a whole-map thread keeps the shared rule.
+        onCancelOpening={composing && node ? () => leaveNode(store.cancelNodeComposer) : undefined}
         headerAccessory={header}
         composerAccessory={chip}
         composerAttachments={focusAttachments}

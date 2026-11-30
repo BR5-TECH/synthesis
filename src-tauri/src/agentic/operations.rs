@@ -683,14 +683,46 @@ pub fn resolve_agentic_invocation(
     project_key: &str,
     turn_kind: Option<&str>,
 ) -> Result<AgenticInvocation, String> {
-    let resolved = get_project_impl(store, ai, project_key)?;
-    let vendor = match (resolved.resolution, resolved.vendor.as_deref()) {
-        (ProjectResolution::NoneConfigured, _) => return Err(ERR_NONE_CONFIGURED.into()),
-        (ProjectResolution::NoneSelected, _) => return Err(ERR_NONE_SELECTED.into()),
-        (_, Some(vendor)) => vendor.to_string(),
-        // `override_unavailable` with nothing active: the project names an
-        // integration that no longer works and there is no fallback.
-        (_, None) => return Err(ERR_NONE_SELECTED.into()),
+    // AIC-FR-ZTTQ: a `work` or `review` turn asks its stage override first. A
+    // stage that resolves no verified vendor falls to the project's own
+    // resolution.
+    let stage_vendor = stage_vendor_for(store, ai, project_key, turn_kind)?;
+    resolve_invocation(store, ai, project_key, turn_kind, stage_vendor)
+}
+
+/// AIC-FR-16, AIC-FR-10: the invocation of the project's own integration, with
+/// the selections it holds for `turn_kind`, and no graduation stage override.
+/// For a caller that is not a graduation turn but reads the `work` selections,
+/// such as the interactive terminal.
+pub fn resolve_project_agentic_invocation(
+    store: &GlobalSettingsStore,
+    ai: &AgenticIntegrations,
+    project_key: &str,
+    turn_kind: Option<&str>,
+) -> Result<AgenticInvocation, String> {
+    resolve_invocation(store, ai, project_key, turn_kind, None)
+}
+
+fn resolve_invocation(
+    store: &GlobalSettingsStore,
+    ai: &AgenticIntegrations,
+    project_key: &str,
+    turn_kind: Option<&str>,
+    stage_vendor: Option<String>,
+) -> Result<AgenticInvocation, String> {
+    let vendor = match stage_vendor {
+        Some(vendor) => vendor,
+        None => {
+            let resolved = get_project_impl(store, ai, project_key)?;
+            match (resolved.resolution, resolved.vendor) {
+                (ProjectResolution::NoneConfigured, _) => return Err(ERR_NONE_CONFIGURED.into()),
+                (ProjectResolution::NoneSelected, _) => return Err(ERR_NONE_SELECTED.into()),
+                (_, Some(vendor)) => vendor,
+                // `override_unavailable` with nothing active: the project names an
+                // integration that no longer works and there is no fallback.
+                (_, None) => return Err(ERR_NONE_SELECTED.into()),
+            }
+        }
     };
     let descriptor = vendor_descriptor(&vendor).ok_or(ERR_NONE_SELECTED)?;
     let (records, _) = store.load_agentic_registry()?;

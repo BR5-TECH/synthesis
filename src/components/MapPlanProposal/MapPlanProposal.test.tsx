@@ -413,6 +413,66 @@ describe("decisions (MPV-FR-XYDR .. MPV-FR-JHCG)", () => {
     expect(callsOf(b, "request_map_plan_reprepare")).toEqual([{ discussionId: "t1", proposalId: "p1" }]);
   });
 
+  it("MPV-FR-NOZO, MPV-FR-XNSC, MPV-FR-WKVL: a row that failed for a temporary cause offers Retry, names the issue it made, and Retry applies it", async () => {
+    const issue = { number: 7, url: "https://github.com/acme/w/issues/7", nodeId: "I_7", projectItem: false, parent: false };
+    const failed = createRow("a", "Scheduler", {
+      state: "failed",
+      error: { code: "partial_edit", cause: "github_unavailable", message: "Stopped.", retryable: true },
+      progress: { issue },
+    });
+    const b = backend(invokeMock, proposal([failed]));
+    b.retry = async ({ rowKey }) =>
+      (b.proposal = withRow(b.proposal, rowKey, { state: "accepted", error: null, progress: null, result: { issueNumber: 7 } }));
+    await renderReview(b, { proposer: "gerald" });
+    await waitFor(() => expect(screen.getByTestId("map-plan-entry-toggle")).toHaveTextContent("Show review"));
+    const { user } = await openSheet();
+    const strip = within(detail()).getByTestId("pp-failure");
+    expect(within(strip).getByTestId("pp-orphan")).toHaveTextContent("#7");
+    expect(strip).toHaveTextContent("exists on GitHub and is not on the Project yet.");
+    const reprepare = within(detail()).getByRole("button", { name: "Ask @gerald to re-prepare" });
+    const retry = within(detail()).getByRole("button", { name: "Retry" });
+    expect(reprepare).toHaveClass("btn--ghost");
+    // MPV-FR-NOZO: Retry stands after re-prepare, as Accept after Reject.
+    expect(reprepare.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(within(strip).getByTestId("pp-orphan"));
+    expect(callsOf(b, "open_tracker_link")).toEqual([{ url: issue.url }]);
+    await user.click(retry);
+    await waitFor(() => expect(callsOf(b, "retry_map_plan_row")).toEqual([{ discussionId: "t1", proposalId: "p1", rowKey: "a" }]));
+    // MPV-FR-BBQY: the retry leaves no row pending or failed, so the sheet closes.
+    await waitFor(() => expect(screen.queryByTestId("pp-sheet")).toBeNull());
+    expect(visibleToasts().find((t) => t.title === "Plan change applied")).toBeDefined();
+    expect(callsOf(b, "accept_map_plan_row")).toEqual([]);
+  });
+
+  it("MPV-FR-NOZO, MPV-FR-XNSC: a create whose issue GitHub can hold offers Retry and no re-prepare; an issue on the Project reads as existing", async () => {
+    const unknown = createRow("u", "U", { state: "failed", error: { code: "github_outcome_unknown", message: "Unknown.", retryable: true } });
+    const onProject = createRow("o", "O", {
+      state: "failed",
+      error: { code: "partial_edit", cause: "github_unavailable", message: "Stopped.", retryable: true },
+      progress: { issue: { number: 9, url: "https://github.com/acme/w/issues/9", nodeId: "I_9", projectItem: true, parent: false } },
+    });
+    await renderReview(backend(invokeMock, proposal([unknown, onProject])), { proposer: "gerald" });
+    await waitFor(() => expect(screen.getByTestId("map-plan-entry-toggle")).toHaveTextContent("Show review"));
+    const { user, sheet } = await openSheet();
+    await user.click(within(sheet).getAllByTestId("pp-nav")[0]);
+    expect(within(detail()).getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(within(detail()).queryByRole("button", { name: /re-prepare/ })).toBeNull();
+    await user.click(within(sheet).getAllByTestId("pp-nav")[1]);
+    const strip = within(detail()).getByTestId("pp-failure");
+    expect(strip).toHaveTextContent("#9 exists on GitHub.");
+    expect(strip).not.toHaveTextContent("not on the Project");
+  });
+
+  it("MPV-FR-NOZO: a row that failed for a cause a retry cannot get past offers no Retry", async () => {
+    const failed = createRow("a", "A", { state: "failed", error: { code: "label_unknown", message: "No label.", retryable: false } });
+    await renderReview(backend(invokeMock, proposal([failed])), { proposer: "gerald" });
+    await waitFor(() => expect(screen.getByTestId("map-plan-entry-toggle")).toHaveTextContent("Show review"));
+    await openSheet();
+    expect(within(detail()).queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(within(detail()).getByRole("button", { name: "Ask @gerald to re-prepare" })).toHaveClass("btn--default");
+    expect(screen.queryByRole("button", { name: /^Retry failed/ })).toBeNull();
+  });
+
   it("MPV-FR-FUQG: a row waiting for its parent cannot be accepted, and says why", async () => {
     const p = proposal([
       createRow("parent", "Payout schedule"),
@@ -538,6 +598,41 @@ describe("review bar (MPV-FR-MTSP .. MPV-FR-IZLJ)", () => {
       expect(within(detail()).queryByRole("button", { name: "Reject" })).toBeNull();
     }
     expect(screen.queryByRole("button", { name: "Accept all" })).toBeNull();
+  });
+});
+
+describe("Retry failed (MPV-FR-BCWB)", () => {
+  const temporary = { code: "github_rate_limited", message: "Limited.", retryable: true };
+  it("MPV-FR-BCWB, MPV-FR-IZLJ: the neutral line offers Retry failed (N), which retries those rows in order past a failure", async () => {
+    const p = proposal([
+      createRow("a", "A", { state: "failed", error: temporary }),
+      createRow("b", "B", { state: "failed", error: { code: "label_unknown", message: "x", retryable: false } }),
+      createRow("c", "C", { state: "failed", error: temporary }),
+      createRow("d", "D", { state: "accepted" }),
+    ]);
+    const b = backend(invokeMock, p);
+    b.retry = async ({ rowKey }) => {
+      if (rowKey === "a") return (b.proposal = withRow(b.proposal, "a", { state: "failed", error: temporary }));
+      return (b.proposal = withRow(b.proposal, rowKey, { state: "accepted", error: null }));
+    };
+    await renderReview(b);
+    await waitFor(() => expect(screen.getByTestId("map-plan-entry-toggle")).toHaveTextContent("Show review"));
+    const { user } = await openSheet();
+    const bar = screen.getByTestId("pp-bar");
+    expect(bar).toHaveTextContent("All rows decided: 1 applied, 0 rejected, 3 failed");
+    await user.click(within(bar).getByRole("button", { name: "Retry failed (2)" }));
+    await waitFor(() => expect(callsOf(b, "retry_map_plan_row").map((c) => c.rowKey)).toEqual(["a", "c"]));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry failed (1)" })).toBeEnabled());
+  });
+
+  it("MPV-FR-BCWB, MPV-FR-MTSP: the review bar offers Retry failed (N) while a row is pending", async () => {
+    const p = proposal([createRow("a", "A", { state: "failed", error: temporary }), createRow("b", "B")]);
+    await renderReview(backend(invokeMock, p));
+    await screen.findByText("1 of 2");
+    await openSheet();
+    const bar = screen.getByTestId("pp-bar");
+    expect(bar).toHaveTextContent("reviewing change");
+    expect(within(bar).getByRole("button", { name: "Retry failed (1)" })).toBeEnabled();
   });
 });
 

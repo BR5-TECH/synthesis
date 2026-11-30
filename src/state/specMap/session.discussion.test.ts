@@ -1,17 +1,18 @@
 /**
  * What the map session keeps of the Discussion column (SMP-FR-WNLR,
  * SMP-FR-AUFA, SMP-FR-SWCL, SMP-FR-IHFM, SMP-FR-EIUP, SMP-FR-DUUU,
- * SMP-FR-QHBV).
+ * SMP-FR-QHBV, SMP-FR-XASD, SMP-FR-HZIG).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SpecMapSessionStore } from "./session";
-import { columnFraction, mapThreadKey, sameMapNode } from "./discussion";
+import { columnFraction, latestWholeMapThread, mapThreadKey, sameMapNode } from "./discussion";
 import { columnWidth } from "../../components/MapDiscussion/Pane";
 import { deliveryNodeOf, issueItemId, specNodeOf } from "./nodeRefs";
 import type { SpecMapOps } from "../../api/specMap";
 import { smallIndex } from "../../test/specMapFixtures";
-import { ITEM_NODE, SPEC_NODE } from "../../test/mapPlanFixtures";
+import { ITEM_NODE, SPEC_NODE, mapThread } from "../../test/mapPlanFixtures";
 import type { DeliverySource } from "../../types/delivery";
+import { logDebug } from "../../logging";
 
 vi.mock("../../logging", () => ({
   logDebug: vi.fn(),
@@ -99,6 +100,7 @@ describe("the state of the column (SMP-FR-WNLR, SMP-FR-AUFA, SMP-FR-SWCL)", () =
     store.selectDiscussionThread("t2");
     store.setDiscussionShowResolved(true);
     store.discuss(SPEC_NODE);
+    expect(store.snapshot().discussion.returnTo).toEqual({ threadId: "t2" });
     store.setDeliveryNode(ITEM_NODE);
     store.clear();
     const { discussion, deliveryNode } = store.snapshot();
@@ -108,6 +110,7 @@ describe("the state of the column (SMP-FR-WNLR, SMP-FR-AUFA, SMP-FR-SWCL)", () =
       threadId: null,
       composing: false,
       node: null,
+      returnTo: null,
       showResolved: false,
     });
     expect(deliveryNode).toBeNull();
@@ -213,5 +216,121 @@ describe("the thread the column reads (SMP-FR-EIUP, SMP-FR-IHFM, SMP-FR-DUUU, SM
     expect(store.snapshot().discussion.showResolved).toBe(true);
     store.revealThread("t5", false);
     expect(store.snapshot().discussion.showResolved).toBe(true);
+  });
+});
+
+describe("the way back from a node (SMP-FR-XASD, SMP-FR-HZIG, SMP-FR-AUFA)", () => {
+  const OLD_MAP = mapThread("m1", ["old"], null, { updatedAt: "2026-01-01T00:00:00Z" });
+  const NEW_MAP = mapThread("m2", ["new"], null, { updatedAt: "2026-01-03T00:00:00Z" });
+  const NODE_THREAD = mapThread("n1", ["node"], ITEM_NODE, { updatedAt: "2026-01-09T00:00:00Z" });
+  const RESOLVED_MAP = mapThread("m3", ["done"], null, {
+    updatedAt: "2026-01-09T00:00:00Z",
+    resolved: true,
+  });
+
+  beforeEach(() => {
+    vi.mocked(logDebug).mockClear();
+  });
+
+  it("SMP-FR-AUFA, SMP-FR-HZIG: Discuss records the active thread, the first tab, or no thread where the column held a composer", () => {
+    store.selectDiscussionThread("m1");
+    store.discuss(ITEM_NODE);
+    expect(store.snapshot().discussion.returnTo).toEqual({ threadId: "m1" });
+
+    const fresh = makeStore();
+    fresh.discuss(ITEM_NODE);
+    expect(fresh.snapshot().discussion.returnTo).toEqual({ threadId: null });
+
+    // A second Discuss from the opening composer of a node: the column showed no thread.
+    fresh.discuss(SPEC_NODE);
+    expect(fresh.snapshot().discussion.returnTo).toBeNull();
+
+    const whole = makeStore();
+    whole.composeDiscussion(null);
+    whole.discuss(ITEM_NODE);
+    expect(whole.snapshot().discussion.returnTo).toBeNull();
+  });
+
+  it("SMP-FR-XASD: the latest whole-map thread is the open one with no node and the latest updated_at", () => {
+    expect(latestWholeMapThread([OLD_MAP, NODE_THREAD, NEW_MAP, RESOLVED_MAP])?.id).toBe("m2");
+    expect(latestWholeMapThread([NEW_MAP, OLD_MAP])?.id).toBe("m2");
+    expect(latestWholeMapThread([NODE_THREAD, RESOLVED_MAP])).toBeNull();
+    expect(latestWholeMapThread([])).toBeNull();
+  });
+
+  it("SMP-FR-XASD: Whole map shows the latest open whole-map thread and leaves the node", () => {
+    store.discuss(ITEM_NODE);
+    const signal = store.snapshot().discussion.focusSignal;
+    expect(store.showWholeMap([OLD_MAP, NODE_THREAD, NEW_MAP])).toBe("m2");
+    expect(store.snapshot().discussion).toMatchObject({
+      threadId: "m2",
+      composing: false,
+      node: null,
+      focusSignal: signal,
+    });
+    expect(logDebug).toHaveBeenCalledWith(["frontend"], "map discussion returns to the whole map", {
+      thread: true,
+    });
+  });
+
+  it("SMP-FR-XASD: with no open whole-map thread, Whole map shows the focused whole-map composer", () => {
+    store.selectDiscussionThread("n1");
+    const signal = store.snapshot().discussion.focusSignal;
+    expect(store.showWholeMap([NODE_THREAD, RESOLVED_MAP])).toBeNull();
+    expect(store.snapshot().discussion).toMatchObject({
+      composing: true,
+      node: null,
+      focusSignal: signal + 1,
+    });
+    expect(logDebug).toHaveBeenCalledWith(["frontend"], "map discussion returns to the whole map", {
+      thread: false,
+    });
+  });
+
+  it("SMP-FR-XASD: with no thread at all, Whole map shows the whole-map composer", () => {
+    store.discuss(ITEM_NODE);
+    expect(store.showWholeMap([])).toBeNull();
+    expect(store.snapshot().discussion).toMatchObject({ composing: true, node: null });
+  });
+
+  it("SMP-FR-HZIG: Cancel shows the thread shown before the Discuss, where it is still open", () => {
+    store.selectDiscussionThread("m1");
+    store.discuss(ITEM_NODE);
+    expect(store.cancelNodeComposer([OLD_MAP, NEW_MAP])).toBe("m1");
+    expect(store.snapshot().discussion).toMatchObject({ threadId: "m1", composing: false, node: null });
+    expect(logDebug).toHaveBeenCalledWith(["frontend"], "map discussion node composer cancelled", {
+      returned: "thread",
+    });
+  });
+
+  it("SMP-FR-HZIG: where the column showed the first tab, Cancel shows the first open thread", () => {
+    store.discuss(ITEM_NODE);
+    expect(store.cancelNodeComposer([RESOLVED_MAP, NODE_THREAD, OLD_MAP])).toBe("n1");
+    expect(store.snapshot().discussion).toMatchObject({ threadId: "n1", composing: false, node: null });
+  });
+
+  it("SMP-FR-HZIG: where the thread shown before is resolved or gone, Cancel acts as Whole map", () => {
+    store.selectDiscussionThread("m3");
+    store.discuss(ITEM_NODE);
+    expect(store.cancelNodeComposer([RESOLVED_MAP, OLD_MAP, NEW_MAP])).toBe("m2");
+
+    const gone = makeStore();
+    gone.selectDiscussionThread("x9");
+    gone.discuss(ITEM_NODE);
+    expect(gone.cancelNodeComposer([OLD_MAP])).toBe("m1");
+    expect(logDebug).toHaveBeenCalledWith(["frontend"], "map discussion node composer cancelled", {
+      returned: "whole map",
+    });
+  });
+
+  it("SMP-FR-HZIG: where the column showed no thread before the Discuss, Cancel acts as Whole map", () => {
+    store.composeDiscussion(null);
+    store.discuss(ITEM_NODE);
+    expect(store.cancelNodeComposer([OLD_MAP, NEW_MAP])).toBe("m2");
+
+    const empty = makeStore();
+    empty.discuss(ITEM_NODE);
+    expect(empty.cancelNodeComposer([])).toBeNull();
+    expect(empty.snapshot().discussion).toMatchObject({ composing: true, node: null });
   });
 });

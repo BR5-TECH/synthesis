@@ -189,6 +189,7 @@ fn rows() -> Vec<MapPlanRow> {
         blocked_by: None,
         error: None,
         result: None,
+        progress: None,
     };
     let create = |title: &str, parent: Option<ParentRef>| {
         RowFields::CreateIssue(CreateIssueFields {
@@ -351,6 +352,7 @@ fn an_accepted_issue_row_names_its_number() {
         blocked_by: None,
         error: None,
         result: None,
+        progress: None,
     };
     let proposal =
         crate::map_plan::record_map_plan_proposal(&f.app(), &f.discussion_id, vec![row], comment)
@@ -530,6 +532,7 @@ fn a_reprepare_request_dispatches_a_map_turn_on_its_comment() {
         blocked_by: None,
         error: None,
         result: None,
+        progress: None,
     };
     let comment = ProposalComment {
         body: "Rows. <spoken>Rows.</spoken>".into(),

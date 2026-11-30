@@ -183,6 +183,7 @@ pub(super) fn outcome_code(error: &str) -> &str {
         ERR_NOT_A_CLI_INTEGRATION,
         ERR_KEYCHAIN_UNAVAILABLE,
         ERR_NO_PROJECT,
+        ERR_UNKNOWN_STAGE,
     ];
     if CODES.contains(&error) {
         error

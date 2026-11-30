@@ -62,6 +62,8 @@ pub(super) struct Turn {
     /// EAC-FR-IGXZ: the continuation token the executor reports with that
     /// session.
     pub(super) continuation: Option<String>,
+    /// EAC-FR-WLOC: the vendor the executor reports with that session.
+    pub(super) vendor: Option<String>,
     /// The session the agent's own envelope reports, where it differs from the
     /// one the executor reports. `None` means the same as `session`.
     pub(super) envelope_session: Option<Option<String>>,
@@ -88,6 +90,7 @@ impl Turn {
             after_verdict: None,
             session: None,
             continuation: None,
+            vendor: None,
             envelope_session: None,
             ignores_cancellation: false,
             leaves_container: false,
@@ -188,6 +191,12 @@ impl Turn {
         self.session = Some(id.to_string());
         self.continuation = Some(token.to_string());
         self.envelope_session = Some(envelope.map(str::to_string));
+        self
+    }
+
+    /// EAC-FR-WLOC: the executor reports `vendor` as the vendor of the session.
+    pub(super) fn with_session_vendor(mut self, vendor: &str) -> Self {
+        self.vendor = Some(vendor.to_string());
         self
     }
 

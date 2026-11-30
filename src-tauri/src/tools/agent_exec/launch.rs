@@ -122,6 +122,30 @@ impl AgentCliExecutor {
             .as_ref()
             .and_then(|r| r.session_id.as_deref())
             .filter(|id| !id.is_empty());
+        // EAC-FR-WLOC: a session of another vendor cannot be continued by the
+        // resolved one, for example after the author moved a stage from one
+        // CLI to another. Nothing runs, so the caller issues a fresh turn.
+        let resume_vendor = request
+            .task
+            .resume
+            .as_ref()
+            .and_then(|r| r.vendor.as_deref())
+            .filter(|v| !v.is_empty());
+        if let (Some(_), Some(recorded)) = (resume_session, resume_vendor) {
+            if recorded != vendor {
+                logging::log_warn(
+                    sink,
+                    &BUFFER,
+                    &[Domain::Ai, Domain::Backend],
+                    "agent session resumption unavailable after a vendor change",
+                    log_fields! {
+                        "vendor" => vendor.as_str(),
+                        "recorded_vendor" => recorded,
+                    },
+                );
+                return Ok(resume_unavailable(started));
+            }
+        }
         if resume_session.is_some() && !descriptor.supports_resume() {
             // EAC-FR-30: told, not silently started fresh. A caller that meant
             // to continue a session would otherwise get a turn with no memory
@@ -908,6 +932,15 @@ impl AgentCliExecutor {
         // the envelope reported, so a later resume can tell.
         if let (Some(mode), Some(session)) = (codex_auth_mode, execution.session.as_mut()) {
             session.continuation_token = Some(mode.as_str().to_string());
+        }
+        // EAC-FR-WLOC: every returned session names the vendor that ran it,
+        // whatever the envelope reported.
+        let ran = Some(vendor.clone());
+        if let Some(session) = execution.session.as_mut() {
+            session.vendor = ran.clone();
+        }
+        if let Some(session) = execution.response.as_mut().and_then(|r| r.session.as_mut()) {
+            session.vendor = ran;
         }
         if ended_after_final_event {
             super::finish::warn_stopped_after_answer(sink, &vendor, &container_name);

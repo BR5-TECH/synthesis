@@ -11,6 +11,7 @@ import { GithubPollingSection } from "./GithubPollingSection";
 import { DeliverySettingsSection } from "./DeliverySettingsSection";
 import { GithubPublicationSettingsGroup } from "./GithubPublicationSettings";
 import { GraduationSettingsSection } from "./GraduationSettingsSection";
+import { GraduationStageClis } from "./GraduationStageClis";
 import {
   GraduationLoopSliders,
   type GraduationFocusRequest,
@@ -468,6 +469,9 @@ export function Settings({
             focusRequest={graduationFocusRequest}
             onFocusHandled={onGraduationFocusHandled}
           />
+          {/* SET-FR-EHKP through SET-FR-HJJV: the Work CLI and Review CLI
+              rows. They persist at once, outside the sweep (SET-FR-NCSF). */}
+          <GraduationStageClis />
           <GraduationSettingsSection />
         </>
       )}

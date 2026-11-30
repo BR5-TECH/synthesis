@@ -129,6 +129,7 @@ pub(super) fn correction_input(
     Some(SessionRef {
         session_id: Some(resume.session_id.clone()?),
         continuation_token: resume.continuation_token.clone(),
+        vendor: resume.vendor.clone(),
     })
 }
 

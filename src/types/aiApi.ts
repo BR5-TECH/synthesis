@@ -149,6 +149,8 @@ export const AI_ERRORS = {
   unknownModel: "unknown_model",
   unknownEffort: "unknown_effort",
   unknownTurnKind: "unknown_turn_kind",
+  /** AIC-FR-STRK: a graduation stage other than `work` or `review`. */
+  unknownStage: "unknown_stage",
   // Reasoning, the AI API level (AAP-FR-27).
   noModelSelected: "no_model_selected",
   reasoningUnsupported: "reasoning_unsupported",

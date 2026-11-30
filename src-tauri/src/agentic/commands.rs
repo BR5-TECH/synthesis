@@ -158,6 +158,34 @@ pub fn get_project_agentic_integration(
     get_project_impl(&store, &ai, &project.slot_key())
 }
 
+/// AIC-FR-TYCZ: how the open project's `work` and `review` stages resolve.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn get_project_agentic_stage_integrations(
+    store: State<'_, GlobalSettingsStore>,
+    ai: State<'_, AgenticIntegrations>,
+    project: crate::project_scope::Scoped<'_, ProjectState>,
+) -> Result<ProjectAgenticStageIntegrations, String> {
+    get_project_stages_impl(&store, &ai, &project.slot_key())
+}
+
+/// AIC-FR-STRK: record or clear the override of one stage.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn set_project_agentic_stage_integration(
+    stage: String,
+    vendor: Option<String>,
+    app: tauri::AppHandle,
+    store: State<'_, GlobalSettingsStore>,
+    ai: State<'_, AgenticIntegrations>,
+    project: crate::project_scope::Scoped<'_, ProjectState>,
+) -> Result<ProjectAgenticStageIntegrations, String> {
+    let result =
+        set_project_stage_impl(&store, &ai, &project.slot_key(), &stage, vendor.as_deref());
+    log_stage_selection_outcome(&app, &logging::BUFFER, &stage, vendor.as_deref(), &result);
+    result
+}
+
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn set_project_agentic_integration(

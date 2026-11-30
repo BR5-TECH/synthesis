@@ -396,7 +396,8 @@ fn a_resumed_turn_carries_the_reminder_and_no_task_input() {
     resumed.input = Some(
         [("draft".to_string(), json!("SYNTHESIS_MILESTONE input-canary"))].into_iter().collect(),
     );
-    resumed.resume = Some(SessionRef { session_id: Some(assigned), continuation_token: None });
+    resumed.resume =
+        Some(SessionRef { session_id: Some(assigned), continuation_token: None, vendor: None });
     run(&harness, runtime.clone(), resumed).expect("the resumed turn runs");
     let argv = runtime.only_run().argv;
 

@@ -22,7 +22,7 @@ pub(super) fn image_vendor(
     match program {
         InteractiveProgram::AgentCli(vendor) => Ok(vendor.id().to_string()),
         InteractiveProgram::Shell => {
-            let invocation = agentic::resolve_agentic_invocation(
+            let invocation = agentic::resolve_project_agentic_invocation(
                 store,
                 integrations,
                 project_key,

@@ -222,8 +222,11 @@ fn log_records_name_the_launch_without_carrying_anything_sensitive() {
     let runtime = RecordingRuntime::replying(&valid_claude_stdout());
 
     let mut request = task(INSTRUCTION);
-    request.resume =
-        Some(SessionRef { session_id: Some(RESUME.to_string()), continuation_token: None });
+    request.resume = Some(SessionRef {
+        session_id: Some(RESUME.to_string()),
+        continuation_token: None,
+        vendor: None,
+    });
     let mut input = serde_json::Map::new();
     input.insert("ctx".into(), json!("MARKER-INPUT-c33d"));
     request.input = Some(input);
@@ -261,8 +264,11 @@ fn log_records_name_the_launch_without_carrying_anything_sensitive() {
         socket_cancels_seen: StdMutex::new(Vec::new()),
     });
     let mut refused_task = task("go");
-    refused_task.resume =
-        Some(SessionRef { session_id: Some(RESUME.to_string()), continuation_token: None });
+    refused_task.resume = Some(SessionRef {
+        session_id: Some(RESUME.to_string()),
+        continuation_token: None,
+        vendor: None,
+    });
     let _ = run(&harness, refused.clone(), refused_task);
     let refused_container = container_name(&refused.only_run().argv);
 
@@ -422,8 +428,11 @@ fn a_resumed_turn_carries_the_session_and_an_unsupported_one_says_so() {
     // drops the `--session-id` a fresh turn would have carried.
     let runtime = RecordingRuntime::replying(&valid_claude_stdout());
     let mut second = task("continue");
-    second.resume =
-        Some(SessionRef { session_id: Some(assigned.clone()), continuation_token: None });
+    second.resume = Some(SessionRef {
+        session_id: Some(assigned.clone()),
+        continuation_token: None,
+        vendor: None,
+    });
     run(&harness, runtime.clone(), second).expect("ran");
     let argv = runtime.only_run().argv;
     let at = argv.iter().position(|a| a == "--resume").expect("--resume");
@@ -436,7 +445,8 @@ fn a_resumed_turn_carries_the_session_and_an_unsupported_one_says_so() {
     let codex = harness_for("codex");
     let runtime = RecordingRuntime::replying(&codex_stdout(&envelope_json("success")));
     let mut resumed = task("continue");
-    resumed.resume = Some(SessionRef { session_id: Some("abc".into()), continuation_token: None });
+    resumed.resume =
+        Some(SessionRef { session_id: Some("abc".into()), continuation_token: None, vendor: None });
     run(&codex, runtime.clone(), resumed).expect("ran");
     let argv = runtime.only_run().argv;
     let image = test_image_reference("codex");

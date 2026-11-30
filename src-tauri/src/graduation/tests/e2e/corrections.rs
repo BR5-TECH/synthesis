@@ -313,6 +313,7 @@ fn a_work_turn_drops_a_pending_review_correction() {
                 resume: crate::graduation::GraduationResumeRef {
                     session_id: Some("s1".to_string()),
                     continuation_token: None,
+                    vendor: None,
                 },
             });
         })

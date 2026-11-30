@@ -115,6 +115,8 @@ pub const ERR_UNKNOWN_TURN_KIND: &str = "unknown_turn_kind";
 /// Activation, or an override, naming an integration that is not verified
 /// (AIC-FR-12 / AIC-FR-17).
 pub const ERR_NOT_VERIFIED: &str = "not_verified";
+/// AIC-FR-STRK: a stage other than `work` or `review`. Never stored.
+pub const ERR_UNKNOWN_STAGE: &str = "unknown_stage";
 /// No vendor carries the requested id.
 pub const ERR_UNKNOWN_VENDOR: &str = "unknown_vendor";
 /// An override can only be set while a project is open.
@@ -221,6 +223,7 @@ mod operations;
 mod records;
 mod resolution;
 mod runner;
+mod stages;
 mod verify_cli_auth;
 
 pub use catalog::*;
@@ -234,6 +237,7 @@ pub use operations::*;
 pub use records::*;
 pub use resolution::*;
 pub use runner::*;
+pub use stages::*;
 use verify_cli_auth::*;
 
 // ---------------------------------------------------------------------------

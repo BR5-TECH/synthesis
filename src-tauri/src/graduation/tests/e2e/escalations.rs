@@ -454,3 +454,29 @@ fn a_work_turn_carries_the_findings_of_the_earlier_passes() {
         })
         .expect_dispatch(1, |d| d.part("review").has_no_field("review_history"));
 }
+
+// GXD-FR-GBBC, EAC-FR-WLOC: the vendor the executor reports for a session goes
+// through the run record unchanged into the turn that resumes it, so the
+// executor can refuse a session of another vendor.
+#[test]
+fn an_answer_resumes_the_session_with_the_vendor_that_ran_it() {
+    Scenario::named("answers resume with the session's vendor")
+        .work_turn(
+            Script::escalates(&["Which panel is meant?"])
+                .leaves_an_executor_session()
+                .with_session_vendor("codex"),
+        )
+        .run()
+        .answered(
+            &["The editor's."],
+            vec![
+                Script::reports_success().writes("src/panel.ts", "1\n"),
+                Script::answers_ready("The work answers the prompt."),
+            ],
+        )
+        .expect_state(GraduationRunState::Completed)
+        .expect_dispatch(0, |d| {
+            d.purpose("escalation_answer").resumes_session("s-exec").resumes_vendor("codex");
+        })
+        .expect_commits(1);
+}

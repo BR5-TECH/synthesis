@@ -212,6 +212,7 @@ fn a_resume_that_silently_started_a_new_session_is_reported() {
     resumed.resume = Some(SessionRef {
         session_id: Some("a-session-the-cli-no-longer-holds".into()),
         continuation_token: None,
+        vendor: None,
     });
 
     // The run succeeds and reports a thread that is not the one asked for —
@@ -232,8 +233,11 @@ fn a_resume_that_silently_started_a_new_session_is_reported() {
 
     // And a resume the vendor genuinely honoured is not flagged.
     let mut honoured = task("continue");
-    honoured.resume =
-        Some(SessionRef { session_id: Some(CODEX_THREAD_ID.into()), continuation_token: None });
+    honoured.resume = Some(SessionRef {
+        session_id: Some(CODEX_THREAD_ID.into()),
+        continuation_token: None,
+        vendor: None,
+    });
     let runtime = RecordingRuntime::replying(&codex_stdout(&envelope_json("success")));
     let outcome = run(&harness, runtime, honoured).expect("ran");
     assert!(!outcome.resume_unavailable);

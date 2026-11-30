@@ -90,6 +90,7 @@ mod run_progress;
 mod run_summary;
 mod scheduler;
 mod scripted_turn;
+mod stage_preflight;
 mod standing_work;
 mod state_machine;
 mod stream_hold;
@@ -459,6 +460,8 @@ struct Seen {
     resume_session: Option<String>,
     /// EAC-FR-IGXZ: the continuation token of that session.
     resume_token: Option<String>,
+    /// EAC-FR-WLOC: the vendor of that session.
+    resume_vendor: Option<String>,
     /// GRB-FR-TOOU: whether the dispatch carried the semantic-rebase mount.
     semantic_mount: bool,
     /// GXD-FR-SHNW: the run queue the dispatch named as its sandbox scope.
@@ -689,6 +692,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                 .resume
                 .as_ref()
                 .and_then(|resume| resume.continuation_token.clone()),
+            resume_vendor: request.task.resume.as_ref().and_then(|resume| resume.vendor.clone()),
             semantic_mount: request.supplementary_mount.is_some(),
             sandbox_scope: request.sandbox_scope.as_ref().map(|scope| scope.queue_key.clone()),
             project_key: project_key.to_string(),
@@ -815,6 +819,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                         session: Some(SessionRef {
                             session_id: Some("s2".to_string()),
                             continuation_token: None,
+                            vendor: None,
                         }),
                         ..execution(
                             ProcessOutcome::Completed,
@@ -912,13 +917,20 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                         .envelope_session
                         .clone()
                         .unwrap_or_else(|| turn.session.clone())
-                        .map(|id| SessionRef { session_id: Some(id), continuation_token: None }),
+                        .map(|id| SessionRef {
+                            session_id: Some(id),
+                            continuation_token: None,
+                            vendor: None,
+                        }),
                     metadata: None,
                 }),
                 turn.session.clone(),
             );
             if let (Some(session), Some(token)) = (completed.session.as_mut(), &turn.continuation) {
                 session.continuation_token = Some(token.clone());
+            }
+            if let Some(session) = completed.session.as_mut() {
+                session.vendor = turn.vendor.clone();
             }
             completed.duration_ms = turn.duration_ms;
             Ok(completed)
@@ -968,7 +980,11 @@ fn execution(
         resume_unavailable: false,
         refusal: None,
         vendor_failure: None,
-        session: session.map(|id| SessionRef { session_id: Some(id), continuation_token: None }),
+        session: session.map(|id| SessionRef {
+            session_id: Some(id),
+            continuation_token: None,
+            vendor: None,
+        }),
         container_removed: true,
     }
 }

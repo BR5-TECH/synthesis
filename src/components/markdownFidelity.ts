@@ -42,6 +42,7 @@ import { LinkNavigation } from "./linkNavigation";
 import type { LinkHost } from "./linkFollow";
 import { MermaidDiagrams } from "./markdownMermaid";
 import { markupExtensions } from "./markdownMarkup";
+import { RichClipboard } from "./richClipboard";
 
 /** The shape `tiptap-markdown` calls a node's serializer with. */
 type SerializerState = { text: (value: string, escape?: boolean) => void };
@@ -230,6 +231,8 @@ export function markdownExtensions(
     // alignment markers, and chips.
     ...markupExtensions,
     Markdown.configure({ html: false }),
+    // EDT-FR-PAZL: a copy writes Markdown and semantic HTML.
+    RichClipboard,
     ...extra,
   ];
 }

@@ -387,7 +387,7 @@ pub fn assignees_of(value: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-const MILESTONE_FIELDS: &str = "number url title description dueOn state updatedAt";
+const MILESTONE_FIELDS: &str = "number url title description dueOn state updatedAt createdAt";
 
 fn str_of(value: &Value, key: &str) -> String {
     value.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
@@ -495,6 +495,8 @@ pub fn milestone_of(value: &Value) -> Option<TrackerMilestone> {
     let url = ["url", "html_url"].iter().map(|k| str_of(value, k)).find(|u| !u.is_empty());
     let updated =
         ["updatedAt", "updated_at"].iter().map(|k| str_of(value, k)).find(|u| !u.is_empty());
+    let created =
+        ["createdAt", "created_at"].iter().map(|k| str_of(value, k)).find(|u| !u.is_empty());
     Some(TrackerMilestone {
         number: value.get("number")?.as_u64()?,
         url: url.unwrap_or_default(),
@@ -503,6 +505,7 @@ pub fn milestone_of(value: &Value) -> Option<TrackerMilestone> {
         state: str_of(value, "state").to_ascii_lowercase(),
         due: due.and_then(|d| d.get(..10)).map(str::to_string),
         updated_at: updated.unwrap_or_default(),
+        created_at: created.unwrap_or_default(),
     })
 }
 

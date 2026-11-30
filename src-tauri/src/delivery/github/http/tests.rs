@@ -427,6 +427,22 @@ fn issues_and_milestones_are_read_from_an_answer() {
     assert_eq!(due_on(None), Value::Null);
 }
 
+/// GDP-FR-HWLN: the milestone query asks for the creation instant, and a
+/// milestone value gives it from `createdAt` of GraphQL and `created_at` of
+/// REST. A value with neither gives an empty instant.
+#[test]
+fn a_milestone_gives_its_creation_instant() {
+    assert!(MILESTONE_FIELDS.split(' ').any(|f| f == "createdAt"));
+    let graphql = json!({ "number": 3, "title": "M", "state": "OPEN",
+                          "createdAt": "2026-11-30T07:00:00Z" });
+    assert_eq!(milestone_of(&graphql).unwrap().created_at, "2026-11-30T07:00:00Z");
+    let rest = json!({ "number": 4, "title": "R", "state": "open",
+                       "created_at": "2026-11-30T08:00:00Z" });
+    assert_eq!(milestone_of(&rest).unwrap().created_at, "2026-11-30T08:00:00Z");
+    let none = json!({ "number": 5, "title": "N", "state": "open" });
+    assert_eq!(milestone_of(&none).unwrap().created_at, "");
+}
+
 /// GDP-FR-QGFO: the issue query asks for the assignees, and an issue value
 /// gives their logins in order: from `assignees.nodes` of GraphQL, and from
 /// `assignees` of REST. An issue with no assignee value has none.

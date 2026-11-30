@@ -2,8 +2,8 @@
 
 use crate::delivery::github::delivery_target;
 use crate::delivery::github::edits::{
-    apply_row, CloseReason, CreateResume, IssueChangeRow, MilestoneChangeRow, MilestoneState,
-    NewIssueRow, NewMilestoneRow, PartialWrite, RowWrite,
+    apply_row, CloseReason, CreateResume, IssueChangeRow, MilestoneChangeRow, MilestoneResume,
+    MilestoneState, NewIssueRow, NewMilestoneRow, PartialWrite, RowWrite,
 };
 use crate::fs::RootFs;
 use crate::github_polling::records::is_configuration_error;
@@ -51,8 +51,10 @@ pub(super) fn apply_row_kind<R: tauri::Runtime>(
             Ok(write) => write_issue_row(app, write),
             Err(applied) => applied,
         },
-        RowFields::CreateMilestone(fields) => write_issue_row(app, create_milestone_write(fields)),
-        RowFields::ModifyMilestone(fields) => match milestone_write(fields) {
+        RowFields::CreateMilestone(fields) => {
+            write_issue_row(app, create_milestone_write(proposal, at, fields))
+        }
+        RowFields::ModifyMilestone(fields) => match milestone_write(proposal, at, fields) {
             Ok(write) => write_issue_row(app, write),
             Err(applied) => applied,
         },
@@ -121,23 +123,71 @@ fn milestone_row_number(proposal: &MapPlanProposal, key: &str) -> Result<u64, Ap
         })
 }
 
-/// MPR-FR-CMLR: the write of a new milestone.
-fn create_milestone_write(fields: &CreateMilestoneFields) -> RowWrite {
+/// MPR-FR-CMLR, MPR-FR-QMRT: the write of a new milestone. A retry looks for
+/// the milestone that an earlier attempt made.
+fn create_milestone_write(
+    proposal: &MapPlanProposal,
+    at: usize,
+    fields: &CreateMilestoneFields,
+) -> RowWrite {
     RowWrite::CreateMilestone(NewMilestoneRow {
         title: fields.title.clone(),
         description: fields.description.clone(),
         due: fields.due.clone(),
+        resume: milestone_resume(proposal, at),
     })
 }
 
+/// MPR-FR-QMRT: where the retry of a failed milestone create starts: from the
+/// first attempt, else from the creation of the proposal. A first attempt has
+/// no resume. Pure.
+fn milestone_resume(proposal: &MapPlanProposal, at: usize) -> Option<MilestoneResume> {
+    let row = &proposal.rows[at];
+    if row.state != super::model::RowState::Failed {
+        return None;
+    }
+    let since = row.progress.as_ref().and_then(|p| p.first_attempt_at.clone());
+    Some(MilestoneResume {
+        since: since.unwrap_or_else(|| proposal.created_at.clone()),
+        taken: taken_milestones(proposal, at),
+    })
+}
+
+/// MPR-FR-QMRT: the milestones that the other rows of the proposal made or
+/// change, so a lookup for the row at `at` takes none of them. Pure.
+fn taken_milestones(proposal: &MapPlanProposal, at: usize) -> Vec<u64> {
+    let mut taken = Vec::new();
+    let others = proposal.rows.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, r)| r);
+    for row in others {
+        taken.extend(row.result.as_ref().and_then(|r| r.milestone_number));
+        if let RowFields::ModifyMilestone(fields) = &row.fields {
+            taken.push(fields.number);
+        }
+    }
+    taken
+}
+
 /// MPR-FR-MMLS, MPR-FR-MSTL: the write of the changes of a milestone row.
-fn milestone_write(fields: &ModifyMilestoneFields) -> Result<RowWrite, Applied> {
+fn milestone_write(
+    proposal: &MapPlanProposal,
+    at: usize,
+    fields: &ModifyMilestoneFields,
+) -> Result<RowWrite, Applied> {
     let invalid = || failed(ERR_ROW_INVALID, "The row holds a change that cannot be applied.");
     let mut row = MilestoneChangeRow {
         number: fields.number,
         base_updated_at: fields.base_updated_at.clone(),
         ..MilestoneChangeRow::default()
     };
+    // MPR-FR-TVOR, GDP-FR-RXUD: a retry does not write a field again, and
+    // checks the milestone against its `updated_at` after the last write.
+    let progress = &proposal.rows[at].progress;
+    if let Some(progress) = progress.as_ref().filter(|p| !p.fields_done.is_empty()) {
+        row.fields_done = progress.fields_done.clone();
+        if let Some(after) = &progress.updated_at_after {
+            row.base_updated_at = after.clone();
+        }
+    }
     for change in &fields.changes {
         let text = || change.after.as_str().map(str::to_string);
         match change.field.as_str() {

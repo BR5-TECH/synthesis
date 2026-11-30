@@ -16,6 +16,7 @@ mod drafts;
 mod edits;
 mod follow_up;
 mod issue_rows;
+mod milestone_retry;
 mod milestone_rows;
 mod modify_parents;
 mod other_owners;

@@ -369,7 +369,7 @@ fn apply_at<R: tauri::Runtime>(
     // A failed row with no instant keeps the fallback of MPR-FR-CKKE (the
     // creation of the proposal): a later instant can miss the issue that the
     // first attempt made.
-    if matches!(proposal.rows[at].fields, RowFields::CreateIssue(_))
+    if matches!(proposal.rows[at].fields, RowFields::CreateIssue(_) | RowFields::CreateMilestone(_))
         && proposal.rows[at].state == RowState::Waiting
         && before.as_ref().and_then(|p| p.first_attempt_at.as_ref()).is_none()
     {

@@ -34,7 +34,8 @@ pub(crate) use resume::CreateResume;
 pub use resume::{CreatedIssue, PartialWrite};
 
 pub(crate) use rows::{
-    apply_row, IssueChangeRow, MilestoneChangeRow, NewIssueRow, NewMilestoneRow, RowWrite,
+    apply_row, IssueChangeRow, MilestoneChangeRow, MilestoneResume, NewIssueRow, NewMilestoneRow,
+    RowWrite,
 };
 
 /// GDP-FR-MVAA: the reason `close_item` closes an issue with.

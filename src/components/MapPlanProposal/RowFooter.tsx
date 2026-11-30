@@ -175,9 +175,10 @@ export function RowFooter({
     const retryable = isRetryable(row);
     // MPV-FR-XNSC: the issue that a failed create made.
     const made = row.kind === "create_issue" ? row.progress?.issue : undefined;
-    // MPV-FR-NOZO: GitHub can hold the issue of this create, so only a retry
-    // finds it; a re-prepare could make it twice.
-    const unknownCreate = row.kind === "create_issue" && retryable && made === undefined;
+    // MPV-FR-NOZO, MPR-FR-OMDY: GitHub can hold the issue or the milestone of
+    // this create, so only a retry finds it; a re-prepare could make it twice.
+    const unknownCreate =
+      retryable && ((row.kind === "create_issue" && made === undefined) || row.kind === "create_milestone");
     return (
       <>
         <div className="pp-err" role="alert" data-testid="pp-failure">

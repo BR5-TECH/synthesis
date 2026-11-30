@@ -41,13 +41,17 @@ fn failed_rows(proposal: &MapPlanProposal) -> impl Iterator<Item = &MapPlanRow> 
     proposal.rows.iter().filter(|r| r.state == RowState::Failed)
 }
 
-/// MPR-FR-GIJN, MPR-FR-NWEZ: a failed create whose issue GitHub can hold, and
-/// that no read of the plan shows. Only a retry finds it (MPR-FR-CKKE); an
-/// agent that proposes it again makes a second issue.
+/// MPR-FR-GIJN, MPR-FR-NWEZ, MPR-FR-OMDY: a failed create whose issue or
+/// milestone GitHub can hold, and that no read of the plan shows. Only a retry
+/// finds it (MPR-FR-CKKE, MPR-FR-QMRT); an agent that proposes it again makes
+/// a second one.
 pub fn unknown_create(row: &MapPlanRow) -> bool {
-    matches!(row.fields, RowFields::CreateIssue(_))
-        && rules::retryable_failure(row)
-        && row.progress.as_ref().and_then(|p| p.issue.as_ref()).is_none()
+    let unknown = match &row.fields {
+        RowFields::CreateIssue(_) => row.progress.as_ref().and_then(|p| p.issue.as_ref()).is_none(),
+        RowFields::CreateMilestone(_) => true,
+        _ => false,
+    };
+    unknown && rules::retryable_failure(row)
 }
 
 fn changed_on_tracker(row: &MapPlanRow) -> bool {

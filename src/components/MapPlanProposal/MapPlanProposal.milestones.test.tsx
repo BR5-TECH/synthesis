@@ -4,7 +4,7 @@
  * wait for them, and their outcome. The backend is mocked at `invoke`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const invokeMock = vi.fn();
@@ -253,5 +253,43 @@ describe("milestone rows in the sheet", () => {
     await screen.findByText("3 added");
     await openSheet();
     expect(screen.getByTestId("pp-sheet")).toHaveTextContent("1 issue, 2 milestones");
+  });
+  it("MPV-FR-NOZO, MPR-FR-OMDY: a milestone create that failed for a temporary cause offers Retry and no re-prepare", async () => {
+    const failed = createMilestoneRow("m", "Beta", {}, {
+      state: "failed",
+      error: { code: "github_outcome_unknown", message: "Unknown.", retryable: true },
+    });
+    const b = backend(invokeMock, proposal([failed]));
+    await renderReview(b, { proposer: "gerald" });
+    await waitFor(() => expect(screen.getByTestId("map-plan-entry-toggle")).toHaveTextContent("Show review"));
+    const { user } = await openSheet();
+    const retry = within(detail()).getByRole("button", { name: "Retry" });
+    expect(within(detail()).queryByRole("button", { name: /re-prepare/ })).toBeNull();
+    await user.click(retry);
+    await waitFor(() => expect(callsOf(b, "retry_map_plan_row")).toEqual([{ discussionId: "t1", proposalId: "p1", rowKey: "m" }]));
+  });
+
+  it("MPV-FR-NOZO: a milestone change that failed for a temporary cause offers Retry and the re-prepare control", async () => {
+    const failed = modifyMilestoneRow("m", 4, "Alpha", [close], {}, {
+      state: "failed",
+      error: { code: "partial_edit", cause: "github_unavailable", message: "Stopped.", retryable: true },
+      progress: { fieldsDone: ["title"], updatedAtAfter: "2026-01-03T00:00:00Z" },
+    });
+    await renderReview(backend(invokeMock, proposal([failed])), { proposer: "gerald" });
+    await waitFor(() => expect(screen.getByTestId("map-plan-entry-toggle")).toHaveTextContent("Show review"));
+    await openSheet();
+    expect(within(detail()).getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(within(detail()).getByRole("button", { name: "Ask @gerald to re-prepare" })).toBeInTheDocument();
+  });
+  it("MPV-FR-NOZO: a milestone create that failed for a cause a retry cannot get past offers re-prepare and no Retry", async () => {
+    const failed = createMilestoneRow("m", "Beta", {}, {
+      state: "failed",
+      error: { code: "milestone_title_taken", message: "Taken.", retryable: false },
+    });
+    await renderReview(backend(invokeMock, proposal([failed])), { proposer: "gerald" });
+    await waitFor(() => expect(screen.getByTestId("map-plan-entry-toggle")).toHaveTextContent("Show review"));
+    await openSheet();
+    expect(within(detail()).getByRole("button", { name: "Ask @gerald to re-prepare" })).toBeInTheDocument();
+    expect(within(detail()).queryByRole("button", { name: "Retry" })).toBeNull();
   });
 });

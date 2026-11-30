@@ -53,6 +53,20 @@ pub(crate) struct NewMilestoneRow {
     pub title: String,
     pub description: Option<String>,
     pub due: Option<String>,
+    /// MPR-FR-QMRT, GDP-FR-HWLN: where a retry of the row starts, or `None`
+    /// for a first attempt.
+    pub resume: Option<MilestoneResume>,
+}
+
+/// MPR-FR-QMRT, GDP-FR-HWLN: where a resumed create of a milestone starts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct MilestoneResume {
+    /// The RFC 3339 instant from which a lookup takes a milestone that an
+    /// earlier attempt made.
+    pub since: String,
+    /// The milestones that other rows of the proposal made or change. The
+    /// lookup never takes one of them.
+    pub taken: Vec<u64>,
 }
 
 /// MPR-FR-MMLS: the changed fields of a milestone. A field that is `None` is
@@ -66,6 +80,10 @@ pub(crate) struct MilestoneChangeRow {
     pub description: Option<String>,
     pub due: Option<Option<String>>,
     pub state: Option<MilestoneState>,
+    /// MPR-FR-SKZQ, GDP-FR-RXUD: the fields that an earlier attempt wrote.
+    /// A retry does not write them again, and `base_updated_at` is then the
+    /// `updated_at` after the last of them.
+    pub fields_done: Vec<String>,
 }
 
 /// One accepted row, ready to write.
@@ -135,6 +153,34 @@ impl TrackerEdit<'_> {
         Ok(applied)
     }
 
+    /// GDP-FR-HWLN, MPR-FR-QMRT: resume the create of a milestone row. A
+    /// milestone with the exact title, made at `since` or later, and not taken
+    /// by another row, is the one that an earlier attempt made: the row takes
+    /// it and writes nothing. Where none is, the milestone is created.
+    fn resume_create_milestone(
+        &mut self,
+        row: &NewMilestoneRow,
+        from: &MilestoneResume,
+        adopted: &mut bool,
+    ) -> Result<(u64, String), DeliveryError> {
+        let all = self.adapter.read_milestones().map_err(|c| github_error(&c))?;
+        let found = all.into_iter().find(|m| {
+            m.title == row.title
+                && !m.created_at.is_empty()
+                && m.created_at.as_str() >= from.since.as_str()
+                && !from.taken.contains(&m.number)
+        });
+        match found {
+            Some(made) => {
+                let applied = (made.number, made.url.clone());
+                self.read.replace_milestone(made);
+                *adopted = true;
+                Ok(applied)
+            }
+            None => self.create_milestone_row(row),
+        }
+    }
+
     /// MPR-FR-MMLS, MPR-FR-MSTL, MPR-FR-MCLS: apply the changed fields of a
     /// milestone. The checks come first, so a refusal writes nothing: the
     /// `updated_at` of the proposal, a title that another milestone has, and the
@@ -148,33 +194,40 @@ impl TrackerEdit<'_> {
     ) -> Result<(), DeliveryError> {
         let n = row.number;
         let item = PlanRef::Milestone(n);
+        // GDP-FR-RXUD: a field that an earlier attempt wrote is not written
+        // again.
+        let open = |name: &str| !row.fields_done.iter().any(|f| f == name);
+        let title = row.title.clone().filter(|_| open("title"));
+        let description = row.description.clone().filter(|_| open("description"));
+        let due = row.due.clone().filter(|_| open("due"));
+        let state = row.state.filter(|_| open("state"));
         self.check_fresh(item, &row.base_updated_at)?;
-        if let Some(title) = &row.title {
+        if let Some(title) = &title {
             self.check_milestone_title(title, Some(n))?;
         }
-        if row.state == Some(MilestoneState::Closed) {
+        if state == Some(MilestoneState::Closed) {
             self.check_no_open_plan_issues(n)?;
         }
         let fields = MilestoneChange {
-            title: row.title.clone(),
-            description: row.description.clone(),
-            due: row.due.clone(),
+            title: title.clone(),
+            description: description.clone(),
+            due: due.clone(),
         };
         let mut writes = Writes::default();
         let result = (|| {
             if fields != MilestoneChange::default() {
                 writes.run(self.adapter.update_milestone(n, &fields))?;
                 for (name, set) in [
-                    ("title", row.title.is_some()),
-                    ("description", row.description.is_some()),
-                    ("due", row.due.is_some()),
+                    ("title", title.is_some()),
+                    ("description", description.is_some()),
+                    ("due", due.is_some()),
                 ] {
                     if set {
                         done.push(name.to_string());
                     }
                 }
             }
-            match row.state {
+            match state {
                 Some(MilestoneState::Closed) => writes.run(self.adapter.close_milestone(n))?,
                 Some(MilestoneState::Open) => writes.run(self.adapter.reopen_milestone(n))?,
                 None => return Ok(()),
@@ -330,6 +383,8 @@ pub(crate) fn apply_row<R: Runtime>(
         read: &mut read,
         plan: &plan,
     };
+    // GDP-FR-HWLN: a resumed milestone create took a milestone that exists.
+    let mut adopted = false;
     let result = match write {
         RowWrite::Create(row) => {
             edit.adapter.exclude_from_lookup(&row.taken);
@@ -339,17 +394,36 @@ pub(crate) fn apply_row<R: Runtime>(
             };
             created.map(|(number, url)| RowApplied { number, url: Some(url), fields: Vec::new() })
         }
-        RowWrite::CreateMilestone(row) => edit
-            .create_milestone_row(row)
-            .map(|(number, url)| RowApplied { number, url: Some(url), fields: Vec::new() }),
+        RowWrite::CreateMilestone(row) => {
+            let created = match &row.resume {
+                Some(from) => edit.resume_create_milestone(row, from, &mut adopted),
+                None => edit.create_milestone_row(row),
+            };
+            created.map(|(number, url)| RowApplied { number, url: Some(url), fields: Vec::new() })
+        }
         RowWrite::ModifyMilestone(row) => {
             let mut done = Vec::new();
-            let url = edit.read.milestone(row.number).map(|m| m.url.clone());
-            edit.modify_milestone_row(row, &mut done).map(|_| RowApplied {
-                number: row.number,
-                url,
-                fields: done,
-            })
+            let result = edit.modify_milestone_row(row, &mut done);
+            // GDP-FR-WIJB: every field written so far, over all attempts.
+            let mut fields = row.fields_done.clone();
+            fields.extend(done.iter().cloned());
+            let milestone = edit.read.milestone(row.number);
+            match result {
+                Ok(()) => Ok(RowApplied {
+                    number: row.number,
+                    url: milestone.map(|m| m.url.clone()),
+                    fields,
+                }),
+                Err(mut error) if !done.is_empty() => {
+                    error.set_partial(PartialWrite {
+                        issue: None,
+                        updated_at_after: milestone.map(|m| m.updated_at.clone()),
+                        fields_done: fields,
+                    });
+                    Err(error)
+                }
+                Err(error) => Err(error),
+            }
         }
         RowWrite::Modify(row) => {
             let mut done = Vec::new();
@@ -391,6 +465,21 @@ pub(crate) fn apply_row<R: Runtime>(
             crate::log_fields! {
                 "resumed" => row.resume.is_some(),
                 "known_issue" => row.resume.as_ref().is_some_and(|r| r.issue.is_some()),
+                "number" => result.as_ref().map(|r| r.number).unwrap_or(0),
+                "code" => result.as_ref().err().map(|e| e.code.clone()).unwrap_or_default(),
+            },
+        );
+    }
+    // GDP-FR-HWLN, GDP-FR-QHQR: a milestone create, and whether a retry took
+    // the milestone of an earlier attempt. No title is logged.
+    if let RowWrite::CreateMilestone(row) = write {
+        log(
+            app,
+            LogLevel::Info,
+            "plan row milestone create written",
+            crate::log_fields! {
+                "resumed" => row.resume.is_some(),
+                "adopted" => adopted,
                 "number" => result.as_ref().map(|r| r.number).unwrap_or(0),
                 "code" => result.as_ref().err().map(|e| e.code.clone()).unwrap_or_default(),
             },

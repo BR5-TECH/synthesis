@@ -197,6 +197,7 @@ mod creation;
 mod diagnostics;
 mod enumeration;
 mod identity;
+mod library_carry;
 mod naming;
 mod recovery;
 mod refresh;

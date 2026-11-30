@@ -1,6 +1,6 @@
 //! Proposing and creating a worktree
 //! (`WTC-worktree-context.md` WTC-FR-13, WTC-FR-14, WTC-FR-15, WTC-FR-QVNL,
-//! WTC-FR-NQZE).
+//! WTC-FR-NQZE, WTC-FR-LBCY).
 //!
 //! Split out of `worktree.rs` so that file holds the enumeration, the
 //! re-rooting and the commands, and this one holds the two additive acts a new
@@ -87,17 +87,48 @@ pub(crate) fn create_worktree_in<R: tauri::Runtime>(
     path: &str,
     start: Option<&str>,
 ) -> Result<WorktreeContext, String> {
+    create_worktree_logged(
+        app,
+        &crate::logging::BUFFER,
+        project,
+        watcher,
+        store,
+        branch,
+        path,
+        start,
+    )
+}
+
+/// [`create_worktree_in`] with the log buffer named, so a test can read the
+/// records of one creation from a buffer no other test clears.
+#[allow(clippy::too_many_arguments)] // The command's state, plus the buffer.
+pub(crate) fn create_worktree_logged<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    buffer: &'static crate::logging::LogBuffer,
+    project: &ProjectState,
+    watcher: &ProjectWatcher,
+    store: &GlobalSettingsStore,
+    branch: &str,
+    path: &str,
+    start: Option<&str>,
+) -> Result<WorktreeContext, String> {
     let root = project.require_root()?;
     // WTC-FR-FBJQ: creating a worktree makes it the content root.
     crate::graduation::require_no_dispatched_direct_run(app)?;
     let offset = root_offset(&open_repo(&root)?, &root);
     let start = start.filter(|start| !start.trim().is_empty());
-    let created = match create_worktree_seamed(&root, branch, path, start, &NoCreateSeam) {
+    let CreatedWorktree { path: created, from_active_head } = match create_worktree_seamed(
+        &root,
+        branch,
+        path,
+        start,
+        &NoCreateSeam,
+    ) {
         Ok(created) => created,
         Err(reason) => {
             crate::logging::log_warn(
                 app,
-                &crate::logging::BUFFER,
+                buffer,
                 &[crate::logging::Domain::Backend],
                 "worktree creation refused or failed",
                 crate::log_fields! { "requested_branch" => branch, "path" => path, "start" => start.unwrap_or_default(), "reason" => reason.clone() },
@@ -105,16 +136,32 @@ pub(crate) fn create_worktree_in<R: tauri::Runtime>(
             return Err(reason);
         }
     };
-    let context = reroot(app, project, watcher, store, &content_root_in(&created, &offset))
-        .inspect_err(|reason| {
-            crate::logging::log_error(
-                app,
-                &crate::logging::BUFFER,
-                &[crate::logging::Domain::Backend],
-                "worktree created but the project was not re-rooted on it",
-                crate::log_fields! { "requested_branch" => branch, "path" => created.to_string_lossy(), "reason" => reason.clone() },
-            );
-        })?;
+    let content_root = content_root_in(&created, &offset);
+    // WTC-FR-LBCY: before the re-root, so the first scan reads what is carried.
+    // The outcome is logged after it, because the re-root clears the buffer
+    // (LGC-FR-15) and a record written before it would not reach the author.
+    let carried = from_active_head.then(|| carry_library_assignments(&root, &content_root));
+    let rerooted = reroot_with(
+        app,
+        project,
+        watcher,
+        store,
+        &content_root,
+        buffer,
+        project::Diagnostics::Discard,
+    );
+    if let Some(carried) = carried {
+        log_carry(app, buffer, &content_root, carried);
+    }
+    let context = rerooted.inspect_err(|reason| {
+        crate::logging::log_error(
+            app,
+            buffer,
+            &[crate::logging::Domain::Backend],
+            "worktree created but the project was not re-rooted on it",
+            crate::log_fields! { "requested_branch" => branch, "path" => created.to_string_lossy(), "reason" => reason.clone() },
+        );
+    })?;
     // WTC-FR-14: the branch can differ from the one requested (WTC-FR-XLXY).
     let created_path = created.to_string_lossy();
     let checked_out = context
@@ -125,12 +172,73 @@ pub(crate) fn create_worktree_in<R: tauri::Runtime>(
         .unwrap_or_default();
     crate::logging::log_info(
         app,
-        &crate::logging::BUFFER,
+        buffer,
         &[crate::logging::Domain::Backend],
         "worktree created",
         crate::log_fields! { "requested_branch" => branch, "branch" => checked_out, "path" => created_path, "start" => start.unwrap_or_default() },
     );
     Ok(context)
+}
+
+/// WTC-FR-LBCY: give the new content root the active worktree's working copy
+/// of `.synthesis/library.toml`. An error is returned to be logged, never to
+/// fail the creation: the new worktree then keeps the copy of its commit.
+fn carry_library_assignments(
+    source: &crate::fs::RootFs,
+    content_root: &Path,
+) -> Result<crate::scanning::Carried, String> {
+    // The new worktree is not a root of the project's instance until the
+    // re-root, so its content root is reached through an instance that allows
+    // exactly it, as the reclaim of WTC-FR-QVNL does.
+    let access = crate::fs::FsAccess::builder()
+        .allow_root(content_root)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let target = crate::fs::RootFs::new(content_root.to_path_buf(), std::sync::Arc::new(access));
+    crate::scanning::carry_assignments(source, &target).map_err(|e| e.to_string())
+}
+
+/// WTC-FR-LBCY: record what the carry did. A failure is a warning.
+fn log_carry<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    buffer: &'static crate::logging::LogBuffer,
+    content_root: &Path,
+    carried: Result<crate::scanning::Carried, String>,
+) {
+    let domains = &[crate::logging::Domain::Backend];
+    let path = content_root.to_string_lossy();
+    match carried {
+        Ok(crate::scanning::Carried::Unchanged) => crate::logging::log_debug(
+            app,
+            buffer,
+            domains,
+            "library assignments already match in new worktree",
+            crate::log_fields! { "path" => path },
+        ),
+        Ok(outcome) => crate::logging::log_info(
+            app,
+            buffer,
+            domains,
+            "library assignments carried into new worktree",
+            crate::log_fields! { "path" => path, "outcome" => format!("{outcome:?}") },
+        ),
+        Err(reason) => crate::logging::log_warn(
+            app,
+            buffer,
+            domains,
+            "library assignments not carried into new worktree",
+            crate::log_fields! { "path" => path, "reason" => reason },
+        ),
+    }
+}
+
+/// What [`create_worktree_seamed`] made: the canonical path of the new
+/// worktree, and whether its branch was created from the active worktree's
+/// `HEAD` (WTC-FR-14 with no `start`), which is when WTC-FR-LBCY applies.
+#[derive(Debug)]
+pub(crate) struct CreatedWorktree {
+    pub path: PathBuf,
+    pub from_active_head: bool,
 }
 
 /// WTC-FR-QVNL: where a test acts between the worktree being registered and the
@@ -149,7 +257,7 @@ impl CreateSeam for NoCreateSeam {}
 /// branch from the active worktree's `HEAD` when it does not exist. Returns the
 /// canonical path of the new worktree.
 pub fn create_worktree_at(active_root: &Path, branch: &str, path: &str) -> Result<PathBuf, String> {
-    create_worktree_seamed(active_root, branch, path, None, &NoCreateSeam)
+    create_worktree_seamed(active_root, branch, path, None, &NoCreateSeam).map(|c| c.path)
 }
 
 /// WTC-FR-NQZE: as [`create_worktree_at`], but a branch that the creation
@@ -160,7 +268,7 @@ pub fn create_worktree_from(
     path: &str,
     start: &str,
 ) -> Result<PathBuf, String> {
-    create_worktree_seamed(active_root, branch, path, Some(start), &NoCreateSeam)
+    create_worktree_seamed(active_root, branch, path, Some(start), &NoCreateSeam).map(|c| c.path)
 }
 
 pub(super) fn create_worktree_seamed(
@@ -169,7 +277,7 @@ pub(super) fn create_worktree_seamed(
     path: &str,
     start: Option<&str>,
     seam: &dyn CreateSeam,
-) -> Result<PathBuf, String> {
+) -> Result<CreatedWorktree, String> {
     let repo = open_repo(active_root)?;
     if branch.trim().is_empty() {
         return Err(ERR_UNKNOWN_BRANCH.to_string());
@@ -202,11 +310,12 @@ pub(super) fn create_worktree_seamed(
     }
 
     let mut created_branch = false;
+    let start = start.map(str::trim).filter(|start| !start.is_empty());
     if main.find_branch(branch, BranchType::Local).is_err() {
         // WTC-FR-NQZE: created at the tip of `start` when it is given, else
         // (WTC-FR-14) from the active worktree's HEAD. An existing branch
         // ignores `start`.
-        let start_commit = match start.map(str::trim).filter(|start| !start.is_empty()) {
+        let start_commit = match start {
             Some(start) => crate::git::objects::branch_tip(&main, start)?,
             None => repo
                 .head()
@@ -247,7 +356,10 @@ pub(super) fn create_worktree_seamed(
         reclaim_partial_worktree(&main, &name, &target, branch, created_branch);
         return Err(format!("failed to create worktree: {reason}"));
     }
-    Ok(canonicalize_lenient(&target))
+    Ok(CreatedWorktree {
+        path: canonicalize_lenient(&target),
+        from_active_head: created_branch && start.is_none(),
+    })
 }
 
 /// WTC-FR-AGQQ: the name Git registers the worktree at `target` under — the

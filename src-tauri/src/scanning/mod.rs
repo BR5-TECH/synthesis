@@ -30,6 +30,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::fs as fsa;
 
+mod carry;
 mod ignored;
 mod index;
 mod index_query;
@@ -37,6 +38,7 @@ mod inference;
 pub mod repos;
 mod store;
 mod walk;
+pub use carry::{carry_assignments, Carried};
 pub use ignored::drop_gitignored;
 pub use index::{affected_folders, node_at, ProjectIndex};
 pub use index_query::{FilterResult, FolderChildren, Lens, LensName, PathKind, PathSearch};

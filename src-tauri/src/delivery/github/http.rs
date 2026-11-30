@@ -387,7 +387,7 @@ pub fn assignees_of(value: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-const MILESTONE_FIELDS: &str = "number url title description dueOn state updatedAt";
+const MILESTONE_FIELDS: &str = "number url title description dueOn state updatedAt createdAt";
 
 fn str_of(value: &Value, key: &str) -> String {
     value.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
@@ -495,6 +495,8 @@ pub fn milestone_of(value: &Value) -> Option<TrackerMilestone> {
     let url = ["url", "html_url"].iter().map(|k| str_of(value, k)).find(|u| !u.is_empty());
     let updated =
         ["updatedAt", "updated_at"].iter().map(|k| str_of(value, k)).find(|u| !u.is_empty());
+    let created =
+        ["createdAt", "created_at"].iter().map(|k| str_of(value, k)).find(|u| !u.is_empty());
     Some(TrackerMilestone {
         number: value.get("number")?.as_u64()?,
         url: url.unwrap_or_default(),
@@ -503,6 +505,7 @@ pub fn milestone_of(value: &Value) -> Option<TrackerMilestone> {
         state: str_of(value, "state").to_ascii_lowercase(),
         due: due.and_then(|d| d.get(..10)).map(str::to_string),
         updated_at: updated.unwrap_or_default(),
+        created_at: created.unwrap_or_default(),
     })
 }
 
@@ -850,6 +853,34 @@ impl TrackerAdapter for GithubTracker {
             Some(json!({ "state": "closed" })),
         )
         .map(|_| ())
+    }
+
+    fn reopen_milestone(&self, number: u64) -> Result<(), String> {
+        self.rest(
+            "PATCH",
+            &format!("{}/milestones/{number}", self.repo_path()),
+            Some(json!({ "state": "open" })),
+        )
+        .map(|_| ())
+    }
+
+    fn read_milestone_open_issues(&self, number: u64) -> Result<Vec<u64>, String> {
+        let query = format!(
+            "query($owner: String!, $name: String!, $number: Int!, $cursor: String) {{ repository(owner: $owner, name: $name) {{ \
+             milestone(number: $number) {{ issues(first: 100, after: $cursor, states: [OPEN]) {{ nodes {{ number }} {PAGE_INFO} }} }} }} }}"
+        );
+        let page = |cursor: Value| -> Result<Value, String> {
+            let repository =
+                self.repo_query(&query, json!({ "number": number, "cursor": cursor }))?;
+            Ok(repository
+                .get("milestone")
+                .and_then(|m| m.get("issues"))
+                .cloned()
+                .unwrap_or(Value::Null))
+        };
+        let first = page(Value::Null)?;
+        let nodes = all_nodes(&first, |after| page(json!(after)))?;
+        Ok(nodes.iter().filter_map(|n| n.get("number").and_then(Value::as_u64)).collect())
     }
 
     fn close_issue(&self, number: u64, reason: CloseWith) -> Result<(), String> {

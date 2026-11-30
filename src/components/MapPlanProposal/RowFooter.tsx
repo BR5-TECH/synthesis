@@ -10,14 +10,17 @@ import type { MapPlanProposal, MapPlanRow } from "../../types";
 import type { RowStatus } from "../../state/mapPlan/derive";
 import { Icon } from "../icons";
 import type { MapPlanHost } from "./host";
+import { EditedMark } from "./editContext";
 import { StatusWord } from "./parts";
-import { blockWord, closedWord, errorText, orphanSentence } from "./words";
+import { blockWord, closedWord, errorText, milestoneStateWord, orphanSentence } from "./words";
 import { isRetryable, rowTitle } from "../../state/mapPlan/derive";
 
 export interface FooterActions {
   accept: () => void;
   reject: () => void;
   reopen: () => void;
+  /** MPV-FR-EDMK: bring back the values of the agent for the whole row. */
+  revertRow: () => void;
   /** MPV-FR-NOZO: apply the failed row again, with no agent. */
   retry: () => void;
   reprepare: () => void;
@@ -32,16 +35,55 @@ function openLink(url: string) {
 
 /** MPV-FR-PIQU: the outcome of an applied row. */
 function Applied({ row, host }: { row: MapPlanRow; host: MapPlanHost | null }) {
+  // MPV-FR-NCHG: a changed issue that applied no change sent nothing to GitHub.
+  if (row.kind === "modify_issue" && Array.isArray(row.result?.appliedChanges) && row.result.appliedChanges.length === 0) {
+    return (
+      <div className="pp-out" data-testid="pp-no-change-applied">
+        <span>No change applied</span>
+        {(row.result?.editedFields?.length ?? 0) > 0 && <EditedMark field="row" />}
+      </div>
+    );
+  }
+  const edited = (row.result?.editedFields?.length ?? 0) > 0;
   if (row.kind === "new_draft") {
     const draftId = row.result?.draftId;
     return (
       <div className="pp-out">
         <span>Created the change</span>
+        {edited && <EditedMark field="row" />}
         {draftId && host?.openDraft && (
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => host.openDraft?.(draftId)}>
             Open change
           </button>
         )}
+      </div>
+    );
+  }
+  // MPV-FR-MSOK: a milestone row links to its milestone.
+  if (row.kind === "create_milestone" || row.kind === "modify_milestone") {
+    const milestone = row.kind === "modify_milestone" ? row.fields.number : row.result?.milestoneNumber;
+    const link = row.result?.milestoneUrl;
+    const text = milestone === undefined ? null : `milestone ${milestone}`;
+    return (
+      <div className="pp-out">
+        <span>Applied to GitHub</span>
+        {edited && <EditedMark field="row" />}
+        {text !== null &&
+          (link ? (
+            <a
+              className="mono"
+              href={link}
+              onClick={(e) => {
+                e.preventDefault();
+                openLink(link);
+              }}
+            >
+              {text}
+              <Icon.ExternalLink size={11} aria-hidden="true" />
+            </a>
+          ) : (
+            <span className="mono">{text}</span>
+          ))}
       </div>
     );
   }
@@ -51,6 +93,7 @@ function Applied({ row, host }: { row: MapPlanRow; host: MapPlanHost | null }) {
   return (
     <div className="pp-out">
       <span>Applied to GitHub</span>
+      {edited && <EditedMark field="row" />}
       {ref !== null &&
         (url ? (
           <a
@@ -81,6 +124,7 @@ export function RowFooter({
   proposer,
   host,
   actions,
+  edited = false,
 }: {
   proposal: MapPlanProposal;
   row: MapPlanRow;
@@ -91,6 +135,8 @@ export function RowFooter({
   proposer: string | null;
   host: MapPlanHost | null;
   actions: FooterActions;
+  /** MPV-FR-EDMK: whether the row has an edit. */
+  edited?: boolean;
 }) {
   const reasonId = useId();
   const refusalLine = refusal ? (
@@ -129,9 +175,10 @@ export function RowFooter({
     const retryable = isRetryable(row);
     // MPV-FR-XNSC: the issue that a failed create made.
     const made = row.kind === "create_issue" ? row.progress?.issue : undefined;
-    // MPV-FR-NOZO: GitHub can hold the issue of this create, so only a retry
-    // finds it; a re-prepare could make it twice.
-    const unknownCreate = row.kind === "create_issue" && retryable && made === undefined;
+    // MPV-FR-NOZO, MPR-FR-OMDY: GitHub can hold the issue or the milestone of
+    // this create, so only a retry finds it; a re-prepare could make it twice.
+    const unknownCreate =
+      retryable && ((row.kind === "create_issue" && made === undefined) || row.kind === "create_milestone");
     return (
       <>
         <div className="pp-err" role="alert" data-testid="pp-failure">
@@ -200,6 +247,9 @@ export function RowFooter({
   const parent = parentKey ? proposal.rows.find((r) => r.key === parentKey) : undefined;
   const blocked = word === null ? null : parent ? `${word}: ${rowTitle(parent)}` : word;
   const close = row.kind === "modify_issue" ? row.fields.changes.find((c) => c.field === "close") : undefined;
+  // MPV-FR-MSCL: the new state of a milestone is part of the name of Accept.
+  const stateChange =
+    row.kind === "modify_milestone" ? row.fields.changes.find((c) => c.field === "state") : undefined;
   return (
     <>
       {refusalLine}
@@ -213,6 +263,11 @@ export function RowFooter({
           Discuss
           <Icon.ArrowRight size={12} aria-hidden="true" />
         </button>
+        {edited && (
+          <button type="button" className="btn btn--ghost btn--sm" onClick={actions.revertRow}>
+            Revert row
+          </button>
+        )}
         <span className="pp-act__spacer" />
         <button type="button" className="btn btn--default btn--sm" onClick={actions.reject}>
           Reject
@@ -222,7 +277,13 @@ export function RowFooter({
           className="btn btn--primary btn--sm"
           disabled={blocked !== null}
           aria-describedby={blocked ? reasonId : undefined}
-          aria-label={close ? `Accept: ${closedWord(close)}` : undefined}
+          aria-label={
+            close
+              ? `Accept: ${closedWord(close)}`
+              : stateChange
+                ? `Accept: milestone ${milestoneStateWord(stateChange)}`
+                : undefined
+          }
           onClick={actions.accept}
         >
           Accept

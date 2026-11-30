@@ -5,11 +5,13 @@
 import type {
   Comment,
   CreateIssueFields,
+  CreateMilestoneFields,
   Discussion,
   MapNodeRef,
   MapPlanProposal,
   MapPlanRow,
   ModifyIssueFields,
+  ModifyMilestoneFields,
   Participant,
   RowChange,
 } from "../types";
@@ -96,6 +98,34 @@ export function modifyRow(
 ): MapPlanRow {
   const fields: ModifyIssueFields = { number, title, baseUpdatedAt: "2026-01-01T00:00:00Z", changes };
   return { ...ROW_BASE, key, kind: "modify_issue", fields, ...over } as MapPlanRow;
+}
+
+export function createMilestoneRow(
+  key: string,
+  title: string,
+  fields: Partial<CreateMilestoneFields> = {},
+  over: Partial<MapPlanRow> = {},
+): MapPlanRow {
+  return { ...ROW_BASE, key, kind: "create_milestone", fields: { title, ...fields }, ...over } as MapPlanRow;
+}
+
+export function modifyMilestoneRow(
+  key: string,
+  number: number,
+  title: string,
+  changes: RowChange[],
+  counts: { openIssues?: number; closedIssues?: number } = {},
+  over: Partial<MapPlanRow> = {},
+): MapPlanRow {
+  const fields: ModifyMilestoneFields = {
+    number,
+    title,
+    baseUpdatedAt: "2026-01-01T00:00:00Z",
+    openIssues: counts.openIssues ?? 0,
+    closedIssues: counts.closedIssues ?? 0,
+    changes,
+  };
+  return { ...ROW_BASE, key, kind: "modify_milestone", fields, ...over } as MapPlanRow;
 }
 
 export function draftRow(

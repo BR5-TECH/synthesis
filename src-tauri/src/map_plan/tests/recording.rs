@@ -148,7 +148,11 @@ fn blocked_by_is_computed_and_not_stored() {
     let row = row_of(&proposal, "child");
     assert_eq!(
         row.blocked_by,
-        Some(RowBlock { row_key: "parent".into(), reason: RowState::Waiting })
+        Some(RowBlock {
+            row_key: "parent".into(),
+            reason: RowState::Waiting,
+            on: crate::map_plan::BlockOn::Parent
+        })
     );
     let dir = crate::comments::map_proposals_dir(&plan.store()).unwrap();
     let text = plan.store().read_text(dir.join(format!("{}.json", proposal.id))).unwrap();
@@ -159,7 +163,11 @@ fn blocked_by_is_computed_and_not_stored() {
     let after = &listed(&plan)[0];
     assert_eq!(
         row_of(after, "child").blocked_by,
-        Some(RowBlock { row_key: "parent".into(), reason: RowState::Rejected })
+        Some(RowBlock {
+            row_key: "parent".into(),
+            reason: RowState::Rejected,
+            on: crate::map_plan::BlockOn::Parent
+        })
     );
 }
 

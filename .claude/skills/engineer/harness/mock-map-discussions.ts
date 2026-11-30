@@ -451,6 +451,14 @@ export function mapDiscussionsInvoke(cmd: string, a: Record<string, any>): unkno
     case "list_map_plan_proposals":
       return own(a.discussionId) || proposals.some((p) => p.discussionId === a.discussionId)
         ? structuredClone(proposals.filter((p) => p.discussionId === a.discussionId)) : NOT_HANDLED;
+    case "read_map_plan_catalog":
+      return {
+        milestones: [{ number: 1, title: "M1", state: "open" }],
+        types: ["Feature", "Bug"],
+        statuses: ["Backlog", "In progress", "Done"],
+        labels: ["bug", "docs"],
+        issues: [],
+      };
     case "accept_map_plan_row":
     case "reject_map_plan_row":
     case "reopen_map_plan_row":

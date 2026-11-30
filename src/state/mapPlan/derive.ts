@@ -45,6 +45,10 @@ export function rowOp(row: MapPlanRow): RowOp {
       return "added";
     case "new_draft":
       return "draft";
+    case "create_milestone":
+      return "added";
+    case "modify_milestone":
+      return "changed";
     case "modify_issue": {
       const close = closeChangeOf(row);
       return close !== null && closeReasonOf(close) === "not_planned" ? "withdrawn" : "changed";
@@ -99,6 +103,12 @@ export function decidedCount(proposal: MapPlanProposal): number {
 /** MPV-FR-ENVX: the reference of a row: `#18`, `new`, or null for a draft. */
 export function rowRef(row: MapPlanRow): string | null {
   if (row.kind === "modify_issue") return `#${row.fields.number}`;
+  if (row.kind === "modify_milestone") return `milestone ${row.fields.number}`;
+  if (row.kind === "create_milestone") {
+    return row.state === "accepted" && row.result?.milestoneNumber !== undefined
+      ? `milestone ${row.result.milestoneNumber}`
+      : "new";
+  }
   if (row.kind === "create_issue") {
     return row.state === "accepted" && row.result?.issueNumber !== undefined
       ? `#${row.result.issueNumber}`

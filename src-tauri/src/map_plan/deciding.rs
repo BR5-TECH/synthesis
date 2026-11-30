@@ -5,11 +5,12 @@
 //! order the decisions arrive.
 
 use super::applying::{apply_row_kind, Applied};
+use super::edits::{check_against_plan, edited_row, IssueNow, RowEdits};
 use super::errors::{
     announce, error, log_operation, no_project, ERR_PROPOSAL_NOT_FOUND, ERR_PROPOSAL_OPEN,
     ERR_ROW_DECIDED, ERR_ROW_NOT_FOUND, ERR_ROW_NOT_REJECTED, ERR_ROW_NOT_RETRYABLE,
 };
-use super::model::{MapPlanError, MapPlanProposal, RowFields, RowState};
+use super::model::{MapPlanError, MapPlanProposal, RowFields, RowResult, RowState};
 use super::recording::open_store;
 use super::{follow_up, reprepare, rules, store};
 use crate::fs::RootFs;
@@ -54,7 +55,7 @@ pub fn retry_row<R: tauri::Runtime>(
     proposal_id: &str,
     row_key: &str,
 ) -> Result<MapPlanProposal, MapPlanError> {
-    decide(app, discussion_id, proposal_id, row_key, Decision::Retry)
+    decide(app, discussion_id, proposal_id, row_key, Decision::Retry, None)
 }
 
 /// MPR-FR-YCHW to MPR-FR-VMXC: accept one row. The row is applied, and it
@@ -65,7 +66,20 @@ pub fn accept_row<R: tauri::Runtime>(
     proposal_id: &str,
     row_key: &str,
 ) -> Result<MapPlanProposal, MapPlanError> {
-    decide(app, discussion_id, proposal_id, row_key, Decision::Accept)
+    accept_row_with_edits(app, discussion_id, proposal_id, row_key, None)
+}
+
+/// MPR-FR-EDTS to MPR-FR-EDNC: accept one row with the edits of the author
+/// over its fields. The edits are checked before any write (MPR-FR-EDVL). A
+/// refusal changes nothing.
+pub fn accept_row_with_edits<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    discussion_id: &str,
+    proposal_id: &str,
+    row_key: &str,
+    edits: Option<&RowEdits>,
+) -> Result<MapPlanProposal, MapPlanError> {
+    decide(app, discussion_id, proposal_id, row_key, Decision::Accept, edits)
 }
 
 /// MPR-FR-SKLA: reject one row. It writes nothing to GitHub, creates no draft,
@@ -76,7 +90,7 @@ pub fn reject_row<R: tauri::Runtime>(
     proposal_id: &str,
     row_key: &str,
 ) -> Result<MapPlanProposal, MapPlanError> {
-    decide(app, discussion_id, proposal_id, row_key, Decision::Reject)
+    decide(app, discussion_id, proposal_id, row_key, Decision::Reject, None)
 }
 
 fn decide<R: tauri::Runtime>(
@@ -85,12 +99,13 @@ fn decide<R: tauri::Runtime>(
     proposal_id: &str,
     row_key: &str,
     decision: Decision,
+    edits: Option<&RowEdits>,
 ) -> Result<MapPlanProposal, MapPlanError> {
     let mut kind = "";
     let result = open_store(app).and_then(|store| {
         let _turn = lock_decisions();
-        let mut proposal =
-            decide_in(app, &store, discussion_id, proposal_id, row_key, decision, &mut kind)?;
+        let target = (discussion_id, proposal_id, row_key);
+        let mut proposal = decide_in(app, &store, target, (decision, edits), &mut kind)?;
         // MPR-FR-LJRO: the decision is made. A request that fails is logged and
         // leaves the decision as it is.
         reprepare::request_automatic(app, &store, &mut proposal);
@@ -109,6 +124,18 @@ fn decide<R: tauri::Runtime>(
             };
             let code = row.and_then(|r| r.error.as_ref()).map(|e| e.code.as_str()).unwrap_or("");
             log_operation(app, false, decision.name(), outcome, kind, code);
+            // MPR-FR-KZRN: the names of the edited fields, never their values.
+            if let Some(names) =
+                row.and_then(|r| r.result.as_ref()).and_then(|r| r.edited_fields.as_ref())
+            {
+                crate::logging::log_info(
+                    app,
+                    &crate::logging::BUFFER,
+                    &[crate::logging::Domain::Backend],
+                    "map plan row accepted with edits",
+                    crate::log_fields! { "kind" => kind, "fields" => names.join(",") },
+                );
+            }
             announce(app, discussion_id);
         }
         Err(e) => log_operation(app, true, decision.name(), "refused", kind, &e.code),
@@ -214,10 +241,8 @@ pub fn request_reprepare<R: tauri::Runtime>(
 fn decide_in<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     store: &RootFs,
-    discussion_id: &str,
-    proposal_id: &str,
-    row_key: &str,
-    decision: Decision,
+    (discussion_id, proposal_id, row_key): (&str, &str, &str),
+    (decision, edits): (Decision, Option<&RowEdits>),
     kind: &mut &'static str,
 ) -> Result<MapPlanProposal, MapPlanError> {
     let mut proposal = find_proposal(store, discussion_id, proposal_id)?;
@@ -235,7 +260,7 @@ fn decide_in<R: tauri::Runtime>(
                 "Only a row that failed for a temporary cause can be retried.",
             ));
         }
-        apply_at(app, store, &mut proposal, at)?;
+        apply_at(app, store, &mut proposal, at, None)?;
         store::write(store, &proposal)?;
         return Ok(proposal);
     }
@@ -246,15 +271,85 @@ fn decide_in<R: tauri::Runtime>(
     match decision {
         Decision::Reject => proposal.rows[at].state = RowState::Rejected,
         Decision::Accept | Decision::Retry => {
-            // MPR-FR-YLKL: a blocked row is refused, and nothing changes.
-            if let Some(block) = rules::block_of(&proposal.rows, at) {
-                return Err(super::errors::parent_not_accepted(block.reason));
+            // MPR-FR-EDTS: the edits go over the fields of the row. The rest of
+            // the accept reads the row as it would be after the edits.
+            let edited = match edits.filter(|e| !e.is_empty()) {
+                Some(edits) => {
+                    let now = issue_now(app, &proposal.rows[at].fields, edits)?;
+                    Some(edited_row(&proposal.rows, at, edits, now.as_ref())?)
+                }
+                None => None,
             }
-            apply_at(app, store, &mut proposal, at)?;
+            .filter(|e| !e.names.is_empty());
+            let mut effective = proposal.clone();
+            if let Some(edited) = &edited {
+                effective.rows[at].fields = edited.fields.clone();
+            }
+            // MPR-FR-EDVL: check the names and the parents before the block and
+            // before the first write. A row with no change left asks no check.
+            let has_change = !matches!(
+                &effective.rows[at].fields,
+                RowFields::ModifyIssue(fields) if fields.changes.is_empty()
+            );
+            if let Some(edited) = edited.as_ref().filter(|_| has_change) {
+                check_against_plan(app, edited)?;
+            }
+            // MPR-FR-YLKL: a blocked row is refused, and nothing changes.
+            if let Some(block) = rules::block_of(&effective.rows, at) {
+                return Err(match block.on {
+                    super::model::BlockOn::Parent => {
+                        super::errors::parent_not_accepted(block.reason)
+                    }
+                    super::model::BlockOn::Milestone => {
+                        super::errors::milestone_not_accepted(block.reason)
+                    }
+                });
+            }
+            let names = edited.as_ref().map(|e| e.names.clone());
+            match &effective.rows[at].fields {
+                // MPR-FR-EDNC: a row with no change left makes no request.
+                RowFields::ModifyIssue(fields) if fields.changes.is_empty() => {
+                    let result = RowResult {
+                        issue_number: Some(fields.number),
+                        applied_changes: Some(Vec::new()),
+                        edited_fields: names,
+                        ..RowResult::default()
+                    };
+                    let row = &mut proposal.rows[at];
+                    if result.edited_fields.is_some() {
+                        row.fields = effective.rows[at].fields.clone();
+                    }
+                    row.state = RowState::Accepted;
+                    row.result = Some(result);
+                }
+                _ => {
+                    let edited = names.map(|names| (&effective, names));
+                    apply_at(app, store, &mut proposal, at, edited)?;
+                }
+            }
         }
     }
     store::write(store, &proposal)?;
     Ok(proposal)
+}
+
+/// MPR-FR-EDST: the issue of a changed row as the plan holds it now. A read of
+/// GitHub is made only where the edits change the labels.
+fn issue_now<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    fields: &RowFields,
+    edits: &RowEdits,
+) -> Result<Option<IssueNow>, MapPlanError> {
+    let RowFields::ModifyIssue(fields) = fields else {
+        return Ok(None);
+    };
+    let (issue, labels_known) = crate::delivery::github::plan_reads::plan_issue_now(
+        app,
+        fields.number,
+        edits.touches_labels(),
+    )
+    .map_err(|e| error(&e.code, &e.message))?;
+    Ok(Some(IssueNow { issue, labels_known }))
 }
 
 /// MPR-FR-YCHW to MPR-FR-VMXC, MPR-FR-TVOR: apply the row at `at`, and set its
@@ -265,6 +360,7 @@ fn apply_at<R: tauri::Runtime>(
     store: &RootFs,
     proposal: &mut MapPlanProposal,
     at: usize,
+    edited: Option<(&MapPlanProposal, Vec<String>)>,
 ) -> Result<(), MapPlanError> {
     let project = app.open_project_state().ok_or_else(no_project)?;
     // MPR-FR-CKKE: the instant from which a retry looks for an issue that the
@@ -273,7 +369,7 @@ fn apply_at<R: tauri::Runtime>(
     // A failed row with no instant keeps the fallback of MPR-FR-CKKE (the
     // creation of the proposal): a later instant can miss the issue that the
     // first attempt made.
-    if matches!(proposal.rows[at].fields, RowFields::CreateIssue(_))
+    if matches!(proposal.rows[at].fields, RowFields::CreateIssue(_) | RowFields::CreateMilestone(_))
         && proposal.rows[at].state == RowState::Waiting
         && before.as_ref().and_then(|p| p.first_attempt_at.as_ref()).is_none()
     {
@@ -286,12 +382,27 @@ fn apply_at<R: tauri::Runtime>(
         progress.first_attempt_at = Some(crate::notes::format_rfc3339_utc(now - margin));
         before = Some(progress);
     }
-    match apply_row_kind(app, &project, store, proposal, at) {
+    // MPR-FR-EDTS: an accept with edits applies the row as it is after the
+    // edits.
+    let applied = {
+        let source: &MapPlanProposal = match &edited {
+            Some((effective, _)) => effective,
+            None => proposal,
+        };
+        apply_row_kind(app, &project, store, source, at)
+    };
+    match applied {
         Applied::Refused(refusal) => return Err(refusal),
-        Applied::Done(result) => {
+        Applied::Done(mut result) => {
             let row = &mut proposal.rows[at];
+            // MPR-FR-EDST: the row keeps the applied values and the mark. A row
+            // that fails keeps the values of the proposal.
+            if let Some((effective, names)) = edited {
+                row.fields = effective.rows[at].fields.clone();
+                result.edited_fields = Some(names);
+            }
             row.state = RowState::Accepted;
-            row.result = Some(result);
+            row.result = Some(*result);
             row.error = None;
             row.progress = None;
         }

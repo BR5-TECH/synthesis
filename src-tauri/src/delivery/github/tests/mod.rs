@@ -11,6 +11,7 @@ use tauri::Manager;
 mod edit_cases;
 mod edit_refusals;
 pub(crate) mod fake;
+mod milestone_edits;
 mod plan_cases;
 
 use super::*;

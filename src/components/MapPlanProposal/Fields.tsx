@@ -8,11 +8,11 @@ import type { MapPlanProposal, MapPlanRow, RowChange, TrackerFacts } from "../..
 import { rowTitle } from "../../state/mapPlan/derive";
 import { boardDot, BoardStatusNamesContext } from "../Flow/boardStatus";
 import { Icon } from "../icons";
-import { closedWord, FIELD_ORDER, plainValue } from "./words";
+import { closedWord, FIELD_ORDER, MILESTONE_FIELD_ORDER, milestoneCounts, plainValue } from "./words";
 
 type Tone = "old" | "new";
 
-function Value({ tone, mono, children }: { tone: Tone; mono?: boolean; children: ReactNode }) {
+export function Value({ tone, mono, children }: { tone: Tone; mono?: boolean; children: ReactNode }) {
   return <span className={`pp-v${mono ? " pp-v--mono" : ""} pp-v--${tone}`}>{children}</span>;
 }
 
@@ -73,7 +73,16 @@ function side(proposal: MapPlanProposal, change: RowChange, tone: Tone): ReactNo
         </Value>
       );
     }
-    case "milestone":
+    case "milestone": {
+      // MPV-FR-MSWT: a milestone row of the same proposal gives its title.
+      const title = parentRowTitle(proposal, value);
+      return (
+        <Value tone={tone} mono>
+          {title === null ? plainValue(value) : title === "a new issue" ? "a new milestone" : title}
+        </Value>
+      );
+    }
+    case "due":
       return (
         <Value tone={tone} mono>
           {plainValue(value)}
@@ -85,8 +94,8 @@ function side(proposal: MapPlanProposal, change: RowChange, tone: Tone): ReactNo
 }
 
 /** MPV-FR-CCDM / MPV-FR-JBNC / MPV-FR-LYKS: the value cell of one change. */
-function ChangeValue({ proposal, change }: { proposal: MapPlanProposal; change: RowChange }) {
-  if (change.field === "title") {
+export function ChangeValue({ proposal, change }: { proposal: MapPlanProposal; change: RowChange }) {
+  if (change.field === "title" || change.field === "description") {
     return (
       <div className="pp-fields__v pp-fields__v--stack">
         <span className="pp-text-old">{plainValue(change.before)}</span>
@@ -108,6 +117,15 @@ function ChangeValue({ proposal, change }: { proposal: MapPlanProposal; change: 
             {name}
           </Value>
         ))}
+      </div>
+    );
+  }
+  if (change.field === "state") {
+    return (
+      <div className="pp-fields__v">
+        <Value tone="old">{plainValue(change.before)}</Value>
+        <Arrow />
+        <Value tone="new">{plainValue(change.after)}</Value>
       </div>
     );
   }
@@ -134,6 +152,14 @@ function createdFields(proposal: MapPlanProposal, row: MapPlanRow & { kind: "cre
   const f = row.fields;
   const out: { label: string; value: ReactNode }[] = [];
   const cell = (value: ReactNode) => <div className="pp-fields__v">{value}</div>;
+  if (f.milestoneRow) {
+    // MPV-FR-MSWT: the title of the milestone row that gives the milestone.
+    const named = proposal.rows.find((r) => r.key === f.milestoneRow);
+    out.push({
+      label: "Milestone",
+      value: cell(<Value tone="new" mono>{named ? rowTitle(named) : "a new milestone"}</Value>),
+    });
+  }
   if (f.milestone) out.push({ label: "Milestone", value: cell(<Value tone="new" mono>{f.milestone.title}</Value>) });
   if (f.type) out.push({ label: "Type", value: cell(<Value tone="new">{f.type}</Value>) });
   if (f.parent) {
@@ -161,9 +187,40 @@ function createdFields(proposal: MapPlanProposal, row: MapPlanRow & { kind: "cre
   return out;
 }
 
+/** MPV-FR-MSKC: the fields that a new milestone sets, each as a value after alone. */
+function createdMilestoneFields(row: MapPlanRow & { kind: "create_milestone" }) {
+  const out: { label: string; value: ReactNode }[] = [];
+  const cell = (value: ReactNode) => <div className="pp-fields__v">{value}</div>;
+  if (row.fields.description) {
+    out.push({ label: "Description", value: cell(<Value tone="new">{row.fields.description}</Value>) });
+  }
+  if (row.fields.due) {
+    out.push({ label: "Due", value: cell(<Value tone="new" mono>{row.fields.due}</Value>) });
+  }
+  return out;
+}
+
 export function Fields({ proposal, row }: { proposal: MapPlanProposal; row: MapPlanRow }) {
   let entries: { label: string; value: ReactNode }[] = [];
-  if (row.kind === "modify_issue") {
+  if (row.kind === "create_milestone") {
+    entries = createdMilestoneFields(row);
+  } else if (row.kind === "modify_milestone") {
+    entries = MILESTONE_FIELD_ORDER.flatMap(({ field, label }) => {
+      const change = row.fields.changes.find((c) => c.field === field);
+      return change ? [{ label, value: <ChangeValue proposal={proposal} change={change} /> }] : [];
+    });
+    // MPV-FR-MSCL: a state change shows the counts of the plan issues.
+    if (row.fields.changes.some((c) => c.field === "state")) {
+      entries.push({
+        label: "Issues",
+        value: (
+          <div className="pp-fields__v" data-testid="pp-milestone-counts">
+            {milestoneCounts(row.fields.closedIssues, row.fields.openIssues)}
+          </div>
+        ),
+      });
+    }
+  } else if (row.kind === "modify_issue") {
     entries = FIELD_ORDER.flatMap(({ field, label }) => {
       const change = row.fields.changes.find((c) => c.field === field);
       return change ? [{ label, value: <ChangeValue proposal={proposal} change={change} /> }] : [];

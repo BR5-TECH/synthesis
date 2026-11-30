@@ -11,7 +11,10 @@ use std::collections::HashSet;
 
 use serde::Deserialize;
 
-use super::rows::{self, bad_rows, invalid, Needs, Refused, OP_CREATE, OP_DRAFT, OP_MODIFY};
+use super::rows::{
+    self, bad_rows, invalid, Earlier, Needs, Refused, OPS, OP_CREATE, OP_CREATE_MILESTONE,
+    OP_DRAFT, OP_MODIFY, OP_MODIFY_MILESTONE,
+};
 use super::{PlanRowArg, MAX_ROWS};
 use crate::delivery::github::plan_reads::PlanFacts;
 use crate::map_plan::{MapPlanError, MapPlanProposal, MapPlanUpdate, RowFields, RowState};
@@ -117,6 +120,8 @@ fn op_of(fields: &RowFields) -> &'static str {
     match fields {
         RowFields::CreateIssue(_) => OP_CREATE,
         RowFields::ModifyIssue(_) => OP_MODIFY,
+        RowFields::CreateMilestone(_) => OP_CREATE_MILESTONE,
+        RowFields::ModifyMilestone(_) => OP_MODIFY_MILESTONE,
         RowFields::NewDraft(_) => OP_DRAFT,
     }
 }
@@ -238,7 +243,7 @@ fn check_rows_left(
     }
     for update in checked.iter().filter(|u| u.action == ACTION_ADD) {
         let op = update.row.as_ref().map_or("", |r| r.op.as_str());
-        let op = [OP_CREATE, OP_MODIFY, OP_DRAFT].into_iter().find(|o| *o == op).unwrap_or("");
+        let op = OPS.into_iter().find(|o| *o == op).unwrap_or("");
         left.push((update.key.clone(), Some(update), op));
     }
     if left.is_empty() {
@@ -249,41 +254,99 @@ fn check_rows_left(
     }
     let mut needs = Needs::default();
     let mut refused = Refused::new();
-    let mut creates: HashSet<&str> = HashSet::new();
+    let mut earlier = Earlier::default();
     for (key, update, op) in &left {
         match update.and_then(|u| u.row.as_ref().map(|row| (u.at, row))) {
             Some((at, row)) => {
-                if let Err(refusal) = rows::check_row(row, at, &creates, &mut needs) {
+                if let Err(refusal) = rows::check_row(row, at, &mut earlier, &mut needs) {
                     refused.push((at, at_place(refusal, at, of)));
                 }
             }
-            None => check_kept_parent(open, key, &creates)?,
+            None => check_kept_parent(open, key, &mut earlier)?,
         }
-        if *op == OP_CREATE {
-            creates.insert(key.as_str());
+        match *op {
+            OP_CREATE => {
+                earlier.creates.insert(key.as_str());
+            }
+            OP_CREATE_MILESTONE => {
+                earlier.milestones.insert(key.as_str());
+            }
+            _ => {}
         }
     }
     Ok((needs, refused))
 }
 
-/// MPR-FR-HQXX: a row that the update keeps must still find its parent row.
+/// MPR-FR-HQXX, MPR-FR-MWDR: a row that the update keeps must still find its
+/// parent row and its milestone row. A kept milestone row gives its title to
+/// the rows after it, and it is refused where an earlier row has that title
+/// (PPT-FR-MCRT).
 fn check_kept_parent(
     open: &MapPlanProposal,
     key: &str,
-    creates: &HashSet<&str>,
+    earlier: &mut Earlier<'_>,
 ) -> Result<(), PlanRefusal> {
     let Some(row) = open.rows.iter().find(|r| r.key == key) else { return Ok(()) };
-    match crate::map_plan::parent_row_of(&row.fields) {
-        Some(parent) if !creates.contains(parent) => Err(invalid(
-            "bad_parent_row",
+    let kept_title = match &row.fields {
+        RowFields::CreateMilestone(fields) => Some(fields.title.as_str()),
+        RowFields::ModifyMilestone(fields) => fields
+            .changes
+            .iter()
+            .find(|c| c.field == "title")
+            .map(|c| c.after.as_str().unwrap_or_default()),
+        _ => None,
+    };
+    if let Some(title) = kept_title {
+        if !earlier.titles.insert(super::milestones::normal(title)) {
+            return Err(super::milestones::title_taken(title));
+        }
+    }
+    if let Some(parent) = crate::map_plan::parent_row_of(&row.fields) {
+        if !earlier.creates.contains(parent) {
+            return Err(invalid(
+                "bad_parent_row",
+                format!(
+                    "The row {} keeps the row {} as its parent, so that row can not be withdrawn.",
+                    rows::echo(key),
+                    rows::echo(parent)
+                ),
+            ));
+        }
+    }
+    match crate::map_plan::milestone_row_of(&row.fields) {
+        Some(milestone) if !earlier.milestones.contains(milestone) => Err(invalid(
+            "bad_milestone_row",
             format!(
-                "The row {} keeps the row {} as its parent, so that row can not be withdrawn.",
+                "The row {} keeps the row {} as its milestone, so that row can not be withdrawn.",
                 rows::echo(key),
-                rows::echo(parent)
+                rows::echo(milestone)
             ),
         )),
         _ => Ok(()),
     }
+}
+
+/// PPT-FR-MCLR: the plan issues that a row of the proposal after the updates
+/// closes: the rows that the updates change or add, and the `waiting` rows of
+/// the open proposal that they keep.
+pub fn closing_after(checked: &[CheckedUpdate], open: &MapPlanProposal) -> HashSet<u64> {
+    let args: Vec<PlanRowArg> = checked
+        .iter()
+        .filter(|u| u.action != ACTION_WITHDRAW)
+        .filter_map(|u| u.row.clone())
+        .collect();
+    let mut closing = rows::closing_of(&args);
+    for row in open.rows.iter().filter(|r| r.state == RowState::Waiting) {
+        if checked.iter().any(|u| u.key == row.key) {
+            continue;
+        }
+        if let RowFields::ModifyIssue(fields) = &row.fields {
+            if fields.changes.iter().any(|c| c.field == "close") {
+                closing.insert(fields.number);
+            }
+        }
+    }
+    closing
 }
 
 /// PPT-FR-KOTV: the updates of `crate::map_plan`, each row checked against the
@@ -294,13 +357,14 @@ pub fn build_updates(
     checked: &[CheckedUpdate],
     of: usize,
     facts: &PlanFacts,
+    closing: &HashSet<u64>,
     refused: &mut Refused,
 ) -> Vec<MapPlanUpdate> {
     let skipped: HashSet<usize> = refused.iter().map(|(at, _)| *at).collect();
     let mut built = Vec::with_capacity(checked.len());
     for update in checked.iter().filter(|u| !skipped.contains(&u.at)) {
         let row = |row: &PlanRowArg| {
-            rows::build_row(row, update.at, facts).map_err(|r| at_place(r, update.at, of))
+            rows::build_row(row, update.at, facts, closing).map_err(|r| at_place(r, update.at, of))
         };
         let result = match (update.action, &update.row) {
             (ACTION_CHANGE, Some(r)) => row(r).map(MapPlanUpdate::Change),

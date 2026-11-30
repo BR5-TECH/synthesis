@@ -10,6 +10,7 @@
 mod applying;
 mod commands;
 mod deciding;
+mod edits;
 mod errors;
 mod fingerprints;
 pub mod follow_up;
@@ -25,7 +26,10 @@ mod updating;
 mod tests;
 
 pub use commands::*;
-pub use deciding::{accept_row, reject_row, reopen_row, request_reprepare, retry_row};
+pub use deciding::{
+    accept_row, accept_row_with_edits, reject_row, reopen_row, request_reprepare, retry_row,
+};
+pub use edits::RowEdits;
 pub use errors::MAP_PLAN_PROPOSALS_CHANGED;
 pub use fingerprints::{
     fingerprint_of, read_fingerprints, write_fingerprints, FingerprintRecord, ReferenceFingerprint,

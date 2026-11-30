@@ -6,17 +6,31 @@
 import type { MapPlanProposal, MapPlanRow, RowChange } from "../../types";
 import { closeReasonOf } from "../../state/mapPlan/derive";
 
-/** MPV-FR-FUQG / MPV-FR-YEIH: the block of a waiting row in words, or null. */
+/**
+ * MPV-FR-FUQG / MPV-FR-YEIH / MPV-FR-MSWT: the block of a waiting row in words,
+ * or null. The block names what the row waits for: its parent or its milestone.
+ */
 export function blockWord(row: MapPlanRow): string | null {
   if (row.state !== "waiting" || row.blockedBy === null) return null;
+  const what = row.blockedBy.on === "milestone" ? "milestone" : "parent";
   switch (row.blockedBy.reason) {
     case "waiting":
-      return "Waiting for its parent";
+      return `Waiting for its ${what}`;
     case "rejected":
-      return "Its parent was rejected";
+      return `Its ${what} was rejected`;
     case "failed":
-      return "Its parent failed";
+      return `Its ${what} failed`;
   }
+}
+
+/** MPV-FR-MSCL: the state after a state change of a milestone, in words. */
+export function milestoneStateWord(change: RowChange): string {
+  return change.after === "closed" ? "closed" : "open";
+}
+
+/** MPV-FR-MSCL: the counts of the plan issues of a milestone, in words. */
+export function milestoneCounts(closed: number, open: number): string {
+  return `${closed} closed and ${open} open plan issues`;
 }
 
 /** MPV-FR-LYKS: the state after a close change, in words. */
@@ -29,7 +43,12 @@ export function errorText(row: MapPlanRow): string {
   const error = row.error;
   if (error === null) return "The change failed. Nothing was sent.";
   if (error.code === "changed_on_tracker") {
-    return "GitHub refused the edit: the issue changed after it was read. Nothing was sent.";
+    const what = row.kind === "modify_milestone" ? "milestone" : "issue";
+    return `GitHub refused the edit: the ${what} changed after it was read. Nothing was sent.`;
+  }
+  // MPV-FR-MSOK
+  if (error.code === "milestone_title_taken") {
+    return "Another milestone has this title. Nothing was sent.";
   }
   return error.message && error.message !== "" ? error.message : error.code;
 }
@@ -69,10 +88,22 @@ export const FIELD_ORDER: readonly { field: RowChange["field"]; label: string }[
   { field: "close", label: "State" },
 ];
 
+/** MPV-FR-MSKC: the fields of a milestone row, in the order the grid shows them. */
+export const MILESTONE_FIELD_ORDER: readonly { field: RowChange["field"]; label: string }[] = [
+  { field: "title", label: "Title" },
+  { field: "description", label: "Description" },
+  { field: "due", label: "Due" },
+  { field: "state", label: "State" },
+];
+
 /** MPV-FR-PBAD: the count of rows, `4 issues` or `1 issue`. */
 export function issueCount(proposal: MapPlanProposal): string {
-  const n = proposal.rows.length;
-  return `${n} ${n === 1 ? "issue" : "issues"}`;
+  const milestones = proposal.rows.filter((r) => r.kind === "create_milestone" || r.kind === "modify_milestone").length;
+  const n = proposal.rows.length - milestones;
+  const issues = `${n} ${n === 1 ? "issue" : "issues"}`;
+  if (milestones === 0) return issues;
+  const ms = `${milestones} ${milestones === 1 ? "milestone" : "milestones"}`;
+  return n === 0 ? ms : `${issues}, ${ms}`;
 }
 
 /** MPV-FR-IZLJ: the line of the review bar when no row is pending. */

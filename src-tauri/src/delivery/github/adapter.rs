@@ -100,6 +100,10 @@ pub struct TrackerMilestone {
     #[serde(default)]
     pub due: Option<String>,
     pub updated_at: String,
+    /// GDP-FR-HWLN: the RFC 3339 instant of the creation, or empty where the
+    /// read did not give it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub created_at: String,
 }
 
 /// What one Project item holds.
@@ -313,6 +317,13 @@ pub trait TrackerAdapter: Send + Sync {
     fn update_milestone(&self, number: u64, change: &MilestoneChange) -> Result<(), String>;
 
     fn close_milestone(&self, number: u64) -> Result<(), String>;
+
+    /// GDP-FR-SMOP: reopen a closed milestone.
+    fn reopen_milestone(&self, number: u64) -> Result<(), String>;
+
+    /// GDP-FR-SMOP: the numbers of the open issues of a milestone, read now.
+    /// A pull request is not an issue.
+    fn read_milestone_open_issues(&self, number: u64) -> Result<Vec<u64>, String>;
 
     fn close_issue(&self, number: u64, reason: CloseWith) -> Result<(), String>;
 

@@ -2,6 +2,7 @@
 //! Contract surface). Each command body is a function of this module that a
 //! test calls on a mock application.
 
+use super::edits::RowEdits;
 use super::errors::error;
 use super::model::{MapPlanError, MapPlanProposal};
 use super::recording::open_store;
@@ -45,8 +46,30 @@ pub async fn accept_map_plan_row(
     discussion_id: String,
     proposal_id: String,
     row_key: String,
+    edits: Option<RowEdits>,
 ) -> Result<MapPlanProposal, MapPlanError> {
-    run_off_thread(move || deciding::accept_row(&app, &discussion_id, &proposal_id, &row_key)).await
+    run_off_thread(move || {
+        deciding::accept_row_with_edits(
+            &app,
+            &discussion_id,
+            &proposal_id,
+            &row_key,
+            edits.as_ref(),
+        )
+    })
+    .await
+}
+
+/// `"read map plan catalog"` (MPR-FR-CTLG): the lists from which an edit chooses
+/// its values. It changes nothing.
+#[project_scope_macros::project_scoped]
+#[tauri::command]
+pub async fn read_map_plan_catalog(
+    app: tauri::AppHandle,
+) -> Result<crate::delivery::github::plan_reads::MapPlanCatalog, MapPlanError> {
+    crate::delivery::github::plan_reads::map_plan_catalog(app)
+        .await
+        .map_err(|e| error(&e.code, &e.message))
 }
 
 /// `"reject map plan row (discussion id, proposal id, row key)"`.

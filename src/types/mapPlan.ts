@@ -21,6 +21,8 @@ export type MapPlanRowState = "waiting" | "accepted" | "rejected" | "failed";
 export interface MapPlanBlock {
   rowKey: string;
   reason: "waiting" | "rejected" | "failed";
+  /** MPR-FR-MDEP: whether the row waits for its parent row or its milestone row. */
+  on?: "parent" | "milestone";
 }
 
 /** MPR contract: a typed error of a row. */
@@ -46,8 +48,13 @@ export interface MapPlanRowProgress {
 export interface MapPlanRowResult {
   issueNumber?: number;
   issueUrl?: string;
+  /** MPR-FR-CMLR, MPR-FR-MMLS: the milestone that a milestone row made or changed. */
+  milestoneNumber?: number;
+  milestoneUrl?: string;
   draftId?: string;
   appliedChanges?: unknown;
+  /** MPR-FR-EDST: the names of the fields that the author edited at the accept. */
+  editedFields?: string[];
 }
 
 /** MPR-FR-YCHW: the fields of a new issue. */
@@ -56,6 +63,8 @@ export interface CreateIssueFields {
   body?: string;
   type?: string;
   milestone?: { number: number; title: string };
+  /** MPR-FR-MDEP: another row of the proposal, a `create_milestone` row, by key. */
+  milestoneRow?: string;
   /** An existing issue by number, or another row of the proposal by key. */
   parent?: { issue: number } | { row: string };
   labels: string[];
@@ -63,7 +72,18 @@ export interface CreateIssueFields {
 
 /** MPR-FR-GKOL: one changed field, as it was and as it would be. */
 export interface RowChange {
-  field: "title" | "body" | "type" | "milestone" | "parent" | "labels" | "close" | "status";
+  field:
+    | "title"
+    | "body"
+    | "type"
+    | "milestone"
+    | "parent"
+    | "labels"
+    | "close"
+    | "status"
+    | "description"
+    | "due"
+    | "state";
   before: unknown;
   after: unknown;
   /** Labels only: the names the change adds. */
@@ -79,6 +99,27 @@ export interface ModifyIssueFields {
   number: number;
   title: string;
   baseUpdatedAt: string;
+  changes: RowChange[];
+}
+
+/** MPR-FR-CMLR: the fields of a new milestone. `due` is `YYYY-MM-DD`. */
+export interface CreateMilestoneFields {
+  title: string;
+  description?: string;
+  due?: string;
+}
+
+/**
+ * MPR-FR-MMLS, MPR-FR-MSTL: the fields of a change to a milestone: the fields
+ * `title`, `description`, `due`, and `state`, with the count of its plan issues
+ * at the proposal.
+ */
+export interface ModifyMilestoneFields {
+  number: number;
+  title: string;
+  baseUpdatedAt: string;
+  openIssues: number;
+  closedIssues: number;
   changes: RowChange[];
 }
 
@@ -102,6 +143,8 @@ interface MapPlanRowBase {
 export type MapPlanRow =
   | (MapPlanRowBase & { kind: "create_issue"; fields: CreateIssueFields })
   | (MapPlanRowBase & { kind: "modify_issue"; fields: ModifyIssueFields })
+  | (MapPlanRowBase & { kind: "create_milestone"; fields: CreateMilestoneFields })
+  | (MapPlanRowBase & { kind: "modify_milestone"; fields: ModifyMilestoneFields })
   | (MapPlanRowBase & { kind: "new_draft"; fields: NewDraftFields });
 
 /** MPR-FR-TQVZ: one batch of rows that belongs to one comment. */
@@ -134,4 +177,33 @@ export interface MapPlanProposalReference {
   proposalId: string;
   /** CMS-FR-BSQB: present on the comment an update of the proposal appended. */
   update?: ProposalUpdateCounts;
+}
+
+/** MPR-FR-EDTS: the edited fields of one row. A field that is present is an edit; `null` removes a value. */
+export interface RowEdits {
+  title?: string;
+  body?: string;
+  type?: string | null;
+  milestone?: { number: number; title: string } | null;
+  parent?: { issue: number } | { row: string } | null;
+  /** A new issue: the full list of labels. */
+  labels?: string[];
+  /** A changed issue: the labels to add and to remove. */
+  labelsAdd?: string[];
+  labelsRemove?: string[];
+  status?: string;
+  close?: "none" | "completed" | "not_planned";
+  /** A new draft. */
+  name?: string;
+  prompt?: string;
+}
+
+/** MPR-FR-CTLG: the lists from which an edit chooses its values. `labels` is null where they cannot be read. */
+export interface PlanCatalog {
+  milestones: { number: number; title: string; state: "open" | "closed" }[];
+  types: string[];
+  statuses: string[];
+  labels: string[] | null;
+  /** The plan issues, for the parent picker. */
+  issues: { number: number; title: string; parent?: number | null }[];
 }

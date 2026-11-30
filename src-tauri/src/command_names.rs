@@ -371,6 +371,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "reject_map_plan_row",
     "reopen_map_plan_row",
     "request_map_plan_reprepare",
+    "read_map_plan_catalog",
     "retry_map_plan_row",
     "add_comment",
     "set_discussion_resolution",

@@ -26,6 +26,16 @@ pub const ERR_KIND_CHANGED: &str = "kind_changed";
 pub const ERR_KEY_TAKEN: &str = "key_taken";
 pub const ERR_NO_ROW_LEFT: &str = "no_row_left";
 pub const ERR_PARENT_WITHDRAWN: &str = "parent_withdrawn";
+/// MPR-FR-MDEP.
+pub const ERR_MILESTONE_NOT_ACCEPTED: &str = "milestone_not_accepted";
+/// MPR-FR-MWDR.
+pub const ERR_MILESTONE_WITHDRAWN: &str = "milestone_withdrawn";
+/// MPR-FR-EDVL: an edit with a value that the row cannot take.
+/// MPR-FR-NGSK, MPR-FR-EDVL.
+pub const ERR_LABEL_UNKNOWN_CODE: &str = "label_unknown";
+/// MPR-FR-GOHN, MPR-FR-EDVL.
+pub const ERR_STATUS_UNKNOWN_CODE: &str = "status_unknown";
+pub const ERR_FIELD_INVALID: &str = "field_invalid";
 /// A stored row whose change cannot be read as a write.
 pub const ERR_ROW_INVALID: &str = "row_invalid";
 
@@ -55,6 +65,17 @@ pub fn parent_not_accepted(reason: RowState) -> MapPlanError {
         RowState::Accepted => "accepted",
     };
     error(ERR_PARENT_NOT_ACCEPTED, &format!("The parent row is {word}."))
+}
+
+/// MPR-FR-MDEP: the refusal of a row whose milestone row is not accepted.
+pub fn milestone_not_accepted(reason: RowState) -> MapPlanError {
+    let word = match reason {
+        RowState::Waiting => "waiting",
+        RowState::Rejected => "rejected",
+        RowState::Failed => "failed",
+        RowState::Accepted => "accepted",
+    };
+    error(ERR_MILESTONE_NOT_ACCEPTED, &format!("The milestone row is {word}."))
 }
 
 /// MPR-FR-SGYA: announce a change of a proposal of the discussion. A dropped
@@ -97,4 +118,10 @@ pub fn log_operation<R: tauri::Runtime>(
             fields,
         );
     }
+}
+
+/// MPR-FR-EDVL: the refusal of an edit. The message names the field and the
+/// rule, never the value.
+pub fn field_invalid(field: &str, reason: &str) -> MapPlanError {
+    error(ERR_FIELD_INVALID, &format!("The edit of {field} is not valid: {reason}."))
 }

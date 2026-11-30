@@ -176,7 +176,9 @@ export type GithubDeliveryEdit =
   | { kind: "unlink_draft"; itemId: string }
   | { kind: "set_plan_references"; references: string[] }
   /** FLO-FR-OGPF / GDP-FR-YBHD: the milestone order, first to last. */
-  | { kind: "set_milestone_order"; milestoneIds: string[] };
+  | { kind: "set_milestone_order"; milestoneIds: string[] }
+  /** GDP-FR-SMOP: close or reopen a milestone of the repository by number. */
+  | { kind: "set_milestone_state"; number: number; state: "open" | "closed"; updatedAt: string };
 
 /**
  * The typed error of the delivery operations (DSR, GDP, DMS). `code` is one of

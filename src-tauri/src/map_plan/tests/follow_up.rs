@@ -97,6 +97,7 @@ fn the_body_names_urls_and_error_codes() {
         issue_url: Some("https://github.com/acme/widgets/issues/57".into()),
         draft_id: None,
         applied_changes: None,
+        ..RowResult::default()
     });
     proposal.rows[1].state = RowState::Failed;
     proposal.rows[1].error =

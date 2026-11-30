@@ -8,8 +8,8 @@ use std::collections::HashSet;
 
 use super::errors::{
     announce, error, log_operation, store_unavailable, ERR_KEY_TAKEN, ERR_KIND_CHANGED,
-    ERR_NO_OPEN_PROPOSAL, ERR_NO_ROW_LEFT, ERR_PARENT_WITHDRAWN, ERR_ROW_DECIDED,
-    ERR_ROW_NOT_FOUND,
+    ERR_MILESTONE_WITHDRAWN, ERR_NO_OPEN_PROPOSAL, ERR_NO_ROW_LEFT, ERR_PARENT_WITHDRAWN,
+    ERR_ROW_DECIDED, ERR_ROW_NOT_FOUND,
 };
 use super::model::{
     MapPlanError, MapPlanProposal, MapPlanRow, ProposalComment, RowFields, RowState,
@@ -213,6 +213,16 @@ pub fn apply_updates(
     };
     if after.rows.iter().any(names_withdrawn) {
         return Err(error(ERR_PARENT_WITHDRAWN, "A row names a withdrawn row as its parent."));
+    }
+    // MPR-FR-MWDR.
+    let names_milestone_withdrawn = |row: &MapPlanRow| {
+        super::model::milestone_row_of(&row.fields).is_some_and(|key| withdrawn.contains(key))
+    };
+    if after.rows.iter().any(names_milestone_withdrawn) {
+        return Err(error(
+            ERR_MILESTONE_WITHDRAWN,
+            "A row names a withdrawn row as its milestone.",
+        ));
     }
     Ok((after, counts))
 }

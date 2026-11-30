@@ -75,12 +75,13 @@ pub(crate) fn plan_tools_wanted(_origin: &ConversationOrigin, enabled: bool) -> 
 }
 
 /// CVL-FR-RWQB: the plan tools of one turn: `list_plan_issues`,
-/// `search_plan_issues`, `read_plan_issue`, and `propose_plan_changes`.
+/// `search_plan_issues`, `read_plan_issue`, `list_plan_milestones`, and
+/// `propose_plan_changes`.
 ///
 /// The gate decides first: a turn whose delivery source does not allow the
-/// tools gets nothing. After the gate, the four tools are bound to `origin`,
+/// tools gets nothing. After the gate, the five tools are bound to `origin`,
 /// and `propose_plan_changes` to `author`, `roots`, and the plan card of the
-/// turn. None of the four ends the turn (CVL-FR-FCWM).
+/// turn. None of the five ends the turn (CVL-FR-FCWM).
 pub(super) fn plan_tools_for_turn<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     roots: Roots<'_>,
@@ -101,6 +102,10 @@ pub(super) fn plan_tools_for_turn<R: tauri::Runtime>(
             origin.clone(),
         )),
         erase_tool(crate::tools::plan_issue_read::ReadPlanIssueTool::new(
+            app.clone(),
+            origin.clone(),
+        )),
+        erase_tool(crate::tools::plan_issue_read::milestones::ListPlanMilestonesTool::new(
             app.clone(),
             origin.clone(),
         )),

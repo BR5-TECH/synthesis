@@ -17,6 +17,7 @@ pub mod cache;
 pub mod edits;
 pub mod http;
 pub mod plan;
+pub mod plan_milestones;
 pub mod plan_reads;
 
 use crate::project::OpenProject as _;
@@ -69,6 +70,10 @@ pub const ERR_ALREADY_IN_PLAN: &str = "already_in_plan";
 pub const ERR_TYPE_UNMAPPED: &str = "type_unmapped";
 /// GDP-FR-MSVS.
 pub const ERR_PARTIAL_EDIT: &str = "partial_edit";
+/// GDP-FR-SMOP.
+pub const ERR_MILESTONE_HAS_OPEN_ISSUES: &str = "milestone_has_open_issues";
+/// GDP-FR-DTMT.
+pub const ERR_MILESTONE_TITLE_TAKEN: &str = "milestone_title_taken";
 /// GDP-FR-PIAQ.
 pub const ERR_TRACKER_URL_REFUSED: &str = "tracker_url_refused";
 

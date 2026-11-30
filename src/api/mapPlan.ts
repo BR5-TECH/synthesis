@@ -5,7 +5,7 @@
  */
 import { invoke } from "./invoke";
 
-import type { AttachmentInput, Discussion, MapNodeRef, MapPlanProposal } from "../types";
+import type { AttachmentInput, Discussion, MapNodeRef, MapPlanProposal, PlanCatalog, RowEdits } from "../types";
 
 /** MPR-FR-MYLA: the latest open thread of a node, or of the whole map where no node is named. Creates nothing. */
 export const findMapDiscussion = (mapNode?: MapNodeRef | null) =>
@@ -33,9 +33,12 @@ export const listMapDiscussions = () => invoke<Discussion[]>("list_map_discussio
 export const listMapPlanProposals = (discussionId: string) =>
   invoke<MapPlanProposal[]>("list_map_plan_proposals", { discussionId });
 
-/** MPV-FR-XYDR: accept one row. */
-export const acceptMapPlanRow = (discussionId: string, proposalId: string, rowKey: string) =>
-  invoke<MapPlanProposal>("accept_map_plan_row", { discussionId, proposalId, rowKey });
+/** MPV-FR-XYDR / MPV-FR-EDAC: accept one row, with the edits of the author where it has any. */
+export const acceptMapPlanRow = (discussionId: string, proposalId: string, rowKey: string, edits?: RowEdits | null) =>
+  invoke<MapPlanProposal>("accept_map_plan_row", { discussionId, proposalId, rowKey, ...(edits ? { edits } : {}) });
+
+/** MPV-FR-PCKR / MPR-FR-CTLG: the lists that the pickers of an edit offer. */
+export const readMapPlanCatalog = () => invoke<PlanCatalog>("read_map_plan_catalog");
 
 /** MPV-FR-XYDR: reject one row. */
 export const rejectMapPlanRow = (discussionId: string, proposalId: string, rowKey: string) =>

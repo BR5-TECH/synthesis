@@ -143,6 +143,7 @@ pub fn milestone(number: u64, due: Option<&str>, state: &str) -> TrackerMileston
         state: state.into(),
         due: due.map(str::to_string),
         updated_at: format!("2026-01-02T00:00:{number:02}Z"),
+        created_at: "2026-01-01T00:00:00Z".into(),
     }
 }
 
@@ -463,7 +464,17 @@ impl TrackerAdapter for FakeTracker {
         m.title = new.title.clone();
         m.description = new.description.clone();
         m.updated_at = s.stamp();
+        // GDP-FR-HWLN: the creation instant is the real time, as on GitHub.
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        m.created_at = crate::notes::format_rfc3339_utc(now);
         s.milestones.push(m.clone());
+        // GDP-FR-WMQK: a lost answer leaves the milestone made.
+        if std::mem::take(&mut s.create_lost) {
+            return Err(super::super::http::retry::ERR_OUTCOME_UNKNOWN.into());
+        }
         Ok(m)
     }
 
@@ -486,6 +497,21 @@ impl TrackerAdapter for FakeTracker {
         let mut s = self.write(format!("close_milestone {number}"))?;
         s.milestone_mut(number)?.state = "closed".into();
         Ok(())
+    }
+
+    fn reopen_milestone(&self, number: u64) -> Result<(), String> {
+        let mut s = self.write(format!("reopen_milestone {number}"))?;
+        s.milestone_mut(number)?.state = "open".into();
+        Ok(())
+    }
+
+    fn read_milestone_open_issues(&self, number: u64) -> Result<Vec<u64>, String> {
+        let s = self.read(format!("read_milestone_open_issues {number}"))?;
+        Ok(s.issues
+            .iter()
+            .filter(|i| i.milestone == Some(number) && i.state == "open")
+            .map(|i| i.number)
+            .collect())
     }
 
     fn close_issue(&self, number: u64, reason: CloseWith) -> Result<(), String> {

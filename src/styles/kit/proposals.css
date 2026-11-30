@@ -204,3 +204,36 @@
   .pp-detail__id, .pp-act, .pp-bar { flex-wrap: wrap; }
   .pp-sheet__sum { display: none; }
 }
+
+/* ---------- Edit mode (MPV-FR-FLED .. MPV-FR-EDMK) ---------- */
+.pp-muted { color: var(--fg-3); font-size: var(--fs-ui-sm); }
+.pp-fields--edit .pp-fields__v { min-height: 28px; }
+.pp-edit__btn { margin-left: auto; }
+.pp-edit__btn + .pp-edit__btn { margin-left: 0; }
+.pp-edited {
+  display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: var(--r-xs);
+  border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent);
+  font-size: var(--fs-ui-xs); font-weight: 600; line-height: 1.6;
+}
+.pp-edit { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.pp-input {
+  box-sizing: border-box; width: 100%; min-width: 0; padding: 4px var(--sp-2); border: 1px solid var(--border-2); border-radius: var(--r-xs);
+  background: var(--bg-canvas); color: var(--fg-1); font: inherit; font-size: var(--fs-ui-sm);
+}
+.pp-input:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }
+.pp-input--body { display: block; border-radius: 0; border-width: 1px 0 0; font-family: var(--font-mono); font-size: var(--fs-src-xs); resize: vertical; }
+.pp-edit__err { padding: 2px var(--sp-2); }
+.pp-edit--labels { gap: var(--sp-2); }
+.pp-labels { margin: 0; padding: var(--sp-2); border: 1px solid var(--border-1); border-radius: var(--r-xs); display: flex; flex-wrap: wrap; gap: 4px var(--sp-3); max-height: 140px; overflow: auto; }
+.pp-labels legend { padding: 0 4px; font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.pp-labels__item { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-ui-sm); color: var(--fg-1); }
+.pp-note { padding: 6px var(--sp-2); border-radius: var(--r-xs); background: var(--accent-soft); color: var(--fg-1); font-size: var(--fs-ui-sm); }
+.pp-doc__count { margin-left: auto; font: 400 var(--fs-src-xs)/1.35 var(--font-mono); letter-spacing: 0; text-transform: none; }
+.pp-doc__label .pp-edit__btn { margin-left: 0; }
+.pp-detail__titlerow { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); min-width: 0; }
+.pp-detail__titlerow .pp-detail__title { margin: 0; flex: 0 1 auto; min-width: 0; }
+.pp-editarea { display: flex; flex-direction: column; gap: var(--sp-2); }
+.pp-addfields { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-1); }
+.pp-addfields .pp-edit__btn { margin-left: 0; }
+.pp-addfields__ed { display: flex; align-items: center; gap: var(--sp-3); flex: 1 1 100%; }
+.pp-addfields__ed .pp-fields__k { flex: 0 0 84px; }

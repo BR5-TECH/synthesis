@@ -33,7 +33,10 @@ mod rows;
 pub(crate) use resume::CreateResume;
 pub use resume::{CreatedIssue, PartialWrite};
 
-pub(crate) use rows::{apply_row, IssueChangeRow, NewIssueRow, RowWrite};
+pub(crate) use rows::{
+    apply_row, IssueChangeRow, MilestoneChangeRow, MilestoneResume, NewIssueRow, NewMilestoneRow,
+    RowWrite,
+};
 
 /// GDP-FR-MVAA: the reason `close_item` closes an issue with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -41,6 +44,14 @@ pub(crate) use rows::{apply_row, IssueChangeRow, NewIssueRow, RowWrite};
 pub enum CloseReason {
     Completed,
     NotPlanned,
+}
+
+/// GDP-FR-SMOP: the state a milestone is set to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MilestoneState {
+    Open,
+    Closed,
 }
 
 /// GDP-FR-WAKG: how `remove_item` removes an item.
@@ -159,6 +170,12 @@ pub enum GithubDeliveryEdit {
         milestone_id: Option<String>,
         updated_at: String,
     },
+    /// GDP-FR-SMOP: close or reopen a milestone of the repository by number.
+    SetMilestoneState {
+        number: u64,
+        state: MilestoneState,
+        updated_at: String,
+    },
     SetReferences {
         item_id: String,
         artifact_ids: Vec<String>,
@@ -202,6 +219,7 @@ impl GithubDeliveryEdit {
             Self::SetStatus { .. } => "set_status",
             Self::SetParent { .. } => "set_parent",
             Self::SetMilestone { .. } => "set_milestone",
+            Self::SetMilestoneState { .. } => "set_milestone_state",
             Self::SetReferences { .. } => "set_references",
             Self::SetFootprint { .. } => "set_footprint",
             Self::LinkDraft { .. } => "link_draft",
@@ -479,9 +497,15 @@ impl TrackerEdit<'_> {
             GithubDeliveryEdit::SetMilestone { item_id, milestone_id, updated_at } => {
                 self.set_milestone_of(item_id, milestone_id.as_deref(), updated_at).map(|_| None)
             }
+            GithubDeliveryEdit::SetMilestoneState { number, state, updated_at } => {
+                self.set_milestone_state(*number, *state, updated_at).map(|_| None)
+            }
             GithubDeliveryEdit::Rename { item_id, name, updated_at } => {
                 let item = self.item(item_id)?;
                 self.check_fresh(item, updated_at)?;
+                if let PlanRef::Milestone(m) = item {
+                    self.check_milestone_title(name, Some(m))?;
+                }
                 self.with_refresh(&[item], |e, w| match item {
                     PlanRef::Issue(n) => w.run(e.adapter.update_issue(
                         n,
@@ -633,6 +657,7 @@ impl TrackerEdit<'_> {
             {
                 return Err(kind_unsupported());
             }
+            self.check_milestone_title(name, None)?;
             let created = self
                 .adapter
                 .create_milestone(&NewMilestone {

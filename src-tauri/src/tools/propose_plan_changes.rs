@@ -30,6 +30,7 @@ use crate::map_plan::{self, MapPlanError, MapPlanProposal, ProposalComment, RowF
 use crate::project_scope::context::JoinLogged;
 use updates::PlanUpdateArg;
 
+pub mod milestones;
 pub mod rows;
 pub mod turn_card;
 pub mod updates;
@@ -46,7 +47,7 @@ pub const NAME: &str = "propose_plan_changes";
 pub const MAX_ROWS: usize = 20;
 
 /// PPT-FR-FFML: the fixed description of the contract surface.
-pub const DESCRIPTION: &str = "Propose work on the delivery plan: new issues, edits to plan issues, and new changes. One call carries a batch of rows. Each row is `create_issue`, `modify_issue`, or `new_change`. The author accepts or rejects each row on its own, and nothing is written to GitHub and no change is created until they accept. A new issue can set title, body, Type, milestone, parent, and labels. A change can set title, body, Type, milestone, parent, labels to add and to remove, a close reason, and the Status. Use only labels, Types, milestones, and Status options that exist: read them with `list_plan_issues`. A parent can be a plan issue (`parent_issue`), or the new issue of an earlier `create_issue` row of the same call (`parent_row`), for a new issue and for a change. Where a feature exists but is not fully built, propose a `new_change` that finishes it, in place of an issue. Keep the discussion on one topic. Propose one complete step in one call: every row that the step needs, up to 20. A step of 5 to 10 related rows is normal. Do not split one step into several calls of a few rows, and do not propose the work of later steps before the author decided this one. While a row of your proposal still waits and the discussion asks for a different change, send `updates` in place of `rows`. Each update gives `action`: `change` with the `key` of a row and the full new row, `add` with a new row and a new `key`, or `withdraw` with the `key` of a row you no longer offer. A rejected row can be changed, and the author decides it again. An accepted or failed row can not be updated. Say what you propose and why, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. A rationale with no tag is refused. Your turn continues after a successful call: you can read issues and send `updates` to the same proposal. Only the first successful call of a turn posts its rationale. End the turn with a short reply. It is posted only where you changed the proposal after its rationale.";
+pub const DESCRIPTION: &str = "Propose work on the delivery plan: new issues, edits to plan issues, milestones, and new changes. One call carries a batch of rows. Each row is `create_issue`, `modify_issue`, `create_milestone`, `modify_milestone`, or `new_change`. The author accepts or rejects each row on its own, and nothing is written to GitHub and no change is created until they accept. A new issue can set title, body, Type, milestone, parent, and labels. A change can set title, body, Type, milestone, parent, labels to add and to remove, a close reason, and the Status. Use only labels, Types, milestones, and Status options that exist: read them with `list_plan_issues`. A parent can be a plan issue (`parent_issue`), or the new issue of an earlier `create_issue` row of the same call (`parent_row`), for a new issue and for a change. You can also plan milestones. A `create_milestone` row carries `title`, and optionally `description` and `due` as `YYYY-MM-DD`. A `modify_milestone` row carries `number` and at least one of `title`, `description`, `due` (`null` removes it), and `state` (`closed` closes it and `open` reopens it). Read the milestones, with their state and their issue counts, with `list_plan_milestones`, and the issues with `list_plan_issues`. A milestone title must be new: GitHub refuses a duplicate. A new issue, or a change to an issue, can name a `create_milestone` row of the same call with `milestone_row`, in place of `milestone`. Plan a milestone and its issues in one batch: put the milestone row first. The author accepts the milestone row first, and then the issues use the real milestone. A milestone with open plan issues cannot be closed: you cannot propose it. Tell the author which issues are open, and propose rows that close those issues in the same batch. A row of the same batch that closes an issue counts as closed. Where a feature exists but is not fully built, propose a `new_change` that finishes it, in place of an issue. Keep the discussion on one topic. Propose one complete step in one call: every row that the step needs, up to 20. A step of 5 to 10 related rows is normal. Do not split one step into several calls of a few rows, and do not propose the work of later steps before the author decided this one. While a row of your proposal still waits and the discussion asks for a different change, send `updates` in place of `rows`. Each update gives `action`: `change` with the `key` of a row and the full new row, `add` with a new row and a new `key`, or `withdraw` with the `key` of a row you no longer offer. A rejected row can be changed, and the author decides it again. The author may edit the fields of a row before they accept it. You do not see that edit before the accept. An update of a row discards the edit of the author for that row. An accepted or failed row can not be updated. Say what you propose and why, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. A rationale with no tag is refused. Your turn continues after a successful call: you can read issues and send `updates` to the same proposal. Only the first successful call of a turn posts its rationale. End the turn with a short reply. It is posted only where you changed the proposal after its rationale.";
 
 const RATIONALE_DESCRIPTION: &str = "What you propose and why, in a sentence or two as you would put it to a colleague. The author reads this as your comment. It holds one `<spoken>…</spoken>` tag with one or two short sentences that a voice can read aloud. Required on the first successful call of a turn; a later call of the turn does not post it.";
 const ROWS_DESCRIPTION: &str = "The rows of a new proposal, 1 to 20. The author decides each row on its own. Leave it out when you pass `updates`.";
@@ -63,12 +64,18 @@ const TITLE_DESCRIPTION: &str = "The title of the issue. Required for `create_is
 const BODY_DESCRIPTION: &str = "The body of the issue in Markdown. For `new_change`, the full prompt of the change, which is required. On `modify_issue`, give it only to replace the whole body.";
 const TYPE_DESCRIPTION: &str =
     "The Type of the issue. It must be a Type that the repository offers.";
-const MILESTONE_DESCRIPTION: &str = "The exact title of a milestone of the plan. `null` removes the milestone of an existing issue.";
+const MILESTONE_DESCRIPTION: &str = "The exact title of a milestone of the plan. `null` removes the milestone of an existing issue. Do not give it with `milestone_row`.";
+const MILESTONE_ROW_DESCRIPTION: &str = "The `key` of an earlier `create_milestone` row of this call: the milestone of a new issue, or the new milestone of a changed issue. Do not give it with `milestone`.";
+const MILESTONE_TITLE_DESCRIPTION: &str = "The title of the milestone. Required for `create_milestone`, and it must be new. On `modify_milestone`, give it only to rename the milestone.";
+const DESCRIPTION_FIELD_DESCRIPTION: &str =
+    "The description of the milestone. `create_milestone` and `modify_milestone` only.";
+const DUE_DESCRIPTION: &str = "The due date of the milestone in the form YYYY-MM-DD. On `modify_milestone`, `null` removes it. Milestone rows only.";
+const STATE_DESCRIPTION: &str = "`closed` closes the milestone and `open` reopens it. A milestone with open plan issues cannot be closed. `modify_milestone` only.";
 const PARENT_ISSUE_DESCRIPTION: &str = "The number of a plan issue to set as the parent. `null` removes the parent of an existing issue. Do not give it with `parent_row`.";
 const PARENT_ROW_DESCRIPTION: &str = "The `key` of an earlier `create_issue` row of this call: the parent of a new issue, or the new parent of a changed issue. Do not give it with `parent_issue`.";
 const LABELS_DESCRIPTION: &str =
     "Labels of the new issue. Each must already exist in the repository. `create_issue` only.";
-const NUMBER_DESCRIPTION: &str = "The number of the plan issue to change. `modify_issue` only.";
+const NUMBER_DESCRIPTION: &str = "The number of the plan issue to change for `modify_issue`, or the number of the milestone to change for `modify_milestone`.";
 const LABELS_ADD_DESCRIPTION: &str = "Labels to add. Each must already exist in the repository.";
 const LABELS_REMOVE_DESCRIPTION: &str =
     "Labels to remove. Each must already exist in the repository.";
@@ -125,6 +132,14 @@ pub struct PlanRowArg {
     pub type_name: Option<String>,
     #[serde(default, deserialize_with = "nullable")]
     pub milestone: Option<Option<String>>,
+    #[serde(default)]
+    pub milestone_row: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default, deserialize_with = "nullable")]
+    pub due: Option<Option<String>>,
+    #[serde(default)]
+    pub state: Option<String>,
     #[serde(default, deserialize_with = "nullable")]
     pub parent_issue: Option<Option<i64>>,
     #[serde(default)]
@@ -218,13 +233,17 @@ fn row_schema() -> serde_json::Value {
             "key": { "type": "string", "description": KEY_DESCRIPTION },
             "op": {
                 "type": "string",
-                "enum": [rows::OP_CREATE, rows::OP_MODIFY, rows::OP_DRAFT],
+                "enum": rows::OPS,
                 "description": OP_DESCRIPTION,
             },
-            "title": { "type": "string", "description": TITLE_DESCRIPTION },
+            "title": { "type": "string", "description": format!("{TITLE_DESCRIPTION} {MILESTONE_TITLE_DESCRIPTION}") },
             "body": { "type": "string", "description": BODY_DESCRIPTION },
             "type": { "type": "string", "description": TYPE_DESCRIPTION },
             "milestone": { "type": ["string", "null"], "description": MILESTONE_DESCRIPTION },
+            "milestone_row": { "type": "string", "description": MILESTONE_ROW_DESCRIPTION },
+            "description": { "type": "string", "description": DESCRIPTION_FIELD_DESCRIPTION },
+            "due": { "type": ["string", "null"], "description": DUE_DESCRIPTION },
+            "state": { "type": "string", "enum": ["open", "closed"], "description": STATE_DESCRIPTION },
             "parent_issue": { "type": ["integer", "null"], "description": PARENT_ISSUE_DESCRIPTION },
             "parent_row": { "type": "string", "description": PARENT_ROW_DESCRIPTION },
             "labels": { "type": "array", "items": { "type": "string" }, "description": LABELS_DESCRIPTION },
@@ -357,6 +376,8 @@ where
             let kind = match row.fields {
                 RowFields::CreateIssue(_) => "createRows",
                 RowFields::ModifyIssue(_) => "modifyRows",
+                RowFields::CreateMilestone(_) => "createMilestoneRows",
+                RowFields::ModifyMilestone(_) => "modifyMilestoneRows",
                 RowFields::NewDraft(_) => "draftRows",
             };
             *kinds.entry(kind).or_insert(0) += 1;
@@ -394,6 +415,7 @@ where
                 need_labels: needs.labels,
                 need_plan: needs.plan,
                 numbers: needs.numbers,
+                need_milestones: needs.milestones,
             },
         )
         .await
@@ -503,7 +525,8 @@ where
     ) -> Result<(ProposePlanChangesOutput, BTreeMap<&'static str, usize>), PlanRefusal> {
         let (checked, needs, mut refused) = updates::check_updates(updates, open)?;
         let facts = self.facts(needs).await?;
-        let built = updates::build_updates(&checked, updates.len(), &facts, &mut refused);
+        let closing = updates::closing_after(&checked, open);
+        let built = updates::build_updates(&checked, updates.len(), &facts, &closing, &mut refused);
         rows::refusal_of(refused, updates::update_line)?;
         let new_rows: Vec<map_plan::MapPlanRow> = built
             .iter()

@@ -523,6 +523,7 @@ impl CompletionSeam for ScriptedCompletion {
                 with_plan.push(crate::tools::plan_issue_read::LIST_NAME);
                 with_plan.push(crate::tools::plan_issue_read::SEARCH_NAME);
                 with_plan.push(crate::tools::plan_issue_read::READ_NAME);
+                with_plan.push(crate::tools::plan_issue_read::milestones::NAME);
                 with_plan.push(crate::tools::propose_plan_changes::NAME);
                 [set, with_plan]
             })

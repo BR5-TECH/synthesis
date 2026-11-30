@@ -4,11 +4,13 @@
  * edited block marked inline, the changed lines of an edited code block marked
  * in a gutter of their own, and folds of unchanged blocks.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { bodyCountLabel, diffBody, type BodyBlock, type CodeLine, type Piece } from "../../diff/bodyDiff";
 import type { MapPlanRow } from "../../types";
 import { Icon } from "../icons";
+import { BodyEditor } from "./EditFields";
+import { EditedMark, useEdit } from "./editContext";
 
 function PieceView({ piece }: { piece: Piece }) {
   const text =
@@ -120,21 +122,75 @@ export function bodiesOf(row: MapPlanRow): { before: string | null; after: strin
   if (row.kind === "create_issue") {
     return row.fields.body && row.fields.body.trim() !== "" ? { before: null, after: row.fields.body } : null;
   }
+  // MPV-FR-MSKC: a milestone row shows its description in the grid of fields.
+  if (row.kind === "create_milestone" || row.kind === "modify_milestone") return null;
   return row.fields.body.trim() !== "" ? { before: null, after: row.fields.body } : null;
 }
 
 export function BodyDiffView({ row }: { row: MapPlanRow }) {
+  const ctx = useEdit();
+  const [editing, setEditing] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const [back, setBack] = useState(false);
+  useEffect(() => {
+    if (!editing && back) {
+      setBack(false);
+      button.current?.focus();
+    }
+  }, [editing, back]);
   const bodies = bodiesOf(row);
   const diff = useMemo(() => (bodies ? diffBody(bodies.before, bodies.after) : null), [bodies?.before, bodies?.after]);
-  if (!bodies || !diff) return null;
-  const count = bodies.before === null ? "new description" : bodyCountLabel(diff);
+  // MPV-FR-BDED: an editable row always offers its body, also where the agent changed none.
+  const editable = ctx !== null && ctx.editable && (row.kind === "create_issue" || row.kind === "modify_issue" || row.kind === "new_draft");
+  if ((!bodies || !diff) && !editable) return null;
+  const field = row.kind === "new_draft" ? "prompt" : "body";
+  const edited = ctx?.edited.includes(field) ?? false;
+  const name = row.kind === "modify_issue" ? `#${row.fields.number}` : row.kind === "new_draft" ? "new change" : "new issue";
+  const count = !bodies || !diff ? "no change" : bodies.before === null ? "new description" : bodyCountLabel(diff);
   return (
-    <section className="pp-doc" aria-label="Body" data-testid="pp-doc">
+    <section className="pp-doc" aria-label={field === "prompt" ? "Prompt" : "Body"} data-testid="pp-doc">
       <div className="pp-doc__label">
-        <span>Body</span>
-        {count && <span>{count}</span>}
+        <span>{field === "prompt" ? "Prompt" : "Body"}</span>
+        {edited && <EditedMark field={field} />}
+        {count && <span className="pp-doc__count">{count}</span>}
+        {editable && !editing && (
+          <>
+            <button
+              ref={button}
+              type="button"
+              className="btn btn--ghost btn--sm pp-edit__btn"
+              aria-label={`Edit ${field} of ${name}`}
+              onClick={() => {
+                ctx.store.loadBase(ctx.proposalId, ctx.agentRow);
+                setEditing(true);
+              }}
+            >
+              Edit
+            </button>
+            {edited && (
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm pp-edit__btn"
+                aria-label={`Revert ${field} of ${name}`}
+                onClick={() => ctx.store.revertField(ctx.discussionId, ctx.proposalId, row.key, field)}
+              >
+                Revert
+              </button>
+            )}
+          </>
+        )}
       </div>
-      {diff.items.map((item, i) =>
+      {editing && (
+        <BodyEditor
+          row={row}
+          field={field}
+          done={(back) => {
+            setEditing(false);
+            setBack(back);
+          }}
+        />
+      )}
+      {!editing && diff?.items.map((item, i) =>
         item.type === "fold" ? <Fold key={i} blocks={item.blocks} /> : <BlockView key={i} block={item.block} />,
       )}
     </section>

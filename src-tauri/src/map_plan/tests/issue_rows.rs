@@ -22,6 +22,7 @@ fn accepting_a_new_issue_creates_it() {
         body: Some("Details".into()),
         issue_type: Some("Task".into()),
         milestone: Some(MilestoneRef { number: 1, title: "Milestone 1".into() }),
+        milestone_row: None,
         parent: Some(ParentRef::Issue(1)),
         labels: vec!["BUG".into()],
     };
@@ -101,7 +102,11 @@ fn a_child_of_a_failed_parent_is_blocked() {
     assert_eq!(state_of(&failed, "parent"), RowState::Failed);
     assert_eq!(
         row_of(&failed, "child").blocked_by,
-        Some(RowBlock { row_key: "parent".into(), reason: RowState::Failed })
+        Some(RowBlock {
+            row_key: "parent".into(),
+            reason: RowState::Failed,
+            on: crate::map_plan::BlockOn::Parent
+        })
     );
     let refused = accept(&plan, &proposal, "child").unwrap_err();
     assert!(refused.message.contains("failed"));

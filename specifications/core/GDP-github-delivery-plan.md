@@ -40,7 +40,7 @@ The backend that reads and writes the project's delivery plan when its source is
 32. **GDP-FR-MSVS** An edit that needs several tracker writes stops at the first failure and refuses with `partial_edit` and the error. The writes it made stay on GitHub, and the plan it returns shows them.
 33. **GDP-FR-IRDD** At most one edit runs at a time for one open project. Edits apply in the order they arrive.
 34. **GDP-FR-PIAQ** `open_tracker_link(url)` opens the OS default browser at the URL, and opens no page inside the application. It refuses with `tracker_url_refused` a URL that is not an HTTPS issue or milestone address of the polling repository, or the address of the selected Project.
-35. **GDP-FR-UPXR** All tracker access goes through one **tracker adapter** interface: read the Project's items with their fields, read the milestones, create and update an issue, set its parent and its milestone, add and remove a blocked-by relation, add and remove a Project item, create, update, and close a milestone, and close an issue with a reason. `github` is the one adapter.
+35. **GDP-FR-UPXR** All tracker access goes through one **tracker adapter** interface: read the Project's items with their fields, read the milestones, create and update an issue, set its parent and its milestone, add and remove a blocked-by relation, add and remove a Project item, create, update, close, and reopen a milestone, read the open issues of a milestone, and close an issue with a reason. `github` is the one adapter.
 36. **GDP-FR-QHQR** Each read and each edit logs its operation, its outcome, its counts, and its duration, and every error, handled ones included, through `LGC-logging.md`. No record carries a token, a title, a body, a Type name, or a URL query.
 37. **GDP-FR-ZFQH** Each operation refuses with `no_project_open` when no project is open, and logs the refusal.
 38. **GDP-FR-ICDW** `set_labels` adds the labels of its `add` list to an issue and removes the labels of its `remove` list. Only labels that exist in the repository are used. A name that does not exist refuses the edit with `label_unknown` and the name, and writes nothing. The edit creates no label.
@@ -48,9 +48,12 @@ The backend that reads and writes the project's delivery plan when its source is
 40. **GDP-FR-KOWL** `set_status` sets the `Status` of an issue on the selected Project to the option of the given name. A name that is not an option of the Status field refuses the edit with `status_unknown`, and writes nothing.
 41. **GDP-FR-RMNF** `set_parent` sets or removes the parent issue of an issue, and `set_milestone` sets or removes its milestone. Each is independent of the other and of the container of the item. `create_item` also takes optional `parent_id`, `milestone_id`, and `labels`. Where given, they replace the container rule of GDP-FR-NJJZ for the new issue.
 42. **GDP-FR-QFQF** The adapter reads the names of the labels of the polling repository, the Types it offers, the options of the Status field, and the full detail of one issue: title, body, labels, Type, milestone, parent, sub-issues, state, close reason, `Status`, blocked-by relations, and `updated_at`. These reads change nothing, and only the read of GDP-FR-PBSD updates the read cache.
-43. **GDP-FR-PBSD** For a proposal of `../tools/PPT-propose-plan-changes-tool.md`, each changed issue is read from GitHub and put into the read cache. Where the cache changes, the change emits `"github delivery plan changed"`. A failed write of the cache does not stop the proposal.
+43. **GDP-FR-PBSD** For a proposal of `../tools/PPT-propose-plan-changes-tool.md`, each changed issue is read from GitHub and put into the read cache. Where a proposal names a milestone by number, or gives the title of a new milestone, every milestone of the repository is read from GitHub too, in one paged read, and put into the read cache. Where the cache changes, the change emits `"github delivery plan changed"`. A failed write of the cache does not stop the proposal.
 44. **GDP-FR-WQEN** `read_github_plan_issue(number)` returns the full detail of one plan issue, read from GitHub now (GDP-FR-QFQF). A number that is not a plan issue of the read cache refuses with `tracker_item_not_found`, and no request goes to GitHub. The read changes nothing and updates no cache.
 45. **GDP-FR-KRMB** Where the GitHub read of `read_github_plan_issue(number)` fails, the answer holds the detail of the read cache, marked `stale`, with no labels, the typed error, and the `read_at` of the cache.
+46. **GDP-FR-RPLM** `read_github_plan_milestones()` returns every milestone of the polling repository, open and closed, read from GitHub now with the adapter's paged read of every milestone. This is wider than the plan milestones of GDP-FR-MYLM. It puts what it read into the read cache and emits `"github delivery plan changed"` where the cache changes. Where that read fails, the answer holds the plan milestones of the read cache (GDP-FR-MYLM), marked `stale`, with the typed error and the `read_at` of the cache. Each milestone carries the count of open and the count of closed plan issues that the read cache holds for it. The read changes nothing on GitHub.
+47. **GDP-FR-SMOP** `set_milestone_state` closes or reopens a milestone, through the adapter. It names the milestone of the repository by number and need not name a plan item, because a closed milestone that no plan issue names is no plan item (GDP-FR-MYLM) and a reopen must reach it. A close first reads the open issues of the milestone from GitHub (GDP-FR-UPXR). Where any of them is a plan issue, the edit refuses with `milestone_has_open_issues`, names the numbers of those issues, and writes nothing. The edit does not close an issue, and it does not remove an issue from the milestone. A reopen has no such check. An edit that names the state that the milestone has refuses with `no_change`. Like every edit of GDP-FR-GBDF, it refuses with `changed_on_tracker` where the `updated_at` differs. The row write of `MPR-map-plan-proposals.md` (MPR-FR-MMLS) also writes the title, description, and due date of a milestone by number, in one update, by the same rules.
+48. **GDP-FR-DTMT** `create_item` of the kind `milestone`, and `rename` of a milestone, read every milestone of the repository first. Where another milestone, open or closed, has the new title, compared without case and without the space at either end, the edit refuses with `milestone_title_taken` and writes nothing.
 
 ## Contract surface
 ### Tauri commands
@@ -58,6 +61,10 @@ The backend that reads and writes the project's delivery plan when its source is
 - `"apply github delivery edit (edit)"` → `apply_github_delivery_edit(edit)` → `GithubDeliveryPlan`. Invoked by `../ui/MDL-map-delivery-lens.md` (MDL-FR-XJBV), `../ui/DBR-delivery-board.md` (DBR-FR-KTJS), and in-process by `DSR-delivery-source.md` (DSR-FR-GXSE).
 - `"read github plan issue (number)"` → `read_github_plan_issue(number)` → `PlanIssueRead`. Invoked by `../ui/MIV-map-issue-view.md` (MIV-FR-EDKQ).
 - `"open tracker link (url)"` → `open_tracker_link(url)` → nothing. Invoked by `../ui/FLO-flow.md` (FLO-FR-ULEM), `../ui/MDL-map-delivery-lens.md` (MDL-FR-BZHY), `../ui/DBR-delivery-board.md` (DBR-FR-XOOU), and `../ui/MIV-map-issue-view.md` (MIV-FR-PGEC, MIV-FR-ZQAX).
+
+### In-process
+- `read_github_plan_milestones()` → `PlanMilestoneRead`: GDP-FR-RPLM. Called by `../tools/PIR-plan-issue-read-tools.md` only; it is no Tauri command.
+- `plan_facts` (GDP-FR-PBSD) also reads every milestone of the repository, and gives each milestone as it stands on GitHub, when a proposal names a milestone number or a new milestone title. Called by `../tools/PPT-propose-plan-changes-tool.md` only.
 
 ### Events
 - `"github delivery plan changed"` — payload `{ project_node_id }` (GDP-FR-URZY). Consumed by `../ui/DSH-dashboard.md` (DSH-FR-LGJT).
@@ -89,6 +96,21 @@ TrackerFacts {
   claim_eligible,  // GPP-FR-BOQX; issues alone
   assignees,       // string[] of logins; empty for a milestone
   external_blockers   // { number, title, url }[] (GDP-FR-URZL)
+}
+
+PlanMilestoneRead {
+  milestones: {
+    number, url, title,
+    description,     // the whole description. The caller cuts it where it needs to.
+    due,             // YYYY-MM-DD, or null
+    state,           // "open" | "closed"
+    updatedAt,
+    openIssues,      // count of open plan issues, from the read cache
+    closedIssues     // count of closed plan issues, from the read cache
+  }[],
+  stale,             // true where the GitHub read failed (GDP-FR-RPLM)
+  error,             // the typed error of that read, or null
+  readAt             // the instant of the GitHub read, or the read_at of the cache where stale
 }
 
 PlanIssueRead {
@@ -127,6 +149,7 @@ GithubDeliveryEdit =
   | { kind: "set_status", item_id, status, updated_at }
   | { kind: "set_parent", item_id, parent_id, updated_at }       // parent_id: item id or null
   | { kind: "set_milestone", item_id, milestone_id, updated_at } // milestone_id: item id or null
+  | { kind: "set_milestone_state", number, state: "open" | "closed", updated_at }   // GDP-FR-SMOP; a milestone of the repository by number
   | { kind: "set_references", item_id, artifact_ids }
   | { kind: "set_footprint", item_id, footprint }
   | { kind: "link_draft", item_id, draft_id }
@@ -137,11 +160,12 @@ GithubDeliveryEdit =
 
 `container_id` is an item id or `null` for the top level. `updated_at` is the value of the tracker facts that the edit was made against; an edge edit names the blocked item's value.
 
-Errors are typed: `no_project_open`, `not_github_source`, the configuration and request errors of `GPP-github-polling.md` GPP-FR-SUFH, `changed_on_tracker`, `issue_type_unavailable`, `kind_change_unsupported`, `milestone_edge_unsupported`, `label_unknown`, `status_unknown`, `no_change`, `tracker_item_not_found`, `already_in_plan`, `type_unmapped`, `partial_edit` with the error that stopped it, `tracker_url_refused`, `invalid_overlay` from `DMS-delivery-machine-state.md`, and `store_unavailable` from `RMS-repository-machine-storage.md`.
+Errors are typed: `no_project_open`, `not_github_source`, the configuration and request errors of `GPP-github-polling.md` GPP-FR-SUFH, `changed_on_tracker`, `milestone_has_open_issues`, `milestone_title_taken`, `issue_type_unavailable`, `kind_change_unsupported`, `milestone_edge_unsupported`, `label_unknown`, `status_unknown`, `no_change`, `tracker_item_not_found`, `already_in_plan`, `type_unmapped`, `partial_edit` with the error that stopped it, `tracker_url_refused`, `invalid_overlay` from `DMS-delivery-machine-state.md`, and `store_unavailable` from `RMS-repository-machine-storage.md`.
 
 The read cache is `delivery/github/<project-node-id>.json` in the repository store. This module reads the delivery settings through `DSR-delivery-source.md`, drafts through `DRS-draft-storage.md`, run states through `GRD-graduation.md`, and the overlay through `DMS-delivery-machine-state.md`.
 
 ## Non-functional requirements
 - A load with `refresh` false answers from the cache without a network request, so the Map tab opens on the plan before GitHub answers.
 - A read of a Project of several hundred issues uses paged GraphQL requests and does not issue one request for each issue.
+- A read of the milestones of a repository uses paged requests and does not issue one request for each milestone.
 - The read cache is a copy of what GitHub said. It is never the source of a write, and losing it costs one read.

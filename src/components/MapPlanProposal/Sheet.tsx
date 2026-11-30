@@ -7,6 +7,8 @@
 import { isImeComposing } from "../../imeComposition";
 import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent } from "react";
 
+import { hasNoChange, isEditable } from "../../state/mapPlan/edits";
+
 import type { MapPlanProposal } from "../../types";
 import {
   rowId,
@@ -156,7 +158,10 @@ export function ReviewSheet({
   const snap = store.snapshot();
   const review = snap.review;
   const sheet = useRef<HTMLDivElement>(null);
-  const proposal = review ? store.proposalOf(review.discussionId, review.proposalId) : null;
+  // MPV-FR-EDDV: everything below reads the proposal as it would be after the
+  // draft edits. The held proposal keeps the values of the agent.
+  const held = review ? store.proposalOf(review.discussionId, review.proposalId) : null;
+  const proposal = held ? store.viewOf(held) : null;
 
   // MPV-FR-PBAD: the sheet takes the focus when it opens. MPV-FR-KHDP: a sheet
   // that opened on its own leaves the focus where it was.
@@ -191,6 +196,7 @@ export function ReviewSheet({
   const at = proposal.rows.findIndex((r) => r.key === review.selectedKey);
   const index = at >= 0 ? at : 0;
   const row = proposal.rows[index];
+  const agentRow = held?.rows[index] ?? row;
   const { discussionId } = review;
   const keepFocus = () => {
     refocus.current = true;
@@ -260,10 +266,25 @@ export function ReviewSheet({
           reprepareBusy={snap.busy.has(reprepareId)}
           proposer={snap.proposers.get(proposal.id) ?? null}
           host={host}
+          noChange={hasNoChange(row)}
+          discard={snap.discarded.get(rowId(proposal.id, row.key)) ?? null}
+          edit={{
+            store,
+            discussionId,
+            proposalId: proposal.id,
+            proposal,
+            agentRow,
+            editable: isEditable(agentRow, statuses[index] === "applying"),
+            edited: held ? store.editedFields(held, row.key) : [],
+            catalog: snap.catalog,
+            base: store.baseOf(proposal.id, row.key),
+            draft: store.draftOf(proposal.id, row.key),
+          }}
           actions={{
             accept: () => decide("accept"),
             reject: () => decide("reject"),
             reopen: () => decide("reopen"),
+            revertRow: () => store.revertRow(discussionId, proposal.id, row.key),
             reprepare: () => void store.requestReprepare(discussionId, proposal.id),
             discuss: () => host?.discuss(row.kind === "modify_issue" ? row.fields.number : null),
           }}

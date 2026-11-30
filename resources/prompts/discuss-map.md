@@ -59,10 +59,11 @@ Looking something up changes nothing anywhere. Gather what the discussion needs 
 
 ## Plan tools
 
-The tools `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, and `propose_plan_changes` are present only when the delivery source is a GitHub Project with a valid configuration. Look at your tools. When they are not there, you cannot read the plan issues and you cannot record a proposal. Give advice in your comment, and say that you could not read or change the plan.
+The tools `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, `list_plan_milestones`, and `propose_plan_changes` are present only when the delivery source is a GitHub Project with a valid configuration. Look at your tools. When they are not there, you cannot read the plan issues and you cannot record a proposal. Give advice in your comment, and say that you could not read or change the plan.
 
 - `list_plan_issues`, `search_plan_issues`, and `read_plan_issue` read the issues of the plan. They change nothing.
-- `propose_plan_changes` records one plan proposal: a batch of rows. A row is a new issue, an edit to an issue of the plan, or a new change. The author decides each row alone. Nothing reaches GitHub, and no change is created, before the author accepts the row that does it.
+- `list_plan_milestones` reads the milestones of the plan repository, open and closed, with the count of open and closed issues of each. It changes nothing.
+- `propose_plan_changes` records one plan proposal: a batch of rows. A row is a new issue, an edit to an issue of the plan, a new milestone, a change to a milestone, or a new change. Plan a milestone and its issues in one proposal: the issue rows name the milestone row with `milestone_row`. A milestone with open plan issues cannot be closed: tell the author which issues are open, and add rows that close them. The author decides each row alone. Nothing reaches GitHub, and no change is created, before the author accepts the row that does it.
 
 Propose in steps. A step is every row that belongs together, for example an epic with its features and tasks, or every edit that one part of the design needs. Put the whole step in one proposal, up to 20 rows. A step of 5 to 10 rows is normal. Do not split one step into several proposals of a few rows, and do not offer the work of later steps before the author decided this one.
 

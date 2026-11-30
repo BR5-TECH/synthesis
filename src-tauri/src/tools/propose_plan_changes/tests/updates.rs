@@ -7,33 +7,33 @@ use crate::map_plan::RowState;
 
 impl Fixture {
     /// A call with the standard rationale and these updates.
-    fn updates(&self, updates: Value) -> Result<Value, PlanRefusal> {
+    pub(super) fn updates(&self, updates: Value) -> Result<Value, PlanRefusal> {
         self.call(json!({ "rationale": RATIONALE, "updates": updates }))
     }
 
-    fn keys(&self) -> Vec<String> {
+    pub(super) fn keys(&self) -> Vec<String> {
         self.proposals().last().unwrap().rows.iter().map(|r| r.key.clone()).collect()
     }
 
-    fn row(&self, key: &str) -> crate::map_plan::MapPlanRow {
+    pub(super) fn row(&self, key: &str) -> crate::map_plan::MapPlanRow {
         self.proposals().last().unwrap().rows.iter().find(|r| r.key == key).unwrap().clone()
     }
 
-    fn last_attachments(&self) -> Vec<Attachment> {
+    pub(super) fn last_attachments(&self) -> Vec<Attachment> {
         let thread = crate::comments::find_map_discussion_in(&self.plan.store(), None).unwrap();
         thread.comments.last().unwrap().attachments.clone()
     }
 }
 
-fn change(key: &str, row: Value) -> Value {
+pub(super) fn change(key: &str, row: Value) -> Value {
     json!({ "action": "change", "key": key, "row": row })
 }
 
-fn add(key: &str, row: Value) -> Value {
+pub(super) fn add(key: &str, row: Value) -> Value {
     json!({ "action": "add", "key": key, "row": row })
 }
 
-fn withdraw(key: &str) -> Value {
+pub(super) fn withdraw(key: &str) -> Value {
     json!({ "action": "withdraw", "key": key })
 }
 
@@ -379,7 +379,13 @@ fn an_update_row_takes_the_alias_of_new_change() {
     let row = &schema["properties"]["updates"]["items"]["properties"]["row"];
     assert_eq!(
         row["properties"]["op"]["enum"],
-        json!(["create_issue", "modify_issue", "new_change"])
+        json!([
+            "create_issue",
+            "modify_issue",
+            "create_milestone",
+            "modify_milestone",
+            "new_change"
+        ])
     );
     assert!(!row.to_string().contains("new_draft"), "{row}");
 }

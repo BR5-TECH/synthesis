@@ -47,6 +47,10 @@ export function OpBadge({ row }: { row: MapPlanRow }) {
 
 /** MPV-FR-SNCR: the kind chip of a row, or nothing where the plan names no kind. */
 export function RowKind({ row, host }: { row: MapPlanRow; host: MapPlanHost | null }) {
+  // MPV-FR-MSKC: a milestone row shows the chip of a milestone, whatever the host.
+  if (row.kind === "create_milestone" || row.kind === "modify_milestone") {
+    return <KindChip kind="milestone" />;
+  }
   if (!host) return null;
   const kind =
     row.kind === "modify_issue"

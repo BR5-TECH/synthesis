@@ -302,6 +302,13 @@ pub trait TrackerAdapter: Send + Sync {
 
     fn close_milestone(&self, number: u64) -> Result<(), String>;
 
+    /// GDP-FR-SMOP: reopen a closed milestone.
+    fn reopen_milestone(&self, number: u64) -> Result<(), String>;
+
+    /// GDP-FR-SMOP: the numbers of the open issues of a milestone, read now.
+    /// A pull request is not an issue.
+    fn read_milestone_open_issues(&self, number: u64) -> Result<Vec<u64>, String>;
+
     fn close_issue(&self, number: u64, reason: CloseWith) -> Result<(), String>;
 
     /// GDP-FR-QFQF: the names of every label of the repository.

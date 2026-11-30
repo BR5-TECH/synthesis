@@ -744,6 +744,34 @@ impl TrackerAdapter for GithubTracker {
         .map(|_| ())
     }
 
+    fn reopen_milestone(&self, number: u64) -> Result<(), String> {
+        self.rest(
+            "PATCH",
+            &format!("{}/milestones/{number}", self.repo_path()),
+            Some(json!({ "state": "open" })),
+        )
+        .map(|_| ())
+    }
+
+    fn read_milestone_open_issues(&self, number: u64) -> Result<Vec<u64>, String> {
+        let query = format!(
+            "query($owner: String!, $name: String!, $number: Int!, $cursor: String) {{ repository(owner: $owner, name: $name) {{ \
+             milestone(number: $number) {{ issues(first: 100, after: $cursor, states: [OPEN]) {{ nodes {{ number }} {PAGE_INFO} }} }} }} }}"
+        );
+        let page = |cursor: Value| -> Result<Value, String> {
+            let repository =
+                self.repo_query(&query, json!({ "number": number, "cursor": cursor }))?;
+            Ok(repository
+                .get("milestone")
+                .and_then(|m| m.get("issues"))
+                .cloned()
+                .unwrap_or(Value::Null))
+        };
+        let first = page(Value::Null)?;
+        let nodes = all_nodes(&first, |after| page(json!(after)))?;
+        Ok(nodes.iter().filter_map(|n| n.get("number").and_then(Value::as_u64)).collect())
+    }
+
     fn close_issue(&self, number: u64, reason: CloseWith) -> Result<(), String> {
         let reason = match reason {
             CloseWith::Completed => "completed",

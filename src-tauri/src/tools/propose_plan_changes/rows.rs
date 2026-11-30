@@ -13,6 +13,7 @@ use std::collections::HashSet;
 use rig::tool::ToolErrorKind;
 use serde_json::{json, Value};
 
+use super::milestones;
 use super::{PlanRowArg, MAX_ROWS};
 use crate::delivery::github::plan_reads::{PlanFacts, PlanIssueDetail};
 use crate::map_plan::{
@@ -24,6 +25,12 @@ use crate::tools::plan_refusals::PlanRefusal;
 
 pub const OP_CREATE: &str = "create_issue";
 pub const OP_MODIFY: &str = "modify_issue";
+/// PPT-FR-MCRT, PPT-FR-MMOD: the two milestone ops.
+pub const OP_CREATE_MILESTONE: &str = "create_milestone";
+pub const OP_MODIFY_MILESTONE: &str = "modify_milestone";
+/// Every `op` that a row can have.
+pub const OPS: [&str; 5] =
+    [OP_CREATE, OP_MODIFY, OP_CREATE_MILESTONE, OP_MODIFY_MILESTONE, OP_DRAFT];
 /// PVC-FR-RWDM: the `op` a model sends for a new change. The stored row kind
 /// stays `RowFields::NewDraft` (PVC-FR-ODXM).
 pub const OP_DRAFT: &str = "new_change";
@@ -70,6 +77,15 @@ fn bad_parent_row(at: usize) -> PlanRefusal {
     invalid(
         "bad_parent_row",
         format!("`parent_row` of row {at} must name the `key` of an earlier `create_issue` row."),
+    )
+}
+
+fn bad_milestone_row(at: usize) -> PlanRefusal {
+    invalid(
+        "bad_milestone_row",
+        format!(
+            "`milestone_row` of row {at} must name the `key` of an earlier `create_milestone` row."
+        ),
     )
 }
 
@@ -128,29 +144,53 @@ pub struct Needs {
     pub labels: bool,
     /// The plan issues that the modify rows name.
     pub numbers: Vec<u64>,
+    /// A milestone row needs every milestone of the repository (PPT-NFR).
+    pub milestones: bool,
+}
+
+/// What the rows before a row hold: the keys of the `create_issue` rows, which
+/// `parent_row` can name, the keys of the `create_milestone` rows, which
+/// `milestone_row` can name, and the titles that the milestone rows use
+/// (PPT-FR-MCRT).
+#[derive(Debug, Default)]
+pub struct Earlier<'a> {
+    pub creates: HashSet<&'a str>,
+    pub milestones: HashSet<&'a str>,
+    pub titles: HashSet<String>,
 }
 
 fn names(list: &Option<Vec<String>>) -> &[String] {
     list.as_deref().unwrap_or(&[])
 }
 
-fn given(text: &Option<String>) -> Option<&str> {
+pub(super) fn given(text: &Option<String>) -> Option<&str> {
     text.as_deref().map(str::trim).filter(|t| !t.is_empty())
 }
 
 /// A field that only another kind of row has.
 fn has_stray_field(op: &str, row: &PlanRowArg) -> bool {
     let create_only = row.labels.is_some();
-    let modify_only = row.number.is_some()
-        || row.labels_add.is_some()
+    let modify_only = row.labels_add.is_some()
         || row.labels_remove.is_some()
         || row.close_reason.is_some()
         || row.status.is_some();
     let draft_only = row.name.is_some();
+    let milestone_only = row.description.is_some() || row.due.is_some() || row.state.is_some();
+    let issue_only = row.body.is_some()
+        || row.type_name.is_some()
+        || row.milestone.is_some()
+        || row.milestone_row.is_some()
+        || row.parent_issue.is_some()
+        || row.parent_row.is_some();
+    let number = row.number.is_some();
     match op {
-        OP_CREATE => modify_only || draft_only,
-        OP_MODIFY => create_only || draft_only,
-        _ => create_only || modify_only,
+        OP_CREATE => modify_only || number || draft_only || milestone_only,
+        OP_MODIFY => create_only || draft_only || milestone_only,
+        OP_CREATE_MILESTONE => {
+            issue_only || create_only || modify_only || number || draft_only || row.state.is_some()
+        }
+        OP_MODIFY_MILESTONE => issue_only || create_only || modify_only || draft_only,
+        _ => create_only || modify_only || number || milestone_only,
     }
 }
 
@@ -171,34 +211,48 @@ pub fn check_shape(rows: &[PlanRowArg]) -> Result<(Needs, Refused), PlanRefusal>
     }
     let mut needs = Needs::default();
     let mut refused = Refused::new();
-    let mut creates: HashSet<&str> = HashSet::new();
+    let mut earlier = Earlier::default();
     for (index, row) in rows.iter().enumerate() {
         let at = index + 1;
-        if let Err(refusal) = check_row(row, at, &creates, &mut needs) {
+        if let Err(refusal) = check_row(row, at, &mut earlier, &mut needs) {
             refused.push((at, refusal));
         }
-        if row.op == OP_CREATE {
-            creates.insert(row.key.trim());
-        }
+        note_earlier(row, &mut earlier);
     }
     Ok((needs, refused))
 }
 
-/// PPT-FR-OVKT to PPT-FR-QCTM: the checks of one row that the arguments alone
-/// decide. `creates` holds the keys of the `create_issue` rows before it, which
-/// `parent_row` can name. The key is checked by the caller.
+/// The keys that a row makes available to the rows after it.
+pub fn note_earlier<'a>(row: &'a PlanRowArg, earlier: &mut Earlier<'a>) {
+    match row.op.as_str() {
+        OP_CREATE => {
+            earlier.creates.insert(row.key.trim());
+        }
+        OP_CREATE_MILESTONE => {
+            earlier.milestones.insert(row.key.trim());
+        }
+        _ => {}
+    }
+}
+
+/// PPT-FR-OVKT to PPT-FR-QCTM, PPT-FR-MCRT, PPT-FR-MMOD: the checks of one row
+/// that the arguments alone decide. `earlier` holds what the rows before it
+/// hold. The key is checked by the caller.
 pub fn check_row(
     row: &PlanRowArg,
     at: usize,
-    creates: &HashSet<&str>,
+    earlier: &mut Earlier<'_>,
     needs: &mut Needs,
 ) -> Result<(), PlanRefusal> {
     let op = row.op.as_str();
-    if ![OP_CREATE, OP_MODIFY, OP_DRAFT].contains(&op) || has_stray_field(op, row) {
+    if !OPS.contains(&op) || has_stray_field(op, row) {
         return Err(bad_rows());
     }
+    if op == OP_CREATE_MILESTONE || op == OP_MODIFY_MILESTONE {
+        return milestones::check_milestone_row(op, row, earlier, needs);
+    }
     if op != OP_DRAFT {
-        return check_issue_row(op, row, at, creates, needs);
+        return check_issue_row(op, row, at, earlier, needs);
     }
     if given(&row.name).is_none() {
         return Err(invalid("blank_name", BLANK_NAME));
@@ -213,7 +267,7 @@ fn check_issue_row(
     op: &str,
     row: &PlanRowArg,
     at: usize,
-    creates: &HashSet<&str>,
+    earlier: &Earlier<'_>,
     needs: &mut Needs,
 ) -> Result<(), PlanRefusal> {
     if row.title.is_some() && given(&row.title).is_none() {
@@ -228,8 +282,18 @@ fn check_issue_row(
     }
     // PPT-FR-DPQP: on a new issue and on a changed issue alike.
     if let Some(parent) = &row.parent_row {
-        if !creates.contains(parent.trim()) {
+        if !earlier.creates.contains(parent.trim()) {
             return Err(bad_parent_row(at));
+        }
+    }
+    // PPT-FR-MSRW: a row gives `milestone` or `milestone_row`, never both, and
+    // `milestone_row` names an earlier `create_milestone` row.
+    if row.milestone.is_some() && row.milestone_row.is_some() {
+        return Err(bad_rows());
+    }
+    if let Some(key) = &row.milestone_row {
+        if !earlier.milestones.contains(key.trim()) {
+            return Err(bad_milestone_row(at));
         }
     }
     if given(&row.type_name).is_some() {
@@ -332,7 +396,7 @@ fn plan_parent(facts: &PlanFacts, number: i64) -> Result<u64, PlanRefusal> {
         .ok_or_else(|| not_a_plan_issue(number))
 }
 
-fn waiting(key: &str, fields: RowFields) -> MapPlanRow {
+pub(super) fn waiting(key: &str, fields: RowFields) -> MapPlanRow {
     MapPlanRow {
         key: key.trim().to_string(),
         fields,
@@ -352,13 +416,14 @@ pub fn build_rows(
     refused: &mut Refused,
 ) -> Vec<MapPlanRow> {
     let skipped: HashSet<usize> = refused.iter().map(|(at, _)| *at).collect();
+    let closing = closing_of(rows);
     let mut built = Vec::with_capacity(rows.len());
     for (index, row) in rows.iter().enumerate() {
         let at = index + 1;
         if skipped.contains(&at) {
             continue;
         }
-        match build_row(row, at, facts) {
+        match build_row(row, at, facts, &closing) {
             Ok(row) => built.push(row),
             Err(refusal) => refused.push((at, refusal)),
         }
@@ -366,16 +431,30 @@ pub fn build_rows(
     built
 }
 
+/// PPT-FR-MCLR: the plan issues that a `modify_issue` row of `rows` closes.
+pub fn closing_of(rows: &[PlanRowArg]) -> HashSet<u64> {
+    rows.iter()
+        .filter(|r| r.op == OP_MODIFY && given(&r.close_reason).is_some())
+        .filter_map(|r| r.number.and_then(|n| u64::try_from(n).ok()))
+        .collect()
+}
+
 /// PPT-FR-UZEK: one `waiting` row, checked against the facts of the plan. `at`
-/// is the place that a refusal names.
+/// is the place that a refusal names. `closing` holds the plan issues that a row
+/// of the same proposal closes (PPT-FR-MCLR).
 pub fn build_row(
     row: &PlanRowArg,
     at: usize,
     facts: &PlanFacts,
+    closing: &HashSet<u64>,
 ) -> Result<MapPlanRow, PlanRefusal> {
     let fields = match row.op.as_str() {
         OP_CREATE => RowFields::CreateIssue(create_fields(row, facts)?),
         OP_MODIFY => RowFields::ModifyIssue(modify_fields(row, at, facts)?),
+        OP_CREATE_MILESTONE => return milestones::build_create_milestone(row, facts),
+        OP_MODIFY_MILESTONE => {
+            return milestones::build_modify_milestone(row, at, facts, closing);
+        }
         _ => RowFields::NewDraft(NewDraftFields {
             name: given(&row.name).unwrap_or_default().to_string(),
             body: row.body.clone().unwrap_or_default(),
@@ -401,6 +480,7 @@ fn create_fields(row: &PlanRowArg, facts: &PlanFacts) -> Result<CreateIssueField
         body: row.body.clone().filter(|b| !b.trim().is_empty()),
         issue_type,
         milestone,
+        milestone_row: row.milestone_row.as_ref().map(|k| k.trim().to_string()),
         parent,
         labels: labels_of(facts, names(&row.labels))?,
     })
@@ -485,6 +565,10 @@ fn milestone_change(
     facts: &PlanFacts,
 ) -> Result<Option<RowChange>, PlanRefusal> {
     let before = milestone_json(issue.milestone_title.as_deref(), issue.milestone);
+    // PPT-FR-MSRW: the milestone of a row of the same proposal.
+    if let Some(key) = &row.milestone_row {
+        return Ok(Some(change("milestone", before, json!({ "row": key.trim() }))));
+    }
     let after = match &row.milestone {
         None => return Ok(None),
         Some(None) => None,

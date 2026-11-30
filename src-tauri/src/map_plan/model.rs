@@ -22,6 +22,19 @@ pub struct RowBlock {
     pub row_key: String,
     /// `waiting`, `rejected`, or `failed`.
     pub reason: RowState,
+    /// MPR-FR-MDEP: whether the row waits for its parent row or for its
+    /// milestone row.
+    #[serde(default)]
+    pub on: BlockOn,
+}
+
+/// MPR-FR-MDEP: what a blocked row waits for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BlockOn {
+    #[default]
+    Parent,
+    Milestone,
 }
 
 /// MPR contract: the typed error of a row.
@@ -39,10 +52,20 @@ pub struct RowResult {
     pub issue_number: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issue_url: Option<String>,
+    /// MPR-FR-CMLR, MPR-FR-MMLS: the milestone that a milestone row made or
+    /// changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub milestone_number: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub milestone_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub draft_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub applied_changes: Option<Vec<String>>,
+    /// MPR-FR-EDST: the names of the fields that the author edited at the
+    /// accept. Absent where the row was accepted as the agent proposed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edited_fields: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,7 +96,25 @@ pub fn parent_row_of(fields: &RowFields) -> Option<&str> {
             .find(|c| c.field == "parent")
             .and_then(|c| c.after.get("row"))
             .and_then(serde_json::Value::as_str),
-        RowFields::NewDraft(_) => None,
+        RowFields::CreateMilestone(_) | RowFields::ModifyMilestone(_) | RowFields::NewDraft(_) => {
+            None
+        }
+    }
+}
+
+/// MPR-FR-MDEP: the key of the `create_milestone` row of the same proposal that
+/// a row names as its milestone: the milestone of a new issue, or the new
+/// milestone of a changed issue.
+pub fn milestone_row_of(fields: &RowFields) -> Option<&str> {
+    match fields {
+        RowFields::CreateIssue(fields) => fields.milestone_row.as_deref(),
+        RowFields::ModifyIssue(fields) => fields
+            .changes
+            .iter()
+            .find(|c| c.field == "milestone")
+            .and_then(|c| c.after.get("row"))
+            .and_then(serde_json::Value::as_str),
+        _ => None,
     }
 }
 
@@ -88,6 +129,10 @@ pub struct CreateIssueFields {
     pub issue_type: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub milestone: Option<MilestoneRef>,
+    /// MPR-FR-MDEP: the key of the `create_milestone` row of the proposal that
+    /// gives the milestone. Never together with `milestone`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub milestone_row: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<ParentRef>,
     #[serde(default)]
@@ -98,7 +143,8 @@ pub struct CreateIssueFields {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RowChange {
-    /// `title`, `body`, `type`, `milestone`, `parent`, `labels`, `close`, `status`.
+    /// `title`, `body`, `type`, `milestone`, `parent`, `labels`, `close`,
+    /// `status`; and for a milestone row `title`, `description`, `due`, `state`.
     pub field: String,
     pub before: serde_json::Value,
     pub after: serde_json::Value,
@@ -121,6 +167,31 @@ pub struct ModifyIssueFields {
     pub changes: Vec<RowChange>,
 }
 
+/// MPR-FR-CMLR: the fields of a new milestone. `due` is `YYYY-MM-DD`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateMilestoneFields {
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due: Option<String>,
+}
+
+/// MPR-FR-MMLS, MPR-FR-MSTL: the fields of a change to a milestone. A change
+/// has the field `title`, `description`, `due`, or `state`. `open_issues` and
+/// `closed_issues` count the plan issues of the milestone at the proposal.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModifyMilestoneFields {
+    pub number: u64,
+    pub title: String,
+    pub base_updated_at: String,
+    pub open_issues: u64,
+    pub closed_issues: u64,
+    pub changes: Vec<RowChange>,
+}
+
 /// MPR-FR-XPXP: the fields of a new draft.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewDraftFields {
@@ -135,6 +206,8 @@ pub struct NewDraftFields {
 pub enum RowFields {
     CreateIssue(CreateIssueFields),
     ModifyIssue(ModifyIssueFields),
+    CreateMilestone(CreateMilestoneFields),
+    ModifyMilestone(ModifyMilestoneFields),
     NewDraft(NewDraftFields),
 }
 

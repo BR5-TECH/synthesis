@@ -13,8 +13,10 @@ use crate::delivery::github::tests::fake::{Harness, PROJECT};
 
 mod decisions;
 mod drafts;
+mod edits;
 mod follow_up;
 mod issue_rows;
+mod milestone_rows;
 mod modify_parents;
 mod other_owners;
 mod recording;
@@ -100,6 +102,7 @@ pub(super) fn new_issue(title: &str) -> CreateIssueFields {
         body: None,
         issue_type: None,
         milestone: None,
+        milestone_row: None,
         parent: None,
         labels: Vec::new(),
     }

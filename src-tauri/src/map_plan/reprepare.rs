@@ -91,6 +91,8 @@ fn subject(row: &MapPlanRow) -> String {
     match &row.fields {
         RowFields::ModifyIssue(fields) => format!("#{}", fields.number),
         RowFields::CreateIssue(fields) => format!("the new issue \"{}\"", fields.title),
+        RowFields::CreateMilestone(fields) => format!("the new milestone \"{}\"", fields.title),
+        RowFields::ModifyMilestone(fields) => format!("milestone {}", fields.number),
         RowFields::NewDraft(fields) => format!("the new change \"{}\"", fields.name),
     }
 }

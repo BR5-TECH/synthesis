@@ -180,7 +180,7 @@ fn cache_or_read<R: Runtime>(
 }
 
 /// The read cache of the delivery plan and the plan built from it.
-fn plan_of<R: Runtime>(
+pub(super) fn plan_of<R: Runtime>(
     app: &AppHandle<R>,
 ) -> Result<(GithubTarget, TrackerRead, BuiltPlan), DeliveryError> {
     let target = delivery_target(app)?;
@@ -192,7 +192,7 @@ fn plan_of<R: Runtime>(
 }
 
 /// The plan issues of `read` in Project order, each with its Status.
-fn plan_issues<'a>(
+pub(super) fn plan_issues<'a>(
     read: &'a TrackerRead,
     built: &BuiltPlan,
 ) -> Vec<(&'a TrackerIssue, Option<&'a str>)> {
@@ -448,7 +448,80 @@ pub async fn plan_catalog<R: Runtime>(app: AppHandle<R>) -> Result<PlanCatalog, 
     source::off_thread(move || plan_catalog_blocking(&app)).await
 }
 
-fn plan_catalog_blocking<R: Runtime>(app: &AppHandle<R>) -> Result<PlanCatalog, DeliveryError> {
+/// MPR-FR-CTLG: one plan issue as a picker lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct CatalogIssue {
+    pub number: u64,
+    pub title: String,
+    /// The number of the parent issue, where the parent is in the repository.
+    pub parent: Option<u64>,
+}
+
+/// MPR-FR-CTLG: the plan catalog with the plan issues, for the pickers of an
+/// edit of a plan proposal.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MapPlanCatalog {
+    #[serde(flatten)]
+    pub catalog: PlanCatalog,
+    pub issues: Vec<CatalogIssue>,
+}
+
+/// MPR-FR-CTLG, MPR-FR-EDVL: the plan issues, from the read cache. A parent that
+/// an edit names must be one of them.
+pub(crate) fn plan_issue_list<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<Vec<CatalogIssue>, DeliveryError> {
+    let (_, read, built) = plan_of(app)?;
+    Ok(plan_issues(&read, &built)
+        .into_iter()
+        .map(|(issue, _)| CatalogIssue {
+            number: issue.number,
+            title: issue.title.clone(),
+            parent: own_parent(&read, issue),
+        })
+        .collect())
+}
+
+/// MPR-FR-EDST: a plan issue as the plan holds it now, for the values before of
+/// an edited row. The read cache has no labels, so only where `with_labels` is
+/// true GitHub is read. The flag in the answer is true where the labels are
+/// known. A refusal is the typed error of the read.
+pub(crate) fn plan_issue_now<R: Runtime>(
+    app: &AppHandle<R>,
+    number: u64,
+    with_labels: bool,
+) -> Result<(PlanIssueDetail, bool), DeliveryError> {
+    if with_labels {
+        let read = read_plan_issue_blocking(app, number)?;
+        return Ok((read.issue, !read.stale));
+    }
+    let (_, read, built) = plan_of(app)?;
+    plan_issues(&read, &built)
+        .into_iter()
+        .find(|(i, _)| i.number == number)
+        .map(|(issue, status)| (detail_from_cache(&read, issue, status), false))
+        .ok_or_else(|| {
+            DeliveryError::new(
+                ERR_TRACKER_ITEM_NOT_FOUND,
+                "The issue is not part of the delivery plan.",
+            )
+        })
+}
+
+/// MPR-FR-CTLG: the plan catalog with the plan issues.
+pub async fn map_plan_catalog<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<MapPlanCatalog, DeliveryError> {
+    source::off_thread(move || {
+        Ok(MapPlanCatalog { catalog: plan_catalog_blocking(&app)?, issues: plan_issue_list(&app)? })
+    })
+    .await
+}
+
+/// The catalog of the plan, on the thread of the caller (MPR-FR-EDVL).
+pub(crate) fn plan_catalog_blocking<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<PlanCatalog, DeliveryError> {
     let started = Instant::now();
     let (_, read, built) = plan_of(app)?;
     let adapter = connect(app);
@@ -653,6 +726,27 @@ pub struct PlanFactsQuery {
     /// The plan issues that a change names. GitHub is read for each of them
     /// (GDP-FR-PBSD).
     pub numbers: Vec<u64>,
+    /// Read every milestone of the repository from GitHub, open and closed
+    /// (GDP-FR-PBSD, PPT-FR-MSWR).
+    pub need_milestones: bool,
+}
+
+/// One milestone of the repository as GitHub says it now, with what the read
+/// cache holds of its plan issues (PPT-FR-MSWR).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MilestoneFact {
+    pub number: u64,
+    pub title: String,
+    pub description: String,
+    /// `open` or `closed`.
+    pub state: String,
+    /// `YYYY-MM-DD`, or `None`.
+    pub due: Option<String>,
+    pub updated_at: String,
+    /// The numbers of the open plan issues in the milestone.
+    pub open_issues: Vec<u64>,
+    /// The count of closed plan issues in the milestone.
+    pub closed_issues: u64,
 }
 
 /// The facts that a proposal of plan changes is checked against
@@ -670,6 +764,9 @@ pub struct PlanFacts {
     /// The detail of each named plan issue, read from GitHub now with its
     /// labels (PPT-FR-UZEK).
     pub issues: std::collections::HashMap<u64, PlanIssueDetail>,
+    /// Every milestone of the repository, read from GitHub, where the query
+    /// asked for them.
+    pub repo_milestones: Option<Vec<MilestoneFact>>,
 }
 
 /// PPT-FR-XMZF, PPT-FR-UZEK, GDP-FR-PBSD: the facts for a proposal. It makes at
@@ -682,6 +779,32 @@ pub async fn plan_facts<R: Runtime>(
     query: PlanFactsQuery,
 ) -> Result<PlanFacts, DeliveryError> {
     source::off_thread(move || plan_facts_blocking(&app, &query)).await
+}
+
+/// PPT-FR-MSWR: each milestone with the open and the closed plan issues that
+/// the read cache holds for it. Pure.
+fn milestone_facts(
+    plan: &[(&TrackerIssue, Option<&str>)],
+    list: &[super::adapter::TrackerMilestone],
+) -> Vec<MilestoneFact> {
+    list.iter()
+        .map(|m| {
+            let in_milestone = || plan.iter().filter(|(i, _)| i.milestone == Some(m.number));
+            MilestoneFact {
+                number: m.number,
+                title: m.title.clone(),
+                description: m.description.clone(),
+                state: m.state.clone(),
+                due: m.due.clone(),
+                updated_at: m.updated_at.clone(),
+                open_issues: in_milestone()
+                    .filter(|(i, _)| i.state == "open")
+                    .map(|(i, _)| i.number)
+                    .collect(),
+                closed_issues: in_milestone().filter(|(i, _)| i.state != "open").count() as u64,
+            }
+        })
+        .collect()
 }
 
 fn plan_facts_blocking<R: Runtime>(
@@ -705,11 +828,18 @@ fn plan_facts_blocking<R: Runtime>(
             fresh_numbers.push(*number);
         }
     }
-    let reads_github = query.need_types || query.need_labels || !fresh_numbers.is_empty();
+    let reads_github =
+        query.need_types || query.need_labels || query.need_milestones || !fresh_numbers.is_empty();
     let adapter = if reads_github { Some(connect(app)?) } else { None };
     let mut types = None;
     let mut labels = None;
+    let mut repo_milestones = None;
     if let Some(adapter) = &adapter {
+        if query.need_milestones {
+            let list = adapter.read_milestones().map_err(|code| github_error(&code))?;
+            repo_milestones = Some(milestone_facts(&plan, &list));
+            super::plan_milestones::store_fresh_milestones(app, &target, &list);
+        }
         if query.need_types {
             types = Some(adapter.list_issue_types().map_err(|code| github_error(&code))?);
         }
@@ -749,6 +879,7 @@ fn plan_facts_blocking<R: Runtime>(
         labels,
         plan_numbers,
         issues,
+        repo_milestones,
     };
     log(
         app,
@@ -758,6 +889,7 @@ fn plan_facts_blocking<R: Runtime>(
             "issues" => facts.issues.len(),
             "types_read" => facts.types.is_some(),
             "labels_read" => facts.labels.is_some(),
+            "milestones_read" => facts.repo_milestones.as_ref().map_or(0, Vec::len),
             "ms" => started.elapsed().as_millis() as u64,
         },
     );

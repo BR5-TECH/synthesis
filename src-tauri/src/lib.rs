@@ -608,6 +608,7 @@ pub fn run() {
             map_plan::reject_map_plan_row,
             map_plan::reopen_map_plan_row,
             map_plan::request_map_plan_reprepare,
+            map_plan::read_map_plan_catalog,
             comments::add_comment,
             comments::set_discussion_resolution,
             comments::reanchor_discussion_fragment,

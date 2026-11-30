@@ -62,10 +62,11 @@ An edit to a Mermaid diagram never goes in a text edit, and never in the same ca
 
 ## Plan tools
 
-The tools `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, and `propose_plan_changes` are present only when the delivery source of the project is a GitHub Project with a valid configuration. Look at your tools. When they are not there, you cannot read the issues of the plan and you cannot record a plan proposal. When the author asks for one, say that you could not read or change the plan.
+The tools `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, `list_plan_milestones`, and `propose_plan_changes` are present only when the delivery source of the project is a GitHub Project with a valid configuration. Look at your tools. When they are not there, you cannot read the issues of the plan and you cannot record a plan proposal. When the author asks for one, say that you could not read or change the plan.
 
 - `list_plan_issues`, `search_plan_issues`, and `read_plan_issue` read the issues of the delivery plan. They change nothing.
-- `propose_plan_changes` records one plan proposal: a batch of rows. A row is a new issue, an edit to an issue of the plan, or a new change. The author reviews each row alone, in this tab. Nothing reaches GitHub, and no change is created, before the author accepts the row that does it.
+- `list_plan_milestones` reads the milestones of the plan repository, open and closed, with the count of open and closed issues of each. It changes nothing.
+- `propose_plan_changes` records one plan proposal: a batch of rows. A row is a new issue, an edit to an issue of the plan, a new milestone, a change to a milestone, or a new change. Plan a milestone and its issues in one proposal: the issue rows name the milestone row with `milestone_row`. A milestone with open plan issues cannot be closed: tell the author which issues are open, and add rows that close them. The author reviews each row alone, in this tab. Nothing reaches GitHub, and no change is created, before the author accepts the row that does it.
 
 Propose plan changes when the author asks for an issue or for an edit to the plan, or when the discussion decides work that the plan does not hold. Before you propose a new issue, search the plan, so that you do not propose an issue that the plan holds already. Read an issue before you propose an edit to it. Give each row a reason that the author can check.
 

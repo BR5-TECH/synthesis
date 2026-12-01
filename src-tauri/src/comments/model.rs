@@ -322,8 +322,7 @@ pub enum Attachment {
     Synthesis,
     /// CMS-FR-KVDV: the advisors of a Meta reply (AGC-FR-VDOO). Appears through
     /// an agent turn's append alone.
-    #[serde(rename_all = "camelCase")]
-    Advisors { advisors: Vec<AdvisorEntry> },
+    Advisors(AdvisorsList),
 }
 
 /// CMS-FR-YQAX: the change a `proposal_hunk` of a change edit proposal names.
@@ -334,11 +333,64 @@ pub struct ChangeOwnerRef {
     pub change: String,
 }
 
-/// CMS-FR-KVDV: one advisor of a Meta reply, finished or skipped.
+/// CMS-FR-KVDV: the consultations of a Meta turn, one round for each call of
+/// the advisors tool, in call order.
+///
+/// A line written before rounds existed holds a flat `advisors` list. It reads
+/// as one round with no question, so the comment keeps its list.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", from = "AdvisorsListWire")]
+pub struct AdvisorsList {
+    pub rounds: Vec<AdvisorRound>,
+}
+
+/// CMS-FR-KVDV: what a stored `advisors` attachment can hold, the old flat
+/// form included.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AdvisorsListWire {
+    #[serde(default)]
+    rounds: Vec<AdvisorRound>,
+    #[serde(default)]
+    advisors: Vec<AdvisorEntry>,
+}
+
+impl From<AdvisorsListWire> for AdvisorsList {
+    fn from(wire: AdvisorsListWire) -> Self {
+        let AdvisorsListWire { mut rounds, advisors } = wire;
+        if rounds.is_empty() && !advisors.is_empty() {
+            rounds.push(AdvisorRound { question: String::new(), advisors });
+        }
+        Self { rounds }
+    }
+}
+
+impl AdvisorsList {
+    /// Every advisor entry, over all rounds.
+    pub fn entries(&self) -> impl Iterator<Item = &AdvisorEntry> {
+        self.rounds.iter().flat_map(|round| round.advisors.iter())
+    }
+}
+
+/// CMS-FR-KVDV: one call of the advisors tool: what Meta asked, and each
+/// advisor of that call.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdvisorRound {
+    /// Empty for a round read from the old flat form.
+    #[serde(default)]
+    pub question: String,
+    pub advisors: Vec<AdvisorEntry>,
+}
+
+/// CMS-FR-KVDV: one advisor of a round, finished or skipped.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AdvisorEntry {
     pub handle: String,
+    /// The advisor's role: the title of its agent. `None` where it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     /// `finished` or `skipped`.
     pub state: String,
     /// `timed_out`, `failed`, or `cancelled`, on a skipped entry alone.

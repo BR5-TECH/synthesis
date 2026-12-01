@@ -759,6 +759,7 @@ pub(super) fn advisor_entry(
             let advice = advice.unwrap_or_default();
             comments::AdvisorEntry {
                 handle,
+                title: None,
                 state: "finished".into(),
                 reason: None,
                 points: advice.points,
@@ -767,6 +768,7 @@ pub(super) fn advisor_entry(
         }
         MemberStatus::Skipped(reason) => comments::AdvisorEntry {
             handle,
+            title: None,
             state: "skipped".into(),
             reason: Some(reason.label().into()),
             points: Vec::new(),
@@ -775,6 +777,7 @@ pub(super) fn advisor_entry(
         // The join ended, so no member is pending; read as skipped for safety.
         MemberStatus::Pending => comments::AdvisorEntry {
             handle,
+            title: None,
             state: "skipped".into(),
             reason: Some(SkipReason::TimedOut.label().into()),
             points: Vec::new(),

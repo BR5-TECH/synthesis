@@ -362,6 +362,7 @@ fn a_tool_heavy_turn_reports_each_call_begun_and_finished_and_nothing_else() {
             keys,
             vec![
                 "activeToolCalls",
+                "advisorRounds",
                 "agentId",
                 // AGC-FR-NJXW: numbers about the context, and nothing of it.
                 "context",

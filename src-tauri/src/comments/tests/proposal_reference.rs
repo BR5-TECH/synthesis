@@ -319,7 +319,7 @@ fn input_variants(body: &str) -> Vec<&str> {
     body.lines()
         .filter_map(|line| line.strip_prefix("    "))
         .filter(|line| !line.starts_with(' ') && !line.starts_with('#') && !line.starts_with('/'))
-        .filter_map(|line| line.split([' ', '{', ',']).next())
+        .filter_map(|line| line.split([' ', '{', ',', '(']).next())
         .filter(|name| name.chars().next().is_some_and(|c| c.is_ascii_uppercase()))
         .collect()
 }

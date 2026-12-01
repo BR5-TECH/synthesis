@@ -482,10 +482,14 @@ export function CommentAttachmentList({
   attachments: readonly Attachment[];
 }) {
   if (attachments.length === 0) return null;
+  const driver = author?.kind === "agent" ? author.handle : undefined;
   // ASF-FR-JPNA: a surface panel stands below the attachment list, outside its
   // height cap, so it fills the comment's width and is never cut off.
   const surfaces = attachments.filter((a) => a.kind === "agentSurface");
-  const rest = attachments.filter((a) => a.kind !== "agentSurface");
+  // CVP-FR-HRGH: the Advisors list also stands below the capped list, so an
+  // expanded list is never cut off.
+  const advisors = attachments.filter((a) => a.kind === "advisors");
+  const rest = attachments.filter((a) => a.kind !== "agentSurface" && a.kind !== "advisors");
   return (
     <>
       {rest.length > 0 && (
@@ -506,10 +510,7 @@ export function CommentAttachmentList({
             ) : a.kind === "newChangeProposal" ? (
               // OCW-FR-BGDN: a reference control that opens the original change.
               <NewChangeReferenceControl key={i} attachment={a} />
-            ) : a.kind === "newDraftSubject" || a.kind === "newChangeSubject" ? null : a.kind === "synthesis" ? null : a.kind === "advisors" ? (
-              // CVP-FR-HRGH: the collapsed Advisors list of a Meta reply.
-              <AdvisorsListView key={i} attachment={a} />
-            ) : a.kind === "exportRequest" ? (
+            ) : a.kind === "newDraftSubject" || a.kind === "newChangeSubject" ? null : a.kind === "synthesis" ? null : a.kind === "exportRequest" ? (
               // CMT-FR-HFXL / EXD-FR-UQUD: the export request card.
               <ExportRequestCard key={i} attachment={a} />
             ) : a.kind === "changeActionRequest" ? (
@@ -537,6 +538,13 @@ export function CommentAttachmentList({
             ),
           )}
         </div>
+      )}
+      {advisors.map((a, i) =>
+        a.kind === "advisors" ? (
+          // CVP-FR-HRGH: the collapsed Advisors list of a Meta turn. Meta is the
+          // author of the comment.
+          <AdvisorsListView key={`advisors-${i}`} attachment={a} driver={driver} />
+        ) : null,
       )}
       {surfaces.map((a) =>
         a.kind === "agentSurface" ? (

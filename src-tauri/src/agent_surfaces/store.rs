@@ -34,13 +34,18 @@ pub(crate) type Appender<'a> =
     &'a dyn Fn(&fs::RootFs, CommentWrite<'_>) -> Result<comments::Discussion, String>;
 
 fn append_agent(store: &fs::RootFs, w: CommentWrite<'_>) -> Result<comments::Discussion, String> {
-    comments::append_agent_comment_with(
+    // AGC-FR-YBJC: a surface does not end the turn, so its comment carries no
+    // tool list. The contribution that ends the turn carries the list.
+    comments::append_agent_answer_with(
         store,
         w.discussion.log_ref(),
         &w.discussion.id,
         w.comment_id,
-        w.body,
-        w.attachments,
+        comments::AnswerContent {
+            body: w.body,
+            attachments: w.attachments,
+            tool_calls: Vec::new(),
+        },
         comments::Stamp { by: w.by, at: w.at },
     )
 }

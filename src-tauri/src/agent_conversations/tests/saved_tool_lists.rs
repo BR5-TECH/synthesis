@@ -75,9 +75,10 @@ fn a_delivered_answer_without_tool_calls_carries_no_list() {
     assert!(folded.comments.last().expect("the answer").tool_calls.is_empty());
 }
 
-// AGC-FR-YBJC: the comment a turn ends on by a question carries no list.
+// AGC-FR-YBJC, AGC-FR-WNQE: the comment a turn ends on by a question carries the
+// tool list of the turn, and the call that appended it is saved as done.
 #[test]
-fn a_question_comment_carries_no_tool_list() {
+fn a_question_comment_carries_the_tool_list_of_its_turn() {
     let h = Harness::scripted(vec![
         Ok(ScriptedReply::calls("read_file", serde_json::json!({ "path": "spec.md" }))),
         Ok(ScriptedReply::calls(
@@ -92,5 +93,76 @@ fn a_question_comment_carries_no_tool_list() {
     let folded = folded(&h, "spec.md", &thread.id);
     let question = folded.comments.last().expect("the question");
     assert!(question.body.contains("Which reading?"));
-    assert!(question.tool_calls.is_empty());
+    let saved: Vec<(&str, Option<&str>, comments::SavedToolState)> = question
+        .tool_calls
+        .iter()
+        .map(|c| (c.tool.as_str(), c.key_input.as_deref(), c.state))
+        .collect();
+    assert_eq!(
+        saved,
+        vec![
+            ("read_file", Some("spec.md"), comments::SavedToolState::Done),
+            (crate::tools::ask_user_comment::NAME, None, comments::SavedToolState::Done),
+        ]
+    );
+}
+
+// AGC-FR-WNQE, AGC-FR-YBJC: on a comment that a tool appends, the call that the
+// loop runs now is saved as done. Every other running call is saved as failed:
+// a later call of the same reply that did not run yet, an older running call,
+// and a running call of an advisor.
+#[test]
+fn a_contribution_saves_only_the_appending_call_as_done() {
+    let saved = delivery::contribution_tool_calls(
+        &[
+            tool_call(4, ToolCallState::Running, Some("sec")),
+            tool_call(1, ToolCallState::Running, None),
+            tool_call(2, ToolCallState::Done, None),
+            tool_call(3, ToolCallState::Running, None),
+            tool_call(5, ToolCallState::Running, None),
+        ],
+        Some("call-3"),
+    );
+    let states: Vec<comments::SavedToolState> = saved.iter().map(|c| c.state).collect();
+    assert_eq!(
+        states,
+        vec![
+            comments::SavedToolState::Failed,
+            comments::SavedToolState::Done,
+            comments::SavedToolState::Done,
+            comments::SavedToolState::Failed,
+            comments::SavedToolState::Failed,
+        ]
+    );
+    assert_eq!(saved[3].advisor.as_deref(), Some("sec"));
+    // With no call running now, no running call is saved as done.
+    let none =
+        delivery::contribution_tool_calls(&[tool_call(1, ToolCallState::Running, None)], None);
+    assert_eq!(none[0].state, comments::SavedToolState::Failed);
+}
+
+// AGC-FR-YBJC: a reply that asks the author first and then reads a file saves
+// the question call as done and the read, which never ran, as failed.
+#[test]
+fn a_question_before_a_later_call_of_its_reply_is_the_call_saved_as_done() {
+    let h = Harness::scripted(vec![Ok(ScriptedReply::calls(
+        crate::tools::ask_user_comment::NAME,
+        serde_json::json!({ "question": said("Which reading?") }),
+    )
+    .and_calls("read_file", serde_json::json!({ "path": "spec.md" })))]);
+    h.mount();
+    h.create_agent("arch", "");
+    let (terminal, thread) = run_one(&h, "arch");
+    assert_eq!(terminal.state, AgentTurnState::AwaitingReply);
+    let folded = folded(&h, "spec.md", &thread.id);
+    let question = folded.comments.last().expect("the question");
+    let saved: Vec<(&str, comments::SavedToolState)> =
+        question.tool_calls.iter().map(|c| (c.tool.as_str(), c.state)).collect();
+    assert_eq!(
+        saved,
+        vec![
+            (crate::tools::ask_user_comment::NAME, comments::SavedToolState::Done),
+            ("read_file", comments::SavedToolState::Failed),
+        ]
+    );
 }

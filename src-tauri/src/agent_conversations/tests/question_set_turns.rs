@@ -71,6 +71,30 @@ fn a_turn_that_records_a_question_set_ends_on_that_call_and_appends_nothing() {
     assert_eq!(set.discussion_id, thread.id);
 }
 
+/// ADQ-FR-GMDK, CMS-FR-WQNE, AGC-FR-YBJC: the set keeps the tool list of its
+/// turn, the recording call saved as done, for the first question comment.
+#[test]
+fn a_recorded_set_keeps_the_tool_list_of_its_turn() {
+    let h = Harness::scripted(vec![
+        Ok(ScriptedReply::calls("read_file", serde_json::json!({ "path": "notes.md" }))),
+        Ok(asks_questions(two_questions())),
+    ]);
+    h.mount();
+    h.create_agent("arch", "");
+    let (turn, _draft_id, thread) = run_draft_turn(&h, "arch");
+    assert_eq!(turn.state, AgentTurnState::AwaitingReply);
+    let set = crate::comments::read_question_set(&h.root(), &h.root(), &thread.id)
+        .expect("the set was recorded");
+    let saved: Vec<(&str, crate::comments::SavedToolState)> =
+        set.tool_calls.iter().map(|c| (c.tool.as_str(), c.state)).collect();
+    assert_eq!(saved[0].0, "read_file");
+    assert_eq!(
+        saved.last().copied(),
+        Some((crate::tools::ask_discussion_questions::NAME, crate::comments::SavedToolState::Done)),
+    );
+    assert_eq!(set.advisors, None, "a regular turn consulted no advisor");
+}
+
 /// ADQ-FR-BSYE, CVL-FR-14: a refused call ends **nothing**. The refusal reaches
 /// the model like any other result and the turn answers with what it has.
 #[test]

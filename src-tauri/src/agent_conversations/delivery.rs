@@ -61,6 +61,24 @@ pub(super) fn saved_tool_calls(calls: &[TurnToolCall]) -> Vec<comments::SavedToo
         .collect()
 }
 
+/// AGC-FR-WNQE, AGC-FR-YBJC: the tool list of a comment that a tool of the
+/// turn appends. `appending` is the call the loop runs now: the comment is its
+/// result, so it is saved as `done`. Every other running call, a call of the
+/// same reply that did not run yet included, is saved as `failed`, as on an
+/// answer.
+pub(super) fn contribution_tool_calls(
+    calls: &[TurnToolCall],
+    appending: Option<&str>,
+) -> Vec<comments::SavedToolCall> {
+    let mut saved = saved_tool_calls(calls);
+    let mut ordered: Vec<&TurnToolCall> = calls.iter().collect();
+    ordered.sort_by_key(|call| call.activation_seq);
+    if let Some(index) = ordered.iter().position(|call| Some(call.id.as_str()) == appending) {
+        saved[index].state = comments::SavedToolState::Done;
+    }
+    saved
+}
+
 /// AGC-FR-21: one record per turn, wherever it terminated — the run's own exit
 /// below, or a cancellation that got there first.
 ///

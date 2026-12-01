@@ -261,6 +261,8 @@ fn reserve_set<R: tauri::Runtime>(
         discussion_id: thread_id.to_string(),
         asked_by: Participant::synthesis(),
         asked_at: crate::notes::now_rfc3339(),
+        tool_calls: Vec::new(),
+        advisors: None,
         questions: recording
             .questions
             .iter()

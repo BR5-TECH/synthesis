@@ -379,6 +379,10 @@ impl<R: tauri::Runtime> AskDiscussionQuestionsTool<R> {
             discussion_id: self.origin.discussion_id().to_string(),
             asked_by: self.author.clone(),
             asked_at: crate::notes::now_rfc3339(),
+            // CMS-FR-WQNE, ADQ-FR-GMDK: the tool list and the advisors of the turn
+            // so far, which the submission writes on the first question.
+            tool_calls: comments::turn_tool_list(self.origin.discussion_id(), &self.author),
+            advisors: comments::turn_advisors_mark(self.origin.discussion_id(), &self.author),
             questions,
         };
         comments::reserve_discussion_question_set(

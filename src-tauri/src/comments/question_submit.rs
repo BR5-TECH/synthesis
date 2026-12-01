@@ -200,7 +200,14 @@ fn submission_events(
     acting: &Participant,
 ) -> Vec<(String, String, Participant, EventBody)> {
     let mut events = Vec::with_capacity(set.questions.len() * 2);
-    for question in &set.questions {
+    for (index, question) in set.questions.iter().enumerate() {
+        // CMS-FR-TXRB / CMS-FR-WQNE: the first question carries the tool list
+        // and the advisors of the turn that recorded the set.
+        let first = index == 0;
+        let attachments: Vec<Attachment> =
+            if first { set.advisors.iter().cloned().collect() } else { Vec::new() };
+        let tool_calls =
+            if first { super::locate::clip_key_inputs(set.tool_calls.clone()) } else { Vec::new() };
         let answer = answers
             .iter()
             .find(|answer| answer.question_position == question.position)
@@ -213,10 +220,10 @@ fn submission_events(
                 comment_id: question_identity(&set.set_id, question.position),
                 body: question_body(question),
                 quotes: Vec::new(),
-                attachments: Vec::new(),
+                attachments,
                 option_descriptions: option_descriptions(question),
                 spoken_original: None,
-                tool_calls: Vec::new(),
+                tool_calls,
             },
         ));
         events.push((

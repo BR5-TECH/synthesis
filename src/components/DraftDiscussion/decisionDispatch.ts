@@ -9,7 +9,8 @@
  * time, and only the decision that leaves nothing undecided appends a comment
  * (DCP-FR-15), so only that decision has anything for a turn to answer.
  */
-import { dispatchAgentTurn, listProjectAgents } from "../../api";
+import { listProjectAgents } from "../../api";
+import { dispatchComment } from "../../state/agentGroupSwitch";
 import { logInfo, logWarn } from "../../logging";
 import { originFor } from "../../state/discussionOrigin";
 import { loggableTurnFailure } from "../discussion/messages";
@@ -117,22 +118,24 @@ export async function dispatchDecision(
         target: targetOf(proposal),
         fragmentTarget: null,
       };
-  for (const nickname of targets) {
-    void dispatchAgentTurn({
-      nickname,
-      origin,
-      triggerCommentId: outcome.commentId,
-    }).catch((error: unknown) => {
-      // Not surfaced (PCR-FR-14). The log carries the typed code only: the raw
-      // error can quote the argument it refused (see `loggableTurnFailure`).
-      const raw = error instanceof Error ? error.message : String(error);
-      logWarn(["ai", "frontend"], "could not tell an agent what was decided", {
-        proposalId: proposal.id,
-        nickname,
-        failure: loggableTurnFailure(raw),
-      });
-    });
-  }
+  // CTA-FR-UGBA: with the agent group switch on, one group dispatch, so the
+  // turn can consult its advisors.
+  dispatchComment(
+    { nicknames: targets, origin, triggerCommentId: outcome.commentId },
+    {
+      onTurn: () => {},
+      onError: (error, nickname) => {
+        // Not surfaced (PCR-FR-14). The log carries the typed code only: the
+        // raw error can quote the argument it refused (see `loggableTurnFailure`).
+        const raw = error instanceof Error ? error.message : String(error);
+        logWarn(["ai", "frontend"], "could not tell an agent what was decided", {
+          proposalId: proposal.id,
+          nickname: nickname ?? targets.join(" "),
+          failure: loggableTurnFailure(raw),
+        });
+      },
+    },
+  );
 }
 
 /**

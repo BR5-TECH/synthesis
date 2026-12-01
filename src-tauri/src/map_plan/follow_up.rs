@@ -215,13 +215,17 @@ fn request<R: tauri::Runtime>(
     let comment_id = crate::notes::new_note_id();
     let now = crate::notes::now_rfc3339();
     // MPR-FR-KDTQ: the comment goes to the discussion of the proposal.
-    let appended = crate::comments::append_agent_comment_with(
+    // AGC-FR-YBJC: the comment of no turn, so it carries no tool list.
+    let appended = crate::comments::append_agent_answer_with(
         store,
         super::owner::log_of(proposal.owner.as_ref()),
         &proposal.discussion_id,
         comment_id.clone(),
-        follow_up_body(proposal, &handle),
-        Vec::new(),
+        crate::comments::AnswerContent {
+            body: follow_up_body(proposal, &handle),
+            attachments: Vec::new(),
+            tool_calls: Vec::new(),
+        },
         Stamp { by: &Participant::synthesis(), at: &now },
     )
     .map_err(|reason| match reason.as_str() {

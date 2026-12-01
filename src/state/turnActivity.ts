@@ -48,9 +48,14 @@ export function pendingToolCalls(
  * that made no tool call.
  */
 export function activityRowOf(turn: AgentTurn): ActivityRow | null {
-  // CTA-FR-ZBIB: a turn that delivered an answer saved its tool list with the
-  // comment (CTA-FR-RFQB), so it leaves no row at the foot.
-  if (turn.state === "delivered") return null;
+  // CTA-FR-ZBIB: a turn that delivered an answer, or ended on a question, a
+  // question set, or a proposal, saved its tool list with that contribution
+  // (CTA-FR-RFQB), so it leaves no row at the foot. Only a failed or a
+  // cancelled turn leaves one.
+  if (turn.state !== "failed" && turn.state !== "cancelled") return null;
+  // CTA-FR-ZBIB, CTA-FR-QXXR: an advisor turn leaves no row, because its calls
+  // are on the tool list of the Meta turn it advised.
+  if (turn.group?.role === "advisor") return null;
   const calls = callsOf(turn);
   if (calls.length === 0) return null;
   return { turnId: turn.id, agentId: turn.agentId, nickname: turn.nickname, calls };

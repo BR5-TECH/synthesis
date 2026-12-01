@@ -29,6 +29,8 @@ pub(super) fn set_for(thread_id: &str, set_id: &str, texts: &[&str]) -> PendingQ
         discussion_id: thread_id.into(),
         asked_by: asking_agent(),
         asked_at: "2026-09-10T12:00:00Z".into(),
+        tool_calls: Vec::new(),
+        advisors: None,
         questions: texts
             .iter()
             .enumerate()

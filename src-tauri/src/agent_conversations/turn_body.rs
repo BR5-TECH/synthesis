@@ -485,7 +485,10 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             }
             let call = &reply.tool_calls[index];
             let remaining = deadline_now().saturating_duration_since(std::time::Instant::now());
+            // AGC-FR-YBJC: a comment this call appends saves it as done.
+            turns.set_dispatching(&plan.turn_id, activity.ids.get(index).cloned().flatten());
             let (result, outcome) = dispatch_tool(app, turns, plan, call, remaining);
+            turns.set_dispatching(&plan.turn_id, None);
             activity.finish(app, turns, &plan.turn_id, index, outcome);
             // Read after the dispatch rather than inferred from the call's name:
             // the name says what the model asked for, and only the flag says
@@ -622,7 +625,10 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
                 return Err(end);
             }
             let remaining = deadline_now().saturating_duration_since(std::time::Instant::now());
+            // AGC-FR-YBJC: a comment this call appends saves it as done.
+            turns.set_dispatching(&plan.turn_id, activity.ids.get(index).cloned().flatten());
             let (result, outcome) = dispatch_tool(app, turns, plan, call, remaining);
+            turns.set_dispatching(&plan.turn_id, None);
             activity.finish(app, turns, &plan.turn_id, index, outcome);
             result_cap::push_tool_result(
                 app,

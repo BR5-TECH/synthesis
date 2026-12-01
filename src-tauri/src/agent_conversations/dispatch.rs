@@ -746,6 +746,30 @@ pub(super) fn resolved_during_turn(plan: &TurnPlan) -> bool {
     })
 }
 
+/// AGC-FR-YBJC: register the tool list source of `plan`. An advisor turn
+/// appends no comment, so it registers none.
+fn register_tool_source<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: &TurnPlan) {
+    if role_of(plan) == Some(GroupRole::Advisor) {
+        return;
+    }
+    let captured = crate::project_scope::context::current();
+    let app = app.clone();
+    let turn_id = plan.turn_id.clone();
+    let source: comments::ToolListSource = Arc::new(move || {
+        crate::project_scope::context::run_captured(captured.clone(), || {
+            let turns = app.project_store::<TurnRegistry>();
+            let (calls, appending) = turns.contribution_calls_of(&turn_id);
+            contribution_tool_calls(&calls, appending.as_deref())
+        })
+    });
+    comments::set_turn_tool_source(
+        plan.origin.discussion_id(),
+        &plan.author,
+        &plan.turn_id,
+        source,
+    );
+}
+
 /// The whole life of one turn after dispatch has returned.
 pub(super) fn run_turn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: TurnPlan) {
     use tauri::Manager;
@@ -773,6 +797,10 @@ pub(super) fn run_turn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: TurnP
             );
         }
     }
+
+    // AGC-FR-YBJC: the comments that the tools of this turn append read its
+    // tool list from here.
+    register_tool_source(app, &plan);
 
     // A panic anywhere in the loop must still end the turn, on the same terms
     // `crate::search`'s spawned body is guarded (PRG-FR-09): without this the
@@ -867,6 +895,7 @@ pub(super) fn run_turn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: TurnP
         }
     };
     clear_marks(&plan);
+    comments::clear_turn_tool_source(&plan.turn_id);
     // CVL-FR-SUIZ.
     log_card_left_changed(app, &turns, &plan, state);
     // AGC-FR-EFCL, MPR-FR-VGCX: a Map turn that delivered or asked replaces the

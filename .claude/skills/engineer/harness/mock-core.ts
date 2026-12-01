@@ -1647,6 +1647,52 @@ function surfaceComments(id: string): any[] {
   ];
 }
 
+/**
+ * CVP-FR-HRGH / CVP-FR-VPKO / CTA-FR-RFQB: `?advisors` gives one agent comment
+ * of `t-1` and of `disc-note-2`, and the seeded question set of `disc-1` the Advisors list and the
+ * tool list of a Meta turn: two rounds, a long question, long advisor text, a
+ * role and a skipped advisor. Off by default, because the rows change what
+ * other checks measure.
+ */
+const SEEDED_ADVISORS: any = {
+  kind: "advisors",
+  rounds: [
+    {
+      question:
+        "Should the lens persist per project or per worktree, given that two worktrees of one project can show different library trees and the author switches between them several times a day without restarting the app?",
+      advisors: [
+        {
+          handle: "arch",
+          title: "Architect",
+          state: "finished",
+          points: [
+            "LibraryPanelState is project-local today; a per-worktree key changes the storage contract in PSS-FR-18 and every reader of it.",
+            "averyveryverylongunbrokentokenthatshouldwrapinsteadofoverflowingthenarrowcolumnofthediscussion",
+          ],
+          questions: ["Do you expect the lens to follow you when you open a second worktree of the same project?"],
+        },
+        {
+          handle: "specification-reviewer-extraordinaire",
+          title: "Documentation editor and long-form technical prose specialist for editorial surfaces",
+          state: "skipped",
+          reason: "timed_out",
+        },
+      ],
+    },
+    {
+      question: "Is a migration needed for lenses stored before this change?",
+      advisors: [
+        { handle: "arch", title: "Architect", state: "finished", points: ["No: a missing key reads as the default lens."] },
+        { handle: "scribe", state: "skipped", reason: "failed" },
+      ],
+    },
+  ],
+};
+const SEEDED_ADVISOR_TOOL_CALLS: any[] = [
+  { tool: "advisors", keyInput: "Should the lens persist per project or per worktree", state: "done" },
+  { tool: "read_spec", keyInput: "PSS-FR-18", state: "done", advisor: "arch" },
+];
+
 function thread(id: string, over: Record<string, unknown> = {}) {
   return {
     id,
@@ -1681,7 +1727,10 @@ function thread(id: string, over: Record<string, unknown> = {}) {
         author: agent,
         body: "Per project — `LibraryPanelState` is project-local.\n\nSee **PSS-FR-18**.",
         quotes: [{ commentId: `${id}-c1`, excerpt: "per project or per worktree" }],
-        attachments: [],
+        attachments: id === "t-1" && harnessFlag("advisors") ? [SEEDED_ADVISORS] : [],
+        ...(id === "t-1" && harnessFlag("advisors")
+          ? { toolCalls: SEEDED_ADVISOR_TOOL_CALLS }
+          : {}),
         createdAt: "2026-07-26T09:20:00Z",
       },
       /**
@@ -1913,7 +1962,8 @@ function noteDiscussion(id: string, noteId: string, over: Record<string, unknown
         author: agent,
         body: "After — the rework moves the surface this depends on.",
         quotes: [{ commentId: `${id}-c1`, excerpt: "before the editor rework" }],
-        attachments: [],
+        attachments: harnessFlag("advisors") ? [SEEDED_ADVISORS] : [],
+        ...(harnessFlag("advisors") ? { toolCalls: SEEDED_ADVISOR_TOOL_CALLS } : {}),
         createdAt: "2026-08-02T10:06:00Z",
       },
       ...spokenComments(id),
@@ -2661,7 +2711,11 @@ const SEEDED_QUESTION_SET: any = {
  */
 const questionSetsByThread: Record<string, any> = harnessFlag("noSeededSet")
   ? {}
-  : { "disc-1": SEEDED_QUESTION_SET };
+  : {
+      "disc-1": harnessFlag("advisors")
+        ? { ...SEEDED_QUESTION_SET, advisors: SEEDED_ADVISORS, toolCalls: SEEDED_ADVISOR_TOOL_CALLS }
+        : SEEDED_QUESTION_SET,
+    };
 
 // OPU-FR-VXVO: `?openspecPlan=update` seeds the Synthesis set of the plan thread.
 if (planQuestionSet()) questionSetsByThread[PLAN_THREAD_ID] = planQuestionSet();
@@ -11567,7 +11621,10 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           author: set.askedBy,
           body: `${question.text}\n\n${options}`,
           quotes: [],
-          attachments: [],
+          // CMS-FR-TXRB: the first question carries the advisors and the tool
+          // list of the turn that recorded the set.
+          attachments: question === set.questions[0] && set.advisors ? [set.advisors] : [],
+          ...(question === set.questions[0] && set.toolCalls ? { toolCalls: set.toolCalls } : {}),
           // ADQ-FR-QUKU: one description per option, or none where any option
           // was recorded without one.
           optionDescriptions: question.options.every(

@@ -9,7 +9,6 @@
  * Markdown body, the attachments, the Quote action, and the pending
  * contribution with its Cancel and its activity status.
  */
-import { SynthesisLabel } from "./GroupMarks";
 import { Fragment, useState } from "react";
 
 import { Icon } from "../icons";
@@ -18,6 +17,7 @@ import { CommentMarkdown } from "../CommentMarkdown";
 import { formatRelative } from "../ProjectPicker";
 import { activityStatus } from "../../state/agentActivity";
 import { SavedActivityRow, ToolDisclosure } from "./ToolActivity";
+import { AdvisorsListView, SynthesisLabel } from "./GroupMarks";
 import { splitAroundBubble } from "./LiveBubble";
 import type { AgentRoster } from "../agentTags";
 import {
@@ -154,6 +154,14 @@ export function DiscussionMessages({
               activityStatus(turn)
             )}
           </div>
+          {/* CTA-FR-QXXR / CVP-FR-HRGH: what Meta asked and what its advisors
+              said, while Meta works on. */}
+          {(turn.advisorRounds?.length ?? 0) > 0 && (
+            <AdvisorsListView
+              attachment={{ rounds: turn.advisorRounds }}
+              driver={turn.nickname}
+            />
+          )}
         </div>
       );
 
@@ -250,6 +258,7 @@ export function DiscussionMessages({
               <CommentAttachmentList
                 threadId={thread.id}
                 draftId={discussionDraftId(thread)}
+                author={comment.author}
                 attachments={comment.attachments}
               />
             </div>

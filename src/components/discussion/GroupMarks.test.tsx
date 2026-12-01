@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { AdvisorsListView, SynthesisLabel, isSynthesis } from "./GroupMarks";
@@ -58,5 +58,66 @@ describe("Synthesis label and Advisors list", () => {
     expect(entries[2]).toHaveTextContent("skipped: failed");
     await user.keyboard("{Enter}");
     expect(screen.queryByTestId("advisor-entry")).toBeNull();
+  });
+
+  it("CVP-FR-VPKO, CMS-FR-KVDV: each round shows what Meta asked, then each advisor with its role, its points, and the questions it suggests to ask the author", async () => {
+    const user = userEvent.setup();
+    const rounds: AdvisorsList = {
+      kind: "advisors",
+      rounds: [
+        {
+          question: "Is the rollout safe?",
+          advisors: [
+            {
+              handle: "sec",
+              title: "Security reviewer",
+              state: "finished",
+              points: ["Keys rotate by hand"],
+              questions: ["Who owns the keys?"],
+            },
+            { handle: "ops", state: "skipped", reason: "cancelled" },
+          ],
+        },
+        {
+          question: "And the cost?",
+          advisors: [{ handle: "sec", title: "Security reviewer", state: "finished", points: ["Low"] }],
+        },
+      ],
+    };
+    render(<AdvisorsListView attachment={rounds} driver="helga" />);
+    // CVP-FR-HRGH: the count is the number of distinct advisors.
+    expect(screen.getByTestId("advisors-toggle")).toHaveTextContent("Advisors (2)");
+    await user.click(screen.getByTestId("advisors-toggle"));
+    const sections = screen.getAllByTestId("advisor-round");
+    expect(sections).toHaveLength(2);
+    expect(within(sections[0]).getByTestId("advisor-round-question")).toHaveTextContent(
+      "@helga asked",
+    );
+    expect(within(sections[0]).getByTestId("advisor-round-question")).toHaveTextContent(
+      "Is the rollout safe?",
+    );
+    expect(within(sections[1]).getByTestId("advisor-round-question")).toHaveTextContent(
+      "And the cost?",
+    );
+    const [sec, ops] = within(sections[0]).getAllByTestId("advisor-entry");
+    expect(within(sec).getByTestId("advisor-role")).toHaveTextContent("Security reviewer");
+    expect(within(sec).getByTestId("advisor-points")).toHaveTextContent("Keys rotate by hand");
+    expect(within(sec).getByTestId("advisor-questions")).toHaveTextContent("Suggests asking you");
+    expect(within(sec).getByTestId("advisor-questions")).toHaveTextContent("Who owns the keys?");
+    expect(within(ops).queryByTestId("advisor-role")).toBeNull();
+    expect(ops).toHaveTextContent("skipped: cancelled");
+  });
+
+  it("CMS-FR-KVDV: a list stored before rounds shows as one round with no question", async () => {
+    const user = userEvent.setup();
+    render(<AdvisorsListView attachment={advisors} driver="helga" />);
+    await user.click(screen.getByTestId("advisors-toggle"));
+    expect(screen.getAllByTestId("advisor-round")).toHaveLength(1);
+    expect(screen.queryByTestId("advisor-round-question")).toBeNull();
+  });
+
+  it("CVP-FR-HRGH: a list with no round shows nothing", () => {
+    render(<AdvisorsListView attachment={{ rounds: [] }} />);
+    expect(screen.queryByTestId("advisors-list")).toBeNull();
   });
 });

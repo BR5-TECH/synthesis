@@ -32,6 +32,8 @@ pub(in crate::agent_conversations) fn question_set(discussion_id: &str) -> Pendi
         discussion_id: discussion_id.into(),
         asked_by: agent(),
         asked_at: "2026-01-01T00:00:00Z".into(),
+        tool_calls: Vec::new(),
+        advisors: None,
         questions: vec![
             PendingQuestion {
                 position: 1,

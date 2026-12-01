@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const dispatchAgentTurn = vi.fn();
+const dispatchAgentGroup = vi.fn();
+const loadAgentGroupSettings = vi.fn();
 const listProjectAgents = vi.fn();
 const readDiscussion = vi.fn();
 vi.mock("../../api", () => ({
   dispatchAgentTurn: (a: unknown) => dispatchAgentTurn(a),
+  dispatchAgentGroup: (a: unknown) => dispatchAgentGroup(a),
+  loadAgentGroupSettings: () => loadAgentGroupSettings(),
   listProjectAgents: () => listProjectAgents(),
   readDiscussion: (id: string) => readDiscussion(id),
 }));
@@ -16,6 +20,7 @@ vi.mock("../../logging", () => ({
 }));
 
 import { dispatchDecision } from "./decisionDispatch";
+import { refreshAgentGroupSwitch, resetAgentGroupSwitch } from "../../state/agentGroupSwitch";
 import { clearConversationThreads } from "../../state/conversationThreads";
 import {
   clearAllDiscussionSessions,
@@ -77,9 +82,47 @@ beforeEach(() => {
   logWarn.mockReset();
   clearConversationThreads();
   clearAllDiscussionSessions();
+  resetAgentGroupSwitch();
+  dispatchAgentGroup.mockReset();
+  loadAgentGroupSettings.mockReset().mockResolvedValue({ enabled: false, joinTimeoutSecs: 60 });
 });
 
 describe("telling the conversation what was decided (DCR-FR-15)", () => {
+  it("CTA-FR-UGBA, DCR-FR-15: with the agent group switch on, a decision is one group dispatch", async () => {
+    loadAgentGroupSettings.mockResolvedValue({ enabled: true, joinTimeoutSecs: 60 });
+    await refreshAgentGroupSwitch();
+    dispatchAgentGroup.mockResolvedValue({
+      mode: "advisor",
+      groupId: "g1",
+      driver: null,
+      turns: [],
+      refusals: [],
+    });
+    readDiscussion.mockResolvedValue(thread());
+
+    await dispatchDecision(proposal, outcome, undefined, roster, "");
+
+    expect(dispatchAgentTurn).not.toHaveBeenCalled();
+    expect(dispatchAgentGroup).toHaveBeenCalledTimes(1);
+    expect(dispatchAgentGroup.mock.calls[0][0]).toEqual({
+      nicknames: ["arch"],
+      origin: draftDiscussionOrigin("t1", "d1"),
+      triggerCommentId: "decision-1",
+    });
+  });
+
+  it("CTA-FR-UGBA: a refused group dispatch is logged by its typed code and the nickname", async () => {
+    loadAgentGroupSettings.mockResolvedValue({ enabled: true, joinTimeoutSecs: 60 });
+    await refreshAgentGroupSwitch();
+    dispatchAgentGroup.mockRejectedValue("agent_unavailable");
+    readDiscussion.mockResolvedValue(thread());
+
+    await dispatchDecision(proposal, outcome, undefined, roster, "");
+
+    await vi.waitFor(() => expect(logWarn).toHaveBeenCalled());
+    expect(logWarn.mock.calls[0][2]).toMatchObject({ proposalId: "p1", nickname: "arch" });
+  });
+
   it("DCR-FR-15, AGC-FR-05: a whole-draft discussion dispatches with the origin the backend reads", async () => {
     readDiscussion.mockResolvedValue(thread());
 

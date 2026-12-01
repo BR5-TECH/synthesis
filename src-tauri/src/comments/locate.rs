@@ -83,7 +83,13 @@ pub fn append_agent_comment_with(
         target,
         thread_id,
         comment_id,
-        AnswerContent { body, attachments, tool_calls: Vec::new() },
+        // AGC-FR-YBJC: a comment that a tool of a running turn appends carries
+        // the tool list of that turn so far.
+        AnswerContent {
+            tool_calls: turn_marks::turn_tool_list(thread_id, stamp.by),
+            body,
+            attachments,
+        },
         stamp,
     )
 }
@@ -142,7 +148,7 @@ pub fn append_agent_answer_with(
 
 /// CMS-FR-HRDN: a key input is plain text of at most [`SAVED_KEY_INPUT_LIMIT`]
 /// characters, whatever the caller supplied.
-fn clip_key_inputs(mut calls: Vec<SavedToolCall>) -> Vec<SavedToolCall> {
+pub(super) fn clip_key_inputs(mut calls: Vec<SavedToolCall>) -> Vec<SavedToolCall> {
     for call in &mut calls {
         if let Some(input) = call.key_input.as_mut() {
             if input.chars().count() > SAVED_KEY_INPUT_LIMIT {

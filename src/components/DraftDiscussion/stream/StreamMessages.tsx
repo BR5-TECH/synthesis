@@ -22,7 +22,8 @@ import { ChangeActionCard } from "../../OpenSpecChange/ChangeActionCard";
 import { questionCardOf } from "./questionParse";
 import { coveredBy, streamItems, type StreamItem } from "./streamItems";
 import { activityStatus } from "../../../state/agentActivity";
-import { ToolDisclosure } from "../../discussion/ToolActivity";
+import { SavedActivityRow, ToolDisclosure } from "../../discussion/ToolActivity";
+import { AdvisorsListView } from "../../discussion/GroupMarks";
 import { splitAroundBubble } from "../../discussion/LiveBubble";
 import type { AgentRoster } from "../../agentTags";
 import type { AgentTurn, Comment, DiscussionTarget, TurnToolCall } from "../../../types";
@@ -136,6 +137,14 @@ export function StreamMessages(props: StreamMessagesProps) {
                 </span>
               )}
             </div>
+            {/* CTA-FR-QXXR / CVP-FR-HRGH: what Meta asked and what its advisors
+                said, while Meta works on. */}
+            {(turn.advisorRounds?.length ?? 0) > 0 && (
+              <AdvisorsListView
+                attachment={{ rounds: turn.advisorRounds }}
+                driver={turn.nickname}
+              />
+            )}
           </div>
         );
 
@@ -280,17 +289,22 @@ function StreamRow({
       );
     }
     return (
-      <QuestionCard
-        card={card}
-        question={item.question}
-        roster={props.roster}
-        onQuote={props.onQuote}
-        index={positions.get(item.question.id) ?? 0}
-        /* CMT-FR-15: a discussion whose first comment is a submitted question
-           carries the thread's own actions on that card, exactly as one opening
-           with plain talk carries them on its block. */
-        actions={opens ? props.threadActions : undefined}
-      />
+      <>
+        <QuestionCard
+          card={card}
+          question={item.question}
+          roster={props.roster}
+          onQuote={props.onQuote}
+          index={positions.get(item.question.id) ?? 0}
+          /* CMT-FR-15: a discussion whose first comment is a submitted question
+             carries the thread's own actions on that card, exactly as one opening
+             with plain talk carries them on its block. */
+          actions={opens ? props.threadActions : undefined}
+        />
+        {/* CMS-FR-TXRB / CTA-FR-RFQB: the first question of a submitted set
+            carries the Advisors list and the tool list of the turn that asked. */}
+        <QuestionMarks question={item.question} targetKind={props.targetKind} />
+      </>
     );
   }
 
@@ -310,3 +324,29 @@ function StreamRow({
   );
 }
 
+
+/**
+ * CMS-FR-TXRB / CTA-FR-RFQB / CVP-FR-HRGH: the Advisors list and the saved tool
+ * list that a question card carries, under the card.
+ */
+function QuestionMarks({
+  question,
+  targetKind,
+}: {
+  question: Comment;
+  targetKind?: DiscussionTarget["kind"];
+}) {
+  const advisors = question.attachments.filter((a) => a.kind === "advisors");
+  return (
+    <>
+      {advisors.map((a, i) => (
+        <AdvisorsListView
+          key={i}
+          attachment={a}
+          driver={question.author.kind === "agent" ? question.author.handle : undefined}
+        />
+      ))}
+      <SavedActivityRow comment={question} variant="stream" targetKind={targetKind} />
+    </>
+  );
+}

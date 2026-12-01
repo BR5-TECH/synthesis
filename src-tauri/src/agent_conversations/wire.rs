@@ -351,6 +351,10 @@ pub struct AgentTurn {
     /// outside a group.
     #[serde(default)]
     pub group: Option<TurnGroup>,
+    /// AGC-FR-FTZL: the consultations of a Meta turn so far, one round for each
+    /// joined call of the advisors tool. Empty on every other turn.
+    #[serde(default)]
+    pub advisor_rounds: Vec<crate::comments::AdvisorRound>,
 }
 
 /// AGC-FR-AIQM: the part a turn plays in an agent group.

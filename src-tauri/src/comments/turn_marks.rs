@@ -62,3 +62,60 @@ pub(super) fn with_turn_marks(
     }
     attachments
 }
+
+/// AGC-FR-YBJC: where the comments that the tools of a running turn append read
+/// that turn's tool list from.
+pub type ToolListSource = std::sync::Arc<dyn Fn() -> Vec<SavedToolCall> + Send + Sync>;
+
+/// The source of each running turn: conversation, agent, turn, source.
+type SourceEntry = (String, String, String, ToolListSource);
+
+static SOURCES: Mutex<Vec<SourceEntry>> = Mutex::new(Vec::new());
+
+fn sources() -> std::sync::MutexGuard<'static, Vec<SourceEntry>> {
+    SOURCES.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// AGC-FR-YBJC: the tool list that the comments of `author` in `thread_id`
+/// carry while `turn_id` runs, until [`clear_turn_tool_source`]. A later turn
+/// of the same agent there takes the place of an earlier one.
+pub fn set_turn_tool_source(
+    thread_id: &str,
+    author: &Participant,
+    turn_id: &str,
+    source: ToolListSource,
+) {
+    let Some(agent) = key_of(author) else { return };
+    let mut all = sources();
+    all.retain(|(thread, owner, turn, _)| {
+        turn != turn_id && !(thread == thread_id && owner == agent)
+    });
+    all.push((thread_id.to_string(), agent.to_string(), turn_id.to_string(), source));
+}
+
+/// AGC-FR-YBJC: the end of the source of `turn_id`. The source of another turn
+/// stays.
+pub fn clear_turn_tool_source(turn_id: &str) {
+    sources().retain(|(_, _, turn, _)| turn != turn_id);
+}
+
+/// AGC-FR-YBJC: the tool list of the running turn of `by` in `thread_id`, or
+/// an empty list where no turn of that agent runs there. The source is read
+/// after the lock is released, because it reads the turn registry.
+pub fn turn_tool_list(thread_id: &str, by: &Participant) -> Vec<SavedToolCall> {
+    let Some(agent) = key_of(by) else { return Vec::new() };
+    let source = sources()
+        .iter()
+        .rev()
+        .find(|(thread, owner, _, _)| thread == thread_id && owner == agent)
+        .map(|(_, _, _, source)| std::sync::Arc::clone(source));
+    source.map(|read| read()).unwrap_or_default()
+}
+
+/// AGC-FR-VDOO: the `advisors` mark of the running turn of `by` in
+/// `thread_id`, for a question set that keeps it until its submission.
+pub fn turn_advisors_mark(thread_id: &str, by: &Participant) -> Option<Attachment> {
+    with_turn_marks(thread_id, by, Vec::new())
+        .into_iter()
+        .find(|mark| matches!(mark, Attachment::Advisors(_)))
+}

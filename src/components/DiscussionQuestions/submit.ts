@@ -20,8 +20,8 @@
  * exactly these terms for exactly this reason.
  */
 import { originFor } from "../../state/discussionOrigin";
+import { dispatchComment } from "../../state/agentGroupSwitch";
 import {
-  dispatchAgentTurn,
   listProjectAgents,
   submitDiscussionQuestionAnswers,
 } from "../../api";
@@ -108,17 +108,17 @@ async function dispatchAnswerBatch(
   // refusal. The pending contribution comes from the registration event
   // (CVP-FR-47).
   setDiscussionTurnFailure(thread.id, undefined);
-  for (const nickname of targets) {
-    // DQA-FR-QMEA: one turn per agent for the whole set, naming the final
-    // answer as its trigger — so the turn's input carries every earlier
-    // question and answer in `discussion_history` and the last answer in
-    // `current_comment`.
-    void dispatchAgentTurn({
-      nickname,
-      origin,
-      triggerCommentId: finalAnswerCommentId,
-    }).catch(
-      (error: unknown) => {
+  // DQA-FR-QMEA: one turn per agent for the whole set, naming the final
+  // answer as its trigger — so the turn's input carries every earlier question
+  // and answer in `discussion_history` and the last answer in
+  // `current_comment`. CTA-FR-UGBA: with the agent group switch on, it is one
+  // group dispatch, so the turn can consult its advisors.
+  dispatchComment(
+    { nicknames: targets, origin, triggerCommentId: finalAnswerCommentId },
+    {
+      // CVP-FR-47: the pending contribution comes from the registration event.
+      onTurn: () => {},
+      onError: (error, nickname) => {
         // DQA-FR-XBTL: nothing is rolled back. One agent's failure neither
         // suppresses another's turn nor repeats it. The refusal renders at the
         // foot of the discussion (CTA-FR-UUXA).
@@ -126,12 +126,12 @@ async function dispatchAnswerBatch(
         setDiscussionTurnFailure(thread.id, raw);
         logWarn(["ai", "frontend"], "could not tell an agent the answers", {
           threadId: thread.id,
-          nickname,
+          nickname: nickname ?? targets.join(" "),
           failure: loggableTurnFailure(raw),
         });
       },
-    );
-  }
+    },
+  );
 }
 
 function errorText(e: unknown): string {

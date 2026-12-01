@@ -288,8 +288,13 @@ fn attachment_line(attachment: &comments::Attachment, reads: &AttachmentReads) -
         comments::Attachment::Synthesis => {
             "[this comment is the synthesis of the replies of several agents]".to_string()
         }
-        comments::Attachment::Advisors { advisors } => {
-            let handles: Vec<&str> = advisors.iter().map(|a| a.handle.as_str()).collect();
+        comments::Attachment::Advisors(list) => {
+            let mut handles: Vec<&str> = Vec::new();
+            for entry in list.entries() {
+                if !handles.contains(&entry.handle.as_str()) {
+                    handles.push(entry.handle.as_str());
+                }
+            }
             format!("[advisors consulted: {}]", handles.join(", "))
         }
     }

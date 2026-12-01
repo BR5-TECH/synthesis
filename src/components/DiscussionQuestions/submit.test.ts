@@ -2,10 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const submitDiscussionQuestionAnswers = vi.fn();
 const dispatchAgentTurn = vi.fn();
+const dispatchAgentGroup = vi.fn();
+const loadAgentGroupSettings = vi.fn();
 const listProjectAgents = vi.fn();
 vi.mock("../../api", () => ({
   submitDiscussionQuestionAnswers: (a: unknown) => submitDiscussionQuestionAnswers(a),
   dispatchAgentTurn: (a: unknown) => dispatchAgentTurn(a),
+  dispatchAgentGroup: (a: unknown) => dispatchAgentGroup(a),
+  loadAgentGroupSettings: () => loadAgentGroupSettings(),
   listProjectAgents: () => listProjectAgents(),
   readDiscussion: vi.fn(),
   readDiscussionQuestionSet: vi.fn(),
@@ -19,6 +23,7 @@ vi.mock("../../logging", () => ({
 }));
 
 import { submitQuestionAnswers } from "./submit";
+import { refreshAgentGroupSwitch, resetAgentGroupSwitch } from "../../state/agentGroupSwitch";
 import {
   clearAllDiscussionSessions,
   getDiscussionSession,
@@ -80,6 +85,9 @@ beforeEach(() => {
   listProjectAgents.mockReset().mockResolvedValue([enrolled("arch"), enrolled("sec")]);
   clearQuestionSets();
   clearConversationThreads();
+  resetAgentGroupSwitch();
+  dispatchAgentGroup.mockReset();
+  loadAgentGroupSettings.mockReset().mockResolvedValue({ enabled: false, joinTimeoutSecs: 60 });
 });
 
 describe("submitting a set of answers", () => {
@@ -148,6 +156,39 @@ describe("submitting a set of answers", () => {
       expect(call.triggerCommentId).toBe("s1:10-2a");
       expect(call.origin).toEqual(draftDiscussionOrigin("t1", "d-1"));
     }
+  });
+
+  it("CTA-FR-UGBA, DQA-FR-CIRK: with the agent group switch on, the submission is one group dispatch", async () => {
+    loadAgentGroupSettings.mockResolvedValue({ enabled: true, joinTimeoutSecs: 60 });
+    await refreshAgentGroupSwitch();
+    dispatchAgentGroup.mockResolvedValue({
+      mode: "advisor",
+      groupId: "g1",
+      driver: null,
+      turns: [],
+      refusals: [{ nickname: "sec", failure: "agent_unavailable" }],
+    });
+    submitDiscussionQuestionAnswers.mockResolvedValue({
+      discussion: thread([
+        comment("c0", human, "@arch @sec thoughts?"),
+        comment("s1:01-1q", arch, "One?"),
+        comment("s1:01-2a", human, "**Selected option:** one"),
+      ]),
+      finalAnswerCommentId: "s1:01-2a",
+    });
+
+    await submitQuestionAnswers("t1", "s1", answers);
+
+    expect(dispatchAgentTurn).not.toHaveBeenCalled();
+    expect(dispatchAgentGroup).toHaveBeenCalledTimes(1);
+    const call = dispatchAgentGroup.mock.calls[0][0];
+    expect([...call.nicknames].sort()).toEqual(["arch", "sec"]);
+    expect(call.triggerCommentId).toBe("s1:01-2a");
+    expect(call.origin).toEqual(draftDiscussionOrigin("t1", "d-1"));
+    // CTA-FR-UGBA: a refusal in the group result shows at the foot.
+    await vi.waitFor(() =>
+      expect(getDiscussionSession("t1").turnFailure).toBe("agent_unavailable"),
+    );
   });
 
   it("DQA-FR-CIRK: the agents are resolved once, after the append has committed", async () => {

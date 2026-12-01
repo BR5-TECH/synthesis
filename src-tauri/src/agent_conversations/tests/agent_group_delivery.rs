@@ -10,7 +10,7 @@ use super::*;
 
 fn advisors_of(attachments: &[comments::Attachment]) -> Option<Vec<comments::AdvisorEntry>> {
     attachments.iter().find_map(|a| match a {
-        comments::Attachment::Advisors { advisors } => Some(advisors.clone()),
+        comments::Attachment::Advisors(list) => Some(list.entries().cloned().collect::<Vec<_>>()),
         _ => None,
     })
 }

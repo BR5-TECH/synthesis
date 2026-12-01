@@ -236,6 +236,7 @@ Every failed attempt is reduced to a normalized class before it is logged or rep
     propose_new_change        name
     propose_prompt_changes    path
     propose_diagram_changes   path
+    ask_advisors              question
     openrouter:web_search     query
     openrouter:web_fetch      url
     mcp__<server>__<tool>     CVL-FR-FWZZ

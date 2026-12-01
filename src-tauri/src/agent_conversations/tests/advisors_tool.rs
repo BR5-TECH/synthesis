@@ -92,8 +92,8 @@ fn an_empty_question_is_refused_and_starts_no_advisor() {
     assert_eq!(agent_comments(&h).len(), 1);
 }
 
-// AGC-FR-HVQD, AGC-FR-VDOO: a later call is optional. Each call is its own join,
-// and the list names each advisor one time, with the state of its last call.
+// AGC-FR-HVQD, AGC-FR-VDOO, CMS-FR-KVDV: a later call is optional. Each call is
+// its own join, and the list keeps one round for each call with its question.
 #[test]
 fn a_second_call_asks_the_advisors_again() {
     let seam = RoutedSeam::replying(|r, exchange| {
@@ -113,15 +113,19 @@ fn a_second_call_asks_the_advisors_again() {
     h.settle();
     assert_eq!(advisor_requests(&seam).len(), 4);
     let comments = agent_comments(&h);
-    let advisors = comments[0]
+    let rounds = comments[0]
         .2
         .iter()
         .find_map(|a| match a {
-            comments::Attachment::Advisors { advisors } => Some(advisors.clone()),
+            comments::Attachment::Advisors(list) => Some(list.rounds.clone()),
             _ => None,
         })
         .expect("advisors");
-    assert_eq!(advisors.len(), 2);
+    // AGC-FR-VDOO, CMS-FR-KVDV: one round per call, each with the question of
+    // that call, so the second call does not hide the first.
+    let questions: Vec<&str> = rounds.iter().map(|r| r.question.as_str()).collect();
+    assert_eq!(questions, vec!["First?", "Second?"]);
+    assert!(rounds.iter().all(|r| r.advisors.len() == 2), "{rounds:?}");
 }
 
 // AGC-FR-HVQD: a Meta turn with no other ready agent is a regular turn that has
@@ -223,7 +227,7 @@ fn a_call_in_an_open_speech_waits_for_the_comment() {
     let comments = agent_comments(&h);
     assert_eq!(comments.len(), 1);
     assert_eq!(comments[0].0, "arch");
-    assert!(comments[0].2.iter().any(|a| matches!(a, comments::Attachment::Advisors { .. })));
+    assert!(comments[0].2.iter().any(|a| matches!(a, comments::Attachment::Advisors(_))));
     assert_eq!(terminal_of(&h, "arch")[0].state, AgentTurnState::Delivered);
 }
 
@@ -302,12 +306,15 @@ fn meta_frees_its_slot_while_the_advisors_run() {
     assert_eq!(meta_requests(&seam).len(), 2);
     let comments = agent_comments(&h);
     assert_eq!(comments.len(), 1);
-    assert!(comments[0].2.iter().any(|a| matches!(a, comments::Attachment::Advisors { .. })));
+    assert!(comments[0].2.iter().any(|a| matches!(a, comments::Attachment::Advisors(_))));
     let entries = comments[0].2.iter().find_map(|a| match a {
-        comments::Attachment::Advisors { advisors } => Some(advisors),
+        comments::Attachment::Advisors(list) => Some(list.entries().cloned().collect::<Vec<_>>()),
         _ => None,
     });
-    assert!(entries.expect("advisors").iter().all(|a| a.state == "finished"), "{entries:?}");
+    assert!(
+        entries.as_ref().expect("advisors").iter().all(|a| a.state == "finished"),
+        "{entries:?}"
+    );
     assert_eq!(terminal_of(&h, "arch")[0].state, AgentTurnState::Delivered);
     assert_eq!(h.turns().permits_available(), 1);
 }
@@ -331,4 +338,113 @@ fn meta_holds_no_slot_while_it_waits_for_the_speech() {
     end(&h, "sp-1", None);
     h.settle();
     assert_eq!(h.turns().permits_available(), 1);
+}
+
+// AGC-FR-VDOO, AGC-FR-FTZL, CMS-FR-KVDV: a round holds what Meta asked and each
+// advisor with its role, and the Meta turn carries the same rounds. An agent
+// with no title has no role.
+#[test]
+fn a_round_holds_the_question_and_the_role_of_each_advisor() {
+    let seam = RoutedSeam::replying(|r, exchange| {
+        if r.instructions.contains(ADVISOR_MARK) {
+            Ok(text_reply(said(ADVICE)))
+        } else if exchange <= 1 {
+            Ok(tool_reply("ask_advisors", serde_json::json!({ "question": "Any risk?" })))
+        } else {
+            Ok(text_reply(said("Done.")))
+        }
+    });
+    let h = Harness::with_patient_seam(Box::new(seam.clone()));
+    h.mount();
+    h.create_agent("arch", "ARCH-PERSONA");
+    h.create_titled_agent("sec", "SEC-PERSONA", "  Security reviewer  ");
+    h.create_agent("ops", "OPS-PERSONA");
+    let thread = h.seed_artifact_thread("spec.md", "Some artifact source here.");
+    switch(&h, true, 60);
+    dispatch_group(&h, &["arch"], &thread).expect("dispatch");
+    h.settle();
+    let comments = agent_comments(&h);
+    let rounds = comments[0]
+        .2
+        .iter()
+        .find_map(|a| match a {
+            comments::Attachment::Advisors(list) => Some(list.rounds.clone()),
+            _ => None,
+        })
+        .expect("advisors");
+    assert_eq!(rounds.len(), 1);
+    assert_eq!(rounds[0].question, "Any risk?");
+    let mut roles: Vec<(String, Option<String>)> =
+        rounds[0].advisors.iter().map(|a| (a.handle.clone(), a.title.clone())).collect();
+    roles.sort();
+    assert_eq!(
+        roles,
+        vec![("ops".to_string(), None), ("sec".to_string(), Some("Security reviewer".to_string()))]
+    );
+    let finished = rounds[0].advisors.iter().find(|a| a.handle == "sec").expect("sec");
+    assert_eq!(finished.points, vec!["a point".to_string()]);
+    assert_eq!(finished.questions, vec!["a question".to_string()]);
+    // AGC-FR-FTZL: the turn record carries the rounds that the comment saved.
+    let meta = terminal_of(&h, "arch");
+    assert_eq!(meta[0].advisor_rounds, rounds);
+    // A non-Meta turn carries none.
+    assert!(terminal_of(&h, "sec").iter().all(|t| t.advisor_rounds.is_empty()));
+}
+
+// AGC-FR-VDOO, AGC-FR-FTZL: a Meta turn that makes no call carries no rounds
+// and no `advisors` attachment.
+#[test]
+fn a_meta_turn_with_no_call_carries_no_rounds() {
+    let seam = RoutedSeam::replying(|_, _| Ok(text_reply(said("Alone."))));
+    let (h, thread) = group_harness(seam);
+    switch(&h, true, 60);
+    dispatch_group(&h, &["arch"], &thread).expect("dispatch");
+    h.settle();
+    assert!(terminal_of(&h, "arch")[0].advisor_rounds.is_empty());
+    let comments = agent_comments(&h);
+    assert!(!comments[0].2.iter().any(|a| matches!(a, comments::Attachment::Advisors(_))));
+}
+
+// AGC-FR-VDOO, ADQ-FR-GMDK, CMS-FR-WQNE: a Meta turn that ends on a question set
+// keeps its rounds and its tool list in the set, for the first question.
+#[test]
+fn a_meta_turn_that_ends_on_a_question_set_keeps_its_rounds_in_the_set() {
+    let seam = RoutedSeam::replying(|r, exchange| {
+        if r.instructions.contains(ADVISOR_MARK) {
+            Ok(text_reply(said(ADVICE)))
+        } else if exchange <= 1 {
+            Ok(tool_reply("ask_advisors", serde_json::json!({ "question": "Any risk?" })))
+        } else {
+            Ok(tool_reply(
+                crate::tools::ask_discussion_questions::NAME,
+                serde_json::json!({ "questions": [
+                    { "question": "One spec or two?", "options": [
+                        { "label": "one", "description": "Easy to find." },
+                        { "label": "two", "description": "Each stays small." },
+                    ] },
+                ] }),
+            ))
+        }
+    });
+    let h = Harness::with_patient_seam(Box::new(seam));
+    h.mount();
+    h.create_agent("arch", "ARCH-PERSONA");
+    h.create_agent("sec", "SEC-PERSONA");
+    // ADQ-FR-LFDX: a question set is recorded in a draft discussion.
+    let (_draft_id, thread) = super::support::seed_discussion(&h, &["@arch thoughts?"]);
+    switch(&h, true, 60);
+    let group = dispatch_group(&h, &["arch"], &thread).expect("dispatch");
+    let meta = super::support::wait_for_terminal(&h, &group.turns[0].id);
+    assert_eq!(meta.state, AgentTurnState::AwaitingReply, "{:?}", meta.failure);
+    let set = crate::comments::read_question_set(&h.root(), &h.root(), &thread.id)
+        .expect("the set was recorded");
+    let Some(comments::Attachment::Advisors(list)) = set.advisors else {
+        panic!("the set keeps the advisors: {:?}", set.advisors);
+    };
+    assert_eq!(list.rounds.len(), 1);
+    assert_eq!(list.rounds[0].question, "Any risk?");
+    let tools: Vec<&str> = set.tool_calls.iter().map(|c| c.tool.as_str()).collect();
+    assert!(tools.contains(&"ask_advisors"), "{tools:?}");
+    assert_eq!(tools.last(), Some(&crate::tools::ask_discussion_questions::NAME));
+    assert_eq!(set.tool_calls.last().unwrap().state, comments::SavedToolState::Done);
 }

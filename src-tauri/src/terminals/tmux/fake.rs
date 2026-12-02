@@ -146,7 +146,7 @@ pub struct Fake {
 pub fn fake() -> Fake {
     let runner = Arc::new(FakeRunner::default());
     let clients = Arc::new(FakeClients::default());
-    let tmux = Arc::new(Tmux { runner: runner.clone(), clients: clients.clone() });
+    let tmux = Arc::new(Tmux { runner: runner.clone(), clients: clients.clone(), agent: None });
     Fake { runner, clients, tmux }
 }
 

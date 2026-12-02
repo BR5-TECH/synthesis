@@ -8,5 +8,12 @@ fn main() {
     if let Some(code) = synthesis_lib::catalog_guard_main() {
         std::process::exit(code);
     }
+    // TRS-FR-EPDW: the tmux server of the launch agent is this executable,
+    // started again with an argument of its own. It must not start the
+    // application.
+    #[cfg(unix)]
+    if let Some(code) = synthesis_lib::tmux_server_main() {
+        std::process::exit(code);
+    }
     synthesis_lib::run()
 }

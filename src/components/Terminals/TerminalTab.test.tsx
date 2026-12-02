@@ -166,10 +166,17 @@ describe("Terminal tab", () => {
     await mount();
     act(() => fakeTerminals[0].type("ls\r"));
     expect(commands("write_terminal_input").map((c) => c.args)).toEqual([{ terminalId: "a", data: "ls\r" }]);
-    await seed([session({ id: "a", state: "exited", exitCode: 3 })]);
+    await seed([session({ id: "a", state: "exited", endReason: "client_lost" })]);
     act(() => fakeTerminals[0].type("x"));
     expect(commands("write_terminal_input")).toHaveLength(1);
-    expect(screen.getByRole("status")).toHaveTextContent("The process exited with code 3.");
+    expect(screen.getByRole("status")).toHaveTextContent("The terminal lost its tmux client. Its tmux session still runs.");
+  });
+
+  it("TRM-FR-FFPL: a stopped VM shows its line, and no line names an exit code", async () => {
+    await seed([session({ id: "a", state: "exited", endReason: "vm_stopped" })]);
+    await mount();
+    expect(screen.getByRole("status")).toHaveTextContent("The VM stopped. The shell in it ended.");
+    expect(screen.queryByText(/exited with code/)).toBeNull();
   });
 
   it("TRM-FR-FFPL: a failed start shows its error line", async () => {
@@ -194,7 +201,7 @@ describe("Terminal tab", () => {
   });
 
   it("TRM-FR-HQDM: an exited session with no history says its output is gone", async () => {
-    await seed([session({ id: "a", state: "exited", exitCode: 0, hasHistory: false })]);
+    await seed([session({ id: "a", state: "exited", endReason: "client_lost", hasHistory: false })]);
     render(<TerminalTab terminalId="a" />);
     expect(screen.getByText("The output of this terminal is gone.")).toBeInTheDocument();
     expect(commands("attach_terminal")).toHaveLength(0);
@@ -380,7 +387,7 @@ describe("Terminal tab marker and logging", () => {
     const { TerminalTabMark } = await import("./TerminalTabMark");
     await seed([
       session({ id: "p", persistent: true }),
-      session({ id: "q", persistent: true, state: "exited", exitCode: 0 }),
+      session({ id: "q", persistent: true, state: "exited", endReason: "client_lost" }),
       session({ id: "n" }),
     ]);
     const { container } = render(

@@ -165,9 +165,11 @@ impl TerminalState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EndReason {
-    ProcessExited,
     StartFailed,
     VmStopped,
+    /// TRS-FR-CKIC, TRS-FR-HKHF: no tmux client shows the session, and its
+    /// tmux session stays.
+    ClientLost,
     TargetGone,
 }
 
@@ -243,8 +245,6 @@ pub struct TerminalSummary {
     pub environment_name: Option<String>,
     pub state: TerminalState,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub exit_code: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub end_reason: Option<EndReason>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_detail: Option<String>,
@@ -311,6 +311,31 @@ mod tests {
         let stream = TargetRef::WorkStream { stream_id: "s-1".into() };
         assert_eq!(worktree.queue_scope(), "worktree:/repo/wt");
         assert_eq!(stream.queue_scope(), "s-1");
+    }
+
+    // TRS-FR-DVBF, TRS-FR-CKIC: the end reasons of the contract, and no
+    // exit code in a summary.
+    #[test]
+    fn the_end_reasons_of_the_contract() {
+        let reasons = [
+            (EndReason::StartFailed, "\"start_failed\""),
+            (EndReason::VmStopped, "\"vm_stopped\""),
+            (EndReason::ClientLost, "\"client_lost\""),
+            (EndReason::TargetGone, "\"target_gone\""),
+        ];
+        for (reason, text) in reasons {
+            assert_eq!(serde_json::to_string(&reason).unwrap(), text);
+        }
+        assert!(serde_json::from_str::<EndReason>("\"process_exited\"").is_err());
+        let session = crate::terminals::session::Session::new(
+            crate::terminals::session::tests::spec("t1"),
+            TerminalState::Running,
+            None,
+        );
+        session.process_ended(EndReason::ClientLost);
+        let json = serde_json::to_value(session.summary()).unwrap();
+        assert_eq!(json["endReason"], "client_lost");
+        assert!(json.get("exit_code").is_none() && json.get("exitCode").is_none());
     }
 
     // TRS-FR-BTMT: a label is trimmed, and an empty or too long one is refused.

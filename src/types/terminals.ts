@@ -39,7 +39,7 @@ export interface TerminalTarget {
 
 export type TerminalState = "starting" | "running" | "exited" | "target_gone";
 
-export type EndReason = "process_exited" | "start_failed" | "vm_stopped" | "target_gone";
+export type EndReason = "start_failed" | "vm_stopped" | "client_lost" | "target_gone";
 
 /** TRM-FR-CFXM: the id of one of the five terminal themes. */
 export type TerminalThemeId = "paper" | "sand" | "mist" | "night" | "ember";
@@ -58,7 +58,6 @@ export interface TerminalSummary {
   runsIn: RunsIn;
   environmentName?: string;
   state: TerminalState;
-  exitCode?: number;
   endReason?: EndReason;
   endDetail?: string;
   pinned: boolean;

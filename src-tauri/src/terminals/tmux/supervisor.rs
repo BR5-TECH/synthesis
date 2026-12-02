@@ -127,11 +127,17 @@ pub fn create(
     name: String,
     command: &HostCommand,
     meta: &Meta,
+    start: commands::ServerStart,
     warn: &dyn Fn(&'static str),
 ) -> Result<Arc<Persistence>, TmuxError> {
     let persistence = Arc::new(Persistence::new(tmux, name));
-    if let Err(e) = persistence.run(commands::create(&persistence.name, command, meta)) {
+    if let Err(e) = persistence.run(commands::create(&persistence.name, command, meta, start)) {
         let _ = persistence.kill();
+        // TRS-FR-BPWZ: the list can stop after it turned exit-empty off, so
+        // an empty server of the agent would stay. Best effort.
+        if start == commands::ServerStart::Agent {
+            let _ = persistence.run(commands::exit_empty_on());
+        }
         return Err(e);
     }
     // TRS-FR-ANJK: best effort, as a table with no key is refused.
@@ -156,6 +162,9 @@ struct PersistentControl {
     size: Mutex<(u16, u16)>,
     /// The module ended the client: no new client attaches.
     stopping: AtomicBool,
+    /// TRS-FR-CKIC, TRS-FR-HKHF: no client shows the tmux session, which can
+    /// still live.
+    lost: AtomicBool,
 }
 
 impl PersistentControl {
@@ -175,6 +184,13 @@ impl PersistentControl {
 
     fn stopping(&self) -> bool {
         self.stopping.load(Ordering::SeqCst)
+    }
+
+    /// Records a lost client with its `WARN` cause, and ends the handle.
+    fn lose(&self, warn: &Warn, cause: &'static str) -> Option<i32> {
+        warn(cause);
+        self.lost.store(true, Ordering::SeqCst);
+        None
     }
 }
 
@@ -202,6 +218,10 @@ impl ProcessControl for PersistentControl {
         if let Some(client) = self.current() {
             client.terminate();
         }
+    }
+
+    fn lost(&self) -> bool {
+        self.lost.load(Ordering::SeqCst)
     }
 }
 
@@ -232,6 +252,7 @@ pub fn supervise(
         current: Mutex::new(Some(first.control.clone())),
         size: Mutex::new((cols, rows)),
         stopping: AtomicBool::new(false),
+        lost: AtomicBool::new(false),
     });
     let (out_tx, out_rx) = mpsc::channel::<Vec<u8>>(OUTPUT_QUEUE_CHUNKS);
     let (exit_tx, exit_rx) = oneshot::channel();
@@ -283,8 +304,7 @@ async fn watch(
             }
             Ok(Some(PaneState::Alive)) => {
                 if record_end(&mut ends, Instant::now()) {
-                    warn("tmux_client_ends_again");
-                    return None;
+                    return control.lose(&warn, "tmux_client_ends_again");
                 }
                 let (cols, rows) = control.size();
                 match persistence.tmux.clients.spawn(&persistence.name, cols, rows) {
@@ -295,16 +315,10 @@ async fn watch(
                         }
                         client = next;
                     }
-                    Err(_) => {
-                        warn("tmux_attach_failed");
-                        return None;
-                    }
+                    Err(_) => return control.lose(&warn, "tmux_attach_failed"),
                 }
             }
-            Err(e) => {
-                warn(e.cause());
-                return None;
-            }
+            Err(e) => return control.lose(&warn, e.cause()),
         }
     }
 }

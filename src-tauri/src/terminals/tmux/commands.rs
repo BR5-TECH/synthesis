@@ -99,11 +99,39 @@ pub fn quiet_dead_pane() -> Vec<String> {
     strings(&["set-option", "-gw", "remain-on-exit-format", ""])
 }
 
-/// TRS-FR-BHCB, TRS-FR-KMWO, TRS-FR-QMZM: starts the server where it does not
-/// run, sets its options, creates the session, and writes the metadata, in one
-/// command list. The options come first, so the new pane gets them.
-pub fn create(session: &str, command: &HostCommand, meta: &Meta) -> Vec<String> {
-    let mut commands = vec![strings(&["start-server"])];
+/// TRS-FR-GGBW: a call that answers where the server runs, and starts none.
+pub fn server_probe() -> Vec<String> {
+    strings(&["show-options", "-s", "exit-empty"])
+}
+
+/// TRS-FR-BPWZ: a server with this option on ends with its last session.
+pub fn exit_empty_on() -> Vec<String> {
+    strings(&["set-option", "-s", "exit-empty", "on"])
+}
+
+/// Where the server of a create comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerStart {
+    /// The create starts the server where it does not run.
+    WithCreate,
+    /// TRS-FR-BPWZ: the server of the launch agent runs already.
+    Agent,
+}
+
+/// TRS-FR-BHCB, TRS-FR-KMWO, TRS-FR-QMZM, TRS-FR-BPWZ: starts the server where
+/// it does not run and `start` says so, sets its options, creates the session,
+/// and writes the metadata, in one command list. The options come first, so
+/// the new pane gets them. A server of the agent ends with its last session.
+pub fn create(
+    session: &str,
+    command: &HostCommand,
+    meta: &Meta,
+    start: ServerStart,
+) -> Vec<String> {
+    let mut commands = Vec::new();
+    if start == ServerStart::WithCreate {
+        commands.push(strings(&["start-server"]));
+    }
     commands.extend(server_options());
     let mut new_session = strings(&["new-session", "-d", "-s"]);
     new_session.push(session.to_string());
@@ -120,6 +148,10 @@ pub fn create(session: &str, command: &HostCommand, meta: &Meta) -> Vec<String> 
     commands.push(new_session);
     commands.extend(session_hooks(session));
     commands.extend(meta.set_commands(session));
+    if start == ServerStart::Agent {
+        // After `new-session`: an empty server with this option on ends.
+        commands.push(exit_empty_on());
+    }
     join(commands)
 }
 
@@ -237,12 +269,30 @@ mod tests {
         assert!(has(&["set-option", "-s", "terminal-features[91]", "xterm-256color:hyperlinks"]));
     }
 
+    // TRS-FR-BPWZ, TRS-FR-BHCB: a create for the server of the agent starts no
+    // server and turns exit-empty on last, after the session and its metadata;
+    // a create that starts the server does not turn it on.
+    #[test]
+    fn the_create_list_for_the_server_of_the_agent() {
+        let agent = create("syn-abc-t1", &command(), &meta(), ServerStart::Agent);
+        assert!(!agent.contains(&"start-server".to_string()));
+        let on = strings(&[";", "set-option", "-s", "exit-empty", "on"]);
+        assert!(agent.ends_with(&on));
+        let new_at = agent.iter().position(|a| a == "new-session").unwrap();
+        let last_meta = agent.iter().rposition(|a| a.starts_with("@synthesis_")).unwrap();
+        assert!(new_at < last_meta && last_meta < agent.len() - on.len());
+        let with_create = create("syn-abc-t1", &command(), &meta(), ServerStart::WithCreate);
+        assert_eq!(with_create.first().map(String::as_str), Some("start-server"));
+        assert!(!with_create.ends_with(&on));
+        assert_eq!(server_probe(), strings(&["show-options", "-s", "exit-empty"]));
+    }
+
     // TRS-FR-BHCB, TRS-FR-KMWO, TRS-FR-QMZM: one command list sets the options
     // before it creates the session, gives the two variables with -e, runs the
     // command directly, and then writes the metadata.
     #[test]
     fn the_create_list() {
-        let args = create("syn-abc-t1", &command(), &meta());
+        let args = create("syn-abc-t1", &command(), &meta(), ServerStart::WithCreate);
         let new_at = args.iter().position(|a| a == "new-session").unwrap();
         let history_at = args.iter().position(|a| a == "history-limit").unwrap();
         assert!(history_at < new_at);
@@ -284,7 +334,9 @@ mod tests {
         assert_eq!(set_option("s", "@k", "v;")[4], "v\\;");
         let mut odd = command();
         odd.cwd = "/p/odd;".into();
-        assert!(create("s", &odd, &meta()).contains(&"/p/odd\\;".to_string()));
+        assert!(
+            create("s", &odd, &meta(), ServerStart::WithCreate).contains(&"/p/odd\\;".to_string())
+        );
     }
 
     // TRS-FR-ASKO, TRS-FR-BHCB: a program with no argument, as an Agent CLI,
@@ -296,7 +348,7 @@ mod tests {
         agent.program = "/Users/Jane Doe/.local/bin/claude".into();
         agent.args.clear();
         agent.cwd = "/p/a#b".into();
-        let args = create("s", &agent, &meta());
+        let args = create("s", &agent, &meta(), ServerStart::WithCreate);
         let dashes = args.iter().position(|a| a == "--").unwrap();
         assert_eq!(
             &args[dashes + 1..dashes + 5],

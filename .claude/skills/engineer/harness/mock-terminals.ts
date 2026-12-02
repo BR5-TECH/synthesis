@@ -101,7 +101,7 @@ function seed() {
   if (!flag("terminalsSeeded")) return;
   sessions.push(make(ACTIVE, "host_shell", undefined, { pinned: true }));
   sessions.push(make(ACTIVE, "agent_cli", "claude_code"));
-  sessions.push(make(STREAM, "microsandbox_shell", undefined, { state: "exited", exitCode: 0, endReason: "process_exited" }));
+  sessions.push(make(STREAM, "microsandbox_shell", undefined, { state: "exited", endReason: "vm_stopped" }));
 }
 seed();
 

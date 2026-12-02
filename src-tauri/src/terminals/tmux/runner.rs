@@ -46,7 +46,7 @@ pub trait ClientSpawner: Send + Sync {
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Variables that make tmux think it runs inside another tmux.
-const NESTING_VARIABLES: [&str; 2] = ["TMUX", "TMUX_PANE"];
+pub const NESTING_VARIABLES: [&str; 2] = ["TMUX", "TMUX_PANE"];
 
 /// The real tmux executable on one socket.
 pub struct RealTmux {

@@ -36,7 +36,10 @@
     "macOS": {
       "minimumSystemVersion": "11.0",
       "signingIdentity": "-",
-      "entitlements": "Entitlements.plist"
+      "entitlements": "Entitlements.plist",
+      "files": {
+        "Library/LaunchAgents/tech.br5.synthesis.tmux.plist": "macos/tech.br5.synthesis.tmux.plist"
+      }
     }
   }
 }

@@ -36,6 +36,7 @@ impl OutputSink for Closed {
 pub(crate) struct FakeControl {
     pub terminated: AtomicUsize,
     pub sizes: Mutex<Vec<(u16, u16)>>,
+    pub lost: std::sync::atomic::AtomicBool,
 }
 
 impl ProcessControl for FakeControl {
@@ -48,6 +49,9 @@ impl ProcessControl for FakeControl {
     }
     fn terminate(&self) {
         self.terminated.fetch_add(1, Ordering::SeqCst);
+    }
+    fn lost(&self) -> bool {
+        self.lost.load(Ordering::SeqCst)
     }
 }
 
@@ -159,40 +163,85 @@ fn detach_drops_history_only_after_the_end() {
     session.push_output(b"x");
     session.detach();
     assert!(session.has_history());
-    session.process_ended(Some(0), EndReason::ProcessExited);
+    session.process_ended(EndReason::ClientLost);
     session.detach();
     assert!(!session.has_history());
     assert!(!session.summary().has_history);
 }
 
-// TRS-FR-DVBF, TRS-FR-PACY: the pump moves output in and records the exit.
+/// Runs the pump of `session` over `handle` and returns each end it gave.
+fn pump_ends(
+    session: Arc<Session>,
+    handle: ProcessHandle,
+) -> (tokio::task::JoinHandle<()>, Arc<Mutex<Vec<ProcessEnd>>>) {
+    let ends = Arc::new(Mutex::new(Vec::new()));
+    let seen = ends.clone();
+    let task = tokio::spawn(pump(session, handle, move |end| seen.lock().unwrap().push(end)));
+    (task, ends)
+}
+
+// TRS-FR-DVBF, TRS-FR-PACY: the pump moves output in and gives the exit code
+// once, at the end. The session itself does not change: the caller records
+// the end.
 #[tokio::test]
-async fn the_pump_moves_output_and_records_the_exit() {
+async fn the_pump_moves_output_and_gives_the_exit() {
     let session = Arc::new(Session::new(spec("t1"), TerminalState::Running, None));
     let sink = Arc::new(Recorder::default());
     session.attach(sink.clone());
     let (handle, out_tx, exit_tx, _control) = fake_process();
-    let changed = Arc::new(AtomicUsize::new(0));
-    let counter = changed.clone();
-    let task = tokio::spawn(pump(
-        session.clone(),
-        handle,
-        |_| EndReason::ProcessExited,
-        move || {
-            counter.fetch_add(1, Ordering::SeqCst);
-        },
-    ));
+    let (task, ends) = pump_ends(session.clone(), handle);
     out_tx.send(b"hello".to_vec()).await.unwrap();
     drop(out_tx);
     exit_tx.send(Some(7)).unwrap();
     task.await.unwrap();
     assert_eq!(sink.bytes(), b"hello");
-    let summary = session.summary();
-    assert_eq!(summary.state, TerminalState::Exited);
-    assert_eq!(summary.exit_code, Some(7));
-    assert_eq!(summary.end_reason, Some(EndReason::ProcessExited));
-    assert!(summary.has_history);
-    assert_eq!(changed.load(Ordering::SeqCst), 1);
+    assert_eq!(*ends.lock().unwrap(), vec![ProcessEnd::Exited(Some(7))]);
+    assert_eq!(session.summary().state, TerminalState::Running);
+    assert!(session.summary().has_history);
+}
+
+// TRS-FR-HKHF: a control that lost its client makes the end a lost client,
+// also where the exit carries a code.
+#[tokio::test]
+async fn a_lost_client_is_no_exit() {
+    let session = Arc::new(Session::new(spec("t1"), TerminalState::Running, None));
+    let (handle, out_tx, exit_tx, control) = fake_process();
+    control.lost.store(true, Ordering::SeqCst);
+    let (task, ends) = pump_ends(session, handle);
+    drop(out_tx);
+    exit_tx.send(Some(0)).unwrap();
+    task.await.unwrap();
+    assert_eq!(*ends.lock().unwrap(), vec![ProcessEnd::Lost]);
+}
+
+// TRS-FR-DVBF: a process that ends on its own finishes the session once: the
+// history and the attached channel go.
+#[test]
+fn a_finished_session_drops_its_history_once() {
+    let session = Session::new(spec("t1"), TerminalState::Running, None);
+    assert!(session.started(Arc::new(FakeControl::default()), None));
+    session.attach(Arc::new(Recorder::default()));
+    session.push_output(b"bye");
+    assert!(session.finished());
+    assert!(!session.has_history());
+    assert!(session.is_ended_by_module());
+    assert!(!session.finished(), "a second end removes nothing");
+}
+
+// TRS-FR-DVBF, TRS-FR-NPDK, TRS-FR-CXSV: a session that the module ended or
+// whose target is gone does not finish; a gone target keeps its state.
+#[test]
+fn an_ended_session_does_not_finish() {
+    let closed = Session::new(spec("t1"), TerminalState::Running, None);
+    closed.close();
+    assert!(!closed.finished());
+
+    let gone = Session::new(spec("t2"), TerminalState::Running, None);
+    gone.push_output(b"log");
+    gone.target_gone();
+    assert!(!gone.finished());
+    assert_eq!(gone.summary().state, TerminalState::TargetGone);
+    assert!(gone.has_history());
 }
 
 // TRS-FR-NPDK: a gone target keeps the history and stays gone after the exit.
@@ -204,7 +253,7 @@ fn a_gone_target_keeps_its_history_and_state() {
     session.push_output(b"log");
     let taken = session.target_gone().expect("a process ran");
     taken.terminate();
-    session.process_ended(Some(1), EndReason::ProcessExited);
+    session.process_ended(EndReason::ClientLost);
     let summary = session.summary();
     assert_eq!(summary.state, TerminalState::TargetGone);
     assert_eq!(summary.end_reason, Some(EndReason::TargetGone));
@@ -242,8 +291,22 @@ fn a_failed_start_records_one_line() {
 #[test]
 fn a_vm_stop_is_recorded() {
     let session = Session::new(spec("t1"), TerminalState::Running, None);
-    session.process_ended(None, EndReason::VmStopped);
-    assert_eq!(session.summary().end_reason, Some(EndReason::VmStopped));
+    session.process_ended(EndReason::VmStopped);
+    let summary = session.summary();
+    assert_eq!(summary.state, TerminalState::Exited);
+    assert_eq!(summary.end_reason, Some(EndReason::VmStopped));
+}
+
+// TRS-FR-CKIC: a lost client keeps the session exited, with its reason.
+#[test]
+fn a_lost_client_is_recorded() {
+    let session = Session::new(spec("t1"), TerminalState::Running, None);
+    session.push_output(b"x");
+    session.process_ended(EndReason::ClientLost);
+    let summary = session.summary();
+    assert_eq!(summary.state, TerminalState::Exited);
+    assert_eq!(summary.end_reason, Some(EndReason::ClientLost));
+    assert!(summary.has_history);
 }
 
 // TRS-FR-KOYL, TRS-FR-LUUX: the pinned flag and the busy run are held.
@@ -264,7 +327,7 @@ async fn a_close_while_held_back_lets_the_pump_end() {
     let session = Arc::new(Session::new(spec("t1"), TerminalState::Running, None));
     session.attach(Arc::new(Recorder::default()));
     let (handle, out_tx, exit_tx, _control) = fake_process();
-    let task = tokio::spawn(pump(session.clone(), handle, |_| EndReason::ProcessExited, || {}));
+    let task = tokio::spawn(pump(session.clone(), handle, |_| {}));
     out_tx.send(vec![b'a'; HIGH_WATER_BYTES + MAX_FRAME_BYTES]).await.unwrap();
     // The pump has read the flood and now waits for an acknowledgement.
     while !session.is_held_back() {

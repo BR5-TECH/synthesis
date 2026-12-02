@@ -1,5 +1,6 @@
 use super::*;
 use crate::terminals::process::ProcessControl;
+use crate::terminals::session::ProcessEnd;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tauri::{Listener, Manager};
 
@@ -149,7 +150,7 @@ fn a_gone_target_ends_its_sessions_and_keeps_them() {
     context::run_in("p", || {
         let live = add(&handle, "a", worktree("/gone"), false);
         let ended = add(&handle, "b", worktree("/gone"), false);
-        registry(&handle).get("b").unwrap().process_ended(Some(0), EndReason::ProcessExited);
+        registry(&handle).get("b").unwrap().process_ended(EndReason::ClientLost);
         let other = add(&handle, "c", worktree("/here"), false);
         end_for_target(&handle, &worktree("/gone"));
         let summaries = registry(&handle).summaries();
@@ -207,7 +208,7 @@ fn input_rules() {
         let big = vec![b'x'; MAX_INPUT_BYTES + 1];
         assert_eq!(write_input(&handle, "a", &big).unwrap_err().code, "input_too_large");
         assert!(write_input(&handle, "a", b"ls\n").is_ok());
-        registry(&handle).get("a").unwrap().process_ended(Some(0), EndReason::ProcessExited);
+        registry(&handle).get("a").unwrap().process_ended(EndReason::ClientLost);
         assert_eq!(write_input(&handle, "a", b"ls\n").unwrap_err().code, "terminal_not_running");
     });
 }
@@ -315,12 +316,118 @@ fn resize_refuses_a_size_outside_the_bounds() {
     });
 }
 
-// TRS-FR-HWNA: a VM process that ends with no exit code ended with its VM.
+// TRS-FR-DVBF, TRS-FR-HWNA, TRS-FR-CKIC: a VM process with no exit code ended
+// with its VM, a lost client keeps its session, and every other end removes
+// the session.
 #[test]
-fn the_end_reason_of_a_vm_process() {
-    assert_eq!(end_reason_for(true, None), EndReason::VmStopped);
-    assert_eq!(end_reason_for(true, Some(0)), EndReason::ProcessExited);
-    assert_eq!(end_reason_for(false, None), EndReason::ProcessExited);
+fn the_end_reason_of_each_end() {
+    assert_eq!(end_reason_for(true, ProcessEnd::Exited(None)), Some(EndReason::VmStopped));
+    assert_eq!(end_reason_for(true, ProcessEnd::Exited(Some(0))), None);
+    assert_eq!(end_reason_for(false, ProcessEnd::Exited(None)), None);
+    assert_eq!(end_reason_for(false, ProcessEnd::Exited(Some(1))), None);
+    assert_eq!(end_reason_for(false, ProcessEnd::Lost), Some(EndReason::ClientLost));
+    assert_eq!(end_reason_for(true, ProcessEnd::Lost), Some(EndReason::ClientLost));
+}
+
+/// Makes the session `id` a Microsandbox shell, in place of the host shell
+/// that [`add`] makes.
+fn add_in_vm(handle: &AppHandle<tauri::test::MockRuntime>, id: &str) -> Arc<Session> {
+    let session = registry(handle)
+        .add(
+            id.into(),
+            String::new(),
+            NewSession {
+                target: worktree("/r"),
+                target_name: "repo".into(),
+                branch: None,
+                kind: TerminalKind::MicrosandboxShell,
+                vendor: None,
+                runs_in: RunsIn::Microsandbox,
+                busy_run_id: None,
+                initial_state: TerminalState::Running,
+            },
+        )
+        .unwrap();
+    assert!(session.started(Arc::new(Control::default()), None));
+    session
+}
+
+// TRS-FR-DVBF, TRS-FR-EHXS, TRS-FR-LXIE: a process that ends on its own, with
+// any exit code, removes its session and its history with one announce and
+// one INFO record that names the exit code and no path or output.
+#[test]
+fn a_process_end_removes_the_session() {
+    let f = fixture();
+    let handle = f.app.handle().clone();
+    context::run_in("p", || {
+        let control = add(&handle, "done", worktree("/secret/done"), true);
+        let session = registry(&handle).get("done").unwrap();
+        settle_end(&handle, &session, ProcessEnd::Exited(Some(3)));
+        assert_eq!(control.terminated.load(Ordering::SeqCst), 0, "no signal");
+        assert_eq!(registry(&handle).get("done").err().unwrap().code, "unknown_terminal");
+        assert!(!session.has_history());
+        assert_eq!(f.announces.load(Ordering::SeqCst), 1);
+    });
+    let finished: Vec<_> = records("terminal finished")
+        .into_iter()
+        .filter(|r| r.fields.get("terminal_id").and_then(|v| v.as_str()) == Some("done"))
+        .collect();
+    assert_eq!(finished.len(), 1);
+    assert_eq!(finished[0].fields.get("exit_code").and_then(|v| v.as_i64()), Some(3));
+    let text = serde_json::to_string(&finished[0].fields).unwrap();
+    assert!(!text.contains("/secret/done"));
+    assert!(!text.contains("history"));
+}
+
+// TRS-FR-HWNA, TRS-FR-CKIC, TRS-FR-DVBF: a stopped VM and a lost client keep
+// their session, exited, with its history.
+#[test]
+fn a_stopped_vm_and_a_lost_client_keep_their_session() {
+    let f = fixture();
+    let handle = f.app.handle().clone();
+    context::run_in("p", || {
+        let vm = add_in_vm(&handle, "vm");
+        settle_end(&handle, &vm, ProcessEnd::Exited(None));
+        add(&handle, "lost", worktree("/r"), false);
+        let lost = registry(&handle).get("lost").unwrap();
+        settle_end(&handle, &lost, ProcessEnd::Lost);
+        for (id, reason) in [("vm", EndReason::VmStopped), ("lost", EndReason::ClientLost)] {
+            let summary = registry(&handle).get(id).unwrap().summary();
+            assert_eq!(summary.state, TerminalState::Exited, "{id}");
+            assert_eq!(summary.end_reason, Some(reason), "{id}");
+        }
+        assert!(lost.has_history());
+        assert_eq!(f.announces.load(Ordering::SeqCst), 2);
+    });
+}
+
+// TRS-FR-DVBF, TRS-FR-CXSV, TRS-FR-NPDK: the end of a process that a close or
+// a gone target ended already removes nothing and announces nothing.
+#[test]
+fn an_end_after_a_close_or_a_gone_target_changes_nothing() {
+    let f = fixture();
+    let handle = f.app.handle().clone();
+    context::run_in("p", || {
+        add(&handle, "closed", worktree("/r"), false);
+        let closed = registry(&handle).get("closed").unwrap();
+        close(&handle, "closed").unwrap();
+        add(&handle, "gone", worktree("/g"), false);
+        end_for_target(&handle, &worktree("/g"));
+        let gone = registry(&handle).get("gone").unwrap();
+        let before = f.announces.load(Ordering::SeqCst);
+        settle_end(&handle, &closed, ProcessEnd::Exited(Some(0)));
+        settle_end(&handle, &gone, ProcessEnd::Exited(Some(0)));
+        assert_eq!(f.announces.load(Ordering::SeqCst), before);
+        assert_eq!(registry(&handle).get("gone").unwrap().state(), TerminalState::TargetGone);
+    });
+    let finished = records("terminal finished")
+        .into_iter()
+        .filter(|r| {
+            let id = r.fields.get("terminal_id").and_then(|v| v.as_str());
+            id == Some("closed") || id == Some("gone")
+        })
+        .count();
+    assert_eq!(finished, 0);
 }
 
 // TRS-FR-BGDL: the queue scope of a worktree is the graduation queue key.

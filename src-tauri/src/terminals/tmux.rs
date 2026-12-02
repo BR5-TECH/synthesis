@@ -6,6 +6,9 @@
 //! test drives the module with a fake tmux or with a real tmux on a socket of
 //! its own.
 
+pub mod agent;
+#[cfg(target_os = "macos")]
+mod agent_macos;
 pub mod commands;
 pub mod locate;
 pub mod meta;
@@ -23,6 +26,9 @@ pub const SOCKET: &str = "synthesis";
 pub struct Tmux {
     pub runner: Arc<dyn TmuxRunner>,
     pub clients: Arc<dyn ClientSpawner>,
+    /// TRS-FR-GJTU: the launch agent that runs the server, where the platform
+    /// has one.
+    pub agent: Option<Arc<dyn agent::ServerAgent>>,
 }
 
 /// TRS-FR-OMYR: where a usable tmux comes from.

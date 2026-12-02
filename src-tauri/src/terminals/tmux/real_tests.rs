@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Once, OnceLock};
 use std::time::Duration;
 
+use super::commands::ServerStart;
 use super::locate::{find_tmux, version_usable};
 use super::meta::{parse_list, session_name, Meta, PaneState};
 use super::runner::{run_bounded, RealClients, RealTmux, CALL_TIMEOUT};
@@ -60,6 +61,7 @@ fn server() -> Server {
     let tmux = Arc::new(Tmux {
         runner: runner.clone(),
         clients: Arc::new(RealClients { program, socket }),
+        agent: None,
     });
     Server { tmux, runner, dir }
 }
@@ -201,8 +203,15 @@ async fn a_session_outlives_its_client() {
     let server = server();
     let name = session_name(KEY, "t1");
     let script = "seq 1 60; echo \"vars:$TERM:$COLORTERM\"; echo ready; exec sleep 600";
-    let persistence =
-        create(server.tmux.clone(), name.clone(), &sh(script), &meta(), &|_| {}).unwrap();
+    let persistence = create(
+        server.tmux.clone(),
+        name.clone(),
+        &sh(script),
+        &meta(),
+        ServerStart::WithCreate,
+        &|_| {},
+    )
+    .unwrap();
     let mut handle = supervise(persistence.clone(), 80, 24, quiet()).unwrap();
     let screen = read_until(&mut handle, "ready").await;
     assert!(screen.contains("vars:xterm-256color:truecolor"), "{screen}");
@@ -235,9 +244,15 @@ async fn a_session_outlives_its_client() {
 async fn a_process_end_reports_its_status() {
     let server = server();
     let name = session_name(KEY, "t2");
-    let persistence =
-        create(server.tmux.clone(), name, &sh("echo bye; read line; exit 3"), &meta(), &|_| {})
-            .unwrap();
+    let persistence = create(
+        server.tmux.clone(),
+        name,
+        &sh("echo bye; read line; exit 3"),
+        &meta(),
+        ServerStart::WithCreate,
+        &|_| {},
+    )
+    .unwrap();
     let mut handle = supervise(persistence.clone(), 80, 24, quiet()).unwrap();
     // The client is attached while the process runs, so the pane-died hook
     // frees it.
@@ -257,9 +272,15 @@ async fn a_wheel_report_reaches_a_mouse_aware_program() {
     let script = "stty raw -echo; printf '\\033[?1000h\\033[?1006h'; echo ready; \
                   v=$(dd bs=1 count=10 2>/dev/null | od -An -tx1 | tr -d ' \\n'); \
                   echo \"got:$v:end\"; exec sleep 600";
-    let persistence =
-        create(server.tmux.clone(), session_name(KEY, "t7"), &sh(script), &meta(), &|_| {})
-            .unwrap();
+    let persistence = create(
+        server.tmux.clone(),
+        session_name(KEY, "t7"),
+        &sh(script),
+        &meta(),
+        ServerStart::WithCreate,
+        &|_| {},
+    )
+    .unwrap();
     let mut handle = supervise(persistence.clone(), 80, 24, quiet()).unwrap();
     let mut screen = read_until(&mut handle, "ready").await;
     if !screen.contains("\x1b[?1006h") {
@@ -279,9 +300,15 @@ async fn a_wheel_report_reaches_a_mouse_aware_program() {
 #[tokio::test]
 async fn a_client_of_a_dead_pane_is_freed() {
     let server = server();
-    let persistence =
-        create(server.tmux.clone(), session_name(KEY, "t6"), &sh("exit 6"), &meta(), &|_| {})
-            .unwrap();
+    let persistence = create(
+        server.tmux.clone(),
+        session_name(KEY, "t6"),
+        &sh("exit 6"),
+        &meta(),
+        ServerStart::WithCreate,
+        &|_| {},
+    )
+    .unwrap();
     wait_for("the pane dies", || matches!(persistence.pane(), Ok(Some(PaneState::Dead(_)))));
     let mut handle = supervise(persistence.clone(), 80, 24, quiet()).unwrap();
     while handle.output.recv().await.is_some() {}
@@ -299,8 +326,15 @@ fn odd_metadata_round_trips() {
     odd.target = TargetRef::Worktree { path: "/tmp/проект é;".into() };
     odd.kind = TerminalKind::AgentCli;
     odd.vendor = Some(CliVendor::Codex);
-    create(server.tmux.clone(), session_name(KEY, "t7"), &sh("exec sleep 600"), &odd, &|_| {})
-        .unwrap();
+    create(
+        server.tmux.clone(),
+        session_name(KEY, "t7"),
+        &sh("exec sleep 600"),
+        &odd,
+        ServerStart::WithCreate,
+        &|_| {},
+    )
+    .unwrap();
     let sessions = listed(&server);
     assert_eq!(sessions.len(), 1);
     assert_eq!(sessions[0].meta, odd);
@@ -315,6 +349,7 @@ fn no_history_captures_nothing() {
         session_name(KEY, "t8"),
         &sh("echo one; exec sleep 600"),
         &meta(),
+        ServerStart::WithCreate,
         &|_| {},
     )
     .unwrap();
@@ -328,8 +363,15 @@ fn no_history_captures_nothing() {
 fn a_dead_pane_stays_for_the_next_restore() {
     let server = server();
     let name = session_name(KEY, "t3");
-    let persistence =
-        create(server.tmux.clone(), name, &sh("echo gone; exit 9"), &meta(), &|_| {}).unwrap();
+    let persistence = create(
+        server.tmux.clone(),
+        name,
+        &sh("echo gone; exit 9"),
+        &meta(),
+        ServerStart::WithCreate,
+        &|_| {},
+    )
+    .unwrap();
     wait_for("the pane dies", || matches!(persistence.pane(), Ok(Some(PaneState::Dead(_)))));
     let sessions = listed(&server);
     assert_eq!(sessions.len(), 1);
@@ -342,8 +384,15 @@ fn a_dead_pane_stays_for_the_next_restore() {
 #[test]
 fn the_server_options() {
     let server = server();
-    create(server.tmux.clone(), session_name(KEY, "t4"), &sh("exec sleep 600"), &meta(), &|_| {})
-        .unwrap();
+    create(
+        server.tmux.clone(),
+        session_name(KEY, "t4"),
+        &sh("exec sleep 600"),
+        &meta(),
+        ServerStart::WithCreate,
+        &|_| {},
+    )
+    .unwrap();
     let show = |args: &[&str]| {
         server.runner.run(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap()
     };
@@ -366,10 +415,24 @@ fn the_server_options() {
     }
     // A second and a third create on the running server set the same
     // options again, and each one makes its session.
-    create(server.tmux.clone(), session_name(KEY, "t5"), &sh("exec sleep 600"), &meta(), &|_| {})
-        .unwrap();
-    create(server.tmux.clone(), session_name(KEY, "t9"), &sh("exec sleep 600"), &meta(), &|_| {})
-        .unwrap();
+    create(
+        server.tmux.clone(),
+        session_name(KEY, "t5"),
+        &sh("exec sleep 600"),
+        &meta(),
+        ServerStart::WithCreate,
+        &|_| {},
+    )
+    .unwrap();
+    create(
+        server.tmux.clone(),
+        session_name(KEY, "t9"),
+        &sh("exec sleep 600"),
+        &meta(),
+        ServerStart::WithCreate,
+        &|_| {},
+    )
+    .unwrap();
     assert_eq!(listed(&server).len(), 3);
     let gone = Persistence::new(server.tmux.clone(), session_name(KEY, "nope"));
     assert_eq!(gone.pane(), Ok(None));
@@ -387,6 +450,7 @@ async fn sessions_are_named_exactly() {
         session_name(KEY, "t1"),
         &sh("echo a; read l; exit 1"),
         &meta(),
+        ServerStart::WithCreate,
         &|_| {},
     )
     .unwrap();
@@ -395,6 +459,7 @@ async fn sessions_are_named_exactly() {
         session_name(KEY, "t10"),
         &sh("exec sleep 600"),
         &meta(),
+        ServerStart::WithCreate,
         &|_| {},
     )
     .unwrap();
@@ -561,4 +626,60 @@ fn a_test_server_ends_with_its_socket() {
     drop(server);
     assert!(runner.run(&commands::list()).is_err(), "the server still answers");
     assert!(!has_socket(), "the socket is still there");
+}
+
+/// A foreground server (`-D`), as the launch agent runs it, that ends with
+/// the test.
+struct ForegroundServer {
+    child: std::process::Child,
+    server: Server,
+}
+
+impl Drop for ForegroundServer {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+// TRS-FR-EPDW, TRS-FR-BPWZ, TRS-FR-GGBW: a server in the foreground answers
+// the probe with no session, holds a session that a create for the agent
+// makes, and ends with exit status 0 when its last session ends.
+#[test]
+fn a_foreground_server_ends_with_its_last_session() {
+    let server = server();
+    assert!(server.runner.run(&commands::server_probe()).is_err(), "no server yet");
+    assert!(server.runner.run(&commands::server_probe()).is_err(), "the probe starts no server");
+    let mut args = super::runner::base_args(&server.runner.socket);
+    args.push("-D".into());
+    let child = std::process::Command::new(&server.runner.program)
+        .args(&args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut fg = ForegroundServer { child, server };
+    let runner = fg.server.runner.clone();
+    wait_for("the server answers", || runner.run(&commands::server_probe()).is_ok());
+    let name = session_name(KEY, "t8");
+    create(
+        fg.server.tmux.clone(),
+        name.clone(),
+        &sh("exec sleep 600"),
+        &meta(),
+        ServerStart::Agent,
+        &|_| {},
+    )
+    .unwrap();
+    runner.run(&commands::pane_state(&name)).expect("the server holds the session");
+    runner.run(&commands::kill(&name)).unwrap();
+    let child = std::sync::Mutex::new(&mut fg.child);
+    let status = std::sync::Mutex::new(None);
+    wait_for("the server ends", || {
+        let ended = child.lock().unwrap().try_wait().ok().flatten();
+        *status.lock().unwrap() = ended;
+        ended.is_some()
+    });
+    assert!(status.into_inner().unwrap().unwrap().success());
 }

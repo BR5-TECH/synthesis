@@ -26,6 +26,11 @@ pub trait ProcessControl: Send + Sync {
     /// TRS-FR-CXSV: ends the process and removes what it runs in. It returns at
     /// once; the end is reported on the exit receiver.
     fn terminate(&self);
+    /// TRS-FR-CKIC, TRS-FR-HKHF: whether the process ended for the module
+    /// only, because no client reaches a process that can still run.
+    fn lost(&self) -> bool {
+        false
+    }
 }
 
 /// A running process, as a session holds it.

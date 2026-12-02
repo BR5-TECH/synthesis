@@ -213,7 +213,7 @@ mod tests {
         let registry = Registry::default();
         for i in 0..MAX_SESSIONS {
             let s = registry.add(format!("t{i}"), String::new(), host("/r")).unwrap();
-            s.process_ended(Some(0), EndReason::ProcessExited);
+            s.process_ended(EndReason::ClientLost);
         }
         assert!(registry.add("x".into(), String::new(), host("/r")).is_err());
         registry.remove("t3");

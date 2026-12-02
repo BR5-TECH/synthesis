@@ -171,6 +171,19 @@ describe("Terminal tabs", () => {
     expect(commands("detach_terminal")).toHaveLength(0);
   });
 
+  it("TRM-FR-FSEH: a running session that the backend removes after its process ended takes its tab away", async () => {
+    const a = session({ id: "a" });
+    const b = session({ id: "b" });
+    await seed([a, b]);
+    const { result } = renderHook(useHarness);
+    act(() => result.current.openTerminalTab(a));
+    act(() => result.current.openTerminalTab(b));
+    await seed([b]);
+    await waitFor(() => expect(result.current.tabs.some((t) => t.id === "terminal:a")).toBe(false));
+    expect(result.current.tabs.some((t) => t.id === "terminal:b")).toBe(true);
+    expect(commands("close_terminal")).toHaveLength(0);
+  });
+
   it("TRM-FR-XVJT: a session whose target is gone keeps its tab", async () => {
     const a = session({ id: "a" });
     await seed([a]);

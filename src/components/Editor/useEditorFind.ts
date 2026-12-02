@@ -40,6 +40,11 @@ export interface EditorFindDeps {
   session: EditSession;
   /** EXC-FR-VTUH / EXC-FR-QDMC: a modal is blocking the tab. */
   blocked: boolean;
+  /**
+   * EFR-FR-HLGY / EFR-FR-VSHV: whether the find panels are inert. Narrower than
+   * `blocked`: a read-only Editor searches, it only does not replace.
+   */
+  findBlocked: boolean;
   mode: EditMode;
   isMarkdown: boolean;
   editor: TiptapEditor | null;
@@ -70,6 +75,7 @@ export function useEditorFind(deps: EditorFindDeps) {
     sessions,
     session,
     blocked,
+    findBlocked,
     mode,
     isMarkdown,
     editor,
@@ -97,9 +103,22 @@ export function useEditorFind(deps: EditorFindDeps) {
    * EFR-FR-HLGY: while a modal blocks the tab both panels are inert along with
    * every other edit operation — nothing is matched or highlighted and the
    * replace actions have nothing to act on. The panel stays rendered so the
-   * query is not lost behind the modal.
+   * query is not lost behind the modal. A read-only Editor is not blocked for
+   * find (EFR-FR-VSHV): it matches and highlights, and `blocked` still refuses
+   * every replacement.
    */
-  const findActive = find.form !== null && !blocked;
+  const findActive = find.form !== null && !findBlocked;
+  /**
+   * EFR-FR-VSHV: what the band renders. A read-only Editor offers the Find panel
+   * alone, so a Find & Replace form held from an editable moment renders as
+   * Find. The held form is kept, and comes back when the Editor takes edits.
+   */
+  const replaceRefused = blocked && !findBlocked;
+  const shownFind = useMemo(
+    () =>
+      replaceRefused && find.form === "replace" ? { ...find, form: "find" as const } : find,
+    [replaceRefused, find],
+  );
 
   /**
    * ESH-FR-XXYW: the source file's syntax tokens, or `null` while it renders
@@ -560,7 +579,7 @@ export function useEditorFind(deps: EditorFindDeps) {
   }, [engine, replaceMatches]);
 
   return {
-    find,
+    find: shownFind,
     findActive,
     sourceTokens,
     sourceLayer,

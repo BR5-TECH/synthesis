@@ -328,8 +328,8 @@ fn setting_the_find_menu_state_before_the_menu_is_installed_is_inert() {
     let app = mock_app_with_window(dir.path());
     app.manage(FindMenuItems::<tauri::test::MockRuntime>::default());
 
-    set_find_menu_state(true, app.handle().clone(), app.state(), Default::default());
-    set_find_menu_state(false, app.handle().clone(), app.state(), Default::default());
+    set_find_menu_state(true, false, app.handle().clone(), app.state(), Default::default());
+    set_find_menu_state(false, false, app.handle().clone(), app.state(), Default::default());
 }
 
 #[test]

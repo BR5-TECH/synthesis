@@ -305,6 +305,10 @@ function LiveEditor({
   // nothing of the file, and an edit to it could only be lost or written over
   // the real file.
   const blocked = doc.conflict || doc.unreadable || readOnly === true;
+  // EFR-FR-VSHV: a read-only Editor still searches. Only the modal and an
+  // unreadable file make the find panels inert (EFR-FR-HLGY); read-only refuses
+  // the replace form and the replace actions alone, which `blocked` holds.
+  const findBlocked = doc.conflict || doc.unreadable;
 
   // EXC-FR-VTUH: the modal is blocking — editing is disabled while it is up.
   // `false` suppresses Tiptap's update event so toggling editability never
@@ -362,6 +366,7 @@ function LiveEditor({
     sessions,
     session,
     blocked,
+    findBlocked,
     mode,
     isMarkdown,
     editor,

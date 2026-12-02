@@ -3,6 +3,7 @@ import { EditorContent, useEditor } from "@tiptap/react";
 
 import { FRONTMATTER_RE, markdownExtensions } from "./markdownFidelity";
 import { useRichLinkHost } from "./linkFollow";
+import { ViewFindBand } from "./ViewFindBand";
 import type { EditMode } from "../state/editHistory";
 
 /**
@@ -63,6 +64,13 @@ export function DraftVersionReading({
   const linkHost = useRichLinkHost();
   const linkHostRef = useRef(linkHost);
   linkHostRef.current = linkHost;
+  /** EFR-FR-SROU: what the view Find panel searches — the reading as shown. */
+  const readingRef = useRef<HTMLDivElement>(null);
+  /**
+   * NAW-FR-LUYC / DCR-FR-YZFG: the view Find panel, above the reading and
+   * outside its zoom region, so the panel keeps the size of the tab's chrome.
+   */
+  const findBand = <ViewFindBand containerRef={readingRef} content={mode} />;
 
   const editor = useEditor(
     {
@@ -105,47 +113,54 @@ export function DraftVersionReading({
     // `<pre>` rather than a disabled textarea: there is nothing to type into,
     // and a disabled field reads as a control that has been taken away.
     return (
-      <div className="editor-tab draft-reading__tab editor-zoom" data-frontmatter="off">
-        <div className="editor__source-wrap draft-reading__page">
-          <pre
-            className="editor__source draft-reading__text"
-            data-zoom-scroller=""
-            data-testid="draft-version-reading"
-            role="document"
-            aria-readonly="true"
-            aria-label={label}
-            tabIndex={0}
-          >
-            {text}
-          </pre>
+      <>
+        {findBand}
+        <div ref={readingRef} className="editor-tab draft-reading__tab editor-zoom" data-frontmatter="off">
+          <div className="editor__source-wrap draft-reading__page">
+            <pre
+              className="editor__source draft-reading__text"
+              data-zoom-scroller=""
+              data-testid="draft-version-reading"
+              role="document"
+              aria-readonly="true"
+              aria-label={label}
+              tabIndex={0}
+            >
+              {text}
+            </pre>
+          </div>
         </div>
-      </div>
+      </>
     );
   }
 
   return (
-    <div
-      // EZM-FR-QGOU: a past version and a draft preview are zoom regions.
-      className="editor-tab draft-reading__tab editor-zoom"
-      // EDT-FR-63: the sheet gives up its top inset and top corners to the
-      // frontmatter region, so the two read as one page rather than two boxes.
-      data-frontmatter={frontmatter !== null ? "on" : "off"}
-    >
-      {frontmatter !== null && (
-        /* EDT-FR-18: the same visually distinct region above the rich body,
-           rendered rather than edited — a past version has no YAML to correct. */
-        <div className="editor__frontmatter">
-          <div className="editor__frontmatter-head">
-            <span className="editor__frontmatter-label">frontmatter</span>
+    <>
+      {findBand}
+      <div
+        ref={readingRef}
+        // EZM-FR-QGOU: a past version and a draft preview are zoom regions.
+        className="editor-tab draft-reading__tab editor-zoom"
+        // EDT-FR-63: the sheet gives up its top inset and top corners to the
+        // frontmatter region, so the two read as one page rather than two boxes.
+        data-frontmatter={frontmatter !== null ? "on" : "off"}
+      >
+        {frontmatter !== null && (
+          /* EDT-FR-18: the same visually distinct region above the rich body,
+             rendered rather than edited — a past version has no YAML to correct. */
+          <div className="editor__frontmatter">
+            <div className="editor__frontmatter-head">
+              <span className="editor__frontmatter-label">frontmatter</span>
+            </div>
+            <pre className="draft-reading__yaml">{frontmatter}</pre>
           </div>
-          <pre className="draft-reading__yaml">{frontmatter}</pre>
-        </div>
-      )}
-      <div className="editor__document">
-        <div className="editor" style={{ flex: 1, overflow: "auto" }} data-zoom-scroller="">
-          <EditorContent editor={editor} />
+        )}
+        <div className="editor__document">
+          <div className="editor" style={{ flex: 1, overflow: "auto" }} data-zoom-scroller="">
+            <EditorContent editor={editor} />
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }

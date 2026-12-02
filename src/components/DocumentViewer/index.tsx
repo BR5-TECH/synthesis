@@ -19,6 +19,7 @@ import type { DocumentViewMode } from "../../state/documentViewState";
 import type { DocumentText } from "../../types";
 import { DocumentMarkdown } from "./DocumentMarkdown";
 import { ViewSwitch } from "./ViewSwitch";
+import { ViewFindBand } from "../ViewFindBand";
 
 const UNAVAILABLE_CAUSES =
   "The file may have been moved, deleted, or made unreadable, it may not be valid UTF-8 text, or its source may have been removed.";
@@ -96,6 +97,9 @@ function Viewer({ documentId }: { documentId: string }) {
             <ViewSwitch mode={mode} onChange={choose} />
           </div>
         )}
+        {/* DTV-FR-THOH: the view Find panel, over both views, a `.txt`
+            document included. It matches the text the region shows. */}
+        <ViewFindBand containerRef={regionRef} content={mode} />
         <div
           ref={regionRef}
           // EZM-FR-QGOU: the text of a Document tab is a zoom region.

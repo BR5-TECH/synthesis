@@ -501,32 +501,41 @@ describe("the composer's text belongs to the draft (NAW-FR-15)", () => {
   });
 });
 
-describe("the search target of a draft (NAW-FR-57, NAW-FR-59)", () => {
-  it("names the live prompt's session only while the prompt is editable", () => {
+describe("the find surface of a draft (NAW-FR-57, NAW-FR-59, NAW-FR-LUYC)", () => {
+  it("NAW-FR-57, NAW-FR-LUYC: names the live prompt's session while the Editor shows it", () => {
     const store = new DraftSessionStore();
 
     // Nothing is searchable before the record has landed: there is no prompt
     // to search and no surface showing one.
+    expect(store.findSurface("d1")).toBeNull();
     expect(store.searchTarget("d1")).toBeNull();
 
     store.select("d1", "Untitled.md");
     expect(store.searchTarget("d1")).toBeNull();
 
     // The tab reports the live prompt is showing and takes edits.
-    store.setPromptEditable("d1", true);
+    store.setFindSurface("d1", "edit");
     expect(store.searchTarget("d1")).toBe(store.key("d1", "Untitled.md"));
 
-    // NAW-FR-09 / NAW-FR-44: a version being read, or a draft its graduation
-    // holds, is not editable — so the shell is given no target at all.
-    store.setPromptEditable("d1", false);
+    // NAW-FR-44 / EFR-FR-VSHV: a draft its graduation holds still shows its
+    // prompt in the Editor, which finds and does not replace.
+    store.setFindSurface("d1", "readOnly");
+    expect(store.findSurface("d1")).toBe("readOnly");
+    expect(store.searchTarget("d1")).toBe(store.key("d1", "Untitled.md"));
+
+    // NAW-FR-09 / EFR-FR-SROU: a version being read is a view, not a session.
+    store.setFindSurface("d1", "view");
+    expect(store.searchTarget("d1")).toBeNull();
+
+    store.setFindSurface("d1", null);
     expect(store.searchTarget("d1")).toBeNull();
   });
 
-  it("is per draft, notifies on a change alone, and goes with the draft", () => {
+  it("NAW-FR-57: is per draft, notifies on a change alone, and goes with the draft", () => {
     const store = new DraftSessionStore();
     store.select("d1", "Untitled.md");
     store.select("d2", "Other.md");
-    store.setPromptEditable("d1", true);
+    store.setFindSurface("d1", "edit");
 
     // One draft's answer says nothing about another's.
     expect(store.searchTarget("d2")).toBeNull();
@@ -534,16 +543,16 @@ describe("the search target of a draft (NAW-FR-57, NAW-FR-59)", () => {
     const listener = vi.fn();
     store.subscribe(listener);
     // Republishing the same answer costs the shell no re-render.
-    store.setPromptEditable("d1", true);
+    store.setFindSurface("d1", "edit");
     expect(listener).not.toHaveBeenCalled();
-    store.setPromptEditable("d1", false);
+    store.setFindSurface("d1", "view");
     expect(listener).toHaveBeenCalledTimes(1);
 
-    store.setPromptEditable("d1", true);
+    store.setFindSurface("d1", "edit");
     store.drop("d1");
     expect(store.searchTarget("d1")).toBeNull();
     store.select("d2", "Other.md");
-    store.setPromptEditable("d2", true);
+    store.setFindSurface("d2", "edit");
     store.clear();
     expect(store.searchTarget("d2")).toBeNull();
   });

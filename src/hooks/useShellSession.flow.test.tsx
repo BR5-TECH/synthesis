@@ -290,7 +290,8 @@ describe("Flow tab lifecycle (TAB-FR-12 / FLO-FR-28)", () => {
       (c) => c[0] === "set_find_menu_state",
     );
     expect(findMenuCalls[findMenuCalls.length - 1]?.[1]).toEqual({
-      enabled: false,
+      find: false,
+      findReplace: false,
     });
 
     // The accelerator arriving anyway opens nothing.

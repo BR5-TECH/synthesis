@@ -63,9 +63,16 @@ import { useSettledText } from "./settle";
 import { diagramEditorRequest, subscribeDiagramEditor } from "../DiagramEditor/store";
 import { coalescedRun } from "../../coalescedRun";
 import { DiffComparisonBody, DiffModeToolbar } from "./comparison";
+import { ViewFindBand } from "../ViewFindBand";
 import { useDiffLinkHost } from "./links";
 import { RichLinkHostContext } from "../linkFollow";
 import { holdEdit, runMainBranchWrite, WRITE_CANCELLED } from "../../state/mainBranchWrite";
+
+/**
+ * DFV-FR-OEJI: the line numbers, the signs, and the hunk headers are chrome,
+ * not text of a revision.
+ */
+const DIFF_CHROME = '.diff-line__gutter,.diff-line__sign,.diff-line[data-kind="hunk"]';
 
 export { DERIVE_SETTLE_MS } from "./settle";
 export { DiffComparisonBody, DiffModeToolbar } from "./comparison";
@@ -288,6 +295,12 @@ export function DiffView({ target, sessions }: DiffViewProps) {
             visualization={modes.visualization}
             rendering={rendering}
             richApplies={richApplies}
+          />
+          {/* DFV-FR-OEJI: the view Find panel above the comparison. */}
+          <ViewFindBand
+            containerRef={scrollMemory.bodyRef}
+            content={`${modes.visualization}/${rendering}`}
+            skip={DIFF_CHROME}
           />
           <div
             // EZM-FR-QGOU: the body of a Diff tab is a zoom region.
@@ -628,6 +641,13 @@ function DiffTargetView({
             conflict={doc.conflict}
           />
         }
+      />
+      {/* DFV-FR-OEJI: the view Find panel above the comparison. It matches the
+          text of both revisions as shown, and offers no replacement. */}
+      <ViewFindBand
+        containerRef={scrollMemory.bodyRef}
+        content={`${visualization}/${rendering}`}
+        skip={DIFF_CHROME}
       />
 
       {/* DFV-FR-38: Rich renders the document on the page an Editor tab sets its

@@ -32,6 +32,10 @@ import { rekeyDocumentScroll } from "./tabScroll";
  * Held in memory only and cleared when the project closes, exactly like the
  * artifact and Flow stores beside it.
  */
+
+/** NAW-FR-LUYC: which find surface a draft's tab shows (see `findSurface`). */
+export type DraftFindSurface = "edit" | "readOnly" | "view" | null;
+
 export interface DraftSession {
   draftId: string;
   /**
@@ -83,22 +87,19 @@ export interface DraftSession {
    */
   composerAttachments: { input: AttachmentInput; name: string }[];
   /**
-   * NAW-FR-57 / NAW-FR-59: whether the tab's find panels are reachable right
-   * now — true only while it is showing the **live prompt** of a draft that
-   * takes edits.
+   * NAW-FR-57 / NAW-FR-59 / NAW-FR-LUYC: which find surface the tab shows, as
+   * the tab knows it, so one rule decides the menu, the accelerator, and what
+   * the surface accepts.
    *
-   * Held here rather than in the workspace because the shell is what greys the
-   * Edit menu's two items and routes their accelerators (SNV-FR-43), and the
-   * shell cannot see inside the tab: whether a past version is being read
-   * (NAW-FR-09) and whether a graduation holds the draft (NAW-FR-44) are both
-   * the workspace's own knowledge. The workspace publishes the answer here and
-   * the shell reads it, so one rule decides the menu, the accelerator, and what
-   * the surface will accept.
-   *
-   * False until the workspace has mounted and read the draft's record, which is
-   * also the state a tab left reading a version is in.
+   * - `"edit"`: the live prompt takes edits — Find and Find & Replace.
+   * - `"readOnly"`: the live prompt of a draft its graduation holds — the
+   *   Editor's Find panel alone (EFR-FR-VSHV).
+   * - `"view"`: a past version being read — the view Find panel (EFR-FR-SROU).
+   * - `null`: nothing to search yet, or a draft whose storage is not the single
+   *   prompt (NAW-FR-41). This is the state until the workspace has mounted
+   *   and read the draft's record.
    */
-  promptEditable: boolean;
+  findSurface: DraftFindSurface;
 }
 
 export class DraftSessionStore {
@@ -157,7 +158,7 @@ export class DraftSessionStore {
         promptPath: null,
         composer: "",
         composerAttachments: [],
-        promptEditable: false,
+        findSurface: null,
       };
       this.sessions.set(draftId, session);
     }
@@ -228,29 +229,35 @@ export class DraftSessionStore {
   }
 
   /**
-   * NAW-FR-57 / NAW-FR-59: record whether this draft's find panels are
-   * reachable, as the tab showing it knows it. Notifies only on a change, so a
-   * workspace that republishes the same answer on every render costs the shell
-   * no re-render.
+   * NAW-FR-57 / NAW-FR-59 / NAW-FR-LUYC: record which find surface this draft's
+   * tab shows. Notifies only on a change, so a workspace that republishes the
+   * same answer on every render costs the shell no re-render.
    */
-  setPromptEditable(draftId: string, editable: boolean): void {
+  setFindSurface(draftId: string, surface: DraftFindSurface): void {
     const session = this.ensure(draftId);
-    if (session.promptEditable === editable) return;
-    session.promptEditable = editable;
+    if (session.findSurface === surface) return;
+    session.findSurface = surface;
     this.notify();
   }
 
+  /** NAW-FR-LUYC: the find surface the draft's tab last reported. */
+  findSurface(draftId: string): DraftFindSurface {
+    return this.sessions.get(draftId)?.findSurface ?? null;
+  }
+
   /**
-   * NAW-FR-57: the edit session of this draft's live prompt, or null while the
-   * prompt is not editable — a version being read, a draft its graduation
-   * holds, or a record that has not landed yet (NAW-FR-09, NAW-FR-44).
+   * NAW-FR-57 / NAW-FR-LUYC: the edit session of this draft's live prompt while
+   * the Editor shows it — editable, or held read-only by graduation — and null
+   * otherwise: a version being read, or a record that has not landed yet
+   * (NAW-FR-09).
    *
    * This is the key the find panels' state hangs off (NAW-FR-12), which is what
    * the shell needs to route an accelerator without reaching into the tab.
    */
   searchTarget(draftId: string): string | null {
     const session = this.sessions.get(draftId);
-    if (!session || !session.promptEditable || session.selected === null) {
+    if (!session || session.selected === null) return null;
+    if (session.findSurface !== "edit" && session.findSurface !== "readOnly") {
       return null;
     }
     return this.key(draftId, session.selected);

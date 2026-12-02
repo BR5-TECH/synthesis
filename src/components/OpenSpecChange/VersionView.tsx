@@ -7,7 +7,8 @@
  * here decides a hunk, opens a fragment discussion, or edits a file: a
  * version is a commit of the stream branch, and it is only read.
  */
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { ViewFindBand } from "../ViewFindBand";
 
 import type { ChangeDetail, ChangeVersionFile } from "../../types";
 import { formatRelative } from "../ProjectPicker";
@@ -52,7 +53,7 @@ function VersionFile({
         <span className="openspec-file__path t-meta">{file.path}</span>
         <span className="spacer" />
         {text !== null && (
-          <span className="openspec-mode" role="group" aria-label={`View of ${file.path}`}>
+          <span className="openspec-mode" role="group" aria-label={`View of ${file.path}`} data-view-find-skip>
             {(["rich", "source"] as const).map((m) => (
               <button
                 key={m}
@@ -144,6 +145,8 @@ export function VersionView({
   const [selected, setSelected] = useState<string | null>(null);
   const [modes, setModes] = useState<Record<string, FileMode>>({});
   const { collapsed, ref: bodyRef } = useCollapsedList();
+  /** OCW-FR-NGRN: what the view Find panel searches — the shown reading. */
+  const readingRef = useRef<HTMLDivElement>(null);
 
   const artifacts = useMemo(
     () => (files ? versionArtifacts(detail, files) : []),
@@ -182,6 +185,8 @@ export function VersionView({
           Compare with current
         </button>
       </div>
+      {/* OCW-FR-NGRN: the view Find panel over a shown version too. */}
+      <ViewFindBand containerRef={readingRef} content={`${comparing}:${shownId}`} />
       {error !== null ? (
         <p className="openspec-change__state" role="alert">
           {error}
@@ -191,7 +196,7 @@ export function VersionView({
           Reading the version…
         </p>
       ) : comparing ? (
-        <div className="editor-zoom openspec-change__reading" data-zoom-scroller="" role="region" aria-label="Comparison" tabIndex={0}>
+        <div ref={readingRef} className="editor-zoom openspec-change__reading" data-zoom-scroller="" role="region" aria-label="Comparison" tabIndex={0}>
           {compared.map((file) => (
             <ComparedFileView key={file.path} file={file} />
           ))}
@@ -211,6 +216,7 @@ export function VersionView({
             }
           >
             <div
+              ref={readingRef}
               className="editor-zoom openspec-change__reading" data-zoom-scroller=""
               role="region"
               aria-label="Reading pane"

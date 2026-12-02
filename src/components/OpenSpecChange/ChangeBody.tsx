@@ -3,7 +3,8 @@
  * (`../../../specifications/ui/OCW-openspec-change-workspace.md` OCW-FR-QIZW,
  * OCW-FR-ABUR, OCW-FR-COLR, OCW-FR-RRXG, OCW-FR-GCME).
  */
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
+import { ViewFindBand } from "../ViewFindBand";
 
 import type { EditorReview } from "../Editor/props";
 import type { ChangeArtifact, ChangeDetail, ChangeEditProposal, ChangeFile } from "../../types";
@@ -84,6 +85,8 @@ export function ChangeBody({
 
   // OCW-FR-GCME: the list collapses to a menu where the pane would be narrow.
   const { collapsed, ref: bodyRef } = useCollapsedList();
+  /** OCW-FR-NGRN: what the view Find panel searches — the reading pane as shown. */
+  const readingRef = useRef<HTMLDivElement>(null);
   // OCW-FR-QIZW / OCW-FR-RRXG: the artifacts of the schema, in order, with
   // their states and the count of the undecided hunks each holds.
   const items: NavItem[] = detail.artifacts.map((a) => ({
@@ -99,16 +102,21 @@ export function ChangeBody({
         collapsed={collapsed}
         nav={<ArtifactNav items={items} shown={shown} onChoose={onChoose} collapsed={collapsed} />}
       >
-        <div
-          className="editor-zoom openspec-change__reading" data-zoom-scroller=""
-          role="region"
-          aria-label="Reading pane"
-          tabIndex={0}
-          data-testid="openspec-reading"
-        >
-          {artifact && (
-            <ArtifactView artifact={artifact} detail={detail} files={files} viewing={viewing} />
-          )}
+        {/* OCW-FR-NGRN: the view Find panel above the reading pane. */}
+        <div className="openspec-change__pane">
+          <ViewFindBand containerRef={readingRef} content={shown} />
+          <div
+            ref={readingRef}
+            className="editor-zoom openspec-change__reading" data-zoom-scroller=""
+            role="region"
+            aria-label="Reading pane"
+            tabIndex={0}
+            data-testid="openspec-reading"
+          >
+            {artifact && (
+              <ArtifactView artifact={artifact} detail={detail} files={files} viewing={viewing} />
+            )}
+          </div>
         </div>
       </NavLayout>
     </div>

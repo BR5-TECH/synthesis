@@ -11,6 +11,7 @@ import {
   setTextViewState,
 } from "../state/documentViewState";
 import { targetForTab } from "../state/notificationAddress";
+import { patchViewFind, resetViewFindForTest, viewFindOf } from "../state/viewFind";
 import type { DocumentEntry } from "../types";
 
 // The viewer tabs of the Documents collection in the shell session
@@ -49,6 +50,7 @@ const fireEvent = (name: string, payload: unknown) =>
 
 beforeEach(() => {
   resetPanelReveals();
+  resetViewFindForTest();
   resetViewStateForTest();
   eventHandlers = [];
   invokeMock.mockReset();
@@ -408,5 +410,44 @@ describe("OVW-FR-VYPG: the viewer state belongs to the tab", () => {
     act(() => result.current.openDocument(pdfEntry));
     await waitFor(() => expect(result.current.tabs).toHaveLength(3));
     expect(getTextViewState(entry().id).mode).toBe("source");
+  });
+});
+
+describe("the Find menu over a Document tab (SNV-FR-LMSB, EFR-FR-DTSD)", () => {
+  it("SNV-FR-LMSB, SNV-FR-DXPS, SNV-FR-KVPO: a Document tab enables Find alone, and Find opens the tab's own view Find panel", async () => {
+    const { result } = renderHook(() => useShellSession());
+    act(() => result.current.openDocument(entry()));
+    act(() => result.current.openDocument(textEntry));
+    const [first, second] = result.current.tabs.filter((t) => t.kind === "document");
+
+    expect(result.current.findEnabled).toBe(true);
+    expect(result.current.findReplaceEnabled).toBe(false);
+    await waitFor(() => {
+      const pushes = invokeMock.mock.calls.filter((c) => c[0] === "set_find_menu_state");
+      expect(pushes[pushes.length - 1]?.[1]).toEqual({ find: true, findReplace: false });
+    });
+
+    act(() => result.current.requestFind("find"));
+    expect(viewFindOf(second.id).form).toBe("find");
+    // The other Document tab keeps its own, closed panel.
+    expect(viewFindOf(first.id).form).toBeNull();
+  });
+
+  it("EFR-FR-DTSD: closing the tab drops its view Find state, so a new tab for the document starts closed", async () => {
+    const { result } = renderHook(() => useShellSession());
+    act(() => result.current.openDocument(entry()));
+    const tab = result.current.tabs.find((t) => t.kind === "document")!;
+    act(() => result.current.requestFind("find"));
+    act(() => patchViewFind(tab.id, { query: "kept" }));
+
+    await act(async () => {
+      await result.current.closeTab(tab.id);
+    });
+    expect(viewFindOf(tab.id)).toEqual({ form: null, query: "", mode: "literal_insensitive" });
+
+    act(() => result.current.openDocument(entry()));
+    const reopened = result.current.tabs.find((t) => t.kind === "document")!;
+    expect(viewFindOf(reopened.id).form).toBeNull();
+    expect(viewFindOf(reopened.id).query).toBe("");
   });
 });

@@ -233,28 +233,32 @@ describe("find and replace over the live prompt (NAW-FR-57 … NAW-FR-59)", () =
     expect(activeMode()).toHaveTextContent(/^\.\*/);
   });
 
-  it("NAW-FR-59: a version being read offers the shell no search surface", async () => {
+  it("NAW-FR-59, NAW-FR-LUYC: a version being read offers the shell a view, not an editing search surface", async () => {
     stub({ history: threeVersions });
     const { drafts } = renderWorkspace();
     await screen.findByRole("button", { name: "Edit as Markdown source" });
     await waitFor(() =>
       expect(drafts.searchTarget("d1")).toBe(drafts.key("d1", PROMPT)),
     );
+    expect(drafts.findSurface("d1")).toBe("edit");
 
     await showRail();
     await userEvent.click(versionRows()[0]);
     await screen.findByTestId("draft-version-reading");
 
-    // NAW-FR-09: the reading is read-only and gains no editing search surface.
-    await waitFor(() => expect(drafts.searchTarget("d1")).toBeNull());
+    // NAW-FR-09 / NAW-FR-LUYC: the reading is read-only, so the shell routes
+    // Find to its view Find panel and gets no editing search surface.
+    await waitFor(() => expect(drafts.findSurface("d1")).toBe("view"));
+    expect(drafts.searchTarget("d1")).toBeNull();
 
-    // NAW-FR-10: the return puts it back within reach.
+    // NAW-FR-10: the return puts the editing surface back within reach.
     await userEvent.click(
       screen.getByRole("button", { name: /Back to live prompt/ }),
     );
     await waitFor(() =>
       expect(drafts.searchTarget("d1")).toBe(drafts.key("d1", PROMPT)),
     );
+    expect(drafts.findSurface("d1")).toBe("edit");
   });
 
   it("NAW-FR-59: an archived draft searches exactly as an active one does", async () => {

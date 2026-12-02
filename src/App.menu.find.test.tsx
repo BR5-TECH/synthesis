@@ -8,6 +8,7 @@ import { treeCommand } from "./test/treeCommands";
 import type { TreeNode } from "./types";
 import { resetAppPreferencesCache } from "./state/appPreferences";
 import { resetLayoutPreferencesCache } from "./state/layoutPreferences";
+import { resetViewFindForTest } from "./state/viewFind";
 
 const listenMock = vi.mocked(listen);
 
@@ -202,6 +203,7 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
 }
 
 beforeEach(() => {
+  resetViewFindForTest();
   busHandlers = {};
   refreshListeners();
   listenMock.mockClear();
@@ -247,14 +249,17 @@ async function fireMenu(event: string) {
  * enablement the frontend pushes and what an activation does when it arrives.
  */
 describe("Edit menu find wiring (SNV-FR-43)", () => {
-  /** The enabled flag of the most recent `set_find_menu_state` push. */
-  const lastFindEnabled = () => {
+  /** The two flags of the most recent `set_find_menu_state` push. */
+  const lastFindState = () => {
     const calls = invokeMock.mock.calls.filter(
       (c) => c[0] === "set_find_menu_state",
     );
-    return (calls[calls.length - 1]?.[1] as { enabled: boolean } | undefined)
-      ?.enabled;
+    return calls[calls.length - 1]?.[1] as
+      | { find: boolean; findReplace: boolean }
+      | undefined;
   };
+  /** The Find flag of the most recent push. */
+  const lastFindEnabled = () => lastFindState()?.find;
 
   it("EFR-FR-AYNZ, EFR-FR-ABHF, EFR-FR-ABVQ: Find opens the panel in the active Editor tab and toggles it closed", async () => {
     render(<App />);
@@ -313,16 +318,20 @@ describe("Edit menu find wiring (SNV-FR-43)", () => {
     expect(screen.queryByTestId("find-panel")).not.toBeInTheDocument();
   });
 
-  it("SNV-FR-43, EFR-FR-AYNZ: the items are Editor-scoped — enabled on an Editor tab, greyed out elsewhere", async () => {
+  it("SNV-FR-43, SNV-FR-LMSB, SNV-FR-DXPS: both items are enabled on an Editor tab and greyed out on the Dashboard", async () => {
     render(<App />);
     await enterIde();
 
-    // The Dashboard is the opening tab and owns no editing surface.
-    await waitFor(() => expect(lastFindEnabled()).toBe(false));
+    // The Dashboard is the opening tab and shows no document.
+    await waitFor(() =>
+      expect(lastFindState()).toEqual({ find: false, findReplace: false }),
+    );
 
     await userEvent.click(await screen.findByText("a.md"));
     await screen.findByRole("button", { name: "Edit as Markdown source" });
-    await waitFor(() => expect(lastFindEnabled()).toBe(true));
+    await waitFor(() =>
+      expect(lastFindState()).toEqual({ find: true, findReplace: true }),
+    );
   });
 
   it("SNV-FR-43, EFR-FR-AYNZ: an activation on a non-Editor tab opens nothing", async () => {
@@ -489,7 +498,7 @@ describe("Edit menu find wiring (SNV-FR-43)", () => {
     expect(screen.queryByTestId("find-panel")).not.toBeInTheDocument();
   });
 
-  it("NAW-FR-57, NAW-FR-59, SNV-FR-43 / NAW-FR-09, NAW-FR-44: a draft reading a past version disables both items and opens nothing", async () => {
+  it("NAW-FR-59, NAW-FR-LUYC, SNV-FR-DXPS, EFR-FR-SROU, EFR-FR-SOQM: a draft reading a past version offers the view Find panel and no Find & Replace", async () => {
     // NAW-FR-40 / DHS-FR-10: the rail's list, and the one version it holds.
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
       if (cmd === "list_draft_history") {
@@ -536,24 +545,42 @@ describe("Edit menu find wiring (SNV-FR-43)", () => {
     );
     await screen.findByTestId("draft-version-reading");
 
-    // NAW-FR-59: both items are greyed out, and an activation that arrived
-    // anyway opens no panel and changes no text.
-    await waitFor(() => expect(lastFindEnabled()).toBe(false));
-    await fireMenu("menu:find");
+    // NAW-FR-LUYC / SNV-FR-DXPS: Find stays enabled, Find & Replace is greyed
+    // out, and ⌘R that arrived anyway opens nothing (EFR-FR-SOQM).
+    await waitFor(() =>
+      expect(lastFindState()).toEqual({ find: true, findReplace: false }),
+    );
     await fireMenu("menu:find-replace");
     expect(screen.queryByTestId("find-panel")).not.toBeInTheDocument();
+
+    // EFR-FR-SROU / EFR-FR-NGUE: ⌘F opens the view Find panel over the
+    // version, which matches the text the reading shows and has no
+    // replacement row.
+    await fireMenu("menu:find");
+    const band = await screen.findByTestId("view-find-band");
+    expect(within(band).getByTestId("find-panel")).toHaveAttribute("data-form", "find");
+    expect(within(band).queryByLabelText("Replace with")).not.toBeInTheDocument();
+    await userEvent.type(within(band).getByLabelText("Find"), "as it");
+    expect(within(band).getByTestId("find-count")).toHaveTextContent("1/1");
     expect(screen.getByTestId("draft-version-reading")).toBeInTheDocument();
+
+    // EFR-FR-SOQM: a second ⌘F closes it.
+    await fireMenu("menu:find");
+    expect(screen.queryByTestId("view-find-band")).not.toBeInTheDocument();
 
     // NAW-FR-10: the return to the live prompt makes them reachable again.
     await userEvent.click(
       screen.getByRole("button", { name: /Back to live prompt/ }),
     );
-    await waitFor(() => expect(lastFindEnabled()).toBe(true));
+    await waitFor(() =>
+      expect(lastFindState()).toEqual({ find: true, findReplace: true }),
+    );
     await fireMenu("menu:find");
     expect(await screen.findByTestId("find-panel")).toBeInTheDocument();
+    expect(screen.queryByTestId("view-find-band")).not.toBeInTheDocument();
   });
 
-  it("SNV-FR-43, NAW-FR-09, NAW-FR-44, NAW-FR-59: a draft its graduation holds read-only disables both items", async () => {
+  it("NAW-FR-59, NAW-FR-LUYC, EFR-FR-VSHV, SNV-FR-DXPS: a draft its graduation holds offers Find and no Find & Replace", async () => {
     // NAW-FR-44: a non-terminal run holds the prompt, so it takes no edit.
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
       if (cmd === "get_draft_graduation") {
@@ -595,7 +622,20 @@ describe("Edit menu find wiring (SNV-FR-43)", () => {
     await enterIde();
     await openDraftTab();
 
-    await waitFor(() => expect(lastFindEnabled()).toBe(false));
+    await waitFor(() =>
+      expect(lastFindState()).toEqual({ find: true, findReplace: false }),
+    );
+
+    // EFR-FR-VSHV: ⌘R opens nothing over the read-only prompt…
+    await fireMenu("menu:find-replace");
+    expect(screen.queryByTestId("find-panel")).not.toBeInTheDocument();
+
+    // …and ⌘F opens the Editor's own Find panel, with no replacement row.
+    await fireMenu("menu:find");
+    expect(await screen.findByTestId("find-panel")).toHaveAttribute("data-form", "find");
+    expect(screen.queryByLabelText("Replace with")).not.toBeInTheDocument();
+    await fireMenu("menu:find-replace");
+    expect(screen.getByTestId("find-panel")).toHaveAttribute("data-form", "find");
     await fireMenu("menu:find");
     expect(screen.queryByTestId("find-panel")).not.toBeInTheDocument();
   });

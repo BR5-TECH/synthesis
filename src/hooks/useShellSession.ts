@@ -5,6 +5,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useMenuStatePush } from "./shell/useMenuStatePush";
+import { pruneViewFind } from "../state/viewFind";
 import { useTerminalPins, useTerminalTabs } from "./shell/useTerminalTabs";
 import * as api from "./../api";
 import { EditSessionStore } from "../state/editSessions";
@@ -526,6 +528,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     saveEnabled,
     saveAllEnabled,
     findEnabled,
+    findReplaceEnabled,
     requestSave,
     requestSaveAll,
     requestFind,
@@ -539,17 +542,18 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     focusDraft,
   });
 
-  // Push the two enabled states to the native menu (SNV-FR-28 / SNV-FR-30).
-  // Greying the item is what disables its accelerator too, so this is also what
-  // makes ⌘S a no-op on a Dashboard tab. Best-effort: a menu that cannot be
-  // updated must not break the shell's render.
-  useEffect(() => {
-    void api.setSaveMenuState(saveEnabled, saveAllEnabled).catch(() => {});
-  }, [saveEnabled, saveAllEnabled]);
+  // SNV-FR-KYRO: the native menu follows the focused window's state.
+  useMenuStatePush({
+    save: saveEnabled,
+    saveAll: saveAllEnabled,
+    find: findEnabled,
+    findReplace: findReplaceEnabled,
+  });
 
+  // EFR-FR-DTSD: a view Find panel's state goes with its tab.
   useEffect(() => {
-    void api.setFindMenuState(findEnabled).catch(() => {});
-  }, [findEnabled]);
+    pruneViewFind(new Set(tabs.map((t) => t.id)));
+  }, [tabs]);
 
   /**
    * SWN-FR-13: open the Settings child window, on the section `address` names
@@ -982,6 +986,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     requestSaveAll,
     requestFind,
     findEnabled,
+    findReplaceEnabled,
     // lifecycle
     loadProject,
     openAnother,

@@ -17,6 +17,7 @@ import type { FlowSessionStore } from "../../state/flowSessions";
 import type { DraftSessionStore } from "../../state/draftSessions";
 import type { SpecMapSessionStore } from "../../state/specMap/session";
 import { nextFindForm, type FindForm } from "../../state/findState";
+import { toggleViewFind } from "../../state/viewFind";
 import type { Tab } from "../../types";
 
 export interface SaveActionDeps {
@@ -35,6 +36,7 @@ export interface SaveActions {
   saveEnabled: boolean;
   saveAllEnabled: boolean;
   findEnabled: boolean;
+  findReplaceEnabled: boolean;
   requestSave: () => Promise<void>;
   requestSaveAll: () => Promise<void>;
   requestFind: (requested: FindForm) => void;
@@ -88,59 +90,105 @@ export function createSaveActions(deps: SaveActionDeps): SaveActions {
     drafts.dirtyIds().length > 0;
 
   /**
-   * SNV-FR-43: Find and Find & Replace are scoped to the tabs that present a
-   * Markdown editing surface with the find panels above it — an Editor tab, and
-   * a New Artifact tab showing its live prompt (NAW-FR-57). Both are greyed out
-   * everywhere else, which is what makes ⌘F and ⌘R do nothing on a Dashboard or
-   * a Flow tab rather than reaching the universal search bar (FLO-FR-13), and
-   * what keeps them inert over a draft's past version or a draft its graduation
-   * holds read-only (NAW-FR-09, NAW-FR-44, NAW-FR-59).
+   * SNV-FR-43 / SNV-FR-LMSB / SNV-FR-DXPS: what ⌘F and ⌘R reach in the active
+   * tab, and so whether each Edit-menu item is enabled.
+   *
+   * - `edit`: a document with an edit session — an Editor tab, or a draft's
+   *   live prompt (NAW-FR-57). Its find state lives on that session
+   *   (EFR-FR-GBJT). `replace` says whether Find & Replace is offered: a draft
+   *   its graduation holds shows a read-only Editor that finds only
+   *   (EFR-FR-VSHV).
+   * - `view`: a read-only view — a draft's past version, a draft preview, a
+   *   Document, an OpenSpec change, or a Diff tab. Its view Find panel keeps
+   *   its state per tab (EFR-FR-SROU, EFR-FR-DTSD) and offers Find only.
+   *
+   * Every other tab has no target, which greys both items out and so makes ⌘F
+   * and ⌘R do nothing on a Dashboard or a Flow tab (FLO-FR-13).
    *
    * The target names the store the panel's state hangs off as well as the key
-   * within it, because a draft's prompt is edited in its own session store. Both
-   * are `EditSessionStore`s carrying the same retained find state (EFR-FR-GBJT /
-   * NAW-FR-12), so one routing serves both and neither gets a command path of
-   * its own.
+   * within it, because a draft's prompt is edited in its own session store.
    */
-  const findTarget: { store: EditSessionStore; id: string } | null = (() => {
-    if (activeSaveTab?.kind === "editor" && activeSaveTab.artifactId) {
-      return { store: sessions, id: activeSaveTab.artifactId };
+  type FindTarget =
+    | { kind: "edit"; store: EditSessionStore; id: string; replace: boolean }
+    | { kind: "view"; tabId: string };
+  const findTarget: FindTarget | null = (() => {
+    const tab = activeSaveTab;
+    if (!tab) return null;
+    if (tab.kind === "editor" && tab.artifactId) {
+      return { kind: "edit", store: sessions, id: tab.artifactId, replace: true };
     }
-    if (activeSaveTab?.kind === "draft" && activeSaveTab.draftId) {
-      // NAW-FR-57: the tab answers for its own draft — a live prompt that takes
-      // edits names its session, and everything else names nothing.
-      const id = drafts.searchTarget(activeSaveTab.draftId);
-      return id === null ? null : { store: drafts.docs, id };
+    if (tab.kind === "draft" && tab.draftId) {
+      // NAW-FR-57 / NAW-FR-LUYC: the tab answers for its own draft.
+      const surface = drafts.findSurface(tab.draftId);
+      if (surface === "view") return { kind: "view", tabId: tab.id };
+      const id = drafts.searchTarget(tab.draftId);
+      return id === null
+        ? null
+        : { kind: "edit", store: drafts.docs, id, replace: surface === "edit" };
+    }
+    if (
+      tab.kind === "draftPreview" ||
+      tab.kind === "document" ||
+      tab.kind === "openspecChange" ||
+      tab.kind === "diff"
+    ) {
+      // A PDF tab is a `pdf` kind with its own search (PDV), so it is not here.
+      return { kind: "view", tabId: tab.id };
     }
     return null;
   })();
   const findEnabled = findTarget !== null;
+  const findReplaceEnabled = findTarget?.kind === "edit" && findTarget.replace;
 
   /**
-   * SNV-FR-43 / EFR-FR-AYNZ / EFR-FR-BJUY: route a find accelerator to the active
-   * tab's own document — an artifact, or a draft's live prompt (NAW-FR-57). The
-   * panel's state belongs to that document (EFR-FR-GBJT, NAW-FR-12), so toggling
-   * it here is all the shell has to do: whichever surface is showing that
-   * document renders the result, and the menu does exactly what the accelerator
-   * does because it is the same call.
+   * SNV-FR-KVPO / EFR-FR-AYNZ / EFR-FR-BJUY / EFR-FR-SOQM: route a find
+   * accelerator to the active tab's own panel. The menu does exactly what the
+   * accelerator does because it is the same call.
    */
   const requestFind = (requested: FindForm) => {
     // One record per request either way, and none of them carries what the
     // author typed: the query is their own content, so what is recorded is the
     // form asked for, the kind of tab it reached, and the outcome.
     const tabKind = activeSaveTab?.kind ?? "none";
-    const session = findTarget ? findTarget.store.get(findTarget.id) : undefined;
-    // EFR-FR-HLGY: while a modal blocks the tab both panels are inert, so the
-    // accelerator opens nothing there either.
-    if (!findTarget || session?.conflict) {
-      logDebug(["frontend"], "find request opened no panel", {
+    if (findTarget?.kind === "view") {
+      // EFR-FR-SOQM: ⌘R opens nothing over a read-only view.
+      if (requested === "replace") {
+        logDebug(["frontend"], "find request opened no panel", {
+          requested,
+          tabKind,
+          reason: "read-only view",
+        });
+        return;
+      }
+      const form = toggleViewFind(findTarget.tabId);
+      logDebug(["frontend"], "view find panel routed to the active tab", {
         requested,
         tabKind,
-        reason: findTarget ? "surface blocked" : "no searchable surface",
+        form: form ?? "closed",
       });
       return;
     }
-    const form = nextFindForm(session?.find.form ?? null, requested);
+    const session = findTarget ? findTarget.store.get(findTarget.id) : undefined;
+    // EFR-FR-HLGY: while a modal blocks the tab both panels are inert, so the
+    // accelerator opens nothing there either. EFR-FR-VSHV: a read-only Editor
+    // opens no Find & Replace.
+    if (!findTarget || session?.conflict || (requested === "replace" && !findTarget.replace)) {
+      logDebug(["frontend"], "find request opened no panel", {
+        requested,
+        tabKind,
+        reason: !findTarget
+          ? "no searchable surface"
+          : session?.conflict
+            ? "surface blocked"
+            : "read-only surface",
+      });
+      return;
+    }
+    // A read-only Editor renders a held Find & Replace form as Find
+    // (EFR-FR-VSHV), so ⌘F toggles from what the author sees.
+    const held = session?.find.form ?? null;
+    const shown = !findTarget.replace && held === "replace" ? "find" : held;
+    const form = nextFindForm(shown, requested);
     logDebug(["frontend"], "find panel routed to the active tab", {
       requested,
       tabKind,
@@ -212,6 +260,7 @@ export function createSaveActions(deps: SaveActionDeps): SaveActions {
     saveEnabled,
     saveAllEnabled,
     findEnabled,
+    findReplaceEnabled,
     requestSave,
     requestSaveAll,
     requestFind,

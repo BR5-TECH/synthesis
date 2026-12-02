@@ -62,25 +62,62 @@ pub fn set_save_menu_state<R: tauri::Runtime>(
     items: tauri::State<'_, SaveMenuItems<R>>,
 ) {
     let (save_item, save_all_item) = items.handles();
-    if save_item.is_none() && save_all_item.is_none() {
+    set_items_enabled(&app, "save", [(save_item, save), (save_all_item, save_all)]);
+}
+
+/// Set the enabled state of menu items on the main thread, and log each
+/// failure. `what` names the item group in the log; no record carries more
+/// than that name and a count.
+fn set_items_enabled<R: tauri::Runtime, const N: usize>(
+    app: &tauri::AppHandle<R>,
+    what: &'static str,
+    items: [(Option<tauri::menu::MenuItem<R>>, bool); N],
+) {
+    if items.iter().all(|(item, _)| item.is_none()) {
+        // The frontend can push before `install_app_menu` stores the handles.
+        crate::logging::log_debug(
+            app,
+            &crate::logging::BUFFER,
+            &[crate::logging::Domain::Backend],
+            "menu state push arrived before the menu was installed",
+            crate::log_fields! { "items" => what },
+        );
         return;
     }
-    let _ = app.run_on_main_thread(move || {
-        if let Some(item) = save_item {
-            let _ = item.set_enabled(save);
-        }
-        if let Some(item) = save_all_item {
-            let _ = item.set_enabled(save_all);
+    let sink = app.clone();
+    let hopped = app.run_on_main_thread(move || {
+        let failed = items
+            .iter()
+            .filter_map(|(item, enabled)| item.as_ref().map(|i| i.set_enabled(*enabled)))
+            .filter(Result::is_err)
+            .count();
+        if failed > 0 {
+            crate::logging::log_warn(
+                &sink,
+                &crate::logging::BUFFER,
+                &[crate::logging::Domain::Backend],
+                "menu items could not be updated",
+                crate::log_fields! { "items" => what, "failed" => failed },
+            );
         }
     });
+    if let Err(error) = hopped {
+        crate::logging::log_warn(
+            app,
+            &crate::logging::BUFFER,
+            &[crate::logging::Domain::Backend],
+            "menu update could not reach the main thread",
+            crate::log_fields! { "items" => what, "error" => error.to_string() },
+        );
+    }
 }
 
 /// Handles on the two Edit-menu items whose enabled state is *live*
 /// (SNV-FR-43). Managed state, populated by `install_app_menu`.
 ///
 /// Separate from `SaveMenuItems` because the two pairs answer to different
-/// conditions — Save to whether anything is unsaved, Find to whether an Editor
-/// is the active surface — and the frontend recomputes them independently.
+/// conditions — Save to whether anything is unsaved, Find to whether the active
+/// tab shows a document — and the frontend recomputes them independently.
 pub struct FindMenuItems<R: tauri::Runtime> {
     find: Mutex<Option<tauri::menu::MenuItem<R>>>,
     find_replace: Mutex<Option<tauri::menu::MenuItem<R>>>,
@@ -116,13 +153,16 @@ impl<R: tauri::Runtime> FindMenuItems<R> {
     }
 }
 
-/// SNV-FR-43: set whether Find and Find & Replace are enabled.
+/// SNV-FR-43 / SNV-FR-LMSB / SNV-FR-DXPS: set whether Find and Find & Replace
+/// are enabled.
 ///
-/// Both answer to the same condition — an Editor is the active surface — which
-/// only the frontend knows, so it pushes the answer here whenever the active tab
-/// changes. Greying the native item is what disables its accelerator too, so a
-/// disabled Find makes ⌘F do nothing on a Dashboard tab rather than firing an
-/// event the frontend would have to discard.
+/// The two answer to different conditions, which only the frontend knows:
+/// Find to whether the active tab shows a document in Rich or Source, and
+/// Find & Replace to whether that document is editable text. The frontend of
+/// the focused window pushes both whenever they change and each time the
+/// window gains focus (SNV-FR-KYRO). Greying the native item is what disables
+/// its accelerator too, so a disabled Find makes ⌘F do nothing on a Dashboard
+/// tab rather than firing an event the frontend would have to discard.
 ///
 /// Menu mutation must happen on the main thread on macOS, so the setters are
 /// hopped there. Best-effort throughout: a menu that cannot be updated must not
@@ -130,22 +170,13 @@ impl<R: tauri::Runtime> FindMenuItems<R> {
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub fn set_find_menu_state<R: tauri::Runtime>(
-    enabled: bool,
+    find: bool,
+    find_replace: bool,
     app: tauri::AppHandle<R>,
     items: tauri::State<'_, FindMenuItems<R>>,
 ) {
-    let (find, find_replace) = items.handles();
-    if find.is_none() && find_replace.is_none() {
-        return;
-    }
-    let _ = app.run_on_main_thread(move || {
-        if let Some(item) = find {
-            let _ = item.set_enabled(enabled);
-        }
-        if let Some(item) = find_replace {
-            let _ = item.set_enabled(enabled);
-        }
-    });
+    let (find_item, find_replace_item) = items.handles();
+    set_items_enabled(&app, "find", [(find_item, find), (find_replace_item, find_replace)]);
 }
 
 /// The application menu plus the handles whose enabled state changes later.

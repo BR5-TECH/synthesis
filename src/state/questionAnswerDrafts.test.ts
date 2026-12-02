@@ -4,8 +4,10 @@ import {
   forgetEveryDraft,
   forgetSet,
   recallAnswer,
+  recallPage,
   reconcile,
   rememberAnswer,
+  rememberPage,
 } from "./questionAnswerDrafts";
 
 describe("the unsent answer draft", () => {
@@ -132,5 +134,24 @@ describe("the unsent answer draft", () => {
     expect(recallAnswer("s1", 1)).toEqual({ selected: null, ownWords: false, typed: "", note: "" });
     // And no other set's draft went with it.
     expect(recallAnswer("s2", 1)).toEqual({ selected: 2, ownWords: false, typed: "", note: "other" });
+  });
+
+  it("DQA-FR-PHKE: holds the page of the last move per set, and none for a set never paged", () => {
+    expect(recallPage("s1")).toBeNull();
+    rememberPage("s1", 2);
+    rememberPage("s1", 1);
+    rememberPage("s2", 3);
+    expect(recallPage("s1")).toBe(1);
+    expect(recallPage("s2")).toBe(3);
+  });
+
+  it("DQA-FR-PHKE, DQA-FR-HCTM: the page goes with the draft of its set, and with every draft", () => {
+    rememberPage("s1", 2);
+    rememberPage("s2", 3);
+    forgetSet("s1");
+    expect(recallPage("s1")).toBeNull();
+    expect(recallPage("s2")).toBe(3);
+    forgetEveryDraft();
+    expect(recallPage("s2")).toBeNull();
   });
 });

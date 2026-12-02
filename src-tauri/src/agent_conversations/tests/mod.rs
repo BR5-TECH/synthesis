@@ -680,6 +680,7 @@ mod support;
 // than that.
 use support::*;
 
+mod advisor_panel;
 mod advisors_tool;
 mod agent_group_delivery;
 mod agent_groups;

@@ -27,6 +27,8 @@
  * (DQA-FR-WKTP).
  */
 
+import { logDebug } from "../logging";
+
 /** DQA-FR-EGZS: the parts of one question's unsent answer. */
 export interface QuestionDraftAnswer {
   /**
@@ -142,6 +144,23 @@ export function reconcile(setId: string, positions: Iterable<number>): void {
 export function forgetSet(setId: string): void {
   bySet.delete(setId);
   refusals.delete(setId);
+  pages.delete(setId);
+}
+
+/** set id -> the page of the last move in that set. */
+const pages = new Map<string, number>();
+
+/**
+ * DQA-FR-PHKE: the page of the last move in a set, held with the draft, so a
+ * block that mounts again after a tab switch shows it.
+ */
+export function rememberPage(setId: string, page: number): void {
+  pages.set(setId, page);
+  logDebug(["frontend"], "a question set page was kept", { setId, page });
+}
+
+export function recallPage(setId: string): number | null {
+  return pages.get(setId) ?? null;
 }
 
 /** set id -> the text of the refusal that the last submission met. */
@@ -165,4 +184,5 @@ export function recallRefusal(setId: string): string | null {
 export function forgetEveryDraft(): void {
   bySet.clear();
   refusals.clear();
+  pages.clear();
 }

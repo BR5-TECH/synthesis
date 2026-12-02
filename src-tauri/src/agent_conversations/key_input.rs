@@ -27,7 +27,7 @@ fn key_arguments(tool: &str) -> &'static [&'static str] {
         "load_skill" | "propose_new_change" => &["name"],
         "propose_change_edits" | "propose_prompt_changes" | "propose_diagram_changes" => &["path"],
         // AGC-FR-HVQD: the tool list shows what Meta asked its advisors.
-        super::advisors::ADVISORS_TOOL_NAME => &["question"],
+        super::advisors::ADVISORS_TOOL_NAME => &["brief"],
         crate::tools::web_search::ENTRY_TYPE => &["query"],
         crate::tools::web_fetch::ENTRY_TYPE => &["url"],
         _ => &[],
@@ -110,11 +110,11 @@ mod tests {
         );
     }
 
-    // CVL-FR-DUUO, AGC-FR-HVQD: a call of the advisors tool names the question
-    // that Meta asked.
+    // CVL-FR-DUUO, AGC-FR-HVQD: a call of the advisors tool names the brief
+    // that Meta gave.
     #[test]
-    fn an_advisors_call_names_its_question() {
-        let args = serde_json::json!({ "question": "  What is the risk?  " });
+    fn an_advisors_call_names_its_brief() {
+        let args = serde_json::json!({ "brief": "  What is the risk?  " });
         assert_eq!(key_input_of("ask_advisors", &args).as_deref(), Some("What is the risk?"));
         assert_eq!(key_input_of("ask_advisors", &serde_json::json!({})), None);
     }

@@ -34,7 +34,9 @@ import { openingHunkOf } from "./hunkDiscussion";
 import { COMPOSER_KEY } from "../../hooks/useDiscussions";
 import {
   expandColumnHistory,
+  patchDiscussionRail,
   useDiscussionColumn,
+  useDiscussionRail,
   type ColumnKey,
 } from "../../state/discussionColumn";
 import { setDiscussionScroll, useDiscussionSession } from "../../state/discussionSession";
@@ -244,22 +246,23 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
    * NAW-FR-32: the author is writing the first message of a **new** discussion
    * rather than replying in the one on screen.
    *
-   * Held here rather than in the store because it is about this sitting and not
-   * about the draft: a column returned to shows the conversation, which is what
-   * the author came back to read.
+   * DDS-FR-WTNQ: held in the column store, so a tab the author returns to
+   * shows the composer they left open. A host that holds it itself wins.
    */
-  const [heldComposing, setHeldComposing] = useState(false);
-  const composingOther = props.composing ?? heldComposing;
+  const rail = useDiscussionRail(column);
+  const composingOther = props.composing ?? rail.composing;
   const onComposingChange = props.onComposingChange;
   const setComposingNew = (composing: boolean) => {
-    setHeldComposing(composing);
+    patchDiscussionRail(column, { composing });
     onComposingChange?.(composing);
   };
-  /** CMT-FR-17: whether the resolved discussions are being shown with the rest. */
-  const [heldResolved, setHeldResolved] = useState(false);
-  const showResolved = props.showResolved ?? heldResolved;
+  /**
+   * CMT-FR-17, DDS-FR-WTNQ: whether the resolved discussions are being shown
+   * with the rest.
+   */
+  const showResolved = props.showResolved ?? rail.showResolved;
   const setShowResolved = (shown: boolean) => {
-    setHeldResolved(shown);
+    patchDiscussionRail(column, { showResolved: shown });
     props.onShowResolved?.(shown);
   };
 
@@ -279,16 +282,23 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
   // keeps the opening composer open (SMP-FR-IHFM) keeps it. Only a later change
   // of the focused discussion leaves the composer.
   const focusedBefore = useRef(selectedThreadId);
+  // DDS-FR-WTNQ: a selection kept from before a tab switch can name a
+  // discussion that arrives only when the list loads. The disclosure opens for
+  // it when it first arrives, and not again: a discussion the author resolves
+  // while reading it leaves the chooser (CMT-FR-17).
+  const selected = discussions.find((d) => d.id === selectedThreadId);
+  const present = selected !== undefined;
+  const presentBefore = useRef(false);
   useEffect(() => {
     const changed = focusedBefore.current !== selectedThreadId;
     focusedBefore.current = selectedThreadId;
+    const arrived = present && !presentBefore.current;
+    presentBefore.current = present;
     if (selectedThreadId === null) return;
     if (changed) setComposingNew(false);
-    if (discussions.some((d) => d.id === selectedThreadId && d.resolved)) {
-      setShowResolved(true);
-    }
+    if ((changed || arrived) && selected?.resolved) setShowResolved(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedThreadId]);
+  }, [selectedThreadId, present]);
 
   /**
    * CMT-FR-56: a resolved discussion is not one of the draft's open
@@ -667,7 +677,7 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
             cancellable={props.onCancelOpening !== undefined && hunk === null && fragment === null}
             onCancel={() => {
               if (props.onCancelOpening && hunk === null && fragment === null) {
-                setHeldComposing(false);
+                patchDiscussionRail(column, { composing: false });
                 props.onCancelOpening();
                 return;
               }

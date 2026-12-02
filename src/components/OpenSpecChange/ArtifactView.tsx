@@ -48,7 +48,7 @@ function ModeSwitch({
   onMode: (path: string, mode: FileMode) => void;
 }) {
   return (
-    <span className="openspec-mode" role="group" aria-label={`View of ${file.path}`}>
+    <span className="openspec-mode" role="group" aria-label={`View of ${file.path}`} data-view-find-skip>
       {(["rich", "source"] as const).map((m) => (
         <button
           key={m}

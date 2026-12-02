@@ -135,6 +135,24 @@ Then tell the user what conflicts, what you tried, and the choices you see.
 
 In the report to the user, say what the conflict was and how you resolved it, in two to four lines.
 
+### 9. Clean up after the merge
+
+The Rust build output of one worktree is 18 to 35 GB. Many worktrees fill the disk, and then `cargo` fails with "No space left on device". So when the PR is merged, remove the build output of the worktree that holds the branch.
+
+Read the state with `gh pr view <number> --json state`. When it is `MERGED`, do these steps at once, without a question:
+
+```bash
+cargo clean --manifest-path src-tauri/Cargo.toml
+cargo clean --manifest-path tools/agentic-cli-mock/Cargo.toml
+cargo clean --manifest-path server/Cargo.toml
+```
+
+- Run them from the root of the worktree of the merged branch. Remove nothing else: the worktree, the branch, and `node_modules` stay.
+- When auto-merge is on and the PR is not merged yet when you report, say that the cleanup waits for the merge. Do the cleanup when you next see the state `MERGED`.
+- Tell the user in one line how much space the cleanup freed.
+
+Never remove the build output of another worktree without the approval of the user. Another session can use it. When the disk is full, list the largest `src-tauri/target` folders under `.claude/worktrees/` with `du -sh`, and ask the user which to remove.
+
 ## Simplified Technical English
 
 All text in the PR and in your replies to the user uses STE. The rules that apply most:

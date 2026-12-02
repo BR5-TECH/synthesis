@@ -18,7 +18,8 @@ import type { LiteralSearchMode } from "../types";
 export interface FindPanelProps {
   form: FindForm;
   query: string;
-  replacement: string;
+  /** Absent on the view Find panel, which has no replacement row (EFR-FR-SROU). */
+  replacement?: string;
   mode: LiteralSearchMode;
   /** Ordinal of the current match (1-based), or 0 when there is none. */
   ordinal: number;
@@ -28,11 +29,11 @@ export interface FindPanelProps {
   /** Which input takes focus when the panel opens or changes form. */
   focus: "query" | "replacement";
   onQueryChange: (value: string) => void;
-  onReplacementChange: (value: string) => void;
+  onReplacementChange?: (value: string) => void;
   onModeChange: (mode: LiteralSearchMode) => void;
   onStep: (delta: 1 | -1) => void;
-  onReplace: () => void;
-  onReplaceAll: () => void;
+  onReplace?: () => void;
+  onReplaceAll?: () => void;
   /** EFR-FR-CELO: close outright — the formatting toolbar returns. */
   onClose: () => void;
 }
@@ -40,7 +41,7 @@ export interface FindPanelProps {
 export function FindPanel({
   form,
   query,
-  replacement,
+  replacement = "",
   mode,
   ordinal,
   total,
@@ -210,8 +211,8 @@ export function FindPanel({
                 placeholder="Replace with"
                 value={replacement}
                 spellCheck={false}
-                onChange={(e) => onReplacementChange(e.target.value)}
-                onKeyDown={stepOnEnter(onReplace)}
+                onChange={(e) => onReplacementChange?.(e.target.value)}
+                onKeyDown={stepOnEnter(() => onReplace?.())}
               />
             </div>
             {/* EFR-FR-FWOU: both do nothing when the match set is empty, so both
@@ -220,7 +221,7 @@ export function FindPanel({
               type="button"
               className="btn btn--default btn--sm"
               disabled={total === 0}
-              onClick={onReplace}
+              onClick={() => onReplace?.()}
             >
               Replace
             </button>
@@ -228,7 +229,7 @@ export function FindPanel({
               type="button"
               className="btn btn--default btn--sm"
               disabled={total === 0}
-              onClick={onReplaceAll}
+              onClick={() => onReplaceAll?.()}
             >
               Replace All
             </button>

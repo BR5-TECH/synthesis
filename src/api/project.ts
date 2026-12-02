@@ -44,12 +44,13 @@ export const setSaveMenuState = (save: boolean, saveAll: boolean) =>
   invoke<void>("set_save_menu_state", { save, saveAll });
 
 /**
- * SNV-FR-43: whether Edit -> Find and Edit -> Find & Replace are enabled. Both
- * answer to one condition — an Editor is the active surface — so one flag
- * carries both. Greying the items is what makes ⌘F and ⌘R inert elsewhere.
+ * SNV-FR-43 / SNV-FR-LMSB / SNV-FR-DXPS: whether Edit -> Find and
+ * Edit -> Find & Replace are enabled. Find follows whether the active tab shows
+ * a document; Find & Replace follows whether that document is editable text.
+ * Greying an item is what makes its accelerator inert.
  */
-export const setFindMenuState = (enabled: boolean) =>
-  invoke<void>("set_find_menu_state", { enabled });
+export const setFindMenuState = (find: boolean, findReplace: boolean) =>
+  invoke<void>("set_find_menu_state", { find, findReplace });
 
 /**
  * SNV-FR-QHMA / SNV-FR-IPCN: the editor zoom level, as a whole percent, and

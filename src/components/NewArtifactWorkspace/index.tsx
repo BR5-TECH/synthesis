@@ -19,6 +19,7 @@ import { useDraftDiscussionWiring } from "./useDraftDiscussionWiring";
 import { GraduationStart } from "../GraduationStart";
 import type { EditMode } from "../../state/editHistory";
 import { AUTOSAVE_DELAY_MS } from "../../state/editSessions";
+import type { DraftFindSurface } from "../../state/draftSessions";
 import {
   DiscussionColumn,
   discussionsLoadFailures,
@@ -646,21 +647,26 @@ export function NewArtifactWorkspace({
   }, [graduated, proposals]);
 
   /**
-   * NAW-FR-57 / NAW-FR-59: tell the shell whether this tab's find panels are
-   * reachable, so the Edit menu's two items are enabled exactly where the
-   * accelerators are (SNV-FR-43).
+   * NAW-FR-57 / NAW-FR-59 / NAW-FR-LUYC: tell the shell which find surface this
+   * tab shows, so the Edit menu's two items are enabled exactly where the
+   * accelerators act (SNV-FR-LMSB, SNV-FR-DXPS).
    *
-   * They are reachable over the **live prompt** of a draft that takes edits and
-   * nowhere else: a version being read is read-only and gains no editing search
-   * surface (NAW-FR-09), a draft its graduation holds takes no edit at all
-   * (NAW-FR-44), and a draft whose storage is not the single prompt has no
-   * editing surface to search (NAW-FR-41).
+   * A version being read is searched by the view Find panel (NAW-FR-09,
+   * EFR-FR-SROU). A draft its graduation holds shows its prompt in a read-only
+   * Editor, which finds and does not replace (NAW-FR-44, EFR-FR-VSHV). Only the
+   * live prompt of a draft that takes edits offers both panels. A draft whose
+   * storage is not the single prompt has nothing to search (NAW-FR-41).
    */
   useEffect(() => {
-    drafts.setPromptEditable(
-      draftId,
-      viewing === null && !readOnlyPrompt && !inconsistent && docKey !== null,
-    );
+    const surface: DraftFindSurface =
+      viewing !== null
+        ? "view"
+        : inconsistent || docKey === null
+          ? null
+          : readOnlyPrompt
+            ? "readOnly"
+            : "edit";
+    drafts.setFindSurface(draftId, surface);
   }, [drafts, draftId, viewing, readOnlyPrompt, inconsistent, docKey]);
 
   const archived = record?.status === "archived";

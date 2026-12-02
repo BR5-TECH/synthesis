@@ -31,6 +31,14 @@ export function TabScrollScope({
   );
 }
 
+/**
+ * The id of the tab the calling surface renders in, or null outside a tab.
+ * EFR-FR-DTSD: the view Find panel keys its state on it.
+ */
+export function useScopedTabId(): string | null {
+  return useContext(TabScrollContext);
+}
+
 /** A scroller that comes to rest this near the target has reached it. */
 const SLACK = 1;
 

@@ -576,3 +576,18 @@
   content: attr(data-placeholder); color: var(--fg-3); float: left; height: 0; pointer-events: none;
 }
 
+
+/* EFR-FR-SROU: the view Find panel's band over a read-only view. It stays at
+   the top of the view while the content scrolls beneath it. */
+.view-find-band {
+  display: flex; align-items: center;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border-1);
+  background: var(--doc-field-bg);
+  position: sticky; top: 0; z-index: 2;
+  flex: none;
+}
+/* EFR-FR-NBQV: the view Find panel paints its matches with the CSS Custom
+   Highlight API, in the colours of the Editor's own match marks. */
+::highlight(find-match) { background-color: var(--accent-soft); }
+::highlight(find-match--current) { background-color: var(--accent); color: var(--bg-canvas); }

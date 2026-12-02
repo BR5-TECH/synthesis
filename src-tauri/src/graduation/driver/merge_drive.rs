@@ -87,7 +87,9 @@ pub(super) fn fail_branch_moved<R: tauri::Runtime>(
             extra: log_fields! { "checked_at" => boundary },
         },
     );
-    let message = if run.is_pull() {
+    let message = if is_update(run) {
+        "The local branch this update was pinned to has moved. Nothing was written. Update again."
+    } else if run.is_pull() {
         "The local branch this pull was pinned to has moved. Nothing was written. Pull again."
     } else {
         "A branch this merge was pinned to has moved. Nothing was written. Start Merge again from the work stream."
@@ -367,15 +369,24 @@ pub(super) fn finish_merge<R: tauri::Runtime>(
         }
         // GRD-FR-PAPX: the worktree no longer holds the branch.
         Err(MergeApplyFailure::TargetChanged) => {
-            end_failed(
-                app,
-                run,
-                ERR_PULL_TARGET_CHANGED,
-                "The worktree this pull was for no longer holds its branch. Nothing was written. Pull again.",
-            );
+            let message = if is_update(run) {
+                "The worktree this update was for no longer holds its branch. Nothing was written. Update again."
+            } else {
+                "The worktree this pull was for no longer holds its branch. Nothing was written. Pull again."
+            };
+            end_failed(app, run, ERR_PULL_TARGET_CHANGED, message);
             Step::Stop
         }
     }
+}
+
+/// GRU-FR-PLFW: whether the run is a pull run from the default branch, which
+/// the author starts again as an update rather than as a pull.
+fn is_update(run: &GraduationRun) -> bool {
+    run.merge
+        .as_ref()
+        .and_then(|merge| merge.pull.as_ref())
+        .is_some_and(|pull| pull.source == crate::graduation::PullSource::DefaultBranch)
 }
 
 /// GRD-FR-JSBE: rest the run `blocked` at the apply. Nothing was written.
@@ -409,6 +420,9 @@ fn block_apply<R: tauri::Runtime>(
         }
         "merge_guard_held" => {
             "Wait for the update or merge that is running, then continue the merge."
+        }
+        ERR_PULL_REBASE_UNSETTLED if is_update(run) => {
+            "Discard the run, then update again and choose Merge."
         }
         ERR_PULL_REBASE_UNSETTLED => "Discard the run, then pull again and choose Merge.",
         _ => "Resolve what stopped the apply, then continue the merge.",

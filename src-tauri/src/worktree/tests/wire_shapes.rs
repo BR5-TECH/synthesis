@@ -39,12 +39,14 @@ fn the_context_serialises_camel_case() {
             is_primary: false,
             is_missing: false,
             stream: None,
+            default_gap: None,
         }],
         branches: vec![BranchEntry {
             name: "origin/experiment".into(),
             kind: BRANCH_KIND_REMOTE.into(),
             upstream: None,
             head_short_hash: "abc1234".into(),
+            default_gap: None,
         }],
     })
     .unwrap();

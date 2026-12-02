@@ -8,6 +8,8 @@ import { pullErrorText } from "../state/pullText";
 import { showPullFailure, showPullOutcome } from "../state/pullToast";
 import { normalizeBranchInput } from "../state/worktreeBranchName";
 import { Icon } from "./icons";
+import { GapMarker, RowUpdateAction } from "./WorktreeSelector/defaultGap";
+import { useLiveUpdateRuns } from "../state/updateRuns";
 import { logInfo } from "../logging";
 import { onNewWorktreeRequested } from "../state/newWorktreeRequests";
 import { FocusTrapDialog } from "./FocusTrapDialog";
@@ -111,6 +113,10 @@ export interface WorktreeSelectorProps {
    * opens the merge-or-rebase dialog (GIT-FR-MRBQ).
    */
   onPullDiverged?: (outcome: PullOutcome) => void;
+  /** WTS-FR-HHRF: open the update from main window for a row's worktree. */
+  onOpenUpdateFromMain?: (worktreePath: string) => void;
+  /** WTS-FR-SZBA: open the run that updates a row's branch. */
+  onOpenRun?: (runId: string) => void;
 }
 
 /**
@@ -167,11 +173,15 @@ export function WorktreeSelector({
   onRequestGithubToken,
   onOpenGlobalSettings,
   onPullDiverged,
+  onOpenUpdateFromMain,
+  onOpenRun,
 }: WorktreeSelectorProps) {
   // GIT-FR-QMYB: the pull is one transfer of the window, shared with every Push
   // and Pull control.
   const transfer = useGitTransfer();
   const [open, setOpen] = useState(false);
+  // WTS-FR-SZBA: the runs that update a row's branch, read while the list is open.
+  const updateRuns = useLiveUpdateRuns(open, transfer.running);
   const [context, setContext] = useState<WorktreeContext | null>(null);
   const [filter, setFilter] = useState("");
   // WTS-FR-14: the branch row showing its inline two-way choice, if any.
@@ -685,9 +695,9 @@ export function WorktreeSelector({
                 {worktrees.map((w) => {
                   const inert = w.isActive || w.isMissing;
                   return (
+                    <div key={w.path} className="wt-select__wt-row">
                     <button
                       type="button"
-                      key={w.path}
                       role="menuitem"
                       className="wt-select__wt"
                       data-current={w.isActive}
@@ -700,6 +710,7 @@ export function WorktreeSelector({
                         <span className="wt-select__name">
                           {restingLabel(w)}
                         </span>
+                        <GapMarker gap={w.defaultGap} />
                         {w.isActive && <span className="badge">current</span>}
                         {w.isMissing && (
                           <span className="badge badge--warn">missing</span>
@@ -707,6 +718,21 @@ export function WorktreeSelector({
                       </span>
                       <span className="wt-select__path">{w.path}</span>
                     </button>
+                    <RowUpdateAction
+                      gap={w.defaultGap}
+                      isMissing={w.isMissing}
+                      runId={w.branch ? updateRuns.get(w.branch) : undefined}
+                      transferRunning={transfer.running}
+                      onUpdate={() => {
+                        setOpen(false);
+                        onOpenUpdateFromMain?.(w.path);
+                      }}
+                      onOpenRun={(runId) => {
+                        setOpen(false);
+                        onOpenRun?.(runId);
+                      }}
+                    />
+                    </div>
                   );
                 })}
               </div>
@@ -748,6 +774,7 @@ export function WorktreeSelector({
                     >
                       <Icon.Branch size={12} />
                       <span className="wt-select__name">{b.name}</span>
+                      <GapMarker gap={b.defaultGap} />
                       {b.kind === "remote" && (
                         <span className="badge">remote</span>
                       )}

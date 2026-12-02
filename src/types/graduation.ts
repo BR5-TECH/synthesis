@@ -476,8 +476,10 @@ export interface GraduationMergeData {
 export interface GraduationPullSubject {
   /** The local branch, which is the run's base branch. */
   branch: string;
-  /** The upstream's short name, which is the run's stream branch. */
+  /** The source ref's short name, which is the run's stream branch. */
   upstream: string;
+  /** GRD-FR-PLSB: the kind of ref the run brings in. Absent reads as `upstream`. */
+  source?: "upstream" | "default_branch";
   /** The absolute path of the worktree that holds the local branch. */
   worktreePath: string;
   strategy: "merge" | "rebase";

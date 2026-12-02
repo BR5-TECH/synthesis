@@ -109,6 +109,9 @@ pub struct WorktreeEntry {
     /// it is one. A worktree that is no stream's carries none of it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stream: Option<WorktreeStream>,
+    /// WTC-FR-NXPF: how far the branch stands behind the remote default branch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_gap: Option<DefaultBranchGap>,
 }
 
 /// WTC-FR-QKZD: what a worktree that is a work stream's carries.
@@ -135,6 +138,9 @@ pub struct BranchEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub upstream: Option<String>,
     pub head_short_hash: String,
+    /// WTC-FR-NXPF: the gap of a local branch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_gap: Option<DefaultBranchGap>,
 }
 
 pub const BRANCH_KIND_LOCAL: &str = "local";
@@ -430,6 +436,7 @@ fn entry_for(path: &Path, is_primary: bool, missing_branch: Option<String>) -> W
         // WTC-FR-QKZD: filled in by the caller that can resolve the stream
         // store, because this builder answers for a repository alone.
         stream: None,
+        default_gap: None,
     }
 }
 
@@ -504,6 +511,7 @@ fn branch_entries(
             kind: BRANCH_KIND_LOCAL.to_string(),
             upstream,
             head_short_hash,
+            default_gap: None,
         });
     }
     locals.sort_by(|a, b| a.name.cmp(&b.name));
@@ -533,6 +541,7 @@ fn branch_entries(
             kind: BRANCH_KIND_REMOTE.to_string(),
             upstream: None,
             head_short_hash,
+            default_gap: None,
         });
     }
     remotes.sort_by(|a, b| a.name.cmp(&b.name));
@@ -556,8 +565,9 @@ pub fn context_for(active_root: &Path) -> Result<WorktreeContext, String> {
     // WTC-FR-06: `branches` is what could be checked out — and from a linked
     // worktree nothing can (WTC-FR-21), so reporting candidates the caller
     // cannot act on would misrepresent what is on offer.
-    let branches =
+    let mut branches =
         if active == repository_root { branch_entries(&repo, &worktrees)? } else { Vec::new() };
+    default_gap::decorate_gaps(&repo, &mut worktrees, &mut branches);
     Ok(WorktreeContext {
         repository_root: to_string_path(&repository_root),
         active_worktree_path: to_string_path(&active),
@@ -609,6 +619,7 @@ pub fn active_entry_for(active_root: &Path) -> Result<WorktreeEntry, String> {
     let is_primary = active == primary;
     let mut entry = entry_for(&active, is_primary, None);
     entry.is_active = true;
+    default_gap::decorate_gaps(&repo, std::slice::from_mut(&mut entry), &mut []);
     Ok(entry)
 }
 
@@ -740,16 +751,17 @@ pub fn list_worktrees_and_branches(
     let mut context = context_for(&project.require_root()?)?;
     // WTC-FR-QKZD: which of these worktrees are work streams, and which of
     // those a run is holding.
-    crate::streams::decorate_worktrees(&app, &mut context.worktrees);
+    default_gap::decorate_context(&app, &mut context);
     Ok(context)
 }
 
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn get_active_worktree(
+    app: tauri::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<WorktreeEntry, String> {
-    active_entry_for(&project.require_root()?)
+    default_gap::active_entry_decorated(&app, &project.require_root()?)
 }
 
 #[project_scope_macros::project_scoped]
@@ -884,7 +896,8 @@ pub(crate) fn refresh_and_announce<R: tauri::Runtime>(
     root: &Path,
     fetch: impl FnOnce() -> Result<(), String>,
 ) -> Result<RefreshOutcome, String> {
-    let outcome = refresh_outcome_for(root, fetch)?;
+    let mut outcome = refresh_outcome_for(root, fetch)?;
+    default_gap::decorate_context(app, &mut outcome.context);
 
     // WTC-FR-25: exactly one event per returning refresh, whether the remote leg
     // refreshed, was skipped, or failed — a branch created or deleted locally
@@ -967,12 +980,14 @@ pub fn create_worktree(
 }
 
 mod creation;
+mod default_gap;
 mod naming;
 mod recovery;
 mod removal;
 mod resume;
 mod switch_guard;
 pub use creation::*;
+pub use default_gap::*;
 pub use naming::*;
 pub use recovery::*;
 pub use removal::*;

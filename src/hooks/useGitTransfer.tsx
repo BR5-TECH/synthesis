@@ -60,8 +60,8 @@ export type PushFailure =
 
 export type PushOutcome = { ok: true } | PushFailure;
 
-/** Which transfer runs (GIT-FR-QMYB). */
-export type TransferOperation = "push" | "pull";
+/** Which transfer runs (GIT-FR-QMYB). An update from main is one too. */
+export type TransferOperation = "push" | "pull" | "update";
 
 /**
  * How a pull call ended. A pull that ran answers its outcome, a refused one
@@ -104,6 +104,18 @@ export interface GitTransfer {
     localTip: string,
     remoteTip: string,
   ) => Promise<ReconcileCall>;
+  /**
+   * GIT-FR-QMYB / UFM-FR-TSTV: invoke `"update from default branch"` for the
+   * worktree at `worktreePath`, unless a transfer runs.
+   */
+  updateFromDefaultBranch: (
+    worktreePath: string,
+    strategy: PullStrategy,
+    localTip: string,
+    defaultTip: string,
+  ) => Promise<ReconcileCall>;
+  /** UFM-FR-ZTWU: the worktree an update runs for, `null` while none does. */
+  updatingWorktree: string | null;
   /** CHG-FR-38: read the standing again. */
   refreshSync: () => void;
 }
@@ -154,12 +166,16 @@ export function useGitTransferState({
   // The ref is the gate and the state is what renders: two activations in one
   // tick both see the state as idle, and only the ref tells the second one.
   const runningRef = useRef(false);
+  /** The transfer that runs, so an update keeps its name while its pull lines arrive. */
+  const operationRef = useRef<TransferOperation | null>(null);
+  const [updatingWorktree, setUpdatingWorktree] = useState<string | null>(null);
   /** CHG-FR-ATLJ: a push waits for the branch write guard. */
   const askingRef = useRef(false);
 
   const setRunningNow = useCallback(
     (next: boolean, which: TransferOperation = "push") => {
       runningRef.current = next;
+      operationRef.current = next ? which : null;
       setOperation(next ? which : null);
     },
     [],
@@ -238,7 +254,10 @@ export function useGitTransferState({
       else unlisteners.push(fn);
     };
     void onGitOutputLine((payload) => {
-      if (payload.operation === "push" || payload.operation === "pull")
+      // GTC-FR-ZRIS: an update streams under the operation `pull`, and it
+      // stays an update while its lines arrive.
+      const own = runningRef.current && operationRef.current === "update";
+      if (!own && (payload.operation === "push" || payload.operation === "pull"))
         setRunningNow(true, payload.operation);
       setLines((prev) => [...prev, payload.line]);
     }).then(keep);
@@ -331,6 +350,35 @@ export function useGitTransferState({
     [refreshSync, setRunningNow],
   );
 
+  const updateFromDefaultBranch = useCallback(
+    async (
+      worktreePath: string,
+      strategy: PullStrategy,
+      localTip: string,
+      defaultTip: string,
+    ): Promise<ReconcileCall> => {
+      if (runningRef.current) return { ok: false, cause: "busy" };
+      setRunningNow(true, "update");
+      setUpdatingWorktree(worktreePath);
+      try {
+        const outcome = await api.updateFromDefaultBranch(
+          worktreePath,
+          strategy,
+          localTip,
+          defaultTip,
+        );
+        return { ok: true, outcome };
+      } catch (e) {
+        return { ok: false, cause: "failed", error: rejection(e) };
+      } finally {
+        setRunningNow(false);
+        setUpdatingWorktree(null);
+        refreshSync();
+      }
+    },
+    [refreshSync, setRunningNow],
+  );
+
   return {
     sync,
     running,
@@ -339,6 +387,8 @@ export function useGitTransferState({
     pushBranch,
     pullBranch,
     reconcilePull,
+    updateFromDefaultBranch,
+    updatingWorktree,
     refreshSync,
   };
 }

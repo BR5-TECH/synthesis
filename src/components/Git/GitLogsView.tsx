@@ -22,7 +22,7 @@ export function LogsView({
   sync: UpstreamSyncState | null;
   transferring: boolean;
   /** GIT-FR-QMYB: which transfer runs, so a reason names it. */
-  operation?: "push" | "pull" | null;
+  operation?: "push" | "pull" | "update" | null;
   lines: string[];
   authNote: string;
   /** GIT-FR-PLWD: what a pull that landed or found nothing to land reports. */

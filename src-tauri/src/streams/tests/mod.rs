@@ -390,6 +390,7 @@ fn stream_behind_its_base(fx: &Fixture) -> WorkStream {
 
 mod concurrency;
 mod creation;
+mod default_update;
 mod deletion;
 mod deletion_events;
 mod deletion_guards;

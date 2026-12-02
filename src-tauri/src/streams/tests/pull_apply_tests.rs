@@ -169,3 +169,31 @@ fn the_apply_is_refused_while_the_guard_is_held() {
 
     assert_eq!(failure, MergeApplyFailure::GuardHeld(ERR_UPDATE_IN_PROGRESS.to_string()));
 }
+
+// GTC-FR-OEXU, GTC-FR-LLEC: a rebase run from the default branch whose branch
+// was pushed while the run worked is refused at the apply, and nothing is written.
+#[test]
+fn a_rebase_run_from_the_default_branch_refuses_a_branch_pushed_meanwhile() {
+    let fx = Fixture::new();
+    let (local, remote, settled) = conflicted(&fx);
+    let mut data = pull_data(&fx, local, remote, &["a.md"], PullStrategy::Rebase);
+    if let Some(pull) = data.pull.as_mut() {
+        pull.source = crate::graduation::PullSource::DefaultBranch;
+    }
+    // The author pushes the branch: its upstream now holds the local commit.
+    let branch = branch_of(&fx);
+    fx.repo().reference(&format!("refs/remotes/origin/{branch}"), local, true, "push").unwrap();
+
+    let refused = apply_pull_run(&fx.app, &data, settled);
+
+    assert!(refused.is_err());
+    assert_eq!(head_of(&fx), local);
+    assert_eq!(read(&fx, "a.md"), "one\nLOCAL\nthree\n");
+
+    // A merge run keeps the pushed commit, so it still lands.
+    let mut data = pull_data(&fx, local, remote, &["a.md"], PullStrategy::Merge);
+    if let Some(pull) = data.pull.as_mut() {
+        pull.source = crate::graduation::PullSource::DefaultBranch;
+    }
+    assert!(apply_pull_run(&fx.app, &data, settled).is_ok());
+}

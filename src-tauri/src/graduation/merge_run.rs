@@ -44,14 +44,30 @@ pub struct GraduationMergeResult {
     pub merged_paths: Vec<String>,
 }
 
+/// GRD-FR-PLSB: the kind of ref a pull run brings into the local branch.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PullSource {
+    /// The branch's own upstream (`GTC-git.md` GTC-FR-EGIP).
+    #[default]
+    Upstream,
+    /// The remote-tracking ref of the default branch (GTC-FR-JVJT).
+    DefaultBranch,
+}
+
 /// GRD-FR-PLSB: what makes a merge run a pull run.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PullMergeSubject {
     /// The local branch, which is the run's base branch.
     pub branch: String,
-    /// The upstream's short name, which is the run's stream branch.
+    /// The source ref's short name, which is the run's stream branch: the
+    /// upstream, or the remote-tracking ref of the default branch.
     pub upstream: String,
+    /// GRD-FR-PLSB: which ref the run brings in. A stored subject without it
+    /// reads as `upstream`.
+    #[serde(default)]
+    pub source: PullSource,
     /// The absolute path of the worktree that holds the local branch.
     pub worktree_path: String,
     pub strategy: crate::git::PullStrategy,
@@ -121,9 +137,24 @@ pub fn merge_title(stream_name: &str) -> String {
     format!("Merge {stream_name}")
 }
 
-/// GRD-FR-VCTH: the title of a pull run.
+/// GRD-FR-VCTH: the title of a pull run from the upstream.
 pub fn pull_title(upstream: &str, branch: &str) -> String {
     format!("Pull {upstream} into {branch}")
+}
+
+/// GRD-FR-VCTH: the title of a pull run from the default branch, where
+/// `default_ref` is its remote-tracking ref, for example `origin/main`.
+pub fn update_title(default_ref: &str, branch: &str) -> String {
+    let default_branch = default_ref.split_once('/').map_or(default_ref, |(_, name)| name);
+    format!("Update {branch} from {default_branch}")
+}
+
+/// GRD-FR-VCTH: the title of the pull run `subject` describes.
+pub fn pull_subject_title(subject: &PullMergeSubject) -> String {
+    match subject.source {
+        PullSource::Upstream => pull_title(&subject.upstream, &subject.branch),
+        PullSource::DefaultBranch => update_title(&subject.upstream, &subject.branch),
+    }
 }
 
 /// GRD-FR-MRNQ: enqueue a merge run, durably, and tell every reader.
@@ -143,9 +174,13 @@ pub fn enqueue_merge_run<R: tauri::Runtime>(
 
     let (title, prompt) = match &request.pull {
         Some((subject, _)) => (
-            pull_title(&subject.upstream, &subject.branch),
+            pull_subject_title(subject),
             format!(
-                "Reconcile the pull of the upstream {} into the local branch {} by {}.",
+                "Reconcile the pull of the {} {} into the local branch {} by {}.",
+                match subject.source {
+                    PullSource::Upstream => "upstream",
+                    PullSource::DefaultBranch => "default branch",
+                },
                 subject.upstream,
                 subject.branch,
                 subject.strategy.as_str()

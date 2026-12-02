@@ -506,6 +506,11 @@ button.top-chrome__project { background: transparent; border: 0; cursor: pointer
   .wt-select__refresh[data-busy="true"] svg { animation: none; }
 }
 /* ---------- PUSH CONTROL (GIT-FR-XXLE, GIT-FR-CNQO) ---------- */
+/* UFM-FR-LKPW / UFM-FR-KEDX: the update from main control. The count is its
+   label, in the chrome's own quiet colour: no alarm colour and no motion. */
+.update-main { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.update-main__count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.update-main[data-state="busy"] { opacity: .65; cursor: default; }
 .push-control { position: relative; display: inline-flex; align-items: center; }
 .push-control__button { flex: none; position: relative; }
 /* GIT-FR-CNQO: unavailable keeps the same icon, grayed out, and the control
@@ -575,6 +580,22 @@ button.top-chrome__project { background: transparent; border: 0; cursor: pointer
 .wt-select__wt[data-current="true"]:hover,
 .wt-select__wt[data-missing="true"]:hover { background: transparent; }
 .wt-select__wt-line { display: flex; align-items: center; gap: 6px; width: 100%; }
+/* WTS-FR-TCYJ: the `<default> +N` marker trails the name, before the flags. */
+.wt-select__gap {
+  flex: none; color: var(--fg-2); font-size: var(--fs-ui-2xs);
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+}
+/* WTS-FR-HHRF / WTS-FR-PNTV: the row's update control is a sibling of the
+   row's button, laid over the trailing end of its second line, so the row
+   keeps its height and the path truncates before the control. */
+.wt-select__wt-row { position: relative; }
+.wt-select__wt-row:has(.wt-select__update) .wt-select__path {
+  box-sizing: border-box; padding-right: 132px;
+}
+.wt-select__update {
+  position: absolute; right: 8px; bottom: 3px;
+  height: 18px; padding: 0 6px; font-size: var(--fs-ui-2xs); white-space: nowrap;
+}
 .wt-select__name {
   flex: 1; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

@@ -59,6 +59,7 @@ import type { useDiscussionAnnouncement } from "./state/discussionAnnouncer";
 import type { TabAttention } from "./components/TabStrip";
 import { CreatePullRequestWindow } from "./components/CreatePullRequestWindow";
 import { PullReconcileDialog } from "./components/PullReconcileDialog";
+import { UpdateFromMainWindow } from "./components/UpdateFromMainWindow";
 import { MainBranchWriteHost } from "./components/MainBranchWrite";
 import { WorktreeGoneGate } from "./components/WorktreeGoneDialog";
 import { leaveGoneWorktree } from "./api";
@@ -179,6 +180,8 @@ export function AppShell(props: AppShellProps) {
     pullChoice,
     openPullChoice,
     dismissPullChoice,
+    updateFromMain,
+    openUpdateFromMain,
   } = overlays;
 
   // STB-FR-RWPD: a status bar row with a destination opens the surface that owns
@@ -336,6 +339,9 @@ export function AppShell(props: AppShellProps) {
           onOpenGlobalSettings={() => s.openGlobalSettings("github")}
           // WTS-FR-DVGQ / GIT-FR-MRBQ: a diverged pull opens the one dialog.
           onPullDiverged={openPullChoice}
+          // UFM-FR-VOAM / WTS-FR-HHRF: the update from main window, one for
+          // the chrome control and the selector rows.
+          onOpenUpdateFromMain={openUpdateFromMain}
           // AGT-FR-06 / AGT-FR-07: the roster is how an agent is reached to be
           // looked at or changed, and how a new one is described. A row opens
           // the Settings **window** on the Project Agents section of its Project
@@ -872,6 +878,15 @@ export function AppShell(props: AppShellProps) {
       {pullChoice && (
         <PullReconcileDialog
           outcome={pullChoice}
+          onClose={dismissPullChoice}
+          onOpenRun={(runId) => openGraduationRun(runId)}
+        />
+      )}
+
+      {/* UFM-FR-QNZL: the update from main window. */}
+      {updateFromMain && (
+        <UpdateFromMainWindow
+          worktreePath={updateFromMain}
           onClose={dismissPullChoice}
           onOpenRun={(runId) => openGraduationRun(runId)}
         />

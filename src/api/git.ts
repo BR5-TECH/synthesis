@@ -39,6 +39,7 @@ import type {
   PullOutcome,
   PullReconcileOutcome,
   PullStrategy,
+  DefaultBranchUpdate,
   RefreshOutcome,
   UpstreamSyncState,
   WorkingTreeStatus,
@@ -387,6 +388,31 @@ export const reconcilePull = (
     strategy,
     localTip,
     remoteTip,
+  });
+
+/**
+ * GTC-FR-QXHP: what an update from the remote default branch brings into the
+ * branch of the worktree at `worktreePath`. Reads local refs alone.
+ */
+export const getDefaultBranchUpdate = (worktreePath: string) =>
+  invoke<DefaultBranchUpdate>("get_default_branch_update", { worktreePath });
+
+/**
+ * GTC-FR-USMQ: integrate the remote default branch into the branch of the
+ * worktree at `worktreePath` by `strategy`, at the tips the author was shown.
+ * Git settles it, or a pull run does (GTC-FR-JVJT). Makes no network request.
+ */
+export const updateFromDefaultBranch = (
+  worktreePath: string,
+  strategy: PullStrategy,
+  localTip: string,
+  defaultTip: string,
+) =>
+  invoke<PullReconcileOutcome>("update_from_default_branch", {
+    worktreePath,
+    strategy,
+    localTip,
+    defaultTip,
   });
 
 // --- Worktree context (worktree.rs) ---------------------------------------

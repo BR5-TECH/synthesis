@@ -6,6 +6,7 @@ import { GIT_OPERATION_FINISHED, GIT_OUTPUT_LINE } from "../events";
 import { createEventBus } from "../test/searchEvents";
 import { mainGuard, scriptedReads } from "../test/mainBranchWriteFixtures";
 import { currentMainBranchWrite, settleMainBranchWrite } from "../state/mainBranchWrite";
+import { resetLogBufferForTest } from "../logging";
 
 const bus = createEventBus();
 const invokeMock = vi.fn();
@@ -18,6 +19,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 beforeEach(() => {
+  resetLogBufferForTest();
   bus.reset();
   invokeMock.mockReset();
   invokeMock.mockImplementation(async (cmd: string) =>
@@ -258,5 +260,65 @@ describe("the window's pull as one transfer (GIT-FR-QMYB, WTS-FR-31)", () => {
       cause: "failed",
       error: "GH006: Protected branch update failed",
     });
+  });
+});
+
+describe("an update from main is one transfer (GIT-FR-QMYB)", () => {
+  it("GIT-FR-QMYB, UFM-FR-ZTWU: an update runs as the transfer `update`, keeps that name while its pull lines arrive, and refuses a second transfer", async () => {
+    let settle!: (value: unknown) => void;
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === "update_from_default_branch")
+        return new Promise((resolve) => (settle = resolve));
+      if (cmd === "get_upstream_sync_state")
+        return { hasRemote: true, hasUpstream: true, ahead: 1, behind: 0 };
+      if (cmd === "append_log_records") return undefined;
+      throw new Error(`unexpected command ${cmd}`);
+    });
+    const { result } = renderHook(() => useGitTransferState({ enabled: true }));
+
+    let first!: Promise<unknown>;
+    let pull: unknown;
+    let push: unknown;
+    await act(async () => {
+      first = result.current.updateFromDefaultBranch("/wt", "merge", "a", "b");
+      pull = await result.current.pullBranch();
+      push = await result.current.pushBranch();
+    });
+    expect(pull).toEqual({ ok: false, cause: "busy" });
+    expect(push).toEqual({ ok: false, cause: "busy" });
+    expect(result.current.operation).toBe("update");
+    expect(result.current.updatingWorktree).toBe("/wt");
+    expect(invokeMock).toHaveBeenCalledWith("update_from_default_branch", {
+      worktreePath: "/wt",
+      strategy: "merge",
+      localTip: "a",
+      defaultTip: "b",
+    });
+
+    await act(async () =>
+      bus.emit(GIT_OUTPUT_LINE, { operation: "pull", line: "Updating wt from origin/main" }),
+    );
+    expect(result.current.operation).toBe("update");
+    expect(result.current.lines).toContain("Updating wt from origin/main");
+
+    await act(async () => {
+      settle({ state: "merged", commit: "c", updatedPaths: [] });
+      await first;
+    });
+    expect(result.current.running).toBe(false);
+    expect(result.current.updatingWorktree).toBeNull();
+  });
+
+  it("GIT-FR-QMYB: an update asked while a push runs invokes nothing", async () => {
+    const { result } = renderHook(() => useGitTransferState({ enabled: true }));
+    await act(async () =>
+      bus.emit(GIT_OUTPUT_LINE, { operation: "push", line: "Pushing" }),
+    );
+    let call: unknown;
+    await act(async () => {
+      call = await result.current.updateFromDefaultBranch("/wt", "rebase", "a", "b");
+    });
+    expect(call).toEqual({ ok: false, cause: "busy" });
+    expect(invokeMock.mock.calls.some((c) => c[0] === "update_from_default_branch")).toBe(false);
   });
 });

@@ -37,7 +37,7 @@ interface ChangesFooterProps {
   sync: UpstreamSyncState | null;
   pushRunning: boolean;
   /** CHG-FR-44: which transfer runs, so the reason names it. */
-  transferOperation?: "push" | "pull" | null;
+  transferOperation?: "push" | "pull" | "update" | null;
   busy: boolean;
   primaryEnabled: boolean;
   primaryReason: string | null;

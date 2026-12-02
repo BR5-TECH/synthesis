@@ -90,7 +90,8 @@ pub use landings::*;
 pub use logs::{GraduationLogIndexes, GraduationLogStream};
 pub use merge_run::{
     enqueue_merge_run, merge_title, pull_title, reclaim_ended_merge_run, GraduationMergeData,
-    GraduationMergeResult, MergePublished, MergeRunRequest, PullMergeSubject, MERGE_PASS_BUDGET,
+    GraduationMergeResult, MergePublished, MergeRunRequest, PullMergeSubject, PullSource,
+    MERGE_PASS_BUDGET,
 };
 pub(crate) use merge_run::{log_merge_boundary, MergeBoundary};
 pub use observability::{

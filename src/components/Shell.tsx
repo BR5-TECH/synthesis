@@ -17,6 +17,7 @@ import { WorkStreamSelector } from "./WorkStreamSelector";
 import type { PullRequestSource } from "./CreatePullRequest/types";
 import type { PullOutcome } from "../types";
 import { PushControl } from "./PushControl";
+import { UpdateFromMainControl } from "./UpdateFromMainControl";
 import { Library } from "./Library";
 import { DocumentsPanel } from "./Documents";
 import { Notes } from "./Notes";
@@ -117,6 +118,8 @@ interface TopChromeProps {
   onOpenGlobalSettings: () => void;
   // WTS-FR-DVGQ: a pull found the branch diverged; the shell opens the dialog.
   onPullDiverged?: (outcome: PullOutcome) => void;
+  // UFM-FR-VOAM / WTS-FR-HHRF: open the update from main window for a worktree.
+  onOpenUpdateFromMain?: (worktreePath: string) => void;
   // AGT-FR-06 / AGT-FR-07: a roster row, and its add action, open the Settings
   // window on the Project Agents or the Personal Agents section of the agent's
   // scope, with an editor open — that agent's, or a fresh one for `null`.
@@ -155,6 +158,7 @@ export function TopChrome({
   onRequestGithubToken,
   onOpenGlobalSettings,
   onPullDiverged,
+  onOpenUpdateFromMain,
   onOpenAgentInSettings,
   onOpenProjectSettings,
   agentsRosterOpen,
@@ -212,7 +216,19 @@ export function TopChrome({
           onRequestGithubToken={onRequestGithubToken}
           onOpenGlobalSettings={onOpenGlobalSettings}
           onPullDiverged={onPullDiverged}
+          onOpenUpdateFromMain={onOpenUpdateFromMain}
+          onOpenRun={onOpenRun}
         />
+        {/* UFM-FR-FPQD / SNV-FR-32: after the pull control and before Push,
+            only while the active branch stands behind the remote default
+            branch (UFM-FR-QCSR). */}
+        {onOpenUpdateFromMain && (
+          <UpdateFromMainControl
+            inRepository={activeWorktree !== null}
+            onOpen={onOpenUpdateFromMain}
+            onOpenRun={onOpenRun}
+          />
+        )}
         {/* GIT-FR-XXLE / SNV-FR-32: immediately after the refresh control and
             before the work stream selector, under the condition the selector is
             rendered. It starts the one push the Git and Changes panels share. */}

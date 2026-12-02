@@ -35,6 +35,9 @@ pub(super) struct Live {
     /// delivered"), so the two are made mutually exclusive by one lock rather
     /// than by a check that the file write then races.
     pub(super) delivering: bool,
+    /// AGC-FR-YBJC: the id of the call the loop runs now, if any. A comment that
+    /// this call appends saves it as done.
+    pub(super) dispatching: Option<String>,
     /// AGC-FR-33: the next **activation sequence** this turn will hand out.
     ///
     /// Ascending and never reused, so a call begun after another is ordered
@@ -324,6 +327,7 @@ impl TurnRegistry {
             reply_held: false,
             spoken_language,
             group: None,
+            advisor_rounds: Vec::new(),
         };
         let cancelled = Arc::new(AtomicBool::new(false));
         inner.live.insert(
@@ -335,6 +339,7 @@ impl TurnRegistry {
                 cancelled: cancelled.clone(),
                 operation: None,
                 delivering: false,
+                dispatching: None,
                 next_seq: 1,
                 steering: Vec::new(),
                 registered_by: speech_id.map(str::to_string),
@@ -544,6 +549,44 @@ impl TurnRegistry {
         }
         live.delivering = true;
         true
+    }
+
+    /// AGC-FR-FTZL: the rounds of a Meta turn so far. Publishes the turn under
+    /// the lock, for the reason [`begin_tool_call`](Self::begin_tool_call)
+    /// gives. Does nothing where the turn is not live.
+    pub(super) fn set_advisor_rounds<R: tauri::Runtime>(
+        &self,
+        app: &tauri::AppHandle<R>,
+        turn_id: &str,
+        rounds: Vec<crate::comments::AdvisorRound>,
+    ) {
+        let inner = &mut *self.lock();
+        let Some(live) = inner.live.get_mut(turn_id) else {
+            return;
+        };
+        live.turn.advisor_rounds = rounds;
+        publish(app, &live.turn);
+    }
+
+    /// AGC-FR-YBJC: the call the loop of `turn_id` runs now, or `None`.
+    pub(super) fn set_dispatching(&self, turn_id: &str, call_id: Option<String>) {
+        if let Some(live) = self.lock().live.get_mut(turn_id) {
+            live.dispatching = call_id;
+        }
+    }
+
+    /// AGC-FR-YBJC: the tool calls of a live turn and the call it runs now, for
+    /// the list of a comment that call appends. Empty where the turn is not
+    /// live.
+    pub(super) fn contribution_calls_of(
+        &self,
+        turn_id: &str,
+    ) -> (Vec<TurnToolCall>, Option<String>) {
+        self.lock()
+            .live
+            .get(turn_id)
+            .map(|live| (live.turn.tool_calls.clone(), live.dispatching.clone()))
+            .unwrap_or_default()
     }
 
     /// AGC-FR-WNQE: the tool calls of a live turn as they now stand, for the

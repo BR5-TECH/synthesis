@@ -111,10 +111,21 @@ ProposalUpdateCounts = { changed, added, withdrawn }
   | { kind: "agent_surface",
       surface_id }           // an agent surface (AUI-agent-ui-surfaces.md) (CMS-FR-RWQQ)
   | { kind: "synthesis" }    // the comment is the Synthesis of an agent group (CMS-FR-TUHL)
-  | { kind: "advisors",      // the advisors of a Meta reply (CMS-FR-KVDV)
-      advisors: [{ handle, state: "finished" | "skipped",
-                   reason?,         // "timed_out" | "failed" | "cancelled"; skipped only
-                   points?: string[], questions?: string[] }] } // finished only
+  | { kind: "advisors",      // the consultations of a Meta turn (CMS-FR-KVDV)
+      rounds: [{ question,   // the brief Meta gave in one call of the advisors tool
+                 advisors: AdvisorEntry[] }] }
+                             // a line written before rounds existed holds `advisors:
+                             //   AdvisorEntry[]` in their place, read as one round with
+                             //   no question (CMS-FR-KVDV)
+
+AdvisorEntry {               // CMS-FR-KVDV
+  handle,
+  title?,                    // the advisor's role: the title of its agent; absent where it has none
+  state: "finished" | "skipped",
+  reason?,                   // "timed_out" | "failed" | "cancelled"; skipped only
+  points?: string[],         // finished only: its important points
+  questions?: string[]       // finished only: the key questions it suggests to ask the author
+}
 
 AttachmentInput =            // what a caller supplies on an append
   | { kind: "url",    url, media_type, label? }
@@ -137,7 +148,7 @@ Comment {
   option_descriptions: string[], // a question comment's option descriptions, in
                              //   option order; empty on every other comment (CMS-FR-QAHZ)
   spoken_original: string | null, // the transcript of a translated voice comment (CMS-FR-UYVK)
-  tool_calls: SavedToolCall[], // the tool list of the turn that delivered an agent's answer;
+  tool_calls: SavedToolCall[], // the tool list of the agent turn that wrote the comment;
                              //   empty on every other comment (CMS-FR-HRDN)
   created_at                 // RFC 3339 UTC
 }
@@ -167,7 +178,9 @@ PendingQuestionSet {                 // a discussion's one question set (CMS-FR-
   asked_at,                          // RFC 3339 UTC
   questions: [ { position, text,
                  options: [ { position, value,          // value: the option's label
-                              description? } ] } ]  // 0 to 3 options each (CMS-FR-CSCD)
+                              description? } ] } ], // 0 to 3 options each (CMS-FR-CSCD)
+  tool_calls?: SavedToolCall[],      // the tool list of the turn that recorded the set (CMS-FR-WQNE)
+  advisors?: Attachment              // the `advisors` attachment of that turn (CMS-FR-WQNE)
 }
 
 QuestionAnswer {                     // one entry of a submission (CMS-FR-TXRB)
@@ -328,7 +341,8 @@ Errors are typed: `no_project_open`, `store_unavailable`, `discussion_not_found`
 72. **CMS-FR-QLDW** `reserve_discussion_question_set(discussion_id, set)` reserves the discussion's **one** pending-set slot and writes the record under **one exclusion per discussion**, so reservation and creation are one step that cannot expose two sets. A discussion already holding a set refuses `question_set_already_pending` and keeps its record byte-for-byte; a fragment-targeted discussion refuses `not_supported`; a resolved discussion refuses `discussion_resolved`.
 73. **CMS-FR-BQEN** Reserving a set and deleting one each emit `"discussion question set changed"` carrying that discussion's set as it now stands or null. A refused reservation and a submission that did not commit emit nothing, on the terms every silent write is silent (CMS-FR-52).
 74. **CMS-FR-JWVH** `read_discussion_question_set(discussion_id)` returns the record that discussion holds or null where it holds none, resolving which owner's folder to read from the discussion id exactly as `read_discussion` resolves a log (CMS-FR-61). It writes nothing and emits nothing.
-75. **CMS-FR-TXRB** `submit_discussion_question_answers(discussion_id, set_id, answers)` appends **two comments per recorded question, in the recorded question order** — the agent-authored question comment stamped with the set's own participant snapshot (CMS-FR-41), then the human-authored answer comment stamped with the acting identity (CMS-FR-11), each carrying the body `../tools/ADQ-ask-discussion-questions-tool.md` fixes (ADQ-FR-MRSK, ADQ-FR-RECR, ADQ-FR-NUEB) — and **then** deletes the set.
+75. **CMS-FR-TXRB** `submit_discussion_question_answers(discussion_id, set_id, answers)` appends **two comments per recorded question, in the recorded question order** — the agent-authored question comment stamped with the set's own participant snapshot (CMS-FR-41), then the human-authored answer comment stamped with the acting identity (CMS-FR-11), each carrying the body `../tools/ADQ-ask-discussion-questions-tool.md` fixes (ADQ-FR-MRSK, ADQ-FR-RECR, ADQ-FR-NUEB) — and **then** deletes the set. The first question comment also carries the `tool_calls` and the `advisors` attachment that the set holds (CMS-FR-WQNE), and no other comment of the submission carries them.
+75. **CMS-FR-WQNE** A `PendingQuestionSet` holds `tool_calls` and `advisors` where the turn that recorded it gave them (per `../tools/ADQ-ask-discussion-questions-tool.md` ADQ-FR-GMDK). A record written without them is read, served, and submitted on the same terms as any other, with no tool list and no `advisors` attachment.
 75. **CMS-FR-QAHZ** A submission's question comment carries the recorded option descriptions in `option_descriptions` (per `../tools/ADQ-ask-discussion-questions-tool.md` ADQ-FR-QUKU). A `comment_added` event carries the field only where the list is non-empty, and the fold reads an event without the field as an empty list. Only the question comment of a submission (CMS-FR-TXRB) writes a non-empty list. No Tauri command accepts the field.
 75. **CMS-FR-UYVK** A comment carries `spoken_original` when the author spoke it in another language and it posts as a translation (`../ui/VOM-voice-mode.md` VOM-FR-QWMK). "add comment to discussion", "open discussion", and "get or create note discussion" take an optional `spoken_original` for the comment they append. A `comment_added` event carries the field only where it is not empty, and the fold reads an event without it as null.
 75. **CMS-FR-TVOF** A `PendingQuestionSet` option carries `description` only where it was recorded with one. A record whose options carry none is read, served, and submitted on the same terms as any other (per `../tools/ADQ-ask-discussion-questions-tool.md` ADQ-FR-RTDD).
@@ -362,8 +376,8 @@ Errors are typed: `no_project_open`, `store_unavailable`, `discussion_not_found`
 70. **CMS-FR-KAXQ** A `new_draft_subject` attachment names one new-draft proposal and its original draft, and marks the comment as being about that proposal. It reaches a comment through both append paths, and carries none of the forging rule of CMS-FR-LIBT. An input that lacks either id is the typed `malformed_attachment` (CMS-FR-47).
 71. **CMS-FR-VRZA** The **human write commands** are `add_comment`, `open_discussion`, `get_or_create_note_discussion`, and `submit_discussion_question_answers`. Each gives the id of each human comment it appends to `AGC-agent-conversations.md`'s `note_author_comment` (AGC-FR-TFEN). No other path gives an id to it, so a decision comment and a confirmation comment are not author comments. The log stores nothing new.
 87. **CMS-FR-TUHL** An attachment of kind `synthesis` holds no content. It marks the comment as the Synthesis of an agent group. An agent turn appends it with the comment, and no `AttachmentInput` produces it.
-88. **CMS-FR-KVDV** An attachment of kind `advisors` holds a list. Each entry holds the advisor's handle, a state of `finished` or `skipped`, the reason of a skipped entry, and, for a finished entry, its important points and its key questions. It is stored with the comment and no `AttachmentInput` produces it. An agent write path adds it to the question or the proposal comment that a Meta turn appends, and to its answer.
-89. **CMS-FR-HRDN** A comment carries `tool_calls`: the tool list of the agent turn that delivered it as its answer (per `AGC-agent-conversations.md` AGC-FR-WNQE). Each entry holds the tool name, the key input or null, a state of `done` or `failed`, and, for a call that an advisor made, the advisor's nickname in `advisor`. An entry holds no result, no result title, and no text that the model wrote. The field is separate from the attachments: it is not an attachment, and it is not merged with the `advisors` list or with the `synthesis` mark. A `comment_added` event carries the field only where the list is not empty, in the same line as the comment and its other fields. The fold reads a line without the field as an empty list, so a comment written before the field existed, and a comment of any other kind, folds with no tool list. The field is written with the comment and never later, and it is never changed (CMS-FR-04). It reaches a comment through an agent turn's append alone: no Tauri command accepts it and no `AttachmentInput` produces it. The field is no part of the comment's text: no reader of a conversation's text, no unread count, no routing of a reply, and no resolve rule reads it.
+88. **CMS-FR-KVDV** An attachment of kind `advisors` holds a list of **rounds**, in the order of the calls. A round holds the brief that Meta gave, in the field `question`, and a list of entries. Each entry holds the advisor's handle, its role where its agent has a title, a state of `finished` or `skipped`, the reason of a skipped entry, and, for a finished entry, its important points and the key questions it suggests to ask the author. It is stored with the comment and no `AttachmentInput` produces it. An agent write path adds it to each comment that a Meta turn appends (per `AGC-agent-conversations.md` AGC-FR-VDOO). The fold reads a line written with a flat `advisors` list in place of `rounds` as one round with no question, so a comment written before rounds existed keeps its list.
+89. **CMS-FR-HRDN** A comment carries `tool_calls`: the tool list of the agent turn that wrote it, as its answer or as the comment of a tool of the turn (per `AGC-agent-conversations.md` AGC-FR-WNQE, AGC-FR-YBJC). Each entry holds the tool name, the key input or null, a state of `done` or `failed`, and, for a call that an advisor made, the advisor's nickname in `advisor`. An entry holds no result, no result title, and no text that the model wrote. The field is separate from the attachments: it is not an attachment, and it is not merged with the `advisors` list or with the `synthesis` mark. A `comment_added` event carries the field only where the list is not empty, in the same line as the comment and its other fields. The fold reads a line without the field as an empty list, so a comment written before the field existed, and a comment of any other kind, folds with no tool list. The field is written with the comment and never later, and it is never changed (CMS-FR-04). It reaches a comment through an agent turn's append, and through the submission of a question set (CMS-FR-TXRB), alone: no Tauri command accepts it and no `AttachmentInput` produces it. The field is no part of the comment's text: no reader of a conversation's text, no unread count, no routing of a reply, and no resolve rule reads it.
 84. **CMS-FR-QYGP** A `new_change_proposal` attachment reaches a comment through `append_as` alone, called by `NCP-new-change-proposals.md` (NCP-FR-VTPG, NCP-FR-SNMA) with the proposing agent's participant, on the terms CMS-FR-YKGI gives a `new_draft_proposal`. No Tauri command accepts one and no `AttachmentInput` produces one. It carries `update` on a comment an update appended.
 88. **CMS-FR-MKEV** The **Synthesis participant** is one fixed agent `Participant`: `agent_id` is `synthesis`, `handle` is `Synthesis`, `title` is the empty string, and `model` is absent. The application writes as it where no agent is the author, as a rework run's finish does (per `OCR-openspec-change-runs.md` OCR-FR-TBGA). This module keeps no record for it, and no agent of `AGR-agent-registry.md` has the id `synthesis`.
 89. **CMS-FR-QVZP** A `change_action_request` attachment names one change action request, its stream, its change, and its action (per `CAR-change-action-requests.md` CAR-FR-KZOZ). It reaches a comment through `append_as` alone, called by that module with the requesting agent's participant, and no `AttachmentInput` variant produces it. A comment carries at most one, and it is the only attachment of that comment.

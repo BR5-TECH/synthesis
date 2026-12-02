@@ -271,6 +271,7 @@ fn discussion_log_lines(root: &crate::fs::RootFs, draft_id: &str) -> Vec<String>
         .collect()
 }
 
+mod advisor_rounds;
 mod agent_write_path;
 mod agents_and_titles;
 mod artifact_discussions;

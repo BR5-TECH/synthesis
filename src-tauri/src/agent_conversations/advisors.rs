@@ -49,34 +49,60 @@ pub(super) struct AdvisorsSetup {
     pub(super) timeout: Duration,
 }
 
-/// AGC-FR-VDOO: the groups of the calls that one Meta turn made, in order.
+/// AGC-FR-VDOO: one call of the advisors tool: what Meta asked, the group it
+/// started, and the role of each advisor it asked.
+struct AdvisorCall {
+    /// AGC-FR-HVQD: the brief of Meta. A saved round keeps it in `question`.
+    brief: String,
+    state: Arc<GroupState>,
+    /// The title of each advisor's agent, by nickname. An advisor with no title
+    /// is absent.
+    titles: Vec<(String, String)>,
+}
+
+/// AGC-FR-VDOO: the calls that one Meta turn made, in order.
 #[derive(Default)]
 pub(super) struct AdvisorCalls {
-    states: Mutex<Vec<Arc<GroupState>>>,
+    calls: Mutex<Vec<AdvisorCall>>,
 }
 
 impl AdvisorCalls {
-    fn push(&self, state: Arc<GroupState>) {
-        self.states.lock().unwrap_or_else(|e| e.into_inner()).push(state);
+    fn push(&self, call: AdvisorCall) {
+        self.calls.lock().unwrap_or_else(|e| e.into_inner()).push(call);
     }
 
-    /// AGC-FR-VDOO: the `advisors` attachment over all calls. An advisor that a
-    /// later call asked again shows the state of its last call.
-    pub(super) fn attachment(&self) -> Option<comments::Attachment> {
-        let states = self.states.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let mut advisors: Vec<comments::AdvisorEntry> = Vec::new();
-        for state in &states {
-            let entries = state.advice_entries();
-            for (handle, status) in state.statuses() {
-                let entry = advisor_entry(state, &entries, handle, status);
-                match advisors.iter_mut().find(|known| known.handle == entry.handle) {
-                    Some(known) => *known = entry,
-                    None => advisors.push(entry),
-                }
-            }
-        }
-        (!advisors.is_empty()).then_some(comments::Attachment::Advisors { advisors })
+    /// AGC-FR-VDOO, AGC-FR-FTZL: one round for each call that asked at least
+    /// one advisor, in call order.
+    pub(super) fn rounds(&self) -> Vec<comments::AdvisorRound> {
+        let calls = self.calls.lock().unwrap_or_else(|e| e.into_inner());
+        calls.iter().filter_map(round_of).collect()
     }
+
+    /// AGC-FR-VDOO: the `advisors` attachment over all calls, or `None` where
+    /// no call asked an advisor.
+    pub(super) fn attachment(&self) -> Option<comments::Attachment> {
+        let rounds = self.rounds();
+        (!rounds.is_empty())
+            .then_some(comments::Attachment::Advisors(comments::AdvisorsList { rounds }))
+    }
+}
+
+/// AGC-FR-VDOO: the round of one call, or `None` where it asked no advisor.
+fn round_of(call: &AdvisorCall) -> Option<comments::AdvisorRound> {
+    let entries = call.state.advice_entries();
+    let advisors: Vec<comments::AdvisorEntry> = call
+        .state
+        .statuses()
+        .into_iter()
+        .map(|(handle, status)| {
+            let title = call.titles.iter().find(|(n, _)| same(n, &handle)).map(|(_, t)| t.clone());
+            let mut entry = advisor_entry(&call.state, &entries, handle, status);
+            entry.title = title;
+            entry
+        })
+        .collect();
+    (!advisors.is_empty())
+        .then(|| comments::AdvisorRound { question: call.brief.clone(), advisors })
 }
 
 /// Everything the tool of one Meta turn is bound to.
@@ -266,6 +292,13 @@ fn run_call<R: tauri::Runtime>(
         .into_iter()
         .filter(|nickname| !same(nickname, &context.meta_nickname))
         .collect();
+    // AGC-FR-FTZL: each advisor's role is the title of its agent.
+    let titles: Vec<(String, String)> = roster
+        .iter()
+        .filter(|a| advisors.iter().any(|n| same(n, &a.agent.nickname)))
+        .filter(|a| !a.agent.title.trim().is_empty())
+        .map(|a| (a.agent.nickname.clone(), a.agent.title.trim().to_string()))
+        .collect();
     if advisors.is_empty() {
         return Ok(NO_ADVISOR_READY.to_string());
     }
@@ -306,7 +339,7 @@ fn run_call<R: tauri::Runtime>(
     }
     // The wait below is reached on every path.
     state.seal(context.setup.timeout, std::time::Instant::now());
-    context.calls.push(Arc::clone(&state));
+    context.calls.push(AdvisorCall { brief: brief.clone(), state: Arc::clone(&state), titles });
     logging::log_info(
         &context.app,
         turns.buffer(),
@@ -342,6 +375,9 @@ fn run_call<R: tauri::Runtime>(
             );
         }
     }
+    // AGC-FR-FTZL: the pending contribution of Meta shows the rounds so far,
+    // before the model reads the advice.
+    turns.set_advisor_rounds(&context.app, &context.meta_turn_id, context.calls.rounds());
     // AGC-FR-VDOO: the comment of a question or a proposal that a tool of this
     // turn appends carries the list too.
     if let Some(attachment) = context.calls.attachment() {

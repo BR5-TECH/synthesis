@@ -189,6 +189,18 @@ describe("CTA-FR-ZBIB, CTA-FR-GCKO, CTA-FR-KDTM: the saved row and the foot row"
     expect(screen.queryByTestId("activity-row")).toBeNull();
   });
 
+  it("CTA-FR-ZBIB, CTA-FR-KDTM: a turn that ended on a question leaves no foot row, because its question carries the list", () => {
+    const calls = [{ id: "call-1", tool: "read_file", activationSeq: 1, state: "done" as const, keyInput: "x" }];
+    const running = turn("t1", "arch", { toolCalls: calls });
+    act(() => mergeDiscussionTurn("d1", running));
+    render(surface(discussion(agentComment("c2", "arch", saved))));
+    act(() =>
+      mergeDiscussionTurn("d1", { ...running, state: "awaiting_reply", endedAt: "2026-02-01T00:01:00Z" }),
+    );
+    expect(screen.queryByTestId("activity-row")).toBeNull();
+    expect(screen.getAllByTestId("saved-activity-row")).toHaveLength(1);
+  });
+
   it("a turn that starts removes the foot rows and never a saved row", () => {
     const calls = [{ id: "call-1", tool: "read_file", activationSeq: 1, state: "done" as const, keyInput: "x" }];
     const first = turn("t1", "sec", { toolCalls: calls });
@@ -229,6 +241,91 @@ describe("PVC-FR-LGYT, PVC-FR-PXOE, PVC-FR-JBPC: a saved call with a legacy name
     it(`${variant}: on a change target, saved propose_change_edits keeps its name`, () => {
       render(surface(onTarget(DRAFT, "propose_change_edits"), { variant }));
       expect(shownTool()).toBe("propose_change_edits");
+    });
+  }
+});
+
+const rounds = [
+  {
+    question: "What could break?",
+    advisors: [
+      {
+        handle: "sec",
+        title: "Security",
+        state: "finished" as const,
+        points: ["Keys rotate by hand"],
+        questions: ["Who owns the keys?"],
+      },
+    ],
+  },
+];
+
+describe("CTA-FR-QXXR, CVP-FR-HRGH: the advisors of a running Meta turn", () => {
+  for (const variant of ["card", "stream"] as const) {
+    it(`${variant}: the pending row shows what Meta asked and what the advisors said once they joined`, () => {
+      render(surface(discussion(), { variant }));
+      act(() => upsertDiscussionTurn("d1", turn("t1", "arch")));
+      expect(screen.queryByTestId("advisors-list")).toBeNull();
+      act(() => mergeDiscussionTurn("d1", turn("t1", "arch", { advisorRounds: rounds })));
+      const toggle = screen.getByTestId("advisors-toggle");
+      expect(toggle).toHaveTextContent("Advisors (1)");
+      fireEvent.click(toggle);
+      expect(screen.getByTestId("advisor-round-question")).toHaveTextContent("@arch asked");
+      expect(screen.getByTestId("advisor-round-question")).toHaveTextContent("What could break?");
+      expect(screen.getByTestId("advisor-role")).toHaveTextContent("Security");
+      expect(screen.getByTestId("advisor-questions")).toHaveTextContent("Who owns the keys?");
+    });
+  }
+});
+
+describe("CTA-FR-RFQB, CMS-FR-TXRB: the first question of a submitted set", () => {
+  function questionThread(): Discussion {
+    const question: Comment = {
+      ...agentComment("s1:01-1q", "arch", saved),
+      body:
+        "What should happen to the uploaded files?\n\n" +
+        "1. Delete uploaded assets after failure\n" +
+        "2. Keep them",
+      attachments: [{ kind: "advisors", rounds }],
+    };
+    const answer: Comment = {
+      id: "s1:01-2a",
+      author: { kind: "human", login: "raver119" },
+      body: "**Selected option:** Keep them",
+      quotes: [],
+      attachments: [],
+      createdAt: "2026-02-01T00:02:00Z",
+    };
+    return discussion(question, answer);
+  }
+
+  for (const variant of ["card", "stream"] as const) {
+    it(`${variant}: carries the Advisors list and the saved tool list of the turn that asked`, () => {
+      render(surface(questionThread(), { variant }));
+      // The draft column draws the exchange as one question card.
+      if (variant === "stream") expect(screen.getByTestId("dds-question-card")).toBeInTheDocument();
+      expect(screen.getByTestId("saved-activity-row")).toHaveTextContent("@arch called 2 tools");
+      fireEvent.click(screen.getByTestId("advisors-toggle"));
+      expect(screen.getByTestId("advisor-round-question")).toHaveTextContent("@arch asked");
+    });
+  }
+});
+
+describe("CVP-FR-HRGH: the Advisors list is never cut off", () => {
+  for (const variant of ["card", "stream"] as const) {
+    it(`${variant}: the list stands outside the capped attachment box`, () => {
+      const answer: Comment = {
+        ...agentComment("c2", "arch", saved),
+        attachments: [
+          { kind: "url", url: "https://example.com/a.png", mediaType: "image/png" },
+          { kind: "advisors", rounds },
+        ],
+      };
+      render(surface(discussion(answer), { variant }));
+      expect(screen.getByTestId("comment-attachments")).toBeInTheDocument();
+      expect(
+        screen.getByTestId("advisors-list").closest('[data-testid="comment-attachments"]'),
+      ).toBeNull();
     });
   }
 });

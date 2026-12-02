@@ -5,7 +5,8 @@
  * Best-effort, as every decision dispatch is: a turn that could not be
  * dispatched is logged and changes no decision.
  */
-import { dispatchAgentTurn, listProjectAgents } from "../../../api";
+import { listProjectAgents } from "../../../api";
+import { dispatchComment } from "../../../state/agentGroupSwitch";
 import { logInfo, logWarn } from "../../../logging";
 import { activeAgents } from "../../../state/activeAgents";
 import { refreshThread } from "../../../state/conversationThreads";
@@ -55,18 +56,20 @@ export async function askForNextDraft(newest: NewDraftProposal): Promise<number>
     proposalId: newest.id,
     agents: targets.length,
   });
-  for (const nickname of targets) {
-    void dispatchAgentTurn({
-      nickname,
-      origin: originFor(thread),
-      triggerCommentId: trigger.id,
-    }).catch((error: unknown) => {
-      logWarn(["ai", "frontend"], "could not ask an agent for the next draft", {
-        proposalId: newest.id,
-        nickname,
-        error: error instanceof Error ? error.message.slice(0, 80) : "unknown",
-      });
-    });
-  }
+  // CTA-FR-UGBA: with the agent group switch on, one group dispatch, so the
+  // turn can consult its advisors.
+  dispatchComment(
+    { nicknames: targets, origin: originFor(thread), triggerCommentId: trigger.id },
+    {
+      onTurn: () => {},
+      onError: (error, nickname) => {
+        logWarn(["ai", "frontend"], "could not ask an agent for the next draft", {
+          proposalId: newest.id,
+          nickname: nickname ?? targets.join(" "),
+          error: error instanceof Error ? error.message.slice(0, 80) : "unknown",
+        });
+      },
+    },
+  );
   return targets.length;
 }

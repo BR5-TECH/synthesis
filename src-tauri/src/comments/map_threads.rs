@@ -183,7 +183,11 @@ pub fn append_map_proposal_comment(
                 attachments,
                 option_descriptions: Vec::new(),
                 spoken_original: spoken_original.filter(|t| !t.trim().is_empty()),
-                tool_calls: Vec::new(),
+                // AGC-FR-YBJC: the plan card comment carries the tool list of
+                // the turn so far.
+                tool_calls: super::locate::clip_key_inputs(turn_marks::turn_tool_list(
+                    thread_id, by,
+                )),
             },
         )],
     )?;

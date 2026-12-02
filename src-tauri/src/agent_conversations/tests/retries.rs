@@ -478,6 +478,7 @@ fn the_recovery_registry_answers_for_a_conversation_and_carries_nothing_else() {
         // AGC-FR-34: carried, and empty — a turn in any terminal state holds no
         // active call, so the entry names no tool either.
         "activeToolCalls",
+        "advisorRounds",
         // AGC-FR-37: carried on every payload a turn appears in.
         "imagesOmitted",
         // AGC-FR-RWPT: carried, and null unless the turn failed on a refused

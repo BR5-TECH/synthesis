@@ -284,7 +284,9 @@ fn a_single_tag_makes_the_agent_meta_and_its_call_starts_the_advisors() {
     let advisors = attachments
         .iter()
         .find_map(|a| match a {
-            comments::Attachment::Advisors { advisors } => Some(advisors.clone()),
+            comments::Attachment::Advisors(list) => {
+                Some(list.entries().cloned().collect::<Vec<_>>())
+            }
             _ => None,
         })
         .expect("an advisors attachment");
@@ -358,7 +360,9 @@ fn the_timeout_skips_an_advisor_that_has_not_finished() {
         .2
         .iter()
         .find_map(|a| match a {
-            comments::Attachment::Advisors { advisors } => Some(advisors.clone()),
+            comments::Attachment::Advisors(list) => {
+                Some(list.entries().cloned().collect::<Vec<_>>())
+            }
             _ => None,
         })
         .expect("advisors");
@@ -394,7 +398,9 @@ fn failed_advisors_are_skipped_and_meta_answers_alone() {
         .2
         .iter()
         .find_map(|a| match a {
-            comments::Attachment::Advisors { advisors } => Some(advisors.clone()),
+            comments::Attachment::Advisors(list) => {
+                Some(list.entries().cloned().collect::<Vec<_>>())
+            }
             _ => None,
         })
         .expect("advisors");

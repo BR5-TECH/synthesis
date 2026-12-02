@@ -143,6 +143,8 @@ fn a_question_set_that_cannot_be_reserved_is_reserved_on_continue() {
         discussion_id: thread_id.clone(),
         asked_by: crate::comments::Participant::synthesis(),
         asked_at: "2026-11-11T09:00:00Z".into(),
+        tool_calls: Vec::new(),
+        advisors: None,
         questions: vec![crate::comments::PendingQuestion {
             position: 1,
             text: "Keep the old cookie name?".into(),

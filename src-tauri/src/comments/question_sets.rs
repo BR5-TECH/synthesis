@@ -63,6 +63,14 @@ pub struct PendingQuestionSet {
     pub asked_by: Participant,
     pub asked_at: String,
     pub questions: Vec<PendingQuestion>,
+    /// CMS-FR-WQNE: the tool list of the turn that recorded the set. The
+    /// submission writes it on the first question comment (CMS-FR-TXRB).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tool_calls: Vec<SavedToolCall>,
+    /// CMS-FR-WQNE: the `advisors` attachment of that turn, where it consulted
+    /// advisors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advisors: Option<Attachment>,
 }
 
 /// One question of a set, at the position the application assigned it.

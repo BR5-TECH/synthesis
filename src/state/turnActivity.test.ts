@@ -74,11 +74,20 @@ describe("CTA-FR-ZBIB / CTA-FR-QMWO / CTA-FR-ZOGA: activity rows", () => {
     expect(activityRowOf(turn("t1"))).toBeNull();
   });
 
-  it("CTA-FR-ZBIB, CTA-FR-KDTM: a delivered turn leaves no row at the foot, and a turn that ended on a question, a failure, or a cancel does", () => {
+  it("CTA-FR-ZBIB, CTA-FR-KDTM: a turn that delivered or ended on a question, a set, or a proposal leaves no row at the foot, and a failed or cancelled turn does", () => {
     const calls = { toolCalls: [call(1)] };
-    expect(activityRowOf(turn("t1", { ...calls, state: "delivered" }))).toBeNull();
-    for (const state of ["awaiting_reply", "failed", "cancelled"] as const) {
+    for (const state of ["delivered", "awaiting_reply"] as const) {
+      expect(activityRowOf(turn("t1", { ...calls, state }))).toBeNull();
+    }
+    for (const state of ["failed", "cancelled"] as const) {
       expect(activityRowOf(turn("t1", { ...calls, state }))?.turnId).toBe("t1");
+      // CTA-FR-QXXR: an advisor turn that the join skipped leaves no row.
+      const advisor = turn("t2", {
+        ...calls,
+        state,
+        group: { groupId: "g1", role: "advisor", skipped: "cancelled" },
+      });
+      expect(activityRowOf(advisor)).toBeNull();
     }
   });
 
@@ -90,8 +99,8 @@ describe("CTA-FR-ZBIB / CTA-FR-QMWO / CTA-FR-ZOGA: activity rows", () => {
   });
 
   it("adds rows in the order the turns ended, and a second record of one turn adds none", () => {
-    const a = turn("t1", { toolCalls: [call(1)] });
-    const b = turn("t2", { toolCalls: [call(1)] });
+    const a = turn("t1", { toolCalls: [call(1)], state: "failed" });
+    const b = turn("t2", { toolCalls: [call(1)], state: "cancelled" });
     const once = withEndedTurn(withEndedTurn([], b), a);
     expect(once.map((r) => r.turnId)).toEqual(["t2", "t1"]);
     expect(withEndedTurn(once, a)).toBe(once);
@@ -99,7 +108,7 @@ describe("CTA-FR-ZBIB / CTA-FR-QMWO / CTA-FR-ZOGA: activity rows", () => {
 });
 
 describe("CTA-FR-GCKO / CTA-FR-MNPS: the rows in the session store", () => {
-  const ended = (t: AgentTurn, state: AgentTurn["state"] = "awaiting_reply"): AgentTurn => ({
+  const ended = (t: AgentTurn, state: AgentTurn["state"] = "failed"): AgentTurn => ({
     ...t,
     state,
     endedAt: "2026-02-01T00:01:00Z",

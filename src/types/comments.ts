@@ -11,7 +11,7 @@ import type { AgentSurfaceReference } from "./agentSurfaces";
 import { GITHUB_TOKEN_ERRORS } from "./github";
 import type { AdvisorsList, SynthesisMark } from "./groupAttachments";
 
-export type { AdvisorEntry, AdvisorsList, SynthesisMark } from "./groupAttachments";
+export type { AdvisorEntry, AdvisorRound, AdvisorsList, SynthesisMark } from "./groupAttachments";
 export { PROMPT_PROPOSAL_ERRORS } from "./promptProposalErrors";
 import type { ChangeProposalReference, ProposalHunkReference, ProposalUpdateCounts } from "./proposalReferences";
 export type { ChangeProposalReference, ProposalHunkReference, ProposalUpdateCounts } from "./proposalReferences";

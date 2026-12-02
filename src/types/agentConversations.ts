@@ -6,7 +6,7 @@
 
 import type { TlsCause } from "../tlsError";
 import { AI_ERRORS } from "./aiApi";
-import type { DiscussionTarget, FragmentTarget } from "./comments";
+import type { AdvisorRound, DiscussionTarget, FragmentTarget } from "./comments";
 
 // --- Agent conversations (agent_conversations.rs / AGC) -------------------
 
@@ -172,6 +172,11 @@ export interface AgentTurn {
    * (CTA-FR-BJWN, CTA-FR-ZBIB). Absent from an older payload.
    */
   toolCalls?: TurnToolCall[];
+  /**
+   * AGC-FR-FTZL: the consultations of a Meta turn so far, one round per joined
+   * call of the advisors tool. Empty or absent on every other turn.
+   */
+  advisorRounds?: AdvisorRound[];
   /**
    * AGC-FR-URXV: when the current whole-turn deadline began and when it
    * expires, RFC 3339 UTC. `null` while the turn waits for its slot. What the

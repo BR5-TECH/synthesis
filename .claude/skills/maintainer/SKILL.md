@@ -20,7 +20,7 @@ gh pr list --head <branch> --state all --json number,title,state,url
 - An **open** PR for the branch exists: update it (step 5). The user can say "create", but a second PR for the same branch is a defect.
 - No open PR exists: create one into the default branch, unless the user names a different base.
 - The user says "update the PR", but no PR exists: tell the user, and ask if you must create one.
-- The branch is not pushed, or it has local commits that are not pushed: tell the user, and ask before you push. Do not push without approval.
+- The branch is not pushed, or it has local commits that are not pushed: tell the user, and ask before you push. Do not push without approval. The exception is a merge that keeps the PR mergeable (step 8): push it without a question.
 - The working tree has uncommitted changes: tell the user. The PR does not include them.
 
 ### 2. Read the template
@@ -104,7 +104,36 @@ When the watch ends, report the result to the user:
 
   Give the rule, the file and line, and the message of each alert.
 
-**Report only.** A failed check is a decision for the user. Do not fix code, re-run a check, push a commit, change the PR, dismiss an alert, or change auto-merge. Do these only when the user tells you to, after you report the failure. This rule also applies when the fix looks small or certain.
+**Report only.** A failed check is a decision for the user. Do not fix code, re-run a check, push a commit, change the PR, dismiss an alert, or change auto-merge. Do these only when the user tells you to, after you report the failure. This rule also applies when the fix looks small or certain. A branch that is behind or in conflict is not a failed check: step 8 applies to it.
+
+### 8. Keep the PR mergeable
+
+A PR must be able to merge into its base. When the watch ends, and again before you report, read the merge state:
+
+```bash
+gh pr view <number> --json state,mergeStateStatus,autoMergeRequest
+```
+
+Do the steps below at once. Do not ask the user first, and do not wait for the user. The PR states the intent to merge, and these steps change no behavior of the branch.
+
+- **`BEHIND`.** Run `gh pr update-branch <number>`. Then go back to step 7.
+- **`DIRTY` (merge conflict).** Resolve the conflict on the branch:
+  1. Run `git fetch origin <base>` and `git merge origin/<base>`. Do not rebase: a rebase rewrites the commits that the PR already shows.
+  2. For each conflicting file, keep the intent of both sides. Never drop a change of the base to make the merge clean. In `specifications/**`, keep the requirements of both sides, and fold the change of the branch into the text of the base.
+  3. Look past the conflicting files. A change of the base can use a name, an argument, or a field that the branch changed, and still merge cleanly. Search the base's new code for each name the branch renamed or removed, and fix every use.
+  4. Run `python3 tools/spec-check/spec_check.py` when a specification changed. Run the full definition of done of `CLAUDE.md` for each half (frontend, backend) that the merge touched.
+  5. Commit the merge with a message that says what you resolved, push it, and go back to step 7.
+- **`BLOCKED`, `UNSTABLE`, or `CLEAN`.** Nothing to do here. Checks or reviews decide the rest.
+
+Stop and ask the user only in these cases:
+
+- The two sides make claims that cannot both hold, and the code or the specifications do not show which one is correct.
+- A check of the definition of done fails after the merge, and the failure is not caused by the resolution itself.
+- The same PR is in conflict again after two resolutions in this session.
+
+Then tell the user what conflicts, what you tried, and the choices you see.
+
+In the report to the user, say what the conflict was and how you resolved it, in two to four lines.
 
 ## Simplified Technical English
 

@@ -189,6 +189,8 @@ pub(super) fn terminal_of(h: &Harness, nickname: &str) -> Vec<AgentTurn> {
 fn the_switch_off_dispatches_each_agent_as_before() {
     let seam = RoutedSeam::new(|r| Ok(said(format!("reply of {}", persona_of(r)))));
     let (h, thread) = group_harness(seam.clone());
+    // PSS-FR-CQML: the switch is on by default, so the test saves it off.
+    switch(&h, false, 60);
     let group = dispatch_group(&h, &["arch", "sec"], &thread).expect("dispatch");
     h.settle();
     assert_eq!(group.mode, "regular");
@@ -202,6 +204,20 @@ fn the_switch_off_dispatches_each_agent_as_before() {
     assert!(seam.requests().iter().all(
         |r| !r.instructions.contains(CLASSIFIER_MARK) && !r.instructions.contains(ADVISOR_MARK)
     ));
+}
+
+// PSS-FR-CQML, SET-FR-WOSJ, AGC-FR-NWDA: with nothing saved the switch is on,
+// so one tag with other ready agents makes the agent Meta, with the advisors
+// tool.
+#[test]
+fn with_nothing_saved_a_single_tag_makes_the_agent_meta() {
+    let seam = RoutedSeam::new(|r| Ok(said(format!("reply of {}", persona_of(r)))));
+    let (h, thread) = group_harness(seam.clone());
+    let group = dispatch_group(&h, &["arch"], &thread).expect("dispatch");
+    h.settle();
+    assert_eq!(group.mode, "advisor");
+    assert_eq!(group.turns[0].group.as_ref().expect("group").role, GroupRole::Meta);
+    assert!(seam.requests()[0].tools.iter().any(|t| t.name.as_str() == "ask_advisors"));
 }
 
 // AGC-FR-LJVM: one dispatched agent is a regular turn.

@@ -7,7 +7,7 @@ use super::GlobalSettingsStore;
 use crate::agent_groups::AgentGroupSettings;
 
 impl GlobalSettingsStore {
-    /// GSS-FR-ARIP: the project's agent group settings, off and 60 seconds
+    /// GSS-FR-ARIP: the project's agent group settings, on and 60 seconds
     /// where nothing was written.
     pub fn load_agent_group_settings(&self, key: &str) -> Result<AgentGroupSettings, String> {
         let state = self.lock()?;
@@ -49,7 +49,7 @@ mod tests {
         let store = GlobalSettingsStore::with_path(path.clone());
         assert_eq!(
             store.load_agent_group_settings("/repo").unwrap(),
-            AgentGroupSettings { enabled: false, join_timeout_secs: 60 }
+            AgentGroupSettings { enabled: true, join_timeout_secs: 60 }
         );
         store
             .save_agent_group_settings(
@@ -65,6 +65,48 @@ mod tests {
         assert_eq!(
             reloaded.load_agent_group_settings("/other").unwrap(),
             AgentGroupSettings::default()
+        );
+    }
+
+    // GSS-FR-ARIP, PSS-FR-CQML: a switch that was saved off stays off after a
+    // reload. Only an unset switch reads as on.
+    #[test]
+    fn a_switch_saved_off_stays_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("synthesis.toml");
+        let store = GlobalSettingsStore::with_path(path.clone());
+        store
+            .save_agent_group_settings(
+                "/repo",
+                &AgentGroupSettings { enabled: false, join_timeout_secs: 60 },
+            )
+            .unwrap();
+        let reloaded = GlobalSettingsStore::with_path(path);
+        assert!(!reloaded.load_agent_group_settings("/repo").unwrap().enabled);
+        assert!(reloaded.load_agent_group_settings("/other").unwrap().enabled);
+    }
+
+    // GSS-FR-ARIP: a slot that a hand edit or an older build wrote reads each
+    // field alone. A stored timeout with no switch reads as on, and a stored
+    // `false` reads as off.
+    #[test]
+    fn each_field_of_a_written_slot_falls_back_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("synthesis.toml");
+        std::fs::write(
+            &path,
+            "[projects.\"/timeout-only\"]\nagentGroupJoinTimeoutSecs = 90\n\n\
+             [projects.\"/saved-off\"]\nagentGroupEnabled = false\n",
+        )
+        .unwrap();
+        let store = GlobalSettingsStore::with_path(path);
+        assert_eq!(
+            store.load_agent_group_settings("/timeout-only").unwrap(),
+            AgentGroupSettings { enabled: true, join_timeout_secs: 90 }
+        );
+        assert_eq!(
+            store.load_agent_group_settings("/saved-off").unwrap(),
+            AgentGroupSettings { enabled: false, join_timeout_secs: 60 }
         );
     }
 }

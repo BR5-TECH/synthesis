@@ -14,7 +14,7 @@ pub const MAX_JOIN_TIMEOUT_SECS: u32 = 600;
 /// PSS-FR-CQML: the typed refusal of a timeout outside the range.
 pub const ERR_JOIN_TIMEOUT_OUT_OF_RANGE: &str = "join_timeout_out_of_range";
 
-/// PSS-FR-CQML: off by default, and 60 seconds.
+/// PSS-FR-CQML: on by default, and 60 seconds.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentGroupSettings {
@@ -24,7 +24,7 @@ pub struct AgentGroupSettings {
 
 impl Default for AgentGroupSettings {
     fn default() -> Self {
-        Self { enabled: false, join_timeout_secs: 60 }
+        Self { enabled: true, join_timeout_secs: 60 }
     }
 }
 
@@ -80,9 +80,9 @@ mod tests {
 
     // PSS-FR-CQML: the defaults.
     #[test]
-    fn defaults_are_off_and_sixty_seconds() {
+    fn defaults_are_on_and_sixty_seconds() {
         let settings = AgentGroupSettings::default();
-        assert!(!settings.enabled);
+        assert!(settings.enabled);
         assert_eq!(settings.join_timeout_secs, 60);
         assert!(settings.validate().is_ok());
     }
@@ -107,6 +107,6 @@ mod tests {
     #[test]
     fn the_wire_shape_is_camel_case() {
         let json = serde_json::to_value(AgentGroupSettings::default()).unwrap();
-        assert_eq!(json, serde_json::json!({ "enabled": false, "joinTimeoutSecs": 60 }));
+        assert_eq!(json, serde_json::json!({ "enabled": true, "joinTimeoutSecs": 60 }));
     }
 }

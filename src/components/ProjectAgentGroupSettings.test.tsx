@@ -39,11 +39,13 @@ afterEach(() => {
 });
 
 describe("Project Agents: multi-persona conversations", () => {
-  it("SET-FR-WOSJ, SET-FR-AGRZ, SET-FR-VUHW: reads the switch and the timeout when the section mounts, off and 60 by default", async () => {
+  it("SET-FR-WOSJ, SET-FR-AGRZ, SET-FR-VUHW: reads the switch and the timeout when the section mounts, on and 60 by default", async () => {
+    // PSS-FR-CQML: what the backend reads for a project that saved nothing.
+    stored = { enabled: true, joinTimeoutSecs: 60 };
     render(<ProjectAgentGroupSettings />);
     const toggle = await screen.findByTestId("agent-group-switch");
     await waitFor(() => expect(toggle).not.toBeDisabled());
-    expect(toggle).not.toBeChecked();
+    expect(toggle).toBeChecked();
     expect(screen.getByTestId("agent-group-timeout")).toHaveValue("60");
     expect(calls("load_agent_group_settings")).toHaveLength(1);
     expect(screen.getByText(/never committed/i)).toBeInTheDocument();
@@ -84,6 +86,17 @@ describe("Project Agents: multi-persona conversations", () => {
     }
     expect(calls("save_agent_group_settings")).toHaveLength(0);
     expect(stored.joinTimeoutSecs).toBe(60);
+  });
+
+  it("SET-FR-WOSJ, PSS-FR-CQML: turning the default switch off saves at once with the stored timeout", async () => {
+    stored = { enabled: true, joinTimeoutSecs: 60 };
+    const user = userEvent.setup();
+    render(<ProjectAgentGroupSettings />);
+    const toggle = await screen.findByTestId("agent-group-switch");
+    await waitFor(() => expect(toggle).not.toBeDisabled());
+    await user.click(toggle);
+    await waitFor(() => expect(stored).toEqual({ enabled: false, joinTimeoutSecs: 60 }));
+    expect(toggle).not.toBeChecked();
   });
 
   it("SET-FR-WOSJ: a refused save restores what the backend stored and says why", async () => {

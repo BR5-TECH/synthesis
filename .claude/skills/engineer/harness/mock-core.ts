@@ -8770,7 +8770,11 @@ export async function invoke(cmd: string, args?: Record<string, any>): Promise<a
   return unifiedInvoke(cmd, args, legacyInvoke);
 }
 
-/** PSS-FR-CQML: the agent group settings the harness project holds. */
+/**
+ * PSS-FR-CQML: the agent group settings the harness project holds. The switch is
+ * on by default, but the harness has no "dispatch agent group", so its project
+ * holds the switch saved off.
+ */
 const mockAgentGroupSettings = { enabled: false, joinTimeoutSecs: 60 };
 
 /**

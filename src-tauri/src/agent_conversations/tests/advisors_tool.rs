@@ -183,6 +183,20 @@ fn a_speech_turn_is_meta_with_the_switch_on_and_regular_with_it_off() {
     }
 }
 
+// PSS-FR-CQML, AGC-FR-DLXE: with nothing saved the switch is on, so the speech
+// turn of one agent is a Meta turn with the advisors tool.
+#[test]
+fn with_nothing_saved_a_speech_turn_is_meta() {
+    let seam = RoutedSeam::replying(|_, _| Ok(text_reply(said("Reply."))));
+    let (h, thread) = group_harness(seam.clone());
+    let origin = ConversationOrigin::of(&thread);
+    let turn = speak_to(&h, "arch", &origin, "sp-1", "What do you think?").expect("turn");
+    assert_eq!(turn.group.as_ref().map(|g| g.role), Some(GroupRole::Meta));
+    end(&h, "sp-1", Some(&thread.comments[0].id));
+    h.settle();
+    assert!(seam.requests()[0].tools.iter().any(|t| t.name.as_str() == "ask_advisors"));
+}
+
 // AGC-FR-DLXE: with the switch on and no other ready agent, the speech turn is a
 // regular turn.
 #[test]

@@ -10,6 +10,7 @@ import type { Editor as TiptapEditor } from "@tiptap/react";
 import type { EditorImageHost } from "../hostImages";
 import { threadIdAtEvent } from "../commentHighlight";
 import { focusDiscussion, requestPendingFocus } from "../../state/discussionFocus";
+import { fileColumn, useRailSelection } from "../../state/discussionColumn";
 import { diffEdit, findNearest, shiftAnchor } from "../../state/commentAnchors";
 import { useHunkPlacement } from "./useHunkPlacement";
 import { useArtifactDocument } from "../../hooks/useArtifactDocument";
@@ -646,7 +647,8 @@ function LiveEditor({
    * collapsed — a click anywhere in the body does that, and it must not silently
    * discard what has been typed.
    */
-  const [focusedThread, setFocusedThread] = useState<string | null>(null);
+  // DDS-FR-WTNQ: the column's discussion survives a tab switch.
+  const [focusedThread, setFocusedThread] = useRailSelection(fileColumn(artifactId));
   // CMT-FR-17 / CMT-FR-30: per artifact and part of its retained edit state, so
   // it survives the tab closing and reopening within the session.
   const showResolved = session.resolvedOpen;

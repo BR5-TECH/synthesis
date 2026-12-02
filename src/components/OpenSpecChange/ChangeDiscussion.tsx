@@ -22,7 +22,7 @@ import * as api from "../../api";
 import { useDiscussionControl } from "../../hooks/useDiscussionControl";
 import { identityBlockFor } from "../../hooks/useComments";
 import { logDebug, logInfo, logWarn } from "../../logging";
-import { changeColumn } from "../../state/discussionColumn";
+import { changeColumn, useRailSelection } from "../../state/discussionColumn";
 import { requestPendingFocus } from "../../state/discussionFocus";
 import {
   getDiscussionSession,
@@ -78,11 +78,12 @@ export function useChangeDiscussion(streamId: string, change: string) {
   const targetKey = discussionTargetKey(target);
   const control = useDiscussionControl(target, true);
   const discussions = control.discussions;
-  const [focusedThreadId, setFocusedThreadId] = useState<string | null>(null);
+  const column = changeColumn(streamId, change);
+  // DDS-FR-WTNQ: the column's discussion survives a tab switch.
+  const [focusedThreadId, setFocusedThreadId] = useRailSelection(column);
   const [focusSignal, setFocusSignal] = useState(0);
   const [openingFragment, setOpeningFragment] = useState<FragmentTarget | null>(null);
   const [hunkOpening, setHunkOpening] = useState<HunkOpening | null>(null);
-  const column = changeColumn(streamId, change);
   const split = useDiscussionSplit(column);
 
   /**

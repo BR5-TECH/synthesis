@@ -2573,6 +2573,26 @@ const discussionsByTarget: Record<string, any[]> = {
 };
 
 /**
+ * DDS-FR-WTNQ: `?railDiscussions` gives the draft `d-1` and the spec
+ * `EDT-editor.md` a second open discussion and a resolved one, so a browser
+ * check can select a discussion other than the first and expand the resolved
+ * disclosure, then switch tabs and come back.
+ */
+if (harnessFlag("railDiscussions")) {
+  discussionsByTarget["draft:d-1"].push(
+    discussion("disc-1b", "d-1", { createdAt: "2026-07-29T09:00:00Z", updatedAt: "2026-07-29T09:00:00Z" }),
+    discussion("disc-1r", "d-1", { resolved: true, createdAt: "2026-07-27T09:00:00Z" }),
+  );
+  discussionsByTarget["artifact:specifications/ui/EDT-editor.md"].push(
+    artifactDiscussion("disc-edt-1b", "specifications/ui/EDT-editor.md", {
+      createdAt: "2026-07-29T09:00:00Z",
+      updatedAt: "2026-07-29T09:00:00Z",
+    }),
+    artifactDiscussion("disc-edt-1r", "specifications/ui/EDT-editor.md", { resolved: true }),
+  );
+}
+
+/**
  * CMS-FR-XWDA: the pending question sets the discussions hold, by thread id.
  *
  * `disc-1` — the draft discussion — is seeded with a three-question set, so the

@@ -2,25 +2,33 @@
 //! advisors, waits for the end of an open speech, and returns their advice.
 //!
 //! The system starts no advisor by itself. A Meta turn calls `ask_advisors`
-//! with its own question. Each call is one fork-join of its own
+//! with its own brief. Each call is one fork-join of its own
 //! (AGC-FR-ZOCI), and its result is the advice of the advisors that finished.
 
 use super::*;
 use crate::agent_groups::{
-    ready_nicknames, render_advisors_section, GroupMode, GroupState, JoinOutcome, MemberStatus,
+    is_ready, ready_nicknames, render_advisors_section, GroupMode, GroupState, JoinOutcome,
+    MemberStatus,
 };
+use crate::agents::ProjectAgent;
 use crate::project_scope::ProjectStores;
 
 /// AGC-FR-HVQD: the name of the advisors tool.
 pub const ADVISORS_TOOL_NAME: &str = "ask_advisors";
 
 /// CVL-FR-RBQV: the fixed text the model reads.
-const ADVISORS_TOOL_DESCRIPTION: &str = "Ask the other agents for advice before you answer. Give your own question in `question`. Each other agent reads the message of the author and your question, and answers with important points and key questions. Call it at the start of a discussion. A later call is optional, and you can answer with no call. The call can take some time. The result holds the advice of each agent that answered.";
+const ADVISORS_TOOL_DESCRIPTION: &str = "Ask the other agents in `advisor_panel` for their perspectives before you answer. Give a broad brief in `brief`. Each advisor reads the message of the author and your brief, and answers from its own role with important points and key questions. Call it at the start of a discussion. A later call is optional, and you can answer with no call. The call can take some time. The result holds the advice of each advisor that answered.";
 
-const QUESTION_DESCRIPTION: &str = "Your own question for the advisors, in your own words. It says what you want to know before you answer the author.";
+/// AGC-FR-HVQD, CVL-FR-RBQV: the brief asks for perspectives, not for one
+/// narrow answer.
+const BRIEF_DESCRIPTION: &str = "Your brief for the advisors, in your own words: the task of the author as you see it, and what is at stake. Ask each advisor for its own perspective. Do not ask a narrow question, and do not suggest an answer.";
 
-/// AGC-FR-HVQD: the longest question, in characters.
-const QUESTION_LIMIT: usize = 1000;
+/// AGC-FR-HVQD: the longest brief, in characters.
+const BRIEF_LIMIT: usize = 1000;
+
+/// AGC-FR-RFJX: the longest part of the instructions of an agent that the
+/// panel of a Meta turn shows, in characters.
+const PANEL_INSTRUCTIONS_CHARS: usize = 600;
 
 /// AGC-FR-WBZN: the time a call can take in the tool dispatcher. The join
 /// timeout and the cancel of the turn bound the call, so this limit is only a
@@ -122,8 +130,8 @@ pub(super) fn advisors_tool<R: tauri::Runtime>(
     });
     let parameters = serde_json::json!({
         "type": "object",
-        "properties": { "question": { "type": "string", "description": QUESTION_DESCRIPTION } },
-        "required": ["question"],
+        "properties": { "brief": { "type": "string", "description": BRIEF_DESCRIPTION } },
+        "required": ["brief"],
         "additionalProperties": false,
     });
     rig::tool::DynamicTool::new(
@@ -147,27 +155,68 @@ fn invalid(message: &str) -> rig::tool::ToolExecutionError {
         .with_retryable(true)
 }
 
-/// AGC-FR-HVQD: the question of Meta, trimmed. An empty question or a question
-/// over the limit is refused.
-pub(super) fn question_of(
+/// AGC-FR-HVQD: the brief of Meta, trimmed. An empty brief or a brief over
+/// the limit is refused.
+pub(super) fn brief_of(
     arguments: &serde_json::Value,
 ) -> Result<String, rig::tool::ToolExecutionError> {
-    let question = arguments.get("question").and_then(|q| q.as_str()).unwrap_or("").trim();
-    if question.is_empty() {
-        return Err(invalid("The question is empty. Give your own question for the advisors."));
+    let brief = arguments.get("brief").and_then(|b| b.as_str()).unwrap_or("").trim();
+    if brief.is_empty() {
+        return Err(invalid("The brief is empty. Give your own brief for the advisors."));
     }
-    if question.chars().count() > QUESTION_LIMIT {
-        return Err(invalid(
-            "The question is too long. Give a shorter question, up to 1000 characters.",
-        ));
+    if brief.chars().count() > BRIEF_LIMIT {
+        return Err(invalid("The brief is too long. Give a shorter brief, up to 1000 characters."));
     }
-    Ok(question.to_string())
+    Ok(brief.to_string())
 }
 
-/// AGC-FR-NXPQ: the question of Meta, bound by AGC-FR-11 like every other
+/// AGC-FR-NXPQ: the brief of Meta, bound by AGC-FR-11 like every other
 /// section.
-pub(super) fn meta_question_section(question: &str) -> InputSection {
-    section("meta_question", Vec::new(), question.to_string())
+pub(super) fn meta_brief_section(brief: &str) -> InputSection {
+    section("meta_brief", Vec::new(), brief.to_string())
+}
+
+/// AGC-FR-RFJX, AGC-FR-HVQD: the `advisor_panel` section. It lists the ready
+/// agents of the roster, in roster order, except the agents `excluded` names.
+/// The panel of Meta shows the instructions of each agent, cut to
+/// `PANEL_INSTRUCTIONS_CHARS`. The panel of an advisor shows the nickname and
+/// the title alone. With no agent to list, there is no section.
+pub(super) fn advisor_panel_section(
+    roster: &[ProjectAgent],
+    excluded: &[&str],
+    with_instructions: bool,
+) -> Option<InputSection> {
+    let entries: Vec<String> = roster
+        .iter()
+        .filter(|member| is_ready(member))
+        .map(|member| &member.agent)
+        .filter(|agent| !excluded.iter().any(|name| same(name, &agent.nickname)))
+        .map(|agent| {
+            let head = format!("nickname: {}\ntitle: {}", agent.nickname, agent.title);
+            if !with_instructions {
+                return head;
+            }
+            let instructions: String =
+                agent.instructions.chars().take(PANEL_INSTRUCTIONS_CHARS).collect();
+            format!("{head}\ninstructions:\n{instructions}")
+        })
+        .collect();
+    (!entries.is_empty()).then(|| group_section("advisor_panel", entries.join("\n\n")))
+}
+
+/// AGC-FR-RFJX: the panel of a Meta turn: every other ready agent of the
+/// roster as it stands at dispatch. A roster that cannot be read is an error,
+/// so the caller can tell it from a roster with no other ready agent.
+pub(super) fn meta_panel_section<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    roots: Roots<'_>,
+    project_key: &str,
+    meta_nickname: &str,
+) -> Result<Option<InputSection>, String> {
+    use tauri::Manager;
+    let store = app.state::<GlobalSettingsStore>();
+    let roster = agents::list_project_agents_impl(&store, project_key, roots.worktree)?;
+    Ok(advisor_panel_section(&roster, &[meta_nickname], true))
 }
 
 /// AGC-FR-HVQD, AGC-FR-KRTP: one call of the tool.
@@ -177,7 +226,7 @@ fn run_call<R: tauri::Runtime>(
 ) -> Result<String, rig::tool::ToolExecutionError> {
     use tauri::Manager;
     let turns = context.app.project_store::<TurnRegistry>();
-    let question = question_of(arguments)?;
+    let brief = brief_of(arguments)?;
     logging::log_info(
         &context.app,
         turns.buffer(),
@@ -186,7 +235,7 @@ fn run_call<R: tauri::Runtime>(
         log_fields! {
             "turnId" => &context.meta_turn_id,
             "agent" => &context.meta_nickname,
-            "questionChars" => question.chars().count(),
+            "briefChars" => brief.chars().count(),
         },
     );
     // AGC-FR-HVQD: the Meta turn frees its call slot while it waits, so the
@@ -234,7 +283,13 @@ fn run_call<R: tauri::Runtime>(
                 state: Arc::clone(&state),
                 role: GroupRole::Advisor,
                 meta_turn_id: Some(context.meta_turn_id.clone()),
-                extra_sections: vec![meta_question_section(&question)],
+                extra_sections: std::iter::once(meta_brief_section(&brief))
+                    .chain(advisor_panel_section(
+                        &roster,
+                        &[context.meta_nickname.as_str(), advisor.as_str()],
+                        false,
+                    ))
+                    .collect(),
                 instructions_suffix: Some(ADVISOR_PROMPT.to_string()),
                 advisors: None,
             }),

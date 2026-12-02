@@ -17,8 +17,10 @@ import { useMemo, useRef } from "react";
 
 import {
   recallAnswer,
+  recallPage,
   recallRefusal,
   rememberAnswer,
+  rememberPage,
   rememberRefusal,
 } from "../../state/questionAnswerDrafts";
 import {
@@ -89,6 +91,8 @@ export function DiscussionQuestions({
     remember: (position, answer) => rememberAnswer(set.setId, position, answer),
     recallRefusal: () => recallRefusal(set.setId),
     rememberRefusal: (text) => rememberRefusal(set.setId, text),
+    recallPage: () => recallPage(set.setId),
+    rememberPage: (page) => rememberPage(set.setId, page),
   };
 
   // DQA-FR-CYVA, VOM-FR-PINR: voice mode is a discussion's alone.

@@ -259,7 +259,7 @@ describe("spoken answers with no surface mounted", () => {
     expect(onReply).toHaveBeenCalledWith("d1", "one", [], []);
   });
 
-  it("DQA-FR-GVSA, DQA-FR-ITCZ: a page turn by hand after a spoken move gives a remount the first question", async () => {
+  it("DQA-FR-PHKE, DQA-FR-ITCZ: a page turn by hand after a spoken move gives a remount the page of the hand turn", async () => {
     const view = await withSet("text");
     await say("one");
     expect(heading()).toHaveTextContent("Second?");
@@ -268,7 +268,19 @@ describe("spoken answers with no surface mounted", () => {
     view.unmount();
     render(surface());
     await pass();
-    expect(heading()).toHaveTextContent("First?");
+    expect(heading()).toHaveTextContent("Third?");
+  });
+
+  it("DQA-FR-PHKE, DQA-FR-ITCZ: a spoken move after a page turn by hand gives a remount the page of the spoken move", async () => {
+    const view = await withSet("text");
+    fireEvent.click(screen.getByTestId("discussion-questions-next"));
+    expect(heading()).toHaveTextContent("Second?");
+    view.unmount();
+    await sayAway("two");
+    expect(recallAnswer("s1", 2).typed).toBe("two");
+    render(surface());
+    await pass();
+    expect(heading()).toHaveTextContent("Third?");
   });
 
   it("VOM-FR-PINR: a second answer that starts before the first transcript answers the next question", async () => {

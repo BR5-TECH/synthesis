@@ -8,6 +8,8 @@
  */
 import { useCallback, useMemo, useState } from "react";
 
+import { draftColumn, useRailSelection } from "../../state/discussionColumn";
+
 import type { UseDiscussionsResult } from "../../hooks/useDiscussions";
 import type { OpenDiscussionRequest } from "../discussion";
 import { useDraftFragments } from "./useDraftFragments";
@@ -21,7 +23,8 @@ export function useDraftDiscussionWiring(input: {
   source: string;
 }) {
   const { draftId, discussions, path, source } = input;
-  const [focusedThreadId, setFocusedThreadId] = useState<string | null>(null);
+  // DDS-FR-WTNQ: the column's discussion survives a tab switch.
+  const [focusedThreadId, setFocusedThreadId] = useRailSelection(draftColumn(draftId));
   /** ACT-FR-QWNP: raised by the control's Discuss, which opens no composer. */
   const [discussFocus, setDiscussFocus] = useState(0);
 

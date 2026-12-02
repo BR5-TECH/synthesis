@@ -473,6 +473,30 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     // conversation.
     if let Some(setup) = &setup {
         input.extend(setup.extra_sections.iter().cloned());
+        // AGC-FR-RFJX: a Meta turn reads the roles of its advisors.
+        if setup.role == GroupRole::Meta {
+            match meta_panel_section(app, roots, project_key, &agent.nickname) {
+                Ok(panel) => {
+                    logging::log_debug(
+                        app,
+                        turns.buffer(),
+                        &[Domain::Ai],
+                        "meta turn advisor panel",
+                        log_fields! { "turnId" => &turn.id, "panel" => panel.is_some() },
+                    );
+                    input.extend(panel);
+                }
+                // The error names a failure of the agent store. It holds no
+                // instructions of an agent.
+                Err(error) => logging::log_warn(
+                    app,
+                    turns.buffer(),
+                    &[Domain::Ai],
+                    "the roster for the advisor panel could not be read",
+                    log_fields! { "turnId" => &turn.id, "error" => error },
+                ),
+            }
+        }
     }
     // Read before the origin is moved into the plan below.
     let origin_kind = origin.kind();

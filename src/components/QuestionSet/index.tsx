@@ -70,6 +70,9 @@ export interface QuestionSetDrafts {
   /** DQA-FR-WKTP: the refusal the last submission met, held with the draft. */
   recallRefusal(): string | null;
   rememberRefusal(text: string | null): void;
+  /** DQA-FR-PHKE: the page of the last move in the set, held with the draft. */
+  recallPage(): number | null;
+  rememberPage(page: number): void;
 }
 
 /** What a mounted block lends to voice mode (VOM-FR-PINR). */
@@ -148,15 +151,19 @@ export function QuestionSetBlock<Answer>({
   // DQA-FR-ITCZ, VOM-FR-BCRD: a block that mounts again shows the page that a
   // spoken answer moved it to while it was not mounted.
   //
+  // DQA-FR-PHKE: otherwise it shows the page of the last move in the set. A
+  // turn by hand forgets the spoken page, so the later move always wins.
+  //
   // DQA-FR-GVSA: the page belongs to the set it was turned in. It is held with
   // the key of that set, so a set that replaces another never shows the page of
   // the one before it, not even for one frame.
-  const [pageOf, setPageOf] = useState(() => ({
-    key: setKey,
-    page: voice?.spokenPage() ?? 0,
-  }));
-  const page = pageOf.key === setKey ? pageOf.page : (voice?.spokenPage() ?? 0);
-  const setPage = (next: number) => setPageOf({ key: setKey, page: next });
+  const keptPage = () => voice?.spokenPage() ?? drafts.recallPage() ?? 0;
+  const [pageOf, setPageOf] = useState(() => ({ key: setKey, page: keptPage() }));
+  const page = pageOf.key === setKey ? pageOf.page : keptPage();
+  const setPage = (next: number) => {
+    drafts.rememberPage(next);
+    setPageOf({ key: setKey, page: next });
+  };
   const [sending, setSending] = useState(false);
   // DQA-FR-WKTP, DQA-FR-VICX: the refusal is held with the draft, so a refusal
   // that a spoken answer met while the block was not mounted shows when it mounts.

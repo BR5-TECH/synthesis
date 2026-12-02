@@ -8,8 +8,11 @@ import { resetLogBufferForTest } from "../../logging";
 import {
   forgetEveryDraft,
   recallAnswer,
+  forgetRun,
+  recallPage,
   recallRefusal,
   rememberAnswer,
+  rememberPage,
   streamOwner,
 } from "../../state/escalationDrafts";
 import { graduationErrorMessage } from "../../state/graduation";
@@ -362,7 +365,7 @@ describe("the unsent answer draft", () => {
     expect(screen.getByTestId("discussion-questions-note")).toHaveValue("noted");
   });
 
-  it("GEA-FR-QULY, GEA-FR-TEMG: the draft and the refusal survive the block being drawn again", async () => {
+  it("GEA-FR-QULY, GEA-FR-TEMG, DQA-FR-PHKE: the draft, the refusal, and the page survive the block being drawn again", async () => {
     answer = () => Promise.reject("run_state_not_permitted");
     const escalation = twoQuestions();
     const { unmount } = draw(escalation);
@@ -372,6 +375,8 @@ describe("the unsent answer draft", () => {
     unmount();
     draw(escalation);
     expect(within(block()).getByRole("alert")).toBeInTheDocument();
+    expect(progress()).toHaveTextContent("Question 2 of 2");
+    await userEvent.click(previous());
     expect(screen.getByRole("textbox", { name: "Your own answer to question 1 of 2" })).toHaveValue("Yes");
   });
 
@@ -490,5 +495,27 @@ describe("the unsent answer draft", () => {
     const commands = new Set(invoked.mock.calls.map(([command]) => command));
     commands.delete("append_log_records");
     expect([...commands]).toEqual([]);
+  });
+});
+
+describe("the page of an escalation (DQA-FR-PHKE)", () => {
+  it("DQA-FR-PHKE: a form that mounts again shows the page the author turned to, and a new escalation starts on its first", async () => {
+    const first = draw(twoQuestions());
+    await userEvent.click(next());
+    expect(screen.getByText("Which unit should paging move by?")).toBeInTheDocument();
+    first.unmount();
+
+    const again = draw(twoQuestions());
+    expect(screen.getByText("Which unit should paging move by?")).toBeInTheDocument();
+    again.unmount();
+
+    draw(twoQuestions({ raisedAt: "2026-09-07T09:15:00Z" }));
+    expect(screen.getByText("Should search hold its place?")).toBeInTheDocument();
+  });
+
+  it("DQA-FR-PHKE, DQA-FR-ZUPB: the page goes with the draft of its run", () => {
+    rememberPage("r1", 1);
+    forgetRun("r1");
+    expect(recallPage("r1")).toBeNull();
   });
 });

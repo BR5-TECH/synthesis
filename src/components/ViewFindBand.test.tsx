@@ -155,11 +155,14 @@ describe("the view Find panel (EFR-FR-SROU)", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "switch" }));
     expect(await screen.findByText(/only here/)).toBeInTheDocument();
-    expect(screen.getByTestId("find-count")).toHaveTextContent("/2");
-    expect(painted("find-match--current").concat(painted("find-match")).sort()).toEqual([
-      "Alpha",
-      "alpha",
-    ]);
+    // The re-read and the paint run in effects after the switch renders.
+    await vi.waitFor(() => {
+      expect(screen.getByTestId("find-count")).toHaveTextContent("/2");
+      expect(painted("find-match--current").concat(painted("find-match")).sort()).toEqual([
+        "Alpha",
+        "alpha",
+      ]);
+    });
   });
 
   it("EFR-FR-NGUE: chrome the view names is not searched", async () => {
@@ -262,9 +265,12 @@ describe("the view Find panel, further cases", () => {
     // is gone, so the current match becomes the nearest one after that offset
     // (EFR-FR-EVHJ), and nothing scrolls.
     await userEvent.click(screen.getByRole("button", { name: "prepend" }));
-    await vi.waitFor(() => expect(screen.getByTestId("find-count")).toHaveTextContent("2/3"));
-    const current = registry.get("find-match--current")!.ranges[0];
-    expect(current.startContainer.parentElement).toHaveTextContent("alpha one");
+    // The counter renders before the effect that paints, so wait for both.
+    await vi.waitFor(() => {
+      expect(screen.getByTestId("find-count")).toHaveTextContent("2/3");
+      const current = registry.get("find-match--current")?.ranges[0];
+      expect(current?.startContainer.parentElement).toHaveTextContent("alpha one");
+    });
     expect(scrolled).toEqual([]);
 
     // Text after every match changes nothing and scrolls nothing either.

@@ -290,13 +290,13 @@ fn another_refusal_does_not_recover() {
     assert!(records_of(&terminal.id, "conversation history compaction").is_empty());
 }
 
-// AGC-FR-NXPQ, AGC-FR-11: the question of Meta is bound like every other
+// AGC-FR-NXPQ, AGC-FR-11: the brief of Meta is bound like every other
 // section.
 #[test]
-fn the_meta_question_section_is_bound() {
-    let at = crate::agent_conversations::advisors::meta_question_section(&"m".repeat(40_000));
+fn the_meta_brief_section_is_bound() {
+    let at = crate::agent_conversations::advisors::meta_brief_section(&"m".repeat(40_000));
     assert!(!at.truncated);
-    let above = crate::agent_conversations::advisors::meta_question_section(&"m".repeat(40_001));
+    let above = crate::agent_conversations::advisors::meta_brief_section(&"m".repeat(40_001));
     assert!(above.truncated);
     assert!(above.body.ends_with("[This material is partial: it was truncated here.]"));
 }

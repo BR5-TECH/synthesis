@@ -117,6 +117,24 @@ describe("the discussion column of a stream location", () => {
     expect(within(column).getByText("Please fix the wording.")).toBeInTheDocument();
   });
 
+  it("DDS-FR-WTNQ, CVP-FR-47: the discussion the author chose shows again after a tab switch", async () => {
+    const { view } = drawChange();
+    const column = await screen.findByTestId("openspec-change-discussion");
+    await waitFor(() => expect(within(column).getAllByRole("tab")).toHaveLength(2));
+    await userEvent.click(within(column).getAllByRole("tab")[1]);
+    await waitFor(() =>
+      expect(within(column).getAllByRole("tab")[1]).toHaveAttribute("aria-selected", "true"),
+    );
+    view.unmount();
+
+    drawChange();
+    const again = await screen.findByTestId("openspec-change-discussion");
+    await waitFor(() => expect(within(again).getAllByRole("tab")).toHaveLength(2));
+    const tabs = within(again).getAllByRole("tab");
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    expect(tabs[0]).toHaveAttribute("aria-selected", "false");
+  });
+
   it("OCW-FR-ZZHS: a worktree that is not a stream carries no discussion column, and says where a change is discussed", async () => {
     drawChange({ location: { kind: "active_worktree" } });
     await screen.findByTestId("openspec-reading");

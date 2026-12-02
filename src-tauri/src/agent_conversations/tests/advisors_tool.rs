@@ -51,9 +51,9 @@ fn meta_can_answer_with_no_call_and_no_advisor_starts() {
 }
 
 // AGC-FR-HVQD, AGC-FR-GNMP: the advisors receive the full message of the author
-// and the question of Meta, and they receive nothing else of Meta.
+// and the brief of Meta, and they receive nothing else of Meta.
 #[test]
-fn the_advisors_receive_the_message_and_the_question_of_meta() {
+fn the_advisors_receive_the_message_and_the_brief_of_meta() {
     let seam = RoutedSeam::replying(|r, exchange| {
         if r.instructions.contains(ADVISOR_MARK) {
             Ok(text_reply(said(ADVICE)))
@@ -68,18 +68,18 @@ fn the_advisors_receive_the_message_and_the_question_of_meta() {
     let advisors = advisor_requests(&seam);
     assert_eq!(advisors.len(), 2);
     for request in &advisors {
-        let question = request.input.iter().find(|s| s.tag == "meta_question").expect("question");
-        assert_eq!(question.body, "Is the scope too wide?");
+        let brief = request.input.iter().find(|s| s.tag == "meta_brief").expect("brief");
+        assert_eq!(brief.body, "Is the scope too wide?");
         let message = request.input.iter().find(|s| s.tag == "current_comment").expect("message");
         assert!(message.body.contains("@arch what do you think?"), "{}", message.body);
     }
-    assert!(meta_requests(&seam).iter().all(|r| r.input.iter().all(|s| s.tag != "meta_question")));
+    assert!(meta_requests(&seam).iter().all(|r| r.input.iter().all(|s| s.tag != "meta_brief")));
 }
 
-// AGC-FR-HVQD: an empty question is refused as invalid arguments, no advisor
+// AGC-FR-HVQD: an empty brief is refused as invalid arguments, no advisor
 // starts, and Meta goes on.
 #[test]
-fn an_empty_question_is_refused_and_starts_no_advisor() {
+fn an_empty_brief_is_refused_and_starts_no_advisor() {
     let seam = RoutedSeam::replying(|r, exchange| {
         Ok(meta_asks_advisors(r, exchange, "   ", text_reply(said("Done."))))
     });
@@ -88,7 +88,7 @@ fn an_empty_question_is_refused_and_starts_no_advisor() {
     dispatch_group(&h, &["arch"], &thread).expect("dispatch");
     h.settle();
     assert!(advisor_requests(&seam).is_empty());
-    assert!(seam.exchanges().iter().any(|e| e.contains("The question is empty")));
+    assert!(seam.exchanges().iter().any(|e| e.contains("The brief is empty")));
     assert_eq!(agent_comments(&h).len(), 1);
 }
 
@@ -100,9 +100,9 @@ fn a_second_call_asks_the_advisors_again() {
         if r.instructions.contains(ADVISOR_MARK) {
             Ok(text_reply(said(ADVICE)))
         } else if exchange <= 1 {
-            Ok(tool_reply("ask_advisors", serde_json::json!({ "question": "First?" })))
+            Ok(tool_reply("ask_advisors", serde_json::json!({ "brief": "First?" })))
         } else if exchange <= 3 {
-            Ok(tool_reply("ask_advisors", serde_json::json!({ "question": "Second?" })))
+            Ok(tool_reply("ask_advisors", serde_json::json!({ "brief": "Second?" })))
         } else {
             Ok(text_reply(said("Done.")))
         }
@@ -349,7 +349,7 @@ fn a_round_holds_the_question_and_the_role_of_each_advisor() {
         if r.instructions.contains(ADVISOR_MARK) {
             Ok(text_reply(said(ADVICE)))
         } else if exchange <= 1 {
-            Ok(tool_reply("ask_advisors", serde_json::json!({ "question": "Any risk?" })))
+            Ok(tool_reply("ask_advisors", serde_json::json!({ "brief": "Any risk?" })))
         } else {
             Ok(text_reply(said("Done.")))
         }
@@ -413,7 +413,7 @@ fn a_meta_turn_that_ends_on_a_question_set_keeps_its_rounds_in_the_set() {
         if r.instructions.contains(ADVISOR_MARK) {
             Ok(text_reply(said(ADVICE)))
         } else if exchange <= 1 {
-            Ok(tool_reply("ask_advisors", serde_json::json!({ "question": "Any risk?" })))
+            Ok(tool_reply("ask_advisors", serde_json::json!({ "brief": "Any risk?" })))
         } else {
             Ok(tool_reply(
                 crate::tools::ask_discussion_questions::NAME,

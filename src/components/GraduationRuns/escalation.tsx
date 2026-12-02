@@ -22,9 +22,11 @@ import {
   adoptEscalation,
   forgetRun,
   recallAnswer,
+  recallPage,
   recallRefusal,
   reconcile,
   rememberAnswer,
+  rememberPage,
   rememberRefusal,
 } from "../../state/escalationDrafts";
 import {
@@ -155,6 +157,8 @@ export function EscalationForm({
     remember: (position, answer) => rememberAnswer(ownerId, position, answer),
     recallRefusal: () => recallRefusal(ownerId),
     rememberRefusal: (text) => rememberRefusal(ownerId, text),
+    recallPage: () => recallPage(ownerId),
+    rememberPage: (page) => rememberPage(ownerId, page),
   };
 
   const turn = askingTurn(escalation.origin);

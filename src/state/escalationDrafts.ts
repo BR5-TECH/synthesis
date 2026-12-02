@@ -21,6 +21,7 @@
  * to no backend operation, held for the life of the running application, and no
  * draft of one run is ever read for another.
  */
+import { logDebug } from "../logging";
 import type { QuestionDraftAnswer } from "./questionAnswerDrafts";
 
 const EMPTY: QuestionDraftAnswer = Object.freeze({
@@ -57,6 +58,7 @@ export function adoptEscalation(ownerId: string, raisedAt: string): void {
   if (held !== undefined && held !== raisedAt) {
     byOwner.delete(ownerId);
     refusals.delete(ownerId);
+    pages.delete(ownerId);
   }
   escalations.set(ownerId, raisedAt);
 }
@@ -123,6 +125,7 @@ export function forgetRun(ownerId: string): void {
   byOwner.delete(ownerId);
   refusals.delete(ownerId);
   escalations.delete(ownerId);
+  pages.delete(ownerId);
 }
 
 /**
@@ -151,9 +154,26 @@ export function recallRefusal(ownerId: string): string | null {
   return refusals.get(ownerId) ?? null;
 }
 
+/** owner id -> the page of the last move in its set. */
+const pages = new Map<string, number>();
+
+/**
+ * DQA-FR-PHKE: the page of the last move, held with the draft, so a switch to
+ * another run or tab and back shows it.
+ */
+export function rememberPage(ownerId: string, page: number): void {
+  pages.set(ownerId, page);
+  logDebug(["frontend"], "an escalation page was kept", { ownerId, page });
+}
+
+export function recallPage(ownerId: string): number | null {
+  return pages.get(ownerId) ?? null;
+}
+
 /** Test seam: the whole of what is held, dropped. */
 export function forgetEveryDraft(): void {
   byOwner.clear();
   refusals.clear();
   escalations.clear();
+  pages.clear();
 }

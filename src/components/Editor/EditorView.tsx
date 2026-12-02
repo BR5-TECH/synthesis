@@ -115,7 +115,7 @@ export interface EditorViewProps {
   draft: CommentSelection | null;
   setDraft: Dispatch<SetStateAction<CommentSelection | null>>;
   focusedThread: string | null;
-  setFocusedThread: Dispatch<SetStateAction<string | null>>;
+  setFocusedThread: (threadId: string | null) => void;
   pendingSelection: PendingSelection | null;
   setPendingSelection: Dispatch<SetStateAction<PendingSelection | null>>;
   pickerOpen: boolean;

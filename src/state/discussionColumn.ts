@@ -12,7 +12,7 @@
  * The ratio and the hidden state are persisted. Whether the head of a long
  * discussion was expanded is about this sitting, and is not.
  */
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 import {
   DEFAULT_RATIO,
@@ -250,6 +250,82 @@ export async function restoreDiscussionColumns(key: string): Promise<void> {
   emit();
 }
 
+/**
+ * DDS-FR-WTNQ: what the author chose in one column's rail. It is held in
+ * memory alone, apart from the split and the hidden state, so the layout
+ * record never holds it and a restore of that record never treats it as an
+ * arrangement of the author.
+ */
+export interface DiscussionRailState {
+  /** The discussion the column shows, or `null` for its default. */
+  selectedThreadId: string | null;
+  /** The opening composer of a new discussion is open. */
+  composing: boolean;
+  /** CMT-FR-17: the resolved disclosure is expanded. */
+  showResolved: boolean;
+}
+
+const RAIL_INITIAL: DiscussionRailState = {
+  selectedThreadId: null,
+  composing: false,
+  showResolved: false,
+};
+
+let rails: ReadonlyMap<ColumnKey, DiscussionRailState> = new Map();
+
+/** DDS-FR-WTNQ: one column's rail state, defaulted until something is set. */
+export function discussionRailState(key: ColumnKey): DiscussionRailState {
+  return rails.get(key) ?? RAIL_INITIAL;
+}
+
+/** DDS-FR-WTNQ: keep what the author chose in one column's rail. */
+export function patchDiscussionRail(key: ColumnKey, change: Partial<DiscussionRailState>): void {
+  const held = discussionRailState(key);
+  const next = { ...held, ...change };
+  if (
+    next.selectedThreadId === held.selectedThreadId &&
+    next.composing === held.composing &&
+    next.showResolved === held.showResolved
+  ) {
+    return;
+  }
+  const map = new Map(rails);
+  map.set(key, next);
+  rails = map;
+  // Ids and flags alone: no text of a discussion.
+  logDebug(["frontend"], "the rail of a discussion column changed", {
+    column: key,
+    selectedThreadId: next.selectedThreadId ?? "",
+    composing: next.composing,
+    showResolved: next.showResolved,
+  });
+  emit();
+}
+
+/** DDS-FR-WTNQ: one column's rail state, in React. */
+export function useDiscussionRail(key: ColumnKey): DiscussionRailState {
+  return useSyncExternalStore(
+    subscribe,
+    () => discussionRailState(key),
+    () => discussionRailState(key),
+  );
+}
+
+/**
+ * DDS-FR-WTNQ: the discussion a host's column shows, and a stable setter for
+ * it. A host that remounts on a tab switch finds the discussion it showed.
+ */
+export function useRailSelection(
+  key: ColumnKey,
+): [string | null, (threadId: string | null) => void] {
+  const selected = useDiscussionRail(key).selectedThreadId;
+  const select = useCallback(
+    (threadId: string | null) => patchDiscussionRail(key, { selectedThreadId: threadId }),
+    [key],
+  );
+  return [selected, select];
+}
+
 /** One column's state, in React. */
 export function useDiscussionColumn(key: ColumnKey): DiscussionColumnState {
   return useSyncExternalStore(
@@ -260,11 +336,12 @@ export function useDiscussionColumn(key: ColumnKey): DiscussionColumnState {
 }
 
 /**
- * DCR-FR-33: everything here belongs to the project it was read in, and is
+ * DCR-FR-33, DDS-FR-WTNQ: everything here belongs to the project it was read in, and is
  * discarded when the project closes or the active worktree changes.
  */
 export function resetDiscussionColumns(): void {
   states = new Map();
+  rails = new Map();
   projectKey = null;
   emit();
 }

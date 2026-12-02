@@ -119,11 +119,11 @@ pub(super) const CLASSIFIER_MARK: &str = "You choose the one agent that must lea
 pub(super) fn meta_asks_advisors(
     request: &AgentRequest,
     exchange: usize,
-    question: &str,
+    brief: &str,
     then: ModelReply,
 ) -> ModelReply {
     if exchange <= 1 && request.tools.iter().any(|t| t.name.as_str() == "ask_advisors") {
-        tool_reply("ask_advisors", serde_json::json!({ "question": question }))
+        tool_reply("ask_advisors", serde_json::json!({ "brief": brief }))
     } else {
         then
     }

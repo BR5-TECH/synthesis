@@ -2,15 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 
 import {
+  changeColumn,
   discussionColumnState,
+  discussionRailState,
   draftColumn,
   expandColumnHistory,
   fileColumn,
+  patchDiscussionRail,
   resetDiscussionColumns,
   restoreDiscussionColumns,
   setColumnHidden,
   setColumnRatio,
   useDiscussionColumn,
+  useDiscussionRail,
+  useRailSelection,
 } from "./discussionColumn";
 import {
   patchLayoutPreferences,
@@ -379,5 +384,67 @@ describe("resetting the columns (DCR-FR-33)", () => {
 
     act(() => resetDiscussionColumns());
     expect(result.current).toEqual(DEFAULT);
+  });
+});
+
+describe("the rail state of a column (DDS-FR-WTNQ)", () => {
+  const RAIL_DEFAULT = { selectedThreadId: null, composing: false, showResolved: false };
+
+  it("DDS-FR-WTNQ: a column nothing was chosen in has no selection, no open composer, and a collapsed disclosure", () => {
+    expect(discussionRailState(draftColumn("d1"))).toEqual(RAIL_DEFAULT);
+  });
+
+  it("DDS-FR-WTNQ: keeps the selection, the composer, and the disclosure per column", () => {
+    patchDiscussionRail(draftColumn("a"), { selectedThreadId: "t1", composing: true });
+    patchDiscussionRail(fileColumn("a"), { showResolved: true });
+    expect(discussionRailState(draftColumn("a"))).toEqual({
+      selectedThreadId: "t1",
+      composing: true,
+      showResolved: false,
+    });
+    expect(discussionRailState(fileColumn("a"))).toEqual({ ...RAIL_DEFAULT, showResolved: true });
+    expect(discussionRailState(changeColumn("s", "a"))).toEqual(RAIL_DEFAULT);
+  });
+
+  it("DDS-FR-WTNQ: a write that changes nothing does not render the readers again", () => {
+    patchDiscussionRail(draftColumn("d1"), { selectedThreadId: "t1" });
+    let renders = 0;
+    renderHook(() => {
+      renders += 1;
+      return useDiscussionRail(draftColumn("d1"));
+    });
+    const before = renders;
+    act(() => patchDiscussionRail(draftColumn("d1"), { selectedThreadId: "t1" }));
+    expect(renders).toBe(before);
+    act(() => patchDiscussionRail(draftColumn("d1"), { selectedThreadId: "t2" }));
+    expect(renders).toBe(before + 1);
+  });
+
+  it("DDS-FR-WTNQ: the selection setter keeps its identity across renders, and sets the selection", () => {
+    const { result, rerender } = renderHook(() => useRailSelection(fileColumn("a.md")));
+    const first = result.current[1];
+    rerender();
+    expect(result.current[1]).toBe(first);
+    act(() => result.current[1]("t9"));
+    expect(result.current[0]).toBe("t9");
+  });
+
+  it("DDS-FR-WTNQ, CVP-FR-48: the rail state is held in memory alone, and a restore of the record keeps it", async () => {
+    stored = { draftDiscussionRatios: { d1: "doc70" } };
+    patchDiscussionRail(draftColumn("d1"), { selectedThreadId: "t1", composing: true, showResolved: true });
+    patchDiscussionRail(fileColumn("a.md"), { selectedThreadId: "t2" });
+    await restoreDiscussionColumns("/p");
+    expect(discussionColumnState(draftColumn("d1")).ratio).toBe("doc70");
+    expect(discussionRailState(draftColumn("d1")).selectedThreadId).toBe("t1");
+    // A write of the record after it holds no rail field.
+    setColumnHidden(fileColumn("a.md"), true);
+    const record = await lastSaved(1);
+    expect(JSON.stringify(record)).not.toMatch(/t1|t2|selectedThreadId|composing|showResolved/);
+  });
+
+  it("DDS-FR-WTNQ, CVP-FR-49: a project switch or a worktree change discards the rail state", () => {
+    patchDiscussionRail(draftColumn("d1"), { selectedThreadId: "t1", composing: true, showResolved: true });
+    resetDiscussionColumns();
+    expect(discussionRailState(draftColumn("d1"))).toEqual(RAIL_DEFAULT);
   });
 });

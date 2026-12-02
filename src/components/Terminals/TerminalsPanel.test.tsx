@@ -62,7 +62,7 @@ describe("Terminals panel rows", () => {
 
   it("TRM-FR-LAZH, TRM-FR-EAUY, TRM-FR-BEYN: rows are grouped by target and name label, kind, place, state", async () => {
     await seed([
-      session({ id: "s", label: "Microsandbox shell 1", kind: "microsandbox_shell", runsIn: "microsandbox", environmentName: "vm-auth", target: { kind: "work_stream", streamId: "st" }, targetName: "auth", state: "exited", exitCode: 0 }),
+      session({ id: "s", label: "Microsandbox shell 1", kind: "microsandbox_shell", runsIn: "microsandbox", environmentName: "vm-auth", target: { kind: "work_stream", streamId: "st" }, targetName: "auth", state: "exited", endReason: "vm_stopped" }),
       session({ id: "a", label: "Host shell 1" }),
       session({ id: "c", label: "Claude Code 1", kind: "agent_cli", vendor: "claude_code", runsIn: "docker", environmentName: "syn-c" }),
     ]);
@@ -72,8 +72,17 @@ describe("Terminals panel rows", () => {
     expect(within(groups[0]).getByText("active worktree")).toBeInTheDocument();
     expect(within(groups[1]).getByText("work stream")).toBeInTheDocument();
     expect(within(row("Claude Code 1")).getByText("Agent CLI · Claude Code · docker · syn-c")).toBeInTheDocument();
-    expect(within(row("Microsandbox shell 1")).getByText("exited 0")).toBeInTheDocument();
+    expect(within(row("Microsandbox shell 1")).getByText("exited")).toBeInTheDocument();
     expect(within(row("Host shell 1")).getByText("running")).toBeInTheDocument();
+  });
+
+  it("TRM-FR-FSEH: a row goes away when its session leaves the list after its process ended", async () => {
+    await seed([session({ id: "a", label: "Host shell 1" }), session({ id: "b", label: "Host shell 2" })]);
+    renderPanel();
+    expect(row("Host shell 1")).toBeInTheDocument();
+    await seed([session({ id: "b", label: "Host shell 2" })]);
+    expect(screen.queryByRole("option", { name: /^Host shell 1,/ })).toBeNull();
+    expect(row("Host shell 2")).toBeInTheDocument();
   });
 
   it("TRM-FR-ZQPC, TRM-FR-DYKW: a pinned row sorts first in its group and shows the marker", async () => {
@@ -237,7 +246,7 @@ describe("Terminals row context menu", () => {
   });
 
   it("TRM-FR-MANC, TRM-FR-OCSN: Close terminal on an exited row ends it with no question", async () => {
-    await seed([session({ id: "a", state: "exited", exitCode: 0 })]);
+    await seed([session({ id: "a", state: "exited", endReason: "client_lost" })]);
     serve("close_terminal", null);
     renderPanel();
     fireEvent.contextMenu(row("Host shell 1"));
@@ -268,7 +277,7 @@ describe("Terminals row context menu", () => {
       session({ id: "a", label: "Host shell 1" }),
       session({ id: "p", label: "Host shell 2", pinned: true }),
       session({ id: "s", label: "Host shell 3", target: { kind: "work_stream", streamId: "st" }, targetName: "auth" }),
-      session({ id: "x", label: "Host shell 4", state: "exited", exitCode: 1 }),
+      session({ id: "x", label: "Host shell 4", state: "exited", endReason: "client_lost" }),
     ]);
     serve("close_terminal", null);
     renderPanel();
@@ -347,7 +356,7 @@ describe("Restored persistent terminals", () => {
     await seed([
       session({ id: "a", label: "Host shell 1", persistent: true }),
       session({ id: "b", label: "Host shell 2", persistent: true }),
-      session({ id: "c", label: "Host shell 3", persistent: true, state: "exited", exitCode: 0 }),
+      session({ id: "c", label: "Host shell 3", persistent: true, state: "exited", endReason: "client_lost" }),
     ]);
     serve("close_terminal", null);
     renderPanel();
@@ -373,7 +382,7 @@ describe("a failed close or pin (NTF-FR-TSRL)", () => {
   const toast = (key: string) => visibleToasts().find((t) => t.key === key);
 
   it("NTF-FR-TSRL, TRM-FR-OCSN: a close that fails keeps the row and shows an Error toast", async () => {
-    await seed([session({ id: "a", state: "exited", exitCode: 0 })]);
+    await seed([session({ id: "a", state: "exited", endReason: "client_lost" })]);
     serve("close_terminal", () => {
       throw { code: "terminal_close_failed" };
     });
@@ -395,8 +404,8 @@ describe("a failed close or pin (NTF-FR-TSRL)", () => {
 
   it("NTF-FR-TSRL, TRM-FR-OCSN: when more than one close fails, one Error toast counts them", async () => {
     await seed([
-      session({ id: "a", label: "Host shell 1", state: "exited", exitCode: 0 }),
-      session({ id: "b", label: "Host shell 2", state: "exited", exitCode: 0 }),
+      session({ id: "a", label: "Host shell 1", state: "exited", endReason: "client_lost" }),
+      session({ id: "b", label: "Host shell 2", state: "exited", endReason: "client_lost" }),
     ]);
     serve("close_terminal", () => {
       throw { code: "terminal_close_failed" };
@@ -416,7 +425,7 @@ describe("a failed close or pin (NTF-FR-TSRL)", () => {
   });
 
   it("NTF-FR-TSRL, TRM-FR-OCSN: a close of a session the backend does not know shows no toast", async () => {
-    await seed([session({ id: "a", state: "exited", exitCode: 0 })]);
+    await seed([session({ id: "a", state: "exited", endReason: "client_lost" })]);
     serve("close_terminal", () => {
       throw { code: "unknown_terminal" };
     });

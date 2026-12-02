@@ -65,7 +65,8 @@ describe("terminal groups", () => {
     expect(placeName("docker", "syn-1")).toBe("docker · syn-1");
     expect(placeName("microsandbox", "vm-a")).toBe("vm · vm-a");
     expect(placeName("host")).toBe("host");
-    expect(stateName(session({ state: "exited", exitCode: 2 }))).toBe("exited 2");
+    expect(stateName(session({ state: "exited", endReason: "client_lost" }))).toBe("exited");
+    expect(stateName(session({ state: "running" }))).toBe("running");
     expect(stateName(session({ state: "target_gone" }))).toBe("target gone");
     expect(stateName(session({ state: "starting" }))).toBe("starting");
   });

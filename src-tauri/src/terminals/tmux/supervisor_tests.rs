@@ -1,5 +1,6 @@
 use super::*;
 use crate::terminals::model::*;
+use crate::terminals::tmux::commands::ServerStart;
 use crate::terminals::tmux::fake::{fake, Fake};
 
 fn persistence(f: &Fake) -> Arc<Persistence> {
@@ -91,6 +92,30 @@ async fn a_client_that_ends_is_replaced() {
     assert!(warnings.lock().unwrap().is_empty());
 }
 
+// TRS-FR-BPWZ, TRS-FR-FIIJ: a create on a server of the agent that fails
+// turns exit-empty on again, so an empty server does not stay; a create that
+// starts its server does not.
+#[test]
+fn a_failed_create_on_the_agent_server_lets_it_end() {
+    let f = fake();
+    f.runner.reply("set-option", Err(TmuxError::Status));
+    let start = ServerStart::Agent;
+    assert!(
+        create(f.tmux.clone(), "syn-abc-t1".into(), &command(), &meta(), start, &|_| {}).is_err()
+    );
+    let calls = f.runner.calls();
+    assert_eq!(calls.last(), Some(&commands::exit_empty_on()));
+    assert_eq!(f.runner.calls_of("kill-session").len(), 1);
+
+    let g = fake();
+    g.runner.reply("start-server", Err(TmuxError::Status));
+    let start = ServerStart::WithCreate;
+    assert!(
+        create(g.tmux.clone(), "syn-abc-t1".into(), &command(), &meta(), start, &|_| {}).is_err()
+    );
+    assert!(!g.runner.calls().contains(&commands::exit_empty_on()));
+}
+
 // TRS-FR-KBOS: a dead pane removes the tmux session, and the handle reports
 // the exit status.
 #[tokio::test]
@@ -103,6 +128,7 @@ async fn a_dead_pane_removes_the_session_and_reports_its_status() {
     clients(&f, 1).await[0].end();
     drain(&mut handle).await;
     assert_eq!(handle.exit.await.unwrap(), Some(3));
+    assert!(!handle.control.lost());
     assert_eq!(f.runner.calls_of("kill-session"), vec![commands::kill("syn-abc-t1")]);
     assert_eq!(f.clients.count(), 1);
     assert!(p.is_gone());
@@ -120,13 +146,14 @@ async fn a_gone_session_ends_with_no_code() {
     clients(&f, 1).await[0].end();
     drain(&mut handle).await;
     assert_eq!(handle.exit.await.unwrap(), None);
+    assert!(!handle.control.lost(), "a gone session is an end, not a lost client");
     assert!(f.runner.calls_of("kill-session").is_empty());
     assert!(warnings.lock().unwrap().is_empty());
     assert!(p.is_gone());
 }
 
-// TRS-FR-CKIC: after 3 clients end while the pane lives, the handle ends with
-// no exit code and a warning, and the tmux session stays.
+// TRS-FR-CKIC: after 3 clients end while the pane lives, the handle ends as a
+// lost client with a warning, and the tmux session stays.
 #[tokio::test]
 async fn three_client_ends_stop_the_attaches() {
     let f = fake();
@@ -138,6 +165,7 @@ async fn three_client_ends_stop_the_attaches() {
     }
     drain(&mut handle).await;
     assert_eq!(handle.exit.await.unwrap(), None);
+    assert!(handle.control.lost());
     assert_eq!(f.clients.count(), MAX_CLIENT_ENDS);
     assert!(f.runner.calls_of("kill-session").is_empty());
     assert_eq!(warnings.lock().unwrap().as_slice(), &["tmux_client_ends_again"]);
@@ -154,13 +182,15 @@ async fn terminate_ends_the_client_alone() {
     handle.control.terminate();
     drain(&mut handle).await;
     assert_eq!(handle.exit.await.unwrap(), None);
+    assert!(!handle.control.lost());
     assert_eq!(first.terminated.load(Ordering::SeqCst), 1);
     assert_eq!(f.clients.count(), 1);
     assert!(f.runner.calls().is_empty());
     assert!(handle.control.write(b"x").is_err());
 }
 
-// TRS-FR-CKIC: a new client that does not start ends the handle with a warning.
+// TRS-FR-HKHF: a new client that does not start ends the handle as a lost
+// client with a warning.
 #[tokio::test]
 async fn a_failed_attach_ends_the_handle() {
     let f = fake();
@@ -171,11 +201,12 @@ async fn a_failed_attach_ends_the_handle() {
     clients(&f, 1).await[0].end();
     drain(&mut handle).await;
     assert_eq!(handle.exit.await.unwrap(), None);
+    assert!(handle.control.lost());
     assert_eq!(warnings.lock().unwrap().as_slice(), &["tmux_attach_failed"]);
 }
 
-// TRS-FR-LXIE: a pane state that cannot be read ends the handle with a warning
-// that names the cause.
+// TRS-FR-LXIE, TRS-FR-HKHF: a pane state that cannot be read ends the handle
+// as a lost client, with a warning that names the cause.
 #[tokio::test]
 async fn an_unreadable_pane_state_warns() {
     let f = fake();
@@ -185,6 +216,7 @@ async fn an_unreadable_pane_state_warns() {
     clients(&f, 1).await[0].end();
     drain(&mut handle).await;
     assert_eq!(handle.exit.await.unwrap(), None);
+    assert!(handle.control.lost());
     assert_eq!(warnings.lock().unwrap().as_slice(), &["tmux_timeout"]);
 }
 
@@ -238,11 +270,22 @@ fn a_first_client_that_does_not_start_is_an_error() {
 #[test]
 fn create_runs_one_command_list() {
     let f = fake();
-    let p = create(f.tmux.clone(), "syn-abc-t1".into(), &command(), &meta(), &|_| {}).unwrap();
+    let p = create(
+        f.tmux.clone(),
+        "syn-abc-t1".into(),
+        &command(),
+        &meta(),
+        ServerStart::WithCreate,
+        &|_| {},
+    )
+    .unwrap();
     assert_eq!(p.name, "syn-abc-t1");
     let calls = f.runner.calls();
     assert_eq!(calls.len(), 2 + commands::unbind_all().len());
-    assert_eq!(calls[0], commands::create("syn-abc-t1", &command(), &meta()));
+    assert_eq!(
+        calls[0],
+        commands::create("syn-abc-t1", &command(), &meta(), ServerStart::WithCreate)
+    );
     assert_eq!(&calls[1..calls.len() - 1], commands::unbind_all().as_slice());
     assert_eq!(calls.last(), Some(&commands::quiet_dead_pane()));
 }
@@ -252,8 +295,16 @@ fn create_runs_one_command_list() {
 fn a_failed_create_removes_the_session() {
     let f = fake();
     f.runner.reply("start-server", Err(TmuxError::Status));
-    let err =
-        create(f.tmux.clone(), "syn-abc-t1".into(), &command(), &meta(), &|_| {}).err().unwrap();
+    let err = create(
+        f.tmux.clone(),
+        "syn-abc-t1".into(),
+        &command(),
+        &meta(),
+        ServerStart::WithCreate,
+        &|_| {},
+    )
+    .err()
+    .unwrap();
     assert_eq!(err, TmuxError::Status);
     assert_eq!(f.runner.calls_of("kill-session"), vec![commands::kill("syn-abc-t1")]);
 }

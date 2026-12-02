@@ -92,7 +92,8 @@ export function useTerminalTabs({
     }
   }, [tabs]);
 
-  // TRM-FR-OCSN: a closed session takes its tab away.
+  // TRM-FR-OCSN, TRM-FR-FSEH: a session that leaves the list, closed or
+  // ended on its own, takes its tab away.
   useEffect(() => {
     if (!snapshot.loaded) return;
     for (const tab of tabsRef.current) {

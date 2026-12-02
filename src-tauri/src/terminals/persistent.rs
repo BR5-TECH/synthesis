@@ -13,9 +13,10 @@ use super::registry::{NewSession, MAX_SESSIONS};
 use super::service::{self, announce, log_session, registry, warn};
 use super::session::Session;
 use super::targets::WorktreeFact;
+use super::tmux::commands::ServerStart;
 use super::tmux::meta::{self, Listed, Meta, PaneState};
 use super::tmux::supervisor::{self, Persistence, Warn};
-use super::tmux::{commands, Tmux, TmuxError};
+use super::tmux::{agent, commands, Tmux, TmuxError};
 
 /// A `WARN` record for a failed tmux call of one session (TRS-FR-LXIE).
 fn warner<R: Runtime>(app: &AppHandle<R>, terminal_id: &str) -> Warn {
@@ -48,8 +49,9 @@ pub fn start<R: Runtime>(
     };
     let name = meta::session_name(project_key, &spec.id);
     let report = warner(app, &spec.id);
-    let persistence =
-        supervisor::create(tmux, name, command, &record, &*report).map_err(TmuxError::cause)?;
+    let start = server_start(app, &tmux, &spec.id);
+    let persistence = supervisor::create(tmux, name, command, &record, start, &*report)
+        .map_err(TmuxError::cause)?;
     // The session holds its tmux session before a client starts, so a gone
     // target or a close meanwhile removes it too.
     session.set_persistence(persistence.clone());
@@ -79,6 +81,27 @@ pub fn start<R: Runtime>(
         kill(app, session);
     }
     Ok(())
+}
+
+/// TRS-FR-GGBW, TRS-FR-QTXR, TRS-FR-GOZX: where the server of a create comes
+/// from. Where the platform has a launch agent and it cannot serve, the
+/// create starts the server, with a `WARN` record that names the cause.
+fn server_start<R: Runtime>(app: &AppHandle<R>, tmux: &Tmux, terminal_id: &str) -> ServerStart {
+    let Some(server_agent) = tmux.agent.as_ref() else { return ServerStart::WithCreate };
+    let note = |step: agent::Step| {
+        let message = match step {
+            agent::Step::Registered => "terminal tmux agent registered",
+            agent::Step::Started => "terminal tmux agent started",
+        };
+        service::note(app, message, terminal_id, "launch_agent");
+    };
+    match agent::ensure(&*tmux.runner, &**server_agent, agent::ANSWER_LIMIT, &note) {
+        Ok(start) => start,
+        Err(cause) => {
+            warn(app, "terminal tmux server not in launch agent", terminal_id, cause);
+            ServerStart::WithCreate
+        }
+    }
 }
 
 /// TRS-FR-CXSV, TRS-FR-NPDK: removes the tmux session of a persistent session.
@@ -263,16 +286,25 @@ pub fn restore_with<R: Runtime>(
     let registry = registry(app);
     let mut restored = 0;
     let mut held = 0;
+    let mut finished = 0;
     for item in listed {
         if registry.contains(&item.terminal_id) {
             held += 1;
             continue;
         }
-        if registry.len() >= MAX_SESSIONS {
-            // TRS-FR-TFAN: the rest stay alive and unlisted.
-            break;
-        }
         let present = worktrees.is_none_or(|w| service::target_present(&item.meta.target, w));
+        if let (true, PaneState::Dead(code)) = (present, item.pane) {
+            // TRS-FR-HJZR: a process that ended while no client showed it is
+            // not added; its tmux session goes.
+            drop_finished(app, &tmux, &item, code);
+            finished += 1;
+            continue;
+        }
+        if registry.len() >= MAX_SESSIONS {
+            // TRS-FR-TFAN: a live session past the limit stays alive and
+            // unlisted. The loop goes on, so a dead pane after it still goes.
+            continue;
+        }
         let (target_name, branch) = describe(&item.meta.target, worktrees);
         let busy_run_id = if present {
             service::target_busy(&item.meta.target, worktrees.unwrap_or_default(), busy_of_worktree)
@@ -307,10 +339,6 @@ pub fn restore_with<R: Runtime>(
             keep_whole_pane(app, &session, &persistence);
             session.target_gone();
             kill(app, &session);
-        } else if let PaneState::Dead(code) = item.pane {
-            keep_whole_pane(app, &session, &persistence);
-            session.process_ended(code, EndReason::ProcessExited);
-            kill(app, &session);
         } else {
             session.wait_for_size();
         }
@@ -329,7 +357,8 @@ pub fn restore_with<R: Runtime>(
                 "found" => found,
                 "restored" => restored,
                 "held_already" => held,
-                "past_limit" => found - restored - held,
+                "finished" => finished,
+                "past_limit" => found - restored - held - finished,
                 "unreadable" => unreadable,
             },
         );
@@ -353,25 +382,20 @@ pub fn start_restored<R: Runtime>(
     let id = session.spec.id.clone();
     match persistence.pane() {
         Ok(Some(PaneState::Alive)) => {}
+        // TRS-FR-HJZR, TRS-FR-DVBF: the process ended before its first client.
         Ok(Some(PaneState::Dead(code))) => {
-            keep_whole_pane(app, session, &persistence);
-            session.process_ended(code, EndReason::ProcessExited);
             kill(app, session);
-            log_session(app, "terminal ended", session);
-            announce(app);
+            service::finish(app, session, code);
             return;
         }
         Ok(None) => {
-            session.process_ended(None, EndReason::ProcessExited);
-            log_session(app, "terminal ended", session);
-            announce(app);
+            service::finish(app, session, None);
             return;
         }
+        // TRS-FR-HKHF: a failed check of the pane.
         Err(e) => {
             warn(app, "terminal tmux call failed", &id, e.cause());
-            session.process_ended(None, EndReason::ProcessExited);
-            log_session(app, "terminal ended", session);
-            announce(app);
+            client_lost(app, session);
             return;
         }
     }
@@ -382,13 +406,40 @@ pub fn start_restored<R: Runtime>(
     session.push_output(&b"\r\n".repeat(usize::from(rows)));
     match supervisor::supervise(persistence, cols, rows, warner(app, &id)) {
         Ok(handle) => service::run(app, session.clone(), handle),
+        // TRS-FR-HKHF: a failed attach of the first client.
         Err(_) => {
             warn(app, "terminal tmux call failed", &id, "tmux_attach_failed");
-            session.process_ended(None, EndReason::ProcessExited);
-            log_session(app, "terminal ended", session);
-            announce(app);
+            client_lost(app, session);
         }
     }
+}
+
+/// TRS-FR-HKHF: no client shows the session; its tmux session stays.
+fn client_lost<R: Runtime>(app: &AppHandle<R>, session: &Session) {
+    session.process_ended(EndReason::ClientLost);
+    log_session(app, "terminal ended", session);
+    announce(app);
+}
+
+/// TRS-FR-HJZR: removes the tmux session of a restored process that ended,
+/// and emits its `INFO` record.
+fn drop_finished<R: Runtime>(
+    app: &AppHandle<R>,
+    tmux: &Arc<Tmux>,
+    item: &Listed,
+    code: Option<i32>,
+) {
+    let persistence = Persistence::new(tmux.clone(), item.name.clone());
+    if let Err(e) = persistence.kill() {
+        warn(app, "terminal tmux call failed", &item.terminal_id, e.cause());
+    }
+    crate::logging::log_info(
+        app,
+        &crate::logging::BUFFER,
+        &[crate::logging::Domain::Backend],
+        "terminal finished while closed",
+        crate::log_fields! { "terminal_id" => item.terminal_id.clone(), "exit_code" => code },
+    );
 }
 
 #[cfg(test)]

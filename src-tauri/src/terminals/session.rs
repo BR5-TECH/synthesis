@@ -49,7 +49,6 @@ pub struct SessionSpec {
 
 struct Inner {
     state: TerminalState,
-    exit_code: Option<i32>,
     end_reason: Option<EndReason>,
     end_detail: Option<String>,
     pinned: bool,
@@ -100,7 +99,6 @@ impl Session {
             spec,
             inner: Mutex::new(Inner {
                 state,
-                exit_code: None,
                 end_reason: None,
                 end_detail: None,
                 pinned: false,
@@ -138,7 +136,6 @@ impl Session {
             runs_in: self.spec.runs_in,
             environment_name: inner.environment_name.clone(),
             state: inner.state,
-            exit_code: inner.exit_code,
             end_reason: inner.end_reason,
             end_detail: inner.end_detail.clone(),
             pinned: inner.pinned,
@@ -399,8 +396,9 @@ impl Session {
         inner.input = None;
     }
 
-    /// TRS-FR-DVBF, TRS-FR-HWNA: the process ended on its own.
-    pub fn process_ended(&self, exit_code: Option<i32>, reason: EndReason) {
+    /// TRS-FR-HWNA, TRS-FR-CKIC: the process ended, and the session stays
+    /// with `reason`.
+    pub fn process_ended(&self, reason: EndReason) {
         let mut inner = self.lock();
         inner.control = None;
         inner.input = None;
@@ -408,8 +406,23 @@ impl Session {
             return;
         }
         inner.state = TerminalState::Exited;
-        inner.exit_code = exit_code;
         inner.end_reason = Some(reason);
+    }
+
+    /// TRS-FR-DVBF: the process ended on its own, so the session goes as a
+    /// close removes it. Returns false where the module ended the session
+    /// already or its target is gone; the caller then removes nothing.
+    pub fn finished(&self) -> bool {
+        let mut inner = self.lock();
+        inner.control = None;
+        inner.input = None;
+        if inner.state == TerminalState::TargetGone || inner.ended_by_module {
+            return false;
+        }
+        inner.ended_by_module = true;
+        inner.attached = None;
+        inner.history.clear();
+        true
     }
 
     /// TRS-FR-NPDK: the target is gone. Returns the control to terminate, if a
@@ -456,14 +469,22 @@ pub fn one_line(text: &str, max: usize) -> String {
     }
 }
 
+/// How the process of a session ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProcessEnd {
+    /// The process ended, with its exit code where one is known.
+    Exited(Option<i32>),
+    /// TRS-FR-CKIC, TRS-FR-HKHF: the module lost the connection to a process
+    /// that can still run.
+    Lost,
+}
+
 /// Moves a process's output into its session until the output ends, then
-/// records the end. `on_change` runs after the end, so the module can emit
-/// `"terminals changed"`.
+/// gives the end to `on_end`, which records it.
 pub async fn pump(
     session: Arc<Session>,
     mut handle: ProcessHandle,
-    end_reason: impl Fn(Option<i32>) -> EndReason,
-    on_change: impl Fn(),
+    on_end: impl FnOnce(ProcessEnd),
 ) {
     loop {
         while session.is_held_back() {
@@ -486,10 +507,9 @@ pub async fn pump(
     }
     session.flush_due(Instant::now(), true);
     let code = handle.exit.await.ok().flatten();
-    session.process_ended(code, end_reason(code));
-    on_change();
+    on_end(if handle.control.lost() { ProcessEnd::Lost } else { ProcessEnd::Exited(code) });
 }
 
 #[cfg(test)]
 #[path = "session_tests.rs"]
-mod tests;
+pub(crate) mod tests;

@@ -151,6 +151,23 @@ cargo clean --manifest-path server/Cargo.toml
 - When auto-merge is on and the PR is not merged yet when you report, say that the cleanup waits for the merge. Do the cleanup when you next see the state `MERGED`.
 - Tell the user in one line how much space the cleanup freed.
 
+#### Update the local `main`
+
+When the PR is `MERGED`, also bring the local `main` up to `origin/main`. Do it at once, without a question, after the cleanup above:
+
+```bash
+git fetch origin main
+git worktree list --porcelain
+```
+
+- Find the worktree whose `branch` line is `refs/heads/main`.
+- When that worktree exists and `git -C <path> status --porcelain` prints nothing, run `git -C <path> merge --ff-only origin/main`.
+- When no worktree has `main` checked out, run `git fetch origin main:main`. Git does only a fast-forward here.
+- When the worktree of `main` has changes, or the fast-forward is refused because the local `main` has commits of its own, change nothing. Tell the user in one line why `main` stays where it is.
+- Never reset, rebase, or force-update the local `main`.
+- The same timing as the cleanup applies: with auto-merge on, do it when you next see the state `MERGED`.
+- Tell the user the new commit of `main` in the same line as the freed space.
+
 Never remove the build output of another worktree without the approval of the user. Another session can use it. When the disk is full, list the largest `src-tauri/target` folders under `.claude/worktrees/` with `du -sh`, and ask the user which to remove.
 
 ## Simplified Technical English

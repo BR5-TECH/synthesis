@@ -113,6 +113,14 @@ pub fn catalog_guard_main() -> Option<i32> {
     tools::agent_exec::sandbox::catalog_guard::main_from_args()
 }
 
+/// TRS-FR-EPDW: where this process was started as the tmux server of the
+/// launch agent, it becomes that server, and a failure returns its exit code.
+/// `None` is the application.
+#[cfg(unix)]
+pub fn tmux_server_main() -> Option<i32> {
+    terminals::tmux::agent::server_main_from_args()
+}
+
 /// GTC-FR-YWRZ / DRS-FR-MIYJ: the managed write guard, with its session
 /// installed for the background writers.
 fn main_branch_write_guard() -> git::write_guard::commands::WriteGuardState {

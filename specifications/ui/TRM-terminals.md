@@ -3,7 +3,7 @@
 **Spec code:** `TRM`
 
 ## Intent
-The Terminals panel and the terminal tab let the author open an interactive terminal into any checkout of the open project and use it beside the IDE. From a menu at the **New terminal** button, the author picks a target, the active worktree, another worktree, or an active work stream, and a kind: a shell on the host, a shell in a new container of the project's agent environment, a shell in the micro VM that a graduation queue runs, or a fresh interactive session of an agentic CLI. The panel lists every terminal of the project window, grouped by target, and says what each one is connected to; a tab shows one terminal live. The kinds of the active worktree are one click away, because that is the usual target. A terminal outlives its tab, so the author closes tabs freely and ends a terminal only on purpose. A persistent terminal also outlives the IDE, and a marker on its row and its tab tells the author so. The author gives a terminal a name of their own and a theme of its own, so that several terminals are easy to tell apart. Programs in the terminal get the keys and the mouse wheel in the form that a native terminal sends, because agentic CLIs such as Claude Code depend on Shift+Tab, Shift+Enter, and wheel scrolling. A web link that a program shows, for example the link of a pull request that Claude Code prints, opens in the system browser with the same click as in a native terminal, and a tooltip on the link shows its address and that click. Out of scope: mouse clicks and drags reported to the program; the process and its life, which `../core/TRS-terminal-sessions.md` owns; Windows, where the surface is not offered; and remote and mobile sessions.
+The Terminals panel and the terminal tab let the author open an interactive terminal into any checkout of the open project and use it beside the IDE. From a menu at the **New terminal** button, the author picks a target, the active worktree, another worktree, or an active work stream, and a kind: a shell on the host, a shell in a new container of the project's agent environment, a shell in the micro VM that a graduation queue runs, or a fresh interactive session of an agentic CLI. The panel lists every terminal of the project window, grouped by target, and says what each one is connected to; a tab shows one terminal live. The kinds of the active worktree are one click away, because that is the usual target. A terminal outlives its tab, so the author closes tabs freely and ends a terminal only on purpose. A terminal whose program ends on its own, for example after `exit`, leaves the panel and its tab closes. A persistent terminal also outlives the IDE, and a marker on its row and its tab tells the author so. The author gives a terminal a name of their own and a theme of its own, so that several terminals are easy to tell apart. Programs in the terminal get the keys and the mouse wheel in the form that a native terminal sends, because agentic CLIs such as Claude Code depend on Shift+Tab, Shift+Enter, and wheel scrolling. A web link that a program shows, for example the link of a pull request that Claude Code prints, opens in the system browser with the same click as in a native terminal, and a tooltip on the link shows its address and that click. Out of scope: mouse clicks and drags reported to the program; the process and its life, which `../core/TRS-terminal-sessions.md` owns; Windows, where the surface is not offered; and remote and mobile sessions.
 
 ## Functional requirements
 
@@ -11,7 +11,7 @@ The Terminals panel and the terminal tab let the author open an interactive term
 1. **TRM-FR-LAZH** The Terminals panel is a vertical-panel surface that the Terminals toggle of the activity bar opens (per `SNV-shell-navigation.md` SNV-FR-PULG). It lists every session that `"list terminals"` returns, and it reads the list again on each `"terminals changed"`.
 2. **TRM-FR-EAUY** The panel groups rows by target. A group header names the worktree directory or the stream name, its branch, and whether the target is the active worktree, another worktree, or a work stream. The group of the active worktree is first. The other groups follow in the order in which their earliest session was created.
 3. **TRM-FR-ZQPC** Inside a group, the pinned rows come first in creation order, and then the unpinned rows in creation order.
-4. **TRM-FR-BEYN** Each row shows the session's label, its kind (Host shell, Container shell, Microsandbox shell, or Agent CLI with the vendor name), where it runs (the host, or the container, dev container, or VM name), and its state: starting, running, exited with the exit code, or target gone.
+4. **TRM-FR-BEYN** Each row shows the session's label, its kind (Host shell, Container shell, Microsandbox shell, or Agent CLI with the vendor name), where it runs (the host, or the container, dev container, or VM name), and its state: starting, running, exited, or target gone.
 5. **TRM-FR-DYKW** A pinned row shows a pinned marker, in space that every row reserves, so a pin change moves no label.
 6. **TRM-FR-QFYS** A row of a persistent session (`persistent = true`, per `../core/TRS-terminal-sessions.md` TRS-FR-FKVW) shows a persistent marker, in space that every row reserves, with the tooltip "Survives IDE restart". The marker and the row's accessible name carry that text. Its icon is not the pinned icon, and it does not depend on colour alone.
 7. **TRM-FR-QSRZ** A restored session needs no extra action. Its row, its tab, and its close act as for any other session in its state.
@@ -48,6 +48,7 @@ The Terminals panel and the terminal tab let the author open an interactive term
 31. **TRM-FR-EZMO** **Close other terminals** and **Close all terminals** are each disabled while the set of sessions they would end is empty.
 32. **TRM-FR-JJEY** Where a close would end at least one session in `starting` or `running`, a confirmation dialog states how many running terminals end, and that their processes stop and they cannot be restored. **End terminals** does the close, and **Cancel** changes nothing. A close of sessions that are all exited or target gone asks nothing.
 33. **TRM-FR-OCSN** A close calls `"close terminal (id)"` for each session it ends. The row and the tab of each one go away.
+33. **TRM-FR-FSEH** When a session leaves the list of `"list terminals"`, also when the backend removes it because its process ended (per `../core/TRS-terminal-sessions.md` TRS-FR-DVBF), its row goes away and its tab closes.
 
 ### Terminal tab
 34. **TRM-FR-XBVB** A terminal tab shows its session in a `ghostty-web` terminal, at a version that `package.json` pins exactly.
@@ -82,7 +83,7 @@ The Terminals panel and the terminal tab let the author open an interactive term
 44. **TRM-FR-DPWA** The tab's title is the session's label, and it follows each change of the label. An exited session and a session with a gone target show a state marker on the tab.
 45. **TRM-FR-PHTL** The tab of a persistent session shows the persistent marker of TRM-FR-QFYS after its title, with the same tooltip and accessible name.
 46. **TRM-FR-GMGF** While the session is `starting`, the tab shows "Starting" over the start output.
-47. **TRM-FR-FFPL** When the session is `exited`, the tab shows a line under the output with the exit code, or the error line of a failed start, and sends no more input.
+47. **TRM-FR-FFPL** When the session is `exited`, the tab shows a line under the output and sends no more input. The line is the error line of a failed start, "The VM stopped. The shell in it ended." for `vm_stopped`, or "The terminal lost its tmux client. Its tmux session still runs." for `client_lost`.
 48. **TRM-FR-XVJT** When the target is gone, the tab stays open and shows a **Target gone** banner. The tab is a read-only view of the history until the user closes it.
 49. **TRM-FR-HQDM** A tab opened for an exited session that has no history shows the exit line of TRM-FR-FFPL and the text "The output of this terminal is gone."
 50. **TRM-FR-XVFQ** While the target is busy, the tab shows a persistent warning, "An implementation run is working in this target." Input still goes to the session.
@@ -114,7 +115,7 @@ The Terminals panel with three sessions in two groups:
 │   ◇   Claude Code 1   running │
 │       docker · syn-term-7f3a  │
 │ ▾ auth-rework · stream  ⚠     │
-│   ◇   Microsandbox 1  exited 0│
+│   ◇   Microsandbox 1    exited│
 │       vm · syn-auth-rework    │
 └───────────────────────────────┘
 ```

@@ -18,9 +18,8 @@ export function exitLine(session: TerminalSummary): string {
   if (session.endReason === "start_failed")
     return session.endDetail ? `The terminal did not start: ${session.endDetail}` : "The terminal did not start.";
   if (session.endReason === "vm_stopped") return "The VM stopped. The shell in it ended.";
-  return session.exitCode === undefined
-    ? "The process exited."
-    : `The process exited with code ${session.exitCode}.`;
+  if (session.endReason === "client_lost") return "The terminal lost its tmux client. Its tmux session still runs.";
+  return "The process exited.";
 }
 
 export function TerminalTab({ terminalId }: { terminalId: string }) {

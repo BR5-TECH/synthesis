@@ -10,7 +10,7 @@ use super::input::{InputQueue, InputRefusal};
 use super::model::*;
 use super::process::ProcessHandle;
 use super::registry::{NewSession, Registry};
-use super::session::{pump, Session};
+use super::session::{pump, ProcessEnd, Session};
 use super::targets;
 use crate::log_fields;
 use crate::logging::{self, Domain};
@@ -266,12 +266,57 @@ pub fn persistent_kind(kind: TerminalKind, runs_in: RunsIn) -> bool {
     runs_in == RunsIn::Host && matches!(kind, TerminalKind::HostShell | TerminalKind::AgentCli)
 }
 
-/// TRS-FR-HWNA: a VM process with no exit code ended with its VM.
-pub fn end_reason_for(microsandbox: bool, code: Option<i32>) -> EndReason {
-    match code {
-        None if microsandbox => EndReason::VmStopped,
-        _ => EndReason::ProcessExited,
+/// TRS-FR-DVBF, TRS-FR-HWNA, TRS-FR-CKIC: the reason a session keeps after
+/// its process ended, or `None` where the process ended on its own and the
+/// session goes. A VM process with no exit code ended with its VM.
+pub fn end_reason_for(microsandbox: bool, end: ProcessEnd) -> Option<EndReason> {
+    match end {
+        ProcessEnd::Lost => Some(EndReason::ClientLost),
+        ProcessEnd::Exited(None) if microsandbox => Some(EndReason::VmStopped),
+        ProcessEnd::Exited(_) => None,
     }
+}
+
+/// Records the end of the process of `session`: the session stays with its
+/// reason, or goes as TRS-FR-DVBF says.
+pub(super) fn settle_end<R: Runtime>(app: &AppHandle<R>, session: &Arc<Session>, end: ProcessEnd) {
+    let microsandbox = session.spec.runs_in == RunsIn::Microsandbox;
+    match (end_reason_for(microsandbox, end), end) {
+        (Some(reason), _) => {
+            session.process_ended(reason);
+            log_session(app, "terminal ended", session);
+            announce(app);
+        }
+        (None, ProcessEnd::Exited(code)) => finish(app, session, code),
+        (None, ProcessEnd::Lost) => {}
+    }
+}
+
+/// TRS-FR-DVBF, TRS-FR-EHXS: the process of `session` ended on its own, so
+/// the session and its history go, with one `"terminals changed"`. A session
+/// that the module ended already changes nothing.
+pub(super) fn finish<R: Runtime>(
+    app: &AppHandle<R>,
+    session: &Arc<Session>,
+    exit_code: Option<i32>,
+) {
+    if !session.finished() {
+        return;
+    }
+    registry(app).remove(&session.spec.id);
+    logging::log_info(
+        app,
+        &logging::BUFFER,
+        &[Domain::Backend],
+        "terminal finished",
+        log_fields! {
+            "terminal_id" => session.spec.id.clone(),
+            "kind" => format!("{:?}", session.spec.kind),
+            "runs_in" => format!("{:?}", session.spec.runs_in),
+            "exit_code" => exit_code,
+        },
+    );
+    announce(app);
 }
 
 /// Starts the pump of a running process, and records its end.
@@ -281,21 +326,10 @@ pub(super) fn run<R: Runtime>(app: &AppHandle<R>, session: Arc<Session>, handle:
         handle.control.terminate();
         return;
     }
-    let microsandbox = session.spec.runs_in == RunsIn::Microsandbox;
     let app = app.clone();
     crate::project_scope::context::spawn(async move {
         let ended = session.clone();
-        let notify = app.clone();
-        pump(
-            session,
-            handle,
-            move |code| end_reason_for(microsandbox, code),
-            move || {
-                log_session(&notify, "terminal ended", &ended);
-                announce(&notify);
-            },
-        )
-        .await;
+        pump(session, handle, move |end| settle_end(&app, &ended, end)).await;
     });
 }
 

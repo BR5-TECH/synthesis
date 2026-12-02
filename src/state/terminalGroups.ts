@@ -132,9 +132,7 @@ export function stateName(session: TerminalSummary): string {
     case "running":
       return "running";
     case "exited":
-      return session.exitCode === undefined
-          ? "exited"
-          : `exited ${session.exitCode}`;
+      return "exited";
     case "target_gone":
       return "target gone";
   }

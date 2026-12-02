@@ -151,7 +151,7 @@ describe("wheel in a terminal tab", () => {
   });
 
   it("TRM-FR-PACR: an ended session receives no wheel report", async () => {
-    const term = await open([session({ id: "a", state: "exited", exitCode: 0, hasHistory: true })]);
+    const term = await open([session({ id: "a", state: "exited", endReason: "client_lost", hasHistory: true })]);
     term.mouseTracking = true;
     term.wheelHandler?.(wheel({ deltaY: -1, deltaMode: 1 }));
     expect(commands("write_terminal_input")).toHaveLength(0);

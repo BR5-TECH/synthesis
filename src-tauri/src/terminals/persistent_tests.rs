@@ -163,35 +163,37 @@ fn a_second_restore_adds_nothing() {
     assert_eq!(fx.announces.load(Ordering::SeqCst), 1);
 }
 
-// TRS-FR-HJZR, TRS-FR-KBOS: a session whose process ended comes back exited
-// with its status and every line of the pane, and its tmux session goes.
+// TRS-FR-HJZR, TRS-FR-KBOS, TRS-FR-LXIE: a session whose process ended while
+// no client showed it is not added. Its tmux session goes, its lines are not
+// read, and one INFO record names its exit status.
 #[test]
-fn a_dead_pane_comes_back_exited_with_its_lines() {
+fn a_dead_pane_is_not_restored() {
     let fx = fixture();
-    fx.f.runner.reply(
-        "list-sessions",
-        Ok(line(KEY, "t1", &record("t1", "Host shell 1", "2026", false), "1\t7")),
-    );
-    fx.f.runner.reply("capture-pane", Ok("one\ntwo\n".into()));
+    let listing = [
+        line(KEY, "t1", &record("t1", "Host shell 1", "2026-1", false), "1\t7"),
+        line(KEY, "t2", &record("t2", "Host shell 2", "2026-2", false), "0\t"),
+    ]
+    .join("\n");
+    fx.f.runner.reply("list-sessions", Ok(listing));
     let handle = fx.app.handle().clone();
     context::run_in("p", || {
-        restore(&fx, Some(&[fact("/repo")]));
-        let session = registry(&handle).get("t1").unwrap();
-        let summary = session.summary();
-        assert_eq!(summary.state, TerminalState::Exited);
-        assert_eq!(summary.exit_code, Some(7));
-        assert_eq!(summary.end_reason, Some(EndReason::ProcessExited));
-        assert!(!summary.persistent);
-        assert_eq!(
-            fx.f.runner.calls_of("capture-pane"),
-            vec![commands::capture(&session_name(KEY, "t1"), false)]
-        );
-        assert_eq!(history_of(&session), "one\r\ntwo\r\n\x1b[0m");
+        assert_eq!(restore(&fx, Some(&[fact("/repo")])), 1);
+        assert_eq!(registry(&handle).get("t1").err().unwrap().code, "unknown_terminal");
+        assert!(registry(&handle).contains("t2"));
+        assert!(fx.f.runner.calls_of("capture-pane").is_empty());
         assert_eq!(
             fx.f.runner.calls_of("kill-session"),
             vec![commands::kill(&session_name(KEY, "t1"))]
         );
     });
+    let dropped: Vec<_> = records("terminal finished while closed")
+        .into_iter()
+        .filter(|r| r.fields.get("terminal_id").and_then(|v| v.as_str()) == Some("t1"))
+        .collect();
+    assert_eq!(dropped.len(), 1);
+    assert_eq!(dropped[0].level, crate::logging::LogLevel::Info);
+    assert_eq!(dropped[0].fields.get("exit_code").and_then(|v| v.as_i64()), Some(7));
+    assert_eq!(fx.announces.load(Ordering::SeqCst), 1);
 }
 
 // TRS-FR-QCOP, TRS-FR-NPDK: a session whose target is gone comes back as
@@ -317,8 +319,7 @@ fn a_restore_is_logged_without_a_path() {
     let fx = fixture();
     let mut meta = record("tlog", "Secret label", "2026", false);
     meta.target = worktree("/secret/checkout");
-    fx.f.runner.reply("list-sessions", Ok(line(KEY, "tlog", &meta, "1\t0")));
-    fx.f.runner.reply("capture-pane", Ok("hidden-output\n".into()));
+    fx.f.runner.reply("list-sessions", Ok(line(KEY, "tlog", &meta, "0\t")));
     context::run_in("p", || {
         restore(&fx, Some(&[fact("/secret/checkout")]));
     });
@@ -330,7 +331,6 @@ fn a_restore_is_logged_without_a_path() {
     assert_eq!(restored[0].level, crate::logging::LogLevel::Info);
     let text = serde_json::to_string(&restored[0].fields).unwrap();
     assert!(!text.contains("/secret/checkout"));
-    assert!(!text.contains("hidden-output"));
     assert!(!text.contains("Secret label"));
 }
 
@@ -378,23 +378,23 @@ fn the_first_size_starts_the_client_after_the_scrollback() {
     });
 }
 
-// TRS-FR-TCBS, TRS-FR-HJZR: a pane that died before the first size ends the
-// session with its status and lines, and no client starts.
+// TRS-FR-TCBS, TRS-FR-HJZR, TRS-FR-DVBF: a pane that died before the first
+// size removes the session and its tmux session, and no client starts.
 #[test]
-fn a_pane_dead_at_the_first_size_ends_the_session() {
+fn a_pane_dead_at_the_first_size_removes_the_session() {
     let fx = fixture();
     let handle = fx.app.handle().clone();
     context::run_in("p", || {
         let session = restored_live(&fx);
+        let before = fx.announces.load(Ordering::SeqCst);
         fx.f.runner.reply("has-session", Ok("1\t2\n".into()));
-        fx.f.runner.reply("capture-pane", Ok("last\n".into()));
         resize(&handle, "t1", 80, 24).unwrap();
-        wait_until("the kill", || !fx.f.runner.calls_of("kill-session").is_empty());
-        wait_until("the session ends", || session.state() == TerminalState::Exited);
-        assert_eq!(session.summary().exit_code, Some(2));
+        wait_until("the removal", || !registry(&handle).contains("t1"));
+        wait_until("the announce", || fx.announces.load(Ordering::SeqCst) == before + 1);
         assert_eq!(fx.f.clients.count(), 0);
         assert_eq!(fx.f.runner.calls_of("kill-session").len(), 1);
-        assert!(history_of(&session).starts_with("last\r\n"));
+        assert!(!session.has_history());
+        assert_eq!(fx.announces.load(Ordering::SeqCst), before + 1);
     });
 }
 
@@ -666,21 +666,33 @@ fn pins(fx: &Fixture) -> Vec<Vec<String>> {
         .collect()
 }
 
-// TRS-FR-KBOS, TRS-FR-DVBF: a process that ends while the IDE runs ends the
-// session with its exit status, and the session is then not persistent.
+// TRS-FR-KBOS, TRS-FR-DVBF, TRS-FR-EHXS: a process that ends while the IDE
+// runs removes the session and its tmux session, with one announce.
 #[test]
-fn a_process_end_reports_its_status() {
+fn a_process_end_removes_the_session() {
     let fx = fixture();
     fx.f.runner.reply("has-session", Ok("1\t4\n".into()));
+    let handle = fx.app.handle().clone();
     context::run_in("p", || {
         let session = started(&fx, "t1");
+        let before = fx.announces.load(Ordering::SeqCst);
         fx.f.clients.all()[0].end();
-        wait_until("the session ends", || session.state() == TerminalState::Exited);
-        assert_eq!(session.summary().exit_code, Some(4));
+        wait_until("the removal", || !registry(&handle).contains("t1"));
         assert!(!session.summary().persistent);
         assert_eq!(fx.f.runner.calls_of("kill-session").len(), 1);
+        wait_until("the announce", || fx.announces.load(Ordering::SeqCst) == before + 1);
+        assert_eq!(fx.announces.load(Ordering::SeqCst), before + 1);
     });
+    // TRS-FR-KBOS: the module reads the exit status of the pane.
+    let finished = records("terminal finished")
+        .into_iter()
+        .find(|r| r.fields.get("terminal_id").and_then(|v| v.as_str()) == Some("t1"))
+        .unwrap();
+    assert_eq!(finished.fields.get("exit_code").and_then(|v| v.as_i64()), Some(4));
 }
+
+#[path = "persistent_end_tests.rs"]
+mod ends;
 
 // TRS-FR-FKVW: only a Host shell and an Agent CLI on the host are persistent.
 #[test]

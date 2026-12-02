@@ -90,19 +90,25 @@ pub fn find_tmux() -> Option<String> {
 /// The tmux of this machine, checked at each call (TRS-FR-OMYR).
 pub struct HostTmux;
 
+/// TRS-FR-OMYR: what `tmux -V` of `program` reports, or `None` where it
+/// does not answer.
+pub fn read_version(program: &str) -> Option<String> {
+    let mut version = std::process::Command::new(program);
+    version.arg("-V");
+    run_bounded(version, super::runner::CALL_TIMEOUT).ok()
+}
+
 impl TmuxSource for HostTmux {
     fn probe(&self) -> Result<Arc<Tmux>, &'static str> {
         let program = find_tmux().ok_or("tmux_not_found")?;
-        let mut version = std::process::Command::new(&program);
-        version.arg("-V");
-        let text = run_bounded(version, super::runner::CALL_TIMEOUT)
-            .map_err(|_| "tmux_version_unreadable")?;
+        let text = read_version(&program).ok_or("tmux_version_unreadable")?;
         if !version_usable(&text) {
             return Err("tmux_too_old");
         }
         Ok(Arc::new(Tmux {
             runner: Arc::new(RealTmux { program: program.clone(), socket: SOCKET.into() }),
             clients: Arc::new(RealClients { program, socket: SOCKET.into() }),
+            agent: super::agent::host_agent(),
         }))
     }
 }

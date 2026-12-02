@@ -58,8 +58,14 @@ export const PUSH_RUNNING_REASON = "A push is already running.";
 /** GIT-FR-QMYB / GIT-FR-CNQO: the sentence every Push control states while a pull runs. */
 export const PULL_RUNNING_REASON = "A pull is running.";
 
+/** GIT-FR-QMYB: the sentence every Push control states while an update from main runs. */
+export const UPDATE_RUNNING_REASON = "An update from the default branch is running.";
+
 /** GIT-FR-QMYB: the sentence for the transfer that runs. */
-export function runningReason(operation: "push" | "pull" | null = "push"): string {
+export function runningReason(
+  operation: "push" | "pull" | "update" | null = "push",
+): string {
+  if (operation === "update") return UPDATE_RUNNING_REASON;
   return operation === "pull" ? PULL_RUNNING_REASON : PUSH_RUNNING_REASON;
 }
 
@@ -82,7 +88,7 @@ export function canStartPush(
 export function pushUnavailableReason(
   state: UpstreamSyncState | null,
   running = false,
-  operation: "push" | "pull" | null = "push",
+  operation: "push" | "pull" | "update" | null = "push",
 ): string | null {
   if (running) return runningReason(operation);
   if (canPush(state)) return null;

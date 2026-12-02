@@ -83,6 +83,15 @@ pub fn apply_pull_run<R: tauri::Runtime>(
         local,
         remote,
     };
+    // GTC-FR-OEXU: the branch may have been pushed while the run worked, and a
+    // rebase that rewrites a published commit is never landed.
+    let rewrites_published = subject.source == crate::graduation::PullSource::DefaultBranch
+        && subject.strategy == PullStrategy::Rebase
+        && !gtc::rebase_allowed(&holder, &up);
+    if rewrites_published {
+        let reason = gtc::ERR_REBASE_REWRITES_PUBLISHED.to_string();
+        return Err(refuse(MergeApplyFailure::Failed(reason), "rebase_rewrites_published"));
+    }
     let tip = match subject.strategy {
         PullStrategy::Merge => {
             super::pull_reconcile::merge_commit(&main, &up, tree).map_err(failed)?
@@ -100,7 +109,11 @@ pub fn apply_pull_run<R: tauri::Runtime>(
         }
     })?;
     let merged_paths = semantic::written_paths(&main, local, tree);
-    gtc::announce_changes(app, landed.len());
+    // A landing in a worktree that does not root the project changes none of
+    // the project's files.
+    if lands_in_active_worktree(app, &subject.worktree_path) {
+        gtc::announce_changes(app, landed.len());
+    }
     logging::log_info(
         app,
         &logging::BUFFER,
@@ -113,6 +126,16 @@ pub fn apply_pull_run<R: tauri::Runtime>(
         },
     );
     Ok(MergeApplied { merged_paths, commit: Some(tip.to_string()) })
+}
+
+fn lands_in_active_worktree<R: tauri::Runtime>(app: &tauri::AppHandle<R>, path: &str) -> bool {
+    let Ok(root) = project_root(app) else {
+        return false;
+    };
+    crate::worktree::active_entry_for(&root).is_ok_and(|entry| {
+        crate::changes::canonicalize_lenient(std::path::Path::new(&entry.path))
+            == crate::changes::canonicalize_lenient(std::path::Path::new(path))
+    })
 }
 
 /// GRD-FR-PRBZ: the local commits replayed onto the upstream tip, each

@@ -82,9 +82,22 @@ export function mergeBlockerSentence(
   code: string,
 ): string | undefined {
   if (isPullRun(run) && code in PULL_BLOCKER_SENTENCES) {
-    return PULL_BLOCKER_SENTENCES[code];
+    return againWords(run, PULL_BLOCKER_SENTENCES[code]);
   }
   return MERGE_BLOCKER_SENTENCES[code];
+}
+
+/**
+ * GRU-FR-PLFW: a pull run from the default branch tells the author to update
+ * again, where a pull run from the upstream tells them to pull again.
+ */
+export function againWords(run: GraduationRun, sentence: string): string {
+  if (run.merge?.pull?.source !== "default_branch") return sentence;
+  return sentence
+    .replace(/Pull again/g, "Update again")
+    .replace(/pull again/g, "update again")
+    .replace(/the pull was/g, "the update was")
+    .replace(/this pull was/g, "this update was");
 }
 
 /** GRU-FR-DBUS: what every apply blocker says about what was and was not done. */
@@ -105,6 +118,9 @@ export function mergeProvenanceLine(run: GraduationRun): string {
   const merge = run.merge!;
   if (merge.pull) {
     const worktree = run.directTarget?.worktreeName ?? merge.pull.worktreePath;
+    if (merge.pull.source === "default_branch") {
+      return `Updates the local branch “${merge.pull.branch}” from “${merge.pull.upstream}” in the worktree “${worktree}”.`;
+    }
     return `Pulls “${merge.pull.upstream}” into the local branch “${merge.pull.branch}” in the worktree “${worktree}”.`;
   }
   return `Merges the work stream “${run.streamName}” (branch “${merge.streamBranch}”) into the base branch “${merge.baseBranch}”.`;
@@ -166,10 +182,10 @@ export function mergeResultSentence(run: GraduationRun): string | null {
  */
 export function failureStatement(run: GraduationRun): string {
   if (run.merge?.pull && run.failure?.code === "merge_branch_moved") {
-    return PULL_BRANCH_MOVED_STATEMENT;
+    return againWords(run, PULL_BRANCH_MOVED_STATEMENT);
   }
   if (run.merge?.pull && run.failure?.code === "pull_target_changed") {
-    return PULL_TARGET_CHANGED_STATEMENT;
+    return againWords(run, PULL_TARGET_CHANGED_STATEMENT);
   }
   if (run.merge && run.failure?.code === "merge_branch_moved") {
     return MERGE_BRANCH_MOVED_STATEMENT;

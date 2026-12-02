@@ -305,6 +305,7 @@ fn a_pull_run_records_no_landing() {
     let pull = PullMergeSubject {
         branch: stream.base_branch.clone(),
         upstream: "origin/main".to_string(),
+        source: crate::graduation::PullSource::Upstream,
         worktree_path: fx.root().to_string_lossy().into_owned(),
         strategy: crate::git::PullStrategy::Merge,
     };

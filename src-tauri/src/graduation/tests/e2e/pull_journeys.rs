@@ -165,11 +165,11 @@ impl Outcome {
     }
 }
 
-fn settling() -> Script {
+pub(super) fn settling() -> Script {
     Script::reports_success().writes("pull.md", "both sides\n")
 }
 
-fn a_pull(name: &'static str) -> Scenario {
+pub(super) fn a_pull(name: &'static str) -> Scenario {
     Scenario::named(name).with_execution_allowed().without_a_draft_run()
 }
 

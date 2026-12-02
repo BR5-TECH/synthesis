@@ -68,5 +68,6 @@ mod settings;
 mod standing;
 mod stop_assert;
 mod time_limits;
+mod update_journeys;
 
 mod matrix;

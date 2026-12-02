@@ -426,6 +426,8 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     // one (GTC-FR-QHMT / GTC-FR-NJUY).
     "pull_current_branch",
     "reconcile_pull",
+    "get_default_branch_update",
+    "update_from_default_branch",
     // Worktree context (WTC-worktree-context.md / WTS-worktree-selector.md).
     "list_worktrees_and_branches",
     "get_active_worktree",

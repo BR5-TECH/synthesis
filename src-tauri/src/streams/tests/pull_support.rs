@@ -122,6 +122,7 @@ pub(super) fn pull_data(
         pull: Some(crate::graduation::PullMergeSubject {
             branch,
             upstream,
+            source: crate::graduation::PullSource::Upstream,
             worktree_path: fx.root().to_string_lossy().into_owned(),
             strategy,
         }),

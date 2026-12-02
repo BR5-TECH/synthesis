@@ -512,7 +512,17 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
    * **Pull** — and only one dialog may exist.
    */
   const [pullChoice, setPullChoice] = useState<PullOutcome | null>(null);
-  const dismissPullChoice = () => setPullChoice(null);
+  // UFM-FR-QNZL: the worktree the update from main window is open for.
+  const [updateFromMain, setUpdateFromMain] = useState<string | null>(null);
+  /**
+   * SNV-FR-56: close both dialogs that bring commits into a branch — the
+   * merge-or-rebase dialog and the update from main window. Every route that
+   * closes one for another overlay closes the other too.
+   */
+  const dismissPullChoice = () => {
+    setPullChoice(null);
+    setUpdateFromMain(null);
+  };
   const openPullChoice = (outcome: PullOutcome) => {
     closeSiblingOverlays();
     dismissCommitWindow();
@@ -524,6 +534,17 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     // with no such press, so one is announced here, as `openAbout` does.
     document.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     setPullChoice(outcome);
+  };
+
+  /** UFM-FR-QNZL: open the update from main window for one worktree. */
+  const openUpdateFromMain = (worktreePath: string) => {
+    closeSiblingOverlays();
+    dismissCommitWindow();
+    dismissRollbackWindow();
+    if (streamMergeRef.current) settleStreamMergeWindow(null);
+    closeChromeDropdowns();
+    document.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    setUpdateFromMain(worktreePath);
   };
 
   // CMW-FR-01 / NAW-FR-01 / SNV-FR-56: opening an overlay closes any other open
@@ -714,6 +735,8 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     pullChoice,
     openPullChoice,
     dismissPullChoice,
+    updateFromMain,
+    openUpdateFromMain,
     ...pullRequest,
   };
 }

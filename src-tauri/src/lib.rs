@@ -646,6 +646,8 @@ pub fn run() {
             git::push_branch,
             git::pull_current_branch,
             git::reconcile_pull,
+            git::get_default_branch_update,
+            git::update_from_default_branch,
             worktree::list_worktrees_and_branches,
             worktree::get_active_worktree,
             worktree::activate_worktree,

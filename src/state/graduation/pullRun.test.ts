@@ -116,3 +116,39 @@ describe("a pull run that stopped (GRU-FR-PLFW)", () => {
     );
   });
 });
+
+describe("a pull run from the default branch (GRU-FR-PLFW, GRU-FR-PRNW)", () => {
+  const updateRun = (over: Partial<GraduationRun> = {}): GraduationRun => {
+    const run = pullRun("failed", "rebase", over);
+    return {
+      ...run,
+      merge: {
+        ...run.merge!,
+        name: "Update feature from main",
+        pull: { ...run.merge!.pull!, branch: "feature", source: "default_branch" },
+      },
+    };
+  };
+
+  it("GRU-FR-PLFW: a moved branch and a changed worktree say to update again", () => {
+    expect(
+      failureStatement(updateRun({ failure: { code: "merge_branch_moved", message: "" } } as Partial<GraduationRun>)),
+    ).toBe("The local branch moved after the update was handed off. Nothing was written. Update again.");
+    expect(
+      failureStatement(updateRun({ failure: { code: "pull_target_changed", message: "" } } as Partial<GraduationRun>)),
+    ).toBe("The worktree no longer holds the branch this update was for. Nothing was written. Update again.");
+  });
+
+  it("GRU-FR-PLFW: a pull run from the upstream still says to pull again", () => {
+    expect(
+      failureStatement(pullRun("failed", "merge", { failure: { code: "merge_branch_moved", message: "" } } as Partial<GraduationRun>)),
+    ).toBe(PULL_BRANCH_MOVED_STATEMENT);
+    expect(PULL_TARGET_CHANGED_STATEMENT).toContain("Pull again.");
+  });
+
+  it("GRU-FR-PRNW: the provenance names the branch and the source ref of an update", () => {
+    expect(mergeProvenanceLine(updateRun())).toMatch(
+      /^Updates the local branch “feature” from “origin\/main” in the worktree “.+”\.$/,
+    );
+  });
+});

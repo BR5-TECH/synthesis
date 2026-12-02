@@ -1233,6 +1233,75 @@ const worktreeContext = {
   ],
 };
 
+/* --- Update from main (UFM-update-from-main.md) --------------------------- */
+
+// WTC-FR-NXPF: `?behindMain` makes the feature worktree active and puts it,
+// a third worktree, and the `develop` branch behind `origin/main`, so the
+// top-chrome control and the selector markers show (UFM-FR-QCSR, WTS-FR-TCYJ).
+// `?behindMain=primary` keeps the primary worktree active, so the Branches
+// group, and the marker on a branch row, show (WTS-FR-12).
+const mainGap = { defaultBranch: "main", defaultRef: "origin/main", behind: 12 };
+
+function behindMainContext() {
+  const primary = harnessValue("behindMain") === "primary";
+  return {
+    ...worktreeContext,
+    activeWorktreePath: worktrees[primary ? 0 : 1].path,
+    worktrees: [
+      { ...worktrees[0], isActive: primary },
+      { ...worktrees[1], isActive: !primary, defaultGap: mainGap },
+      {
+        path: "/Users/demo/dev/acme-scroll-fix",
+        name: "acme-scroll-fix",
+        branch: "fix/editor-scroll-position-after-external-change",
+        headShortHash: "7c0de55",
+        isDetached: false,
+        isActive: false,
+        isPrimary: false,
+        isMissing: false,
+        defaultGap: { ...mainGap, behind: 4 },
+      },
+    ],
+    branches: [
+      { ...worktreeContext.branches[0], defaultGap: { ...mainGap, behind: 27 } },
+      worktreeContext.branches[1],
+    ],
+  };
+}
+
+function currentWorktreeContext() {
+  return harnessFlag("behindMain") ? behindMainContext() : worktreeContext;
+}
+
+/** GTC-FR-QXHP: what the update from main window reads. */
+function defaultBranchUpdate(worktreePath: string) {
+  const entry =
+    behindMainContext().worktrees.find((w) => w.path === worktreePath) ??
+    behindMainContext().worktrees[1];
+  const missingCommits = Array.from({ length: 15 }, (_, i) => ({
+    revision: `${(0x9f3e2d1 + i * 4099).toString(16)}${"a".repeat(33)}`,
+    summary:
+      i % 3 === 0
+        ? `Copy from the rich editor keeps formatting across every paste target, including the discussion composer and plan rows (#${124 - i})`
+        : `Stable test for the plan issue read tools ${i}`,
+    author: i % 2 === 0 ? "Ann Example-Longname" : "bob",
+    committedAt: `2026-11-${String(30 - i).padStart(2, "0")}T10:00:00Z`,
+  }));
+  return {
+    worktreePath: entry.path,
+    branch: entry.branch,
+    defaultBranch: "main",
+    defaultRef: "origin/main",
+    localTip: "98dea14".padEnd(40, "0"),
+    defaultTip: "a1b2c3d".padEnd(40, "0"),
+    ahead: 3,
+    behind: 12,
+    missingCommits,
+    hasUpstream: true,
+    rebaseAllowed: false,
+  };
+}
+
 const changeEntries = [
   {
     id: "specifications/ui/MKP-markup.md",
@@ -11290,6 +11359,11 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
 
     // ---- worktrees -------------------------------------------------------
     case "list_worktrees_and_branches":
+      return currentWorktreeContext();
+    case "get_default_branch_update":
+      return defaultBranchUpdate(String(a.worktreePath ?? ""));
+    case "update_from_default_branch":
+      return { state: "merged", commit: "c".repeat(40), updatedPaths: [] };
     case "activate_worktree":
     case "check_out_branch_in_active_worktree":
     case "create_worktree":
@@ -11298,6 +11372,10 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     // `__linkedWorktree` to `true`, or to fields that override the entry.
     case "get_active_worktree": {
       const linked = (window as unknown as { __linkedWorktree?: unknown }).__linkedWorktree;
+      if (!linked && harnessFlag("behindMain")) {
+        const ctx = behindMainContext();
+        return ctx.worktrees.find((w) => w.isActive);
+      }
       if (!linked) return worktrees[0];
       return {
         ...worktrees[1],
@@ -11329,7 +11407,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     case "propose_worktree_path":
       return `/Users/demo/dev/acme-${String(a.branch).replace(/\//g, "-")}`;
     case "refresh_worktrees_and_branches":
-      return { context: worktreeContext, remoteState: "refreshed" };
+      return { context: currentWorktreeContext(), remoteState: "refreshed" };
     // GTC-FR-KDRW: the harness branch is 2 ahead and 1 behind its upstream
     // (`get_upstream_sync_state`), so a pull reports it diverged and the
     // merge-or-rebase dialog opens (GIT-FR-MRBQ).

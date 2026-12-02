@@ -5,6 +5,7 @@
 // resolves to the same set and no import site moved.
 
 import { BottomSurface } from "./logging";
+import type { StreamUpdateCommit } from "./streams";
 
 // ---------------------------------------------------------------------------
 // Worktree context (WTC-worktree-context.md / WTS-worktree-selector.md)
@@ -37,6 +38,17 @@ export interface WorktreeEntry {
   isMissing: boolean;
   /** WTC-FR-QKZD: the work stream this worktree is the working copy of. */
   stream?: WorktreeStream;
+  /** WTC-FR-NXPF: how far the branch stands behind the remote default branch. */
+  defaultGap?: DefaultBranchGap;
+}
+
+/** WTC-FR-NXPF: the commits the remote default branch holds that a branch lacks. */
+export interface DefaultBranchGap {
+  /** The default branch, for example `main`. */
+  defaultBranch: string;
+  /** Its remote-tracking ref, for example `origin/main`. */
+  defaultRef: string;
+  behind: number;
 }
 
 /** WTC-FR-QKZD: what a worktree that is a work stream's carries. */
@@ -54,6 +66,8 @@ export interface BranchEntry {
   kind: "local" | "remote";
   upstream?: string;
   headShortHash: string;
+  /** WTC-FR-NXPF: the gap of a local branch. */
+  defaultGap?: DefaultBranchGap;
 }
 
 /** Everything the worktree selector's dropdown renders from (WTC-FR-04). */
@@ -159,7 +173,30 @@ export const PULL_ERRORS = {
   pullRunActive: "pull_run_active",
   directGraduationActive: "direct graduation active",
   workStreamBusy: "work stream busy",
+  unknownWorktree: "unknown_worktree",
+  worktreeMissing: "worktree_missing",
+  branchIsDefault: "branch_is_default",
+  defaultRefMissing: "default_ref_missing",
+  rebaseRewritesPublished: "rebase_rewrites_published",
+  branchBelongsToWorkStream: "branch_belongs_to_work_stream",
 } as const;
+
+/** GTC-FR-QXHP: what an update from the default branch brings into one branch. */
+export interface DefaultBranchUpdate {
+  worktreePath: string;
+  branch: string;
+  defaultBranch: string;
+  defaultRef: string;
+  localTip: string;
+  defaultTip: string;
+  ahead: number;
+  behind: number;
+  /** GTC-FR-SOWR: the first fifty commits the branch lacks, newest first. */
+  missingCommits: StreamUpdateCommit[];
+  hasUpstream: boolean;
+  /** GTC-FR-LLEC: false when a rebase would rewrite a published commit. */
+  rebaseAllowed: boolean;
+}
 
 /**
  * One entry of the Git panel's branches section (GTC-FR-07). Deliberately

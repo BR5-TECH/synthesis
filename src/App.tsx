@@ -21,6 +21,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AboutPanel } from "./components/AboutPanel";
 import { AppShell } from "./AppShell";
 import { GitTransferProvider, useGitTransferState } from "./hooks/useGitTransfer";
+import { useDefaultBranchRefresh } from "./state/defaultBranchRefresh";
 import { useDraftEditingObserver } from "./hooks/useDraftEditingObserver";
 import { useChangeWorkingObserver, useVisibleChanges } from "./hooks/useChangeWorkingObserver";
 import { useMainWindowState } from "./hooks/useMainWindowState";
@@ -507,6 +508,14 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
     enabled: s.screen !== "picker",
     inRepository: s.activeWorktree !== null,
     resetKey: `${s.projectPath}::${s.contentRootEpoch}`,
+  });
+
+  // UFM-FR-HLFN: the quiet background refresh that keeps the default-branch
+  // counts current, for the open project and only inside a repository.
+  useDefaultBranchRefresh({
+    enabled: s.screen !== "picker" && s.activeWorktree !== null,
+    projectKey: s.projectPath ?? "",
+    transferRunning: gitTransfer.running,
   });
 
   // PWN-FR-KQZB: a created project window never shows the Project picker while

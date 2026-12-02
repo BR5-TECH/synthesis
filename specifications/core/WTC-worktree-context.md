@@ -42,6 +42,7 @@ WorktreeEntry {
   is_missing,               // Git lists it but its directory is gone
   stream?,                  // WorktreeStream, when this worktree is a work
                             //   stream's working copy (WTC-FR-QKZD)
+  default_gap?              // DefaultBranchGap (WTC-FR-NXPF)
 }
 
 WorktreeStream {
@@ -54,7 +55,14 @@ BranchEntry {
   name,                     // local branch name, or the remote-tracking ref's short name
   kind: "local" | "remote",
   upstream?,                // upstream ref, when a local branch has one
-  head_short_hash
+  head_short_hash,
+  default_gap?              // DefaultBranchGap, for a local branch (WTC-FR-NXPF)
+}
+
+DefaultBranchGap {
+  default_branch,           // e.g. "main"
+  default_ref,              // e.g. "origin/main"
+  behind                    // commits default_ref holds that the branch lacks
 }
 
 RefreshOutcome {
@@ -116,6 +124,8 @@ Typed errors returned by these commands: `"not a git repository"`, `"not a workt
 26. **WTC-FR-25** Every refresh that returns emits exactly one `"branches changed"`, whether its remote leg refreshed, was skipped, or failed, because a branch created or deleted locally since the last enumeration changes the set just as a fetch does. A refresh refused under WTC-FR-02 emits nothing. The event announces that the repository's branch set may differ from what a consumer holds; it never implies the active checkout moved, which is what `"worktree context changed"` announces. A branch deletion that removed a branch emits one too (per `GTC-git.md` GTC-FR-NPCT), and so do a work stream's creation and deletion (per `WKS-work-streams.md` WKS-FR-SPVK).
 26. **WTC-FR-PLHU** `GTC-git.md`'s `pull_current_branch` composes the refresh of WTC-FR-22 and WTC-FR-23 and emits the `"branches changed"` of WTC-FR-25 once. A pull that then moves the active worktree's branch re-roots nothing and emits no `"worktree context changed"`, because the active worktree and the name of its branch stay the same.
 27. **WTC-FR-QKZD** A `WorktreeEntry` carries the work stream it belongs to, when it belongs to one: the stream's id and name, and whether a run holds it. A worktree that is no stream's carries none of it.
+27. **WTC-FR-NXPF** A `WorktreeEntry` that holds a named branch, and a `BranchEntry` of kind `local`, carry a `default_gap`. Its `behind` counts the commits that the remote-tracking ref of the default branch holds and the branch lacks. The count is read from local refs alone, as the last fetch left them.
+27. **WTC-FR-BURL** The default branch is resolved as `CHC-changes.md` CHC-FR-13 resolves it, and its ref is that branch on the project's primary remote. No `default_gap` is given for the default branch itself, for a detached `HEAD`, for a work stream's working copy, or while that remote-tracking ref is absent.
 28. **WTC-FR-JXBM** `activate_worktree` and `check_out_branch_in_active_worktree` refuse a work stream a run holds, with the typed `"work stream busy"` error naming the stream and the run. The content root is unchanged, nothing is unmounted, and no event is emitted.
     - *Why:* An agent turn is writing that tree, so re-rooting the application onto it would let the author edit files under a process that is rewriting them.
 
@@ -136,7 +146,7 @@ Typed errors returned by these commands: `"not a git repository"`, `"not a workt
 
 ## Non-functional requirements
 - Enumerating worktrees and branches resolves without network access: `list_worktrees_and_branches` and `get_active_worktree` answer from what is on disk and never fetch. `refresh_worktrees_and_branches` is the one operation here that reaches a remote, and it does so only because a caller asked for exactly that.
-- `get_active_worktree` is cheap enough to run on window mount without delaying first paint; it does not walk the repository's refs.
+- `get_active_worktree` is cheap enough to run on window mount without delaying first paint; it does not walk the repository's refs, and it counts one commit graph distance alone, for its `default_gap`.
 - Re-rooting is a teardown-then-remount, not a merge: no scan state, watcher registration, or cached classification from the previous content root survives into the new one.
 - The Git engine choice is shared with `GTC-git.md` and `CHC-changes.md` and is not constrained here beyond the contract surface.
 - A worktree whose directory has been removed outside the application is reported rather than silently pruned, so the user sees why an entry cannot be activated instead of watching it disappear.

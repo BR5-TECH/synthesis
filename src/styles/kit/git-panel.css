@@ -175,6 +175,35 @@ button.git__file {
   white-space: nowrap;
 }
 
+/* UFM-FR-CPLG / UFM-FR-MUKI: the update from main window. A bounded flex
+   column whose body alone takes the slack, so the actions row stays in view
+   however long the commit list is. */
+.modal.update-from-main {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+}
+.modal.update-from-main > * { flex: none; }
+.modal.update-from-main > .modal__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.update-from-main .modal__body p { margin: 0 0 var(--sp-2); line-height: 1.5; }
+.update-from-main code { white-space: nowrap; }
+.update-from-main__commits {
+  list-style: none; margin: 0 0 var(--sp-2); padding: 0;
+  max-height: 240px; overflow-y: auto;
+  border: 1px solid var(--border-1, var(--bg-active)); border-radius: var(--r-xs);
+}
+.update-from-main__commits li {
+  display: flex; gap: var(--sp-2); align-items: baseline;
+  padding: 3px 8px; font-size: var(--fs-ui-sm);
+}
+.update-from-main__summary {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.update-from-main__author {
+  flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
 /* WTS-FR-ZHLG: it stands above every surface, the toasts included. WTS-FR-WIFO:
    a name of any length stays inside the dialog, and both actions stay reachable
    at any window size. The body takes what is left, so a long error scrolls. */

@@ -17,7 +17,7 @@ use super::commands::{project_key, project_root};
 use super::update_git::{self, Resolutions};
 use super::*;
 use crate::git::{self as gtc, PullOutput, PullReconcileOutcome, PullStrategy, Upstream};
-use crate::graduation::{MergeRunRequest, PullMergeSubject};
+use crate::graduation::{MergeRunRequest, PullMergeSubject, PullSource};
 use crate::log_fields;
 use crate::logging::{self, Domain};
 
@@ -135,6 +135,40 @@ pub(super) fn merge_commit(
         .map_err(|e| e.to_string())
 }
 
+/// The ref a reconcile brings into the local branch, and how it resolves.
+fn resolve_source(source: PullSource, holder: &git2::Repository) -> Result<Upstream, String> {
+    match source {
+        PullSource::Upstream => gtc::resolve_upstream(holder),
+        // GTC-FR-USMQ: the default ref takes the place of the upstream.
+        PullSource::DefaultBranch => gtc::resolve_default_upstream(holder),
+    }
+}
+
+/// GTC-FR-IHCE / GTC-FR-ZRIS: the label the status bar shows while it runs.
+fn progress_label(source: PullSource, root: &Path) -> String {
+    match source {
+        PullSource::Upstream => gtc::pull_label(root),
+        PullSource::DefaultBranch => {
+            let up = crate::changes::open_repo(root)
+                .and_then(|holder| gtc::resolve_default_upstream(&holder));
+            match up {
+                Ok(up) => format!(
+                    "{} {} from {}",
+                    gtc::UPDATE_LABEL,
+                    up.branch,
+                    default_branch_of(&up.upstream)
+                ),
+                Err(_) => gtc::UPDATE_LABEL.to_string(),
+            }
+        }
+    }
+}
+
+/// The default branch a remote-tracking ref names: `main` for `origin/main`.
+pub(super) fn default_branch_of(reference: &str) -> &str {
+    reference.split_once('/').map_or(reference, |(_, name)| name)
+}
+
 /// GTC-FR-NJUY: `reconcile_pull`, on the calling thread. Every outcome is
 /// reported on the pull's output channels and ends in one terminal event.
 pub fn reconcile_pull_blocking<R: tauri::Runtime>(
@@ -143,16 +177,29 @@ pub fn reconcile_pull_blocking<R: tauri::Runtime>(
     local_tip: &str,
     remote_tip: &str,
 ) -> PullReconcileOutcome {
+    reconcile_from(app, project_root(app), PullSource::Upstream, strategy, local_tip, remote_tip)
+}
+
+/// GTC-FR-NJUY / GTC-FR-USMQ: reconcile the branch of the worktree at `root`
+/// with `source`, on the calling thread.
+pub(super) fn reconcile_from<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    root: Result<std::path::PathBuf, String>,
+    source: PullSource,
+    strategy: PullStrategy,
+    local_tip: &str,
+    remote_tip: &str,
+) -> PullReconcileOutcome {
     let emit = |name: &str, payload: serde_json::Value| {
         let _ = app.emit_project(name, payload);
     };
     let output = PullOutput::new(&emit);
-    let root = match project_root(app) {
+    let root = match root {
         Ok(root) => root,
-        Err(error) => return finish(app, &output, PullReconcileOutcome::refused(error)),
+        Err(error) => return finish(app, &output, source, PullReconcileOutcome::refused(error)),
     };
-    let label = gtc::pull_label(&root);
-    let work = || reconcile_in(app, &output, &root, strategy, local_tip, remote_tip);
+    let label = progress_label(source, &root);
+    let work = || reconcile_in(app, &output, &root, source, strategy, local_tip, remote_tip);
     let outcome = match app.try_project_store::<crate::progress::ProgressRegistry>() {
         Some(registry) => crate::progress::attribute(
             app,
@@ -170,7 +217,7 @@ pub fn reconcile_pull_blocking<R: tauri::Runtime>(
     if outcome.state == gtc::RECONCILE_HANDED_TO_RUN {
         crate::graduation::advance_all_queues(app);
     }
-    finish(app, &output, outcome)
+    finish(app, &output, source, outcome)
 }
 
 /// GTC-FR-OYDA: the line that states the outcome, the terminal event, and the
@@ -178,10 +225,19 @@ pub fn reconcile_pull_blocking<R: tauri::Runtime>(
 fn finish<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     output: &PullOutput<'_>,
+    source: PullSource,
     outcome: PullReconcileOutcome,
 ) -> PullReconcileOutcome {
+    let (refused_line, done_message, refused_message) = match source {
+        PullSource::Upstream => ("Pull refused", "pull reconciled", "pull reconcile refused"),
+        PullSource::DefaultBranch => (
+            "Update refused",
+            "update from default branch done",
+            "update from default branch refused",
+        ),
+    };
     match (&outcome.error, &outcome.run_title) {
-        (Some(error), _) => output.line(&format!("Pull refused: {error}")),
+        (Some(error), _) => output.line(&format!("{refused_line}: {error}")),
         (None, Some(title)) => output.line(&format!("Git could not settle it: {title} started")),
         (None, None) => {
             let tip = outcome.commit.as_deref().unwrap_or_default();
@@ -191,6 +247,7 @@ fn finish<R: tauri::Runtime>(
     }
     output.finished(outcome.error.is_none(), outcome.error.clone());
     let fields = log_fields! {
+        "source" => source_name(source),
         "state" => &outcome.state,
         "updatedCount" => outcome.updated_paths.len(),
         "runId" => outcome.run_id.clone().unwrap_or_default(),
@@ -200,22 +257,36 @@ fn finish<R: tauri::Runtime>(
             app,
             &logging::BUFFER,
             &[Domain::Backend, Domain::Remote],
-            "pull reconciled",
+            done_message,
             fields,
         ),
         Some(error) => {
             let mut fields = fields;
-            fields.insert("error".to_string(), serde_json::json!(error));
+            // A refusal can carry the author's paths after its code, so the
+            // record keeps the code alone.
+            fields.insert("error".to_string(), serde_json::json!(error_code(error)));
             logging::log_warn(
                 app,
                 &logging::BUFFER,
                 &[Domain::Backend, Domain::Remote],
-                "pull reconcile refused",
+                refused_message,
                 fields,
             );
         }
     }
     outcome
+}
+
+/// The typed code at the head of an error, without the detail after its colon.
+pub(super) fn error_code(error: &str) -> &str {
+    error.split(':').next().unwrap_or(error).trim()
+}
+
+fn source_name(source: PullSource) -> &'static str {
+    match source {
+        PullSource::Upstream => "upstream",
+        PullSource::DefaultBranch => "default_branch",
+    }
 }
 
 fn capitalized(word: &str) -> String {
@@ -230,6 +301,7 @@ fn reconcile_in<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     output: &PullOutput<'_>,
     root: &Path,
+    source: PullSource,
     strategy: PullStrategy,
     local_tip: &str,
     remote_tip: &str,
@@ -238,11 +310,15 @@ fn reconcile_in<R: tauri::Runtime>(
         Ok(repo) => repo,
         Err(error) => return PullReconcileOutcome::refused(error),
     };
-    let up = match gtc::resolve_upstream(&holder) {
+    let up = match resolve_source(source, &holder) {
         Ok(up) => up,
         Err(error) => return PullReconcileOutcome::refused(error),
     };
-    output.line(&format!("Pulling {} from {} by {}", up.branch, up.upstream, strategy.as_str()));
+    let verb = match source {
+        PullSource::Upstream => "Pulling",
+        PullSource::DefaultBranch => gtc::UPDATE_LABEL,
+    };
+    output.line(&format!("{verb} {} from {} by {}", up.branch, up.upstream, strategy.as_str()));
     let pinned =
         |up: &Upstream| up.local.to_string() == local_tip && up.remote.to_string() == remote_tip;
     if !pinned(&up) {
@@ -254,10 +330,17 @@ fn reconcile_in<R: tauri::Runtime>(
     };
     // Read again under the guard, so no write lands on a tip that moved
     // between the check above and the guard.
-    let up = match gtc::resolve_upstream(&holder) {
+    let up = match resolve_source(source, &holder) {
         Ok(up) if pinned(&up) => up,
         _ => return PullReconcileOutcome::refused(gtc::ERR_PULL_TIPS_MOVED.to_string()),
     };
+    // GTC-FR-OEXU: a rebase from the default branch rewrites no published commit.
+    let rewrites_published = source == PullSource::DefaultBranch
+        && strategy == PullStrategy::Rebase
+        && !gtc::rebase_allowed(&holder, &up);
+    if rewrites_published {
+        return PullReconcileOutcome::refused(gtc::ERR_REBASE_REWRITES_PUBLISHED.to_string());
+    }
     let main = match git::primary_repo(root) {
         Ok(main) => main,
         Err(error) => return PullReconcileOutcome::refused(error),
@@ -273,7 +356,7 @@ fn reconcile_in<R: tauri::Runtime>(
             updated_paths: paths,
             ..PullReconcileOutcome::default()
         },
-        Ok(Joined::NeedsRun) => match hand_off(app, root, &main, &up, strategy) {
+        Ok(Joined::NeedsRun) => match hand_off(app, root, &main, &up, source, strategy) {
             Ok((run_id, run_title)) => PullReconcileOutcome {
                 state: gtc::RECONCILE_HANDED_TO_RUN.to_string(),
                 run_id: Some(run_id),
@@ -295,6 +378,7 @@ fn hand_off<R: tauri::Runtime>(
     root: &Path,
     main: &git2::Repository,
     up: &Upstream,
+    source: PullSource,
     strategy: PullStrategy,
 ) -> Result<(String, String), String> {
     merge_snapshot::refuse_unsupported_between(main, up.local, up.remote)?;
@@ -326,6 +410,7 @@ fn hand_off<R: tauri::Runtime>(
             PullMergeSubject {
                 branch: up.branch.clone(),
                 upstream: up.upstream.clone(),
+                source,
                 worktree_path: entry.path.clone(),
                 strategy,
             },
@@ -341,6 +426,7 @@ fn hand_off<R: tauri::Runtime>(
                 "pull handed to a run",
                 log_fields! {
                     "run_id" => run.id.clone(),
+                    "source" => source_name(source),
                     "strategy" => strategy.as_str(),
                     "unresolved" => snapshot.unresolved_paths.len() as i64,
                 },

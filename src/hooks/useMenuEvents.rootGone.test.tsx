@@ -3,7 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 
 import { useMenuEvents, type MenuHandlers } from "./useMenuEvents";
-import { MENU_ABOUT, MENU_CLOSE_PROJECT, MENU_EXIT_REQUESTED, MENU_NEW_FILE } from "../events";
+import {
+  MENU_ABOUT,
+  MENU_CLOSE_PROJECT,
+  MENU_DIAGNOSTICS,
+  MENU_EXIT_REQUESTED,
+  MENU_NEW_FILE,
+} from "../events";
 import { applyActiveRootState, resetActiveRootHealth } from "../state/activeRootHealth";
 
 type EventHandler = (ev: { payload: unknown }) => void;
@@ -27,6 +33,7 @@ const menuHandlers = (): MenuHandlers => ({
   find: vi.fn(),
   findReplace: vi.fn(),
   about: vi.fn(),
+  diagnostics: vi.fn(),
 });
 
 async function mounted() {
@@ -64,6 +71,12 @@ describe("the menu while the root is gone", () => {
 
     expect(menu.about).not.toHaveBeenCalled();
     expect(menu.newFile).not.toHaveBeenCalled();
+  });
+
+  it("DGN-FR-LJMU: Help -> Diagnostics reaches its handler", async () => {
+    const menu = await mounted();
+    fire(MENU_DIAGNOSTICS);
+    expect(menu.diagnostics).toHaveBeenCalledTimes(1);
   });
 
   it("WTS-FR-ZHLG: Close Project and Exit still act", async () => {

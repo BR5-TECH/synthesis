@@ -496,3 +496,18 @@
   font-family: var(--font-source-family, var(--font-mono));
 }
 .terminal-link-tooltip__hint { color: var(--fg-2); }
+
+/* TRM-FR-CSFB: the line under the header while macOS keeps Synthesis from
+   running in the background. A band of the panel, not a floating notice. */
+.terminals-panel__notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1-5) var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border-1);
+  background: var(--warn-soft);
+  font-size: var(--fs-ui-xs);
+  color: var(--fg-1);
+}
+.terminals-panel__notice-text { flex: 1 1 160px; min-width: 0; }

@@ -12,7 +12,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import * as api from "../api";
 import { onTerminalsChanged } from "../events";
 import { logWarn } from "../logging";
-import type { TargetRef, TerminalSummary } from "../types";
+import type { PersistenceStatus, TargetRef, TerminalSummary } from "../types";
 
 /** TRS-FR-AYCY: the most sessions one project window holds. */
 export const MAX_TERMINALS = 16;
@@ -22,9 +22,12 @@ export interface TerminalsSnapshot {
   readonly sessions: readonly TerminalSummary[];
   /** Whether the list was read at least once. Before that, no tab is closed for a missing session. */
   readonly loaded: boolean;
+  /** TRS-FR-YRLA, TRM-FR-PJXV: whether a persistent session survives a quit of the application. */
+  readonly persistence: PersistenceStatus;
 }
 
-const EMPTY: TerminalsSnapshot = { sessions: [], loaded: false };
+const EMPTY: TerminalsSnapshot = { sessions: [], loaded: false, persistence: "available" };
+let stopFocus: (() => void) | null = null;
 
 let snapshot: TerminalsSnapshot = EMPTY;
 const listeners = new Set<() => void>();
@@ -57,21 +60,59 @@ export async function refreshTerminals(): Promise<void> {
     // A create or a close answered while the read ran: this list can be older
     // than that answer, so read again.
     if (changesAtStart !== localChanges) return refreshTerminals();
-    publish({ sessions: Array.isArray(sessions) ? sessions : [], loaded: true });
+    publish({ ...snapshot, sessions: Array.isArray(sessions) ? sessions : [], loaded: true });
   } catch (err) {
     logWarn(["frontend"], "terminal list read failed", { code: errorCode(err) });
   }
 }
 
-/** Starts to follow `"terminals-changed"` once, and reads the list. */
+/**
+ * TRM-FR-PJXV: reads the persistence status. A failed read counts as
+ * `available`, so no notice shows on a read that says nothing.
+ */
+export async function refreshPersistence(): Promise<void> {
+  const asked = generation;
+  let persistence: PersistenceStatus = "available";
+  try {
+    const read = await api.terminalPersistenceStatus();
+    if (read === "needs_approval" || read === "unavailable") persistence = read;
+  } catch (err) {
+    logWarn(["frontend"], "terminal persistence status read failed", { code: errorCode(err) });
+  }
+  if (asked !== generation || persistence === snapshot.persistence) return;
+  publish({ ...snapshot, persistence });
+}
+
+/**
+ * Starts to follow `"terminals-changed"` and the window focus once, and reads
+ * the list and the persistence status (TRM-FR-PJXV).
+ */
 export function ensureTerminalsFollowed(): void {
   if (!unlisten) {
-    unlisten = onTerminalsChanged(() => void refreshTerminals());
+    unlisten = onTerminalsChanged(() => {
+      void refreshTerminals();
+      void refreshPersistence();
+    });
     unlisten.catch(() => {
       unlisten = null;
     });
   }
+  if (!stopFocus && typeof window !== "undefined") {
+    // A change in System Settings shows when the author comes back.
+    const onFocus = () => void refreshPersistence();
+    window.addEventListener("focus", onFocus);
+    stopFocus = () => window.removeEventListener("focus", onFocus);
+  }
   void refreshTerminals();
+  void refreshPersistence();
+}
+
+/** TRM-FR-QFYS, TRM-FR-PHTL: whether a session shows the persistent marker. */
+export function showsPersistentMark(
+  session: TerminalSummary,
+  persistence: PersistenceStatus,
+): boolean {
+  return session.persistent && persistence === "available";
 }
 
 /** Puts one summary into the list, as the answer of a create or a pin change gives it. */
@@ -82,14 +123,14 @@ export function upsertTerminal(summary: TerminalSummary): void {
     index < 0
       ? [...snapshot.sessions, summary]
       : snapshot.sessions.map((s, i) => (i === index ? summary : s));
-  publish({ sessions, loaded: snapshot.loaded });
+  publish({ ...snapshot, sessions });
 }
 
 /** Takes one session out of the list, after a close. */
 export function removeTerminal(id: string): void {
   if (!snapshot.sessions.some((s) => s.id === id)) return;
   localChanges += 1;
-  publish({ sessions: snapshot.sessions.filter((s) => s.id !== id), loaded: snapshot.loaded });
+  publish({ ...snapshot, sessions: snapshot.sessions.filter((s) => s.id !== id) });
 }
 
 export function findTerminal(id: string): TerminalSummary | undefined {
@@ -125,4 +166,6 @@ export function resetTerminalsForTest(): void {
   listeners.clear();
   if (unlisten) void unlisten.then((stop) => stop()).catch(() => {});
   unlisten = null;
+  stopFocus?.();
+  stopFocus = null;
 }

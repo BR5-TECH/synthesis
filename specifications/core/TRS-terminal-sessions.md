@@ -99,6 +99,11 @@ The backend module that runs the author's own interactive terminals. A terminal 
 56. **TRS-FR-LXIE** The module emits an `INFO` record under the `backend` domain when a session starts, ends, or goes to `target_gone`, and when it is closed. It emits an `INFO` record for each restored session. A failed start, a failed write, a failed container removal, a failed restore, and a failed tmux call each emit a `WARN` record that names the cause.
 57. **TRS-FR-GOZX** The module emits an `INFO` record under the `backend` domain when it registers the launch agent and when it starts it (TRS-FR-GGBW).
 
+### Persistence status
+58. **TRS-FR-YRLA** `terminal_persistence_status(project_id)` returns `available` where tmux is usable and, on macOS, the agent's status is enabled or not registered; `needs_approval` where the agent's status requires approval; and `unavailable` otherwise, also with no bundle or on macOS older than 13. It registers nothing and starts nothing.
+59. **TRS-FR-JMUM** `open_login_items()` opens the Login Items of System Settings through `SMAppService`. Where that is not available, it returns `platform_unsupported`. A failure returns `open_failed` and emits a `WARN` record.
+60. **TRS-FR-NMKC** Where the server answers before a create on macOS, the agent is enabled, and the server's process id is not the process id of the agent's launchd job, the module emits a `WARN` record with the cause `foreign_server`. The create uses that server, because sessions live in it.
+
 ## Contract surface
 
 ### Tauri commands
@@ -115,6 +120,8 @@ Names match `../ui/TRM-terminals.md` byte-for-byte:
 - `"set terminal pinned (id, pinned)"` → `set_terminal_pinned(project_id, terminal_id, pinned)` → `TerminalSummary`. Side effect: one `"terminals changed"`.
 - `"set terminal label (id, label)"` → `set_terminal_label(project_id, terminal_id, label)` → `TerminalSummary`. Side effect: one `"terminals changed"`.
 - `"set terminal theme (id, theme)"` → `set_terminal_theme(project_id, terminal_id, theme: string | null)` → `TerminalSummary`. Side effect: one `"terminals changed"`.
+- `"terminal persistence status"` → `terminal_persistence_status(project_id)` → `"available" | "needs_approval" | "unavailable"`. No side effect (TRS-FR-YRLA).
+- `"open login items"` → `open_login_items()` → `()`. Side effect: System Settings shows Login Items (TRS-FR-JMUM).
 - `"close terminal (id)"` → `close_terminal(project_id, terminal_id)` → `()`. Side effects: the process ends, the container or the tmux session goes, the history and the session are removed; one `"terminals changed"`.
 
 ### Events (Tauri event bus)
@@ -172,7 +179,7 @@ TerminalAttachment {
 
 Each message on the `output` channel is one binary frame of raw output bytes (TRS-FR-PACY).
 
-Typed errors: `platform_unsupported`, `terminal_limit_reached`, `unknown_target`, `invalid_start_folder`, `start_folder_unsupported`, `unknown_terminal`, `target_gone`, `kind_unavailable` (with its reason), `terminal_not_running`, `invalid_size`, `invalid_label`, `invalid_theme`, `input_too_large`, `input_backlog_full`, `start_failed`.
+Typed errors: `platform_unsupported`, `terminal_limit_reached`, `unknown_target`, `invalid_start_folder`, `start_folder_unsupported`, `unknown_terminal`, `target_gone`, `kind_unavailable` (with its reason), `terminal_not_running`, `invalid_size`, `invalid_label`, `invalid_theme`, `input_too_large`, `input_backlog_full`, `start_failed`, `open_failed`.
 
 ### Internal (Rust API, not registered as Tauri commands)
 - `end_terminals_for_target(project_id, target)` — called by `WTC-worktree-context.md` and `WKS-work-streams.md` when a target is gone (TRS-FR-RKAW).

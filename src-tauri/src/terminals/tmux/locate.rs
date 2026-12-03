@@ -99,6 +99,18 @@ pub fn read_version(program: &str) -> Option<String> {
 }
 
 impl TmuxSource for HostTmux {
+    fn describe(&self) -> super::TmuxFacts {
+        let path = find_tmux();
+        let version = path.as_deref().and_then(read_version).map(|v| v.trim().to_string());
+        let usable = match (&path, &version) {
+            (None, _) => Err("tmux_not_found"),
+            (Some(_), None) => Err("tmux_version_unreadable"),
+            (Some(_), Some(v)) if !version_usable(v) => Err("tmux_too_old"),
+            _ => Ok(()),
+        };
+        super::TmuxFacts { path, version, usable }
+    }
+
     fn probe(&self) -> Result<Arc<Tmux>, &'static str> {
         let program = find_tmux().ok_or("tmux_not_found")?;
         let text = read_version(&program).ok_or("tmux_version_unreadable")?;

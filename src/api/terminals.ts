@@ -5,6 +5,7 @@ import { Channel } from "@tauri-apps/api/core";
 import { invoke } from "./invoke";
 import type {
   CliVendor,
+  PersistenceStatus,
   TargetRef,
   TerminalAttachment,
   TerminalKind,
@@ -19,6 +20,13 @@ export const TERMINAL_INPUT_LIMIT = 64 * 1024;
 export const listTerminalTargets = () => invoke<TerminalTarget[]>("list_terminal_targets");
 
 export const listTerminals = () => invoke<TerminalSummary[]>("list_terminals");
+
+/** TRS-FR-YRLA: read-only; it registers and starts nothing. */
+export const terminalPersistenceStatus = () =>
+  invoke<PersistenceStatus>("terminal_persistence_status");
+
+/** TRS-FR-JMUM: opens the Login Items of System Settings. */
+export const openLoginItems = () => invoke<void>("open_login_items");
 
 /** TRS-FR-ZZZN: `startFolder` is a folder relative to the target's directory, Host shell only. */
 export const createTerminal = (

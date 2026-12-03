@@ -27,6 +27,7 @@ import { BottomPanel } from "./components/BottomPanel";
 import { StatusBar } from "./components/StatusBar";
 import { NewFileModal } from "./components/NewFileModal";
 import { AboutPanel } from "./components/AboutPanel";
+import { DiagnosticsPanel } from "./components/DiagnosticsPanel";
 import { DiagramComparisonHost, DiagramEditorHost } from "./components/DiagramEditor";
 import { ExportDialogHost } from "./components/ExportDialog";
 import { NewFolderModal } from "./components/NewFolderModal";
@@ -771,6 +772,8 @@ export function AppShell(props: AppShellProps) {
       {/* ABT-about-panel.md: the About panel, mounted only while open. One of
           the floating overlays of SNV-FR-56 (ABT-FR-GCPK). */}
       {overlays.aboutOpen && <AboutPanel onClose={overlays.closeAbout} />}
+      {/* DGN-FR-VFQL: the Diagnostics panel, mounted only while open. */}
+      {overlays.diagnosticsOpen && <DiagnosticsPanel onClose={overlays.closeDiagnostics} />}
       {/* EDT-FR-BRVQ / EDT-FR-TOVY: the comparison pop-up of a diagram hunk,
           mounted only while open. One of the floating overlays of SNV-FR-56.
           Before the confirmation of a main branch write in the document, so

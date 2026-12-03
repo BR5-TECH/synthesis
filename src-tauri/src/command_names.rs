@@ -170,6 +170,9 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     // TRS-terminal-sessions.md
     "list_terminal_targets",
     "list_terminals",
+    "terminal_persistence_status",
+    "run_diagnostics",
+    "open_login_items",
     "create_terminal",
     "attach_terminal",
     "detach_terminal",

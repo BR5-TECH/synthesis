@@ -30,6 +30,8 @@ export const MENU_FIND = "menu:find";
 export const MENU_FIND_REPLACE = "menu:find-replace";
 /** SNV-FR-23 / ABT-FR-KMVD: open the About panel in the window that is showing. */
 export const MENU_ABOUT = "menu:about";
+/** SNV-FR-MRGA / DGN-FR-LJMU: open the Diagnostics panel in the window that is showing. */
+export const MENU_DIAGNOSTICS = "menu:diagnostics";
 
 /** SNV-FR-LVDP / EZM-FR-DMLT: Window -> Zoom -> Zoom In. */
 export const MENU_ZOOM_IN = "menu:zoom-in";
@@ -53,6 +55,7 @@ export type MenuEvent =
   | typeof MENU_FIND
   | typeof MENU_FIND_REPLACE
   | typeof MENU_ABOUT
+  | typeof MENU_DIAGNOSTICS
   | typeof MENU_ZOOM_IN
   | typeof MENU_ZOOM_OUT
   | typeof MENU_ZOOM_RESET;

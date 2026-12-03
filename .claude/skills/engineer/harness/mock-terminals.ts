@@ -153,6 +153,36 @@ export function terminalsInvoke(cmd: string, a: Record<string, any>): unknown {
         busyRunId: busy(target),
         kinds: kinds(target),
       }));
+    // TRS-FR-YRLA, TRS-FR-JMUM: the harness keeps Synthesis from the
+    // background, so the notice of TRM-FR-CSFB shows.
+    case "terminal_persistence_status":
+      return "needs_approval";
+    case "open_login_items":
+      return null;
+    // DGC-FR-VDFD: a fixed result of the checks.
+    case "run_diagnostics":
+      return [
+        {
+          id: "application",
+          title: "Application",
+          items: [
+            { label: "Version", value: "0.1.0", status: "info" },
+            { label: "Runs from a bundle", value: "yes", status: "info" },
+          ],
+        },
+        {
+          id: "terminals",
+          title: "Terminals",
+          items: [
+            { label: "tmux", value: "/opt/homebrew/bin/tmux", status: "ok" },
+            { label: "Server answers", value: "yes", status: "info" },
+            { label: "Launch agent status", value: "requires_approval", status: "warn" },
+            { label: "Server from launch agent", value: "no", status: "warn" },
+            { label: "Launch agent plist in bundle", value: "yes", status: "ok" },
+          ],
+        },
+        { id: "logs", title: "Logs", items: [{ label: "Records held", value: "1834", status: "info" }] },
+      ];
     case "list_terminals":
       return sessions.map((s) => ({ ...s }));
     case "create_terminal": {

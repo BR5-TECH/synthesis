@@ -38,6 +38,9 @@ pub(super) enum MenuAction {
     /// Open the About panel in the window that is showing (SNV-FR-KXPE,
     /// ABT-FR-KMVD).
     About,
+    /// Open the Diagnostics panel in the window that is showing (SNV-FR-MRGA,
+    /// DGN-FR-LJMU).
+    Diagnostics,
     /// Zoom In, Zoom Out, and Actual Size of the Zoom submenu (SNV-FR-LVDP).
     ZoomIn,
     ZoomOut,
@@ -84,6 +87,7 @@ pub(super) fn menu_event_action(id: &str) -> Option<MenuAction> {
         MENU_FIND_REPLACE => Some(MenuAction::FindReplace),
         MENU_SETTINGS => Some(MenuAction::Settings),
         MENU_ABOUT => Some(MenuAction::About),
+        MENU_DIAGNOSTICS => Some(MenuAction::Diagnostics),
         // Both quit entry points — File -> Exit and the app submenu's Quit —
         // are the same action (SNV-FR-26).
         MENU_EXIT | MENU_QUIT => Some(MenuAction::Exit),
@@ -149,6 +153,9 @@ pub fn handle_menu_event<R: tauri::Runtime>(app: &tauri::AppHandle<R>, id: &str)
         // relays the intent. It is swallowed above while a settings window is
         // open (ABT-FR-NVQT).
         MenuAction::About => MENU_ABOUT,
+        // DGN-FR-LJMU, DGN-FR-PDEX: as About, the panel is drawn inside the
+        // window, and the entry is swallowed above while a settings window is open.
+        MenuAction::Diagnostics => MENU_DIAGNOSTICS,
         // SNV-FR-43: the panels live entirely in the frontend, so this side
         // contributes the items, their accelerators, and their enabled state
         // and relays the intent (EFR-FR-AYNZ / EFR-FR-BJUY).

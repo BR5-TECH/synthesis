@@ -673,6 +673,8 @@ fn a_foreground_server_ends_with_its_last_session() {
     )
     .unwrap();
     runner.run(&commands::pane_state(&name)).expect("the server holds the session");
+    // TRS-FR-NMKC, DGC-FR-ZCND: the server gives its own process id.
+    assert_eq!(super::agent::server_pid(&*runner), Some(fg.child.id()));
     runner.run(&commands::kill(&name)).unwrap();
     let child = std::sync::Mutex::new(&mut fg.child);
     let status = std::sync::Mutex::new(None);

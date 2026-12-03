@@ -1,0 +1,67 @@
+/* DGN-diagnostics.md: the Diagnostics panel keeps the shared modal frame. Its
+   height is capped, so it is a flex column: the head and the actions keep
+   their height and the body scrolls (the capped-modal rule). */
+.modal.diagnostics-panel {
+  width: min(640px, 92vw);
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+}
+.modal.diagnostics-panel > * { flex: none; }
+.modal.diagnostics-panel > .diagnostics-panel__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  gap: var(--sp-3);
+}
+.diagnostics-panel__state {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-ui-sm);
+  color: var(--fg-2);
+}
+.diagnostics-panel__state p { margin: 0; }
+.diagnostics-panel__section + .diagnostics-panel__section {
+  border-top: 1px solid var(--border-1);
+  padding-top: var(--sp-3);
+}
+.diagnostics-panel__title {
+  margin: 0 0 var(--sp-1-5);
+  font-size: var(--fs-ui-sm);
+  font-weight: 600;
+  color: var(--fg-1);
+}
+.diagnostics-panel__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* A row is a grid: the label, the value that takes the rest, and a status
+   column of one width, so the status words line up down the section. */
+.diagnostics-panel__row {
+  display: grid;
+  grid-template-columns: minmax(140px, 34%) minmax(0, 1fr) 88px;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: 3px 0;
+  font-size: var(--fs-ui-xs);
+}
+.diagnostics-panel__label { color: var(--fg-2); }
+.diagnostics-panel__value {
+  font-family: var(--font-source-family);
+  color: var(--fg-1);
+  overflow-wrap: anywhere;
+}
+.diagnostics-panel__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--fg-3);
+}
+.diagnostics-panel__status svg { flex: none; align-self: center; }
+.diagnostics-panel__row--ok .diagnostics-panel__status { color: var(--ok); }
+.diagnostics-panel__row--warn .diagnostics-panel__status { color: var(--warn); }
+.diagnostics-panel__row--fail .diagnostics-panel__status { color: var(--danger); }
+.diagnostics-panel__row--fail .diagnostics-panel__value { color: var(--danger); }

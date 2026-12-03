@@ -2,7 +2,15 @@
  * The pure rules of the Terminals panel: groups, order, and the sets the close
  * actions end (`../../specifications/ui/TRM-terminals.md`).
  */
-import type { CliVendor, RunsIn, TargetRef, TerminalKind, TerminalSummary, UnavailableReason } from "../types";
+import type {
+  CliVendor,
+  PersistenceStatus,
+  RunsIn,
+  TargetRef,
+  TerminalKind,
+  TerminalSummary,
+  UnavailableReason,
+} from "../types";
 import { isLiveTerminal, targetKey } from "./terminals";
 
 export type TargetRole = "active" | "worktree" | "stream";
@@ -139,9 +147,12 @@ export function stateName(session: TerminalSummary): string {
 }
 
 /** TRM-FR-BEYN, TRM-FR-QFYS: the accessible name of a row. */
-export function rowName(session: TerminalSummary): string {
+export function rowName(
+  session: TerminalSummary,
+  persistence: PersistenceStatus = "available",
+): string {
   const name = `${session.label}, ${stateName(session)}`;
-  return session.persistent ? `${name}, survives IDE restart` : name;
+  return session.persistent && persistence === "available" ? `${name}, survives IDE restart` : name;
 }
 
 /** TRM-FR-HJUD: the reason text of a greyed kind entry. */

@@ -9,15 +9,12 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2_foundation::{NSError, NSString};
 
-use super::agent::{ServerAgent, LABEL, PLIST_NAME};
+use super::agent::{parse_job, AgentStatus, JobInfo, ServerAgent, LABEL, PLIST_NAME};
 use super::runner::{run_bounded, CALL_TIMEOUT};
 
 // `SMAppService` is in this framework, which nothing else links.
 #[link(name = "ServiceManagement", kind = "framework")]
 unsafe extern "C" {}
-
-/// `SMAppServiceStatusEnabled`.
-const STATUS_ENABLED: isize = 1;
 
 /// The launch agent of the bundle that holds this executable.
 pub struct BundleAgent;
@@ -64,25 +61,56 @@ fn service() -> Option<Retained<AnyObject>> {
     .flatten()
 }
 
+/// The service target of the agent's launchd job.
+fn job_target() -> String {
+    // SAFETY: `getuid` has no precondition and cannot fail.
+    let uid = unsafe { libc::getuid() };
+    format!("gui/{uid}/{LABEL}")
+}
+
+/// `SMAppServiceStatus` as a number, or `None` where macOS gives none.
+fn raw_status() -> Option<isize> {
+    let service = service()?;
+    objc2::exception::catch(AssertUnwindSafe(|| {
+        // SAFETY: `status` is an `NSInteger` property of `SMAppService`.
+        let status: isize = unsafe { msg_send![&*service, status] };
+        status
+    }))
+    .ok()
+}
+
+/// The `SMAppServiceStatus` values: 0 not registered, 1 enabled, 2 requires
+/// approval, 3 not found.
+pub fn status_of(raw: Option<isize>) -> AgentStatus {
+    match raw {
+        Some(0) => AgentStatus::NotRegistered,
+        Some(1) => AgentStatus::Enabled,
+        Some(2) => AgentStatus::RequiresApproval,
+        _ => AgentStatus::NotFound,
+    }
+}
+
 impl ServerAgent for BundleAgent {
     fn available(&self) -> Result<(), &'static str> {
-        if !bundle_has_plist() {
+        if !self.has_plist() {
             return Err("no_bundle");
         }
-        if service_class().is_none() {
+        if !self.service_available() {
             return Err("macos_too_old");
         }
         Ok(())
     }
 
-    fn enabled(&self) -> bool {
-        let Some(service) = service() else { return false };
-        objc2::exception::catch(AssertUnwindSafe(|| {
-            // SAFETY: `status` is an `NSInteger` property of `SMAppService`.
-            let status: isize = unsafe { msg_send![&*service, status] };
-            status
-        }))
-        .is_ok_and(|status| status == STATUS_ENABLED)
+    fn has_plist(&self) -> bool {
+        bundle_has_plist()
+    }
+
+    fn service_available(&self) -> bool {
+        service_class().is_some()
+    }
+
+    fn status(&self) -> AgentStatus {
+        status_of(raw_status())
     }
 
     fn register(&self) -> Result<(), &'static str> {
@@ -101,10 +129,27 @@ impl ServerAgent for BundleAgent {
     }
 
     fn start(&self) -> Result<(), &'static str> {
-        // SAFETY: `getuid` has no precondition and cannot fail.
-        let uid = unsafe { libc::getuid() };
         let mut command = std::process::Command::new("/bin/launchctl");
-        command.args(["kickstart", &format!("gui/{uid}/{LABEL}")]);
+        command.args(["kickstart", &job_target()]);
         run_bounded(command, CALL_TIMEOUT).map(|_| ()).map_err(|_| "agent_start_failed")
+    }
+
+    fn job(&self) -> JobInfo {
+        let mut command = std::process::Command::new("/bin/launchctl");
+        command.args(["print", &job_target()]);
+        match run_bounded(command, CALL_TIMEOUT) {
+            Ok(text) => parse_job(&text),
+            Err(_) => JobInfo { state: "not_loaded".into(), pid: None },
+        }
+    }
+
+    fn open_settings(&self) -> Result<(), &'static str> {
+        let class = service_class().ok_or("platform_unsupported")?;
+        objc2::exception::catch(AssertUnwindSafe(|| {
+            // SAFETY: `openSystemSettingsLoginItems` is a class method of
+            // `SMAppService` with no argument and no result.
+            let _: () = unsafe { msg_send![class, openSystemSettingsLoginItems] };
+        }))
+        .map_err(|_| "open_failed")
     }
 }

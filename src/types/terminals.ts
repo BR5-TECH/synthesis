@@ -39,6 +39,9 @@ export interface TerminalTarget {
 
 export type TerminalState = "starting" | "running" | "exited" | "target_gone";
 
+/** TRS-FR-YRLA: whether a persistent session survives a quit of the application. */
+export type PersistenceStatus = "available" | "needs_approval" | "unavailable";
+
 export type EndReason = "start_failed" | "vm_stopped" | "client_lost" | "target_gone";
 
 /** TRM-FR-CFXM: the id of one of the five terminal themes. */

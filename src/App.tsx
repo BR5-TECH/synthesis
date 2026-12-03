@@ -19,6 +19,7 @@ import { ProjectWindowLoading } from "./components/ProjectWindowLoading";
 import type { ProjectWindowBoot } from "./projectWindowBoot";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AboutPanel } from "./components/AboutPanel";
+import { DiagnosticsPanel } from "./components/DiagnosticsPanel";
 import { AppShell } from "./AppShell";
 import { GitTransferProvider, useGitTransferState } from "./hooks/useGitTransfer";
 import { useDefaultBranchRefresh } from "./state/defaultBranchRefresh";
@@ -546,6 +547,7 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
             picker, which stays mounted beneath it and so is unchanged when the
             panel closes. */}
         {overlays.aboutOpen && <AboutPanel onClose={overlays.closeAbout} />}
+        {overlays.diagnosticsOpen && <DiagnosticsPanel onClose={overlays.closeDiagnostics} />}
         {/* NTF-FR-20: the toast of an activation made while no project is open
             shows over the picker. */}
         <NotificationToasts onActivate={notifications.activate} />

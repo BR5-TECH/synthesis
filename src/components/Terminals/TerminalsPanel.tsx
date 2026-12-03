@@ -15,6 +15,7 @@ import {
   MAX_TERMINALS,
   errorCode,
   removeTerminal,
+  showsPersistentMark,
   upsertTerminal,
 } from "../../state/terminals";
 import {
@@ -40,6 +41,7 @@ import { EndTerminalsConfirm } from "./EndTerminalsConfirm";
 import { NewTerminalMenu } from "./NewTerminalMenu";
 import { TerminalLabelField } from "./TerminalLabelField";
 import { TerminalPersistMark } from "./TerminalPersistMark";
+import { TerminalPersistenceNotice } from "./TerminalPersistenceNotice";
 import { TerminalRowMenu, type TerminalMenuChoice } from "./TerminalRowMenu";
 
 export interface TerminalsPanelProps {
@@ -92,7 +94,7 @@ export function TerminalsPanel({
   reveal,
   onOverlayOpening,
 }: TerminalsPanelProps) {
-  const { sessions } = useTerminalsSnapshot();
+  const { sessions, persistence } = useTerminalsSnapshot();
   const groups = useMemo(() => groupTerminals(sessions, activeWorktreePath), [sessions, activeWorktreePath]);
   const rows = useMemo(() => rowOrder(groups), [groups]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -220,6 +222,7 @@ export function TerminalsPanel({
         <span className="panel-header__title">Terminals</span>
         <div className="panel-header__actions">{newButton}</div>
       </div>
+      <TerminalPersistenceNotice status={persistence} />
 
       {sessions.length === 0 ? (
         <div className={EMPTY_BODY_CLASS}>
@@ -274,7 +277,7 @@ export function TerminalsPanel({
                     key={session.id}
                     role="option"
                     aria-selected={selectedId === session.id}
-                    aria-label={rowName(session)}
+                    aria-label={rowName(session, persistence)}
                     tabIndex={tabbable ? 0 : -1}
                     className="terminal-row"
                     data-terminal-row={session.id}
@@ -305,7 +308,9 @@ export function TerminalsPanel({
                         {session.pinned && <Icon.Pin size={10} />}
                       </span>
                       <span className="terminal-row__persist">
-                        {session.persistent && <TerminalPersistMark className="terminal-persist" />}
+                        {showsPersistentMark(session, persistence) && (
+                          <TerminalPersistMark className="terminal-persist" />
+                        )}
                       </span>
                     </span>
                     <span className="terminal-row__main">

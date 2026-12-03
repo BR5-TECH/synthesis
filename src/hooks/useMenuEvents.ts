@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import {
   MENU_ABOUT,
+  MENU_DIAGNOSTICS,
   MENU_CLOSE_PROJECT,
   MENU_EXIT_REQUESTED,
   MENU_FIND,
@@ -39,6 +40,8 @@ export interface MenuHandlers {
   findReplace: () => void;
   /** ABT-FR-KMVD: open the About panel. Relayed whether or not a project is open. */
   about: () => void;
+  /** DGN-FR-LJMU: Help -> Diagnostics. */
+  diagnostics: () => void;
 }
 
 /**
@@ -78,6 +81,7 @@ export function useMenuEvents(handlers: MenuHandlers): void {
     reg(MENU_FIND, () => handlersRef.current.find());
     reg(MENU_FIND_REPLACE, () => handlersRef.current.findReplace());
     reg(MENU_ABOUT, () => handlersRef.current.about());
+    reg(MENU_DIAGNOSTICS, () => handlersRef.current.diagnostics());
     return () => {
       cancelled = true;
       unlisten.forEach((u) => u());

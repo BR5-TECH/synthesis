@@ -40,6 +40,9 @@ pub(super) const MENU_SETTINGS: &str = "menu:settings";
 /// ABT-FR-KMVD). The panel it opens is drawn by the frontend, so the entry
 /// relays an event rather than opening a window from this side.
 pub(super) const MENU_ABOUT: &str = "menu:about";
+/// Menu-item id AND outgoing event name for Help -> Diagnostics (SNV-FR-MRGA,
+/// DGN-FR-LJMU). The panel is drawn by the frontend, as About is.
+pub(super) const MENU_DIAGNOSTICS: &str = "menu:diagnostics";
 
 /// One menu item as `build_app_menu` constructs it: `(id, label, accelerator)`.
 /// Every custom item is declared as one of these and built by iterating, so the
@@ -86,6 +89,9 @@ pub(super) const SETTINGS_MENU_ITEMS: &[MenuItemSpec] = &[(MENU_SETTINGS, "Setti
 /// settings entry: the app-name menu on macOS, the File menu elsewhere. A
 /// separator precedes it and it sits immediately before the quit item.
 pub(super) const ABOUT_ITEM: MenuItemSpec = (MENU_ABOUT, "About", None);
+
+/// SNV-FR-MRGA, DGN-FR-LJMU: the Help menu's items, on every platform.
+pub(super) const HELP_MENU_ITEMS: &[MenuItemSpec] = &[(MENU_DIAGNOSTICS, "Diagnostics…", None)];
 
 /// Which submenu carries the settings entry on this platform (SWN-FR-14).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

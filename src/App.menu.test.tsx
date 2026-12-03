@@ -324,6 +324,8 @@ describe("File menu wiring (SNV-FR-23..26)", () => {
       "menu:find",
       "menu:find-replace",
       "menu:about",
+      // DGN-FR-LJMU: Help -> Diagnostics.
+      "menu:diagnostics",
     ]);
   });
 
@@ -332,7 +334,7 @@ describe("File menu wiring (SNV-FR-23..26)", () => {
     await waitFor(() => {
       expect(
         Object.keys(listeners).filter((e) => e.startsWith("menu:")),
-      ).toHaveLength(15);
+      ).toHaveLength(16);
     });
     unmount();
     // The effect cleanup calls each captured unlisten fn, which the mock uses to

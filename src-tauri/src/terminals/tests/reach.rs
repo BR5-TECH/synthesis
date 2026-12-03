@@ -27,6 +27,13 @@ fn only_the_lifetime_hooks_reach_the_module() {
         "project.rs",
         "streams/removal.rs",
         "worktree/removal.rs",
+        // DGC-FR-ZCND: the Diagnostics checks read the tmux state and start
+        // nothing (DGC-FR-EUTQ).
+        "diagnostics/mod.rs",
+        "diagnostics/commands.rs",
+        "diagnostics/terminals.rs",
+        "diagnostics/terminals_tests.rs",
+        "diagnostics/tests.rs",
     ];
     for file in files {
         let rel = file.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/");

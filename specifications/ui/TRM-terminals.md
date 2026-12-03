@@ -13,10 +13,13 @@ The Terminals panel and the terminal tab let the author open an interactive term
 3. **TRM-FR-ZQPC** Inside a group, the pinned rows come first in creation order, and then the unpinned rows in creation order.
 4. **TRM-FR-BEYN** Each row shows the session's label, its kind (Host shell, Container shell, Microsandbox shell, or Agent CLI with the vendor name), where it runs (the host, or the container, dev container, or VM name), and its state: starting, running, exited, or target gone.
 5. **TRM-FR-DYKW** A pinned row shows a pinned marker, in space that every row reserves, so a pin change moves no label.
-6. **TRM-FR-QFYS** A row of a persistent session (`persistent = true`, per `../core/TRS-terminal-sessions.md` TRS-FR-FKVW) shows a persistent marker, in space that every row reserves, with the tooltip "Survives IDE restart". The marker and the row's accessible name carry that text. Its icon is not the pinned icon, and it does not depend on colour alone.
+6. **TRM-FR-QFYS** While the persistence status is `available`, a row of a persistent session (`persistent = true`, per `../core/TRS-terminal-sessions.md` TRS-FR-FKVW, TRS-FR-YRLA) shows a persistent marker, in space that every row reserves, with the tooltip "Survives IDE restart". The marker and the row's accessible name carry that text. Its icon is not the pinned icon, and it does not depend on colour alone.
 7. **TRM-FR-QSRZ** A restored session needs no extra action. Its row, its tab, and its close act as for any other session in its state.
 8. **TRM-FR-CTGK** A row whose target is busy (`busy_run_id` is not null) shows a busy mark with the tooltip "An implementation run is working in this target".
 9. **TRM-FR-QSTC** With no session, the panel shows the empty state of `SNV-shell-navigation.md` SNV-FR-60: "No terminals", one sentence that says a terminal is a shell or an agent CLI session in a worktree or a work stream, and the **New terminal** action.
+9. **TRM-FR-CSFB** While the persistence status is `needs_approval`, the panel shows under its header the line "Terminals end when Synthesis quits. Allow Synthesis in the background to keep them." and an **Open Login Items** button. The line is part of the panel and is not a toast.
+9. **TRM-FR-AGHY** **Open Login Items** calls `"open login items"`. A call that fails shows the Error toast "Login Items could not be opened." and emits a `WARN` record.
+9. **TRM-FR-PJXV** The panel reads `"terminal persistence status"` when it mounts, on each `"terminals changed"`, and when the window gets the focus. A read that fails counts as `available` and emits a `WARN` record.
 10. **TRM-FR-OXKC** The panel header holds a **New terminal** button. While the project holds 16 sessions (per `../core/TRS-terminal-sessions.md` TRS-FR-AYCY), the button and the empty-state action are disabled, and the tooltip says that the limit is reached.
 11. **TRM-FR-PZJI** A click on a row, or Enter on the focused row, opens the session's tab, or focuses that tab where it is open (per `TAB-tabs.md` TAB-FR-VKPS). The row becomes the selected row.
 12. **TRM-FR-UIWG** The rows are one keyboard list. The arrow keys move the focus between rows across groups, and the selected row carries `aria-selected`.
@@ -81,7 +84,7 @@ The Terminals panel and the terminal tab let the author open an interactive term
 43. **TRM-FR-KIRO** While the pointer is on a link that opens (TRM-FR-HWKO), a tooltip near the pointer shows the address and the hint "⌘-click to open" on macOS or "Ctrl+click to open" on Linux. The tooltip cuts a long address with an ellipsis. A link with another scheme shows no tooltip.
 43. **TRM-FR-DCBR** The link tooltip takes no focus and no pointer events, and it is not a floating overlay of `SNV-shell-navigation.md` SNV-FR-56. It closes when the pointer leaves the link or the terminal, and when the tab hides.
 44. **TRM-FR-DPWA** The tab's title is the session's label, and it follows each change of the label. An exited session and a session with a gone target show a state marker on the tab.
-45. **TRM-FR-PHTL** The tab of a persistent session shows the persistent marker of TRM-FR-QFYS after its title, with the same tooltip and accessible name.
+45. **TRM-FR-PHTL** The tab of a persistent session shows the persistent marker of TRM-FR-QFYS after its title, on the same terms, with the same tooltip and accessible name.
 46. **TRM-FR-GMGF** While the session is `starting`, the tab shows "Starting" over the start output.
 47. **TRM-FR-FFPL** When the session is `exited`, the tab shows a line under the output and sends no more input. The line is the error line of a failed start, "The VM stopped. The shell in it ended." for `vm_stopped`, or "The terminal lost its tmux client. Its tmux session still runs." for `client_lost`.
 48. **TRM-FR-XVJT** When the target is gone, the tab stays open and shows a **Target gone** banner. The tab is a read-only view of the history until the user closes it.
@@ -158,6 +161,8 @@ Layout notes:
   - `"set terminal pinned (id, pinned)"` — the pin actions of the row and of the tab. Owned by `../core/TRS-terminal-sessions.md`.
   - `"set terminal label (id, label)"` — the rename of the row and of the tab. Owned by `../core/TRS-terminal-sessions.md`.
   - `"set terminal theme (id, theme)"` — the Theme submenu of the row and of the tab. Owned by `../core/TRS-terminal-sessions.md`.
+  - `"terminal persistence status"` — the notice line and the persistent marker. Owned by `../core/TRS-terminal-sessions.md`.
+  - `"open login items"` — the button of the notice line. Owned by `../core/TRS-terminal-sessions.md`.
   - `"close terminal (id)"` — the close actions. Owned by `../core/TRS-terminal-sessions.md`.
   - `"terminals changed"` — the event that refreshes the panel and the tabs. Owned by `../core/TRS-terminal-sessions.md`.
 

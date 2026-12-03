@@ -49,6 +49,50 @@ pub fn list_terminal_targets(app: tauri::AppHandle) -> Result<Vec<TerminalTarget
     logged(&app, "list_targets", service::list_targets(&app))
 }
 
+/// TRS-FR-YRLA: the persistence status, read on a blocking thread, as it
+/// can run a login shell and `tmux -V`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn terminal_persistence_status(
+    app: tauri::AppHandle,
+) -> Result<super::tmux::agent::PersistenceStatus, TerminalError> {
+    let source = super::tmux::source(&app);
+    Ok(super::tmux::agent::persistence_status(&*source))
+}
+
+/// TRS-FR-JMUM: opens the Login Items of System Settings.
+#[tauri::command]
+pub async fn open_login_items(app: tauri::AppHandle) -> Result<(), TerminalError> {
+    let worker = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || open_login_items_now(&worker))
+        .await
+        .join_logged(&app, "terminals::open_login_items")
+        .unwrap_or_else(|_| Err(TerminalError::new("open_failed")));
+    logged(&app, "open_login_items", result)
+}
+
+fn open_login_items_now(app: &tauri::AppHandle) -> Result<(), TerminalError> {
+    open_login_items_with(app, super::tmux::agent::host_agent())
+}
+
+/// TRS-FR-JMUM: opens the Login Items through `agent`; with no agent, the
+/// platform has no Login Items to open.
+pub(super) fn open_login_items_with<S: logging::LogSink + Clone + Send + 'static>(
+    sink: &S,
+    agent: Option<Arc<dyn super::tmux::agent::ServerAgent>>,
+) -> Result<(), TerminalError> {
+    let agent = agent.ok_or_else(|| TerminalError::new("platform_unsupported"))?;
+    agent.open_settings().map_err(TerminalError::new)?;
+    logging::log_debug(
+        sink,
+        &logging::BUFFER,
+        &[Domain::Backend],
+        "terminal login items opened",
+        log_fields! {},
+    );
+    Ok(())
+}
+
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn list_terminals(app: tauri::AppHandle) -> Result<Vec<TerminalSummary>, TerminalError> {
@@ -157,4 +201,51 @@ pub fn set_terminal_theme(
 #[project_scope_macros::blocking_command]
 pub fn close_terminal(app: tauri::AppHandle, terminal_id: String) -> Result<(), TerminalError> {
     logged(&app, "close", service::close(&app, &terminal_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::terminals::tmux::agent::{AgentStatus, JobInfo, ServerAgent};
+
+    struct Opener(Result<(), &'static str>);
+
+    impl ServerAgent for Opener {
+        fn available(&self) -> Result<(), &'static str> {
+            Ok(())
+        }
+        fn has_plist(&self) -> bool {
+            true
+        }
+        fn service_available(&self) -> bool {
+            true
+        }
+        fn status(&self) -> AgentStatus {
+            AgentStatus::Enabled
+        }
+        fn register(&self) -> Result<(), &'static str> {
+            Ok(())
+        }
+        fn start(&self) -> Result<(), &'static str> {
+            Ok(())
+        }
+        fn job(&self) -> JobInfo {
+            JobInfo { state: "running".into(), pid: None }
+        }
+        fn open_settings(&self) -> Result<(), &'static str> {
+            self.0
+        }
+    }
+
+    // TRS-FR-JMUM: with no agent the call is `platform_unsupported`; a failed
+    // open is `open_failed`; an open succeeds otherwise.
+    #[test]
+    fn open_login_items_codes() {
+        let sink = crate::logging::Unpublished;
+        assert_eq!(open_login_items_with(&sink, None).unwrap_err().code, "platform_unsupported");
+        let failing: Arc<dyn ServerAgent> = Arc::new(Opener(Err("open_failed")));
+        assert_eq!(open_login_items_with(&sink, Some(failing)).unwrap_err().code, "open_failed");
+        let opening: Arc<dyn ServerAgent> = Arc::new(Opener(Ok(())));
+        assert!(open_login_items_with(&sink, Some(opening)).is_ok());
+    }
 }

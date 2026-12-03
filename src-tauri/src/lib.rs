@@ -32,6 +32,7 @@ pub mod comments;
 pub mod dashboard;
 pub mod delivery;
 pub mod devcontainer;
+pub mod diagnostics;
 pub mod dialog;
 pub mod doc_extraction;
 pub mod docker;
@@ -438,6 +439,9 @@ pub fn run() {
             streams::list_work_streams,
             terminals::commands::list_terminal_targets,
             terminals::commands::list_terminals,
+            terminals::commands::terminal_persistence_status,
+            diagnostics::commands::run_diagnostics,
+            terminals::commands::open_login_items,
             terminals::commands::create_terminal,
             terminals::commands::attach_terminal,
             terminals::commands::detach_terminal,

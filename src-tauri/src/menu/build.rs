@@ -121,11 +121,21 @@ pub(super) fn build_app_menu<R: tauri::Runtime, M: tauri::Manager<R>>(
     #[cfg(target_os = "macos")]
     window_menu.set_as_windows_menu_for_nsapp()?;
 
+    // SNV-FR-MRGA, DGN-FR-LJMU: the Help menu follows every other menu.
+    let mut help_builder = SubmenuBuilder::new(manager, "Help");
+    for spec in HELP_MENU_ITEMS {
+        help_builder = help_builder.item(&item(*spec)?);
+    }
+    let help_menu = help_builder.build()?;
+    #[cfg(target_os = "macos")]
+    help_menu.set_as_help_menu_for_nsapp()?;
+
     let menu = MenuBuilder::new(manager)
         .item(&app_menu)
         .item(&file_menu)
         .item(&edit_menu)
         .item(&window_menu)
+        .item(&help_menu)
         .build()?;
 
     Ok(BuiltMenu { menu, save, save_all, find, find_replace, zoom: Some(zoom) })

@@ -40,6 +40,21 @@ pub trait TmuxSource: Send + Sync {
     fn usable(&self) -> Option<Arc<Tmux>> {
         self.probe().ok()
     }
+
+    /// DGC-FR-ZCND: what the source found, for the Diagnostics panel.
+    fn describe(&self) -> TmuxFacts {
+        TmuxFacts { path: None, version: None, usable: self.probe().map(|_| ()) }
+    }
+}
+
+/// DGC-FR-ZCND: the tmux that a source found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TmuxFacts {
+    pub path: Option<String>,
+    /// What `tmux -V` reports.
+    pub version: Option<String>,
+    /// `Err` with the cause where tmux is not usable.
+    pub usable: Result<(), &'static str>,
 }
 
 /// A source that a test or the application manages in place of the default.

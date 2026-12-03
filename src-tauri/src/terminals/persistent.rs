@@ -83,17 +83,22 @@ pub fn start<R: Runtime>(
     Ok(())
 }
 
-/// TRS-FR-GGBW, TRS-FR-QTXR, TRS-FR-GOZX: where the server of a create comes
+/// TRS-FR-GGBW, TRS-FR-QTXR, TRS-FR-GOZX, TRS-FR-NMKC: where the server of a create comes
 /// from. Where the platform has a launch agent and it cannot serve, the
 /// create starts the server, with a `WARN` record that names the cause.
 fn server_start<R: Runtime>(app: &AppHandle<R>, tmux: &Tmux, terminal_id: &str) -> ServerStart {
     let Some(server_agent) = tmux.agent.as_ref() else { return ServerStart::WithCreate };
-    let note = |step: agent::Step| {
-        let message = match step {
-            agent::Step::Registered => "terminal tmux agent registered",
-            agent::Step::Started => "terminal tmux agent started",
-        };
-        service::note(app, message, terminal_id, "launch_agent");
+    let note = |step: agent::Step| match step {
+        agent::Step::Registered => {
+            service::note(app, "terminal tmux agent registered", terminal_id, "launch_agent")
+        }
+        agent::Step::Started => {
+            service::note(app, "terminal tmux agent started", terminal_id, "launch_agent")
+        }
+        // TRS-FR-NMKC: the create still uses the server, as sessions live in it.
+        agent::Step::ForeignServer => {
+            warn(app, "terminal tmux server not in launch agent", terminal_id, "foreign_server")
+        }
     };
     match agent::ensure(&*tmux.runner, &**server_agent, agent::ANSWER_LIMIT, &note) {
         Ok(start) => start,

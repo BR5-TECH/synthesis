@@ -15,6 +15,9 @@ struct FakeAgent {
     start: Result<(), &'static str>,
     registers: AtomicUsize,
     starts: AtomicUsize,
+    /// The status while the agent is not enabled.
+    status_off: AgentStatus,
+    job_pid: Option<u32>,
 }
 
 impl FakeAgent {
@@ -27,6 +30,8 @@ impl FakeAgent {
             start: Ok(()),
             registers: AtomicUsize::new(0),
             starts: AtomicUsize::new(0),
+            status_off: AgentStatus::NotRegistered,
+            job_pid: None,
         }
     }
 }
@@ -35,8 +40,25 @@ impl ServerAgent for FakeAgent {
     fn available(&self) -> Result<(), &'static str> {
         self.available
     }
-    fn enabled(&self) -> bool {
-        self.enabled.load(Ordering::SeqCst)
+    fn has_plist(&self) -> bool {
+        self.available.is_ok()
+    }
+    fn service_available(&self) -> bool {
+        self.available.is_ok()
+    }
+    fn status(&self) -> AgentStatus {
+        if self.enabled.load(Ordering::SeqCst) {
+            AgentStatus::Enabled
+        } else {
+            self.status_off
+        }
+    }
+    fn job(&self) -> JobInfo {
+        let state = if self.job_pid.is_some() { "running" } else { "not running" };
+        JobInfo { state: state.into(), pid: self.job_pid }
+    }
+    fn open_settings(&self) -> Result<(), &'static str> {
+        Ok(())
     }
     fn register(&self) -> Result<(), &'static str> {
         self.registers.fetch_add(1, Ordering::SeqCst);
@@ -240,4 +262,134 @@ fn the_bundled_plist_matches_the_agent() {
     assert!(
         conf.contains(&format!("\"Library/LaunchAgents/{PLIST_NAME}\": \"macos/{PLIST_NAME}\""))
     );
+}
+
+// TRS-FR-NMKC, DGC-FR-MFET: the state and the process id of the job are the
+// first lines at one tab; deeper lines belong to other parts of the job.
+#[test]
+fn the_job_text_gives_its_state_and_pid() {
+    let text = "gui/501/x = {\n\tactive count = 1\n\tstate = running\n\tpid = 4242\n\tresource coalition = {\n\t\tstate = active\n\t}\n}\n";
+    assert_eq!(parse_job(text), JobInfo { state: "running".into(), pid: Some(4242) });
+    let idle = "gui/501/x = {\n\tstate = not running\n\t\tpid = 9\n}\n";
+    assert_eq!(parse_job(idle), JobInfo { state: "not running".into(), pid: None });
+}
+
+/// A runner whose server answers with the process id `pid`.
+fn server_with_pid(pid: u32) -> FakeRunner {
+    let runner = FakeRunner::default();
+    runner.always("display-message", Ok(format!("{pid}\n")));
+    runner
+}
+
+// TRS-FR-NMKC: a server that answers and is not the agent's job, while the
+// agent is enabled, is noted; the create still uses it.
+#[test]
+fn a_foreign_server_is_noted_and_used() {
+    let mut agent = FakeAgent::new();
+    agent.enabled.store(true, Ordering::SeqCst);
+    agent.job_pid = Some(456);
+    let (result, steps) = run(&server_with_pid(123), &agent);
+    assert_eq!(result, Ok(ServerStart::Agent));
+    assert_eq!(steps, vec![Step::ForeignServer]);
+    assert_eq!(agent.starts.load(Ordering::SeqCst), 0);
+
+    agent.job_pid = Some(123);
+    assert!(run(&server_with_pid(123), &agent).1.is_empty(), "the agent's own server");
+
+    let mut off = FakeAgent::new();
+    off.job_pid = Some(456);
+    assert!(run(&server_with_pid(123), &off).1.is_empty(), "no check while not enabled");
+
+    let no_job = FakeAgent::new();
+    no_job.enabled.store(true, Ordering::SeqCst);
+    assert_eq!(
+        run(&server_with_pid(123), &no_job).1,
+        vec![Step::ForeignServer],
+        "a job with no pid"
+    );
+
+    let mut no_bundle = FakeAgent::new();
+    no_bundle.enabled.store(true, Ordering::SeqCst);
+    no_bundle.available = Err("no_bundle");
+    no_bundle.job_pid = Some(456);
+    assert!(run(&server_with_pid(123), &no_bundle).1.is_empty(), "no agent to compare with");
+
+    let silent_pid = FakeAgent::new();
+    silent_pid.enabled.store(true, Ordering::SeqCst);
+    assert!(run(&FakeRunner::default(), &silent_pid).1.is_empty(), "a server that gives no pid");
+}
+
+/// [`source_with`] with an agent that the test keeps.
+fn source_with_arc(
+    agent: Option<std::sync::Arc<FakeAgent>>,
+    usable: bool,
+) -> crate::terminals::tmux::fake::FakeSource {
+    let f = crate::terminals::tmux::fake::fake();
+    let tmux = crate::terminals::tmux::Tmux {
+        runner: f.runner.clone(),
+        clients: f.clients.clone(),
+        agent: agent.map(|a| a as std::sync::Arc<dyn ServerAgent>),
+    };
+    crate::terminals::tmux::fake::FakeSource(usable.then(|| std::sync::Arc::new(tmux)))
+}
+
+/// A source whose tmux has `agent`, or no tmux.
+fn source_with(agent: Option<FakeAgent>, usable: bool) -> crate::terminals::tmux::fake::FakeSource {
+    let f = crate::terminals::tmux::fake::fake();
+    let tmux = crate::terminals::tmux::Tmux {
+        runner: f.runner.clone(),
+        clients: f.clients.clone(),
+        agent: agent.map(|a| std::sync::Arc::new(a) as std::sync::Arc<dyn ServerAgent>),
+    };
+    crate::terminals::tmux::fake::FakeSource(usable.then(|| std::sync::Arc::new(tmux)))
+}
+
+// TRS-FR-YRLA: the persistence status for each agent status, with no tmux,
+// with no agent (Linux), and with an agent that cannot serve. The read
+// registers and starts nothing.
+#[test]
+fn the_persistence_status() {
+    use PersistenceStatus::*;
+    assert_eq!(persistence_status(&source_with(None, false)), Unavailable);
+    assert_eq!(persistence_status(&source_with(None, true)), Available);
+    let cases = [
+        (AgentStatus::NotRegistered, Available),
+        (AgentStatus::RequiresApproval, NeedsApproval),
+        (AgentStatus::NotFound, Unavailable),
+    ];
+    for (status, expected) in cases {
+        let mut agent = FakeAgent::new();
+        agent.status_off = status;
+        let agent = std::sync::Arc::new(agent);
+        assert_eq!(
+            persistence_status(&source_with_arc(Some(agent.clone()), true)),
+            expected,
+            "{status:?}"
+        );
+        assert_eq!(agent.registers.load(Ordering::SeqCst), 0, "the read registers nothing");
+        assert_eq!(agent.starts.load(Ordering::SeqCst), 0, "the read starts nothing");
+    }
+    let enabled = FakeAgent::new();
+    enabled.enabled.store(true, Ordering::SeqCst);
+    assert_eq!(persistence_status(&source_with(Some(enabled), true)), Available);
+    let mut no_bundle = FakeAgent::new();
+    no_bundle.available = Err("no_bundle");
+    no_bundle.status_off = AgentStatus::RequiresApproval;
+    assert_eq!(persistence_status(&source_with(Some(no_bundle), true)), Unavailable);
+    assert_eq!(Available.code(), "available");
+    assert_eq!(NeedsApproval.code(), "needs_approval");
+    assert_eq!(serde_json::to_string(&NeedsApproval).unwrap(), "\"needs_approval\"");
+}
+
+// DGC-FR-MFET: the numbers of `SMAppServiceStatus` and their codes.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_smappservice_status_numbers() {
+    use crate::terminals::tmux::agent_macos::status_of;
+    assert_eq!(status_of(Some(0)), AgentStatus::NotRegistered);
+    assert_eq!(status_of(Some(1)), AgentStatus::Enabled);
+    assert_eq!(status_of(Some(2)), AgentStatus::RequiresApproval);
+    assert_eq!(status_of(Some(3)), AgentStatus::NotFound);
+    assert_eq!(status_of(None), AgentStatus::NotFound);
+    assert_eq!(AgentStatus::RequiresApproval.code(), "requires_approval");
 }

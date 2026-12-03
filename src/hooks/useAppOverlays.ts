@@ -112,12 +112,16 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
    * over whichever of them is showing.
    */
   const [aboutOpen, setAboutOpen] = useState(false);
+  /** DGN-FR-VFQL: whether the Diagnostics panel is mounted, on the terms of About. */
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
 
   // ABT-FR-LBNA: the panel never outlives the surface it overlays, so a project
   // opening or closing, or the project being switched, takes it down.
   // EDT-FR-TOVY: the diagram editor overlay closes with its window too.
   useEffect(() => {
     setAboutOpen(false);
+    // DGN-FR-WGRD: the Diagnostics panel closes with its window too.
+    setDiagnosticsOpen(false);
     closeDiagramEditor("window");
     closeExportDialog("window");
   }, [s.screen, s.projectPath]);
@@ -175,6 +179,8 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     // ABT-FR-GCPK: every opener in this shell already ends by calling this, so
     // it is also where the About panel is taken down when another overlay opens.
     setAboutOpen(false);
+    // DGN-FR-VFQL: and the Diagnostics panel.
+    setDiagnosticsOpen(false);
     // EDT-FR-TOVY: and the diagram editor overlay, for the same reason.
     closeDiagramEditor("other-overlay");
     // EXD-FR-XNLZ: and the Export dialog.
@@ -636,6 +642,19 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
   const closeAbout = () => setAboutOpen(false);
 
   /**
+   * DGN-FR-VFQL / DGN-FR-PDEX: open the Diagnostics panel. It closes every
+   * other overlay first, and a second activation while it is open changes
+   * nothing.
+   */
+  const openDiagnostics = () => {
+    if (diagnosticsOpen) return;
+    closeAllOverlays();
+    setDiagnosticsOpen(true);
+  };
+
+  const closeDiagnostics = () => setDiagnosticsOpen(false);
+
+  /**
    * EDT-FR-TOVY / SNV-FR-56: the diagram editor overlay opens from an editor
    * widget rather than from the shell, so the shell tells its store what to
    * close before it opens. It closes every other overlay, as `openAbout` does.
@@ -732,6 +751,9 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     aboutOpen,
     openAbout,
     closeAbout,
+    diagnosticsOpen,
+    openDiagnostics,
+    closeDiagnostics,
     pullChoice,
     openPullChoice,
     dismissPullChoice,

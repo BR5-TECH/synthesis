@@ -51,3 +51,4 @@ export * from "./modelDowngrades";
 export * from "./mainBranchWrite";
 export * from "./mcp";
 export * from "./terminals";
+export * from "./diagnostics";

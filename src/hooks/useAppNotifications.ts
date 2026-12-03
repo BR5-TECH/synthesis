@@ -971,10 +971,10 @@ export function useAppNotifications(deps: AppNotificationDeps) {
     // ABT-FR-QZHW: while the About panel is open the window behind it takes no
     // interaction, so the four actions that act on the active tab do nothing.
     save: () => {
-      if (!overlays.aboutOpen) void s.requestSave();
+      if (!overlays.aboutOpen && !overlays.diagnosticsOpen) void s.requestSave();
     },
     saveAll: () => {
-      if (!overlays.aboutOpen) void s.requestSaveAll();
+      if (!overlays.aboutOpen && !overlays.diagnosticsOpen) void s.requestSaveAll();
     },
     closeProject: () => void s.requestCloseProject(),
     exit: () => void s.requestExit(),
@@ -984,14 +984,18 @@ export function useAppNotifications(deps: AppNotificationDeps) {
     // EDT-FR-SJGJ: the diagram editor overlay blocks the window the same way,
     // but its edits keep the write schedule, so Save and Save All still act.
     find: () => {
-      if (!overlays.aboutOpen && !isDiagramEditorOpen()) s.requestFind("find");
+      if (!overlays.aboutOpen && !overlays.diagnosticsOpen && !isDiagramEditorOpen())
+        s.requestFind("find");
     },
     findReplace: () => {
-      if (!overlays.aboutOpen && !isDiagramEditorOpen()) s.requestFind("replace");
+      if (!overlays.aboutOpen && !overlays.diagnosticsOpen && !isDiagramEditorOpen())
+        s.requestFind("replace");
     },
     // ABT-FR-KMVD: About is offered whether or not a project is open, so this
     // handler lives with the window-level subscription rather than the shell's.
     about: () => overlays.openAbout(),
+    // DGN-FR-LJMU: offered whether or not a project is open, as About is.
+    diagnostics: () => overlays.openDiagnostics(),
   });
 
   return { notifications, tabAttention, runsAttention };

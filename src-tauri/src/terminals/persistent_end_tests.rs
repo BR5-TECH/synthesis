@@ -166,14 +166,26 @@ fn a_dead_pane_of_a_gone_target_is_target_gone() {
 struct Agent {
     available: Result<(), &'static str>,
     enabled: std::sync::atomic::AtomicBool,
+    job_pid: Option<u32>,
 }
 
 impl ServerAgent for Agent {
     fn available(&self) -> Result<(), &'static str> {
         self.available
     }
-    fn enabled(&self) -> bool {
-        self.enabled.load(Ordering::SeqCst)
+    fn has_plist(&self) -> bool {
+        self.available.is_ok()
+    }
+    fn service_available(&self) -> bool {
+        self.available.is_ok()
+    }
+    fn status(&self) -> crate::terminals::tmux::agent::AgentStatus {
+        use crate::terminals::tmux::agent::AgentStatus;
+        if self.enabled.load(Ordering::SeqCst) {
+            AgentStatus::Enabled
+        } else {
+            AgentStatus::NotRegistered
+        }
     }
     fn register(&self) -> Result<(), &'static str> {
         self.enabled.store(true, Ordering::SeqCst);
@@ -182,11 +194,18 @@ impl ServerAgent for Agent {
     fn start(&self) -> Result<(), &'static str> {
         Ok(())
     }
+    fn job(&self) -> crate::terminals::tmux::agent::JobInfo {
+        crate::terminals::tmux::agent::JobInfo { state: "running".into(), pid: self.job_pid }
+    }
+    fn open_settings(&self) -> Result<(), &'static str> {
+        Ok(())
+    }
 }
 
 /// The fake tmux of `fx` with `agent` as its launch agent.
 fn with_agent(fx: &Fixture, available: Result<(), &'static str>) -> Arc<Tmux> {
-    let agent = Agent { available, enabled: std::sync::atomic::AtomicBool::new(false) };
+    let agent =
+        Agent { available, enabled: std::sync::atomic::AtomicBool::new(false), job_pid: None };
     Arc::new(Tmux {
         runner: fx.f.runner.clone(),
         clients: fx.f.clients.clone(),
@@ -287,4 +306,34 @@ fn no_agent_means_no_server_check() {
         assert_eq!(list.first().map(String::as_str), Some("start-server"));
         assert!(fx.f.runner.calls_of("show-options").is_empty());
     });
+}
+
+// TRS-FR-NMKC: a server that answers and is not the agent's, while the agent
+// is enabled, gives a WARN with the cause `foreign_server`, and the create
+// still uses that server.
+#[test]
+fn a_foreign_server_is_warned_and_used() {
+    let fx = fixture();
+    fx.f.runner.always("display-message", Ok("77\n".into()));
+    let agent = Agent {
+        available: Ok(()),
+        enabled: std::sync::atomic::AtomicBool::new(true),
+        job_pid: Some(12),
+    };
+    let tmux = Arc::new(Tmux {
+        runner: fx.f.runner.clone(),
+        clients: fx.f.clients.clone(),
+        agent: Some(Arc::new(agent)),
+    });
+    context::run_in("p", || {
+        let list = create_list(&fx, "t9", tmux);
+        assert!(!list.contains(&"start-server".to_string()));
+    });
+    let warned = records("terminal tmux server not in launch agent")
+        .into_iter()
+        .filter(|r| r.fields.get("terminal_id").and_then(|v| v.as_str()) == Some("t9"))
+        .collect::<Vec<_>>();
+    assert_eq!(warned.len(), 1);
+    assert_eq!(warned[0].level, crate::logging::LogLevel::Warn);
+    assert_eq!(warned[0].fields.get("cause").and_then(|v| v.as_str()), Some("foreign_server"));
 }

@@ -29,23 +29,100 @@ pub const ANSWER_LIMIT: Duration = Duration::from_secs(15);
 /// The time between two checks while the module waits for the server.
 const ANSWER_POLL: Duration = Duration::from_millis(100);
 
+/// The status of the agent, as `SMAppService` gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentStatus {
+    NotRegistered,
+    Enabled,
+    RequiresApproval,
+    NotFound,
+}
+
+impl AgentStatus {
+    /// DGC-FR-MFET: the status as the Diagnostics panel names it.
+    pub fn code(self) -> &'static str {
+        match self {
+            AgentStatus::NotRegistered => "not_registered",
+            AgentStatus::Enabled => "enabled",
+            AgentStatus::RequiresApproval => "requires_approval",
+            AgentStatus::NotFound => "not_found",
+        }
+    }
+}
+
+/// The launchd job of the agent: its state and its process id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobInfo {
+    /// `running`, `not running`, or `not_loaded` where launchd has no job.
+    pub state: String,
+    pub pid: Option<u32>,
+}
+
 /// The launch agent, as the module reaches it.
 pub trait ServerAgent: Send + Sync {
     /// TRS-FR-QTXR: `Err` with the cause where the agent cannot serve at all.
     fn available(&self) -> Result<(), &'static str>;
+    /// DGC-FR-MFET: whether the bundle holds the plist of the agent.
+    fn has_plist(&self) -> bool;
+    /// DGC-FR-MFET: whether this macOS has `SMAppService`.
+    fn service_available(&self) -> bool;
+    /// The agent's status.
+    fn status(&self) -> AgentStatus;
     /// Whether the agent's status is enabled.
-    fn enabled(&self) -> bool;
+    fn enabled(&self) -> bool {
+        self.status() == AgentStatus::Enabled
+    }
     /// Registers the agent through `SMAppService`.
     fn register(&self) -> Result<(), &'static str>;
     /// Starts the agent's program.
     fn start(&self) -> Result<(), &'static str>;
+    /// TRS-FR-NMKC, DGC-FR-MFET: the launchd job of the agent.
+    fn job(&self) -> JobInfo;
+    /// TRS-FR-JMUM: opens the Login Items of System Settings.
+    fn open_settings(&self) -> Result<(), &'static str>;
 }
 
-/// TRS-FR-GOZX: a step of [`ensure`] that gets an `INFO` record.
+/// TRS-FR-GOZX, TRS-FR-NMKC: a step of [`ensure`] that gets a record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     Registered,
     Started,
+    /// The server that answers is not the agent's.
+    ForeignServer,
+}
+
+/// The `launchctl print` text of a job, read for its state and its process
+/// id. The first lines of these names at one tab belong to the job itself.
+pub fn parse_job(text: &str) -> JobInfo {
+    let value = |key: &str| {
+        text.lines()
+            .find_map(|line| line.strip_prefix('\t')?.strip_prefix(key))
+            .map(|v| v.trim().to_string())
+    };
+    JobInfo {
+        state: value("state = ").unwrap_or_else(|| "unknown".into()),
+        pid: value("pid = ").and_then(|v| v.parse().ok()),
+    }
+}
+
+/// DGC-FR-ZCND, TRS-FR-NMKC: the process id of the server that answers, or
+/// `None` where it does not say. The call starts no server.
+pub fn server_pid(runner: &dyn TmuxRunner) -> Option<u32> {
+    let args = ["display-message", "-p", "#{pid}"].map(String::from);
+    runner.run(&args).ok()?.trim().parse().ok()
+}
+
+/// TRS-FR-NMKC: whether the server that answers is not the agent's, while
+/// the agent is enabled. A server or a job with no process id is no proof.
+fn foreign_server(runner: &dyn TmuxRunner, agent: &dyn ServerAgent) -> bool {
+    if agent.available().is_err() || !agent.enabled() {
+        return false;
+    }
+    match (server_pid(runner), agent.job().pid) {
+        (Some(server), Some(job)) => server != job,
+        (Some(_), None) => true,
+        _ => false,
+    }
 }
 
 /// Whether the server answers. The call starts no server.
@@ -64,6 +141,9 @@ pub fn ensure(
     note: &dyn Fn(Step),
 ) -> Result<ServerStart, &'static str> {
     if answers(runner) {
+        if foreign_server(runner, agent) {
+            note(Step::ForeignServer);
+        }
         return Ok(ServerStart::Agent);
     }
     agent.available()?;
@@ -85,6 +165,41 @@ pub fn ensure(
             return Err("agent_no_answer");
         }
         std::thread::sleep(ANSWER_POLL);
+    }
+}
+
+/// TRS-FR-YRLA: whether a persistent session survives a quit of the
+/// application.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PersistenceStatus {
+    Available,
+    NeedsApproval,
+    Unavailable,
+}
+
+impl PersistenceStatus {
+    pub fn code(self) -> &'static str {
+        match self {
+            PersistenceStatus::Available => "available",
+            PersistenceStatus::NeedsApproval => "needs_approval",
+            PersistenceStatus::Unavailable => "unavailable",
+        }
+    }
+}
+
+/// TRS-FR-YRLA: the persistence status of this machine. It reads, and never
+/// registers or starts the agent.
+pub fn persistence_status(source: &dyn super::TmuxSource) -> PersistenceStatus {
+    let Ok(tmux) = source.probe() else { return PersistenceStatus::Unavailable };
+    let Some(agent) = tmux.agent.as_ref() else { return PersistenceStatus::Available };
+    if agent.available().is_err() {
+        return PersistenceStatus::Unavailable;
+    }
+    match agent.status() {
+        AgentStatus::Enabled | AgentStatus::NotRegistered => PersistenceStatus::Available,
+        AgentStatus::RequiresApproval => PersistenceStatus::NeedsApproval,
+        AgentStatus::NotFound => PersistenceStatus::Unavailable,
     }
 }
 

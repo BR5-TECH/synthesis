@@ -299,6 +299,35 @@ fn activating_find_and_find_replace_emits_their_own_channel() {
     }
 }
 
+// SNV-FR-MRGA, DGN-FR-LJMU, DGN-FR-PDEX: the Help menu holds Diagnostics alone,
+// the entry relays its own event, and it does not reach past an open settings
+// window.
+#[test]
+fn the_help_menu_holds_diagnostics() {
+    let ids: Vec<&str> = HELP_MENU_ITEMS.iter().map(|(id, ..)| *id).collect();
+    assert_eq!(ids, [MENU_DIAGNOSTICS]);
+    assert_eq!(HELP_MENU_ITEMS[0].1, "Diagnostics…");
+    assert_eq!(MENU_DIAGNOSTICS, "menu:diagnostics");
+    assert_eq!(menu_event_action(MENU_DIAGNOSTICS), Some(MenuAction::Diagnostics));
+    assert!(!MenuAction::Diagnostics.reaches_past_a_settings_window());
+}
+
+// DGN-FR-LJMU: activating Diagnostics reaches the window on its channel.
+#[test]
+fn activating_diagnostics_emits_its_channel() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use tauri::Listener;
+
+    let dir = tempfile::TempDir::new().unwrap();
+    let app = mock_app_with_window(dir.path());
+    let hit = Arc::new(AtomicBool::new(false));
+    let h = hit.clone();
+    app.listen(MENU_DIAGNOSTICS, move |_| h.store(true, Ordering::SeqCst));
+    handle_menu_event(&app.handle().clone(), MENU_DIAGNOSTICS);
+    assert!(hit.load(Ordering::SeqCst));
+}
+
 // ABT-FR-KMVD: activating About reaches the window on the `menu:about` channel.
 #[test]
 fn activating_about_emits_the_about_channel() {

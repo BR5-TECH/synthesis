@@ -18,7 +18,7 @@ import { TERMINAL_INPUT_LIMIT } from "../api/terminals";
 import { errorCode, findTerminal, subscribeTerminals } from "./terminals";
 import { handleTerminalWheel, newWheelTravel } from "./terminalWheel";
 import { enforceMinimumContrast } from "./terminalContrast";
-import { keepCanvasScale } from "./terminalCanvas";
+import { keepCanvasScale, resetTerminalCanvasForTest, type CanvasKeeper } from "./terminalCanvas";
 import { activateTerminalLink, openLinksInBrowser } from "./terminalLinks";
 import { newHyperlinkTracker, registerOsc8Links, type HyperlinkTracker } from "./terminalHyperlinks";
 import { newLinkTooltip, type LinkTooltip } from "./terminalLinkTooltip";
@@ -69,6 +69,8 @@ interface ViewEntry {
   contrastWarned: boolean;
   /** TRM-FR-LNOZ: the WARN of a missing canvas scale hook was logged for this terminal. */
   canvasWarned: boolean;
+  /** TRM-FR-LXHQ: the canvas hook of the current terminal, or null. */
+  canvas: CanvasKeeper | null;
   /** TRM-FR-LNOZ: the WARN of a missing link hook was logged for this terminal. */
   linksWarned: boolean;
   /** TRM-FR-KIRO: the link tooltip of the current terminal, or null. */
@@ -417,8 +419,17 @@ async function start(
   // TRM-FR-DLJP: text that a program colours for another background stays
   // readable. TRM-FR-LNOZ: one WARN for each terminal, not for each remake.
   if (!enforceMinimumContrast(term, id, !entry.contrastWarned)) entry.contrastWarned = true;
-  // TRM-FR-KZPU: the text keeps its size after a pixel ratio change or a lost canvas state.
-  if (!keepCanvasScale(term, id, !entry.canvasWarned)) entry.canvasWarned = true;
+  // TRM-FR-KZPU, TRM-FR-LXHQ: the text keeps its size after a pixel ratio
+  // change, a lost canvas state, or a drawing surface that the WebView discarded.
+  const canvas = keepCanvasScale(term, id, !entry.canvasWarned);
+  if (!canvas) entry.canvasWarned = true;
+  else {
+    entry.canvas = canvas;
+    entry.dispose.push(() => {
+      canvas.dispose();
+      if (entry.canvas === canvas) entry.canvas = null;
+    });
+  }
   // TRM-FR-QMVZ: the OSC 8 hyperlinks of the output get their addresses.
   // TRM-FR-LNOZ: one WARN for each terminal where a link hook is missing.
   const warnLinks = !entry.linksWarned;
@@ -609,6 +620,7 @@ export function showTerminalView(id: string, container: HTMLElement): void {
       themeKey: null,
       contrastWarned: false,
       canvasWarned: false,
+      canvas: null,
       linksWarned: false,
       tooltip: null,
       generation: 0,
@@ -627,7 +639,11 @@ export function showTerminalView(id: string, container: HTMLElement): void {
   if (entry.themeKey !== null) paint(entry, themeOf(entry));
   if (entry.stale) rebuild(entry, entry.staleReason);
   else if (!entry.term && !entry.starting) entry.starting = start(entry);
-  else entry.fit?.fit();
+  else {
+    // TRM-FR-LXHQ: the WebView can discard the canvas of a hidden tab.
+    entry.canvas?.redraw("shown");
+    entry.fit?.fit();
+  }
 }
 
 /** TRM-FR-ITAK: the tab is hidden. The terminal stays attached. */
@@ -693,6 +709,7 @@ export function resetTerminalViewsForTest(): void {
     teardownTerm(entry);
   }
   views.clear();
+  resetTerminalCanvasForTest();
   stopTheme?.();
   stopTheme = null;
   stopPreference?.();

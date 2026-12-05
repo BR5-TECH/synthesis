@@ -244,6 +244,73 @@ fn the_change_discussion_prompt_names_a_change_its_edits_and_the_openspec_step()
     }
 }
 
+// CVL-FR-TSDQ: the draft discussion prompt asks for the target state of the
+// change and leaves the method of the work to the implementation agent. The
+// checks read whole sentences, so a stray word in another rule cannot satisfy
+// them.
+#[test]
+fn the_change_discussion_prompt_asks_for_the_target_state_and_not_the_method() {
+    let text = instruction_text(include_str!("../../../resources/prompts/discuss-draft.md"));
+    for (needle, missing) in [
+        (
+            "A complete prompt states the target state of the feature: the intent, the users and their stories, the functional and non-functional requirements, the scope, and the definition of done.",
+            "what a complete change states",
+        ),
+        (
+            "The prompt states what the result must be, not how to make it.",
+            "that the change states the result and not the method",
+        ),
+        (
+            "The other agent decides how to do the work",
+            "that the method is the implementation agent's decision",
+        ),
+        (
+            "- A definition of done that is missing, or that the other agent cannot check.",
+            "that a missing definition of done is material",
+        ),
+        (
+            "- A non-functional requirement that the feature needs",
+            "that a missing non-functional requirement is material",
+        ),
+        (
+            "Instructions on how to do the work are also not material: which files or specifications to change, the design, the order of the steps, or the tests to write.",
+            "that how-to detail is not material",
+        ),
+        (
+            "When the author wrote such instructions, keep them, but do not add more.",
+            "to keep the how-to detail that the author wrote",
+        ),
+        (
+            "state it as a requirement or a constraint, not as a step.",
+            "to state a conflict as a requirement or a constraint",
+        ),
+        (
+            "Use the specifications to find decisions and conflicts, not to plan the implementation.",
+            "what the specifications are read for",
+        ),
+        (
+            "- A user story that names the user, the action, and the result.",
+            "that a user story is an edit worth offering",
+        ),
+        (
+            "Do not make a specification or an implementation plan out of the change",
+            "that the change is not an implementation plan",
+        ),
+    ] {
+        assert!(text.contains(needle), "discuss-draft.md does not tell the agent {missing}");
+    }
+    // The old invitations to name the specifications that the work changes.
+    let lower = text.to_lowercase();
+    for stale in [
+        "specifications of this project that the work will change",
+        "a specification that this work must change",
+        "names the specifications which this work must change",
+        "a use case written so that it names the user",
+    ] {
+        assert!(!lower.contains(stale), "discuss-draft.md still asks for {stale:?}");
+    }
+}
+
 // PVC-FR-NEXL: the prompt of an OpenSpec change discussion also names a change
 // of the Changes panel (the plan row that makes one), and the input of a
 // propose, an apply, or a rework run is the prompt of a change. So none of

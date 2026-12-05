@@ -270,14 +270,25 @@ export const fakeNoRenderHook = { on: false };
 
 /**
  * A stand-in for the 2D context of the canvas. Setting the size of its
- * `FakeCanvas` resets its transform; `scale()` multiplies it.
+ * `FakeCanvas` resets its transform; `scale()` multiplies it. It keeps the
+ * scale that it reports (`getTransform()`) apart from the scale that it draws
+ * with (`drawScale`), because WebKit can discard the drawing surface and keep
+ * the reported scale.
  */
 export class FakeContext {
   a = 1;
   d = 1;
+  /** The scale that the drawing surface applies to the text. */
+  drawScale = { a: 1, d: 1 };
   scale(x: number, y: number) {
     this.a *= x;
     this.d *= y;
+    this.drawScale = { a: this.drawScale.a * x, d: this.drawScale.d * y };
+  }
+  setTransform(a: number, _b: number, _c: number, d: number, _e: number, _f: number) {
+    this.a = a;
+    this.d = d;
+    this.drawScale = { a, d };
   }
   getTransform() {
     return { a: this.a, d: this.d };
@@ -286,6 +297,11 @@ export class FakeContext {
   resetTransform() {
     this.a = 1;
     this.d = 1;
+    this.drawScale = { a: 1, d: 1 };
+  }
+  /** Test hook: the WebView discarded the drawing surface and still reports the old scale. */
+  discardSurface() {
+    this.drawScale = { a: 1, d: 1 };
   }
 }
 
@@ -293,12 +309,15 @@ export class FakeContext {
 export class FakeCanvas {
   private w = 0;
   private h = 0;
+  /** Each write to the width, in order. */
+  widthWrites: number[] = [];
   constructor(private readonly ctx: FakeContext) {}
   get width() {
     return this.w;
   }
   set width(value: number) {
     this.w = value;
+    this.widthWrites.push(value);
     this.ctx.resetTransform();
   }
   get height() {
@@ -325,6 +344,8 @@ export class FakeRenderer {
   resized: { cols: number; rows: number }[] = [];
   /** The `forceAll` of each `render()`, in order. */
   rendered: boolean[] = [];
+  /** The scale that the surface applied when each `render()` drew, in order. */
+  drawnAt: { a: number; d: number }[] = [];
   declare render: ((buffer: FakeBuffer, forceAll?: boolean) => void) | undefined;
   declare resize: ((cols: number, rows: number) => void) | undefined;
   constructor(background: string) {
@@ -342,6 +363,7 @@ export class FakeRenderer {
       this.resizeCanvas(cols, rows);
       forceAll = true;
     }
+    this.drawnAt.push({ ...this.ctx.drawScale });
     this.rendered.push(forceAll);
   }
   resizeCanvas(cols: number, rows: number) {

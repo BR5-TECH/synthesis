@@ -311,6 +311,71 @@ fn the_change_discussion_prompt_asks_for_the_target_state_and_not_the_method() {
     }
 }
 
+// CVL-FR-KQWD: the OpenSpec change discussion prompt asks for the target state
+// in the proposal and the deltas, keeps the design and the tasks at the level
+// of decisions and work, and leaves the method to the implementer. The checks
+// read whole sentences, so a stray word in another rule cannot satisfy them.
+#[test]
+fn the_openspec_change_discussion_prompt_asks_for_the_target_state_and_not_the_method() {
+    let text = instruction_text(include_str!("../../../resources/prompts/discuss-change.md"));
+    for (needle, missing) in [
+        (
+            "`proposal.md` and the files under `specs/` state the target state: the intent, the users and their stories, the scope, and the functional and non-functional requirements, each with scenarios that the implementer can check.",
+            "what the proposal and the deltas state",
+        ),
+        (
+            "They state what the result must be, not how to make it.",
+            "that the OpenSpec change states the result and not the method",
+        ),
+        (
+            "`design.md` holds only the decisions that the implementer cannot take alone.",
+            "what the design holds",
+        ),
+        (
+            "`tasks.md` lists the work that each requirement needs, not steps for each file.",
+            "what the tasks list",
+        ),
+        (
+            "The implementer decides how to do the rest of the work.",
+            "that the method is the implementer's decision",
+        ),
+        (
+            "A complete OpenSpec change states why it exists and what it changes, gives each requirement it adds, modifies, removes, or renames with its scenarios, records the decisions that the implementer cannot take alone, and lists the tasks that implement it.",
+            "that a complete OpenSpec change records only the decisions the implementer cannot take",
+        ),
+        (
+            "- A non-functional requirement that the OpenSpec change needs, for example performance, reliability, security, or accessibility, and does not state.",
+            "that a missing non-functional requirement is material",
+        ),
+        (
+            "- A scenario that the implementer cannot check.",
+            "that a scenario that cannot be checked is material",
+        ),
+        (
+            "More detail on how to do the work is also not material: files, functions, the order of the steps in a task, or the tests to write.",
+            "that how-to detail is not material",
+        ),
+        (
+            "When the author wrote such detail, keep it, but do not add more.",
+            "to keep the how-to detail that the author wrote",
+        ),
+        (
+            "When a decision of this project limits the OpenSpec change, state it as a requirement or a constraint, not as a step.",
+            "to state a conflict as a requirement or a constraint",
+        ),
+        (
+            "The live OpenSpec specifications are the authority on how the project behaves now",
+            "that the live specifications stay the authority",
+        ),
+        (
+            "Use the live specifications to find decisions and conflicts, not to plan the implementation.",
+            "what the live specifications are read for",
+        ),
+    ] {
+        assert!(text.contains(needle), "discuss-change.md does not tell the agent {missing}");
+    }
+}
+
 // PVC-FR-NEXL: the prompt of an OpenSpec change discussion also names a change
 // of the Changes panel (the plan row that makes one), and the input of a
 // propose, an apply, or a rework run is the prompt of a change. So none of

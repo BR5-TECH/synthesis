@@ -418,7 +418,7 @@ describe("the change under review (DCR-FR-12, DCR-FR-31)", () => {
 // ---------------------------------------------------------------------------
 
 describe("the gutter map (DCR-FR-BQNL)", () => {
-  it("DCR-FR-BQNL: marks every change by kind, so one outside the viewport is still discoverable", async () => {
+  it("DCR-FR-BQNL, DCR-FR-28, CRL-FR-YKXT, CRL-FR-CIIN: marks every change by kind, each a named control", async () => {
     const onSelect = vi.fn();
     render(
       <GutterMap
@@ -432,31 +432,78 @@ describe("the gutter map (DCR-FR-BQNL)", () => {
         onSelect={onSelect}
       />,
     );
-    const map = screen.getByTestId("hunk-gutter-map");
-    const marks = map.querySelectorAll(".dds-gutter__mark");
+    const map = screen.getByRole("group", { name: "Proposed edits in this document" });
+    expect(map).toBe(screen.getByTestId("hunk-gutter-map"));
+    const marks = within(map).getAllByRole("button");
     // DCR-FR-28: real controls with names, so the map is a route a keyboard can
     // take rather than a set of coloured spans only a pointer can reach.
-    expect(within(map).getAllByRole("button")).toHaveLength(3);
-    expect(marks[1].getAttribute("aria-label")).toContain("Edit 1 of 3");
     expect(marks).toHaveLength(3);
-    expect(marks[0].getAttribute("data-kind")).toBe("add");
-    expect(marks[1].getAttribute("data-kind")).toBe("del");
-    expect(marks[2].getAttribute("data-kind")).toBe("replace");
-    // Placed by where the change is in the document, so the map reads as the
-    // document does.
-    expect((marks[0] as HTMLElement).style.top).toBe("0%");
-    expect((marks[2] as HTMLElement).style.top).toBe("100%");
+    expect(marks[1].getAttribute("aria-label")).toContain("Edit 1 of 3");
+    expect(marks.map((m) => m.getAttribute("data-kind"))).toEqual(["add", "del", "mod"]);
     expect(marks[1].getAttribute("data-focused")).toBe("true");
+    expect(marks[1]).toHaveAttribute("aria-current", "true");
+    expect(marks[0]).toHaveAttribute("aria-current", "false");
 
     fireEvent.click(marks[2]);
     expect(onSelect).toHaveBeenCalledWith("h3");
   });
 
-  it("DCR-FR-BQNL: a proposal with nothing left to show draws no track at all", () => {
+  it("DCR-FR-BQNL, CRL-FR-JYVP: a new list of the same hunks does not set the map up again", () => {
+    let setups = 0;
+    vi.stubGlobal(
+      "MutationObserver",
+      class {
+        constructor() {
+          setups += 1;
+        }
+        observe() {}
+        disconnect() {}
+        takeRecords() {
+          return [];
+        }
+      },
+    );
+    const host = document.createElement("div");
+    const hunks = () => [hunk({ id: "h1", kind: "add" }), hunk({ id: "h2", kind: "del" })];
+    const map = (focused: string, list = hunks()) => (
+      <div>
+        <GutterMap hunks={list} focused={focused} extent={100} onSelect={vi.fn()} getScroller={() => host} />
+      </div>
+    );
+    try {
+      const { rerender } = render(map("h1"));
+      expect(setups).toBe(1);
+      rerender(map("h2"));
+      expect(setups).toBe(1);
+      // Another kind is another map.
+      rerender(map("h2", [hunk({ id: "h1", kind: "replace" }), hunk({ id: "h2", kind: "del" })]));
+      expect(setups).toBe(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("DCR-FR-BQNL: a lost change keeps its mark, drawn as lost", () => {
+    render(
+      <GutterMap
+        hunks={[hunk({ id: "h1", kind: "add", from: 0, lost: true })]}
+        focused={null}
+        extent={100}
+        onSelect={vi.fn()}
+      />,
+    );
+    const [mark] = within(screen.getByTestId("hunk-gutter-map")).getAllByRole("button");
+    expect(mark).toHaveAttribute("data-lost", "true");
+  });
+
+  it("DCR-FR-BQNL, CRL-FR-FAQI: a proposal with nothing left to show draws no track at all", () => {
     render(
       <GutterMap hunks={[]} focused={null} extent={100} onSelect={vi.fn()} />,
     );
-    expect(screen.queryByTestId("hunk-gutter-map")).toBeNull();
+    const map = screen.getByTestId("hunk-gutter-map");
+    expect(map).toHaveAttribute("data-empty", "true");
+    expect(within(map).queryAllByRole("button")).toHaveLength(0);
+    expect(screen.queryByRole("group", { name: "Proposed edits in this document" })).toBeNull();
   });
 });
 

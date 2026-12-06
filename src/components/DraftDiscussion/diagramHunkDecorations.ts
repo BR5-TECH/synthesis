@@ -15,6 +15,7 @@
  *
  * Every mark says its meaning in words or in a glyph as well as in a colour.
  */
+import { HUNK_KIND_ATTR } from "../ChangeRuler/measure";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Decoration } from "@tiptap/pm/view";
 
@@ -69,6 +70,9 @@ function figureNode(hunk: DecoratedHunk, focused: boolean, label: string): HTMLE
     ...stateClasses(hunk),
   ].join(" ");
   box.setAttribute(HUNK_ATTR, hunk.id);
+  // CRL-FR-CIIN: the classes are those of an addition, so the change ruler
+  // reads the kind from here.
+  box.setAttribute(HUNK_KIND_ATTR, hunk.kind);
   box.setAttribute("role", "group");
   box.setAttribute("aria-label", label);
   box.dataset.focused = String(focused);

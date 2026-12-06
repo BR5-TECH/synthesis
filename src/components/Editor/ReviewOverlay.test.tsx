@@ -45,7 +45,7 @@ describe("DDS-FR-PBXN, CMT-FR-48: the overlay and the document's scroll", () => 
     const el = host(["h1"]);
     const ref = { current: el };
     const overlay = (n: number) => (
-      <ReviewOverlay review={review(n)} placed={[]} focused={null} hostRef={ref} extent={0} />
+      <ReviewOverlay review={review(n)} focused={null} hostRef={ref} />
     );
     const { rerender } = render(overlay(0));
     expect(el.scrollTo).not.toHaveBeenCalled();

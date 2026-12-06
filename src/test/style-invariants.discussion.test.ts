@@ -224,33 +224,6 @@ describe("each column is its own scroll region (DDS-FR-KTVW)", () => {
   });
 });
 
-describe("the gutter map rides the scroller's edge (DCR-FR-BQNL)", () => {
-  it("marks each kind in its own token and draws distance back", () => {
-    const track = blocksFor(style(), ".dds-gutter");
-    expect(track, "no rule for .dds-gutter").toHaveLength(1);
-    expect(decl(track[0], "position")).toBe("absolute");
-    // The track itself takes no pointer, or it would swallow every click on the
-    // last few characters of every line beside it.
-    expect(decl(track[0], "pointer-events")).toBe("none");
-
-    for (const [kind, token] of [
-      ["add", "--ok"],
-      ["del", "--danger"],
-      ["replace", "--accent"],
-    ]) {
-      const mark = blocksFor(style(), `.dds-gutter__mark[data-kind="${kind}"]`);
-      expect(mark, `no rule for a ${kind} mark`).toHaveLength(1);
-      expect(decl(mark[0], "background")).toContain(token);
-    }
-
-    // DCR-FR-28: the change under review is marked by size as well as by
-    // opacity, so it is findable without colour discrimination.
-    const focused = blocksFor(style(), '.dds-gutter__mark[data-focused="true"]');
-    expect(focused, "no rule for the focused mark").toHaveLength(1);
-    expect(decl(focused[0], "height")).toBeTruthy();
-  });
-});
-
 describe("the review bar at the foot of the document column (DCR-FR-11, ACT-FR-09)", () => {
   const css = sheet("components/draft-discussion.css");
 

@@ -7,6 +7,8 @@
  * here decides a hunk, opens a fragment discussion, or edits a file: a
  * version is a commit of the stream branch, and it is only read.
  */
+import { changeProps, pairChange } from "../ChangeRuler";
+import { ReadingFrame } from "./ReadingRuler";
 import { useMemo, useRef, useState } from "react";
 import { ViewFindBand } from "../ViewFindBand";
 
@@ -114,7 +116,8 @@ function ComparedFileView({ file }: { file: ComparedFile }) {
           </thead>
           <tbody>
             {file.rows.map((row, at) => (
-              <tr key={at} data-changed={row.changed || undefined}>
+              // OCW-FR-ZOQJ: the rows the change ruler marks.
+              <tr key={at} data-changed={row.changed || undefined} {...changeProps(pairChange(row))}>
                 <td data-side="old" data-empty={row.old === null || undefined}>
                   {row.old?.content ?? ""}
                 </td>
@@ -196,11 +199,13 @@ export function VersionView({
           Reading the version…
         </p>
       ) : comparing ? (
-        <div ref={readingRef} className="editor-zoom openspec-change__reading" data-zoom-scroller="" role="region" aria-label="Comparison" tabIndex={0}>
-          {compared.map((file) => (
-            <ComparedFileView key={file.path} file={file} />
-          ))}
-        </div>
+        <ReadingFrame readingRef={readingRef} watch={shownId}>
+          <div ref={readingRef} className="editor-zoom openspec-change__reading" data-zoom-scroller="" role="region" aria-label="Comparison" tabIndex={0}>
+            {compared.map((file) => (
+              <ComparedFileView key={file.path} file={file} />
+            ))}
+          </div>
+        </ReadingFrame>
       ) : (
         <div className="openspec-change__body" ref={bodyRef} data-collapsed={collapsed || undefined}>
           <NavLayout

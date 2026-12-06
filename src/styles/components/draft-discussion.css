@@ -887,40 +887,6 @@
    tone the change itself takes (DCR-FR-07). */
 .dds-chip__state { color: var(--warn); font-weight: var(--fw-semi); }
 
-/* DCR-FR-BQNL: the gutter map on the scroller's outer edge. */
-.dds-gutter {
-  position: absolute;
-  top: 0;
-  right: var(--sp-1);
-  bottom: 0;
-  width: 8px;
-  pointer-events: none;
-}
-.dds-gutter__mark {
-  position: absolute;
-  border: 0;
-  padding: 0;
-  right: 2px;
-  width: 4px;
-  height: 14px;
-  border-radius: var(--r-full);
-  pointer-events: auto;
-  cursor: pointer;
-  /* Distance from the viewport reads as being drawn back rather than as a
-     second colour, so the map stays legible without colour discrimination. */
-  opacity: 0.45;
-}
-.dds-gutter__mark[data-kind="add"] { background: var(--ok); }
-.dds-gutter__mark[data-kind="del"] { background: var(--danger); }
-.dds-gutter__mark[data-kind="replace"] { background: var(--accent); }
-.dds-gutter__mark[data-focused="true"] { opacity: 1; height: 18px; width: 5px; }
-.dds-gutter__mark[data-lost="true"] { opacity: 0.25; }
-.dds-gutter__mark:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  opacity: 1;
-}
-
 /* PCR-FR-SKRV / ESH-FR-SRVW: the review on the source surface of a file with
    no rich surface. The file text is drawn read-only in the Source role, with
    the same decorations the rich surface draws. */

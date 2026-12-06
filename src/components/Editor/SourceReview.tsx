@@ -13,7 +13,7 @@
 import { Fragment, useEffect, useMemo, useRef, type ReactNode } from "react";
 
 import { findNearest } from "../../state/commentAnchors";
-import { HUNK_ATTR, HUNK_CLASS, hunkLabel, type DecoratedHunk } from "../DraftDiscussion";
+import { GutterMap, HUNK_ATTR, HUNK_CLASS, hunkLabel, type DecoratedHunk } from "../DraftDiscussion";
 import { ReviewOverlay } from "./ReviewOverlay";
 import type { EditorReview, ReviewHunk } from "./props";
 
@@ -94,6 +94,7 @@ export function SourceReview({
   review,
   note = SOURCE_REVIEW_NOTE,
   segment,
+  ruler = true,
 }: {
   /** The file text as the session holds it. */
   text: string;
@@ -109,6 +110,12 @@ export function SourceReview({
    * marks its fragment discussions there. The default is the text itself.
    */
   segment?: (from: number, to: number) => ReactNode;
+  /**
+   * DCR-FR-BQNL: whether this surface scrolls and carries the gutter map
+   * beside it. The change workspace scrolls its reading pane, which carries a
+   * ruler of its own (OCW-FR-ZOQJ).
+   */
+  ruler?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const placed = useMemo(() => placeOnSource(text, review.hunks), [text, review.hunks]);
@@ -187,6 +194,7 @@ export function SourceReview({
   if (cursor < text.length) parts.push(plain(cursor, text.length));
 
   return (
+    <>
     <div
       className="editor__source-review"
       ref={hostRef}
@@ -207,14 +215,19 @@ export function SourceReview({
       <div className="editor__source-review-text" aria-label="Source" role="document">
         {parts}
       </div>
-      <ReviewOverlay
-        review={review}
-        placed={placed}
-        focused={focused}
-        hostRef={hostRef}
-        extent={text.length}
-      />
+      <ReviewOverlay review={review} focused={focused} hostRef={hostRef} />
     </div>
+    {/* DCR-FR-BQNL: the gutter map stands beside the scroller, outside it. */}
+    {ruler && (
+      <GutterMap
+        hunks={placed}
+        focused={review.focused}
+        extent={text.length}
+        onSelect={review.onFocus}
+        getScroller={() => hostRef.current}
+      />
+    )}
+    </>
   );
 }
 

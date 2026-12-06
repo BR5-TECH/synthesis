@@ -1,0 +1,76 @@
+/* CRL-FR-AYPU: the change ruler is a column of its own, right of the
+   scroller's scrollbar. It stretches with the row it stands in, and its track
+   is placed on the scroller's visible part by measurement. */
+.change-ruler {
+  flex: none;
+  align-self: stretch;
+  position: relative;
+  box-sizing: border-box;
+  width: 12px;
+  min-height: 0;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--border-1);
+}
+/* CRL-FR-FAQI: no change, no ruler. The element stays so that the ruler can
+   measure where it stands once a change appears. */
+.change-ruler[data-empty] { display: none; }
+.change-ruler__track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  cursor: pointer;
+}
+/* CRL-FR-FBFM: the visible part. A light tone, under the marks. */
+.change-ruler__band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--fg-1);
+  opacity: 0.08;
+  pointer-events: none;
+}
+.change-ruler__mark {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  border: 0;
+  padding: 0;
+  border-radius: 1px;
+}
+/* CRL-FR-CIIN: added green, removed red, a row with both is half and half. */
+.change-ruler__mark[data-kind="add"] { background: var(--ok); }
+.change-ruler__mark[data-kind="del"] { background: var(--danger); }
+.change-ruler__mark[data-kind="mod"] {
+  background: linear-gradient(to right, var(--danger) 50%, var(--ok) 50%);
+}
+/* DCR-FR-BQNL / DCR-FR-28: in control form every mark is a button. The mark
+   under review is drawn at full strength, the others are drawn back, and a
+   lost one further back, so the state reads without a second colour. */
+.change-ruler__mark--control {
+  min-height: 6px;
+  cursor: pointer;
+  opacity: 0.55;
+}
+.change-ruler__mark--control[data-focused="true"] { opacity: 1; left: 1px; right: 1px; min-height: 10px; }
+.change-ruler__mark--control[data-lost="true"] { opacity: 0.25; }
+.change-ruler__mark--control:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+  opacity: 1;
+}
+
+/* DFV-FR-EQOM: the Diff tab's body and its ruler, in one row. */
+.diff-view__frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+.diff-view__frame > .diff-view__body { min-width: 0; }
+
+/* OCW-FR-ZOQJ: the reading pane of a change and its ruler, in one row. */
+.openspec-change__frame {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}

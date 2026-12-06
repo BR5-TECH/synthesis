@@ -502,9 +502,13 @@ describe("a diagram hunk among the hunks of a proposal (DCR-FR-BYSX)", () => {
     await block("h1");
     await block("h2");
     expect(screen.getByTestId("review-counter")).toHaveTextContent("reviewing edit 1 of 2");
-    const marks = within(screen.getByTestId("hunk-gutter-map")).getAllByRole("button");
+    const map = screen.getByTestId("hunk-gutter-map");
+    // CRL-FR-AYPU: the map stands beside the scroller, not in it.
+    expect(map.closest(".editor")).toBeNull();
+    const marks = within(map).getAllByRole("button");
     expect(marks).toHaveLength(2);
-    expect(marks[0]).toHaveAttribute("data-kind", "replace");
+    // A diagram edit is a replace, which the ruler draws as changed.
+    expect(marks[0]).toHaveAttribute("data-kind", "mod");
     expect(marks[0]).toHaveAccessibleName(/diagram edit/);
     expect(marks[1]).toHaveAccessibleName(/replacement/);
     // Only the diagram hunk has Compare, and only text is editable.

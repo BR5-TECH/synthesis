@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { changeProps, pairChange, type ChangeKind } from "../ChangeRuler";
 import { alignBy } from "../../diff/lineAlign";
 import type { AlignedPair } from "../../diff/lineAlign";
 import { parseInline, parseMarkdownBlocks } from "../../diff/markdown";
@@ -36,6 +37,11 @@ import { StaticLink } from "./links";
  * read-only comparison, an unresolved conflict, or a run that has not been
  * reached yet (`DiffRichTarget.tsx`).
  */
+/** DFV-FR-EQOM: the ruler kind of a block's mark. */
+function blockChange(mark: BlockMark): ChangeKind | null {
+  return mark === "added" ? "add" : mark === "removed" ? "del" : null;
+}
+
 function RichBlock({
   block,
   mark,
@@ -62,6 +68,8 @@ function RichBlock({
       data-mark={mark}
       data-kind={block.kind}
       data-revision={revision}
+      // DFV-FR-EQOM: the blocks the change ruler marks.
+      {...changeProps(blockChange(mark))}
       {...(target ? {} : READ_ONLY_PROPS)}
     >
       {/* The marker is what carries the marking without colour. */}
@@ -628,7 +636,7 @@ export function RichSideBySide({
               }
             : null;
           return (
-            <div className="diff-sbs__row" key={index}>
+            <div className="diff-sbs__row" key={index} {...changeProps(pairChange(pair))}>
               {pair.old ? (
                 <RichBlock
                   block={pair.old}

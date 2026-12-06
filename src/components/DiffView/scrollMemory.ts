@@ -13,13 +13,20 @@ import { useRememberedScroll } from "../../hooks/useRememberedScroll";
  * `content` changes whenever the comparison can have grown, and `layout`
  * names the visualization, which decides which element scrolls.
  */
+/**
+ * The element that scrolls the comparison: the one scroller of Side-by-side
+ * (DFV-FR-13), else the body.
+ */
+export function diffScroller(body: HTMLElement | null): HTMLElement | null {
+  return body?.querySelector<HTMLElement>(".diff-sbs__scroll") ?? body;
+}
+
 export function useDiffScrollMemory(content: unknown, layout: string) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const watched = useMemo(() => [content, layout], [content, layout]);
   const onScrollCapture = useRememberedScroll({
     scroller: () => {
-      const body = bodyRef.current;
-      return body?.querySelector<HTMLElement>(".diff-sbs__scroll") ?? body;
+      return diffScroller(bodyRef.current);
     },
     surface: "comparison",
     content: watched,

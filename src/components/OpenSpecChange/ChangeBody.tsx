@@ -3,6 +3,7 @@
  * (`../../../specifications/ui/OCW-openspec-change-workspace.md` OCW-FR-QIZW,
  * OCW-FR-ABUR, OCW-FR-COLR, OCW-FR-RRXG, OCW-FR-GCME).
  */
+import { ReadingFrame } from "./ReadingRuler";
 import { useMemo, useRef } from "react";
 import { ViewFindBand } from "../ViewFindBand";
 
@@ -105,18 +106,20 @@ export function ChangeBody({
         {/* OCW-FR-NGRN: the view Find panel above the reading pane. */}
         <div className="openspec-change__pane">
           <ViewFindBand containerRef={readingRef} content={shown} />
-          <div
-            ref={readingRef}
-            className="editor-zoom openspec-change__reading" data-zoom-scroller=""
-            role="region"
-            aria-label="Reading pane"
-            tabIndex={0}
-            data-testid="openspec-reading"
-          >
-            {artifact && (
-              <ArtifactView artifact={artifact} detail={detail} files={files} viewing={viewing} />
-            )}
-          </div>
+          <ReadingFrame readingRef={readingRef} watch={shown}>
+            <div
+              ref={readingRef}
+              className="editor-zoom openspec-change__reading" data-zoom-scroller=""
+              role="region"
+              aria-label="Reading pane"
+              tabIndex={0}
+              data-testid="openspec-reading"
+            >
+              {artifact && (
+                <ArtifactView artifact={artifact} detail={detail} files={files} viewing={viewing} />
+              )}
+            </div>
+          </ReadingFrame>
         </div>
       </NavLayout>
     </div>

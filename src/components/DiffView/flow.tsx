@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { changeProps, pairChange, type ChangeKind } from "../ChangeRuler";
 import {
   changedFacts,
   changedOnly,
@@ -62,6 +63,14 @@ function kindLabel(entry: FlowDiffEntry, side: FlowSide): string {
  * colour, so the diff reads without colour discrimination (DFV NFR), and each
  * fact carries its own marking within an entry that changed.
  */
+/** DFV-FR-EQOM: the ruler kind of an entry's mark. */
+const FLOW_CHANGE: Record<"added" | "removed" | "changed" | "none", ChangeKind | null> = {
+  added: "add",
+  removed: "del",
+  changed: "mod",
+  none: null,
+};
+
 function FlowEntryView({
   entry,
   side,
@@ -85,6 +94,8 @@ function FlowEntryView({
       data-mark={mark}
       data-kind={entry.kind}
       data-testid={`flow-diff-${entry.key}`}
+      // DFV-FR-EQOM: the entries the change ruler marks.
+      {...changeProps(FLOW_CHANGE[mark])}
     >
       <div className="diff-flow__title">
         <span className="diff-flow__sign" aria-hidden="true">
@@ -169,7 +180,17 @@ export function FlowSideBySide({ revisions }: { revisions: FileRevisions | null 
       </div>
       <div className="diff-sbs__scroll">
         {result.entries.map((entry) => (
-          <div className="diff-sbs__row" key={entry.key}>
+          <div
+            className="diff-sbs__row"
+            key={entry.key}
+            {...changeProps(
+              pairChange({
+                changed: entry.status !== "unchanged",
+                old: entry.titleBefore,
+                new: entry.titleAfter,
+              }),
+            )}
+          >
             {entry.titleBefore !== null ? (
               <FlowEntryView
                 entry={entry}

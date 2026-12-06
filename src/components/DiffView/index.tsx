@@ -65,6 +65,7 @@ import { coalescedRun } from "../../coalescedRun";
 import { DiffComparisonBody, DiffModeToolbar } from "./comparison";
 import { ViewFindBand } from "../ViewFindBand";
 import { useDiffLinkHost } from "./links";
+import { DiffRulerFrame } from "./ruler";
 import { RichLinkHostContext } from "../linkFollow";
 import { holdEdit, runMainBranchWrite, WRITE_CANCELLED } from "../../state/mainBranchWrite";
 
@@ -254,6 +255,8 @@ export function DiffView({ target, sessions }: DiffViewProps) {
 
   // DFV-FR-YMJA: a comparison with no target (a deleted file) scrolls too.
   const scrollMemory = useDiffScrollMemory(revisions, modes.visualization);
+  // DFV-FR-EQOM: the mode decides which element the change ruler measures.
+  const rulerWatch = `${modes.visualization}/${rendering}`;
 
   // DFV-FR-QJRW: the links of the Rich rendering resolve against this file.
   const linkHost = useDiffLinkHost(target.path);
@@ -302,52 +305,54 @@ export function DiffView({ target, sessions }: DiffViewProps) {
             content={`${modes.visualization}/${rendering}`}
             skip={DIFF_CHROME}
           />
-          <div
-            // EZM-FR-QGOU: the body of a Diff tab is a zoom region.
-            className="diff-view__body editor-zoom"
-            data-zoom-scroller=""
-            data-page="off"
-            ref={scrollMemory.bodyRef}
-            onScrollCapture={scrollMemory.onScrollCapture}
-          >
-            <DiffComparisonBody
-              // DFV-FR-15: a comparison with no target still has an original,
-              // and Unified and Side-by-side render the deletion as they render
-              // any change — every line removed. Only Final has nothing to show
-              // in place of an outcome, and it shows the restore affordance.
-              payload={
-                revisions == null || isBinary
-                  ? revisions == null
+          <DiffRulerFrame bodyRef={scrollMemory.bodyRef} watch={rulerWatch}>
+            <div
+              // EZM-FR-QGOU: the body of a Diff tab is a zoom region.
+              className="diff-view__body editor-zoom"
+              data-zoom-scroller=""
+              data-page="off"
+              ref={scrollMemory.bodyRef}
+              onScrollCapture={scrollMemory.onScrollCapture}
+            >
+              <DiffComparisonBody
+                // DFV-FR-15: a comparison with no target still has an original,
+                // and Unified and Side-by-side render the deletion as they render
+                // any change — every line removed. Only Final has nothing to show
+                // in place of an outcome, and it shows the restore affordance.
+                payload={
+                  revisions == null || isBinary
+                    ? revisions == null
+                      ? null
+                      : { hunks: [], isBinary: true }
+                    : hunksBetween(revisions.old, revisions.new)
+                }
+                revisions={revisions}
+                visualization={modes.visualization}
+                rendering={rendering}
+                flow={flow}
+                isBinary={isBinary}
+                /* DFV-FR-57: the file whose language the Source rendering reads
+                   in — the path, so the extension map sees the same name the
+                   Editor's own surface does. */
+                fileName={target.path}
+                error={
+                  error == null
                     ? null
-                    : { hunks: [], isBinary: true }
-                  : hunksBetween(revisions.old, revisions.new)
-              }
-              revisions={revisions}
-              visualization={modes.visualization}
-              rendering={rendering}
-              flow={flow}
-              isBinary={isBinary}
-              /* DFV-FR-57: the file whose language the Source rendering reads
-                 in — the path, so the extension map sees the same name the
-                 Editor's own surface does. */
-              fileName={target.path}
-              error={
-                error == null
-                  ? null
-                  : error.includes(ERR_NOT_A_REPOSITORY)
-                    ? "This project isn’t a Git repository, so there is no diff to show."
-                    : error
-              }
-              awaiting={revisions == null && error == null}
-              deletedState={
-                <DeletedTargetState
-                  path={target.path}
-                  onRestore={restore}
-                  error={restoreError}
-                />
-              }
-            />
-          </div>
+                    : error.includes(ERR_NOT_A_REPOSITORY)
+                      ? "This project isn’t a Git repository, so there is no diff to show."
+                      : error
+                }
+                awaiting={revisions == null && error == null}
+                deletedState={
+                  <DeletedTargetState
+                    path={target.path}
+                    onRestore={restore}
+                    error={restoreError}
+                  />
+                }
+              />
+            </div>
+          </DiffRulerFrame>
         </>
       )}
 
@@ -622,6 +627,8 @@ function DiffTargetView({
 
   // DFV-FR-YMJA
   const scrollMemory = useDiffScrollMemory(derived, visualization);
+  // DFV-FR-EQOM: the mode decides which element the change ruler measures.
+  const rulerWatch = `${visualization}/${rendering}`;
 
   return (
     <div className="diff-view__target" ref={rootRef}>
@@ -656,45 +663,47 @@ function DiffTargetView({
           gutter aligned to a bounded measure would be reading the file as a
           document it is deliberately not rendering here — so the field is
           declared only for the rendering that has a page to set on it. */}
-      <div
-        // EZM-FR-QGOU: the body of a Diff tab is a zoom region.
-        className="diff-view__body editor-zoom"
-        data-zoom-scroller=""
-        ref={scrollMemory.bodyRef}
-        data-page={richPage ? "on" : "off"}
-        onScrollCapture={scrollMemory.onScrollCapture}
-        onFocusCapture={(event) => {
-          if (!richTarget) return;
-          if ((event.target as HTMLElement).closest?.(".diff-run")) setHeld(true);
-        }}
-        onBlurCapture={() => {
-          if (!held) return;
-          // From the buffer itself rather than from the last render's reading of
-          // it: the edit that prompted this blur may not have been rendered yet.
-          adopt(session.buffer);
-          setHeld(false);
-        }}
-      >
-        {doc.unreadable ? (
-          // DFV-FR-RPUD: a comparison against a target that holds nothing of
-          // the file would show the whole file as removed.
-          <UnreadableFile reason={doc.error} onRetry={() => void doc.retryLoad()} />
-        ) : (
-        <DiffComparisonBody
-          payload={derived.payload}
-          revisions={derived.pair}
-          fileName={target.path}
-          visualization={visualization}
-          rendering={rendering}
-          flow={flow}
-          isBinary={false}
-          error={null}
-          awaiting={!session.loaded}
-          editing={editing}
-          emptyTargetLabel="The new revision of this file holds nothing. Type to give it content."
-        />
-        )}
-      </div>
+      <DiffRulerFrame bodyRef={scrollMemory.bodyRef} watch={rulerWatch}>
+        <div
+          // EZM-FR-QGOU: the body of a Diff tab is a zoom region.
+          className="diff-view__body editor-zoom"
+          data-zoom-scroller=""
+          ref={scrollMemory.bodyRef}
+          data-page={richPage ? "on" : "off"}
+          onScrollCapture={scrollMemory.onScrollCapture}
+          onFocusCapture={(event) => {
+            if (!richTarget) return;
+            if ((event.target as HTMLElement).closest?.(".diff-run")) setHeld(true);
+          }}
+          onBlurCapture={() => {
+            if (!held) return;
+            // From the buffer itself rather than from the last render's reading of
+            // it: the edit that prompted this blur may not have been rendered yet.
+            adopt(session.buffer);
+            setHeld(false);
+          }}
+        >
+          {doc.unreadable ? (
+            // DFV-FR-RPUD: a comparison against a target that holds nothing of
+            // the file would show the whole file as removed.
+            <UnreadableFile reason={doc.error} onRetry={() => void doc.retryLoad()} />
+          ) : (
+          <DiffComparisonBody
+            payload={derived.payload}
+            revisions={derived.pair}
+            fileName={target.path}
+            visualization={visualization}
+            rendering={rendering}
+            flow={flow}
+            isBinary={false}
+            error={null}
+            awaiting={!session.loaded}
+            editing={editing}
+            emptyTargetLabel="The new revision of this file holds nothing. Type to give it content."
+          />
+          )}
+        </div>
+      </DiffRulerFrame>
 
       {/* DFV-FR-53: a target that changed outside the application is answered by
           the artifact's own external-change resolution and by nothing else — the

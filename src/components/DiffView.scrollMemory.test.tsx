@@ -143,7 +143,7 @@ describe("DiffView scroll memory", () => {
   it("DFV-FR-YMJA: the comparison of a deleted file comes back where the author left it", async () => {
     wireBackend({ revisions: revs("one\ntwo\nthree\n", null) });
     const comparison = () =>
-      document.querySelector(".diff-view > .diff-view__body") as HTMLElement;
+      document.querySelector(".diff-view > .diff-view__frame > .diff-view__body") as HTMLElement;
     const first = await mount();
     scroll(comparison(), 180);
     first.unmount();

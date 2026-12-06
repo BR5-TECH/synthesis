@@ -7,6 +7,7 @@ import type { AlignedSide } from "../../diff/lineAlign";
 import { diffWords } from "../../diff/wordDiff";
 import type { Segment } from "../../diff/wordDiff";
 import { EditableLine, READ_ONLY_PROPS, type TargetEditing } from "../DiffTarget";
+import { changeProps, pairChange } from "../ChangeRuler";
 import type { DiffLine, DiffPayload, FileRevisions } from "../../types";
 
 // ---------------------------------------------------------------------------
@@ -264,7 +265,13 @@ export function SourceUnified({
             <span className="diff-line__text">{hunk.header}</span>
           </div>
           {hunk.rows.map(({ line, segments }, li) => (
-            <div className="diff-line" data-kind={line.kind} key={`${hi}:${li}`}>
+            <div
+              className="diff-line"
+              data-kind={line.kind}
+              key={`${hi}:${li}`}
+              // DFV-FR-EQOM: the rows the change ruler marks.
+              {...changeProps(line.kind === "context" ? null : line.kind)}
+            >
               <UnifiedGutter
                 oldLineno={line.oldLineno}
                 newLineno={line.newLineno}
@@ -359,7 +366,13 @@ export function SourceFinal({
         const kind =
           wholeFileIsNew || !row.changed ? "context" : row.new ? "add" : "del";
         return (
-          <div className="diff-line" data-kind={kind} key={index}>
+          <div
+            className="diff-line"
+            data-kind={kind}
+            key={index}
+            // DFV-FR-EQOM: the rows the change ruler marks.
+            {...changeProps(kind === "context" ? null : kind)}
+          >
             <span className="diff-line__gutter diff-line__gutter--new">
               {row.new ? row.new.lineno : NO_LINE}
             </span>
@@ -437,7 +450,8 @@ export function SourceSideBySide({
       </div>
       <div className="diff-sbs__scroll">
         {rows.map(({ row, words }, index) => (
-          <div className="diff-sbs__row" key={index}>
+          // DFV-FR-EQOM: one ruler run per aligned row, in the terms of both sides.
+          <div className="diff-sbs__row" key={index} {...changeProps(pairChange(row))}>
             <SideCell
               side={row.old}
               changed={row.changed}

@@ -217,6 +217,12 @@ function buildDecorations(doc: PmNode, units: RichUnitMark[]): DecorationSet {
       Decoration.node(pos, pos + node.nodeSize, {
         "data-mark": unit.mark,
         "data-kind": unit.kind,
+        // DFV-FR-EQOM: the blocks the change ruler marks.
+        ...(unit.mark === "added"
+          ? { "data-change": "add" }
+          : unit.mark === "removed"
+            ? { "data-change": "del" }
+            : {}),
         // DFV-FR-41 / DFV-FR-19: the sign character, so an addition and a
         // removal are told apart without the tint. Drawn by the stylesheet from
         // this attribute rather than inserted into the document, because

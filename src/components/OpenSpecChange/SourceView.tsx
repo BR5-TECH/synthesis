@@ -117,7 +117,7 @@ export function SourceView({
       )}
       <div ref={hostRef} onMouseUp={readSelection} onKeyUp={readSelection}>
         {review ? (
-          <SourceReview text={text} review={review} note={null} segment={segment} />
+          <SourceReview text={text} review={review} note={null} segment={segment} ruler={false} />
         ) : (
           <pre className="openspec-source__text" data-testid="openspec-source-text">
             {segment ? segment(0, text.length) : text}

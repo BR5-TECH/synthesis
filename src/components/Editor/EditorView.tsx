@@ -18,7 +18,7 @@ import { useRef, useState, type Dispatch, type MutableRefObject, type RefObject,
 import { EditorContent } from "@tiptap/react";
 import { Icon } from "../icons";
 import { FindPanel } from "../FindPanel";
-import { gridTemplate } from "../DraftDiscussion";
+import { GutterMap, gridTemplate } from "../DraftDiscussion";
 import { EditorDiscussionColumn } from "./EditorDiscussionColumn";
 import { GithubTokenPicker } from "../GithubTokenPicker";
 import { MapPlanReviewLayer } from "../MapPlanProposal";
@@ -483,18 +483,22 @@ export function EditorView(props: EditorViewProps) {
       >
         <EditorContent editor={editor} aria-label="artifact body" />
         {mode === "wysiwyg" && affordance}
-        {/* DCR-FR-12 / DCR-FR-BQNL: the change under review carries its three
-            actions, and every change of the proposal carries a mark on the
-            scroller's outer edge. Both are inside the scroller so they travel
-            with the text they are about. */}
-        <ReviewOverlay
-          review={review}
-          placed={placedHunks}
-          focused={focusedPlaced}
-          hostRef={bodyScrollRef}
-          extent={editor?.state.doc.content.size ?? 0}
-        />
+        {/* DCR-FR-12: the change under review carries its three actions,
+            inside the scroller so they travel with the text they are about. */}
+        <ReviewOverlay review={review} focused={focusedPlaced} hostRef={bodyScrollRef} />
       </div>
+      )}
+      {/* DCR-FR-BQNL: every change of the proposal carries a mark on the
+          gutter map, which stands beside the scroller and does not scroll. */}
+      {isMarkdown && review && (
+        <GutterMap
+          hunks={placedHunks}
+          focused={review.focused}
+          extent={editor?.state.doc.content.size ?? 0}
+          onSelect={review.onFocus}
+          getScroller={() => bodyScrollRef.current}
+          enabled={mode === "wysiwyg"}
+        />
       )}
       {/* PCR-FR-SKRV / ESH-FR-SRVW: a file with no rich surface shows the
           review on its source surface, with the file text read-only while the

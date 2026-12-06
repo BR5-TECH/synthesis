@@ -378,6 +378,34 @@ describe("the comparison (OCW-FR-ABAR)", () => {
     expect(within(table).getByText("Users cannot leave.")).toHaveAttribute("data-side", "old");
   });
 
+  it("OCW-FR-ZOQJ, CRL-FR-AYPU: the comparison carries the change ruler beside its pane, reading each changed row once", async () => {
+    const user = await openHistory();
+    await user.click(versionRows()[2]);
+    await screen.findByTestId("openspec-version-file");
+    await user.click(screen.getByRole("button", { name: "Compare with current" }));
+    const pane = screen.getByRole("region", { name: "Comparison" });
+    const ruler = screen.getByTestId("openspec-change-ruler");
+    expect(pane.contains(ruler)).toBe(false);
+    expect(ruler.parentElement).toBe(pane.parentElement);
+    // Each changed row is one change, of the kind its two sides give it.
+    const rows = [...pane.querySelectorAll<HTMLElement>("tr[data-changed]")];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      const [left, right] = row.querySelectorAll("td");
+      const kind =
+        left.hasAttribute("data-empty") ? "add" : right.hasAttribute("data-empty") ? "del" : "mod";
+      expect(row).toHaveAttribute("data-change", kind);
+    }
+    expect(pane.querySelectorAll("tr:not([data-changed])[data-change]")).toHaveLength(0);
+    expect(pane.nextElementSibling).toBe(ruler);
+    await waitFor(() => expect(ruler).not.toHaveAttribute("data-empty"));
+    const kinds = new Set(rows.map((r) => r.dataset.change));
+    const marked = new Set(
+      [...ruler.querySelectorAll<HTMLElement>(".change-ruler__mark")].map((m) => m.dataset.kind),
+    );
+    expect(marked).toEqual(kinds);
+  });
+
   it("OCW-FR-ABAR: a file that is not text in either is named with no diff", async () => {
     const user = await openHistory();
     await user.click(versionRows()[2]);

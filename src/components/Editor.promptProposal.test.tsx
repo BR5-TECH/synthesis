@@ -594,7 +594,12 @@ describe("PCR-FR-SKRV: the source surface", () => {
     const block = within(surface).getByRole("group", { name: /Edit 1 of 1/ });
     expect(block).toHaveClass("hunk", "hunk--add");
     expect(screen.getByTestId("hunk-chip")).toBeInTheDocument();
-    expect(screen.getByTestId("hunk-gutter-map")).toBeInTheDocument();
+    // DCR-FR-BQNL, CRL-FR-AYPU: the map stands beside the source surface,
+    // which is the scroller, and not in it.
+    const map = screen.getByTestId("hunk-gutter-map");
+    expect(surface.contains(map)).toBe(false);
+    expect(map.parentElement).toBe(surface.parentElement);
+    expect(surface.nextElementSibling).toBe(map);
     expect(screen.getByRole("region", { name: "Proposed edits" })).toBeInTheDocument();
     // ESH-FR-LKNM: a source file has no toggle to disable.
     expect(screen.queryByTestId("editor-mode-toggle")).toBeNull();
@@ -775,6 +780,10 @@ describe("PCR-FR-QHZN / DCR-FR-OZVU: a withdrawn change is hidden in review", ()
         "ALPHA, revised",
       ),
     );
-    expect(within(screen.getByTestId("hunk-gutter-map")).getAllByRole("button")).toHaveLength(3);
+    const map = screen.getByTestId("hunk-gutter-map");
+    expect(within(map).getAllByRole("button")).toHaveLength(3);
+    // DCR-FR-BQNL, CRL-FR-AYPU: beside the document scroller, not in it.
+    expect(map.closest(".editor")).toBeNull();
+    expect(map.parentElement).toHaveClass("editor__document");
   });
 });

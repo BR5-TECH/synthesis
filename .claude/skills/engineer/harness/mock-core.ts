@@ -4897,6 +4897,21 @@ The Library is the project's artifact browser. It renders the scanned tree.
 `;
 
 /**
+ * A long Markdown comparison for the change ruler (`?longDiff`): 200 lines with
+ * a changed line near the start, an added run and a removed run in the middle,
+ * and a changed line near the end.
+ */
+function longDiffRevisions() {
+  const base = Array.from({ length: 200 }, (_, i) => `Line ${i + 1} of the long fixture.\n`);
+  const next = [...base];
+  next[189] = "Line 190 of the long fixture, changed near the end.\n";
+  next.splice(120, 2);
+  next.splice(60, 0, "Added line A.\n", "Added line B.\n", "Added line C.\n");
+  next[4] = "Line 5 of the long fixture, changed near the start.\n";
+  return { old: base.join("\n"), new: next.join("\n"), isBinary: false };
+}
+
+/**
  * DFV-FR-57: the *previous* revision of a source file, so a Diff tab opened on
  * a non-Markdown path has a language on both sides of the comparison rather
  * than Markdown prose facing source. Keyed by extension, like `SOURCE_BODIES`,
@@ -9384,6 +9399,9 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       // new baseline rather than the fixture's.
       const written = artifactBodies[String(a.id)];
       if (written !== undefined) return { ...written };
+      // `?longDiff`: the target of the long comparison (`longDiffRevisions`).
+      if (harnessFlag("longDiff") && String(a.id).endsWith("LIB-library.md"))
+        return { body: longDiffRevisions().new, checksum: "sha-1" };
       // EDT-FR-73: a file whose name is not `.md` is a source file, and serving
       // it Markdown would hide the whole of what its surface does.
       const ext = String(a.id).split("/").pop()?.split(".").pop() ?? "";
@@ -11140,6 +11158,9 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       if (path.endsWith("DIA-diagrams.md")) {
         return { old: MD_BODY_DIAGRAMS_OLD, new: MD_BODY_DIAGRAMS, isBinary: false };
       }
+      // CRL / DFV-FR-EQOM: `?longDiff` gives a comparison long enough to
+      // scroll, with changes at its start, middle, and end, for the change ruler.
+      if (harnessFlag("longDiff") && path.endsWith("LIB-library.md")) return longDiffRevisions();
       return { old: OLD_TEXT, new: NEW_TEXT, isBinary: false };
     }
     case "list_branches":

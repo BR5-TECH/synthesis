@@ -164,6 +164,23 @@ describe("the hunks of a pending proposal", () => {
     expect(calls("load_change_edit_proposal_hunks")[0][1]).toEqual({ proposalId: "p1" });
   });
 
+  it("OCW-FR-ZOQJ, CRL-FR-AYPU: the reading pane carries the change ruler for the hunks it draws, and no gutter map of its own", async () => {
+    await openAtProposal();
+    const pane = screen.getByTestId("openspec-reading");
+    const ruler = screen.getByTestId("openspec-change-ruler");
+    expect(pane.contains(ruler)).toBe(false);
+    expect(ruler.parentElement).toBe(pane.parentElement);
+    // The source review inside the pane does not scroll there, so it draws no
+    // map of its own (DCR-FR-BQNL is the Editor's).
+    expect(screen.queryByTestId("hunk-gutter-map")).toBeNull();
+    expect(pane.nextElementSibling).toBe(ruler);
+    await waitFor(() => expect(ruler).not.toHaveAttribute("data-empty"));
+    // h1 replaces text, which the ruler draws as changed.
+    const kinds = [...ruler.querySelectorAll<HTMLElement>(".change-ruler__mark")].map((m) => m.dataset.kind);
+    expect(kinds).toContain("mod");
+    expect(kinds.every((k) => k === "add" || k === "del" || k === "mod")).toBe(true);
+  });
+
   it("OCW-FR-COLR, CEP-FR-UCVO: an edit of the proposed text writes through edit change edit hunk after the rest, and writes nothing into the file", async () => {
     await openAtProposal();
     const field = within(fileArticle("proposal.md")).getByRole("textbox", {

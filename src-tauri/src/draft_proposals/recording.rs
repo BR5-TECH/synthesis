@@ -82,6 +82,11 @@ where
             RecordRefusal::HunkContextTooLong { at, of, side }
         }
     })?;
+    // PDC-FR-JJTZ: a text change never touches a diagram fence and never adds
+    // one, so the diagram goes to the diagram tool.
+    if let Some(at) = crate::text_hunks::guard::first_in_document(&current.body, &document) {
+        return Err(RecordRefusal::HunkInsideDiagram { at, of });
+    }
     // DCP-FR-07: changes that together leave the text as it is are nothing to
     // decide, and would spend the draft's one slot on an empty review. The
     // comparison is against the **normalised** result — what the save path would

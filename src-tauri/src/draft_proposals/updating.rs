@@ -15,6 +15,9 @@ use crate::text_hunks::updates::{self, Standing, UpdateEntry, UpdateError};
 /// subject, text or diagram.
 pub const ERR_HUNK_SUBJECT_MISMATCH: &str = "hunk_subject_mismatch";
 
+/// PDC-FR-JJTZ: a text hunk that touches a diagram fence, or adds one.
+pub const ERR_HUNK_INSIDE_DIAGRAM: &str = "hunk_inside_diagram";
+
 /// What a caller hands `update_proposal`.
 pub struct ProposalUpdate<'a> {
     pub draft_id: &'a str,
@@ -67,6 +70,11 @@ pub enum UpdateRefusal {
         at: usize,
         of: usize,
     },
+    /// PDC-FR-JJTZ: a `change` or an `add` whose text hunk touches a diagram.
+    HunkInsideDiagram {
+        at: usize,
+        of: usize,
+    },
     HunkContextTooLong {
         at: usize,
         of: usize,
@@ -116,6 +124,7 @@ impl UpdateRefusal {
             UpdateRefusal::HunkAnchorLost { .. } => "hunk_anchor_lost",
             UpdateRefusal::HunkAmbiguous { .. } => ERR_HUNK_AMBIGUOUS,
             UpdateRefusal::HunkOverlap { .. } => "hunk_overlap",
+            UpdateRefusal::HunkInsideDiagram { .. } => ERR_HUNK_INSIDE_DIAGRAM,
             UpdateRefusal::HunkContextTooLong { .. } => ERR_HUNK_CONTEXT_TOO_LONG,
             UpdateRefusal::ThreadResolved => comments::ERR_DISCUSSION_RESOLVED,
             UpdateRefusal::NotRecorded => ERR_WRITE_FAILED,
@@ -202,6 +211,11 @@ where
     let of = update.updates.len();
     let plan = updates::plan_update(&prompt, &doc, standing, update.updates, new_note_id)
         .map_err(|error| UpdateRefusal::of_plan(error, of))?;
+    // PDC-FR-JJTZ: a `change` or an `add` of a text hunk never touches a
+    // diagram fence and never adds one.
+    if let Some(at) = crate::text_hunks::guard::first_in_update(&prompt, &plan, update.updates) {
+        return Err(UpdateRefusal::HunkInsideDiagram { at, of });
+    }
 
     // DCP-FR-TQBO / DCP-FR-IAFV: the ledger follows the plan.
     for row in record.ledger.iter_mut() {

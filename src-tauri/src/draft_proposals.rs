@@ -119,6 +119,9 @@ pub enum RecordRefusal {
     HunkContextTooLong { at: usize, of: usize, side: hunks::ContextSide },
     /// DCP-FR-JGCD: two changes covering the same text, and the later of them.
     HunkOverlap { at: usize, of: usize },
+    /// DCP-FR-FCLP / PDC-FR-JJTZ: a text change that touches a diagram fence,
+    /// or adds one.
+    HunkInsideDiagram { at: usize, of: usize },
     /// CMS-FR-17: the conversation takes no further comments.
     ThreadResolved,
     /// Anything else — a write that failed, a draft that is not there.

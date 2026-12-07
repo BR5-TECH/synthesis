@@ -6,8 +6,17 @@
  * (`../markdownMermaidRender`) and without a React root: bundled, offline, at
  * the strict security level, in the colours of the active theme, and again when
  * the theme changes. What comes back is a node, never markup that is assigned.
+ *
+ * A CALM diagram is drawn as the inline canvas of a CALM fence
+ * (`CAD-calm-architecture-diagrams.md` CAD-FR-IPRR), from the same read and
+ * the same kept results as the fence.
  */
+import { cachedCalm, readCalm, releaseCalm, showCalm } from "../../calm/read";
+import type { CalmResult } from "../../calm/types";
 import { logDebug } from "../../logging";
+import { CALM_DIAGRAM_LABEL } from "../CalmDiagram/labels";
+import type { DiagramKind } from "../diagramKind";
+import { mountCalmFigure, unmountCalmFigures } from "../markdownCalm";
 import { DIAGRAM_LAYOUT_EVENT } from "../markdownMermaid";
 import {
   DIAGRAM_ERROR,
@@ -26,7 +35,7 @@ import {
 const NO_DIAGRAM = "No diagram to show";
 
 /** EDT-FR-XTEB: the source and the message of a source that does not render. */
-function errorNodes(source: string, error: Extract<DiagramResult, { state: "error" }>): Node[] {
+function errorNodes(source: string, error: { summary: string; detail?: string }): Node[] {
   const line = document.createElement("div");
   line.className = "mermaid-error";
   line.setAttribute("role", "alert");
@@ -52,7 +61,12 @@ function errorNodes(source: string, error: Extract<DiagramResult, { state: "erro
  * Returns the function that stops it. The cache of renders keeps the diagram
  * that is on screen (`showDiagrams`).
  */
-export function mountDiagramFigure(host: HTMLElement, source: string): () => void {
+export function mountDiagramFigure(
+  host: HTMLElement,
+  source: string,
+  kind: DiagramKind = "mermaid",
+): () => void {
+  if (kind === "calm") return mountCalmHunkFigure(host, source);
   const owner = {};
   let live = true;
   let generation = 0;
@@ -72,7 +86,7 @@ export function mountDiagramFigure(host: HTMLElement, source: string): () => voi
     }
     const svg = diagramElement(result.svg, result.id);
     if (svg === null) {
-      settle(errorNodes(source, { state: "error", summary: DIAGRAM_ERROR.read }));
+      settle(errorNodes(source, { summary: DIAGRAM_ERROR.read }));
       return;
     }
     const figure = document.createElement("div");
@@ -128,5 +142,62 @@ export function mountDiagramFigure(host: HTMLElement, source: string): () => voi
     live = false;
     stopTheme();
     releaseDiagrams(owner);
+  };
+}
+
+/** DCR-FR-XNPE / CAD-FR-IPRR: the new CALM diagram of a hunk, as an inline canvas. */
+function mountCalmHunkFigure(host: HTMLElement, source: string): () => void {
+  const owner = {};
+  let live = true;
+
+  const settle = (nodes: Node[]) => {
+    unmountCalmFigures(host);
+    host.replaceChildren(...nodes);
+    host.dispatchEvent(new CustomEvent(DIAGRAM_LAYOUT_EVENT, { bubbles: true }));
+  };
+  const statement = (words: string, role?: string) => {
+    const p = document.createElement("p");
+    p.className = "hunk__diagram-statement";
+    if (role) p.setAttribute("role", role);
+    p.textContent = words;
+    return p;
+  };
+  const draw = (result: CalmResult) => {
+    if (result.state === "error") {
+      settle(errorNodes(source, result));
+      return;
+    }
+    const figure = document.createElement("div");
+    figure.className = "hunk__diagram-figure";
+    figure.setAttribute("role", "img");
+    figure.setAttribute("aria-label", `Proposed ${CALM_DIAGRAM_LABEL}`);
+    settle([figure]);
+    mountCalmFigure(figure, result.layout);
+  };
+
+  if (source.trim() === "") {
+    host.replaceChildren(statement(NO_DIAGRAM));
+    return () => undefined;
+  }
+  showCalm(owner, [source]);
+  const known = cachedCalm(source);
+  if (known) {
+    draw(known);
+  } else {
+    host.replaceChildren(statement("Rendering diagram…", "status"));
+    readCalm(source, () => live)
+      .then((result) => {
+        if (live && result) draw(result);
+      })
+      .catch((error: unknown) => {
+        logDebug(["frontend"], "a CALM diagram hunk read request failed", {
+          error: error instanceof Error ? error.name : typeof error,
+        });
+      });
+  }
+  return () => {
+    live = false;
+    unmountCalmFigures(host);
+    releaseCalm(owner);
   };
 }

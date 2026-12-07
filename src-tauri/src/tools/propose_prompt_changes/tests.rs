@@ -426,12 +426,14 @@ fn the_description_states_the_rule_of_the_spoken_part() {
     assert!(RATIONALE_DESCRIPTION.contains("`<spoken>…</spoken>`"));
 }
 
-// PPC-FR-LDXW: the model is told in the tool list that a diagram change goes to
-// `propose_diagram_changes`, in a call of its own.
+// PPC-FR-LDXW, PPC-FR-NHUB, PPC-FR-RSDW: the model is told in the tool list
+// that a change to a Mermaid or a CALM diagram goes to
+// `propose_diagram_changes`, in a call of its own, and that a change that
+// touches a diagram or an architecture file is refused.
 #[test]
 fn the_description_sends_a_diagram_change_to_the_diagram_tool() {
     assert!(DESCRIPTION.contains(
-        "A change to a Mermaid diagram never goes in a change of this tool, and never in the same call as one: offer it with `propose_diagram_changes`, in a call of its own."
+        "A change to a Mermaid or a CALM diagram never goes in a change of this tool, and never in the same call as one: offer it with `propose_diagram_changes`, in a call of its own. A change that touches a diagram, or that adds one, is refused, and so is any change to an architecture file (`*.calm.json`)."
     ));
 }
 

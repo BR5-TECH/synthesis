@@ -81,7 +81,7 @@ mod tests;
 pub const NAME: &str = "propose_change_edits";
 
 /// PDC-FR-02: the fixed text the model reads, compiled into the binary.
-pub const DESCRIPTION: &str = "Propose edits to the prompt of the change under discussion, when you can see how its text would be better and want the author to decide. A change is one prompt, so this is the one file there is to propose edits to. Reach for it instead of describing the improvement in prose, and instead of asking permission to make one. Pass a list of edits. Each one names, in `before`, the exact text it edits, copied character for character from the prompt as you read it, and gives in `after` the text that should stand in its place. To insert new text, give `after` alone and put the exact text it follows in `after_text`. To delete, give `before` alone. You do not need the whole prompt in front of you: read only the parts you edit, with `offset` and `limit` on `read_change`. The text you name must appear once in the prompt. Where it can appear more than once, put the exact text immediately before it in `lead`, or the exact text immediately after it in `trail`, up to 200 characters each; only `before` edits. An edit whose text is not found, or not found once, is refused and you are told which edit to correct. Say why the edits are worth making, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. They say what matters, and where the written text holds more detail they end with an offer to read it. A rationale with no tag is refused. Your proposal is posted as your own comment in this conversation and your turn ends there — this call brings you no answer back, and you will be asked again later with the author's decisions, and whatever they said about them, in front of you. The author decides each edit separately, so send the edits you believe in together rather than holding some back. Offer the edits for the whole prompt one time, rather than a small improvement each time you read it. An edit to a Mermaid diagram never goes in an edit of this tool, and never in the same call as one: offer it with `propose_diagram_changes`, in a call of its own. When your proposal is still open and the discussion asks for a different edit, send `updates` in place of `hunks`. Each update gives `action`: `change` with the `id` of an edit and its new fields, `add` with the fields of a new edit, or `withdraw` with the `id` of an edit you no longer offer. One call can hold several updates, and it also takes a `rationale`. It reaches only the change you were asked about, and it edits nothing — the prompt is not rewritten unless the author accepts.";
+pub const DESCRIPTION: &str = "Propose edits to the prompt of the change under discussion, when you can see how its text would be better and want the author to decide. A change is one prompt, so this is the one file there is to propose edits to. Reach for it instead of describing the improvement in prose, and instead of asking permission to make one. Pass a list of edits. Each one names, in `before`, the exact text it edits, copied character for character from the prompt as you read it, and gives in `after` the text that should stand in its place. To insert new text, give `after` alone and put the exact text it follows in `after_text`. To delete, give `before` alone. You do not need the whole prompt in front of you: read only the parts you edit, with `offset` and `limit` on `read_change`. The text you name must appear once in the prompt. Where it can appear more than once, put the exact text immediately before it in `lead`, or the exact text immediately after it in `trail`, up to 200 characters each; only `before` edits. An edit whose text is not found, or not found once, is refused and you are told which edit to correct. Say why the edits are worth making, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. They say what matters, and where the written text holds more detail they end with an offer to read it. A rationale with no tag is refused. Your proposal is posted as your own comment in this conversation and your turn ends there — this call brings you no answer back, and you will be asked again later with the author's decisions, and whatever they said about them, in front of you. The author decides each edit separately, so send the edits you believe in together rather than holding some back. Offer the edits for the whole prompt one time, rather than a small improvement each time you read it. An edit to a Mermaid or a CALM diagram never goes in an edit of this tool, and never in the same call as one: offer it with `propose_diagram_changes`, in a call of its own. An edit that touches a diagram, or that adds one, is refused. When your proposal is still open and the discussion asks for a different edit, send `updates` in place of `hunks`. Each update gives `action`: `change` with the `id` of an edit and its new fields, `add` with the fields of a new edit, or `withdraw` with the `id` of an edit you no longer offer. One call can hold several updates, and it also takes a `rationale`. It reaches only the change you were asked about, and it edits nothing — the prompt is not rewritten unless the author accepts.";
 
 const PATH_DESCRIPTION: &str = "The change-relative path of the change's prompt, which is the one file a change holds and the only thing you can propose edits to.";
 
@@ -128,6 +128,8 @@ pub(super) fn context_too_long(side: ContextSide) -> &'static str {
 
 pub const PROPOSAL_HUNKS_OVERLAP: &str =
     "Two of your edits cover the same text. Combine them into one edit.";
+/// PDC-FR-JJTZ: an edit that touches a diagram, or that adds one.
+pub const PROPOSAL_INSIDE_DIAGRAM: &str = "This edit touches a Mermaid or CALM diagram, or adds one. Propose diagram edits with `propose_diagram_changes`, in a call of its own, and keep this edit to the text around the diagram.";
 
 const HUNK_DESCRIPTION: &str = "One edit to the prompt. A replacement gives `before` and `after`; an insertion gives `after` and `after_text`; a deletion gives `before` alone. Never send an empty edit.";
 
@@ -173,6 +175,7 @@ fn refusal_code(refusal: &ToolRefusal) -> Option<&'static str> {
         PROPOSAL_TRAIL_TOO_LONG => "trail_too_long",
         PROPOSAL_LEAD_AND_TRAIL_TOO_LONG => "lead_and_trail_too_long",
         PROPOSAL_HUNKS_OVERLAP => "changes_overlap",
+        PROPOSAL_INSIDE_DIAGRAM => "edit_inside_diagram",
         PROPOSAL_NOT_ONE_FORM => "not_one_form",
         PROPOSAL_NO_OPEN => "no_open_proposal",
         UPDATE_NONE => "no_updates",
@@ -448,6 +451,10 @@ fn refusal_for(refusal: RecordRefusal) -> ToolRefusal {
         RecordRefusal::HunkOverlap { at, of } => {
             ToolRefusal::InvalidArgumentsAt { message: PROPOSAL_HUNKS_OVERLAP, at, of }
         }
+        // PDC-FR-JJTZ: the place of the edit that touches a diagram.
+        RecordRefusal::HunkInsideDiagram { at, of } => {
+            ToolRefusal::InvalidArgumentsAt { message: PROPOSAL_INSIDE_DIAGRAM, at, of }
+        }
         RecordRefusal::HunkContextTooLong { at, of, side } => {
             ToolRefusal::InvalidArgumentsAt { message: context_too_long(side), at, of }
         }
@@ -715,6 +722,7 @@ fn update_refusal_for(refusal: UpdateRefusal) -> ToolRefusal {
         UpdateRefusal::HunkAnchorLost { at: n, of } => at(PROPOSAL_TEXT_NOT_FOUND, n, of),
         UpdateRefusal::HunkAmbiguous { at: n, of } => at(PROPOSAL_TEXT_NOT_UNIQUE, n, of),
         UpdateRefusal::HunkOverlap { at: n, of } => at(PROPOSAL_HUNKS_OVERLAP, n, of),
+        UpdateRefusal::HunkInsideDiagram { at: n, of } => at(PROPOSAL_INSIDE_DIAGRAM, n, of),
         UpdateRefusal::HunkContextTooLong { at: n, of, side } => at(context_too_long(side), n, of),
         UpdateRefusal::ThreadResolved => ToolRefusal::ProposalConversationResolved,
         UpdateRefusal::NotRecorded => {

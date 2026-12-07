@@ -236,7 +236,7 @@ fn the_change_discussion_prompt_names_a_change_its_edits_and_the_openspec_step()
         "You are in a discussion about a change.",
         "In OpenSpec mode, the implementation of a change first writes an OpenSpec change.",
         "## What is worth an edit",
-        "### Edits to a Mermaid diagram",
+        "### Edits to a Mermaid or CALM diagram",
         "offer all the edits of your plan one time",
         "passed to a dedicated agent during implementation",
     ] {
@@ -410,4 +410,37 @@ fn the_openspec_change_prompt_never_calls_its_subject_a_bare_change() {
     assert!(lower.contains("no change is created"), "the prompt names a change of the panel");
     assert!(text.contains("## Splitting the OpenSpec change"));
     assert!(text.contains("## Applying or reworking the OpenSpec change"));
+}
+
+// PDM-FR-TCDX: each prompt of a draft target and of an artifact target keeps a
+// diagram edit, CALM included, out of a text edit and out of a call with text
+// edits, and names no tool.
+#[test]
+fn the_discussion_prompts_keep_mermaid_and_calm_edits_apart_from_text_edits() {
+    for (name, raw) in [
+        ("discuss-draft.md", include_str!("../../../resources/prompts/discuss-draft.md")),
+        ("discuss-artifact.md", include_str!("../../../resources/prompts/discuss-artifact.md")),
+        ("comment.md", include_str!("../../../resources/prompts/comment.md")),
+    ] {
+        let text = instruction_text(raw);
+        let start = text
+            .find("### Edits to a Mermaid or CALM diagram")
+            .unwrap_or_else(|| panic!("{name} lacks the diagram section"));
+        let rest = &text[start + 3..];
+        let section = &text[start..start + 3 + rest.find("\n#").unwrap_or(rest.len())];
+        for needle in [
+            "Mermaid diagram or a CALM diagram",
+            "architecture file (`*.calm.json`)",
+            "never goes in a text edit",
+            "never in the same call as text edits",
+            "the tool made for diagram edits",
+            "a JSON object with a `nodes` array",
+            "can not add a diagram to it or remove its diagram",
+        ] {
+            assert!(section.contains(needle), "{name} diagram section lacks {needle:?}");
+        }
+        for tool in ["propose_diagram_changes", "propose_draft_changes", "propose_prompt_changes"] {
+            assert!(!section.contains(tool), "{name} diagram section names {tool}");
+        }
+    }
 }

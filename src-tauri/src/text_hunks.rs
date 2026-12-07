@@ -7,11 +7,14 @@
 pub mod anchors;
 mod diagrams;
 pub mod fences;
+pub mod guard;
 pub mod hunks;
 pub mod line_diff;
 pub mod updates;
 
 #[cfg(test)]
 mod diagram_tests;
+#[cfg(test)]
+mod guard_tests;
 #[cfg(test)]
 mod tests;

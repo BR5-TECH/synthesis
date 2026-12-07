@@ -26,7 +26,7 @@ import {
   updateComparison,
   type ComparisonContent,
 } from "../DiagramEditor/store";
-import { diagramSourceOf } from "./diagramFence";
+import { diagramChangeOf } from "./diagramFence";
 import { ReviewBar } from "./ReviewBar";
 import { stepTo, useHunkNavigation } from "./useHunkNavigation";
 import type { EditorReview, ReviewHunk } from "../Editor/props";
@@ -170,13 +170,9 @@ export function useProposalReview<P extends ReviewableProposal>({
       // the whole document and accepts no edit to it.
       // DCR-FR-WTCQ: nor does a diagram hunk.
       editable: !legacy && !hunk.diagram,
-      // DCR-FR-JKVA: the source of each diagram, read from the fence text.
-      diagram: hunk.diagram
-        ? {
-            oldSource: hunk.kind === "add" ? null : diagramSourceOf(hunk.before),
-            newSource: hunk.kind === "del" ? null : diagramSourceOf(hunk.after),
-          }
-        : undefined,
+      // DCR-FR-JKVA: the kind and the source of each diagram, read from the
+      // fence text.
+      diagram: hunk.diagram ? diagramChangeOf(hunk) : undefined,
     }));
     // `hunkBufferVersion` stands in for the mutable buffer store.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -392,6 +388,7 @@ export function useProposalReview<P extends ReviewableProposal>({
   const comparisonContent = useCallback(
     (hunk: ReviewHunk): ComparisonContent => ({
       hunkId: hunk.id,
+      kind: hunk.diagram?.kind ?? "mermaid",
       oldSource: hunk.diagram?.oldSource ?? null,
       newSource: hunk.diagram?.newSource ?? null,
       canReject: hunk.state !== "rejected",

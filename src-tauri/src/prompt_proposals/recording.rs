@@ -43,10 +43,18 @@ where
     let _guard = artifact_lock(new.artifact_id);
 
     // PCP-FR-07, checked in the order a caller can act on.
+    // PCP-FR-BPII: an Architecture file takes diagram hunks alone, and a
+    // `content` change is converted into text hunks.
+    let diagrams_only = match new.change {
+        ProposedChange::Content(_) => false,
+        ProposedChange::Hunks(hunks) => hunks.iter().all(|hunk| hunk.diagram),
+    };
     let artifact_path =
-        require_prompt_artifact(root, new.artifact_id).map_err(|e| match e.as_str() {
-            ERR_NOT_A_PROMPT_ARTIFACT => RecordRefusal::NotAPromptArtifact,
-            _ => RecordRefusal::ArtifactNotFound,
+        require_proposable_artifact(root, new.artifact_id, diagrams_only).map_err(|e| {
+            match e.as_str() {
+                ERR_NOT_A_PROMPT_ARTIFACT => RecordRefusal::NotAPromptArtifact,
+                _ => RecordRefusal::ArtifactNotFound,
+            }
         })?;
     if pending_for(root, new.artifact_id).is_some() {
         return Err(RecordRefusal::ProposalPending);

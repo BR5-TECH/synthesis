@@ -35,7 +35,7 @@ import {
 } from "./store";
 
 /** EDT-FR-NZLC: the accessible name of the pop-up. */
-export const DIAGRAM_COMPARISON_LABEL = "Compare Mermaid diagrams";
+export const DIAGRAM_COMPARISON_LABEL = "Compare diagrams";
 
 /** Each window of the main shell mounts one host. */
 export function DiagramComparisonHost() {
@@ -131,12 +131,14 @@ function DiagramComparisonOverlay({ request }: { request: ComparisonRequest }) {
             heading={CURRENT_HEADING}
             source={content.oldSource}
             emptyStatement={NO_DIAGRAM_YET}
+            kind={content.kind}
           />
           <ComparisonPane
             label={PROPOSED_PANE_LABEL}
             heading={PROPOSED_HEADING}
             source={content.newSource}
             emptyStatement={DIAGRAM_REMOVED}
+            kind={content.kind}
           />
         </div>
         <div ref={footRef} className="diagram-comparison__foot">

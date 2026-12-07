@@ -130,6 +130,7 @@ export function useHunkPlacement(
           index,
           hunk.diagram.oldSource,
           hunk.hint,
+          hunk.diagram.kind,
         );
         if (fence !== null) placed.push(decorated(hunk, fence));
         continue;
@@ -159,6 +160,7 @@ export function useHunkPlacement(
           h.state === placed[i].state &&
           h.after === placed[i].after &&
           h.lost === placed[i].lost &&
+          h.diagram?.kind === placed[i].diagram?.kind &&
           h.diagram?.oldSource === placed[i].diagram?.oldSource &&
           h.diagram?.newSource === placed[i].diagram?.newSource,
       )

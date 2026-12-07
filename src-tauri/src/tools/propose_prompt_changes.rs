@@ -81,7 +81,7 @@ mod tests;
 pub const NAME: &str = "propose_prompt_changes";
 
 /// PPC-FR-02: the fixed text the model reads, compiled into the binary.
-pub const DESCRIPTION: &str = "Propose changes to a prompt or a project document the project holds, when you can see how its text would be better and want the author to decide. It reaches a prompt or a project document and no other kind of file, and the file has to exist already — this offers changes and never a new file. Reach for it instead of describing the improvement in prose, and instead of asking permission to make one. Give the change in one of two forms, never both. Pass `hunks`, a list of changes: each one names, in `before`, the exact text it changes, copied character for character from the file, and gives in `after` the text that should stand in its place; to insert, give `after` alone and put the exact text it follows in `after_text`; to delete, give `before` alone. Or pass `content` with the complete new text of the file, and it is converted into changes for you. Use `hunks` for a large document: you do not need the whole file in front of you, only the parts you change, which you can read with `offset` and `limit` on `read_file`. The text you name must appear once in the file. Where it can appear more than once, put the exact text immediately before it in `lead`, or the exact text immediately after it in `trail`, up to 200 characters each. A change whose text is not found, or not found once, is refused and you are told which change to correct. The author decides each change separately, so send the changes you believe in together rather than holding some back. A change to a Mermaid diagram never goes in a change of this tool, and never in the same call as one: offer it with `propose_diagram_changes`, in a call of its own. Say why the changes are worth making, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. They say what matters, and where the written text holds more detail they end with an offer to read it. A rationale with no tag is refused. Your proposal is posted as your own comment in this conversation and your turn ends there — this call brings you no answer back, and you will be asked again later with the author's decisions, and whatever they said about them, in front of you. When your proposal is still open and the discussion asks for a different change, send `updates` in place of `hunks` and `content`. Each update gives `action`: `change` with the `id` of a change and its new fields, `add` with the fields of a new change, or `withdraw` with the `id` of a change you no longer offer. One call can hold several updates, and it also takes a `rationale`. It changes nothing — the file is not rewritten unless the author accepts.";
+pub const DESCRIPTION: &str = "Propose changes to a prompt or a project document the project holds, when you can see how its text would be better and want the author to decide. It reaches a prompt or a project document and no other kind of file, and the file has to exist already — this offers changes and never a new file. Reach for it instead of describing the improvement in prose, and instead of asking permission to make one. Give the change in one of two forms, never both. Pass `hunks`, a list of changes: each one names, in `before`, the exact text it changes, copied character for character from the file, and gives in `after` the text that should stand in its place; to insert, give `after` alone and put the exact text it follows in `after_text`; to delete, give `before` alone. Or pass `content` with the complete new text of the file, and it is converted into changes for you. Use `hunks` for a large document: you do not need the whole file in front of you, only the parts you change, which you can read with `offset` and `limit` on `read_file`. The text you name must appear once in the file. Where it can appear more than once, put the exact text immediately before it in `lead`, or the exact text immediately after it in `trail`, up to 200 characters each. A change whose text is not found, or not found once, is refused and you are told which change to correct. The author decides each change separately, so send the changes you believe in together rather than holding some back. A change to a Mermaid or a CALM diagram never goes in a change of this tool, and never in the same call as one: offer it with `propose_diagram_changes`, in a call of its own. A change that touches a diagram, or that adds one, is refused, and so is any change to an architecture file (`*.calm.json`). Say why the changes are worth making, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. They say what matters, and where the written text holds more detail they end with an offer to read it. A rationale with no tag is refused. Your proposal is posted as your own comment in this conversation and your turn ends there — this call brings you no answer back, and you will be asked again later with the author's decisions, and whatever they said about them, in front of you. When your proposal is still open and the discussion asks for a different change, send `updates` in place of `hunks` and `content`. Each update gives `action`: `change` with the `id` of a change and its new fields, `add` with the fields of a new change, or `withdraw` with the `id` of a change you no longer offer. One call can hold several updates, and it also takes a `rationale`. It changes nothing — the file is not rewritten unless the author accepts.";
 
 const PATH_DESCRIPTION: &str = "The project-relative path of the prompt or project document you are proposing changes to. The file has to exist and has to be a prompt or a project document; anything else is refused and nothing is created.";
 
@@ -124,6 +124,8 @@ pub const PROPOSAL_TEXT_NOT_UNIQUE: &str =
 /// PPC-FR-DLHS.
 pub const PROPOSAL_HUNKS_OVERLAP: &str =
     "Two of your changes cover the same text. Combine them into one change.";
+/// PPC-FR-NHUB: a change that touches a diagram, or that adds one.
+pub const PROPOSAL_INSIDE_DIAGRAM: &str = "This change touches a Mermaid or CALM diagram, or adds one. Propose diagram changes with `propose_diagram_changes`, in a call of its own, and keep this change to the text around the diagram.";
 /// PPC-FR-KWQB.
 pub const PROPOSAL_LEAD_TOO_LONG: &str =
     "The `lead` you gave is longer than 200 characters. Shorten `lead` to the few words just before the text you name.";
@@ -159,6 +161,7 @@ fn refusal_code(refusal: &ToolRefusal) -> Option<&'static str> {
         PROPOSAL_TEXT_NOT_FOUND => "text_not_found",
         PROPOSAL_TEXT_NOT_UNIQUE => "text_not_unique",
         PROPOSAL_HUNKS_OVERLAP => "changes_overlap",
+        PROPOSAL_INSIDE_DIAGRAM => "change_inside_diagram",
         PROPOSAL_LEAD_TOO_LONG => "lead_too_long",
         PROPOSAL_TRAIL_TOO_LONG => "trail_too_long",
         PROPOSAL_LEAD_AND_TRAIL_TOO_LONG => "lead_and_trail_too_long",
@@ -372,6 +375,10 @@ fn refusal_for(refusal: RecordRefusal) -> ToolRefusal {
         RecordRefusal::HunkOverlap { at, of } => {
             ToolRefusal::InvalidArgumentsAt { message: PROPOSAL_HUNKS_OVERLAP, at, of }
         }
+        // PPC-FR-NHUB: the place of the change that touches a diagram.
+        RecordRefusal::HunkInsideDiagram { at, of } => {
+            ToolRefusal::InvalidArgumentsAt { message: PROPOSAL_INSIDE_DIAGRAM, at, of }
+        }
         RecordRefusal::HunkContextTooLong { at, of, side } => {
             ToolRefusal::InvalidArgumentsAt { message: context_too_long(side), at, of }
         }
@@ -508,6 +515,9 @@ impl<R: tauri::Runtime> ProposePromptChangesTool<R> {
         }
 
         let artifact_id = args.path.trim();
+        // PPC-FR-RSDW: an Architecture file is one CALM diagram, so its changes
+        // go to the diagram tool.
+        self.refuse_architecture_file(artifact_id)?;
 
         // PPC-FR-HMEH: the rationale is the comment's body, so it carries a
         // spoken part.
@@ -547,6 +557,15 @@ impl<R: tauri::Runtime> ProposePromptChangesTool<R> {
         Ok(ProposePromptChangesOutput { proposed: true, proposal_id: recorded.id })
     }
 
+    /// PPC-FR-RSDW: the **architecture file** refusal for a file whose type
+    /// resolves to `architecture`. Nothing is recorded.
+    fn refuse_architecture_file(&self, artifact_id: &str) -> Result<(), ToolRefusal> {
+        if prompt_proposals::is_architecture_file(&self.roots.worktree, artifact_id) {
+            return Err(ToolRefusal::ArchitectureFile(artifact_id.to_string()));
+        }
+        Ok(())
+    }
+
     /// PPC-FR-RVKS: update the open proposal, in one call that appends one
     /// comment and ends the turn.
     fn update(
@@ -565,6 +584,8 @@ impl<R: tauri::Runtime> ProposePromptChangesTool<R> {
             return Err(ToolRefusal::PromptProposalPathMissing);
         }
         let artifact_id = args.path.trim();
+        // PPC-FR-RSDW: as for a new proposal.
+        self.refuse_architecture_file(artifact_id)?;
         // PPC-FR-RVKS (as PDC-FR-LGWJ): about the whole call, so no place.
         if prompt_proposals::pending_for(&self.roots.worktree, artifact_id).is_none() {
             return Err(ToolRefusal::InvalidArguments(PROPOSAL_NO_OPEN));
@@ -614,6 +635,7 @@ fn update_refusal_for(refusal: UpdateRefusal) -> ToolRefusal {
         UpdateRefusal::HunkAnchorLost { at: n, of } => at(PROPOSAL_TEXT_NOT_FOUND, n, of),
         UpdateRefusal::HunkAmbiguous { at: n, of } => at(PROPOSAL_TEXT_NOT_UNIQUE, n, of),
         UpdateRefusal::HunkOverlap { at: n, of } => at(PROPOSAL_HUNKS_OVERLAP, n, of),
+        UpdateRefusal::HunkInsideDiagram { at: n, of } => at(PROPOSAL_INSIDE_DIAGRAM, n, of),
         UpdateRefusal::HunkContextTooLong { at: n, of, side } => at(context_too_long(side), n, of),
         UpdateRefusal::ThreadResolved => ToolRefusal::ProposalConversationResolved,
         UpdateRefusal::NotRecorded => ToolRefusal::ProposalNotRecorded,

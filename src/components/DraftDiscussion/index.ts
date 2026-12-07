@@ -5,7 +5,7 @@ export {
 } from "./DiscussionColumn";
 export { GutterMap } from "./GutterMap";
 export { COMPARE_LABEL, HunkChip } from "./HunkChip";
-export { diagramSourceOf, type DiagramChange } from "./diagramFence";
+export { diagramChangeOf, diagramSourceOf, type DiagramChange } from "./diagramFence";
 export { ReviewBar } from "./ReviewBar";
 export { stepTo, useHunkNavigation } from "./useHunkNavigation";
 export { useScrollToHunk } from "./useScrollToHunk";

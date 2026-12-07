@@ -39,6 +39,8 @@ pub const ERR_HUNK_NOT_EDITABLE: &str = "hunk_not_editable";
 /// PCP-FR-WSGE: a `change` or a `withdraw` that names a hunk of the other
 /// subject, text or diagram.
 pub const ERR_HUNK_SUBJECT_MISMATCH: &str = "hunk_subject_mismatch";
+/// PPC-FR-NHUB: a text hunk that touches a diagram fence, or adds one.
+pub const ERR_HUNK_INSIDE_DIAGRAM: &str = "hunk_inside_diagram";
 /// PCP-FR-14: a failure at or before the commit point. The artifact was never
 /// written and the proposal is still `pending`.
 pub const ERR_WRITE_FAILED: &str = "write_failed";
@@ -80,6 +82,8 @@ pub enum RecordRefusal {
     HunkAmbiguous { at: usize, of: usize },
     /// PCP-FR-CUTC: two hunks cover the same text, and the later of them.
     HunkOverlap { at: usize, of: usize },
+    /// PPC-FR-NHUB: a text hunk that touches a diagram fence, or adds one.
+    HunkInsideDiagram { at: usize, of: usize },
     /// PCP-FR-CUTC: a hunk's `lead` or `trail` is over its bound, and which of
     /// the two (PPC-FR-KWQB).
     HunkContextTooLong { at: usize, of: usize, side: crate::text_hunks::hunks::ContextSide },

@@ -62,6 +62,11 @@ pub enum UpdateRefusal {
         at: usize,
         of: usize,
     },
+    /// PPC-FR-NHUB: a `change` or an `add` whose text hunk touches a diagram.
+    HunkInsideDiagram {
+        at: usize,
+        of: usize,
+    },
     HunkContextTooLong {
         at: usize,
         of: usize,
@@ -104,6 +109,7 @@ impl UpdateRefusal {
             Self::HunkAnchorLost { .. } => "hunk_anchor_lost",
             Self::HunkAmbiguous { .. } => ERR_HUNK_AMBIGUOUS,
             Self::HunkOverlap { .. } => "hunk_overlap",
+            Self::HunkInsideDiagram { .. } => ERR_HUNK_INSIDE_DIAGRAM,
             Self::HunkContextTooLong { .. } => ERR_HUNK_CONTEXT_TOO_LONG,
             Self::ThreadResolved => comments::ERR_DISCUSSION_RESOLVED,
             Self::NotRecorded => ERR_WRITE_FAILED,
@@ -142,8 +148,10 @@ fn update_locked<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let artifact_path =
-        require_prompt_artifact(root, update.artifact_id).map_err(|e| match e.as_str() {
+    // PCP-FR-BPII: an Architecture file takes diagram hunks alone.
+    let diagrams_only = update.updates.iter().all(UpdateEntry::is_diagram);
+    let artifact_path = require_proposable_artifact(root, update.artifact_id, diagrams_only)
+        .map_err(|e| match e.as_str() {
             ERR_NOT_A_PROMPT_ARTIFACT => UpdateRefusal::NotAPromptArtifact,
             _ => UpdateRefusal::ArtifactNotFound,
         })?;
@@ -183,6 +191,11 @@ where
     let of = update.updates.len();
     let plan = updates::plan_update(&current, &doc, standing, update.updates, new_note_id)
         .map_err(|error| UpdateRefusal::of_plan(error, of))?;
+    // PPC-FR-NHUB: a `change` or an `add` of a text hunk never touches a
+    // diagram fence and never adds one.
+    if let Some(at) = crate::text_hunks::guard::first_in_update(&current, &plan, update.updates) {
+        return Err(UpdateRefusal::HunkInsideDiagram { at, of });
+    }
 
     // CMS-FR-17: a resolved conversation takes no comment, so nothing is written.
     let (thread_artifact, discussion) =

@@ -326,7 +326,7 @@ describe("the Compare button and the comparison pop-up (DCR-FR-HBTM, DCR-FR-ESIY
     await block();
     fireEvent.click(await screen.findByRole("button", { name: "Compare diagrams" }));
 
-    const dialog = screen.getByRole("dialog", { name: "Compare Mermaid diagrams" });
+    const dialog = screen.getByRole("dialog", { name: "Compare diagrams" });
     expect(dialog).toHaveAttribute("aria-modal", "true");
     const left = within(dialog).getByRole("region", { name: "Current diagram" });
     const right = within(dialog).getByRole("region", { name: "Proposed diagram" });
@@ -378,7 +378,7 @@ describe("the Compare button and the comparison pop-up (DCR-FR-HBTM, DCR-FR-ESIY
     await block();
     const compare = await screen.findByRole("button", { name: "Compare diagrams" });
     fireEvent.click(compare);
-    screen.getByRole("dialog", { name: "Compare Mermaid diagrams" });
+    screen.getByRole("dialog", { name: "Compare diagrams" });
 
     fireEvent.keyDown(
       within(screen.getByRole("dialog")).getByRole("button", { name: "Accept" }),

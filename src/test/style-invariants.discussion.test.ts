@@ -14,38 +14,124 @@ import { blocksFor, decl, sheet } from "./cssRules";
  */
 
 const style = () => sheet("components/draft-discussion.css");
+const hunks = () => sheet("components/hunk-blocks.css");
 
 describe("what a proposed change looks like in the prose (DCR-FR-07)", () => {
   it("marks an insertion, a deletion, and a held change in their own tokens", () => {
     // DCR-FR-07 names the three fills and the three rails outright, because the
     // author reads the kind of a change off them before they read a word of it.
-    const add = blocksFor(style(), ".hunk--add");
+    const add = blocksFor(hunks(), ".hunk--add");
     expect(add, "no rule for .hunk--add").toHaveLength(1);
     expect(decl(add[0], "background")).toContain("--diff-add-bg");
-    expect(decl(add[0], "border-left")).toContain("--ok");
+    expect(decl(add[0], "box-shadow")).toContain("--ok");
 
-    const del = blocksFor(style(), ".hunk--del");
+    // The struck words take the stronger tint, and the band of their block the
+    // fill and the rail of a removal.
+    const del = blocksFor(hunks(), ".hunk--del");
     expect(del, "no rule for .hunk--del").toHaveLength(1);
-    expect(decl(del[0], "background")).toContain("--diff-del-bg");
-    expect(decl(del[0], "box-shadow")).toContain("--danger");
+    expect(decl(del[0], "background")).toContain("--diff-del-strong-bg");
+    const band = blocksFor(hunks(), ".hunk-band");
+    expect(band, "no rule for .hunk-band").toHaveLength(1);
+    expect(decl(band[0], "--band-bg")).toBe("var(--diff-del-bg)");
+    expect(decl(band[0], "--band-rail")).toBe("var(--danger)");
+    expect(decl(band[0], "background")).toBe("var(--band-bg)");
+    expect(decl(band[0], "box-shadow")).toContain("var(--band-rail)");
 
-    const held = blocksFor(style(), ".hunk--discussing");
+    const held = blocksFor(hunks(), ".hunk--discussing");
     expect(held, "no rule for .hunk--discussing").toHaveLength(1);
     expect(decl(held[0], "background")).toContain("--warn-soft");
-    expect(decl(held[0], "border-left-color")).toContain("--warn");
+    expect(decl(held[0], "box-shadow")).toContain("--warn");
   });
 
   it("DCR-FR-28: carries a removal by more than its colour", () => {
     // A deletion whose only mark is a fill is a deletion an author who cannot
     // tell the two fills apart reads as an ordinary paragraph — and accepts.
-    const del = blocksFor(style(), ".hunk--del");
+    const del = blocksFor(hunks(), ".hunk--del");
     expect(decl(del[0], "text-decoration")).toContain("line-through");
   });
 
   it("DCR-FR-31: draws a lost change back rather than re-tinting it", () => {
-    const lost = blocksFor(style(), ".hunk--lost");
+    const lost = blocksFor(hunks(), ".hunk--lost");
     expect(lost, "no rule for .hunk--lost").toHaveLength(1);
     expect(decl(lost[0], "opacity")).toBeTruthy();
+  });
+});
+
+describe("a change is a band from edge to edge of the page (DCR-FR-FEEY, DCR-FR-LVXV)", () => {
+  // jsdom computes no layout, so the alignment is checked as the rule that
+  // makes it: a band goes out into the page margin by exactly the width that
+  // its padding takes back, and the rail moves no text.
+  const BLEED = "var(--hunk-bleed)";
+  const OUT = "calc(-1 * var(--hunk-bleed))";
+  // In a list or a quote a block also goes out past its indent.
+  const BLEED_IN = "calc(var(--hunk-bleed) + var(--hunk-indent))";
+  const OUT_IN = "calc(-1 * (var(--hunk-bleed) + var(--hunk-indent)))";
+
+  it("DCR-FR-FEEY: the bleed is the side padding of the page, so a band reaches its edges", () => {
+    const root = blocksFor(hunks(), ":root")[0];
+    expect(decl(root, "--hunk-bleed")).toBe("var(--doc-page-gutter)");
+    expect(decl(root, "--hunk-lists")).toBe("0");
+    expect(decl(root, "--hunk-quotes")).toBe("0");
+    // The list indent is the padding of a list on the page.
+    expect(decl(root, "--hunk-list-indent")).toBe("var(--sp-5)");
+  });
+
+  it("DCR-FR-FEEY: a removal band goes out by the width its padding takes back, at the weight of the page's own block rules", () => {
+    // `.doc p` sets the margin of a paragraph, so one class is not enough.
+    const band = blocksFor(hunks(), ".doc .hunk-band")[0];
+    expect(band, "no rule for .doc .hunk-band").toBeDefined();
+    expect(decl(band, "margin-left")).toBe(OUT_IN);
+    expect(decl(band, "margin-right")).toBe(OUT);
+    expect(decl(band, "padding-left")).toBe(BLEED_IN);
+    expect(decl(band, "padding-right")).toBe(BLEED);
+  });
+
+  it("DCR-FR-FEEY: the proposed block puts its `+` in the bleed and its text on the page column", () => {
+    const add = blocksFor(hunks(), ".hunk--add")[0];
+    expect(decl(add, "margin")).toBe(`var(--sp-2) ${OUT} var(--sp-2) ${OUT_IN}`);
+    expect(decl(add, "grid-template-columns")).toBe(`${BLEED_IN} 1fr`);
+    expect(decl(add, "column-gap")).toBe("0");
+    // Right padding = bleed, left padding = 0: the gutter column is the bleed.
+    expect(decl(add, "padding")).toBe(`38px ${BLEED} var(--sp-3) 0`);
+    // A border would push the text right by its width.
+    expect(decl(add, "border-left")).toBeNull();
+  });
+
+  it("DCR-FR-LVXV: a joined band paints the gap to the next band and moves no block", () => {
+    const joined = blocksFor(hunks(), ".hunk-band--joined")[0];
+    expect(joined, "no rule for .hunk-band--joined").toBeDefined();
+    const image = decl(joined, "border-image") ?? "";
+    // The fill of the band and its rail, out past the bottom by the largest gap.
+    expect(image).toContain("var(--band-rail) var(--band-rail-w), var(--band-bg) var(--band-rail-w)");
+    expect(image).toContain("fill");
+    expect(image).toContain("var(--hunk-join)");
+    expect(decl(joined, "margin-bottom")).toBeNull();
+    expect(decl(joined, "padding-bottom")).toBeNull();
+    const root = blocksFor(hunks(), ":root")[0];
+    expect(decl(root, "--hunk-join")).toBe("var(--sp-6)");
+    const foot = blocksFor(hunks(), ".hunk--del-foot")[0];
+    expect(decl(foot, "margin")).toBe(`0 ${OUT} var(--sp-2) ${OUT_IN}`);
+  });
+
+  it("DCR-FR-12: a removal under review takes the focus colour on its rail, not an outline on each block", () => {
+    const focused = blocksFor(hunks(), '.hunk-band[data-band-focused="true"]')[0];
+    expect(focused, "no rule for the band under review").toBeDefined();
+    expect(decl(focused, "outline")).toBe("none");
+    expect(decl(focused, "--band-rail")).toBe("var(--ring)");
+    const foot = blocksFor(hunks(), '.hunk--del-foot[data-focused="true"]')[0];
+    expect(foot, "no rule for the foot under review").toBeDefined();
+    expect(decl(foot, "outline")).toBe("none");
+  });
+
+  it("DCR-FR-07: a held band paints its joins in the held tone", () => {
+    const held = blocksFor(hunks(), ".hunk--discussing")[0];
+    expect(decl(held, "--band-bg")).toBe("var(--warn-soft)");
+    expect(decl(held, "--band-rail")).toBe("var(--warn)");
+  });
+
+  it("DCR-FR-LVXV: a block that goes whole marks its words by the band alone", () => {
+    const whole = blocksFor(hunks(), ".hunk-band--whole .hunk--del")[0];
+    expect(decl(whole, "background")).toBe("transparent");
   });
 });
 
@@ -58,7 +144,7 @@ describe("the action chip covers no line of the document (DCR-FR-12)", () => {
   const CHIP_H = 34;
 
   it("reserves the chip's height above an insertion", () => {
-    const add = blocksFor(style(), ".hunk--add");
+    const add = blocksFor(hunks(), ".hunk--add");
     const padding = decl(add[0], "padding") ?? "";
     const top = Number.parseInt(padding.split(/\s+/)[0], 10);
     expect(Number.isFinite(top)).toBe(true);
@@ -70,9 +156,9 @@ describe("the action chip covers no line of the document (DCR-FR-12)", () => {
     // inline box grows for no vertical padding it declares — so padding on it
     // reserves nothing and the chip lands on the line below. The space is a
     // block of the change's own instead, and this is the rule that says so.
-    const del = blocksFor(style(), ".hunk--del")[0];
+    const del = blocksFor(hunks(), ".hunk--del")[0];
     expect(decl(del, "padding-bottom")).toBeNull();
-    const foot = blocksFor(style(), ".hunk--del-foot")[0];
+    const foot = blocksFor(hunks(), ".hunk--del-foot")[0];
     expect(foot, "no rule for .hunk--del-foot").toBeDefined();
     const height = Number.parseInt(decl(foot, "height") ?? "", 10);
     expect(height).toBeGreaterThanOrEqual(CHIP_H);
@@ -82,7 +168,7 @@ describe("the action chip covers no line of the document (DCR-FR-12)", () => {
     // The block stands between the document's blocks. Beside a heading it would
     // otherwise read at the heading's size and weight, which is the defect this
     // states away: every property a heading rule sets is set here too.
-    const add = blocksFor(style(), ".hunk--add")[0];
+    const add = blocksFor(hunks(), ".hunk--add")[0];
     expect(decl(add, "font-family")).toBe("var(--font-rich-family)");
     expect(decl(add, "font-size")).toBe("var(--fs-doc-md)");
     expect(decl(add, "font-weight")).toBe("var(--fw-regular)");
@@ -94,23 +180,23 @@ describe("the action chip covers no line of the document (DCR-FR-12)", () => {
   it("DCR-FR-09: the proposed text's blank lines are its own surface's to lay out", () => {
     // The text is rendered Markdown inside the block. Whitespace preserved on
     // the block would draw every line break the serialiser keeps a second time.
-    expect(decl(blocksFor(style(), ".hunk--add")[0], "white-space")).toBeNull();
+    expect(decl(blocksFor(hunks(), ".hunk--add")[0], "white-space")).toBeNull();
   });
 
   it("DCR-FR-09, DCR-FR-12: the proposed text's surface adds no frame and no outer margin", () => {
     // Its first and last blocks are headings and paragraphs with `.doc`
     // margins. Kept, they would push the text down into nothing the chip needs
     // and leave a band at the foot of the change.
-    const surface = blocksFor(style(), ".hunk__doc")[0];
+    const surface = blocksFor(hunks(), ".hunk__doc")[0];
     expect(surface, "no rule for .hunk__doc").toBeDefined();
     expect(decl(surface, "outline")).toBe("none");
     expect(decl(surface, "padding")).toBe("0");
-    expect(decl(blocksFor(style(), ".hunk__doc > :first-child")[0], "margin-top")).toBe("0");
-    expect(decl(blocksFor(style(), ".hunk__doc > :last-child")[0], "margin-bottom")).toBe("0");
+    expect(decl(blocksFor(hunks(), ".hunk__doc > :first-child")[0], "margin-top")).toBe("0");
+    expect(decl(blocksFor(hunks(), ".hunk__doc > :last-child")[0], "margin-bottom")).toBe("0");
   });
 
   it("DCR-FR-09: a proposed text shown as written keeps its line breaks", () => {
-    expect(decl(blocksFor(style(), ".hunk__plain")[0], "white-space")).toBe("pre-wrap");
+    expect(decl(blocksFor(hunks(), ".hunk__plain")[0], "white-space")).toBe("pre-wrap");
   });
 
   it("DCR-FR-12: the chip is one line however narrow the page is", () => {

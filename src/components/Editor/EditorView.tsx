@@ -45,6 +45,7 @@ import {
 } from "./regions";
 import { ActionCluster } from "./toolbar";
 import { insertDiagramFence, type DiagramTemplate } from "./diagramTemplates";
+import { ArchitectureReview } from "./ArchitectureReview";
 import { ArchitectureDiagramView, useArchitectureView } from "./ArchitectureView";
 import type { CalmTemplate } from "../../calm/templates";
 import { CALM_LANGUAGE } from "../diagramKind";
@@ -158,7 +159,6 @@ export function EditorView(props: EditorViewProps) {
     buffer: props.session.buffer,
     findActive: props.findGroup.find.form !== null,
     focusedThread: props.focusedThread,
-    reviewing: props.review !== undefined && props.review !== null,
     sourceRef: props.findGroup.sourceRef,
   });
   const showDiagram = architecture.active && architecture.view === "diagram";
@@ -503,10 +503,18 @@ export function EditorView(props: EditorViewProps) {
       {/* PCR-FR-SKRV / ESH-FR-SRVW: a file with no rich surface shows the
           review on its source surface, with the file text read-only while the
           proposal is pending. */}
-      {mode === "text" && !isMarkdown && review && (
+      {mode === "text" && !isMarkdown && review && !showDiagram && (
         <SourceReview text={sourceText} review={review} />
       )}
-      {showDiagram && (
+      {/* CAD-FR-EZPB: the Diagram view shows the review of its diagram hunk. */}
+      {showDiagram && review && (
+        <ArchitectureReview
+          sourceText={sourceText}
+          review={review}
+          onShowSource={architecture.showSource}
+        />
+      )}
+      {showDiagram && !review && (
         <ArchitectureDiagramView
           sourceText={sourceText}
           onShowSource={architecture.showSource}

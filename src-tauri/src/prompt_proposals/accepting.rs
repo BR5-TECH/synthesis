@@ -71,7 +71,11 @@ where
     };
 
     let dir = ensure_folder(root)?;
-    let artifact_path = require_prompt_artifact(root, &record.artifact_id)?;
+    let artifact_path = require_proposable_artifact(
+        root,
+        &record.artifact_id,
+        hunk_is_diagram(record, Some(hunk_id)),
+    )?;
     let current = root.read_text(&artifact_path).map_err(|_| ERR_ARTIFACT_NOT_FOUND.to_string())?;
     let (doc, legacy) = read_hunk_document(root, &dir, &record.id, &current)?;
     let candidate = if legacy {

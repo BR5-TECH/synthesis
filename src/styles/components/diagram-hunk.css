@@ -64,3 +64,27 @@
 .hunk--diagram-foot.hunk--discussing,
 .hunk--diagram-foot.hunk--rejected { color: var(--warn); }
 .hunk__foot-mark { font-family: var(--font-mono); }
+
+/* CAD-FR-EZPB: the review in the Diagram view of an Architecture tab. It is a
+   page of its own, with the side padding of a document page, so the band of
+   the hunk goes out into that padding as it does in a document (DCR-FR-FEEY).
+   It is the host of the chip, so it is the box the chip is placed in. */
+.architecture-review {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: var(--doc-page-padding);
+  background: var(--bg-canvas);
+}
+.architecture-review .hunk--diagram-marked .architecture-view { min-height: 360px; }
+
+/* DCR-FR-FEEY: an old diagram that is marked runs from edge to edge of the
+   page, as the band of a removed block does. */
+.hunk.hunk--diagram-marked {
+  margin-left: calc(-1 * var(--hunk-bleed));
+  margin-right: calc(-1 * var(--hunk-bleed));
+  padding-left: var(--hunk-bleed);
+  padding-right: var(--hunk-bleed);
+}

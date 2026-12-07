@@ -38,6 +38,7 @@ pub(super) fn plan_change(
             let changes = line_changes(current, content);
             if !changes.is_empty() {
                 if let Ok(document) = text::plan(current, &changes, new_note_id) {
+                    guard_diagrams(current, &document)?;
                     return Ok(document);
                 }
             }
@@ -47,13 +48,25 @@ pub(super) fn plan_change(
         ProposedChange::Hunks(hunks) => hunks,
     };
     let of = hunks.len();
-    text::plan(current, hunks, new_note_id).map_err(|error| match error {
+    let document = text::plan(current, hunks, new_note_id).map_err(|error| match error {
         PlanError::NoHunks => RecordRefusal::NoHunks,
         PlanError::AnchorLost(at) => RecordRefusal::HunkAnchorLost { at, of },
         PlanError::Ambiguous(at) => RecordRefusal::HunkAmbiguous { at, of },
         PlanError::Overlap(at) => RecordRefusal::HunkOverlap { at, of },
         PlanError::ContextTooLong(at, side) => RecordRefusal::HunkContextTooLong { at, of, side },
-    })
+    })?;
+    guard_diagrams(current, &document)?;
+    Ok(document)
+}
+
+/// PPC-FR-NHUB: no text hunk of the document touches a diagram fence of
+/// `current` or adds one. A `content` change is held to the same rule for the
+/// hunks it yields.
+fn guard_diagrams(current: &str, document: &HunkDocument) -> Result<(), RecordRefusal> {
+    match crate::text_hunks::guard::first_in_document(current, document) {
+        Some(at) => Err(RecordRefusal::HunkInsideDiagram { at, of: document.hunks.len() }),
+        None => Ok(()),
+    }
 }
 
 /// PCP-FR-07: the text the document gives once every hunk is accepted, as the

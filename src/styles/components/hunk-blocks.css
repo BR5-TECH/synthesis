@@ -1,0 +1,152 @@
+/* ---------- Hunk decorations (DCR-draft-change-review.md DCR-FR-07, DCR-FR-FEEY, DCR-FR-LVXV) ----------
+
+   DCR-FR-07 / DCR-FR-28: what a proposed change looks like in the prose. Each
+   state is carried by more than colour: an insertion is marked by a `+` in its
+   gutter, a deletion by a strike-through, and a change held for discussion by
+   both a different rail and its own gutter mark.
+
+   DCR-FR-FEEY: a band runs from edge to edge of the page. It goes out into the
+   page margin by `--hunk-bleed` on each side, and its padding takes the text
+   back by the same width, so the text inside keeps the edges of the page text.
+   The rail is an inset shadow and not a border, so it moves no text.
+   The bleed is the side padding of the page, so a band reaches its edges.
+   In a list or a quote the band goes out past each indent too: the review
+   sets `--hunk-lists` and `--hunk-quotes` on the block, and `--hunk-indent` is
+   their width. */
+:root {
+  --hunk-bleed: var(--doc-page-gutter);
+  --hunk-list-indent: var(--sp-5);
+  --hunk-quote-indent: calc(var(--sp-4) + 2px);
+  /* The review sets these two on a block in a list or a quote. */
+  --hunk-lists: 0;
+  --hunk-quotes: 0;
+  /* DCR-FR-LVXV: the largest gap between two blocks, which a joined band paints. */
+  --hunk-join: var(--sp-6);
+}
+
+/* DCR-FR-07: the removed text itself. It stays the document's own text, inline,
+   so it marks only the words that go. Its band is the block around it. */
+.hunk--del {
+  background: var(--diff-del-strong-bg);
+  color: var(--fg-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--diff-del-fg);
+}
+/* DCR-FR-LVXV: the band of a block that a removal touches. It is a class on the
+   document's own block, so the block keeps its place and its typography. */
+.hunk-band {
+  --hunk-indent: calc(var(--hunk-lists) * var(--hunk-list-indent) + var(--hunk-quotes) * var(--hunk-quote-indent));
+  --band-bg: var(--diff-del-bg);
+  --band-rail: var(--danger);
+  --band-rail-w: 2px;
+  background: var(--band-bg);
+  box-shadow: inset var(--band-rail-w) 0 0 var(--band-rail);
+}
+/* The side margins of the page's own blocks (`.doc p`, `.doc h2`) are more
+   specific than one class, so the bleed is stated at their weight. */
+.doc .hunk-band {
+  margin-left: calc(-1 * (var(--hunk-bleed) + var(--hunk-indent)));
+  margin-right: calc(-1 * var(--hunk-bleed));
+  padding-left: calc(var(--hunk-bleed) + var(--hunk-indent));
+  padding-right: var(--hunk-bleed);
+}
+/* DCR-FR-LVXV: in a block that goes whole, the band alone marks the words. */
+.hunk-band--whole .hunk--del { background: transparent; }
+/* DCR-FR-LVXV: the bands of one removal make one band. A joined band paints
+   the gap below it, down into the next band, with a border image that goes out
+   past its box. The image takes no space, so no block moves; the next band
+   paints over the part that reaches into it. */
+.hunk-band--joined {
+  border-image: linear-gradient(to right, var(--band-rail) var(--band-rail-w), var(--band-bg) var(--band-rail-w)) 0 fill / 0 /
+    0 0 var(--hunk-join) 0;
+}
+/* DCR-FR-12: the space a deletion holds open for its chip. A deletion is drawn
+   over the document's own text, and an inline box reserves no height however
+   much padding it declares — so the space is a block below the struck passage.
+   Its height is the chip's own plus a little, so the chip reaches no line of
+   the prompt above or below it. DCR-FR-LVXV: it joins the band above it. */
+.hunk--del-foot {
+  --hunk-indent: calc(var(--hunk-lists) * var(--hunk-list-indent) + var(--hunk-quotes) * var(--hunk-quote-indent));
+  --band-bg: var(--diff-del-bg);
+  --band-rail: var(--danger);
+  --band-rail-w: 2px;
+  height: 38px;
+  margin: 0 calc(-1 * var(--hunk-bleed)) var(--sp-2) calc(-1 * (var(--hunk-bleed) + var(--hunk-indent)));
+  background: var(--band-bg);
+  box-shadow: inset var(--band-rail-w) 0 0 var(--band-rail);
+}
+.hunk--add {
+  --hunk-indent: calc(var(--hunk-lists) * var(--hunk-list-indent) + var(--hunk-quotes) * var(--hunk-quote-indent));
+  display: grid;
+  /* DCR-FR-FEEY: the `+` stands in the bleed, so the text column starts where
+     the page text starts. */
+  grid-template-columns: calc(var(--hunk-bleed) + var(--hunk-indent)) 1fr;
+  column-gap: 0;
+  background: var(--diff-add-bg);
+  box-shadow: inset 2px 0 0 var(--ok);
+  /* The top padding is the space the action chip is placed over. It is the
+     chip's own height plus a little, so the chip never reaches a line of the
+     proposed text (DCR-FR-12). */
+  padding: 38px var(--hunk-bleed) var(--sp-3) 0;
+  margin: var(--sp-2) calc(-1 * var(--hunk-bleed)) var(--sp-2) calc(-1 * (var(--hunk-bleed) + var(--hunk-indent)));
+  /* DCR-FR-09: the page's own body typography, stated rather than inherited.
+     The block stands between the document's blocks, and a block beside a
+     heading must not read at the heading's size or weight. The proposed text's
+     own headings, lists and code take the `.doc` rules inside it. */
+  font-family: var(--font-rich-family);
+  font-size: var(--fs-doc-md);
+  font-weight: var(--fw-regular);
+  line-height: var(--font-rich-line-height);
+  letter-spacing: normal;
+  font-style: normal;
+  text-decoration: none;
+}
+.hunk--add .hunk__gutter {
+  font-family: var(--font-mono);
+  font-size: var(--fs-src-sm);
+  color: var(--diff-add-fg);
+  text-align: center;
+}
+.hunk--add .hunk__body { min-width: 0; }
+/* DCR-FR-09 / DCR-FR-24: the proposed text's own editing surface. It adds no
+   frame of its own, and its first and last blocks drop their outer margins, so
+   the space reserved for the chip above it stays exact (DCR-FR-12). */
+.hunk__doc {
+  outline: none;
+  padding: 0;
+  min-height: 1lh;
+}
+.hunk__doc > :first-child { margin-top: 0; }
+.hunk__doc > :last-child { margin-bottom: 0; }
+/* A proposed text the Editor could not render is shown as written, line breaks
+   and all. */
+.hunk__plain { white-space: pre-wrap; }
+/* DCR-FR-07: a change held for discussion. Undecided, and marked as answered. */
+.hunk--discussing,
+/* DCR-FR-07: a rejected change of an open proposal takes the held tone. */
+.hunk--rejected {
+  --band-bg: var(--warn-soft);
+  --band-rail: var(--warn);
+  background: var(--warn-soft);
+  box-shadow: inset 2px 0 0 var(--warn);
+}
+/* DCR-FR-07: the struck words of a held or rejected change keep only the
+   strike-through; their band carries the held tone. */
+.hunk--del.hunk--discussing,
+.hunk--del.hunk--rejected { box-shadow: none; }
+/* DCR-FR-31: a change whose text the prompt no longer holds. Drawn back, so it
+   reads as something that cannot be taken rather than as something else. */
+.hunk--lost { opacity: 0.6; }
+/* DCR-FR-12: the change under review. A proposed block is outlined. A removal
+   is one band over several blocks, and an outline of each block would cut it
+   into stripes, so its rail takes the focus colour and a larger width on each
+   band and on its foot. */
+.hunk[data-focused="true"] { outline: 2px solid var(--ring); outline-offset: 1px; }
+.hunk--del[data-focused="true"] { outline: none; }
+.hunk-band[data-band-focused="true"],
+.hunk--del-foot[data-focused="true"] {
+  outline: none;
+  --band-rail: var(--ring);
+  --band-rail-w: 4px;
+  box-shadow: inset var(--band-rail-w) 0 0 var(--band-rail);
+}

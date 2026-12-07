@@ -1,10 +1,11 @@
 //! Propose diagram changes tool (`PDM-propose-diagram-changes-tool.md`).
 //!
-//! The tool an agent reaches for when it can see how a **Mermaid diagram** in
-//! the document under discussion would be better. It **proposes** the change,
-//! the addition, or the removal of diagrams and ends the agent's turn there.
-//! The document is the prompt of a draft, or a prompt or a project document the
-//! project holds.
+//! The tool an agent reaches for when it can see how a **Mermaid diagram** or a
+//! **CALM diagram** in the document under discussion would be better. It
+//! **proposes** the change, the addition, or the removal of diagrams and ends
+//! the agent's turn there. The document is the prompt of a draft, or a prompt,
+//! a project document, or an Architecture file the project holds. An
+//! Architecture file is one CALM diagram in whole (PDM-FR-NSGU).
 //!
 //! ## Why a tool of its own
 //!
@@ -24,7 +25,7 @@
 //!
 //! A new source that does not parse would leave the author with a hunk that
 //! cannot be compared. The tool refuses it with the parse error while the model
-//! can still correct it (PDM-FR-HOQI).
+//! can still correct it (PDM-FR-HOQI, PDM-FR-KLQK).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -54,8 +55,12 @@ use crate::text_hunks::anchors::HunkKind;
 use crate::text_hunks::hunks::ProposedHunk;
 use crate::text_hunks::updates::UpdateEntry;
 
+mod forms;
+mod mapping;
 mod validate;
-pub use validate::{check_source, SourceFault};
+use forms::{shape_diagrams, shape_updates, with_forms, FileView};
+use mapping::*;
+pub use validate::{check_calm, check_source, SourceFault, CALM_NOT_AN_OBJECT};
 
 #[cfg(test)]
 mod tests;
@@ -68,21 +73,24 @@ mod tests;
 pub const NAME: &str = "propose_diagram_changes";
 
 /// PDM-FR-MBHW: the fixed text the model reads, compiled into the binary.
-pub const DESCRIPTION: &str = "Propose edits to Mermaid diagrams in the prompt of the change under discussion, or in the prompt or project document under discussion, when you can see how a diagram would be better and want the author to decide. Use this tool for every edit to a Mermaid diagram. An edit to a diagram never goes in a text edit, and never in the same call as text edits: send the text edits in their own call. Reach for it instead of describing the improvement in prose, and instead of asking permission to make one. Pass a list of diagram edits. To edit a diagram, give in `before` its **current source**, copied character for character from the file as you read it, and give in `after` the **complete new source**. To remove a diagram, give `before` alone. To add a diagram, give `after` and put the exact text it follows in `after_text`. Give the source only: leave out the fence markers and the word `mermaid`. The source in `before` must belong to exactly one Mermaid diagram of the file. Where two diagrams hold the same source, put the exact text immediately before the diagram in `lead`, or the exact text immediately after it in `trail`, up to 200 characters each. The new source must be valid Mermaid. A source that does not parse is refused with the parse error, and you correct the source and call again. A diagram that is not Mermaid can not be changed with this tool. Say why the edits are worth making, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. They say what matters, and where the written text holds more detail they end with an offer to read it. A rationale with no tag is refused. When a proposal of this file is already open, your diagram edits join it, and the author decides each one on its own. Your proposal is posted as your own comment in this conversation and your turn ends there — this call brings you no answer back, and you will be asked again later with the author's decisions, and whatever they said about them, in front of you. When your proposal is still open and the discussion asks for a different diagram, send `updates` in place of `diagrams`. Each update gives `action`: `change` with the `id` of a diagram edit and its new fields, `add` with the fields of a new diagram edit, or `withdraw` with the `id` of a diagram edit you no longer offer. It reaches only the file you were asked about, and it edits nothing — the file is not rewritten unless the author accepts.";
+pub const DESCRIPTION: &str = "Propose edits to Mermaid diagrams and CALM architecture diagrams in the prompt of the change under discussion, or in the prompt, project document, or architecture file under discussion, when you can see how a diagram would be better and want the author to decide. Use this tool for every edit to a Mermaid diagram or a CALM diagram, and for every edit to an architecture file (`*.calm.json`), which is one CALM diagram in whole. An edit to a diagram never goes in a text edit, and never in the same call as text edits: send the text edits in their own call. Reach for it instead of describing the improvement in prose, and instead of asking permission to make one. Pass a list of diagram edits. To edit a diagram, give in `before` its **current source**, copied character for character from the file as you read it, and give in `after` the **complete new source**. To remove a diagram, give `before` alone. To add a diagram, give `after` and put the exact text it follows in `after_text`, and give `kind` `calm` for a CALM diagram. Give the source only: leave out the fence markers and the word `mermaid` or `calm`. For an architecture file, `before` is the whole file and `after` is the whole new file; you can not add or remove its diagram. The source in `before` must belong to exactly one diagram of the file. Where two diagrams hold the same source, put the exact text immediately before the diagram in `lead`, or the exact text immediately after it in `trail`, up to 200 characters each. The new source must be valid Mermaid for a Mermaid diagram, and a JSON object with a `nodes` array for a CALM diagram. A source that does not parse is refused with the parse error, and you correct the source and call again. A diagram of another language can not be changed with this tool. Say why the edits are worth making, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. They say what matters, and where the written text holds more detail they end with an offer to read it. A rationale with no tag is refused. When a proposal of this file is already open, your diagram edits join it, and the author decides each one on its own. Your proposal is posted as your own comment in this conversation and your turn ends there — this call brings you no answer back, and you will be asked again later with the author's decisions, and whatever they said about them, in front of you. When your proposal is still open and the discussion asks for a different diagram, send `updates` in place of `diagrams`. Each update gives `action`: `change` with the `id` of a diagram edit and its new fields, `add` with the fields of a new diagram edit, or `withdraw` with the `id` of a diagram edit you no longer offer. It reaches only the file you were asked about, and it edits nothing — the file is not rewritten unless the author accepts.";
 
 const PATH_DESCRIPTION: &str = "The path of the file that holds the diagrams: the change-relative path of the change's prompt, or the project-relative path of the prompt or project document under discussion.";
 
 const RATIONALE_DESCRIPTION: &str = "Why the edits are worth making, in a sentence or two as you would put it to a colleague. The author reads this as your comment. It holds one `<spoken>…</spoken>` tag with one or two short sentences that a voice can read aloud.";
 
-const DIAGRAMS_DESCRIPTION: &str = "The diagram edits, in the order they should be read. To edit a diagram, give `before`, its current source copied character for character from the file, and `after`, its complete new source. To remove one, give `before` alone. To add one, give `after` and put the exact text it follows in `after_text`. Give the source only, with no fence markers. The new source must be valid Mermaid. Where two diagrams hold the same source, give `lead`, the exact text immediately before the diagram, or `trail`, the exact text immediately after it, up to 200 characters each. Leave it out when you pass `updates`.";
+const DIAGRAMS_DESCRIPTION: &str = "The diagram edits, in the order they should be read. To edit a diagram, give `before`, its current source copied character for character from the file, and `after`, its complete new source. To remove one, give `before` alone. To add one, give `after`, put the exact text it follows in `after_text`, and give `kind` `calm` for a CALM diagram. Give the source only, with no fence markers. The new source must be valid Mermaid, or a CALM document as JSON. Where two diagrams hold the same source, give `lead`, the exact text immediately before the diagram, or `trail`, the exact text immediately after it, up to 200 characters each. Leave it out when you pass `updates`.";
 
 const UPDATES_DESCRIPTION: &str = "Edits to your proposal that is still open, in place of `diagrams`. Each update gives `action`. `change` gives the `id` of a diagram edit and its new `before`, `after`, `after_text`, `lead`, and `trail`, with the rules of `diagrams`; the edit keeps its id and the author decides it again. `add` gives the fields of a new diagram edit and no `id`. `withdraw` gives the `id` of a diagram edit you no longer offer. An edit that is accepted or withdrawn can not be updated, and a text edit can not be updated with this tool.";
 
 const DIAGRAM_DESCRIPTION: &str = "One diagram change. A change gives `before` and `after`; an addition gives `after` and `after_text`; a removal gives `before` alone. Never send an empty change.";
 
-const BEFORE_DESCRIPTION: &str = "The current source of the Mermaid diagram this change alters or removes, copied character for character from the file as you read it. Give the source only, with no fence markers. Leave it out for an addition.";
+const BEFORE_DESCRIPTION: &str = "The current source of the Mermaid or CALM diagram this change alters or removes, copied character for character from the file as you read it. Give the source only, with no fence markers. For an architecture file, give the whole file. Leave it out for an addition.";
 
-const AFTER_DESCRIPTION: &str = "The complete new source of the diagram, which must be valid Mermaid. Give the source only, with no fence markers. Leave it out for a removal.";
+const AFTER_DESCRIPTION: &str = "The complete new source of the diagram: valid Mermaid for a Mermaid diagram, or a CALM document as JSON for a CALM diagram. Give the source only, with no fence markers. For an architecture file, give the whole new file. Leave it out for a removal.";
+
+/// PDM-FR-GOEY: the parameter text of `kind`.
+const KIND_DESCRIPTION: &str = "For an addition only: the kind of the new diagram, `mermaid` or `calm`. Leave it out for a Mermaid diagram. A change keeps the kind of the diagram it changes.";
 
 const AFTER_TEXT_DESCRIPTION: &str = "For an addition only: the exact existing text the new diagram goes after, copied character for character from the file. The new diagram goes after the line that holds this text.";
 
@@ -102,12 +110,18 @@ pub const NOT_ONE_FORM: &str =
 /// PDM-FR-BWOH: `updates` where no proposal is open.
 pub const NO_OPEN_PROPOSAL: &str =
     "No proposal is open on this file, so there is nothing to update. Send your changes as a new proposal in `diagrams`.";
-/// PDM-FR-RNUS: no Mermaid diagram of the file holds the source.
+/// PDM-FR-RNUS: no diagram of the file holds the source.
 pub const DIAGRAM_NOT_FOUND: &str =
-    "The source you gave in `before` is not the source of a Mermaid diagram of the file. Copy it character for character from the file as you read it.";
-/// PDM-FR-RNUS: more than one Mermaid diagram holds the source.
+    "The source you gave in `before` is not the source of a Mermaid or CALM diagram of the file. Copy it character for character from the file as you read it.";
+/// PDM-FR-RNUS: more than one diagram holds the source.
 pub const DIAGRAM_NOT_UNIQUE: &str =
-    "The source you gave in `before` belongs to more than one Mermaid diagram of the file. Add `lead` or `trail` with the exact text around the diagram so it names one diagram.";
+    "The source you gave in `before` belongs to more than one diagram of the file. Add `lead` or `trail` with the exact text around the diagram so it names one diagram.";
+/// PDM-FR-NSGU: an addition to or a removal from an Architecture file.
+pub const ARCHITECTURE_ONE_DIAGRAM: &str =
+    "An architecture file is one CALM diagram in whole. Give the whole file in `before` and the whole new file in `after`. You can not add a diagram to it or remove its diagram.";
+/// PDM-FR-GOEY: a `kind` that is not a diagram kind.
+pub const UNKNOWN_DIAGRAM_KIND: &str =
+    "The `kind` you gave is not a diagram kind. Give `mermaid` or `calm`, or leave it out for a Mermaid diagram.";
 /// PDM-FR-RNUS: the text an addition follows is not in the file.
 pub const ADDITION_ANCHOR_NOT_FOUND: &str =
     "The text you gave in `after_text` is not in the file. Copy it character for character from the file as you read it.";
@@ -129,12 +143,15 @@ fn refusal_code(refusal: &ToolRefusal) -> Option<&'static str> {
         ToolRefusal::InvalidDiagramAt { message, .. }
         | ToolRefusal::InvalidUpdateAt { message, .. } => message,
         ToolRefusal::NotValidMermaid { .. } => return Some("not_valid_mermaid"),
+        ToolRefusal::NotValidCalm { .. } => return Some("not_valid_calm"),
         _ => return None,
     };
     Some(match *message {
         PROPOSAL_NO_HUNKS => "no_changes",
         DIAGRAM_NOT_FOUND => "diagram_not_found",
         DIAGRAM_NOT_UNIQUE => "diagram_not_unique",
+        ARCHITECTURE_ONE_DIAGRAM => "architecture_one_diagram",
+        UNKNOWN_DIAGRAM_KIND => "unknown_diagram_kind",
         ADDITION_ANCHOR_NOT_FOUND => "addition_anchor_not_found",
         ADDITION_ANCHOR_NOT_UNIQUE => "addition_anchor_not_unique",
         FENCE_IN_SOURCE => "fence_in_source",
@@ -198,6 +215,10 @@ pub struct DiagramArg {
     pub lead: Option<String>,
     #[serde(default)]
     pub trail: Option<String>,
+    /// PDM-FR-GOEY: for an addition, `mermaid` or `calm`. Read for an
+    /// addition alone.
+    #[serde(default)]
+    pub kind: Option<String>,
     #[serde(default)]
     pub note: Option<String>,
 }
@@ -230,11 +251,7 @@ pub fn parameters() -> serde_json::Value {
             "path": { "type": "string", "description": PATH_DESCRIPTION },
             "rationale": { "type": "string", "description": RATIONALE_DESCRIPTION },
             // PDM contract surface: the update fields speak of diagram edits.
-            "updates": proposal_updates::schema_worded(
-                UPDATES_DESCRIPTION,
-                true,
-                proposal_updates::HunkWord::Edit,
-            ),
+            "updates": updates_schema(),
             "diagrams": {
                 "type": "array",
                 "description": DIAGRAMS_DESCRIPTION,
@@ -252,6 +269,29 @@ pub fn parameters() -> serde_json::Value {
     })
 }
 
+/// The schema of `updates`, whose `change` and `add` entries take `kind` as a
+/// diagram change does (PDM-FR-GOEY).
+fn updates_schema() -> serde_json::Value {
+    let mut schema = proposal_updates::schema_worded(
+        UPDATES_DESCRIPTION,
+        true,
+        proposal_updates::HunkWord::Edit,
+    );
+    if let Some(properties) = schema["items"]["properties"].as_object_mut() {
+        properties.insert("kind".into(), kind_property());
+    }
+    schema
+}
+
+/// PDM-FR-GOEY: the parameter schema lists the two diagram kinds.
+fn kind_property() -> serde_json::Value {
+    serde_json::json!({
+        "type": "string",
+        "enum": ["mermaid", "calm"],
+        "description": KIND_DESCRIPTION,
+    })
+}
+
 /// The properties of one diagram change, which `diagrams` and the `change` and
 /// `add` entries of `updates` share.
 fn diagram_properties() -> serde_json::Value {
@@ -259,6 +299,7 @@ fn diagram_properties() -> serde_json::Value {
         "before": { "type": "string", "description": BEFORE_DESCRIPTION },
         "after": { "type": "string", "description": AFTER_DESCRIPTION },
         "after_text": { "type": "string", "description": AFTER_TEXT_DESCRIPTION },
+        "kind": kind_property(),
         "lead": { "type": "string", "description": LEAD_DESCRIPTION },
         "trail": { "type": "string", "description": TRAIL_DESCRIPTION },
         "note": { "type": "string", "description": NOTE_DESCRIPTION },
@@ -307,216 +348,6 @@ fn path_is_valid(target: &Target<'_>, path: &str) -> bool {
         Target::Draft { .. } => crate::drafts::is_valid_draft_path(path),
         Target::Artifact { .. } => is_project_relative(path),
     }
-}
-
-// ---------------------------------------------------------------------------
-// The refusals of the two modules, in this tool's terms
-// ---------------------------------------------------------------------------
-
-/// PDM-FR-RNUS: which hunks of a call are additions, by place. The refusal of
-/// a lost or an ambiguous anchor names `after_text` for an addition and
-/// `before` for a change and a removal, so the model corrects the field it
-/// sent.
-struct Additions(Vec<bool>);
-
-impl Additions {
-    fn of_hunks(hunks: &[ProposedHunk]) -> Self {
-        Additions(hunks.iter().map(|hunk| hunk.kind == HunkKind::Add).collect())
-    }
-
-    fn of_entries(entries: &[UpdateEntry]) -> Self {
-        Additions(
-            entries
-                .iter()
-                .map(|entry| match entry {
-                    UpdateEntry::Change { hunk, .. } | UpdateEntry::Add(hunk) => {
-                        hunk.kind == HunkKind::Add
-                    }
-                    UpdateEntry::Withdraw { .. } => false,
-                })
-                .collect(),
-        )
-    }
-
-    /// The message for the hunk at the one-based place `at`, for an anchor
-    /// that the file does not hold.
-    fn not_found(&self, at: usize) -> &'static str {
-        if self.is_addition(at) {
-            ADDITION_ANCHOR_NOT_FOUND
-        } else {
-            DIAGRAM_NOT_FOUND
-        }
-    }
-
-    /// The same, for an anchor that the file holds more than once.
-    fn not_unique(&self, at: usize) -> &'static str {
-        if self.is_addition(at) {
-            ADDITION_ANCHOR_NOT_UNIQUE
-        } else {
-            DIAGRAM_NOT_UNIQUE
-        }
-    }
-
-    fn is_addition(&self, at: usize) -> bool {
-        at.checked_sub(1).and_then(|index| self.0.get(index)).copied().unwrap_or(false)
-    }
-}
-
-fn draft_record_refusal(
-    refusal: draft_proposals::RecordRefusal,
-    additions: &Additions,
-) -> ToolRefusal {
-    use draft_proposals::RecordRefusal as R;
-    let place = |message, at, of| ToolRefusal::InvalidDiagramAt { message, at, of };
-    match refusal {
-        R::ProposalPending => ToolRefusal::ProposalPending,
-        R::PathMissing => ToolRefusal::ProposalPathMissing,
-        R::NoChange => ToolRefusal::InvalidArguments(PROPOSAL_NO_CHANGE),
-        R::NoHunks => ToolRefusal::InvalidArguments(PROPOSAL_NO_HUNKS),
-        R::HunkAnchorLost { at, of } => place(additions.not_found(at), at, of),
-        R::HunkAmbiguous { at, of } => place(additions.not_unique(at), at, of),
-        R::HunkOverlap { at, of } => place(PROPOSAL_HUNKS_OVERLAP, at, of),
-        R::HunkContextTooLong { at, of, side } => place(context_too_long(side), at, of),
-        R::ThreadResolved => ToolRefusal::ProposalConversationResolved,
-        R::NotRecorded => ToolRefusal::ProposalNotRecorded,
-    }
-}
-
-fn prompt_record_refusal(
-    refusal: prompt_proposals::RecordRefusal,
-    additions: &Additions,
-) -> ToolRefusal {
-    use prompt_proposals::RecordRefusal as R;
-    let place = |message, at, of| ToolRefusal::InvalidDiagramAt { message, at, of };
-    match refusal {
-        R::ProposalPending => ToolRefusal::PromptProposalPending,
-        R::ArtifactNotFound => ToolRefusal::PromptProposalPathMissing,
-        R::NotAPromptArtifact => ToolRefusal::NotAPromptArtifact,
-        R::NoChange => ToolRefusal::InvalidArguments(PROPOSAL_NO_CHANGE),
-        R::NoHunks => ToolRefusal::InvalidArguments(PROPOSAL_NO_HUNKS),
-        R::HunkAnchorLost { at, of } => place(additions.not_found(at), at, of),
-        R::HunkAmbiguous { at, of } => place(additions.not_unique(at), at, of),
-        R::HunkOverlap { at, of } => place(PROPOSAL_HUNKS_OVERLAP, at, of),
-        R::HunkContextTooLong { at, of, side } => place(context_too_long(side), at, of),
-        R::ThreadResolved => ToolRefusal::ProposalConversationResolved,
-        R::NotRecorded => ToolRefusal::ProposalNotRecorded,
-    }
-}
-
-/// PDM-FR-UITL: a join sends its hunks to the update path as `add` entries, and
-/// a refusal of one of them is about a diagram change of `diagrams`. It names
-/// that place, as a recording names it, and not the place of an update.
-fn as_diagram_place(refusal: ToolRefusal) -> ToolRefusal {
-    match refusal {
-        ToolRefusal::InvalidUpdateAt { message, at, of } => {
-            ToolRefusal::InvalidDiagramAt { message, at, of }
-        }
-        other => other,
-    }
-}
-
-/// The refusal of one entry of `updates`, with its place (PDM-FR-BWOH).
-fn entry_refusal(message: &'static str, at: usize, of: usize) -> ToolRefusal {
-    ToolRefusal::InvalidUpdateAt { message, at, of }
-}
-
-fn draft_update_refusal(
-    refusal: draft_proposals::UpdateRefusal,
-    additions: &Additions,
-) -> ToolRefusal {
-    use draft_proposals::UpdateRefusal as R;
-    match refusal {
-        R::NoOpenProposal => ToolRefusal::InvalidArguments(NO_OPEN_PROPOSAL),
-        R::NoUpdates => ToolRefusal::InvalidArguments(UPDATE_NONE),
-        R::PathMissing => ToolRefusal::ProposalPathMissing,
-        R::HunkNotFound { at, of } => entry_refusal(UPDATE_NO_SUCH_CHANGE, at, of),
-        R::HunkSubjectMismatch { at, of } => entry_refusal(CHANGE_IS_TEXT, at, of),
-        R::HunkNotUpdatable { at, of } => entry_refusal(UPDATE_CHANGE_SETTLED, at, of),
-        R::HunkNamedTwice { at, of } => entry_refusal(UPDATE_NAMED_TWICE, at, of),
-        R::NoChange { at, of } => entry_refusal(PROPOSAL_NO_CHANGE, at, of),
-        R::HunkAnchorLost { at, of } => entry_refusal(additions.not_found(at), at, of),
-        R::HunkAmbiguous { at, of } => entry_refusal(additions.not_unique(at), at, of),
-        R::HunkOverlap { at, of } => entry_refusal(PROPOSAL_HUNKS_OVERLAP, at, of),
-        R::HunkContextTooLong { at, of, side } => entry_refusal(context_too_long(side), at, of),
-        R::ThreadResolved => ToolRefusal::ProposalConversationResolved,
-        R::NotRecorded => ToolRefusal::ProposalNotRecorded,
-    }
-}
-
-fn prompt_update_refusal(
-    refusal: prompt_proposals::UpdateRefusal,
-    additions: &Additions,
-) -> ToolRefusal {
-    use prompt_proposals::UpdateRefusal as R;
-    match refusal {
-        R::NoOpenProposal => ToolRefusal::InvalidArguments(NO_OPEN_PROPOSAL),
-        R::NoUpdates => ToolRefusal::InvalidArguments(UPDATE_NONE),
-        R::ArtifactNotFound => ToolRefusal::PromptProposalPathMissing,
-        R::NotAPromptArtifact => ToolRefusal::NotAPromptArtifact,
-        R::HunkNotFound { at, of } => entry_refusal(UPDATE_NO_SUCH_CHANGE, at, of),
-        R::HunkSubjectMismatch { at, of } => entry_refusal(CHANGE_IS_TEXT, at, of),
-        R::HunkNotUpdatable { at, of } => entry_refusal(UPDATE_CHANGE_SETTLED, at, of),
-        R::HunkNamedTwice { at, of } => entry_refusal(UPDATE_NAMED_TWICE, at, of),
-        R::NoChange { at, of } => entry_refusal(PROPOSAL_NO_CHANGE, at, of),
-        R::HunkAnchorLost { at, of } => entry_refusal(additions.not_found(at), at, of),
-        R::HunkAmbiguous { at, of } => entry_refusal(additions.not_unique(at), at, of),
-        R::HunkOverlap { at, of } => entry_refusal(PROPOSAL_HUNKS_OVERLAP, at, of),
-        R::HunkContextTooLong { at, of, side } => entry_refusal(context_too_long(side), at, of),
-        R::ThreadResolved => ToolRefusal::ProposalConversationResolved,
-        R::NotRecorded => ToolRefusal::ProposalNotRecorded,
-    }
-}
-
-// ---------------------------------------------------------------------------
-// The check of the sources (PDM-FR-HOQI, PDM-FR-CEZB)
-// ---------------------------------------------------------------------------
-
-/// The refusal for a new source that does not pass, with its place.
-fn source_refusal(fault: SourceFault, at: usize, of: usize, update: bool) -> ToolRefusal {
-    match fault {
-        SourceFault::NotMermaid(error) => ToolRefusal::NotValidMermaid { error, at, of, update },
-        SourceFault::FenceInSource if update => entry_refusal(FENCE_IN_SOURCE, at, of),
-        SourceFault::FenceInSource => {
-            ToolRefusal::InvalidDiagramAt { message: FENCE_IN_SOURCE, at, of }
-        }
-    }
-}
-
-/// PDM-FR-DWAF: a change that carries neither source is a diagram that is not
-/// found, whatever else it carries.
-fn carries_a_source(before: &Option<String>, after: &Option<String>) -> bool {
-    [before, after].iter().any(|s| s.as_deref().is_some_and(|s| !s.trim().is_empty()))
-}
-
-/// PDM-FR-HOQI: the check of every new source of a call with `diagrams`, in the
-/// order the model sent them.
-fn check_diagrams(diagrams: &[DiagramArg]) -> Result<(), ToolRefusal> {
-    let of = diagrams.len();
-    for (index, diagram) in diagrams.iter().enumerate() {
-        let at = index + 1;
-        if !carries_a_source(&diagram.before, &diagram.after) {
-            return Err(ToolRefusal::InvalidDiagramAt { message: DIAGRAM_NOT_FOUND, at, of });
-        }
-        if let Some(after) = diagram.after.as_deref().filter(|s| !s.is_empty()) {
-            check_source(after).map_err(|fault| source_refusal(fault, at, of, false))?;
-        }
-    }
-    Ok(())
-}
-
-/// PDM-FR-HOQI: the same for the `change` and `add` entries of `updates`.
-fn check_updates(updates: &[UpdateArg]) -> Result<(), ToolRefusal> {
-    let of = updates.len();
-    for (index, update) in updates.iter().enumerate() {
-        let action = update.action.as_deref().map(str::trim).map(str::to_ascii_lowercase);
-        if !matches!(action.as_deref(), Some("change" | "add")) {
-            continue;
-        }
-        if let Some(after) = update.after.as_deref().filter(|s| !s.is_empty()) {
-            check_source(after).map_err(|fault| source_refusal(fault, index + 1, of, true))?;
-        }
-    }
-    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -587,7 +418,8 @@ impl<R: tauri::Runtime> ProposeDiagramChangesTool<R> {
                 match refusal {
                     ToolRefusal::InvalidDiagramAt { at, .. }
                     | ToolRefusal::InvalidUpdateAt { at, .. }
-                    | ToolRefusal::NotValidMermaid { at, .. } => {
+                    | ToolRefusal::NotValidMermaid { at, .. }
+                    | ToolRefusal::NotValidCalm { at, .. } => {
                         fields.insert("refusalAt".to_string(), serde_json::json!(at));
                     }
                     _ => {}
@@ -628,17 +460,20 @@ impl<R: tauri::Runtime> ProposeDiagramChangesTool<R> {
             return Err(ToolRefusal::InvalidArguments(RATIONALE_NO_SPOKEN_PART));
         }
 
+        // PDM-FR-GOEY, PDM-FR-NSGU: the kind of each diagram and the form of an
+        // Architecture file are read from the file as it stands.
+        let file = self.file_view(&target, args.path.trim());
         match &args.updates {
             Some(updates) => {
-                check_updates(updates)?;
-                self.update(&target, &args, updates)?;
+                // PDM-FR-HOQI, PDM-FR-KLQK: no update is written for a source
+                // that does not parse.
+                let forms = shape_updates(&file, updates)?;
+                self.update(&target, &args, updates, &forms)?;
             }
             None => {
-                // PDM-FR-HOQI: no proposal is recorded for a source that does
-                // not parse.
-                check_diagrams(&args.diagrams)?;
-                let hunks: Vec<ProposedHunk> =
-                    args.diagrams.iter().map(DiagramArg::to_proposed).collect();
+                // PDM-FR-HOQI, PDM-FR-KLQK: no proposal is recorded for a
+                // source that does not parse.
+                let hunks = shape_diagrams(&file, &args.diagrams)?;
                 self.record_or_join(&target, &args, &hunks)?;
             }
         }
@@ -646,6 +481,26 @@ impl<R: tauri::Runtime> ProposeDiagramChangesTool<R> {
         // a turn is never ended awaiting a decision on nothing.
         self.proposed.store(true, Ordering::SeqCst);
         Ok(ProposeDiagramChangesOutput { proposed: true })
+    }
+
+    /// The file of the call as it stands, for the kind of its diagrams. A file
+    /// that can not be read now gives no text, and the record refuses it.
+    fn file_view(&self, target: &Target<'_>, path: &str) -> FileView {
+        let root = &self.roots.worktree;
+        match target {
+            Target::Draft { draft_id, .. } => FileView {
+                text: crate::drafts::load_draft_file_impl(root, draft_id, path)
+                    .ok()
+                    .map(|contents| contents.body),
+                architecture: false,
+            },
+            Target::Artifact { .. } => FileView {
+                text: prompt_proposals::require_proposable_artifact(root, path, true)
+                    .ok()
+                    .and_then(|file| root.read_text(file).ok()),
+                architecture: prompt_proposals::is_architecture_file(root, path),
+            },
+        }
     }
 
     /// PDM-FR-WLBN: record a proposal where the file holds none, and add the
@@ -726,11 +581,12 @@ impl<R: tauri::Runtime> ProposeDiagramChangesTool<R> {
         target: &Target<'_>,
         args: &ProposeDiagramChangesArgs,
         updates: &[UpdateArg],
+        forms: &[Option<crate::text_hunks::hunks::DiagramForm>],
     ) -> Result<(), ToolRefusal> {
         let path = args.path.trim();
         // PDC-FR-UOBH rules of the text tools: a malformed entry is refused
         // with its place. Every entry names a diagram hunk (PDM-FR-NQEK).
-        let entries = proposal_updates::to_entries_for(updates, true)?;
+        let entries = with_forms(proposal_updates::to_entries_for(updates, true)?, forms);
         match target {
             Target::Draft { draft_id, thread_id } => {
                 let Some(open) = draft_proposals::pending_for(&self.roots.worktree, draft_id)

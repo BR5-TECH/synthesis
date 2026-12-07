@@ -109,7 +109,7 @@ describe("OCW-FR-COLR: a chip whose host mounts with it", () => {
 });
 
 describe("DCR-FR-HBTM: Compare on the chip of a diagram hunk", () => {
-  const diagram = { oldSource: "flowchart TD\n  A --> B", newSource: "flowchart TD\n  A --> C" };
+  const diagram = { kind: "mermaid" as const, oldSource: "flowchart TD\n  A --> B", newSource: "flowchart TD\n  A --> C" };
 
   it("DCR-FR-HBTM: a text hunk's chip has no Compare button", () => {
     mount(hunk());

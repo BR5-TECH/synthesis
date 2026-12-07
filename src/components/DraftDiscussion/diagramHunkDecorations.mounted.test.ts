@@ -76,7 +76,7 @@ function change(editor: Editor, over: Partial<DecoratedHunk> = {}): DecoratedHun
     total: 1,
     agent: "Helga",
     editable: false,
-    diagram: { oldSource: OLD, newSource: NEW },
+    diagram: { kind: "mermaid", oldSource: OLD, newSource: NEW },
     ...over,
   };
 }
@@ -150,7 +150,7 @@ describe("a diagram hunk in the prompt's own surface", () => {
   it("DCR-FR-XNPE: a source that does not render shows its source and the message, as text", async () => {
     const editor = surface();
     push(editor, {
-      hunks: [change(editor, { diagram: { oldSource: OLD, newSource: "INVALID <i>x</i>" } })],
+      hunks: [change(editor, { diagram: { kind: "mermaid", oldSource: OLD, newSource: "INVALID <i>x</i>" } })],
       focused: "h1",
     });
     const drawn = widget(editor);
@@ -201,7 +201,7 @@ describe("a diagram hunk in the prompt's own surface", () => {
   it("DCR-FR-JKVA: a removal marks the old fence and says Diagram removed, and draws no new diagram", () => {
     const editor = surface();
     push(editor, {
-      hunks: [change(editor, { kind: "del", diagram: { oldSource: OLD, newSource: null } })],
+      hunks: [change(editor, { kind: "del", diagram: { kind: "mermaid", oldSource: OLD, newSource: null } })],
       focused: "h1",
     });
     expect(widget(editor)).toBeNull();
@@ -222,7 +222,7 @@ describe("a diagram hunk in the prompt's own surface", () => {
     push(editor, {
       hunks: [
         {
-          ...change(editor, { kind: "add", diagram: { oldSource: null, newSource: NEW } }),
+          ...change(editor, { kind: "add", diagram: { kind: "mermaid", oldSource: null, newSource: NEW } }),
           from,
           to: from,
         },

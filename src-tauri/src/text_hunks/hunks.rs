@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use super::anchors::{self, HunkAnchor, HunkKind, Resolution};
 use super::diagrams;
+use super::fences::DiagramKind;
 
 /// One change, as the agent composed it or as the author has since edited it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,8 +55,10 @@ impl ProposalHunk {
         self.after.as_deref().unwrap_or("")
     }
 
-    /// The `before` as an agent reads it: for a diagram hunk the Mermaid
-    /// source and not the fence text (DCP-FR-NDAQ), else the text itself.
+    /// The `before` as an agent reads it: for a diagram hunk the diagram
+    /// source and not the fence text (DCP-FR-NDAQ), else the text itself. The
+    /// diagram hunk of an Architecture file holds no fence, so it reads as the
+    /// text itself (PCP-FR-BPII).
     pub fn readable_before(&self) -> String {
         self.readable(self.before_text())
     }
@@ -174,10 +177,32 @@ pub struct ProposedHunk {
     /// `after_text`). It names the place and is never changed (PDC-FR-WCXD).
     pub trail: Option<String>,
     pub note: Option<String>,
-    /// True for a diagram hunk. Its `before` and `after` are Mermaid sources
+    /// True for a diagram hunk. Its `before` and `after` are diagram sources
     /// as the agent gave them, with no fence markers (DCP-FR-HXNP). `plan`
     /// turns them into fence text.
     pub diagram: bool,
+    /// For a diagram hunk: where the diagram is. A text hunk carries the
+    /// default and `plan` does not read it.
+    pub diagram_form: DiagramForm,
+}
+
+/// Where the diagram of a diagram hunk is (DCP-FR-HXNP, PCP-FR-BPII).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiagramForm {
+    /// A fence of the file. The kind is the kind of the new fence of an
+    /// addition. A change and a removal take the kind of the fence they name.
+    Fence(DiagramKind),
+    /// The whole file is one CALM diagram with no fence: an Architecture file
+    /// (PCP-FR-BPII, PDM-FR-NSGU). Only a change is placed.
+    WholeFile,
+}
+
+impl Default for DiagramForm {
+    /// A Mermaid fence, which is the kind of an addition that names no kind
+    /// (PDM-FR-GOEY).
+    fn default() -> Self {
+        DiagramForm::Fence(DiagramKind::Mermaid)
+    }
 }
 
 /// The most characters `lead` or `trail` may hold (PDC-FR-DMTH, PPC-FR-RJCA).
@@ -207,12 +232,23 @@ impl ProposedHunk {
             (false, true) => HunkKind::Add,
             (false, false) => HunkKind::Replace,
         };
-        ProposedHunk { kind, before, after, after_text, lead, trail, note, diagram: false }
+        ProposedHunk {
+            kind,
+            before,
+            after,
+            after_text,
+            lead,
+            trail,
+            note,
+            diagram: false,
+            diagram_form: DiagramForm::default(),
+        }
     }
 
     /// One diagram change from the fields a model sent. The kind is read as
-    /// `from_fields` reads it, and `before` and `after` are Mermaid sources
-    /// (DCP-FR-HXNP).
+    /// `from_fields` reads it, and `before` and `after` are diagram sources
+    /// (DCP-FR-HXNP). An addition makes a Mermaid fence until
+    /// `diagram_form` says otherwise.
     pub fn diagram_fields(
         before: Option<String>,
         after: Option<String>,
@@ -534,6 +570,7 @@ pub fn whole_document(current: &str, next: &str) -> Vec<ProposedHunk> {
             trail: None,
             note: None,
             diagram: false,
+            diagram_form: DiagramForm::default(),
         }];
     }
     vec![ProposedHunk {
@@ -545,6 +582,7 @@ pub fn whole_document(current: &str, next: &str) -> Vec<ProposedHunk> {
         trail: None,
         note: None,
         diagram: false,
+        diagram_form: DiagramForm::default(),
     }]
 }
 

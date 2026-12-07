@@ -95,6 +95,7 @@ fn accepting_applies_one_change_and_keeps_the_authors_other_edits() {
                 trail: None,
                 note: None,
                 diagram: false,
+                diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
             }],
         )
         .expect("recorded");
@@ -128,6 +129,7 @@ fn accepting_a_change_whose_text_the_author_rewrote_is_refused() {
                 trail: None,
                 note: None,
                 diagram: false,
+                diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
             }],
         )
         .expect("recorded");

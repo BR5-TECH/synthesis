@@ -315,12 +315,13 @@ fn the_description_states_the_rule_of_the_spoken_part() {
     assert!(RATIONALE_DESCRIPTION.contains("`<spoken>…</spoken>`"));
 }
 
-// PDC-FR-RQMA: the model is told in the tool list that a diagram change goes to
-// `propose_diagram_changes`, in a call of its own.
+// PDC-FR-RQMA, PDC-FR-JJTZ: the model is told in the tool list that an edit
+// to a Mermaid or a CALM diagram goes to `propose_diagram_changes`, in a call
+// of its own, and that an edit that touches a diagram is refused.
 #[test]
 fn the_description_sends_a_diagram_change_to_the_diagram_tool() {
     assert!(DESCRIPTION.contains(
-        "An edit to a Mermaid diagram never goes in an edit of this tool, and never in the same call as one: offer it with `propose_diagram_changes`, in a call of its own."
+        "An edit to a Mermaid or a CALM diagram never goes in an edit of this tool, and never in the same call as one: offer it with `propose_diagram_changes`, in a call of its own. An edit that touches a diagram, or that adds one, is refused."
     ));
 }
 

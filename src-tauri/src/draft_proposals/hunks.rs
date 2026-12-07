@@ -234,6 +234,7 @@ mod tests {
                     trail: None,
                     note: None,
                     diagram: false,
+                    diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
                 },
                 ProposedHunk {
                     kind: HunkKind::Del,
@@ -245,6 +246,7 @@ mod tests {
                     trail: None,
                     note: None,
                     diagram: false,
+                    diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
                 },
                 // A replacement carries both, and keeps both.
                 ProposedHunk {
@@ -256,6 +258,7 @@ mod tests {
                     trail: None,
                     note: None,
                     diagram: false,
+                    diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
                 },
             ],
             || "id".to_string(),

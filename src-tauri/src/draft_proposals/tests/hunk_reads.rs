@@ -37,6 +37,7 @@ fn replace(before: &str, after: &str) -> crate::draft_proposals::hunks::Proposed
         trail: None,
         note: None,
         diagram: false,
+        diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
     }
 }
 
@@ -351,6 +352,7 @@ fn replacing(before: &str, after: &str) -> hunks::ProposedHunk {
         trail: None,
         note: None,
         diagram: false,
+        diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
     }
 }
 

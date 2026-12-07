@@ -1,17 +1,53 @@
-//! Mermaid fences in a prompt (`DCP-draft-change-proposals.md` DCP-FR-WSLE,
+//! Diagram fences in a prompt (`DCP-draft-change-proposals.md` DCP-FR-WSLE,
 //! DCP-FR-HXNP).
 //!
-//! A diagram hunk changes, adds, or removes one Mermaid fence. This module finds
-//! the fences of a text and nothing more. It judges no source: whether a source
-//! is valid Mermaid is the tool's (PDM-FR-HOQI).
+//! A diagram hunk changes, adds, or removes one diagram fence: a Mermaid fence
+//! or a CALM fence. This module finds the fences of a text and nothing more. It
+//! judges no source: whether a source is valid for its kind is the tool's
+//! (PDM-FR-HOQI, PDM-FR-KLQK).
 //!
 //! Pure over `&str`. It reaches no store and needs no runtime.
 
 use super::anchors::normalise_newlines;
 
-/// One Mermaid fence of a text.
+/// The kind of a diagram fence (DCP-FR-HXNP, EDT-FR-MOYS).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DiagramKind {
+    /// A fence whose info string starts with `mermaid`.
+    #[default]
+    Mermaid,
+    /// A fence whose info string starts with `calm`.
+    Calm,
+}
+
+impl DiagramKind {
+    /// The word that opens a fence of this kind, after its marker.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Mermaid => "mermaid",
+            Self::Calm => "calm",
+        }
+    }
+
+    /// The kind that `word` names, compared without regard to case, or `None`
+    /// for any other word (PDM-FR-GOEY).
+    pub fn parse(word: &str) -> Option<Self> {
+        let word = word.trim();
+        if word.eq_ignore_ascii_case("mermaid") {
+            Some(Self::Mermaid)
+        } else if word.eq_ignore_ascii_case("calm") {
+            Some(Self::Calm)
+        } else {
+            None
+        }
+    }
+}
+
+/// One diagram fence of a text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fence {
+    /// The kind of the fence, from the first word of its info string.
+    pub kind: DiagramKind,
     /// Byte offset of the start of the opening line, indent included.
     pub start: usize,
     /// Byte offset of the end of the closing line. The line break is not part
@@ -37,7 +73,9 @@ struct Opener {
     indent: String,
     marker: char,
     length: usize,
-    mermaid: bool,
+    /// The diagram kind of the fence, or `None` for a code block of another
+    /// language.
+    diagram: Option<DiagramKind>,
 }
 
 /// Read a line as the opening line of a fenced code block, if it is one.
@@ -55,8 +93,8 @@ fn read_opener(line: &str) -> Option<Opener> {
     if marker == '`' && info.contains('`') {
         return None;
     }
-    let mermaid = info.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case("mermaid"));
-    Some(Opener { indent: indent.to_string(), marker, length, mermaid })
+    let diagram = info.split_whitespace().next().and_then(DiagramKind::parse);
+    Some(Opener { indent: indent.to_string(), marker, length, diagram })
 }
 
 /// True when the line closes a fence opened with `opener`.
@@ -92,11 +130,11 @@ fn lines_of(text: &str) -> Vec<(usize, usize)> {
     out
 }
 
-/// Every Mermaid fence of `text`, in order.
+/// Every diagram fence of `text`, Mermaid and CALM, in order.
 ///
 /// The text is normalised for line endings first, so the offsets are offsets in
 /// `normalise_newlines(text)`. A fence of another language is skipped whole, so
-/// a Mermaid fence quoted inside it is not found. A fence that is not closed
+/// a diagram fence quoted inside it is not found. A fence that is not closed
 /// runs to the end of the text.
 pub fn find_fences(text: &str) -> Vec<Fence> {
     let text = normalise_newlines(text);
@@ -112,7 +150,7 @@ pub fn find_fences(text: &str) -> Vec<Fence> {
         let close =
             (index + 1..lines.len()).find(|&i| closes(&text[lines[i].0..lines[i].1], &opener));
         let last = close.unwrap_or(lines.len() - 1);
-        if opener.mermaid {
+        if let Some(kind) = opener.diagram {
             let inner_end = close.unwrap_or(lines.len());
             let indent_chars = opener.indent.chars().count();
             let source: Vec<&str> = lines[index + 1..inner_end]
@@ -126,6 +164,7 @@ pub fn find_fences(text: &str) -> Vec<Fence> {
                 }
             };
             found.push(Fence {
+                kind,
                 start,
                 end: lines[last].1,
                 opening: text[start..end].to_string(),
@@ -164,6 +203,28 @@ pub(super) fn code_block_ranges(text: &str) -> Vec<(usize, usize)> {
     found
 }
 
+/// The diagram fences of `text` whose source equals `before`, with `lead`
+/// immediately before the opening line and `trail` immediately after the
+/// closing line (PDM-FR-RNUS, DCP-FR-HXNP).
+///
+/// The three texts are normalised for line endings here, so a caller can give
+/// them as it holds them. The offsets of a fence are offsets in
+/// `normalise_newlines(text)`. A blank `before` names no fence.
+pub fn named_fences(text: &str, before: &str, lead: &str, trail: &str) -> Vec<Fence> {
+    let text = normalise_newlines(text);
+    let lead = normalise_newlines(lead);
+    let trail = normalise_newlines(trail);
+    let wanted = comparable(before);
+    if wanted.is_empty() {
+        return Vec::new();
+    }
+    find_fences(&text)
+        .into_iter()
+        .filter(|f| comparable(&f.source) == wanted)
+        .filter(|f| text[..f.start].ends_with(&lead) && text[f.end..].starts_with(&trail))
+        .collect()
+}
+
 /// A source made ready to compare: line endings normalised, blank lines at the
 /// start cut, and white space at the end cut.
 pub fn comparable(source: &str) -> String {
@@ -180,7 +241,8 @@ pub fn comparable(source: &str) -> String {
 
 /// The source of the first fence in the text of a diagram hunk, without its
 /// marker lines and its indent (DCP-FR-NDAQ). The text of a hunk that holds no
-/// fence is given back as it is.
+/// fence is given back as it is: the diagram hunk of an Architecture file holds
+/// the whole file and no fence (PCP-FR-BPII).
 pub fn source_of(hunk_text: &str) -> String {
     match find_fences(hunk_text).into_iter().next() {
         Some(fence) => fence.source,

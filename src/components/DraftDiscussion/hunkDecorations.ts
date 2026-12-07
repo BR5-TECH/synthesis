@@ -18,6 +18,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { HunkKind, HunkState } from "../../types";
 import type { DiagramChange } from "./diagramFence";
 import { diagramDecorations } from "./diagramHunkDecorations";
+import { bandDecorations, indentAt, indentStyle } from "./hunkBands";
 import { HUNK_ATTR, HUNK_CLASS } from "./hunkConstants";
 import { mountProposedText } from "./proposedText";
 
@@ -85,13 +86,19 @@ export { HUNK_ATTR, HUNK_CLASS };
  * discrimination.
  */
 function classesFor(hunk: DecoratedHunk, part: "del" | "add"): string {
-  const out = [HUNK_CLASS, `${HUNK_CLASS}--${part}`];
+  const out = [HUNK_CLASS, `${HUNK_CLASS}--${part}`, ...heldClasses(hunk)];
+  if (hunk.lost) out.push(`${HUNK_CLASS}--lost`);
+  return out.join(" ");
+}
+
+/** DCR-FR-07: the classes of the held tone, for a change and for its band. */
+function heldClasses(hunk: DecoratedHunk): string[] {
+  const out: string[] = [];
   if (hunk.state === "discussing") out.push(`${HUNK_CLASS}--discussing`);
   // DCR-FR-07: a rejected change stays drawn while its proposal is open, in the
   // held tone, so the author can still take it.
   if (hunk.state === "rejected") out.push(`${HUNK_CLASS}--rejected`);
-  if (hunk.lost) out.push(`${HUNK_CLASS}--lost`);
-  return out.join(" ");
+  return out;
 }
 
 /**
@@ -138,9 +145,12 @@ function proposedNode(
   focused: boolean,
   onEdit: ((hunkId: string, after: string) => void) | undefined,
   view: EditorView | null,
+  indent: string,
 ): HTMLElement {
   const box = document.createElement("div");
   box.className = classesFor(hunk, "add");
+  // DCR-FR-FEEY: in a list, the block goes out past the indent to the page edge.
+  box.setAttribute("style", indent);
   box.setAttribute(HUNK_ATTR, hunk.id);
   box.setAttribute("role", "group");
   box.setAttribute("aria-label", hunkLabel(hunk));
@@ -191,8 +201,10 @@ function proposedNode(
  * can be put in. It carries the change's id, so the chip finds it and the press
  * that puts a change under review still reaches it.
  */
-function removalFootNode(hunk: DecoratedHunk): HTMLElement {
+function removalFootNode(hunk: DecoratedHunk, indent: string, focused: boolean): HTMLElement {
   const foot = document.createElement("div");
+  // DCR-FR-FEEY: in a list, the foot goes out past the indent as its band does.
+  foot.setAttribute("style", indent);
   // The state classes too, so the band under a change held for discussion
   // agrees with the struck text above it rather than reading as a deletion.
   const classes = [HUNK_CLASS, `${HUNK_CLASS}--del-foot`];
@@ -201,6 +213,8 @@ function removalFootNode(hunk: DecoratedHunk): HTMLElement {
   if (hunk.lost) classes.push(`${HUNK_CLASS}--lost`);
   foot.className = classes.join(" ");
   foot.setAttribute(HUNK_ATTR, hunk.id);
+  // DCR-FR-12: the foot takes the focus rail of its band.
+  foot.dataset.focused = String(focused);
   foot.setAttribute("aria-hidden", "true");
   return foot;
 }
@@ -279,6 +293,18 @@ export function buildDecorations(
     // stands rather than moved anywhere. An insertion removes nothing, so it
     // marks no text however the change was recorded (DCR-FR-05).
     if (hunk.kind !== "add" && hunk.to > hunk.from) {
+      // DCR-FR-LVXV: each block that holds removed words is one band, from
+      // edge to edge of the page (DCR-FR-FEEY).
+      decos.push(
+        ...bandDecorations(
+          doc,
+          hunk.from,
+          hunk.to,
+          heldClasses(hunk),
+          focused,
+          hunk.kind === "del",
+        ),
+      );
       decos.push(
         Decoration.inline(hunk.from, hunk.to, {
           class: classesFor(hunk, "del"),
@@ -292,12 +318,16 @@ export function buildDecorations(
     // no text to strike, and this is the whole of what it draws.
     if (hunk.kind === "del") {
       decos.push(
-        Decoration.widget(boundary, () => removalFootNode(hunk), {
-          side: 1,
-          ignoreSelection: true,
-          stopEvent: () => true,
-          key: `${hunk.id}:foot:${focused}`,
-        }),
+        Decoration.widget(
+          boundary,
+          () => removalFootNode(hunk, indentStyle(indentAt(doc, boundary)), focused),
+          {
+            side: 1,
+            ignoreSelection: true,
+            stopEvent: () => true,
+            key: `${hunk.id}:foot:${focused}`,
+          },
+        ),
       );
     }
     // DCR-FR-09: what the change proposes, immediately after what it replaces,
@@ -306,7 +336,14 @@ export function buildDecorations(
       decos.push(
         Decoration.widget(
           boundary,
-          (view) => proposedNode(hunk, focused, payload.onEdit, view ?? null),
+          (view) =>
+            proposedNode(
+              hunk,
+              focused,
+              payload.onEdit,
+              view ?? null,
+              indentStyle(indentAt(doc, boundary)),
+            ),
           {
             side: 1,
             // The widget is beside the document rather than in it, so the

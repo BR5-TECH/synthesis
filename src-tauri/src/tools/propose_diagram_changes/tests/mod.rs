@@ -25,11 +25,14 @@ use crate::text_hunks::hunks::ProposalHunk;
 use crate::tools::tests::{block_on, closed_project, mounted};
 use crate::tools::ToolRefusal;
 
+mod architecture;
+mod calm;
 mod contract;
 mod join;
 mod log;
 mod record;
 mod refusals;
+mod text_tools;
 mod updates;
 
 // ---------------------------------------------------------------------------
@@ -40,6 +43,8 @@ mod updates;
 pub(super) const DRAFT_FILE: &str = "spec.md";
 /// The path of the prompt artifact.
 pub(super) const PROMPT: &str = "prompts/review.md";
+/// The path of an Architecture file, one CALM diagram with no fence.
+pub(super) const ARCHITECTURE: &str = "docs/system.calm.json";
 
 /// A file with one Mermaid diagram.
 pub(super) const BODY: &str =
@@ -48,7 +53,7 @@ pub(super) const BODY: &str =
 pub(super) const TWICE: &str = "# Spec\n\nFirst section.\n\n```mermaid\nflowchart TD\n  A --> B\n```\n\nSecond section.\n\n```mermaid\nflowchart TD\n  A --> B\n```\n\nEnd line.\n";
 /// A file with a fence of another language and one Mermaid diagram.
 pub(super) const OTHER_FENCE: &str =
-    "# Spec\n\n```calm\nnodes: [a, b]\n```\n\n```mermaid\nflowchart TD\n  A --> B\n```\n\nEnd line.\n";
+    "# Spec\n\n```yaml\nnodes: [a, b]\n```\n\n```mermaid\nflowchart TD\n  A --> B\n```\n\nEnd line.\n";
 
 /// The source of the diagram in `BODY`.
 pub(super) const SRC_A: &str = "flowchart TD\n  A --> B";
@@ -119,6 +124,8 @@ pub(super) struct Fixture {
     open: crate::tools::tests::Fixture,
     pub path: std::path::PathBuf,
     pub subject: Subject,
+    /// The artifact of an artifact origin: `PROMPT`, or an Architecture file.
+    pub artifact: &'static str,
     pub draft_id: String,
     pub thread_id: String,
     pub proposed: Arc<AtomicBool>,
@@ -130,6 +137,16 @@ impl Fixture {
     }
 
     pub fn with_body(subject: Subject, body: &str) -> Fixture {
+        Fixture::of_file(subject, PROMPT, body)
+    }
+
+    /// An artifact origin whose artifact is the Architecture file `ARCHITECTURE`,
+    /// which holds `body` (PDM-FR-NSGU). Its type is inferred from its name.
+    pub fn architecture(body: &str) -> Fixture {
+        Fixture::of_file(Subject::Artifact, ARCHITECTURE, body)
+    }
+
+    fn of_file(subject: Subject, artifact: &'static str, body: &str) -> Fixture {
         let dir = TempDir::new().expect("tempdir");
         let path = crate::changes::canonicalize_lenient(dir.path());
         let root = crate::fs::RootFs::for_root(&path);
@@ -144,10 +161,12 @@ impl Fixture {
                 (created.draft.id, target)
             }
             Subject::Artifact => {
-                write_file(&root, PROMPT, body);
+                write_file(&root, artifact, body);
                 write_file(&root, "notes/plain.md", "just text\n");
-                assign(&root, &[(PROMPT, ArtifactType::Prompt)]);
-                (String::new(), DiscussionTarget::Artifact { artifact_id: PROMPT.into() })
+                if artifact == PROMPT {
+                    assign(&root, &[(PROMPT, ArtifactType::Prompt)]);
+                }
+                (String::new(), DiscussionTarget::Artifact { artifact_id: artifact.into() })
             }
         };
         let thread = crate::comments::open_discussion_in(
@@ -164,6 +183,7 @@ impl Fixture {
             open: mounted(dir),
             path,
             subject,
+            artifact,
             draft_id,
             thread_id: thread.id,
             proposed: Arc::new(AtomicBool::new(false)),
@@ -188,7 +208,7 @@ impl Fixture {
     pub fn file(&self) -> &'static str {
         match self.subject {
             Subject::Draft => DRAFT_FILE,
-            Subject::Artifact => PROMPT,
+            Subject::Artifact => self.artifact,
         }
     }
 
@@ -198,7 +218,7 @@ impl Fixture {
                 ConversationOrigin::stub_draft(self.thread_id.clone(), self.draft_id.clone(), false)
             }
             Subject::Artifact => {
-                ConversationOrigin::stub_artifact(self.thread_id.clone(), PROMPT, false)
+                ConversationOrigin::stub_artifact(self.thread_id.clone(), self.artifact, false)
             }
         }
     }
@@ -258,7 +278,9 @@ impl Fixture {
     pub fn discussion(&self) -> crate::comments::Discussion {
         let folded = match self.subject {
             Subject::Draft => crate::comments::fold_discussion(&self.root(), &self.draft_id),
-            Subject::Artifact => crate::comments::fold_artifact_discussion(&self.root(), PROMPT),
+            Subject::Artifact => {
+                crate::comments::fold_artifact_discussion(&self.root(), self.artifact)
+            }
         };
         folded.into_iter().find(|t| t.id == self.thread_id).expect("thread")
     }
@@ -286,7 +308,7 @@ impl Fixture {
                     id: p.id,
                 })
                 .collect(),
-            Subject::Artifact => crate::prompt_proposals::list_proposals_impl(&root, PROMPT)
+            Subject::Artifact => crate::prompt_proposals::list_proposals_impl(&root, self.artifact)
                 .into_iter()
                 .map(|p| Standing {
                     hunks: crate::prompt_proposals::load_hunks_impl(&root, &p.id)
@@ -317,7 +339,9 @@ impl Fixture {
                     .expect("file")
                     .body
             }
-            Subject::Artifact => std::fs::read_to_string(self.path.join(PROMPT)).expect("file"),
+            Subject::Artifact => {
+                std::fs::read_to_string(self.path.join(self.artifact)).expect("file")
+            }
         }
     }
 
@@ -355,7 +379,7 @@ impl Fixture {
     pub fn resolve_conversation(&self) {
         let thread = match self.subject {
             Subject::Draft => crate::comments::ThreadRef::discussion(&self.draft_id),
-            Subject::Artifact => crate::comments::ThreadRef::artifact_discussion(PROMPT),
+            Subject::Artifact => crate::comments::ThreadRef::artifact_discussion(self.artifact),
         };
         crate::comments::set_resolution_to(
             &self.root(),
@@ -382,8 +406,8 @@ impl Fixture {
                 ("proposal", proposal_id.clone(), *update)
             }
             Attachment::PromptProposal { proposal_id, update, path, artifact_id } => {
-                assert_eq!(path, PROMPT);
-                assert_eq!(artifact_id, PROMPT);
+                assert_eq!(path, self.artifact);
+                assert_eq!(artifact_id, self.artifact);
                 ("prompt_proposal", proposal_id.clone(), *update)
             }
             other => panic!("expected a proposal reference, got {other:?}"),
@@ -413,6 +437,17 @@ impl Fixture {
     /// Offer one text change through the text tool of this origin.
     pub fn offer_text(&self, before: &str, after: &str) -> Result<(), ToolRefusal> {
         self.offer_text_as(agent(), before, after)
+    }
+
+    /// Offer the text changes `hunks` through the text tool of this origin.
+    pub fn offer_text_hunks(&self, hunks: serde_json::Value) -> Result<(), ToolRefusal> {
+        self.text_call(agent(), serde_json::json!({ "hunks": hunks }))
+    }
+
+    /// Send the whole new text `content` through the text tool of an artifact
+    /// origin.
+    pub fn text_content(&self, content: &str) -> Result<(), ToolRefusal> {
+        self.text_call(agent(), serde_json::json!({ "content": content }))
     }
 
     /// Send `updates` through the text tool of this origin.
@@ -485,6 +520,7 @@ pub(super) fn diagram(
         after_text: after_text.and_then(some),
         lead: None,
         trail: None,
+        kind: None,
         note: None,
     }
 }

@@ -60,7 +60,7 @@ function diagramHunk(over: Partial<ReviewHunk> & { old?: string | null; next?: s
     total: 1,
     agent: "Agent",
     editable: false,
-    diagram: { oldSource: old, newSource: next },
+    diagram: { kind: "mermaid", oldSource: old, newSource: next },
     ...rest,
   };
 }
@@ -101,6 +101,7 @@ describe("a diagram hunk that changes or removes a diagram (DCR-FR-JKVA)", () =>
     expect(fenceTextAt(editor, placed.from)).toBe("flowchart TD\n  A --> B");
     expect(placed.to).toBe(placed.from + (editor.state.doc.nodeAt(placed.from)?.nodeSize ?? 0));
     expect(placed.diagram).toEqual({
+      kind: "mermaid",
       oldSource: "flowchart TD\n  A --> B",
       newSource: "flowchart TD\n  A --> B\n  B --> C",
     });
@@ -115,6 +116,23 @@ describe("a diagram hunk that changes or removes a diagram (DCR-FR-JKVA)", () =>
     const far = place(editor, [diagramHunk({ hint: BODY.length })]);
     await waitFor(() => expect(far.result.current.placedHunks).toHaveLength(1));
     expect(far.result.current.placedHunks[0].from).toBeGreaterThan(first);
+  });
+
+  it("DCP-FR-HXNP, DCR-FR-JKVA: a CALM hunk is placed on a CALM fence and never on a Mermaid fence of the same source", async () => {
+    const json = '{"nodes": []}';
+    const editor = editorFor(`Intro.\n\n\`\`\`mermaid\n${json}\n\`\`\`\n\nMiddle.\n\n\`\`\`calm\n${json}\n\`\`\`\n`);
+    const calm = place(editor, [
+      diagramHunk({ id: "c", hint: 0, diagram: { kind: "calm", oldSource: json, newSource: json } }),
+    ]);
+    await waitFor(() => expect(calm.result.current.placedHunks).toHaveLength(1));
+    expect(editor.state.doc.nodeAt(calm.result.current.placedHunks[0].from)?.attrs.language).toBe("calm");
+    const mermaid = place(editor, [
+      diagramHunk({ id: "m", hint: 10_000, diagram: { kind: "mermaid", oldSource: json, newSource: json } }),
+    ]);
+    await waitFor(() => expect(mermaid.result.current.placedHunks).toHaveLength(1));
+    expect(editor.state.doc.nodeAt(mermaid.result.current.placedHunks[0].from)?.attrs.language).toBe(
+      "mermaid",
+    );
   });
 
   it("DCR-FR-JKVA: the sources are compared after trimming", async () => {

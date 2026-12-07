@@ -21,6 +21,7 @@
 import type { EditorView } from "@tiptap/pm/view";
 
 import { logDebug, logInfo } from "../../logging";
+import type { DiagramKind } from "../diagramKind";
 
 /** The two diagram overlays: the editor (EDT-FR-SJGJ) and the viewer (EDT-FR-KMSI). */
 export type DiagramOverlayKind = "edit" | "view";
@@ -231,6 +232,8 @@ export function notifyDiagramSurface(view: EditorView, change: SurfaceChange): v
  */
 export interface ComparisonContent {
   hunkId: string;
+  /** CAD-FR-GLCQ: the kind of both diagrams, which decides their render. */
+  kind: DiagramKind;
   /** The diagram of the document. Null where the hunk adds a diagram. */
   oldSource: string | null;
   /** The diagram of the hunk. Null where the hunk removes the diagram. */

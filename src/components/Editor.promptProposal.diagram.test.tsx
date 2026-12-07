@@ -181,7 +181,7 @@ afterEach(() => {
 async function compare() {
   await screen.findByRole("region", { name: "Proposed edits" });
   fireEvent.click(await screen.findByRole("button", { name: "Compare diagrams" }));
-  return screen.getByRole("dialog", { name: "Compare Mermaid diagrams" });
+  return screen.getByRole("dialog", { name: "Compare diagrams" });
 }
 
 describe("a diagram hunk on the rich surface of a file (PCR-FR-DMXE)", () => {
@@ -224,7 +224,7 @@ describe("a diagram hunk on the rich surface of a file (PCR-FR-DMXE)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
     const message = "The text this edit alters is no longer in the file.";
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
-    expect(screen.getByRole("dialog", { name: "Compare Mermaid diagrams" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Compare diagrams" })).toBeInTheDocument();
     // Beside the hunk too: the review bar says it.
     expect(
       screen.getAllByRole("alert").some((el) => el.closest("[role='dialog']") === null),
@@ -241,14 +241,14 @@ describe("a diagram hunk on the rich surface of a file (PCR-FR-DMXE)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
     const confirmation = await screen.findByTestId("main-branch-write-dialog");
     expect(callsTo("accept_prompt_change_hunk")).toEqual([]);
-    expect(screen.getByRole("dialog", { name: "Compare Mermaid diagrams" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Compare diagrams" })).toBeInTheDocument();
 
     // The confirmation takes the keys while it shows: Escape is its cancel.
     fireEvent.keyDown(within(confirmation).getByRole("button", { name: "Cancel" }), {
       key: "Escape",
     });
     await waitFor(() => expect(screen.queryByTestId("main-branch-write-dialog")).toBeNull());
-    expect(screen.getByRole("dialog", { name: "Compare Mermaid diagrams" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Compare diagrams" })).toBeInTheDocument();
     expect(callsTo("accept_prompt_change_hunk")).toEqual([]);
 
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Accept" }));

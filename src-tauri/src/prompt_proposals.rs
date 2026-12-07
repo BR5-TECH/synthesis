@@ -208,6 +208,17 @@ pub fn pending_for(root: &fs::RootFs, artifact_id: &str) -> Option<PromptChangeP
 /// The two refusals are told apart because the corrections differ: one is a path
 /// to fix, the other is a file to stop proposing against.
 pub fn require_prompt_artifact(root: &fs::RootFs, artifact_id: &str) -> Result<PathBuf, String> {
+    require_proposable_artifact(root, artifact_id, false)
+}
+
+/// PCP-FR-07 / PCP-FR-19 / PCP-FR-BPII: as [`require_prompt_artifact`], and
+/// an Architecture file passes too where `diagrams_only` says that every hunk
+/// of the operation is a diagram hunk.
+pub fn require_proposable_artifact(
+    root: &fs::RootFs,
+    artifact_id: &str,
+    diagrams_only: bool,
+) -> Result<PathBuf, String> {
     let path = fs::resolve_under(root.path(), artifact_id)
         .map_err(|_| ERR_ARTIFACT_NOT_FOUND.to_string())?;
     // `file_info`, not `Path::is_file`: the latter follows a symlink, so a link
@@ -217,13 +228,22 @@ pub fn require_prompt_artifact(root: &fs::RootFs, artifact_id: &str) -> Result<P
         return Err(ERR_ARTIFACT_NOT_FOUND.to_string());
     }
     use crate::scanning::ArtifactType;
-    if !matches!(
-        crate::artifacts::resolved_type(root, artifact_id),
-        Some(ArtifactType::Prompt | ArtifactType::Doc)
-    ) {
-        return Err(ERR_NOT_A_PROMPT_ARTIFACT.to_string());
+    match crate::artifacts::resolved_type(root, artifact_id) {
+        Some(ArtifactType::Prompt | ArtifactType::Doc) => Ok(path),
+        Some(ArtifactType::Architecture) if diagrams_only => Ok(path),
+        _ => Err(ERR_NOT_A_PROMPT_ARTIFACT.to_string()),
     }
-    Ok(path)
+}
+
+/// PPC-FR-RSDW: whether `artifact_id` names a file of the active worktree
+/// whose resolved type is `architecture`.
+pub fn is_architecture_file(root: &fs::RootFs, artifact_id: &str) -> bool {
+    let Ok(path) = fs::resolve_under(root.path(), artifact_id) else {
+        return false;
+    };
+    root.file_info(&path).is_ok_and(|i| i.kind == fs::EntryKind::File)
+        && crate::artifacts::resolved_type(root, artifact_id)
+            == Some(crate::scanning::ArtifactType::Architecture)
 }
 
 /// PCP-FR-07 / PCP-FR-ZQAH: the text as the project's write path would persist

@@ -14,6 +14,7 @@ fn replace(before: &str, after: &str) -> ProposedHunk {
         trail: None,
         note: None,
         diagram: false,
+        diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
     }
 }
 
@@ -258,6 +259,7 @@ fn an_insertion_with_no_context_is_refused_unless_the_prompt_is_empty() {
         trail: None,
         note: None,
         diagram: false,
+        diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
     };
 
     // A model that gave no context has proposed a change nobody can place. It

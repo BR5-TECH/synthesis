@@ -1,10 +1,11 @@
-//! Tests for diagram hunks: finding Mermaid fences, and turning a diagram
-//! change into fence text before it is placed (`DCP-draft-change-proposals.md`
-//! DCP-FR-QRVD, DCP-FR-WSLE, DCP-FR-HXNP, DCP-FR-GMYT).
+//! Tests for diagram hunks: finding Mermaid fences and CALM fences, and
+//! turning a diagram change into fence text before it is placed
+//! (`DCP-draft-change-proposals.md` DCP-FR-QRVD, DCP-FR-WSLE, DCP-FR-HXNP,
+//! DCP-FR-GMYT; `PCP-prompt-change-proposals.md` PCP-FR-BPII).
 
 use super::anchors::HunkKind;
-use super::fences::{comparable, find_fences, source_of};
-use super::hunks::{apply_all, plan, ContextSide, PlanError, ProposedHunk};
+use super::fences::{comparable, find_fences, named_fences, source_of, DiagramKind};
+use super::hunks::{apply_all, plan, ContextSide, DiagramForm, PlanError, ProposedHunk};
 use super::updates::{plan_update, Standing, UpdateEntry, UpdateError};
 
 fn ids() -> impl FnMut() -> String {
@@ -446,4 +447,113 @@ fn the_flag_round_trips_through_toml_and_old_documents_read_as_text() {
     let old = "[[hunk]]\nid = \"h1\"\nkind = \"replace\"\nbefore = \"a\"\nafter = \"b\"\n";
     let read = super::hunks::HunkDocument::from_toml(old).unwrap();
     assert!(!read.hunks[0].diagram);
+}
+
+// ---------------------------------------------------------------------------
+// CALM fences (DCP-FR-HXNP) and the whole file of an Architecture file
+// (PCP-FR-BPII)
+// ---------------------------------------------------------------------------
+
+const CALM_PROMPT: &str =
+    "# Title\n\n```calm\n{\"nodes\": []}\n```\n\n```mermaid\nA-->B\n```\n\nEnd.\n";
+
+/// A diagram hunk of the form `form`.
+fn in_form(mut hunk: ProposedHunk, form: DiagramForm) -> ProposedHunk {
+    hunk.diagram_form = form;
+    hunk
+}
+
+// DCP-FR-HXNP: a fence whose info string starts with `calm`, compared without
+// regard to case, is a diagram fence of the CALM kind beside a Mermaid fence.
+#[test]
+fn a_calm_fence_is_found_with_its_kind() {
+    let fences = find_fences(CALM_PROMPT);
+    let kinds: Vec<DiagramKind> = fences.iter().map(|f| f.kind).collect();
+    assert_eq!(kinds, [DiagramKind::Calm, DiagramKind::Mermaid]);
+    assert_eq!(fences[0].source, "{\"nodes\": []}");
+    let upper = find_fences("~~~CALM extra\n{}\n~~~\n\n```Mermaid\nA\n```\n");
+    let kinds: Vec<DiagramKind> = upper.iter().map(|f| f.kind).collect();
+    assert_eq!(kinds, [DiagramKind::Calm, DiagramKind::Mermaid]);
+    // A word that only starts with `calm` is another language.
+    assert!(find_fences("```calmer\n{}\n```\n").is_empty());
+}
+
+// PDM-FR-GOEY: a kind is read from its word without regard to case, and any
+// other word is no kind.
+#[test]
+fn a_diagram_kind_is_read_from_its_word() {
+    assert_eq!(DiagramKind::parse(" CALM "), Some(DiagramKind::Calm));
+    assert_eq!(DiagramKind::parse("mermaid"), Some(DiagramKind::Mermaid));
+    assert_eq!(DiagramKind::parse("plantuml"), None);
+    assert_eq!(DiagramKind::parse(""), None);
+    assert_eq!(DiagramForm::default(), DiagramForm::Fence(DiagramKind::Mermaid));
+}
+
+// PDM-FR-RNUS: the fences that a source names are found across both kinds,
+// with `lead` and `trail` as for a Mermaid fence.
+#[test]
+fn a_source_names_a_fence_of_either_kind() {
+    let named = named_fences(CALM_PROMPT, "{\"nodes\": []}\n", "", "");
+    assert_eq!(named.len(), 1);
+    assert_eq!(named[0].kind, DiagramKind::Calm);
+    assert!(named_fences(CALM_PROMPT, "{\"nodes\": []}", "Not there", "").is_empty());
+    assert!(named_fences(CALM_PROMPT, "  ", "", "").is_empty());
+}
+
+// DCP-FR-WSLE: a change of a CALM fence keeps its marker lines, so the fence
+// stays a CALM fence, and a removal takes it whole.
+#[test]
+fn a_calm_fence_is_changed_and_removed_as_a_mermaid_fence_is() {
+    let new = "{\"nodes\": [{\"unique-id\": \"a\"}]}";
+    let out = build(CALM_PROMPT, &[change("{\"nodes\": []}", new)]).unwrap();
+    assert_eq!(out, format!("# Title\n\n```calm\n{new}\n```\n\n```mermaid\nA-->B\n```\n\nEnd.\n"));
+    let out = build(CALM_PROMPT, &[remove("{\"nodes\": []}")]).unwrap();
+    assert_eq!(out, "# Title\n\n```mermaid\nA-->B\n```\n\nEnd.\n");
+}
+
+// DCP-FR-WSLE, DCP-FR-HXNP: the new fence of an addition opens with the kind
+// it names, and with `mermaid` where it names none.
+#[test]
+fn an_addition_opens_its_fence_with_its_kind() {
+    let calm = in_form(add_after("End.", "{\"nodes\": []}"), DiagramForm::Fence(DiagramKind::Calm));
+    let out = build("Intro.\n\nEnd.\n", &[calm]).unwrap();
+    assert_eq!(out, "Intro.\n\nEnd.\n\n```calm\n{\"nodes\": []}\n```\n");
+    let doc = plan("Intro.\n", &[add_after("Intro.", "A-->B")], ids()).unwrap();
+    assert_eq!(doc.hunks[0].after_text(), "\n\n```mermaid\nA-->B\n```");
+}
+
+const ARCHITECTURE: &str = "{\n  \"nodes\": []\n}\n";
+
+// PCP-FR-BPII, PDM-FR-NSGU: the diagram hunk of an Architecture file names the
+// whole file and replaces the whole file. It holds no fence, so it reads as the
+// text itself, and the file keeps its final line break.
+#[test]
+fn the_whole_file_is_one_diagram_hunk() {
+    let new = "{\n  \"nodes\": [{\"unique-id\": \"a\"}]\n}";
+    let whole = in_form(change("{\n  \"nodes\": []\n}  \n\n", new), DiagramForm::WholeFile);
+    let doc = plan(ARCHITECTURE, std::slice::from_ref(&whole), ids()).unwrap();
+    let hunk = &doc.hunks[0];
+    assert!(hunk.diagram);
+    assert_eq!(hunk.kind, HunkKind::Replace);
+    assert_eq!(hunk.before_text(), ARCHITECTURE);
+    assert_eq!(hunk.after_text(), format!("{new}\n"));
+    assert_eq!(hunk.readable_before(), ARCHITECTURE);
+    assert_eq!(hunk.readable_after(), format!("{new}\n"));
+    assert_eq!(apply_all(ARCHITECTURE, &doc).unwrap(), format!("{new}\n"));
+    // A file with no final line break gets none.
+    let bare = "{\"nodes\": []}";
+    let doc = plan(bare, &[in_form(change(bare, new), DiagramForm::WholeFile)], ids()).unwrap();
+    assert_eq!(apply_all(bare, &doc).unwrap(), new);
+}
+
+// PDM-FR-NSGU: a `before` that is only a part of the file names no diagram, and
+// the one diagram of the file is not added or removed.
+#[test]
+fn a_part_of_the_file_an_addition_and_a_removal_are_lost() {
+    let part = in_form(change("\"nodes\": []", "\"nodes\": [1]"), DiagramForm::WholeFile);
+    assert_eq!(plan(ARCHITECTURE, &[part], ids()).unwrap_err(), PlanError::AnchorLost(1));
+    let added = in_form(add_after("nodes", "{}"), DiagramForm::WholeFile);
+    assert_eq!(plan(ARCHITECTURE, &[added], ids()).unwrap_err(), PlanError::AnchorLost(1));
+    let removed = in_form(remove(ARCHITECTURE), DiagramForm::WholeFile);
+    assert_eq!(plan(ARCHITECTURE, &[removed], ids()).unwrap_err(), PlanError::AnchorLost(1));
 }

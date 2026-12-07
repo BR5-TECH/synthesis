@@ -9,7 +9,7 @@ use crate::text_hunks::hunks::ContextSide;
 use crate::tools::propose_draft_changes::context_too_long;
 
 /// The refusal of `args`, with the proof that the call wrote nothing.
-fn refused(f: &Fixture, args: ProposeDiagramChangesArgs) -> ToolRefusal {
+pub(super) fn refused(f: &Fixture, args: ProposeDiagramChangesArgs) -> ToolRefusal {
     let before = f.world();
     let refusal = f.call(args).expect_err("refused");
     f.assert_untouched(&before);
@@ -17,7 +17,7 @@ fn refused(f: &Fixture, args: ProposeDiagramChangesArgs) -> ToolRefusal {
 }
 
 /// The refusal is the model's to correct.
-fn assert_correctable(refusal: &ToolRefusal) {
+pub(super) fn assert_correctable(refusal: &ToolRefusal) {
     assert_eq!(refusal.kind(), ToolErrorKind::InvalidArgs);
     assert!(refusal.retryable(), "{refusal}");
 }
@@ -140,7 +140,7 @@ fn an_addition_anchor_inside_a_fence_of_another_language_goes_after_that_fence()
         f.propose(vec![addition(SRC_B, "nodes: [a, b]")]).expect("the anchor is found");
         let new = "```mermaid\ngraph LR\n  X --> Y\n```";
         let expected = format!(
-            "# Spec\n\n```calm\nnodes: [a, b]\n```\n\n{new}\n\n```mermaid\nflowchart TD\n  A --> B\n```\n\nEnd line.\n"
+            "# Spec\n\n```yaml\nnodes: [a, b]\n```\n\n{new}\n\n```mermaid\nflowchart TD\n  A --> B\n```\n\nEnd line.\n"
         );
         assert_eq!(accepted(&f), expected, "{subject:?}");
     }

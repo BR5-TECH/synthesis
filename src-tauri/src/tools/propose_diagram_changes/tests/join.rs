@@ -127,21 +127,24 @@ fn a_settled_proposal_is_not_joined_and_a_new_one_is_recorded() {
     }
 }
 
-// PDM-FR-UITL, PDM-FR-IGRM: a diagram change whose fence is covered by a text
+// PDM-FR-UITL, PDM-FR-IGRM: a diagram removal whose range is covered by a text
 // hunk of the open proposal is the retryable refusal that two changes cover the
 // same text, with the place of the diagram change in the list the model sent.
-// Nothing is changed.
+// The text hunk starts on the line break after the fence, so it does not touch
+// the fence itself (PDC-FR-JJTZ). Nothing is changed.
 #[test]
 fn a_diagram_change_over_a_text_hunk_is_refused_with_its_place() {
     for subject in SUBJECTS {
         let f = Fixture::new(subject);
-        let covering = "Intro line.\n\n```mermaid\nflowchart TD\n  A --> B\n```";
-        f.offer_text(covering, "Replaced.").expect("the text tool judges no diagram");
+        f.offer_text_hunks(serde_json::json!([{
+            "before": "\n\nEnd line.",
+            "after": "\n\nLast line.",
+        }]))
+        .expect("a text hunk next to the fence stands");
         let before = f.world();
 
-        let refusal = f
-            .propose(vec![addition(SRC_B, "End line."), change(SRC_A, SRC_A2)])
-            .expect_err("refused");
+        let refusal =
+            f.propose(vec![addition(SRC_B, "Intro line."), removal(SRC_A)]).expect_err("refused");
 
         assert_eq!(
             refusal,

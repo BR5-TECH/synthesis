@@ -2545,7 +2545,7 @@ function hunksBetween(current: string, next: string, idPrefix: string): any[] {
 /** PCP-FR-LDHK: the changes each prompt proposal holds, built on first use. */
 const promptHunks: Record<string, any[]> = {};
 function promptBody(artifactId: string): string {
-  return artifactBodies[artifactId]?.body ?? MD_BODY;
+  return artifactBodies[artifactId]?.body ?? seededArtifactBody(artifactId);
 }
 function promptHunksOf(id: string): any[] | undefined {
   if (promptHunks[id] !== undefined) return promptHunks[id];
@@ -2565,6 +2565,7 @@ function withLedger(row: any): any {
     row.ledger = hunks.map((h: any) => ({
       id: h.id,
       kind: h.kind,
+      ...(h.diagram ? { diagram: true } : {}),
       state: decided ? row.state : "pending",
       edited: false,
       revision: 0,
@@ -2600,9 +2601,11 @@ let nextArtifactChecksum = 1;
  * arrival path undecidable in the browser and looked like a feature defect.
  */
 function promptRow(id: string) {
+  for (const rows of Object.values(promptProposalsByArtifact)) {
+    const other = rows.find((p) => p.id === id);
+    if (other) return withLedger(other);
+  }
   const list = (promptProposalsByArtifact[PROMPT_ARTIFACT] ??= []);
-  const found = list.find((p) => p.id === id);
-  if (found) return withLedger(found);
   if (promptProposalContent[id] === undefined) return undefined;
   const row = {
     id,
@@ -2619,6 +2622,187 @@ function promptRow(id: string) {
   };
   list.unshift(row);
   return withLedger(row);
+}
+
+/**
+ * The body a file holds as the fixture seeds it, before any write of this
+ * session. EDT-FR-73: a file whose name is not `.md` is a source file, and
+ * serving it Markdown would hide the whole of what its surface does.
+ */
+function seededArtifactBody(id: string): string {
+  const ext = id.split("/").pop()?.split(".").pop() ?? "";
+  const source = SOURCE_BODIES[ext.toLowerCase()];
+  if (id.endsWith(".flow.md")) return FLOW_PLAN_BODY;
+  if (id.endsWith(".calm.json")) return CALM_ARCHITECTURE_BODY;
+  if (source !== undefined) return source;
+  if (id.endsWith("EDT-editor.md")) return MD_BODY_FM;
+  if (id.endsWith("CLM-calm-fence.md")) return MD_BODY_CALM_FENCE;
+  if (id.endsWith("DIA-diagrams.md")) return MD_BODY_DIAGRAMS;
+  if (id.endsWith("MKP-markup.md")) return MD_BODY_MARKUP;
+  if (id.endsWith("FID-fidelity.md")) return MD_BODY_FIDELITY;
+  if (id.endsWith("SKILL.md")) return MD_BODY_SKILL;
+  if (harnessFlag("hunkBlocks") && id === HUNK_BLOCKS_DOC) return MD_BODY_STORAGE;
+  return MD_BODY;
+}
+
+/**
+ * DCR-FR-FEEY / DCR-FR-LVXV / DCR-FR-XNPE / CAD-FR-EZPB, behind `?hunkBlocks`:
+ * one pending proposal on each of four files, so the edge-to-edge hunk blocks
+ * are answerable in a browser for every kind of change.
+ *
+ * - `PST-project-storage.md`: a whole-paragraph replacement, a half-sentence
+ *   replacement, a deletion of two adjacent paragraphs, and an insertion.
+ * - `CLM-calm-fence.md`: a CALM fence hunk.
+ * - `DIA-diagrams.md`: a Mermaid fence hunk.
+ * - `system.calm.json`: one diagram hunk that replaces the whole file.
+ *
+ * Behind a flag, because a pending proposal changes what these tabs show, and
+ * other verifications read the same files.
+ */
+const HUNK_BLOCKS_DOC = "specifications/core/PST-project-storage.md";
+const MD_BODY_STORAGE = `# Project storage
+
+The project keeps its state in plain files under the worktree. Nothing is held in a database, so a reader can inspect every byte of it with ordinary tools and compare two revisions with ordinary diff.
+
+## Layout
+
+Each artifact lives at the path the author gave it. The app adds no wrapper folder and renames nothing on save, so the tree on disk is the tree in the Library.
+
+Drafts live under \`.synthesis/drafts\`, one folder per draft. A draft folder holds the draft's files, its discussion log, and the proposals that agents made against it.
+
+Proposals stay private to the author until a graduation publishes them. Nothing in a proposal reaches the main branch before the author accepts it.
+
+## Writes
+
+A save writes a temporary file first and renames it over the target, so a crash leaves the old bytes or the new bytes and never a mix of both.
+
+The app checks the checksum before every write. A file that changed on disk since the last read is reported to the author rather than overwritten.
+
+## Reads
+
+A read returns the bytes and their checksum together, so the next write can prove that it starts from what the author saw.
+`;
+
+function anchorFor(body: string, start: number, end: number) {
+  return {
+    lead: body.slice(Math.max(0, start - 40), start),
+    trail: body.slice(end, end + 40),
+    hint_start: start,
+    hint_end: end,
+  };
+}
+
+function hunkOn(
+  body: string,
+  id: string,
+  kind: "replace" | "add" | "del",
+  before: string | null,
+  after: string | null,
+  at?: number,
+  diagram = false,
+): any {
+  const start = before !== null ? body.indexOf(before) : (at ?? 0);
+  if (start === -1) throw new Error(`hunk ${id}: text not in body`);
+  const end = start + (before?.length ?? 0);
+  return {
+    id,
+    kind,
+    revision: 0,
+    note: null,
+    before,
+    after,
+    anchor: anchorFor(body, start, end),
+    ...(diagram ? { diagram: true } : {}),
+  };
+}
+
+/** The whole fence of the given language, from its opening to its closing line. */
+function fenceIn(body: string, lang: string): string {
+  const open = body.indexOf("```" + lang);
+  const close = body.indexOf("\n```", open + 3);
+  return body.slice(open, close + 4);
+}
+
+let hunkBlocksSeeded = false;
+function seedHunkBlockProposals(): void {
+  if (hunkBlocksSeeded || !harnessFlag("hunkBlocks")) return;
+  hunkBlocksSeeded = true;
+  const rowFor = (id: string, artifactId: string, rationale: string) => ({
+    id,
+    artifactId,
+    path: artifactId,
+    agent,
+    rationale,
+    threadId: `t-${id}`,
+    commentId: `t-${id}-c1`,
+    state: "pending",
+    originChecksum: `sha-cand-${id}-0`,
+    candidateEdited: false,
+    commentOwed: false,
+    createdAt: "2026-12-01T09:14:00Z",
+  });
+
+  // The Markdown text hunks.
+  const doc = MD_BODY_STORAGE;
+  const para1 =
+    "The project keeps its state in plain files under the worktree. Nothing is held in a database, so a reader can inspect every byte of it with ordinary tools and compare two revisions with ordinary diff.";
+  const removed =
+    "Drafts live under `.synthesis/drafts`, one folder per draft. A draft folder holds the draft's files, its discussion log, and the proposals that agents made against it.\n\n" +
+    "Proposals stay private to the author until a graduation publishes them. Nothing in a proposal reaches the main branch before the author accepts it.\n\n";
+  const insertAfter = "is reported to the author rather than overwritten.\n\n";
+  const insertAt = doc.indexOf(insertAfter) + insertAfter.length;
+  promptHunks["hb-doc"] = [
+    hunkOn(doc, "hb-doc-h1", "replace", para1,
+      "All project state is plain text in the worktree. No database stands between the author and the bytes, so ordinary tools read every file and ordinary diff compares any two revisions."),
+    hunkOn(doc, "hb-doc-h2", "replace",
+      "renames nothing on save, so the tree on disk is the tree in the Library.",
+      "keeps every name exactly as the author typed it."),
+    hunkOn(doc, "hb-doc-h3", "del", removed, null),
+    hunkOn(doc, "hb-doc-h4", "add", null,
+      "A write that fails leaves the checksum as it was, so the next save makes the same check again and the author sees the same report.\n\n",
+      insertAt),
+  ];
+  promptProposalContent["hb-doc"] = doc;
+
+  // The CALM fence hunk.
+  const calmDoc = MD_BODY_CALM_FENCE;
+  const calmFence = fenceIn(calmDoc, "calm");
+  const threeTier = CALM_TEMPLATES.find((t) => t.key === "three-tier")?.source.trim() ?? "";
+  promptHunks["hb-calm"] = [
+    hunkOn(calmDoc, "hb-calm-h1", "replace", calmFence, "```calm\n" + threeTier + "\n```", undefined, true),
+  ];
+  promptProposalContent["hb-calm"] = calmDoc;
+
+  // The Mermaid fence hunk.
+  const diaDoc = MD_BODY_DIAGRAMS;
+  const mermaidFence = fenceIn(diaDoc, "mermaid");
+  promptHunks["hb-mermaid"] = [
+    hunkOn(diaDoc, "hb-mermaid-h1", "replace", mermaidFence,
+      mermaidFence.replace("  B -->|no| A", "  B -->|no| D[Retry]\n  D --> A"), undefined, true),
+  ];
+  promptProposalContent["hb-mermaid"] = diaDoc;
+
+  // The whole Architecture file.
+  const arch = "architecture/system.calm.json";
+  const deployed = CALM_TEMPLATES.find((t) => t.key === "deployed")?.source ?? "";
+  promptHunks["hb-arch"] = [
+    hunkOn(CALM_ARCHITECTURE_BODY, "hb-arch-h1", "replace", CALM_ARCHITECTURE_BODY,
+      deployed.endsWith("\n") ? deployed : deployed + "\n", undefined, true),
+  ];
+  promptProposalContent["hb-arch"] = CALM_ARCHITECTURE_BODY;
+
+  promptProposalsByArtifact[HUNK_BLOCKS_DOC] = [
+    rowFor("hb-doc", HUNK_BLOCKS_DOC, "The opening reads better as two short claims, and the draft folder detail belongs in the drafts spec."),
+  ];
+  promptProposalsByArtifact["specifications/ui/CLM-calm-fence.md"] = [
+    rowFor("hb-calm", "specifications/ui/CLM-calm-fence.md", "The architecture is a three-tier web application now."),
+  ];
+  promptProposalsByArtifact["specifications/ui/DIA-diagrams.md"] = [
+    rowFor("hb-mermaid", "specifications/ui/DIA-diagrams.md", "The no branch goes through a retry step."),
+  ];
+  promptProposalsByArtifact[arch] = [
+    rowFor("hb-arch", arch, "The system is deployed services now."),
+  ];
 }
 
 /**
@@ -9404,30 +9588,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         return { body: longDiffRevisions().new, checksum: "sha-1" };
       // EDT-FR-73: a file whose name is not `.md` is a source file, and serving
       // it Markdown would hide the whole of what its surface does.
-      const ext = String(a.id).split("/").pop()?.split(".").pop() ?? "";
-      const source = SOURCE_BODIES[ext.toLowerCase()];
-      return {
-        body: String(a.id).endsWith(".flow.md")
-          ? FLOW_PLAN_BODY
-          : String(a.id).endsWith(".calm.json")
-          ? CALM_ARCHITECTURE_BODY
-          : source !== undefined
-            ? source
-            : String(a.id).endsWith("EDT-editor.md")
-              ? MD_BODY_FM
-              : String(a.id).endsWith("CLM-calm-fence.md")
-                ? MD_BODY_CALM_FENCE
-              : String(a.id).endsWith("DIA-diagrams.md")
-                ? MD_BODY_DIAGRAMS
-                : String(a.id).endsWith("MKP-markup.md")
-                ? MD_BODY_MARKUP
-                : String(a.id).endsWith("FID-fidelity.md")
-                ? MD_BODY_FIDELITY
-                : String(a.id).endsWith("SKILL.md")
-                  ? MD_BODY_SKILL
-                  : MD_BODY,
-        checksum: "sha-1",
-      };
+      return { body: seededArtifactBody(String(a.id)), checksum: "sha-1" };
     }
     case "open_artifact_by_id": {
       // PST-FR-QQAE: the answer carries the resolved type of the file, which
@@ -10886,6 +11047,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      */
     case "list_prompt_change_proposals":
       if (harnessFlag("promptProposalsUnreadable")) throw "proposals_unreadable";
+      seedHunkBlockProposals();
       return (promptProposalsByArtifact[String(a.artifactId ?? "")] ?? []).map((row) =>
         withLedger(row),
       );

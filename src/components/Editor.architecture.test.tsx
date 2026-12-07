@@ -213,7 +213,6 @@ describe("the Architecture tab", () => {
       loaded: true,
       buffer: SOURCE,
       findActive: false,
-      reviewing: false,
       sourceRef,
     };
     const { result, rerender } = renderHook(
@@ -284,23 +283,4 @@ describe("the Architecture tab", () => {
     expect(screen.getByRole("complementary", { name: "Details" })).toBeInTheDocument();
   });
 
-  it("CAD-FR-PVCT: a proposed change under review shows on the Source view", () => {
-    const sourceRef = { current: null };
-    const { result, rerender } = renderHook(
-      ({ reviewing }: { reviewing: boolean }) =>
-        useArchitectureView({
-          architecture: true,
-          loaded: true,
-          buffer: SOURCE,
-          findActive: false,
-          focusedThread: null,
-          reviewing,
-          sourceRef,
-        }),
-      { initialProps: { reviewing: false } },
-    );
-    expect(result.current.view).toBe("diagram");
-    rerender({ reviewing: true });
-    expect(result.current.view).toBe("source");
-  });
 });

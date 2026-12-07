@@ -91,7 +91,10 @@ function figureNode(hunk: DecoratedHunk, focused: boolean, label: string): HTMLE
   figure.className = `${HUNK_CLASS}__diagram`;
   body.appendChild(figure);
   box.append(gutter, tag, body);
-  teardowns.set(box, mountDiagramFigure(figure, hunk.diagram?.newSource ?? ""));
+  teardowns.set(
+    box,
+    mountDiagramFigure(figure, hunk.diagram?.newSource ?? "", hunk.diagram?.kind ?? "mermaid"),
+  );
   announce(box);
   return box;
 }
@@ -175,7 +178,7 @@ export function diagramDecorations(
 
   const figure = () => figureNode(hunk, focused, label);
   const foot = () => footNode(hunk, focused, label, footWords(hunk));
-  const diagramKey = `${key}:diagram:${hunk.diagram?.newSource ?? ""}`;
+  const diagramKey = `${key}:diagram:${hunk.diagram?.kind ?? ""}:${hunk.diagram?.newSource ?? ""}`;
 
   if (hunk.kind === "add") {
     // A rejected addition has no new diagram to show, and holds the chip's place.

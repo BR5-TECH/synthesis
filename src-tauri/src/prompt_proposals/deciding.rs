@@ -78,7 +78,9 @@ where
     // PCP-FR-12 / PCP-FR-19: an acceptance refuses a target that is gone or no
     // longer a prompt; a rejection clears such a proposal.
     if decision == Decision::Accept {
-        require_prompt_artifact(root, &record.artifact_id)?;
+        // PCP-FR-19 / PCP-FR-BPII: a diagram hunk of an Architecture file is
+        // accepted too.
+        require_proposable_artifact(root, &record.artifact_id, hunk_is_diagram(&record, hunk))?;
     }
 
     let (thread_artifact, discussion) = locate_thread(root, store, &record.thread_id)?;
@@ -209,4 +211,10 @@ pub fn hold_hunk_impl(
     root.write_toml_atomic(at(&dir, proposal_id, RECORD_EXT), &record)
         .map_err(|e| e.to_string())?;
     Ok(record)
+}
+
+/// PCP-FR-BPII: whether the ledger row of `hunk` is a diagram hunk. No hunk,
+/// or a hunk the ledger does not hold, is not one.
+pub(super) fn hunk_is_diagram(record: &PromptChangeProposal, hunk: Option<&str>) -> bool {
+    hunk.is_some_and(|id| record.ledger.iter().any(|row| row.id == id && row.diagram))
 }

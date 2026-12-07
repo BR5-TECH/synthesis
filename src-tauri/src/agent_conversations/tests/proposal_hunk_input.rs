@@ -29,6 +29,7 @@ fn record_one(
                 trail: None,
                 note: None,
                 diagram: false,
+                diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
             }],
             rationale: "The opening buries the point.",
             agent: &crate::comments::Participant::Agent {

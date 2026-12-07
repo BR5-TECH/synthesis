@@ -46,7 +46,6 @@ export function useArchitectureView({
   buffer,
   findActive,
   focusedThread,
-  reviewing,
   sourceRef,
 }: {
   architecture: boolean;
@@ -55,8 +54,6 @@ export function useArchitectureView({
   buffer: string;
   findActive: boolean;
   focusedThread: string | null;
-  /** A proposed change is under review, which shows on the source surface. */
-  reviewing: boolean;
   sourceRef: React.RefObject<HTMLTextAreaElement | null>;
 }): ArchitectureViewState {
   const [view, setView] = useState<ArchitectureMode | null>(null);
@@ -83,19 +80,18 @@ export function useArchitectureView({
   }, []);
 
   // CAD-FR-PVCT: opening Find and activating a comment thread switch to the
-  // source text, which they work on. The start of a review of a proposed
-  // change does too, because the review shows on the source surface. Each is
-  // the moment it starts: the author can then switch back to the diagram.
-  const opened = useRef({ findActive, focusedThread, reviewing });
+  // source text, which they work on. Each is the moment it starts: the author
+  // can then switch back to the diagram. CAD-FR-EZPB: the start of a review
+  // does not change the view, because each view shows the review.
+  const opened = useRef({ findActive, focusedThread });
   useEffect(() => {
     const last = opened.current;
-    opened.current = { findActive, focusedThread, reviewing };
+    opened.current = { findActive, focusedThread };
     const started =
       (findActive && !last.findActive) ||
-      (focusedThread !== null && focusedThread !== last.focusedThread) ||
-      (reviewing && !last.reviewing);
+      (focusedThread !== null && focusedThread !== last.focusedThread);
     if (started && viewRef.current === "diagram") switchTo("source");
-  }, [findActive, focusedThread, reviewing, switchTo]);
+  }, [findActive, focusedThread, switchTo]);
 
   const showSource = useCallback(
     (line?: number) => {

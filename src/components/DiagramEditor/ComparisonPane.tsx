@@ -11,6 +11,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { logWarn } from "../../logging";
+import type { DiagramKind } from "../diagramKind";
+import { CalmPaneDiagram, PaneFailure } from "./ComparisonCalm";
 import { Icon } from "../icons";
 import { diagramElement } from "../markdownMermaidRender";
 import { NO_DIAGRAM } from "./DiagramPreview";
@@ -32,9 +34,12 @@ export function ComparisonPane({
   heading,
   source,
   emptyStatement,
+  kind = "mermaid",
 }: {
   label: string;
   heading: string;
+  /** CAD-FR-GLCQ: the kind of the diagram, which decides its render. */
+  kind?: DiagramKind;
   /** The source of the diagram, or null where the pane holds no diagram. */
   source: string | null;
   /** What the pane says when it holds no diagram. */
@@ -47,6 +52,8 @@ export function ComparisonPane({
         <p className="diagram-comparison__empty" data-testid="comparison-empty">
           {emptyStatement}
         </p>
+      ) : kind === "calm" ? (
+        <CalmPaneDiagram source={source} label={label} />
       ) : (
         <PaneDiagram source={source} label={label} />
       )}
@@ -69,17 +76,7 @@ function PaneDiagram({ source, label }: { source: string; label: string }) {
     // EDT-FR-XTEB: the source and the message. Both are text, so nothing in the
     // message of the library or in the source is read as markup.
     return (
-      <div className="diagram-comparison__failed doc">
-        <div className="mermaid-error diagram-editor__error" role="alert">
-          <span className="mermaid-error__summary">Diagram error: {failed.summary}</span>
-          {failed.detail !== undefined && (
-            <span className="mermaid-error__detail">{failed.detail}</span>
-          )}
-        </div>
-        <pre className="diagram-comparison__source" aria-label={`${label} source`}>
-          {source}
-        </pre>
-      </div>
+      <PaneFailure summary={failed.summary} detail={failed.detail} source={source} label={label} />
     );
   }
   if (empty) return <p className="diagram-comparison__empty">{NO_DIAGRAM}</p>;

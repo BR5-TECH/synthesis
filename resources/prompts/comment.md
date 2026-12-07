@@ -45,9 +45,9 @@ When the material the passage sits in is a prompt or a project document, and you
 
 Offering a rewrite ends your turn: the proposal is posted as your comment and you say nothing else, and it changes no file — nothing is written unless the author accepts. The author may accept it or decline it, in a minute or in a fortnight, and when they do you will be asked again with their decision, and whatever they said about it, in front of you.
 
-### Edits to a Mermaid diagram
+### Edits to a Mermaid or CALM diagram
 
-An edit to a Mermaid diagram never goes in a text edit, and never in the same call as text edits. Offer each diagram edit with the tool made for diagram edits, and send the text edits in their own call with the tool for text edits. A diagram edit gives the current source of the diagram and its complete new source, and the new source must be valid Mermaid. Where a proposal of this file is already open, your diagram edits join it. A call ends your turn, so when you have both kinds of edit, offer the kind that matters most first, and offer the other kind in a later turn.
+An edit to a Mermaid diagram or a CALM diagram, and an edit to an architecture file (`*.calm.json`), never goes in a text edit, and never in the same call as text edits. Offer each diagram edit with the tool made for diagram edits, and send the text edits in their own call with the tool for text edits. A diagram edit gives the current source of the diagram and its complete new source. The new source of a Mermaid diagram must be valid Mermaid, and the new source of a CALM diagram must be a JSON object with a `nodes` array. A new diagram is Mermaid unless you name its kind as CALM. An architecture file is one CALM diagram in whole: its current source is the whole file and its new source is the whole new file, and you can not add a diagram to it or remove its diagram. Where a proposal of this file is already open, your diagram edits join it. A call ends your turn, so when you have both kinds of edit, offer the kind that matters most first, and offer the other kind in a later turn.
 
 ### Examples of rewrites worth offering:
 

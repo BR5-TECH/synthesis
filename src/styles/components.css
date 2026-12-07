@@ -19,6 +19,7 @@
 @import "./components/indexing.css";
 @import "./components/drafts-panel.css";
 @import "./components/draft-discussion.css";
+@import "./components/hunk-blocks.css";
 @import "./components/change-ruler.css";
 @import "./components/diagram-hunk.css";
 @import "./components/discussion-surface.css";

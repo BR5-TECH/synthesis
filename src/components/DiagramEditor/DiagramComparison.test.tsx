@@ -9,6 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("mermaid", async () => (await import("../../test/mermaidMock")).mermaidModule);
+vi.mock("@xyflow/react", async (importOriginal) =>
+  (await import("../../test/calmMock")).xyflowModule(await importOriginal()),
+);
 
 import { DiagramComparisonHost } from "./index";
 import {
@@ -24,6 +27,9 @@ import {
 } from "./store";
 import { resetMermaidMock } from "../../test/mermaidMock";
 import { resetMermaidForTest } from "../markdownMermaidRender";
+import { readCalm, resetCalmForTest } from "../../calm/read";
+import { CALM_TEMPLATES } from "../../calm/templates";
+import { NO_NODES_STATEMENT } from "../../calm/types";
 
 const OLD = "flowchart TD\n  A --> B";
 const NEW = "flowchart TD\n  A --> B\n  B --> C";
@@ -31,6 +37,7 @@ const NEW = "flowchart TD\n  A --> B\n  B --> C";
 function content(over: Partial<ComparisonContent> = {}): ComparisonContent {
   return {
     hunkId: "h1",
+    kind: "mermaid",
     oldSource: OLD,
     newSource: NEW,
     canReject: true,
@@ -51,7 +58,7 @@ function open(
   act(() => openComparison("review:p1", "pending", c, opener, fallback));
 }
 
-const dialog = () => screen.getByRole("dialog", { name: "Compare Mermaid diagrams" });
+const dialog = () => screen.getByRole("dialog", { name: "Compare diagrams" });
 
 async function sourceIn(name: string): Promise<string> {
   const pane = within(dialog()).getByRole("region", { name });
@@ -63,7 +70,16 @@ async function sourceIn(name: string): Promise<string> {
   return svg.getAttribute("data-source") ?? "";
 }
 
-beforeEach(() => {
+const CALM_OLD = CALM_TEMPLATES.find((t) => t.key === "minimal")!.source;
+const CALM_NEW = CALM_TEMPLATES.find((t) => t.key === "flow")!.source;
+const CALM_EMPTY = JSON.stringify({ nodes: [] });
+
+beforeEach(async () => {
+  resetCalmForTest();
+  // A warm cache keeps the layout out of the limit of each `findBy`.
+  await readCalm(CALM_OLD);
+  await readCalm(CALM_NEW);
+  await readCalm(CALM_EMPTY);
   resetMermaidForTest();
   resetMermaidMock();
   resetDiagramEditorForTest();
@@ -110,6 +126,34 @@ describe("the panes (EDT-FR-NZLC, DCR-FR-ESIY)", () => {
     const right = within(dialog()).getByRole("region", { name: "Proposed diagram" });
     expect(within(right).getByText("Diagram removed")).toBeInTheDocument();
     expect(await sourceIn("Current diagram")).toBe(OLD);
+  });
+
+  it("CAD-FR-GLCQ: a CALM addition says No diagram yet on the left, and a CALM removal says Diagram removed on the right", async () => {
+    open(content({ kind: "calm", oldSource: null, newSource: CALM_NEW }));
+    const left = within(dialog()).getByRole("region", { name: "Current diagram" });
+    expect(within(left).getByText("No diagram yet")).toBeInTheDocument();
+    const right = within(dialog()).getByRole("region", { name: "Proposed diagram" });
+    expect(
+      await within(right).findByRole("img", { name: "CALM architecture diagram" }),
+    ).toBeInTheDocument();
+    expect(within(right).getAllByText("Payment gateway").length).toBeGreaterThan(0);
+
+    act(() => closeComparison("close"));
+    open(content({ kind: "calm", oldSource: CALM_OLD, newSource: null }));
+    const removed = within(dialog()).getByRole("region", { name: "Proposed diagram" });
+    expect(within(removed).getByText("Diagram removed")).toBeInTheDocument();
+    const current = within(dialog()).getByRole("region", { name: "Current diagram" });
+    expect(
+      await within(current).findByRole("img", { name: "CALM architecture diagram" }),
+    ).toBeInTheDocument();
+    expect(within(current).getAllByText("Service").length).toBeGreaterThan(0);
+  });
+
+  it("CAD-FR-GLCQ: a CALM source with no nodes says so in its pane", async () => {
+    open(content({ kind: "calm", oldSource: CALM_OLD, newSource: CALM_EMPTY }));
+    const right = within(dialog()).getByRole("region", { name: "Proposed diagram" });
+    expect(await within(right).findByText(NO_NODES_STATEMENT)).toBeInTheDocument();
+    expect(within(right).queryByRole("img")).toBeNull();
   });
 
   it("EDT-FR-JMTD: a source that does not render shows its source and the message in its pane, and the other pane is not affected", async () => {
@@ -354,7 +398,7 @@ describe("a floating overlay (EDT-FR-TOVY, EDT-FR-PQAS, PCR-FR-TNQA)", () => {
     fireEvent.click(within(dialog()).getByRole("button", { name: "Accept" }));
     // The confirmation of a write opens and closes the other overlays.
     act(() => closeDiagramEditor("other-overlay"));
-    expect(screen.getByRole("dialog", { name: "Compare Mermaid diagrams" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Compare diagrams" })).toBeInTheDocument();
     // A key in that dialog is not taken back into the pop-up.
     const outside = document.createElement("button");
     document.body.append(outside);

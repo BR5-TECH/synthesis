@@ -119,6 +119,37 @@ fn every_refusal_message_is_plain_and_carries_no_implementation_detail() {
             of: 4,
             update: false,
         },
+        // PDM-FR-KLQK, PDM-FR-NSGU, PDM-FR-GOEY: the CALM refusals join the
+        // group too.
+        ToolRefusal::NotValidCalm {
+            error: crate::tools::propose_diagram_changes::CALM_NOT_AN_OBJECT.to_string(),
+            at: 1,
+            of: 2,
+            update: true,
+        },
+        ToolRefusal::InvalidDiagramAt {
+            message: crate::tools::propose_diagram_changes::ARCHITECTURE_ONE_DIAGRAM,
+            at: 1,
+            of: 1,
+        },
+        ToolRefusal::InvalidDiagramAt {
+            message: crate::tools::propose_diagram_changes::UNKNOWN_DIAGRAM_KIND,
+            at: 2,
+            of: 2,
+        },
+        // PPC-FR-RSDW, PPC-FR-NHUB, PDC-FR-JJTZ: the refusals of a text change
+        // to a diagram.
+        ToolRefusal::ArchitectureFile("docs/system.calm.json".to_string()),
+        ToolRefusal::InvalidArgumentsAt {
+            message: crate::tools::propose_prompt_changes::PROPOSAL_INSIDE_DIAGRAM,
+            at: 3,
+            of: 8,
+        },
+        ToolRefusal::InvalidArgumentsAt {
+            message: crate::tools::propose_draft_changes::PROPOSAL_INSIDE_DIAGRAM,
+            at: 1,
+            of: 2,
+        },
         // MDT-FR-OTUZ, MDT-FR-TWVZ, MDT-FR-TVWI, MDT-FR-VHHI: this tool's own
         // refusals join the group and are held to exactly the same rules.
         ToolRefusal::InvalidArguments(crate::tools::MEASURE_NOT_ONE_TARGET),
@@ -185,6 +216,8 @@ fn every_refusal_message_is_plain_and_carries_no_implementation_detail() {
         | ToolRefusal::InvalidUpdateAt { .. }
         | ToolRefusal::InvalidDiagramAt { .. }
         | ToolRefusal::NotValidMermaid { .. }
+        | ToolRefusal::NotValidCalm { .. }
+        | ToolRefusal::ArchitectureFile(_)
         | ToolRefusal::InvalidSurface { .. }
         | ToolRefusal::NotADocumentConversation
         | ToolRefusal::SkillNotFound

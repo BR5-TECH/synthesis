@@ -142,6 +142,7 @@ impl Fixture {
             trail: None,
             note: None,
             diagram: false,
+            diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
         }]
     }
 

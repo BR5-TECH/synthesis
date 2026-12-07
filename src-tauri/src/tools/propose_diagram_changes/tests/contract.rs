@@ -54,8 +54,12 @@ fn the_definition_is_the_fixed_text_with_four_arguments() {
     let item = &schema["properties"]["diagrams"]["items"];
     assert_eq!(
         keys(&item["properties"]),
-        ["after", "after_text", "before", "lead", "note", "trail"],
+        ["after", "after_text", "before", "kind", "lead", "note", "trail"],
     );
+    // PDM-FR-GOEY: the schema lists the two diagram kinds, for a diagram edit
+    // and for an entry of `updates`.
+    let kinds = serde_json::json!(["mermaid", "calm"]);
+    assert_eq!(item["properties"]["kind"]["enum"], kinds);
     for (name, property) in item["properties"].as_object().expect("properties") {
         assert!(
             property["description"].as_str().is_some_and(|d| !d.is_empty()),
@@ -67,6 +71,7 @@ fn the_definition_is_the_fixed_text_with_four_arguments() {
         entry["properties"]["action"]["enum"],
         serde_json::json!(["change", "add", "withdraw"]),
     );
+    assert_eq!(entry["properties"]["kind"]["enum"], kinds);
 }
 
 // PDM-FR-MBHW: neither the description nor the schema varies by origin, by
@@ -119,13 +124,21 @@ fn no_argument_names_a_conversation_an_agent_or_a_participant() {
 fn the_description_states_the_rules_the_model_must_keep() {
     assert!(DESCRIPTION.contains("An edit to a diagram never goes in a text edit"));
     assert!(DESCRIPTION.contains("leave out the fence markers"));
-    assert!(DESCRIPTION.contains("The new source must be valid Mermaid."));
+    assert!(DESCRIPTION.contains(
+        "The new source must be valid Mermaid for a Mermaid diagram, and a JSON object with a `nodes` array for a CALM diagram."
+    ));
+    // PDM-FR-GOEY, PDM-FR-NSGU: an addition names its kind, and an
+    // architecture file is changed in whole.
+    assert!(DESCRIPTION.contains("give `kind` `calm` for a CALM diagram"));
+    assert!(DESCRIPTION.contains("For an architecture file, `before` is the whole file"));
     assert!(DESCRIPTION.contains("one `<spoken>…</spoken>` tag in `rationale`"));
     assert!(DESCRIPTION.contains("A rationale with no tag is refused."));
     assert!(DESCRIPTION.contains("`updates`"));
     assert!(RATIONALE_DESCRIPTION.contains("`<spoken>…</spoken>`"));
     // The first sentence tells this tool from the two text tools.
-    assert!(DESCRIPTION.starts_with("Propose edits to Mermaid diagrams"));
+    assert!(
+        DESCRIPTION.starts_with("Propose edits to Mermaid diagrams and CALM architecture diagrams")
+    );
 }
 
 // PDM-FR-JLYU: the output is the fact of the proposal, with no id and no part of
@@ -157,8 +170,11 @@ fn the_call_waits_for_nothing() {
 // its check reach no network client.
 #[test]
 fn the_tool_reaches_no_network() {
-    for source in [include_str!("../../propose_diagram_changes.rs"), include_str!("../validate.rs")]
-    {
+    for source in [
+        include_str!("../../propose_diagram_changes.rs"),
+        include_str!("../validate.rs"),
+        include_str!("../forms.rs"),
+    ] {
         for word in ["reqwest", "hyper", "TcpStream", "http://", "https://"] {
             assert!(!source.contains(word), "the tool reaches no network: {word}");
         }

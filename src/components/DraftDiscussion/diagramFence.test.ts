@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { diagramSourceOf } from "./diagramFence";
+import { diagramChangeOf, diagramFenceOf, diagramSourceOf } from "./diagramFence";
 
 describe("diagramSourceOf", () => {
   it("DCR-FR-JKVA: reads the source between backtick fences", () => {
@@ -63,5 +63,55 @@ describe("diagramSourceOf", () => {
     expect(diagramSourceOf("plain text")).toBeNull();
     expect(diagramSourceOf("```js\nlet a = 1;\n```")).toBeNull();
     expect(diagramSourceOf("```mermaidish\nA\n```")).toBeNull();
+    expect(diagramSourceOf("```calmer\n{}\n```")).toBeNull();
+  });
+});
+
+describe("diagramFenceOf", () => {
+  it("DCP-FR-QRVD, DCP-FR-HXNP: reads the kind of a Mermaid fence and of a CALM fence, without regard to case", () => {
+    expect(diagramFenceOf("```mermaid\nflowchart TD\n```")).toEqual({
+      kind: "mermaid",
+      source: "flowchart TD",
+    });
+    expect(diagramFenceOf('```calm\n{"nodes": []}\n```')).toEqual({
+      kind: "calm",
+      source: '{"nodes": []}',
+    });
+    expect(diagramFenceOf('~~~CALM\n{"nodes": []}\n~~~')?.kind).toBe("calm");
+  });
+});
+
+describe("diagramChangeOf", () => {
+  const CALM_OLD = '```calm\n{"nodes": []}\n```';
+  const CALM_NEW = '```calm\n{"nodes": [{"unique-id": "a"}]}\n```';
+
+  it("DCR-FR-JKVA, DCR-FR-XNPE: a change of a CALM fence keeps its kind and both sources", () => {
+    expect(diagramChangeOf({ kind: "replace", before: CALM_OLD, after: CALM_NEW })).toEqual({
+      kind: "calm",
+      oldSource: '{"nodes": []}',
+      newSource: '{"nodes": [{"unique-id": "a"}]}',
+    });
+  });
+
+  it("DCR-FR-JKVA: an addition takes the kind of its new fence, and a removal the kind of its old one", () => {
+    expect(diagramChangeOf({ kind: "add", before: null, after: `\n\n${CALM_NEW}` })).toMatchObject({
+      kind: "calm",
+      oldSource: null,
+    });
+    expect(diagramChangeOf({ kind: "del", before: CALM_OLD, after: null })).toMatchObject({
+      kind: "calm",
+      newSource: null,
+    });
+    expect(diagramChangeOf({ kind: "del", before: "```mermaid\nA\n```" }).kind).toBe("mermaid");
+  });
+
+  it("PCP-FR-BPII: a change with no fence on either side is the whole of an Architecture file", () => {
+    const before = '{"nodes": []}\n';
+    const after = '{"nodes": [{"unique-id": "a"}]}\n';
+    expect(diagramChangeOf({ kind: "replace", before, after })).toEqual({
+      kind: "calm",
+      oldSource: before,
+      newSource: after,
+    });
   });
 });

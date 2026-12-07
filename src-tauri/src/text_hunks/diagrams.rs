@@ -1,16 +1,19 @@
 //! Turning a diagram hunk into fence text before it is placed
 //! (`DCP-draft-change-proposals.md` DCP-FR-WSLE, DCP-FR-HXNP).
 //!
-//! The agent gives a diagram change as Mermaid sources. A hunk holds text and
+//! The agent gives a diagram change as diagram sources. A hunk holds text and
 //! an acceptance is one splice (DCP-FR-12), so this step finds the fence the
 //! `before` source names, and builds the text that replaces it. The result goes
 //! on through the same record and the same ledger as any text hunk.
 //!
-//! Pure over `&str`. It judges no source (PDM-FR-HOQI).
+//! An Architecture file is one CALM diagram with no fence (PCP-FR-BPII). Its
+//! diagram hunk names the whole file and replaces the whole file.
+//!
+//! Pure over `&str`. It judges no source (PDM-FR-HOQI, PDM-FR-KLQK).
 
 use super::anchors::{normalise_newlines, HunkKind};
-use super::fences::{code_block_ranges, comparable, find_fences, Fence};
-use super::hunks::{find_run, PlanError, ProposedHunk};
+use super::fences::{code_block_ranges, comparable, named_fences, DiagramKind, Fence};
+use super::hunks::{find_run, DiagramForm, PlanError, ProposedHunk};
 
 /// A diagram hunk in its text form, and the byte range of the prompt it covers.
 pub(super) struct Placed {
@@ -27,10 +30,36 @@ pub(super) struct Placed {
 pub(super) fn place(prompt: &str, item: &ProposedHunk, at: usize) -> Result<Placed, PlanError> {
     let lead = normalise_newlines(item.lead.as_deref().unwrap_or(""));
     let trail = normalise_newlines(item.trail.as_deref().unwrap_or(""));
-    match item.kind {
-        HunkKind::Add => place_addition(prompt, item, &lead, &trail, at),
-        HunkKind::Del | HunkKind::Replace => place_fence(prompt, item, &lead, &trail, at),
+    match (item.diagram_form, item.kind) {
+        (DiagramForm::WholeFile, HunkKind::Replace) => place_whole(prompt, item, at),
+        // PDM-FR-NSGU: the one diagram of an Architecture file is not added or
+        // removed. The tool refuses both before it records.
+        (DiagramForm::WholeFile, HunkKind::Add | HunkKind::Del) => Err(PlanError::AnchorLost(at)),
+        (DiagramForm::Fence(kind), HunkKind::Add) => {
+            place_addition(prompt, item, kind, &lead, &trail, at)
+        }
+        (DiagramForm::Fence(_), HunkKind::Del | HunkKind::Replace) => {
+            place_fence(prompt, item, &lead, &trail, at)
+        }
     }
+}
+
+/// PCP-FR-BPII, PDM-FR-NSGU: a change of the whole file. `before` must equal
+/// the whole file, compared as two sources are compared. The new file keeps
+/// the final line break of the file where the file has one.
+fn place_whole(prompt: &str, item: &ProposedHunk, at: usize) -> Result<Placed, PlanError> {
+    let wanted = comparable(item.before.as_deref().unwrap_or(""));
+    if wanted.is_empty() || comparable(prompt) != wanted {
+        return Err(PlanError::AnchorLost(at));
+    }
+    let mut after = comparable(item.after.as_deref().unwrap_or(""));
+    if prompt.ends_with('\n') && !after.is_empty() {
+        after.push('\n');
+    }
+    Ok(Placed {
+        hunk: text_form(item, Some(prompt.to_string()), Some(after)),
+        range: (0, prompt.len()),
+    })
 }
 
 /// An insertion of a new fence after the end of the line that holds the text
@@ -39,13 +68,16 @@ pub(super) fn place(prompt: &str, item: &ProposedHunk, at: usize) -> Result<Plac
 fn place_addition(
     prompt: &str,
     item: &ProposedHunk,
+    kind: DiagramKind,
     lead: &str,
     trail: &str,
     at: usize,
 ) -> Result<Placed, PlanError> {
     let follows = normalise_newlines(item.after_text.as_deref().unwrap_or(""));
     let source = comparable(item.after.as_deref().unwrap_or(""));
-    let fence = fence_text("```mermaid", &source, "", "```");
+    // DCP-FR-WSLE: the opening line of the new fence names its kind.
+    let opening = format!("```{}", kind.as_str());
+    let fence = fence_text(&opening, &source, "", "```");
     let (point, after) = if follows.is_empty() && lead.is_empty() && trail.is_empty() {
         // As for a text insertion: only an empty prompt has one place for it.
         if !prompt.is_empty() {
@@ -75,15 +107,9 @@ fn place_fence(
     trail: &str,
     at: usize,
 ) -> Result<Placed, PlanError> {
-    let wanted = comparable(item.before.as_deref().unwrap_or(""));
-    if wanted.is_empty() {
-        return Err(PlanError::AnchorLost(at));
-    }
-    let mut candidates: Vec<Fence> = find_fences(prompt)
-        .into_iter()
-        .filter(|f| comparable(&f.source) == wanted)
-        .filter(|f| prompt[..f.start].ends_with(lead) && prompt[f.end..].starts_with(trail))
-        .collect();
+    // DCP-FR-HXNP: a fence of either kind whose source equals `before`.
+    let mut candidates: Vec<Fence> =
+        named_fences(prompt, item.before.as_deref().unwrap_or(""), lead, trail);
     let fence = match candidates.len() {
         0 => return Err(PlanError::AnchorLost(at)),
         1 => candidates.remove(0),
@@ -132,5 +158,6 @@ fn text_form(item: &ProposedHunk, before: Option<String>, after: Option<String>)
         trail: None,
         note: item.note.clone(),
         diagram: true,
+        diagram_form: item.diagram_form,
     }
 }

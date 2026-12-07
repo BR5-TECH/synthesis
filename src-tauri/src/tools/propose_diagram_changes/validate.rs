@@ -1,5 +1,9 @@
 //! The check of a new diagram source (`PDM-propose-diagram-changes-tool.md`
-//! PDM-FR-HOQI, PDM-FR-CEZB).
+//! PDM-FR-HOQI, PDM-FR-KLQK, PDM-FR-CEZB).
+//!
+//! A CALM source is valid when it is JSON whose top level is an object that
+//! holds a `nodes` array. The tool checks no more than that: the read of the
+//! Editor decides what the author sees (PDM-FR-KLQK).
 //!
 //! A source is valid when `merman`, the Rust Mermaid parser of the backend,
 //! reads it as a diagram. The Editor renders with the JavaScript `mermaid`
@@ -28,6 +32,10 @@ pub enum SourceFault {
     /// PDM-FR-HOQI: the source does not parse as Mermaid. Carries the parse
     /// error, cut to `ERROR_CHARS`.
     NotMermaid(String),
+    /// PDM-FR-KLQK: the source is not a CALM document. Carries the reason:
+    /// the JSON parse error, cut to `ERROR_CHARS`, or the fixed text of a top
+    /// level that is not an object with a `nodes` array.
+    NotCalm(String),
     /// PDM-FR-CEZB: a line of the source would end the code fence.
     FenceInSource,
 }
@@ -65,6 +73,33 @@ pub fn check_source_within(source: &str, limit: Duration) -> Result<(), SourceFa
         }
         Ok(Err(error)) => Err(SourceFault::NotMermaid(bounded(&error.to_string()))),
         Err(_) => Err(SourceFault::NotMermaid("The parser stopped on this source.".to_string())),
+    }
+}
+
+/// PDM-FR-KLQK: the reason of a top level that is not a CALM document.
+pub const CALM_NOT_AN_OBJECT: &str = "The top level is not a JSON object with a `nodes` array.";
+
+/// PDM-FR-KLQK, PDM-FR-CEZB: `Ok` for a source that is a CALM document, else
+/// the fault. `fenced` is false for the whole file of an Architecture file,
+/// which has no fence for a line to end.
+pub fn check_calm(source: &str, fenced: bool) -> Result<(), SourceFault> {
+    if source.trim().is_empty() {
+        return Err(SourceFault::NotCalm("The source is empty.".to_string()));
+    }
+    // PDM NFR: a source over the bound is refused by its kind before it is read.
+    if source.len() > MAX_SOURCE_BYTES {
+        return Err(SourceFault::NotCalm("The source is too large.".to_string()));
+    }
+    if fenced && source.lines().any(closes_a_fence) {
+        return Err(SourceFault::FenceInSource);
+    }
+    match serde_json::from_str::<serde_json::Value>(source) {
+        Err(error) => Err(SourceFault::NotCalm(format!(
+            "The JSON does not parse: {}",
+            bounded(&error.to_string())
+        ))),
+        Ok(value) if value.get("nodes").is_some_and(serde_json::Value::is_array) => Ok(()),
+        Ok(_) => Err(SourceFault::NotCalm(CALM_NOT_AN_OBJECT.to_string())),
     }
 }
 
@@ -145,5 +180,64 @@ mod tests {
     fn a_source_over_the_bound_is_refused() {
         let big = format!("flowchart TD\n{}", "  A --> B\n".repeat(MAX_SOURCE_BYTES / 8));
         assert!(matches!(check_source(&big), Err(SourceFault::NotMermaid(_))));
+    }
+
+    fn calm_fault(source: &str, fenced: bool) -> String {
+        match check_calm(source, fenced) {
+            Err(SourceFault::NotCalm(message)) => message,
+            other => panic!("expected a CALM fault for {source:?}, got {other:?}"),
+        }
+    }
+
+    // PDM-FR-KLQK: a JSON object with a `nodes` array is a CALM document, with
+    // or without other keys, and with an empty list of nodes.
+    #[test]
+    fn a_json_object_with_a_nodes_array_passes() {
+        for source in [
+            "{\"nodes\": []}",
+            "{\n  \"nodes\": [{\"unique-id\": \"api\"}],\n  \"relationships\": []\n}",
+        ] {
+            assert_eq!(check_calm(source, true), Ok(()), "{source}");
+            assert_eq!(check_calm(source, false), Ok(()), "{source}");
+        }
+    }
+
+    // PDM-FR-KLQK: a source that is not JSON is refused with the parse error,
+    // on one line and bounded.
+    #[test]
+    fn a_source_that_is_not_json_is_refused_with_the_parse_error() {
+        let message = calm_fault("{\"nodes\": [", true);
+        assert!(message.starts_with("The JSON does not parse: "), "{message}");
+        assert!(!message.contains('\n'), "{message}");
+        let message = calm_fault(&format!("{{\"{}\" 1}}", "k".repeat(2_000)), true);
+        assert!(message.chars().count() <= "The JSON does not parse: ".len() + ERROR_CHARS + 1);
+        assert!(calm_fault("flowchart TD\n  A --> B", true).starts_with("The JSON does not parse"));
+    }
+
+    // PDM-FR-KLQK: JSON that is not an object with a `nodes` array is refused.
+    #[test]
+    fn json_with_no_nodes_array_is_refused() {
+        for source in ["[1, 2]", "{\"edges\": []}", "{\"nodes\": {}}", "\"text\"", "null"] {
+            assert_eq!(calm_fault(source, true), CALM_NOT_AN_OBJECT, "{source}");
+        }
+    }
+
+    // PDM-FR-KLQK: an empty source and a source over the bound are refused.
+    #[test]
+    fn an_empty_or_too_large_calm_source_is_refused() {
+        assert_eq!(calm_fault("", true), "The source is empty.");
+        assert_eq!(calm_fault(" \n\t", false), "The source is empty.");
+        let big = format!("{{\"nodes\": [], \"pad\": \"{}\"}}", "x".repeat(MAX_SOURCE_BYTES));
+        assert_eq!(calm_fault(&big, true), "The source is too large.");
+    }
+
+    // PDM-FR-CEZB: a fenced CALM source must not hold a line that ends its
+    // fence. The source of an Architecture file has no fence, so the check
+    // does not apply to it.
+    #[test]
+    fn a_fence_line_is_refused_only_in_a_fenced_calm_source() {
+        let source = "{\"nodes\": []}\n```";
+        assert_eq!(check_calm(source, true), Err(SourceFault::FenceInSource));
+        assert!(matches!(check_calm(source, false), Err(SourceFault::NotCalm(_))));
     }
 }

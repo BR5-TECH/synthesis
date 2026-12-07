@@ -35,7 +35,7 @@ impl UpdateEntry {
     }
 
     /// The subject the entry names: true for a diagram hunk (DCP-FR-GMYT).
-    fn diagram(&self) -> bool {
+    pub fn is_diagram(&self) -> bool {
         match self {
             UpdateEntry::Change { hunk, .. } | UpdateEntry::Add(hunk) => hunk.diagram,
             UpdateEntry::Withdraw { diagram, .. } => *diagram,
@@ -118,7 +118,7 @@ pub fn plan_update(
             None => return Err(UpdateError::UnknownHunk(at)),
             Some(_) if doc.find(id).is_none() => return Err(UpdateError::UnknownHunk(at)),
             // DCP-FR-GMYT: an update names the subject of its tool.
-            Some(_) if doc.find(id).is_some_and(|h| h.diagram != entry.diagram()) => {
+            Some(_) if doc.find(id).is_some_and(|h| h.diagram != entry.is_diagram()) => {
                 return Err(UpdateError::SubjectMismatch(at));
             }
             Some(Standing::Settled) => return Err(UpdateError::NotUpdatable(at)),

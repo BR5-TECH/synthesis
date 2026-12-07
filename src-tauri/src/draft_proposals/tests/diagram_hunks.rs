@@ -1,5 +1,6 @@
 //! Diagram hunks of a draft's proposal (DCP-FR-QRVD, DCP-FR-WSLE, DCP-FR-HXNP,
-//! DCP-FR-GMYT, DCP-FR-RKBE, DCP-FR-ZUDT, DCP-FR-NDAQ).
+//! DCP-FR-GMYT, DCP-FR-RKBE, DCP-FR-ZUDT, DCP-FR-NDAQ), and the text hunks
+//! that touch a diagram (PDC-FR-JJTZ).
 
 use super::*;
 use crate::draft_proposals::anchors::HunkKind;
@@ -319,4 +320,77 @@ fn the_loaded_hunks_carry_the_flag() {
     let json = serde_json::to_value(&read.hunks).unwrap();
     assert_eq!(json[0]["diagram"], true);
     assert!(json[1].get("diagram").is_none());
+}
+
+// ---------------------------------------------------------------------------
+// CALM fences, and text hunks that touch a diagram
+// ---------------------------------------------------------------------------
+
+const CALM_FENCED: &str = "# Spec\n\n```calm\n{\"nodes\": []}\n```\n\nEnd.\n";
+
+// DCP-FR-QRVD, DCP-FR-WSLE, DCP-FR-HXNP: a change of a CALM fence keeps its
+// CALM opening line, and its acceptance writes the new source into it.
+#[test]
+fn a_calm_diagram_change_is_recorded_and_accepted() {
+    let f = Fixture::new();
+    drafts::save_draft_file_impl(&f.root, &f.draft_id, FILE, CALM_FENCED).expect("seed");
+    let p = f
+        .propose_hunks(FILE, &[diagram_change("{\"nodes\": []}", "{\"nodes\": [1]}")])
+        .expect("recorded");
+    let doc = hunks::HunkDocument::from_toml(&hunks_bytes(&f, &p)).expect("round trip");
+    assert_eq!(doc.hunks[0].before_text(), "```calm\n{\"nodes\": []}\n```");
+    assert_eq!(doc.hunks[0].after_text(), "```calm\n{\"nodes\": [1]}\n```");
+
+    f.accept_hunk(&p.id, &p.ledger[0].id.clone()).expect("accepted");
+    assert_eq!(f.file_body(), "# Spec\n\n```calm\n{\"nodes\": [1]}\n```\n\nEnd.\n");
+}
+
+// DCP-FR-WSLE: an addition of the CALM kind opens a `calm` fence.
+#[test]
+fn accepting_a_calm_addition_inserts_a_calm_fence() {
+    let f = fenced();
+    let hunk = ProposedHunk {
+        diagram_form: crate::text_hunks::hunks::DiagramForm::Fence(
+            crate::text_hunks::fences::DiagramKind::Calm,
+        ),
+        ..ProposedHunk::diagram_fields(
+            None,
+            some("{\"nodes\": []}"),
+            some("End."),
+            None,
+            None,
+            None,
+        )
+    };
+    let p = f.propose_hunks(FILE, &[hunk]).expect("recorded");
+    f.accept_hunk(&p.id, &p.ledger[0].id.clone()).expect("accepted");
+    assert_eq!(f.file_body(), format!("{FENCED}\n```calm\n{{\"nodes\": []}}\n```\n"));
+}
+
+// DCP-FR-FCLP, PDC-FR-JJTZ: a text hunk that touches a diagram fence is refused with its
+// place, and nothing is recorded.
+#[test]
+fn a_text_hunk_inside_a_diagram_is_refused_with_its_place() {
+    let f = fenced();
+    let refused =
+        f.propose_hunks(FILE, &[text_change("End.", "Fin."), text_change("A --> B", "A --> Q")]);
+    assert_eq!(refused.expect_err("refused"), RecordRefusal::HunkInsideDiagram { at: 2, of: 2 });
+    assert!(pending_for(&f.root, &f.draft_id).is_none());
+}
+
+// DCP-FR-FCLP, PDC-FR-JJTZ: an update whose `add` touches a diagram fence is refused with
+// the place of the update, and nothing is written.
+#[test]
+fn an_update_inside_a_diagram_is_refused_with_its_place() {
+    let f = fenced();
+    let p = f.propose_hunks(FILE, &[text_change("End.", "Fin.")]).expect("recorded");
+    let doc_before = hunks_bytes(&f, &p);
+    let entries = [
+        UpdateEntry::Change { id: p.ledger[0].id.clone(), hunk: text_change("End.", "Done.") },
+        UpdateEntry::Add(text_change("A --> B", "A --> Q")),
+    ];
+    let refused = update(&f, &entries).expect_err("refused");
+    assert_eq!(refused, UpdateRefusal::HunkInsideDiagram { at: 2, of: 2 });
+    assert_eq!(refused.code(), "hunk_inside_diagram");
+    assert_eq!(hunks_bytes(&f, &p), doc_before, "nothing was written");
 }

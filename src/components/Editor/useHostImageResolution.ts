@@ -56,10 +56,12 @@ export function useHostImageResolution({
           ? current
           : { ...current, [destination]: { state: "pending" } },
       );
+      // The answer is kept even when the effect has run again since the ask:
+      // the destination is already marked pending, so a later run does not ask
+      // again, and a dropped answer leaves the image pending for good.
       void host
         .resolve(destination)
         .then((src) => {
-          if (!live) return;
           onResolved((current) => ({
             ...current,
             [destination]: src
@@ -68,7 +70,6 @@ export function useHostImageResolution({
           }));
         })
         .catch(() => {
-          if (!live) return;
           onResolved((current) => ({
             ...current,
             [destination]: { state: "unresolved" },

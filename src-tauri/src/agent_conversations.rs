@@ -282,6 +282,10 @@ pub const DISCUSS_CHANGE_PROMPT_TEMPLATE: &str =
 pub const DISCUSS_MAP_PROMPT_TEMPLATE: &str =
     include_str!("../../resources/prompts/discuss-map.md");
 
+/// CVL-FR-QKLY: a document of the collection, with or without a fragment.
+pub const DISCUSS_DOCUMENT_PROMPT_TEMPLATE: &str =
+    include_str!("../../resources/prompts/discuss-document.md");
+
 /// CVL-FR-03: a turn's prompt is selected by its origin kind and by nothing else.
 ///
 /// The selection is the extension point beside the builder of AGC-FR-05: a
@@ -309,6 +313,9 @@ pub fn prompt_template(kind: OriginKind) -> &'static str {
         OriginKind::ChangeDiscussion => DISCUSS_CHANGE_PROMPT_TEMPLATE,
         // CVL-FR-LCSN: the Map.
         OriginKind::MapDiscussion => DISCUSS_MAP_PROMPT_TEMPLATE,
+        OriginKind::DocumentComment | OriginKind::DocumentDiscussion => {
+            DISCUSS_DOCUMENT_PROMPT_TEMPLATE
+        }
     }
 }
 

@@ -75,6 +75,10 @@ pub enum FoldTarget<'a> {
     ChangeFile { stream_id: &'a str, change: &'a str, file_rel: &'a str },
     /// CMS-FR-GJEY: a change's whole-change discussion log.
     ChangeDiscussion { stream_id: &'a str, change: &'a str },
+    /// CMS-FR-RJWN: a document's one fragment log.
+    DocumentFragment { document_id: &'a str },
+    /// CMS-FR-RJWN: a document's whole-document discussion log.
+    DocumentDiscussion { document_id: &'a str },
 }
 
 impl<'a> FoldTarget<'a> {
@@ -97,6 +101,10 @@ impl<'a> FoldTarget<'a> {
                 stream_id: stream_id.to_string(),
                 change: change.to_string(),
             },
+            FoldTarget::DocumentFragment { document_id }
+            | FoldTarget::DocumentDiscussion { document_id } => {
+                DiscussionTarget::Document { document_id: document_id.to_string() }
+            }
         }
     }
 
@@ -112,6 +120,8 @@ impl<'a> FoldTarget<'a> {
             FoldTarget::DraftFile { file_rel, .. } | FoldTarget::ChangeFile { file_rel, .. } => {
                 Some(file_rel)
             }
+            // CMS-FR-84: the path of a document fragment is the document id.
+            FoldTarget::DocumentFragment { document_id } => Some(document_id),
             _ => None,
         }
     }

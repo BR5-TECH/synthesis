@@ -226,7 +226,8 @@ pub fn read_discussion_by_id(
             return Some(discussion);
         }
     }
-    None
+    // CMS-FR-RJWN: the document owners, each a small folder of the store.
+    locate_document_discussion(root, discussion_id)
 }
 
 /// The note a discussion id belongs to, for a caller that has to reach the note

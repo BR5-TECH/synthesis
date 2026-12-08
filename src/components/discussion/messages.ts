@@ -144,6 +144,8 @@ export function commentErrorMessage(raw: string): string {
       return "This work stream is no longer in the project, so its change cannot be discussed.";
     case COMMENT_ERRORS.changeNotFound:
       return "This OpenSpec change is no longer in its work stream, so it cannot be discussed.";
+    case COMMENT_ERRORS.documentNotFound:
+      return "This document is no longer in the Documents collection, so it cannot be discussed.";
     case COMMENT_ERRORS.emptyBody:
       return "Write an opening message to start this conversation.";
     case COMMENT_ERRORS.notSupported:

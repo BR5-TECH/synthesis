@@ -26,10 +26,12 @@ import type { DocumentOutline } from "./useDocumentOutline";
 export function useEditorLinkHost(
   artifactId: string,
   place: LinkPlace | null | undefined,
+  override?: LinkHost,
 ): RefObject<LinkHost | null> {
   const host = useLinkHost(place === undefined ? placeOfFile(artifactId) : place);
-  const ref = useRef<LinkHost | null>(host);
-  ref.current = host;
+  // DTV-FR-CRWD: a host whose file is not a project file gives its own rules.
+  const ref = useRef<LinkHost | null>(override ?? host);
+  ref.current = override ?? host;
   return ref;
 }
 
@@ -45,6 +47,7 @@ export function usePendingFragment({
   outline,
   sourceText,
   buffer,
+  take,
 }: {
   artifactId: string;
   loaded: boolean;
@@ -55,14 +58,21 @@ export function usePendingFragment({
   sourceText: string;
   /** The text of the file, which the raw-text surface shows once it is seeded. */
   buffer: string;
+  /**
+   * DTV-FR-FOEG: where a host that is not a project file keeps the fragment
+   * that waits for it. Absent for an Editor tab, which takes it from the
+   * shell's opener.
+   */
+  take?: (key: string) => string | null;
 }): void {
   const opener = useLinkOpener();
   useEffect(() => {
-    if (!opener || !loaded) return;
+    const takeFragment = take ?? opener?.takePendingFragment;
+    if (!takeFragment || !loaded) return;
     // The surface holds the file before the jump can land on it: the rich
     // surface exists, and the raw-text surface shows the text of the file.
     if (mode === "wysiwyg" ? !editor : sourceText !== buffer) return;
-    const fragment = opener.takePendingFragment(artifactId);
+    const fragment = takeFragment(artifactId);
     if (fragment === null) return;
     const entries = outline.getSnapshot();
     const entry = entries[anchorIndex(entries.map((e) => e.text), fragment)];
@@ -73,5 +83,5 @@ export function usePendingFragment({
     }
     logDebug(["frontend"], "link heading revealed", { surface: mode, rule: "EDT-FR-YXUD" });
     outline.reveal(entry);
-  }, [opener, artifactId, loaded, editor, mode, outline, sourceText, buffer]);
+  }, [opener, take, artifactId, loaded, editor, mode, outline, sourceText, buffer]);
 }

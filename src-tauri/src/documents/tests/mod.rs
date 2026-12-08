@@ -24,6 +24,7 @@ mod persistence;
 mod reading_tests;
 mod robustness;
 mod sources;
+mod text_lookup_tests;
 mod typed_sources;
 mod watching;
 

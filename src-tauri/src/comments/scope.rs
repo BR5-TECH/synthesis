@@ -46,6 +46,15 @@ pub enum LogScope<'a> {
         stream_id: &'a str,
         change: &'a str,
     },
+    /// CMS-FR-RJWN: the one fragment log of a document owner,
+    /// `comments/documents/<document-id>/fragments.jsonl`.
+    DocumentFragment {
+        document_id: &'a str,
+    },
+    /// CMS-FR-RJWN: the whole-document discussion log, beside the fragment log.
+    DocumentDiscussion {
+        document_id: &'a str,
+    },
 }
 
 impl LogScope<'_> {
@@ -78,6 +87,16 @@ impl LogScope<'_> {
                 DISCUSSION_LOG_NAME,
             )
             .map_err(|e| e.to_string()),
+            // CMS-FR-RJWN: one fragment log per document, whatever the file_rel.
+            LogScope::DocumentFragment { document_id } => fsa::resolve_under(
+                document_comments_dir(root, document_id)?,
+                DOCUMENT_FRAGMENTS_LOG_NAME,
+            )
+            .map_err(|e| e.to_string()),
+            LogScope::DocumentDiscussion { document_id } => {
+                fsa::resolve_under(document_comments_dir(root, document_id)?, DISCUSSION_LOG_NAME)
+                    .map_err(|e| e.to_string())
+            }
         }
     }
 
@@ -139,6 +158,12 @@ impl LogScope<'_> {
             | LogScope::ChangeDiscussion { stream_id, change } => {
                 change_comments_dir(root, stream_id, change)?
             }
+            // CMS-FR-RJWN: a document's logs, attachments, and question sets sit
+            // in the document's own folder.
+            LogScope::DocumentFragment { document_id }
+            | LogScope::DocumentDiscussion { document_id } => {
+                document_comments_dir(root, document_id)?
+            }
         })
     }
 
@@ -187,6 +212,10 @@ pub enum DiscussionTarget {
     /// CMS-FR-RHXL: the Map of the project. It carries no field, because a
     /// project has one Map owner.
     Map,
+    /// CMS-FR-LHUM: one document of the Documents collection, by its document
+    /// id (`doc-` and 32 lowercase hexadecimal characters, CMS-FR-NORF).
+    #[serde(rename_all = "camelCase")]
+    Document { document_id: String },
 }
 
 impl DiscussionTarget {
@@ -194,6 +223,14 @@ impl DiscussionTarget {
     pub fn change_owner(&self) -> Option<(&str, &str)> {
         match self {
             DiscussionTarget::Change { stream_id, change } => Some((stream_id, change)),
+            _ => None,
+        }
+    }
+
+    /// CMS-FR-LHUM: the document id of a document owner.
+    pub fn document_owner(&self) -> Option<&str> {
+        match self {
+            DiscussionTarget::Document { document_id } => Some(document_id),
             _ => None,
         }
     }
@@ -261,6 +298,17 @@ impl<'a> ThreadRef<'a> {
         Self { scope: LogScope::ChangeDiscussion { stream_id, change }, file_rel: "" }
     }
 
+    /// CMS-FR-RJWN: the fragment log of a document. `file_rel` is the document
+    /// id, which is the path of each of its fragments (CMS-FR-84).
+    pub fn document_fragment(document_id: &'a str) -> Self {
+        Self { scope: LogScope::DocumentFragment { document_id }, file_rel: document_id }
+    }
+
+    /// CMS-FR-RJWN: the whole-document discussion log.
+    pub fn document_discussion(document_id: &'a str) -> Self {
+        Self { scope: LogScope::DocumentDiscussion { document_id }, file_rel: "" }
+    }
+
     /// Every thread the log this names currently holds.
     pub(super) fn list(&self, root: &fsa::RootFs) -> Vec<Discussion> {
         match self.scope {
@@ -279,6 +327,12 @@ impl<'a> ThreadRef<'a> {
             }
             LogScope::ChangeDiscussion { stream_id, change } => {
                 fold_change_discussion(root, stream_id, change)
+            }
+            LogScope::DocumentFragment { document_id } => {
+                list_document_fragment_discussions_in(root, document_id)
+            }
+            LogScope::DocumentDiscussion { document_id } => {
+                fold_document_discussion(root, document_id)
             }
         }
     }

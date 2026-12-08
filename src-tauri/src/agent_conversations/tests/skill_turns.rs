@@ -3,13 +3,15 @@
 
 use super::*;
 
-const TEMPLATES: [(&str, &str); 5] = [
+const TEMPLATES: [(&str, &str); 6] = [
     ("comment.md", COMMENT_PROMPT_TEMPLATE),
     ("discuss-artifact.md", DISCUSS_ARTIFACT_PROMPT_TEMPLATE),
     ("discuss-draft.md", DISCUSS_DRAFT_PROMPT_TEMPLATE),
     ("discuss-note.md", DISCUSS_NOTE_PROMPT_TEMPLATE),
     // CVL-FR-PDXW: the Map prompt holds the same skill text.
     ("discuss-map.md", DISCUSS_MAP_PROMPT_TEMPLATE),
+    // CVL-FR-QKLY: the document prompt holds the same skill text.
+    ("discuss-document.md", DISCUSS_DOCUMENT_PROMPT_TEMPLATE),
 ];
 
 // CVL-FR-PDXW: the Map prompt names the built-in `roadmap` skill for planning

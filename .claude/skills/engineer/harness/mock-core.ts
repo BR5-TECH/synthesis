@@ -6,7 +6,12 @@ import {
   SHADOW_ISSUE,
   githubPollingInvoke,
 } from "./mock-github-polling";
-import { documentsInvoke, setDocumentTypes, typeSourceAt } from "./mock-documents";
+import {
+  documentDiscussionsInvoke,
+  documentsInvoke,
+  setDocumentTypes,
+  typeSourceAt,
+} from "./mock-documents";
 import { terminalsInvoke } from "./mock-terminals";
 import { embeddingsInvoke } from "./mock-embeddings";
 import { mcpInvoke } from "./mock-mcp";
@@ -8966,6 +8971,9 @@ export async function invoke(cmd: string, args?: Record<string, any>): Promise<a
   // MPR: the threads of the Map tab (see mock-map-discussions.ts).
   const mapThread = mapDiscussionsInvoke(cmd, args ?? {});
   if (mapThread !== NOT_HANDLED) return mapThread;
+  // DTV-FR-JPNW: the discussions of a document of the collection (see mock-documents.ts).
+  const documentThread = documentDiscussionsInvoke(cmd, args ?? {});
+  if (documentThread !== NOT_HANDLED) return documentThread;
   return unifiedInvoke(cmd, args, legacyInvoke);
 }
 

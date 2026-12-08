@@ -11,7 +11,7 @@ import type { EditorImageHost } from "../hostImages";
 import { threadIdAtEvent } from "../commentHighlight";
 import { focusDiscussion, requestPendingFocus } from "../../state/discussionFocus";
 import { fileColumn, useRailSelection } from "../../state/discussionColumn";
-import { diffEdit, findNearest, shiftAnchor } from "../../state/commentAnchors";
+import { diffEdit, shiftAnchor } from "../../state/commentAnchors";
 import { useHunkPlacement } from "./useHunkPlacement";
 import { useArtifactDocument } from "../../hooks/useArtifactDocument";
 import { useExternalChanges } from "../../hooks/useExternalChanges";
@@ -32,13 +32,11 @@ import { isMarkdownFile } from "../../state/syntaxHighlight";
 import { joinFrontmatter, splitFrontmatter } from "./frontmatter";
 import {
   bodyOffsetOfSelection,
-  offsetPoint,
   selectionPoint,
   sourceRange,
   type CommentSelection,
   type PendingSelection,
 } from "./selection";
-import type { LayerAnchor } from "./highlight";
 import { REVIEW_SELECTOR, type EditorProps } from "./props";
 import { MockEditor } from "./MockEditor";
 import { EditorView } from "./EditorView";
@@ -50,6 +48,7 @@ import { useEditorFind } from "./useEditorFind";
 import { useEditorScrollMemory } from "./useEditorScrollMemory";
 import { useEditorSurface } from "./useEditorSurface";
 import { useFragmentHost } from "./useFragmentHost";
+import { useSourceComments } from "./useSourceComments";
 
 export { AFFORDANCE_WIDTH } from "./selection";
 
@@ -104,6 +103,11 @@ function LiveEditor({
   fragmentHost,
   toc = false,
   linkPlace,
+  linkHost,
+  reader = false,
+  takePendingFragment,
+  hostSplit,
+  hostLayout,
 }: EditorProps & { artifactId: string; sessions: EditSessionStore }) {
   // EXC-FR-LKHZ: keep the store's divergence watch alive while an Editor is up, so
   // the surface works on its own (embedded, or without the shell) rather than
@@ -115,7 +119,8 @@ function LiveEditor({
    * artifact every surface here renders from. Subscribing is what takes the
    * reading and what makes this tab somewhere an arriving proposal can arrive.
    */
-  const promptProposals = usePromptProposals(artifactId);
+  // DTV-FR-THTI: a document of the collection has no proposals.
+  const promptProposals = usePromptProposals(reader ? null : artifactId);
   const pendingProposal = promptProposals.find((p) => p.state === "pending");
   const session = doc.session;
 
@@ -273,7 +278,7 @@ function LiveEditor({
    * everything about the images it carries.
    */
   // EDT-FR-QBIE: where the file links of the rich surface go.
-  const linkHostRef = useEditorLinkHost(artifactId, linkPlace);
+  const linkHostRef = useEditorLinkHost(artifactId, linkPlace, linkHost);
   const surfaceGroup = useEditorSurface({
     session,
     mode,
@@ -304,11 +309,15 @@ function LiveEditor({
   // EDT-FR-BBJK: so does a file whose first read failed — its buffer holds
   // nothing of the file, and an edit to it could only be lost or written over
   // the real file.
-  const blocked = doc.conflict || doc.unreadable || readOnly === true;
+  // DTV-FR-THTI: the Document tab takes no edit.
+  const blocked = doc.conflict || doc.unreadable || readOnly === true || reader;
   // EFR-FR-VSHV: a read-only Editor still searches. Only the modal and an
   // unreadable file make the find panels inert (EFR-FR-HLGY); read-only refuses
   // the replace form and the replace actions alone, which `blocked` holds.
   const findBlocked = doc.conflict || doc.unreadable;
+  // DTV-FR-GAEL: the Document tab takes no edit, but a selection still starts
+  // a comment. Every other read-only surface starts none.
+  const commentBlocked = reader ? findBlocked : blocked;
 
   // EXC-FR-VTUH: the modal is blocking — editing is disabled while it is up.
   // `false` suppresses Tiptap's update event so toggling editability never
@@ -367,6 +376,7 @@ function LiveEditor({
     session,
     blocked,
     findBlocked,
+    reader,
     mode,
     isMarkdown,
     editor,
@@ -400,6 +410,7 @@ function LiveEditor({
     outline,
     sourceText,
     buffer: session.buffer,
+    take: takePendingFragment,
   });
 
 
@@ -670,7 +681,7 @@ function LiveEditor({
   const [hunkFocus, setHunkFocus] = useState(0);
   const hunkDiscussion = useHunkDiscussion({
     artifactId,
-    proposal: review === undefined ? pendingProposal : undefined,
+    proposal: review === undefined && !reader ? pendingProposal : undefined,
     discussions: railGroup.columnDiscussions,
     selectDiscussion: setFocusedThread,
     focusComposer: () => setHunkFocus((n) => n + 1),
@@ -685,7 +696,7 @@ function LiveEditor({
     sessions,
     proposal: pendingProposal,
     proposals: promptProposals,
-    enabled: review === undefined,
+    enabled: review === undefined && !reader,
     locked: readOnly === true,
     onDiscussHunk: hunkDiscussion.discuss,
     agents: comments.agents,
@@ -763,88 +774,23 @@ function LiveEditor({
     mode,
   );
 
-  /**
-   * CMT-FR-28 on the source surface: the anchored passages, as ranges of the
-   * text the textarea holds.
-   *
-   * Simpler than the rich body's, and for one reason: an anchor **is** a range
-   * of the source (CMT-FR-06), so there is no projection to invert here — the
-   * quote is looked up in the buffer by the same nearest-occurrence rule
-   * re-anchoring uses, and that is the answer. A quote the buffer no longer
-   * holds marks nothing, and its thread is still read in the column.
-   */
-  const sourceAnchors: LayerAnchor[] = useMemo(() => {
-    if (mode !== "text" || !railOnSource || !showComments) return [];
-    const out: LayerAnchor[] = [];
-    const place = (threadId: string, quote: string, hint: number, mark: boolean) => {
-      if (quote === "") return;
-      const at = findNearest(sourceText, quote, hint);
-      if (at === -1) return;
-      out.push({
-        threadId,
-        start: at,
-        end: at + quote.length,
-        // A resolved thread's passage is no longer under discussion, so it is
-        // not marked (CMT-FR-17).
-        focused: mark && threadId === focusedThread,
-        marked: mark,
-      });
-    };
-    for (const entry of comments.threads) {
-      if (entry.anchor === null) continue;
-      place(
-        entry.thread.id,
-        entry.anchor.quote,
-        entry.anchor.start,
-        !entry.thread.resolved,
-      );
-    }
-    // Overlapping anchors would nest on the layer, and the outer of the two
-    // would swallow the inner's measurement. Ordering by start and dropping a
-    // span that reaches back into its predecessor keeps them disjoint, the way
-    // the tokens and the matches already are.
-    out.sort((a, b) => a.start - b.start || a.end - b.end);
-    const disjoint: LayerAnchor[] = [];
-    for (const a of out) {
-      const last = disjoint[disjoint.length - 1];
-      if (last && a.start < last.end) continue;
-      disjoint.push(a);
-    }
-    return disjoint;
-  }, [mode, railOnSource, showComments, sourceText, comments.threads, focusedThread]);
-
-  /**
-   * CMT-FR-05 on the source surface: a non-empty selection in the textarea
-   * reveals the affordance that starts a thread over it.
-   *
-   * The selection is already a range of the source (CMT-FR-06), so unlike the
-   * rich body's there is nothing to map: the offsets the textarea reports are
-   * the anchor, and the quote is the buffer between them.
-   */
-  const captureSourceSelection = useCallback(() => {
-    if (mode !== "text" || !railOnSource || blocked || identityBlock !== null) {
-      return;
-    }
-    if (draft) return;
-    const el = sourceRef.current;
-    if (!el) return;
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    const quote = sourceText.slice(start, end);
-    if (start === end || quote.trim() === "") {
-      setPendingSelection(null);
-      return;
-    }
-    setPendingSelection({
-      start,
-      end,
-      quote,
-      // Measured on the layer and placed in the page's box: the layer is what
-      // has the characters laid out, and the page is the non-scrolling parent
-      // the button is a child of.
-      ...offsetPoint(sourceHlRef.current, end, sourceWrapRef.current),
-    });
-  }, [mode, railOnSource, blocked, identityBlock, draft, sourceText]);
+  // CMT-FR-28 / CMT-FR-05 / DTV-FR-GAEL: the marks and the Comment affordance
+  // of the source surface.
+  const { sourceAnchors, captureSourceSelection } = useSourceComments({
+    mode,
+    onSource: railOnSource || reader,
+    marksShown: showComments || hosted.active,
+    commentBlocked,
+    identityBlocked: identityBlock !== null,
+    draft,
+    sourceText,
+    threads: anchorComments.threads,
+    focusedThread,
+    sourceRef,
+    sourceHlRef,
+    sourceWrapRef,
+    setPendingSelection,
+  });
 
   /**
    * CMT-FR-06: map the rich body's selection onto a range of the Markdown source.
@@ -857,7 +803,7 @@ function LiveEditor({
    * rather than anchoring to the wrong passage.
    */
   const captureSelection = useCallback(() => {
-    if (mode !== "wysiwyg" || blocked || identityBlock !== null) return;
+    if (mode !== "wysiwyg" || commentBlocked || identityBlock !== null) return;
     // An open composer owns the passage until it is submitted or cancelled.
     // Re-reading the selection here would collapse it out from under a draft the
     // author is still writing.
@@ -886,7 +832,7 @@ function LiveEditor({
       quote: source.slice(range.start, range.end),
       ...selectionPoint(sel, bodyScrollRef.current),
     });
-  }, [mode, blocked, identityBlock, currentDoc, editor, draft]);
+  }, [mode, commentBlocked, identityBlock, currentDoc, editor, draft]);
 
   /**
    * A Markdown file toggled to raw text takes the affordance off screen
@@ -974,6 +920,10 @@ function LiveEditor({
       captureSourceSelection={captureSourceSelection}
       focusThreadFromBody={focusThreadFromBody}
       onHostComment={fragmentHost?.onComment}
+      reader={reader}
+      hostSplit={hostSplit}
+      hostLayout={hostLayout}
+      onHostActivate={fragmentHost?.onActivate}
     />
   );
 

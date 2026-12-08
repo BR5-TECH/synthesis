@@ -507,7 +507,6 @@ input,
 textarea,
 [contenteditable]:not([contenteditable="false"]),
 .doc,
-.document-viewer__source,
 .dds-message__body,
 .comment__body,
 .agent-surface__text,
@@ -774,7 +773,6 @@ textarea,
 /* EZM-FR-LRVS / EZM-FR-RWKC: the reading pages that are not the document
    page grow with the zoom too. `max-width` alone caps them at the width of
    their region, so the tab does not scroll horizontally. */
-.editor-zoom .document-viewer__rich { max-width: calc(760px * var(--editor-zoom)); }
 .editor-zoom .openspec-file__text { max-width: calc(760px * var(--editor-zoom)); }
 .editor-zoom .openspec-deltas { max-width: calc(1100px * var(--editor-zoom)); }
 /* A zoom region that only marks its children: it adds no box to the layout. */

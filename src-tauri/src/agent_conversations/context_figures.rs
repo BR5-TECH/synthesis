@@ -203,9 +203,14 @@ pub(super) fn split_of_sections(instructions: u64, sections: &[InputSection]) ->
     for section in sections {
         let tokens = section_tokens(section);
         match section.tag.as_str() {
-            TAG_ARTIFACT | TAG_NOTE_CONTEXT | TAG_MAP_CONTEXT | TAG_PLAN_REFERENCES => {
-                split.document += tokens
-            }
+            // AGC-FR-QCVC: the notice of a document that could not be read holds
+            // no text of it, so the document part stays zero.
+            TAG_REFERENCE_DOCUMENT if is_unreadable_document(section) => split.history += tokens,
+            TAG_ARTIFACT
+            | TAG_NOTE_CONTEXT
+            | TAG_MAP_CONTEXT
+            | TAG_PLAN_REFERENCES
+            | TAG_REFERENCE_DOCUMENT => split.document += tokens,
             TAG_DISCUSSION_HISTORY => split.history += tokens,
             TAG_CURRENT_COMMENT => split.current_comment += tokens,
             _ => split.history += tokens,

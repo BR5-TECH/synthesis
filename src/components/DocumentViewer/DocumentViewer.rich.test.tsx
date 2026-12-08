@@ -1,15 +1,21 @@
-// The rich view of the Document text viewer (`DTV-document-text-viewer.md`
-// DTV-FR-SSQI): Markdown renders read-only, in the Rich Markdown role, and
-// never runs a script, never renders raw HTML, and never loads a remote
-// resource.
+// The rich view of the Document tab reader (`DTV-document-text-viewer.md`
+// DTV-FR-SSQI, DTV-FR-HCHX, DTV-FR-RYHA, DTV-FR-NCXQ, DTV-FR-LVIN,
+// DTV-FR-SPUB): the Editor's rich surface, read-only, that never runs a
+// script, never renders raw HTML, and never loads a remote resource.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-import { resetViewStateForTest } from "../../state/documentViewState";
-import { sheet, blocksFor, decl } from "../../test/cssRules";
-import { DocumentTextViewer } from ".";
-import { ID, documentText, readReturns, resetFixtures } from "./viewerFixtures";
+import { resetMermaidMock } from "../../test/mermaidMock";
+import { resetMermaidForTest } from "../markdownMermaidRender";
+import { VIEW_DIAGRAM_LABEL, EDIT_DIAGRAM_LABEL } from "../markdownMermaid";
+import { DocumentTextViewer, readerImageHost } from ".";
+import { ID, backend, documentText, readReturns, resetFixtures } from "./viewerFixtures";
+import { resetReaderStores } from "./viewerStores";
 
+vi.mock("mermaid", async () => (await import("../../test/mermaidMock")).mermaidModule);
+vi.mock("@xyflow/react", async (importOriginal) =>
+  (await import("../../test/calmMock")).xyflowModule(await importOriginal()),
+);
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("./viewerFixtures")).invokeMock,
 }));
@@ -18,16 +24,32 @@ vi.mock("@tauri-apps/api/event", async () => ({
 }));
 vi.mock("../../logging", async () => (await import("./viewerFixtures")).loggingMock);
 
+let scrollIntoView: ReturnType<typeof vi.fn>;
+const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+
 beforeEach(() => {
   resetFixtures();
-  resetViewStateForTest();
+  resetReaderStores();
+  resetMermaidForTest();
+  resetMermaidMock();
+  scrollIntoView = vi.fn();
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    writable: true,
+    value: scrollIntoView,
+  });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  if (originalScroll) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", originalScroll);
+  else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollIntoView;
+});
 
 async function rich(markdown: string) {
   readReturns(documentText(markdown));
   const view = render(<DocumentTextViewer documentId={ID} />);
   const region = await screen.findByRole("region", { name: "Document text" });
+  await waitFor(() => expect(region.querySelector(".ProseMirror")?.childElementCount).toBeGreaterThan(0));
   return { region, view };
 }
 
@@ -66,149 +88,191 @@ describe("DTV-FR-SSQI: the elements of Markdown", () => {
     expect(region.querySelectorAll("ul > li")).toHaveLength(2);
     expect(region.querySelectorAll("ol > li")).toHaveLength(2);
     expect(region.querySelector("blockquote")?.textContent).toBe("quoted words");
-    expect(region.querySelector("pre code")?.textContent).toBe("const x = 1;");
-    const table = within(region).getByRole("table");
-    expect(within(table).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["a", "b"]);
-    expect(within(table).getAllByRole("cell").map((c) => c.textContent)).toEqual(["1", "2"]);
+    expect(region.querySelector("pre code")?.textContent).toContain("const x = 1;");
+    const table = region.querySelector("table") as HTMLElement;
+    expect(within(table).getByText("a")).toBeInTheDocument();
+    expect(within(table).getByText("2")).toBeInTheDocument();
   });
 
-  it("DTV-FR-SSQI: shows nested lists and a leading YAML region as source text", async () => {
-    const { region } = await rich("---\ntitle: x\n---\n\n- top\n  - nested\n");
-    expect(region.querySelector(".doc-frontmatter")?.textContent).toBe("---\ntitle: x\n---");
-    expect(region.querySelectorAll("ul ul > li")).toHaveLength(1);
+  it("DTV-FR-SSQI, OVW-FR-13: the rich view is the Editor's prose surface in the Rich Markdown role", async () => {
+    const { region } = await rich("# x");
+    expect(region.querySelector(".doc.editor__prose")).not.toBeNull();
   });
 });
 
 describe("DTV-FR-SSQI: nothing runs and nothing loads", () => {
-  it("DTV-FR-SSQI: raw HTML shows as text and never becomes an element, and no script runs", async () => {
-    const hostile = "<script>window.__ran = 1</script>\n\n<img src=x onerror=\"window.__ran = 2\">\n\n<b>bold</b> <iframe src=\"https://example.com\"></iframe>";
+  it("DTV-FR-SSQI: raw HTML never becomes an element, and no script runs", async () => {
+    const hostile =
+      "Text.\n\n<script>window.__ran = 1</script>\n\n<b>bold</b> <iframe src=\"https://example.com\"></iframe>\n\n<img src=x onerror=\"window.__ran = 2\">";
     const { region } = await rich(hostile);
-    expect(region.querySelector("script, img, b, iframe")).toBeNull();
-    expect(region.textContent).toContain("<script>window.__ran = 1</script>");
-    expect(region.textContent).toContain("<b>bold</b>");
+    expect(region.querySelector("script, b, iframe")).toBeNull();
+    expect(region.querySelector("img[src='x']")).toBeNull();
+    expect(region.querySelector("[onerror]")).toBeNull();
     expect((window as unknown as { __ran?: number }).__ran).toBeUndefined();
   });
 
-  it("DTV-FR-SSQI: a link renders as text and does not navigate", async () => {
-    const { region } = await rich(
-      "[a site](https://example.com) and [bad](javascript:alert(1)) and [mail](mailto:a@b.c)",
-    );
-    expect(region.querySelector("a")).toBeNull();
-    expect(region.querySelector("[href]")).toBeNull();
-    expect(region.textContent).toContain("a site");
-    expect(region.textContent).toContain("bad");
-    // A script address never reaches an attribute.
-    expect(region.innerHTML).not.toContain("javascript:");
-  });
-
-  it("DTV-FR-SSQI: a remote image loads nothing and shows a placeholder with its alt text", async () => {
+  it("DTV-FR-SPUB, DTV-FR-SSQI: a remote, a file, and a relative image make no request and show the placeholder", async () => {
     const { region } = await rich(
       "![a remote chart](https://example.com/x.png) and ![a file](file:///etc/passwd) and ![rel](./local.png)",
     );
-    expect(region.querySelector("img")).toBeNull();
-    expect(region.innerHTML).not.toContain("example.com/x.png");
-    expect(region.innerHTML).not.toContain("/etc/passwd");
-    const pictures = within(region).getAllByRole("img");
-    expect(pictures.map((p) => p.getAttribute("aria-label"))).toEqual([
-      "a remote chart",
-      "a file",
-      "rel",
-    ]);
-  });
-
-  it("DTV-FR-SSQI: an image that holds its own bytes is shown, because it loads nothing from the network", async () => {
-    const png = "data:image/png;base64,iVBORw0KGgo=";
-    const { region } = await rich(`![inline pic](${png})`);
-    const img = region.querySelector("img");
-    expect(img).not.toBeNull();
-    expect(img!.getAttribute("src")).toBe(png);
-    expect(img!.getAttribute("alt")).toBe("inline pic");
-  });
-
-  it("DTV-FR-SSQI: a data source that is not a raster image is not shown as an image", async () => {
-    const { region } = await rich("![x](data:text/html;base64,PHNjcmlwdD4=)");
-    expect(region.querySelector("img")).toBeNull();
-  });
-
-  it("DTV-FR-SSQI: the view uses no dangerouslySetInnerHTML and no remote resource", async () => {
-    const { readFileSync } = await import("node:fs");
-    const { resolve } = await import("node:path");
-    for (const name of ["DocumentMarkdown.tsx", "index.tsx", "ViewSwitch.tsx"]) {
-      const code = readFileSync(resolve(process.cwd(), "src/components/DocumentViewer", name), "utf8")
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/^\s*\/\/.*$/gm, "");
-      expect(code, name).not.toContain("dangerouslySetInnerHTML");
-      expect(code, name).not.toMatch(/https?:\/\//);
-      expect(code, name).not.toMatch(/\b(fetch|XMLHttpRequest)\b/);
+    // The Markdown reader keeps no image whose destination is a `file:` URL,
+    // so two images stand, each with its placeholder.
+    const pictures = Array.from(region.querySelectorAll("img[data-destination]"));
+    expect(pictures).toHaveLength(2);
+    await waitFor(() =>
+      expect(region.querySelectorAll(".editor__image--unresolved, [class*='unresolved']").length).toBe(2),
+    );
+    expect(backend.unknown).toEqual([]);
+    for (const img of pictures) {
+      const src = img.getAttribute("src") ?? "";
+      expect(src.startsWith("data:")).toBe(true);
+      expect(src).not.toContain("example.com");
+      expect(src).not.toContain("passwd");
     }
   });
-});
 
-describe("DTV-FR-SSQI: the typographic roles", () => {
-  it("DTV-FR-SSQI, DTV-FR-CIWP, OVW-FR-13: the rich view is read in the Rich Markdown role and the source view in the Source code role", async () => {
-    const css = sheet("components.css");
-    const sourceBlock = blocksFor(css, ".document-viewer__source");
-    expect(sourceBlock).toHaveLength(1);
-    expect(decl(sourceBlock[0], "font-family")).toBe("var(--font-source-family)");
-    expect(decl(sourceBlock[0], "white-space")).toBe("pre");
-    const { region } = await rich("# x");
-    // The rich surface carries the shared Rich Markdown class of the Editor.
-    expect(region.querySelector(".doc.document-viewer__rich")).not.toBeNull();
-    const base = sheet("colors_and_type.css");
-    // SNV-FR-TLXS adds a second `.doc` rule, for selection only.
-    const doc = blocksFor(base, ".doc").filter((b) => decl(b, "font-family") !== null);
-    expect(doc).toHaveLength(1);
-    expect(decl(doc[0], "font-family")).toBe("var(--font-rich-family)");
+  it("DTV-FR-SPUB: the host resolves a raster data URI, and nothing else", async () => {
+    const png = "data:image/png;base64,iVBORw0KGgo=";
+    await expect(readerImageHost.resolve(png)).resolves.toBe(png);
+    for (const raster of [
+      "data:image/jpeg;base64,AA==",
+      "data:image/gif;base64,R0lG",
+      "data:image/webp;base64,UklG",
+      "data:image/avif;base64,AAAA",
+      "data:image/bmp;base64,Qk0=",
+      "data:image/png,%89PNG",
+      "DATA:IMAGE/PNG;base64,AA==",
+    ]) {
+      await expect(readerImageHost.resolve(raster)).resolves.toBe(raster);
+    }
+    await expect(readerImageHost.resolve("  data:image/png;base64,AA==  ")).resolves.toBe(
+      "data:image/png;base64,AA==",
+    );
+    for (const other of [
+      "https://example.com/x.png",
+      "http://example.com/x.png",
+      "file:///etc/passwd",
+      "./local.png",
+      "data:image/svg+xml;base64,PHN2Zz4=",
+      "data:text/html;base64,PHNjcmlwdD4=",
+    ]) {
+      await expect(readerImageHost.resolve(other)).resolves.toBeNull();
+    }
+  });
+
+  it("DTV-FR-SPUB: an image that holds its own raster bytes is shown", async () => {
+    const png = "data:image/png;base64,iVBORw0KGgo=";
+    const { region } = await rich(`![inline pic](${png})`);
+    await waitFor(() =>
+      expect(region.querySelector("img[data-destination]")?.getAttribute("src")).toBe(png),
+    );
   });
 });
 
 describe("DTV-FR-HCHX: HTML comments", () => {
   it("DTV-FR-HCHX: a break is a spacer, a marker aligns its block, and a comment is a chip", async () => {
     const { region } = await rich(
-      [
-        "<!-- % -->",
-        "<!-- center -->",
-        "# Title",
-        "",
-        "<!-- right -->",
-        "- a",
-        "- b",
-        "",
-        "<!-- center -->",
-        "| a |",
-        "|---|",
-        "| 1 |",
-        "",
-        "<!--",
-        "  a note",
-        "-->",
-        "",
-        "Body <!-- inline --> text.",
-      ].join("\n"),
+      ["<!-- % -->", "<!-- center -->", "# Title", "", "<!-- right -->", "- a", "- b", "", "Body <!-- inline --> text."].join("\n"),
     );
-    const spacer = within(region).getByRole("separator", { name: "Vertical break V1" });
-    expect(spacer).toHaveAttribute("data-level", "1");
+    expect(within(region).getByRole("separator", { name: "Vertical break V1" })).toBeInTheDocument();
     expect(within(region).getByRole("heading", { name: "Title" })).toHaveAttribute("data-align", "center");
     expect(region.querySelector("ul")).toHaveAttribute("data-align", "right");
-    expect(region.querySelector("table")).toHaveAttribute("data-align", "center");
-    const chips = within(region).getAllByRole("img", { name: "HTML comment" });
-    expect(chips).toHaveLength(2);
-    // The markers themselves show nothing.
+    expect(within(region).getAllByRole("img", { name: "HTML comment" })).toHaveLength(1);
     expect(region.textContent).not.toContain("center");
   });
 
-  it("DTV-FR-HCHX: a chip takes focus and shows its text as plain text, and the view removes nothing", async () => {
-    const { region } = await rich("<!-- <b>bold</b> note -->\n\nBody.");
+  it("DTV-FR-HCHX: a chip takes focus and shows its text as plain text, and offers no removal", async () => {
+    const { region } = await rich("Body <!-- <b>bold</b> note --> text.");
     const chip = within(region).getByRole("img", { name: "HTML comment" });
     expect(chip).toHaveAttribute("tabindex", "0");
     act(() => chip.focus());
-    const tooltip = await within(region).findByRole("tooltip");
+    const tooltip = await screen.findByRole("tooltip");
     expect(tooltip).toHaveTextContent("<b>bold</b> note");
     expect(tooltip.querySelector("b")).toBeNull();
-    expect(chip).toHaveAttribute("aria-describedby", tooltip.id);
-    act(() => chip.blur());
-    expect(within(region).queryByRole("tooltip")).toBeNull();
-    expect(region.querySelector("[contenteditable='true']")).toBeNull();
     expect(within(region).queryByRole("button", { name: /remove|delete/i })).toBeNull();
+  });
+});
+
+describe("DTV-FR-RYHA: diagrams in line", () => {
+  it("DTV-FR-RYHA: a Mermaid fence shows its diagram in line, inert", async () => {
+    const { region } = await rich("# T\n\n```mermaid\ngraph TD\nA-->B\n```\n");
+    const fence = region.querySelector("pre") as HTMLElement;
+    await waitFor(() => expect(fence.getAttribute("data-diagram-view")).toBe("diagram"));
+    expect(fence.querySelector("svg")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: VIEW_DIAGRAM_LABEL })).toBeNull();
+    expect(screen.queryByRole("button", { name: EDIT_DIAGRAM_LABEL })).toBeNull();
+  });
+
+  it("DTV-FR-RYHA: an invalid Mermaid fence shows its source and its error", async () => {
+    const { region } = await rich("```mermaid\nINVALID\n```\n");
+    const fence = region.querySelector("pre") as HTMLElement;
+    await waitFor(() => expect(fence.getAttribute("data-diagram-view")).toBe("error"));
+    expect(fence.textContent).toContain("INVALID");
+    expect(fence.querySelector(".mermaid-error")).not.toBeNull();
+  });
+
+  it("DTV-FR-RYHA: a CALM fence shows its diagram in line, inert", async () => {
+    const calm = JSON.stringify({
+      $schema: "https://calm.finos.org/release/1.3/meta/calm.json",
+      nodes: [
+        { "unique-id": "a", "node-type": "service", name: "Alpha", description: "A." },
+        { "unique-id": "b", "node-type": "database", name: "Beta", description: "B." },
+      ],
+      relationships: [
+        {
+          "unique-id": "ab",
+          "relationship-type": { connects: { source: { node: "a" }, destination: { node: "b" } } },
+        },
+      ],
+    });
+    await rich("# T\n\n```calm\n" + calm + "\n```\n");
+    const canvas = await screen.findByRole("img", { name: "CALM architecture diagram" });
+    expect(canvas).not.toHaveAttribute("tabindex");
+    expect(screen.queryByRole("button", { name: "Edit diagram" })).toBeNull();
+  });
+});
+
+describe("DTV-FR-RYHA: an invalid CALM fence", () => {
+  it("DTV-FR-RYHA: shows its source and its error", async () => {
+    const { region } = await rich("# T\n\n```calm\n{ not json\n```\n");
+    await waitFor(() => expect(region.textContent).toContain("{ not json"));
+    expect(screen.queryByRole("img", { name: "CALM architecture diagram" })).toBeNull();
+    await waitFor(() => expect(region.querySelector("[class*='error']")).not.toBeNull());
+  });
+});
+
+describe("DTV-FR-NCXQ: frontmatter", () => {
+  it("DTV-FR-NCXQ: the rich view shows the frontmatter region, read-only, and the source view the plain block", async () => {
+    const text = "---\ntitle: x\n---\n# Body\n";
+    await rich(text);
+    const front = screen.getByRole("textbox", { name: "Frontmatter" }) as HTMLTextAreaElement;
+    expect(front.value).toBe("title: x");
+    expect(front).toHaveAttribute("readonly");
+    fireEvent.click(screen.getByTestId("editor-mode-toggle"));
+    const source = screen.getByRole("textbox", { name: "Markdown source" }) as HTMLTextAreaElement;
+    expect(source.value).toBe(text);
+  });
+});
+
+describe("DTV-FR-LVIN: the table of contents", () => {
+  it("DTV-FR-LVIN: lists the headings, and an entry scrolls to its heading", async () => {
+    await rich("# Intro\n\nText.\n\n## Details\n\nEnd.\n");
+    fireEvent.click(screen.getByRole("button", { name: "Table of contents" }));
+    const list = screen.getByRole("listbox", { name: "Table of contents" });
+    expect(within(list).getAllByRole("option")).toHaveLength(2);
+    fireEvent.click(within(list).getByRole("option", { name: /^Details/ }));
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    expect(scrollIntoView.mock.contexts.map((el) => (el as Element).textContent)).toContain("Details");
+  });
+
+  it("DTV-FR-LVIN: in the source view an entry moves to its heading", async () => {
+    const text = "# Intro\n\nText.\n\n## Details\n\nEnd.\n";
+    await rich(text);
+    fireEvent.click(screen.getByTestId("editor-mode-toggle"));
+    fireEvent.click(screen.getByRole("button", { name: "Table of contents" }));
+    const list = screen.getByRole("listbox", { name: "Table of contents" });
+    fireEvent.click(within(list).getByRole("option", { name: /^Details/ }));
+    const source = screen.getByRole("textbox", { name: "Markdown source" }) as HTMLTextAreaElement;
+    await waitFor(() => expect(source.selectionStart).toBe(text.indexOf("## Details")));
   });
 });

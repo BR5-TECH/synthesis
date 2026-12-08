@@ -134,6 +134,7 @@ fn every_prompt_tells_the_agent_it_may_gather_without_naming_a_tool() {
         ("discuss-artifact.md", DISCUSS_ARTIFACT_PROMPT_TEMPLATE),
         ("discuss-draft.md", DISCUSS_DRAFT_PROMPT_TEMPLATE),
         ("discuss-note.md", DISCUSS_NOTE_PROMPT_TEMPLATE),
+        ("discuss-document.md", DISCUSS_DOCUMENT_PROMPT_TEMPLATE),
     ] {
         let lower = template.to_lowercase();
         // CVL-FR-05's first clause: the role the agent is taking, which is
@@ -289,6 +290,7 @@ fn every_prompt_tells_the_agent_it_may_gather_without_naming_a_tool() {
         ("discuss-artifact.md", DISCUSS_ARTIFACT_PROMPT_TEMPLATE),
         ("discuss-draft.md", DISCUSS_DRAFT_PROMPT_TEMPLATE),
         ("discuss-note.md", DISCUSS_NOTE_PROMPT_TEMPLATE),
+        ("discuss-document.md", DISCUSS_DOCUMENT_PROMPT_TEMPLATE),
     ] {
         let lower = template.to_lowercase();
         assert!(

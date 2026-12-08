@@ -63,6 +63,8 @@ export interface PickDocumentSourcesResult {
 export interface DocumentText {
   id: string;
   name: string;
+  /** DCL-FR-NCBQ: the normalised absolute path, which a relative link starts from. */
+  path: string;
   format: DocumentFormat;
   text: string;
   revision: string;

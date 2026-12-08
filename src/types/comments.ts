@@ -775,7 +775,12 @@ export type DiscussionTarget =
    */
   | { kind: "change"; streamId: string; change: string }
   /** CMS-FR-RHXL: the Map of the project. It carries no field. */
-  | { kind: "map" };
+  | { kind: "map" }
+  /**
+   * CMS-FR-LHUM: one document of the Documents collection, named by its
+   * document id. Its discussions live in the repository machine store.
+   */
+  | { kind: "document"; documentId: string };
 
 /**
  * A stable string for one target, for keying session-lived state and for the
@@ -795,6 +800,9 @@ export function discussionTargetKey(target: DiscussionTarget): string {
       return `change:${target.streamId}:${target.change}`;
     case "map":
       return "map";
+    // CVP-FR-FXAN: a document owner is keyed by its document id.
+    case "document":
+      return `document:${target.documentId}`;
   }
 }
 
@@ -907,6 +915,8 @@ export const COMMENT_ERRORS = {
   unknownStream: "unknown_stream",
   /** CMS-FR-FACZ: the change folder is not in the stream's working copy. */
   changeNotFound: "change_not_found",
+  /** CMS-FR-NORF / CMS-FR-GGQZ: the document id is malformed or names no document of the collection. */
+  documentNotFound: "document_not_found",
   /**
    * CMS-FR-57: an operation that cannot serve the target it was handed —
    * `open_discussion` on a note, which could open a second discussion on

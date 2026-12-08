@@ -51,7 +51,8 @@ export type ColumnKey =
   | `draft:${string}`
   | `file:${string}`
   | `change:${string}`
-  | `map:${string}`;
+  | `map:${string}`
+  | `document:${string}`;
 
 export function draftColumn(draftId: string): ColumnKey {
   return `draft:${draftId}`;
@@ -76,6 +77,11 @@ export const MAP_COLUMN: ColumnKey = "map:discussion";
 /** CMT-FR-30: a file's column is keyed by its project-relative path. */
 export function fileColumn(path: string): ColumnKey {
   return `file:${path}`;
+}
+
+/** DTV-FR-JPNW: the discussion column of one Document tab. */
+export function documentColumn(documentId: string): ColumnKey {
+  return `document:${documentId}`;
 }
 
 const INITIAL: DiscussionColumnState = {

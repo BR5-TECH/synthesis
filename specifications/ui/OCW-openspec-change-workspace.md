@@ -12,7 +12,7 @@ The change workspace is the tab where an author reads one OpenSpec change as one
 4. **OCW-FR-XUJN** The tab's label is the change name. A stream location shows the stream name beside it.
 5. **OCW-FR-LSFO** The header states the change name, the schema, the location, and the task progress as `<completed> of <total> tasks`. It shows one state chip for each artifact, in the build order of the schema: done, ready, blocked, or skipped.
 6. **OCW-FR-QIZW** The artifact list on the leading side names each artifact of the schema in that order, with its state. Selecting one shows it in the reading pane. An artifact with no file states that the change holds no file for it.
-7. **OCW-FR-NOTT** An artifact other than `specs` renders each of its files as a read-only Markdown document on the terms of `DTV-document-text-viewer.md` DTV-FR-SSQI: no script, no raw HTML, no remote resource, and inert links.
+7. **OCW-FR-NOTT** An artifact other than `specs` renders each of its files as a read-only Markdown document with no script, no raw HTML, and no remote resource, on the terms of `DTV-document-text-viewer.md` DTV-FR-SSQI. Its links are inert.
 8. **OCW-FR-OUXA** The `specs` artifact renders the deltas grouped by capability, in the order the read gives them. Each group is headed by the capability id and states whether the live specs hold that capability.
 9. **OCW-FR-NEQF** An `ADDED` delta renders the requirement name, its text, and its scenarios, marked as added.
 10. **OCW-FR-WIKH** A `MODIFIED` delta renders the live requirement and the changed requirement side by side, the live one leading, each with its text and its scenarios whole.

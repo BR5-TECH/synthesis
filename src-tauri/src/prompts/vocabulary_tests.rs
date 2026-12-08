@@ -15,6 +15,7 @@ const PROMPTS: &[(&str, &str)] = &[
     ("compact.md", include_str!("../../../resources/prompts/compact.md")),
     ("discuss-artifact.md", include_str!("../../../resources/prompts/discuss-artifact.md")),
     ("discuss-change.md", include_str!("../../../resources/prompts/discuss-change.md")),
+    ("discuss-document.md", include_str!("../../../resources/prompts/discuss-document.md")),
     ("discuss-draft.md", include_str!("../../../resources/prompts/discuss-draft.md")),
     ("discuss-map.md", include_str!("../../../resources/prompts/discuss-map.md")),
     ("discuss-note.md", include_str!("../../../resources/prompts/discuss-note.md")),

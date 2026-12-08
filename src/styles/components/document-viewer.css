@@ -1,4 +1,5 @@
-/* document-viewer: the read-only Document tab for Markdown and text (DTV). */
+/* document-viewer: the Document tab for Markdown and text (DTV), and the
+   rich rendering that `DocumentMarkdown` gives other read-only surfaces. */
 
 .document-viewer {
   display: flex;
@@ -9,98 +10,21 @@
   color: var(--fg-1);
 }
 
-/* DTV-FR-VZNE: the slim bar that holds the Rich and Source switch. */
-.document-viewer__bar {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  padding: var(--sp-1-5) var(--sp-3);
-  border-bottom: 1px solid var(--border-1);
-  background: var(--bg-chrome);
-}
-
-.document-viewer__switch {
-  display: inline-flex;
-  align-items: stretch;
-  height: var(--ctl-h-sm);
-  border: 1px solid var(--border-2);
-  border-radius: var(--r-sm);
-  overflow: hidden;
-  background: var(--bg-canvas);
-}
-.document-viewer__choice {
-  border: 0;
-  background: none;
-  padding: 0 var(--sp-3);
-  color: var(--fg-3);
-  font: inherit;
-  font-size: var(--fs-ui-xs);
-  cursor: pointer;
-}
-.document-viewer__choice + .document-viewer__choice {
-  border-left: 1px solid var(--border-1);
-}
-.document-viewer__choice:hover {
-  background: var(--bg-hover);
-  color: var(--fg-1);
-}
-/* The active choice shows by fill and by weight, so colour is not the only
-   sign. */
-.document-viewer__choice[data-active="true"] {
-  background: var(--bg-active);
-  color: var(--fg-1);
-  font-weight: var(--fw-semi);
-}
-.document-viewer__choice:focus-visible {
-  outline: none;
-  box-shadow: var(--shadow-focus);
-}
-
-/* DTV-FR-HQTN: the text region scrolls and is a focus stop. */
-.document-viewer__text {
+/* DTV-FR-JPNW / DDS-FR-PCJN: the document on the Editor's surface, the
+   splitter, and the discussion column, as one grid that fills the tab. */
+.document-viewer__split {
   flex: 1 1 auto;
+}
+.dds-split > .document-viewer__doc {
+  min-width: 0;
   min-height: 0;
-  overflow: auto;
-}
-.document-viewer__text:focus-visible {
-  outline: none;
-  box-shadow: inset var(--shadow-focus);
+  display: flex;
+  flex-direction: column;
+  position: relative;
 }
 
-/* DTV-FR-CIWP: the source view is the Source code role. It keeps line breaks
-   and spaces, and it does not rewrap. Long lines scroll sideways. */
-.document-viewer__source {
-  margin: 0;
-  padding: var(--sp-4);
-  font-family: var(--font-source-family);
-  font-size: var(--fs-src-md);
-  line-height: var(--font-source-line-height);
-  color: var(--fg-1);
-  white-space: pre;
-  tab-size: 4;
-  min-width: max-content;
-}
-
-/* DTV-FR-SSQI: the rich view is the Rich Markdown role (`.doc`). */
-.document-viewer__rich {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: var(--sp-6) var(--sp-4) var(--sp-10);
-  color: var(--fg-2);
-}
-.document-viewer__rich li > ul,
-.document-viewer__rich li > ol {
-  margin: var(--sp-1) 0 0;
-}
-/* DTV-FR-SSQI: the size of h4 to h6 is the shared heading scale of `.doc`
-   (EDT-FR-UXZH). This rule sets only their weight and margins. */
-.document-viewer__rich h4,
-.document-viewer__rich h5,
-.document-viewer__rich h6 {
-  font-weight: var(--fw-semi);
-  margin: var(--sp-4) 0 var(--sp-2);
-}
-
+/* The rich rendering of `DocumentMarkdown`, which the OpenSpec change
+   workspace and the issue view use (OCW-FR-NOTT, MIV-FR-RNVP). */
 /* A link shows as text. It never navigates, so it has no pointer cursor. */
 .doc-link {
   color: var(--accent);
@@ -147,4 +71,17 @@
 .document-viewer__state-detail {
   margin: 0;
   color: var(--fg-3);
+}
+
+/* DTV-FR-JPNW: the Editor surface fills the tab. Its toolbar spans the tab,
+   and the split of the text and the discussion column is below it. */
+.document-viewer__surface {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.document-viewer__surface > * {
+  flex: 1 1 auto;
+  min-height: 0;
 }

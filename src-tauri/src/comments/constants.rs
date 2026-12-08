@@ -10,6 +10,10 @@ pub const ERR_ARTIFACT_NOT_FOUND: &str = "artifact_not_found";
 /// CMS-FR-62: a `note_id` naming no note in the open project.
 pub const ERR_NOTE_NOT_FOUND: &str = "note_not_found";
 
+/// CMS-FR-NORF / CMS-FR-GGQZ: a document id that is not of the document id form,
+/// or that names no document in the collection of the open project.
+pub const ERR_DOCUMENT_NOT_FOUND: &str = "document_not_found";
+
 /// CMS-FR-57: an operation that cannot serve the target it was handed —
 /// `open_discussion` on a note, which would be a route to a second
 /// discussion on a target that carries at most one.
@@ -206,6 +210,23 @@ pub(super) const MAP_SUBDIR: &str = "map";
 /// entry to the discussion index (CMS-FR-63): `note_discussion_of` is asked only
 /// about ids the notes store serves, and `is_valid_id` admits no leading dot.
 pub(super) const DISCARDED_PREFIX: &str = ".discarded-";
+
+/// CMS-FR-RJWN: the subdirectory of the store's comments folder under which
+/// each document owner's folder sits. A directory, so it reaches no top-level
+/// walk of the comments folder for the reason [`NOTES_SUBDIR`] does not.
+pub(super) const DOCUMENTS_SUBDIR: &str = "documents";
+
+/// CMS-FR-RJWN: the one log of a document owner's fragment discussions, beside
+/// its `discussion.jsonl`.
+pub const DOCUMENT_FRAGMENTS_LOG_NAME: &str = "fragments.jsonl";
+
+/// CMS-FR-NORF: whether an id is of the document id form: `doc-` and exactly 32
+/// lowercase hexadecimal characters. Checked before an id becomes a path.
+pub fn is_document_id(id: &str) -> bool {
+    id.strip_prefix("doc-").is_some_and(|hex| {
+        hex.len() == 32 && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
 
 /// CMS-FR-07: the schema version every line this build writes carries. A line
 /// with any other `v` is skipped by the fold rather than failing it, so a log

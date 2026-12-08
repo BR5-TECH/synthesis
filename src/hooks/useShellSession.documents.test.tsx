@@ -11,7 +11,8 @@ import {
   setTextViewState,
 } from "../state/documentViewState";
 import { targetForTab } from "../state/notificationAddress";
-import { patchViewFind, resetViewFindForTest, viewFindOf } from "../state/viewFind";
+import { resetViewFindForTest } from "../state/viewFind";
+import { documentReaderSessions } from "../state/documentReader";
 import type { DocumentEntry } from "../types";
 
 // The viewer tabs of the Documents collection in the shell session
@@ -52,6 +53,7 @@ beforeEach(() => {
   resetPanelReveals();
   resetViewFindForTest();
   resetViewStateForTest();
+  for (const key of documentReaderSessions.allIds()) documentReaderSessions.forget(key);
   eventHandlers = [];
   invokeMock.mockReset();
   logDebugMock.mockReset();
@@ -413,12 +415,18 @@ describe("OVW-FR-VYPG: the viewer state belongs to the tab", () => {
   });
 });
 
-describe("the Find menu over a Document tab (SNV-FR-LMSB, EFR-FR-DTSD)", () => {
-  it("SNV-FR-LMSB, SNV-FR-DXPS, SNV-FR-KVPO: a Document tab enables Find alone, and Find opens the tab's own view Find panel", async () => {
+describe("the Find menu over a Document tab (SNV-FR-LMSB, DTV-FR-THOH)", () => {
+  // The reader adopts its text into its session as it mounts; here the hook
+  // runs alone, so the test adopts it as the reader does.
+  const MD_KEY = "doc-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.md";
+  const TXT_KEY = "doc-cccccccccccccccccccccccccccccccc.txt";
+
+  it("SNV-FR-LMSB, SNV-FR-DXPS, SNV-FR-KVPO, DTV-FR-THOH: a Document tab enables Find alone, and Find opens the Find panel of its own reader", async () => {
     const { result } = renderHook(() => useShellSession());
     act(() => result.current.openDocument(entry()));
     act(() => result.current.openDocument(textEntry));
-    const [first, second] = result.current.tabs.filter((t) => t.kind === "document");
+    documentReaderSessions.adoptLoad(MD_KEY, "# A", "r1");
+    documentReaderSessions.adoptLoad(TXT_KEY, "a", "r1");
 
     expect(result.current.findEnabled).toBe(true);
     expect(result.current.findReplaceEnabled).toBe(false);
@@ -428,26 +436,27 @@ describe("the Find menu over a Document tab (SNV-FR-LMSB, EFR-FR-DTSD)", () => {
     });
 
     act(() => result.current.requestFind("find"));
-    expect(viewFindOf(second.id).form).toBe("find");
+    expect(documentReaderSessions.get(TXT_KEY)?.find.form).toBe("find");
     // The other Document tab keeps its own, closed panel.
-    expect(viewFindOf(first.id).form).toBeNull();
+    expect(documentReaderSessions.get(MD_KEY)?.find.form ?? null).toBeNull();
   });
 
-  it("EFR-FR-DTSD: closing the tab drops its view Find state, so a new tab for the document starts closed", async () => {
+  it("DTV-FR-THOH, DTV-FR-XMRL: closing the tab drops its reader session, so a new tab for the document starts with Find closed", async () => {
     const { result } = renderHook(() => useShellSession());
     act(() => result.current.openDocument(entry()));
     const tab = result.current.tabs.find((t) => t.kind === "document")!;
+    documentReaderSessions.adoptLoad(MD_KEY, "# A", "r1");
     act(() => result.current.requestFind("find"));
-    act(() => patchViewFind(tab.id, { query: "kept" }));
+    expect(documentReaderSessions.get(MD_KEY)?.find.form).toBe("find");
 
     await act(async () => {
       await result.current.closeTab(tab.id);
     });
-    expect(viewFindOf(tab.id)).toEqual({ form: null, query: "", mode: "literal_insensitive" });
+    await waitFor(() => expect(documentReaderSessions.get(MD_KEY)).toBeUndefined());
 
+    // A new tab for the same document adopts its text again, with Find closed.
     act(() => result.current.openDocument(entry()));
-    const reopened = result.current.tabs.find((t) => t.kind === "document")!;
-    expect(viewFindOf(reopened.id).form).toBeNull();
-    expect(viewFindOf(reopened.id).query).toBe("");
+    documentReaderSessions.adoptLoad(MD_KEY, "# A", "r1");
+    expect(documentReaderSessions.get(MD_KEY)?.find.form ?? null).toBeNull();
   });
 });

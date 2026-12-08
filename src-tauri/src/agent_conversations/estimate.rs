@@ -223,6 +223,8 @@ pub fn estimate_discussion_context<R: tauri::Runtime>(
 ) -> Result<DiscussionContext, String> {
     // AGC-FR-QCVC: the one refusal.
     let key = project.anchor().ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())?;
+    // CMS-FR-NORF: a document id of any other form is refused.
+    comments::require_document_id(&target)?;
     let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
     let store = project.require_store()?;
     let context = estimate_impl(

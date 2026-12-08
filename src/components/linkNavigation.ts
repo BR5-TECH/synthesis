@@ -79,7 +79,7 @@ export function followLink(
   host: LinkHost | null,
   reveal: (fragment: string) => boolean,
 ): void {
-  const target = classifyLink(href, host?.base ?? NO_FILE);
+  const target = host?.classify ? host.classify(href) : classifyLink(href, host?.base ?? NO_FILE);
   const jump = (fragment: string) => {
     if (reveal(fragment)) {
       logDebug(["frontend"], "link followed", { kind: "fragment", rule: "EDT-FR-HMJI" });

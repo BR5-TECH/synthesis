@@ -154,6 +154,48 @@ export function classifyLink(href: string, base: LinkBase): LinkTarget {
 }
 
 /**
+ * DCL-FR-QKJO: an absolute path in the form the collection keys a document by:
+ * `/` separators, `.` and `..` resolved without going above the root, and no
+ * trailing `/`. A drive letter or a leading `/` is kept as the root.
+ */
+export function normaliseAbsolutePath(path: string): string {
+  const slashed = path.replace(/\\/g, "/");
+  const drive = /^[a-zA-Z]:\//.exec(slashed)?.[0] ?? "";
+  const rest = drive === "" ? slashed : slashed.slice(drive.length);
+  const root = drive === "" ? "/" : drive;
+  const parts: string[] = [];
+  for (const part of rest.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  return root + parts.join("/");
+}
+
+/**
+ * DTV-FR-CRWD, DTV-FR-OSQM, DTV-FR-FOEG: what the destination `href` of a link
+ * in a document of the collection names. `documentPath` is the absolute path
+ * of that document. A file target carries an absolute path: a relative path
+ * starts from the folder of the document, and an absolute path stays as it is.
+ */
+export function classifyDocumentLink(href: string, documentPath: string): LinkTarget {
+  const raw = href.trim();
+  if (raw === "") return { kind: "none" };
+  if (isExternalLink(raw)) return { kind: "external", url: raw };
+  const hashAt = raw.indexOf("#");
+  const beforeHash = hashAt < 0 ? raw : raw.slice(0, hashAt);
+  const fragmentText = hashAt < 0 ? "" : raw.slice(hashAt + 1);
+  const fragment = fragmentText === "" ? null : decoded(fragmentText);
+  const path = decoded(beforeHash.split("?")[0]);
+  if (path === "") return fragment === null ? { kind: "none" } : { kind: "fragment", fragment };
+  if (!DRIVE_RE.test(path) && SCHEME_RE.test(path)) return { kind: "refused", reason: "scheme" };
+  const absolute = isAbsolutePath(path)
+    ? path
+    : `${folderOf(normaliseAbsolutePath(documentPath))}/${path}`;
+  return { kind: "file", path: normaliseAbsolutePath(absolute), fragment };
+}
+
+/**
  * EDT-FR-BJFP: the slug of a heading's plain text — lower case, only letters,
  * digits, spaces, `-`, and `_` kept, and each space changed to `-`. The marks
  * that belong to a letter, such as the vowel signs of Devanagari, stay with it.

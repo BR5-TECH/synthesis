@@ -88,6 +88,8 @@ function wholeNoun(discussion: Discussion): string {
       return "OpenSpec change";
     case "map":
       return "map";
+    case "document":
+      return "document";
   }
 }
 

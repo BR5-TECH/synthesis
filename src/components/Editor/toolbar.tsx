@@ -27,6 +27,8 @@ interface ActionClusterProps {
    * pending, and this is the reason it states.
    */
   modeLocked?: string;
+  /** DTV-FR-VZNE: the toggle of a reader shows a view and edits nothing. */
+  readerMode?: boolean;
   /**
    * CMT-FR-29 / DDS-FR-XQMF: the discussion column's presets, accelerator hint,
    * and hide control. Omitted on surfaces with no column (a draft's embedded
@@ -76,6 +78,7 @@ export function ActionCluster({
   mode,
   onToggleMode,
   modeLocked,
+  readerMode = false,
   split,
   proposal,
   report,
@@ -117,13 +120,8 @@ export function ActionCluster({
       {mode && onToggleMode && (
         <button
           className="btn btn--ghost btn--icon"
-          aria-label={
-            mode === "wysiwyg" ? "Edit as Markdown source" : "Edit as rich text"
-          }
-          title={
-            modeLocked ??
-            (mode === "wysiwyg" ? "Edit as Markdown source" : "Edit as rich text")
-          }
+          aria-label={modeToggleLabel(mode, readerMode)}
+          title={modeLocked ?? modeToggleLabel(mode, readerMode)}
           aria-description={modeLocked}
           disabled={modeLocked !== undefined}
           data-active={mode === "text"}
@@ -208,4 +206,9 @@ export function EditorToolbar({ dirty }: { dirty: boolean }) {
       <ActionCluster dirty={dirty} />
     </div>
   );
+}
+
+function modeToggleLabel(mode: string, reader: boolean): string {
+  const verb = reader ? "Show" : "Edit";
+  return mode === "wysiwyg" ? `${verb} as Markdown source` : `${verb} as rich text`;
 }

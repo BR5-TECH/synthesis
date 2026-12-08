@@ -32,6 +32,7 @@ import { usePublicationMetadataStartupToast } from "./hooks/usePublicationMetada
 import { NotificationToasts } from "./components/NotificationToasts";
 import { useThemePreference } from "./hooks/useThemePreference";
 import { useFontRoles } from "./hooks/useFontRoles";
+import { useKnownDocuments } from "./hooks/useKnownDocuments";
 import { useEditorZoomSync } from "./hooks/useEditorZoom";
 import { useEditorPageWidthSync } from "./hooks/useEditorPageWidth";
 import { useTerminalThemeSync } from "./hooks/useTerminalThemeSync";
@@ -443,6 +444,9 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
       projectArtifacts.artifacts.flatMap((a) => [a.id, a.path]),
     );
   }, [projectArtifacts.artifacts, projectArtifacts.loaded]);
+
+  // The same for a `document` target (CVP-FR-YITW).
+  useKnownDocuments(s.projectPath);
 
   // The same for a `draft/` target. Reloaded on the revision the shell already
   // bumps whenever the draft set changes (DRS-FR-22).

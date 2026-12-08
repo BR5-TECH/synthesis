@@ -1,4 +1,5 @@
-import type { LinkPlace } from "../linkFollow";
+import type { LinkHost, LinkPlace } from "../linkFollow";
+import type { SplitRatio } from "../DraftDiscussion/ratio";
 import type { ReactNode } from "react";
 
 import type { DiagramChange } from "../DraftDiscussion/diagramFence";
@@ -152,7 +153,36 @@ export interface EditorFragmentHost {
   onActivate: (discussionId: string) => void;
 }
 
+/** DTV-FR-JPNW: the split and hide controls of a host's discussion column. */
+export interface HostSplitControls {
+  ratio: SplitRatio;
+  hidden: boolean;
+  onRatioChange: (ratio: SplitRatio) => void;
+  onToggle: () => void;
+}
+
 export interface EditorProps {
+  /**
+   * DTV-FR-MICG / DTV-FR-THTI: the surface reads a document of the Documents
+   * collection. It takes no edit, shows no formatting toolbar, and reads no
+   * proposal, but a selection still starts a comment (DTV-FR-GAEL), in the
+   * source view too.
+   */
+  reader?: boolean;
+  /** DTV-FR-CRWD: the host of the links, where it is not a project file. */
+  linkHost?: LinkHost;
+  /** DTV-FR-FOEG: where the fragment that waits for this surface is kept. */
+  takePendingFragment?: (key: string) => string | null;
+  /**
+   * DTV-FR-JPNW: the split and hide controls of a discussion column that the
+   * host renders, shown in the action cluster where the Editor shows its own.
+   */
+  hostSplit?: HostSplitControls;
+  /**
+   * DTV-FR-JPNW: the host's split of the document column and its discussion
+   * column, placed below the toolbar so that the toolbar spans the whole tab.
+   */
+  hostLayout?: (documentColumn: ReactNode) => ReactNode;
   /**
    * DDS-FR-QMBC: the fragment discussions of a host that renders discussions
    * itself. Absent for every other surface.

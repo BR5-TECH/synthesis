@@ -135,7 +135,14 @@ impl DocumentsCollection {
         let bytes = self.read_document_bytes(&access, &entry)?;
         let revision = crate::fs::sha256_bytes(&bytes);
         let text = String::from_utf8(bytes).map_err(|_| DocumentsError::Unavailable)?;
-        Ok(DocumentText { id: entry.id, name: entry.name, format: entry.format, text, revision })
+        Ok(DocumentText {
+            id: entry.id,
+            name: entry.name,
+            path: entry.path,
+            format: entry.format,
+            text,
+            revision,
+        })
     }
 
     /// DCL-FR-TEUK: the whole content of a PDF document, base64 encoded.

@@ -179,6 +179,10 @@ pub(crate) fn target_text(
         }
         // CMS-FR-RHXL: the Map holds no text of its own to read a language from.
         DiscussionTarget::Map => None,
+        // AGC-FR-DWOM: the text of the document.
+        DiscussionTarget::Document { document_id } => {
+            crate::documents::reference_text(document_id).ok().map(|document| document.text)
+        }
     }
 }
 
@@ -206,6 +210,7 @@ pub(crate) fn log_document_language<R: tauri::Runtime>(
         DiscussionTarget::Note { .. } => "note",
         DiscussionTarget::Change { .. } => "change",
         DiscussionTarget::Map => "map",
+        DiscussionTarget::Document { .. } => "document",
     };
     logging::log_debug(
         app,

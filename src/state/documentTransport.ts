@@ -26,6 +26,11 @@ export interface DocumentTransport {
    * divergence modal over an unrelated file's change.
    */
   readonly watchesExternalChanges: boolean;
+  /**
+   * DTV-FR-THTI: the store's documents are never written. A read-only store
+   * has no branch guard to read (EDT-FR-QXEK), because no edit reaches it.
+   */
+  readonly readOnly?: boolean;
 }
 
 /** EXC-FR-WCOM / EDT-FR-31: the project's own artifacts. */

@@ -49,7 +49,9 @@ export type OriginKind =
   | "note_discussion"
   | "change_discussion"
   | "change_comment"
-  | "map_discussion";
+  | "map_discussion"
+  | "document_comment"
+  | "document_discussion";
 
 /** AGC-FR-05: the kind of conversation the origin names. */
 export function originKind(o: ConversationOrigin): OriginKind {
@@ -67,6 +69,9 @@ export function originKind(o: ConversationOrigin): OriginKind {
     // CMS-FR-RHXL: a Map thread is a whole-target discussion only.
     case "map":
       return "map_discussion";
+    // CMS-FR-LHUM: a document owner has whole-document and fragment discussions.
+    case "document":
+      return fragment ? "document_comment" : "document_discussion";
   }
 }
 
@@ -86,6 +91,7 @@ export function locatorOf(target: DiscussionTarget): {
     // The backend finds a change discussion by its id. No hint narrows it.
     case "change":
     case "map":
+    case "document":
       return {};
   }
 }

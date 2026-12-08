@@ -180,6 +180,15 @@ export interface DiscussionsOverrides {
   }) => Promise<Discussion>;
 }
 
+/**
+ * Whether an owner lists its fragment discussions in the discussion column
+ * beside its whole-target ones: a draft (DDS-FR-VHZN), a change (OCW-FR-TRLG),
+ * and a document (DTV-FR-JPNW).
+ */
+function holdsFragmentsInColumn(target: DiscussionTarget): boolean {
+  return target.kind === "draft" || target.kind === "change" || target.kind === "document";
+}
+
 export function useDiscussions(
   target: DiscussionTarget | undefined,
   enabled: boolean,
@@ -265,9 +274,10 @@ export function useDiscussions(
         if (cancelled) return;
         const list = Array.isArray(loaded)
           ? loaded.filter(
-              // DDS-FR-VHZN / OCW-FR-TRLG: a draft and a change list the fragment
-              // discussions in the same column as the whole-target ones.
-              (d) => current.kind === "draft" || current.kind === "change" || !isFragmentTargeted(d),
+              // DDS-FR-VHZN / OCW-FR-TRLG / DTV-FR-JPNW: a draft, a change, and a
+              // document list the fragment discussions in the same column as the
+              // whole-target ones.
+              (d) => holdsFragmentsInColumn(current) || !isFragmentTargeted(d),
             )
           : [];
         publishThreads(list);
@@ -316,12 +326,7 @@ export function useDiscussions(
     void onDiscussionChanged((thread) => {
       // Application-wide: another file's discussion, another draft's, and every
       // anchored thread anywhere have nothing to do with this surface.
-      if (
-        isFragmentTargeted(thread) &&
-        thread.target.kind !== "draft" &&
-        thread.target.kind !== "change"
-      )
-        return;
+      if (isFragmentTargeted(thread) && !holdsFragmentsInColumn(thread.target)) return;
       if (discussionTargetKey(thread.target) !== targetKey) return;
       mergeThread(thread);
     })
@@ -414,6 +419,10 @@ export function useDiscussions(
         return originChangeKey(turn.origin) === targetKey;
       // CMS-FR-RHXL: every thread of the Map is one column.
       if (kind === "map_discussion") return targetKey === "map";
+      // CMS-FR-LHUM: a document owner holds both kinds in one column.
+      if (kind === "document_discussion" || kind === "document_comment")
+        return turn.origin.target.kind === "document" &&
+          `document:${turn.origin.target.documentId}` === targetKey;
       return false;
     },
     [targetKey],

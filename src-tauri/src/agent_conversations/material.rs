@@ -9,6 +9,9 @@
 
 use super::*;
 
+mod document;
+pub(super) use document::*;
+
 /// The material section of a file or a draft, and the size of the whole
 /// document it was built from. Both are `None` where the document could not be
 /// read (AGC-FR-12).
@@ -230,6 +233,8 @@ pub(super) fn material_of(
         DiscussionTarget::Change { stream_id, change } => {
             change_material(stream_id, change, budget).unwrap_or_default()
         }
+        // AGC-FR-PEXY: the text of a document of the collection.
+        DiscussionTarget::Document { document_id } => document_material(document_id, span, budget),
     }
 }
 

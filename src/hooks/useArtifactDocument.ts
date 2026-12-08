@@ -90,7 +90,9 @@ export function useArtifactDocument(
   // whose session is already live (a tab switch) is resumed without a reload at
   // all (EDT-FR-30).
   // EDT-FR-QXEK: the guard of the file's branch is read when the file opens.
-  useEffect(() => primeEditGate(), [artifactId]);
+  useEffect(() => {
+    if (!sessions.transport.readOnly) primeEditGate();
+  }, [artifactId, sessions]);
 
   useEffect(() => {
     const s = sessions.ensure(artifactId);

@@ -235,6 +235,8 @@ pub async fn translate_voice_transcript<R: tauri::Runtime>(
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Translation, String> {
     let key = project.anchor().ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())?;
+    // CMS-FR-NORF: a document id of any other form is refused.
+    comments::require_document_id(&target)?;
     let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
     let store = project.require_store()?;
     let log_sink = app.clone();

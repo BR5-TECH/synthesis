@@ -229,6 +229,8 @@ pub fn run() {
             voice_ai::start_watchdog(app.handle().clone());
             // AGC-FR-NBZN: the turn builders find a stream's working copy.
             change_proposals::install_stream_lookup(app.handle().clone());
+            // AGC-FR-PEXY: the turn builders read a document of the collection.
+            documents::install_text_lookup(app.handle().clone());
             // CMS-FR-YSRD: the append reads the extracted text limit.
             comments::install_document_hooks(app.handle().clone());
             // CAR-FR-IFGR: the turn builders read the state of a requested run.

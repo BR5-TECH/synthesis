@@ -84,7 +84,12 @@ describe("New Artifact workspace — a GitHub-shadow draft", () => {
     const toggle = await screen.findByRole("button", { name: "Edit as Markdown source" });
     fireEvent.click(toggle);
     const source = (await screen.findByLabelText("Markdown source")) as HTMLTextAreaElement;
-    expect(source).toBeDisabled();
+    // A read-only source can still be selected, so it is read-only, not disabled.
+    expect(source).toHaveAttribute("readonly");
+    // A change event that reaches the field anyway changes nothing.
+    const before = source.value;
+    fireEvent.change(source, { target: { value: `${before}typed` } });
+    expect(source.value).toBe(before);
     await new Promise((r) => setTimeout(r, AUTOSAVE_DELAY_MS + 100));
     expect(calls("save_draft_file_contents")).toHaveLength(0);
   });

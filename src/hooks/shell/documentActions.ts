@@ -3,16 +3,19 @@
  * tab, and closing the viewer tabs of documents that a source removal took out
  * of the collection.
  *
- * A viewer tab is read-only. It holds no editing session and no savable buffer,
+ * A viewer tab is read-only. It holds no savable buffer: a Document tab reads
+ * through a read-only session that it forgets when it closes (DTV-FR-XMRL),
  * so no write is brought forward when it closes and no close is ever refused
  * (TAB-FR-LKCT, TAB-FR-FJXM). It is identified by the document id (TAB-FR-QXRF).
  *
  * Plain closures rather than a hook: the strip stays owned by `useShellSession`.
  */
-import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import * as api from "../../api";
 import { logDebug, logWarn } from "../../logging";
 import { pruneViewState } from "../../state/documentViewState";
+import { forgetDocumentSessions } from "../../state/documentReader";
+import { configureDocumentRoutes } from "../../state/documentRoutes";
 import type { DocumentEntry, Tab } from "../../types";
 import { documentTabId, neverEmpty } from "./tabRecords";
 
@@ -166,8 +169,27 @@ export function createDocumentActions(deps: DocumentActionDeps): DocumentActions
  */
 export function useViewerStatePruning(tabs: Tab[]): void {
   useEffect(() => {
-    pruneViewState(
-      new Set(tabs.flatMap((t) => (t.documentId ? [t.documentId] : []))),
-    );
+    const open = new Set(tabs.flatMap((t) => (t.documentId ? [t.documentId] : [])));
+    pruneViewState(open);
+    forgetDocumentSessions(open);
   }, [tabs]);
+}
+
+/**
+ * DTV-FR-FOEG / CVP-FR-YITW: the routes a link in a document and the reveal
+ * route of a document discussion open a document through.
+ */
+export function useDocumentRoutes(
+  open: (entry: DocumentEntry) => void,
+  openById: (documentId: string) => void,
+): void {
+  const latest = useRef({ open, openById });
+  latest.current = { open, openById };
+  useEffect(() => {
+    configureDocumentRoutes({
+      open: (entry) => latest.current.open(entry),
+      openById: (id) => latest.current.openById(id),
+    });
+    return () => configureDocumentRoutes(null);
+  }, []);
 }

@@ -876,7 +876,7 @@ fn commands_are_in_scope() {
     let _ = set_discussion_resolution::<tauri::Wry>;
     let _ = reanchor_discussion_fragment::<tauri::Wry>;
     let _ = resolve_comment_author_identity;
-    let _ = list_all_discussions;
+    let _ = list_all_discussions::<tauri::Wry>;
     let _ = read_discussion;
     let _ = get_or_create_note_discussion::<tauri::Wry>;
     let _ = read_comment_attachment;

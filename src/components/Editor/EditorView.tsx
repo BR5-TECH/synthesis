@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 /**
  * Everything the Editor tab draws: the band above the page, the page itself in
  * whichever of its two surfaces is showing, the discussion column beside it, and
@@ -44,6 +45,7 @@ import {
   FrontmatterRegion,
 } from "./regions";
 import { ActionCluster } from "./toolbar";
+import type { HostSplitControls } from "./props";
 import { insertDiagramFence, type DiagramTemplate } from "./diagramTemplates";
 import { ArchitectureReview } from "./ArchitectureReview";
 import { ArchitectureDiagramView, useArchitectureView } from "./ArchitectureView";
@@ -127,6 +129,14 @@ export interface EditorViewProps {
   focusThreadFromBody: (e: React.MouseEvent) => void;
   /** DDS-FR-QMBC: Comment on a selection, for a host that renders the discussion. */
   onHostComment?: (selection: { start: number; end: number; quote: string }) => void;
+  /** DDS-FR-QMBC: the author activated the mark of a fragment on the source surface. */
+  onHostActivate?: (discussionId: string) => void;
+  /** DTV-FR-THTI: the surface reads a document of the collection. */
+  reader?: boolean;
+  /** DTV-FR-JPNW: the split controls of the host's discussion column. */
+  hostSplit?: HostSplitControls;
+  /** DTV-FR-JPNW: the host's split below the toolbar. */
+  hostLayout?: (documentColumn: ReactNode) => ReactNode;
 }
 
 export function EditorView(props: EditorViewProps) {
@@ -215,6 +225,10 @@ export function EditorView(props: EditorViewProps) {
     captureSourceSelection,
     focusThreadFromBody,
     onHostComment,
+    onHostActivate,
+    reader = false,
+    hostSplit,
+    hostLayout,
   } = props;
 
   /** The name the chrome of a modal or a picker calls this artifact by. */
@@ -320,7 +334,10 @@ export function EditorView(props: EditorViewProps) {
       aria-label={isMarkdown ? "Markdown source" : "Source"}
       value={sourceText}
       spellCheck={false}
-      disabled={blocked}
+      // DTV-FR-THTI: a read-only surface can still be selected and copied. Only
+      // a file the tab cannot show takes no selection at all.
+      disabled={doc.conflict || doc.unreadable}
+      readOnly={blocked}
       // Keep the highlight layer registered with the text it sits behind.
       onScroll={(e) => {
         const hl = sourceHlRef.current;
@@ -338,7 +355,7 @@ export function EditorView(props: EditorViewProps) {
       // from the caret rather than from the target, there being no element under
       // the pointer to name a thread.
       onClick={(e) => {
-        if (!railOnSource) return;
+        if (!railOnSource && !reader) return;
         const at = e.currentTarget.selectionStart;
         const hit = sourceAnchors.find(
           (a) => a.marked && at >= a.start && at <= a.end,
@@ -346,6 +363,8 @@ export function EditorView(props: EditorViewProps) {
         if (!hit) return;
         showColumn();
         setFocusedThread(hit.threadId);
+        // DTV-FR-ELRU: the host's column selects the discussion.
+        onHostActivate?.(hit.threadId);
       }}
       // EDT-FR-38: Tab inserts the artifact's indentation convention
       // (STB-FR-21/STB-FR-23) rather than moving focus out of the source
@@ -354,6 +373,8 @@ export function EditorView(props: EditorViewProps) {
       // the inserted whitespace. Choosing the convention is not: it rewrites
       // no line and occupies no position in the history (EDT-FR-23).
       onKeyDown={(e) => {
+        // DTV-FR-THTI: a surface that takes no edit leaves Tab to move focus.
+        if (blocked) return;
         if (e.key !== "Tab" || e.metaKey || e.ctrlKey || e.altKey) return;
         // Shift+Tab is left to the browser: it is a backwards focus move, and
         // de-indentation is not something EDT-FR-38 asks for.
@@ -378,12 +399,16 @@ export function EditorView(props: EditorViewProps) {
       // it first, and where the host takes it the reference is written at the
       // caret, replacing the selection where there is one.
       onPaste={(e) => {
+        if (blocked) return;
         if (takeSourceImage(e.clipboardData, e.currentTarget)) e.preventDefault();
       }}
       onDrop={(e) => {
+        if (blocked) return;
         if (takeSourceImage(e.dataTransfer, e.currentTarget)) e.preventDefault();
       }}
       onChange={(e) => {
+        // DTV-FR-THTI: a read-only surface applies no change, from any source.
+        if (blocked) return;
         // EDT-FR-QXEK: a held change is not applied; the value stays as it was.
         if (holdEdit()) return;
         applySourceText(e.target.value);
@@ -424,7 +449,7 @@ export function EditorView(props: EditorViewProps) {
           onExpand={() => setExpandOverride(true)}
           onMinimize={() => setExpandOverride(false)}
           onChange={(v) => {
-            if (holdEdit()) return;
+            if (blocked || holdEdit()) return;
             applyFm(v);
             // EDT-FR-22: frontmatter edits share the artifact's single history.
             noteEdit(
@@ -456,6 +481,9 @@ export function EditorView(props: EditorViewProps) {
         ref={bodyScrollRef}
         // EZM-FR-OXBL: the reading position stays when the zoom changes.
         data-zoom-scroller=""
+        // DTV-FR-HQTN: the surface of a reader takes no input, so its scroller
+        // is the focus stop that scrolls the text with the keyboard.
+        {...(reader ? { tabIndex: 0, role: "region", "aria-label": "Document text" } : {})}
         style={{
           flex: 1,
           overflow: "auto",
@@ -583,7 +611,8 @@ export function EditorView(props: EditorViewProps) {
               {"\n"}
             </pre>
           )}
-          {railOnSource && affordance}
+          {/* DTV-FR-GAEL: a reader comments on its source view too. */}
+          {(railOnSource || reader) && affordance}
           {sourceTextarea}
         </div>
       )}
@@ -670,7 +699,8 @@ export function EditorView(props: EditorViewProps) {
                file has none to format. */
             /* EDT-FR-BBJK: a file that could not be read has no document to
                format, so the band holds no formatting controls. */
-            mode === "wysiwyg" && !doc.unreadable && (
+            // DTV-FR-THTI: the Document tab has no formatting toolbar.
+            mode === "wysiwyg" && !doc.unreadable && !reader && (
               <FormattingButtons
                 editor={editor}
                 editable={!blocked}
@@ -714,6 +744,7 @@ export function EditorView(props: EditorViewProps) {
               : undefined
           }
           modeLocked={modeLocked}
+          readerMode={reader}
           // EDT-FR-LGQA: a Markdown file's, directly before the mode toggle.
           outline={outline}
           // CMT-FR-29 / DDS-FR-XQMF: the column's split and its hide control,
@@ -727,7 +758,7 @@ export function EditorView(props: EditorViewProps) {
                   onRatioChange: split.setRatio,
                   onToggle: split.toggleDiscussion,
                 }
-              : undefined
+              : hostSplit
           }
         />
       </div>
@@ -783,6 +814,8 @@ export function EditorView(props: EditorViewProps) {
             onHunkDiscussionOpened={props.onHunkDiscussionOpened}
           />
         </div>
+      ) : hostLayout ? (
+        hostLayout(documentColumn)
       ) : (
         documentColumn
       )}

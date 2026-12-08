@@ -60,6 +60,7 @@ import { createDiscussionActions } from "./shell/discussionActions";
 import {
   createDocumentActions,
   useViewerStatePruning,
+  useDocumentRoutes,
 } from "./shell/documentActions";
 import { createDraftPreviewActions } from "./shell/draftPreviewActions";
 import {
@@ -668,6 +669,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
   const { openChange } = openSpecChanges;
   useOpenSpecChangeTabs(tabs, tabsRef, openSpecChanges);
   useViewerStatePruning(tabs);
+  useDocumentRoutes(openDocument, openDocumentById);
   useTabScrollPruning(tabs);
 
   // TAB-FR-19: the strip follows `"project tree changed"` for the removed paths

@@ -223,7 +223,7 @@ export function SourceReview({
         hunks={placed}
         focused={review.focused}
         extent={text.length}
-        onSelect={review.onFocus}
+        onSelect={review.onReveal}
         getScroller={() => hostRef.current}
       />
     )}

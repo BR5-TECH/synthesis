@@ -32,6 +32,7 @@ function review(reveal: number): EditorReview {
     reveal,
     busy: false,
     onFocus: vi.fn(),
+    onReveal: vi.fn(),
     onAccept: vi.fn(),
     onReject: vi.fn(),
     onDiscuss: vi.fn(),

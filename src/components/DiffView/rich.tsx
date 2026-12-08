@@ -267,18 +267,7 @@ function RichRun({
       units={units}
       editing={editing}
       deferred={deferred}
-    >
-      {items.map((item) => (
-        <RichBlock
-          key={item.key}
-          block={item.block}
-          mark={item.mark}
-          ranges={item.ranges}
-          target
-          revision="new"
-        />
-      ))}
-    </EditableRichRun>
+    />
   );
 }
 

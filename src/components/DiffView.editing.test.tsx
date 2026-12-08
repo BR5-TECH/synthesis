@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { LIVE_RUN_LIMIT } from "./DiffRichTarget";
+import { LIVE_RUN_LIMIT, resetRunPrintersForTest } from "./DiffRichTarget";
 import { sealBurst } from "../state/editHistory";
 import { resetDiffModes } from "../state/diffModes";
 import { resetAppPreferencesCache } from "../state/appPreferences";
@@ -53,10 +53,16 @@ beforeEach(() => {
   listeners = {};
   resetDiffModes();
   resetAppPreferencesCache();
+  resetRunPrintersForTest();
   wireBackend();
 });
 
 afterEach(cleanup);
+
+// A document past LIVE_RUN_LIMIT draws more than 200 runs. That takes approximately
+// 1 s on a fast machine and up to 5 times more on CI, so these tests name a
+// longer limit of their own.
+const LONG_DOCUMENT_MS = 20_000;
 
 // ---------------------------------------------------------------------------
 // DFV-FR-41, DFV-FR-43, DFV-FR-44, DFV-FR-51 .. GTC-FR-17, EDT-FR-40 — the editable target
@@ -181,7 +187,7 @@ describe("the editable target (DFV-FR-41 .. DFV-FR-50)", () => {
       document.querySelectorAll<HTMLElement>(".diff-run[data-editing='true']"),
     );
     expect(runs).toHaveLength(2);
-    expect(document.querySelectorAll(".ProseMirror")).toHaveLength(2);
+    expect(document.querySelectorAll(".diff-run[data-editing]")).toHaveLength(2);
     for (const run of runs) {
       expect(
         run.querySelector(".ProseMirror")!.getAttribute("aria-label"),
@@ -212,7 +218,7 @@ describe("the editable target (DFV-FR-41 .. DFV-FR-50)", () => {
     // of DFV-FR-43 buys: an edit that dropped two blocks would otherwise
     // re-group the runs mid-keystroke and unmount the document being typed in.
     expect(runs[0].querySelector(".ProseMirror")).toBe(first);
-    expect(document.querySelectorAll(".ProseMirror")).toHaveLength(2);
+    expect(document.querySelectorAll(".diff-run[data-editing]")).toHaveLength(2);
 
     // And letting the caret go re-derives at once, against the same original:
     // the two blocks the edit dropped now read as removed rather than as target
@@ -246,13 +252,13 @@ describe("the editable target (DFV-FR-41 .. DFV-FR-50)", () => {
     const { sessions } = renderDiff(target("notes.md"));
     await screen.findByTestId("diff-rich-unified");
     await waitFor(() =>
-      expect(document.querySelectorAll(".ProseMirror").length).toBeGreaterThan(0),
+      expect(document.querySelectorAll(".diff-run[data-editing]").length).toBeGreaterThan(0),
     );
 
     for (const visualization of ["Side-by-side", "Final", "Unified"]) {
       await userEvent.click(screen.getByRole("radio", { name: visualization }));
       await waitFor(() =>
-        expect(document.querySelectorAll(".ProseMirror").length).toBeGreaterThan(0),
+        expect(document.querySelectorAll(".diff-run[data-editing]").length).toBeGreaterThan(0),
       );
       expect(sessions.get("notes.md")?.buffer).toBe(NEW);
       expect(sessions.get("notes.md")?.dirty).toBe(false);
@@ -460,15 +466,15 @@ describe("the editable target (DFV-FR-41 .. DFV-FR-50)", () => {
     await screen.findByTestId("diff-rich-unified");
     const run = document.querySelector<HTMLElement>(".diff-run")!;
     expect(run).toHaveAttribute("tabindex", "0");
-    expect(document.querySelectorAll(".ProseMirror")).toHaveLength(0);
+    expect(document.querySelectorAll(".diff-run[data-editing]")).toHaveLength(0);
 
     await act(async () => {
       fireEvent.focus(run);
     });
     await waitFor(() =>
-      expect(document.querySelectorAll(".ProseMirror")).toHaveLength(1),
+      expect(document.querySelectorAll(".diff-run[data-editing]")).toHaveLength(1),
     );
-  });
+  }, LONG_DOCUMENT_MS);
 
   it("leaves the rich target inert while an external change is unresolved", async () => {
     // DFV-FR-53: the surface stops accepting input and the reading does not
@@ -683,7 +689,7 @@ describe("the editable target (DFV-FR-41 .. DFV-FR-50)", () => {
 
     const runs = Array.from(document.querySelectorAll<HTMLElement>(".diff-run"));
     expect(runs).toHaveLength(count);
-    expect(document.querySelectorAll(".ProseMirror")).toHaveLength(0);
+    expect(document.querySelectorAll(".diff-run[data-editing]")).toHaveLength(0);
     // Each still announces itself as the target's editing surface.
     expect(runs[0]).toHaveAttribute("role", "textbox");
     expect(runs[0].getAttribute("aria-label")).toContain("target revision");
@@ -692,10 +698,10 @@ describe("the editable target (DFV-FR-41 .. DFV-FR-50)", () => {
       fireEvent.mouseDown(runs[0]);
     });
     await waitFor(() =>
-      expect(document.querySelectorAll(".ProseMirror")).toHaveLength(1),
+      expect(document.querySelectorAll(".diff-run[data-editing]")).toHaveLength(1),
     );
-    expect(runs[0].querySelector(".ProseMirror")!.textContent).toContain(
+    expect(runs[0].querySelector(".ProseMirror[contenteditable]")!.textContent).toContain(
       "para 0 after",
     );
-  });
+  }, LONG_DOCUMENT_MS);
 });

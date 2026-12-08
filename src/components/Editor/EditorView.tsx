@@ -495,7 +495,7 @@ export function EditorView(props: EditorViewProps) {
           hunks={placedHunks}
           focused={review.focused}
           extent={editor?.state.doc.content.size ?? 0}
-          onSelect={review.onFocus}
+          onSelect={review.onReveal}
           getScroller={() => bodyScrollRef.current}
           enabled={mode === "wysiwyg"}
         />

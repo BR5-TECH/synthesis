@@ -72,6 +72,7 @@ function review(hunks: ReviewHunk[], onPlaced = vi.fn()): EditorReview {
     focused: null,
     busy: false,
     onFocus: vi.fn(),
+    onReveal: vi.fn(),
     onAccept: vi.fn(),
     onReject: vi.fn(),
     onDiscuss: vi.fn(),

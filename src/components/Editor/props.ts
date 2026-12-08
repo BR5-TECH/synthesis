@@ -92,6 +92,11 @@ export interface EditorReview {
   /** A decision is in flight, so every decision control is off. */
   busy: boolean;
   onFocus: (hunkId: string) => void;
+  /**
+   * DCR-FR-BQNL: move the review to the change and scroll the document to it,
+   * also when the review is on that change already.
+   */
+  onReveal: (hunkId: string) => void;
   onAccept: (hunkId: string) => void;
   onReject: (hunkId: string) => void;
   onDiscuss: (hunkId: string) => void;

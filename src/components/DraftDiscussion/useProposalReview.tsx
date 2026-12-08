@@ -31,7 +31,7 @@ import { ReviewBar } from "./ReviewBar";
 import { stepTo, useHunkNavigation } from "./useHunkNavigation";
 import type { EditorReview, ReviewHunk } from "../Editor/props";
 import { hunkKey, type CandidateBufferStore } from "../../state/candidateBuffers";
-import { setFocusedHunk, useDraftReviewState } from "../../state/draftDiscussion";
+import { revealHunk, setFocusedHunk, useDraftReviewState } from "../../state/draftDiscussion";
 import {
   hunkPosition,
   hunkStateOf,
@@ -476,6 +476,9 @@ export function useProposalReview<P extends ReviewableProposal>({
     // author has said which text survives.
     busy,
     onFocus: (hunkId) => setFocusedHunk(reviewKey, hunkId),
+    // DCR-FR-BQNL: a mark of the gutter map also scrolls to the change that
+    // the review is on already, which a focus alone does not do.
+    onReveal: (hunkId) => revealHunk(reviewKey, hunkId),
     onAccept: acceptHunk,
     onReject: rejectHunk,
     onDiscuss: onDiscussHunk,

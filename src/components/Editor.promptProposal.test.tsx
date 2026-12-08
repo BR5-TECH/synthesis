@@ -787,3 +787,88 @@ describe("PCR-FR-QHZN / DCR-FR-OZVU: a withdrawn change is hidden in review", ()
     expect(map.parentElement).toHaveClass("editor__document");
   });
 });
+
+describe("DCR-FR-BQNL: a mark of the gutter map shows its change", () => {
+  /** The scroller of the review, with a scroll that the test can see. */
+  function watchScroll(scroller: HTMLElement) {
+    const scrollTo = vi.fn();
+    scroller.scrollTo = scrollTo as unknown as HTMLElement["scrollTo"];
+    return scrollTo;
+  }
+
+  /** Put every part of a change this far down the scroller's content. */
+  function placeAt(scroller: HTMLElement, hunkId: string, top: number) {
+    const parts = scroller.querySelectorAll<HTMLElement>(`[data-hunk="${hunkId}"]`);
+    expect(parts.length).toBeGreaterThan(0);
+    for (const part of parts) {
+      part.getBoundingClientRect = () =>
+        ({ top, bottom: top + 20, left: 0, right: 0, width: 0, height: 20, x: 0, y: top }) as DOMRect;
+    }
+  }
+
+  /** The offset the scroll asks for: the change, less the headroom above it. */
+  const scrolledTo = (top: number) => expect.objectContaining({ top: top - 96 });
+
+  async function marksOf(count: number) {
+    const map = await screen.findByTestId("hunk-gutter-map");
+    await waitFor(() => expect(within(map).getAllByRole("button")).toHaveLength(count));
+    return within(map).getAllByRole("button");
+  }
+
+  it("DCR-FR-BQNL, DCR-FR-30: on the source surface, a click on the mark of the change under review scrolls to it", async () => {
+    withTxtWithdrawn(["pending", "pending", "pending"]);
+    renderTab(TXT, sessions);
+    const surface = await screen.findByTestId("source-review");
+    const [first, second] = await marksOf(3);
+    expect(screen.getByTestId("review-counter")).toHaveTextContent("reviewing edit 1 of 3");
+    expect(first).toHaveAttribute("aria-current", "true");
+    const scrollTo = watchScroll(surface);
+    placeAt(surface, "h1", 500);
+    placeAt(surface, "h2", 800);
+
+    // The review is on the first change already: the click still scrolls to it.
+    fireEvent.click(first);
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1));
+    expect(scrollTo).toHaveBeenLastCalledWith(scrolledTo(500));
+    expect(screen.getByTestId("review-counter")).toHaveTextContent("reviewing edit 1 of 3");
+
+    // A mark of another change moves the review and scrolls to it.
+    fireEvent.click(second);
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(2));
+    expect(scrollTo).toHaveBeenLastCalledWith(scrolledTo(800));
+    expect(screen.getByTestId("review-counter")).toHaveTextContent("reviewing edit 2 of 3");
+
+    // Each click on the mark of the change under review scrolls again.
+    fireEvent.click(second);
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(3));
+    fireEvent.click(second);
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(4));
+    expect(scrollTo).toHaveBeenLastCalledWith(scrolledTo(800));
+    expect(screen.getByTestId("review-counter")).toHaveTextContent("reviewing edit 2 of 3");
+  });
+
+  it("DCR-FR-BQNL, DCR-FR-30: in the rich document, a click on the mark of the change under review scrolls to it", async () => {
+    withMd();
+    renderTab(MD, sessions);
+    const [first, second] = await marksOf(2);
+    expect(first).toHaveAttribute("aria-current", "true");
+    // The rich surface is the one on show, not the source surface.
+    expect(screen.queryByTestId("source-review")).toBeNull();
+    const scroller = screen.getByTestId("editor-document").querySelector<HTMLElement>(".editor");
+    expect(scroller).not.toBeNull();
+    expect(scroller).toBeVisible();
+    const scrollTo = watchScroll(scroller!);
+    placeAt(scroller!, "h1", 300);
+    placeAt(scroller!, "h2", 900);
+
+    fireEvent.click(first);
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1));
+    expect(scrollTo).toHaveBeenLastCalledWith(scrolledTo(300));
+    expect(screen.getByTestId("review-counter")).toHaveTextContent("reviewing edit 1 of 2");
+
+    fireEvent.click(second);
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(2));
+    expect(scrollTo).toHaveBeenLastCalledWith(scrolledTo(900));
+    expect(screen.getByTestId("review-counter")).toHaveTextContent("reviewing edit 2 of 2");
+  });
+});

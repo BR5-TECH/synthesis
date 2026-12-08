@@ -45,6 +45,8 @@ export interface EditorFindDeps {
    * `blocked`: a read-only Editor searches, it only does not replace.
    */
   findBlocked: boolean;
+  /** DTV-FR-ELRU: a reader marks its passages on its source view. */
+  reader?: boolean;
   mode: EditMode;
   isMarkdown: boolean;
   editor: TiptapEditor | null;
@@ -76,6 +78,7 @@ export function useEditorFind(deps: EditorFindDeps) {
     session,
     blocked,
     findBlocked,
+    reader = false,
     mode,
     isMarkdown,
     editor,
@@ -145,7 +148,9 @@ export function useEditorFind(deps: EditorFindDeps) {
    * text in the ordinary foreground, so leaving it up would show a live-looking
    * document over a surface that accepts nothing.
    */
-  const sourceLayer = (!isMarkdown && !blocked) || findActive;
+  // A reader is blocked for edits, not by the modal, so its layer stays: it is
+  // where the passages of its discussions are marked (DTV-FR-ELRU).
+  const sourceLayer = (!isMarkdown && !blocked) || findActive || reader;
 
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   const sourceHlRef = useRef<HTMLPreElement>(null);

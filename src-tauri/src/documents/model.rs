@@ -130,6 +130,17 @@ pub struct DocumentsSnapshot {
     pub documents: Vec<DocumentEntry>,
 }
 
+impl DocumentsSnapshot {
+    /// CMS-FR-VETN: the ids of the documents that are available.
+    pub fn available_ids(&self) -> std::collections::HashSet<String> {
+        self.documents
+            .iter()
+            .filter(|d| d.status == Availability::Available)
+            .map(|d| d.id.clone())
+            .collect()
+    }
+}
+
 /// DCL-FR-VXXI: what `pick_document_sources` answers with.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PickDocumentSourcesResult {
@@ -143,6 +154,8 @@ pub struct PickDocumentSourcesResult {
 pub struct DocumentText {
     pub id: String,
     pub name: String,
+    /// DCL-FR-NCBQ: the normalised absolute path (DCL-FR-QKJO).
+    pub path: String,
     pub format: DocumentFormat,
     pub text: String,
     pub revision: String,

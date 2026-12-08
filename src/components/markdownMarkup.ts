@@ -572,6 +572,7 @@ export function setBlockAlignment(editor: TiptapEditor, align: MarkerAlignment |
 // ---------------------------------------------------------------------------
 
 const tooltipKey = new PluginKey("markdownCommentTooltip");
+const CHIP_TAB_STOP_ATTR = "data-md-chip-tab-stop";
 
 /** The chip element under `target`, when it is a chip of this surface. */
 function chipAt(target: EventTarget | null): HTMLElement | null {
@@ -629,10 +630,40 @@ class ChipTooltipView {
     return true;
   }
 
+  /**
+   * DTV-FR-HCHX: a surface that takes no input has no caret to select a chip
+   * with, so each chip is a tab stop of its own there. The mark tells a stop
+   * this view added from one the markup carries.
+   */
+  private syncTabStops(): void {
+    const editable = this.view.editable;
+    for (const chip of this.view.dom.querySelectorAll<HTMLElement>("[data-md-chip]")) {
+      if (!editable && !chip.hasAttribute("tabindex")) {
+        chip.setAttribute("tabindex", "0");
+        chip.setAttribute(CHIP_TAB_STOP_ATTR, "");
+      } else if (editable && chip.hasAttribute(CHIP_TAB_STOP_ATTR)) {
+        chip.removeAttribute("tabindex");
+        chip.removeAttribute(CHIP_TAB_STOP_ATTR);
+      }
+    }
+  }
+
+  /** The chip that holds the keyboard focus on a surface that takes no input. */
+  private focusedChip(): HTMLElement | null {
+    if (this.view.editable) return null;
+    const active = document.activeElement;
+    return active instanceof HTMLElement && this.view.dom.contains(active)
+      ? (active.closest("[data-md-chip]") as HTMLElement | null)
+      : null;
+  }
+
   update(): void {
+    this.syncTabStops();
     // A selected chip has the keyboard focus only while its surface has it. An
     // editable run of a Diff tab that holds only a chip starts with it selected.
-    const selected = this.view.hasFocus() ? this.selectedChip() : null;
+    // `hasFocus` is true only while the surface itself holds the focus, so a
+    // chip that holds it is asked about apart.
+    const selected = (this.view.hasFocus() ? this.selectedChip() : null) ?? this.focusedChip();
     if (this.dismissed && this.dismissed !== (this.hovered ?? selected)) this.dismissed = null;
     const chip = this.hovered ?? selected;
     if (!chip || chip === this.dismissed || !this.view.dom.contains(chip)) {
@@ -684,6 +715,15 @@ export const CommentChipTooltip = Extension.create({
               return false;
             },
             blur: () => {
+              queueMicrotask(() => tooltip?.focusChanged());
+              return false;
+            },
+            // DTV-FR-HCHX: the focus of a chip that is its own tab stop.
+            focusin: () => {
+              queueMicrotask(() => tooltip?.focusChanged());
+              return false;
+            },
+            focusout: () => {
               queueMicrotask(() => tooltip?.focusChanged());
               return false;
             },

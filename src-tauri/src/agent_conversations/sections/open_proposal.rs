@@ -47,7 +47,10 @@ fn open_hunks(roots: Roots<'_>, target: &DiscussionTarget) -> Option<(String, Ve
                 proposal.changes.into_iter().map(|c| open_hunk(prompt_change_view(c))).collect();
             Some((proposal.path, hunks))
         }
-        DiscussionTarget::Note { .. } | DiscussionTarget::Map => None,
+        // CVL-FR-EAIL: a document has no proposal.
+        DiscussionTarget::Note { .. }
+        | DiscussionTarget::Map
+        | DiscussionTarget::Document { .. } => None,
         // CEP-FR-XXMW: the change's pending proposal, each hunk with its path.
         DiscussionTarget::Change { stream_id, change } => {
             let open =

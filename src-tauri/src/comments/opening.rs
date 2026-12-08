@@ -40,6 +40,13 @@ pub(super) fn validate_fragment(
             }
             fragment.path.clone()
         }
+        // CMS-FR-84: the path of a document fragment is the document id.
+        DiscussionTarget::Document { document_id } => {
+            if fragment.path != *document_id {
+                return Err(ERR_INVALID_FRAGMENT.to_string());
+            }
+            document_id.clone()
+        }
     };
     Ok(FragmentTarget { path, ..fragment.clone() })
 }
@@ -225,6 +232,8 @@ pub fn open_discussion_spoken_in(
     if matches!(target, DiscussionTarget::Note { .. } | DiscussionTarget::Map) {
         return Err(ERR_NOT_SUPPORTED.to_string());
     }
+    // CMS-FR-NORF: a document id of any other form is refused before a path.
+    require_document_id(target)?;
     let fragment = fragment_target.as_ref().map(|f| validate_fragment(target, f)).transpose()?;
     // CMS-FR-57: checked before anything is stored, so a target naming nothing in
     // the open project leaves neither a log nor an orphaned attachment behind.
@@ -342,6 +351,12 @@ pub fn log_ref_for<'a>(
         }
         (DiscussionTarget::Change { stream_id, change }, None) => {
             ThreadRef::change_discussion(stream_id, change)
+        }
+        (DiscussionTarget::Document { document_id }, Some(_)) => {
+            ThreadRef::document_fragment(document_id)
+        }
+        (DiscussionTarget::Document { document_id }, None) => {
+            ThreadRef::document_discussion(document_id)
         }
     }
 }

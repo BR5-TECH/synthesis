@@ -318,6 +318,13 @@
   text-rendering: auto;
 }
 .editor__source:disabled { background: var(--bg-sunken); color: var(--fg-3); }
+/* DTV-FR-HQTN: a read-only field shows no caret, so its keyboard focus is a
+   ring on its inner edge. */
+.editor__source:read-only:focus-visible,
+.editor__frontmatter-input:read-only:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
 /* EDT-FR-49: the source surface and the aria-hidden layer that carries its find
    matches share one box, with identical metrics so glyphs register exactly. */
 /* EDT-FR-63: the sheet the raw-text surface fills — the same inset, the same

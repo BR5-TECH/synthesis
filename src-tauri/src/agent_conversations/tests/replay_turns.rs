@@ -305,6 +305,7 @@ fn every_prompt_says_how_old_an_earlier_result_is() {
         DISCUSS_NOTE_PROMPT_TEMPLATE,
         DISCUSS_MAP_PROMPT_TEMPLATE,
         DISCUSS_CHANGE_PROMPT_TEMPLATE,
+        DISCUSS_DOCUMENT_PROMPT_TEMPLATE,
     ] {
         assert!(
             template.contains(

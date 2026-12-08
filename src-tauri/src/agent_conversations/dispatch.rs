@@ -137,6 +137,7 @@ pub(super) fn progress_label_of(
         DiscussionTarget::Artifact { artifact_id } => Some(artifact_id.clone()),
         DiscussionTarget::Note { .. } | DiscussionTarget::Map => None,
         DiscussionTarget::Change { change, .. } => Some(change.clone()),
+        DiscussionTarget::Document { .. } => None,
     };
     match subject {
         Some(subject) => format!("@{nickname} is thinking about {subject}…"),

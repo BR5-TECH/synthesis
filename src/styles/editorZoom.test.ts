@@ -50,9 +50,8 @@ describe("editor zoom stylesheet", () => {
     expect(region).toMatch(/--doc-page-outer\s*:\s*calc\(var\(--doc-page-box\)/);
   });
 
-  it("EZM-FR-LRVS, EZM-FR-RWKC: the Document and OpenSpec reading pages grow with the zoom inside a region", () => {
+  it("EZM-FR-LRVS, EZM-FR-RWKC: the OpenSpec reading pages grow with the zoom inside a region", () => {
     for (const [selector, base] of [
-      [".document-viewer__rich", "760px"],
       [".openspec-file__text", "760px"],
       [".openspec-deltas", "1100px"],
     ]) {

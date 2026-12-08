@@ -165,6 +165,7 @@ beforeEach(() => {
         return {
           id: found.id,
           name: found.name,
+          path: found.path,
           format: found.format,
           text: texts[found.id] ?? "",
           revision: found.revision,
@@ -223,7 +224,6 @@ describe("DPN-FR-KYSK: the toggle and the panel in the shell", () => {
     expect(screen.getByRole("button", { name: "Project" })).toHaveAttribute("data-active", "true");
     expect(toggle()).toHaveAttribute("data-active", "false");
     expect(screen.queryByRole("tree", { name: "Documents" })).toBeNull();
-    expect(invokeMock.mock.calls.some((c) => c[0] === "list_documents")).toBe(false);
   });
 
   it("DPN-FR-KYSK, SNV-FR-45: activating the toggle shows the panel, and activating it again hides the panel", async () => {
@@ -276,7 +276,10 @@ describe("DPN-FR-CDFO, OVW-FR-VYPG: opening documents", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Notes heading" })).toBeInTheDocument();
     expect(tabLabels()).toContain("notes.md");
     expect(activeLabel()).toBe("notes.md");
-    expect(document.querySelector(".ProseMirror")).toBeNull();
+    // The reader is the Editor's surface inside the Document tab, not an Editor tab.
+    expect(
+      screen.getByTestId("document-text-viewer").contains(document.querySelector(".ProseMirror")),
+    ).toBe(true);
     expect(invokeMock.mock.calls.some((c) => c[0] === "load_artifact_contents_by_id")).toBe(false);
     expect(invokeMock).toHaveBeenCalledWith("read_document", { id: MD.id });
   });
@@ -286,9 +289,9 @@ describe("DPN-FR-CDFO, OVW-FR-VYPG: opening documents", () => {
     await enterIde();
     await openDocumentsPanel();
     await userEvent.click(row(/plain\.txt/));
-    const region = await screen.findByRole("region", { name: "Document text" });
-    expect(region.textContent).toBe("plain text body");
-    expect(within(screen.getByTestId("document-text-viewer")).queryByRole("radiogroup")).toBeNull();
+    const source = (await screen.findByRole("textbox", { name: "Source" })) as HTMLTextAreaElement;
+    expect(source.value).toBe("plain text body");
+    expect(within(screen.getByTestId("document-text-viewer")).queryByTestId("editor-mode-toggle")).toBeNull();
   });
 
   it("DPN-FR-CDFO, OVW-FR-VYPG, PDV-FR-IWDK: a PDF document opens in a PDF Viewer tab with the real viewer", async () => {
@@ -522,19 +525,21 @@ describe("DTV-FR-SAIG, PDV-FR-YOQS: the open viewer follows the collection", () 
     await enterIde();
     await openDocumentsPanel();
     await userEvent.click(row(/notes\.md/));
-    await userEvent.click(await screen.findByRole("radio", { name: "Source" }));
+    await screen.findByRole("heading", { level: 1, name: "Notes heading" });
+    await userEvent.click(screen.getByTestId("editor-mode-toggle"));
     await userEvent.click(row(/manual\.pdf/));
     await screen.findByRole("textbox", { name: "Page number" });
     await userEvent.click(screen.getByRole("button", { name: "Next page" }));
     await userEvent.click(tabNamed("notes.md"));
-    expect(await screen.findByRole("radio", { name: "Source" })).toHaveAttribute("aria-checked", "true");
+    expect(await screen.findByTestId("editor-mode-toggle")).toHaveAttribute("data-active", "true");
     await userEvent.click(tabNamed("manual.pdf"));
     expect(await screen.findByRole("textbox", { name: "Page number" })).toHaveValue("2");
     // Close both tabs, then open them again: both start from the defaults.
     await userEvent.click(tabNamed("notes.md").querySelector(".tab__close")!);
     await userEvent.click(tabNamed("manual.pdf").querySelector(".tab__close")!);
     await userEvent.click(row(/notes\.md/));
-    expect(await screen.findByRole("radio", { name: "Rich" })).toHaveAttribute("aria-checked", "true");
+    await screen.findByRole("heading", { level: 1, name: "Notes heading" });
+    expect(screen.getByTestId("editor-mode-toggle")).toHaveAttribute("data-active", "false");
     await userEvent.click(row(/manual\.pdf/));
     expect(await screen.findByRole("textbox", { name: "Page number" })).toHaveValue("1");
   });

@@ -59,6 +59,10 @@ pub enum OriginKind {
     ChangeComment,
     /// AGC-FR-05: a whole-change discussion.
     ChangeDiscussion,
+    /// AGC-FR-05: a fragment discussion of a document of the collection.
+    DocumentComment,
+    /// AGC-FR-05: a whole-document discussion.
+    DocumentDiscussion,
 }
 
 impl ConversationOrigin {
@@ -85,6 +89,8 @@ impl ConversationOrigin {
             (DiscussionTarget::Map, _) => OriginKind::MapDiscussion,
             (DiscussionTarget::Change { .. }, true) => OriginKind::ChangeComment,
             (DiscussionTarget::Change { .. }, false) => OriginKind::ChangeDiscussion,
+            (DiscussionTarget::Document { .. }, true) => OriginKind::DocumentComment,
+            (DiscussionTarget::Document { .. }, false) => OriginKind::DocumentDiscussion,
         }
     }
 
@@ -189,6 +195,27 @@ impl ConversationOrigin {
         }
     }
 
+    /// A document of the collection (CMS-FR-LHUM), whole or with a fragment.
+    pub(crate) fn stub_document(
+        discussion_id: impl Into<String>,
+        document_id: impl Into<String>,
+        fragment: bool,
+    ) -> Self {
+        let document_id = document_id.into();
+        let target = DiscussionTarget::Document { document_id: document_id.clone() };
+        Self {
+            discussion_id: discussion_id.into(),
+            fragment_target: fragment.then(|| comments::FragmentTarget {
+                owner: target.clone(),
+                path: document_id,
+                start: 0,
+                end: 1,
+                quote: "x".to_string(),
+            }),
+            target,
+        }
+    }
+
     pub(crate) fn stub_note(discussion_id: impl Into<String>, note_id: impl Into<String>) -> Self {
         Self {
             discussion_id: discussion_id.into(),
@@ -212,6 +239,8 @@ impl OriginKind {
             OriginKind::MapDiscussion => "map_discussion",
             OriginKind::ChangeComment => "change_comment",
             OriginKind::ChangeDiscussion => "change_discussion",
+            OriginKind::DocumentComment => "document_comment",
+            OriginKind::DocumentDiscussion => "document_discussion",
         }
     }
 }
@@ -511,6 +540,15 @@ pub const MAP_INPUT_TAGS: [&str; 5] = [
 pub const CHANGE_INPUT_TAGS: [&str; 3] =
     [super::TAG_OPENSPEC_CHANGE, TAG_DISCUSSION_HISTORY, TAG_CURRENT_COMMENT];
 
+/// AGC-FR-PEXY: the material tag of a **document** turn. It holds the text of
+/// a document of the collection, which the author reads and the application
+/// never changes.
+pub const TAG_REFERENCE_DOCUMENT: &str = "reference_document";
+
+/// AGC-FR-PEXY / CVL-FR-06: the tag vocabulary of a document turn.
+pub const DOCUMENT_INPUT_TAGS: [&str; 3] =
+    [TAG_REFERENCE_DOCUMENT, TAG_DISCUSSION_HISTORY, TAG_CURRENT_COMMENT];
+
 /// CVL-FR-06: the tags a turn of this origin kind emits, in order.
 ///
 /// The parity check of CVL-FR-06 reads this and the prompt the same kind
@@ -535,6 +573,7 @@ fn input_tags_of(kind: OriginKind) -> &'static [&'static str] {
         OriginKind::NoteDiscussion => &NOTE_INPUT_TAGS,
         OriginKind::MapDiscussion => &MAP_INPUT_TAGS,
         OriginKind::ChangeComment | OriginKind::ChangeDiscussion => &CHANGE_INPUT_TAGS,
+        OriginKind::DocumentComment | OriginKind::DocumentDiscussion => &DOCUMENT_INPUT_TAGS,
         _ => &INPUT_TAGS,
     }
 }

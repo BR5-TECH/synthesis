@@ -417,6 +417,7 @@ impl CompletionSeam for ScriptedCompletion {
             DISCUSS_NOTE_PROMPT_TEMPLATE,
             DISCUSS_CHANGE_PROMPT_TEMPLATE,
             DISCUSS_MAP_PROMPT_TEMPLATE,
+            DISCUSS_DOCUMENT_PROMPT_TEMPLATE,
         ]
         .iter()
         .any(|template| carries_template(&request.instructions, template));

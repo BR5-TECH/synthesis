@@ -56,6 +56,8 @@ pub fn list_discussions(
     target: DiscussionTarget,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Vec<Discussion>, String> {
+    // CMS-FR-NORF: a document id of any other form is refused before a path.
+    require_document_id(&target)?;
     let root = project.require_store()?;
     Ok(list_discussions_in(&root, &target))
 }
@@ -118,12 +120,35 @@ pub fn get_or_create_note_discussion<R: tauri::Runtime>(
 /// `CMP-comments-panel.md`.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn list_all_discussions(
+pub fn list_all_discussions<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Vec<DiscussionListItem>, String> {
     let root = project.require_store()?;
     let worktree = project.require_root()?;
-    Ok(list_all_discussions_in(&root, &worktree))
+    Ok(list_all_discussions_with_documents_in(&root, &worktree, &available_documents(&app)))
+}
+
+/// CMS-FR-VETN: the ids of the available documents of the collection of the
+/// open project. With no collection, or one that cannot be read, none.
+fn available_documents<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> std::collections::HashSet<String> {
+    crate::project_scope::ProjectStores::try_project_store::<crate::documents::DocumentsCollection>(
+        app,
+    )
+    .and_then(|collection| collection.snapshot().ok())
+    .map(|snapshot| snapshot.available_ids())
+    .unwrap_or_default()
+}
+
+/// CMS-FR-GGQZ: whether the collection of the open project holds `document_id`,
+/// available or not.
+fn document_in_collection<R: tauri::Runtime>(app: &tauri::AppHandle<R>, document_id: &str) -> bool {
+    crate::project_scope::ProjectStores::try_project_store::<crate::documents::DocumentsCollection>(
+        app,
+    )
+    .is_some_and(|collection| collection.resolve_document(document_id).is_ok())
 }
 
 /// CMS-FR-61: the one discussion an id names, whatever its owner and whether or
@@ -200,6 +225,24 @@ pub fn open_discussion<R: tauri::Runtime>(
     if let Some((stream_id, change)) = target.change_owner() {
         crate::change_proposals::require_change_owner(&app, stream_id, change)?;
     }
+    // CMS-FR-NORF / CMS-FR-GGQZ: a document owner names a document of the
+    // collection before anything is appended.
+    if let Some(document_id) = target.document_owner() {
+        require_document_owner(&target, |id| document_in_collection(&app, id)).inspect_err(
+            |err| {
+                // A refused id is logged only in the document id form, so a
+                // caller's text that names a path never reaches the log.
+                let document_id = if is_document_id(document_id) { document_id } else { "invalid" };
+                crate::logging::log_warn(
+                    &app,
+                    &crate::logging::BUFFER,
+                    &[crate::logging::Domain::Backend],
+                    "document discussion refused",
+                    crate::log_fields! { "documentId" => document_id, "error" => err.clone() },
+                );
+            },
+        )?;
+    }
     let discussion = open_discussion_spoken_in(
         &root,
         &worktree,
@@ -219,15 +262,20 @@ pub fn open_discussion<R: tauri::Runtime>(
     })?;
     // CMS-FR-VRZA: the opening comment is an author comment (AGC-FR-TFEN).
     note_author_comments(&app, discussion.comments.first().into_iter());
+    let mut fields = crate::log_fields! {
+        "discussionId" => discussion.id.clone(),
+        "fragment" => discussion.is_fragment_targeted(),
+    };
+    // CMS-FR-LHUM: a document owner is named by its id alone.
+    if let Some(document_id) = discussion.target.document_owner() {
+        fields.insert("documentId".to_string(), serde_json::json!(document_id));
+    }
     crate::logging::log_info(
         &app,
         &crate::logging::BUFFER,
         &[crate::logging::Domain::Backend],
         "discussion opened",
-        crate::log_fields! {
-            "discussionId" => discussion.id.clone(),
-            "fragment" => discussion.is_fragment_targeted(),
-        },
+        fields,
     );
     emit_discussion_changed(&app, &discussion);
     Ok(discussion)
@@ -320,6 +368,8 @@ pub(super) fn attachment_scope(discussion: &Discussion) -> LogScope<'_> {
         DiscussionTarget::Change { stream_id, change } => {
             LogScope::ChangeDiscussion { stream_id, change }
         }
+        // CMS-FR-RJWN: a document's blobs live in the document's own folder.
+        DiscussionTarget::Document { document_id } => LogScope::DocumentDiscussion { document_id },
     }
 }
 

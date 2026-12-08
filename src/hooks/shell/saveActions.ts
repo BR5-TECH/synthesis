@@ -18,6 +18,7 @@ import type { DraftSessionStore } from "../../state/draftSessions";
 import type { SpecMapSessionStore } from "../../state/specMap/session";
 import { nextFindForm, type FindForm } from "../../state/findState";
 import { toggleViewFind } from "../../state/viewFind";
+import { documentReaderSessions, documentSessionKey } from "../../state/documentReader";
 import type { Tab } from "../../types";
 
 export interface SaveActionDeps {
@@ -110,7 +111,8 @@ export function createSaveActions(deps: SaveActionDeps): SaveActions {
    */
   type FindTarget =
     | { kind: "edit"; store: EditSessionStore; id: string; replace: boolean }
-    | { kind: "view"; tabId: string };
+    | { kind: "view"; tabId: string }
+    | { kind: "document"; documentId: string };
   const findTarget: FindTarget | null = (() => {
     const tab = activeSaveTab;
     if (!tab) return null;
@@ -126,9 +128,14 @@ export function createSaveActions(deps: SaveActionDeps): SaveActions {
         ? null
         : { kind: "edit", store: drafts.docs, id, replace: surface === "edit" };
     }
+    if (tab.kind === "document" && tab.documentId) {
+      // DTV-FR-THOH: the reader is a read-only Editor, so its own Find panel
+      // opens (EFR-FR-VSHV). The session is found when the request comes,
+      // because the text loads after the tab opens.
+      return { kind: "document", documentId: tab.documentId };
+    }
     if (
       tab.kind === "draftPreview" ||
-      tab.kind === "document" ||
       tab.kind === "openspecChange" ||
       tab.kind === "diff"
     ) {
@@ -166,6 +173,26 @@ export function createSaveActions(deps: SaveActionDeps): SaveActions {
         tabKind,
         form: form ?? "closed",
       });
+      return;
+    }
+    if (findTarget?.kind === "document") {
+      const id = documentSessionKey(findTarget.documentId);
+      if (requested === "replace" || id === null) {
+        logDebug(["frontend"], "find request opened no panel", {
+          requested,
+          tabKind,
+          reason: id === null ? "no searchable surface" : "read-only surface",
+        });
+        return;
+      }
+      const held = documentReaderSessions.get(id)?.find.form ?? null;
+      const form = nextFindForm(held === "replace" ? "find" : held, requested);
+      logDebug(["frontend"], "find panel routed to the active tab", {
+        requested,
+        tabKind,
+        form: form ?? "closed",
+      });
+      documentReaderSessions.setFind(id, { form });
       return;
     }
     const session = findTarget ? findTarget.store.get(findTarget.id) : undefined;

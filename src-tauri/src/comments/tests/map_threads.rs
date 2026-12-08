@@ -479,7 +479,11 @@ fn the_map_threads_are_listed_with_the_discussions_of_other_owners() {
     let node_thread =
         o.open(Some(node(MapNodeKind::Spec, "CMS", "Comments")), "About CMS").unwrap();
 
-    let all = list_all_discussions(o.app.state::<crate::project::ProjectState>().into()).unwrap();
+    let all = list_all_discussions(
+        o.app.handle().clone(),
+        o.app.state::<crate::project::ProjectState>().into(),
+    )
+    .unwrap();
     let ids: Vec<&str> = all.iter().map(|item| item.discussion.id.as_str()).collect();
     for id in [&draft.id, &map.id, &node_thread.id] {
         assert!(ids.contains(&id.as_str()), "{id} missing from {ids:?}");

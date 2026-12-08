@@ -322,6 +322,7 @@ fn every_discussion_prompt_says_to_ask_through_the_tool_and_not_as_text() {
         ("discuss-draft", DISCUSS_DRAFT_PROMPT_TEMPLATE),
         ("discuss-artifact", DISCUSS_ARTIFACT_PROMPT_TEMPLATE),
         ("discuss-note", DISCUSS_NOTE_PROMPT_TEMPLATE),
+        ("discuss-document", DISCUSS_DOCUMENT_PROMPT_TEMPLATE),
     ] {
         let lower = template.to_lowercase();
         assert!(
@@ -344,6 +345,7 @@ fn every_discussion_prompt_asks_for_short_labels_and_concise_descriptions() {
         ("discuss-draft", DISCUSS_DRAFT_PROMPT_TEMPLATE),
         ("discuss-artifact", DISCUSS_ARTIFACT_PROMPT_TEMPLATE),
         ("discuss-note", DISCUSS_NOTE_PROMPT_TEMPLATE),
+        ("discuss-document", DISCUSS_DOCUMENT_PROMPT_TEMPLATE),
     ] {
         let lower = template.to_lowercase();
         assert!(lower.contains("a short label of a few words"), "{name}: no short label");
@@ -372,6 +374,7 @@ fn every_discussion_prompt_says_to_reply_with_a_comment_while_a_set_waits() {
         ("discuss-draft", DISCUSS_DRAFT_PROMPT_TEMPLATE),
         ("discuss-artifact", DISCUSS_ARTIFACT_PROMPT_TEMPLATE),
         ("discuss-note", DISCUSS_NOTE_PROMPT_TEMPLATE),
+        ("discuss-document", DISCUSS_DOCUMENT_PROMPT_TEMPLATE),
     ] {
         let lower = template.to_lowercase();
         assert!(

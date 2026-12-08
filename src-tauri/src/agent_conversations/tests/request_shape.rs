@@ -272,6 +272,8 @@ fn the_prompt_is_compiled_in_and_nothing_can_reach_it() {
         DISCUSS_DRAFT_PROMPT_TEMPLATE,
         DISCUSS_CHANGE_PROMPT_TEMPLATE,
         DISCUSS_MAP_PROMPT_TEMPLATE,
+        // CVL-FR-QKLY: the prompt of a document discussion.
+        DISCUSS_DOCUMENT_PROMPT_TEMPLATE,
     ];
     for template in templates {
         assert!(!template.trim().is_empty());
@@ -304,6 +306,8 @@ fn the_prompt_is_compiled_in_and_nothing_can_reach_it() {
         "prompts/discuss-change.md",
         // CVL-FR-LCSN: the prompt of a Map discussion.
         "prompts/discuss-map.md",
+        // CVL-FR-QKLY: the prompt of a document discussion.
+        "prompts/discuss-document.md",
     ];
     // …and these are the only prompts the tree holds. A file left behind by a
     // rename would ship in every build and be reachable by nothing, which is the

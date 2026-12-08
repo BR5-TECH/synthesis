@@ -7,7 +7,7 @@
  * its own file gives a relative path.
  */
 import { createContext, useContext, useMemo } from "react";
-import { folderOf, type LinkBase } from "./markdownLinks";
+import { folderOf, type LinkBase, type LinkTarget } from "./markdownLinks";
 
 /** EDT-FR-GEHE / EDT-FR-YXUD: what the shell gives the surfaces of a tab. */
 export interface LinkOpener {
@@ -36,6 +36,11 @@ export interface LinkHost {
    * Rich rendering of a Diff tab. `origin` is the link that was clicked.
    */
   revealFragment?: (fragment: string, origin: Element) => boolean;
+  /**
+   * DTV-FR-CRWD: a host whose file is not a project file reads a destination
+   * by its own rules. Absent for a host on a project file (EDT-FR-QBIE).
+   */
+  classify?: (href: string) => LinkTarget;
 }
 
 /** The shell's opener. `null` in a window with no project tabs. */

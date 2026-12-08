@@ -34,7 +34,16 @@ import {
   type Tab,
 } from "../../types";
 import { conversationTabId, neverEmpty, fragmentSurfaceFor } from "./tabRecords";
-import { changeColumn, fileColumn, setColumnHidden } from "../../state/discussionColumn";
+import {
+  changeColumn,
+  documentColumn,
+  fileColumn,
+  setColumnHidden,
+} from "../../state/discussionColumn";
+import {
+  openCollectionDocumentById,
+  requestDocumentDiscussion,
+} from "../../state/documentRoutes";
 import {
   openOpenSpecChange,
   requestChangeDiscussion,
@@ -203,6 +212,16 @@ export function createDiscussionActions(
       openOpenSpecChange({ kind: "stream", streamId: target.streamId }, target.change, {
         file: reveal.fragmentTarget?.path ?? null,
       });
+      return;
+    }
+    // CVP-FR-YITW: a document owner is shown in the discussion column of its
+    // Document tab. The tab is opened or focused, and selects the discussion.
+    if (target.kind === "document") {
+      if (reveal.discussionId) {
+        requestDocumentDiscussion(target.documentId, reveal.discussionId);
+      }
+      setColumnHidden(documentColumn(target.documentId), false);
+      openCollectionDocumentById(target.documentId);
     }
   };
 

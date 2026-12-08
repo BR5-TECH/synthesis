@@ -3,6 +3,7 @@
 import { act } from "@testing-library/react";
 import { vi } from "vitest";
 import type {
+  Discussion,
   DocumentEntry,
   DocumentFormat,
   DocumentsSnapshot,
@@ -37,7 +38,15 @@ export const ID = "doc-0123456789abcdef0123456789abcdef";
 
 export function resetFixtures(): void {
   invokeMock.mockReset();
+  backend.read = () => Promise.reject(new Error("no read"));
+  backend.discussions = [];
+  backend.documents = [];
+  backend.unknown = [];
+  // A call left over from the last test gets an answer or a rejection, never
+  // undefined.
+  wire();
   listenMock.mockClear();
+  loggingMock.logDebug.mockReset();
   logInfoMock.mockReset();
   logWarnMock.mockReset();
   logErrorMock.mockReset();
@@ -49,23 +58,101 @@ export function documentText(
   format: DocumentFormat = "markdown",
   revision = "r1",
 ): DocumentText {
-  return { id: ID, name: "notes.md", format, text, revision };
+  return { id: ID, name: "notes.md", path: "/refs/notes.md", format, text, revision };
+}
+
+/**
+ * The backend the reader talks to. `read_document` answers from `read`, the
+ * discussion column reads `discussions`, and `list_documents` answers from
+ * `documents`. A command the reader does not send is a rejected promise and is
+ * recorded in `unknown`.
+ */
+export interface ReaderBackend {
+  read: () => Promise<DocumentText>;
+  discussions: Discussion[];
+  documents: DocumentEntry[];
+  unknown: string[];
+}
+
+export const backend: ReaderBackend = {
+  read: () => Promise.reject(new Error("no read")),
+  discussions: [],
+  documents: [],
+  unknown: [],
+};
+
+const ME = { kind: "human", login: "me", name: "Me", avatarUrl: null } as const;
+
+function wire(): void {
+  invokeMock.mockImplementation(async (cmd: string, args: Record<string, unknown> = {}) => {
+    switch (cmd) {
+      case "append_log_records":
+        return undefined;
+      case "read_document":
+        return backend.read();
+      case "list_documents":
+        return { sources: [], documents: backend.documents };
+      case "list_discussions":
+        return backend.discussions;
+      case "read_discussion": {
+        const found = backend.discussions.find((d) => d.id === args.discussionId);
+        if (!found) throw "discussion_not_found";
+        return found;
+      }
+      case "resolve_comment_author_identity":
+        return ME;
+      case "list_project_agents":
+      case "list_agent_turns":
+      case "list_agent_turn_image_notices":
+      case "list_recoverable_agent_turn_failures":
+        return [];
+      case "read_discussion_question_set":
+      case "estimate_discussion_context":
+        return null;
+      case "reanchor_discussion_fragment": {
+        const found = backend.discussions.find((d) => d.id === args.discussionId);
+        if (!found) throw "discussion_not_found";
+        return { ...found, fragmentTarget: args.fragmentTarget };
+      }
+      case "open_discussion": {
+        const created: Discussion = {
+          id: `t-${backend.discussions.length + 1}`,
+          target: { kind: "document", documentId: ID },
+          fragmentTarget: (args.fragmentTarget as Discussion["fragmentTarget"]) ?? null,
+          comments: [
+            {
+              id: "c-new",
+              author: ME,
+              body: String(args.body ?? ""),
+              quotes: [],
+              attachments: [],
+              createdAt: "2026-01-02T00:00:00Z",
+            },
+          ],
+          resolved: false,
+          createdAt: "2026-01-02T00:00:00Z",
+          updatedAt: "2026-01-02T00:00:00Z",
+        } as Discussion;
+        backend.discussions = [...backend.discussions, created];
+        return created;
+      }
+      default:
+        backend.unknown.push(cmd);
+        throw new Error(`unexpected command ${cmd}`);
+    }
+  });
 }
 
 /** Make `read_document` answer with the given text. */
 export function readReturns(value: DocumentText): void {
-  invokeMock.mockImplementation((cmd: string) => {
-    if (cmd === "read_document") return Promise.resolve(value);
-    throw new Error(`unexpected command ${cmd}`);
-  });
+  backend.read = () => Promise.resolve(value);
+  wire();
 }
 
 /** Make `read_document` refuse with the given error. */
 export function readRejects(error: unknown): void {
-  invokeMock.mockImplementation((cmd: string) => {
-    if (cmd === "read_document") return Promise.reject(error);
-    throw new Error(`unexpected command ${cmd}`);
-  });
+  backend.read = () => Promise.reject(error);
+  wire();
 }
 
 export const readCalls = () =>

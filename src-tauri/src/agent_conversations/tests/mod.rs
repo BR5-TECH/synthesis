@@ -702,6 +702,7 @@ mod dispatch;
 mod document_input;
 mod document_limit;
 mod document_limit_turns;
+mod document_target;
 mod durable_record;
 mod export_request_turns;
 mod images;

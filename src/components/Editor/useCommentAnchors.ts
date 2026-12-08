@@ -178,16 +178,12 @@ export function useCommentAnchors(deps: CommentAnchorDeps) {
       const pos = rangeToPositions(index, at, at + quote.length);
       if (pos) ranges.push({ threadId: entry.thread.id, from: pos.from, to: pos.to });
     }
+    // CMT-FR-28: a reseed of the document (the return from the source view)
+    // maps the ranges the plugin holds to nothing. A list equal to the last
+    // one is then pushed again, so that the marks come back.
+    const held = commentHighlightKey.getState(editor.state)?.ranges ?? [];
     setAnchorRanges((prev) =>
-      prev.length === ranges.length &&
-      prev.every(
-        (r, i) =>
-          r.threadId === ranges[i].threadId &&
-          r.from === ranges[i].from &&
-          r.to === ranges[i].to,
-      )
-        ? prev
-        : ranges,
+      sameRanges(prev, ranges) && sameRanges(held, ranges) ? prev : ranges,
     );
     // `docVersion` stands in for the mutable document, and `diagramLayout` for
     // the height of its diagram fences.
@@ -209,4 +205,13 @@ export function useCommentAnchors(deps: CommentAnchorDeps) {
     scrollFragmentIntoView,
     revealFragment,
   };
+}
+
+function sameRanges(a: readonly AnchorRange[], b: readonly AnchorRange[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (r, i) => r.threadId === b[i].threadId && r.from === b[i].from && r.to === b[i].to,
+    )
+  );
 }

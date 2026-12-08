@@ -92,7 +92,6 @@ describe("the heading scale of the Rich Markdown surfaces (EDT-FR-UXZH)", () => 
       ["components/Editor/useEditorSurface.ts", /class:\s*"([^"]*\bdoc\b[^"]*)"/],
       ["components/DiffView/rich.tsx", /className="([^"]*\bdoc\b[^"]*)"/],
       ["components/DiffRichTarget.tsx", /class:\s*"([^"]*\bdoc\b[^"]*)"/],
-      ["components/DocumentViewer/index.tsx", /className="([^"]*\bdocument-viewer__rich\b[^"]*)"/],
     ];
     for (const [file, pattern] of surfaces) {
       expect(surfaceClass(file, pattern).split(/\s+/), file).toContain("doc");
@@ -115,14 +114,6 @@ describe("the heading scale of the Rich Markdown surfaces (EDT-FR-UXZH)", () => 
       }
     }
   });
-
-  it("DTV-FR-SSQI: the rich view of a Document tab sets the weight of h4 to h6 but not their size or line height", () => {
-    const blocks = blocksFor(components, ".document-viewer__rich h4");
-    expect(blocks).toHaveLength(1);
-    expect(decl(blocks[0], "font-weight")).toBe("var(--fw-semi)");
-    expect(decl(blocks[0], "font-size")).toBeNull();
-    expect(decl(blocks[0], "line-height")).toBeNull();
-  });
 });
 
 describe("the size of an H4 (EDT-FR-VPDK)", () => {
@@ -142,13 +133,11 @@ describe("the size of an H4 (EDT-FR-VPDK)", () => {
   });
 
   it("EDT-FR-VPDK: no surface rule changes the weight of an H4", () => {
-    // The Document tab keeps its own semibold H4 to H6 (checked above). Bold
-    // body text has its one rule, `.doc strong` (checked above).
+    // Bold body text has its one rule, `.doc strong` (checked above).
     for (const css of [kit, components]) {
       for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         const selectors = m[1].split(",").map((x) => x.trim().replace(/\s+/g, " "));
         if (!selectors.some((x) => /(^|[\s>+~])h4$/.test(x))) continue;
-        if (selectors.every((x) => x.startsWith(".document-viewer__rich h"))) continue;
         expect(decl(m[2], "font-weight"), `\`${m[1].trim()}\` sets font-weight`).toBeNull();
       }
     }

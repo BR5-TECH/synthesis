@@ -15,6 +15,7 @@ import { EditSessionStore } from "../../state/editSessions";
 import { FlowSessionStore } from "../../state/flowSessions";
 import { DraftSessionStore } from "../../state/draftSessions";
 import { resetViewFindForTest, viewFindOf } from "../../state/viewFind";
+import { documentReaderSessions } from "../../state/documentReader";
 import type { Tab } from "../../types";
 import { createSaveActions } from "./saveActions";
 
@@ -23,6 +24,7 @@ let drafts: DraftSessionStore;
 
 beforeEach(() => {
   resetViewFindForTest();
+  for (const key of documentReaderSessions.allIds()) documentReaderSessions.forget(key);
   sessions = new EditSessionStore(undefined, false);
   drafts = new DraftSessionStore();
 });
@@ -42,7 +44,6 @@ const tab = (fields: Partial<Tab>): Tab => ({ id: "tab-1", label: "x", ...fields
 
 describe("Find menu routing (SNV-FR-LMSB, SNV-FR-DXPS)", () => {
   it.each([
-    ["document", { kind: "document", documentId: "doc-1" }],
     ["draftPreview", { kind: "draftPreview", proposalId: "p-1" }],
     ["openspecChange", { kind: "openspecChange" }],
     ["diff", { kind: "diff" }],
@@ -135,5 +136,27 @@ describe("Find menu routing (SNV-FR-LMSB, SNV-FR-DXPS)", () => {
     const a = actionsFor(tab({ kind: "draft", draftId: "d1" }));
     expect(a.findEnabled).toBe(false);
     expect(a.findReplaceEnabled).toBe(false);
+  });
+
+  it("DTV-FR-THOH, EFR-FR-VSHV, SNV-FR-DXPS: a Document tab opens the Find panel of its reader and refuses Find & Replace", () => {
+    documentReaderSessions.adoptLoad("doc-1.md", "# A", "r1");
+    const a = actionsFor(tab({ kind: "document", documentId: "doc-1" }));
+    expect(a.findEnabled).toBe(true);
+    expect(a.findReplaceEnabled).toBe(false);
+
+    a.requestFind("replace");
+    expect(documentReaderSessions.get("doc-1.md")?.find.form ?? null).toBeNull();
+    a.requestFind("find");
+    expect(documentReaderSessions.get("doc-1.md")?.find.form).toBe("find");
+    expect(viewFindOf("tab-1").form).toBeNull();
+    a.requestFind("find");
+    expect(documentReaderSessions.get("doc-1.md")?.find.form).toBeNull();
+  });
+
+  it("DTV-FR-THOH: a Document tab whose text is not loaded opens nothing", () => {
+    const a = actionsFor(tab({ kind: "document", documentId: "doc-2" }));
+    a.requestFind("find");
+    expect(documentReaderSessions.allIds()).toEqual([]);
+    expect(viewFindOf("tab-1").form).toBeNull();
   });
 });

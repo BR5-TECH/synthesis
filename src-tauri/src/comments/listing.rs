@@ -631,6 +631,11 @@ pub fn list_discussions_in(root: &crate::fs::RootFs, target: &DiscussionTarget) 
             v.extend(fold_change_discussion(root, stream_id, change));
             v
         }
+        DiscussionTarget::Document { document_id } => {
+            let mut v = list_document_fragment_discussions_in(root, document_id);
+            v.extend(fold_document_discussion(root, document_id));
+            v
+        }
     };
     items = order_owner_discussions(items);
     items
@@ -650,15 +655,27 @@ fn stored_draft_ids(root: &crate::fs::RootFs) -> Vec<String> {
     ids
 }
 
-/// CMS-FR-32: every discussion of every scope the store holds — artifact
-/// (fragment and whole-target), draft, note, change and Map thread — each with its owner target.
-///
-/// Ordered most-recently-active first, id breaking a tie. `owner_unavailable` is
-/// true where the owner no longer resolves: an artifact path with no file, a draft
-/// with no record, a note the project does not hold.
+/// [`list_all_discussions_with_documents_in`] with no available document, so
+/// every document owner lists as unavailable (CMS-FR-VETN).
 pub fn list_all_discussions_in(
     root: &crate::fs::RootFs,
     worktree: &crate::fs::RootFs,
+) -> Vec<DiscussionListItem> {
+    list_all_discussions_with_documents_in(root, worktree, &std::collections::HashSet::new())
+}
+
+/// CMS-FR-32: every discussion of every scope the store holds — artifact
+/// (fragment and whole-target), draft, note, change, document and Map thread —
+/// each with its owner target.
+///
+/// Ordered most-recently-active first, id breaking a tie. `owner_unavailable` is
+/// true where the owner no longer resolves: an artifact path with no file, a draft
+/// with no record, a note the project does not hold, a document id that is not
+/// in `available_documents` (CMS-FR-VETN).
+pub fn list_all_discussions_with_documents_in(
+    root: &crate::fs::RootFs,
+    worktree: &crate::fs::RootFs,
+    available_documents: &std::collections::HashSet<String>,
 ) -> Vec<DiscussionListItem> {
     let mut out = list_all_artifact_discussions_in(root, worktree);
     for draft_id in stored_draft_ids(root) {
@@ -692,6 +709,8 @@ pub fn list_all_discussions_in(
             out.push(DiscussionListItem { discussion, owner_unavailable: false });
         }
     }
+    // CMS-FR-VETN: a document's logs stay when it leaves the collection.
+    out.extend(document_owner_items(root, available_documents));
     // CMS-FR-GWBK: the Map threads are listed with the others. The Map is the
     // project itself, so its owner always resolves.
     for discussion in fold_map_discussions(root) {

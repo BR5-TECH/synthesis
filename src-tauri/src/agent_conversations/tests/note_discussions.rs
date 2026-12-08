@@ -251,6 +251,9 @@ fn every_prompt_names_exactly_the_tags_its_builder_emits() {
         OriginKind::NoteDiscussion,
         // CVL-FR-LCSN: the Map prompt names the tags of the Map builder.
         OriginKind::MapDiscussion,
+        // CVL-FR-QKLY: the document prompt names the tags of the document builder.
+        OriginKind::DocumentComment,
+        OriginKind::DocumentDiscussion,
     ] {
         let prompt = prompt_template(kind);
         let expected = described_tags(kind);
@@ -266,6 +269,7 @@ fn every_prompt_names_exactly_the_tags_its_builder_emits() {
                 TAG_ARTIFACT,
                 TAG_NOTE_CONTEXT,
                 TAG_MAP_CONTEXT,
+                TAG_REFERENCE_DOCUMENT,
                 TAG_PLAN_REFERENCES,
                 TAG_DISCUSSION_HISTORY,
                 TAG_CURRENT_COMMENT,

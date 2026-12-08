@@ -32,7 +32,6 @@ const EDITABLE = ["input", "textarea", '[contenteditable]:not([contenteditable="
 
 const CONTENT = [
   ".doc",
-  ".document-viewer__source",
   ".dds-message__body",
   ".comment__body",
   ".agent-surface__text",

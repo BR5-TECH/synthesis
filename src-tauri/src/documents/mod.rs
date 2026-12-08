@@ -16,6 +16,8 @@
 //!   active worktree.
 //! - `lifecycle.rs`: the collection on the application.
 //! - `commands.rs`: the Tauri commands.
+//! - `text_lookup.rs`: the text of one document for a caller with no
+//!   application handle, the agent turn builders (AGC-FR-PEXY).
 
 pub mod commands;
 mod discovery;
@@ -24,6 +26,7 @@ pub mod log;
 pub mod manager;
 pub mod model;
 pub mod reading;
+mod text_lookup;
 mod typed;
 pub mod watcher;
 
@@ -38,5 +41,8 @@ pub use model::{
     PickDocumentSourcesResult, PickMode, SourceKind, SourceOrigin, SourceReason, StoredSource,
 };
 pub use reading::IndexDocument;
+#[cfg(test)]
+pub use text_lookup::{clear_test_documents, set_test_document};
+pub use text_lookup::{install_text_lookup, reference_text, ReferenceText};
 pub use typed::TypeSources;
 pub use watcher::DocumentsWatcher;

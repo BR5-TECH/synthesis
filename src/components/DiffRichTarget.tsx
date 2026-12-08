@@ -27,16 +27,18 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
-  type ReactNode,
 } from "react";
-import { EditorContent, Extension, useEditor } from "@tiptap/react";
+import { Editor, EditorContent, Extension, useEditor } from "@tiptap/react";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PmNode } from "@tiptap/pm/model";
-import { logDebug } from "../logging";
+import { logDebug, logWarn } from "../logging";
+import { diagramKindOf, diagramKindOfLanguage } from "./diagramKind";
 import { getMarkdown, markdownExtensions } from "./markdownFidelity";
 import { useRichLinkHost } from "./linkFollow";
 import type { TargetEditing } from "./DiffTarget";
@@ -280,21 +282,148 @@ const DiffMarks = Extension.create<DiffMarksOptions>({
   },
 });
 
+// ---------------------------------------------------------------------------
+// The drawing of a run that waits (DFV-FR-LPZY)
+// ---------------------------------------------------------------------------
+
+/**
+ * The surface a waiting run is drawn with, one for each configuration that
+ * changes what the surface draws.
+ *
+ * A run that waits for the author is drawn with the live surface's own markup
+ * and marking, so the swap to the live surface changes nothing on screen
+ * (DFV-FR-LPZY). A second rendering of the same document would differ in
+ * spacing, in the sign character, and in the box of each mark. One detached
+ * surface draws every waiting run in turn, so a long comparison still holds no
+ * view for each run.
+ */
+const printers = new Map<string, Editor>();
+/** The marking of the run being drawn, read by the printer's `DiffMarks`. */
+let printUnits: RichUnitMark[] = [];
+
+function printerFor(diagramEditor: boolean, editable: boolean): Editor {
+  const key = `${diagramEditor}/${editable}`;
+  const held = printers.get(key);
+  if (held && !held.isDestroyed) return held;
+  const printer = new Editor({
+    element: document.createElement("div"),
+    extensions: markdownExtensions(
+      [DiffMarks.configure({ units: () => printUnits })],
+      { diagramEditor },
+    ),
+    content: "",
+    editable,
+  });
+  printers.set(key, printer);
+  return printer;
+}
+
+/** Destroy the shared printers, so that no test gives one to the next. */
+export function resetRunPrintersForTest(): void {
+  for (const printer of printers.values()) printer.destroy();
+  printers.clear();
+  printUnits = [];
+}
+
+/** The info string of each fence opening line of `source`. */
+const FENCE_OPEN = /^[\s>*+\-\d.]*(?:`{3,}|~{3,})\s*([^\s`~]*)/gm;
+
+/**
+ * Whether `source` holds a diagram fence. Read off the text, before the
+ * printer holds it, so the printer never starts the render of a diagram.
+ */
+function holdsDiagramFence(source: string): boolean {
+  for (const match of source.matchAll(FENCE_OPEN)) {
+    if (diagramKindOfLanguage(match[1])) return true;
+  }
+  return false;
+}
+
+/**
+ * DFV-FR-LPZY: the content of the live surface over `source` with `units`
+ * marked, or null where the run must be live to be drawn.
+ *
+ * A diagram fence renders after a delay and redraws itself in place, which a
+ * copy cannot do, so a run that holds one is live from the start.
+ */
+export function printRun(
+  source: string,
+  units: RichUnitMark[],
+  { diagramEditor, editable }: { diagramEditor: boolean; editable: boolean },
+): Node[] | null {
+  try {
+    if (holdsDiagramFence(source)) return null;
+    const printer = printerFor(diagramEditor, editable);
+    printer.commands.setContent(source, { emitUpdate: false });
+    // The text check misses no common fence. This one catches the rest.
+    let diagram = false;
+    printer.state.doc.descendants((node) => {
+      if (diagramKindOf(node)) diagram = true;
+      return !diagram;
+    });
+    if (diagram) return null;
+    printUnits = units;
+    printer.view.dispatch(
+      printer.state.tr.setMeta(diffMarksKey, true).setMeta("preventUpdate", true),
+    );
+    const copy = Array.from(printer.view.dom.childNodes, (node) => node.cloneNode(true));
+    // The printer selects a block that starts the document. A drawing has no
+    // selection: the selection comes with the caret, when the run is live.
+    for (const node of copy) {
+      if (!(node instanceof Element)) continue;
+      const selected = [node, ...node.querySelectorAll(".ProseMirror-selectednode")];
+      for (const el of selected) {
+        if (!el.classList.contains("ProseMirror-selectednode")) continue;
+        el.classList.remove("ProseMirror-selectednode");
+        el.removeAttribute("draggable");
+        if (el.classList.length === 0) el.removeAttribute("class");
+      }
+    }
+    return copy;
+  } catch (error) {
+    // The name of the error only: a schema error quotes the document text.
+    logWarn(["frontend"], "diff rich target: a waiting run could not be drawn", {
+      error: error instanceof Error ? error.name : typeof error,
+      sourceLength: source.length,
+      units: units.length,
+    });
+    return null;
+  } finally {
+    printUnits = [];
+  }
+}
+
 /**
  * The document position under a pointer, or null where there is not one to be
  * had.
+ *
+ * A point in the padding of the run is outside the document. It is moved to
+ * the nearest point inside the document first, so the caret goes to the text
+ * beside the click and not to the end of the run, which would scroll a tall
+ * run away from where the author clicked (DFV-FR-LPZY).
  *
  * `posAtCoords` reads the layout, which a surface mounted this tick may not have
  * yet — and asks the document for `elementFromPoint`, which not every host
  * implements. Neither is a reason to lose the click: the caller falls back to
  * the end of the run, which is where a caret with nowhere better to go belongs.
  */
-function posAt(
-  view: { posAtCoords: (at: { left: number; top: number }) => { pos: number } | null },
+export function posAt(
+  view: {
+    dom: Element;
+    posAtCoords: (at: { left: number; top: number }) => { pos: number } | null;
+  },
   at: { left: number; top: number },
 ): number | null {
   try {
-    return view.posAtCoords(at)?.pos ?? null;
+    const box = view.dom.getBoundingClientRect();
+    const inside =
+      box.width > 2 && box.height > 2
+        ? {
+            left: Math.min(Math.max(at.left, box.left + 1), box.right - 1),
+            top: Math.min(Math.max(at.top, box.top + 1), box.bottom - 1),
+          }
+        : at;
+    return view.posAtCoords(inside)?.pos ?? null;
   } catch (error) {
     logDebug(["frontend"], "diff rich target: no position under the pointer", {
       error: String(error),
@@ -332,7 +461,6 @@ export function EditableRichRun({
   units,
   editing,
   deferred = false,
-  children,
 }: {
   /** The target's own lines `[from, to)`, verbatim. */
   source: string;
@@ -343,8 +471,6 @@ export function EditableRichRun({
   editing: TargetEditing;
   /** Mount on demand rather than immediately (see `LIVE_RUN_LIMIT`). */
   deferred?: boolean;
-  /** The static rendering, shown while a deferred run has not been reached. */
-  children: ReactNode;
 }) {
   /**
    * Whether the author has reached for this run.
@@ -356,7 +482,23 @@ export function EditableRichRun({
    * needs.
    */
   const [reached, setReached] = useState(false);
-  const live = reached || !deferred;
+  const key = markingKey(units);
+  const diagramEditor = editing.diagramEditor !== false;
+  const editable = !editing.disabled;
+  // DFV-FR-LPZY: what the run shows while it waits, drawn by the live surface.
+  const printed = useMemo(
+    () =>
+      deferred && !reached ? printRun(source, units, { diagramEditor, editable }) : null,
+    // `units` is read through `key`, which changes only when the marking does.
+    [deferred, reached, source, key, diagramEditor, editable],
+  );
+  // A run that cannot be drawn waiting is live from the start.
+  const live = reached || !deferred || printed === null;
+  const printRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    // A copy for this mount, so the drawing stays whole for the next one.
+    printRef.current?.replaceChildren(...(printed ?? []).map((node) => node.cloneNode(true)));
+  }, [printed]);
   const editingRef = useRef(editing);
   editingRef.current = editing;
   const unitsRef = useRef(units);
@@ -451,7 +593,6 @@ export function EditableRichRun({
     editor.setEditable(next, false);
   }, [editor, editing.disabled]);
 
-  const key = markingKey(units);
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     editor.view.dispatch(
@@ -461,12 +602,14 @@ export function EditableRichRun({
 
   // A deferred run that has just been reached takes the caret where the pointer
   // put it, so activating it is not something the author can feel.
+  // A run that is live from the start (DFV-FR-LPZY) was not reached and takes
+  // no caret.
   useEffect(() => {
-    if (!deferred || !live || !editor || editor.isDestroyed) return;
+    if (!deferred || !reached || !editor || editor.isDestroyed) return;
     const at = clickRef.current;
     clickRef.current = null;
     editor.commands.focus(at ? (posAt(editor.view, at) ?? "end") : "end");
-  }, [deferred, live, editor]);
+  }, [deferred, reached, editor]);
 
   const reach = useCallback((event?: ReactMouseEvent) => {
     if (event) clickRef.current = { left: event.clientX, top: event.clientY };
@@ -474,10 +617,12 @@ export function EditableRichRun({
   }, []);
 
   if (!live) {
-    // A run nobody has reached yet renders the static blocks it is, and says
-    // what it will be: a textbox carrying the target's name, reachable by the
-    // keyboard as well as the pointer. An unresolved conflict makes it inert
-    // rather than something else (DFV-FR-53 / DCR-FR-29).
+    // A run nobody has reached yet shows the drawing of the live surface, in
+    // the same wrappers and with the same classes, so that the swap changes
+    // nothing on screen (DFV-FR-LPZY). It says what it will be: a textbox
+    // carrying the target's name, reachable by the keyboard as well as the
+    // pointer. An unresolved conflict makes it inert rather than something
+    // else (DFV-FR-53 / DCR-FR-29).
     return (
       <div
         className="diff-run"
@@ -493,7 +638,16 @@ export function EditableRichRun({
               onFocus: () => reach(),
             })}
       >
-        {children}
+        <div>
+          <div
+            className="ProseMirror doc diff-run__doc"
+            // An inert live surface says so to the style sheet, and so does
+            // its drawing. A drawing of an editable one says nothing: it is
+            // not editable until the run is live.
+            contentEditable={editing.disabled ? false : undefined}
+            ref={printRef}
+          />
+        </div>
       </div>
     );
   }

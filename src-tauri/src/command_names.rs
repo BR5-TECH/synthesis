@@ -43,6 +43,8 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "create_project",
     "load_layout_preferences",
     "save_layout_preferences",
+    "load_workspace_state",
+    "save_workspace_state",
     "browse_for_folder",
     // AII-FR-05: point at a CLI binary detection could not find.
     "browse_for_file",
@@ -457,6 +459,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "cancel_search",
     // Routing hint for an id the UI is about to open (PST-FR-08 / PST-FR-24).
     "open_artifact_by_id",
+    "check_paths_exist",
     // GitHub tokens (GTS-github-token-storage.md / GHA-github-authentication.md).
     "list_github_tokens",
     "add_github_token",

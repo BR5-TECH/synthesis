@@ -303,6 +303,74 @@ export interface LayoutPreferences {
    * details panel share it (EDT-FR-MSCV). Absent means shown.
    */
   diagramLegendHidden?: boolean;
+
+  /**
+   * SNV-FR-RKWD / DTV-FR-QOCA: how each Document tab is split between its
+   * document column and its discussion column, keyed by document id.
+   */
+  documentDiscussionRatios?: Record<string, string>;
+
+  /**
+   * SNV-FR-RKWD / DTV-FR-QOCA: whether each document's discussion column is
+   * hidden, keyed by document id. A document with no entry shows it.
+   */
+  documentDiscussionHidden?: Record<string, boolean>;
+
+  /**
+   * SNV-FR-RKWD / OVW-FR-05: the vertical panel's active surface. Absent means
+   * the Project panel.
+   */
+  verticalPanelSurface?: string | null;
+
+  /** SNV-FR-RKWD / GIT-FR-SLKV: the Git panel section. Absent means Commits. */
+  gitSection?: string | null;
+
+  /** SNV-FR-RKWD / RUN-FR-10: the Runs panel section. Absent means graduation. */
+  runsSection?: string | null;
+
+  /** SNV-FR-RKWD / SMP-FR-JVCU: the values a new map session starts from. */
+  mapView?: MapViewPreferences | null;
+
+  /** SNV-FR-RKWD / DPN-FR-AREM: the Documents panel filter and folders. */
+  documentsPanel?: DocumentsPanelPreferences | null;
+}
+
+/** SMP-FR-JVCU: the saved Map view. An absent field means the map default. */
+export interface MapViewPreferences {
+  lens?: string | null;
+  showDeps?: boolean | null;
+  gapsOnly?: boolean | null;
+  unplanned?: boolean | null;
+  inspectorOpen?: boolean | null;
+  discussionHidden?: boolean | null;
+}
+
+/**
+ * DPN-FR-AREM: the Documents panel filter text and the folders the user
+ * toggled, folder key to expanded. A folder with no entry starts expanded.
+ */
+export interface DocumentsPanelPreferences {
+  filter: string;
+  folders: Record<string, boolean>;
+}
+
+/** GSS-FR-WKST: one saved tab of the strip (TAB-FR-WQPN). */
+export interface PersistedTab {
+  id: string;
+  kind: string;
+  label: string;
+  pinned: boolean;
+  /** JSON the shell owns and validates on restore (TAB-FR-HRVA). */
+  data: string;
+  /** Scroll offsets of the tab, keyed by surface. */
+  scroll: Record<string, number>;
+}
+
+/** GSS-FR-WKST: the saved tab strip of a project. */
+export interface WorkspaceState {
+  version: number;
+  activeTab: string;
+  tabs: PersistedTab[];
 }
 
 /**

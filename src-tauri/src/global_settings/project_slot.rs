@@ -125,6 +125,10 @@ pub struct ProjectSlot {
     /// a record that does not decode stays as it was.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub personal_mcp_servers: Vec<toml::Table>,
+    /// GSS-FR-WKST: the saved tab strip. `None` until the strip first saves.
+    /// A table, so it stays after every scalar field.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<super::workspace::WorkspaceState>,
     /// Layout preferences (GSS-FR-17). `None` until the shell first persists.
     /// Skipped when absent — the TOML serialiser rejects a bare `None`.
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -422,5 +422,7 @@ pub fn open_artifact_by_id(
     open_artifact_by_id_impl(&root, &id)
 }
 
+pub mod paths_exist;
+
 #[cfg(test)]
 mod tests;

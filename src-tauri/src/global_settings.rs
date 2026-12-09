@@ -246,10 +246,12 @@ pub use model_downgrades::LoadedSuppressions;
 mod recents;
 mod unreadable_copy;
 mod voice_ai;
+mod workspace;
 pub use document_limit::*;
 pub use extracted_text_limit::*;
 pub use history_limit::*;
 pub use recents::*;
+pub use workspace::{PersistedTab, WorkspaceState};
 
 /// Disk-backed user-global store (GSS-FR-01/02/03). State is persisted to
 /// `path` (when set) on every mutation; when `path` is `None` the store is

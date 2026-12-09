@@ -110,6 +110,59 @@ pub struct LayoutPreferences {
     /// and the CALM details panel (EDT-FR-MSCV). `false` (the default) shows
     /// the legend, so a record written before this field existed shows it.
     pub diagram_legend_hidden: bool,
+    /// SNV-FR-RKWD / DTV-FR-QOCA: the split of each Document tab between its
+    /// document column and its discussion column, keyed by document id. Stored
+    /// as given, like the per-file map.
+    pub document_discussion_ratios: std::collections::BTreeMap<String, String>,
+    /// SNV-FR-RKWD / DTV-FR-QOCA: whether each document's discussion column is
+    /// hidden, keyed by document id. A document with no entry shows its column.
+    pub document_discussion_hidden: std::collections::BTreeMap<String, bool>,
+    /// SNV-FR-RKWD / OVW-FR-05: the vertical panel's active surface. `None`
+    /// means none was saved, and the shell selects the Project panel.
+    pub vertical_panel_surface: Option<String>,
+    /// SNV-FR-RKWD / GIT-FR-SLKV: the section the Git panel shows. `None`
+    /// means none was saved, and the panel shows Commits.
+    pub git_section: Option<String>,
+    /// SNV-FR-RKWD / RUN-FR-10: the section the Runs panel shows. `None`
+    /// means none was saved, and the panel shows graduation.
+    pub runs_section: Option<String>,
+    /// SNV-FR-RKWD / SMP-FR-JVCU: the saved values a new map session starts
+    /// from. `None` until the Map tab first saves.
+    pub map_view: Option<MapViewPreferences>,
+    /// SNV-FR-RKWD / DPN-FR-AREM: the Documents panel's filter text and the
+    /// folders the user toggled. `None` until the panel first saves.
+    pub documents_panel: Option<DocumentsPanelPreferences>,
+}
+
+/// SMP-FR-JVCU: the saved view of the Map tab. Every field is optional, and an
+/// absent field means the map default. This module stores the values as given;
+/// the shell decides what is valid.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MapViewPreferences {
+    /// The active lens (`delivery` or `specifications`).
+    pub lens: Option<String>,
+    /// The **dependencies** toggle.
+    pub show_deps: Option<bool>,
+    /// The **gaps only** toggle.
+    pub gaps_only: Option<bool>,
+    /// The **unplanned** toggle.
+    pub unplanned: Option<bool>,
+    /// Whether the docked inspector is open.
+    pub inspector_open: Option<bool>,
+    /// Whether the Discussion column is hidden.
+    pub discussion_hidden: Option<bool>,
+}
+
+/// DPN-FR-AREM: the saved state of the Documents panel.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DocumentsPanelPreferences {
+    /// The filter text.
+    pub filter: String,
+    /// The folders the user toggled, folder key to expanded. A folder with no
+    /// entry starts expanded.
+    pub folders: std::collections::BTreeMap<String, bool>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -190,6 +243,29 @@ mod tests {
                 true,
             )]),
             diagram_legend_hidden: true,
+            document_discussion_ratios: std::collections::BTreeMap::from([(
+                "doc-1".to_string(),
+                "doc70".to_string(),
+            )]),
+            document_discussion_hidden: std::collections::BTreeMap::from([(
+                "doc-1".to_string(),
+                true,
+            )]),
+            vertical_panel_surface: Some("changes".to_string()),
+            git_section: Some("prs".to_string()),
+            runs_section: Some("output".to_string()),
+            map_view: Some(MapViewPreferences {
+                lens: Some("specifications".to_string()),
+                show_deps: Some(true),
+                gaps_only: Some(false),
+                unplanned: None,
+                inspector_open: Some(false),
+                discussion_hidden: Some(true),
+            }),
+            documents_panel: Some(DocumentsPanelPreferences {
+                filter: "guide".to_string(),
+                folders: std::collections::BTreeMap::from([("src:/docs".to_string(), false)]),
+            }),
         }
     }
 
@@ -243,6 +319,14 @@ mod tests {
             // SNV-FR-08 / CMT-FR-30: the two per-file maps, on the same terms.
             "fileDiscussionRatios",
             "fileDiscussionHidden",
+            // SNV-FR-RKWD: the fields of the restored panels and views.
+            "documentDiscussionRatios",
+            "documentDiscussionHidden",
+            "verticalPanelSurface",
+            "gitSection",
+            "runsSection",
+            "mapView",
+            "documentsPanel",
         ] {
             assert!(
                 json.get(key).is_some(),
@@ -505,6 +589,30 @@ mod tests {
         let old: LayoutPreferences =
             serde_json::from_str(r#"{ "bottomPanelHeight": 180 }"#).unwrap();
         assert!(!old.diagram_legend_hidden, "an old record shows the legend");
+    }
+
+    // SNV-FR-RKWD, GSS-FR-QTRV, DTV-FR-QOCA, SMP-FR-JVCU, DPN-FR-AREM,
+    // GIT-FR-SLKV, RUN-FR-10: the new fields survive a write of
+    // `synthesis.toml` to disk and a fresh read, and a record that does not
+    // hold them reads as the shell defaults.
+    #[test]
+    fn restored_panel_fields_round_trip_through_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("synthesis.toml");
+        let store = GlobalSettingsStore::with_path(path.clone());
+        let prefs = sample_prefs();
+        store.save_project_layout("/dev/acme", prefs.clone()).unwrap();
+        let reloaded = GlobalSettingsStore::with_path(path);
+        assert_eq!(reloaded.load_project_layout("/dev/acme").unwrap(), Some(prefs));
+
+        let old: LayoutPreferences =
+            serde_json::from_str(r#"{ "bottomPanelHeight": 180 }"#).unwrap();
+        assert!(old.document_discussion_hidden.is_empty());
+        assert_eq!(old.vertical_panel_surface, None);
+        assert_eq!(old.git_section, None);
+        assert_eq!(old.runs_section, None);
+        assert_eq!(old.map_view, None);
+        assert_eq!(old.documents_panel, None);
     }
 
     #[test]

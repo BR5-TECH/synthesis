@@ -43,6 +43,8 @@ export interface SpecMapProps {
   unplanned?: UnplannedToggle;
   /** MDL-FR-VLQJ / MDL-FR-QEXS: the Flow sessions, the claim flow, and the routes of the shell. */
   delivery?: DeliveryHost;
+  /** SMP-FR-JVCU: the project whose saved view a new session starts from, or none. */
+  projectKey?: string;
 }
 
 export function SpecMap({
@@ -52,6 +54,7 @@ export function SpecMap({
   inspectorSlots,
   unplanned,
   delivery,
+  projectKey,
 }: SpecMapProps) {
   useSyncExternalStore(store.subscribe, store.getVersion);
   const { lens } = store.snapshot();
@@ -125,10 +128,12 @@ export function SpecMap({
   );
   const discussion = <DiscussionPane store={store} selected={selected} planTool={planTool} />;
 
-  // SMP-FR-TKUS: the first render of a map session asks for the default lens.
+  // SMP-FR-JVCU / SMP-FR-TKUS: the first render of a map session reads the
+  // saved view, and asks for the default lens where none is saved.
   useEffect(() => {
+    if (projectKey) void store.restoreSavedView(projectKey);
     void store.decideLens();
-  }, [store]);
+  }, [store, projectKey]);
 
   const lensSwitch = <LensSwitch lens={lens} onLens={store.setLens} />;
 

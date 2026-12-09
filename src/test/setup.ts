@@ -191,6 +191,15 @@ beforeEach(async () => {
   // a pinch, or a settle timer from one test must not reach the next one.
   const { resetEditorZoomForTest } = await import("../state/editorZoom");
   resetEditorZoomForTest();
+  // TAB-FR-WQPN / GIT-FR-SLKV / RUN-FR-10: the save of the tab strip holds a
+  // bound source and a timer, and the Git and Runs routes remember the route
+  // they took. None of it may reach the next test.
+  const [{ resetWorkspaceSaveForTest }, { resetSectionRoutesForTest }] = await Promise.all([
+    import("../state/workspaceSave"),
+    import("../state/panelSection"),
+  ]);
+  resetWorkspaceSaveForTest();
+  resetSectionRoutesForTest();
   // EDT-FR-MSCV: the legend state of the diagram overlays is one store for the
   // window, so a legend hidden in one test must not stay hidden in the next.
   const { resetDiagramLegendForTest } = await import("../state/diagramLegend");

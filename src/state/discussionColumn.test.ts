@@ -5,6 +5,7 @@ import {
   changeColumn,
   discussionColumnState,
   discussionRailState,
+  documentColumn,
   draftColumn,
   expandColumnHistory,
   fileColumn,
@@ -446,5 +447,107 @@ describe("the rail state of a column (DDS-FR-WTNQ)", () => {
     patchDiscussionRail(draftColumn("d1"), { selectedThreadId: "t1", composing: true, showResolved: true });
     resetDiscussionColumns();
     expect(discussionRailState(draftColumn("d1"))).toEqual(RAIL_DEFAULT);
+  });
+});
+
+describe("the column of a Document tab (DTV-FR-QOCA)", () => {
+  it("DTV-FR-QOCA, DDS-FR-PNXR, DDS-FR-XQMF: a document's column goes into the documentDiscussion fields, keyed by the document id", async () => {
+    stored = { fileDiscussionRatios: { "a.md": "doc70" } };
+    await restoreDiscussionColumns("/p");
+
+    setColumnRatio(documentColumn("doc-1"), "chat70");
+    setColumnHidden(documentColumn("doc-1"), true);
+
+    const record = await lastSaved(2);
+    expect(record).toEqual({
+      fileDiscussionRatios: { "a.md": "doc70" },
+      documentDiscussionRatios: { "doc-1": "chat70" },
+      documentDiscussionHidden: { "doc-1": true },
+    });
+    // Nothing of the document reaches the file fields.
+    expect(record.fileDiscussionHidden).toBeUndefined();
+  });
+
+  it("DTV-FR-QOCA, DDS-FR-PNXR, DDS-FR-XQMF: restores each document's column, apart from the files", async () => {
+    stored = {
+      documentDiscussionRatios: { "doc-1": "chat70", "doc-2": "0.6" },
+      documentDiscussionHidden: { "doc-1": true },
+      fileDiscussionRatios: { "doc-2": "doc70" },
+    };
+
+    await restoreDiscussionColumns("/p");
+
+    expect(discussionColumnState(documentColumn("doc-1"))).toEqual({
+      ...DEFAULT,
+      ratio: "chat70",
+      hidden: true,
+    });
+    expect(discussionColumnState(documentColumn("doc-2")).ratio).toBe(0.6);
+    expect(discussionColumnState(documentColumn("doc-3"))).toEqual(DEFAULT);
+    // A file entry does not name a document, and a document entry does not name a file.
+    expect(discussionColumnState(fileColumn("doc-2")).ratio).toBe("doc70");
+    expect(discussionColumnState(fileColumn("doc-1"))).toEqual(DEFAULT);
+    expect(saveCalls()).toHaveLength(0);
+  });
+
+  it("DTV-FR-QOCA: a document's column survives a relaunch", async () => {
+    await restoreDiscussionColumns("/p");
+    setColumnHidden(documentColumn("doc-1"), true);
+    const record = await lastSaved(1);
+
+    // A relaunch: the memory is gone, and the record is what was stored.
+    resetDiscussionColumns();
+    resetLayoutPreferencesCache();
+    stored = record;
+    await restoreDiscussionColumns("/p");
+
+    expect(discussionColumnState(documentColumn("doc-1")).hidden).toBe(true);
+  });
+
+  it("DTV-FR-QOCA: removes the stale ent: entries an earlier build wrote into the file fields, in one write", async () => {
+    stored = {
+      verticalPanelFraction: 0.4,
+      fileDiscussionRatios: { "a.md": "doc70", "ent:doc-1": "chat70" },
+      fileDiscussionHidden: { "ent:doc-1": true, "b.md": true },
+    };
+
+    await restoreDiscussionColumns("/p");
+
+    expect(await lastSaved(1)).toEqual({
+      verticalPanelFraction: 0.4,
+      fileDiscussionRatios: { "a.md": "doc70" },
+      fileDiscussionHidden: { "b.md": true },
+    });
+    // The stale entries restore no column.
+    expect(discussionColumnState(fileColumn("ent:doc-1"))).toEqual(DEFAULT);
+    expect(discussionColumnState(documentColumn("doc-1"))).toEqual(DEFAULT);
+    expect(discussionColumnState(fileColumn("a.md")).ratio).toBe("doc70");
+    // A later write queued behind the cleanup finds no second write before it.
+    await patchLayoutPreferences("/p", { verticalPanelFraction: 0.5 });
+    expect(saveCalls()).toHaveLength(2);
+  });
+
+  it("DTV-FR-QOCA: a stale entry in one file field alone leaves the other field as stored", async () => {
+    stored = { fileDiscussionHidden: { "ent:doc-1": true, "b.md": false } };
+
+    await restoreDiscussionColumns("/p");
+
+    const record = await lastSaved(1);
+    expect(record).toEqual({ fileDiscussionHidden: { "b.md": false } });
+    expect("fileDiscussionRatios" in record).toBe(false);
+  });
+
+  it("DTV-FR-QOCA: a failed cleanup leaves the restored columns and raises nothing", async () => {
+    stored = {
+      fileDiscussionRatios: { "ent:doc-1": "chat70" },
+      documentDiscussionHidden: { "doc-1": true },
+    };
+    saveFails = true;
+
+    await restoreDiscussionColumns("/p");
+    await vi.waitFor(() => expect(saveCalls()).toHaveLength(1));
+
+    expect(discussionColumnState(documentColumn("doc-1")).hidden).toBe(true);
+    expect(saved).toHaveLength(0);
   });
 });

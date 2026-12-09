@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
+import { releaseWorkspaceSave } from "../state/workspaceSave";
 
 import { Icon } from "./icons";
 import { formatRelative } from "./ProjectPicker";
@@ -125,6 +126,8 @@ export function ProjectSwitcher({
       // Open failed: keep the dropdown open with an inline error (mirrors the
       // Project picker's per-action error attachment).
       setError(errorMessage(e));
+      // TAB-FR-WQPN: the project stays open, so its strip is saved again.
+      releaseWorkspaceSave();
     } finally {
       setBusy(false);
     }

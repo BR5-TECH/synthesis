@@ -6,8 +6,10 @@
  * selection, the view, the focus, the toggles, and the state of the Delivery
  * lens — lives here, in a store the shell owns, and outlives every mount.
  *
- * Never written to disk. A project or worktree switch clears it (SMP-FR-MEZK),
- * and closing the tab resets only the views (SMP-FR-BXAP).
+ * Held in memory. A project or worktree switch clears it (SMP-FR-MEZK), and
+ * closing the tab resets only the views (SMP-FR-BXAP). The lens, the toggles,
+ * the docked inspector, and the Discussion column are also saved per project,
+ * and a new session starts from the saved values (SMP-FR-JVCU, `savedView.ts`).
  */
 import { specMapOps, type SpecMapOps } from "../../api/specMap";
 import { logDebug, logError, logInfo, logWarn } from "../../logging";
@@ -22,6 +24,9 @@ import {
   sameMapNode,
   type MapDiscussionState,
 } from "./discussion";
+import { loadLayoutPreferences } from "../layoutPreferences";
+import type { MapViewPreferences } from "../../types";
+import { persistMapView, savedFlag, savedLens, type MapViewField } from "./savedView";
 import { buildTree, refExists, type TreeIndex } from "./tree";
 import { isOpenSpecIndex, type MapRef, type SpecificationIndex } from "./types";
 
@@ -98,6 +103,12 @@ export interface SpecMapState {
   gapsOnly: boolean;
   /** SMI-FR-QWOP: null until the author opens or closes it; the window width decides then. */
   inspectorOpen: boolean | null;
+  /**
+   * SMP-FR-JVCU: whether the saved view keeps the docked inspector open, or
+   * null where nothing is saved. It applies only while the inspector docks
+   * (SMI-FR-QWOP), and `inspectorOpen` wins over it.
+   */
+  savedInspectorOpen: boolean | null;
   /** SMI-FR-PRSL: a spec path that arrived before the index loaded. */
   pendingPath: string | null;
   zoom: ZoomRequest | null;
@@ -136,6 +147,7 @@ function initialState(): SpecMapState {
     showDeps: true,
     gapsOnly: false,
     inspectorOpen: null,
+    savedInspectorOpen: null,
     pendingPath: null,
     zoom: null,
     unplanned: false,
@@ -174,6 +186,14 @@ export class SpecMapSessionStore {
   private deliveryDirtyFlag = false;
   private dirtyListeners = new Set<() => void>();
   private deliverySaveHandler: (() => Promise<void>) | null = null;
+  /** SMP-FR-JVCU: the project the saved view belongs to. `null` stores nothing. */
+  private viewProject: string | null = null;
+  /** SMP-FR-JVCU: the read of the saved view for one session. */
+  private savedRead: { generation: number; read: Promise<void> } | null = null;
+  /** SMP-FR-JVCU: the saved fields changed in this session. A late read keeps them. */
+  private touched = new Set<MapViewField>();
+  /** SMP-FR-JVCU: changes made before the project was known, stored once it is. */
+  private unsavedFields: MapViewPreferences = {};
 
   constructor(private readonly ops: SpecMapOps = specMapOps) {}
 
@@ -196,10 +216,100 @@ export class SpecMapSessionStore {
     return this.treeCache;
   };
 
-  private set(patch: Partial<SpecMapState>): void {
+  /**
+   * Apply a change. `save` false marks a change that is no choice of the
+   * author: the default lens, or a value read from the saved view.
+   */
+  private set(patch: Partial<SpecMapState>, save = true): void {
+    const before = this.state;
     this.state = { ...this.state, ...patch };
     this.version += 1;
     for (const listener of [...this.listeners]) listener();
+    if (save) this.saveView(before);
+  }
+
+  /** SMP-FR-JVCU: record and store the saved fields that this change changed. */
+  private saveView(before: SpecMapState): void {
+    const after = this.state;
+    const fields: MapViewPreferences = {};
+    if (after.lens !== before.lens && after.lens !== null) fields.lens = after.lens;
+    if (after.showDeps !== before.showDeps) fields.showDeps = after.showDeps;
+    if (after.gapsOnly !== before.gapsOnly) fields.gapsOnly = after.gapsOnly;
+    if (after.unplanned !== before.unplanned) fields.unplanned = after.unplanned;
+    if (after.discussion.visible !== before.discussion.visible) {
+      fields.discussionHidden = !after.discussion.visible;
+    }
+    this.saveFields(fields);
+  }
+
+  private saveFields(fields: MapViewPreferences): void {
+    const names = Object.keys(fields) as MapViewField[];
+    if (names.length === 0) return;
+    for (const name of names) this.touched.add(name);
+    if (this.viewProject !== null) persistMapView(this.viewProject, fields);
+    else this.unsavedFields = { ...this.unsavedFields, ...fields };
+  }
+
+  /**
+   * SMP-FR-JVCU: read the saved view of `projectKey` once per session, and
+   * apply each saved value the author did not change meanwhile. Until this
+   * runs, the session stores nothing.
+   */
+  restoreSavedView = (projectKey: string): Promise<void> => {
+    if (this.savedRead?.generation === this.generation) return this.savedRead.read;
+    const generation = this.generation;
+    this.viewProject = projectKey;
+    if (Object.keys(this.unsavedFields).length > 0) {
+      persistMapView(projectKey, this.unsavedFields);
+      this.unsavedFields = {};
+    }
+    const read = loadLayoutPreferences(projectKey).then(
+      (prefs) => {
+        if (generation !== this.generation) return;
+        this.applySavedView(prefs.mapView ?? null);
+      },
+      (error: unknown) => {
+        logWarn(["frontend"], "the saved map view could not be read", {
+          error: error instanceof Error ? error.name : typeof error,
+        });
+      },
+    );
+    this.savedRead = { generation, read };
+    return read;
+  };
+
+  private applySavedView(view: MapViewPreferences | null): void {
+    if (!view) return;
+    const patch: Partial<SpecMapState> = {};
+    const free = (field: MapViewField) => !this.touched.has(field);
+    const lens = savedLens(view.lens);
+    // SMP-FR-TKUS: a saved lens wins over the default. A lens a route or the
+    // author already chose stays.
+    if (lens !== undefined && this.state.lens === null) patch.lens = lens;
+    const showDeps = savedFlag(view.showDeps);
+    if (showDeps !== undefined && free("showDeps")) patch.showDeps = showDeps;
+    const gapsOnly = savedFlag(view.gapsOnly);
+    if (gapsOnly !== undefined && free("gapsOnly")) patch.gapsOnly = gapsOnly;
+    const unplanned = savedFlag(view.unplanned);
+    if (unplanned !== undefined && free("unplanned")) patch.unplanned = unplanned;
+    // SDL-FR-VUQH: the two toggles are never on together.
+    if ((patch.gapsOnly ?? this.state.gapsOnly) && (patch.unplanned ?? this.state.unplanned)) {
+      if (patch.unplanned) patch.unplanned = false;
+      else patch.gapsOnly = false;
+    }
+    const inspectorOpen = savedFlag(view.inspectorOpen);
+    if (inspectorOpen !== undefined) patch.savedInspectorOpen = inspectorOpen;
+    const hidden = savedFlag(view.discussionHidden);
+    // SMP-FR-WNLR: the column shows unless the saved view hides it.
+    if (hidden !== undefined && free("discussionHidden")) {
+      patch.discussion = { ...this.state.discussion, visible: !hidden };
+    }
+    if (Object.keys(patch).length === 0) return;
+    logDebug(["frontend"], "the saved map view applies", {
+      lens: patch.lens ?? "",
+      fields: Object.keys(patch).join(","),
+    });
+    this.set(patch, false);
   }
 
   /**
@@ -213,6 +323,10 @@ export class SpecMapSessionStore {
     this.decidingLens = true;
     const generation = this.generation;
     try {
+      // SMP-FR-JVCU: a saved lens wins over the default, so its read comes
+      // first. The source is still read: the lenses show what it plans.
+      if (this.savedRead?.generation === generation) await this.savedRead.read;
+      if (generation !== this.generation) return;
       const source = await this.ops.getDeliverySource();
       if (generation !== this.generation) return;
       const lens: MapLens = source.kind === "none" ? "specifications" : "delivery";
@@ -220,13 +334,13 @@ export class SpecMapSessionStore {
         sourceKind: source.kind,
         lens: this.state.lens ?? lens,
       });
-      this.set({ deliverySource: source, lens: this.state.lens ?? lens });
+      this.set({ deliverySource: source, lens: this.state.lens ?? lens }, false);
     } catch (e) {
       if (generation !== this.generation) return;
       logWarn(["frontend"], "the delivery source of the map could not be read", {
         reason: e instanceof Error ? e.name : typeof e,
       });
-      if (this.state.lens === null) this.set({ lens: "specifications" });
+      if (this.state.lens === null) this.set({ lens: "specifications" }, false);
     } finally {
       if (generation === this.generation) this.decidingLens = false;
     }
@@ -477,8 +591,13 @@ export class SpecMapSessionStore {
     this.set({ gapsOnly: on, ...(on ? { unplanned: false } : {}) });
   };
 
-  setInspectorOpen = (open: boolean): void => {
+  /**
+   * SMI-FR-QWOP: open or close the inspector. SMP-FR-JVCU: only a change of the
+   * docked inspector is saved; the overlay keeps its default.
+   */
+  setInspectorOpen = (open: boolean, docked = false): void => {
     this.set({ inspectorOpen: open });
+    if (docked) this.saveFields({ inspectorOpen: open });
   };
 
   private setDiscussion(patch: Partial<MapDiscussionState>): void {
@@ -655,6 +774,10 @@ export class SpecMapSessionStore {
     this.resolving = null;
     this.resolveAgain = false;
     this.deliverySaveHandler = null;
+    this.viewProject = null;
+    this.savedRead = null;
+    this.touched.clear();
+    this.unsavedFields = {};
     this.state = initialState();
     this.version += 1;
     for (const listener of [...this.listeners]) listener();

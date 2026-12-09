@@ -403,6 +403,8 @@ export function AppShell(props: AppShellProps) {
         <div className="vpanel">
           <VPanel
             surface={s.panelSurface}
+            // DPN-FR-AREM: the Documents panel state is kept per project.
+            projectKey={s.projectPath}
             // LIB-FR-03 / LIB-FR-SJDC: a file click opens the file, except a
             // Spec file clicked while the Map tab is active, which selects
             // its node on the map.
@@ -598,6 +600,7 @@ export function AppShell(props: AppShellProps) {
                 // panel click, against the active worktree and the project.
                 onActivateFile={s.activateLibraryFile}
                 projectRoots={[s.activeWorktree?.path ?? "", s.projectPath]}
+                projectKey={s.projectPath}
                 onOpenRuns={s.openRuns}
                 onOpenGit={s.openGit}
                 sessions={s.sessions}
@@ -660,6 +663,8 @@ export function AppShell(props: AppShellProps) {
         {s.bottomVisible && (
           <BottomPanel
             surface={s.bottomSurface}
+            // GIT-FR-SLKV / RUN-FR-10: the key of the saved Git and Runs sections.
+            projectKey={s.projectPath}
             activeEntity={s.activeEntity}
             // SNV-FR-50: the drag handle on the panel's top edge.
             resizer={

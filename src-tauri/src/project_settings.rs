@@ -82,6 +82,12 @@ pub struct ChangesPanelState {
     pub mode: ChangesMode,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_branch: Option<String>,
+    /// PSS-FR-MXLU: the artifact-type lens of the panel (CHG-FR-07).
+    pub artifact_type_filter: ArtifactTypeFilter,
+    /// PSS-FR-MXLU: the in-tree text search of the panel.
+    pub text_filter: String,
+    /// PSS-FR-MXLU: the folder keys the panel renders collapsed.
+    pub collapsed_paths: Vec<String>,
 }
 
 /// The Library's artifact-type lens (PSS-FR-18).
@@ -650,12 +656,27 @@ pub fn cancel_project_vendor_image_build(
 /// default with no target branch when nothing has been persisted for the
 /// project. `../ui/CHG-changes.md` CHG-FR-06 supplies the initial target from
 /// the repository's default branch in that case.
+///
+/// PSS-FR-MXLU: each field is read on its own, so one bad value resets only
+/// itself and does not cost the author the other fields.
 pub fn load_changes_panel_state_from(root: &crate::fs::RootFs) -> ChangesPanelState {
-    load_local(root)
-        .get(CHANGES_PANEL_KEY)
-        .cloned()
-        .and_then(|value| value.try_into::<ChangesPanelState>().ok())
-        .unwrap_or_default()
+    let Some(section) = load_local(root).get(CHANGES_PANEL_KEY).cloned() else {
+        return ChangesPanelState::default();
+    };
+    let field = |key: &str| section.get(key).cloned();
+    ChangesPanelState {
+        mode: field("mode").and_then(|v| v.try_into::<ChangesMode>().ok()).unwrap_or_default(),
+        target_branch: field("targetBranch").and_then(|v| v.try_into::<String>().ok()),
+        artifact_type_filter: field("artifactTypeFilter")
+            .and_then(|v| v.try_into::<ArtifactTypeFilter>().ok())
+            .unwrap_or_default(),
+        text_filter: field("textFilter")
+            .and_then(|v| v.try_into::<String>().ok())
+            .unwrap_or_default(),
+        collapsed_paths: field("collapsedPaths")
+            .and_then(|v| v.try_into::<Vec<String>>().ok())
+            .unwrap_or_default(),
+    }
 }
 
 /// PSS-FR-15: persist the panel's mode and target branch to project-local scope,

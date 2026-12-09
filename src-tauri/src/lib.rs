@@ -99,6 +99,7 @@ pub mod tools;
 pub mod voice_ai;
 pub mod watcher;
 pub mod window;
+pub mod workspace_state;
 pub mod worktree;
 
 /// The canonical list of command names, split out to keep this file under the
@@ -348,6 +349,8 @@ pub fn run() {
             project::create_project,
             layout::load_layout_preferences,
             layout::save_layout_preferences,
+            workspace_state::load_workspace_state,
+            workspace_state::save_workspace_state,
             dialog::browse_for_folder,
             dialog::browse_for_file,
             dialog::browse_for_save_path,
@@ -682,6 +685,7 @@ pub fn run() {
             search::start_search,
             search::cancel_search,
             artifacts::open_artifact_by_id,
+            artifacts::paths_exist::check_paths_exist,
             github_tokens::list_github_tokens,
             github_tokens::add_github_token,
             github_tokens::validate_github_token,

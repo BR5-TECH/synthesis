@@ -17,6 +17,7 @@ import { COALESCE_MS } from "../state/graduation";
 import { makePrSummaryRun, makeQueue, makeRun } from "../test/graduationFixtures";
 import { otherCommand } from "../test/invokeMocks";
 import { resetLogBufferForTest } from "../logging";
+import { resetSectionRoutesForTest } from "../state/panelSection";
 
 // The History surface scopes to the active artifact entity (distinct from the
 // Notes panel's override), and SNV-FR-47: the panel names where it is and
@@ -28,7 +29,12 @@ import { resetLogBufferForTest } from "../logging";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // RUN-FR-10: the panel remembers the route nonce it took last, for the life
+  // of the module; a test must not find the nonce of the test before taken.
+  resetSectionRoutesForTest();
+});
 
 describe("BottomPanel History scoping", () => {
   it("labels the History surface with the active entity when one is set", () => {

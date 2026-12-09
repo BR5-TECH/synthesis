@@ -126,6 +126,12 @@ export type ChangesMode = "uncommitted" | "branch";
 export interface ChangesPanelState {
   mode: ChangesMode;
   targetBranch?: string;
+  /** PSS-FR-MXLU / CHG-FR-07: the artifact-type lens, in the wire vocabulary. */
+  artifactTypeFilter?: ArtifactTypeFilter;
+  /** PSS-FR-MXLU: the in-tree text search. */
+  textFilter?: string;
+  /** PSS-FR-MXLU: the folder keys the panel renders collapsed. */
+  collapsedPaths?: string[];
 }
 
 /**

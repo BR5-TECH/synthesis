@@ -8,6 +8,7 @@ import {
   MENU_NEW_TAB,
 } from "../events";
 import { logDebug, logError, logInfo, logWarn } from "../logging";
+import { releaseWorkspaceSave } from "../state/workspaceSave";
 import { loadAppPreferences, patchAppPreferences } from "../state/appPreferences";
 import { showProjectTabCloseFailed, showProjectTabSwitchFailed } from "../state/shellToasts";
 import type {
@@ -335,6 +336,8 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
       } catch (e) {
         setError(String(e));
         logError(["frontend"], "project could not be opened", { error: String(e) });
+        // TAB-FR-WQPN: the shell still shows this project, so its strip is saved.
+        releaseWorkspaceSave();
       }
     },
     [mountHere],

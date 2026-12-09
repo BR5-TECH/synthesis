@@ -14,6 +14,7 @@ import type {
   InstalledAdapter,
   InstalledPlugin,
   LayoutPreferences,
+  WorkspaceState,
   ProjectHandle,
   RecentProject,
 } from "../types";
@@ -125,6 +126,18 @@ export const loadLayoutPreferences = () =>
 
 export const saveLayoutPreferences = (preferences: LayoutPreferences) =>
   invoke<void>("save_layout_preferences", { preferences });
+
+/** PSS-FR-HQZO: the open project's saved tab strip, or `null`. */
+export const loadWorkspaceState = () =>
+  invoke<WorkspaceState | null>("load_workspace_state");
+
+/** PSS-FR-HQZO: replace the open project's saved tab strip. */
+export const saveWorkspaceState = (state: WorkspaceState) =>
+  invoke<void>("save_workspace_state", { state });
+
+/** PST-FR-PXEJ: whether each project-relative path exists, in order. */
+export const checkPathsExist = (paths: string[]) =>
+  invoke<boolean[]>("check_paths_exist", { paths });
 
 // --- Window / dialog (window.rs, dialog.rs) -------------------------------
 

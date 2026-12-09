@@ -35,6 +35,8 @@ import { resetProjectIdentity } from "../../state/projectIdentity";
 import { showWorktreeFallback } from "../../state/shellToasts";
 import { clearActiveRootState, rootIsGoneNow } from "../../state/activeRootHealth";
 import { logInfo, logWarn } from "../../logging";
+import { flushWorkspaceSave, releaseWorkspaceSave } from "../../state/workspaceSave";
+import { flushDocumentsPanelSave } from "../../state/documentsPanelState";
 import type { EditSessionStore } from "../../state/editSessions";
 import type { FlowSessionStore } from "../../state/flowSessions";
 import type { DraftSessionStore } from "../../state/draftSessions";
@@ -133,13 +135,23 @@ export function createLifecycleActions(deps: LifecycleDeps): LifecycleActions {
    * blocker, so nothing is torn down over an unresolved divergence, empty-save
    * confirmation, or error. Returns whether the caller may proceed.
    */
+  // TAB-FR-WQPN: a teardown that goes on writes the strip last, so a tab a
+  // flush below focuses is in it. The strip lives in the user-global store, so
+  // a worktree that is gone does not stop it, and it never vetoes. No later
+  // save is written until the project changes or `releaseWorkspaceSave` runs.
+  // DPN-FR-AREM: a Documents panel change still in its pause is written too.
+  const goOn = async (): Promise<true> => {
+    await Promise.all([flushWorkspaceSave({ hold: true }), flushDocumentsPanelSave()]);
+    return true;
+  };
+
   const flushBeforeTeardown = async (): Promise<boolean> => {
     // WTS-FR-OSKY: a root that is gone takes no write, and a flush that failed
     // would cancel every way out of it. This drops unsaved work, so the state is
     // read again first: the worktree may have come back since the last read.
     if (await rootIsGoneNow()) {
       logWarn(["frontend"], "teardown wrote nothing: the active worktree is gone");
-      return true;
+      return goOn();
     }
     const artifacts = await sessions.flushAll();
     if (!artifacts.ok) {
@@ -167,7 +179,7 @@ export function createLifecycleActions(deps: LifecycleDeps): LifecycleActions {
     // reported where the author can act on it (SET-FR-18) rather than by
     // refusing to close the project.
     await flushDraftTemplate();
-    return true;
+    return goOn();
   };
 
   /**
@@ -335,6 +347,9 @@ export function createLifecycleActions(deps: LifecycleDeps): LifecycleActions {
       return { ok: true };
     } catch (e) {
       return { ok: false, error: String(e) };
+    } finally {
+      // TAB-FR-WQPN: the project stays open, so the strip that remains is saved.
+      releaseWorkspaceSave();
     }
   };
 

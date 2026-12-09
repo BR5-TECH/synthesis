@@ -8,7 +8,11 @@ use super::*;
 use tempfile::TempDir;
 
 fn branch_state(target: &str) -> ChangesPanelState {
-    ChangesPanelState { mode: ChangesMode::Branch, target_branch: Some(target.to_string()) }
+    ChangesPanelState {
+        mode: ChangesMode::Branch,
+        target_branch: Some(target.to_string()),
+        ..ChangesPanelState::default()
+    }
 }
 
 fn library_state(expanded: &[&str], filter: ArtifactTypeFilter, text: &str) -> LibraryPanelState {

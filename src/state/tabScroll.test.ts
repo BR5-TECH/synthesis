@@ -5,7 +5,9 @@ import {
   rekeyDocumentScroll,
   pruneTabScroll,
   resetTabScrollForTest,
+  seedTabScroll,
   tabScrollOf,
+  tabScrollSnapshot,
 } from "./tabScroll";
 
 describe("tab scroll store", () => {
@@ -60,5 +62,20 @@ describe("tab scroll store", () => {
     expect(tabScrollOf("tab-a", documentSurface("d1/old.md", "wysiwyg"))).toBe(0);
     expect(tabScrollOf("tab-a", documentSurface("d1/other.md", "wysiwyg"))).toBe(33);
     expect(tabScrollOf("tab-a", "comparison")).toBe(5);
+  });
+
+  it("TAB-FR-HRVA, TAB-FR-WQPN: seeded offsets read back as the snapshot, and an unknown tab has none", () => {
+    seedTabScroll("tab-a", { doc: 120, other: 40 });
+    expect(tabScrollSnapshot("tab-a")).toEqual({ doc: 120, other: 40 });
+    expect(tabScrollSnapshot("tab-x")).toEqual({});
+  });
+
+  it("TAB-FR-HRVA: a prune for an older strip keeps seeded offsets, until the tab has been in a strip", () => {
+    seedTabScroll("tab-a", { doc: 120 });
+    pruneTabScroll(new Set(["dashboard"]));
+    expect(tabScrollOf("tab-a", "doc")).toBe(120);
+    pruneTabScroll(new Set(["dashboard", "tab-a"]));
+    pruneTabScroll(new Set(["dashboard"]));
+    expect(tabScrollOf("tab-a", "doc")).toBe(0);
   });
 });

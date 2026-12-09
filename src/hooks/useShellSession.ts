@@ -69,6 +69,8 @@ import {
   worktreeChangeLocation,
 } from "./shell/openspecChangeActions";
 import { useTabScrollPruning } from "./shell/tabScrollPruning";
+import { useWorkspacePersistence } from "./shell/useWorkspacePersistence";
+import { usePanelSurfacePersistence } from "./shell/usePanelSurfacePersistence";
 
 export { conversationTabId };
 
@@ -170,13 +172,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
 
   const [tabs, setTabs] = useState<Tab[]>([DASHBOARD_TAB]);
   const [activeTab, setActiveTab] = useState("dashboard");
-  /**
-   * TAB-FR-35: which tabs are pinned, by tab id.
-   *
-   * Held in memory alone. No operation records it and nothing about it survives
-   * a relaunch, a project switch, or the worktree change of TAB-FR-14 — this
-   * state is created with the session and goes with it.
-   */
+  /** TAB-FR-35: which tabs are pinned, by tab id. Saved with the strip (TAB-FR-WQPN). */
   const [pinnedTabs, setPinnedTabs] = useState<ReadonlySet<string>>(
     () => new Set<string>(),
   );
@@ -671,6 +667,11 @@ export function useShellSession(stores: ShellSessionStores = {}) {
   useViewerStatePruning(tabs);
   useDocumentRoutes(openDocument, openDocumentById);
   useTabScrollPruning(tabs);
+  // TAB-FR-WQPN / TAB-FR-HRVA / OVW-FR-05: save and restore the strip and the panel surface.
+  useWorkspacePersistence({
+    screen, projectPath, tabs, activeTab, pinnedTabs, setTabs, setActiveTab, setPinnedTabs, sessions, flows,
+  });
+  usePanelSurfacePersistence(screen, projectPath, panelSurface, setPanelSurface);
 
   // TAB-FR-19: the strip follows `"project tree changed"` for the removed paths
   // it carries. Held through a ref and subscribed once, so the listener is not

@@ -24,6 +24,12 @@ const prefs = vi.hoisted(() => ({
 }));
 vi.mock("../state/appPreferences", () => prefs);
 
+const workspaceSave = vi.hoisted(() => ({
+  releaseWorkspaceSave: vi.fn(),
+  resetWorkspaceSaveForTest: vi.fn(),
+}));
+vi.mock("../state/workspaceSave", () => workspaceSave);
+
 const listeners = vi.hoisted(() => ({
   changed: null as null | ((s: ProjectWindowsSnapshot) => void),
   closeRequested: null as null | ((projectId: string) => void),
@@ -211,6 +217,18 @@ describe("choosing a project (PJT-FR-GASB)", () => {
     expect(api.closeProject).toHaveBeenCalled();
     expect(api.attachProjectToWindow).toHaveBeenCalledWith("/work/b");
     expect(d.loadProject).toHaveBeenCalled();
+  });
+
+  it("TAB-FR-WQPN: lets the strip be saved again when the replacement fails after the write", async () => {
+    workspaceSave.releaseWorkspaceSave.mockClear();
+    api.openProjectAtPath.mockRejectedValueOnce(new Error("not a project"));
+    const d = deps();
+    const { result } = mount(d);
+    await act(() => result.current.chooseProject(handle("b")));
+    await act(() => result.current.answerDialog("this-tab"));
+    expect(d.flushBeforeTeardown).toHaveBeenCalled();
+    expect(d.loadProject).not.toHaveBeenCalled();
+    expect(workspaceSave.releaseWorkspaceSave).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the project open when a write is blocked on This tab", async () => {

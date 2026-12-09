@@ -66,12 +66,10 @@ import { useChangesPanelState } from "./Changes/usePanelState";
 import { useComparisonBranches } from "./Changes/useComparisonBranches";
 import { logError, logWarn } from "../logging";
 import {
-  DEFAULT_TYPE_LENS,
   matchesLens,
   matchesText,
   presentTypes,
   typeLensPositions,
-  type TypeLens,
 } from "../artifactTypes";
 import { Icon } from "./icons";
 import {
@@ -117,12 +115,21 @@ export function Changes({
   onCreatePullRequest,
   onOpenGlobalSettings,
 }: ChangesProps) {
-  // CHG-FR-07 / CHG-FR-34: the persisted mode, target branch, and action.
+  // CHG-FR-07 / CHG-FR-34: the persisted mode, target branch, view, and action.
+  // The view is the lens (CHG-FR-15: All artifacts where nothing is saved),
+  // the text search, and the collapsed folder keys. Folders default to open,
+  // and the state survives reloads (CHG-FR-17).
   const {
     mode,
     setMode,
     targetBranch,
     setTargetBranch,
+    typeFilter,
+    setTypeFilter,
+    text,
+    setText,
+    collapsed,
+    updateCollapsed: setCollapsed,
     restored,
     action,
     actionNotSaved,
@@ -133,13 +140,7 @@ export function Changes({
   const [changeSet, setChangeSet] = useState<ChangeSet | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Expand state is the set of explicitly-collapsed folder keys, so folders
-  // default to open and the state survives reloads (CHG-FR-17).
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [text, setText] = useState("");
-  // CHG-FR-15: the panel opens on the "All artifacts" lens, matching LIB-FR-12.
-  const [typeFilter, setTypeFilter] = useState<TypeLens>(DEFAULT_TYPE_LENS);
 
   /**
    * CHG-FR-30 / CHG-FR-31 / CHG-FR-32: which paths are ticked. Keyed by path so

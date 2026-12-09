@@ -6,13 +6,19 @@
  * outside the component, keyed by the tab and by the surface inside it (one
  * document of a draft, one editing mode). The shell drops a tab's offsets when
  * the tab leaves the strip, so a new tab for the same content starts at the top.
- * It is memory only: nothing here is written to disk.
+ * The shell saves the offsets of the open tabs with the strip (TAB-FR-WQPN);
+ * nothing here writes to disk itself.
  *
  * Nothing subscribes to this store. A scroll event writes an offset and no
  * component renders again because of it.
  */
 
 const offsets = new Map<string, Map<string, number>>();
+/**
+ * Restored tabs whose offsets are seeded but that are not yet in a strip the
+ * pruning saw. A prune that runs for an older strip does not drop them.
+ */
+const awaitingStrip = new Set<string>();
 
 /** The offset the surface was left at, or 0 when it has none. */
 export function tabScrollOf(tabId: string, surface: string): number {
@@ -30,6 +36,28 @@ export function holdTabScroll(
     offsets.set(tabId, surfaces);
   }
   surfaces.set(surface, top);
+}
+
+/**
+ * TAB-FR-WQPN: every offset one tab holds, keyed by surface. The shell saves
+ * these with the strip.
+ */
+export function tabScrollSnapshot(tabId: string): Record<string, number> {
+  return Object.fromEntries(offsets.get(tabId) ?? []);
+}
+
+/**
+ * TAB-FR-HRVA: give a restored tab the offsets it was saved with, before its
+ * surface first mounts.
+ */
+export function seedTabScroll(
+  tabId: string,
+  surfaces: Record<string, number>,
+): void {
+  for (const [surface, top] of Object.entries(surfaces)) {
+    holdTabScroll(tabId, surface, top);
+  }
+  awaitingStrip.add(tabId);
 }
 
 /** The surface of one document in one editing mode, as the Editor names it. */
@@ -62,12 +90,16 @@ export function rekeyDocumentScroll(
  * the shell with the ids of the tabs its strip still holds.
  */
 export function pruneTabScroll(openTabIds: ReadonlySet<string>): void {
+  for (const id of [...awaitingStrip]) {
+    if (openTabIds.has(id)) awaitingStrip.delete(id);
+  }
   for (const id of [...offsets.keys()]) {
-    if (!openTabIds.has(id)) offsets.delete(id);
+    if (!openTabIds.has(id) && !awaitingStrip.has(id)) offsets.delete(id);
   }
 }
 
 /** Forget everything. Tests only. */
 export function resetTabScrollForTest(): void {
   offsets.clear();
+  awaitingStrip.clear();
 }

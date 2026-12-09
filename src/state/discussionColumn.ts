@@ -1,8 +1,9 @@
 /**
  * How a tab is split between its document column and its discussion column
  * (`DDS-draft-discussion.md` DDS-FR-PNXR, DDS-FR-XQMF). The New Artifact tab
- * keeps one split per draft, and the Editor tab one per file
- * (`CMT-comments.md` CMT-FR-30).
+ * keeps one split per draft, the Editor tab one per file
+ * (`CMT-comments.md` CMT-FR-30), and the Document tab one per document
+ * (`DTV-document-text-viewer.md` DTV-FR-QOCA).
  *
  * A module-level store rather than tab state: the split is about *the author's
  * place in a draft or a file*, and it must survive the tab being backgrounded,
@@ -161,8 +162,8 @@ export function expandColumnHistory(key: ColumnKey): void {
 /** Where a key's entries are stored, and the id they are stored under. */
 function storedAs(key: ColumnKey): {
   id: string;
-  ratios: "draftDiscussionRatios" | "fileDiscussionRatios";
-  hidden: "draftDiscussionHidden" | "fileDiscussionHidden";
+  ratios: "draftDiscussionRatios" | "fileDiscussionRatios" | "documentDiscussionRatios";
+  hidden: "draftDiscussionHidden" | "fileDiscussionHidden" | "documentDiscussionHidden";
 } {
   if (key.startsWith("draft:")) {
     return {
@@ -171,11 +172,61 @@ function storedAs(key: ColumnKey): {
       hidden: "draftDiscussionHidden",
     };
   }
+  // DTV-FR-QOCA: a Document tab's column is stored by document id, apart from
+  // the files.
+  if (key.startsWith("document:")) {
+    return {
+      id: key.slice("document:".length),
+      ratios: "documentDiscussionRatios",
+      hidden: "documentDiscussionHidden",
+    };
+  }
   return {
     id: key.slice("file:".length),
     ratios: "fileDiscussionRatios",
     hidden: "fileDiscussionHidden",
   };
+}
+
+/**
+ * An earlier build stored a Document tab's column in the file fields, under
+ * the id `ent:<document id>`. No restore reads those entries, so they are
+ * removed.
+ */
+const STALE_DOCUMENT_PREFIX = "ent:";
+
+function withoutStale<T>(entries: Record<string, T> | undefined): Record<string, T> | undefined {
+  if (!entries) return entries;
+  return Object.fromEntries(
+    Object.entries(entries).filter(([id]) => !id.startsWith(STALE_DOCUMENT_PREFIX)),
+  );
+}
+
+function hasStale(entries: Record<string, unknown> | undefined): boolean {
+  return Object.keys(entries ?? {}).some((id) => id.startsWith(STALE_DOCUMENT_PREFIX));
+}
+
+/** Remove the stale entries of DTV-FR-QOCA from the file fields, in one patch. */
+function dropStaleDocumentEntries(project: string): void {
+  void patchLayoutPreferences(project, (base) => {
+    const patch: Partial<LayoutPreferences> = {};
+    if (hasStale(base.fileDiscussionRatios)) {
+      patch.fileDiscussionRatios = withoutStale(base.fileDiscussionRatios);
+    }
+    if (hasStale(base.fileDiscussionHidden)) {
+      patch.fileDiscussionHidden = withoutStale(base.fileDiscussionHidden);
+    }
+    return patch;
+  }).then(
+    () => {
+      logDebug(["frontend"], "removed stale document entries from the file column fields");
+    },
+    (error: unknown) => {
+      logWarn(["frontend"], "stale document entries of the file column fields were not removed", {
+        error: error instanceof Error ? error.name : typeof error,
+      });
+    },
+  );
 }
 
 /**
@@ -212,8 +263,8 @@ function persist(key: ColumnKey, entry: { ratio?: string; hidden?: boolean }): v
 }
 
 /**
- * DDS-FR-PNXR / DDS-FR-XQMF / CMT-FR-30: restore one project's per-draft and
- * per-file column preferences.
+ * DDS-FR-PNXR / DDS-FR-XQMF / CMT-FR-30 / DTV-FR-QOCA: restore one project's
+ * per-draft, per-file, and per-document column preferences.
  *
  * Called when a project opens. A column with nothing stored keeps the
  * defaults, and a stored value this build does not recognise is ignored rather
@@ -247,7 +298,15 @@ export async function restoreDiscussionColumns(key: string): Promise<void> {
     }
   };
   restore(prefs.draftDiscussionRatios, prefs.draftDiscussionHidden, draftColumn);
-  restore(prefs.fileDiscussionRatios, prefs.fileDiscussionHidden, fileColumn);
+  restore(
+    withoutStale(prefs.fileDiscussionRatios),
+    withoutStale(prefs.fileDiscussionHidden),
+    fileColumn,
+  );
+  restore(prefs.documentDiscussionRatios, prefs.documentDiscussionHidden, documentColumn);
+  if (hasStale(prefs.fileDiscussionRatios) || hasStale(prefs.fileDiscussionHidden)) {
+    dropStaleDocumentEntries(key);
+  }
   if (restored === 0) return;
   states = map;
   logDebug(["frontend"], "restored the discussion column splits of a project", {

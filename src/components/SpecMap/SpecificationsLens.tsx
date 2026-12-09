@@ -280,7 +280,10 @@ export function SpecificationsLens({
   const columnShown = state.discussion.visible && discussion !== undefined;
   const columnReplacesInspector =
     columnShown && tabSize.measured && tabSize.width < DISCUSSION_REPLACES_INSPECTOR_BELOW;
-  const inspectorOpen = (state.inspectorOpen ?? docked) && !columnReplacesInspector;
+  // SMP-FR-JVCU: the saved state applies to the docked inspector alone; the
+  // overlay starts closed.
+  const inspectorDefault = docked && (state.savedInspectorOpen ?? true);
+  const inspectorOpen = (state.inspectorOpen ?? inspectorDefault) && !columnReplacesInspector;
 
   let content;
   if (state.status === "error") {
@@ -361,7 +364,7 @@ export function SpecificationsLens({
         onFocus={store.setFocus}
         showInspectorButton={!inspectorOpen && !columnReplacesInspector}
         inspectorOverlay={inspectorOpen && !docked}
-        onOpenInspector={() => store.setInspectorOpen(true)}
+        onOpenInspector={() => store.setInspectorOpen(true, docked)}
       />
     );
   }
@@ -432,7 +435,7 @@ export function SpecificationsLens({
             overlay={!docked}
             slots={inspectorSlots}
             actions={{
-              onClose: () => store.setInspectorOpen(false),
+              onClose: () => store.setInspectorOpen(false, docked),
               onSelect: store.select,
               onFocus: store.setFocus,
               onZoomTo: store.zoomTo,

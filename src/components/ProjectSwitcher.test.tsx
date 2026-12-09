@@ -14,6 +14,11 @@ import { resetLogBufferForTest } from "../logging";
 // The top-chrome project switcher (SNV-FR-17..22). It reuses the existing
 // "list recent projects" (GSS-FR-05) and "open project at path" (PST-FR-01)
 // operations, so the only backend surface here is `invoke`.
+const workspaceSave = vi.hoisted(() => ({
+  releaseWorkspaceSave: vi.fn(),
+  resetWorkspaceSaveForTest: vi.fn(),
+}));
+vi.mock("../state/workspaceSave", () => workspaceSave);
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
@@ -200,6 +205,16 @@ describe("Project switcher (SNV-FR-17..22)", () => {
     expect(onSwitch).not.toHaveBeenCalled();
     // The dropdown remains mounted so the user can retry or pick another.
     expect(screen.getByTestId("project-switcher-menu")).toBeInTheDocument();
+  });
+
+  it("TAB-FR-WQPN: a failed open after the write lets the strip of this project be saved again", async () => {
+    workspaceSave.releaseWorkspaceSave.mockClear();
+    openResult = new Error("not a synthesis project");
+    renderSwitcher();
+    await userEvent.click(screen.getByTestId("project-switcher"));
+    const menu = await screen.findByTestId("project-switcher-menu");
+    await userEvent.click(await within(menu).findByText("beta"));
+    await waitFor(() => expect(workspaceSave.releaseWorkspaceSave).toHaveBeenCalledTimes(1));
   });
 
   it("does not query the backend until the switcher is opened", () => {

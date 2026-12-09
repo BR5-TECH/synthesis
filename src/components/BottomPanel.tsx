@@ -6,6 +6,7 @@ import {
   onWorkStreamUpdateProgress,
 } from "../events";
 import { logWarn } from "../logging";
+import { takeSectionRoute, useSavedSection } from "../state/panelSection";
 import {
   coalesce,
   isAgentWork,
@@ -113,6 +114,12 @@ interface BottomPanelProps {
   onGraduationSectionActive?: (active: boolean) => void;
   /** GIT-FR-OGHO: the Git panel's Ready tasks section. */
   readyTasks?: ReadyTasksBinding;
+  /**
+   * RUN-FR-10 / GIT-FR-SLKV: the key of the project's layout record, which
+   * holds the saved Runs and Git sections. Without it each panel opens on its
+   * default section and saves nothing.
+   */
+  projectKey?: string;
 }
 
 /**
@@ -124,6 +131,7 @@ interface BottomPanelProps {
  * surface in the activity bar.
  */
 type RunsSection = "graduation" | "output";
+const RUNS_SECTIONS: readonly RunsSection[] = ["graduation", "output"];
 
 // Canned commit rows for the History surface (the real history loader is a
 // separate feature). Lifted out of the JSX so the panel body stays readable.
@@ -341,13 +349,19 @@ export function BottomPanel({
   onGraduationRunInView,
   onGraduationSectionActive,
   readyTasks,
+  projectKey,
 }: BottomPanelProps) {
   const title = SURFACE_TITLES[surface];
   const TitleIcon = title.icon;
   // RUN-FR-10: graduation first, because it is the section carrying decisions
   // the author is being waited on for — and the one a notification's `run`
-  // address opens the panel onto.
-  const [section, setSection] = useState<RunsSection>("graduation");
+  // address opens the panel onto. The section the author chose is saved per
+  // project and shows again when the panel renders.
+  const {
+    section,
+    choose: setSection,
+    ready: sectionReady,
+  } = useSavedSection<RunsSection>(projectKey, "runsSection", RUNS_SECTIONS, "graduation");
   /**
    * RUN-FR-10: how many runs the project's two queues hold between them, so the
    * work in flight is legible from the section control without switching to it.
@@ -355,11 +369,13 @@ export function BottomPanel({
   const [queued, setQueued] = useState(0);
   // Routing to a run selects the section *once*. Deriving what is showing from
   // the request instead would mean the author could never choose the other
-  // section again for as long as the request stood.
+  // section again for as long as the request stood. The shell keeps the last
+  // request after it is taken, so a panel that mounts again must not take it
+  // again over the section the author chose since (RUN-FR-10).
   const routed = selectGraduationRun?.nonce;
   useEffect(() => {
-    if (routed !== undefined) setSection("graduation");
-  }, [routed]);
+    if (takeSectionRoute("runsSection", routed)) setSection("graduation");
+  }, [routed, setSection]);
 
   /**
    * RUN-FR-02: which run the agent-output section is showing.
@@ -383,7 +399,8 @@ export function BottomPanel({
    * is one the author has been shown nothing about.
    */
   const [inView, setInView] = useState<string | null>(null);
-  const showingGraduation = surface === "runs" && section === "graduation";
+  const showingGraduation =
+    surface === "runs" && sectionReady && section === "graduation";
   const looking = showingGraduation ? inView : null;
   useEffect(() => {
     onGraduationRunInView?.(looking);
@@ -552,7 +569,9 @@ export function BottomPanel({
               </button>
             </div>
             <div className="runs-sections__body">
-              {section === "graduation" ? (
+              {/* Nothing renders until the saved section is known, so a
+                  section the panel is about to leave does not load. */}
+              {!sectionReady ? null : section === "graduation" ? (
                 <GraduationRuns
                   onOpenDraft={(draftId) => onOpenDraft?.(draftId)}
                   onOpenSettings={onOpenSettings}
@@ -586,6 +605,7 @@ export function BottomPanel({
             onOpenDraft={onOpenDraft}
             selectBranch={selectGitBranch ?? null}
             onBranchSelected={onGitBranchSelected}
+            projectKey={projectKey}
           />
         )}
         {surface === "history" && <HistoryPanel activeEntity={activeEntity} />}

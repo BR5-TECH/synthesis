@@ -114,6 +114,8 @@ interface ViewportProps {
   onActivateFile?: (item: OpenableArtifact) => void;
   /** EDT-FR-AWFH: the absolute paths of the project root. */
   projectRoots?: readonly string[];
+  /** SMP-FR-JVCU: the key of the open project's layout record. */
+  projectKey?: string;
 }
 
 const NO_ROOTS: readonly string[] = [];
@@ -183,6 +185,7 @@ function ViewportSurface({
   githubPolling,
   onOpenProjectSettings,
   onRevealInProject,
+  projectKey,
 }: ViewportProps) {
   // TAB-FR-01: the viewport holds tab content and nothing else. The strip never
   // empties while a project is open (TAB-FR-15), so in practice there is always
@@ -267,6 +270,8 @@ function ViewportSurface({
     return (
       <SpecMap
         store={specMap}
+        // SMP-FR-JVCU: a new map session starts from the project's saved view.
+        projectKey={projectKey}
         // SMI-FR-GAJD: Open in editor takes the shell's ordinary open route.
         onOpenArtifact={onOpenArtifact}
         onOverlayOpening={onOverlayOpening}

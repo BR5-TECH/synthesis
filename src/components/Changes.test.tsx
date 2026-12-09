@@ -276,7 +276,7 @@ describe("modes (CHG-FR-02..FR-07)", () => {
     await waitFor(() => {
       const saved = calls("save_changes_panel_state").map((c) => c[1]);
       expect(saved).toContainEqual({
-        state: { mode: "branch", targetBranch: "main" },
+        state: expect.objectContaining({ mode: "branch", targetBranch: "main" }),
       });
     });
   });

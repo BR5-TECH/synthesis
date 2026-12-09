@@ -47,6 +47,8 @@ export interface DocumentsPanelProps {
   onDocumentsRemoved: (documentIds: string[]) => void;
   /** SNV-FR-56: called before the choice opens, so other overlays close first. */
   onOverlayOpening?: () => void;
+  /** DPN-FR-AREM: the project whose filter and folders are saved and restored. */
+  projectKey?: string;
 }
 
 const ADD_MARK = "data-documents-add";
@@ -61,8 +63,9 @@ export function DocumentsPanel({
   onOpenDocument,
   onDocumentsRemoved,
   onOverlayOpening,
+  projectKey,
 }: DocumentsPanelProps) {
-  const panel = useDocumentsPanelState();
+  const panel = useDocumentsPanelState(projectKey);
   const { status, snapshot, latest, replace, retry } = useDocumentsSnapshot();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const mounted = useRef(true);

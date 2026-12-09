@@ -5235,6 +5235,18 @@ const notificationCentre = new Map<
   notificationCentre;
 let notificationSeq = 0;
 let layout: Record<string, unknown> | null = null;
+/**
+ * PSS-FR-HQZO: the saved tab strip of each project, by project path. Every
+ * harness open resolves to the acme path, so in practice there is one slot.
+ * It lives in memory: it survives a close and reopen, not a page reload. To
+ * open a fresh page on a saved strip, set it through `window.__workspaceStates`
+ * before the project opens.
+ */
+const workspaceStates = new Map<string, unknown>();
+let openProjectPath = "/Users/demo/dev/acme";
+(globalThis as Record<string, unknown>).__workspaceStates = workspaceStates;
+// CHG-FR-07: the Changes panel state the harness project holds.
+let changesPanelState: Record<string, unknown> = { mode: "uncommitted" };
 // PSS-FR-21: the project-public store, including the optional draft template.
 // `draftTemplate: null` is the UNSET state, which is what `create_draft` reads
 // as "create the prompt empty" (DRS-FR-06 / DRS-FR-39).
@@ -9164,6 +9176,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     case "resolve_project_at_path":
     case "open_project_from_git_url":
     case "create_project":
+      openProjectPath = "/Users/demo/dev/acme";
       return {
         name: "acme",
         path: "/Users/demo/dev/acme",
@@ -9272,11 +9285,23 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       notificationCentre.clear();
       return undefined;
 
+    // SNV-FR-RKWD: `window.__mockLayoutPreferences` reads or seeds the stored
+    // record, so a fresh page can open on what an earlier page saved.
     case "load_layout_preferences":
-      return layout;
+      return (globalThis as Record<string, unknown>).__mockLayoutPreferences ?? layout;
     case "save_layout_preferences":
       layout = a.preferences;
+      (globalThis as Record<string, unknown>).__mockLayoutPreferences = layout;
       return undefined;
+    // PSS-FR-HQZO: the open project's saved tab strip, or null.
+    case "load_workspace_state":
+      return workspaceStates.get(openProjectPath) ?? null;
+    case "save_workspace_state":
+      workspaceStates.set(openProjectPath, a.state);
+      return undefined;
+    // PST-FR-PXEJ: true for each project-relative path in the mock tree.
+    case "check_paths_exist":
+      return ((a.paths ?? []) as string[]).map((p) => findIn(tree(), p) !== undefined);
     case "load_project_config":
       return projectConfig;
     // PSS-FR-17: a whole-store write that carries every section the payload
@@ -11305,9 +11330,12 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       ];
     case "get_uncommitted_diff_totals":
       return { addedLines: 605, removedLines: 221, fileCount: 9 };
+    // CHG-FR-07: `window.__mockChangesPanelState` reads or seeds the record.
     case "load_changes_panel_state":
-      return { mode: "uncommitted" };
+      return (globalThis as Record<string, unknown>).__mockChangesPanelState ?? changesPanelState;
     case "save_changes_panel_state":
+      changesPanelState = a.state;
+      (globalThis as Record<string, unknown>).__mockChangesPanelState = changesPanelState;
       return undefined;
     case "get_diff":
       return diffPayload;

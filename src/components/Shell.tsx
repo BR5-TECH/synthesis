@@ -733,6 +733,8 @@ interface VPanelProps {
   onDocumentsRemoved?: (documentIds: string[]) => void;
   // DPN-FR-ZMBQ / SNV-FR-56: the Add documents choice closes the other overlays.
   onOverlayOpening?: () => void;
+  // DPN-FR-AREM: the project whose Documents panel state is saved and restored.
+  projectKey?: string;
 }
 
 export function VPanel({
@@ -767,6 +769,7 @@ export function VPanel({
   onDocumentsRemoved,
   onOverlayOpening,
   terminals,
+  projectKey,
 }: VPanelProps) {
   // LIB-FR-14 … LIB-FR-17: the Library's expand/filter state lives here rather
   // than inside `Library`, because choosing another surface below unmounts that
@@ -793,6 +796,7 @@ export function VPanel({
         onOpenDocument={(entry) => onOpenDocument?.(entry)}
         onDocumentsRemoved={(ids) => onDocumentsRemoved?.(ids)}
         onOverlayOpening={onOverlayOpening}
+        projectKey={projectKey}
       />
     );
   if (surface === "drafts")

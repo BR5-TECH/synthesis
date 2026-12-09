@@ -19,6 +19,7 @@ import { usePullRequests } from "./Git/usePullRequests";
 import { GITHUB_TOKEN_ERRORS } from "../types";
 import type { GitBranch, PullOutcome, WorktreeContext } from "../types";
 import { pullErrorText, pullNote } from "../state/pullText";
+import { useSavedSection } from "../state/panelSection";
 import type { SwitchOutcome } from "./WorktreeSelector";
 import {
   ReadyTasks,
@@ -33,6 +34,9 @@ import {
 // this panel and adds no bottom-panel surface. GIT-FR-PZIE: Logs holds the
 // push/pull output area.
 type GitTab = "commits" | "branches" | "prs" | "ready" | "logs";
+const GIT_TABS: readonly GitTab[] = ["commits", "branches", "prs", "ready", "logs"];
+/** Without a Ready tasks binding the panel has no Ready tasks section to restore. */
+const GIT_TABS_WITHOUT_READY = GIT_TABS.filter((t) => t !== "ready");
 
 interface GitProps {
   // GIT-FR-06: a checkout from the branches section is the same operation the
@@ -68,6 +72,11 @@ interface GitProps {
   selectBranch?: { branch: string; nonce: number } | null;
   /** GIT-FR-FZMS: the panel has taken the request. */
   onBranchSelected?: () => void;
+  /**
+   * GIT-FR-SLKV: the key of the project's layout record, which holds the saved
+   * section. Without it the panel opens on Commits and saves nothing.
+   */
+  projectKey?: string;
 }
 
 /**
@@ -93,8 +102,20 @@ export function Git({
   onOpenDraft,
   selectBranch,
   onBranchSelected,
+  projectKey,
 }: GitProps) {
-  const [tab, setTab] = useState<GitTab>("commits");
+  // GIT-FR-SLKV: the saved section, or Commits where none is saved. A section
+  // the author picks, or a route selects, is saved; a route wins over the read.
+  const {
+    section: tab,
+    choose: setTab,
+    ready: tabReady,
+  } = useSavedSection<GitTab>(
+    projectKey,
+    "gitSection",
+    readyTasks ? GIT_TABS : GIT_TABS_WITHOUT_READY,
+    "commits",
+  );
   // GIT-FR-LNEI / GIT-FR-FZMS: the selected branch. A row the author activated
   // names its kind; a status bar request names the branch alone, and the row
   // is resolved from the listing, local first.
@@ -145,7 +166,7 @@ export function Git({
     reload: reloadBranches,
     current: listingCurrent,
   } = useBranchListing(
-    tab === "branches",
+    tabReady && tab === "branches",
   );
   const [branchError, setBranchError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -155,8 +176,13 @@ export function Git({
   // GIT-FR-KPTE through GIT-FR-TFAU and GIT-FR-OBZW through GIT-FR-LKRX: the
   // Log and PRs sections. Their state lives here so it survives a look at
   // another section, and is discarded with the panel when the worktree changes.
-  const log = useGitLog(tab === "commits");
-  const pullRequests = usePullRequests(tab === "prs", onRequestGithubToken);
+  // Nothing loads until the saved section is known, so the panel does not
+  // load a section it is about to leave.
+  const log = useGitLog(tabReady && tab === "commits");
+  const pullRequests = usePullRequests(
+    tabReady && tab === "prs",
+    onRequestGithubToken,
+  );
 
   /**
    * GIT-FR-06: checking out from here drives the identical switch transition as

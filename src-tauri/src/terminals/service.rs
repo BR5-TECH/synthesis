@@ -435,6 +435,39 @@ pub fn write_input<R: Runtime>(
     }
 }
 
+/// TRS-FR-ZDUI, TRS-FR-QTAW: saves the image of a paste into a running host
+/// session to a file, and returns the absolute path of the file.
+pub fn save_paste_image<R: Runtime>(
+    app: &AppHandle<R>,
+    terminal_id: &str,
+    mime: &str,
+    bytes: &[u8],
+) -> Result<String, TerminalError> {
+    ensure_platform()?;
+    let session = registry(app).get(terminal_id)?;
+    if session.spec.runs_in != RunsIn::Host {
+        return Err(TerminalError::new("image_paste_unsupported"));
+    }
+    if session.state() != TerminalState::Running {
+        return Err(TerminalError::new("terminal_not_running"));
+    }
+    let saved =
+        super::paste::save_image(&std::env::temp_dir(), mime, bytes, std::time::SystemTime::now())
+            .inspect_err(|e| {
+                if e.code == "write_failed" {
+                    warn(app, "terminal paste image not saved", terminal_id, "write_failed");
+                }
+            })?;
+    logging::log_info(
+        app,
+        &logging::BUFFER,
+        &[Domain::Backend],
+        "terminal paste image saved",
+        log_fields! { "terminal_id" => terminal_id, "bytes" => bytes.len(), "removed_old" => saved.pruned },
+    );
+    Ok(saved.path.to_string_lossy().into_owned())
+}
+
 /// TRS-FR-UNIL: the accepted sizes.
 pub fn valid_size(cols: u16, rows: u16) -> bool {
     (2..=1000).contains(&cols) && (1..=500).contains(&rows)

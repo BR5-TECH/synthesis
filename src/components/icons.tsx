@@ -173,6 +173,11 @@ export const Icon = {
       <path d="m6 15 6-6 6 6" />
     </I>
   ),
+  CaretLeft: (p: IconProps) => (
+    <I {...p}>
+      <path d="m15 6-6 6 6 6" />
+    </I>
+  ),
   CaretRight: (p: IconProps) => (
     <I {...p}>
       <path d="m9 6 6 6-6 6" />

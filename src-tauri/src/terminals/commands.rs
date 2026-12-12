@@ -146,6 +146,29 @@ pub fn write_terminal_input(
     logged(&app, "write_input", service::write_input(&app, &terminal_id, data.as_bytes()))
 }
 
+/// TRS-FR-ZDUI: `data` is the image in standard base64, which the IPC
+/// carries in less space than an array of numbers.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn save_terminal_paste_image(
+    app: tauri::AppHandle,
+    terminal_id: String,
+    mime: String,
+    data: String,
+) -> Result<String, TerminalError> {
+    use base64::Engine as _;
+    // TRS-FR-QTAW: text that cannot hold at most 20 MiB is refused before it
+    // is decoded.
+    if data.len() > super::paste::MAX_IMAGE_BYTES.div_ceil(3) * 4 {
+        return logged(&app, "save_paste_image", Err(TerminalError::new("input_too_large")));
+    }
+    let result = base64::engine::general_purpose::STANDARD
+        .decode(data.as_bytes())
+        .map_err(|_| TerminalError::new("unsupported_image_type"))
+        .and_then(|bytes| service::save_paste_image(&app, &terminal_id, &mime, &bytes));
+    logged(&app, "save_paste_image", result)
+}
+
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub fn resize_terminal(

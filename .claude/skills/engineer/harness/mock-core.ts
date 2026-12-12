@@ -2901,6 +2901,27 @@ if (harnessFlag("railDiscussions")) {
 }
 
 /**
+ * CMT-FR-DOWZ: `?manyDiscussions` gives the draft `d-1` and the spec
+ * `EDT-editor.md` 14 open discussions and 4 resolved ones, so a browser check
+ * sees the chooser in pages when the column is narrow.
+ */
+if (harnessFlag("manyDiscussions")) {
+  for (let i = 2; i <= 14; i++) {
+    const at = `2026-07-${String(10 + i).padStart(2, "0")}T09:00:00Z`;
+    discussionsByTarget["draft:d-1"].push(discussion(`disc-1m${i}`, "d-1", { createdAt: at, updatedAt: at }));
+    discussionsByTarget["artifact:specifications/ui/EDT-editor.md"].push(
+      artifactDiscussion(`disc-edt-1m${i}`, "specifications/ui/EDT-editor.md", { createdAt: at, updatedAt: at }),
+    );
+  }
+  for (let i = 1; i <= 4; i++) {
+    discussionsByTarget["draft:d-1"].push(discussion(`disc-1mr${i}`, "d-1", { resolved: true }));
+    discussionsByTarget["artifact:specifications/ui/EDT-editor.md"].push(
+      artifactDiscussion(`disc-edt-1mr${i}`, "specifications/ui/EDT-editor.md", { resolved: true }),
+    );
+  }
+}
+
+/**
  * CMS-FR-XWDA: the pending question sets the discussions hold, by thread id.
  *
  * `disc-1` — the draft discussion — is seeded with a three-question set, so the

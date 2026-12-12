@@ -242,6 +242,32 @@ if (flag("mapProposal")) {
 }
 
 /*
+ * CMT-FR-DOWZ: `?manyMapDiscussions` seeds 12 open Map discussions with tab
+ * labels of different lengths and 2 resolved ones, so a browser check sees the
+ * Map chooser in pages.
+ */
+if (flag("manyMapDiscussions")) {
+  const labels = [null, "Beta", "Payments v2", "Tokenize card numbers", "GA", "Refund webhook", null, "Payout audit log", "M1", "Payout currency", "Retry failed cleanup", "v2.1"];
+  const seed = (i: number, label: string | null, resolved: boolean) => {
+    const at = `2026-11-${String(1 + i).padStart(2, "0")}T09:00:00Z`;
+    const id = `map-m${i}`;
+    threads.push({
+      id,
+      target: { kind: "map" },
+      fragmentTarget: null,
+      mapNode: label ? { lens: "delivery", kind: "milestone", id: `n${i}`, label } : null,
+      comments: [{ id: `${id}-c1`, author: ME, body: `Discussion ${i + 1}.`, quotes: [], attachments: [], createdAt: at }],
+      resolved,
+      createdAt: at,
+      updatedAt: at,
+    });
+  };
+  labels.forEach((label, i) => seed(i, label, false));
+  seed(12, "Closed topic", true);
+  seed(13, null, true);
+}
+
+/*
  * MPV-FR-HGLN: with `?planProposal` (use it with `?deliveryGithub`), the
  * discussions of other tabs hold one plan proposal each: the draft discussion
  * `disc-1` (New Artifact tab), the file discussion `disc-edt-1` (Editor tab of

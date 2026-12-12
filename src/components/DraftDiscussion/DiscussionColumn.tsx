@@ -26,6 +26,7 @@ import {
 } from "../discussion";
 import { OpenDiscussion, type HunkOpening, type OpeningCopy } from "./OpenDiscussion";
 import { HunkSubject } from "./HunkSubject";
+import { useChooserPages } from "./useChooserPages";
 import { LoadFailureLine } from "../LoadFailureLine";
 import { DISCUSSIONS_LOAD_FAILED } from "../loadFailureText";
 import { ContextIndicator } from "./ContextIndicator";
@@ -312,6 +313,12 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
   const entry =
     offered.find((d) => d.id === props.selectedThreadId) ?? offered[0];
   const thread = composingNew ? undefined : entry;
+
+  // CMT-FR-DOWZ: the chooser shows its tabs in pages where they do not fit,
+  // and the page that shows holds the selected discussion.
+  const threadsRef = useRef<HTMLDivElement>(null);
+  const offeredIds = useMemo(() => offered.map((d) => d.id), [offered]);
+  const chooser = useChooserPages(threadsRef, offeredIds, thread?.id ?? null);
   const openState =
     hunk !== null
       ? "hunk"
@@ -408,6 +415,18 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
     view.historyExpanded || count <= COLLAPSE_ABOVE ? 0 : count - KEPT_WHEN_COLLAPSED;
   const firstShownId = hidden > 0 ? (thread?.comments[hidden]?.id ?? null) : null;
 
+  /**
+   * DDS-FR-YLRM: a tab leaves whichever opening composer stands — of a passage
+   * or of a change — and shows the discussion chosen. The typed text stays in
+   * the draft's composer.
+   */
+  const choose = (id: string) => {
+    setComposingNew(false);
+    props.onCancelFragment?.();
+    if (hunk !== null) props.onCancelHunk?.();
+    props.onSelectThread(id);
+  };
+
   return (
     <section
       ref={columnRef}
@@ -503,8 +522,15 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
           and the way to begin another. A draft with none renders no row at all —
           the column below is the composer that opens the first. */}
       {discussions.length > 0 && (
-        <div className="dds-discussion__threads" role="tablist" aria-label="Discussions">
-          {offered.map((d, at) => {
+        <div
+          ref={threadsRef}
+          className="dds-discussion__threads"
+          data-cramped={chooser.cramped || undefined}
+          role="tablist"
+          aria-label="Discussions"
+        >
+          {offered.slice(chooser.start, chooser.end).map((d, onPage) => {
+            const at = chooser.start + onPage;
             const quoted = discussionFragment(d);
             const change = quoted ? undefined : openingHunkOf(d);
             return (
@@ -512,6 +538,7 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
                 key={d.id}
                 type="button"
                 role="tab"
+                data-discussion-id={d.id}
                 className="dds-discussion__thread t-ui-xs"
                 aria-selected={!composingNew && d.id === thread?.id}
                 data-active={!composingNew && d.id === thread?.id}
@@ -525,16 +552,7 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
                         ? `Discussion ${at + 1}: an edit to ${change.path}`
                         : `Discussion ${at + 1}`
                 }
-                onClick={() => {
-                  // DDS-FR-YLRM: a tab leaves whichever opening composer
-                  // stands — of a passage or of a change — and shows the
-                  // discussion chosen. The typed text stays in the draft's
-                  // composer.
-                  setComposingNew(false);
-                  props.onCancelFragment?.();
-                  if (hunk !== null) props.onCancelHunk?.();
-                  props.onSelectThread(d.id);
-                }}
+                onClick={() => choose(d.id)}
               >
                 <Icon.Comment size={11} />{" "}
                 {props.tabLabel ? (
@@ -545,9 +563,46 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
               </button>
             );
           })}
+          {/* CMT-FR-DOWZ: the way to the other pages. A page change selects
+              the discussion next to the page that showed, so the page that
+              shows always holds the selected discussion. */}
+          {chooser.pages > 1 && (
+            <span className="dds-discussion__pager" data-chooser-pager="" data-testid="discussion-pager">
+              <button
+                type="button"
+                className="dds-discussion__page t-ui-xs"
+                aria-label="Earlier discussions"
+                title="Earlier discussions"
+                disabled={chooser.start === 0}
+                onClick={() => {
+                  const before = offered[chooser.start - 1];
+                  if (before) choose(before.id);
+                }}
+              >
+                <Icon.CaretLeft size={11} />
+              </button>
+              <span className="dds-discussion__page-count t-meta" data-testid="discussion-page">
+                {chooser.page + 1}/{chooser.pages}
+              </span>
+              <button
+                type="button"
+                className="dds-discussion__page t-ui-xs"
+                aria-label="Later discussions"
+                title="Later discussions"
+                disabled={chooser.end >= offered.length}
+                onClick={() => {
+                  const after = offered[chooser.end];
+                  if (after) choose(after.id);
+                }}
+              >
+                <Icon.CaretRight size={11} />
+              </button>
+            </span>
+          )}
           <button
             type="button"
             className="dds-discussion__thread t-ui-xs"
+            data-chooser-fixed="new"
             data-active={composingNew}
             data-testid="discussion-new"
             aria-label={`Begin another discussion about this ${noun}`}
@@ -569,11 +624,12 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
             <button
               type="button"
               className="dds-discussion__thread dds-discussion__resolved t-ui-xs"
+              data-chooser-fixed="resolved"
               aria-expanded={showResolved}
               data-active={showResolved}
               onClick={() => setShowResolved(!showResolved)}
             >
-              {resolved.length} resolved
+              <span className="dds-discussion__resolved-label">{resolved.length} resolved</span>
             </button>
           )}
         </div>

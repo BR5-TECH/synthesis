@@ -238,6 +238,28 @@ async fn a_session_outlives_its_client() {
     assert!(listed(&server).is_empty());
 }
 
+// TRS-FR-UIKT, TRS-FR-KMWO: the locale of `terminal_env_with` reaches the
+// process of a persistent session through `new-session -e`, and UTF-8 text
+// that is pasted into the client reaches it unchanged.
+#[tokio::test]
+async fn a_session_gets_the_locale_and_utf8_input() {
+    let server = server();
+    let name = session_name(KEY, "t9");
+    let mut command = sh("echo \"lang:$LANG\"; echo ready; read line; printf 'got:%s:end\\n' \"$line\"; exec sleep 600");
+    command.env = crate::terminals::process::terminal_env_with(Some("en_US.UTF-8".into()));
+    let persistence =
+        create(server.tmux.clone(), name, &command, &meta(), ServerStart::WithCreate, &|_| {})
+            .unwrap();
+    let mut handle = supervise(persistence.clone(), 80, 24, quiet()).unwrap();
+    let screen = read_until(&mut handle, "ready").await;
+    assert!(screen.contains("lang:en_US.UTF-8"), "{screen}");
+    let text = "\u{2014} \u{201c}x\u{201d} \u{2022} \u{fc} \u{1f600}";
+    handle.control.write(format!("{text}\r").as_bytes()).unwrap();
+    let echoed = read_until(&mut handle, ":end").await;
+    assert!(echoed.contains(&format!("got:{text}:end")), "{echoed}");
+    persistence.kill().unwrap();
+}
+
 // TRS-FR-KBOS: a process that ends frees its client, and the handle reports
 // its exit status; the tmux session goes.
 #[tokio::test]

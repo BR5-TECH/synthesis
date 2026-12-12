@@ -19,10 +19,8 @@
 /* SMP-FR-VDND: the presets and the accelerator hint, leading the toggle. */
 .mdc-split { display: inline-flex; align-items: center; gap: var(--sp-2); flex: none; }
 
-/* SMP-FR-EIUP: a tab reads the node label, cut past 160px. The row of tabs
-   scrolls where the tabs do not fit, and never wraps. */
-.map-discussion .dds-discussion__threads { overflow-x: auto; }
-.map-discussion .dds-discussion__thread { flex: none; }
+/* SMP-FR-EIUP: a tab reads the node label, cut past 160px. Tabs that do not
+   fit go to other pages of the chooser (CMT-FR-DOWZ). */
 .dds-discussion__thread-label {
   max-width: 160px;
   overflow: hidden;

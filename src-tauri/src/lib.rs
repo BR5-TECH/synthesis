@@ -451,6 +451,7 @@ pub fn run() {
             terminals::commands::attach_terminal,
             terminals::commands::detach_terminal,
             terminals::commands::write_terminal_input,
+            terminals::commands::save_terminal_paste_image,
             terminals::commands::resize_terminal,
             terminals::commands::acknowledge_terminal_output,
             terminals::commands::set_terminal_pinned,

@@ -3,8 +3,15 @@ import { useRef, useState } from "react";
 
 import * as api from "../api";
 import { logWarn } from "../logging";
-import type { AiApiIntegration, AiApiProviderId, ReasoningChoice } from "../types";
+import type {
+  AiApiIntegration,
+  AiApiProviderId,
+  ModelImageCheck,
+  ModelOption,
+  ReasoningChoice,
+} from "../types";
 import { FilterableSelect } from "./FilterableSelect";
+import { formatRelative } from "./ProjectPicker";
 import { customReasoningOptions, tokenLimitToCommit } from "./aiApiCustom";
 
 /** AII-FR-44 / AII-FR-XGIM: the entry meaning "send no reasoning". */
@@ -209,6 +216,158 @@ export function AiApiTokenLimitRow({
           className="picker-error"
           style={{ display: "block", marginBottom: 18 }}
           data-testid={`${field.testId}-error`}
+        >
+          ✗ {error}
+        </span>
+      )}
+    </>
+  );
+}
+
+interface ImagesRowProps {
+  /** The provider of the tab the row stands in. */
+  provider: AiApiProviderId;
+  /** The selected model. */
+  model: ModelOption;
+  /** The open project's image check of this model, where one is stored. */
+  check: ModelImageCheck | undefined;
+  /** False where "list ai api model image checks" said no project is open. */
+  projectOpen: boolean;
+  /** A check result or a changed result the backend returned. */
+  onChecked: (check: ModelImageCheck) => void;
+  /** Names a typed refusal in terms the author can act on. */
+  describeError: (e: unknown) => string;
+}
+
+/** AII-FR-GBTN: the status line of the selected model's image input. */
+export function imagesStatusText(
+  check: ModelImageCheck | undefined,
+  declared: boolean,
+  now: Date = new Date(),
+): string {
+  if (check) {
+    const status = check.result === "supported" ? "supported" : "not supported";
+    return `${status} · checked ${formatRelative(check.checkedAt, now)}`;
+  }
+  return declared ? "declared by gateway" : "not checked";
+}
+
+/**
+ * AII-FR-GBTN / AII-FR-RYPC / AII-FR-NHZD / AII-FR-QJTA: the images row of the
+ * selected Custom model. Its status, the Check images action, and the Send
+ * images checkbox, which is enabled only for a supported result.
+ */
+export function AiApiImagesRow({
+  provider,
+  model,
+  check,
+  projectOpen,
+  onChecked,
+  describeError,
+}: ImagesRowProps) {
+  const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const declared = model.acceptsImageInput === true;
+  const supported = check?.result === "supported";
+  const sendChecked = check ? supported && check.imagesEnabled : declared;
+
+  if (!projectOpen) {
+    return (
+      <div
+        className="t-ui-xs t-muted"
+        data-testid="ai-api-images-no-project"
+        style={{ marginBottom: 18 }}
+      >
+        Images are checked per project. Open a project to check images for this
+        model.
+      </div>
+    );
+  }
+
+  const runCheck = async () => {
+    if (checking) return;
+    setError("");
+    setChecking(true);
+    try {
+      onChecked(await api.checkAiApiModelImages(provider, model.id));
+    } catch (e) {
+      // AII-FR-RYPC: the earlier status stays, and the failure renders here.
+      setError(describeError(e));
+      logWarn(["frontend", "ai"], "ai api image check failed", {
+        provider,
+        error: String(e),
+      });
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const toggle = async (enabled: boolean) => {
+    if (saving || !supported) return;
+    setError("");
+    setSaving(true);
+    try {
+      onChecked(await api.setAiApiModelImagesEnabled(provider, model.id, enabled));
+    } catch (e) {
+      setError(describeError(e));
+      logWarn(["frontend", "ai"], "ai api model images change refused", {
+        provider,
+        enabled,
+        error: String(e),
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <div
+        className="t-ui-xs"
+        style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}
+      >
+        <span className="picker-field__label">Images</span>
+        <span className="t-muted" data-testid="ai-api-images-status">
+          {imagesStatusText(check, declared)}
+        </span>
+        <button
+          type="button"
+          className="btn btn--default btn--sm"
+          data-testid="ai-api-images-check"
+          // A running check keeps the button focusable: a disabled element
+          // loses the focus. `runCheck` ignores a click while it runs. The
+          // button stays at the end of the row and keeps one width, so it
+          // does not move when the status text changes.
+          aria-disabled={checking || undefined}
+          style={{ marginLeft: "auto", minWidth: 104 }}
+          onClick={() => void runCheck()}
+        >
+          {checking ? "Checking…" : "Check images"}
+        </button>
+      </div>
+      <div
+        className="t-ui-xs"
+        style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: error ? 4 : 18 }}
+      >
+        <input
+          id="ai-api-images-send"
+          type="checkbox"
+          data-testid="ai-api-images-send"
+          checked={sendChecked}
+          disabled={!supported}
+          // A change in flight keeps the box focusable: a disabled element
+          // loses the focus, so the keyboard user would lose their place.
+          aria-disabled={saving || undefined}
+          onChange={(e) => void toggle(e.target.checked)}
+        />
+        <label htmlFor="ai-api-images-send">Send images</label>
+      </div>
+      {error && (
+        <span
+          className="picker-error"
+          style={{ display: "block", marginBottom: 18 }}
+          data-testid="ai-api-images-error"
         >
           ✗ {error}
         </span>

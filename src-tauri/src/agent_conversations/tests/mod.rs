@@ -705,6 +705,8 @@ mod document_limit_turns;
 mod document_target;
 mod durable_record;
 mod export_request_turns;
+mod image_checks;
+mod image_probe;
 mod images;
 mod invalid_arguments;
 mod map_turns;

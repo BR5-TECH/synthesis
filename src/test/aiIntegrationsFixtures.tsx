@@ -246,6 +246,9 @@ export function backendFor(invokeMock: Mock) {
             return undefined;
           case "list_ai_api_integrations":
             return api;
+          // AII-FR-RYPC: the Custom tab reads the open project's image checks.
+          case "list_ai_api_model_image_checks":
+            return [];
           case "list_agentic_integrations":
             return agentic;
           // GLS-FR-DLMP: the Document size limit, read when the section mounts.

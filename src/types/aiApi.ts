@@ -163,6 +163,11 @@ export const AI_ERRORS = {
   // The token fields, the AI API level (AAP-FR-ITBL).
   tokenLimitInvalid: "token_limit_invalid",
   limitUnsupported: "limit_unsupported",
+  // The image check of a Custom model (AAP-FR-PWSH, AAP-FR-SGXV, AAP-FR-HNRT).
+  imageCheckUnsupported: "image_check_unsupported",
+  imageCheckMissing: "image_check_missing",
+  checkFailed: "check_failed",
+  noProjectOpen: "no_project_open",
   /**
    * AAP-FR-33: the provider has never been configured at all, as distinct from
    * `notVerified` — one is a configuration to write, the other a check to pass.
@@ -175,3 +180,18 @@ export const AI_ERRORS = {
    */
   keyUnavailable: "key_unavailable",
 } as const;
+
+/**
+ * AAP-FR-QDLE: what the image check of a Custom model found. Field names must
+ * match `ModelImageCheck` in `src-tauri/src/project_settings/ai_image_checks.rs`.
+ */
+export interface ModelImageCheck {
+  provider: AiApiProviderId;
+  /** The normalised base URL the check was made against. */
+  baseUrl: string;
+  modelId: string;
+  result: "supported" | "unsupported";
+  checkedAt: string;
+  /** AAP-FR-HNRT: false where the author stops images for this model. */
+  imagesEnabled: boolean;
+}

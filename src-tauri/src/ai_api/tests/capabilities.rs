@@ -140,7 +140,8 @@ fn aap_ts36_resolve_returns_the_flag_of_the_model_it_resolved() {
     verify_openrouter(&h);
 
     for (model, expected) in [("sees/pictures", true), ("text/only", false)] {
-        let call = resolve_ai_api_endpoint(&h.store, &h.ai, "openrouter", model, None).unwrap();
+        let call =
+            resolve_ai_api_endpoint(&h.store, &h.ai, None, "openrouter", model, None).unwrap();
         assert_eq!(call.accepts_image_input, expected, "{model}");
         assert_eq!(call.model_id.as_deref(), Some(model));
         assert_eq!(call.base_url, "https://openrouter.ai/api/v1");

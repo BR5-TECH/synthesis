@@ -101,6 +101,7 @@ fn aap_ts34_the_endpoint_carries_the_callers_model_not_the_records_and_no_overri
     let call = resolve_ai_api_endpoint(
         &h.store,
         &h.ai,
+        None,
         "openrouter",
         "b/model",
         Some(ReasoningChoice::Effort { effort: "high".into() }),
@@ -115,21 +116,21 @@ fn aap_ts34_the_endpoint_carries_the_callers_model_not_the_records_and_no_overri
     // A model the record does not offer is refused, and no key was read for
     // it — validation runs before the keychain is touched.
     assert_eq!(
-        resolve_ai_api_endpoint(&h.store, &h.ai, "openrouter", "c/model", None).unwrap_err(),
+        resolve_ai_api_endpoint(&h.store, &h.ai, None, "openrouter", "c/model", None).unwrap_err(),
         ERR_UNKNOWN_MODEL,
     );
 
     // The keychain entry deleted out from under the record.
     h.keys.wipe("openrouter");
     assert_eq!(
-        resolve_ai_api_endpoint(&h.store, &h.ai, "openrouter", "b/model", None).unwrap_err(),
+        resolve_ai_api_endpoint(&h.store, &h.ai, None, "openrouter", "b/model", None).unwrap_err(),
         ERR_KEY_UNAVAILABLE,
     );
     // And a store that will not answer at all is a different correction.
     h.keys.set("openrouter", "sk-or-1234").unwrap();
     h.keys.lock_it();
     assert_eq!(
-        resolve_ai_api_endpoint(&h.store, &h.ai, "openrouter", "b/model", None).unwrap_err(),
+        resolve_ai_api_endpoint(&h.store, &h.ai, None, "openrouter", "b/model", None).unwrap_err(),
         ERR_KEYCHAIN_UNAVAILABLE,
     );
 }
@@ -171,6 +172,7 @@ fn aap_ts35_a_stored_selection_serves_the_graduation_run_and_never_an_agents_tur
     let agent = resolve_ai_api_endpoint(
         &h.store,
         &h.ai,
+        None,
         "openrouter",
         "b/model",
         Some(ReasoningChoice::Effort { effort: "high".into() }),
@@ -185,7 +187,8 @@ fn aap_ts35_a_stored_selection_serves_the_graduation_run_and_never_an_agents_tur
     // record's stored `low` must not fill the caller's `None`. This is the
     // leak the two-path rule exists to forbid, and the only assertion in the
     // suite that would turn red if the resolver ever fell back to the store.
-    let none = resolve_ai_api_endpoint(&h.store, &h.ai, "openrouter", "b/model", None).unwrap();
+    let none =
+        resolve_ai_api_endpoint(&h.store, &h.ai, None, "openrouter", "b/model", None).unwrap();
     assert_eq!(none.model_id.as_deref(), Some("b/model"));
     assert_eq!(none.reasoning, None, "the record's stored choice must not fill a caller's None",);
 
@@ -199,6 +202,7 @@ fn aap_ts35_a_stored_selection_serves_the_graduation_run_and_never_an_agents_tur
     let again = resolve_ai_api_endpoint(
         &h.store,
         &h.ai,
+        None,
         "openrouter",
         "b/model",
         Some(ReasoningChoice::Effort { effort: "high".into() }),

@@ -324,6 +324,9 @@ describe("the AI integrations section", () => {
         "load_document_limit_percent",
         "load_history_limit_percent",
         "load_extracted_text_limit_kb",
+        // AII-FR-RYPC: the Custom tab reads the stored image checks. A read of
+        // the project-local store, not a check.
+        "list_ai_api_model_image_checks",
       ]),
     );
   });

@@ -72,6 +72,8 @@ The Terminals panel and the terminal tab let the author open an interactive term
 41. **TRM-FR-AWXC** A key with Shift alone keeps its Shift in what goes to the session. Shift+Tab sends `ESC [ Z`. Shift+Enter sends `ESC CR`. Shift with Home, End, Insert, Delete, or F1 to F12 sends the xterm form with modifier 2, for example `ESC [ 1 ; 2 H` for Shift+Home and `ESC [ 15 ; 2 ~` for Shift+F5.
 42. **TRM-FR-DHEM** The terminal copies selected text with Cmd+C on macOS and Ctrl+Shift+C on Linux. Cmd+V on macOS pastes the text of the native paste event, and Ctrl+Shift+V on Linux pastes the text that it reads from the clipboard. A paste uses bracketed paste where the session turned it on.
     - *Why:* on macOS, a script read of the clipboard shows a Paste prompt before each paste.
+42. **TRM-FR-AJNK** A paste that has no text and has an image calls `"save terminal paste image (id, image)"` and pastes the returned path as text. A session not on the host gets the Info toast "Image paste works only in a host terminal.", and a failed save the Error toast "The image could not be pasted." (per `NTF-notifications.md` NTF-FR-YJAE).
+    - *Why:* Claude Code attaches an image when a path to an image file is pasted.
 43. **TRM-FR-DTCA** The terminal keeps a scrollback of 10,000 lines, which the user scrolls with the wheel, the scroll bar, and Shift+PageUp and Shift+PageDown.
 43. **TRM-FR-HQZN** A terminal that a tab disposes releases its WebAssembly instance. After the dispose, no listener of that terminal stays on the document, the window, or the tab's host element, and the app keeps no reference to the terminal or to its instance.
 43. **TRM-FR-VBOY** When a shown terminal received at least 8 MiB of output and its WebAssembly memory is more than 256 MiB after a write, the tab makes it again with the same size and theme and attaches again, so that it shows the history (per TRM-FR-AULS). The tab emits one `INFO` record with the terminal id and the memory size.
@@ -158,6 +160,7 @@ Layout notes:
   - `"attach terminal (id, output)"` — a tab's output. Owned by `../core/TRS-terminal-sessions.md`.
   - `"detach terminal (id)"` — a tab's close. Owned by `../core/TRS-terminal-sessions.md`.
   - `"write terminal input (id, data)"` — keys and pastes. Owned by `../core/TRS-terminal-sessions.md`.
+  - `"save terminal paste image (id, image)"` — an image paste. Owned by `../core/TRS-terminal-sessions.md`.
   - `"resize terminal (id, cols, rows)"` — a tab's fit. Owned by `../core/TRS-terminal-sessions.md`.
   - `"acknowledge terminal output (id, bytes)"` — flow control. Owned by `../core/TRS-terminal-sessions.md`.
   - `"set terminal pinned (id, pinned)"` — the pin actions of the row and of the tab. Owned by `../core/TRS-terminal-sessions.md`.

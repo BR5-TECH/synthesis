@@ -17,6 +17,9 @@ import { isMacPlatform } from "../platform";
 import { TERMINAL_INPUT_LIMIT } from "../api/terminals";
 import { errorCode, findTerminal, subscribeTerminals } from "./terminals";
 import { handleTerminalWheel, newWheelTravel } from "./terminalWheel";
+import { pasteIntoTerminal } from "./terminalPaste";
+
+export { pasteIntoTerminal };
 import { enforceMinimumContrast } from "./terminalContrast";
 import { keepCanvasScale, resetTerminalCanvasForTest, type CanvasKeeper } from "./terminalCanvas";
 import { activateTerminalLink, openLinksInBrowser } from "./terminalLinks";
@@ -344,22 +347,6 @@ function focusOutside(entry: ViewEntry): HTMLElement | null {
   return entry.host.contains(active) ? null : active;
 }
 
-/**
- * TRM-FR-DHEM: a native paste into the terminal goes to `term.paste`, which
- * uses bracketed paste where the session turned it on. It stops the event, so
- * the library's own paste handlers, one of which sends the text raw, do not
- * run. Returns whether it pasted.
- */
-export function pasteIntoTerminal(event: ClipboardEvent, term: Pick<Terminal, "paste"> | null): boolean {
-  event.preventDefault();
-  event.stopImmediatePropagation();
-  if (!term) return false;
-  const text = event.clipboardData?.getData("text/plain");
-  if (!text) return false;
-  term.paste(text);
-  return true;
-}
-
 async function start(
   entry: ViewEntry,
   size: { cols: number; rows: number } | null = null,
@@ -628,10 +615,12 @@ export function showTerminalView(id: string, container: HTMLElement): void {
       received: 0,
       dispose: [],
     };
-    // TRM-FR-DHEM: one paste listener for the life of the host, in the capture
+    // TRM-FR-DHEM, TRM-FR-AJNK: one paste listener for the life of the host, in the capture
     // phase and before the library's own: it reads the terminal at the event.
     const made = entry;
-    host.addEventListener("paste", (event) => pasteIntoTerminal(event, made.term), { capture: true });
+    host.addEventListener("paste", (event) => pasteIntoTerminal(event, made.term, id, () => made.term), {
+      capture: true,
+    });
     views.set(id, entry);
     followAppearance();
   }

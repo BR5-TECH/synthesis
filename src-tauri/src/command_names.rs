@@ -179,6 +179,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "attach_terminal",
     "detach_terminal",
     "write_terminal_input",
+    "save_terminal_paste_image",
     "resize_terminal",
     "acknowledge_terminal_output",
     "set_terminal_pinned",

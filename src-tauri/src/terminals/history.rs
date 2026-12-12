@@ -3,8 +3,11 @@
 //! The history holds every byte the process wrote, in order, up to a cap. It
 //! lives in memory only. When new output passes the cap, the oldest bytes go
 //! first, up to the start of a line where the dropped range holds a line break.
+//! The history keeps the terminal modes of the bytes it drops (TRS-FR-KKZU).
 
 use std::collections::VecDeque;
+
+use super::modes::ModeTracker;
 
 /// TRS-FR-IZWM: the cap of one session's history.
 pub const HISTORY_CAP_BYTES: usize = 4 * 1024 * 1024;
@@ -17,6 +20,8 @@ const LINE_SEARCH_BYTES: usize = 64 * 1024;
 pub struct History {
     bytes: VecDeque<u8>,
     cap: usize,
+    /// TRS-FR-KKZU: the modes of every byte that the history dropped.
+    dropped: ModeTracker,
 }
 
 impl History {
@@ -25,7 +30,7 @@ impl History {
     }
 
     pub fn with_cap(cap: usize) -> Self {
-        Self { bytes: VecDeque::new(), cap: cap.max(1) }
+        Self { bytes: VecDeque::new(), cap: cap.max(1), dropped: ModeTracker::new() }
     }
 
     /// Adds output to the end, and drops the oldest bytes when the cap is passed.
@@ -40,6 +45,8 @@ impl History {
                     tail = &tail[at + 1..];
                 }
             }
+            self.dropped.feed(&self.bytes);
+            self.dropped.feed(&data[..data.len() - tail.len()]);
             self.bytes.clear();
             self.bytes.extend(tail);
             return;
@@ -64,7 +71,9 @@ impl History {
             }
         }
         if cut > 0 {
-            self.bytes.drain(..cut.min(self.bytes.len()));
+            let cut = cut.min(self.bytes.len());
+            self.dropped.feed(self.bytes.range(..cut));
+            self.bytes.drain(..cut);
         }
     }
 
@@ -76,10 +85,13 @@ impl History {
         self.bytes.is_empty()
     }
 
-    /// A copy of the whole history, for an attach (TRS-FR-HIIK).
+    /// A copy of the whole history, for an attach (TRS-FR-HIIK). It starts
+    /// with the sequences that set the modes of the dropped bytes (TRS-FR-KKZU).
     pub fn snapshot(&self) -> Vec<u8> {
         let (a, b) = self.bytes.as_slices();
-        let mut out = Vec::with_capacity(a.len() + b.len());
+        let preamble = self.dropped.preamble();
+        let mut out = Vec::with_capacity(preamble.len() + a.len() + b.len());
+        out.extend_from_slice(&preamble);
         out.extend_from_slice(a);
         out.extend_from_slice(b);
         out
@@ -88,6 +100,7 @@ impl History {
     /// TRS-FR-NULR, TRS-FR-CXSV: the history is dropped.
     pub fn clear(&mut self) {
         self.bytes = VecDeque::new();
+        self.dropped = ModeTracker::new();
     }
 }
 
@@ -165,12 +178,58 @@ mod tests {
         assert_eq!(history.len(), HISTORY_CAP_BYTES);
     }
 
+    // TRS-FR-KKZU, TRS-FR-HIIK: the modes that a program set before the cut
+    // start the history, and the kept bytes follow them.
+    #[test]
+    fn modes_of_dropped_lines_start_the_snapshot() {
+        let mut history = History::with_cap(16);
+        history.push(b"\x1b[?1000h\x1b[?2004h\n");
+        history.push(b"line-1\nline-2\n");
+        assert_eq!(history.snapshot(), b"\x1b[?2004h\x1b[?1000hline-1\nline-2\n".to_vec());
+        assert_eq!(history.len(), 14);
+    }
+
+    // TRS-FR-KKZU: a mode that was set and reset before the cut is not kept,
+    // and a mode set in the kept bytes is not written twice.
+    #[test]
+    fn modes_reset_before_the_cut_are_not_kept() {
+        let mut history = History::with_cap(14);
+        history.push(b"\x1b[?1049h\n\x1b[?1049l\n");
+        history.push(b"aaaa\n\x1b[?1000h\n");
+        assert_eq!(history.snapshot(), b"aaaa\n\x1b[?1000h\n".to_vec());
+    }
+
+    // TRS-FR-KKZU: one write larger than the cap keeps the modes of the part
+    // of it that the history drops, and of the history before it.
+    #[test]
+    fn a_large_write_keeps_the_modes_it_drops() {
+        let mut history = History::with_cap(8);
+        history.push(b"\x1b[?1049h\n");
+        history.push(b"\x1b[?1006h\x1b[?1002h\nabcdefgh");
+        assert_eq!(history.snapshot(), b"\x1b[?1049h\x1b[?1002h\x1b[?1006habcdefgh".to_vec());
+    }
+
+    // TRS-FR-KKZU: a mode sequence that a cut splits is read once the rest of
+    // it is dropped too.
+    #[test]
+    fn a_mode_split_by_a_cut_is_read_when_the_rest_drops() {
+        let mut history = History::with_cap(4);
+        history.push(b"\x1b[?2004h");
+        // No line break near the cut: the cut falls inside the sequence.
+        assert_eq!(history.snapshot(), b"004h".to_vec());
+        history.push(b"wxyz");
+        assert_eq!(history.snapshot(), b"\x1b[?2004hwxyz".to_vec());
+    }
+
     // TRS-FR-NULR: a cleared history is empty.
     #[test]
     fn clear_drops_everything() {
         let mut history = History::with_cap(32);
-        history.push(b"abc");
+        history.push(b"\x1b[?1000h\nabc");
+        history.push(b"defghijklmnopqrstuvwxyz0123456789");
         history.clear();
         assert!(history.is_empty());
+        // TRS-FR-KKZU: the kept modes go with the history.
+        assert!(history.snapshot().is_empty());
     }
 }

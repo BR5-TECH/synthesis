@@ -299,13 +299,15 @@ tower-service = "0.3"
 # permission, replaces and removes by identifier, and reports a click through a
 # delegate. All three crates are already in the tree as Tauri's own
 # dependencies. `objc2/exception` lets `notifications::macos` catch an
-# Objective-C exception instead of letting it end the process.
+# Objective-C exception instead of letting it end the process. `NSLocale`
+# gives the system locale of a terminal's `LANG` (TRS-FR-UIKT).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-foundation = { version = "0.3", default-features = false, features = [
   "std",
   "NSArray",
   "NSBundle",
   "NSError",
+  "NSLocale",
   "NSSet",
   "NSString",
 ] }

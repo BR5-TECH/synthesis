@@ -236,7 +236,10 @@ mod tests {
             program: "/bin/zsh".into(),
             args: vec!["-l".into(), "-i".into()],
             cwd: "/p/checkout".into(),
-            env: crate::terminals::process::terminal_env(),
+            env: vec![
+                ("TERM".into(), "xterm-256color".into()),
+                ("COLORTERM".into(), "truecolor".into()),
+            ],
             env_remove: vec![],
         }
     }

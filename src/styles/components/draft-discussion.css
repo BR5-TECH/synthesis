@@ -466,15 +466,22 @@
   border-radius: var(--r-xs);
 }
 
-/* Where a draft holds more than one discussion, which one is being read. */
+/* Where a draft holds more than one discussion, which one is being read.
+   CMT-FR-DOWZ: the row is never wider than the column and never wraps. Tabs
+   that do not fit go to other pages (`useChooserPages`), so nothing here
+   scrolls or overflows. */
 .dds-discussion__threads {
   display: flex;
+  align-items: center;
   gap: var(--sp-1);
   flex: 0 0 auto;
+  min-width: 0;
+  overflow: hidden;
   padding: var(--sp-2) var(--sp-4);
   border-bottom: 1px solid var(--border-1);
 }
 .dds-discussion__thread {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
@@ -490,6 +497,59 @@
 }
 .dds-discussion__thread:hover { background: var(--bg-hover); color: var(--fg-1); }
 .dds-discussion__resolved { margin-left: auto; }
+/* CMT-FR-DOWZ: where one tab and the controls do not fit, the tab and the
+   resolved disclosure give up width and cut their text, so nothing passes the
+   column edge. The pager and the new-discussion control keep their size. */
+.dds-discussion__threads[data-cramped] {
+  padding-left: var(--sp-2);
+  padding-right: var(--sp-2);
+}
+.dds-discussion__threads[data-cramped] > .dds-discussion__thread:not([data-chooser-fixed="new"]) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 var(--sp-1);
+}
+.dds-discussion__threads[data-cramped] .dds-discussion__thread-label,
+.dds-discussion__resolved-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* CMT-FR-DOWZ: the pager — previous, `page/pages`, next — after the tabs of
+   the page that shows. */
+.dds-discussion__pager {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.dds-discussion__page {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-h-xs);
+  height: var(--ctl-h-xs);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  background: none;
+  color: var(--fg-3);
+  cursor: pointer;
+}
+.dds-discussion__page:hover:not(:disabled) { background: var(--bg-hover); color: var(--fg-1); }
+.dds-discussion__page:disabled { opacity: 0.4; cursor: default; }
+.dds-discussion__page:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.dds-discussion__page-count {
+  min-width: 3ch;
+  text-align: center;
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
 .dds-discussion__thread[data-active="true"] {
   background: var(--bg-active);
   border-color: var(--border-2);

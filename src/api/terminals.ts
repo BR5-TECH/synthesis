@@ -53,6 +53,13 @@ export const detachTerminal = (terminalId: string) => invoke<void>("detach_termi
 export const writeTerminalInput = (terminalId: string, data: string) =>
   invoke<void>("write_terminal_input", { terminalId, data });
 
+/**
+ * TRS-FR-ZDUI: saves the image of a paste into a host session to a file, and
+ * gives the absolute path of the file. `data` is the image in base64.
+ */
+export const saveTerminalPasteImage = (terminalId: string, mime: string, data: string) =>
+  invoke<string>("save_terminal_paste_image", { terminalId, mime, data });
+
 export const resizeTerminal = (terminalId: string, cols: number, rows: number) =>
   invoke<void>("resize_terminal", { terminalId, cols, rows });
 

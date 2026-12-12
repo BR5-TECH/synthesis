@@ -213,6 +213,38 @@ fn input_rules() {
     });
 }
 
+// TRS-FR-ZDUI, TRS-FR-QTAW: a running host session saves a pasted image and
+// gets its path. A session in a VM, a session that is not running, and an
+// unknown session save nothing.
+#[test]
+fn paste_image_rules() {
+    let f = fixture();
+    let handle = f.app.handle().clone();
+    context::run_in("p", || {
+        add(&handle, "host", worktree("/r"), false);
+        let path = save_paste_image(&handle, "host", "image/png", b"\x89PNG").unwrap();
+        let path = std::path::PathBuf::from(path);
+        assert!(path.is_absolute());
+        let folder = path.parent().unwrap();
+        let access = crate::fs::FsAccess::builder().allow_root(folder).build().unwrap();
+        assert_eq!(access.read_bytes(&path).unwrap(), b"\x89PNG");
+        let _ = access.delete_path(&path, false);
+
+        add_in_vm(&handle, "vm");
+        let refused = save_paste_image(&handle, "vm", "image/png", b"x").unwrap_err();
+        assert_eq!(refused.code, "image_paste_unsupported");
+
+        registry(&handle).get("host").unwrap().process_ended(EndReason::ClientLost);
+        let ended = save_paste_image(&handle, "host", "image/png", b"x").unwrap_err();
+        assert_eq!(ended.code, "terminal_not_running");
+
+        assert_eq!(
+            save_paste_image(&handle, "gone", "image/png", b"x").unwrap_err().code,
+            "unknown_terminal"
+        );
+    });
+}
+
 /// A process that reads no input until the test drops the sender.
 struct Stuck(std::sync::Mutex<std::sync::mpsc::Receiver<()>>);
 

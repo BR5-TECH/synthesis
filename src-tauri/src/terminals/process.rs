@@ -56,12 +56,23 @@ pub struct HostCommand {
     pub env_remove: Vec<String>,
 }
 
-/// TRS-FR-KMWO: the variables every host process gets over the application's.
+/// TRS-FR-KMWO: the variables every host process gets over the application's,
+/// with the UTF-8 `LANG` of TRS-FR-UIKT where the application has no UTF-8 locale.
 pub fn terminal_env() -> Vec<(String, String)> {
-    vec![
+    terminal_env_with(super::locale::terminal_lang())
+}
+
+/// TRS-FR-KMWO, TRS-FR-UIKT: the variables of a host process, with `lang`
+/// where there is one.
+pub fn terminal_env_with(lang: Option<String>) -> Vec<(String, String)> {
+    let mut env = vec![
         ("TERM".to_string(), "xterm-256color".to_string()),
         ("COLORTERM".to_string(), "truecolor".to_string()),
-    ]
+    ];
+    if let Some(lang) = lang {
+        env.push(("LANG".to_string(), lang));
+    }
+    env
 }
 
 #[cfg(unix)]
@@ -222,6 +233,22 @@ mod host {
                 spawn_host(&sh("echo \"$TERM $COLORTERM\""), 80, 24, None, None).expect("spawn");
             let out = read_all(&mut handle).await;
             assert!(String::from_utf8_lossy(&out).contains("xterm-256color truecolor"));
+        }
+
+        // TRS-FR-KMWO, TRS-FR-UIKT: the locale goes with the two terminal
+        // variables where there is one, and a host process gets it.
+        #[tokio::test]
+        async fn adds_the_locale_where_there_is_one() {
+            let names =
+                |env: &[(String, String)]| env.iter().map(|(k, _)| k.clone()).collect::<Vec<_>>();
+            assert_eq!(names(&terminal_env_with(None)), ["TERM", "COLORTERM"]);
+            let with = terminal_env_with(Some("en_GB.UTF-8".into()));
+            assert_eq!(with.last(), Some(&("LANG".to_string(), "en_GB.UTF-8".to_string())));
+            let mut command = sh("echo \"lang:$LANG\"");
+            command.env = with;
+            let mut handle = spawn_host(&command, 80, 24, None, None).expect("spawn");
+            let out = read_all(&mut handle).await;
+            assert!(String::from_utf8_lossy(&out).contains("lang:en_GB.UTF-8"));
         }
 
         // TRS-FR-AVNH, TRS-FR-UNIL: input reaches the process unchanged, and a

@@ -63,7 +63,8 @@ fn an_agent_endpoint_carries_the_detected_window_of_any_provider() {
     prober.set_rich_models(vec![sized("big/model", Some(400_000))]);
     let h = harness(prober, FakeKeychain::new());
     verify_openrouter(&h);
-    let call = resolve_ai_api_endpoint(&h.store, &h.ai, "openrouter", "big/model", None).unwrap();
+    let call =
+        resolve_ai_api_endpoint(&h.store, &h.ai, None, "openrouter", "big/model", None).unwrap();
     assert_eq!(call.context_size, 400_000);
 }
 
@@ -164,7 +165,8 @@ fn an_agent_endpoint_carries_the_override_of_any_provider() {
     verify_openrouter(&h);
     set_token_limit_impl(&h.store, &h.ai, "openrouter", TokenLimit::MaxContextSize, Some(128_000))
         .expect("every provider accepts a max context size");
-    let call = resolve_ai_api_endpoint(&h.store, &h.ai, "openrouter", "big/model", None).unwrap();
+    let call =
+        resolve_ai_api_endpoint(&h.store, &h.ai, None, "openrouter", "big/model", None).unwrap();
     assert_eq!(call.context_size, 128_000);
     assert_eq!(resolve_context_window(&h.store, "openrouter", "big/model"), 128_000);
 }

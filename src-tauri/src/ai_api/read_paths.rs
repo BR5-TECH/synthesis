@@ -172,10 +172,14 @@ pub fn resolve_context_window(store: &GlobalSettingsStore, provider: &str, model
 /// AI API one — and no project override and no stored selection redirects any of
 /// them.
 ///
+/// `project` is the worktree root of the open project, or `None`. It decides the
+/// effective image input of a Custom model (AAP-FR-VKMX).
+///
 /// Deliberately **not** a `#[tauri::command]`: it returns a cleartext key.
 pub fn resolve_ai_api_endpoint(
     store: &GlobalSettingsStore,
     ai: &AiApiIntegrations,
+    project: Option<&crate::fs::RootFs>,
     provider: &str,
     model_id: &str,
     reasoning: Option<ReasoningChoice>,
@@ -211,16 +215,23 @@ pub fn resolve_ai_api_endpoint(
         // AAP-FR-34: the caller's reasoning. For Custom alone, a caller with
         // none takes the provider-level default (AAP-FR-AYKU).
         reasoning: custom_limits::effective_agent_reasoning(record, reasoning),
-        // AAP-FR-35: the flag of the model that was resolved. `validate_ai_api_selection`
-        // above neither read nor reported it — an agent is never refused for the
-        // pictures a conversation might later carry — so it is read here, from
-        // the same model list the validation resolved against.
-        accepts_image_input: descriptor
-            .map(|d| available_models(record, d))
-            .unwrap_or_default()
-            .iter()
-            .find(|m| m.id == model_id)
-            .is_some_and(|m| m.accepts_image_input),
+        // AAP-FR-35 / AAP-FR-VKMX / AAP-FR-ELWB: the effective value of the
+        // model that was resolved. `validate_ai_api_selection` above neither
+        // read nor reported it — an agent is never refused for the pictures a
+        // conversation might later carry — so it is read here, from the same
+        // model list the validation resolved against, and then from the image
+        // check the open project holds.
+        accepts_image_input: image_check::effective_image_input(
+            project,
+            record,
+            model_id,
+            descriptor
+                .map(|d| available_models(record, d))
+                .unwrap_or_default()
+                .iter()
+                .find(|m| m.id == model_id)
+                .is_some_and(|m| m.accepts_image_input),
+        ),
         // AAP-FR-RTMZ: the route metadata of the resolved model.
         model_mode: descriptor
             .map(|d| available_models(record, d))

@@ -129,6 +129,14 @@ pub const ERR_KEY_UNAVAILABLE: &str = "key_unavailable";
 pub const ERR_TOKEN_LIMIT_INVALID: &str = "token_limit_invalid";
 /// AAP-FR-ITBL: the provider is not Custom, so it holds no max output tokens.
 pub const ERR_LIMIT_UNSUPPORTED: &str = "limit_unsupported";
+/// AAP-FR-PWSH: the provider is not Custom, so it has no image check.
+pub const ERR_IMAGE_CHECK_UNSUPPORTED: &str = "image_check_unsupported";
+/// AAP-FR-HNRT: no `supported` result is stored for that model.
+pub const ERR_IMAGE_CHECK_MISSING: &str = "image_check_missing";
+/// AAP-FR-SGXV: the check failed for a reason that says nothing about images.
+pub const ERR_CHECK_FAILED: &str = "check_failed";
+/// AAP-FR-PWSH, AAP-FR-ZCOB, AAP-FR-HNRT: no project is open.
+pub const ERR_NO_PROJECT_OPEN: &str = "no_project_open";
 
 /// AAP-FR-36: the service name of the **earlier** one-entry-per-provider
 /// keyring layout.
@@ -951,6 +959,7 @@ mod commands;
 pub(crate) mod custom_gateway;
 pub(crate) mod custom_limits;
 pub(crate) mod detection;
+pub mod image_check;
 mod probe_error;
 mod project_override;
 mod read_paths;
@@ -960,6 +969,7 @@ mod verify;
 pub use agent_provider::*;
 pub use commands::*;
 pub use custom_limits::*;
+pub use image_check::*;
 use probe_error::api_probe_error;
 pub use project_override::*;
 pub use read_paths::*;

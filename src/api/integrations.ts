@@ -15,6 +15,7 @@ import type {
   AgenticVerifyConfig,
   AiApiCatalog,
   AiApiIntegration,
+  ModelImageCheck,
   AiApiProviderId,
   Agent,
   AgentDraft,
@@ -361,6 +362,32 @@ export const setAiApiMaxContextSize = (
   provider: AiApiProviderId,
   tokens: number | null,
 ) => invoke<AiApiIntegration>("set_ai_api_max_context_size", { provider, tokens });
+
+/**
+ * AAP-FR-PWSH, AAP-FR-QDLE: send one test image to a Custom model and store
+ * the result in the open project. Rejects with a typed error, and stores
+ * nothing, when the check cannot tell (AAP-FR-SGXV).
+ */
+export const checkAiApiModelImages = (provider: AiApiProviderId, modelId: string) =>
+  invoke<ModelImageCheck>("check_ai_api_model_images", { provider, modelId });
+
+/**
+ * AAP-FR-ZCOB: the open project's image checks for the provider's current
+ * base URL. Rejects `no_project_open` when no project is open.
+ */
+export const listAiApiModelImageChecks = (provider: AiApiProviderId) =>
+  invoke<ModelImageCheck[]>("list_ai_api_model_image_checks", { provider });
+
+/**
+ * AAP-FR-HNRT: stop or allow images for a model whose check says supported.
+ * Rejects `image_check_missing` where no such result is stored.
+ */
+export const setAiApiModelImagesEnabled = (
+  provider: AiApiProviderId,
+  modelId: string,
+  enabled: boolean,
+) =>
+  invoke<ModelImageCheck>("set_ai_api_model_images_enabled", { provider, modelId, enabled });
 
 /**
  * AAP-FR-13: make this the user-global active API integration. Rejects

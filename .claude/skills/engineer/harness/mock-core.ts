@@ -4285,6 +4285,14 @@ const aiApis = [
         label: "plain-model",
         reasoning: { mandatory: false, supportedEfforts: ["none", "low", "medium", "high"] },
       },
+      // AII-FR-GBTN, AII-FR-QJTA: the gateway declares that this model takes
+      // an image, so the row shows "declared by gateway" until it is checked.
+      {
+        id: "llava:13b",
+        label: "llava:13b",
+        acceptsImageInput: true,
+        reasoning: { mandatory: false, supportedEfforts: ["none", "low", "medium", "high"] },
+      },
     ],
     modelsOrigin: "probed",
     selectedModel: "qwen3:32b",
@@ -4295,6 +4303,12 @@ const aiApis = [
     active: false,
   },
 ];
+
+/**
+ * AAP-FR-ZCOB, PSS-FR-KWIM: the demo project's image checks. The mock answers
+ * every model with `supported` except `plain-model`, which refuses the image.
+ */
+const mockImageChecks: Record<string, unknown>[] = [];
 
 // --- Conversational agents (AGR-agent-registry.md / AGT-agents.md) ---------
 //
@@ -12566,9 +12580,46 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     case "get_active_ai_api_catalog":
       return activeAiApiResolution();
     case "verify_ai_api_integration":
-    case "set_ai_api_model":
     case "set_ai_api_reasoning":
       return aiApis[0];
+    case "set_ai_api_model": {
+      const record = aiApis.find((i: Record<string, unknown>) => i.provider === a.provider);
+      if (!record) throw "unknown_provider";
+      record.selectedModel = a.modelId ?? null;
+      return record;
+    }
+    // AAP-FR-PWSH, AAP-FR-QDLE: the image check of a Custom model.
+    case "check_ai_api_model_images": {
+      if (a.provider !== "custom") throw "image_check_unsupported";
+      const record = aiApis.find((i: Record<string, unknown>) => i.provider === "custom") as any;
+      if (!record?.models.some((m: { id: string }) => m.id === a.modelId)) throw "unknown_model";
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      const supported = a.modelId !== "plain-model";
+      const check = {
+        provider: "custom",
+        baseUrl: record.baseUrl,
+        modelId: a.modelId,
+        result: supported ? "supported" : "unsupported",
+        checkedAt: new Date().toISOString(),
+        imagesEnabled: supported,
+      };
+      const at = mockImageChecks.findIndex((c) => c.modelId === a.modelId);
+      if (at >= 0) mockImageChecks.splice(at, 1);
+      mockImageChecks.push(check);
+      return check;
+    }
+    // AAP-FR-ZCOB: the checks of the current base URL.
+    case "list_ai_api_model_image_checks":
+      return a.provider === "custom" ? [...mockImageChecks] : [];
+    // AAP-FR-HNRT: the Send images switch of a supported result.
+    case "set_ai_api_model_images_enabled": {
+      const check = mockImageChecks.find(
+        (c) => c.modelId === a.modelId && c.result === "supported",
+      );
+      if (!check) throw "image_check_missing";
+      check.imagesEnabled = a.enabled;
+      return { ...check };
+    }
     // AAP-FR-FGNK: the provider's own record carries the stored value, and a
     // value outside 30 s to 3600 s is refused as the backend refuses it.
     case "set_ai_api_turn_timeout": {

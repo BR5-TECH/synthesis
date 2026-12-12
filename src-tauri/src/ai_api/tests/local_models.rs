@@ -464,11 +464,11 @@ fn an_agent_endpoint_carries_the_effective_values() {
 
     // Nothing provider-level set: the detected size, else the default; no
     // limit, no reasoning.
-    let call = resolve_ai_api_endpoint(&h.store, &h.ai, "custom", "qwen3:32b", None).unwrap();
+    let call = resolve_ai_api_endpoint(&h.store, &h.ai, None, "custom", "qwen3:32b", None).unwrap();
     assert_eq!(call.context_size, 40960);
     assert_eq!(call.max_output_tokens, None);
     assert_eq!(call.reasoning, None);
-    let call = resolve_ai_api_endpoint(&h.store, &h.ai, "custom", "plain", None).unwrap();
+    let call = resolve_ai_api_endpoint(&h.store, &h.ai, None, "custom", "plain", None).unwrap();
     assert_eq!(call.context_size, DEFAULT_CONTEXT_SIZE);
 
     set_token_limit_impl(&h.store, &h.ai, "custom", TokenLimit::MaxContextSize, Some(16384))
@@ -479,16 +479,17 @@ fn an_agent_endpoint_carries_the_effective_values() {
 
     // The provider value wins over the detected size, and it stands where
     // nothing was detected.
-    let call = resolve_ai_api_endpoint(&h.store, &h.ai, "custom", "qwen3:32b", None).unwrap();
+    let call = resolve_ai_api_endpoint(&h.store, &h.ai, None, "custom", "qwen3:32b", None).unwrap();
     assert_eq!(call.context_size, 16384);
     assert_eq!(call.max_output_tokens, Some(4096));
     assert_eq!(call.reasoning, Some(effort("low")));
-    let call = resolve_ai_api_endpoint(&h.store, &h.ai, "custom", "plain", None).unwrap();
+    let call = resolve_ai_api_endpoint(&h.store, &h.ai, None, "custom", "plain", None).unwrap();
     assert_eq!(call.context_size, 16384);
 
     // The agent's own choice wins over the provider default.
     let call =
-        resolve_ai_api_endpoint(&h.store, &h.ai, "custom", "plain", Some(effort("high"))).unwrap();
+        resolve_ai_api_endpoint(&h.store, &h.ai, None, "custom", "plain", Some(effort("high")))
+            .unwrap();
     assert_eq!(call.reasoning, Some(effort("high")));
 }
 
@@ -540,7 +541,7 @@ fn another_providers_endpoint_carries_no_custom_values() {
         resolve_ai_api_call(&h.store, &h.ai, "project").unwrap().reasoning,
         Some(ReasoningChoice::On)
     );
-    let call = resolve_ai_api_endpoint(&h.store, &h.ai, "openrouter", "gpt-5", None).unwrap();
+    let call = resolve_ai_api_endpoint(&h.store, &h.ai, None, "openrouter", "gpt-5", None).unwrap();
     assert_eq!(call.context_size, DEFAULT_CONTEXT_SIZE);
     assert_eq!(call.max_output_tokens, None);
     assert_eq!(call.reasoning, None);

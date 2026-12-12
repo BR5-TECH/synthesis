@@ -100,6 +100,14 @@ export function aiErrorMessage(e: unknown): string {
       return "Enter a whole number of tokens from 1 to 4294967295.";
     case AI_ERRORS.limitUnsupported:
       return "Only the Custom provider holds a max output tokens value.";
+    case AI_ERRORS.imageCheckUnsupported:
+      return "Only a Custom model has an image check.";
+    case AI_ERRORS.imageCheckMissing:
+      return "Check images for this model first.";
+    case AI_ERRORS.checkFailed:
+      return "The check did not finish. Try again.";
+    case AI_ERRORS.noProjectOpen:
+      return "Open a project first. Images are checked per project.";
     case AI_ERRORS.unknownVendor:
     case AI_ERRORS.unknownProvider:
       return "That integration is not one Synthesis supports.";

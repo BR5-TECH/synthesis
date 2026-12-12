@@ -108,6 +108,11 @@ export interface ModelOption {
    * model, in the order the host gave them. Shown only (AII-FR-ZIEG).
    */
   detectedCapabilities?: string[] | null;
+  /**
+   * AAP-FR-35: whether this model takes an image in its input. True only where
+   * the author, the provider, or the shipped catalog declares it.
+   */
+  acceptsImageInput?: boolean;
 }
 
 /** The routes a Custom gateway model can be called on (AAP-FR-RTMZ). */

@@ -1885,7 +1885,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.3",
+ "syn 2.0.117",
 ]
 
 [[package]]
@@ -9676,7 +9676,7 @@ dependencies = [
  "whatlang",
  "whichlang",
  "zeroize",
- "zip 8.6.0",
+ "zip 9.3.0",
 ]
 
 [[package]]
@@ -12517,6 +12517,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eaeb7f16d2605b49aef586996ded29e65642fab7259a3077e537351df6d80426"
 dependencies = [
  "crc32fast",
+ "flate2",
  "getrandom 0.4.2",
  "indexmap 2.14.2",
  "libc",

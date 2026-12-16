@@ -116,6 +116,7 @@ mod tests {
                 file: FileRef { draft_id: None, path: path.to_string() },
                 text: Ok(text.to_string()),
                 plain_text: false,
+                revision: None,
             })
             .collect();
         reconcile(&IndexSet::default(), sources, PassScope::ARTIFACTS, |_, _, _| {}, |_| {}).0

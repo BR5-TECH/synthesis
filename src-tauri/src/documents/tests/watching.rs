@@ -15,9 +15,9 @@ fn source(kind: SourceKind, path: &str, status: Availability) -> DocumentSource 
     }
 }
 
-// DCL-FR-ZYQC: a folder is watched recursively, a file through its parent
-// folder, an unavailable source not at all, and a path once however many sources
-// reach it.
+// DCL-FR-ZYQC, DCL-FR-NUGE: a folder is watched recursively, a file through its
+// parent folder, an unavailable source through its parent folder as a fallback,
+// and a path once however many sources reach it.
 #[test]
 fn targets_follow_the_available_sources() {
     let targets = watch_targets(&[
@@ -30,16 +30,17 @@ fn targets_follow_the_available_sources() {
     assert_eq!(
         targets,
         [
-            WatchTarget { path: "/".into(), recursive: false },
-            WatchTarget { path: "/refs/a".into(), recursive: true },
-            WatchTarget { path: "/refs/b".into(), recursive: false },
+            WatchTarget { path: "/".into(), recursive: false, fallback: false },
+            WatchTarget { path: "/gone".into(), recursive: false, fallback: true },
+            WatchTarget { path: "/refs/a".into(), recursive: true, fallback: false },
+            WatchTarget { path: "/refs/b".into(), recursive: false, fallback: false },
         ]
     );
 }
 
-// DCL-FR-ZYQC: a change that reaches a watched path is reported once after the
-// debounce, a burst of writes costs a refresh for each path and not for each
-// event, and stopping the watch ends the reports.
+// DCL-FR-ZYQC: a change that reaches a watched path is reported after the
+// debounce, a burst of writes costs at most a report for each write and not one
+// for each event, and stopping the watch ends the reports.
 #[test]
 fn a_change_under_a_watched_folder_is_reported_and_stop_ends_it() {
     let tmp = TempDir::new().unwrap();
@@ -47,9 +48,13 @@ fn a_change_under_a_watched_folder_is_reported_and_stop_ends_it() {
     let watcher = DocumentsWatcher::default();
     let (sender, receiver) = std::sync::mpsc::channel();
     let sender = Mutex::new(sender);
-    watcher.watch(vec![WatchTarget { path: root.clone(), recursive: true }], &NullLog, move || {
-        let _ = sender.lock().unwrap().send(());
-    });
+    watcher.watch(
+        vec![WatchTarget { path: root.clone(), recursive: true, fallback: false }],
+        &NullLog,
+        move |_| {
+            let _ = sender.lock().unwrap().send(());
+        },
+    );
     assert!(watcher.is_armed());
     std::fs::create_dir_all(root.join("sub")).unwrap();
     for i in 0..5 {
@@ -64,17 +69,15 @@ fn a_change_under_a_watched_folder_is_reported_and_stop_ends_it() {
     while receiver.recv_timeout(DEBOUNCE * 3).is_ok() {
         reports += 1;
     }
-    // The debouncer reports one batch of the paths that were quiet for a
-    // debounce. How many batches a burst falls in depends on how late the
-    // operating system and the debouncer threads run, so a count of "one" would
-    // depend on the load of the machine. What does not depend on it: a path is
-    // reported once, so the burst costs at most one refresh for each of the
-    // paths it touched (the folder, the sub folder, and five files), and not one
-    // for each of the many events it caused.
+    // The pump gives one report per window of `DEBOUNCE` while changes come.
+    // How many windows the burst falls in depends on how late the operating
+    // system and the threads run, so a count of "one" would depend on the load
+    // of the machine. What does not depend on it: seven writes cost at most
+    // seven reports, and not one for each of the many events they caused.
     const PATHS_TOUCHED: usize = 7;
     assert!(
         reports <= PATHS_TOUCHED,
-        "a burst touching {PATHS_TOUCHED} paths costs at most that many refreshes, got {reports}"
+        "a burst of {PATHS_TOUCHED} writes costs at most that many refreshes, got {reports}"
     );
 
     watcher.stop();
@@ -89,6 +92,6 @@ fn a_change_under_a_watched_folder_is_reported_and_stop_ends_it() {
 #[test]
 fn no_targets_means_no_watch() {
     let watcher = DocumentsWatcher::default();
-    watcher.watch(Vec::new(), &NullLog, || {});
+    watcher.watch(Vec::new(), &NullLog, |_| {});
     assert!(!watcher.is_armed());
 }

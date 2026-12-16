@@ -154,9 +154,10 @@ fn an_extractor_that_panics_is_contained() {
     assert_eq!(err.code(), "no_text");
 
     // The index feed survives it too, and reports the document as having no text.
-    let indexed = docs.collection.documents_for_index(&docs.fs, &docs.log).unwrap();
+    let indexed =
+        docs.collection.documents_for_index(&docs.fs, &docs.log, &Default::default()).unwrap();
     assert_eq!(indexed.len(), 1);
-    assert!(indexed[0].text.is_err());
+    assert!(matches!(indexed[0].text, Some(Err(_))));
 
     let records = docs.log.records();
     let warn = records
@@ -183,8 +184,9 @@ fn pdf_text_is_cached_per_revision() {
 
     assert_eq!(read(), "first text");
     assert_eq!(read(), "first text");
-    let indexed = docs.collection.documents_for_index(&docs.fs, &docs.log).unwrap();
-    assert_eq!(indexed[0].text, Ok("first text".to_string()));
+    let indexed =
+        docs.collection.documents_for_index(&docs.fs, &docs.log, &Default::default()).unwrap();
+    assert_eq!(indexed[0].text, Some(Ok("first text".to_string())));
     assert_eq!(docs.collection.extraction_count(), 1, "one extraction for one revision");
 
     mtime_gap();
@@ -231,7 +233,11 @@ fn an_unavailable_document_returns_no_content() {
     ] {
         assert_eq!(result.unwrap_err().code(), "unavailable");
     }
-    assert!(docs.collection.documents_for_index(&docs.fs, &docs.log).unwrap().is_empty());
+    assert!(docs
+        .collection
+        .documents_for_index(&docs.fs, &docs.log, &Default::default())
+        .unwrap()
+        .is_empty());
 }
 
 // DCL-FR-BAQY: a read reaches only what a source selected. A document the walk
@@ -316,4 +322,67 @@ fn the_real_extractor_reads_embedded_pdf_text() {
     assert_eq!(err.code(), "no_text");
     assert_eq!(docs.log.count(LogLevel::Warn), 1, "one WARN, for the file that is not a PDF");
     assert!(!docs.log.everything().contains("fake.pdf"));
+}
+
+// DCL-FR-XWWB: a document whose revision the index holds comes back unchanged,
+// with no text, and no byte of it is read: a deleted file would otherwise read
+// as unavailable. With no revision held, the same call reads it.
+#[test]
+fn an_unchanged_document_is_listed_and_not_read() {
+    let docs = Docs::new();
+    docs.write("refs/a.md", "alpha");
+    docs.add_folder("refs");
+    docs.refresh();
+    let entry = docs.snapshot().documents[0].clone();
+    let held: std::collections::HashMap<String, String> =
+        [(entry.id.clone(), entry.revision.clone().unwrap())].into_iter().collect();
+    std::fs::remove_file(docs.root.join("refs/a.md")).unwrap();
+    let warnings = docs.log.count(LogLevel::Warn);
+
+    let indexed = docs.collection.documents_for_index(&docs.fs, &docs.log, &held).unwrap();
+    assert_eq!(indexed.len(), 1);
+    assert_eq!(indexed[0].text, None);
+    assert_eq!(indexed[0].revision, entry.revision);
+    assert_eq!(docs.log.count(LogLevel::Warn), warnings, "nothing was read");
+
+    let read =
+        docs.collection.documents_for_index(&docs.fs, &docs.log, &Default::default()).unwrap();
+    assert_eq!(read[0].text, Some(Err("is unavailable")));
+}
+
+// DCL-FR-XWWB: a held revision that differs from the snapshot means the
+// document is read; an id the collection does not hold is ignored; an
+// unchanged PDF is not extracted.
+#[test]
+fn a_different_revision_is_read_and_unknown_ids_are_ignored() {
+    let docs = Docs::new();
+    docs.write("refs/a.md", "alpha");
+    docs.write("refs/p.pdf", "paper");
+    docs.add_folder("refs");
+    docs.refresh();
+    let snapshot = docs.snapshot();
+    let pdf = snapshot.documents.iter().find(|d| d.name == "p.pdf").unwrap();
+    let md = snapshot.documents.iter().find(|d| d.name == "a.md").unwrap();
+    let held: std::collections::HashMap<String, String> = [
+        (md.id.clone(), "another revision".to_string()),
+        (pdf.id.clone(), pdf.revision.clone().unwrap()),
+        ("doc-unknown".to_string(), "r".to_string()),
+    ]
+    .into_iter()
+    .collect();
+
+    let indexed = docs.collection.documents_for_index(&docs.fs, &docs.log, &held).unwrap();
+    assert_eq!(indexed.len(), 2);
+    let of = |name: &str| {
+        let id = &snapshot.documents.iter().find(|d| d.name == name).unwrap().id;
+        indexed.iter().find(|d| &d.id == id).unwrap().clone()
+    };
+    assert_eq!(of("a.md").text, Some(Ok("alpha".to_string())));
+    assert_eq!(of("p.pdf").text, None);
+    assert_eq!(docs.collection.extraction_count(), 0, "the unchanged PDF is not extracted");
+
+    let read =
+        docs.collection.documents_for_index(&docs.fs, &docs.log, &Default::default()).unwrap();
+    assert_eq!(read.len(), 2);
+    assert_eq!(docs.collection.extraction_count(), 1, "without a held revision it is extracted");
 }

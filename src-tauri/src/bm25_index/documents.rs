@@ -7,11 +7,17 @@
 //! read of its own (BMI-FR-26), and it holds no filesystem path: a document is
 //! named by its id.
 
+use std::collections::HashMap;
+
 use crate::project_scope::ProjectStores;
 
 use crate::documents::{DocumentFormat, DocumentsCollection};
 
 use super::{FileRef, IndexId, SourceFile, MAX_FILE_BYTES};
+
+/// The skip reason of a document the collection did not read because it was
+/// unchanged (BMI-FR-MWFJ).
+const UNCHANGED: &str = "is unchanged";
 
 /// BMI-FR-WBKZ: one source per available document of the collection.
 ///
@@ -19,7 +25,14 @@ use super::{FileRef, IndexId, SourceFile, MAX_FILE_BYTES};
 /// a skip with a fixed reason, so the pass drops what the index held for it and
 /// carries on. An unavailable document, and one that left the collection, is not
 /// listed at all, so a pass removes its chunks (BMI-FR-MWNQ).
-pub(super) fn collect_documents<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<SourceFile> {
+///
+/// BMI-FR-MWFJ: `held` is the revision the index holds for each document. A
+/// document that comes back unchanged keeps its chunks, and its text is
+/// neither read nor hashed.
+pub(super) fn collect_documents<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    held: &HashMap<String, String>,
+) -> Vec<SourceFile> {
     let (Some(collection), Some(fs)) =
         (app.try_project_store::<DocumentsCollection>(), crate::fs::project_fs_state(app))
     else {
@@ -27,7 +40,7 @@ pub(super) fn collect_documents<R: tauri::Runtime>(app: &tauri::AppHandle<R>) ->
     };
     // DCL-FR-MSHW: with no project open or an unreadable store the collection
     // refuses, and the index is left with no documents.
-    let documents = match collection.documents_for_index(&fs, app) {
+    let documents = match collection.documents_for_index(&fs, app, held) {
         Ok(documents) => documents,
         Err(error) => {
             crate::documents::log::DocLog::log(
@@ -45,14 +58,19 @@ pub(super) fn collect_documents<R: tauri::Runtime>(app: &tauri::AppHandle<R>) ->
             index: IndexId::Documents,
             file: FileRef::document(document.id),
             text: match document.text {
-                Ok(text) if text.len() as u64 > MAX_FILE_BYTES => {
+                Some(Ok(text)) if text.len() as u64 > MAX_FILE_BYTES => {
                     Err(format!("exceeds the {MAX_FILE_BYTES}-byte ceiling"))
                 }
-                Ok(text) => Ok(text),
-                Err(reason) => Err(reason.to_string()),
+                Some(Ok(text)) => Ok(text),
+                Some(Err(reason)) => Err(reason.to_string()),
+                // The revision matches what the index holds, so `reconcile`
+                // keeps the chunks before it looks at the text. Should it
+                // not, the document is skipped, never indexed empty.
+                None => Err(UNCHANGED.to_string()),
             },
             // BMI-FR-FGGU: only a `markdown` document has headings to cut at.
             plain_text: document.format != DocumentFormat::Markdown,
+            revision: document.revision,
         })
         .collect()
 }

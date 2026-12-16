@@ -408,6 +408,17 @@ function seededTree(): any {
                 artifactType: "spec",
                 typeSource: "inferred",
               },
+              // EDT-FR-QHVR – EDT-FR-NXUD: a file with Gherkin fences, so the
+              // Gherkin treatments are answerable in a browser. See
+              // `MD_BODY_GHERKIN`.
+              {
+                id: "specifications/ui/GHK-gherkin.md",
+                name: "GHK-gherkin.md",
+                path: "specifications/ui/GHK-gherkin.md",
+                nodeKind: "file",
+                artifactType: "spec",
+                typeSource: "inferred",
+              },
               // CAD-FR-RLDM / EDT-FR-JFGN: a file with one CALM fence (the
               // "Business flow" template), so the CALM viewer and the CALM
               // diagram editor are answerable in a browser. See
@@ -1048,6 +1059,67 @@ down, the frontmatter region must collapse to its single-line summary bar
  * invalid fence. `MD_BODY_DIAGRAMS_OLD` is the earlier revision the Diff tab
  * compares against; its diagram differs in one node label.
  */
+/** EDT-FR-QHVR – EDT-FR-NXUD: Gherkin fences, with every kind of token. */
+const MD_BODY_GHERKIN = `# Checkout scenarios
+
+The acceptance criteria of the checkout, as the team wrote them.
+
+\`\`\`gherkin
+@checkout @smoke
+Feature: Checkout with a saved card
+  As a returning customer
+  I want to pay with the card I saved
+  So that I finish the order quickly
+
+  # The card fixture comes from the payments sandbox.
+  Background:
+    Given a customer "Ada" with a saved card
+    And the cart holds 2 items
+
+  Rule: a saved card skips the card form
+
+  Scenario: Pay with the saved card
+    // TODO: cover the 3-D Secure challenge
+    When Ada opens the checkout
+    And she selects "Pay with saved card"
+    Then the order is placed
+    But no card form is shown
+    * the receipt links to https://shop.example/orders
+
+  Scenario Outline: Pay in a currency
+    Given the store currency is <currency>
+    When Ada pays <amount>
+    Then the receipt shows "<shown>"
+
+    Examples:
+      | currency | amount | shown   |
+      | EUR      | 10.00  | €10.00  |
+      | USD      | 12.50  | $12.50  |
+
+  Scenario: Receipt text
+    Then the receipt reads:
+      """
+      Thank you, Ada.
+      # This line is part of the doc string.
+      """
+\`\`\`
+
+A fence with the \`feature\` alias and a fence in another language:
+
+\`\`\`feature
+Feature: Refunds
+  Scenario: Refund a paid order
+    Given a paid order
+    When the customer asks for a refund
+    Then the payment is returned
+\`\`\`
+
+\`\`\`ts
+// A TypeScript fence stays plain on the rich surface.
+const total = 10;
+\`\`\`
+`;
+
 const MD_BODY_DIAGRAMS = `# Diagrams fixture
 
 A paragraph before the diagram.
@@ -2643,6 +2715,7 @@ function seededArtifactBody(id: string): string {
   if (id.endsWith("EDT-editor.md")) return MD_BODY_FM;
   if (id.endsWith("CLM-calm-fence.md")) return MD_BODY_CALM_FENCE;
   if (id.endsWith("DIA-diagrams.md")) return MD_BODY_DIAGRAMS;
+  if (id.endsWith("GHK-gherkin.md")) return MD_BODY_GHERKIN;
   if (id.endsWith("MKP-markup.md")) return MD_BODY_MARKUP;
   if (id.endsWith("FID-fidelity.md")) return MD_BODY_FIDELITY;
   if (id.endsWith("SKILL.md")) return MD_BODY_SKILL;

@@ -19,19 +19,27 @@ import {
   fenceLanguage,
   tokenize,
   tokensByLine,
+  type TokenRole,
   type TokenSpan,
 } from "../state/syntaxHighlight";
+import { gherkinTokenClass, isGherkinFence } from "../state/gherkin";
+
+/** The class names of one token: Gherkin keywords also carry their kind (MIV-FR-EDFS). */
+function tokenClass(role: TokenRole, text: string, isGherkin: boolean): string {
+  return isGherkin ? gherkinTokenClass(role, text) : `hl hl--${role}`;
+}
 
 /** The text of one line, cut at its token bounds. */
-function lineRuns(line: string, spans: readonly TokenSpan[]): ReactNode {
+function lineRuns(line: string, spans: readonly TokenSpan[], isGherkin: boolean): ReactNode {
   if (spans.length === 0) return line;
   const out: ReactNode[] = [];
   let at = 0;
   spans.forEach((span, index) => {
     if (span.start > at) out.push(line.slice(at, span.start));
+    const text = line.slice(span.start, span.end);
     out.push(
-      <span key={index} className={`hl hl--${span.role}`}>
-        {line.slice(span.start, span.end)}
+      <span key={index} className={tokenClass(span.role, text, isGherkin)}>
+        {text}
       </span>,
     );
     at = span.end;
@@ -86,6 +94,7 @@ function HighlightedFence({
   language: string;
   label: string | null;
 }) {
+  const isGherkin = isGherkinFence(language);
   const lines = useMemo(() => {
     const spans = tokenize(text, language);
     return { rows: text.split("\n"), tokens: tokensByLine(text, spans) };
@@ -101,7 +110,7 @@ function HighlightedFence({
           {lines.rows.map((row, index) => (
             <Fragment key={index}>
               {index > 0 && "\n"}
-              {lineRuns(row, lines.tokens[index] ?? [])}
+              {lineRuns(row, lines.tokens[index] ?? [], isGherkin)}
             </Fragment>
           ))}
         </code>

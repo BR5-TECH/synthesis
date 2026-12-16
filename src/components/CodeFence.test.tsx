@@ -79,27 +79,43 @@ describe("Gherkin (MIV-FR-EDFS)", () => {
     "@payments",
     "Feature: Card capture",
     "  # A comment",
-    "  Scenario: A valid card",
+    "  // Another comment",
+    "  Scenario Outline: A valid card",
     '    Given a cart with "one" item',
     "    When the buyer pays",
     "    Then the order is paid",
     "    And no card is stored",
     "    But a token is",
+    "    * I open http://x/#a",
+    "    Examples:",
+    "      | <name> |",
   ].join("\n");
 
-  it.each(["gherkin", "feature"])("MIV-FR-EDFS: a %s fence colours the keywords, the tag, the string, and the comment", (info) => {
+  const spanOf = (text: string) => [...code().querySelectorAll(".hl")].find((s) => s.textContent === text);
+
+  it.each(["gherkin", "feature"])("MIV-FR-EDFS: a %s fence gives structure keywords, step keywords, and comment lines their treatments", (info) => {
     render(<CodeFence text={scenario} language={info} />);
     expect(fence().getAttribute("data-highlight")).toBe(info);
     expect(code().textContent).toBe(scenario);
-    for (const word of ["Given", "When", "Then", "And", "But"]) expect(roleOf(word)).toBe("hl hl--keyword");
-    const keywords = [...code().querySelectorAll(".hl--keyword")].map((s) => s.textContent).join(" ");
-    expect(keywords).toContain("Feature");
-    expect(keywords).toContain("Scenario");
-    const all = [...code().querySelectorAll(".hl")];
-    const tag = all.find((s) => s.textContent === "@payments");
-    expect(tag?.className).toBe("hl hl--meta");
-    expect(all.find((s) => s.textContent === '"one"')?.className).toBe("hl hl--string");
-    expect(all.find((s) => s.textContent?.includes("# A comment"))?.className).toBe("hl hl--comment");
+    for (const word of ["Given", "When", "Then", "And", "But", "*"]) {
+      expect(spanOf(word)?.className).toBe("hl hl--keyword hl--gherkin-step");
+    }
+    for (const word of ["Feature", "Scenario Outline", "Examples"]) {
+      expect(spanOf(word)?.className).toBe("hl hl--keyword hl--gherkin-structure");
+    }
+    expect(spanOf("  # A comment")?.className).toBe("hl hl--comment hl--gherkin-comment");
+    expect(spanOf("  // Another comment")?.className).toBe("hl hl--comment hl--gherkin-comment");
+    const comments = [...code().querySelectorAll(".hl--comment")].map((s) => s.textContent);
+    expect(comments).toEqual(["  # A comment", "  // Another comment"]);
+    expect(spanOf("@payments")?.className).toBe("hl hl--meta");
+    expect(spanOf('"one"')?.className).toBe("hl hl--string");
+    expect(spanOf("<name>")?.className).toBe("hl hl--variable");
+  });
+
+  it("MIV-FR-EDFS: a fence in another language keeps its plain token roles", () => {
+    render(<CodeFence text={"// note\nconst a = 1;"} language="ts" />);
+    expect(code().querySelector("[class*='hl--gherkin']")).toBeNull();
+    expect(spanOf("const")?.className).toBe("hl hl--keyword");
   });
 });
 

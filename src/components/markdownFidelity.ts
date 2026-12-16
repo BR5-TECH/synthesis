@@ -41,6 +41,7 @@ import { LiteralBacktick } from "./markdownBacktick";
 import { LinkNavigation } from "./linkNavigation";
 import type { LinkHost } from "./linkFollow";
 import { MermaidDiagrams } from "./markdownMermaid";
+import { GherkinHighlight } from "./markdownGherkin";
 import { markupExtensions } from "./markdownMarkup";
 import { RichClipboard } from "./richClipboard";
 
@@ -227,6 +228,9 @@ export function markdownExtensions(
     // EDT-FR-MOYS: a `mermaid` fence shows as its diagram. Decorations only, so
     // the fence round-trips as the plain fenced block it is (EDT-FR-67).
     MermaidDiagrams.configure({ editButton: diagramEditor }),
+    // EDT-FR-QHVR: a `gherkin` fence is highlighted. Decorations only, so the
+    // fence round-trips as the plain fenced block it is (EDT-FR-NXUD).
+    GherkinHighlight,
     // EDT-FR-QALB, EDT-FR-XPMC, EDT-FR-UYPS: HTML comments as vertical breaks,
     // alignment markers, and chips.
     ...markupExtensions,

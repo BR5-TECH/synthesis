@@ -56,8 +56,6 @@ const UNSTYLED = new Set([
   "rollback-confirm",
   "search-results",
   "draft-info__body",
-  // Bases whose modifiers carry the whole treatment.
-  "hl",
   // Modifiers that change nothing visually, kept as handles.
   "activity-bar__cluster--bottom",
   "changes-actions__split",

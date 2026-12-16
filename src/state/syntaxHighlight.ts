@@ -36,15 +36,26 @@ hljs.registerLanguage("dart", dart);
 hljs.registerLanguage("scala", scala);
 
 /**
- * ESH-FR-LMNI, MIV-FR-EDFS: Gherkin, with its own aliases `gherkin` and
- * `feature`, for the fenced code blocks of the Map issue view. It takes no part
- * in autodetection (ESH-FR-QBZJ): a prose file with "Given" and "When" in it
- * must not start to read as Gherkin.
+ * ESH-FR-LMNI, MIV-FR-EDFS, EDT-FR-QHVR: Gherkin, with its own aliases `gherkin`
+ * and `feature`, for the fenced code blocks of the Map issue view and of the rich
+ * surfaces. It takes no part in autodetection (ESH-FR-QBZJ): a prose file with
+ * "Given" and "When" in it must not start to read as Gherkin.
+ *
+ * EDT-FR-CMLB: the library grammar reads a `#` line as a comment. A `//` line is
+ * a comment too. The mode matches only at the start of a line, after spaces or
+ * tabs, so the `//` of a URL in a step stays step text.
  */
-hljs.registerLanguage("gherkin", (api) => ({
-  ...gherkin(api),
-  disableAutodetect: true,
-}));
+hljs.registerLanguage("gherkin", (api) => {
+  const base = gherkin(api);
+  return {
+    ...base,
+    contains: [
+      { scope: "comment", begin: /^[ \t]*\/\//, end: /$/ },
+      ...(base.contains ?? []),
+    ],
+    disableAutodetect: true,
+  };
+});
 
 /**
  * The roles a token can carry. Deliberately a small set of our own rather than

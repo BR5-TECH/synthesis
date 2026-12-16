@@ -31,6 +31,7 @@ fn artifact(index: IndexId, path: &str, text: &str) -> SourceFile {
         file: FileRef::artifact(path),
         text: Ok(text.to_string()),
         plain_text: false,
+        revision: None,
     }
 }
 
@@ -41,6 +42,7 @@ fn draft(draft_id: &str, path: &str, text: &str) -> SourceFile {
         file: FileRef::draft(draft_id, path),
         text: Ok(text.to_string()),
         plain_text: false,
+        revision: None,
     }
 }
 
@@ -51,6 +53,7 @@ fn unreadable(index: IndexId, path: &str, reason: &str) -> SourceFile {
         file: FileRef::artifact(path),
         text: Err(reason.to_string()),
         plain_text: false,
+        revision: None,
     }
 }
 

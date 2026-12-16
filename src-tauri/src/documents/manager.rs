@@ -7,7 +7,7 @@
 //! (DCL-FR-BAQY). Tauri types stay out of it; `commands.rs` and `lifecycle.rs`
 //! put the core on the application. The reading operations are in `reading.rs`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Mutex, MutexGuard};
@@ -103,6 +103,9 @@ pub(super) struct Inner {
     pub sources: Vec<StoredSource>,
     pub snapshot: DocumentsSnapshot,
     pub records: BTreeMap<String, DocRecord>,
+    /// DCL-FR-UHWJ: the folders the last refresh walked below the folder
+    /// sources.
+    pub folders: BTreeSet<String>,
     /// EMB-FR-JIJH: a refresh committed its snapshot since the open, so the
     /// snapshot describes the sources rather than the empty start.
     pub refreshed: bool,
@@ -190,6 +193,7 @@ impl DocumentsCollection {
             sources: stored.unwrap_or_default(),
             snapshot: DocumentsSnapshot::default(),
             records: BTreeMap::new(),
+            folders: BTreeSet::new(),
             refreshed: false,
         };
         drop(inner);
@@ -265,6 +269,12 @@ impl DocumentsCollection {
     pub fn project_key(&self) -> Option<String> {
         let inner = lock(&self.inner);
         inner.open.then(|| inner.project_key.clone())
+    }
+
+    /// DCL-FR-UHWJ: the folders the last refresh walked below the folder
+    /// sources.
+    pub fn walked_folders(&self) -> BTreeSet<String> {
+        lock(&self.inner).folders.clone()
     }
 
     /// The sources as stored, in order of first addition.
@@ -508,6 +518,7 @@ impl DocumentsCollection {
             }
             let changed = inner.snapshot != snapshot;
             inner.records = records;
+            inner.folders = std::mem::take(&mut discovery.folders);
             inner.snapshot = snapshot.clone();
             inner.refreshed = true;
             changed
@@ -666,6 +677,8 @@ fn log_refresh(
     }
     let unavailable_documents =
         snapshot.documents.iter().filter(|d| d.status == Availability::Unavailable).count();
+    let before: BTreeSet<&str> = previous.documents.iter().map(|d| d.id.as_str()).collect();
+    let after: BTreeSet<&str> = snapshot.documents.iter().map(|d| d.id.as_str()).collect();
     log.log(
         LogLevel::Info,
         "documents refreshed",
@@ -673,6 +686,8 @@ fn log_refresh(
             "sources" => snapshot.sources.len(),
             "documents" => snapshot.documents.len(),
             "unavailable_documents" => unavailable_documents,
+            "added" => after.difference(&before).count(),
+            "removed" => before.difference(&after).count(),
             "changed" => changed,
             "duration_ms" => started.elapsed().as_millis() as u64,
         },

@@ -28,6 +28,7 @@ pub mod model;
 pub mod reading;
 mod text_lookup;
 mod typed;
+pub mod watch_pump;
 pub mod watcher;
 
 #[cfg(test)]

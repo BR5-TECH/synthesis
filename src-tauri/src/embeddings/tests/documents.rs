@@ -183,3 +183,33 @@ fn a_branch_change_keeps_the_documents_layer() {
     assert_eq!(layer(&h), before);
     assert_eq!(document_chunks(&h), 1);
 }
+
+// EMB-FR-VRRN, BMI-FR-MWFJ: a pass over a document whose revision did not
+// change embeds nothing and reads none of its text. The file gets new text of
+// the same size with its old modification time, so the collection keeps its
+// revision: had the pass read the file, the index would hold the new word.
+#[test]
+fn an_unchanged_document_is_not_read_or_embedded_again() {
+    use crate::bm25_index::{search, IndexId};
+    let h = Harness::new();
+    let docs = Docs::manage(&h);
+    docs.write("manual.md", MANUAL);
+    docs.ready(&h);
+    assert_eq!(document_chunks(&h), 1);
+    let embedded = h.embedded();
+
+    let path = docs.dir.path().join("manual.md");
+    let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+    docs.write("manual.md", &MANUAL.replace("public", "secret"));
+    std::fs::File::options().write(true).open(&path).unwrap().set_modified(modified).unwrap();
+    Docs::refresh(&h);
+    h.pass_scope(PassScope::DOCUMENTS);
+    h.settle(Instant::now() + LATER);
+
+    let hits =
+        |word: &str| search(&h.app.state::<Bm25Indexer>(), &[IndexId::Documents], word, 5).len();
+    assert_eq!(hits("public"), 1, "the index keeps the text it read before");
+    assert_eq!(hits("secret"), 0, "the file was not read again");
+    assert_eq!(document_chunks(&h), 1);
+    assert_eq!(h.embedded(), embedded, "nothing is embedded for it");
+}

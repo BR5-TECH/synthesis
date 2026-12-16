@@ -9,6 +9,7 @@ fn document(id: &str, text: &str, plain_text: bool) -> SourceFile {
         file: FileRef::document(id),
         text: Ok(text.to_string()),
         plain_text,
+        revision: None,
     }
 }
 
@@ -160,6 +161,7 @@ fn a_skipped_document_loses_its_chunks() {
             file: FileRef::document("doc-a"),
             text: Err("has no extractable text".to_string()),
             plain_text: true,
+            revision: None,
         }],
         PassScope::DOCUMENTS,
     );
@@ -199,4 +201,92 @@ fn the_documents_read_flag_goes_with_the_documents_part() {
     full.documents_fed = true;
     assert!(full.only_documents().documents_fed());
     assert!(pass(&full, Vec::new(), PassScope::DRAFTS).documents_fed());
+}
+
+/// A document source at `revision`, with `text` or, for `None`, the marker of a
+/// document the collection did not read because it was unchanged.
+fn revised(id: &str, revision: &str, text: Option<&str>) -> SourceFile {
+    SourceFile {
+        index: IndexId::Documents,
+        file: FileRef::document(id),
+        text: text.map(str::to_string).ok_or_else(|| "is unchanged".to_string()),
+        plain_text: true,
+        revision: Some(revision.to_string()),
+    }
+}
+
+// BMI-FR-MWFJ: a document whose revision the index holds keeps its chunks, and
+// its text is not looked at. A new revision with new text replaces them.
+#[test]
+fn a_document_with_a_held_revision_keeps_its_chunks() {
+    let first = pass(
+        &IndexSet::default(),
+        vec![revised("doc-a", "r1", Some("wombat burrow"))],
+        PassScope::DOCUMENTS,
+    );
+    assert_eq!(first.document_revisions().get("doc-a").map(String::as_str), Some("r1"));
+
+    let (second, stats) =
+        pass_with_stats(&first, vec![revised("doc-a", "r1", None)], PassScope::DOCUMENTS);
+    assert_eq!(stats.files_unchanged, 1);
+    assert_eq!(stats.files_skipped, 0);
+    assert_eq!(search_snapshot(&second, &[IndexId::Documents], "wombat", 5).len(), 1);
+
+    let third =
+        pass(&second, vec![revised("doc-a", "r2", Some("numbat termites"))], PassScope::DOCUMENTS);
+    assert!(search_snapshot(&third, &[IndexId::Documents], "wombat", 5).is_empty());
+    assert_eq!(search_snapshot(&third, &[IndexId::Documents], "numbat", 5).len(), 1);
+    assert_eq!(third.document_revisions().get("doc-a").map(String::as_str), Some("r2"));
+}
+
+// BMI-FR-MWFJ: a new revision with the same text keeps the chunks and records
+// the new revision, so the next pass does not read the document again.
+#[test]
+fn a_new_revision_with_the_same_text_records_the_revision() {
+    let first = pass(
+        &IndexSet::default(),
+        vec![revised("doc-a", "r1", Some("wombat burrow"))],
+        PassScope::DOCUMENTS,
+    );
+    let (second, stats) = pass_with_stats(
+        &first,
+        vec![revised("doc-a", "r2", Some("wombat burrow"))],
+        PassScope::DOCUMENTS,
+    );
+    assert_eq!(stats.files_unchanged, 1);
+    assert_eq!(second.document_revisions().get("doc-a").map(String::as_str), Some("r2"));
+
+    let (third, stats) =
+        pass_with_stats(&second, vec![revised("doc-a", "r2", None)], PassScope::DOCUMENTS);
+    assert_eq!(stats.files_unchanged, 1);
+    assert_eq!(search_snapshot(&third, &[IndexId::Documents], "wombat", 5).len(), 1);
+}
+
+// BMI-FR-MWFJ: the marker of an unchanged document whose revision the index
+// does not hold is a skip. The document is never indexed with empty text.
+#[test]
+fn an_unread_document_the_index_does_not_hold_is_skipped() {
+    let first = pass(
+        &IndexSet::default(),
+        vec![revised("doc-a", "r1", Some("wombat burrow"))],
+        PassScope::DOCUMENTS,
+    );
+    let (second, stats) =
+        pass_with_stats(&first, vec![revised("doc-a", "r9", None)], PassScope::DOCUMENTS);
+    assert_eq!(stats.files_skipped, 1);
+    assert_eq!(second.file_count(IndexId::Documents), 0);
+    assert!(second.document_revisions().is_empty());
+}
+
+// BMI-FR-MWFJ: only the `documents` index holds revisions.
+#[test]
+fn only_documents_carry_a_revision() {
+    let index = pass(
+        &IndexSet::default(),
+        vec![document("doc-a", "wombat", true), revised("doc-b", "r1", Some("echidna"))],
+        PassScope::DOCUMENTS,
+    );
+    let held = index.document_revisions();
+    assert_eq!(held.len(), 1);
+    assert_eq!(held.get("doc-b").map(String::as_str), Some("r1"));
 }

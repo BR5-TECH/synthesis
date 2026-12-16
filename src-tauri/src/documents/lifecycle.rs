@@ -27,7 +27,7 @@ use super::model::{
     StoredSource,
 };
 use super::typed::{worktree_type_sources, TypeSources};
-use super::watcher::{watch_targets, DocumentsWatcher};
+use super::watcher::{watch_targets, DocumentsWatcher, WatchReport};
 
 /// DCL-FR-PTRP: the event that carries the whole snapshot to the frontend.
 pub const DOCUMENTS_CHANGED: &str = "documents-changed";
@@ -171,9 +171,17 @@ pub fn run_refresh<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> RefreshOutco
     outcome
 }
 
-/// DCL-FR-ZYQC: watch exactly the available sources. The watch is replaced only
-/// when the set of targets changed, so a refresh that a watched change caused
-/// does not tear down the watch that reported it.
+/// DCL-FR-ZYQC, DCL-FR-NUGE: watch the sources. The watch is replaced only
+/// when the set of targets changed, when it is not armed, or when the degraded
+/// timer asked for a new arm, so a refresh that a watched change caused does
+/// not tear down the watch that reported it.
+///
+/// DCL-FR-ZZWW: an arm that installed a watch asks for one more refresh, which
+/// sees every change that occurred while the paths were registered. That
+/// refresh finds the watch in place and arms nothing, so it asks for no other.
+/// It runs one debounce after the arm: an operating system watch can need a
+/// moment after its registration before it reports changes (FSEvents restarts
+/// its stream), and a change in that moment is also caught.
 fn rearm_watch<R: tauri::Runtime>(app: &tauri::AppHandle<R>, collection: &DocumentsCollection) {
     let Some(watcher) = app.try_project_store::<DocumentsWatcher>() else {
         return;
@@ -183,16 +191,111 @@ fn rearm_watch<R: tauri::Runtime>(app: &tauri::AppHandle<R>, collection: &Docume
         return;
     };
     let targets = watch_targets(&snapshot.sources);
-    if watcher.targets() == targets && (watcher.is_armed() || targets.is_empty()) {
-        return;
-    }
+    let folders = collection.walked_folders();
+    let forced = watcher.take_rearm_request();
     let handle = app.clone();
-    watcher.watch(targets, app, move || request_refresh(&handle));
+    let arm = watcher.watch_unless_in_place(targets, forced, app, move |report| {
+        on_watch_report(&handle, report)
+    });
+    let Some(outcome) = arm else {
+        // DCL-FR-UHWJ: the folders this refresh found new get a watch of their
+        // own where the platform does not add one. DCL-FR-NUGE: an unavailable
+        // source whose parents appeared is watched nearer to its path. In both
+        // cases one refresh catches what changed before the registration
+        // (DCL-FR-ZZWW); it finds nothing new to register, so it asks for no
+        // other.
+        let registered = watcher.register_new_folders(&folders, app).is_some();
+        if watcher.move_fallbacks_nearer() || registered {
+            request_catch_up_refresh(app);
+        }
+        ensure_degraded_timer(app);
+        return;
+    };
+    watcher.set_covered_folders(folders);
     // DCL-FR-XHSJ: a close that landed while this refresh ran must not leave a
     // watch behind.
     if !collection.is_open() {
         watcher.stop();
+        return;
     }
+    if outcome.armed {
+        request_catch_up_refresh(app);
+    }
+    ensure_degraded_timer(app);
+}
+
+/// DCL-FR-ZZWW: ask for a refresh one debounce from now, in the background.
+/// A close in between makes it a refresh that commits nothing.
+fn request_catch_up_refresh<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let Some(watcher) = app.try_project_store::<DocumentsWatcher>() else {
+        return;
+    };
+    watcher.delayed.fetch_add(1, Ordering::SeqCst);
+    let app = app.clone();
+    crate::project_scope::context::thread_spawn(move || {
+        std::thread::sleep(super::watcher::DEBOUNCE);
+        let open = app.try_project_store::<DocumentsCollection>().is_some_and(|c| c.is_open());
+        if open {
+            request_refresh(&app);
+        }
+        if let Some(watcher) = app.try_project_store::<DocumentsWatcher>() {
+            watcher.delayed.fetch_sub(1, Ordering::SeqCst);
+        }
+    });
+}
+
+/// DCL-FR-ZYQC, DCL-FR-HWLW: a report of the watch costs one refresh. An error
+/// report also makes the watch degraded, because changes may be lost.
+pub(super) fn on_watch_report<R: tauri::Runtime>(app: &tauri::AppHandle<R>, report: WatchReport) {
+    // DCL-FR-XHSJ: a report that arrives after the close changes nothing.
+    if !app.try_project_store::<DocumentsCollection>().is_some_and(|c| c.is_open()) {
+        return;
+    }
+    if let WatchReport::Failed(cause) = report {
+        app.log(
+            LogLevel::Warn,
+            "documents watch reported an error",
+            crate::log_fields! { "cause" => cause },
+        );
+        if let Some(watcher) = app.try_project_store::<DocumentsWatcher>() {
+            watcher.note_degraded(app);
+        }
+        ensure_degraded_timer(app);
+    }
+    request_refresh(app);
+}
+
+/// DCL-FR-WABP: while the watch is degraded, run a refresh every interval, and
+/// arm the watch again in it, so a watch that registers every path ends the
+/// degraded state. One timer thread runs at most. It ends when the watch is no
+/// longer degraded, and at once on a stop.
+pub fn ensure_degraded_timer<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let Some(watcher) = app.try_project_store::<DocumentsWatcher>() else {
+        return;
+    };
+    if !watcher.is_degraded() || watcher.timer_running.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    crate::project_scope::context::thread_spawn(move || {
+        let Some(watcher) = app.try_project_store::<DocumentsWatcher>() else {
+            return;
+        };
+        loop {
+            let epoch = watcher.timer_epoch();
+            if watcher.is_degraded() && watcher.wait_interval(epoch) && watcher.is_degraded() {
+                watcher.request_rearm();
+                request_refresh(&app);
+                continue;
+            }
+            watcher.timer_running.store(false, Ordering::SeqCst);
+            // The watch became degraded again after the check above, and no
+            // other timer started for it.
+            if !watcher.is_degraded() || watcher.timer_running.swap(true, Ordering::SeqCst) {
+                return;
+            }
+        }
+    });
 }
 
 /// DCL-FR-LRUP: add `requested`, persist the list, run a refresh, and answer with

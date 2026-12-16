@@ -1,0 +1,17 @@
+/* EDT-FR-GKWT, MIV-FR-EDFS: the outline of a Gherkin fence and its steps read
+   as two groups. A structure keyword (Feature, Scenario, Examples) keeps the
+   keyword colour and is bold, so it reads as a heading. A step keyword (Given,
+   When, Then, And, But, *) takes the type colour, so the step verbs make one
+   column of a second hue. Two classes, so the rule wins over the .hl roles
+   of `kit.css`, which loads later. Both colours meet 4.5:1 on the code ground. */
+.hl.hl--gherkin-structure { font-weight: 700; }
+.hl.hl--gherkin-step { color: var(--code-type); font-weight: 500; }
+
+/* EDT-FR-CMLB: a `#` or `//` comment line recedes: the comment gray, in italic. */
+.hl.hl--gherkin-comment { font-style: italic; }
+
+/* EDT-FR-49: a Find match on a token keeps the colour that every other match
+   has. ProseMirror can put the match class and the token classes on one span,
+   and the step rule above would then win over the one-class find rules. */
+.hl.find-match { color: inherit; }
+.hl.find-match--current { color: var(--bg-canvas); }

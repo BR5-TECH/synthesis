@@ -28,6 +28,7 @@ Where the author answers work that has stopped to ask them something. A graduati
 14. **GEA-FR-VIPR** Until the backend has accepted the set and published the updated run state, the run is still rendered as waiting on the author: no part of this surface shows it as resumed, running, or answered on the strength of the call having been made.
 15. **GEA-FR-TEMG** A refusal renders inline at the foot of the block (per `DQA-discussion-question-answering.md` DQA-FR-WKTP) with every entered answer and note intact and every question still reachable, so the author corrects what was refused rather than typing the set again.
 16. **GEA-FR-RZQX** A model's proposed answer is **clarification metadata and never an answer**: this surface preselects no response from one, prefills no own-answer field from one, and treats a `Medium`, `Low`, or `Not confident` proposal as answering nothing.
+17. **GEA-FR-PXNE** An escalation that a remote A2A agent raised (per `../tools/ESU-escalate-to-user-tool.md` ESU-FR-GGKI) renders and is answered as every other escalation of a run, through `answer_graduation_escalation`. Nothing on this surface tells it apart.
 17. **GEA-FR-QKDA** The author's effective answer is theirs to give and to change on every question.
 18. **GEA-FR-NPUV** This surface renders no confidence indicator, that being a value a later UI contract may require and this one does not.
 19. **GEA-FR-SKWP** It renders the internal field names of a proposed response nowhere — a response reads as its summary and its description and as nothing else.

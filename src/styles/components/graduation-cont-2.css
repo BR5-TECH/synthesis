@@ -390,7 +390,17 @@
    widget the author has stepped into rather than the document itself, which is
    the one thing this surface must not read as. What says the caret is here is
    the caret. */
-.diff-run { position: relative; cursor: text; min-width: 0; flex: 1; }
+.diff-run {
+  position: relative;
+  cursor: text;
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  /* DFV-FR-BNDX: where the sign stands, in the page margin left of the text
+     edge. The sign is placed against the run's document, which ProseMirror
+     positions and which starts at the text edge on a page and in a pane. */
+  --diff-sign-left: calc(-1 * var(--diff-bleed, 0px));
+}
 .diff-run__doc:focus-visible { outline: none; }
 /* The run's own blocks are laid out by `.doc`, exactly as the Editor lays them
    out — except at its edges, where the run is a passage of a larger reading
@@ -402,37 +412,68 @@
 
 /* DFV-FR-19: the marking, carried by the decorations the run applies to the
    blocks of its document rather than by wrappers around them — a wrapper would
-   be content, and content is what the serialiser writes to disk. The geometry
-   matches `.diff-block` above so a marked run and a removed block rendered
-   beside it line their text up on one measure. */
-.diff-run { padding: 2px var(--sp-2); }
-.diff-run [data-mark] {
-  position: relative;
-  padding-left: calc(12px + var(--sp-2));
-  border-radius: var(--r-sm);
+   be content, and content is what the serialiser writes to disk.
+
+   DFV-FR-BNDX: a marked block is a band from edge to edge of the page. The
+   band is a border image that goes out past the block's box on both sides,
+   and the page (or, in Side-by-side, the run that is its pane's page) clips it
+   at its inner edge. So the band reaches both edges whatever indents or aligns
+   the block, and the text keeps its place. A joined block (`data-join`) paints
+   the gap down to the next band as well, so adjacent marked blocks read as one
+   band (`hunk-blocks.css` `.hunk-band--joined` is the model). The tints are
+   opaque, so where the next band paints over the reach there is no seam. */
+.diff-rich--split .diff-run {
+  padding: 0 var(--diff-bleed);
+  overflow: clip;
 }
-.diff-run [data-mark="added"] { background: var(--diff-add-bg); }
-.diff-run [data-mark="removed"] { background: var(--diff-del-bg); }
+/* In Side-by-side a row is as tall as its taller half, and the run stretches
+   to it as a grid item. The band of the run's last block reaches down past
+   the block, and the run clips it at the bottom of the row, so the band meets
+   the band of the next row with no gap, as a static block does. */
+.diff-rich--split .diff-run__doc > [data-mark="added"]:last-child,
+.diff-rich--split .diff-run__doc > [data-mark="removed"]:last-child,
+.diff-rich--split .diff-run__doc > :last-child > li[data-mark="added"]:last-child,
+.diff-rich--split .diff-run__doc > :last-child > li[data-mark="removed"]:last-child {
+  border-image-outset: 0 100vw 100vh;
+}
+.diff-run [data-mark] {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+.diff-run [data-mark="added"] { --band-bg: var(--diff-add-bg); background: var(--diff-add-bg); }
+.diff-run [data-mark="removed"] { --band-bg: var(--diff-del-bg); background: var(--diff-del-bg); }
+.diff-run [data-mark="added"],
+.diff-run [data-mark="removed"] {
+  border-image: linear-gradient(var(--band-bg), var(--band-bg)) 0 fill / 0 / 0 100vw;
+}
+.diff-run [data-join="true"] {
+  border-image-outset: 0 100vw var(--hunk-join);
+}
 /* DFV-FR-41: the sign character, so an addition and a removal are told apart
    without the tint. `attr()` rather than a rule per mark, and a pseudo-element
-   rather than a node, so nothing here is selectable, editable, or serialised. */
+   rather than a node, so nothing here is selectable, editable, or serialised.
+   The block is not positioned, so the sign is placed against the run's
+   document: it stands in the page margin whatever indents or aligns the
+   block, and a code block's own scroll box does not clip it. With no `top`, it stays level with
+   the block's first line. */
 .diff-run [data-glyph]::before {
   content: attr(data-glyph);
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 12px;
+  left: var(--diff-sign-left);
+  width: var(--diff-bleed, 12px);
+  text-align: center;
   font-family: var(--font-mono);
+  font-style: normal;
+  font-weight: normal;
   color: var(--fg-3);
   user-select: none;
   pointer-events: none;
 }
-/* A table row is the one marked unit that cannot carry the glyph itself: a
-   `::before` on a `tr` is laid out as an anonymous cell — a phantom leading
-   column the width of the padding — and padding on a row is dropped outright.
-   Its first cell carries both instead, which puts the sign in the same place
-   relative to the text as everywhere else. */
-.diff-run tr[data-mark] { padding-left: 0; border-radius: 0; }
+/* A table row is the one marked unit that cannot carry the band or the glyph
+   itself: a `::before` on a `tr` is laid out as an anonymous cell — a phantom
+   leading column — and a row takes no border image. Its cells carry the tint,
+   and its first cell the sign. */
+.diff-run tr[data-mark] { border-image: none; }
 .diff-run tr[data-glyph]::before { content: none; }
 .diff-run tr[data-glyph] > :first-child {
   position: relative;
@@ -500,6 +541,10 @@
   border: 1px solid var(--border-1);
   border-radius: var(--doc-page-radius);
   box-shadow: var(--shadow-2);
+  /* DFV-FR-BNDX: the page margin a band goes out into, and the edge that
+     clips it. */
+  --diff-bleed: var(--doc-page-gutter);
+  overflow-x: clip;
 }
 /* DFV-FR-38: in Side-by-side each revision occupies a page of its own, the two
    set on one field with the field showing between them, so the pair reads as
@@ -507,7 +552,11 @@
    The rows are laid out cell-by-cell for alignment, so the pages are drawn
    behind them as two continuous sheets rather than per row — a border on each
    cell would rule the file into strips. */
-.diff-rich--split { background: var(--doc-field-bg); }
+.diff-rich--split {
+  background: var(--doc-field-bg);
+  /* DFV-FR-BNDX: the margin of a pane's page, which a band goes out into. */
+  --diff-bleed: calc(12px + var(--sp-3));
+}
 .diff-rich--split .diff-sbs__scroll { padding: var(--doc-page-inset); }
 /* The sheets hang off the ROWS' own wrapper rather than off the scroller.
    An absolutely positioned child of a scroll container is laid out against that
@@ -550,8 +599,10 @@
 }
 .diff-rich--split .diff-sbs__heading { background: var(--doc-field-bg); }
 /* Two columns cannot each hold a full page's margins, so the split view keeps
-   the typography and gives up the page padding. */
-.diff-rich--split .diff-block { padding: 2px var(--sp-3); }
+   the typography and gives up the page padding. The cell is the page there, so
+   a static block's own box reaches its edges and its padding is the margin
+   (DFV-FR-BNDX). */
+.diff-rich--split .diff-block { --diff-reach: 0px; padding: 2px var(--diff-bleed); }
 
 /* DFV-FR-33 – DFV-FR-35: a Flow's rich reading is its graph. Each entry — the
    Flow's own fields, a node, a connection — is a card carrying its marking as a
@@ -605,19 +656,29 @@
 .diff-flow__label { color: var(--fg-3); flex: none; min-width: 58px; }
 .diff-flow__was { text-decoration: line-through; color: var(--fg-3); }
 
-/* DFV-FR-19: rich marking is applied to a whole block and never inside one. */
+/* DFV-FR-19: rich marking is applied to a whole block and never inside one.
+   DFV-FR-BNDX: on a page the band goes out into the page margin on both sides,
+   as the run's bands do, and the sign stands in that margin. Static blocks
+   touch one another and the runs beside them, so they need no join. */
 .diff-block {
-  display: flex;
-  gap: var(--sp-2);
-  padding: 2px var(--sp-2);
-  border-radius: var(--r-sm);
+  --diff-reach: var(--diff-bleed, 0px);
+  position: relative;
+  padding: 2px 0;
 }
-.diff-block[data-mark="added"] { background: var(--diff-add-bg); }
-.diff-block[data-mark="removed"] { background: var(--diff-del-bg); }
+.diff-block[data-mark="added"] { --band-bg: var(--diff-add-bg); background: var(--diff-add-bg); }
+.diff-block[data-mark="removed"] { --band-bg: var(--diff-del-bg); background: var(--diff-del-bg); }
+.diff-block[data-mark="added"],
+.diff-block[data-mark="removed"] {
+  border-image: linear-gradient(var(--band-bg), var(--band-bg)) 0 fill / 0 /
+    0 var(--diff-reach) 0 var(--diff-reach);
+}
 .diff-block[data-mark="filler"] { opacity: 0.4; }
 .diff-block__marker {
-  width: 12px;
-  flex: none;
+  position: absolute;
+  left: calc(-1 * var(--diff-reach));
+  top: 2px;
+  width: var(--diff-bleed, 12px);
+  text-align: center;
   font-family: var(--font-mono);
   color: var(--fg-3);
   user-select: none;

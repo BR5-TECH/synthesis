@@ -33,8 +33,8 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import { Editor, EditorContent, Extension, useEditor } from "@tiptap/react";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Editor, EditorContent, Extension, useEditor, type AnyExtension } from "@tiptap/react";
+import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { logDebug, logWarn } from "../logging";
@@ -180,12 +180,6 @@ function wordDecorations(
   return out;
 }
 
-/**
- * Every unit carries `data-mark`, including an unchanged one, so the treatment
- * is a property of the rendering rather than something only changed blocks have
- * — which is what lets the marker glyph and the read/write distinction be
- * expressed once in the stylesheet.
- */
 /** The node a block of this kind is, in the schema the run is edited with. */
 const NODE_OF: Record<string, readonly string[]> = {
   heading: ["heading"],
@@ -199,9 +193,101 @@ const NODE_OF: Record<string, readonly string[]> = {
   comment: ["htmlComment"],
 };
 
+/** The block kind of a schema node: the reverse of `NODE_OF`. */
+const KIND_OF: Record<string, string> = Object.fromEntries(
+  Object.entries(NODE_OF).flatMap(([kind, names]) => names.map((name) => [name, kind])),
+);
+
+/** The attributes that say how one unit is marked. */
+type UnitAttrs = Record<string, string>;
+
+/**
+ * The spec of a unit's node decoration. It holds the unit's attributes, so the
+ * marking can be read back from the decoration set after an edit.
+ */
+interface UnitSpec {
+  diffUnit: UnitAttrs;
+}
+
+/**
+ * A unit of the document together with the marking it carries. A unit with no
+ * marking (`attrs` null) gets no decoration, but it still stands between the
+ * units around it, so no band joins across it.
+ */
+interface PlacedUnit {
+  pos: number;
+  node: PmNode;
+  attrs: UnitAttrs | null;
+}
+
+/**
+ * Every unit carries `data-mark`, including an unchanged one, so the treatment
+ * is a property of the rendering rather than something only changed blocks have
+ * — which is what lets the marker glyph and the read/write distinction be
+ * expressed once in the stylesheet.
+ */
+function unitAttrs(unit: RichUnitMark): UnitAttrs {
+  return {
+    "data-mark": unit.mark,
+    "data-kind": unit.kind,
+    // DFV-FR-EQOM: the blocks the change ruler marks.
+    ...(unit.mark === "added"
+      ? { "data-change": "add" }
+      : unit.mark === "removed"
+        ? { "data-change": "del" }
+        : {}),
+    // DFV-FR-41 / DFV-FR-19: the sign character, so an addition and a
+    // removal are told apart without the tint. Drawn by the stylesheet from
+    // this attribute rather than inserted into the document, because
+    // anything inserted into the document is content the author can type
+    // into and the serialiser would write to disk.
+    ...(unit.mark === "added"
+      ? { "data-glyph": "+" }
+      : unit.mark === "removed"
+        ? { "data-glyph": "\u2212" }
+        : {}),
+  };
+}
+
+function isMarked(attrs: UnitAttrs | null): boolean {
+  const mark = attrs?.["data-mark"];
+  return mark === "added" || mark === "removed";
+}
+
+/**
+ * The node decorations of the placed units.
+ *
+ * DFV-FR-BNDX: a marked unit is **joined**
+ * when the next unit after its end is marked too: it paints the gap down to
+ * that unit, so two adjacent marked blocks read as one band.
+ */
+function unitDecorations(placed: PlacedUnit[]): Decoration[] {
+  return placed.flatMap((unit, index) => {
+    if (!unit.attrs) return [];
+    const end = unit.pos + unit.node.nodeSize;
+    // The units nested inside this one come next in document order. They are
+    // part of its band, not the block after it.
+    let next = index + 1;
+    while (next < placed.length && placed[next].pos < end) next += 1;
+    const joined =
+      isMarked(unit.attrs) && next < placed.length && isMarked(placed[next].attrs);
+    const spec: UnitSpec = { diffUnit: unit.attrs };
+    return Decoration.node(
+      unit.pos,
+      end,
+      {
+        ...unit.attrs,
+        ...(joined ? { "data-join": "true" } : {}),
+      },
+      spec,
+    );
+  });
+}
+
 function buildDecorations(doc: PmNode, units: RichUnitMark[]): DecorationSet {
   const found = markableUnits(doc);
-  const decorations: Decoration[] = [];
+  const placed: PlacedUnit[] = [];
+  const words: Decoration[] = [];
   for (const [index, { pos, node }] of found.entries()) {
     const unit = units[index];
     if (!unit) break;
@@ -215,33 +301,76 @@ function buildDecorations(doc: PmNode, units: RichUnitMark[]): DecorationSet {
     // marking stops there. What is marked is right; what is past the
     // disagreement is simply unmarked.
     if (!NODE_OF[unit.kind]?.includes(node.type.name)) break;
-    decorations.push(
-      Decoration.node(pos, pos + node.nodeSize, {
-        "data-mark": unit.mark,
-        "data-kind": unit.kind,
-        // DFV-FR-EQOM: the blocks the change ruler marks.
-        ...(unit.mark === "added"
-          ? { "data-change": "add" }
-          : unit.mark === "removed"
-            ? { "data-change": "del" }
-            : {}),
-        // DFV-FR-41 / DFV-FR-19: the sign character, so an addition and a
-        // removal are told apart without the tint. Drawn by the stylesheet from
-        // this attribute rather than inserted into the document, because
-        // anything inserted into the document is content the author can type
-        // into and the serialiser would write to disk.
-        ...(unit.mark === "added"
-          ? { "data-glyph": "+" }
-          : unit.mark === "removed"
-            ? { "data-glyph": "−" }
-            : {}),
-      }),
-    );
+    placed.push({ pos, node, attrs: unitAttrs(unit) });
     if (unit.ranges?.length) {
-      decorations.push(...wordDecorations(node, pos, unit.ranges, unit.basis));
+      words.push(...wordDecorations(node, pos, unit.ranges, unit.basis));
     }
   }
-  return DecorationSet.create(doc, decorations);
+  return DecorationSet.create(doc, [...unitDecorations(placed), ...words]);
+}
+
+/** The diffUnit spec of a decoration, when it is a unit's node decoration. */
+function unitSpecOf(decoration: Decoration): UnitAttrs | undefined {
+  return (decoration.spec as Partial<UnitSpec>).diffUnit;
+}
+
+/**
+ * DFV-FR-56: the marking after an edit the comparison has not caught up with.
+ *
+ * Mapping keeps a unit's decoration while the edit stays inside the unit. An
+ * edit that splits a unit (Enter) or joins two (Backspace at the start of one)
+ * leaves a span that is no longer one node, and ProseMirror drops that
+ * decoration. Here each unit without a decoration takes the marking of the
+ * unit it came from, so a block split in two keeps its tint on both parts until
+ * the comparison is re-derived. The joins are then computed again, because the
+ * edit can change which units are adjacent.
+ */
+function repairDecorations(
+  tr: Transaction,
+  before: DecorationSet,
+  mapped: DecorationSet,
+  doc: PmNode,
+): DecorationSet {
+  const back = tr.mapping.invert();
+  const placed: PlacedUnit[] = [];
+  for (const { pos, node } of markableUnits(doc)) {
+    const end = pos + node.nodeSize;
+    const own = mapped
+      .find(pos, end, (spec) => (spec as Partial<UnitSpec>).diffUnit != null)
+      .find((d) => d.from === pos && d.to === end);
+    let attrs = own ? unitSpecOf(own) : undefined;
+    if (!attrs) {
+      // The position just inside the unit, in the document before the edit.
+      const at = back.map(pos + 1);
+      const holder = before
+        .find(at, at, (spec) => (spec as Partial<UnitSpec>).diffUnit != null)
+        .filter((d) => d.from < at && at < d.to)
+        .sort((a, b) => a.to - a.from - (b.to - b.from))[0];
+      const inherited = holder ? unitSpecOf(holder) : undefined;
+      if (inherited) {
+        attrs = {
+          ...inherited,
+          "data-kind": KIND_OF[node.type.name] ?? inherited["data-kind"],
+        };
+      }
+    }
+    // A unit that came from no unit (a block inserted at a boundary) is
+    // unmarked until the comparison is re-derived. It still carries
+    // `data-mark`, as every unit does, and it stands between the units around
+    // it, so no band joins across it.
+    placed.push({
+      pos,
+      node,
+      attrs:
+        attrs ?? unitAttrs({ mark: "none", kind: KIND_OF[node.type.name] ?? node.type.name }),
+    });
+  }
+  const words = mapped.find(
+    undefined,
+    undefined,
+    (spec) => (spec as Partial<UnitSpec>).diffUnit == null,
+  );
+  return DecorationSet.create(doc, [...unitDecorations(placed), ...words]);
 }
 
 interface DiffMarksOptions {
@@ -269,10 +398,11 @@ const DiffMarks = Extension.create<DiffMarksOptions>({
         key: diffMarksKey,
         state: {
           init: (_config, state) => buildDecorations(state.doc, read()),
-          apply: (tr, set, _old, next) =>
-            tr.getMeta(diffMarksKey)
-              ? buildDecorations(next.doc, read())
-              : set.map(tr.mapping, tr.doc),
+          apply: (tr, set, _old, next) => {
+            if (tr.getMeta(diffMarksKey)) return buildDecorations(next.doc, read());
+            const mapped = set.map(tr.mapping, tr.doc);
+            return tr.docChanged ? repairDecorations(tr, set, mapped, next.doc) : mapped;
+          },
         },
         props: {
           decorations: (state) => diffMarksKey.getState(state) ?? null,
@@ -281,6 +411,26 @@ const DiffMarks = Extension.create<DiffMarksOptions>({
     ];
   },
 });
+
+/**
+ * The extension set of a run, live or drawn.
+ *
+ * The Editor's own set (EDT-FR-68), without the empty paragraph it keeps after
+ * a final list, heading, or code block. A run is a passage of a larger
+ * reading, not a page: that paragraph would show as a strip with no band at
+ * the foot of the run (DFV-FR-BNDX), and it writes nothing. The change review
+ * leaves it out of its proposed text for the same reason.
+ */
+function runExtensions(
+  units: () => RichUnitMark[],
+  options: Parameters<typeof markdownExtensions>[1],
+) {
+  return markdownExtensions([DiffMarks.configure({ units })], options).map((extension) =>
+    extension.name === "starterKit"
+      ? (extension as AnyExtension).configure({ trailingNode: false })
+      : extension,
+  );
+}
 
 // ---------------------------------------------------------------------------
 // The drawing of a run that waits (DFV-FR-LPZY)
@@ -307,10 +457,7 @@ function printerFor(diagramEditor: boolean, editable: boolean): Editor {
   if (held && !held.isDestroyed) return held;
   const printer = new Editor({
     element: document.createElement("div"),
-    extensions: markdownExtensions(
-      [DiffMarks.configure({ units: () => printUnits })],
-      { diagramEditor },
-    ),
+    extensions: runExtensions(() => printUnits, { diagramEditor }),
     content: "",
     editable,
   });
@@ -528,8 +675,8 @@ export function EditableRichRun({
     {
       // The Editor's own extension set, so a construct that survives a
       // round-trip there survives one here (EDT-FR-68).
-      extensions: markdownExtensions(
-        [DiffMarks.configure({ units: () => unitsRef.current })],
+      extensions: runExtensions(
+        () => unitsRef.current,
         // EDT-FR-MOQW, DFV-FR-EGFA: the Edit button on the target's diagram
         // fences, except where the target is the candidate of a review.
         {
@@ -580,7 +727,14 @@ export function EditableRichRun({
     if (!editor || editor.isDestroyed) return;
     if (source === seenRef.current) return;
     seenRef.current = source;
-    editor.commands.setContent(source, { emitUpdate: false });
+    // DFV-FR-56: one transaction replaces the document and rebuilds the
+    // marking. A replacement alone maps every decoration away, and the marking
+    // would stay lost when the units after it are the same as before.
+    editor
+      .chain()
+      .setContent(source, { emitUpdate: false })
+      .setMeta(diffMarksKey, true)
+      .run();
   }, [editor, source, editing.seed]);
 
   // DFV-FR-53 / DCR-FR-29: an unresolved conflict makes the surface inert

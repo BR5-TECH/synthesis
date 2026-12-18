@@ -47,6 +47,22 @@ pub(crate) fn read(root: &Path, path: &str) -> Option<String> {
     std::fs::read_to_string(root.join(path)).ok()
 }
 
+/// Removes a test directory and everything in it, if it exists.
+pub(crate) fn clear(dir: &Path) {
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Makes a symbolic link at `root/path` that points at `target`.
+#[cfg(unix)]
+pub(crate) fn link(root: &Path, path: &str, target: &str) {
+    std::os::unix::fs::symlink(target, root.join(path)).unwrap();
+}
+
+/// True when nothing, not even a dangling link, exists at `root/path`.
+pub(crate) fn absent(root: &Path, path: &str) -> bool {
+    std::fs::symlink_metadata(root.join(path)).is_err()
+}
+
 pub(crate) fn commit_all(repo: &Repository, message: &str) -> git2::Oid {
     let mut index = repo.index().unwrap();
     index.add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None).unwrap();

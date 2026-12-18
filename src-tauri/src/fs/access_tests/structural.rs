@@ -78,6 +78,9 @@ fn no_backend_module_reaches_the_filesystem_outside_the_helper() {
         ("git_exchange/test_support.rs", "push_to_branch"),
         ("git_exchange/test_support.rs", "read"),
         ("git_exchange/test_support.rs", "write"),
+        ("git_exchange/test_support.rs", "clear"),
+        ("git_exchange/test_support.rs", "link"),
+        ("git_exchange/test_support.rs", "absent"),
     ];
 
     /// Spellings that reach the filesystem. Path-shaped *method* calls are in

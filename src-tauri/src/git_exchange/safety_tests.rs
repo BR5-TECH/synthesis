@@ -79,26 +79,26 @@ fn assert_refused(f: &Fixture, outcome: Result<Option<ExchangeApplied>, Exchange
 fn a_symbolic_link_in_the_difference_writes_nothing() {
     let f = fixture();
     let ticket = prepare(&f, "run-s1");
-    let _ = std::fs::remove_dir_all(&f.agent);
+    clear(&f.agent);
     let clone = git2::build::RepoBuilder::new()
         .branch(&ticket.branch)
         .clone(&f.remote.path.to_string_lossy(), &f.agent)
         .unwrap();
     write(&f.agent, "README.md", "by the agent\n");
     write(&f.agent, "added.rs", "x\n");
-    std::os::unix::fs::symlink("/etc/passwd", f.agent.join("passwd")).unwrap();
+    link(&f.agent, "passwd", "/etc/passwd");
     commit_all(&clone, "agent work with a link");
     let mut origin = clone.find_remote("origin").unwrap();
     let refspec = format!("refs/heads/{0}:refs/heads/{0}", ticket.branch);
     origin.push(&[refspec.as_str()], None).unwrap();
 
     assert_refused(&f, apply(&f, &ticket, &never));
-    assert!(std::fs::symlink_metadata(f.work.join("passwd")).is_err());
+    assert!(absent(&f.work, "passwd"));
 }
 
 /// The agent adds `files` past its ignore rules, commits, and pushes.
 fn force_pushes(f: &Fixture, ticket: &ExchangeTicket, files: &[(&str, &str)]) {
-    let _ = std::fs::remove_dir_all(&f.agent);
+    clear(&f.agent);
     let clone = git2::build::RepoBuilder::new()
         .branch(&ticket.branch)
         .clone(&f.remote.path.to_string_lossy(), &f.agent)

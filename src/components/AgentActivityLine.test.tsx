@@ -9,6 +9,24 @@ describe("the shared agent-activity row", () => {
     expect(kindLabel("message")).toBe("message");
   });
 
+  it("GLW-FR-NEBP: a protocol turn's kinds read as words", () => {
+    expect(kindLabel("plan")).toBe("plan");
+    expect(kindLabel("steering")).toBe("steering");
+    expect(kindLabel("permission_request")).toBe("permission asked");
+    expect(kindLabel("permission_decision")).toBe("permission answered");
+    expect(kindLabel("exchange")).toBe("exchange");
+  });
+
+  it("GLW-FR-NEBP: a protocol turn's record shows its summary as every other record does", () => {
+    render(
+      <ActivityLine at="2026-09-06T09:04:31Z" kind="permission_request">
+        Run pnpm test
+      </ActivityLine>,
+    );
+    expect(screen.getByText("permission asked")).toBeInTheDocument();
+    expect(screen.getByText("Run pnpm test")).toBeInTheDocument();
+  });
+
   it("RUN-FR-03: a kind that is not known takes the plain level", () => {
     expect(activityLevel("error")).toBe("err");
     expect(activityLevel("unrecognized")).toBe("warn");

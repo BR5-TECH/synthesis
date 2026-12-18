@@ -136,3 +136,31 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* GRU-FR-UEYS / RSG-FR-JKVA: the run steering part. The backend chip is a
+   quiet mono label; a permission card takes the warning frame of the region,
+   because the turn waits on the author until it is answered. */
+.graduation__steering { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.graduation__steering-head { margin: 0; }
+.graduation__backend-chip {
+  display: inline-flex; align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  font-family: var(--font-mono); font-size: var(--fs-ui-xs);
+  color: var(--fg-2); background: var(--bg-sunken);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.graduation__permission {
+  display: flex; flex-direction: column; gap: 4px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--warn, #d9a441);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-ui-xs); line-height: 1.5;
+}
+.graduation__permission-heading { margin: 0; }
+.graduation__permission-title { margin: 0; color: var(--fg-1); overflow-wrap: anywhere; }
+.graduation__permission-paths { margin: 0; padding-left: 16px; }
+.graduation__permission-target { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.graduation__permission-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: 2px; }
+.graduation__permission-refusal { margin: 0; color: var(--danger); }

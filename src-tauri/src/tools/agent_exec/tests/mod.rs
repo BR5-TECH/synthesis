@@ -41,6 +41,9 @@ use support::*;
 #[path = "../mock_tests/mod.rs"]
 mod mock_tests;
 
+mod acp_fake;
+mod acp_turns;
+mod acp_turns_tools;
 mod bash_timeouts;
 mod capture;
 mod codex_grammar;

@@ -318,6 +318,8 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
         &Silent,
         &context,
         AgentExecutionRequest {
+            steering: None,
+            permissions: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: workspace.path().to_path_buf(),
@@ -369,6 +371,8 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
         &Silent,
         &context,
         AgentExecutionRequest {
+            steering: None,
+            permissions: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: harness.workspace(),
@@ -403,6 +407,8 @@ fn an_unusable_execution_directory_is_refused_before_launch() {
             &Silent,
             &harness.context(),
             AgentExecutionRequest {
+                steering: None,
+                permissions: None,
                 sandbox_scope: None,
                 turn_kind: super::super::TurnKind::Work,
                 execution_directory: path,

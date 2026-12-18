@@ -7,6 +7,9 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use tokio::sync::mpsc;
+
+use super::exec::{ContainerExec, DockerCliExec};
 use super::{one_line, BoxFuture, TransportError};
 use crate::tools::agent_exec::runtime::{
     CancellationToken, DockerRuntime, HostDockerCli, PullEnd, RuntimeError,
@@ -17,6 +20,13 @@ pub const MESSAGE_LIMIT: usize = 300;
 
 /// The most bytes of stderr a handle keeps, from the end.
 const STDERR_TAIL_BYTES: usize = 64 * 1024;
+
+/// How many stderr lines wait for the executor. A full queue drops the
+/// newest line rather than stop the agent.
+const STDERR_QUEUE_LINES: usize = 256;
+
+/// The longest stderr line given to the executor, in bytes.
+const STDERR_LINE_BYTES: usize = 8 * 1024;
 
 /// How long a handle waits for the container to end before it reads why it
 /// could not start.
@@ -33,6 +43,11 @@ pub struct StdioContainerSpec {
     /// `NAME=value` entries of the backend (PAB-FR-ECTM). Author configuration,
     /// not credentials, so they are passed by value.
     pub env_vars: Vec<String>,
+    /// EAP-FR-KGSE: `(host path, container path)` bind mounts: the execution
+    /// directory of a turn. A verification mounts nothing.
+    pub mounts: Vec<(String, String)>,
+    /// The container's working directory, where a turn names one.
+    pub workdir: Option<String>,
 }
 
 /// A running container with its stdio.
@@ -40,6 +55,11 @@ pub struct StdioContainer {
     pub stdin: Box<dyn tokio::io::AsyncWrite + Send + Unpin>,
     pub stdout: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
     pub handle: Box<dyn StdioContainerHandle>,
+    /// EAP-FR-QJIB: the lines the agent writes to stderr, where the runtime
+    /// gives them.
+    pub stderr: Option<mpsc::Receiver<String>>,
+    /// EAP-FR-JHGK: runs a terminal command in this container.
+    pub exec: Option<Arc<dyn ContainerExec>>,
 }
 
 /// What a running container gives besides its stdio.
@@ -75,10 +95,23 @@ fn unavailable(message: &str) -> TransportError {
 pub fn production_launcher(
     store: &crate::global_settings::GlobalSettingsStore,
 ) -> Box<dyn StdioContainerLauncher> {
-    if matches!(
-        crate::isolation::resolve_isolation(store),
-        Ok(crate::isolation::ResolvedIsolation::Microsandbox(_))
-    ) {
+    turn_launcher(store, true)
+}
+
+/// EAP-FR-KGSE: the launcher of one ACP turn. A turn without a sandbox scope
+/// launches through Docker whatever the isolation is (EAC-FR-QYBJ). A scoped
+/// turn under the Microsandbox isolation is refused, because that isolation
+/// has no stdio seam yet.
+pub fn turn_launcher(
+    store: &crate::global_settings::GlobalSettingsStore,
+    scoped: bool,
+) -> Box<dyn StdioContainerLauncher> {
+    if scoped
+        && matches!(
+            crate::isolation::resolve_isolation(store),
+            Ok(crate::isolation::ResolvedIsolation::Microsandbox(_))
+        )
+    {
         return Box::new(Refusing("the Microsandbox isolation cannot run a stdio agent yet"));
     }
     match crate::docker::resolve_docker_backend(store) {
@@ -147,6 +180,14 @@ pub fn docker_run_args(spec: &StdioContainerSpec) -> Vec<String> {
             args.push(name.to_string());
         }
     }
+    for (source, target) in &spec.mounts {
+        args.push("--mount".to_string());
+        args.push(format!("type=bind,source={source},target={target}"));
+    }
+    if let Some(workdir) = &spec.workdir {
+        args.push("--workdir".to_string());
+        args.push(workdir.clone());
+    }
     args.push(spec.image.clone());
     args.extend(spec.command.iter().cloned());
     args
@@ -177,7 +218,13 @@ impl StdioContainerLauncher for DockerCliLauncher {
             let stdout = child.stdout.take().ok_or_else(|| unavailable("no stdout"))?;
             let stderr = child.stderr.take();
             let tail = Arc::new(Mutex::new(Vec::new()));
-            let tail_done = stderr.map(|stderr| collect_tail(Box::new(stderr), tail.clone()));
+            let (lines_tx, lines_rx) = mpsc::channel(STDERR_QUEUE_LINES);
+            let tail_done =
+                stderr.map(|stderr| collect_tail(Box::new(stderr), tail.clone(), Some(lines_tx)));
+            let exec: Arc<dyn ContainerExec> = Arc::new(DockerCliExec {
+                program: self.program.clone(),
+                container: spec.name.clone(),
+            });
             Ok(StdioContainer {
                 stdin: Box::new(stdin),
                 stdout: Box::new(stdout),
@@ -188,29 +235,60 @@ impl StdioContainerLauncher for DockerCliLauncher {
                     program: self.program.clone(),
                     name: spec.name,
                 }),
+                stderr: Some(lines_rx),
+                exec: Some(exec),
             })
         })
     }
 }
 
-/// Keep the end of a stream, at most [`STDERR_TAIL_BYTES`] bytes.
+/// Keep the end of a stream, at most [`STDERR_TAIL_BYTES`] bytes, and give
+/// each whole line to `lines` where there is a reader (EAP-FR-QJIB).
 fn collect_tail(
     mut stream: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
     tail: Arc<Mutex<Vec<u8>>>,
+    lines: Option<mpsc::Sender<String>>,
 ) -> tokio::task::JoinHandle<()> {
     use tokio::io::AsyncReadExt;
     tokio::spawn(async move {
         let mut buffer = [0u8; 4096];
+        let mut line = Vec::new();
         while let Ok(read) = stream.read(&mut buffer).await {
             if read == 0 {
                 break;
             }
-            let mut held = tail.lock().unwrap_or_else(|e| e.into_inner());
-            held.extend_from_slice(&buffer[..read]);
-            let excess = held.len().saturating_sub(STDERR_TAIL_BYTES);
-            held.drain(..excess);
+            {
+                let mut held = tail.lock().unwrap_or_else(|e| e.into_inner());
+                held.extend_from_slice(&buffer[..read]);
+                let excess = held.len().saturating_sub(STDERR_TAIL_BYTES);
+                held.drain(..excess);
+            }
+            if let Some(lines) = &lines {
+                split_lines(&mut line, &buffer[..read], lines);
+            }
+        }
+        if let Some(lines) = &lines {
+            if !line.is_empty() {
+                let _ = lines.try_send(String::from_utf8_lossy(&line).into_owned());
+            }
         }
     })
+}
+
+/// Add `bytes` to the open `line`, and give every whole line to `lines`. A
+/// line longer than [`STDERR_LINE_BYTES`] is given in parts.
+pub(crate) fn split_lines(line: &mut Vec<u8>, bytes: &[u8], lines: &mpsc::Sender<String>) {
+    for byte in bytes {
+        if *byte == b'\n' || line.len() >= STDERR_LINE_BYTES {
+            let text = String::from_utf8_lossy(line).into_owned();
+            line.clear();
+            let _ = lines.try_send(text);
+            if *byte == b'\n' {
+                continue;
+            }
+        }
+        line.push(*byte);
+    }
 }
 
 struct CliHandle {
@@ -301,10 +379,25 @@ mod engine {
         ensure_image(&runtime, &spec.image).await?;
         let docker = crate::docker::connect(&endpoint, crate::docker::connect_bound(CONTROL))
             .map_err(|_| unavailable("the Docker Engine is not available"))?;
+        let mounts: Vec<bollard::models::Mount> = spec
+            .mounts
+            .iter()
+            .map(|(source, target)| bollard::models::Mount {
+                target: Some(target.clone()),
+                source: Some(source.clone()),
+                typ: Some(bollard::models::MountType::BIND),
+                ..Default::default()
+            })
+            .collect();
         let config = bollard::models::ContainerCreateBody {
             image: Some(spec.image.clone()),
             cmd: Some(spec.command.clone()),
             env: Some(spec.env_vars.clone()),
+            working_dir: spec.workdir.clone(),
+            host_config: Some(bollard::models::HostConfig {
+                mounts: Some(mounts),
+                ..Default::default()
+            }),
             open_stdin: Some(true),
             stdin_once: Some(true),
             attach_stdin: Some(true),
@@ -343,20 +436,34 @@ mod engine {
         // The attached output mixes both streams; stdout goes to a pipe the
         // transport reads. Stderr is the executor's to read (EAP-FR-QJIB).
         let (mut writer, reader) = tokio::io::duplex(64 * 1024);
+        let (lines_tx, lines_rx) = mpsc::channel(STDERR_QUEUE_LINES);
         let mut output = attached.output;
         tokio::spawn(async move {
+            let mut line = Vec::new();
             while let Some(Ok(item)) = output.next().await {
-                if let bollard::container::LogOutput::StdOut { message } = item {
-                    if writer.write_all(&message).await.is_err() {
+                match item {
+                    bollard::container::LogOutput::StdOut { message }
+                        if writer.write_all(&message).await.is_err() =>
+                    {
                         break;
                     }
+                    bollard::container::LogOutput::StdErr { message } => {
+                        split_lines(&mut line, &message, &lines_tx);
+                    }
+                    _ => {}
                 }
             }
+        });
+        let exec: Arc<dyn ContainerExec> = Arc::new(super::super::exec_engine::EngineExec {
+            endpoint: endpoint.clone(),
+            container: spec.name.clone(),
         });
         Ok(StdioContainer {
             stdin: Box::new(attached.input),
             stdout: Box::new(reader),
             handle: Box::new(EngineHandle { docker, name: spec.name }),
+            stderr: Some(lines_rx),
+            exec: Some(exec),
         })
     }
 

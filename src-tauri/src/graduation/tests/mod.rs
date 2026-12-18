@@ -54,6 +54,7 @@ mod hold;
 mod idle_sandbox;
 mod landings;
 mod live_index;
+mod live_permissions;
 mod log_read_command;
 mod log_reads;
 mod logs;

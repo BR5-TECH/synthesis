@@ -1,0 +1,243 @@
+//! EAC-FR-NBVE / `EAP-execute-acp-agent.md`: one turn of an ACP agent.
+//!
+//! The single entry point of the executor hands a protocol resolution here. An
+//! `acp` backend runs its turn over the transport of the backend's record; an
+//! `a2a` backend is refused, because this build has no A2A executor yet.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use super::*;
+use crate::agent_protocols::{resolve_protocol_backend_launch, CodeExchange, Protocol, Transport};
+use crate::ai_shared::SecretStore;
+use crate::protocol_exec::acp::connect::{AcpConnector, AcpEndpoint, TransportConnector};
+use crate::protocol_exec::acp::container::StdioContainerSpec;
+use crate::protocol_exec::acp::exec::{TerminalContainerLauncher, TerminalContainerSpec};
+
+mod client;
+mod emit;
+mod outcome;
+mod served_fs;
+mod stop;
+mod terminals;
+mod turn;
+mod updates;
+
+/// EAP-FR-MVLQ: the workspace root of a remote transport.
+pub const REMOTE_WORKSPACE_ROOT: &str = "/workspace";
+
+/// Builds the connector of one turn from the store and whether the turn has
+/// a sandbox scope.
+pub type ConnectorFactory =
+    Box<dyn Fn(&GlobalSettingsStore, bool) -> Box<dyn AcpConnector> + Send + Sync>;
+/// Builds the terminal launcher of one turn, likewise.
+pub type TerminalsFactory =
+    Box<dyn Fn(&GlobalSettingsStore, bool) -> Box<dyn TerminalContainerLauncher> + Send + Sync>;
+
+/// EAC-FR-NBVE: what a protocol turn runs through. Production uses the vault,
+/// the real transports, and the machine's container runtime; a test names
+/// in-process doubles.
+pub struct ProtocolCollaborators {
+    pub secrets: Arc<dyn SecretStore>,
+    pub connector: ConnectorFactory,
+    pub terminals: TerminalsFactory,
+    /// How long a remote transport may take to open and to answer
+    /// `initialize`.
+    pub remote_connect_limit: Duration,
+    /// How long an `acp_stdio` container may take to start, an image pull
+    /// included.
+    pub stdio_connect_limit: Duration,
+    /// How long a session call (`session/new`, `session/load`,
+    /// `session/resume`, `session/close`) may take.
+    pub session_limit: Duration,
+    /// EAP-FR-BTUF: how long a stopped prompt may take to return.
+    pub cancel_grace: Duration,
+    /// How long the close of the transport may take.
+    pub close_limit: Duration,
+}
+
+impl Default for ProtocolCollaborators {
+    fn default() -> Self {
+        ProtocolCollaborators {
+            secrets: crate::agent_protocols::vault_secrets(),
+            connector: Box::new(|store, scoped| {
+                Box::new(TransportConnector {
+                    launcher: crate::protocol_exec::acp::container::turn_launcher(store, scoped),
+                })
+            }),
+            terminals: Box::new(|store, scoped| {
+                crate::protocol_exec::acp::exec::production_terminals(store, scoped)
+            }),
+            remote_connect_limit: Duration::from_secs(30),
+            stdio_connect_limit: Duration::from_secs(300),
+            session_limit: Duration::from_secs(60),
+            cancel_grace: Duration::from_secs(10),
+            close_limit: Duration::from_secs(10),
+        }
+    }
+}
+
+/// A turn that a protocol agent backend runs.
+pub(super) struct Route {
+    pub backend_id: String,
+    pub protocol: Protocol,
+}
+
+/// EAC-FR-NBVE: the route of a turn whose stage resolves a protocol agent
+/// backend. `None` for every other resolution, a failed one included, which
+/// the CLI launch reports itself.
+pub(super) fn protocol_route(context: &LaunchContext<'_>, turn_kind: TurnKind) -> Option<Route> {
+    match agentic::resolve_agentic_invocation(
+        context.store,
+        context.integrations,
+        context.project_key,
+        Some(turn_kind.selection_key()),
+    ) {
+        Ok(AgenticInvocation::Protocol { backend_id, protocol }) => {
+            Some(Route { backend_id, protocol })
+        }
+        _ => None,
+    }
+}
+
+/// EAP-FR-ELSH: a pre-launch error with `code`.
+fn launch_failed(code: impl Into<String>, message: Option<String>) -> AgentExecutionError {
+    AgentExecutionError::ProtocolLaunchFailed(ProtocolLaunchFailure { code: code.into(), message })
+}
+
+/// The transport id of a record, for a log field.
+fn transport_id(transport: Transport) -> &'static str {
+    match transport {
+        Transport::AcpStdio => "acp_stdio",
+        Transport::AcpWebsocket => "acp_websocket",
+        Transport::AcpHttp => "acp_http",
+        Transport::A2aJsonrpc => "a2a_jsonrpc",
+    }
+}
+
+impl AgentCliExecutor {
+    /// EAC-FR-NBVE: run one protocol turn. Every check that needs no
+    /// connection comes first: the task (EAC-FR-07, EAC-FR-08), the backend
+    /// (PAB-FR-OGPT), the execution directory (EAC-FR-06), and the vendor of a
+    /// resumed session (EAC-FR-WLOC).
+    pub(super) async fn launch_protocol<S>(
+        &self,
+        sink: &S,
+        context: &LaunchContext<'_>,
+        request: AgentExecutionRequest,
+        route: Route,
+    ) -> Result<AgentExecution, AgentExecutionError>
+    where
+        S: LogSink + Clone + Send + Sync + 'static,
+    {
+        let started = Instant::now();
+        request.task.validate().map_err(AgentExecutionError::TaskInvalid)?;
+        let document =
+            request.task.to_stdin_bytes().map_err(AgentExecutionError::RequestTooLarge)?;
+        if route.protocol == Protocol::A2a {
+            return Err(protocol_unsupported(&route.backend_id));
+        }
+        let collaborators = match &self.protocol {
+            Some(held) => held.clone(),
+            None => Arc::new(ProtocolCollaborators::default()),
+        };
+        let launch = resolve_protocol_backend_launch(
+            context.store,
+            collaborators.secrets.as_ref(),
+            &route.backend_id,
+        )
+        .map_err(|code| launch_failed(code, None))?;
+        // EAP-FR-SKNF: the git branch exchange comes with a later increment.
+        if launch.record.code_exchange == CodeExchange::GitBranch {
+            return Err(protocol_unsupported(&route.backend_id));
+        }
+        let directory = self.validate_directory(context.fs, &request.execution_directory)?;
+        let transport = transport_id(launch.record.transport);
+        let root = match launch.record.transport {
+            Transport::AcpStdio => descriptor::container_path(&directory).ok_or(
+                AgentExecutionError::ExecutionDirectoryInvalid(DirectoryProblem::Unmountable),
+            )?,
+            _ => REMOTE_WORKSPACE_ROOT.to_string(),
+        };
+        let host_directory = descriptor::container_path(&directory)
+            .ok_or(AgentExecutionError::ExecutionDirectoryInvalid(DirectoryProblem::Unmountable))?;
+
+        // EAC-FR-WLOC: a session of another vendor is not resumed here.
+        let vendor = outcome::vendor_of(&launch.record.id);
+        let resume = request.task.resume.clone().filter(|r| !r.is_empty());
+        if let Some(resume) = &resume {
+            if resume.session_id.is_none()
+                || resume.vendor.as_deref().is_some_and(|held| held != vendor)
+            {
+                logging::log_info(
+                    sink,
+                    &BUFFER,
+                    &[Domain::Ai, Domain::Backend],
+                    "acp resume refused before connect",
+                    log_fields! {
+                        "backend_id" => launch.record.id.as_str(),
+                        "transport" => transport,
+                        "method" => "session/resume",
+                        "outcome" => "resume_unavailable",
+                    },
+                );
+                return Ok(launch_outcome::resume_unavailable(started));
+            }
+        }
+        if request.cancellation.is_cancelled() {
+            return Ok(launch_outcome::cancelled_before_launch(started));
+        }
+
+        let scoped = request.sandbox_scope.is_some();
+        let (endpoint, terminal_image) = match launch.record.transport {
+            Transport::AcpStdio => {
+                let spec = StdioContainerSpec {
+                    name: descriptor::unique_container_name(),
+                    image: launch.record.image.clone().unwrap_or_default(),
+                    command: launch.record.command.clone(),
+                    env_vars: launch.record.env_vars.clone(),
+                    mounts: vec![(host_directory.clone(), root.clone())],
+                    workdir: Some(root.clone()),
+                };
+                (AcpEndpoint::Stdio { spec }, launch.record.image.clone())
+            }
+            Transport::AcpHttp => (
+                AcpEndpoint::Http { url: launch.record.url.clone().unwrap_or_default() },
+                launch.record.workspace_image.clone(),
+            ),
+            _ => (
+                AcpEndpoint::WebSocket { url: launch.record.url.clone().unwrap_or_default() },
+                launch.record.workspace_image.clone(),
+            ),
+        };
+        let remote_terminals = match (&endpoint, &terminal_image) {
+            (AcpEndpoint::Stdio { .. }, _) | (_, None) => None,
+            (_, Some(image)) => Some((
+                (collaborators.terminals)(context.store, scoped),
+                TerminalContainerSpec {
+                    name: descriptor::unique_container_name(),
+                    image: image.clone(),
+                    host_directory: host_directory.clone(),
+                    target: REMOTE_WORKSPACE_ROOT.to_string(),
+                },
+            )),
+        };
+        let connector = (collaborators.connector)(context.store, scoped);
+        let plan = turn::TurnPlan {
+            backend_id: launch.record.id.clone(),
+            backend_name: launch.record.name.clone(),
+            transport,
+            endpoint,
+            bearer: launch.bearer,
+            policy: launch.record.permission_policy,
+            terminal_known: terminal_image.is_some(),
+            remote_terminals,
+            host_directory: directory,
+            root,
+            document,
+            resume: resume.and_then(|r| r.session_id),
+            started,
+        };
+        turn::run(sink, &collaborators, connector.as_ref(), request, plan).await
+    }
+}

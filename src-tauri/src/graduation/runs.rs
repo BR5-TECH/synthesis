@@ -39,6 +39,8 @@ pub(crate) fn load_run_if_present<R: tauri::Runtime>(
     };
     // GRS-FR-ZTCF: a run this process writes is read with its live log indexes.
     logs::overlay_live(app, &mut run);
+    // GRD-FR-GGNZ: the live turn and the pending permissions of this process.
+    live_turn::overlay(&mut run);
     Ok(Some(run))
 }
 
@@ -103,6 +105,9 @@ pub fn save_run<R: tauri::Runtime>(
             );
             return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", stored.as_str()));
         }
+        // GXD-FR-PQRM / GRD-FR-AZER: no copy of the run brings back a
+        // permission that was answered, or a live turn that ended.
+        live_turn::overlay(run);
         store::write_run_record(&fs, &base, run)?;
         let entry = store::QueueIndexEntry {
             run_id: run.id.clone(),

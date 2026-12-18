@@ -491,6 +491,7 @@ pub fn run() {
             graduation::read_graduation_logs,
             graduation::get_draft_graduation,
             graduation::answer_graduation_escalation,
+            graduation::answer_graduation_permission,
             graduation::continue_graduation_run,
             graduation::pause_graduation_run,
             graduation::set_graduation_auto_start,

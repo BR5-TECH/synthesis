@@ -213,6 +213,12 @@ pub(super) fn stop_of_launch_error(error: &AgentExecutionError, limit_ms: u64) -
         AgentExecutionError::DurableOutputFailed(_) => {
             "The run's log could not be written, so the turn was stopped."
         }
+        // GXD-FR-FAIZ: the cause of a protocol turn that did not reach its
+        // first prompt, and its correction.
+        AgentExecutionError::ProtocolLaunchFailed(failure) => {
+            socket_detail = protocol_launch_detail(failure);
+            socket_detail.as_str()
+        }
     };
     Stop {
         reason: GraduationInterruptionReason::LaunchFailed,
@@ -269,7 +275,50 @@ pub(super) fn launch_error_kind(error: &AgentExecutionError) -> &'static str {
         AgentExecutionError::DurableOutputFailed(_) => "durable_output_failed",
         AgentExecutionError::SandboxLaunchFailed(_) => "sandbox_launch_failed",
         AgentExecutionError::DevcontainerLaunchFailed(_) => "devcontainer_launch_failed",
+        AgentExecutionError::ProtocolLaunchFailed(_) => "protocol_launch_failed",
     }
+}
+
+/// GXD-FR-FAIZ: the detail of a protocol turn that failed before its first
+/// prompt. The code is typed; only an image failure adds the runtime's line.
+pub(super) fn protocol_launch_detail(
+    failure: &crate::tools::agent_exec::ProtocolLaunchFailure,
+) -> String {
+    let code = failure.code.as_str();
+    let cause = if code.starts_with(crate::tls::ERR_TLS_UNTRUSTED) {
+        "The protocol agent has a certificate that this machine does not trust. Trust the certificate in Global settings, in the Protocol backends part of the Agentic AI section, or correct the backend's address."
+    } else {
+        match code {
+            "unreachable" | "timed_out" => {
+                "The protocol agent could not be reached. Start the agent, or correct the backend's address in Global settings, in the Protocol backends part of the Agentic AI section."
+            }
+            "rejected" => {
+                "The protocol agent refused the credential. Replace the backend's token in Global settings, in the Protocol backends part of the Agentic AI section."
+            }
+            "protocol_version_unsupported" => {
+                "The protocol agent speaks an unsupported protocol version. Update the agent, or choose another backend for this stage."
+            }
+            "image_unavailable" => {
+                "The container image of the protocol agent cannot start. Correct the image of the backend in Global settings, in the Protocol backends part of the Agentic AI section."
+            }
+            "protocol_error" => {
+                "The protocol agent sent a message that does not follow the protocol. Check the agent, or choose another backend for this stage."
+            }
+            "exchange_failed" => {
+                "The exchange branch of the protocol agent failed. Correct the cause in the repository."
+            }
+            _ => {
+                "The protocol agent backend cannot be used. Verify the backend in Global settings, in the Protocol backends part of the Agentic AI section."
+            }
+        }
+    };
+    let reported = failure
+        .message
+        .as_deref()
+        .map(runtime_report)
+        .unwrap_or_default()
+        .replace("The sandbox runtime reported:", "The container runtime reported:");
+    format!("{cause} Then use Continue.{reported}")
 }
 
 /// GXD-FR-ZPYN: the detail of a dev container that could not start or that
@@ -774,5 +823,53 @@ mod tests {
         assert!(stop.detail.contains("`claude`"), "{}", stop.detail);
         assert!(stop.detail.contains("Project settings, in the Docker section"), "{}", stop.detail);
         assert!(stop.detail.contains("Continue"), "{}", stop.detail);
+    }
+}
+
+#[cfg(test)]
+mod protocol_launch_tests {
+    use super::*;
+    use crate::tools::agent_exec::ProtocolLaunchFailure;
+
+    fn detail(code: &str, message: Option<&str>) -> String {
+        protocol_launch_detail(&ProtocolLaunchFailure {
+            code: code.into(),
+            message: message.map(str::to_string),
+        })
+    }
+
+    // GXD-FR-FAIZ: the detail names the cause and its correction, and offers
+    // Continue.
+    #[test]
+    fn each_protocol_launch_failure_names_its_cause() {
+        let cases = [
+            ("unreachable", "could not be reached"),
+            ("rejected", "refused the credential"),
+            ("tls_untrusted:unknown_issuer:agent.example", "does not trust"),
+            ("protocol_version_unsupported", "unsupported protocol version"),
+            ("image_unavailable", "cannot start"),
+        ];
+        for (code, cause) in cases {
+            let text = detail(code, None);
+            assert!(text.contains(cause), "{code}: {text}");
+            assert!(text.contains("Then use Continue."), "{code}: {text}");
+        }
+        let image = detail("image_unavailable", Some("pull access denied"));
+        assert!(image.ends_with("The container runtime reported: pull access denied"), "{image}");
+        let stop = stop_of_launch_error(
+            &AgentExecutionError::ProtocolLaunchFailed(ProtocolLaunchFailure {
+                code: "rejected".into(),
+                message: None,
+            }),
+            1_000,
+        );
+        assert_eq!(stop.reason, GraduationInterruptionReason::LaunchFailed);
+        assert_eq!(
+            launch_error_kind(&AgentExecutionError::ProtocolLaunchFailed(ProtocolLaunchFailure {
+                code: "x".into(),
+                message: None,
+            })),
+            "protocol_launch_failed"
+        );
     }
 }

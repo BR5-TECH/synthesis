@@ -385,6 +385,8 @@ fn drive_with(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            steering: None,
+            permissions: None,
             sandbox_scope: None,
             turn_kind: super::TurnKind::Work,
             execution_directory: harness.workspace(),

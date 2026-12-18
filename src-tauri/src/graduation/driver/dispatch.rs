@@ -65,7 +65,16 @@ pub(super) async fn execute<R: tauri::Runtime>(
             timeout_ms: bound.limit_ms,
         },
     };
+    let turn_kind = task_input::turn_kind_for_run(run, part);
     let request = AgentExecutionRequest {
+        // GXD-FR-GBBC / RST: the steering inbox is an extension point; this
+        // build delivers no steering.
+        steering: None,
+        // GXD-FR-GBBC / GXD-FR-PQRM: where an ACP permission request waits.
+        permissions: Some(Arc::new(crate::graduation::live_turn::GraduationPermissionDesk {
+            app: app.clone(),
+            run_id: run.id.clone(),
+        })),
         // GXD-FR-SHNW: the run's queue — its stream, or the pinned worktree of
         // a direct run outside a stream — is the scope whose VM it shares.
         sandbox_scope: Some(crate::tools::agent_exec::sandbox::SandboxScope {
@@ -74,7 +83,7 @@ pub(super) async fn execute<R: tauri::Runtime>(
         execution_directory: execution_directory.to_path_buf(),
         task,
         supplementary_mount: None,
-        turn_kind: task_input::turn_kind_for_run(run, part),
+        turn_kind,
         cancellation: cancellation.clone(),
         // GXD-FR-IOZU: what the agent does reaches the run it is doing it for.
         // A turn with no sink is a run the author watches an empty panel for.
@@ -106,8 +115,18 @@ pub(super) async fn execute<R: tauri::Runtime>(
             },
         );
     }
+    // GXD-FR-LTVQ: the run holds its live turn while the turn runs, durably.
+    let live = crate::graduation::live_turn::live_turn_for(app, &run.project_key, turn_kind);
+    if let Some(live) = live {
+        crate::graduation::live_turn::begin(&run.id, live);
+        let _ = crate::graduation::save_run_logged(app, run, "begin_live_turn");
+    }
     let started = std::time::Instant::now();
     let outcome = dispatch.dispatch_graduation_turn(app, &run.project_key, request).await;
+    // GXD-FR-LTVQ / GXD-FR-HWRK: the turn returned, so the live turn and every
+    // pending permission are cleared. The caller writes the run next.
+    crate::graduation::live_turn::end(&run.id);
+    crate::graduation::live_turn::overlay(run);
     // GRD-FR-UTTX: the turn's execution time counts against the run's total.
     time_budget::charge(run, started, &outcome, bound);
     recorder.finish(app, run);

@@ -58,6 +58,8 @@ fn a_container_is_live_while_its_run_is_in_flight() {
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            steering: None,
+            permissions: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: harness.workspace(),
@@ -124,6 +126,8 @@ fn a_launch_after_the_exit_removal_starts_no_container() {
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            steering: None,
+            permissions: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: harness.workspace(),

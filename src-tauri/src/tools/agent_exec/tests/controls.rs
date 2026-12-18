@@ -95,6 +95,8 @@ fn a_directory_outside_the_allowlist_is_refused_by_the_guard() {
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            steering: None,
+            permissions: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: outside.path().to_path_buf(),
@@ -161,6 +163,8 @@ fn an_unmountable_directory_is_refused_through_the_executor() {
             devcontainer: None,
         },
         AgentExecutionRequest {
+            steering: None,
+            permissions: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: comma,
@@ -184,13 +188,14 @@ fn an_unmountable_directory_is_refused_through_the_executor() {
 // The protocol backend branch
 // ---------------------------------------------------------------------------
 
-/// EAC-FR-03, EAC-FR-04, AIC-FR-19, AIC-FR-ZTTQ: a `work` stage that names a
-/// protocol agent backend resolves to that backend, and the CLI executor
-/// refuses it through its own branch, before anything launches.
+/// EAC-FR-03, EAC-FR-04, EAC-FR-NBVE, AIC-FR-19, AIC-FR-ZTTQ: a `work` stage
+/// that names an A2A backend resolves to that backend, and the executor
+/// refuses it before anything launches, because this build has no A2A
+/// executor yet.
 #[test]
-fn a_protocol_backend_stage_is_refused_by_its_own_branch() {
+fn an_a2a_backend_stage_is_refused_before_launch() {
     use crate::agent_protocols::{
-        Protocol, ProtocolBackendRecord, StageBinding, Stages, Transport,
+        A2aCardSummary, CardSkill, Protocol, ProtocolBackendRecord, StageBinding, Stages, Transport,
     };
 
     let harness = harness_for("claude_code");
@@ -199,11 +204,19 @@ fn a_protocol_backend_stage_is_refused_by_its_own_branch() {
         .save_protocol_registry(vec![ProtocolBackendRecord {
             id: "pab-1".into(),
             name: "Remote coder".into(),
-            protocol: Protocol::Acp,
-            transport: Transport::AcpWebsocket,
-            url: Some("wss://agent.example/acp".into()),
+            protocol: Protocol::A2a,
+            transport: Transport::A2aJsonrpc,
+            url: Some("https://agent.example/a2a".into()),
             verified_at: Some("2026-12-18T10:00:00Z".into()),
-            stages: Stages { work: Some(StageBinding { skill_id: None }), review: None },
+            stages: Stages {
+                work: Some(StageBinding { skill_id: Some("code".into()) }),
+                review: None,
+            },
+            card: Some(A2aCardSummary {
+                streaming: true,
+                skills: vec![CardSkill { id: "code".into(), ..CardSkill::default() }],
+                ..A2aCardSummary::default()
+            }),
             ..ProtocolBackendRecord::default()
         }])
         .expect("registry");
@@ -226,6 +239,8 @@ fn a_protocol_backend_stage_is_refused_by_its_own_branch() {
             devcontainer: None,
         },
         AgentExecutionRequest {
+            steering: None,
+            permissions: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: harness.workspace.path().to_path_buf(),

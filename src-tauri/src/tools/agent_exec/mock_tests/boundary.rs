@@ -84,6 +84,8 @@ fn concurrent_launches_over_real_processes_stay_separate() {
                 &Silent,
                 &context,
                 AgentExecutionRequest {
+                    steering: None,
+                    permissions: None,
                     sandbox_scope: None,
                     turn_kind: super::super::TurnKind::Work,
                     execution_directory: harness.workspace(),
@@ -98,6 +100,8 @@ fn concurrent_launches_over_real_processes_stay_separate() {
                 &Silent,
                 &context,
                 AgentExecutionRequest {
+                    steering: None,
+                    permissions: None,
                     sandbox_scope: None,
                     turn_kind: super::super::TurnKind::Work,
                     execution_directory: harness.workspace(),

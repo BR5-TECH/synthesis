@@ -182,6 +182,8 @@ impl StdioContainerLauncher for PipeLauncher {
                     failure: self.failure.clone(),
                     removed: Arc::clone(&self.removed),
                 }),
+                stderr: None,
+                exec: None,
             })
         })
     }
@@ -193,6 +195,8 @@ fn stdio_spec() -> StdioContainerSpec {
         image: "example/agent:1".into(),
         command: vec!["agent".into(), "--acp".into()],
         env_vars: vec!["MODE=test".into()],
+        mounts: Vec::new(),
+        workdir: None,
     }
 }
 

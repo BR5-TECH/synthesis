@@ -20,6 +20,7 @@ import {
   onGraduationQueueChanged,
   onGraduationRunChanged,
 } from "../../events";
+import { onGraduationSteeringChanged } from "../../steeringEvents";
 import { logDebug, logError, logInfo, logWarn } from "../../logging";
 import { loadAppPreferences, patchAppPreferences } from "../../state/appPreferences";
 import { forgetRunsExcept } from "../../state/escalationDrafts";
@@ -218,6 +219,11 @@ export function GraduationRuns({
     const unsubscribers: Array<Promise<() => void>> = [
       onGraduationQueueChanged(coalesced.ask),
       onGraduationRunChanged(coalesced.ask),
+      // GRU-FR-XGJH: a steering change of the selected run reloads it. A
+      // change of another run reloads nothing.
+      onGraduationSteeringChanged((payload) => {
+        if (payload.runId === selectedRef.current) coalesced.ask();
+      }),
       onGraduationLogRecordsAppended((payload) => {
         if (readsInFlight.current > 0) heardDuringRead.current.add(payload.runId);
         appended(payload.runId);

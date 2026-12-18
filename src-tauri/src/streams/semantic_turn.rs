@@ -191,6 +191,8 @@ async fn execute<R: tauri::Runtime>(
         _ => serde_json::Map::new(),
     };
     let request = AgentExecutionRequest {
+        steering: None,
+        permissions: None,
         // GXD-FR-SHNW / EAC-FR-QYBJ: a stream update is not a graduation run,
         // so it names no sandbox scope and launches through Docker.
         sandbox_scope: None,

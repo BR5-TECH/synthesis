@@ -210,6 +210,40 @@ repeated option, then a missing `--scenario`. A repeated `--tool` or
 `--scenario` reports `unknown_option`, since neither spelling is an invocation
 the mock defines.
 
+## Protocol modes
+
+```
+agentic-cli-mock --protocol <a2a|acp-stdio|acp-websocket|acp-http> --scenario <path>
+```
+
+`--protocol` takes the place of `--tool`. An invocation that names both is a
+configuration error (`both_mode_options`), and so is an unknown mode
+(`unknown_protocol`). This build serves `acp-stdio` only: it speaks
+newline-delimited JSON-RPC on its own stdin and stdout. The server modes
+`a2a`, `acp-websocket` and `acp-http` exit `64` with `mode_unsupported`.
+
+The protocol scenario holds `version: 1`, the `agent` capabilities
+(`load_session`, `resume`, `close`, and an optional `protocol_version`), the
+`session_id` that `session/new` returns, and one entry in `prompts` for each
+`session/prompt` in order. Each prompt has `steps` and a `stop_reason`
+(`end_turn` where absent). A step is one of:
+
+- `{"say": "text"}` sends an `agent_message_chunk` update.
+- `{"update": {...}}` sends a `session/update` with this `update` object.
+- `{"request": {"method", "params", "holds"}}` sends a request to the client
+  and waits for its answer. The answer must hold the `holds` text.
+- `{"expect": {"method", "holds"}}` waits for a message of the client with
+  this method that holds the text. A `session/cancel` that matches ends the
+  prompt with `cancelled`.
+
+The mock answers `initialize`, `session/new`, `session/resume`,
+`session/load` and `session/close`, ignores a `session/cancel` outside a
+prompt, and answers any other request with `-32601`. A `session/cancel` while
+a request waits ends the prompt with `cancelled`. A request that does not match
+an `expect` step gets a JSON-RPC error, and a wrong answer or a stdin that
+closes while a step waits writes one failure record with `check: "protocol"`
+and exits `65`. `scenarios/protocol/acp-permission.json` is an example.
+
 ## Using it from a harness or a container
 
 Putting the executable where a system under test will look for it is the calling

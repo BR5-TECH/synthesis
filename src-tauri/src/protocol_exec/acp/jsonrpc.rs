@@ -106,10 +106,7 @@ impl JsonRpcConnection {
     }
 
     async fn request_unbounded(&mut self, method: &str, params: Value) -> Result<Value, RpcError> {
-        let id = self.next_id;
-        self.next_id += 1;
-        let message = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
-        self.transport.send(&message).await?;
+        let id = self.start_request(method, params).await?;
         loop {
             let Some(incoming) = self.transport.receive().await? else {
                 return Err(RpcError::Transport(TransportError::Closed));
@@ -118,6 +115,43 @@ impl JsonRpcConnection {
                 return answer;
             }
         }
+    }
+
+    /// Send a request and return its id, without waiting for the answer. The
+    /// answer is read with [`Self::next_message`] and [`Self::handle`], so the
+    /// caller can do other things while it waits (EAP-FR-BTUF).
+    pub async fn start_request(
+        &mut self,
+        method: &str,
+        params: Value,
+    ) -> Result<u64, TransportError> {
+        let id = self.next_id;
+        self.next_id += 1;
+        let message = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
+        self.transport.send(&message).await?;
+        Ok(id)
+    }
+
+    /// The next message of the agent, or `None` where the agent ended the
+    /// channel. Cancel-safe, as [`MessageTransport::receive`] is.
+    pub async fn next_message(&mut self) -> Result<Option<Value>, TransportError> {
+        self.transport.receive().await
+    }
+
+    /// Handle one message: answer a request of the agent, take a
+    /// notification, or give the response to request `awaiting`.
+    pub async fn handle(
+        &mut self,
+        incoming: Value,
+        awaiting: u64,
+    ) -> Result<Option<Result<Value, RpcError>>, RpcError> {
+        self.dispatch(incoming, awaiting).await
+    }
+
+    /// The transport, for what only one transport has (EAP-FR-QJIB,
+    /// EAP-FR-JHGK).
+    pub fn transport_mut(&mut self) -> &mut dyn MessageTransport {
+        self.transport.as_mut()
     }
 
     /// Handle one incoming message. `Some` is the response to request `id`.

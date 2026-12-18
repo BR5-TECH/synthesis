@@ -22,6 +22,8 @@ use serde_json::Value;
 
 pub mod connect;
 pub mod container;
+pub mod exec;
+pub mod exec_engine;
 pub mod http;
 pub mod initialize;
 pub mod jsonrpc;
@@ -94,7 +96,9 @@ impl TransportError {
 
 /// One JSON-RPC 2.0 message channel (EAP-FR-LMOC, EAP-FR-ZHNE, EAP-FR-KGSE).
 ///
-/// A message is one JSON object. A transport never sends a JSON array
+/// [`MessageTransport::receive`] is cancel-safe: a receive that is dropped
+/// before it ends loses no message, so a turn can wait for the agent and for
+/// its own stop at the same time. A message is one JSON object. A transport never sends a JSON array
 /// (EAP-FR-LMOC), so [`MessageTransport::send`] refuses one.
 pub trait MessageTransport: Send {
     /// Send one message.
@@ -104,6 +108,16 @@ pub trait MessageTransport: Send {
     /// EAP-FR-CYPO: the session that later calls belong to. Only the HTTP
     /// transport uses it.
     fn bind_session(&mut self, _session_id: &str) {}
+    /// EAP-FR-QJIB: the stderr lines of the agent. Only the stdio transport
+    /// has them, and only the first call gets them.
+    fn take_stderr(&mut self) -> Option<tokio::sync::mpsc::Receiver<String>> {
+        None
+    }
+    /// EAP-FR-JHGK: runs a terminal command in the agent's own container. Only
+    /// the stdio transport has one.
+    fn command_runner(&self) -> Option<std::sync::Arc<dyn exec::ContainerExec>> {
+        None
+    }
     /// End the channel: a close frame, a `DELETE`, or the removal of the
     /// container (EAP-FR-ZEWQ). It never fails.
     fn close(&mut self) -> BoxFuture<'_, ()>;

@@ -58,8 +58,10 @@ mod errors;
 mod events;
 mod idle_sandbox;
 mod landings;
+pub mod live_turn;
 mod merge_run;
 pub mod openspec_start;
+mod permissions;
 pub mod plan_updates;
 mod pr_summary;
 mod queue;
@@ -88,6 +90,7 @@ pub use events::{
     GRADUATION_LOG_RECORDS_APPENDED, GRADUATION_QUEUE_CHANGED, GRADUATION_RUN_CHANGED,
 };
 pub use landings::*;
+pub use live_turn::{LiveBackend, LiveTurn, PendingPermission};
 pub use logs::{GraduationLogIndexes, GraduationLogStream};
 pub use merge_run::{
     enqueue_merge_run, merge_title, pull_title, reclaim_ended_merge_run, GraduationMergeData,
@@ -99,6 +102,7 @@ pub use observability::{
     GraduationObservability, GraduationStageCondition, GraduationVisualStage, PassRecord,
     PassStatus, StageReason, StageTransition,
 };
+pub use permissions::*;
 pub use pr_summary::*;
 pub use queue::{
     agent_work_run_on_stream, draft_graduation, draft_graduation_stands, holder_of_queue,

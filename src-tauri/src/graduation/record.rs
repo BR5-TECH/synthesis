@@ -610,6 +610,15 @@ pub struct GraduationRun {
     pub observability: observability::GraduationObservability,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub escalation: Option<GraduationEscalation>,
+    /// GRD-FR-GGNZ: the run's steering log. Empty in this build.
+    #[serde(default)]
+    pub steering: Vec<super::live_turn::SteeringEntry>,
+    /// GRD-FR-GGNZ / GXD-FR-LTVQ: the turn dispatched now, if any.
+    #[serde(default)]
+    pub live_turn: Option<super::live_turn::LiveTurn>,
+    /// GRD-FR-GGNZ / GXD-FR-PQRM: the permissions that wait for the author.
+    #[serde(default)]
+    pub pending_permissions: Vec<super::live_turn::PendingPermission>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocker: Option<GraduationBlocker>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -781,6 +790,9 @@ impl GraduationRun {
             checkpoint: GraduationCheckpoint::default(),
             observability: observability::GraduationObservability::default(),
             escalation: None,
+            steering: Vec::new(),
+            live_turn: None,
+            pending_permissions: Vec::new(),
             blocker: None,
             interruption: None,
             restarted_from_run_id: None,

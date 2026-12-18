@@ -31,6 +31,8 @@ pub fn endpoint_of(connection: &CheckedConnection) -> AcpEndpoint {
                 image: connection.image.clone().unwrap_or_default(),
                 command: connection.command.clone(),
                 env_vars: connection.env_vars.clone(),
+                mounts: Vec::new(),
+                workdir: None,
             },
         },
     }

@@ -7456,6 +7456,47 @@ graduationRuns.push(
       pushed: false,
       pushFailure: { code: "invalid_token" },
     },
+    // RSG-FR-JKVA / RSG-FR-YKGB: its turn runs on an ACP backend and waits
+    // for two permissions. `answer_graduation_permission` answers them; an
+    // option id with `stale` in it is refused as no longer pending.
+    liveTurn: {
+      turnKind: "work",
+      backend: {
+        kind: "protocol",
+        backendId: "pab-18c2f-1",
+        name: "Gemini coder",
+        protocol: "acp",
+        transport: "acp_websocket",
+      },
+      steerable: true,
+    },
+    pendingPermissions: [
+      {
+        id: "perm-1",
+        title: 'Run "pnpm test"',
+        kind: "execute",
+        paths: [],
+        command: "pnpm test",
+        options: [
+          { optionId: "allow-once", name: "Allow once", kind: "allow_once" },
+          { optionId: "allow-always", name: "Always allow", kind: "allow_always" },
+          { optionId: "reject-once", name: "Reject", kind: "reject_once" },
+        ],
+        requestedAt: "2026-09-05T10:05:00Z",
+      },
+      {
+        id: "perm-2",
+        title: "Edit the gutter renderer",
+        kind: "edit",
+        paths: ["src/components/DiffView/gutter.tsx", "src/styles/components/gutter.css"],
+        options: [
+          { optionId: "allow-once", name: "Allow", kind: "allow_once" },
+          { optionId: "stale-reject", name: "Reject always", kind: "reject_always" },
+        ],
+        requestedAt: "2026-09-05T10:05:30Z",
+      },
+    ],
+    steering: [],
     input: {
       draftId: "d-7",
       draftName: "Gutter marks for review",
@@ -10699,6 +10740,26 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       }
       run.escalation = null;
       run.state = "running";
+      return graduationChanged(run);
+    }
+    /*
+     * GXD-FR-DMEX / RSG-FR-VQDN: answer one pending permission. An option id
+     * with `stale` in it is refused as no longer pending (RSG-FR-GTLH).
+     */
+    case "answer_graduation_permission": {
+      await graduationActDelay();
+      const run = findRun(String(a.runId ?? ""));
+      const pending: any[] = run.pendingPermissions ?? [];
+      const request = pending.find((p) => p.id === String(a.requestId ?? ""));
+      const optionId = String(a.optionId ?? "");
+      if (!request || optionId.includes("stale")) {
+        run.pendingPermissions = pending.filter((p) => p !== request);
+        // eslint-disable-next-line no-throw-literal
+        throw "permission_not_pending";
+      }
+      // eslint-disable-next-line no-throw-literal
+      if (!request.options.some((o: any) => o.optionId === optionId)) throw "unknown_option";
+      run.pendingPermissions = pending.filter((p) => p !== request);
       return graduationChanged(run);
     }
     case "continue_graduation_run": {

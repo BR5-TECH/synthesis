@@ -313,6 +313,13 @@ export const answerGraduationEscalation = (
   answers: EscalationAnswerInput[],
 ) => invoke<GraduationRun>("answer_graduation_escalation", { runId, answers });
 
+/**
+ * GXD-FR-DMEX / RSG-FR-VQDN: answer one pending permission of a run with the
+ * chosen option. Refused with `permission_not_pending` or `unknown_option`.
+ */
+export const answerGraduationPermission = (runId: string, requestId: string, optionId: string) =>
+  invoke<GraduationRun>("answer_graduation_permission", { runId, requestId, optionId });
+
 /** GRD-FR-BLCR: revert the commits one completed run made, as new commits. */
 export const revertGraduationRun = (runId: string) =>
   invoke<GraduationRun>("revert_graduation_run", { runId });

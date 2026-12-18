@@ -49,6 +49,13 @@ pub mod protocol;
 pub mod runtime;
 pub mod sandbox;
 
+pub mod acp_turn;
+pub mod live_turn;
+pub use live_turn::{
+    PermissionAnswer, PermissionAsk, PermissionDesk, PermissionOption, PermissionToolCall,
+    SteeringInbox,
+};
+
 // The parts this file was split into. They hold no surface of their own: every
 // item they carry is named through this module, exactly as before.
 mod credential;
@@ -191,6 +198,11 @@ pub fn is_safe_kind(kind: &str) -> bool {
             | "finished"
             | "error"
             | "diagnostic"
+            | "plan"
+            | "steering"
+            | "permission_request"
+            | "permission_decision"
+            | "exchange"
     )
 }
 
@@ -242,6 +254,12 @@ pub struct AgentExecutionRequest {
     /// belongs to. Whether a sandbox is used, and with what CPU, RAM, and
     /// network, is the author's user-global isolation (EAC-FR-SNMS).
     pub sandbox_scope: Option<sandbox::SandboxScope>,
+    /// EAC-FR-KDWQ: the author's messages to a live turn. Read only by the
+    /// protocol executors.
+    pub steering: Option<Arc<dyn SteeringInbox>>,
+    /// EAC-FR-KDWQ: where an ACP permission request waits for the author.
+    /// Read only by the protocol executors.
+    pub permissions: Option<Arc<dyn PermissionDesk>>,
 }
 
 /// EAC-FR-IRRD: the closed set of turn kinds a caller may name.
@@ -469,6 +487,21 @@ pub enum AgentExecutionError {
     /// DVC-FR-ATEO / DVC-FR-ODWK: the dev container could not start, or does
     /// not hold the agent CLI. There is no fallback to the vendor images.
     DevcontainerLaunchFailed(DevcontainerFailure),
+    /// EAP-FR-ELSH / EAP-FR-UTRW: a protocol agent backend could not be
+    /// reached before the first prompt.
+    ProtocolLaunchFailed(ProtocolLaunchFailure),
+}
+
+/// EAP-FR-ELSH: why a protocol turn did not reach its first prompt.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProtocolLaunchFailure {
+    /// `unreachable`, `rejected`, `tls_untrusted`, `timed_out`,
+    /// `image_unavailable`, `protocol_error`, `protocol_version_unsupported`,
+    /// or the code of PAB-FR-OGPT where the backend did not resolve.
+    pub code: String,
+    /// The runtime's message of an `image_unavailable`, on one line. Never a
+    /// URL, a header, or a secret.
+    pub message: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -515,6 +548,7 @@ impl AgentExecutionError {
             AgentExecutionError::DurableOutputFailed(_) => "durable_output_failed",
             AgentExecutionError::SandboxLaunchFailed(_) => "sandbox_launch_failed",
             AgentExecutionError::DevcontainerLaunchFailed(_) => "devcontainer_launch_failed",
+            AgentExecutionError::ProtocolLaunchFailed(_) => "protocol_launch_failed",
         }
     }
 }
@@ -660,6 +694,9 @@ pub struct AgentCliExecutor {
     /// EAC-FR-XPCH, EAC-FR-KCVM: the registry of live containers. The one of
     /// the process in production; a test names its own.
     live_containers: &'static live_containers::LiveContainers,
+    /// EAC-FR-NBVE: what a protocol turn is run through. `None` is the
+    /// production set; a test names its own.
+    protocol: Option<Arc<acp_turn::ProtocolCollaborators>>,
 }
 
 /// EAC-FR-FNFV: what [`AgentCliExecutor::repository_mounts`] grants one launch:
@@ -678,6 +715,7 @@ impl Default for AgentCliExecutor {
             gateway_resolver: None,
             devcontainer_pool: None,
             live_containers: live_containers::production(),
+            protocol: None,
         }
     }
 }
@@ -693,6 +731,7 @@ impl AgentCliExecutor {
             gateway_resolver: None,
             devcontainer_pool: None,
             live_containers: live_containers::production(),
+            protocol: None,
         }
     }
 
@@ -777,6 +816,14 @@ impl AgentCliExecutor {
         self
     }
 
+    /// The same executor running protocol turns through `collaborators`
+    /// (EAC-FR-NBVE), for a test.
+    #[cfg(test)]
+    pub fn with_protocol(mut self, collaborators: acp_turn::ProtocolCollaborators) -> Self {
+        self.protocol = Some(Arc::new(collaborators));
+        self
+    }
+
     /// The same executor keeping session state under `root` (EAC-FR-31).
     pub fn with_session_state_root(mut self, root: impl Into<PathBuf>) -> Self {
         self.session_state_root = Some(root.into());
@@ -797,7 +844,12 @@ impl AgentCliExecutor {
         S: LogSink + Clone + Send + Sync + 'static,
     {
         let started = Instant::now();
-        let result = self.launch(sink, context, request, started).await;
+        // EAC-FR-NBVE: a protocol resolution hands the whole request to its
+        // own executor, which creates no container of this module.
+        let result = match acp_turn::protocol_route(context, request.turn_kind) {
+            Some(route) => self.launch_protocol(sink, context, request, route).await,
+            None => self.launch(sink, context, request, started).await,
+        };
 
         if let Err(error) = &result {
             // Every error path is logged, including the ones a caller handles —

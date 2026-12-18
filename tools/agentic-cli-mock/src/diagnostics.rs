@@ -28,6 +28,8 @@ pub enum Check {
     Args,
     RequiredArgs,
     Stdin,
+    /// ACM-FR-ISWY / ACM-FR-UOIL: a step of a protocol scenario.
+    Protocol,
 }
 
 /// ACM-FR-25: the fixed set. Nothing outside it is ever emitted, so a caller
@@ -61,6 +63,14 @@ pub enum MismatchType {
     BadType,
     BadExitCode,
     BadDelay,
+    // Configuration errors: the protocol modes (ACM-FR-TWVM).
+    BothModeOptions,
+    UnknownProtocol,
+    ModeUnsupported,
+    // Protocol steps (ACM-FR-ISWY, ACM-FR-UOIL).
+    UnexpectedRequest,
+    AnswerContent,
+    ClientClosed,
 }
 
 /// The record itself. Field declaration order *is* the emitted order — a
@@ -117,6 +127,22 @@ impl FailureRecord {
             expected_length: mismatch.expected_length,
             actual_length: mismatch.actual_length,
             mismatch_type: Some(mismatch.mismatch_type),
+        }
+    }
+
+    /// ACM-FR-ISWY / ACM-FR-UOIL: a protocol step did not get what it waits
+    /// for. `index` is the zero-based step of the prompt.
+    pub fn protocol_mismatch(index: usize, mismatch_type: MismatchType) -> Self {
+        FailureRecord {
+            kind: Kind::ExpectationMismatch,
+            code: EXIT_EXPECTATION_MISMATCH,
+            tool: None,
+            check: Check::Protocol,
+            index: Some(index),
+            name: None,
+            expected_length: None,
+            actual_length: None,
+            mismatch_type: Some(mismatch_type),
         }
     }
 

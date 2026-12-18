@@ -96,6 +96,7 @@ mod stage_backend_preflight;
 mod stage_preflight;
 mod standing_work;
 mod state_machine;
+mod steering_log;
 mod stream_hold;
 mod write_check;
 

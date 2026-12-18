@@ -76,6 +76,7 @@ mod stage_backends;
 mod standing;
 mod start_preflight;
 mod state;
+mod steering;
 mod store;
 mod transitions;
 mod write_check;
@@ -91,7 +92,7 @@ pub use events::{
     GRADUATION_LOG_RECORDS_APPENDED, GRADUATION_QUEUE_CHANGED, GRADUATION_RUN_CHANGED,
 };
 pub use landings::*;
-pub use live_turn::{LiveBackend, LiveTurn, PendingPermission};
+pub use live_turn::{LiveBackend, LiveTurn, PendingPermission, SteeringEntry};
 pub use logs::{GraduationLogIndexes, GraduationLogStream};
 pub use merge_run::{
     enqueue_merge_run, merge_title, pull_title, reclaim_ended_merge_run, GraduationMergeData,
@@ -120,6 +121,8 @@ pub use runs::{
 };
 pub use scheduler::*;
 pub use state::GraduationState;
+pub(crate) use steering::undeliver_queued;
+pub use steering::*;
 pub use store::{
     is_checkout_name, new_checkout_nonce, new_run_id, read_queue_index, store_base, store_fs,
     try_read_queue_index, write_queue_index, QueueIndex, QueueIndexEntry, StoreBase,

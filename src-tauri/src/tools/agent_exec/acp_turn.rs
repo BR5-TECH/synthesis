@@ -11,13 +11,14 @@ use super::*;
 use crate::agent_protocols::{resolve_protocol_backend_launch, CodeExchange, Protocol, Transport};
 use crate::ai_shared::SecretStore;
 use crate::protocol_exec::acp::connect::{AcpConnector, AcpEndpoint, TransportConnector};
-use crate::protocol_exec::acp::container::StdioContainerSpec;
+use crate::protocol_exec::acp::container::{StdioContainerLauncher, StdioContainerSpec};
 use crate::protocol_exec::acp::exec::{TerminalContainerLauncher, TerminalContainerSpec};
 
 mod client;
 pub(super) mod emit;
 pub(super) mod outcome;
 mod served_fs;
+mod steer;
 pub(super) mod stop;
 mod terminals;
 mod turn;
@@ -26,10 +27,14 @@ mod updates;
 /// EAP-FR-MVLQ: the workspace root of a remote transport.
 pub const REMOTE_WORKSPACE_ROOT: &str = "/workspace";
 
-/// Builds the connector of one turn from the store and whether the turn has
-/// a sandbox scope.
-pub type ConnectorFactory =
-    Box<dyn Fn(&GlobalSettingsStore, bool) -> Box<dyn AcpConnector> + Send + Sync>;
+/// Builds the connector of one turn from the store and, for a scoped
+/// `acp_stdio` turn under the Microsandbox isolation, the launcher that starts
+/// the agent in the VM the turn holds (EAP-FR-KGSE).
+pub type ConnectorFactory = Box<
+    dyn Fn(&GlobalSettingsStore, Option<Box<dyn StdioContainerLauncher>>) -> Box<dyn AcpConnector>
+        + Send
+        + Sync,
+>;
 /// Builds the terminal launcher of one turn, likewise.
 pub type TerminalsFactory =
     Box<dyn Fn(&GlobalSettingsStore, bool) -> Box<dyn TerminalContainerLauncher> + Send + Sync>;
@@ -67,9 +72,11 @@ impl Default for ProtocolCollaborators {
     fn default() -> Self {
         ProtocolCollaborators {
             secrets: crate::agent_protocols::vault_secrets(),
-            connector: Box::new(|store, scoped| {
+            connector: Box::new(|store, sandboxed| {
                 Box::new(TransportConnector {
-                    launcher: crate::protocol_exec::acp::container::turn_launcher(store, scoped),
+                    launcher: sandboxed.unwrap_or_else(|| {
+                        crate::protocol_exec::acp::container::turn_launcher(store)
+                    }),
                 })
             }),
             terminals: Box::new(|store, scoped| {
@@ -236,7 +243,29 @@ impl AgentCliExecutor {
                 },
             )),
         };
-        let connector = (collaborators.connector)(context.store, scoped);
+        // EAP-FR-KGSE / EAC-FR-QYBJ: a scoped stdio turn under the Microsandbox
+        // isolation holds its scope's VM and starts the agent in it.
+        let mut sandboxed: Option<Box<dyn StdioContainerLauncher>> = None;
+        if let AcpEndpoint::Stdio { spec } = &endpoint {
+            match self
+                .hold_stdio_vm(sink, context, &request, &spec.image, &host_directory, &root)
+                .await?
+            {
+                sandbox_launch::StdioVm::Docker => {}
+                sandbox_launch::StdioVm::Held { held, user } => {
+                    sandboxed =
+                        Some(Box::new(crate::protocol_exec::acp::sandboxed::VmStdioLauncher::new(
+                            sink.clone(),
+                            held,
+                            user,
+                        )));
+                }
+                sandbox_launch::StdioVm::Cancelled => {
+                    return Ok(launch_outcome::cancelled_before_launch(started));
+                }
+            }
+        }
+        let connector = (collaborators.connector)(context.store, sandboxed);
         let plan = turn::TurnPlan {
             backend_id: launch.record.id.clone(),
             backend_name: launch.record.name.clone(),

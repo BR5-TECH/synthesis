@@ -27,6 +27,7 @@ pub mod exec_engine;
 pub mod http;
 pub mod initialize;
 pub mod jsonrpc;
+pub mod sandboxed;
 pub mod sse;
 pub mod stdio;
 pub mod websocket;

@@ -613,7 +613,7 @@ pub struct GraduationRun {
     pub observability: observability::GraduationObservability,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub escalation: Option<GraduationEscalation>,
-    /// GRD-FR-GGNZ: the run's steering log. Empty in this build.
+    /// GRD-FR-GGNZ / RST-FR-VYNG: the run's steering log.
     #[serde(default)]
     pub steering: Vec<super::live_turn::SteeringEntry>,
     /// GRD-FR-GGNZ / GXD-FR-LTVQ: the turn dispatched now, if any.

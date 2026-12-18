@@ -347,3 +347,208 @@ fn every_shipped_protocol_example_parses() {
     }
     assert!(count >= 4);
 }
+
+fn prompt_request(id: u64, text: &str) -> Value {
+    request(
+        id,
+        "session/prompt",
+        json!({ "sessionId": "mock-session", "prompt": [{ "type": "text", "text": text }] }),
+    )
+}
+
+fn cancel() -> Value {
+    json!({ "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": "mock-session" } })
+}
+
+fn says(messages: &[Value]) -> Vec<String> {
+    messages
+        .iter()
+        .filter_map(|m| m["params"]["update"]["content"]["text"].as_str())
+        .map(str::to_string)
+        .collect()
+}
+
+// ACM-FR-PHBX: a `session/cancel` that is already here while the prompt plays
+// steps that do not wait ends the steps, and the prompt returns `cancelled`.
+// A cancel that comes after the next `session/prompt` belongs to that prompt.
+#[test]
+fn a_queued_cancel_ends_the_steps_that_do_not_wait() {
+    let document = json!({
+        "version": 1,
+        "prompts": [
+            { "steps": [{ "say": "one" }, { "say": "two" }] },
+            { "steps": [{ "say": "three" }] },
+        ],
+    });
+    let mut lines = handshake();
+    lines.push(prompt_request(3, "go"));
+    lines.push(cancel());
+    let (code, messages, stderr) = serve(document.clone(), &lines);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(result_of(&messages, 3)["stopReason"], json!("cancelled"));
+    assert!(says(&messages).is_empty(), "{messages:?}");
+
+    let mut lines = handshake();
+    lines.push(prompt_request(3, "go"));
+    lines.push(prompt_request(4, "again"));
+    lines.push(cancel());
+    let (code, messages, stderr) = serve(document, &lines);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(result_of(&messages, 3)["stopReason"], json!("end_turn"));
+    assert_eq!(says(&messages), ["one", "two"]);
+    assert_eq!(result_of(&messages, 4)["stopReason"], json!("cancelled"));
+}
+
+// ACM-FR-ISWY: an `expect` step that a request with an id matches answers the
+// request with an empty result, and the prompt goes on.
+#[test]
+fn an_expect_step_answers_a_matching_request() {
+    let document = json!({
+        "version": 1,
+        "prompts": [{ "steps": [
+            { "expect": { "method": "x/steer", "holds": "use tabs" } },
+            { "say": "after" },
+        ] }],
+    });
+    let mut lines = handshake();
+    lines.push(prompt_request(3, "go"));
+    lines.push(request(4, "x/steer", json!({ "text": "please use tabs" })));
+    let (code, messages, stderr) = serve(document, &lines);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(result_of(&messages, 4), json!({}));
+    assert_eq!(says(&messages), ["after"]);
+    assert_eq!(result_of(&messages, 3)["stopReason"], json!("end_turn"));
+}
+
+// ACM-FR-ISWY: a first `expect` step of `session/prompt` checks the prompt
+// that began the prompt script: its text blocks must hold the text. A prompt
+// that does not hold it gets -32600, and the run fails at step 0.
+#[test]
+fn a_first_expect_step_checks_the_prompt_text() {
+    let document = json!({
+        "version": 1,
+        "prompts": [
+            { "steps": [{ "say": "working" }, { "expect": { "method": "session/cancel" } }] },
+            { "steps": [
+                { "expect": { "method": "session/prompt", "holds": "STEER" } },
+                { "say": "done" },
+            ] },
+        ],
+    });
+    let mut lines = handshake();
+    lines.push(prompt_request(3, "the task"));
+    lines.push(cancel());
+    lines.push(prompt_request(4, "Author: STEER the work"));
+    let (code, messages, stderr) = serve(document.clone(), &lines);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(result_of(&messages, 3)["stopReason"], json!("cancelled"));
+    assert_eq!(result_of(&messages, 4)["stopReason"], json!("end_turn"));
+    assert_eq!(says(&messages), ["done"]);
+
+    let mut lines = handshake();
+    lines.push(prompt_request(3, "the task"));
+    lines.push(cancel());
+    lines.push(prompt_request(4, "something else"));
+    let (code, messages, stderr) = serve(document, &lines);
+    assert_eq!(code, 65);
+    let refused = messages.iter().find(|m| m["id"] == json!(4)).expect("answer");
+    assert_eq!(refused["error"]["code"], json!(-32600));
+    assert_eq!(messages.iter().filter(|m| m["id"] == json!(4)).count(), 1);
+    assert!(stderr.contains("unexpected_request") && stderr.contains("\"index\":0"), "{stderr}");
+}
+
+// ACM-FR-ISWY, ACM-FR-UOIL: `holds` matches the text values of the client's
+// message, never a key or the JSON syntax around them.
+#[test]
+fn holds_matches_the_text_content_only() {
+    assert_eq!(engine::text_content(&prompt_request(3, "fix the parser")), "fix the parser");
+    let selected =
+        answer("mock-1", json!({ "outcome": { "outcome": "selected", "optionId": "a1" } }));
+    let content = engine::text_content(&selected);
+    assert!(content.contains("selected") && content.contains("a1"), "{content}");
+    assert!(!content.contains("optionId") && !content.contains('{'), "{content}");
+
+    let document = json!({
+        "version": 1,
+        "prompts": [{ "steps": [{ "request": {
+            "method": "session/request_permission", "params": {}, "holds": "optionId",
+        } }] }],
+    });
+    let mut lines = handshake();
+    lines.push(prompt_request(3, "go"));
+    lines.push(selected.clone());
+    let (code, _, stderr) = serve(document, &lines);
+    assert_eq!(code, 65);
+    assert!(stderr.contains("answer_content"), "{stderr}");
+
+    let document = json!({
+        "version": 1,
+        "prompts": [{ "steps": [{ "expect": { "method": "x/steer", "holds": "text" } }] }],
+    });
+    let mut lines = handshake();
+    lines.push(prompt_request(3, "go"));
+    lines.push(request(4, "x/steer", json!({ "text": "other" })));
+    let (code, _, stderr) = serve(document, &lines);
+    assert_eq!(code, 65);
+    assert!(stderr.contains("unexpected_request"), "{stderr}");
+}
+
+// ACM-FR-UOIL: after a failed step, the prompt and every request that is
+// already here get a JSON-RPC error, so no client waits for an answer.
+#[test]
+fn a_failed_step_answers_the_waiting_requests_with_an_error() {
+    let document = json!({
+        "version": 1,
+        "prompts": [{ "steps": [{ "request": {
+            "method": "session/request_permission", "params": {}, "holds": "allow",
+        } }] }],
+    });
+    let mut lines = handshake();
+    lines.push(prompt_request(3, "go"));
+    lines.push(answer("mock-1", json!({ "outcome": { "outcome": "cancelled" } })));
+    lines.push(request(5, "session/close", json!({})));
+    let (code, messages, stderr) = serve(document, &lines);
+    assert_eq!(code, 65);
+    assert!(stderr.contains("answer_content"), "{stderr}");
+    for id in [3, 5] {
+        let answer = messages.iter().find(|m| m["id"] == json!(id)).expect("answer");
+        assert_eq!(answer["error"]["code"], json!(-32603), "{id}");
+    }
+}
+
+// ACM-FR-PHBX, ACM-FR-ISWY: an after-step message is the next prompt after
+// `end_turn`, and a permission request takes the client's chosen option.
+#[test]
+fn an_after_step_prompt_and_a_permission_answer_play() {
+    let document = json!({
+        "version": 1,
+        "prompts": [
+            { "steps": [
+                { "request": {
+                    "method": "session/request_permission",
+                    "params": { "toolCall": { "toolCallId": "t1" }, "options": [
+                        { "optionId": "allow-once", "name": "Allow", "kind": "allow_once" },
+                    ] },
+                    "holds": "allow-once",
+                } },
+                { "say": "first" },
+            ] },
+            { "steps": [
+                { "expect": { "method": "session/prompt", "holds": "AFTER" } },
+                { "say": "second" },
+            ] },
+        ],
+    });
+    let mut lines = handshake();
+    lines.push(prompt_request(3, "the task"));
+    lines.push(answer(
+        "mock-1",
+        json!({ "outcome": { "outcome": "selected", "optionId": "allow-once" } }),
+    ));
+    lines.push(prompt_request(4, "AFTER the step"));
+    let (code, messages, stderr) = serve(document, &lines);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(says(&messages), ["first", "second"]);
+    assert_eq!(result_of(&messages, 3)["stopReason"], json!("end_turn"));
+    assert_eq!(result_of(&messages, 4)["stopReason"], json!("end_turn"));
+}

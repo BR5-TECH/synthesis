@@ -146,7 +146,7 @@ fn a_permission_waits_on_the_run_until_the_author_answers() {
     let (_, observed) = drive_asking(&fx, &run);
     let observed = observed.lock().unwrap();
     assert!(observed.had_desk, "GXD-FR-GBBC: the run's permission desk");
-    assert!(!observed.had_steering, "this build delivers no steering");
+    assert!(observed.had_steering, "GXD-FR-GBBC: the run's steering inbox");
 
     let during = observed.during.as_ref().expect("the run read during the turn");
     let live = during.live_turn.as_ref().expect("GXD-FR-LTVQ: a live turn");

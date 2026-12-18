@@ -7496,7 +7496,40 @@ graduationRuns.push(
         requestedAt: "2026-09-05T10:05:30Z",
       },
     ],
-    steering: [],
+    // RSG-FR-FWUN / RSG-FR-ERBM: a steering log with one queued, one
+    // delivered, and one withdrawn entry. `steer_graduation_turn` adds to it.
+    steering: [
+      {
+        id: "st-1",
+        text: "Keep the gutter marks out of the minimap.\nThe minimap has its own colours.",
+        mode: "interrupt",
+        state: "delivered",
+        turnKind: "work",
+        pass: 1,
+        submittedAt: "2026-09-05T10:03:00Z",
+        deliveredAt: "2026-09-05T10:03:01Z",
+      },
+      {
+        id: "st-2",
+        text: "Use <mark> for reviewed hunks & nothing else.",
+        mode: "after_step",
+        state: "withdrawn",
+        turnKind: "work",
+        pass: 1,
+        submittedAt: "2026-09-05T10:04:00Z",
+        deliveredAt: null,
+      },
+      {
+        id: "st-3",
+        text: "Also cover the empty case",
+        mode: "after_step",
+        state: "queued",
+        turnKind: "work",
+        pass: 1,
+        submittedAt: "2026-09-05T10:05:10Z",
+        deliveredAt: null,
+      },
+    ],
     input: {
       draftId: "d-7",
       draftName: "Gutter marks for review",
@@ -10761,6 +10794,62 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       if (!request.options.some((o: any) => o.optionId === optionId)) throw "unknown_option";
       run.pendingPermissions = pending.filter((p) => p !== request);
       return graduationChanged(run);
+    }
+    /*
+     * RST-FR-MWAE / RSG-FR-ZRVF: give the live turn one steering message. An
+     * `interrupt` entry is delivered a moment later; an `after_step` entry
+     * stays queued. Text with `ended` in it is refused as `no_live_turn`.
+     */
+    case "steer_graduation_turn": {
+      await graduationActDelay();
+      const run = findRun(String(a.runId ?? ""));
+      const text = String(a.text ?? "").trim();
+      const mode = String(a.mode ?? "");
+      // eslint-disable-next-line no-throw-literal
+      if (!text) throw "text_empty";
+      // eslint-disable-next-line no-throw-literal
+      if (Array.from(text).length > 8000) throw "text_too_long";
+      // eslint-disable-next-line no-throw-literal
+      if (!run.liveTurn || text.includes("ended")) throw "no_live_turn";
+      // eslint-disable-next-line no-throw-literal
+      if (!run.liveTurn.steerable) throw "steering_unsupported";
+      const entry = {
+        id: `st-${Date.now()}`,
+        text,
+        mode,
+        state: "queued",
+        turnKind: run.liveTurn.turnKind,
+        pass: 1,
+        submittedAt: new Date().toISOString(),
+        deliveredAt: null as string | null,
+      };
+      run.steering = [...(run.steering ?? []), entry];
+      fireBus("graduation-steering-changed", { runId: run.id, steeringId: entry.id, state: "queued" });
+      if (mode === "interrupt") {
+        setTimeout(() => {
+          entry.state = "delivered";
+          entry.deliveredAt = new Date().toISOString();
+          fireBus("graduation-steering-changed", {
+            runId: run.id,
+            steeringId: entry.id,
+            state: "delivered",
+          });
+        }, 1500);
+      }
+      return { ...entry };
+    }
+    /* RST-FR-WQFY / RSG-FR-FWUN: withdraw one queued steering message. */
+    case "withdraw_graduation_steering": {
+      await graduationActDelay();
+      const run = findRun(String(a.runId ?? ""));
+      const entry = (run.steering ?? []).find((e: any) => e.id === String(a.steeringId ?? ""));
+      // eslint-disable-next-line no-throw-literal
+      if (!entry) throw "not_found";
+      // eslint-disable-next-line no-throw-literal
+      if (entry.state !== "queued") throw "not_queued";
+      entry.state = "withdrawn";
+      fireBus("graduation-steering-changed", { runId: run.id, steeringId: entry.id, state: "withdrawn" });
+      return { ...entry };
     }
     case "continue_graduation_run": {
       await graduationActDelay();

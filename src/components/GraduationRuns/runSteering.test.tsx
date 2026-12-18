@@ -184,7 +184,8 @@ describe("the permission cards (RSG-FR-YKGB, RSG-FR-VQDN, RSG-FR-GTLH)", () => {
       requestId: "p1",
       optionId: "always",
     });
-    for (const button of screen.getAllByRole("button")) expect(button).toBeDisabled();
+    const card = screen.getByTestId("graduation-permission");
+    for (const button of within(card).getAllByRole("button")) expect(button).toBeDisabled();
     settle(makeRun("r1", "working"));
     await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
     expect(
@@ -211,8 +212,8 @@ describe("the permission cards (RSG-FR-YKGB, RSG-FR-VQDN, RSG-FR-GTLH)", () => {
     render(<RunSteering run={asking()} onAnswered={() => {}} />);
     await userEvent.click(screen.getByRole("button", { name: "Reject" }));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
-    expect(screen.getByTestId("graduation-permission")).toBeInTheDocument();
-    for (const button of screen.getAllByRole("button")) expect(button).toBeEnabled();
+    const card = screen.getByTestId("graduation-permission");
+    for (const button of within(card).getAllByRole("button")) expect(button).toBeEnabled();
     expect(screen.queryByTestId("graduation-permission-ended")).toBeNull();
   });
 });

@@ -226,7 +226,8 @@ configuration error (`both_mode_options`), and so is an unknown mode
 (`unknown_protocol`).
 
 - `acp-stdio` speaks newline-delimited JSON-RPC on its own stdin and stdout.
-  It ends when stdin ends, and exits `65` at once when a step fails.
+  It ends when stdin ends, and exits `65` at once when a step fails, after
+  it answered the prompt with a JSON-RPC error.
 - `acp-websocket`, `acp-http` and `a2a` are server modes. Each one listens on
   `127.0.0.1` at a port that the system assigns, writes one line
   `listening <address>` (for example `listening 127.0.0.1:53211`) to stdout,
@@ -270,16 +271,60 @@ step is one of:
 - `{"request": {"method", "params", "holds"}}` sends a request to the client
   and waits for its answer. The answer must hold the `holds` text.
 - `{"expect": {"method", "holds"}}` waits for a message of the client with
-  this method that holds the text. A `session/cancel` that matches ends the
-  prompt with `cancelled`.
+  this method that holds the text. A matching request with an id gets an
+  empty result. A `session/cancel` that matches ends the prompt with
+  `cancelled`.
+
+An `expect` step of `session/prompt` that is the **first** step of a prompt
+checks the `session/prompt` that began that prompt, for example the prompt
+that carries a steering message. A prompt that does not hold the text gets
+`-32600`, and the run fails at step `0`.
+
+`holds` matches the text of the client's message, never its keys or its JSON
+syntax: the `text` of the content blocks of a `session/prompt`, every text
+value of the `result` of an answer (for example the `optionId` of a
+permission answer), and every text value of the `params` of any other message.
 
 The mock answers `initialize`, `session/new`, `session/resume`,
 `session/load` and `session/close`, ignores a `session/cancel` outside a
 prompt, and answers any other request with `-32601`. A `session/cancel` while
-a request waits ends the prompt with `cancelled`. A request that does not match
-an `expect` step gets a JSON-RPC error. A wrong answer, a mismatch, or a client
-that closes while a step waits gives one failure record with
-`check: "protocol"`, the step index, and exit `65`.
+a request waits ends the prompt with `cancelled`, and so does a
+`session/cancel` that is already here while the prompt plays steps that do not
+wait. A cancel that comes after the next `session/prompt` belongs to that
+prompt. A request that does not match an `expect` step gets a JSON-RPC error. A
+wrong answer, a mismatch, or a client that closes while a step waits gives one
+failure record with `check: "protocol"`, the step index, and exit `65`. After a
+failed step, the prompt and every request that is already here get the error
+`-32603`. A request that did not match an `expect` step keeps its `-32600`.
+
+These scripts give a permission prompt and a steering message:
+
+```json
+{
+  "version": 1,
+  "prompts": [
+    { "steps": [
+      { "say": "Working." },
+      { "request": {
+        "method": "session/request_permission",
+        "params": { "toolCall": { "toolCallId": "t1", "title": "Run tests", "kind": "execute" },
+                    "options": [{ "optionId": "allow-once", "name": "Allow", "kind": "allow_once" }] },
+        "holds": "allow-once"
+      } },
+      { "expect": { "method": "session/cancel" } }
+    ] },
+    { "steps": [
+      { "expect": { "method": "session/prompt", "holds": "Cover the empty case" } },
+      { "say": "{\"status\":\"done\"}" }
+    ] }
+  ]
+}
+```
+
+An interrupt sends `session/cancel`, which ends the first prompt with
+`cancelled`, and then the steering text as the next `session/prompt`. An
+after-step message is the next `session/prompt` after `end_turn`, so its
+script is the same as the second one.
 
 In the server modes each connection gets its own engine, and the prompts play
 in order across all connections, so a client that opens a new connection for
@@ -307,6 +352,9 @@ scenario has one, goes in the `Authorization` header of the handshake.
   Messages wait until their stream is open, and a new stream for the same key
   ends the one before it.
 - `DELETE` ends the connection.
+- After a failed step, the prompt and the requests that wait get their
+  JSON-RPC error on their streams. Then every stream of the connection ends,
+  and a later `POST` gets `410`.
 
 The mock speaks HTTP/1.1 only. The application's HTTP client offers HTTP/2
 only through TLS ALPN, so over plain `http://127.0.0.1` it speaks HTTP/1.1
@@ -326,11 +374,14 @@ A2A 1.0 over its JSON-RPC binding, HTTP/1.1.
   and the result holds exactly one of `task`, `statusUpdate`,
   `artifactUpdate`, or `message`. A message without `taskId` starts a new task
   (`task-1`, `task-2`, …) in its `contextId`, or in a new `context-<n>`. A
-  message whose `taskId` names a known task continues that task; an unknown
-  `taskId` gets `-32001`. A message past the last turn completes its task at
+  message whose `taskId` names a task that is not in a terminal state
+  continues that task. An unknown `taskId` gets `-32001`, and a task in a
+  terminal state gets `UnsupportedOperationError` (`-32004`). Neither takes a
+  turn. A message past the last turn completes its task at
   once.
 - `SubscribeToTask` streams the task as it is now, then the events that wait
-  after a `close`. A held task stays open for `CancelTask`.
+  after a `close`. A held task that is not settled stays open for
+  `CancelTask`. Any other task gives its snapshot and the stream ends.
 - `GetTask` gives the task as it is now.
 - `CancelTask` ends the task with `TASK_STATE_CANCELED`, sends that status on
   the live stream, ends it, and gives the task. A task in a terminal state gets
@@ -379,6 +430,11 @@ a new id; `append` adds its parts to the artifact with the same id.
   ]
 }
 ```
+
+An interrupt is a `CancelTask` of the held task, then a new
+`SendStreamingMessage` with no `taskId`, the same `contextId`, the cancelled
+task in `referenceTaskIds`, and the steering text in a text part. The turn
+after the held one gives `holds` for that text.
 
 A message that does not hold the text of its turn gets error `-32600` and is a
 failure (`unexpected_request`, the turn index). When stdin closes while a

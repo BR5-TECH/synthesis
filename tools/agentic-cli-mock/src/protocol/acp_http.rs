@@ -12,6 +12,9 @@
 //!   `params.sessionId` names it. A stream opened without it gets the rest.
 //!   A message waits until its stream is open.
 //! - `DELETE` ends the connection and its engine.
+//! - An engine that ends on a failed step answers the requests that wait with
+//!   a JSON-RPC error. Then every stream of the connection ends, and a later
+//!   post gets `410`.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -45,11 +48,27 @@ struct Routes {
     queues: HashMap<Option<String>, SharedQueue>,
     /// The session header of the last post that carried one.
     last_session: Option<String>,
+    /// ACM-FR-UOIL: the engine ended on a failed step. Every stream ends once
+    /// it took the messages that wait, and a later post gets `410`.
+    ended: bool,
 }
 
 impl Routes {
     fn queue(&mut self, session: Option<String>) -> SharedQueue {
-        Arc::clone(self.queues.entry(session).or_default())
+        let ended = self.ended;
+        let queue = self.queues.entry(session).or_default();
+        if ended {
+            lock(queue).close();
+        }
+        Arc::clone(queue)
+    }
+
+    /// The engine ended on a failed step: end every stream.
+    fn end(&mut self) {
+        self.ended = true;
+        for queue in self.queues.values() {
+            lock(queue).close();
+        }
     }
 
     /// Put one message of the agent where its stream reads it.
@@ -160,7 +179,11 @@ impl Http {
         let (answer, answered) = oneshot::channel();
         lock(&routes).inline.insert(request_id.to_string(), answer);
         let output = Arc::clone(&routes);
-        let input = self.shared.spawn_engine(Box::new(move |message| lock(&output).route(message)));
+        let ended = Arc::clone(&routes);
+        let input = self.shared.spawn_engine(
+            Box::new(move |message| lock(&output).route(message)),
+            Box::new(move || lock(&ended).end()),
+        );
         let _ = input.send(message);
         let Ok(result) = answered.await else {
             return body::status(StatusCode::INTERNAL_SERVER_ERROR);
@@ -188,6 +211,9 @@ async fn post(
     };
     {
         let mut routes = lock(&connection.routes);
+        if routes.ended {
+            return body::status(StatusCode::GONE);
+        }
         if session.is_some() {
             routes.last_session = session.clone();
         }

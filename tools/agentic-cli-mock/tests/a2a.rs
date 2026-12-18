@@ -302,3 +302,73 @@ async fn a_call_without_the_bearer_is_refused() {
     assert_eq!(send(&mock.address, card).await.status(), StatusCode::OK);
     assert_eq!(mock.finish(), (0, String::new()));
 }
+
+// ACM-FR-YPFX, ACM-FR-ISWY: an interrupt on A2A: CancelTask ends the held
+// task, and a new task in the same context that names the cancelled task in
+// `referenceTaskIds` and holds the steering text plays the next turn.
+#[tokio::test]
+async fn a_steering_task_follows_a_cancelled_task_in_its_context() {
+    let mut scenario = held_scenario();
+    scenario["turns"].as_array_mut().unwrap().push(json!({
+        "holds": "STEER",
+        "events": [
+            { "artifact": { "name": "result", "data": { "outcome": "completed" } } },
+            { "status": { "state": "TASK_STATE_COMPLETED" } },
+        ],
+    }));
+    let mock = Mock::start("a2a", &scenario);
+    let response = send(
+        &mock.address,
+        call(&mock, "SendStreamingMessage", user_message("Build it.", None, None)),
+    )
+    .await;
+    let mut events = Events::new(response);
+    let task = events.next().await.expect("task event");
+    let task_id = task["result"]["task"]["id"].as_str().unwrap().to_string();
+    let context = task["result"]["task"]["contextId"].as_str().unwrap().to_string();
+    events.next().await.expect("working event");
+    let cancel = call(&mock, "CancelTask", json!({ "id": task_id }));
+    let cancelled = body_json(send(&mock.address, cancel).await).await;
+    assert_eq!(cancelled["result"]["status"]["state"], json!("TASK_STATE_CANCELED"));
+    assert_eq!(kinds(&events.rest().await), ["statusUpdate TASK_STATE_CANCELED"]);
+
+    let mut steering = user_message("STEER: cover the empty case", None, Some(&context));
+    steering["message"]["referenceTaskIds"] = json!([task_id]);
+    let second = stream_turn(&mock, steering).await;
+    assert_eq!(kinds(&second), ["artifactUpdate", "statusUpdate TASK_STATE_COMPLETED"]);
+    let update = &second[1]["result"]["statusUpdate"];
+    assert_eq!(update["taskId"], json!("task-2"));
+    assert_eq!(update["contextId"], json!(context));
+    assert_eq!(mock.finish(), (0, String::new()));
+}
+
+// ACM-FR-YPFX: a message that names a task in a terminal state gets
+// UnsupportedOperationError (-32004) and takes no turn.
+#[tokio::test]
+async fn a_message_for_a_terminal_task_is_unsupported() {
+    let mut scenario = held_scenario();
+    scenario["turns"].as_array_mut().unwrap().push(json!({
+        "holds": "next",
+        "events": [{ "status": { "state": "TASK_STATE_COMPLETED" } }],
+    }));
+    let mock = Mock::start("a2a", &scenario);
+    let response = send(
+        &mock.address,
+        call(&mock, "SendStreamingMessage", user_message("Build it.", None, None)),
+    )
+    .await;
+    let mut events = Events::new(response);
+    let task = events.next().await.expect("task event");
+    let task_id = task["result"]["task"]["id"].as_str().unwrap().to_string();
+    let cancel = call(&mock, "CancelTask", json!({ "id": task_id }));
+    body_json(send(&mock.address, cancel).await).await;
+    events.rest().await;
+
+    let late = call(&mock, "SendStreamingMessage", user_message("next", Some(&task_id), None));
+    let answer = body_json(send(&mock.address, late).await).await;
+    assert_eq!(answer["error"]["code"], json!(-32004));
+    // The refused message took no turn, so the next one still plays it.
+    let next = stream_turn(&mock, user_message("next", None, None)).await;
+    assert_eq!(kinds(&next), ["statusUpdate TASK_STATE_COMPLETED"]);
+    assert_eq!(mock.finish(), (0, String::new()));
+}

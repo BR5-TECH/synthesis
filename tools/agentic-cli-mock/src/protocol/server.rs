@@ -72,10 +72,13 @@ impl Shared {
 
     /// Start one ACP scenario engine on a thread of its own. The returned
     /// sender feeds it the client's messages; `output` takes the agent's
-    /// messages. The engine ends when every sender is dropped.
+    /// messages. The engine ends when every sender is dropped. `failed` runs
+    /// once where the engine ends on a failed step, after the engine sent its
+    /// last answers, so the transport can end what the client still reads.
     pub fn spawn_engine(
         self: &Arc<Self>,
         output: Box<dyn FnMut(Value) + Send>,
+        failed: Box<dyn FnOnce() + Send>,
     ) -> mpsc::Sender<Value> {
         let (sender, input) = mpsc::channel();
         let shared = Arc::clone(self);
@@ -85,6 +88,7 @@ impl Shared {
                 engine::serve(&shared.scenario, &mut channel, &shared.prompts)
             {
                 shared.fail(FailureRecord::protocol_mismatch(index, mismatch));
+                failed();
             }
         });
         lock(&self.engines).push(handle);

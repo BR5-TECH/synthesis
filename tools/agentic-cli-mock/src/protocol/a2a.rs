@@ -31,6 +31,7 @@ const INVALID_PARAMS: i64 = -32602;
 const PARSE_ERROR: i64 = -32700;
 const TASK_NOT_FOUND: i64 = -32001;
 const TASK_NOT_CANCELABLE: i64 = -32002;
+const UNSUPPORTED_OPERATION: i64 = -32004;
 const VERSION_NOT_SUPPORTED: i64 = -32009;
 
 #[derive(Default)]
@@ -146,6 +147,19 @@ impl A2a {
             return error(id, INVALID_PARAMS, "params.message is required");
         }
         let mut state = lock(&self.state);
+        // A message can continue a task that is not settled. An unknown task
+        // gets `TaskNotFoundError`, and a task in a terminal state gets
+        // `UnsupportedOperationError`. Neither takes a turn.
+        let named = message["taskId"].as_str().map(str::to_string);
+        if let Some(task_id) = &named {
+            match state.tasks.get(task_id) {
+                None => return error(id, TASK_NOT_FOUND, "TaskNotFoundError"),
+                Some(task) if task.state.terminal() => {
+                    return error(id, UNSUPPORTED_OPERATION, "UnsupportedOperationError");
+                }
+                Some(_) => {}
+            }
+        }
         let index = state.next_turn;
         let turn = self.shared.scenario.turns.get(index);
         // ACM-FR-ISWY: the message must hold the text that the turn waits for.
@@ -156,11 +170,8 @@ impl A2a {
                 return error(id, INVALID_REQUEST, "expectation mismatch");
             }
         }
-        let task_id = match message["taskId"].as_str() {
-            Some(task_id) if !state.tasks.contains_key(task_id) => {
-                return error(id, TASK_NOT_FOUND, "TaskNotFoundError");
-            }
-            Some(task_id) => task_id.to_string(),
+        let task_id = match named {
+            Some(task_id) => task_id,
             None => {
                 state.task_count += 1;
                 let number = state.task_count;
@@ -186,8 +197,10 @@ impl A2a {
     }
 
     /// Stream the task as it is now, then the events that wait after a
-    /// `close`. A task that is held or that has no more events stays open
-    /// for `CancelTask` where it is not settled.
+    /// `close`. A held task that is not settled keeps the new stream open for
+    /// `CancelTask`, in place of the stream before it. Any other task gives
+    /// its snapshot and the stream ends, so a client sees a stream that
+    /// closes before the task settles.
     fn subscribe(&self, id: &Value, params: &Value) -> Response<Body> {
         let mut state = lock(&self.state);
         let Some(task) = task_id(params).and_then(|t| state.tasks.get_mut(&t)) else {
@@ -199,8 +212,12 @@ impl A2a {
         if !task.pending.is_empty() {
             let pending = std::mem::take(&mut task.pending);
             task.play(&pending, live);
-        } else if let Some(held) = task.live.take().filter(|_| !task.state.terminal()) {
-            task.live = Some(Live { awaits_cancel: held.awaits_cancel, ..live });
+        } else if let Some(held) = task.live.take() {
+            // Only a `hold` keeps a stream on the task, so `held` waits for
+            // `CancelTask`. A settled task has no stream to take over.
+            if !task.state.terminal() {
+                task.live = Some(Live { awaits_cancel: held.awaits_cancel, ..live });
+            }
         }
         body::stream(ChannelBody(receiver))
     }

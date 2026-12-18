@@ -7,10 +7,10 @@
 //! activity, and the result follow the ACP turn's shapes: the emitter and the
 //! stop of `acp_turn` serve both.
 //!
-//! Steering (EAA-FR-EJYQ, EAA-FR-RYPM) is not delivered by this build. The
-//! request's inbox is the extension point: a turn that reads it would send
-//! `CancelTask` or wait for `TASK_STATE_COMPLETED` in `turn::follow`, and then
-//! open a new task in the same `contextId` with `message::build`.
+//! Steering (EAA-FR-EJYQ, EAA-FR-RYPM) reads the request's inbox: an
+//! `interrupt` message cancels the live task, an `after_step` message waits
+//! for `TASK_STATE_COMPLETED`, and each one opens a new task in the same
+//! `contextId` (`steer`).
 
 use std::time::Instant;
 
@@ -20,6 +20,7 @@ use crate::protocol_exec::a2a::A2aEndpoint;
 
 mod message;
 mod outcome;
+mod steer;
 mod turn;
 mod view;
 

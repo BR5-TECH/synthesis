@@ -45,6 +45,7 @@ mod a2a_fake;
 mod a2a_turns;
 mod acp_exchange;
 mod acp_fake;
+mod acp_sandbox;
 mod acp_turns;
 mod acp_turns_tools;
 mod bash_timeouts;
@@ -76,6 +77,7 @@ mod rebase_mounts;
 mod sandbox_launch;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod sandbox_probe;
+mod steering_turns;
 mod surface;
 mod task_document;
 mod vendor_failure;

@@ -164,3 +164,66 @@
 .graduation__permission-target { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .graduation__permission-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: 2px; }
 .graduation__permission-refusal { margin: 0; color: var(--danger); }
+
+/* ---------- Steer composer, pending rows, Author steering (RSG-run-steering.md) ----------
+   RSG-FR-CHUQ: the composer sits under the permission cards at the region's
+   full width. The field grows to six lines and then scrolls. The pending rows
+   read as a short queue under it: a rule on the left marks a message that has
+   not reached the agent yet. */
+.graduation__composer { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.graduation__composer-field {
+  width: 100%; min-height: 0;
+  max-height: calc(6 * 1.5em + 2 * var(--sp-2) + 2px);
+  overflow-y: auto; resize: none;
+  line-height: 1.5;
+}
+.graduation__composer-field[aria-invalid="true"] { border-color: var(--danger); }
+.graduation__composer-refusal { margin: 0; color: var(--danger); overflow-wrap: anywhere; }
+.graduation__composer-actions {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+  gap: var(--sp-2);
+}
+.graduation__composer-counter { margin-right: auto; font-variant-numeric: tabular-nums; }
+.graduation__composer-counter[data-over] { color: var(--danger); }
+.graduation__composer-keys {
+  margin-left: 6px; padding: 0 3px;
+  border: 0; background: transparent; box-shadow: none;
+  color: inherit; opacity: 0.75; font-size: var(--fs-ui-xs);
+}
+.graduation__steering-unavailable { margin: 0; color: var(--fg-3); }
+
+.graduation__pending { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.graduation__pending-row {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2);
+  min-width: 0;
+  padding: 2px 0 2px 8px;
+  border-left: 2px solid var(--accent);
+  font-size: var(--fs-ui-xs); line-height: 1.5;
+}
+.graduation__pending-mode { flex: none; }
+.graduation__pending-text {
+  flex: 1 1 0; min-width: 0;
+  color: var(--fg-1);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.graduation__pending-withdraw { flex: none; }
+.graduation__pending-refusal { flex-basis: 100%; margin: 0; color: var(--danger); }
+
+.graduation__author-steering { min-width: 0; font-size: var(--fs-ui-xs); }
+.graduation__author-steering-summary { cursor: pointer; color: var(--fg-2); }
+.graduation__author-steering-summary:hover { color: var(--fg-1); }
+.graduation__author-steering-list {
+  margin: 6px 0 0; padding: 0; list-style: none;
+  display: flex; flex-direction: column; gap: var(--sp-2);
+}
+.graduation__author-steering-entry { min-width: 0; padding-left: 8px; border-left: 2px solid var(--border-2); }
+.graduation__author-steering-entry[data-state="queued"] { border-left-color: var(--accent); }
+.graduation__author-steering-entry[data-state="withdrawn"],
+.graduation__author-steering-entry[data-state="undelivered"] { opacity: 0.7; }
+.graduation__author-steering-meta { margin: 0; display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); }
+.graduation__author-steering-state { color: var(--fg-1); }
+.graduation__author-steering-text {
+  margin: 2px 0 0; color: var(--fg-1);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  line-height: 1.5;
+}

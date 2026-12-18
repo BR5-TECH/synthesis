@@ -57,6 +57,7 @@ mod openspec_cli;
 mod openspec_journeys;
 mod openspec_merge;
 mod outcome;
+mod protocol_runs;
 mod pull_journeys;
 mod queue;
 mod reconcile;

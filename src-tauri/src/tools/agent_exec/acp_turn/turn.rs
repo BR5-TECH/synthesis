@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use super::super::descriptor::ActivityKind;
+use super::super::live_turn::{SteeringInbox, SteeringMessage, SteeringWait};
 use super::super::protocol::{self, LIMIT_STDERR};
 use super::super::runtime::CapturedStream;
 use super::super::{AgentExecution, AgentExecutionError, AgentExecutionRequest, ProcessOutcome};
@@ -233,58 +234,134 @@ async fn open_session<S: LogSink + Clone + Send + Sync + 'static>(
     }
 }
 
+/// What ended the wait for a prompt.
+enum Waited {
+    End(PromptEnd),
+    /// EAP-FR-VAPX: an `interrupt` steering message was taken from the inbox.
+    Interrupt(SteeringMessage),
+}
+
 /// Wait for the response to request `id`, handling what the agent sends on
-/// the way. With `stop`, the wait also ends when the turn stops.
+/// the way. With `stop`, the wait also ends when the turn stops. With
+/// `inbox`, it also ends when an `interrupt` message is queued.
 async fn await_prompt(
     connection: &mut JsonRpcConnection,
     id: u64,
     stop: Option<&Stop>,
-) -> PromptEnd {
+    inbox: Option<&dyn SteeringInbox>,
+) -> Waited {
+    let mut interrupt = inbox.map(|inbox| inbox.interrupt_waits());
     loop {
-        let message = match stop {
-            Some(stop) => match unless_stopped(stop, connection.next_message()).await {
-                None => return PromptEnd::Stopped,
-                Some(message) => message,
-            },
-            None => connection.next_message().await,
+        let message = tokio::select! {
+            biased;
+            _ = stopped(stop) => return Waited::End(PromptEnd::Stopped),
+            _ = interrupted(&mut interrupt) => {
+                // RST-FR-TIYN: a message withdrawn after the wake is not
+                // sent, and the prompt goes on.
+                match inbox.and_then(|inbox| inbox.take(false)) {
+                    Some(message) => return Waited::Interrupt(message),
+                    None => {
+                        interrupt = inbox.map(|inbox| inbox.interrupt_waits());
+                        continue;
+                    }
+                }
+            }
+            message = connection.next_message() => message,
         };
         let message = match message {
             Ok(Some(message)) => message,
-            Ok(None) | Err(_) => return PromptEnd::Lost,
+            Ok(None) | Err(_) => return Waited::End(PromptEnd::Lost),
         };
         match connection.handle(message, id).await {
             Ok(None) => {}
-            Ok(Some(Ok(result))) => return PromptEnd::Returned(outcome::stop_reason(&result)),
-            Ok(Some(Err(RpcError::Remote { message, .. }))) => return PromptEnd::Refused(message),
-            Ok(Some(Err(RpcError::Transport(_)))) | Err(_) => return PromptEnd::Lost,
+            Ok(Some(Ok(result))) => {
+                return Waited::End(PromptEnd::Returned(outcome::stop_reason(&result)))
+            }
+            Ok(Some(Err(RpcError::Remote { message, .. }))) => {
+                return Waited::End(PromptEnd::Refused(message))
+            }
+            Ok(Some(Err(RpcError::Transport(_)))) | Err(_) => return Waited::End(PromptEnd::Lost),
         }
     }
 }
 
-/// EAP-FR-HCSR, EAP-FR-BTUF: send the prompt and wait for its end. A stop
-/// sends `session/cancel` and waits at most the grace for the prompt to
-/// return.
-async fn prompt(
+/// Ends when the turn stops; never where there is no stop.
+async fn stopped(stop: Option<&Stop>) {
+    match stop {
+        Some(stop) => stop.stopped().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// Ends when the wait ends; never where there is no wait.
+async fn interrupted(wait: &mut Option<SteeringWait>) {
+    match wait {
+        Some(wait) => wait.await,
+        None => std::future::pending().await,
+    }
+}
+
+/// The wait for a prompt that must return: no stop and no interrupt.
+async fn until_returned(connection: &mut JsonRpcConnection, id: u64) -> PromptEnd {
+    match await_prompt(connection, id, None, None).await {
+        Waited::End(end) => end,
+        Waited::Interrupt(_) => PromptEnd::Lost,
+    }
+}
+
+/// What one prompt of a turn gave.
+pub(super) enum Prompted {
+    End(PromptEnd),
+    /// EAP-FR-VAPX: the prompt was stopped for this message, and returned
+    /// with this end.
+    Interrupted(SteeringMessage, PromptEnd),
+}
+
+/// EAP-FR-HCSR, EAP-FR-BTUF, EAP-FR-VAPX: send the prompt and wait for its
+/// end. A stop sends `session/cancel` and waits at most the grace for the
+/// prompt to return. An `interrupt` message sends `session/cancel` and waits
+/// for the prompt to return.
+pub(super) async fn prompt(
     connection: &mut JsonRpcConnection,
     stop: &Stop,
     session_id: &str,
     blocks: Value,
     grace: Duration,
-) -> PromptEnd {
+    inbox: Option<&dyn SteeringInbox>,
+) -> Prompted {
     let params = json!({ "sessionId": session_id, "prompt": blocks });
     let Ok(id) = connection.start_request("session/prompt", params).await else {
-        return PromptEnd::Lost;
+        return Prompted::End(PromptEnd::Lost);
     };
-    match await_prompt(connection, id, Some(stop)).await {
-        PromptEnd::Stopped => {}
-        other => return other,
-    }
+    let steering = match await_prompt(connection, id, Some(stop), inbox).await {
+        Waited::End(PromptEnd::Stopped) => None,
+        Waited::End(other) => return Prompted::End(other),
+        Waited::Interrupt(message) => Some(message),
+    };
     if connection.notify("session/cancel", json!({ "sessionId": session_id })).await.is_err() {
-        return PromptEnd::Stopped;
+        return match steering {
+            Some(message) => Prompted::Interrupted(message, PromptEnd::Lost),
+            None => Prompted::End(PromptEnd::Stopped),
+        };
     }
-    match tokio::time::timeout(grace, await_prompt(connection, id, None)).await {
-        Ok(PromptEnd::Returned(reason)) => PromptEnd::Returned(reason),
-        _ => PromptEnd::Stopped,
+    if let Some(message) = steering {
+        // EAP-FR-VAPX: wait for the live prompt to return. A stop on the way
+        // keeps the grace of EAP-FR-BTUF.
+        let end = match await_prompt(connection, id, Some(stop), None).await {
+            Waited::End(PromptEnd::Stopped) => {
+                match tokio::time::timeout(grace, until_returned(connection, id)).await {
+                    Ok(PromptEnd::Returned(reason)) => PromptEnd::Returned(reason),
+                    _ => PromptEnd::Stopped,
+                }
+            }
+            Waited::End(end) => end,
+            Waited::Interrupt(_) => PromptEnd::Lost,
+        };
+        return Prompted::Interrupted(message, end);
+    }
+    match tokio::time::timeout(grace, until_returned(connection, id)).await {
+        Ok(PromptEnd::Returned(reason)) => Prompted::End(PromptEnd::Returned(reason)),
+        _ => Prompted::End(PromptEnd::Stopped),
     }
 }
 
@@ -499,15 +576,22 @@ where
     connection.bind_session(&session_id);
     emitter.record(LogLevel::Info, "acp session open", "session/new", "open", log_fields! {});
 
-    // EAP-FR-HCSR: one prompt with the two text blocks.
-    state.begin_prompt();
+    // EAP-FR-HCSR: one prompt with the two text blocks, then one prompt for
+    // each steering message (EAP-FR-VAPX, EAP-FR-IQKG).
     let contract = match plan.git_branch {
         true => protocol::EXCHANGE_RESPONSE_CONTRACT.as_str(),
         false => protocol::RESPONSE_CONTRACT.as_str(),
     };
     let blocks = prompt_blocks(&request.task.instruction, contract, &plan.document);
-    let end = prompt(&mut connection, stop, &session_id, blocks, collaborators.cancel_grace).await;
-    emitter.flush_message();
+    let end = super::steer::prompts(
+        &mut connection,
+        &state,
+        &session_id,
+        blocks,
+        collaborators.cancel_grace,
+        request.steering.as_deref(),
+    )
+    .await;
     let lost = end == PromptEnd::Lost;
     emitter.record(
         if lost { LogLevel::Warn } else { LogLevel::Info },

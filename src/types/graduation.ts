@@ -589,12 +589,18 @@ export interface PendingPermission {
   requestedAt: string;
 }
 
-/** GRD-FR-GGNZ: one entry of the run's steering log. */
+/** RST-FR-MWAE: how a steering message reaches the agent. */
+export type SteeringMode = "interrupt" | "after_step";
+
+/** RST-FR-TIYN: the states of a steering entry. */
+export type SteeringState = "queued" | "delivered" | "withdrawn" | "undelivered";
+
+/** GRD-FR-GGNZ / RST-FR-ODKU: one entry of the run's steering log. */
 export interface SteeringEntry {
   id: string;
   text: string;
-  mode: string;
-  state: string;
+  mode: SteeringMode;
+  state: SteeringState;
   turnKind: string;
   pass: number;
   submittedAt: string;

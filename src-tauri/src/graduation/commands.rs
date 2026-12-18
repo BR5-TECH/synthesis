@@ -282,6 +282,8 @@ pub fn pause_graduation_run<R: tauri::Runtime>(
     if let Some(state) = app.try_project_store::<GraduationState>() {
         state.cancel_run(&run_id, GraduationInterruptionReason::AuthorPause);
     }
+    // RST-FR-KCPL: a message that waits is not delivered to a paused run.
+    steering::undeliver_queued(&app, &run_id);
     // GXD-FR-TJRV: a run paused in the review resumes at the review.
     if run.state == GraduationRunState::Reviewing {
         run.checkpoint.resume_part = Some(driver::phases::PART_REVIEW.to_string());

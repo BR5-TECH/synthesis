@@ -35,6 +35,8 @@ pub use catalog::{GuardEnd, GuardOutcome, GuardReport};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod daemon;
 mod failure;
+#[cfg(test)]
+pub mod fake_stdio;
 pub mod gateway;
 mod interactive_attach;
 pub use interactive_attach::{InteractiveVmProcess, NO_VM_RUNNING};
@@ -43,8 +45,12 @@ pub mod micro;
 pub use failure::{SandboxFailure, SandboxFailureCause};
 mod network;
 mod pool;
+mod stdio;
 mod stops;
 
+pub use stdio::{
+    HeldStdio, HeldVm, SandboxStdio, SandboxStdioProcess, StdioPipes, STDIO_KILL_GRACE,
+};
 pub use stops::*;
 
 /// The domains every record of this module carries (EAC-FR-FUNB).
@@ -269,6 +275,22 @@ pub trait SandboxRuntime: Send + Sync {
         group: u32,
     ) -> BoxFuture<'a, Result<(), String>>;
 
+    /// EAP-FR-KGSE: start one process with piped stdin, stdout, and stderr,
+    /// and no terminal, in the running `vm`. It never boots. The process runs
+    /// until it ends or its control terminates it. A runtime that cannot start
+    /// such a process refuses with `LaunchFailed`.
+    fn start_stdio<'a>(
+        &'a self,
+        _vm: &'a str,
+        _process: SandboxStdioProcess,
+    ) -> BoxFuture<'a, Result<SandboxStdio, RuntimeError>> {
+        Box::pin(async {
+            Err(RuntimeError::LaunchFailed(
+                "this sandbox runtime cannot start a stdio process".to_string(),
+            ))
+        })
+    }
+
     /// EAC-FR-NDDZ: keep a catalog guard running beside the catalog
     /// connection. `renew` ends the earlier guard and starts a new one. A
     /// runtime that needs no guard reports `NotNeeded`.
@@ -329,6 +351,8 @@ pub struct SandboxPool {
     project_epochs: Mutex<HashMap<String, u64>>,
     /// EAC-FR-MNEH: the bound on one boot.
     boot_bound: Duration,
+    /// EAC-FR-KWXB: how long a killed stdio process may take to end.
+    stdio_kill_grace: Duration,
 }
 
 /// What one sandbox launch needs beyond the process.

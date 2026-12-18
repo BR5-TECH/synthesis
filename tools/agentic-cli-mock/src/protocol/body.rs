@@ -73,6 +73,8 @@ pub struct Queue {
     items: VecDeque<Value>,
     waker: Option<Waker>,
     generation: u64,
+    /// No message comes any more. A reader ends once it took the rest.
+    closed: bool,
 }
 
 pub type SharedQueue = Arc<Mutex<Queue>>;
@@ -80,6 +82,15 @@ pub type SharedQueue = Arc<Mutex<Queue>>;
 impl Queue {
     pub fn push(&mut self, message: Value) {
         self.items.push_back(message);
+        if let Some(waker) = self.waker.take() {
+            waker.wake();
+        }
+    }
+
+    /// End the queue: its reader takes the messages that wait, and then its
+    /// stream ends.
+    pub fn close(&mut self) {
+        self.closed = true;
         if let Some(waker) = self.waker.take() {
             waker.wake();
         }
@@ -116,6 +127,7 @@ impl hyper::body::Body for QueueBody {
         }
         match queue.items.pop_front() {
             Some(message) => Poll::Ready(Some(Ok(Frame::data(event(&message))))),
+            None if queue.closed => Poll::Ready(None),
             None => {
                 queue.waker = Some(cx.waker().clone());
                 Poll::Pending

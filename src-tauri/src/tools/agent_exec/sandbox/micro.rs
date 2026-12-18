@@ -717,10 +717,19 @@ impl SandboxRuntime for MicrosandboxRuntime {
     ) -> BoxFuture<'a, Result<crate::terminals::process::ProcessHandle, String>> {
         Box::pin(interactive::attach(&self.vms, vm, process))
     }
+
+    fn start_stdio<'a>(
+        &'a self,
+        vm: &'a str,
+        process: super::SandboxStdioProcess,
+    ) -> BoxFuture<'a, Result<super::SandboxStdio, RuntimeError>> {
+        Box::pin(stdio::start(&self.vms, vm, process))
+    }
 }
 
 mod daemon;
 mod interactive;
+mod stdio;
 
 #[cfg(test)]
 mod tests {

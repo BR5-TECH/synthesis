@@ -2,10 +2,10 @@
  * The run steering part of the selected run's region
  * (`../../../specifications/ui/RSG-run-steering.md`, GRU-FR-UEYS).
  *
- * It names the backend the live turn runs on (RSG-FR-JKVA) and shows the
+ * It names the backend the live turn runs on (RSG-FR-JKVA), shows the
  * permission requests that wait for the author (RSG-FR-YKGB, RSG-FR-VQDN,
- * RSG-FR-GTLH). This build gives a turn no steering, so the part holds no
- * composer and no steering log.
+ * RSG-FR-GTLH), and holds the steer composer, the pending rows, and the
+ * Author steering section (`steerComposer.tsx`).
  */
 
 import { useState } from "react";
@@ -15,6 +15,8 @@ import { logInfo, logWarn } from "../../logging";
 import {
   graduationErrorMessage,
   pendingPermissionsOf,
+  queuedSteeringOf,
+  steeringLogOf,
   permissionButtonTone,
   PERMISSION_ENDED_LINE,
   turnStageWord,
@@ -29,6 +31,12 @@ import type {
 } from "../../types";
 import { vendorName } from "../GraduationStageClis";
 import { transportLabel } from "../protocolBackendText";
+import {
+  AuthorSteering,
+  CliSteeringLine,
+  PendingSteeringRows,
+  SteerComposer,
+} from "./steerComposer";
 
 /** GXD-FR-DMEX: the refusal of a request that is no longer pending. */
 const NOT_PENDING = "permission_not_pending";
@@ -156,19 +164,25 @@ function PermissionCard({ runId, permission, onAnswered, onEnded }: PermissionCa
 
 export interface RunSteeringProps {
   run: GraduationRun;
-  /** The backend accepted or refused an answer, so the run is read again. */
+  /**
+   * The backend accepted or refused an answer, a message, or a withdrawal,
+   * so the run is read again.
+   */
   onAnswered: () => void;
 }
 
 /**
  * GRU-FR-UEYS: the run steering part. Keyed by the run at its host, so the
- * requests that ended for one run do not show for another.
+ * requests that ended for one run do not show for another, and the composer
+ * keeps its text while the region re-renders.
  */
 export function RunSteering({ run, onAnswered }: RunSteeringProps) {
   const [ended, setEnded] = useState<string[]>([]);
   const live = run.liveTurn ?? null;
   const pending = pendingPermissionsOf(run).filter((permission) => !ended.includes(permission.id));
-  if (!live && pending.length === 0 && ended.length === 0) return null;
+  const log = steeringLogOf(run);
+  const queued = queuedSteeringOf(run);
+  if (!live && pending.length === 0 && ended.length === 0 && log.length === 0) return null;
   return (
     <div className="graduation__steering" data-testid="graduation-run-steering">
       {live ? (
@@ -192,6 +206,12 @@ export function RunSteering({ run, onAnswered }: RunSteeringProps) {
           {PERMISSION_ENDED_LINE}
         </p>
       ) : null}
+      {/* RSG-FR-CHUQ / RSG-FR-XAEI: the composer of a steerable turn, or the
+          line of a CLI turn in its place. */}
+      {live?.steerable ? <SteerComposer runId={run.id} onSent={onAnswered} /> : null}
+      {live && !live.steerable && live.backend.kind === "cli" ? <CliSteeringLine /> : null}
+      <PendingSteeringRows runId={run.id} entries={queued} onWithdrawn={onAnswered} />
+      <AuthorSteering entries={log} />
     </div>
   );
 }

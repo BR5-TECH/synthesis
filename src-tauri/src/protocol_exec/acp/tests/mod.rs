@@ -21,6 +21,7 @@ use super::{BoxFuture, MessageTransport, TransportError};
 mod container;
 mod http;
 mod rpc;
+mod sandboxed;
 mod sse;
 mod stdio;
 mod websocket;

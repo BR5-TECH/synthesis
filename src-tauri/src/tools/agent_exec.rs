@@ -54,8 +54,8 @@ pub mod acp_turn;
 pub mod exchange_turn;
 pub mod live_turn;
 pub use live_turn::{
-    PermissionAnswer, PermissionAsk, PermissionDesk, PermissionOption, PermissionToolCall,
-    SteeringInbox,
+    steering_summary, PermissionAnswer, PermissionAsk, PermissionDesk, PermissionOption,
+    PermissionToolCall, SteeringInbox, SteeringMessage, SteeringMode, SteeringWait,
 };
 
 // The parts this file was split into. They hold no surface of their own: every

@@ -5,7 +5,8 @@
 //! to a streamable HTTP connection for the server modes. The engine is the
 //! same for all three.
 
-use std::io::{BufRead, Write};
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{json, Value};
@@ -13,32 +14,54 @@ use serde_json::{json, Value};
 use super::{end_turn, ProtocolScenario, Step};
 use crate::diagnostics::MismatchType;
 
+/// The JSON-RPC error code of a request that a failed scenario cannot answer.
+const SCENARIO_FAILED: i64 = -32603;
+
 /// One channel of JSON-RPC messages between the client and the mock agent.
 pub trait Channel {
     /// The next message of the client. `None` when the client closed.
     fn receive(&mut self) -> Option<Value>;
+    /// The next message of the client where one is already here. It does not
+    /// wait.
+    fn try_receive(&mut self) -> Option<Value>;
     /// Send one message to the client.
     fn send(&mut self, message: Value);
 }
 
 /// Newline-delimited JSON-RPC on a reader and a writer (`acp-stdio`).
 pub struct LineChannel<'a> {
-    pub input: &'a mut dyn BufRead,
+    pub input: BufReader<&'a mut dyn Read>,
     pub output: &'a mut dyn Write,
+}
+
+impl LineChannel<'_> {
+    fn read_line(&mut self) -> Option<Option<Value>> {
+        let mut line = String::new();
+        match self.input.read_line(&mut line) {
+            Ok(0) | Err(_) => None,
+            Ok(_) => Some(serde_json::from_str::<Value>(line.trim()).ok()),
+        }
+    }
 }
 
 impl Channel for LineChannel<'_> {
     fn receive(&mut self) -> Option<Value> {
         loop {
-            let mut line = String::new();
-            match self.input.read_line(&mut line) {
-                Ok(0) | Err(_) => return None,
-                Ok(_) => {}
-            }
-            if let Ok(message) = serde_json::from_str::<Value>(line.trim()) {
+            if let Some(message) = self.read_line()? {
                 return Some(message);
             }
         }
+    }
+
+    /// Only a whole line that the reader already holds counts. The mock
+    /// never waits on stdin here.
+    fn try_receive(&mut self) -> Option<Value> {
+        while self.input.buffer().contains(&b'\n') {
+            if let Some(message) = self.read_line()? {
+                return Some(message);
+            }
+        }
+        None
     }
 
     fn send(&mut self, message: Value) {
@@ -61,9 +84,44 @@ impl Channel for BridgeChannel {
         self.input.recv().ok()
     }
 
+    fn try_receive(&mut self) -> Option<Value> {
+        self.input.try_recv().ok()
+    }
+
     fn send(&mut self, message: Value) {
         (self.output)(message);
     }
+}
+
+/// ACM-FR-ISWY: the text content of a message of the client, which a `holds`
+/// text must be part of. For a `session/prompt` it is the text of the content
+/// blocks. For an answer it is every text value of the `result`, for example
+/// the `optionId` and the `outcome` of a permission answer. For any other
+/// message it is every text value of the `params`. Keys and JSON syntax are
+/// never part of it.
+pub fn text_content(message: &Value) -> String {
+    let mut texts = Vec::new();
+    if let Some(blocks) = message["params"]["prompt"].as_array() {
+        texts.extend(blocks.iter().filter_map(|b| b["text"].as_str()).map(str::to_string));
+    } else if message.get("method").is_none() {
+        leaves(&message["result"], &mut texts);
+    } else {
+        leaves(&message["params"], &mut texts);
+    }
+    texts.join("\n")
+}
+
+fn leaves(value: &Value, texts: &mut Vec<String>) {
+    match value {
+        Value::String(text) => texts.push(text.clone()),
+        Value::Array(items) => items.iter().for_each(|v| leaves(v, texts)),
+        Value::Object(map) => map.values().for_each(|v| leaves(v, texts)),
+        _ => {}
+    }
+}
+
+fn holds_text(message: &Value, holds: &Option<String>) -> bool {
+    holds.as_ref().is_none_or(|h| text_content(message).contains(h.as_str()))
 }
 
 /// A step that did not get what it waits for: the step index and the
@@ -101,6 +159,9 @@ struct Agent<'a> {
     /// connections, so the prompts play in order across connections.
     prompts: &'a AtomicUsize,
     next_id: u64,
+    /// Messages of the client that the agent took from the channel before a
+    /// step or the main loop reads them, in the order they came.
+    backlog: VecDeque<Value>,
 }
 
 impl Agent<'_> {
@@ -123,27 +184,88 @@ impl Agent<'_> {
         }));
     }
 
+    /// The next message of the client: the oldest of the backlog, else the
+    /// next one of the channel.
+    fn next_message(&mut self) -> Option<Value> {
+        self.backlog.pop_front().or_else(|| self.channel.receive())
+    }
+
+    /// ACM-FR-PHBX: true where the client cancelled the live prompt while
+    /// the agent played steps that do not wait. The agent takes every message
+    /// that is already here into the backlog, and removes the first
+    /// `session/cancel` that comes before a new `session/prompt`.
+    fn cancel_queued(&mut self) -> bool {
+        while let Some(message) = self.channel.try_receive() {
+            self.backlog.push_back(message);
+        }
+        let mut at = None;
+        for (index, message) in self.backlog.iter().enumerate() {
+            match message["method"].as_str() {
+                Some("session/prompt") => break,
+                Some("session/cancel") => {
+                    at = Some(index);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        at.and_then(|index| self.backlog.remove(index)).is_some()
+    }
+
     /// ACM-FR-PHBX: play the next prompt's steps, then return its stop
     /// reason. A `session/cancel` ends the steps and the prompt returns
-    /// `cancelled`.
-    fn prompt(&mut self, id: &Value) -> Result<(), Failed> {
+    /// `cancelled`. ACM-FR-UOIL: a failed step ends the prompt with a JSON-RPC
+    /// error, and every request that is already here gets one too.
+    fn prompt(&mut self, request: &Value) -> Result<(), Failed> {
+        let id = request.get("id").cloned().unwrap_or(Value::Null);
+        match self.play(request) {
+            Ok(reason) => {
+                self.respond(&id, json!({ "stopReason": reason }));
+                Ok(())
+            }
+            Err((failed, refused)) => {
+                if !refused {
+                    self.refuse(&id, SCENARIO_FAILED, "scenario failed");
+                }
+                self.refuse_pending();
+                Err(failed)
+            }
+        }
+    }
+
+    /// Play the steps of the next prompt script and give the stop reason.
+    /// `Err` holds the failure and true where the prompt request has its
+    /// error already. ACM-FR-ISWY: an `expect` step of `session/prompt` that
+    /// is the first step of the script is matched against `request`, the
+    /// `session/prompt` that began the prompt.
+    fn play(&mut self, request: &Value) -> Result<String, (Failed, bool)> {
+        let id = request.get("id").cloned().unwrap_or(Value::Null);
         let script = self.scenario.prompts.get(self.prompts.fetch_add(1, Ordering::SeqCst));
         let mut cancelled = false;
         if let Some(script) = script {
-            for (index, step) in script.steps.iter().enumerate() {
-                if self.step(index, step)? {
+            let mut steps = script.steps.iter().enumerate().peekable();
+            if let Some((_, Step::Expect { method, holds })) = steps.peek() {
+                if method == "session/prompt" {
+                    if !holds_text(request, holds) {
+                        self.refuse(&id, -32600, "expectation mismatch");
+                        return Err((Failed(0, MismatchType::UnexpectedRequest), true));
+                    }
+                    steps.next();
+                }
+            }
+            for (index, step) in steps {
+                if self.cancel_queued() || self.step(index, step).map_err(|f| (f, false))? {
                     cancelled = true;
                     break;
                 }
             }
         }
-        let reason = match (cancelled, script) {
+        cancelled = cancelled || self.cancel_queued();
+        Ok(match (cancelled, script) {
             (true, _) => "cancelled".to_string(),
             (false, Some(script)) => script.stop_reason.clone(),
             (false, None) => end_turn(),
-        };
-        self.respond(id, json!({ "stopReason": reason }));
-        Ok(())
+        })
     }
 
     /// Play one step. `Ok(true)` where the client cancelled the prompt.
@@ -170,10 +292,9 @@ impl Agent<'_> {
                 // ACM-FR-UOIL: wait for the answer before the next step.
                 loop {
                     let message =
-                        self.channel.receive().ok_or(Failed(index, MismatchType::ClientClosed))?;
+                        self.next_message().ok_or(Failed(index, MismatchType::ClientClosed))?;
                     if message.get("method").is_none() && message.get("id") == Some(&id) {
-                        if holds.as_ref().is_some_and(|h| !message.to_string().contains(h.as_str()))
-                        {
+                        if !holds_text(&message, holds) {
                             return Err(Failed(index, MismatchType::AnswerContent));
                         }
                         return Ok(false);
@@ -186,9 +307,8 @@ impl Agent<'_> {
             Step::Expect { method, holds } => {
                 // ACM-FR-ISWY: wait for the client's message.
                 let message =
-                    self.channel.receive().ok_or(Failed(index, MismatchType::ClientClosed))?;
-                let matches = message["method"] == method.as_str()
-                    && holds.as_ref().is_none_or(|h| message.to_string().contains(h.as_str()));
+                    self.next_message().ok_or(Failed(index, MismatchType::ClientClosed))?;
+                let matches = message["method"] == method.as_str() && holds_text(&message, holds);
                 if !matches {
                     if let Some(id) = message.get("id").cloned() {
                         self.refuse(&id, -32600, "expectation mismatch");
@@ -205,6 +325,20 @@ impl Agent<'_> {
         }
         Ok(false)
     }
+
+    /// ACM-FR-UOIL: after a failed step, answer every request of the client
+    /// that is already here with a JSON-RPC error, so no client waits for an
+    /// answer that cannot come.
+    fn refuse_pending(&mut self) {
+        while let Some(message) = self.channel.try_receive() {
+            self.backlog.push_back(message);
+        }
+        while let Some(message) = self.backlog.pop_front() {
+            if let (Some(id), Some(_)) = (message.get("id").cloned(), message.get("method")) {
+                self.refuse(&id, SCENARIO_FAILED, "scenario failed");
+            }
+        }
+    }
 }
 
 /// ACM-FR-PHBX: serve one ACP client until its channel closes. `Err` where a
@@ -214,9 +348,15 @@ pub fn serve(
     channel: &mut dyn Channel,
     prompts: &AtomicUsize,
 ) -> Result<(), Failed> {
-    let mut agent =
-        Agent { scenario, channel, session: scenario.session_id.clone(), prompts, next_id: 0 };
-    while let Some(message) = agent.channel.receive() {
+    let mut agent = Agent {
+        scenario,
+        channel,
+        session: scenario.session_id.clone(),
+        prompts,
+        next_id: 0,
+        backlog: VecDeque::new(),
+    };
+    while let Some(message) = agent.next_message() {
         let Some(method) = message.get("method").and_then(Value::as_str).map(str::to_string) else {
             continue;
         };
@@ -240,7 +380,7 @@ pub fn serve(
                 agent.respond(&id, json!({}));
             }
             "session/close" => agent.respond(&id, json!({})),
-            "session/prompt" => agent.prompt(&id)?,
+            "session/prompt" => agent.prompt(&message)?,
             _ => agent.refuse(&id, -32601, "method not found"),
         }
     }

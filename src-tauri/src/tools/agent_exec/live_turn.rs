@@ -52,7 +52,55 @@ pub trait PermissionDesk: Send + Sync {
     fn withdraw(&self, request_id: &str);
 }
 
+/// RST-FR-MWAE: how a steering message reaches the agent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SteeringMode {
+    /// RST-FR-HQZO: stop the live prompt and send the message at once.
+    Interrupt,
+    /// RST-FR-GFPS: send the message when the live prompt ends normally.
+    AfterStep,
+}
+
+impl SteeringMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SteeringMode::Interrupt => "interrupt",
+            SteeringMode::AfterStep => "after_step",
+        }
+    }
+}
+
+/// One steering message that the executor sends to the agent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SteeringMessage {
+    pub id: String,
+    pub text: String,
+    pub mode: SteeringMode,
+}
+
+/// The future that ends when an `interrupt` message waits.
+pub type SteeringWait = Pin<Box<dyn Future<Output = ()> + Send + 'static>>;
+
 /// EAC-FR-KDWQ: the author's messages to a live turn
-/// (`../core/RST-run-steering.md`). No executor reads it in this build: the
-/// delivery of EAP-FR-VAPX and EAP-FR-IQKG comes with run steering.
-pub trait SteeringInbox: Send + Sync {}
+/// (`../core/RST-run-steering.md`). The ACP executor reads it for
+/// EAP-FR-VAPX and EAP-FR-IQKG, the A2A executor for EAA-FR-EJYQ and
+/// EAA-FR-RYPM.
+pub trait SteeringInbox: Send + Sync {
+    /// A future that ends as soon as an `interrupt` message is queued. It
+    /// ends at once where one is queued now (RST-FR-HQZO).
+    fn interrupt_waits(&self) -> SteeringWait;
+
+    /// RST-FR-TIYN, RST-FR-ZNEV: take the next queued message to send and
+    /// mark it delivered. The first `interrupt` message in submission order
+    /// comes first. An `after_step` message comes only where `after_step` is
+    /// true, in submission order (RST-FR-GFPS). `None` where nothing waits.
+    fn take(&self, after_step: bool) -> Option<SteeringMessage>;
+}
+
+/// RST-FR-SXBO: the summary of the `steering` activity of a delivered
+/// message: the mode and the first 200 characters of the text.
+pub fn steering_summary(message: &SteeringMessage) -> String {
+    let head: String = message.text.chars().take(200).collect();
+    format!("{}: {head}", message.mode.as_str())
+}

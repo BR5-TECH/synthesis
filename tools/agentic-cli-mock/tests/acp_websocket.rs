@@ -173,3 +173,112 @@ async fn prompts_continue_across_connections() {
     }
     assert_eq!(mock.finish(), (0, String::new()));
 }
+
+fn steering_scenario() -> Value {
+    json!({
+        "version": 1,
+        "prompts": [
+            { "steps": [{ "say": "working" }, { "expect": { "method": "session/cancel" } }] },
+            { "steps": [
+                { "expect": { "method": "session/prompt", "holds": "STEER" } },
+                { "say": "done" },
+            ] },
+        ],
+    })
+}
+
+fn prompt(id: u64, session: &str, text: &str) -> Value {
+    request(
+        id,
+        "session/prompt",
+        json!({ "sessionId": session, "prompt": [{ "type": "text", "text": text }] }),
+    )
+}
+
+// ACM-FR-PHBX, ACM-FR-ISWY: an interrupt over a WebSocket: the cancel ends
+// the live prompt with `cancelled`, and the next prompt must hold the
+// steering text.
+#[tokio::test]
+async fn an_interrupt_ends_the_prompt_and_the_next_prompt_holds_the_text() {
+    let mock = Mock::start("acp-websocket", &steering_scenario());
+    let mut socket = connect(&mock, None).await.expect("handshake");
+    let session = handshake(&mut socket).await;
+    write(&mut socket, prompt(3, &session, "the task")).await;
+    let update = read(&mut socket).await.expect("update");
+    assert_eq!(update["params"]["update"]["content"]["text"], json!("working"));
+    let cancel =
+        json!({ "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": session } });
+    write(&mut socket, cancel).await;
+    let cancelled = read(&mut socket).await.expect("answer");
+    assert_eq!(cancelled["id"], json!(3));
+    assert_eq!(cancelled["result"]["stopReason"], json!("cancelled"));
+    write(&mut socket, prompt(4, &session, "STEER: cover the empty case")).await;
+    let update = read(&mut socket).await.expect("update");
+    assert_eq!(update["params"]["update"]["content"]["text"], json!("done"));
+    assert_eq!(read(&mut socket).await.expect("answer")["result"]["stopReason"], json!("end_turn"));
+    socket.close(None).await.expect("close");
+    assert_eq!(mock.finish(), (0, String::new()));
+}
+
+// ACM-FR-ISWY, ACM-FR-UOIL: a prompt that does not hold the steering text
+// gets -32600, and the failed engine closes the WebSocket.
+#[tokio::test]
+async fn a_prompt_without_the_steering_text_is_a_mismatch() {
+    let mut scenario = steering_scenario();
+    scenario["prompts"].as_array_mut().unwrap().remove(0);
+    let mock = Mock::start("acp-websocket", &scenario);
+    let mut socket = connect(&mock, None).await.expect("handshake");
+    let session = handshake(&mut socket).await;
+    write(&mut socket, prompt(3, &session, "no steering")).await;
+    let refused = read(&mut socket).await.expect("error");
+    assert_eq!(refused["id"], json!(3));
+    assert_eq!(refused["error"]["code"], json!(-32600));
+    assert!(read(&mut socket).await.is_none(), "the socket closes");
+    let (code, stderr) = mock.finish();
+    assert_eq!(code, 65);
+    let record = record(&stderr);
+    assert_eq!(record["index"], json!(0));
+    assert_eq!(record["mismatch_type"], json!("unexpected_request"));
+}
+
+// ACM-FR-ISWY: an `expect` step that a request with an id matches answers it
+// with an empty result, and the prompt goes on.
+#[tokio::test]
+async fn an_expect_step_answers_a_matching_request() {
+    let scenario = json!({
+        "version": 1,
+        "prompts": [{ "steps": [
+            { "expect": { "method": "x/steer", "holds": "use tabs" } },
+            { "say": "after" },
+        ] }],
+    });
+    let mock = Mock::start("acp-websocket", &scenario);
+    let mut socket = connect(&mock, None).await.expect("handshake");
+    let session = handshake(&mut socket).await;
+    write(&mut socket, prompt(3, &session, "go")).await;
+    write(&mut socket, request(4, "x/steer", json!({ "text": "please use tabs" }))).await;
+    let answered = read(&mut socket).await.expect("answer");
+    assert_eq!((answered["id"].clone(), answered["result"].clone()), (json!(4), json!({})));
+    let update = read(&mut socket).await.expect("update");
+    assert_eq!(update["params"]["update"]["content"]["text"], json!("after"));
+    assert_eq!(read(&mut socket).await.expect("answer")["result"]["stopReason"], json!("end_turn"));
+    socket.close(None).await.expect("close");
+    assert_eq!(mock.finish(), (0, String::new()));
+}
+
+// ACM-FR-UOIL: a WebSocket that closes while a step waits ends the run with
+// one failure record and 65.
+#[tokio::test]
+async fn a_websocket_that_closes_while_a_step_waits_is_a_failure() {
+    let mock = Mock::start("acp-websocket", &steering_scenario());
+    let mut socket = connect(&mock, None).await.expect("handshake");
+    let session = handshake(&mut socket).await;
+    write(&mut socket, prompt(3, &session, "the task")).await;
+    read(&mut socket).await.expect("update");
+    socket.close(None).await.expect("close");
+    let (code, stderr) = mock.finish();
+    assert_eq!(code, 65);
+    let record = record(&stderr);
+    assert_eq!(record["index"], json!(1));
+    assert_eq!(record["mismatch_type"], json!("client_closed"));
+}

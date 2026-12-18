@@ -18,7 +18,7 @@ pub mod engine;
 mod server;
 
 use std::ffi::{OsStr, OsString};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufReader, Read, Write};
 use std::sync::atomic::AtomicUsize;
 
 use serde::Deserialize;
@@ -201,8 +201,7 @@ pub fn run(argv: &[OsString], env: &mut Environment<'_>) -> Option<u8> {
         Err(mismatch) => return config(mismatch),
     };
     if mode == Mode::AcpStdio {
-        let mut input = BufReader::new(&mut *env.stdin);
-        return Some(serve_acp(&scenario, &mut input, env.stdout, env.stderr));
+        return Some(serve_acp(&scenario, &mut *env.stdin, env.stdout, env.stderr));
     }
     Some(server::serve(mode, scenario, env))
 }
@@ -212,11 +211,11 @@ pub fn run(argv: &[OsString], env: &mut Environment<'_>) -> Option<u8> {
 /// (ACM-FR-UOIL).
 pub fn serve_acp(
     scenario: &ProtocolScenario,
-    input: &mut dyn BufRead,
+    input: &mut dyn Read,
     output: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    let mut channel = engine::LineChannel { input, output };
+    let mut channel = engine::LineChannel { input: BufReader::new(input), output };
     match engine::serve(scenario, &mut channel, &AtomicUsize::new(0)) {
         Ok(()) => 0,
         Err(engine::Failed(index, mismatch)) => {

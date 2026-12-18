@@ -38,9 +38,14 @@ async fn connection(stream: TcpStream, shared: Arc<Shared>) {
     };
     let (mut sink, mut source) = socket.split();
     let (output, mut outgoing) = mpsc::unbounded_channel::<Value>();
-    let input = shared.spawn_engine(Box::new(move |message| {
-        let _ = output.send(message);
-    }));
+    // An engine that ends on a failure drops `output`, and the writer then
+    // closes the WebSocket.
+    let input = shared.spawn_engine(
+        Box::new(move |message| {
+            let _ = output.send(message);
+        }),
+        Box::new(|| {}),
+    );
     let reader = async move {
         while let Some(Ok(frame)) = source.next().await {
             match frame {

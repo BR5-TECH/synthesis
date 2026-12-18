@@ -35,6 +35,17 @@ pub(super) struct SandboxRun<'a> {
     pub final_event: Option<super::final_event::FinalEventRule>,
 }
 
+/// EAP-FR-KGSE: where the agent of an `acp_stdio` turn starts.
+pub(super) enum StdioVm {
+    /// Through Docker: the turn has no scope, or the isolation is not
+    /// Microsandbox (EAC-FR-QYBJ).
+    Docker,
+    /// In the scope's VM, which the turn holds until the agent is removed.
+    Held { held: sandbox::HeldVm, user: String },
+    /// The run was cancelled while the VM was made ready (EAC-FR-MIQG).
+    Cancelled,
+}
+
 /// EAC-FR-BZPC / EAC-FR-WTFH: what the Custom Gateway of a launch adds to it.
 #[derive(Default)]
 struct GatewayPlan {
@@ -266,6 +277,85 @@ impl AgentCliExecutor {
                 AgentExecutionError::LaunchFailed(reason)
             }
         })
+    }
+
+    /// EAP-FR-KGSE / EAC-FR-QYBJ: the ensure step of an `acp_stdio` turn. A
+    /// scoped turn under the Microsandbox isolation holds its scope's VM,
+    /// booted from the backend's image with the execution directory mounted
+    /// read/write at `root`, before the connection opens. Every other turn
+    /// starts its agent through Docker.
+    pub(super) async fn hold_stdio_vm<S>(
+        &self,
+        sink: &S,
+        context: &LaunchContext<'_>,
+        request: &AgentExecutionRequest,
+        image: &str,
+        host_directory: &str,
+        root: &str,
+    ) -> Result<StdioVm, AgentExecutionError>
+    where
+        S: LogSink + Clone + Send + Sync + 'static,
+    {
+        let (Some(scope), Some(settings)) =
+            (request.sandbox_scope.as_ref(), self.sandbox_settings(context, request)?)
+        else {
+            return Ok(StdioVm::Docker);
+        };
+        let vm = sandbox::vm_name(context.project_key, scope);
+        let mounts = vec![SandboxMount {
+            // The runtime refuses a source that goes through a symlink, so the
+            // source is the resolved path (as in `run_in_sandbox`).
+            source: crate::changes::canonicalize_lenient(Path::new(host_directory))
+                .to_string_lossy()
+                .into_owned(),
+            target: root.to_string(),
+            read_only: false,
+        }];
+        // EAC-FR-KTWO: the host user owns what the mount shows, and the agent
+        // runs as that user.
+        let (uid, gid) = descriptor::host_ids();
+        let user = format!("{uid}:{gid}");
+        let mut spec = SandboxSpec::new(image.to_string(), user.clone(), &settings, mounts);
+        let dind = &context.docker_in_docker;
+        spec.docker_daemon =
+            crate::isolation::runs_docker_daemon(dind.enabled, dind.under_microsandbox);
+        let launch = SandboxLaunch {
+            vm: &vm,
+            spec: &spec,
+            turn_kind: request.turn_kind,
+            settings: &settings,
+            exporter: self.image_exporter(context.store),
+            fs: context.fs,
+            export_root: self.export_root()?,
+            gateway: None,
+        };
+        logging::log_info(
+            sink,
+            &BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "acp stdio agent runs in a sandbox VM",
+            log_fields! {
+                "vm" => vm.as_str(),
+                "image" => image,
+                "transport" => "acp_stdio",
+                "cpus" => spec.cpus,
+                "memory_gib" => spec.memory_gib,
+                "block_local_network" => spec.network.block_local_network,
+            },
+        );
+        match self.pool().ensure(sink, &launch, &request.cancellation).await {
+            Ok(Some(held)) => Ok(StdioVm::Held { held, user }),
+            Ok(None) => Ok(StdioVm::Cancelled),
+            Err(SandboxLaunchError::Sandbox(failure)) => {
+                Err(AgentExecutionError::SandboxLaunchFailed(failure))
+            }
+            Err(SandboxLaunchError::Runtime(RuntimeError::Unavailable)) => {
+                Err(AgentExecutionError::RuntimeUnavailable)
+            }
+            Err(SandboxLaunchError::Runtime(error)) => {
+                Err(AgentExecutionError::LaunchFailed(format!("{error:?}")))
+            }
+        }
     }
 
     /// EAC-FR-KVBT / EAC-FR-BZPC / EAC-FR-RJDQ: what the gateway of this launch

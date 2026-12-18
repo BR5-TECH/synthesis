@@ -68,8 +68,8 @@ pub struct PendingPermission {
     pub requested_at: String,
 }
 
-/// RST-FR-VYNG: one entry of the run's steering log. This build delivers no
-/// steering, so the log stays empty (GRD-FR-GGNZ).
+/// RST-FR-ODKU, RST-FR-VYNG: one entry of the run's steering log
+/// (GRD-FR-GGNZ).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SteeringEntry {
@@ -118,6 +118,8 @@ pub fn end(run_id: &str) {
 /// pending permissions this process holds for it. A run that does no agent
 /// work holds neither. A run with a pending permission waits at its stage.
 pub fn overlay(run: &mut GraduationRun) {
+    // RST-FR-VYNG: the steering log this process holds for the run.
+    super::steering::overlay(run);
     let held = live();
     let entry = held.get(&run.id).filter(|_| run.state.is_agent_work());
     run.live_turn = entry.map(|e| e.turn.clone());

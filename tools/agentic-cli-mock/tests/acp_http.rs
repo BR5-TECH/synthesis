@@ -218,3 +218,78 @@ async fn transport_refusals_have_their_status() {
     assert_eq!(client.delete().await, StatusCode::OK);
     assert_eq!(mock.finish(), (0, String::new()));
 }
+
+fn waiting_scenario() -> Value {
+    json!({
+        "version": 1,
+        "prompts": [{ "steps": [{ "say": "working" }, { "expect": { "method": "session/cancel" } }] }],
+    })
+}
+
+fn cancel(session: &str) -> Value {
+    json!({ "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": session } })
+}
+
+// ACM-FR-PHBX, EAP-FR-CYPO: a `session/cancel` posted while a step waits ends
+// the prompt with `cancelled` on the session stream.
+#[tokio::test]
+async fn a_cancel_over_http_ends_the_prompt() {
+    let mock = Mock::start("acp-http", &waiting_scenario());
+    let (client, _) = open(&mock, None).await;
+    let session = new_session(&client).await;
+    let prompt = rpc(3, "session/prompt", json!({ "sessionId": session, "prompt": [] }));
+    assert_eq!(client.post(prompt).await, StatusCode::ACCEPTED);
+    let mut events = client.stream(Some(&session)).await;
+    let update = events.next().await.expect("update");
+    assert_eq!(update["params"]["update"]["content"]["text"], json!("working"));
+    assert_eq!(client.post(cancel(&session)).await, StatusCode::ACCEPTED);
+    let done = events.next().await.expect("prompt answer");
+    assert_eq!(done["id"], json!(3));
+    assert_eq!(done["result"]["stopReason"], json!("cancelled"));
+    assert_eq!(client.delete().await, StatusCode::OK);
+    assert_eq!(mock.finish(), (0, String::new()));
+}
+
+// ACM-FR-UOIL: a DELETE while a step waits ends the connection, and the run
+// ends with one failure record and 65.
+#[tokio::test]
+async fn a_delete_while_a_step_waits_is_a_failure() {
+    let mock = Mock::start("acp-http", &waiting_scenario());
+    let (client, _) = open(&mock, None).await;
+    let session = new_session(&client).await;
+    let prompt = rpc(3, "session/prompt", json!({ "sessionId": session, "prompt": [] }));
+    assert_eq!(client.post(prompt).await, StatusCode::ACCEPTED);
+    let mut events = client.stream(Some(&session)).await;
+    events.next().await.expect("update");
+    assert_eq!(client.delete().await, StatusCode::OK);
+    let (code, stderr) = mock.finish();
+    assert_eq!(code, 65);
+    let record = record(&stderr);
+    assert_eq!(record["index"], json!(1));
+    assert_eq!(record["mismatch_type"], json!("client_closed"));
+}
+
+// ACM-FR-UOIL: after a failed step, the prompt gets a JSON-RPC error on its
+// stream, every stream of the connection ends, and a later POST gets 410.
+#[tokio::test]
+async fn a_failed_step_answers_the_prompt_and_ends_the_streams() {
+    let scenario = json!({
+        "version": 1,
+        "prompts": [{ "steps": [{ "expect": { "method": "session/prompt", "holds": "STEER" } }] }],
+    });
+    let mock = Mock::start("acp-http", &scenario);
+    let (client, _) = open(&mock, None).await;
+    let session = new_session(&client).await;
+    let mut events = client.stream(Some(&session)).await;
+    let prompt = rpc(3, "session/prompt", json!({ "sessionId": session, "prompt": [] }));
+    assert_eq!(client.post(prompt).await, StatusCode::ACCEPTED);
+    let refused = events.next().await.expect("error");
+    assert_eq!(refused["id"], json!(3));
+    assert_eq!(refused["error"]["code"], json!(-32600));
+    assert!(events.next().await.is_none(), "the session stream ends");
+    assert!(client.stream(None).await.next().await.is_none(), "a new stream ends at once");
+    assert_eq!(client.post(rpc(4, "session/close", json!({}))).await, StatusCode::GONE);
+    let (code, stderr) = mock.finish();
+    assert_eq!(code, 65);
+    assert_eq!(record(&stderr)["mismatch_type"], json!("unexpected_request"));
+}

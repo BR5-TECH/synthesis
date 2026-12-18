@@ -23,7 +23,7 @@ const STDERR_TAIL_BYTES: usize = 64 * 1024;
 
 /// How many stderr lines wait for the executor. A full queue drops the
 /// newest line rather than stop the agent.
-const STDERR_QUEUE_LINES: usize = 256;
+pub(super) const STDERR_QUEUE_LINES: usize = 256;
 
 /// The longest stderr line given to the executor, in bytes.
 const STDERR_LINE_BYTES: usize = 8 * 1024;
@@ -87,33 +87,23 @@ fn unavailable(message: &str) -> TransportError {
     TransportError::ImageUnavailable(one_line(message, MESSAGE_LIMIT))
 }
 
-/// PAB-FR-BIGE: the launcher of the machine's isolation runtime.
-///
-/// The Docker backend the author verified starts the container (GSS-FR-40).
-/// The Microsandbox isolation has no stdio seam yet, so under it every start
-/// is refused with a message that says so.
+/// PAB-FR-BIGE: the launcher of a verification. A verification carries no
+/// sandbox scope, so it starts the container through the Docker backend the
+/// author verified, whatever the isolation is (EAC-FR-QYBJ).
 pub fn production_launcher(
     store: &crate::global_settings::GlobalSettingsStore,
 ) -> Box<dyn StdioContainerLauncher> {
-    turn_launcher(store, true)
+    turn_launcher(store)
 }
 
-/// EAP-FR-KGSE: the launcher of one ACP turn. A turn without a sandbox scope
-/// launches through Docker whatever the isolation is (EAC-FR-QYBJ). A scoped
-/// turn under the Microsandbox isolation is refused, because that isolation
-/// has no stdio seam yet.
+/// EAP-FR-KGSE: the Docker launcher of one ACP turn. A turn without a sandbox
+/// scope launches through Docker whatever the isolation is (EAC-FR-QYBJ). A
+/// scoped turn under the Microsandbox isolation does not come here: the
+/// executor holds the scope's VM and starts the agent in it
+/// ([`super::sandboxed::VmStdioLauncher`]).
 pub fn turn_launcher(
     store: &crate::global_settings::GlobalSettingsStore,
-    scoped: bool,
 ) -> Box<dyn StdioContainerLauncher> {
-    if scoped
-        && matches!(
-            crate::isolation::resolve_isolation(store),
-            Ok(crate::isolation::ResolvedIsolation::Microsandbox(_))
-        )
-    {
-        return Box::new(Refusing("the Microsandbox isolation cannot run a stdio agent yet"));
-    }
     match crate::docker::resolve_docker_backend(store) {
         Ok(crate::docker::ResolvedDockerBackend::Cli { path }) => {
             Box::new(DockerCliLauncher { program: path })
@@ -244,7 +234,7 @@ impl StdioContainerLauncher for DockerCliLauncher {
 
 /// Keep the end of a stream, at most [`STDERR_TAIL_BYTES`] bytes, and give
 /// each whole line to `lines` where there is a reader (EAP-FR-QJIB).
-fn collect_tail(
+pub(super) fn collect_tail(
     mut stream: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
     tail: Arc<Mutex<Vec<u8>>>,
     lines: Option<mpsc::Sender<String>>,

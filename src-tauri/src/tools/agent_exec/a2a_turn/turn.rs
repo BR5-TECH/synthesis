@@ -15,6 +15,7 @@ use super::super::acp_turn::emit::{TurnEmitter, CHANNEL_AGENT, CHANNEL_EXECUTOR}
 use super::super::acp_turn::stop::{Stop, StopCause};
 use super::super::acp_turn::ProtocolCollaborators;
 use super::super::descriptor::ActivityKind;
+use super::super::live_turn::{SteeringInbox, SteeringMessage, SteeringWait};
 use super::super::protocol::{self, SessionRef};
 use super::super::{
     exchange_turn, launch_outcome, AgentExecution, AgentExecutionError, AgentExecutionRequest,
@@ -32,7 +33,7 @@ use crate::protocol_exec::a2a::{
 };
 use crate::protocol_exec::acp::TransportError;
 
-const SEND: &str = "SendStreamingMessage";
+pub(super) const SEND: &str = "SendStreamingMessage";
 const SUBSCRIBE: &str = "SubscribeToTask";
 const GET: &str = "GetTask";
 const CANCEL: &str = "CancelTask";
@@ -87,7 +88,7 @@ async fn unless_stopped<T>(stop: &Stop, step: impl std::future::Future<Output = 
 
 /// Open a stream and read its first event. A first event that is a JSON-RPC
 /// error is the call's error (EAA-FR-KFLR).
-async fn start(
+pub(super) async fn start(
     client: &mut A2aClient,
     method: &str,
     params: Value,
@@ -187,14 +188,33 @@ enum Consumed {
     Settled,
     Closed,
     Stopped,
+    /// EAA-FR-EJYQ: an `interrupt` steering message was taken from the inbox.
+    Interrupted(SteeringMessage),
+}
+
+/// How the following of one task ended.
+pub(super) enum Followed {
+    End(StreamEnd),
+    /// EAA-FR-EJYQ: the task is live, and this message stops it.
+    Interrupted(SteeringMessage),
+}
+
+/// Ends when the wait ends; never where there is no wait.
+async fn interrupted(wait: &mut Option<SteeringWait>) {
+    match wait {
+        Some(wait) => wait.await,
+        None => std::future::pending().await,
+    }
 }
 
 /// The turn's stream state, shared by the first stream and the
 /// resubscriptions.
-struct Follow<'a, S: LogSink + Clone + Send + Sync + 'static> {
-    emitter: &'a Arc<TurnEmitter<S>>,
-    stop: &'a Stop,
-    view: TaskView,
+pub(super) struct Follow<'a, S: LogSink + Clone + Send + Sync + 'static> {
+    pub emitter: &'a Arc<TurnEmitter<S>>,
+    pub stop: &'a Stop,
+    pub view: TaskView,
+    /// RST: the author's messages to the live turn.
+    pub inbox: Option<&'a dyn SteeringInbox>,
 }
 
 impl<S: LogSink + Clone + Send + Sync + 'static> Follow<'_, S> {
@@ -234,13 +254,31 @@ impl<S: LogSink + Clone + Send + Sync + 'static> Follow<'_, S> {
                 return Consumed::Closed;
             }
         }
+        let mut interrupt: Option<SteeringWait> = None;
         loop {
             if self.view.settled() {
                 return Consumed::Settled;
             }
-            let next = match unless_stopped(self.stop, stream.next()).await {
-                None => return Consumed::Stopped,
-                Some(next) => next,
+            // EAA-FR-EJYQ: an interrupt stops the live task, so it waits
+            // until the stream names the task.
+            if interrupt.is_none() && self.view.task_id.is_some() {
+                interrupt = self.inbox.map(|inbox| inbox.interrupt_waits());
+            }
+            let next = tokio::select! {
+                biased;
+                _ = self.stop.stopped() => return Consumed::Stopped,
+                _ = interrupted(&mut interrupt) => {
+                    // RST-FR-TIYN: a message withdrawn after the wake is not
+                    // sent, and the stream goes on.
+                    match self.inbox.and_then(|inbox| inbox.take(false)) {
+                        Some(message) => return Consumed::Interrupted(message),
+                        None => {
+                            interrupt = self.inbox.map(|inbox| inbox.interrupt_waits());
+                            continue;
+                        }
+                    }
+                }
+                next = stream.next() => next,
             };
             match next {
                 Ok(Some(item)) => {
@@ -255,19 +293,26 @@ impl<S: LogSink + Clone + Send + Sync + 'static> Follow<'_, S> {
 
     /// EAA-FR-ZGLC: follow the task to its end: the stream, at most three
     /// resubscriptions after the delays, and one `GetTask`.
-    async fn follow(
+    pub(super) async fn follow(
         &mut self,
         client: &mut A2aClient,
         mut stream: A2aStream,
         first: Option<StreamItem>,
         delays: &[Duration],
-    ) -> StreamEnd {
+    ) -> Followed {
         match self.consume(&mut stream, first).await {
-            Consumed::Settled => return StreamEnd::Settled,
-            Consumed::Stopped => return StreamEnd::Stopped,
+            Consumed::Settled => return Followed::End(StreamEnd::Settled),
+            Consumed::Stopped => return Followed::End(StreamEnd::Stopped),
+            Consumed::Interrupted(message) => return Followed::Interrupted(message),
             Consumed::Closed => {}
         }
         drop(stream);
+        Followed::End(self.reopen(client, delays).await)
+    }
+
+    /// EAA-FR-ZGLC: the resubscriptions and the `GetTask` of a stream that
+    /// closed early.
+    async fn reopen(&mut self, client: &mut A2aClient, delays: &[Duration]) -> StreamEnd {
         let Some(task_id) = self.view.task_id.clone() else {
             return StreamEnd::Lost;
         };
@@ -291,6 +336,9 @@ impl<S: LogSink + Clone + Send + Sync + 'static> Follow<'_, S> {
             match self.consume(&mut again, first).await {
                 Consumed::Settled => return StreamEnd::Settled,
                 Consumed::Stopped => return StreamEnd::Stopped,
+                // A resubscribed stream reads no inbox, so this does not
+                // come. The message stays delivered and the stream ends.
+                Consumed::Interrupted(_) => return StreamEnd::Lost,
                 Consumed::Closed => {}
             }
         }
@@ -444,9 +492,22 @@ where
         }
     };
 
-    let mut follow = Follow { emitter, stop, view: TaskView::default() };
-    let end =
+    let mut follow =
+        Follow { emitter, stop, view: TaskView::default(), inbox: request.steering.as_deref() };
+    let followed =
         follow.follow(&mut client, stream, first, &collaborators.a2a_resubscribe_delays).await;
+    let end = super::steer::steered(
+        &mut client,
+        &mut follow,
+        followed,
+        super::steer::Steering {
+            collaborators,
+            document: &document,
+            turn_kind: request.turn_kind,
+            skill_id: plan.skill_id.as_deref(),
+        },
+    )
+    .await;
     emitter.flush_message();
     if end == StreamEnd::Stopped {
         cancel(&mut client, &follow.view, emitter, collaborators.a2a_cancel_grace).await;
@@ -496,7 +557,7 @@ where
 
 /// EAA-FR-UJOB: `CancelTask` for the live task, waited for at most `grace`.
 /// `TaskNotCancelableError` is logged and ignored.
-async fn cancel<S: LogSink + Clone + Send + Sync + 'static>(
+pub(super) async fn cancel<S: LogSink + Clone + Send + Sync + 'static>(
     client: &mut A2aClient,
     view: &TaskView,
     emitter: &Arc<TurnEmitter<S>>,

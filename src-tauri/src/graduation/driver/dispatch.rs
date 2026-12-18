@@ -67,9 +67,8 @@ pub(super) async fn execute<R: tauri::Runtime>(
     };
     let turn_kind = task_input::turn_kind_for_run(run, part);
     let request = AgentExecutionRequest {
-        // GXD-FR-GBBC / RST: the steering inbox is an extension point; this
-        // build delivers no steering.
-        steering: None,
+        // GXD-FR-GBBC / RST: the author's messages to the live turn.
+        steering: Some(crate::graduation::steering::inbox_for(app, run)),
         // GXD-FR-GBBC / GXD-FR-PQRM: where an ACP permission request waits.
         permissions: Some(Arc::new(crate::graduation::live_turn::GraduationPermissionDesk {
             app: app.clone(),
@@ -140,6 +139,8 @@ pub(super) async fn execute<R: tauri::Runtime>(
     // GXD-FR-LTVQ / GXD-FR-HWRK: the turn returned, so the live turn and every
     // pending permission are cleared. The caller writes the run next.
     crate::graduation::live_turn::end(&run.id);
+    // RST-FR-KCPL: a message the turn did not take is not delivered.
+    crate::graduation::undeliver_queued(app, &run.id);
     crate::graduation::live_turn::overlay(run);
     // GRD-FR-UTTX: the turn's execution time counts against the run's total.
     time_budget::charge(run, started, &outcome, bound);

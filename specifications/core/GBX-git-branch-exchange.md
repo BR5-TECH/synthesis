@@ -16,6 +16,7 @@ A remote agent cannot read or write the working copy of a run, because the worki
 8. **GBX-FR-JTIA** A fetched tip that does not descend from the snapshot, or a branch that no longer exists, gives the outcome `exchange_diverged` or `exchange_branch_missing`, and nothing is written to the execution directory.
 9. **GBX-FR-EVMK** A `review` or `merge_review` turn reads the branch and changes nothing: the executor applies nothing after such a turn, whatever the agent pushed.
 10. **GBX-FR-NOQC** A push that the remote refuses gives `exchange_push_rejected`, and a fetch that fails gives `exchange_fetch_failed`. Each carries the remote's message on one line, cut to 300 characters, with every secret masked.
+10. **GBX-FR-VKRT** A failure of the local repository while the executor makes the snapshot or applies the tip gives `exchange_local_failed`, with the cause on one line. A turn that needs the exchange and has no exchange scope gives `exchange_unavailable`, and no turn starts.
 11. **GBX-FR-BFVX** An exchange refusal before the turn is a pre-launch error, and the run rests `interrupted` with `launch_failed` (per `GXD-graduation-execution.md` GXD-FR-UZHX). An exchange failure after the turn rests the run `interrupted` with the reason `exchange_failed`, and the detail names the outcome code and its correction.
 12. **GBX-FR-PZLR** The executor deletes the exchange branch on the remote when the run completes, is discarded, or is reverted. A delete that fails is a `WARN` log record and does not change the run.
 13. **GBX-FR-AKRE** Each exchange step gives one `exchange` activity: the snapshot pushed, the number of commits fetched, and the number of files applied. The activity names the branch and the short commit ids, and no file content.
@@ -32,6 +33,7 @@ ExchangeTicket  { repository_url, branch, base_commit }
 ExchangeApplied { commits: u32, files: u32 }
 ExchangeError   = exchange_no_remote | exchange_no_token | exchange_push_rejected
                 | exchange_fetch_failed | exchange_diverged | exchange_branch_missing
+                | exchange_local_failed | exchange_unavailable
 ```
 
 ## Non-functional requirements

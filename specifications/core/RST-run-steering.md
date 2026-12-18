@@ -17,9 +17,9 @@ Steering lets the author talk to the agent while a turn of an implementation run
 9. **RST-FR-KCPL** When a turn ends with `queued` entries, and when the run is paused, every such entry becomes `undelivered`.
 10. **RST-FR-VYNG** The steering log is part of the run record, is written durably before each command returns, and is append-only apart from the state transitions of RST-FR-TIYN. It ends when the run ends.
 11. **RST-FR-ADRQ** Every turn of the run carries the delivered entries in its structured input as `author_steering`, each with its text, the turn kind, and the pass, in delivery order. Entries in any other state are not carried. The field counts in the input limit of `../tools/EAC-execute-agent-cli.md` EAC-FR-08.
-12. **RST-FR-NUZP** Each change of an entry emits the event `graduation-steering-changed` with `{ run_id, steering_id, state }`. The event holds no text.
+12. **RST-FR-NUZP** Each change of an entry emits the event `graduation-steering-changed` with `{ runId, steeringId, state }`, in the camelCase of every other application event. The event holds no text.
 13. **RST-FR-SXBO** The executor gives one `steering` activity when it delivers an entry, with the mode and the first 200 characters of the text as its summary.
-14. **RST-FR-RJIM** Each command emits one `graduation` domain log record that names the run id, the entry id, the mode, and the outcome code. It holds no text.
+14. **RST-FR-RJIM** Each command emits one `ai` domain log record that names the run id, the entry id, the mode, and the outcome code. It holds no text.
 
 ## Contract surface
 Names match `../ui/RSG-run-steering.md` byte-for-byte.
@@ -54,7 +54,7 @@ LiveTurn {
 - `"withdraw graduation steering"` → `withdraw_graduation_steering(run_id, steering_id)` → `SteeringEntry`, or `not_queued`, `not_found`, `run_not_found`.
 
 ### Events
-- `graduation-steering-changed` → `{ run_id, steering_id, state }`.
+- `graduation-steering-changed` → `{ runId, steeringId, state }`.
 
 ## Non-functional requirements
 - An `interrupt` entry reaches the agent within 2 seconds of the command on a reachable backend, apart from the time the agent takes to stop its prompt.

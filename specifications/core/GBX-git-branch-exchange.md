@@ -14,6 +14,7 @@ A remote agent cannot read or write the working copy of a run, because the worki
 6. **GBX-FR-UHQS** The response contract of an exchange turn tells the agent to push its work as commits on top of `base_commit` to `branch` before it answers, and never to rewrite the branch history.
 7. **GBX-FR-YTPA** After a completed `work` or `merge_work` turn, the executor fetches the exchange branch. A tip equal to the snapshot means that the agent changed nothing. A tip that descends from the snapshot is applied: the difference between the snapshot and the tip is written to the execution directory as uncommitted changes, and HEAD does not move.
 8. **GBX-FR-JTIA** A fetched tip that does not descend from the snapshot, or a branch that no longer exists, gives the outcome `exchange_diverged` or `exchange_branch_missing`, and nothing is written to the execution directory.
+8. **GBX-FR-SWQM** Before it writes anything, the executor checks every path of the difference. A path with a `.git` component in any letter case, a path that is absolute or holds `..`, a symbolic link, and a path that the run's ignore rules keep out of the snapshot give `exchange_unsafe_path`, and nothing is written.
 9. **GBX-FR-EVMK** A `review` or `merge_review` turn reads the branch and changes nothing: the executor applies nothing after such a turn, whatever the agent pushed.
 10. **GBX-FR-NOQC** A push that the remote refuses gives `exchange_push_rejected`, and a fetch that fails gives `exchange_fetch_failed`. Each carries the remote's message on one line, cut to 300 characters, with every secret masked.
 10. **GBX-FR-VKRT** A failure of the local repository while the executor makes the snapshot or applies the tip gives `exchange_local_failed`, with the cause on one line. A turn that needs the exchange and has no exchange scope gives `exchange_unavailable`, and no turn starts.
@@ -33,7 +34,7 @@ ExchangeTicket  { repository_url, branch, base_commit }
 ExchangeApplied { commits: u32, files: u32 }
 ExchangeError   = exchange_no_remote | exchange_no_token | exchange_push_rejected
                 | exchange_fetch_failed | exchange_diverged | exchange_branch_missing
-                | exchange_local_failed | exchange_unavailable
+                | exchange_local_failed | exchange_unavailable | exchange_unsafe_path
 ```
 
 ## Non-functional requirements

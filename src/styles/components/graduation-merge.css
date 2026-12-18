@@ -162,6 +162,7 @@
 .graduation__permission-title { margin: 0; color: var(--fg-1); overflow-wrap: anywhere; }
 .graduation__permission-paths { margin: 0; padding-left: 16px; }
 .graduation__permission-target { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.graduation__permission-kind { color: var(--fg-2); }
 .graduation__permission-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: 2px; }
 .graduation__permission-refusal { margin: 0; color: var(--danger); }
 

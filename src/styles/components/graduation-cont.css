@@ -850,5 +850,6 @@
 /* GSD-FR-YDJG / GSD-FR-RMIL: one line for each stage agent, and the refusal
    of a protocol backend directly under the line of its stage. */
 .graduation-start__agents { display: flex; flex-direction: column; gap: var(--sp-1); }
+.graduation-start__agent { min-width: 0; }
 .graduation-start__agent-line { margin: 0; color: var(--fg-2); }
 .graduation-start__agent-refusal { margin: var(--sp-1) 0 0; color: var(--danger); }

@@ -137,6 +137,8 @@ describe("the Agentic level", () => {
       new Set([
         "list_ai_api_integrations",
         "list_agentic_integrations",
+        // PAS-FR-WTCV: the Protocol backends part reads its stored list.
+        "list_protocol_backends",
         "load_document_limit_percent",
         "load_history_limit_percent",
         "load_extracted_text_limit_kb",

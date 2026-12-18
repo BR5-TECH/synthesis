@@ -12,6 +12,7 @@ use tauri::Manager;
 pub mod agent_activity;
 pub mod agent_conversations;
 pub mod agent_groups;
+pub mod agent_protocols;
 pub mod agent_surfaces;
 pub mod agentic;
 pub mod agents;
@@ -80,6 +81,7 @@ pub mod project_settings;
 pub mod project_windows;
 pub mod prompt_proposals;
 pub mod prompts;
+pub mod protocol_exec;
 pub mod relay_endpoint;
 pub mod repository_store;
 pub mod scanning;
@@ -159,6 +161,9 @@ pub fn run() {
         // binary what it is. The registry is NOT here — it lives in the
         // user-global store above (GSS-FR-14).
         .manage(agentic::AgenticIntegrations::default())
+        // PAB-protocol-agent-backends.md: the vault store of bearer secrets,
+        // the Agent Card fetcher, and the ACP connector of a verification.
+        .manage(agent_protocols::ProtocolBackends::default())
         // OSM-openspec-mode.md: the one OpenSpec seam, with its kept CLI check
         // and its slots for CLI processes (OSM-FR-ZNVZ, OSM-FR-QHRV).
         .manage(openspec::OpenSpec::default())
@@ -706,6 +711,10 @@ pub fn run() {
             agentic::set_project_agentic_integration,
             agentic::get_project_agentic_stage_integrations,
             agentic::set_project_agentic_stage_integration,
+            agent_protocols::list_protocol_backends,
+            agent_protocols::verify_protocol_backend,
+            agent_protocols::update_protocol_backend_settings,
+            agent_protocols::remove_protocol_backend,
             project_settings::load_project_docker_images,
             openspec::get_openspec_status,
             openspec::change::read_openspec_change,

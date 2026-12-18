@@ -31,8 +31,8 @@ fn a_selection_records_its_vendor_and_its_outcome_code() {
 
     let ok = set_active_impl(&h.store, &h.ai, "claude_code");
     log_selection_outcome(&Silent, &BUFFER, "active", Some("claude_code"), &ok);
-    let refused = set_active_impl(&h.store, &h.ai, "claude_agent_api");
-    log_selection_outcome(&Silent, &BUFFER, "active", Some("claude_agent_api"), &refused);
+    let refused = set_active_impl(&h.store, &h.ai, "codex");
+    log_selection_outcome(&Silent, &BUFFER, "active", Some("codex"), &refused);
     let project = set_project_impl(&h.store, &h.ai, "", Some("claude_code"));
     log_selection_outcome(&Silent, &BUFFER, "project", Some("claude_code"), &project);
 

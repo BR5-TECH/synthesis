@@ -82,6 +82,9 @@ pub const ERR_KEY_MISSING: &str = "key_missing";
 pub const ERR_UNREACHABLE: &str = "unreachable";
 /// The endpoint answered and refused the credentials (AAP-FR-05).
 pub const ERR_REJECTED: &str = "rejected";
+/// The TLS check refused the host's certificate. The error text is
+/// `tls_untrusted:<cause>:<host>` (AAP-FR-HZTB, `crate::tls`).
+pub const ERR_TLS_UNTRUSTED: &str = "tls_untrusted";
 /// The URL answered, but not as a conversational API (AAP-FR-05).
 pub const ERR_NOT_AN_AI_ENDPOINT: &str = "not_an_ai_endpoint";
 /// It did not answer within the bounded timeout (AAP-FR-05).

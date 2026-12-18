@@ -2,13 +2,15 @@
 //! AIC-FR-ZTTQ).
 //!
 //! A project can let one agentic CLI do the `work` stage of a graduation run
-//! and another one do the `review` stage. Each stage override names a vendor
-//! or is unset. An unset stage, and a stage whose vendor no longer verifies,
-//! follow the project's own integration (AIC-FR-16). The model and the effort
-//! always come from the record of the vendor that runs the turn (AIC-FR-10),
-//! so a stage override carries neither.
+//! and another one do the `review` stage, or name a protocol agent backend of
+//! `crate::agent_protocols` as `protocol:<backend id>`. An unset stage, and a
+//! stage whose vendor no longer verifies, follow the project's own integration
+//! (AIC-FR-16). A stage whose backend no longer serves it refuses the turn
+//! (AIC-FR-ZTTQ). The model and the effort always come from the record of the
+//! vendor that runs the turn (AIC-FR-10), so a stage override carries neither.
 
 use super::*;
+use crate::agent_protocols::{Protocol, ProtocolBackend, Suitability, Transport};
 
 /// AIC-FR-HOCA: the two stages a project can override, in the order the UI
 /// shows them.
@@ -26,17 +28,78 @@ pub struct StageIntegration {
     pub override_vendor: Option<String>,
 }
 
+/// AIC-FR-TYCZ: one protocol agent backend a stage can name, with whether it
+/// serves each stage (PAB-FR-FUAV).
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct StageBackendChoice {
+    /// `protocol:<backend id>`.
+    #[serde(rename = "ref")]
+    pub reference: String,
+    pub name: String,
+    pub protocol: Protocol,
+    pub transport: Transport,
+    pub work: Suitability,
+    pub review: Suitability,
+}
+
 /// AIC-FR-TYCZ: the answer of `get_project_agentic_stage_integrations`.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ProjectAgenticStageIntegrations {
     pub work: StageIntegration,
     pub review: StageIntegration,
-    /// The verified CLI-kind vendors, in catalog order.
+    /// The verified vendors, in catalog order.
     pub choosable: Vec<String>,
+    /// Every protocol agent backend, ordered by name.
+    pub backends: Vec<StageBackendChoice>,
 }
 
-/// True when `vendor` is a CLI-kind integration that verifies now.
+/// AIC-FR-HOCA: the backend id of a stage override that names a backend.
+pub fn backend_reference(reference: &str) -> Option<&str> {
+    reference.strip_prefix(PROTOCOL_OVERRIDE_PREFIX)
+}
+
+/// AIC-FR-ZTTQ: the stage whose override a turn kind reads.
+pub fn stage_of_turn(turn_kind: Option<&str>) -> Option<&'static str> {
+    match turn_kind? {
+        "work" | "merge_work" => Some("work"),
+        "review" | "merge_review" => Some("review"),
+        _ => None,
+    }
+}
+
+/// PAB-FR-FUAV: whether `backend` serves `stage`.
+fn serves_stage(backend: &ProtocolBackend, stage: &str) -> bool {
+    match stage {
+        "work" => backend.suitability.work.serves,
+        "review" => backend.suitability.review.serves,
+        _ => false,
+    }
+}
+
+/// The protocol backends, for a reader of the stage overrides.
+fn protocol_backends(
+    store: &GlobalSettingsStore,
+    ai: &AgenticIntegrations,
+) -> Result<Vec<ProtocolBackend>, String> {
+    crate::agent_protocols::load_backends(store, &*ai.protocol_secrets)
+}
+
+/// AIC-FR-TYCZ: whether a stored override resolves for `stage` now.
+fn override_resolves(
+    reference: &str,
+    stage: &str,
+    backends: &[ProtocolBackend],
+    is_verified_cli: &dyn Fn(&str) -> bool,
+) -> bool {
+    match backend_reference(reference) {
+        Some(id) => backends.iter().any(|b| b.id == id && serves_stage(b, stage)),
+        None => is_verified_cli(reference),
+    }
+}
+
+/// True when `vendor` is a supported integration that verifies now.
 fn verified_cli(
     records: &[AgenticRecord],
     vendor: &str,
@@ -46,22 +109,23 @@ fn verified_cli(
     let Some(descriptor) = vendor_descriptor(vendor) else {
         return false;
     };
-    descriptor.kind == VendorKind::Cli
-        && records.iter().any(|r| {
-            r.vendor == vendor
-                && state_of(r, descriptor, probe, key_presence(present, r, descriptor))
-                    == IntegrationState::Verified
-        })
+    records.iter().any(|r| {
+        r.vendor == vendor
+            && state_of(r, descriptor, probe, key_presence(present, r, descriptor))
+                == IntegrationState::Verified
+    })
 }
 
 /// AIC-FR-TYCZ: resolve one stage against the project's own resolution. Pure.
+/// `resolves` answers whether a stored override, a vendor or a backend
+/// reference, resolves now.
 pub fn resolve_stage(
     project: &ProjectAgenticIntegration,
     stage_override: Option<&str>,
-    is_verified_cli: impl Fn(&str) -> bool,
+    resolves: impl Fn(&str) -> bool,
 ) -> StageIntegration {
     match stage_override {
-        Some(vendor) if is_verified_cli(vendor) => StageIntegration {
+        Some(vendor) if resolves(vendor) => StageIntegration {
             vendor: Some(vendor.to_string()),
             resolution: ProjectResolution::Overridden,
             override_vendor: Some(vendor.to_string()),
@@ -101,11 +165,15 @@ pub fn get_project_stages_impl(
 ) -> Result<ProjectAgenticStageIntegrations, String> {
     let project = get_project_impl(store, ai, project_key)?;
     let overrides = stored_overrides(store, project_key)?;
-    let (records, _) = store.load_agentic_registry()?;
+    let records = load_registry(store)?.0;
     let present = vendor_presence(&*ai.secrets);
+    let backends = protocol_backends(store, ai)?;
     let is_verified = |vendor: &str| verified_cli(&records, vendor, &*ai.probe, &present);
-    let stage =
-        |name: &str| resolve_stage(&project, overrides.get(name).map(String::as_str), is_verified);
+    let stage = |name: &str| {
+        resolve_stage(&project, overrides.get(name).map(String::as_str), |reference| {
+            override_resolves(reference, name, &backends, &is_verified)
+        })
+    };
     Ok(ProjectAgenticStageIntegrations {
         work: stage("work"),
         review: stage("review"),
@@ -113,6 +181,17 @@ pub fn get_project_stages_impl(
             .iter()
             .filter(|v| is_verified(v.vendor))
             .map(|v| v.vendor.to_string())
+            .collect(),
+        backends: backends
+            .iter()
+            .map(|b| StageBackendChoice {
+                reference: format!("{PROTOCOL_OVERRIDE_PREFIX}{}", b.id),
+                name: b.name.clone(),
+                protocol: b.protocol,
+                transport: b.transport,
+                work: b.suitability.work.clone(),
+                review: b.suitability.review.clone(),
+            })
             .collect(),
     })
 }
@@ -132,37 +211,69 @@ pub fn set_project_stage_impl(
     if !GRADUATION_STAGES.contains(&stage) {
         return Err(ERR_UNKNOWN_STAGE.into());
     }
-    if let Some(vendor) = vendor {
-        vendor_descriptor(vendor).ok_or(ERR_UNKNOWN_VENDOR)?;
-        let (records, _) = store.load_agentic_registry()?;
-        let present = vendor_presence(&*ai.secrets);
-        if !verified_cli(&records, vendor, &*ai.probe, &present) {
-            return Err(ERR_NOT_VERIFIED.into());
+    match vendor.map(|v| (v, backend_reference(v))) {
+        None => {}
+        Some((_, Some(id))) => {
+            let backends = protocol_backends(store, ai)?;
+            let backend = backends.iter().find(|b| b.id == id).ok_or(ERR_UNKNOWN_BACKEND)?;
+            if !serves_stage(backend, stage) {
+                return Err(ERR_STAGE_NOT_SERVED.into());
+            }
+        }
+        Some((vendor, None)) => {
+            vendor_descriptor(vendor).ok_or(ERR_UNKNOWN_VENDOR)?;
+            let records = load_registry(store)?.0;
+            let present = vendor_presence(&*ai.secrets);
+            if !verified_cli(&records, vendor, &*ai.probe, &present) {
+                return Err(ERR_NOT_VERIFIED.into());
+            }
         }
     }
     store.save_agentic_stage_override(project_key, stage, vendor)?;
     get_project_stages_impl(store, ai, project_key)
 }
 
-/// AIC-FR-ZTTQ: the vendor a stage override selects for `turn_kind`, or `None`
-/// when the project's own resolution applies. Only `work` and `review` read a
-/// stage override; every other kind and a null kind answer `None`.
-pub fn stage_vendor_for(
+/// AIC-FR-ZTTQ: what a stage override selects for a turn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StageSelection {
+    /// A verified vendor.
+    Vendor(String),
+    /// A protocol backend that serves the stage.
+    Backend { backend_id: String, protocol: Protocol },
+}
+
+/// AIC-FR-ZTTQ: what the stage override of `turn_kind` selects, or `None` when
+/// the project's own resolution applies. `work` and `merge_work` read the
+/// `work` override, and `review` and `merge_review` the `review` one. A
+/// backend override that does not resolve refuses with
+/// `stage_backend_unavailable`.
+pub fn stage_selection_for(
     store: &GlobalSettingsStore,
     ai: &AgenticIntegrations,
     project_key: &str,
     turn_kind: Option<&str>,
-) -> Result<Option<String>, String> {
-    let Some(stage) = turn_kind.filter(|kind| GRADUATION_STAGES.contains(kind)) else {
+) -> Result<Option<StageSelection>, String> {
+    let Some(stage) = stage_of_turn(turn_kind) else {
         return Ok(None);
     };
     let overrides = stored_overrides(store, project_key)?;
-    let Some(vendor) = overrides.get(stage) else {
+    let Some(reference) = overrides.get(stage) else {
         return Ok(None);
     };
-    let (records, _) = store.load_agentic_registry()?;
+    if let Some(id) = backend_reference(reference) {
+        let backends = protocol_backends(store, ai)?;
+        return match backends.iter().find(|b| b.id == id && serves_stage(b, stage)) {
+            Some(backend) => Ok(Some(StageSelection::Backend {
+                backend_id: backend.id.clone(),
+                protocol: backend.protocol,
+            })),
+            None => Err(ERR_STAGE_BACKEND_UNAVAILABLE.into()),
+        };
+    }
+    let records = load_registry(store)?.0;
     let present = vendor_presence(&*ai.secrets);
-    Ok(verified_cli(&records, vendor, &*ai.probe, &present).then(|| vendor.clone()))
+    Ok(verified_cli(&records, reference, &*ai.probe, &present)
+        .then(|| StageSelection::Vendor(reference.clone())))
 }
 
 /// GSU-FR-GLVQ: the distinct vendors that the `work` and `review` turns of a
@@ -183,7 +294,12 @@ pub fn resolve_project_stage_vendors<R: tauri::Runtime>(
         return Vec::new();
     };
     let mut vendors = Vec::new();
-    for vendor in [stages.work.vendor, stages.review.vendor].into_iter().flatten() {
+    // A protocol backend runs in no vendor image.
+    let cli_vendors = [stages.work.vendor, stages.review.vendor]
+        .into_iter()
+        .flatten()
+        .filter(|v| backend_reference(v).is_none());
+    for vendor in cli_vendors {
         if !vendors.contains(&vendor) {
             vendors.push(vendor);
         }

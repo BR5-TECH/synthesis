@@ -27,9 +27,7 @@ use crate::agentic::{
     self, verify_integration_impl, AgenticIntegrations, CliOutput, CliRunner, FileProbe, RunError,
     VerifyConfig,
 };
-use crate::ai_shared::{
-    EndpointProber, ModelOption, ProbeError, ProbeRequest, SecretStore, SecretUnavailable,
-};
+use crate::ai_shared::{SecretStore, SecretUnavailable};
 use crate::fs::FsAccess;
 use crate::global_settings::GlobalSettingsStore;
 use crate::logging::{BufferState, LogSink};
@@ -121,23 +119,6 @@ impl CliRunner for FakeRunner {
             }
             None => Err(RunError::NotFound),
         }
-    }
-}
-
-/// A prober that answers, so an API-kind vendor can be verified.
-#[derive(Default)]
-struct OkProber;
-impl EndpointProber for OkProber {
-    fn probe(&self, _request: &ProbeRequest<'_>) -> Result<Vec<ModelOption>, ProbeError> {
-        Ok(vec![ModelOption::new("agent-1", "Agent One")])
-    }
-}
-
-#[derive(Default)]
-struct NoProber;
-impl EndpointProber for NoProber {
-    fn probe(&self, _request: &ProbeRequest<'_>) -> Result<Vec<ModelOption>, ProbeError> {
-        Ok(Vec::new())
     }
 }
 
@@ -621,7 +602,6 @@ fn harness_verified_with(vendor: &str, config: Option<VerifyConfig>) -> Harness 
     let ai = AgenticIntegrations::new(
         Box::new(probe),
         Box::new(runner),
-        Box::new(NoProber),
         Box::new(Arc::new(FakeKeys::default())),
     )
     .with_home(home.path());
@@ -655,7 +635,6 @@ fn empty_harness() -> Harness {
     let ai = AgenticIntegrations::new(
         Box::new(FakeProbe::default()),
         Box::new(FakeRunner { banners: HashMap::new() }),
-        Box::new(NoProber),
         Box::new(Arc::new(FakeKeys::default())),
     )
     .with_home(home.path());

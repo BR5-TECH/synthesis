@@ -86,7 +86,7 @@ describe("the model selector", () => {
       "303 of 303 shown",
     );
 
-    const before = invokeMock.mock.calls.length;
+    const before = commands().length;
     await user.type(filter, "opus");
     expect(
       within(apiLevel().getByRole("listbox", { name: "Model" }))
@@ -97,7 +97,7 @@ describe("the model selector", () => {
       "2 of 303 shown",
     );
     expect(
-      invokeMock.mock.calls.length,
+      commands().length,
       "filtering issues no operation and no request",
     ).toBe(before);
 
@@ -186,10 +186,10 @@ describe("the model selector", () => {
     expect(combobox).toHaveFocus();
 
     // Escape commits nothing.
-    const before = invokeMock.mock.calls.length;
+    const before = commands().length;
     await user.click(combobox);
     await user.keyboard("{ArrowDown}{Escape}");
-    expect(invokeMock.mock.calls.length).toBe(before);
+    expect(commands().length).toBe(before);
     expect(combobox).toHaveFocus();
   });
 
@@ -270,12 +270,12 @@ describe("the filterable selector's remaining branches", () => {
 
     await user.click(combobox);
     await user.type(apiLevel().getByLabelText("Filter model"), "zzz");
-    const before = invokeMock.mock.calls.length;
+    const before = commands().length;
     // Enter with nothing selectable must do nothing at all, rather than
     // committing whatever the highlight last pointed at.
     await user.keyboard("{Enter}");
     await user.keyboard("{ArrowDown}{ArrowUp}{Enter}");
-    expect(invokeMock.mock.calls.length).toBe(before);
+    expect(commands().length).toBe(before);
     expect(combobox).toHaveTextContent("Model A");
   });
 
@@ -289,11 +289,11 @@ describe("the filterable selector's remaining branches", () => {
     await waitFor(() =>
       expect(commands()).toContain("detect_agentic_cli_binary"),
     );
-    const before = invokeMock.mock.calls.length;
+    const before = commands().length;
 
     await pick(user, apiLevel(), "Model", "Model A");
     expect(
-      invokeMock.mock.calls.length,
+      commands().length,
       "re-picking what is already stored spends no round trip",
     ).toBe(before);
     expect(apiLevel().getByRole("combobox", { name: "Model" })).toHaveFocus();
@@ -320,7 +320,7 @@ describe("the filterable selector's remaining branches", () => {
     );
 
     // An outside click dismisses without committing.
-    const before = invokeMock.mock.calls.length;
+    const before = commands().length;
     await user.click(combobox);
     await user.click(document.body);
     await waitFor(() =>
@@ -328,7 +328,7 @@ describe("the filterable selector's remaining branches", () => {
         apiLevel().queryByRole("listbox", { name: "Model" }),
       ).not.toBeInTheDocument(),
     );
-    expect(invokeMock.mock.calls.length).toBe(before);
+    expect(commands().length).toBe(before);
   });
 
   it("floats on the application's opaque menu surface", async () => {

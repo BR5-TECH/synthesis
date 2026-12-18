@@ -195,6 +195,7 @@ fn vault_harness(
 mod adding;
 mod binding_resolution;
 mod bindings;
+mod exchange_presence;
 mod host_rules;
 mod identity;
 mod listing;

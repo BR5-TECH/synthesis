@@ -165,8 +165,8 @@ impl AgentCliExecutor {
         .map_err(AgentExecutionError::IntegrationUnresolved)?;
         let vendor = match invocation {
             AgenticInvocation::Cli { vendor, .. } => vendor,
-            AgenticInvocation::Api { vendor, .. } => {
-                return Err(AgentExecutionError::UnsupportedIntegration(vendor));
+            AgenticInvocation::Protocol { backend_id, .. } => {
+                return Err(super::protocol_unsupported(&backend_id));
             }
         };
         descriptor::descriptor_for(&vendor)

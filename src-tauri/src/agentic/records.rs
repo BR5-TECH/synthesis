@@ -18,7 +18,7 @@ pub enum PathOrigin {
 }
 
 /// Whether a credential-holding record's credential is readable (AIC-FR-15) —
-/// an API-kind vendor's key, Claude Code's OAuth token, or Codex's access token
+/// Claude Code's OAuth token, or Codex's access token
 /// in `access_token` mode. Always `Unset` for OpenCode, which holds nothing,
 /// and for Codex in `login_folder` mode (AIC-FR-25).
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -39,9 +39,9 @@ pub enum IntegrationState {
     #[default]
     Unconfigured,
     Verified,
-    /// CLI kind: a stored path that no longer exists on disk.
+    /// A stored path that no longer exists on disk.
     Missing,
-    /// API kind: a stored configuration whose key can no longer be read.
+    /// A stored configuration whose credential can no longer be read.
     KeyUnavailable,
 }
 
@@ -118,18 +118,13 @@ impl CodexAuthMode {
 #[serde(default, rename_all = "camelCase")]
 pub struct AgenticRecord {
     pub vendor: String,
-    /// CLI kind only (AIC-FR-25).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub binary_path: Option<String>,
-    /// CLI kind only (AIC-FR-25).
     pub path_origin: PathOrigin,
-    /// API kind only (AIC-FR-25).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub base_url: Option<String>,
-    /// The last four characters of this vendor's credential — an API-kind key or
-    /// Claude Code's OAuth token — which is the only credential-derived text
-    /// that reaches this store (AIC-FR-20). `None` for a vendor that holds no
-    /// credential, and for an API deployment configured with no key at all.
+    /// The last four characters of this vendor's credential — Claude Code's
+    /// OAuth token or Codex's access token — which is the only
+    /// credential-derived text that reaches this store (AIC-FR-20). `None` for
+    /// a vendor that holds no credential.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub masked_hint: Option<String>,
     /// Claude Code only (AIC-FR-WNQR).
@@ -199,11 +194,9 @@ impl AgenticRecord {
 #[serde(default, rename_all = "camelCase")]
 pub struct AgenticIntegration {
     pub vendor: String,
-    pub kind: VendorKind,
     pub display_name: String,
     pub binary_path: Option<String>,
     pub path_origin: PathOrigin,
-    pub base_url: Option<String>,
     pub key_state: KeyState,
     pub masked_hint: Option<String>,
     /// AIC-FR-WNQR: `None` for every vendor but Claude Code.
@@ -261,14 +254,14 @@ pub struct ProjectAgenticIntegration {
     pub override_vendor: Option<String>,
 }
 
-/// What an actual invocation needs, tagged by the resolved integration's kind
-/// so a caller cannot mistake a binary path for an endpoint (AIC-FR-19).
-/// Returned only by `resolve_agentic_invocation`, which is not reachable from
-/// the frontend.
+/// What an actual invocation needs, tagged by kind so a caller cannot mistake
+/// a CLI for a protocol agent backend (AIC-FR-19). Returned only by
+/// `resolve_agentic_invocation`, which is not reachable from the frontend.
 ///
-/// `Debug` is hand-rolled below rather than derived, because the `Api` variant
-/// carries a cleartext key (AIC-FR-20).
-#[derive(Clone, PartialEq, Eq)]
+/// Neither variant carries a credential: a CLI's launch material comes from
+/// `resolve_agent_launch_credential`, and a backend's from
+/// `crate::agent_protocols::resolve_protocol_backend_launch`.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AgenticInvocation {
     Cli {
         vendor: String,
@@ -276,35 +269,12 @@ pub enum AgenticInvocation {
         model_id: Option<String>,
         effort_id: Option<String>,
     },
-    Api {
-        vendor: String,
-        base_url: String,
-        api_key: Option<String>,
-        model_id: Option<String>,
-        effort_id: Option<String>,
+    /// AIC-FR-ZTTQ: a stage bound to a protocol agent backend. The remote
+    /// agent chooses its own model and effort, so there are none here.
+    Protocol {
+        backend_id: String,
+        protocol: crate::agent_protocols::Protocol,
     },
-}
-
-impl std::fmt::Debug for AgenticInvocation {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Cli { vendor, binary_path, model_id, effort_id } => f
-                .debug_struct("AgenticInvocation::Cli")
-                .field("vendor", vendor)
-                .field("binary_path", binary_path)
-                .field("model_id", model_id)
-                .field("effort_id", effort_id)
-                .finish(),
-            Self::Api { vendor, base_url, api_key, model_id, effort_id } => f
-                .debug_struct("AgenticInvocation::Api")
-                .field("vendor", vendor)
-                .field("base_url", base_url)
-                .field("api_key", &redacted(api_key))
-                .field("model_id", model_id)
-                .field("effort_id", effort_id)
-                .finish(),
-        }
-    }
 }
 
 /// The candidate path `detect_agentic_cli_binary` found, if any (AIC-FR-03).
@@ -329,14 +299,11 @@ pub struct DetectedBinary {
 /// OpenCode; `{ path }`, `{ path, auth_mode: "login_folder" }`, or
 /// `{ path, auth_mode: "access_token", access_token? }` for Codex;
 /// `{ path, oauth_token }` or `{ path }` for Claude Code, with its gateway
-/// shape; and `{ base_url, api_key }` for an API-kind vendor. Anything else is
-/// `wrong_config_kind`.
+/// shape. Anything else is `wrong_config_kind`.
 #[derive(Clone, Default, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct VerifyConfig {
     pub path: Option<String>,
-    pub base_url: Option<String>,
-    pub api_key: Option<String>,
     /// Claude Code only. `Some` means the author supplied a new token; `None`
     /// means they are keeping the one already stored (AIC-FR-26).
     pub oauth_token: Option<String>,
@@ -364,8 +331,6 @@ impl std::fmt::Debug for VerifyConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("VerifyConfig")
             .field("path", &self.path)
-            .field("base_url", &self.base_url)
-            .field("api_key", &redacted(&self.api_key))
             .field("oauth_token", &redacted(&self.oauth_token))
             .field("auth_mode", &self.auth_mode)
             .field("access_token", &redacted(&self.access_token))

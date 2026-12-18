@@ -485,6 +485,13 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "set_project_agentic_integration",
     "get_project_agentic_stage_integrations",
     "set_project_agentic_stage_integration",
+    // Protocol agent backends (PAB-protocol-agent-backends.md).
+    // `resolve_protocol_backend_launch` is deliberately absent: it hands out a
+    // bearer secret (PAB-FR-OGPT).
+    "list_protocol_backends",
+    "verify_protocol_backend",
+    "update_protocol_backend_settings",
+    "remove_protocol_backend",
     // Docker backend (GSS-global-settings-storage.md GSS-FR-35..GSS-FR-40 /
     // GLS-global-settings.md GLS-FR-29..GLS-FR-31). `resolve_docker_backend` is
     // deliberately absent for the same reason `resolve_agentic_invocation` is:

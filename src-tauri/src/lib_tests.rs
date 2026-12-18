@@ -247,6 +247,10 @@ fn no_agent_invocation_path_is_reachable_from_the_frontend() {
          agent invocation within reach of any frontend invoke",
     );
     assert!(!COMMAND_NAMES.contains(&"resolve_agentic_invocation"));
+    // PAB-FR-OGPT: the launch material of a protocol backend carries its
+    // bearer secret, so it is no command either.
+    assert!(!handler.contains("resolve_protocol_backend_launch"));
+    assert!(!COMMAND_NAMES.contains(&"resolve_protocol_backend_launch"));
     assert!(
         !handler.contains("resolve_ai_api_call"),
         "resolve_ai_api_call must never be a registered command: it returns \

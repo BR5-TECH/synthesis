@@ -97,6 +97,9 @@ function wireBackend(b: Backend) {
           return state.adapters;
         case "install_adapter":
           return { id: "x", name: "x", source: "s" };
+        // AII-FR-RVKD / PAS-FR-WTCV: the Protocol backends part of Agentic AI.
+        case "list_protocol_backends":
+          return [];
         default:
           return undefined;
       }
@@ -130,8 +133,6 @@ function calls(cmd: string) {
 describe("the AI API and Agentic AI sections (GLS-FR-03 / GLS-FR-16)", () => {
   /** The three vendor records the section renders from (AIC-FR-02). */
   const cliBase = {
-    kind: "cli",
-    baseUrl: null,
     keyState: "unset",
     maskedHint: null,
     keyRequired: false,

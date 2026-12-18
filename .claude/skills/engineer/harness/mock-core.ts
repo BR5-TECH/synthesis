@@ -15,6 +15,11 @@ import {
 import { terminalsInvoke } from "./mock-terminals";
 import { embeddingsInvoke } from "./mock-embeddings";
 import { mcpInvoke } from "./mock-mcp";
+import {
+  checkProtocolStageChoice,
+  protocolBackendsInvoke,
+  protocolStageChoices,
+} from "./mock-protocol-backends";
 import { gitPanelInvoke } from "./mock-git-panel";
 import { recentsInvoke } from "./mock-recents";
 import {
@@ -4132,11 +4137,9 @@ function dropUnofferedEfforts(record: any) {
 const agentics = [
   {
     vendor: "claude_code",
-    kind: "cli",
     displayName: "Claude Code",
     binaryPath: "/opt/homebrew/bin/claude",
     pathOrigin: "detected",
-    baseUrl: null,
     // AIC-FR-25 / AIC-FR-26: Claude Code is the one CLI vendor that holds a
     // credential — an OAuth token, because it runs where it cannot sign in for
     // itself. It cannot reach `verified` without one, so a verified record
@@ -4167,11 +4170,9 @@ const agentics = [
   },
   {
     vendor: "codex",
-    kind: "cli",
     displayName: "Codex",
     binaryPath: null,
     pathOrigin: "unset",
-    baseUrl: null,
     // AIC-FR-25: Codex's key fields describe its access token, in
     // `access_token` mode only.
     keyState: "unset",
@@ -4193,59 +4194,13 @@ const agentics = [
   },
   {
     vendor: "opencode",
-    kind: "cli",
     displayName: "OpenCode",
     binaryPath: "/usr/local/bin/opencode",
     pathOrigin: "user_supplied",
-    baseUrl: null,
     keyState: "unset",
     maskedHint: null,
     keyRequired: false,
     state: "missing",
-    version: null,
-    verifiedAt: null,
-    models: [],
-    modelsOrigin: "catalog",
-    selectedModel: null,
-    reasoningEfforts: [],
-    selectedEffort: null,
-    modelOverrides: {} as Record<string, string>,
-    effortOverrides: {} as Record<string, string>,
-    active: false,
-  },
-  {
-    vendor: "claude_agent_api",
-    kind: "api",
-    displayName: "Claude Agent API",
-    binaryPath: null,
-    pathOrigin: "unset",
-    baseUrl: "https://api.anthropic.com",
-    keyState: "set",
-    maskedHint: "7d1e",
-    keyRequired: true,
-    state: "verified",
-    version: null,
-    verifiedAt: "2026-07-20T10:00:00Z",
-    models: [{ id: "claude-opus-5", label: "Claude Opus 5" }],
-    modelsOrigin: "probed",
-    selectedModel: "claude-opus-5",
-    reasoningEfforts: [],
-    selectedEffort: null,
-    modelOverrides: {} as Record<string, string>,
-    effortOverrides: {} as Record<string, string>,
-    active: false,
-  },
-  {
-    vendor: "custom_agent_api",
-    kind: "api",
-    displayName: "Custom Agent API",
-    binaryPath: null,
-    pathOrigin: "unset",
-    baseUrl: null,
-    keyState: "unset",
-    maskedHint: null,
-    keyRequired: false,
-    state: "unconfigured",
     version: null,
     verifiedAt: null,
     models: [],
@@ -9126,7 +9081,13 @@ function stageIntegrations() {
       ? { vendor: override, resolution: "overridden", overrideVendor: override }
       : { vendor: "claude_code", resolution: "inherited", overrideVendor: null };
   };
-  return { work: stage("work"), review: stage("review"), choosable: ["claude_code", "codex"] };
+  return {
+    work: stage("work"),
+    review: stage("review"),
+    choosable: ["claude_code", "codex"],
+    // AIC-FR-TYCZ / SET-FR-BUDZ: every protocol backend, with its suitability.
+    backends: protocolStageChoices(),
+  };
 }
 
 async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<any> {
@@ -9178,6 +9139,10 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   // EMB-embeddings-index.md: the Indexing sections and the Semantic search mode.
   const embeddings = embeddingsInvoke(cmd, a);
   if (embeddings !== NOT_HANDLED) return embeddings;
+  // PAB-protocol-agent-backends.md: the protocol backend commands live in
+  // their own module.
+  const protocol = protocolBackendsInvoke(cmd, a);
+  if (protocol !== NOT_HANDLED) return protocol;
   // MCS-mcp-server-connections.md: the MCP servers section of the Project settings.
   const mcp = mcpInvoke(cmd, a);
   if (mcp !== NOT_HANDLED) return mcp;
@@ -12304,8 +12269,6 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       if (record) {
         record.binaryPath = null;
         record.pathOrigin = "unset";
-        // `baseUrl` is left alone: for a named API vendor it is the
-        // descriptor's prefilled default (AII-FR-19), which survives a clear.
         record.keyState = "unset";
         record.maskedHint = null;
         record.state = "unconfigured";
@@ -12502,7 +12465,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       // AIC-FR-QHLN: Custom Gateway mode. The gateway serves the Amazon
       // Bedrock runtime API, so a verification runs no binary and asks no
       // gateway: it checks the token and commits.
-      if (record.kind === "cli" && config.authMode === "custom_gateway") {
+      if (config.authMode === "custom_gateway") {
         const baseUrl = typeof config.gatewayBaseUrl === "string" ? config.gatewayBaseUrl : "";
         const gatewayToken =
           typeof config.gatewayToken === "string" ? config.gatewayToken.trim() : null;
@@ -12548,7 +12511,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         record.state = "verified";
         return record;
       }
-      if (record.kind === "cli" && record.keyRequired) {
+      if (record.keyRequired) {
         const token = typeof config.oauthToken === "string" ? config.oauthToken.trim() : null;
         if (token === null && record.keyState !== "set") throw "token_missing";
         if (token !== null && !/^sk-ant-oat01-[A-Za-z0-9-]+$/.test(token)) throw "token_malformed";
@@ -12559,7 +12522,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           record.maskedHint = token.slice(-4);
         }
       }
-      if (record.kind === "cli" && typeof config.path === "string") {
+      if (typeof config.path === "string") {
         record.binaryPath = config.path;
         record.pathOrigin = mockPathOrigin(record.vendor, config.path);
       }
@@ -12626,10 +12589,14 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     case "set_project_agentic_integration":
       return { vendor: a.vendor ?? null, resolution: a.vendor ? "overridden" : "inherited", overrideVendor: a.vendor ?? null };
     // SET-FR-EHKP: both CLIs verified, so the Implementation section shows
-    // the Work CLI and Review CLI rows.
+    // the Work agent and Review agent rows.
     case "get_project_agentic_stage_integrations":
       return stageIntegrations();
     case "set_project_agentic_stage_integration":
+      // SET-FR-NCSF: a protocol backend must serve the stage.
+      if (typeof a.vendor === "string" && a.vendor.startsWith("protocol:")) {
+        checkProtocolStageChoice(a.vendor, a.stage as "work" | "review");
+      }
       if (a.vendor) stageOverrides[a.stage as "work" | "review"] = a.vendor;
       else delete stageOverrides[a.stage as "work" | "review"];
       return stageIntegrations();

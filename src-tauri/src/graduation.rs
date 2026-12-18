@@ -69,6 +69,7 @@ mod run_progress;
 mod runs;
 mod scheduler;
 mod socket_preflight;
+mod stage_backends;
 mod standing;
 mod start_preflight;
 mod state;

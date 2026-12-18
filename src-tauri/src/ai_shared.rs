@@ -14,14 +14,14 @@
 //!   key-derived text either level is allowed to return.
 //! - **Every failure is distinguishable.** `unreachable` and `rejected` call for
 //!   different corrections by the author, so the prober never collapses them
-//!   (AAP-FR-05 / AIC-FR-22).
+//!   (AAP-FR-05).
 
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 /// How long an endpoint may take to answer before the request is abandoned
-/// (AAP-FR-05 / AIC-FR-22). Long enough for a cold serverless start, short
+/// (AAP-FR-05). Long enough for a cold serverless start, short
 /// enough that an unanswering host cannot wedge the settings surface.
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -476,7 +476,7 @@ pub enum BaseUrlError {
 }
 
 /// Normalise an author-supplied base URL, or say why it cannot be used
-/// (AAP-FR-05 / AIC-FR-22).
+/// (AAP-FR-05).
 ///
 /// Pure and checked before any network work, so an empty field and a typo are
 /// reported instantly and are never mistaken for an unreachable host. Trailing

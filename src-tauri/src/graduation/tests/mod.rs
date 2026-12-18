@@ -90,13 +90,14 @@ mod run_progress;
 mod run_summary;
 mod scheduler;
 mod scripted_turn;
+mod stage_backend_preflight;
 mod stage_preflight;
 mod standing_work;
 mod state_machine;
 mod stream_hold;
 mod write_check;
 
-use collaborators::{EveryKeyIsThere, EverythingIsThere, NoCli, NoEndpoint};
+use collaborators::{EveryKeyIsThere, EverythingIsThere, NoCli};
 use scripted_turn::{Answer, Turn};
 
 type Runtime = tauri::test::MockRuntime;
@@ -166,7 +167,6 @@ impl Fixture {
             crate::agentic::AgenticIntegrations::new(
                 Box::new(EverythingIsThere),
                 Box::new(NoCli),
-                Box::new(NoEndpoint),
                 Box::new(EveryKeyIsThere),
             )
             .with_home(store_root.join("home")),

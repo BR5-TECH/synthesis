@@ -8,14 +8,12 @@ use super::*;
 const GATEWAY_TOKEN: &str = "gw-FAKE-TEST-TOKEN-NOT-A-CREDENTIAL-k2Qz";
 const GATEWAY_URL: &str = "https://llm-gateway.example.com/bedrock";
 
-/// A machine with no Claude Code binary at all, and a runner and a prober that
-/// record any call made to them.
-fn no_binary_harness() -> (Harness, Arc<FakeRunner>, Arc<FakeProber>) {
+/// A machine with no Claude Code binary at all, and a runner that records any
+/// call made to it.
+fn no_binary_harness() -> (Harness, Arc<FakeRunner>) {
     let runner = FakeRunner::saying("/usr/bin/claude", "claude 2.1.4");
-    let prober = FakeProber::failing(ProbeError::Unreachable("must not be asked".into()));
-    let h =
-        harness(FakeFs::with_executable(&[]), runner.clone(), prober.clone(), FakeKeychain::new());
-    (h, runner, prober)
+    let h = harness(FakeFs::with_executable(&[]), runner.clone(), FakeKeychain::new());
+    (h, runner)
 }
 
 fn gateway_config(token: Option<&str>) -> VerifyConfig {
@@ -53,12 +51,11 @@ fn described(variables: &[LaunchVariable]) -> Vec<(String, String, bool)> {
 // with the bundled catalog and no version.
 #[test]
 fn a_gateway_verifies_with_no_binary_and_runs_nothing() {
-    let (h, runner, prober) = no_binary_harness();
+    let (h, runner) = no_binary_harness();
 
     let record = verify(&h, &gateway_config(Some(GATEWAY_TOKEN))).expect("verifies");
 
     assert!(runner.calls.lock().unwrap().is_empty(), "no binary was run");
-    assert!(prober.calls.lock().unwrap().is_empty(), "the gateway was not asked");
     assert_eq!(record.state, IntegrationState::Verified);
     assert_eq!(record.auth_mode, Some(AuthMode::CustomGateway));
     assert_eq!(record.gateway_base_url.as_deref(), Some(GATEWAY_URL));
@@ -76,7 +73,7 @@ fn a_gateway_verifies_with_no_binary_and_runs_nothing() {
 // stored path is kept as it is.
 #[test]
 fn a_gateway_verification_ignores_the_path_and_keeps_the_stored_one() {
-    let (h, runner, _) = no_binary_harness();
+    let (h, runner) = no_binary_harness();
     let (mut records, active) = h.store.load_agentic_registry().unwrap();
     records.push(AgenticRecord {
         binary_path: Some("/opt/old/claude".into()),
@@ -99,7 +96,7 @@ fn a_gateway_verification_ignores_the_path_and_keeps_the_stored_one() {
 // and a refused payload persists nothing.
 #[test]
 fn a_gateway_verification_keeps_every_field_check() {
-    let (h, _, _) = no_binary_harness();
+    let (h, _) = no_binary_harness();
     assert_eq!(verify(&h, &gateway_config(None)).unwrap_err(), ERR_TOKEN_MISSING);
     assert_eq!(verify(&h, &gateway_config(Some("two words"))).unwrap_err(), ERR_TOKEN_MALFORMED);
     let mut no_url = gateway_config(Some(GATEWAY_TOKEN));
@@ -121,14 +118,13 @@ fn a_gateway_verification_keeps_every_field_check() {
 // API shape and a skip flag, verifies as a Bedrock gateway and asks nothing.
 #[test]
 fn an_older_payload_verifies_as_a_bedrock_gateway() {
-    let (h, runner, prober) = no_binary_harness();
+    let (h, runner) = no_binary_harness();
     let config: VerifyConfig = serde_json::from_str(&format!(
         r#"{{"path":"/usr/bin/claude","authMode":"custom_gateway","gatewayBaseUrl":"{GATEWAY_URL}","gatewayToken":"{GATEWAY_TOKEN}","gatewayApi":"anthropic","skipGatewayCheck":true}}"#
     ))
     .unwrap();
     verify(&h, &config).expect("verifies");
     assert!(runner.calls.lock().unwrap().is_empty());
-    assert!(prober.calls.lock().unwrap().is_empty());
     let names: Vec<String> = environment_of(&h).into_iter().map(|v| v.name.clone()).collect();
     assert_eq!(
         names,
@@ -145,7 +141,7 @@ fn an_older_payload_verifies_as_a_bedrock_gateway() {
 // API shape and a skip flag on the record, loads and launches the Bedrock four.
 #[test]
 fn an_older_registry_record_launches_the_bedrock_variables() {
-    let (h, _, _) = no_binary_harness();
+    let (h, _) = no_binary_harness();
     verify(&h, &gateway_config(Some(GATEWAY_TOKEN))).unwrap();
     let written = toml::to_string(&stored_record(&h)).unwrap();
     let older = format!("{written}\ngatewayApi = \"anthropic\"\ngatewayCheckSkipped = true\n");
@@ -172,7 +168,6 @@ fn a_failed_gateway_verification_leaves_a_subscription_record_as_it_was() {
     let h = harness(
         FakeFs::with_executable(&["/usr/bin/claude"]),
         FakeRunner::saying("/usr/bin/claude", "claude 2.1.4"),
-        FakeProber::returning(&[("m", "M")]),
         FakeKeychain::new(),
     );
     let mut subscription = claude_config(Some(SAMPLE_TOKEN));
@@ -202,7 +197,6 @@ fn subscription_mode_never_passes_anthropic_base_url_either() {
     let h = harness(
         FakeFs::with_executable(&["/usr/bin/claude"]),
         FakeRunner::saying("/usr/bin/claude", "claude 2.1.4"),
-        FakeProber::returning(&[("m", "M")]),
         FakeKeychain::new(),
     );
     let mut config = claude_config(Some(SAMPLE_TOKEN));
@@ -222,7 +216,7 @@ fn subscription_mode_never_passes_anthropic_base_url_either() {
 // and no `ANTHROPIC_BASE_URL`.
 #[test]
 fn the_gateway_launch_environment_is_the_bedrock_four() {
-    let (h, _, _) = no_binary_harness();
+    let (h, _) = no_binary_harness();
     verify(&h, &gateway_config(Some(GATEWAY_TOKEN))).unwrap();
 
     assert_eq!(
@@ -240,7 +234,7 @@ fn the_gateway_launch_environment_is_the_bedrock_four() {
 // same name in its place, and a renamed token travels under its name.
 #[test]
 fn an_author_entry_follows_and_replaces_a_bedrock_variable() {
-    let (h, _, _) = no_binary_harness();
+    let (h, _) = no_binary_harness();
     let mut config = gateway_config(Some(GATEWAY_TOKEN));
     config.gateway_token_var = Some("GATEWAY_KEY".into());
     config.env_vars =
@@ -263,7 +257,7 @@ fn an_author_entry_follows_and_replaces_a_bedrock_variable() {
 // author entry can pass it, and a hand-edited entry of that name is skipped.
 #[test]
 fn no_launch_passes_anthropic_base_url() {
-    let (h, _, _) = no_binary_harness();
+    let (h, _) = no_binary_harness();
     for name in ["ANTHROPIC_BASE_URL", "anthropic_base_url"] {
         let mut config = gateway_config(Some(GATEWAY_TOKEN));
         config.env_vars = Some(vec![format!("{name}=https://other.example.com")]);
@@ -282,7 +276,7 @@ fn no_launch_passes_anthropic_base_url() {
 // launch passes, is refused in any case.
 #[test]
 fn a_token_variable_name_the_launch_owns_is_refused() {
-    let (h, _, _) = no_binary_harness();
+    let (h, _) = no_binary_harness();
     for name in [
         "ANTHROPIC_BASE_URL",
         "ANTHROPIC_BEDROCK_BASE_URL",
@@ -299,7 +293,7 @@ fn a_token_variable_name_the_launch_owns_is_refused() {
 // token, never a binary path.
 #[test]
 fn a_gateway_state_follows_the_url_and_the_token() {
-    let (h, _, _) = no_binary_harness();
+    let (h, _) = no_binary_harness();
     verify(&h, &gateway_config(Some(GATEWAY_TOKEN))).unwrap();
     let state = || {
         list_integrations_impl(&h.store, &h.ai)
@@ -324,7 +318,7 @@ fn a_gateway_state_follows_the_url_and_the_token() {
 // no binary path.
 #[test]
 fn a_gateway_invocation_needs_no_binary_path() {
-    let (h, _, _) = no_binary_harness();
+    let (h, _) = no_binary_harness();
     verify(&h, &gateway_config(Some(GATEWAY_TOKEN))).unwrap();
     set_active_impl(&h.store, &h.ai, "claude_code").unwrap();
 
@@ -342,12 +336,8 @@ fn a_gateway_invocation_needs_no_binary_path() {
 #[test]
 fn subscription_still_verifies_the_binary_and_a_gateway_keeps_its_path() {
     let runner = FakeRunner::saying("/usr/bin/claude", "claude 2.1.4");
-    let h = harness(
-        FakeFs::with_executable(&["/usr/bin/claude"]),
-        runner.clone(),
-        FakeProber::returning(&[("m", "M")]),
-        FakeKeychain::new(),
-    );
+    let h =
+        harness(FakeFs::with_executable(&["/usr/bin/claude"]), runner.clone(), FakeKeychain::new());
     verify(&h, &claude_config(Some(SAMPLE_TOKEN))).expect("subscription verifies");
     let runs = runner.calls.lock().unwrap().len();
     assert!(runs > 0, "the subscription verification ran the binary");

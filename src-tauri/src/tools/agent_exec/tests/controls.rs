@@ -1,4 +1,5 @@
-//! The execution controls, the directory guard, the API-kind branch, and the bounds that were unenforced.
+//! The execution controls, the directory guard, the protocol backend branch,
+//! and the bounds that were unenforced.
 
 use super::*;
 
@@ -128,7 +129,6 @@ fn an_unmountable_directory_is_refused_through_the_executor() {
         Box::new(FakeRunner {
             banners: HashMap::from([("/usr/bin/claude".to_string(), "claude 2.1.232".to_string())]),
         }),
-        Box::new(NoProber),
         Box::new(Arc::new(FakeKeys::default())),
     )
     .with_home(home.path());
@@ -181,77 +181,66 @@ fn an_unmountable_directory_is_refused_through_the_executor() {
 }
 
 // ---------------------------------------------------------------------------
-// The API-kind branch
+// The protocol backend branch
 // ---------------------------------------------------------------------------
 
-/// EAC-FR-03, EAC-FR-04, the half that was missing — an API-kind vendor exits through its
-/// own arm, which `unreachable!()` could previously have replaced unnoticed.
-/// OpenCode leaves by a different route (no pinned descriptor), so it does not
-/// cover this.
+/// EAC-FR-03, EAC-FR-04, AIC-FR-19, AIC-FR-ZTTQ: a `work` stage that names a
+/// protocol agent backend resolves to that backend, and the CLI executor
+/// refuses it through its own branch, before anything launches.
 #[test]
-fn an_api_kind_integration_is_refused_by_its_own_branch() {
-    for vendor in ["claude_agent_api", "custom_agent_api"] {
-        let home = tempfile::tempdir().expect("home");
-        let workspace = tempfile::tempdir().expect("workspace");
-        let keys: Arc<FakeKeys> = Arc::new(FakeKeys::default());
-        let ai = AgenticIntegrations::new(
-            Box::new(FakeProbe::default()),
-            Box::new(FakeRunner { banners: HashMap::new() }),
-            Box::new(OkProber),
-            Box::new(keys),
-        )
-        .with_home(home.path());
+fn a_protocol_backend_stage_is_refused_by_its_own_branch() {
+    use crate::agent_protocols::{
+        Protocol, ProtocolBackendRecord, StageBinding, Stages, Transport,
+    };
 
-        let store = GlobalSettingsStore::in_memory();
-        verify_integration_impl(
-            &store,
-            &ai,
-            vendor,
-            &VerifyConfig {
-                base_url: Some("https://agent.example/v1".into()),
-                api_key: Some("sk-test-key".into()),
-                ..Default::default()
-            },
-        )
-        .expect("api vendor verifies");
-        agentic::set_active_impl(&store, &ai, vendor).expect("activates");
+    let harness = harness_for("claude_code");
+    harness
+        .store
+        .save_protocol_registry(vec![ProtocolBackendRecord {
+            id: "pab-1".into(),
+            name: "Remote coder".into(),
+            protocol: Protocol::Acp,
+            transport: Transport::AcpWebsocket,
+            url: Some("wss://agent.example/acp".into()),
+            verified_at: Some("2026-12-18T10:00:00Z".into()),
+            stages: Stages { work: Some(StageBinding { skill_id: None }), review: None },
+            ..ProtocolBackendRecord::default()
+        }])
+        .expect("registry");
+    harness
+        .store
+        .save_agentic_stage_override("/dev/acme", "work", Some("protocol:pab-1"))
+        .expect("override");
 
-        let fs = FsAccess::builder().allow_root(workspace.path()).build().expect("fs");
-        let runtime = RecordingRuntime::replying("");
-        let executor = AgentCliExecutor::new(runtime.clone());
-        let error = block_on(executor.execute_agent_cli(
-            &Silent,
-            &LaunchContext {
-                store: &store,
-                integrations: &ai,
-                project_key: "/dev/acme",
-                fs: &fs,
-                images: &TEST_IMAGES,
-                docker_in_docker: Default::default(),
-                devcontainer: None,
-            },
-            AgentExecutionRequest {
-                sandbox_scope: None,
-                turn_kind: super::super::TurnKind::Work,
-                execution_directory: workspace.path().to_path_buf(),
-                task: task("go"),
-                cancellation: CancellationToken::new(),
-                activity: None,
-                durable_output: None,
-                supplementary_mount: None,
-            },
-        ))
-        .unwrap_err();
+    let runtime = RecordingRuntime::replying("");
+    let executor = AgentCliExecutor::new(runtime.clone());
+    let error = block_on(executor.execute_agent_cli(
+        &Silent,
+        &LaunchContext {
+            store: &harness.store,
+            integrations: &harness.ai,
+            project_key: "/dev/acme",
+            fs: &harness.fs,
+            images: &TEST_IMAGES,
+            docker_in_docker: Default::default(),
+            devcontainer: None,
+        },
+        AgentExecutionRequest {
+            sandbox_scope: None,
+            turn_kind: super::super::TurnKind::Work,
+            execution_directory: harness.workspace.path().to_path_buf(),
+            task: task("go"),
+            cancellation: CancellationToken::new(),
+            activity: None,
+            durable_output: None,
+            supplementary_mount: None,
+        },
+    ))
+    .unwrap_err();
 
-        assert_eq!(
-            error,
-            AgentExecutionError::UnsupportedIntegration(vendor.to_string()),
-            "{vendor} must be refused as an API-kind integration"
-        );
-        assert_eq!(runtime.launched(), 0);
-        // The refusal must not carry the key the API vendor holds.
-        assert!(!format!("{error:?}").contains("sk-test-key"));
-    }
+    assert_eq!(error, AgentExecutionError::UnsupportedIntegration("protocol:pab-1".into()));
+    assert_eq!(runtime.launched(), 0);
+    assert!(!format!("{error:?}").contains("agent.example"), "no URL in the refusal");
 }
 
 // ---------------------------------------------------------------------------

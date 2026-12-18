@@ -413,12 +413,22 @@ impl AgentExecution {
 
 /// EAC's typed pre-launch failures. Every one is returned before any container
 /// is created (EAC-FR-03 through EAC-FR-08, EAC-FR-17).
+/// AIC-FR-19: a stage that resolves to a protocol agent backend is no CLI
+/// turn. The error names the backend reference, never its URL or its secret.
+pub(crate) fn protocol_unsupported(backend_id: &str) -> AgentExecutionError {
+    AgentExecutionError::UnsupportedIntegration(format!(
+        "{}{backend_id}",
+        crate::agentic::PROTOCOL_OVERRIDE_PREFIX
+    ))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AgentExecutionError {
     /// AIC resolved no integration for this project. Carries the same typed
     /// distinction `get_project_agentic_integration` reports.
     IntegrationUnresolved(String),
-    /// API-kind, or OpenCode: no execution protocol is pinned for it.
+    /// OpenCode, or a protocol agent backend: this executor has no execution
+    /// protocol for it.
     UnsupportedIntegration(String),
     /// The AIC handoff refused, or the keychain would not answer.
     CredentialUnavailable(String),

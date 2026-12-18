@@ -199,3 +199,71 @@ fn a_remote_transport_holds_no_vm() {
     assert!(vm.lifecycle().is_empty());
     assert!(vm.stdio_calls().is_empty());
 }
+
+// EAP-FR-RBXQ, EAP-FR-JHGK, EAC-FR-QYBJ: a scoped remote turn under the
+// Microsandbox isolation holds the scope's VM, booted from the terminal image
+// with the execution directory at the workspace root, and runs each command
+// of the agent in it. The slot is given back and the VM kept when the turn
+// ends.
+#[test]
+fn a_scoped_remote_turn_runs_its_commands_in_the_scope_vm() {
+    use super::acp_fake::{script, FakeAgent, Shared};
+    let mut record = backend(Transport::AcpWebsocket);
+    record.workspace_image = Some("registry.example/workspace:1".into());
+    let harness = acp_harness(record);
+    let vm = Arc::new(turn_agent());
+    let pool = pool_of(&vm);
+    let scope = sandbox::SandboxScope { queue_key: "stream-1".into() };
+    let name = sandbox::vm_name(PROJECT_KEY, &scope);
+    let output = Arc::new(StdMutex::new(serde_json::Value::Null));
+    let held = output.clone();
+    let agent = FakeAgent::with(script(move |mut agent| async move {
+        agent.initialize(json!({})).await;
+        agent.new_session("s").await;
+        let (id, _) = agent.prompt().await;
+        let command = json!({ "sessionId": "s", "command": "pnpm", "args": ["test"] });
+        let created = agent.call("terminal/create", command).await;
+        let terminal = json!({ "sessionId": "s", "terminalId": created["result"]["terminalId"] });
+        agent.call("terminal/wait_for_exit", terminal.clone()).await;
+        *held.lock().unwrap() = agent.call("terminal/output", terminal).await;
+        agent.say("s", ENVELOPE);
+        agent.respond(&id, json!({ "stopReason": "end_turn" }));
+        agent.drain().await;
+    }));
+    let connected = agent.clone();
+    let collaborators = ProtocolCollaborators {
+        secrets: Arc::new(Arc::new(FakeKeys::default())),
+        connector: Box::new(move |_, _| Box::new(Shared(connected.clone()))),
+        ..ProtocolCollaborators::default()
+    };
+    let request = AgentExecutionRequest {
+        steering: None,
+        permissions: None,
+        exchange: None,
+        sandbox_scope: Some(scope),
+        turn_kind: TurnKind::Work,
+        execution_directory: harness.workspace(),
+        task: task("go"),
+        cancellation: CancellationToken::new(),
+        activity: None,
+        durable_output: None,
+        supplementary_mount: None,
+    };
+    let executor = AgentCliExecutor::new(RecordingRuntime::replying(""))
+        .with_session_state_root(harness.sessions_root())
+        .with_isolation(microsandbox())
+        .with_sandbox_pool(pool.clone())
+        .with_protocol(collaborators);
+    let result = block_on(executor.execute_agent_cli(&Silent, &harness.context(), request));
+    assert_eq!(result.expect("a completed turn").process_outcome, ProcessOutcome::Completed);
+    assert_eq!(vm.lifecycle(), [format!("boot {name} registry.example/workspace:1")]);
+    let calls = vm.stdio_calls();
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert_eq!(calls[0].vm, name);
+    assert_eq!(calls[0].args, ["pnpm", "test"]);
+    assert!(!calls[0].entrypoint);
+    assert_eq!(calls[0].workdir, "/workspace");
+    assert_eq!(output.lock().unwrap()["result"]["output"], "ran pnpm test\n");
+    let booted = pool.booted(&name).expect("the slot is given back and the VM kept");
+    assert_eq!(booted.mounts[0].target, "/workspace");
+}

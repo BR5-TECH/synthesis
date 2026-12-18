@@ -7,7 +7,7 @@
  * Every text renders as React text, so a message is always escaped.
  */
 
-import { useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
@@ -26,6 +26,7 @@ import {
 } from "../../state/graduation";
 import type { SteeringEntry, SteeringMode } from "../../types";
 import { clockOf } from "../AgentActivityLine";
+import { focusIsDropped } from "./steeringFocus";
 
 /** RSG-FR-CHUQ: the placeholder of the field. */
 export const STEER_PLACEHOLDER = "Tell the agent what to change…";
@@ -184,30 +185,62 @@ interface PendingRowProps {
   runId: string;
   entry: SteeringEntry;
   onWithdrawn: () => void;
+  /** The row goes away, so focus goes to the next row or to the composer. */
+  onLeave?: (steeringId: string) => void;
 }
 
 /** RSG-FR-FWUN: one queued entry and its Withdraw action. */
-function PendingRow({ runId, entry, onWithdrawn }: PendingRowProps) {
+function PendingRow({ runId, entry, onWithdrawn, onLeave }: PendingRowProps) {
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  // The Withdraw button gets focus again after a refusal enables it.
+  const refocus = useRef(false);
+  // Focus was in the row when it was last seen. A row that the reload
+  // removes while it holds focus gives focus to the next row.
+  const holdsFocus = useRef(false);
+  const leave = useRef(onLeave);
+  leave.current = onLeave;
   const line = firstLine(entry.text);
+
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    // Focus that the author moved to another control stays there.
+    if (!focusIsDropped() && document.activeElement !== button.current) return;
+    button.current?.focus();
+  }, [busy]);
+
+  useEffect(
+    () => () => {
+      if (holdsFocus.current && focusIsDropped()) leave.current?.(entry.id);
+    },
+    [entry.id],
+  );
 
   const withdraw = () => {
     setBusy(true);
     setRefusal(null);
+    refocus.current = false;
     logInfo(["frontend"], "graduation steering withdrawal sent", {
       runId,
       steeringId: entry.id,
     });
     api
       .withdrawGraduationSteering(runId, entry.id)
-      .then(() => onWithdrawn())
+      .then(() => {
+        // Focus moves before the reload removes the row.
+        holdsFocus.current = false;
+        onLeave?.(entry.id);
+        onWithdrawn();
+      })
       .catch((error: unknown) => {
         logWarn(["frontend"], "graduation steering withdrawal refused", {
           runId,
           steeringId: entry.id,
           code: codeOf(error),
         });
+        refocus.current = true;
         setRefusal(steeringRefusalWords(String(error)));
         onWithdrawn();
       })
@@ -215,12 +248,19 @@ function PendingRow({ runId, entry, onWithdrawn }: PendingRowProps) {
   };
 
   return (
-    <li className="graduation__pending-row" data-testid="graduation-steering-pending">
+    <li
+      className="graduation__pending-row"
+      data-steering-id={entry.id}
+      data-testid="graduation-steering-pending"
+      onFocus={() => (holdsFocus.current = true)}
+      onBlur={() => (holdsFocus.current = false)}
+    >
       <span className="graduation__pending-mode t-meta">{pendingModeWords(entry.mode)}</span>
       <span className="graduation__pending-text" title={entry.text}>
         “{line}”
       </span>
       <button
+        ref={button}
         type="button"
         className="btn btn--sm btn--ghost graduation__pending-withdraw"
         aria-label={`Withdraw “${line}”`}
@@ -242,15 +282,22 @@ interface PendingRowsProps {
   runId: string;
   entries: SteeringEntry[];
   onWithdrawn: () => void;
+  onLeave?: (steeringId: string) => void;
 }
 
 /** RSG-FR-FWUN: the queued entries, in the order they were submitted. */
-export function PendingSteeringRows({ runId, entries, onWithdrawn }: PendingRowsProps) {
+export function PendingSteeringRows({ runId, entries, onWithdrawn, onLeave }: PendingRowsProps) {
   if (entries.length === 0) return null;
   return (
     <ul className="graduation__pending" aria-label="Queued messages">
       {entries.map((entry) => (
-        <PendingRow key={entry.id} runId={runId} entry={entry} onWithdrawn={onWithdrawn} />
+        <PendingRow
+          key={entry.id}
+          runId={runId}
+          entry={entry}
+          onWithdrawn={onWithdrawn}
+          onLeave={onLeave}
+        />
       ))}
     </ul>
   );

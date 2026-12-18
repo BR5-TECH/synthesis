@@ -35,6 +35,18 @@ pub(super) struct SandboxRun<'a> {
     pub final_event: Option<super::final_event::FinalEventRule>,
 }
 
+/// EAP-FR-KGSE / EAP-FR-RBXQ: what the VM of an ACP turn boots and mounts.
+pub(super) struct VmPlace<'a> {
+    /// The agent's image for `acp_stdio`, the terminal image otherwise.
+    pub image: &'a str,
+    /// The host path of the execution directory.
+    pub host_directory: &'a str,
+    /// Where the directory is mounted in the VM.
+    pub root: &'a str,
+    /// The transport id, for the log record.
+    pub transport: &'static str,
+}
+
 /// EAP-FR-KGSE: where the agent of an `acp_stdio` turn starts.
 pub(super) enum StdioVm {
     /// Through Docker: the turn has no scope, or the isolation is not
@@ -279,23 +291,23 @@ impl AgentCliExecutor {
         })
     }
 
-    /// EAP-FR-KGSE / EAC-FR-QYBJ: the ensure step of an `acp_stdio` turn. A
-    /// scoped turn under the Microsandbox isolation holds its scope's VM,
-    /// booted from the backend's image with the execution directory mounted
-    /// read/write at `root`, before the connection opens. Every other turn
-    /// starts its agent through Docker.
+    /// EAP-FR-KGSE / EAP-FR-RBXQ / EAC-FR-QYBJ: the ensure step of an ACP
+    /// turn. A scoped turn under the Microsandbox isolation holds its scope's
+    /// VM, booted from `image` (the agent's image for `acp_stdio`, the
+    /// terminal image for a remote transport) with the execution directory
+    /// mounted read/write at `root`, before the connection opens. Every other
+    /// turn uses Docker.
     pub(super) async fn hold_stdio_vm<S>(
         &self,
         sink: &S,
         context: &LaunchContext<'_>,
         request: &AgentExecutionRequest,
-        image: &str,
-        host_directory: &str,
-        root: &str,
+        place: VmPlace<'_>,
     ) -> Result<StdioVm, AgentExecutionError>
     where
         S: LogSink + Clone + Send + Sync + 'static,
     {
+        let VmPlace { image, host_directory, root, transport } = place;
         let (Some(scope), Some(settings)) =
             (request.sandbox_scope.as_ref(), self.sandbox_settings(context, request)?)
         else {
@@ -333,11 +345,11 @@ impl AgentCliExecutor {
             sink,
             &BUFFER,
             &[Domain::Ai, Domain::Backend],
-            "acp stdio agent runs in a sandbox VM",
+            "acp turn holds a sandbox VM",
             log_fields! {
                 "vm" => vm.as_str(),
                 "image" => image,
-                "transport" => "acp_stdio",
+                "transport" => transport,
                 "cpus" => spec.cpus,
                 "memory_gib" => spec.memory_gib,
                 "block_local_network" => spec.network.block_local_network,

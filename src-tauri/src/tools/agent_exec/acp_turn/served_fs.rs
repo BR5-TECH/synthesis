@@ -79,6 +79,26 @@ fn failed(error: &FsError) -> FsRefusal {
     }
 }
 
+/// EAP-FR-TZJK: whether a path component names the repository metadata, in
+/// any letter case (a case-insensitive file system maps `.GIT` to `.git`).
+fn is_git(part: &str) -> bool {
+    part.eq_ignore_ascii_case(".git")
+}
+
+/// The kind of a failed build, which names no path.
+fn build_failure(error: &crate::fs::FsAccessBuildError) -> &'static str {
+    use crate::fs::FsAccessBuildError as E;
+    match error {
+        E::NoRoots => "no_roots",
+        E::RootNotADirectory { .. } => "root_not_a_directory",
+        E::RootNotCanonical { .. } => "root_not_canonical",
+        E::SessionTemp(_) => "session_temp",
+        E::AppDataDir(_) => "app_data_dir",
+        E::MixedProfile => "mixed_profile",
+        E::GrantRefused { .. } => "grant_refused",
+    }
+}
+
 impl ServedWorkspace {
     /// A served workspace of `host_root`, which the agent names `root`.
     pub(super) fn new(host_root: &Path, root: String) -> Result<Self, String> {
@@ -86,7 +106,7 @@ impl ServedWorkspace {
             .allow_root(host_root)
             .follow_symlinks(true)
             .build()
-            .map_err(|e| format!("{e:?}"))?;
+            .map_err(|e| build_failure(&e).to_string())?;
         Ok(ServedWorkspace { access, host_root: host_root.to_path_buf(), root })
     }
 
@@ -114,12 +134,23 @@ impl ServedWorkspace {
             return Err(FsRefusal::OutsideRoot);
         }
         let relative = &parts[root.len()..];
-        if relative.contains(&".git") {
+        // EAP-FR-TZJK: `.git` in any letter case, as the agent names it.
+        if relative.iter().any(|part| is_git(part)) {
             return Err(FsRefusal::GitMetadata);
         }
         let mut host = self.host_root.clone();
         for part in relative {
             host.push(part);
+        }
+        // EAP-FR-SPMT, EAP-FR-TZJK: where the path lands after its links are
+        // followed (a dangling link included) must be inside the root and
+        // outside every `.git` folder.
+        let target = self.access.resolve_target(&host).map_err(|e| failed(&e))?;
+        // The instance holds the root canonical, as the target is.
+        let canonical = self.access.roots().first().unwrap_or(&self.host_root);
+        let inside = target.strip_prefix(canonical).map_err(|_| FsRefusal::OutsideRoot)?;
+        if inside.components().any(|c| is_git(&c.as_os_str().to_string_lossy())) {
+            return Err(FsRefusal::GitMetadata);
         }
         Ok((host, relative.join("/")))
     }
@@ -160,6 +191,20 @@ impl ServedWorkspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // EAP-FR-SPMT: a root given through a link (macOS `/var` is a link to
+    // `/private/var`) still serves the files inside it.
+    #[cfg(unix)]
+    #[test]
+    fn a_root_given_through_a_link_still_serves() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        std::os::unix::fs::symlink(&real, dir.path().join("alias")).unwrap();
+        let served = ServedWorkspace::new(&dir.path().join("alias"), "/workspace".into()).unwrap();
+        assert_eq!(served.write("/workspace/a.txt", "x").unwrap(), "a.txt");
+        assert_eq!(served.read("/workspace/a.txt", None, None).unwrap(), "x");
+    }
 
     fn served(root: &str) -> (tempfile::TempDir, ServedWorkspace) {
         let dir = tempfile::tempdir().unwrap();
@@ -235,6 +280,56 @@ mod tests {
             std::fs::read_to_string(dir.path().join("src/deep/new.rs")).unwrap(),
             "fn main() {}"
         );
+    }
+
+    // EAP-FR-TZJK: `.git` in any letter case is refused for read and write.
+    #[test]
+    fn the_git_folder_is_refused_in_any_letter_case() {
+        let (dir, served) = served("/workspace");
+        std::fs::create_dir(dir.path().join(".git")).unwrap();
+        std::fs::write(dir.path().join(".git/config"), "x").unwrap();
+        for path in ["/workspace/.GIT/config", "/workspace/.Git/HEAD", "/workspace/a/.gIt/x"] {
+            assert_eq!(served.read(path, None, None), Err(FsRefusal::GitMetadata), "{path}");
+            assert_eq!(served.write(path, "y"), Err(FsRefusal::GitMetadata), "{path}");
+        }
+        assert_eq!(std::fs::read_to_string(dir.path().join(".git/config")).unwrap(), "x");
+        // A name that only holds `.git` is a plain file.
+        assert!(served.write("/workspace/.gitignore", "target\n").is_ok());
+        assert!(served.write("/workspace/my.git", "x").is_ok());
+    }
+
+    // EAP-FR-TZJK: a link whose target is the `.git` folder, or a file in it,
+    // is refused for read and write after the link is followed.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_into_the_git_folder_is_refused() {
+        let (dir, served) = served("/workspace");
+        std::fs::create_dir(dir.path().join(".git")).unwrap();
+        std::fs::write(dir.path().join(".git/config"), "x").unwrap();
+        std::os::unix::fs::symlink(".git", dir.path().join("g")).unwrap();
+        std::os::unix::fs::symlink(".git/config", dir.path().join("cfg")).unwrap();
+        assert_eq!(served.read("/workspace/g/config", None, None), Err(FsRefusal::GitMetadata));
+        assert_eq!(served.write("/workspace/g/hooks/pre-commit", "x"), Err(FsRefusal::GitMetadata));
+        assert_eq!(served.read("/workspace/cfg", None, None), Err(FsRefusal::GitMetadata));
+        assert_eq!(served.write("/workspace/cfg", "y"), Err(FsRefusal::GitMetadata));
+        assert_eq!(std::fs::read_to_string(dir.path().join(".git/config")).unwrap(), "x");
+        assert!(!dir.path().join(".git/hooks").exists());
+    }
+
+    // EAP-FR-SPMT: a dangling link to a place outside the root is refused for
+    // write, and nothing is made outside; a write with missing parents inside
+    // the root still works.
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_link_out_of_the_root_is_refused() {
+        let (dir, served) = served("/workspace");
+        let outside = tempfile::tempdir().unwrap();
+        let gone = outside.path().join("not-yet");
+        std::os::unix::fs::symlink(&gone, dir.path().join("out")).unwrap();
+        assert_eq!(served.write("/workspace/out", "x"), Err(FsRefusal::OutsideRoot));
+        assert_eq!(served.write("/workspace/out/deep/new.txt", "x"), Err(FsRefusal::OutsideRoot));
+        assert!(!gone.exists());
+        assert_eq!(served.write("/workspace/new/deep/a.txt", "x").unwrap(), "new/deep/a.txt");
     }
 
     // EAP-FR-SPMT: a missing file is a failure, not a path refusal.

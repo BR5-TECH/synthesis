@@ -377,6 +377,9 @@ async fn close(
         let params = json!({ "sessionId": session_id });
         let _ = connection.request("session/close", params, collaborators.session_limit).await;
     }
+    // A request of the agent that still waits can hold the terminals, so it
+    // is cancelled before they close.
+    connection.abandon_requests().await;
     terminals.lock().await.close().await;
     let _ = tokio::time::timeout(collaborators.close_limit, connection.close()).await;
 }
@@ -538,7 +541,15 @@ where
     let stderr_pump = pump_stderr(transport.take_stderr(), emitter.clone(), stderr_held.clone());
     let workspace = match ServedWorkspace::new(&plan.host_directory, plan.root.clone()) {
         Ok(workspace) => workspace,
-        Err(_) => {
+        Err(kind) => {
+            // The kind of the failure alone: the error names no path.
+            emitter.record(
+                LogLevel::Error,
+                "acp served workspace could not open",
+                "connect",
+                "directory_inaccessible",
+                log_fields! { "error" => kind },
+            );
             transport.close().await;
             return Err(AgentExecutionError::ExecutionDirectoryInvalid(
                 super::super::DirectoryProblem::Inaccessible,

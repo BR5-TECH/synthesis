@@ -17,7 +17,9 @@ use super::container::{
     collect_tail, StdioContainer, StdioContainerHandle, StdioContainerLauncher, StdioContainerSpec,
     MESSAGE_LIMIT, STDERR_QUEUE_LINES,
 };
-use super::exec::{ContainerExec, ExecCommand};
+use super::exec::{
+    ContainerExec, ExecCommand, TerminalContainer, TerminalContainerLauncher, TerminalContainerSpec,
+};
 use super::{one_line, BoxFuture, TransportError};
 use crate::agentic::SecretString;
 use crate::logging::LogSink;
@@ -206,6 +208,70 @@ impl ContainerExec for VmExec {
                 control: started.control,
                 environment_name: Some(self.vm.clone()),
             })
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The terminals of a remote turn
+// ---------------------------------------------------------------------------
+
+/// EAP-FR-RBXQ, EAP-FR-JHGK, EAC-FR-QYBJ: the terminals of a scoped remote
+/// turn under the Microsandbox isolation. The executor holds the scope's VM,
+/// booted from the terminal image with the execution directory mounted at
+/// the workspace root, before the connection opens. The first
+/// `terminal/create` takes it, and every command of the turn runs in it.
+pub struct VmTerminals {
+    held: Mutex<Option<HeldVm>>,
+    /// `<uid>:<gid>`, the host user's (EAC-FR-KTWO).
+    user: String,
+}
+
+impl VmTerminals {
+    pub fn new(held: HeldVm, user: String) -> VmTerminals {
+        VmTerminals { held: Mutex::new(Some(held)), user }
+    }
+}
+
+/// The held VM of a remote turn, as its terminal container. Its removal
+/// gives the slot of the scope back and keeps the VM, as for a CLI launch.
+struct VmTerminal {
+    exec: VmExec,
+    held: Mutex<Option<HeldVm>>,
+}
+
+impl ContainerExec for VmTerminal {
+    fn exec(&self, command: ExecCommand) -> BoxFuture<'_, Result<ProcessHandle, String>> {
+        self.exec.exec(command)
+    }
+}
+
+impl TerminalContainer for VmTerminal {
+    fn remove(&self) -> BoxFuture<'_, ()> {
+        let held = self.held.lock().unwrap_or_else(|e| e.into_inner()).take();
+        drop(held);
+        Box::pin(async {})
+    }
+}
+
+impl TerminalContainerLauncher for VmTerminals {
+    fn start(
+        &self,
+        _spec: TerminalContainerSpec,
+    ) -> BoxFuture<'_, Result<Arc<dyn TerminalContainer>, String>> {
+        let held = self.held.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let user = self.user.clone();
+        Box::pin(async move {
+            let held = held.ok_or_else(|| "the sandbox VM of the turn is not held".to_string())?;
+            let exec = VmExec {
+                runtime: held.runtime(),
+                vm: held.vm().to_string(),
+                user,
+                env_vars: Vec::new(),
+            };
+            let container: Arc<dyn TerminalContainer> =
+                Arc::new(VmTerminal { exec, held: Mutex::new(Some(held)) });
+            Ok(container)
         })
     }
 }

@@ -370,8 +370,9 @@ fn an_oversized_task_is_refused_before_connect() {
     assert_eq!(agent.opens(), 0);
 }
 
-// EAP-FR-SKNF, GBX-FR-BFVX: a `git_branch` turn with no exchange scope is
-// refused before anything connects.
+// EAP-FR-SKNF, GBX-FR-BFVX, GBX-FR-VKRT: a `git_branch` turn with no
+// exchange scope is refused with `exchange_unavailable` before anything
+// connects, so no turn starts.
 #[test]
 fn a_git_branch_turn_with_no_exchange_scope_is_refused_before_connect() {
     let mut record = backend(Transport::AcpWebsocket);

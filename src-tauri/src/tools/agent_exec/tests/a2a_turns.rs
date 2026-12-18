@@ -479,8 +479,8 @@ fn a_review_turn_applies_nothing() {
     assert_eq!(git::read(&f.work, "src/remote.rs"), None);
 }
 
-// EAA-FR-OCTN, GBX-FR-BFVX: an A2A turn with no exchange scope is refused
-// before any call.
+// EAA-FR-OCTN, GBX-FR-BFVX, GBX-FR-VKRT: an A2A turn with no exchange scope
+// is refused with `exchange_unavailable` before any call.
 #[test]
 fn a_turn_with_no_exchange_scope_is_refused_before_any_call() {
     let f = git::fixture();

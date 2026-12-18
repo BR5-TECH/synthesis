@@ -57,6 +57,10 @@ pub(super) enum Reply {
     Hold(Vec<Event>),
     /// An HTTP status and no body.
     Status(u16),
+    /// An HTTP status with this text as its body.
+    StatusText(u16, String),
+    /// A JSON-RPC error response with this message.
+    ErrorText(i64, String),
 }
 
 /// One call the server saw.
@@ -138,6 +142,13 @@ fn respond(id: &Value, reply: Reply) -> hyper::Response<Body> {
                 .unwrap()
         }
         Reply::Status(status) => full(status, "text/plain", String::new()),
+        Reply::StatusText(status, text) => full(status, "text/plain", text),
+        Reply::ErrorText(code, message) => full(
+            200,
+            "application/json",
+            json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
+                .to_string(),
+        ),
     }
 }
 

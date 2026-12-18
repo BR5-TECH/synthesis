@@ -29,6 +29,8 @@ mod snapshot;
 mod transfer;
 
 #[cfg(test)]
+mod safety_tests;
+#[cfg(test)]
 pub(crate) mod test_support;
 #[cfg(test)]
 mod tests;
@@ -50,10 +52,11 @@ pub const ERR_FETCH_FAILED: &str = "exchange_fetch_failed";
 pub const ERR_DIVERGED: &str = "exchange_diverged";
 /// GBX-FR-JTIA: the exchange branch is not on the remote.
 pub const ERR_BRANCH_MISSING: &str = "exchange_branch_missing";
-/// The local repository could not make the snapshot, or could not write the
-/// difference to the execution directory. The spec names no code for a local
-/// failure, so this one is the executor's own.
+/// GBX-FR-VKRT: the local repository could not make the snapshot, or could
+/// not write the difference to the execution directory.
 pub const ERR_LOCAL_FAILED: &str = "exchange_local_failed";
+/// GBX-FR-SWQM: a path of the difference is not safe to write.
+pub const ERR_UNSAFE_PATH: &str = "exchange_unsafe_path";
 
 /// GBX-FR-NOQC: a remote's message is cut to this many characters.
 pub const MESSAGE_LIMIT: usize = 300;
@@ -95,6 +98,13 @@ impl ExchangeError {
         ExchangeError { code, message: None }
     }
 
+    /// GBX-FR-VKRT: `exchange_local_failed` with the cause on one line: the
+    /// class and code of the libgit2 error and the first line of its
+    /// message, with every path and secret left out.
+    pub(crate) fn local(error: &git2::Error, secrets: &[&str]) -> Self {
+        ExchangeError::with_message(ERR_LOCAL_FAILED, &local_cause(error), secrets)
+    }
+
     fn with_message(code: &'static str, message: &str, secrets: &[&str]) -> Self {
         let masked = crate::tools::agent_exec::protocol::mask_secrets(
             &crate::git::push::redact_credentials(message),
@@ -103,6 +113,17 @@ impl ExchangeError {
         let line = crate::protocol_exec::acp::one_line(&masked, MESSAGE_LIMIT);
         ExchangeError { code, message: (!line.is_empty()).then_some(line) }
     }
+}
+
+/// GBX-FR-VKRT: the cause of a local failure on one line. A word that holds
+/// a path separator is a path, and is replaced.
+pub(crate) fn local_cause(error: &git2::Error) -> String {
+    let first = error.message().lines().next().unwrap_or_default();
+    let words: Vec<&str> = first
+        .split_whitespace()
+        .map(|word| if word.contains(['/', '\\']) { "<path>" } else { word })
+        .collect();
+    format!("{:?}/{:?}: {}", error.class(), error.code(), words.join(" "))
 }
 
 /// Where the exchange branch lives, as one turn reaches it.
@@ -181,11 +202,15 @@ fn record<S: LogSink + Clone + Send + 'static>(
     outcome: &Result<impl Sized, ExchangeError>,
     extra: logging::Fields,
 ) {
-    let (level, code) = match outcome {
-        Ok(_) => (LogLevel::Info, "ok"),
-        Err(error) => (LogLevel::Warn, error.code),
+    let (level, code, cause) = match outcome {
+        Ok(_) => (LogLevel::Info, "ok", None),
+        Err(error) => (LogLevel::Warn, error.code, error.message.as_deref()),
     };
     let mut fields = log_fields! { "run_id" => run_id, "step" => step, "outcome" => code };
+    // GBX-FR-VKRT, GBX-FR-NOQC: the cause is masked and on one line already.
+    if let Some(cause) = cause {
+        fields.extend(log_fields! { "cause" => cause });
+    }
     fields.extend(extra);
     logging::log(sink, buffer, level, &DOMAINS, "git branch exchange step", fields);
 }
@@ -220,12 +245,12 @@ fn prepare_inner(
     ignored: &dyn Fn(&str) -> bool,
 ) -> Result<ExchangeTicket, ExchangeError> {
     let endpoint = remote.endpoint(directory)?;
-    let repo =
-        git2::Repository::open(directory).map_err(|_| ExchangeError::new(ERR_LOCAL_FAILED))?;
-    let commit = snapshot::snapshot_commit(&repo, ignored)
-        .map_err(|_| ExchangeError::new(ERR_LOCAL_FAILED))?;
-    repo.reference(&snapshot_ref(run_id), commit, true, "exchange snapshot")
-        .map_err(|_| ExchangeError::new(ERR_LOCAL_FAILED))?;
+    let token = endpoint.token.as_ref().map(|t| t.expose().to_string());
+    let secrets: Vec<&str> = token.iter().map(String::as_str).collect();
+    let local = |e: git2::Error| ExchangeError::local(&e, &secrets);
+    let repo = git2::Repository::open(directory).map_err(local)?;
+    let commit = snapshot::snapshot_commit(&repo, ignored).map_err(local)?;
+    repo.reference(&snapshot_ref(run_id), commit, true, "exchange snapshot").map_err(local)?;
     let branch = exchange_branch(run_id);
     transfer::push(&repo, &endpoint, &format!("+{}:refs/heads/{branch}", snapshot_ref(run_id)))?;
     Ok(ExchangeTicket {
@@ -246,6 +271,7 @@ pub fn apply_exchange<S: LogSink + Clone + Send + 'static>(
     remote: &dyn ExchangeRemote,
     ticket: &ExchangeTicket,
     directory: &Path,
+    ignored: &dyn Fn(&str) -> bool,
     turn: ExchangeTurn,
 ) -> Result<Option<ExchangeApplied>, ExchangeError> {
     if turn == ExchangeTurn::Review {
@@ -260,7 +286,7 @@ pub fn apply_exchange<S: LogSink + Clone + Send + 'static>(
     };
     record(sink, buffer, &ticket.run_id, "fetch_tip", &fetched, extra);
     let (tip, commits) = fetched?;
-    let applied = write_difference(ticket, directory, tip, commits);
+    let applied = write_difference(ticket, directory, ignored, tip, commits);
     let extra = match &applied {
         Ok(applied) => log_fields! { "files" => applied.files, "tip" => short_id(&applied.tip) },
         Err(_) => log_fields! {},
@@ -277,8 +303,7 @@ fn fetch_tip(
     directory: &Path,
 ) -> Result<(git2::Oid, u32), ExchangeError> {
     let endpoint = remote.endpoint(directory)?;
-    let repo =
-        git2::Repository::open(directory).map_err(|_| ExchangeError::new(ERR_LOCAL_FAILED))?;
+    let repo = git2::Repository::open(directory).map_err(|e| ExchangeError::local(&e, &[]))?;
     let snapshot =
         git2::Oid::from_str(&ticket.base_commit).map_err(|_| ExchangeError::new(ERR_DIVERGED))?;
     let tip = transfer::fetch(&repo, &endpoint, &ticket.branch, &tip_ref(&ticket.run_id))?
@@ -294,29 +319,78 @@ fn fetch_tip(
     Ok((tip, ahead as u32))
 }
 
-/// GBX-FR-YTPA: write the difference to the working tree alone. The index
-/// and HEAD do not change.
+/// GBX-FR-YTPA, GBX-FR-SWQM: write the difference to the working tree
+/// alone. The index and HEAD do not change. A difference with a path that is
+/// not safe writes nothing.
 fn write_difference(
     ticket: &ExchangeTicket,
     directory: &Path,
+    ignored: &dyn Fn(&str) -> bool,
     tip: git2::Oid,
     commits: u32,
 ) -> Result<ExchangeApplied, ExchangeError> {
-    let local = || ExchangeError::new(ERR_LOCAL_FAILED);
-    let repo = git2::Repository::open(directory).map_err(|_| local())?;
-    let snapshot = git2::Oid::from_str(&ticket.base_commit).map_err(|_| local())?;
+    let local = |e: git2::Error| ExchangeError::local(&e, &[]);
+    let repo = git2::Repository::open(directory).map_err(local)?;
+    let snapshot = git2::Oid::from_str(&ticket.base_commit).map_err(local)?;
     if tip == snapshot {
         return Ok(ExchangeApplied { commits: 0, files: 0, tip: tip.to_string() });
     }
-    let from = repo.find_commit(snapshot).and_then(|c| c.tree()).map_err(|_| local())?;
-    let to = repo.find_commit(tip).and_then(|c| c.tree()).map_err(|_| local())?;
+    let from = repo.find_commit(snapshot).and_then(|c| c.tree()).map_err(local)?;
+    let to = repo.find_commit(tip).and_then(|c| c.tree()).map_err(local)?;
     let mut options = git2::DiffOptions::new();
     options.show_binary(true);
-    let diff =
-        repo.diff_tree_to_tree(Some(&from), Some(&to), Some(&mut options)).map_err(|_| local())?;
+    let diff = repo.diff_tree_to_tree(Some(&from), Some(&to), Some(&mut options)).map_err(local)?;
+    for delta in diff.deltas() {
+        for file in [delta.old_file(), delta.new_file()] {
+            let Some(path) = file.path() else { continue };
+            let kept_out = |text: &str| {
+                ignored(text)
+                    || (repo.is_path_ignored(path).unwrap_or(false) && from.get_path(path).is_err())
+            };
+            if let Some(reason) = unsafe_path(path, file.mode(), kept_out) {
+                return Err(ExchangeError {
+                    code: ERR_UNSAFE_PATH,
+                    message: Some(format!("a path of the difference is {reason}")),
+                });
+            }
+        }
+    }
     let files = diff.deltas().len() as u32;
-    repo.apply(&diff, git2::ApplyLocation::WorkDir, None).map_err(|_| local())?;
+    repo.apply(&diff, git2::ApplyLocation::WorkDir, None).map_err(local)?;
     Ok(ExchangeApplied { commits, files, tip: tip.to_string() })
+}
+
+/// GBX-FR-SWQM: why a path of the difference is not safe to write, or
+/// `None`. The reason names no path. `kept_out` tells whether the run's
+/// ignore rules keep the path out of the snapshot.
+pub(crate) fn unsafe_path(
+    path: &Path,
+    mode: git2::FileMode,
+    kept_out: impl Fn(&str) -> bool,
+) -> Option<&'static str> {
+    use std::path::Component;
+    let mut text = Vec::new();
+    for component in path.components() {
+        match component {
+            Component::Normal(part) => {
+                let part = part.to_string_lossy();
+                if part.eq_ignore_ascii_case(".git") {
+                    return Some("inside the repository metadata");
+                }
+                text.push(part.into_owned());
+            }
+            Component::CurDir => {}
+            Component::ParentDir => return Some("outside the working copy"),
+            Component::RootDir | Component::Prefix(_) => return Some("absolute"),
+        }
+    }
+    if mode == git2::FileMode::Link {
+        return Some("a symbolic link");
+    }
+    if kept_out(&text.join("/")) {
+        return Some("kept out of the snapshot");
+    }
+    None
 }
 
 /// GBX-FR-PZLR: delete the exchange branch of `run_id` on the remote, and the

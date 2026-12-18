@@ -21,10 +21,17 @@ use crate::git_exchange::test_support::{self as git};
 // ---------------------------------------------------------------------------
 
 /// Holds the queued messages; `taken` records what the executor took, in
-/// order.
+/// order. A withdrawn message leaves the queue (RST-FR-TIYN): the executor
+/// cannot take it, and no wait ends for it.
 pub(super) struct FakeInbox {
     queued: StdMutex<Vec<SteeringMessage>>,
     taken: StdMutex<Vec<String>>,
+    withdrawn: StdMutex<Vec<String>>,
+    /// The message the author withdraws just before the next `take`, after
+    /// the wake: the order of RST-FR-TIYN that the executor must allow.
+    withdraw_at_take: StdMutex<Option<String>>,
+    /// Ends when a `take` withdrew `withdraw_at_take`.
+    withdrew_at_take: tokio::sync::Notify,
     wake: watch::Sender<u64>,
 }
 
@@ -33,8 +40,35 @@ impl FakeInbox {
         Arc::new(FakeInbox {
             queued: StdMutex::default(),
             taken: StdMutex::default(),
+            withdrawn: StdMutex::default(),
+            withdraw_at_take: StdMutex::default(),
+            withdrew_at_take: tokio::sync::Notify::new(),
             wake: watch::channel(0).0,
         })
+    }
+
+    /// RST-FR-WQFY: withdraw a queued message, as the author's command does.
+    /// A message that is not queued is `not_queued`.
+    pub(super) fn withdraw(&self, id: &str) -> Result<(), &'static str> {
+        let mut queued = self.queued.lock().unwrap();
+        let at = queued.iter().position(|m| m.id == id).ok_or("not_queued")?;
+        queued.remove(at);
+        self.withdrawn.lock().unwrap().push(id.to_string());
+        Ok(())
+    }
+
+    /// The author withdraws `id` just before the executor's next `take`.
+    pub(super) fn withdraw_before_next_take(&self, id: &str) {
+        *self.withdraw_at_take.lock().unwrap() = Some(id.to_string());
+    }
+
+    /// Ends when a `take` met the withdrawal of `withdraw_before_next_take`.
+    pub(super) async fn withdrew_at_take(&self) {
+        self.withdrew_at_take.notified().await;
+    }
+
+    pub(super) fn withdrawn(&self) -> Vec<String> {
+        self.withdrawn.lock().unwrap().clone()
     }
 
     /// Queue one message, as the author's command does.
@@ -78,6 +112,11 @@ impl SteeringInbox for Arc<FakeInbox> {
     }
 
     fn take(&self, after_step: bool) -> Option<SteeringMessage> {
+        if let Some(id) = self.withdraw_at_take.lock().unwrap().take() {
+            if self.withdraw(&id).is_ok() {
+                self.withdrew_at_take.notify_one();
+            }
+        }
         let mut queued = self.queued.lock().unwrap();
         let at = queued.iter().position(|m| m.mode == SteeringMode::Interrupt).or_else(|| {
             after_step.then(|| queued.iter().position(|m| m.mode == SteeringMode::AfterStep))?
@@ -88,7 +127,7 @@ impl SteeringInbox for Arc<FakeInbox> {
     }
 }
 
-fn with_inbox(inbox: &Arc<FakeInbox>) -> impl FnOnce(&mut AgentExecutionRequest) {
+pub(super) fn with_inbox(inbox: &Arc<FakeInbox>) -> impl FnOnce(&mut AgentExecutionRequest) {
     let inbox: Arc<dyn SteeringInbox> = Arc::new(inbox.clone());
     move |request| request.steering = Some(inbox)
 }
@@ -104,7 +143,7 @@ fn steering_summaries(activity: &CollectedActivity) -> Vec<String> {
     activity.events().into_iter().filter(|e| e.kind == "steering").map(|e| e.summary).collect()
 }
 
-fn completed(result: &Result<AgentExecution, AgentExecutionError>) -> &AgentExecution {
+pub(super) fn completed(result: &Result<AgentExecution, AgentExecutionError>) -> &AgentExecution {
     result.as_ref().expect("the turn ends with a result")
 }
 

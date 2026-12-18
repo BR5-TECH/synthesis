@@ -32,17 +32,19 @@ impl From<TransportError> for RpcError {
 
 /// What the agent sends to the client: a request that wants an answer, or a
 /// notification.
-pub trait IncomingHandler: Send {
+pub trait IncomingHandler: Send + Sync {
     /// Answer one request of the agent. `Err((code, message))` is a JSON-RPC
-    /// error answer.
-    fn on_request<'a>(
-        &'a mut self,
-        method: &'a str,
-        params: &'a Value,
-    ) -> BoxFuture<'a, Result<Value, (i64, String)>>;
+    /// error answer. The future owns what it needs, so the connection can
+    /// keep reading while it waits (a permission that waits on the author, a
+    /// wait for a terminal's exit).
+    fn on_request(
+        &self,
+        method: &str,
+        params: Value,
+    ) -> BoxFuture<'static, Result<Value, (i64, String)>>;
 
     /// Take one notification of the agent.
-    fn on_notification<'a>(&'a mut self, method: &'a str, params: &'a Value) -> BoxFuture<'a, ()>;
+    fn on_notification<'a>(&'a self, method: &'a str, params: &'a Value) -> BoxFuture<'a, ()>;
 }
 
 /// The handler of a connection that serves nothing: every request of the
@@ -50,33 +52,61 @@ pub trait IncomingHandler: Send {
 pub struct RefuseAll;
 
 impl IncomingHandler for RefuseAll {
-    fn on_request<'a>(
-        &'a mut self,
-        _method: &'a str,
-        _params: &'a Value,
-    ) -> BoxFuture<'a, Result<Value, (i64, String)>> {
+    fn on_request(
+        &self,
+        _method: &str,
+        _params: Value,
+    ) -> BoxFuture<'static, Result<Value, (i64, String)>> {
         Box::pin(async { Err((METHOD_NOT_FOUND, "method not found".to_string())) })
     }
 
-    fn on_notification<'a>(
-        &'a mut self,
-        _method: &'a str,
-        _params: &'a Value,
-    ) -> BoxFuture<'a, ()> {
+    fn on_notification<'a>(&'a self, _method: &'a str, _params: &'a Value) -> BoxFuture<'a, ()> {
         Box::pin(async {})
     }
 }
 
+/// JSON-RPC: an internal error, for a handler that failed.
+const INTERNAL_ERROR: i64 = -32603;
+
+/// One message read from the connection: a message of the agent, or the
+/// answer to a request of the agent that is ready to send.
+pub struct Incoming(IncomingKind);
+
+enum IncomingKind {
+    Message(Value),
+    Answer(Value),
+}
+
+/// The answer message to the agent's request `id`.
+fn answer_message(id: Value, answer: Result<Value, (i64, String)>) -> Value {
+    match answer {
+        Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+        Err((code, message)) => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": { "code": code, "message": message },
+        }),
+    }
+}
+
 /// One JSON-RPC client connection.
+///
+/// A request of the agent is answered at once where its handler is ready at
+/// once. Otherwise the handler runs on a task of its own, and its answer is
+/// sent when it is ready, so a later request, a notification, the answer of
+/// a prompt, a stop, and a steering interrupt are not held behind it. Each
+/// answer carries the id of its request.
 pub struct JsonRpcConnection {
     transport: Box<dyn MessageTransport>,
     handler: Box<dyn IncomingHandler>,
     next_id: u64,
+    /// The handlers of the agent's requests that still wait.
+    pending: tokio::task::JoinSet<Value>,
 }
 
 impl JsonRpcConnection {
     pub fn new(transport: Box<dyn MessageTransport>, handler: Box<dyn IncomingHandler>) -> Self {
-        JsonRpcConnection { transport, handler, next_id: 0 }
+        JsonRpcConnection { transport, handler, next_id: 0, pending: tokio::task::JoinSet::new() }
     }
 
     /// Send a notification. No answer is expected.
@@ -108,10 +138,10 @@ impl JsonRpcConnection {
     async fn request_unbounded(&mut self, method: &str, params: Value) -> Result<Value, RpcError> {
         let id = self.start_request(method, params).await?;
         loop {
-            let Some(incoming) = self.transport.receive().await? else {
+            let Some(incoming) = self.next_message().await? else {
                 return Err(RpcError::Transport(TransportError::Closed));
             };
-            if let Some(answer) = self.dispatch(incoming, id).await? {
+            if let Some(answer) = self.handle(incoming, id).await? {
                 return answer;
             }
         }
@@ -132,26 +162,54 @@ impl JsonRpcConnection {
         Ok(id)
     }
 
-    /// The next message of the agent, or `None` where the agent ended the
-    /// channel. Cancel-safe, as [`MessageTransport::receive`] is.
-    pub async fn next_message(&mut self) -> Result<Option<Value>, TransportError> {
-        self.transport.receive().await
+    /// The next message of the agent, or an answer of a handler that is
+    /// ready to send. `None` where the agent ended the channel. Cancel-safe:
+    /// it only reads, and [`Self::handle`] sends.
+    pub async fn next_message(&mut self) -> Result<Option<Incoming>, TransportError> {
+        loop {
+            tokio::select! {
+                biased;
+                Some(joined) = self.pending.join_next(), if !self.pending.is_empty() => {
+                    // A handler task that was cancelled has no answer.
+                    if let Ok(answer) = joined {
+                        return Ok(Some(Incoming(IncomingKind::Answer(answer))));
+                    }
+                }
+                message = self.transport.receive() => {
+                    return Ok(message?.map(|m| Incoming(IncomingKind::Message(m))));
+                }
+            }
+        }
     }
 
     /// Handle one message: answer a request of the agent, take a
-    /// notification, or give the response to request `awaiting`.
+    /// notification, send a ready answer, or give the response to request
+    /// `awaiting`.
     pub async fn handle(
         &mut self,
-        incoming: Value,
+        incoming: Incoming,
         awaiting: u64,
     ) -> Result<Option<Result<Value, RpcError>>, RpcError> {
-        self.dispatch(incoming, awaiting).await
+        match incoming.0 {
+            IncomingKind::Message(message) => self.dispatch(message, awaiting).await,
+            IncomingKind::Answer(answer) => {
+                self.transport.send(&answer).await?;
+                Ok(None)
+            }
+        }
     }
 
     /// The transport, for what only one transport has (EAP-FR-QJIB,
     /// EAP-FR-JHGK).
     pub fn transport_mut(&mut self) -> &mut dyn MessageTransport {
         self.transport.as_mut()
+    }
+
+    /// Cancel every handler that still waits, and wait until each one has
+    /// ended, so nothing it holds stays held. Its request gets no answer.
+    pub async fn abandon_requests(&mut self) {
+        self.pending.abort_all();
+        while self.pending.join_next().await.is_some() {}
     }
 
     /// Handle one incoming message. `Some` is the response to request `id`.
@@ -169,15 +227,25 @@ impl JsonRpcConnection {
             // A request of the agent.
             (Some(method), Some(request_id)) => {
                 let request_id = request_id.clone();
-                let answer = match self.handler.on_request(method, &params).await {
-                    Ok(result) => json!({ "jsonrpc": "2.0", "id": request_id, "result": result }),
-                    Err((code, message)) => json!({
-                        "jsonrpc": "2.0",
-                        "id": request_id,
-                        "error": { "code": code, "message": message },
-                    }),
-                };
-                self.transport.send(&answer).await?;
+                let mut answer = self.handler.on_request(method, params);
+                // A handler that is ready at once is answered in place, in
+                // the order the requests came.
+                let first = std::future::poll_fn(|cx| {
+                    std::task::Poll::Ready(std::future::Future::poll(answer.as_mut(), cx))
+                })
+                .await;
+                if let std::task::Poll::Ready(answer) = first {
+                    self.transport.send(&answer_message(request_id, answer)).await?;
+                    return Ok(None);
+                }
+                self.pending.spawn(async move {
+                    use futures_util::FutureExt;
+                    let answer = std::panic::AssertUnwindSafe(answer).catch_unwind().await;
+                    let answer = answer.unwrap_or_else(|_| {
+                        Err((INTERNAL_ERROR, "the request could not be served".to_string()))
+                    });
+                    answer_message(request_id, answer)
+                });
                 Ok(None)
             }
             // A notification of the agent.
@@ -204,8 +272,10 @@ impl JsonRpcConnection {
         }
     }
 
-    /// End the connection (EAP-FR-ZEWQ).
+    /// End the connection (EAP-FR-ZEWQ). A handler that still waits is
+    /// cancelled first.
     pub async fn close(&mut self) {
+        self.abandon_requests().await;
         self.transport.close().await;
     }
 }

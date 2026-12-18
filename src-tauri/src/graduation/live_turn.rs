@@ -9,6 +9,7 @@
 //! neither.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -82,6 +83,11 @@ pub struct SteeringEntry {
     pub submitted_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivered_at: Option<String>,
+    /// RST-FR-ADRQ: the place of the entry in the delivery order of the run,
+    /// from 1. Two deliveries in the same millisecond keep their order. A
+    /// record of an earlier version holds none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_seq: Option<u64>,
 }
 
 /// One pending permission and the way its answer reaches the turn.
@@ -91,9 +97,14 @@ struct Waiting {
 }
 
 struct LiveEntry {
+    /// The dispatch that began the turn (`next_generation`).
+    generation: u64,
     turn: LiveTurn,
     pending: Vec<Waiting>,
 }
+
+/// The last generation given to a dispatch.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// The live turns of this process, by run id.
 static LIVE: LazyLock<Mutex<HashMap<String, LiveEntry>>> =
@@ -103,15 +114,43 @@ fn live() -> std::sync::MutexGuard<'static, HashMap<String, LiveEntry>> {
     LIVE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// GXD-FR-LTVQ: the turn of `run_id` is dispatched.
-pub fn begin(run_id: &str, turn: LiveTurn) {
-    live().insert(run_id.to_string(), LiveEntry { turn, pending: Vec::new() });
+/// GXD-FR-LTVQ: a new token for one dispatch. The live turn, the permission
+/// desk, and the end of the dispatch carry it, so a loop that a pause left
+/// behind cannot change the turn of a later dispatch of the same run.
+pub fn next_generation() -> u64 {
+    GENERATION.fetch_add(1, Ordering::Relaxed) + 1
 }
 
-/// GXD-FR-LTVQ, GXD-FR-HWRK: the turn returned. Its pending permissions are
-/// removed, and a wait that is still open ends with no answer.
-pub fn end(run_id: &str) {
-    live().remove(run_id);
+/// GXD-FR-LTVQ: the turn of `run_id` is dispatched by the dispatch with
+/// `generation`. It replaces the live turn of an earlier dispatch.
+pub fn begin(run_id: &str, generation: u64, turn: LiveTurn) {
+    live().insert(run_id.to_string(), LiveEntry { generation, turn, pending: Vec::new() });
+}
+
+/// GXD-FR-LTVQ, GXD-FR-HWRK: the turn of the dispatch with `generation`
+/// returned. Its pending permissions are removed, and a wait that is still
+/// open ends with no answer. False, and nothing changes, where the run's live
+/// turn is of another dispatch.
+pub fn end(run_id: &str, generation: u64) -> bool {
+    let mut held = live();
+    if held.get(run_id).is_some_and(|entry| entry.generation == generation) {
+        held.remove(run_id);
+        return true;
+    }
+    false
+}
+
+/// GXD-FR-LTVQ: a turn of `run_id` is live in this process.
+pub fn is_live(run_id: &str) -> bool {
+    live().contains_key(run_id)
+}
+
+/// GXD-FR-HWRK: the run was paused. Every pending permission is removed, and
+/// its wait ends with no answer, so the executor answers it `cancelled`.
+/// The live turn stays until its dispatch returns. Returns the count.
+pub fn cancel_pending(run_id: &str) -> usize {
+    let mut held = live();
+    held.get_mut(run_id).map(|entry| entry.pending.drain(..).count()).unwrap_or(0)
 }
 
 /// GRD-FR-GGNZ, GRD-FR-AZER, GOB-FR-APFX: give `run` the live turn and the
@@ -158,24 +197,23 @@ pub fn answer(run_id: &str, request_id: &str, option_id: &str) -> Result<(), Str
 pub struct GraduationPermissionDesk<R: tauri::Runtime> {
     pub app: tauri::AppHandle<R>,
     pub run_id: String,
+    /// The dispatch of the turn (`next_generation`). The desk changes only
+    /// the live turn of this dispatch.
+    pub generation: u64,
 }
 
 impl<R: tauri::Runtime> GraduationPermissionDesk<R> {
-    /// Write the run, so every reader gets the change. A run that cannot be
-    /// read or written is logged; the turn goes on.
+    /// Write the pending permissions to the run record, so every reader gets
+    /// the change. Only the live fields are written (`runs::save_live_fields`),
+    /// so no change of a command is lost. A failure is logged there; the turn
+    /// goes on.
     fn persist(&self, operation: &str) {
-        match runs::load_run_if_present(&self.app, &self.run_id) {
-            Ok(Some(mut run)) => {
-                let _ = runs::save_run_logged(&self.app, &mut run, operation);
-            }
-            _ => logging::log_warn(
-                &self.app,
-                &BUFFER,
-                &[Domain::Backend],
-                "graduation could not record a permission change",
-                log_fields! { "run_id" => self.run_id.clone(), "op" => operation },
-            ),
-        }
+        let _ = runs::save_live_fields(&self.app, &self.run_id, operation);
+    }
+
+    /// The live turn of the run, where it is of this desk's dispatch.
+    fn own<'a>(&self, held: &'a mut HashMap<String, LiveEntry>) -> Option<&'a mut LiveEntry> {
+        held.get_mut(&self.run_id).filter(|entry| entry.generation == self.generation)
     }
 }
 
@@ -201,7 +239,7 @@ impl<R: tauri::Runtime> PermissionDesk for GraduationPermissionDesk<R> {
         };
         let recorded = {
             let mut held = live();
-            match held.get_mut(&self.run_id) {
+            match self.own(&mut held) {
                 Some(entry) => {
                     entry.pending.push(Waiting { permission, answer: Some(sender) });
                     true
@@ -230,7 +268,7 @@ impl<R: tauri::Runtime> PermissionDesk for GraduationPermissionDesk<R> {
     fn withdraw(&self, request_id: &str) {
         let removed = {
             let mut held = live();
-            held.get_mut(&self.run_id).is_some_and(|entry| {
+            self.own(&mut held).is_some_and(|entry| {
                 let before = entry.pending.len();
                 entry.pending.retain(|w| w.permission.id != request_id);
                 entry.pending.len() != before

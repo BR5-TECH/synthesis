@@ -164,10 +164,18 @@ impl<S: LogSink + Clone + Send + Sync + 'static> AcpClient<S> {
                 state.served("terminal/create");
                 Ok(json!({ "terminalId": id }))
             }
-            Err(_) => {
-                // The runtime's words can name host paths: the log and the
-                // activity give a fixed text.
-                state.refused("terminal/create", "start_failed");
+            Err(cause) => {
+                // The runtime's words can name host paths: the activity and
+                // the answer give a fixed text, and the log record keeps the
+                // cause on one line, with every secret masked.
+                let cause = state.emitter.mask(&crate::protocol_exec::acp::one_line(&cause, 300));
+                state.emitter.record(
+                    LogLevel::Warn,
+                    "agent request refused",
+                    "terminal/create",
+                    "refused",
+                    log_fields! { "code" => "start_failed", "cause" => cause },
+                );
                 let summary = "terminal/create failed: the command could not start";
                 state.emitter.emit(CHANNEL_EXECUTOR, ActivityKind::Diagnostic, summary, summary);
                 Err((INTERNAL_ERROR, "the command could not start".to_string()))
@@ -257,12 +265,20 @@ impl<S: LogSink + Clone + Send + Sync + 'static> AcpClient<S> {
         }
         let request_id = ask.request_id.clone();
         let answer = desk.ask(ask);
-        tokio::select! {
+        // EAP-FR-CBQE: a request whose wait ends without an answer of the
+        // author (a stop, or a connection that closes and drops the wait) is
+        // no longer pending.
+        let pending = Withdraw { desk: desk.as_ref(), request_id: Some(request_id) };
+        let chosen = tokio::select! {
             chosen = answer => chosen,
-            _ = state.stop.stopped() => {
-                desk.withdraw(&request_id);
-                None
+            _ = state.stop.stopped() => None,
+        };
+        match chosen {
+            Some(chosen) => {
+                pending.answered();
+                Some(chosen)
             }
+            None => None,
         }
     }
 
@@ -291,6 +307,27 @@ impl<S: LogSink + Clone + Send + Sync + 'static> AcpClient<S> {
                 }
             }
             state.emitter.scan_message(&message);
+        }
+    }
+}
+
+/// Withdraws a pending permission from the desk unless the author answered
+/// it.
+struct Withdraw<'a> {
+    desk: &'a dyn PermissionDesk,
+    request_id: Option<String>,
+}
+
+impl Withdraw<'_> {
+    fn answered(mut self) {
+        self.request_id = None;
+    }
+}
+
+impl Drop for Withdraw<'_> {
+    fn drop(&mut self) {
+        if let Some(request_id) = self.request_id.take() {
+            self.desk.withdraw(&request_id);
         }
     }
 }
@@ -373,38 +410,41 @@ fn permission_summary(call: &PermissionToolCall) -> String {
     }
 }
 
+impl<S: LogSink + Clone + Send + Sync + 'static> AcpClient<S> {
+    /// Answer one request of the agent.
+    async fn serve(&self, method: &str, params: &Value) -> RpcAnswer {
+        if !self.state.served && (method.starts_with("fs/") || method.starts_with("terminal/")) {
+            // EAP-FR-DOAB: a `git_branch` turn declared no such capability.
+            self.state.refused(method, "not_served");
+            return Err((METHOD_NOT_FOUND, "method not found".to_string()));
+        }
+        match method {
+            "fs/read_text_file" => self.read_file(params),
+            "fs/write_text_file" => self.write_file(params),
+            "terminal/create" => self.create_terminal(params).await,
+            "terminal/output" | "terminal/wait_for_exit" | "terminal/kill" | "terminal/release" => {
+                self.terminal(method, params).await
+            }
+            "session/request_permission" => self.permission(params).await,
+            _ => {
+                // The wire list of EAP: any other request is -32601.
+                self.state.refused(method, "method_not_found");
+                Err((METHOD_NOT_FOUND, "method not found".to_string()))
+            }
+        }
+    }
+}
+
 impl<S: LogSink + Clone + Send + Sync + 'static> IncomingHandler for AcpClient<S> {
-    fn on_request<'a>(
-        &'a mut self,
-        method: &'a str,
-        params: &'a Value,
-    ) -> BoxFuture<'a, Result<Value, (i64, String)>> {
-        Box::pin(async move {
-            if !self.state.served && (method.starts_with("fs/") || method.starts_with("terminal/"))
-            {
-                // EAP-FR-DOAB: a `git_branch` turn declared no such capability.
-                self.state.refused(method, "not_served");
-                return Err((METHOD_NOT_FOUND, "method not found".to_string()));
-            }
-            match method {
-                "fs/read_text_file" => self.read_file(params),
-                "fs/write_text_file" => self.write_file(params),
-                "terminal/create" => self.create_terminal(params).await,
-                "terminal/output"
-                | "terminal/wait_for_exit"
-                | "terminal/kill"
-                | "terminal/release" => self.terminal(method, params).await,
-                "session/request_permission" => self.permission(params).await,
-                _ => {
-                    // The wire list of EAP: any other request is -32601.
-                    self.state.refused(method, "method_not_found");
-                    Err((METHOD_NOT_FOUND, "method not found".to_string()))
-                }
-            }
-        })
+    fn on_request(&self, method: &str, params: Value) -> BoxFuture<'static, RpcAnswer> {
+        // The answer can wait (a permission, a wait for an exit), so the
+        // future owns its share of the turn (RST-FR-HQZO, EAP-FR-OMXF).
+        let client = AcpClient { state: self.state.clone() };
+        let method = method.to_string();
+        Box::pin(async move { client.serve(&method, &params).await })
     }
 
-    fn on_notification<'a>(&'a mut self, method: &'a str, params: &'a Value) -> BoxFuture<'a, ()> {
+    fn on_notification<'a>(&'a self, method: &'a str, params: &'a Value) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             if method == "session/update" {
                 self.update(params);

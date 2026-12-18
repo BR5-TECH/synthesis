@@ -208,7 +208,6 @@ impl AgentCliExecutor {
             return Ok(launch_outcome::cancelled_before_launch(started));
         }
 
-        let scoped = request.sandbox_scope.is_some();
         let (endpoint, terminal_image) = match launch.record.transport {
             Transport::AcpStdio => {
                 let spec = StdioContainerSpec {
@@ -233,22 +232,62 @@ impl AgentCliExecutor {
         let terminal_image = terminal_image.filter(|_| !git_branch);
         let remote_terminals = match (&endpoint, &terminal_image) {
             (AcpEndpoint::Stdio { .. }, _) | (_, None) => None,
-            (_, Some(image)) => Some((
-                (collaborators.terminals)(context.store, scoped),
-                TerminalContainerSpec {
-                    name: descriptor::unique_container_name(),
-                    image: image.clone(),
-                    host_directory: host_directory.clone(),
-                    target: REMOTE_WORKSPACE_ROOT.to_string(),
-                },
-            )),
+            (_, Some(image)) => {
+                // EAP-FR-RBXQ / EAC-FR-QYBJ: a scoped turn under the
+                // Microsandbox isolation runs its commands in the scope's VM.
+                let launcher: Box<dyn TerminalContainerLauncher> = match self
+                    .hold_stdio_vm(
+                        sink,
+                        context,
+                        &request,
+                        sandbox_launch::VmPlace {
+                            image,
+                            host_directory: &host_directory,
+                            root: REMOTE_WORKSPACE_ROOT,
+                            transport,
+                        },
+                    )
+                    .await?
+                {
+                    // The VM decision is made: this turn uses Docker
+                    // (EAC-FR-QYBJ), also where it has a scope.
+                    sandbox_launch::StdioVm::Docker => {
+                        (collaborators.terminals)(context.store, false)
+                    }
+                    sandbox_launch::StdioVm::Held { held, user } => {
+                        Box::new(crate::protocol_exec::acp::sandboxed::VmTerminals::new(held, user))
+                    }
+                    sandbox_launch::StdioVm::Cancelled => {
+                        return Ok(launch_outcome::cancelled_before_launch(started));
+                    }
+                };
+                Some((
+                    launcher,
+                    TerminalContainerSpec {
+                        name: descriptor::unique_container_name(),
+                        image: image.clone(),
+                        host_directory: host_directory.clone(),
+                        target: REMOTE_WORKSPACE_ROOT.to_string(),
+                    },
+                ))
+            }
         };
         // EAP-FR-KGSE / EAC-FR-QYBJ: a scoped stdio turn under the Microsandbox
         // isolation holds its scope's VM and starts the agent in it.
         let mut sandboxed: Option<Box<dyn StdioContainerLauncher>> = None;
         if let AcpEndpoint::Stdio { spec } = &endpoint {
             match self
-                .hold_stdio_vm(sink, context, &request, &spec.image, &host_directory, &root)
+                .hold_stdio_vm(
+                    sink,
+                    context,
+                    &request,
+                    sandbox_launch::VmPlace {
+                        image: &spec.image,
+                        host_directory: &host_directory,
+                        root: &root,
+                        transport,
+                    },
+                )
                 .await?
             {
                 sandbox_launch::StdioVm::Docker => {}

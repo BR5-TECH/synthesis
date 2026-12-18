@@ -112,9 +112,17 @@ fn a_descending_tip_is_applied_as_uncommitted_changes() {
     let index_before = std::fs::read(f.work.join(".git/index")).unwrap();
 
     static BUFFER: LogBuffer = LogBuffer::new();
-    let applied = apply_exchange(&Silent, &BUFFER, &f.remote, &ticket, &f.work, ExchangeTurn::Work)
-        .unwrap()
-        .unwrap();
+    let applied = apply_exchange(
+        &Silent,
+        &BUFFER,
+        &f.remote,
+        &ticket,
+        &f.work,
+        &no_ignore,
+        ExchangeTurn::Work,
+    )
+    .unwrap()
+    .unwrap();
     assert_eq!(applied.commits, 2);
     assert_eq!(applied.files, 3);
     assert_eq!(read(&f.work, "README.md").as_deref(), Some("by the agent\n"));
@@ -148,9 +156,17 @@ fn an_unchanged_tip_applies_nothing() {
     write(&f.work, "README.md", "local\n");
     let ticket = prepare(&f, "run-4");
     static BUFFER: LogBuffer = LogBuffer::new();
-    let applied = apply_exchange(&Silent, &BUFFER, &f.remote, &ticket, &f.work, ExchangeTurn::Work)
-        .unwrap()
-        .unwrap();
+    let applied = apply_exchange(
+        &Silent,
+        &BUFFER,
+        &f.remote,
+        &ticket,
+        &f.work,
+        &no_ignore,
+        ExchangeTurn::Work,
+    )
+    .unwrap()
+    .unwrap();
     assert_eq!((applied.commits, applied.files), (0, 0));
     assert_eq!(applied.tip, ticket.base_commit);
     assert_eq!(read(&f.work, "README.md").as_deref(), Some("local\n"));
@@ -165,9 +181,16 @@ fn a_review_turn_applies_nothing() {
     agent_pushes(&f, &ticket, &[("README.md", Some("pushed by a reviewer\n"))]);
     let calls = *f.remote.calls.lock().unwrap();
     static BUFFER: LogBuffer = LogBuffer::new();
-    let applied =
-        apply_exchange(&Silent, &BUFFER, &f.remote, &ticket, &f.work, ExchangeTurn::Review)
-            .unwrap();
+    let applied = apply_exchange(
+        &Silent,
+        &BUFFER,
+        &f.remote,
+        &ticket,
+        &f.work,
+        &no_ignore,
+        ExchangeTurn::Review,
+    )
+    .unwrap();
     assert_eq!(applied, None);
     assert_eq!(read(&f.work, "README.md").as_deref(), Some("hello\n"));
     assert_eq!(*f.remote.calls.lock().unwrap(), calls);
@@ -189,8 +212,16 @@ fn a_rewritten_branch_is_diverged_and_writes_nothing() {
     remote.push(&[refspec.as_str()], None).unwrap();
 
     static BUFFER: LogBuffer = LogBuffer::new();
-    let error = apply_exchange(&Silent, &BUFFER, &f.remote, &ticket, &f.work, ExchangeTurn::Work)
-        .unwrap_err();
+    let error = apply_exchange(
+        &Silent,
+        &BUFFER,
+        &f.remote,
+        &ticket,
+        &f.work,
+        &no_ignore,
+        ExchangeTurn::Work,
+    )
+    .unwrap_err();
     assert_eq!(error.code, ERR_DIVERGED);
     assert_eq!(read(&f.work, "README.md").as_deref(), Some("hello\n"));
 }
@@ -203,8 +234,16 @@ fn a_deleted_branch_is_missing() {
     let bare = Repository::open_bare(&f.remote.path).unwrap();
     bare.find_reference(&format!("refs/heads/{}", ticket.branch)).unwrap().delete().unwrap();
     static BUFFER: LogBuffer = LogBuffer::new();
-    let error = apply_exchange(&Silent, &BUFFER, &f.remote, &ticket, &f.work, ExchangeTurn::Work)
-        .unwrap_err();
+    let error = apply_exchange(
+        &Silent,
+        &BUFFER,
+        &f.remote,
+        &ticket,
+        &f.work,
+        &no_ignore,
+        ExchangeTurn::Work,
+    )
+    .unwrap_err();
     assert_eq!(error.code, ERR_BRANCH_MISSING);
 }
 
@@ -245,7 +284,8 @@ fn transfer_failures_have_their_codes_and_no_secret() {
         base_commit: head_of(&f.work).to_string(),
     };
     let error =
-        apply_exchange(&Silent, &BUFFER, &gone, &ticket, &f.work, ExchangeTurn::Work).unwrap_err();
+        apply_exchange(&Silent, &BUFFER, &gone, &ticket, &f.work, &no_ignore, ExchangeTurn::Work)
+            .unwrap_err();
     assert_eq!(error.code, ERR_FETCH_FAILED);
     assert!(!format!("{error:?}").contains(secret));
 

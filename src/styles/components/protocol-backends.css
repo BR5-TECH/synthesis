@@ -1,7 +1,9 @@
 /* PAS-FR-QHEN through PAS-FR-OYCL: the Protocol backends part of the Agentic
    AI section. It sits below the CLI tabs, with a gap that marks it as a part
-   of its own. Each row is one button, so the whole row opens the dialog. */
-.protocol-backends { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-8); max-width: 680px; }
+   of its own. Each row is one button, so the whole row opens the dialog. It
+   has no width limit of its own: it takes the full width of the section, as
+   the CLI tab strip and the tab panel above it do, so the right edges align. */
+.protocol-backends { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-8); min-width: 0; }
 .protocol-backends__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .protocol-backends__title { margin: 0; font-size: var(--fs-ui-md); font-weight: 600; color: var(--fg-1); }
 .protocol-backends__intro { margin: 0 0 var(--sp-1); }

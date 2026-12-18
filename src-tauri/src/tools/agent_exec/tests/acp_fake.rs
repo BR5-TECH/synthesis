@@ -190,7 +190,7 @@ impl FakeAgent {
     }
 }
 
-struct Shared(Arc<FakeAgent>);
+pub(super) struct Shared(pub(super) Arc<FakeAgent>);
 
 impl AcpConnector for Shared {
     fn open<'a>(
@@ -386,11 +386,27 @@ pub(super) struct FakeDesk {
     pub(super) answer: Option<String>,
     pub(super) asked: StdMutex<Vec<PermissionAsk>>,
     pub(super) withdrawn: StdMutex<Vec<String>>,
+    /// Woken on each ask, so a test waits for a state, not for time.
+    pub(super) changed: tokio::sync::Notify,
+}
+
+impl FakeDesk {
+    /// Wait until `count` requests were asked.
+    pub(super) async fn wait_asked(&self, count: usize) {
+        loop {
+            let changed = self.changed.notified();
+            if self.asked.lock().unwrap().len() >= count {
+                return;
+            }
+            changed.await;
+        }
+    }
 }
 
 impl PermissionDesk for FakeDesk {
     fn ask(&self, ask: PermissionAsk) -> super::super::live_turn::PermissionAnswer {
         self.asked.lock().unwrap().push(ask);
+        self.changed.notify_waiters();
         match self.answer.clone() {
             Some(answer) => Box::pin(async move { Some(answer) }),
             None => Box::pin(std::future::pending()),

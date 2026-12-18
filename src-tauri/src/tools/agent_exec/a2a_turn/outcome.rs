@@ -244,13 +244,14 @@ mod tests {
     }
 
     // EAA-FR-MOQK, EAA-FR-BGSI: failed, rejected, and auth-required tasks
-    // are non-zero exits with their failure lines, masked.
+    // are non-zero exits with their failure lines, masked. The secret is on
+    // the line that is kept, so the mask is what removes it.
     #[test]
     fn failed_rejected_and_auth_required_tasks_are_non_zero_exits() {
         let failed = run(
             &view_with(
                 view::FAILED,
-                Some(agent_message(json!([{ "text": "boom\nsekrit-bearer-value" }]))),
+                Some(agent_message(json!([{ "text": "boom sekrit-bearer-value\nmore" }]))),
             ),
             StreamEnd::Settled,
             None,
@@ -259,7 +260,9 @@ mod tests {
         assert_eq!(failed.exit_code, Some(1));
         let line = failed.vendor_failure.unwrap();
         assert!(!line.contains('\n'));
-        assert!(!line.contains("sekrit-bearer-value"));
+        // The secret is on the first line, which is kept: it is masked.
+        assert!(line.starts_with("boom "), "{line}");
+        assert!(!line.contains("sekrit-bearer-value"), "{line}");
         let rejected = run(
             &view_with(view::REJECTED, Some(agent_message(json!([{ "text": "out of scope" }])))),
             StreamEnd::Settled,

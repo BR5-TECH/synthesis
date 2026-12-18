@@ -74,7 +74,7 @@ fn protocol_run(fx: &Fixture) -> GraduationRun {
     fx.enqueue(&stream, "Write the panel.")
 }
 
-fn steer(
+pub(super) fn steer(
     app: &tauri::AppHandle<Runtime>,
     run_id: &str,
     text: &str,
@@ -89,7 +89,7 @@ fn steer(
     )
 }
 
-fn withdraw(
+pub(super) fn withdraw(
     app: &tauri::AppHandle<Runtime>,
     run_id: &str,
     steering_id: &str,
@@ -161,9 +161,12 @@ fn a_live_protocol_turn_keeps_a_steering_log() {
     let (seen, run_id) = (observed.clone(), run.id.clone());
     let review: Hook = Box::new(move |app, _| {
         // The fixture holds no verified agent CLI, so the review turn's live
-        // turn is set as a CLI turn resolves it (GXD-FR-LTVQ).
+        // turn is set as a CLI turn resolves it (GXD-FR-LTVQ), and ended
+        // again by the hook.
+        let generation = crate::graduation::live_turn::next_generation();
         crate::graduation::live_turn::begin(
             &run_id,
+            generation,
             LiveTurn {
                 turn_kind: "review".into(),
                 backend: LiveBackend::Cli { vendor: "claude_code".into() },
@@ -172,6 +175,7 @@ fn a_live_protocol_turn_keeps_a_steering_log() {
         );
         seen.lock().unwrap().review_refusal =
             steer(app, &run_id, "Look again.", SteeringMode::Interrupt).err();
+        assert!(crate::graduation::live_turn::end(&run_id, generation));
     });
     let inner =
         ScriptedDispatch::new(vec![Turn::work().writing("src/panel.ts", "1\n"), Turn::ready()]);
@@ -335,6 +339,7 @@ fn delivered(id: &str, text: &str, at: &str) -> SteeringEntry {
         pass: 1,
         submitted_at: "2026-12-18T10:00:00.000Z".into(),
         delivered_at: Some(at.into()),
+        delivery_seq: None,
     }
 }
 

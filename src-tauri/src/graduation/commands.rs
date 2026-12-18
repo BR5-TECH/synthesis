@@ -284,6 +284,18 @@ pub fn pause_graduation_run<R: tauri::Runtime>(
     }
     // RST-FR-KCPL: a message that waits is not delivered to a paused run.
     steering::undeliver_queued(&app, &run_id);
+    // GXD-FR-HWRK: no permission waits on a paused run. Each wait ends with
+    // no answer, so the executor answers the agent `cancelled`.
+    let cancelled = live_turn::cancel_pending(&run_id);
+    if cancelled > 0 {
+        logging::log_info(
+            &app,
+            &BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "graduation cancelled the pending permissions of a paused run",
+            log_fields! { "run_id" => run_id.clone(), "count" => cancelled },
+        );
+    }
     // GXD-FR-TJRV: a run paused in the review resumes at the review.
     if run.state == GraduationRunState::Reviewing {
         run.checkpoint.resume_part = Some(driver::phases::PART_REVIEW.to_string());

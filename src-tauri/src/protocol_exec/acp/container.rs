@@ -399,10 +399,16 @@ mod engine {
         let create = bollard::query_parameters::CreateContainerOptionsBuilder::default()
             .name(&spec.name)
             .build();
-        docker
-            .create_container(Some(create), config)
-            .await
-            .map_err(|e| unavailable(&e.to_string()))?;
+        // EAP-FR-ZEWQ: a start that is dropped after the create leaves the
+        // container behind, so it is removed by name.
+        let (held, name) = (docker.clone(), spec.name.clone());
+        let guard = super::super::cleanup::RemoveOnDrop::new(move || {
+            Box::pin(async move { remove(&held, &name).await })
+        });
+        if let Err(e) = docker.create_container(Some(create), config).await {
+            guard.remove_now().await;
+            return Err(unavailable(&e.to_string()));
+        }
         let attach = bollard::query_parameters::AttachContainerOptionsBuilder::default()
             .stream(true)
             .stdin(true)
@@ -412,7 +418,7 @@ mod engine {
         let attached = match docker.attach_container(&spec.name, Some(attach)).await {
             Ok(attached) => attached,
             Err(e) => {
-                remove(&docker, &spec.name).await;
+                guard.remove_now().await;
                 return Err(unavailable(&e.to_string()));
             }
         };
@@ -420,9 +426,10 @@ mod engine {
             .start_container(&spec.name, None::<bollard::query_parameters::StartContainerOptions>)
             .await
         {
-            remove(&docker, &spec.name).await;
+            guard.remove_now().await;
             return Err(unavailable(&e.to_string()));
         }
+        guard.disarm();
         // The attached output mixes both streams; stdout goes to a pipe the
         // transport reads. Stderr is the executor's to read (EAP-FR-QJIB).
         let (mut writer, reader) = tokio::io::duplex(64 * 1024);

@@ -6,6 +6,11 @@
 //! command has another. Every read and every write of a run takes the log
 //! from here (`overlay`), so no copy loses an entry or brings back an old
 //! state. The log is written durably with the run record (RST-FR-VYNG).
+//!
+//! A command first stages its change: a save writes the staged entry, and
+//! the executor does not see it. Only a durable change goes into the log
+//! (`settle`), so the executor never takes an entry that a failed save left
+//! out of the record, and a refusal records nothing.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -55,12 +60,41 @@ pub struct SteeringChangedPayload {
 /// The log of one run, and the signal of a new entry.
 struct RunLog {
     entries: Vec<SteeringEntry>,
+    /// RST-FR-VYNG: the change of a command that is not durable yet: a new
+    /// entry, or an entry as the command changes it. A save writes it, and
+    /// the executor does not take it.
+    staged: Vec<SteeringEntry>,
     wake: watch::Sender<u64>,
 }
 
 impl RunLog {
     fn new(entries: Vec<SteeringEntry>) -> Self {
-        RunLog { entries, wake: watch::channel(0).0 }
+        RunLog { entries, staged: Vec::new(), wake: watch::channel(0).0 }
+    }
+
+    /// The log as a save writes it: the entries with each staged change.
+    fn view(&self) -> Vec<SteeringEntry> {
+        let mut view = self.entries.clone();
+        for change in &self.staged {
+            match view.iter_mut().find(|e| e.id == change.id) {
+                Some(entry) => *entry = change.clone(),
+                None => view.push(change.clone()),
+            }
+        }
+        view
+    }
+
+    fn is_staged(&self, id: &str) -> bool {
+        self.staged.iter().any(|e| e.id == id)
+    }
+
+    /// RST-FR-HQZO: an `interrupt` entry waits that the executor can take.
+    fn interrupt_waits(&self) -> bool {
+        self.entries.iter().any(|e| {
+            e.state == STATE_QUEUED
+                && e.mode == SteeringMode::Interrupt.as_str()
+                && !self.is_staged(&e.id)
+        })
     }
 }
 
@@ -82,7 +116,7 @@ fn log_of<'a>(held: &'a mut HashMap<String, RunLog>, run: &GraduationRun) -> &'a
 pub(super) fn overlay(run: &mut GraduationRun) {
     let mut held = logs();
     let Some(log) = held.get(&run.id) else { return };
-    run.steering = log.entries.clone();
+    run.steering = log.view();
     if run.state.is_terminal() {
         held.remove(&run.id);
     }
@@ -104,15 +138,92 @@ fn move_queued(
     if state == STATE_DELIVERED {
         entry.delivered_at = Some(crate::notes::now_rfc3339_millis());
     }
-    Some(Ok(entry.clone()))
+    let mut moved = entry.clone();
+    if state == STATE_DELIVERED {
+        // RST-FR-ADRQ: the delivery order does not depend on the clock.
+        let last = log.entries.iter().filter_map(|e| e.delivery_seq).max().unwrap_or(0);
+        moved.delivery_seq = Some(last + 1);
+        if let Some(entry) = log.entries.iter_mut().find(|e| e.id == id) {
+            entry.delivery_seq = moved.delivery_seq;
+        }
+    }
+    Some(Ok(moved))
+}
+
+/// RST-FR-VYNG: stage `change` for the log of `run`. A save writes it from
+/// now on, and the executor does not take it.
+pub(super) fn stage(run: &GraduationRun, change: SteeringEntry) {
+    let mut held = logs();
+    let log = log_of(&mut held, run);
+    log.staged.retain(|e| e.id != change.id);
+    log.staged.push(change);
+}
+
+/// RST-FR-WQFY, RST-FR-TIYN: stage the withdrawal of entry `id`, and return
+/// the entry as the withdrawal changes it. The check and the stage are one
+/// step, so the executor cannot take the entry between them. `Err` holds the
+/// refusal and the mode of the entry.
+fn stage_withdrawal(
+    run: &GraduationRun,
+    id: &str,
+) -> Result<SteeringEntry, (&'static str, String)> {
+    let mut held = logs();
+    let log = log_of(&mut held, run);
+    let Some(entry) = log.entries.iter().find(|e| e.id == id) else {
+        return Err((ERR_STEERING_NOT_FOUND, String::new()));
+    };
+    if entry.state != STATE_QUEUED || log.is_staged(id) {
+        return Err((ERR_NOT_QUEUED, entry.mode.clone()));
+    }
+    let change = SteeringEntry { state: STATE_WITHDRAWN.to_string(), ..entry.clone() };
+    log.staged.push(change.clone());
+    Ok(change)
+}
+
+/// RST-FR-VYNG, RST-FR-KCPL: drop the staged change of entry `id`, whose
+/// save failed. A save of the executor can have written the staged change
+/// meanwhile, so the live fields of the record are written again without
+/// it. A turn that ended while the save ran left a staged withdrawal
+/// `queued`; that entry becomes `undelivered`.
+pub(super) fn discard<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run_id: &str, id: &str) {
+    settle(run_id, id, false);
+    if !super::live_turn::is_live(run_id) {
+        undeliver_queued(app, run_id);
+    }
+    // A failure is logged there.
+    let _ = runs::save_live_fields(app, run_id, "discard_steering");
+}
+
+/// RST-FR-VYNG: end the staged change of entry `id`. Where `durable` is
+/// true, the change goes into the log and the executor can take the entry;
+/// the entry as the log holds it is returned. Else the change is dropped,
+/// and nothing is recorded.
+fn settle(run_id: &str, id: &str, durable: bool) -> Option<SteeringEntry> {
+    let mut held = logs();
+    let log = held.get_mut(run_id)?;
+    let at = log.staged.iter().position(|e| e.id == id)?;
+    let change = log.staged.remove(at);
+    let settled = durable.then(|| {
+        match log.entries.iter_mut().find(|e| e.id == id) {
+            Some(entry) => *entry = change.clone(),
+            None => log.entries.push(change.clone()),
+        }
+        change
+    });
+    // An entry that is takeable again, or new, can end a wait.
+    log.wake.send_modify(|count| *count += 1);
+    settled
 }
 
 /// RST-FR-TIYN, RST-FR-ZNEV, RST-FR-GFPS: the next `queued` entry to send:
 /// the first `interrupt` entry in submission order, else, where `after_step`
-/// is true, the first `after_step` entry.
+/// is true, the first `after_step` entry. An entry that a command changes
+/// now is not taken (RST-FR-VYNG).
 fn next_queued(log: &RunLog, after_step: bool) -> Option<String> {
     let queued = |mode: SteeringMode| {
-        log.entries.iter().find(|e| e.state == STATE_QUEUED && e.mode == mode.as_str())
+        log.entries
+            .iter()
+            .find(|e| e.state == STATE_QUEUED && e.mode == mode.as_str() && !log.is_staged(&e.id))
     };
     queued(SteeringMode::Interrupt)
         .or_else(|| if after_step { queued(SteeringMode::AfterStep) } else { None })
@@ -216,20 +327,23 @@ pub fn steer_graduation_turn<R: tauri::Runtime>(
         pass: run.pass(),
         submitted_at: crate::notes::now_rfc3339_millis(),
         delivered_at: None,
+        delivery_seq: None,
     };
-    {
-        let mut held = logs();
-        let log = log_of(&mut held, &run);
-        log.entries.push(entry.clone());
-        log.wake.send_modify(|count| *count += 1);
+    // RST-FR-VYNG: durable before the command returns, and before the
+    // executor can take it. A failed save records nothing.
+    stage(&run, entry.clone());
+    let saved = runs::save_run_logged(&app, &mut run, "steer");
+    if saved.is_err() {
+        discard(&app, &run_id, &entry.id);
     }
-    // RST-FR-VYNG: durable before the command returns.
-    runs::save_run_logged(&app, &mut run, "steer")?;
+    saved?;
+    let settled = settle(&run_id, &entry.id, true);
+    // RST-FR-KCPL: the turn can end while the save runs, so the entry is
+    // returned and announced as the log holds it.
+    let entry = settled.unwrap_or(entry);
     announce(&app, &run_id, &entry);
     log_command(&app, COMMAND, &run_id, (&entry.id, mode.as_str()), STATE_QUEUED);
-    // The executor can take the entry at once, so the entry is read back.
-    let current = run.steering.iter().find(|e| e.id == entry.id).cloned();
-    Ok(current.unwrap_or(entry))
+    Ok(entry)
 }
 
 /// RST-FR-WQFY, RST-FR-VYNG, RST-FR-NUZP, RST-FR-RJIM: set a `queued` entry
@@ -249,16 +363,15 @@ pub fn withdraw_graduation_steering<R: tauri::Runtime>(
         code.to_string()
     };
     let mut run = command_run(&app, &run_id).map_err(|code| refuse(&code, ""))?;
-    let moved = {
-        let mut held = logs();
-        move_queued(log_of(&mut held, &run), &steering_id, STATE_WITHDRAWN)
-    };
-    let entry = match moved {
-        None => return Err(refuse(ERR_STEERING_NOT_FOUND, "")),
-        Some(Err(held)) => return Err(refuse(ERR_NOT_QUEUED, &held.mode)),
-        Some(Ok(entry)) => entry,
-    };
-    runs::save_run_logged(&app, &mut run, "withdraw_steering")?;
+    // RST-FR-TIYN: the change is made on a copy of the entry. The log
+    // changes only when the change is durable (`settle`).
+    let entry = stage_withdrawal(&run, &steering_id).map_err(|(code, mode)| refuse(code, &mode))?;
+    let saved = runs::save_run_logged(&app, &mut run, "withdraw_steering");
+    if saved.is_err() {
+        discard(&app, &run_id, &entry.id);
+    }
+    saved?;
+    settle(&run_id, &entry.id, true);
     announce(&app, &run_id, &entry);
     log_command(&app, COMMAND, &run_id, (&entry.id, &entry.mode), STATE_WITHDRAWN);
     Ok(entry)
@@ -270,9 +383,16 @@ pub(crate) fn undeliver_queued<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run
     let changed: Vec<SteeringEntry> = {
         let mut held = logs();
         let Some(log) = held.get_mut(run_id) else { return };
+        // A new entry that a command stages is not announced here: the
+        // command announces it as it settles.
+        for staged in log.staged.iter_mut().filter(|e| e.state == STATE_QUEUED) {
+            staged.state = STATE_UNDELIVERED.to_string();
+        }
+        // An entry that a command withdraws is left to the command.
+        let staged: Vec<String> = log.staged.iter().map(|e| e.id.clone()).collect();
         log.entries
             .iter_mut()
-            .filter(|e| e.state == STATE_QUEUED)
+            .filter(|e| e.state == STATE_QUEUED && !staged.contains(&e.id))
             .map(|e| {
                 e.state = STATE_UNDELIVERED.to_string();
                 e.clone()
@@ -316,21 +436,12 @@ pub(crate) fn inbox_for<R: tauri::Runtime>(
 }
 
 impl<R: tauri::Runtime> GraduationSteeringInbox<R> {
-    /// RST-FR-VYNG: write the run, so every reader gets the change. A run
-    /// that cannot be read or written is logged; the turn goes on.
+    /// RST-FR-VYNG: write the log to the run record, so every reader gets
+    /// the change. Only the live fields are written (`runs::save_live_fields`),
+    /// so no change of a command is lost. A failure is logged there; the turn
+    /// goes on.
     fn persist(&self) {
-        match runs::load_run_if_present(&self.app, &self.run_id) {
-            Ok(Some(mut run)) => {
-                let _ = runs::save_run_logged(&self.app, &mut run, "deliver_steering");
-            }
-            _ => logging::log_warn(
-                &self.app,
-                &BUFFER,
-                &[Domain::Ai, Domain::Backend],
-                "graduation could not record a steering delivery",
-                log_fields! { "run_id" => self.run_id.clone() },
-            ),
-        }
+        let _ = runs::save_live_fields(&self.app, &self.run_id, "deliver_steering");
     }
 }
 
@@ -344,11 +455,7 @@ impl<R: tauri::Runtime> SteeringInbox for GraduationSteeringInbox<R> {
             };
             loop {
                 receiver.borrow_and_update();
-                let waits = logs().get(&run_id).is_some_and(|log| {
-                    log.entries.iter().any(|e| {
-                        e.state == STATE_QUEUED && e.mode == SteeringMode::Interrupt.as_str()
-                    })
-                });
+                let waits = logs().get(&run_id).is_some_and(RunLog::interrupt_waits);
                 if waits {
                     return;
                 }
@@ -377,13 +484,24 @@ impl<R: tauri::Runtime> SteeringInbox for GraduationSteeringInbox<R> {
 }
 
 /// RST-FR-ADRQ: the delivered entries of the log, in delivery order, for the
-/// structured input of a turn.
+/// structured input of a turn. The order is the delivery sequence. An entry
+/// of an earlier version has none: it comes first, in the order of its
+/// delivery time.
 pub(crate) fn delivered_in_order(run: &GraduationRun) -> Vec<&SteeringEntry> {
     let mut delivered: Vec<&SteeringEntry> =
         run.steering.iter().filter(|e| e.state == STATE_DELIVERED).collect();
-    delivered.sort_by(|a, b| a.delivered_at.cmp(&b.delivered_at));
+    delivered.sort_by(|a, b| {
+        (a.delivery_seq.is_some(), a.delivery_seq, &a.delivered_at).cmp(&(
+            b.delivery_seq.is_some(),
+            b.delivery_seq,
+            &b.delivered_at,
+        ))
+    });
     delivered
 }
+
+#[cfg(test)]
+mod staged_tests;
 
 #[cfg(test)]
 mod tests {
@@ -399,6 +517,7 @@ mod tests {
             pass: 1,
             submitted_at: "2026-12-18T10:00:00.000Z".into(),
             delivered_at: None,
+            delivery_seq: None,
         }
     }
 

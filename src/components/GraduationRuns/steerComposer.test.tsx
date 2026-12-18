@@ -391,11 +391,14 @@ describe("the reload after a steering change (RSG-FR-OMHT)", () => {
     queue = makeQueue([
       { ...live({ steering: [entry({ id: "st-1", text: "Cover the empty case" })] }), ...turn } as GraduationRun,
     ]);
+    // Fake timers go in before the render, so no timer of the first load runs
+    // in real time beside the coalesced reload below.
+    vi.useFakeTimers();
     render(<GraduationRuns />);
-    const region = await screen.findByRole("region", { name: "The selected run" });
-    await waitFor(() => expect(region.dataset.run).toBe("r1"));
-    const progress = await screen.findByText("Editing the parser");
-    const composer = await within(region).findByTestId("graduation-steer-composer");
+    const region = await vi.waitFor(() => screen.getByRole("region", { name: "The selected run" }));
+    await vi.waitFor(() => expect(region.dataset.run).toBe("r1"));
+    const progress = await vi.waitFor(() => screen.getByText("Editing the parser"));
+    const composer = await vi.waitFor(() => within(region).getByTestId("graduation-steer-composer"));
     expect(progress.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(region).getAllByTestId("graduation-steering-pending")).toHaveLength(1);
     fireEvent.change(within(region).getByRole("textbox"), { target: { value: "Half written" } });
@@ -415,15 +418,13 @@ describe("the reload after a steering change (RSG-FR-OMHT)", () => {
         ...turn,
       } as GraduationRun,
     ]);
-    vi.useFakeTimers();
     await act(async () => {
       for (const handler of handlers) {
         handler({ payload: { runId: "r1", steeringId: "st-1", state: "delivered" } });
       }
       vi.advanceTimersByTime(COALESCE_MS + 1);
     });
-    vi.useRealTimers();
-    await waitFor(() =>
+    await vi.waitFor(() =>
       expect(within(region).getByText("Author steering · 2")).toBeInTheDocument(),
     );
     const rows = within(region).getAllByTestId("graduation-steering-pending");

@@ -23,10 +23,13 @@ struct Observed {
     had_steering: bool,
 }
 
-/// A dispatch that asks one permission, answers it through the command, and
-/// then ends the turn as a protocol turn that did not reach its prompt.
+/// A dispatch that asks one permission, answers it through the command where
+/// `answers` is true, and then ends the turn as a protocol turn that did not
+/// reach its prompt. Where `answers` is false, the turn returns while the
+/// request is still pending.
 struct AskingDispatch {
     run_id: String,
+    answers: bool,
     observed: Arc<Mutex<Observed>>,
 }
 
@@ -75,6 +78,13 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for AskingDispatch {
                     ],
                 });
                 observed.during = crate::graduation::load_run(app, &self.run_id).ok();
+                if !self.answers {
+                    *self.observed.lock().unwrap() = observed;
+                    return Err(AgentExecutionError::ProtocolLaunchFailed(ProtocolLaunchFailure {
+                        code: "unreachable".into(),
+                        message: None,
+                    }));
+                }
                 let answer = |request_id: &str, option_id: &str| {
                     crate::graduation::answer_graduation_permission(
                         app.clone(),
@@ -99,7 +109,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for AskingDispatch {
 }
 
 /// A stream run whose `work` stage runs on an ACP backend.
-fn protocol_run(fx: &Fixture) -> GraduationRun {
+pub(super) fn protocol_run(fx: &Fixture) -> GraduationRun {
     let store = fx.app.state::<crate::global_settings::GlobalSettingsStore>();
     store
         .save_protocol_registry(vec![ProtocolBackendRecord {
@@ -121,9 +131,14 @@ fn protocol_run(fx: &Fixture) -> GraduationRun {
     fx.enqueue(&stream, "Write the panel.")
 }
 
-fn drive_asking(fx: &Fixture, run: &GraduationRun) -> (GraduationRun, Arc<Mutex<Observed>>) {
+fn drive_asking(
+    fx: &Fixture,
+    run: &GraduationRun,
+    answers: bool,
+) -> (GraduationRun, Arc<Mutex<Observed>>) {
     let observed = Arc::new(Mutex::new(Observed::default()));
-    let dispatch = Arc::new(AskingDispatch { run_id: run.id.clone(), observed: observed.clone() });
+    let dispatch =
+        Arc::new(AskingDispatch { run_id: run.id.clone(), answers, observed: observed.clone() });
     crate::graduation::driver::drive_for_test(
         &fx.app,
         &run.id,
@@ -143,7 +158,7 @@ fn drive_asking(fx: &Fixture, run: &GraduationRun) -> (GraduationRun, Arc<Mutex<
 fn a_permission_waits_on_the_run_until_the_author_answers() {
     let fx = Fixture::new();
     let run = protocol_run(&fx);
-    let (_, observed) = drive_asking(&fx, &run);
+    let (_, observed) = drive_asking(&fx, &run, true);
     let observed = observed.lock().unwrap();
     assert!(observed.had_desk, "GXD-FR-GBBC: the run's permission desk");
     assert!(observed.had_steering, "GXD-FR-GBBC: the run's steering inbox");
@@ -178,15 +193,27 @@ fn a_permission_waits_on_the_run_until_the_author_answers() {
     assert_eq!(observed.chosen, Some(Some("allow".to_string())));
 }
 
-// GXD-FR-FAIZ, GXD-FR-LTVQ, GXD-FR-HWRK, GRD-FR-AZER: a protocol turn that
-// fails before its first prompt rests the run `interrupted` with
-// `launch_failed`, a detail that names the cause and its correction, and no
-// live turn or pending permission.
+// GXD-FR-FAIZ, GXD-FR-LTVQ, GXD-FR-HWRK, GXD-FR-DMEX, GRD-FR-AZER: a
+// protocol turn that fails before its first prompt rests the run
+// `interrupted` with `launch_failed`, a detail that names the cause and its
+// correction, and no live turn. The turn returns while its permission request
+// is still pending: the rested run holds no pending permission, and a later
+// answer is `permission_not_pending`.
 #[test]
 fn a_protocol_launch_failure_interrupts_the_run_with_its_cause() {
     let fx = Fixture::new();
     let run = protocol_run(&fx);
-    let (rested, _) = drive_asking(&fx, &run);
+    let (rested, observed) = drive_asking(&fx, &run, false);
+    let during = observed.lock().unwrap().during.clone().expect("the run read during the turn");
+    assert_eq!(during.pending_permissions.len(), 1, "the request was pending in the turn");
+    let late = crate::graduation::answer_graduation_permission(
+        fx.app.clone(),
+        run.id.clone(),
+        "perm-1".into(),
+        "allow".into(),
+        Default::default(),
+    );
+    assert_eq!(late.unwrap_err(), "permission_not_pending");
     assert_eq!(rested.state, GraduationRunState::Interrupted);
     let interruption = rested.interruption.as_ref().expect("an interruption");
     assert_eq!(interruption.reason, GraduationInterruptionReason::LaunchFailed);

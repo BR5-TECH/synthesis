@@ -56,7 +56,7 @@ mod engine {
     use futures_util::StreamExt;
     use tokio::sync::{mpsc, oneshot};
 
-    use super::super::exec::KEEP_ALIVE;
+    use super::super::exec::{pid_file, KEEP_ALIVE, PID_KILL, PID_WRAPPER};
     use super::super::one_line;
     use super::*;
     use crate::terminals::process::{ProcessControl, OUTPUT_QUEUE_CHUNKS};
@@ -68,8 +68,8 @@ mod engine {
             .map_err(|_| "the Docker Engine is not available".to_string())
     }
 
-    /// Ends an Engine exec: the Engine has no exec kill, so the process id
-    /// that the exec reports is killed through a second exec.
+    /// Ends an Engine exec: the Engine has no exec kill, so the process is
+    /// killed through a second exec, by the id it wrote to its pid file.
     struct EngineControl {
         kill: Mutex<Option<oneshot::Sender<()>>>,
     }
@@ -91,11 +91,12 @@ mod engine {
         }
     }
 
-    async fn kill_exec(docker: &bollard::Docker, container: &str, exec_id: &str) {
-        let Ok(inspect) = docker.inspect_exec(exec_id).await else { return };
-        let Some(pid) = inspect.pid.filter(|pid| *pid > 0) else { return };
+    /// EAP-FR-OMXF: the pid that the Engine reports for an exec is a host
+    /// pid, so the kill uses the pid file that the command wrote inside the
+    /// container.
+    async fn kill_exec(docker: &bollard::Docker, container: &str, pid_file: &str) {
         let options = bollard::exec::CreateExecOptions::<String> {
-            cmd: Some(vec!["kill".into(), "-KILL".into(), pid.to_string()]),
+            cmd: Some(vec!["/bin/sh".into(), "-c".into(), PID_KILL.into(), pid_file.to_string()]),
             ..Default::default()
         };
         if let Ok(created) = docker.create_exec(container, options).await {
@@ -110,7 +111,10 @@ mod engine {
         command: ExecCommand,
     ) -> Result<ProcessHandle, String> {
         let docker = docker(endpoint)?;
-        let mut cmd = vec![command.program.clone()];
+        let pid_file = pid_file();
+        let mut cmd = vec!["/bin/sh".to_string(), "-c".to_string(), PID_WRAPPER.to_string()];
+        cmd.push(pid_file.clone());
+        cmd.push(command.program.clone());
         cmd.extend(command.args.iter().cloned());
         let env = command.env.iter().map(|(name, value)| format!("{name}={value}")).collect();
         let options = bollard::exec::CreateExecOptions::<String> {
@@ -151,7 +155,7 @@ mod engine {
                         _ => break,
                     },
                     _ = &mut kill_rx => {
-                        kill_exec(&docker, &name, &id).await;
+                        kill_exec(&docker, &name, &pid_file).await;
                         break;
                     }
                 }
@@ -216,17 +220,24 @@ mod engine {
         let create = bollard::query_parameters::CreateContainerOptionsBuilder::default()
             .name(&spec.name)
             .build();
-        docker
-            .create_container(Some(create), config)
-            .await
-            .map_err(|e| one_line(&e.to_string(), 300))?;
+        // EAP-FR-OMXF: a start that fails or is dropped after the create
+        // can leave the container behind, so it is removed by name.
+        let (held, name) = (endpoint.clone(), spec.name.clone());
+        let guard = super::super::cleanup::RemoveOnDrop::new(move || {
+            Box::pin(async move { remove(&held, &name).await })
+        });
+        if let Err(e) = docker.create_container(Some(create), config).await {
+            guard.remove_now().await;
+            return Err(one_line(&e.to_string(), 300));
+        }
         if let Err(e) = docker
             .start_container(&spec.name, None::<bollard::query_parameters::StartContainerOptions>)
             .await
         {
-            remove(endpoint, &spec.name).await;
+            guard.remove_now().await;
             return Err(one_line(&e.to_string(), 300));
         }
+        guard.disarm();
         Ok(())
     }
 }

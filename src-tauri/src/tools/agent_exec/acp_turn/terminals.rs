@@ -12,7 +12,8 @@ use serde_json::{json, Value};
 use tokio::sync::watch;
 
 use crate::protocol_exec::acp::exec::{
-    ContainerExec, ExecCommand, TerminalContainer, TerminalContainerLauncher, TerminalContainerSpec,
+    valid_variable_name, ContainerExec, ExecCommand, TerminalContainer, TerminalContainerLauncher,
+    TerminalContainerSpec,
 };
 use crate::terminals::process::ProcessControl;
 
@@ -91,7 +92,7 @@ pub(super) fn create_request(params: &Value, root: &str) -> Result<CreateRequest
         .and_then(Value::as_array)
         .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
         .unwrap_or_default();
-    let env = params
+    let env: Vec<(String, String)> = params
         .get("env")
         .and_then(Value::as_array)
         .map(|a| {
@@ -104,6 +105,14 @@ pub(super) fn create_request(params: &Value, root: &str) -> Result<CreateRequest
                 .collect()
         })
         .unwrap_or_default();
+    // EAP-FR-RBXQ: a variable goes into the container alone, as one line of
+    // an env file, so its name must be a plain name and its value one line.
+    if env.iter().any(|(name, _)| !valid_variable_name(name)) {
+        return Err("a variable name is not valid".to_string());
+    }
+    if env.iter().any(|(_, value)| value.contains(['\n', '\r', '\0'])) {
+        return Err("a variable value holds a line break".to_string());
+    }
     let cwd = params
         .get("cwd")
         .and_then(Value::as_str)
@@ -293,5 +302,20 @@ mod tests {
         assert_eq!(plain.output_limit, DEFAULT_OUTPUT_LIMIT);
         assert!(create_request(&json!({"args":[]}), "/workspace").is_err());
         assert_eq!(command_line(&request.command), "pnpm test --run");
+    }
+
+    // EAP-FR-RBXQ, EAP-FR-OMXF: a variable name that is not a plain name, and
+    // a value with a line break, are refused before anything runs.
+    #[test]
+    fn a_create_request_refuses_a_bad_variable() {
+        let with = |env: Value| create_request(&json!({"command":"ls","env":env}), "/w");
+        assert!(with(json!([{"name":"DOCKER_HOST","value":"tcp://x"}])).is_ok());
+        assert!(with(json!([{"name":"_A1","value":"v"}])).is_ok());
+        for name in ["1A", "A-B", "A B", "A=B", "A\nB", "Ä"] {
+            assert!(with(json!([{"name":name,"value":"v"}])).is_err(), "{name}");
+        }
+        for value in ["a\nLD_PRELOAD=/x.so", "a\rb", "a\u{0}b"] {
+            assert!(with(json!([{"name":"A","value":value}])).is_err(), "{value:?}");
+        }
     }
 }

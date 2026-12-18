@@ -236,3 +236,58 @@ fn an_exchange_refusal_before_the_turn_is_a_launch_failure() {
     );
     assert_eq!(agent.opens(), 0);
 }
+
+/// An agent that pushes one descending commit and then ends its prompt as
+/// `end` says: `cancelled` after the author's cancel, or another stop reason.
+fn pushing_then_ending(
+    f: &Fixture,
+    end: &'static str,
+    cancel: Option<CancellationToken>,
+) -> Arc<FakeAgent> {
+    let (remote_path, scratch) = (f.remote.path.clone(), f.agent.clone());
+    FakeAgent::with(script(move |mut agent| async move {
+        agent.initialize(json!({})).await;
+        agent.new_session("sess-1").await;
+        let (id, _) = agent.prompt().await;
+        git::push_to_branch(&remote_path, &scratch, BRANCH, &[("src/new.rs", Some("x\n"))]);
+        if let Some(cancel) = cancel {
+            cancel.cancel();
+            while agent.next().await.expect("open")["method"] != "session/cancel" {}
+        }
+        agent.say("sess-1", ENVELOPE);
+        agent.respond(&id, json!({ "stopReason": end }));
+        agent.drain().await;
+    }))
+}
+
+// GBX-FR-YTPA, EAP-FR-GIDX: a work turn that ends cancelled, or failed
+// (`max_tokens` gives a failed answer), after the agent pushed a tip that
+// descends from the snapshot applies nothing: only a completed turn writes
+// to the working copy.
+#[test]
+fn a_turn_that_does_not_complete_applies_nothing() {
+    for (end, cancelled, outcome) in [
+        ("cancelled", true, ProcessOutcome::Cancelled),
+        ("max_tokens", false, ProcessOutcome::Completed),
+    ] {
+        let f = git::fixture();
+        let harness = exchange_harness(&f);
+        let token = CancellationToken::new();
+        let agent = pushing_then_ending(&f, end, cancelled.then(|| token.clone()));
+        let (work, remote) = (f.work.clone(), bare(&f));
+        let run = run_live_turn(&harness, &agent, task("go"), move |request| {
+            request.cancellation = token;
+            request.execution_directory = work;
+            request.exchange = Some(scope(remote));
+        });
+        let summaries = exchange_summaries(&run);
+        let done = run.result.expect("a result");
+        assert_eq!(done.process_outcome, outcome, "{end}");
+        if !cancelled {
+            assert!(done.response.and_then(|r| r.failure).is_some(), "{end}: a failed answer");
+        }
+        assert!(git::remote_branch(&f, BRANCH).is_some());
+        assert_eq!(git::read(&f.work, "src/new.rs"), None, "{end}: nothing is written");
+        assert_eq!(summaries.len(), 1, "{end}: only the push: {summaries:?}");
+    }
+}

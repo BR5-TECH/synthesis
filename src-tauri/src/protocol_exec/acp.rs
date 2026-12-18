@@ -20,6 +20,7 @@ use std::pin::Pin;
 
 use serde_json::Value;
 
+pub mod cleanup;
 pub mod connect;
 pub mod container;
 pub mod exec;

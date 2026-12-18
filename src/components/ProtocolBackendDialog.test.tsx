@@ -274,7 +274,7 @@ describe("the name and the removal", () => {
     await userEvent.click(screen.getByRole("button", { name: "Remove backend" }));
     const confirm = screen.getByTestId("protocol-dialog-confirm-remove");
     expect(confirm).toHaveTextContent(
-      "Remove Acme reviewer? Projects that bind it run that stage on their CLI.",
+      "Remove Acme reviewer? Projects that bind it cannot start runs of that stage until another agent is chosen.",
     );
     expect(commands()).toEqual([]);
     await userEvent.click(within(confirm).getByRole("button", { name: "Keep" }));
@@ -285,6 +285,56 @@ describe("the name and the removal", () => {
     await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
     expect(argsOf("remove_protocol_backend")).toEqual({ id: "pab-a2a" });
     expect(props.onRemoved).toHaveBeenCalledWith(remaining);
+  });
+
+  it("PAS-FR-LJOF: the confirmation takes focus on Remove, and Keep gives focus back to Remove backend", async () => {
+    wireProtocolBackends(invokeMock);
+    draw(a2aBackend());
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Remove backend" }));
+    const confirm = screen.getByTestId("protocol-dialog-confirm-remove");
+    await waitFor(() => expect(within(confirm).getByRole("button", { name: "Remove" })).toHaveFocus());
+    await user.click(within(confirm).getByRole("button", { name: "Keep" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove backend" })).toHaveFocus());
+    expect(commands()).toEqual([]);
+  });
+
+  it("PAS-FR-LJOF: Escape while the confirmation shows cancels the confirmation and keeps the dialog open", async () => {
+    wireProtocolBackends(invokeMock);
+    const props = draw(a2aBackend());
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Remove backend" }));
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId("protocol-dialog-confirm-remove")).getByRole("button", { name: "Remove" }),
+      ).toHaveFocus(),
+    );
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("protocol-dialog-confirm-remove")).toBeNull();
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove backend" })).toHaveFocus());
+    expect(commands()).toEqual([]);
+
+    // With no confirmation, Escape closes the dialog as before.
+    await user.keyboard("{Escape}");
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("PAS-FR-LJOF: a refused removal keeps the dialog and the confirmation open, with focus on Remove", async () => {
+    const stub = wireProtocolBackends(invokeMock);
+    stub.remove = () => Promise.reject("protocol_backend_not_found");
+    const props = draw(a2aBackend());
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Remove backend" }));
+    const confirm = screen.getByTestId("protocol-dialog-confirm-remove");
+    const remove = within(confirm).getByRole("button", { name: "Remove" });
+    await user.click(remove);
+    await waitFor(() => expect(commands()).toContain("remove_protocol_backend"));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId("protocol-dialog-confirm-remove")).toBeInTheDocument();
+    expect(remove).toHaveFocus();
   });
 
   it("PAS-FR-LJOF: a new backend has no Remove backend action", () => {

@@ -205,13 +205,16 @@ fn ask_author_answers_with_the_authors_choice() {
 }
 
 // EAP-FR-CBQE, EAP-FR-BTUF: a cancellation answers the pending request
-// `cancelled` and withdraws it from the desk; the turn ends `cancelled`.
+// `cancelled` and withdraws it from the desk; the turn ends `cancelled`. The
+// agent cancels only once the request waits on the desk.
 #[test]
 fn a_cancellation_answers_a_pending_permission_cancelled() {
     let harness = acp_harness(ask_author());
     let token = CancellationToken::new();
     let cancel = token.clone();
     let (answers, held) = answers();
+    let desk = Arc::new(FakeDesk::default());
+    let seen_desk = desk.clone();
     let agent = FakeAgent::with(script(move |mut agent| async move {
         agent.initialize(json!({})).await;
         agent.new_session("s").await;
@@ -220,19 +223,21 @@ fn a_cancellation_answers_a_pending_permission_cancelled() {
         let id_req = 77;
         agent.send(json!({ "jsonrpc": "2.0", "id": id_req, "method": "session/request_permission", "params": params }));
         // The request waits on the desk; the author's cancel ends it.
+        seen_desk.wait_asked(1).await;
         cancel.cancel();
-        loop {
+        let (mut answered, mut cancelled) = (false, false);
+        while !(answered && cancelled) {
             let message = agent.next().await.expect("open");
             if message["id"] == id_req && message.get("method").is_none() {
                 held.lock().unwrap().push(message);
+                answered = true;
             } else if message["method"] == "session/cancel" {
                 agent.respond(&id, json!({ "stopReason": "cancelled" }));
-                break;
+                cancelled = true;
             }
         }
         agent.drain().await;
     }));
-    let desk = Arc::new(FakeDesk::default());
     let held_desk = desk.clone();
     let run = run_turn(&harness, &agent, None, task("go"), move |request| {
         request.cancellation = token;

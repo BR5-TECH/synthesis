@@ -175,6 +175,14 @@ impl FsAccess {
         }
     }
 
+    /// The path an operation on `path` acts on, after the full gate: the
+    /// path made absolute and contained, and, on an instance that follows
+    /// links, every link resolved and each hop checked (FSA-FR-27). A link
+    /// whose target does not exist resolves to that target. Touches nothing.
+    pub fn resolve_target(&self, path: impl AsRef<Path>) -> FsResult<PathBuf> {
+        self.validate(path.as_ref())
+    }
+
     /// The gate for `file_info`, which *reports on* an entry rather than
     /// traversing to it (FSA-FR-23).
     ///

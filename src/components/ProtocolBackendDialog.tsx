@@ -12,6 +12,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import * as api from "../api";
+import { isImeComposing } from "../imeComposition";
 import { logInfo, logWarn } from "../logging";
 import type { ProtocolBackend, ProtocolBackendSettings } from "../types";
 import { Modal } from "./DraftsPanelParts";
@@ -84,6 +85,11 @@ export function ProtocolBackendDialog({
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const alive = useRef(true);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  // Set when the confirmation closes without a removal, so focus goes back
+  // to Remove backend after it renders again.
+  const refocusRemove = useRef(false);
 
   useEffect(() => {
     alive.current = true;
@@ -91,6 +97,38 @@ export function ProtocolBackendDialog({
       alive.current = false;
     };
   }, []);
+
+  // PAS-FR-LJOF: the confirmation takes focus on its Remove button. When it
+  // closes without a removal, focus goes back to Remove backend.
+  useEffect(() => {
+    if (confirmRemove) {
+      confirmButton.current?.focus();
+    } else if (refocusRemove.current) {
+      refocusRemove.current = false;
+      removeButton.current?.focus();
+    }
+  }, [confirmRemove]);
+
+  const cancelRemove = () => {
+    refocusRemove.current = true;
+    setConfirmRemove(false);
+  };
+
+  // PAS-FR-LJOF: while the confirmation shows, Escape cancels the
+  // confirmation and not the dialog. This listener is on the document, so it
+  // runs before the dialog's own listener on the window, and the dialog skips
+  // an Escape that has its default prevented.
+  useEffect(() => {
+    if (!confirmRemove) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || isImeComposing(event)) return;
+      event.preventDefault();
+      refocusRemove.current = true;
+      setConfirmRemove(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [confirmRemove]);
 
   const edited = connectionEdited(form, stored);
   const container = isContainer(form);
@@ -457,17 +495,28 @@ export function ProtocolBackendDialog({
           (confirmRemove ? (
             <div className="protocol-dialog__confirm" role="group" aria-label="Confirm removal" data-testid="protocol-dialog-confirm-remove">
               <span className="t-ui-sm">
-                Remove {stored.name}? Projects that bind it run that stage on their CLI.
+                Remove {stored.name}? Projects that bind it cannot start runs of that stage until
+                another agent is chosen.
               </span>
-              <button type="button" className="btn btn--danger btn--sm" onClick={() => void onRemove()}>
+              <button
+                ref={confirmButton}
+                type="button"
+                className="btn btn--danger btn--sm"
+                onClick={() => void onRemove()}
+              >
                 Remove
               </button>
-              <button type="button" className="btn btn--ghost btn--sm" onClick={() => setConfirmRemove(false)}>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={cancelRemove}>
                 Keep
               </button>
             </div>
           ) : (
-            <button type="button" className="btn btn--danger btn--sm" onClick={() => setConfirmRemove(true)}>
+            <button
+              ref={removeButton}
+              type="button"
+              className="btn btn--danger btn--sm"
+              onClick={() => setConfirmRemove(true)}
+            >
               Remove backend
             </button>
           ))}

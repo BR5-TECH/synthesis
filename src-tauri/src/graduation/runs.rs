@@ -137,6 +137,48 @@ pub fn save_run<R: tauri::Runtime>(
     Ok(())
 }
 
+/// RST-FR-VYNG, GXD-FR-PQRM: write the live fields of one run (the steering
+/// log, the live turn, the pending permissions, and the stage condition) that
+/// this process holds, into the stored record.
+///
+/// The record is read and written under the hold of every record write, and
+/// no other field changes. So a write of the executor never brings back an
+/// old copy of what a command saved at the same time. Each failure is logged
+/// here.
+pub(crate) fn save_live_fields<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    op: &str,
+) -> Result<(), String> {
+    let fs = store::store_fs(app)?;
+    let base = store::store_base(app)?;
+    let written = store::with_record_hold(|| {
+        let mut run = read_record(app, &fs, &base, run_id)
+            .map_err(|_| "the run record cannot be read".to_string())?
+            .ok_or_else(|| ERR_UNKNOWN_RUN.to_string())?;
+        live_turn::overlay(&mut run);
+        run.updated_at = crate::notes::now_rfc3339();
+        store::write_run_record(&fs, &base, &run)?;
+        Ok::<_, String>(run)
+    });
+    match written {
+        Ok(run) => {
+            events::announce_run(app, &run);
+            Ok(())
+        }
+        Err(error) => {
+            logging::log_error(
+                app,
+                &BUFFER,
+                &[Domain::Backend],
+                "graduation could not save the live fields of a run",
+                log_fields! { "run_id" => run_id, "op" => op, "error" => error.clone() },
+            );
+            Err(error)
+        }
+    }
+}
+
 /// [`save_run`] for a caller that goes on whether or not the save landed.
 ///
 /// A failed save is recorded as an `ERROR` that names the run and the

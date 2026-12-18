@@ -182,7 +182,8 @@ fn committing_none_removes_the_secret_and_a_refused_write_stores_nothing() {
 }
 
 // PAB-FR-MYFC: the masked hint holds the last four characters of a secret of
-// eight or more, and is null for a shorter one; no record carries the secret.
+// eight or more (exactly eight included), and is null for a shorter one; no
+// record carries the secret.
 #[test]
 fn only_the_masked_hint_of_a_secret_leaves_the_backend() {
     let h = harness();
@@ -190,6 +191,9 @@ fn only_the_masked_hint_of_a_secret_leaves_the_backend() {
     assert_eq!(long.masked_hint.as_deref(), Some("0001"));
     let short = h.create("B", &a2a_config(Some("abc1234")));
     assert_eq!(short.masked_hint, None);
+    // Exactly eight characters is long enough for the hint.
+    let eight = h.create("C", &a2a_config(Some("abcd5678")));
+    assert_eq!(eight.masked_hint.as_deref(), Some("5678"));
     let wire = serde_json::to_string(&list_impl(&h.store, &h.backends).unwrap()).unwrap();
     assert!(!wire.contains(SECRET) && !wire.contains("abc1234"));
     let stored = toml::to_string(&h.records()[0]).unwrap();
@@ -279,8 +283,8 @@ fn each_acp_failure_is_typed() {
     assert!(h.records().is_empty());
 }
 
-// PAB-FR-QXIR / PAB-FR-AXLN: a backend keeps its protocol; a config of the
-// other protocol for a known id is refused.
+// PAB-FR-QXIR / PAB-FR-AXLN / PAB-FR-OQZB: a backend keeps its protocol; a
+// config of the other protocol for a known id is refused.
 #[test]
 fn a_backend_keeps_its_protocol() {
     let h = harness();

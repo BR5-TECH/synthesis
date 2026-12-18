@@ -239,17 +239,23 @@ describe("the run steering part in the run region (GRU-FR-UEYS)", () => {
 
 describe("the steering event (GRU-FR-XGJH)", () => {
   it("GRU-FR-XGJH: a steering change of the selected run reloads it, and one of another run reloads nothing", async () => {
+    // Fake timers go in before the render, so no timer of the first load runs
+    // in real time while the test counts the reads.
+    vi.useFakeTimers();
     queue = makeQueue([asking(), makeRun("r2", "queued")]);
     render(<GraduationRuns />);
-    const region = await screen.findByRole("region", { name: "The selected run" });
-    await waitFor(() => expect(region.dataset.run).toBe("r1"));
+    const region = await vi.waitFor(() => screen.getByRole("region", { name: "The selected run" }));
+    await vi.waitFor(() => expect(region.dataset.run).toBe("r1"));
     const handlers = listened.mock.calls
       .filter(([name]) => name === GRADUATION_STEERING_CHANGED)
       .map(([, handler]) => handler as (event: unknown) => void);
     expect(handlers.length).toBeGreaterThan(0);
     const listings = () =>
       invoked.mock.calls.filter(([command]) => command === "list_graduation_queue").length;
-    vi.useFakeTimers();
+    // Every timer of the first load runs before the count starts.
+    await act(async () => {
+      await vi.runOnlyPendingTimersAsync();
+    });
     const before = listings();
     const steer = async (runId: string) => {
       await act(async () => {

@@ -17,7 +17,8 @@ use super::{
 use crate::git_exchange::{
     self, short_id, ExchangeApplied, ExchangeError, ExchangeRemote, ExchangeTicket, ExchangeTurn,
 };
-use crate::logging::{LogSink, BUFFER};
+use crate::log_fields;
+use crate::logging::{self, Domain, LogSink, BUFFER};
 
 /// GBX-FR-MRUE: the run whose exchange branch a turn uses, and the remote
 /// the branch lives on. The graduation loop supplies it with each turn.
@@ -57,8 +58,17 @@ pub(super) async fn prepare<S: LogSink + Clone + Send + Sync + 'static>(
     directory: &Path,
 ) -> Result<ExchangeTicket, AgentExecutionError> {
     let Some(scope) = scope.cloned() else {
+        // GBX-FR-VKRT: no turn starts.
+        logging::log_warn(
+            sink,
+            &BUFFER,
+            &[Domain::Backend, Domain::Remote],
+            "git branch exchange step",
+            log_fields! { "step" => "push_snapshot", "outcome" => ERR_EXCHANGE_UNAVAILABLE },
+        );
         return Err(launch_error(ExchangeError { code: ERR_EXCHANGE_UNAVAILABLE, message: None }));
     };
+    let log_sink = sink;
     let sink = sink.clone();
     let directory: PathBuf = directory.to_path_buf();
     let outcome = tokio::task::spawn_blocking(move || {
@@ -74,9 +84,7 @@ pub(super) async fn prepare<S: LogSink + Clone + Send + Sync + 'static>(
     .await;
     match outcome {
         Ok(result) => result.map_err(launch_error),
-        Err(_) => {
-            Err(launch_error(ExchangeError { code: git_exchange::ERR_LOCAL_FAILED, message: None }))
-        }
+        Err(joined) => Err(launch_error(blocking_failed(log_sink, "push_snapshot", &joined))),
     }
 }
 
@@ -90,11 +98,19 @@ pub(super) async fn apply<S: LogSink + Clone + Send + Sync + 'static>(
     turn_kind: TurnKind,
     execution: &AgentExecution,
 ) -> Result<Option<ExchangeApplied>, AgentExecutionError> {
-    if execution.process_outcome != ProcessOutcome::Completed {
+    // GBX-FR-YTPA: only a completed turn applies. A turn that was
+    // cancelled, timed out, or ended with a failed answer (or none) writes
+    // nothing, whatever the agent pushed.
+    let answered = execution
+        .response
+        .as_ref()
+        .is_some_and(|response| response.outcome != protocol::AgentOutcome::Failure);
+    if execution.process_outcome != ProcessOutcome::Completed || !answered {
         return Ok(None);
     }
     let Some(scope) = scope.cloned() else { return Ok(None) };
     let turn = exchange_turn(turn_kind);
+    let log_sink = sink;
     let sink = sink.clone();
     let directory: PathBuf = directory.to_path_buf();
     let ticket = ticket.clone();
@@ -105,16 +121,35 @@ pub(super) async fn apply<S: LogSink + Clone + Send + Sync + 'static>(
             scope.remote.as_ref(),
             &ticket,
             &directory,
+            &*scope.ignored,
             turn,
         )
     })
     .await;
     match outcome {
         Ok(result) => result.map_err(failed_after),
-        Err(_) => {
-            Err(failed_after(ExchangeError { code: git_exchange::ERR_LOCAL_FAILED, message: None }))
-        }
+        Err(joined) => Err(failed_after(blocking_failed(log_sink, "apply_tip", &joined))),
     }
+}
+
+/// GBX-FR-VKRT: the blocking task of a step ended without a result (it
+/// panicked or was cancelled). The cause goes on one line into the error and
+/// one log record.
+fn blocking_failed<S: LogSink + Clone + Send + Sync + 'static>(
+    sink: &S,
+    step: &str,
+    joined: &tokio::task::JoinError,
+) -> ExchangeError {
+    let cause =
+        if joined.is_panic() { "the git task panicked" } else { "the git task was cancelled" };
+    logging::log_warn(
+        sink,
+        &BUFFER,
+        &[Domain::Backend, Domain::Remote],
+        "git branch exchange step",
+        log_fields! { "step" => step, "outcome" => git_exchange::ERR_LOCAL_FAILED, "cause" => cause },
+    );
+    ExchangeError { code: git_exchange::ERR_LOCAL_FAILED, message: Some(cause.to_string()) }
 }
 
 /// GBX-FR-YTPA, GBX-FR-EVMK: `work` and `merge_work` apply their tip. Every

@@ -62,6 +62,12 @@ impl HeldVm {
     pub fn vm(&self) -> &str {
         &self.vm
     }
+
+    /// The runtime of the VM, for a command of the turn that holds the slot
+    /// (EAP-FR-JHGK).
+    pub fn runtime(&self) -> Arc<dyn SandboxRuntime> {
+        self.runtime.clone()
+    }
 }
 
 /// A stdio process that runs in a held VM. [`HeldStdio::release`] ends it

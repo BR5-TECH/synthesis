@@ -8447,6 +8447,30 @@ function syncGraduationLogIndex(runId: string) {
   if (run) run.logs.activity = graduationActivityIndex(runId);
 }
 
+/*
+ * RSG-FR-WBCO: `g-21`'s turn (working, pass 1) holds a `message` record and a
+ * newer `exchange` record, so its progress line shows the exchange step.
+ */
+graduationActivity["g-21"] = [
+  {
+    sequence: 1,
+    at: "2026-09-05T10:04:40Z",
+    phaseId: "working",
+    pass: 1,
+    kind: "message",
+    summary: "Editing the gutter renderer",
+  },
+  {
+    sequence: 2,
+    at: "2026-09-05T10:05:20Z",
+    phaseId: "working",
+    pass: 1,
+    kind: "exchange",
+    summary: "The agent pushed 3 commits to synthesis/exchange/g-21 (a91bc04..e52f1d7)",
+  },
+];
+syncGraduationLogIndex("g-21");
+
 (globalThis as Record<string, unknown>).__appendGraduationActivity = (
   runId: string,
   phaseId: string,
@@ -8590,13 +8614,20 @@ function graduationActDelay(): Promise<void> {
   return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
 }
 
-/** GRD-FR-EFAU: the two events every graduation surface re-reads on. */
-function graduationChanged(run: any): any {
+/**
+ * GRD-FR-EFAU: the two events every graduation surface re-reads on.
+ *
+ * `keepObservability` is for an act that changes no state, such as an answer
+ * to a permission. A seeded run keeps its own observability record (its
+ * stepper and its passes) then, because `applyObservability` writes the
+ * record of the specification part and no passes.
+ */
+function graduationChanged(run: any, options: { keepObservability?: boolean } = {}): any {
   run.updatedAt = new Date().toISOString();
   // GRD-FR-53: the stage is a function of the state, so a state change moves
   // the stage row too. Recomputed rather than written per transition, so the
   // two cannot disagree.
-  applyObservability(run);
+  if (!options.keepObservability || !run.observability) applyObservability(run);
   fireBus("graduation-run-changed", { runId: run.id, state: run.state });
   // GRD-FR-EFAU: **every** queue-change event names a queue, so a consumer is
   // never told only that something in the project changed.
@@ -10793,7 +10824,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       // eslint-disable-next-line no-throw-literal
       if (!request.options.some((o: any) => o.optionId === optionId)) throw "unknown_option";
       run.pendingPermissions = pending.filter((p) => p !== request);
-      return graduationChanged(run);
+      // An answer changes no state, so the run keeps its stepper and passes.
+      return graduationChanged(run, { keepObservability: true });
     }
     /*
      * RST-FR-MWAE / RSG-FR-ZRVF: give the live turn one steering message. An

@@ -43,6 +43,7 @@ mod mock_tests;
 
 mod a2a_fake;
 mod a2a_turns;
+mod acp_concurrent;
 mod acp_exchange;
 mod acp_fake;
 mod acp_sandbox;
@@ -77,7 +78,9 @@ mod rebase_mounts;
 mod sandbox_launch;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod sandbox_probe;
+mod secret_leaks;
 mod steering_turns;
+mod steering_withdrawal;
 mod surface;
 mod task_document;
 mod vendor_failure;

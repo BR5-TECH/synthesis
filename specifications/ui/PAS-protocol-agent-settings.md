@@ -28,7 +28,7 @@ Protocol agent settings is where the author adds, verifies, and shapes the proto
 20. **PAS-FR-AIRD** For a remote ACP transport in **Served workspace**, the group shows a **Terminal image** field and a line that says an empty field gives the agent no terminal.
 21. **PAS-FR-PUWK** The **Permissions** group shows two radios: **Ask me**, with a line that says each request waits in the run for an answer, and **Allow within the run**, with a line that says each request is approved and the result is reviewed. For A2A the group says that A2A agents send no permission requests.
 22. **PAS-FR-NRDH** A change in the Stages, Code exchange, or Permissions group, the Terminal image field, and a name change of an existing backend invoke "update protocol backend settings" at once. A refused change keeps the previous value and renders the refusal inline. These groups are disabled until the backend exists.
-23. **PAS-FR-LJOF** The dialog of an existing backend has a **Remove backend** action. It asks for a confirmation in place that names the backend and says that projects that bind it run that stage on their CLI. Confirming invokes "remove protocol backend" and closes the dialog.
+23. **PAS-FR-LJOF** The dialog of an existing backend has a **Remove backend** action. It asks for a confirmation in place that names the backend and says that projects that bind it cannot start runs of that stage until another agent is chosen (per `../core/AIC-agentic-integrations.md` AIC-FR-ZTTQ). Confirming invokes "remove protocol backend" and closes the dialog.
 24. **PAS-FR-TWHM** No secret is displayed anywhere in the part or the dialog beyond the masked hint. A typed secret is not echoed into a status line, an error, or a URL.
 
 ## Wireframes

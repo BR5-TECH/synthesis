@@ -17,7 +17,7 @@ fn aic_ts09_a_probe_enriches_the_list_and_never_fails_the_verification() {
             success: true,
         },
     );
-    let h = harness(fs, runner, Arc::new(FakeProber::default()), FakeKeychain::new());
+    let h = harness(fs, runner, FakeKeychain::new());
     let rec = verify_integration_impl(
         &h.store,
         &h.ai,
@@ -31,12 +31,8 @@ fn aic_ts09_a_probe_enriches_the_list_and_never_fails_the_verification() {
     // Claude Code declares no probe at all: the catalog is what it carries,
     // and the verification still succeeds.
     let fs2 = FakeFs::with_executable(&["/usr/bin/claude"]);
-    let h2 = harness(
-        fs2,
-        FakeRunner::saying("/usr/bin/claude", "claude 2.1.4"),
-        Arc::new(FakeProber::default()),
-        FakeKeychain::new(),
-    );
+    let h2 =
+        harness(fs2, FakeRunner::saying("/usr/bin/claude", "claude 2.1.4"), FakeKeychain::new());
     let rec2 = verify_integration_impl(
         &h2.store,
         &h2.ai,
@@ -52,12 +48,8 @@ fn aic_ts09_a_probe_enriches_the_list_and_never_fails_the_verification() {
 
 #[test]
 fn aic_ts10_effort_levels_come_from_the_descriptor_and_may_be_empty() {
-    let h = harness(
-        FakeFs::with_executable(&[]),
-        Arc::new(FakeRunner::default()),
-        Arc::new(FakeProber::default()),
-        FakeKeychain::new(),
-    );
+    let h =
+        harness(FakeFs::with_executable(&[]), Arc::new(FakeRunner::default()), FakeKeychain::new());
     let list = list_integrations_impl(&h.store, &h.ai).unwrap();
     assert_eq!(
         find(&list, "claude_code")

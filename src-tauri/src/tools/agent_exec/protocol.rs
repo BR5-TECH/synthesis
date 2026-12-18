@@ -631,6 +631,20 @@ const RESPONSE_CONTRACT_FILE: &str =
 pub static RESPONSE_CONTRACT: LazyLock<String> =
     LazyLock::new(|| crate::prompts::instruction_text(RESPONSE_CONTRACT_FILE));
 
+const EXCHANGE_CONTRACT_FILE: &str =
+    include_str!("../../../../resources/prompts/agent-exec/exchange-contract.md");
+
+/// GBX-FR-UHQS: the response contract of a turn whose code moves through the
+/// git branch exchange. It is [`RESPONSE_CONTRACT`] and the rules of the
+/// exchange branch.
+pub static EXCHANGE_RESPONSE_CONTRACT: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "{}\n\n{}",
+        RESPONSE_CONTRACT.trim_end(),
+        crate::prompts::instruction_text(EXCHANGE_CONTRACT_FILE).trim()
+    )
+});
+
 /// What actually reaches the agent on stdin (EAC-FR-35).
 ///
 /// The caller's task, unaltered, carrying the one field the executor supplies
@@ -732,10 +746,17 @@ impl AgentTaskRequest {
     /// so what [`LIMIT_TASK`] is checked against is the document the agent
     /// actually receives rather than the part of it the caller supplied.
     pub fn to_stdin_bytes(&self) -> Result<Vec<u8>, LimitName> {
+        self.to_document_bytes(&RESPONSE_CONTRACT)
+    }
+
+    /// The same document with `response_contract` in place of
+    /// [`RESPONSE_CONTRACT`]: the document of a protocol turn whose code moves
+    /// through the git branch exchange (GBX-FR-UHQS, EAA-FR-LJAW).
+    pub fn to_document_bytes(&self, response_contract: &str) -> Result<Vec<u8>, LimitName> {
         self.check_limits()?;
         let document = StdinDocument {
             task: self,
-            response_contract: &RESPONSE_CONTRACT,
+            response_contract,
             result_schema: self.result_contract.map(|c| c.schema_value()),
         };
         let bytes = serde_json::to_vec(&document).map_err(|_| LimitName::Task)?;

@@ -13,6 +13,7 @@ impl SandboxPool {
             epoch: std::sync::atomic::AtomicU64::new(0),
             project_epochs: Mutex::new(HashMap::new()),
             boot_bound: BOOT_BOUND,
+            stdio_kill_grace: STDIO_KILL_GRACE,
         }
     }
 
@@ -39,6 +40,27 @@ impl SandboxPool {
     where
         S: LogSink + Clone + Send + Sync + 'static,
     {
+        let cancel = process.cancel.clone();
+        match self.ensure(sink, &launch, &cancel).await? {
+            Some(held) => self.run_held(sink, held, process).await,
+            None => Ok(cancelled_outcome()),
+        }
+    }
+
+    /// EAC-FR-DWBS / EAC-FR-UEFI: the ensure step of a launch. It takes the
+    /// scope's slot, and reuses or boots the VM. The returned [`HeldVm`] keeps
+    /// the slot until it is dropped, so no other launch of the scope runs in
+    /// the VM while the holder uses it. `Ok(None)` where the run was cancelled
+    /// (EAC-FR-MIQG).
+    pub async fn ensure<S>(
+        &self,
+        sink: &S,
+        launch: &SandboxLaunch<'_>,
+        cancel: &CancellationToken,
+    ) -> Result<Option<HeldVm>, SandboxLaunchError>
+    where
+        S: LogSink + Clone + Send + Sync + 'static,
+    {
         if let Some(reason) = launch.settings.unsupported_reason {
             return Err(self.failed(
                 sink,
@@ -50,11 +72,10 @@ impl SandboxPool {
         }
         // EAC-FR-MIQG: the wait for the scope's VM ends when the run is
         // cancelled. A launch that holds the slot ends on its own cancellation.
-        let cancel = process.cancel.clone();
         let slot = self.slot(launch.vm);
         let mut booted = tokio::select! {
             biased;
-            () = until_cancelled(&cancel) => {
+            () = until_cancelled(cancel) => {
                 logging::log_info(
                     sink,
                     &BUFFER,
@@ -62,13 +83,13 @@ impl SandboxPool {
                     "sandbox launch cancelled while it waited for the VM",
                     log_fields! { "vm" => launch.vm },
                 );
-                return Ok(cancelled_outcome());
+                return Ok(None);
             }
-            booted = slot.lock() => booted,
+            booted = slot.lock_owned() => booted,
         };
         let epoch = self.epoch_of(launch.vm);
         let identities = source_identities(launch.spec);
-        let mut decision = reuse(booted.as_ref(), &launch, &identities, epoch);
+        let mut decision = reuse(booted.as_ref(), launch, &identities, epoch);
         if matches!(decision, Reuse::Yes) {
             // EAC-FR-JRVY: a reused VM sees what the host changed since the
             // previous launch, or it is rebooted.
@@ -86,7 +107,7 @@ impl SandboxPool {
         if matches!(decision, Reuse::Yes) {
             // EAC-FR-XDTN: a reused VM whose pin cannot be written is rebooted.
             if let Some(slot) = booted.as_mut() {
-                if let Err(message) = self.pin(launch.vm, &launch, slot).await {
+                if let Err(message) = self.pin(launch.vm, launch, slot).await {
                     logging::log_warn(
                         sink,
                         &BUFFER,
@@ -102,7 +123,7 @@ impl SandboxPool {
         // answers and cannot start again is rebooted.
         if matches!(decision, Reuse::Yes)
             && launch.spec.docker_daemon
-            && !self.reused_daemon_answers(sink, &launch).await
+            && !self.reused_daemon_answers(sink, launch).await
         {
             decision = Reuse::No("daemon_failed");
         }
@@ -133,7 +154,7 @@ impl SandboxPool {
                     self.runtime.stop(launch.vm).await;
                 }
                 *booted = None;
-                self.bounded_boot(sink, &launch, &cancel).await?;
+                self.bounded_boot(sink, launch, cancel).await?;
                 if cancel.is_cancelled() {
                     // EAC-FR-MIQG: the boot ended as the run was cancelled.
                     // The VM is not recorded as booted, so it is stopped and
@@ -146,12 +167,12 @@ impl SandboxPool {
                         log_fields! { "vm" => launch.vm, "image" => launch.spec.image.as_str() },
                     );
                     self.runtime.stop(launch.vm).await;
-                    return Ok(cancelled_outcome());
+                    return Ok(None);
                 }
                 let mut fresh = Booted { spec: launch.spec.clone(), identities, epoch, pins: None };
                 // EAC-FR-XDTN: a VM that this launch booted and cannot pin is
                 // stopped, and the launch fails.
-                if let Err(message) = self.pin(launch.vm, &launch, &mut fresh).await {
+                if let Err(message) = self.pin(launch.vm, launch, &mut fresh).await {
                     self.runtime.stop(launch.vm).await;
                     return Err(self.failed(
                         sink,
@@ -163,15 +184,36 @@ impl SandboxPool {
                 }
                 // EAC-FR-QMRW / EAC-FR-ZPTA: a VM whose daemon is not available
                 // is stopped and kept for no later launch.
-                if launch.spec.docker_daemon {
-                    if let Some(outcome) = self.start_docker_daemon(sink, &launch, &cancel).await? {
-                        return Ok(outcome);
-                    }
+                if launch.spec.docker_daemon
+                    && self.start_docker_daemon(sink, launch, cancel).await?.is_some()
+                {
+                    return Ok(None);
                 }
                 *booted = Some(fresh);
             }
         }
-        let mut outcome = self.runtime.run(launch.vm, process).await;
+        Ok(Some(HeldVm {
+            vm: launch.vm.to_string(),
+            booted,
+            runtime: self.runtime.clone(),
+            stdio_kill_grace: self.stdio_kill_grace,
+        }))
+    }
+
+    /// EAC-FR-ZIYG: the run step of a launch: one process in the VM that
+    /// `held` holds. The slot is given back when the process ends.
+    pub async fn run_held<S>(
+        &self,
+        sink: &S,
+        held: HeldVm,
+        process: SandboxProcess<'_>,
+    ) -> Result<RuntimeOutcome, SandboxLaunchError>
+    where
+        S: LogSink + Clone + Send + Sync + 'static,
+    {
+        let HeldVm { vm, mut booted, .. } = held;
+        let launch_vm = vm.as_str();
+        let mut outcome = self.runtime.run(launch_vm, process).await;
         // EAC-FR-KWXB: a killed process whose end the VM did not report can
         // still write in the mounted working copy, so its VM is stopped. The
         // next launch of the scope boots a new one.
@@ -181,10 +223,10 @@ impl SandboxPool {
                 &BUFFER,
                 &DOMAINS,
                 "sandbox process did not report its end after the kill, so its VM is stopped",
-                log_fields! { "vm" => launch.vm },
+                log_fields! { "vm" => launch_vm },
             );
             *booted = None;
-            self.runtime.stop(launch.vm).await;
+            self.runtime.stop(launch_vm).await;
             ran.stop_unconfirmed = false;
         }
         if matches!(outcome, Err(RuntimeError::LaunchFailed(_) | RuntimeError::Unavailable)) {
@@ -195,10 +237,10 @@ impl SandboxPool {
                 &BUFFER,
                 &DOMAINS,
                 "sandbox VM could not start the process and will be rebooted",
-                log_fields! { "vm" => launch.vm },
+                log_fields! { "vm" => launch_vm },
             );
             *booted = None;
-            self.runtime.stop(launch.vm).await;
+            self.runtime.stop(launch_vm).await;
         }
         drop(booted);
         outcome.map_err(SandboxLaunchError::Runtime)

@@ -142,19 +142,11 @@ pub struct PersistedState {
     /// readable, copyable, and attachable to a bug report without disclosing a
     /// credential. This module persists the records and interprets none of them.
     pub github_tokens: Vec<crate::github_tokens::GithubTokenRecord>,
-    /// GSS-FR-14: the agentic integration registry — one record per
-    /// *configured* vendor, carrying the configuration fields of that vendor's
-    /// kind (a binary path and how it was arrived at for a CLI, a base URL and
-    /// the masked hint of its key for an API agent), the version and timestamp
-    /// of its last successful verification, its model list and the origin of
-    /// that list, and the model and effort chosen for it.
-    ///
-    /// No key is present here in any form: a CLI-kind backend authenticates
-    /// itself, and an API-kind backend's key lives in the OS keychain under its
-    /// vendor id (`crate::agentic`, AIC-FR-20) — which is what keeps this file
-    /// readable, copyable, and attachable to a bug report. This module persists
-    /// the records and interprets none of them: detection, verification, model
-    /// probing, and the single-active rule are `crate::agentic`'s.
+    /// GSS-FR-14: the agentic integration registry, one record per configured
+    /// CLI vendor: its binary path and how it was found, its last successful
+    /// verification, its model list, and the model and effort chosen for it.
+    /// No credential is present here: each lives in the application secret
+    /// vault (`crate::agentic`). This module interprets none of the records.
     pub agentic_integrations: Vec<crate::agentic::AgenticRecord>,
     /// GSS-FR-27: the AI API provider registry — one *descriptive* record per
     /// configured provider, carrying its base URL, the masked hint of its key,
@@ -183,6 +175,10 @@ pub struct PersistedState {
     /// record per provider. No key is present here: each key lives in the
     /// application secret vault (`crate::voice_ai`).
     pub voice_ai_integrations: Vec<crate::voice_ai::VoiceAiRecord>,
+    /// GSS-FR-QBNL: the protocol agent backend registry, one record per
+    /// backend (`crate::agent_protocols`). No bearer secret is present here:
+    /// it lives in the application secret vault (PAB-FR-NYOG).
+    pub protocol_backends: Vec<crate::agent_protocols::ProtocolBackendRecord>,
     /// GSS-FR-35: the **Docker backend** this machine reaches a container
     /// runtime through — the selected mode, the Docker Engine endpoint, the
     /// Docker CLI executable path, and the verification those three values
@@ -242,6 +238,7 @@ mod history_limit;
 mod legacy;
 mod mcp_trust;
 mod model_downgrades;
+mod protocol_backends;
 pub use model_downgrades::LoadedSuppressions;
 mod recents;
 mod unreadable_copy;

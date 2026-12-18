@@ -14,6 +14,7 @@ pub mod adapter;
 pub mod cli;
 pub mod diagnostics;
 pub mod matching;
+pub mod protocol;
 pub mod scenario;
 
 use std::ffi::{OsStr, OsString};
@@ -40,6 +41,10 @@ pub fn run(
     registry: &[&(dyn ToolAdapter + 'static)],
     env: &mut Environment<'_>,
 ) -> u8 {
+    // ACM-FR-TWVM: `--protocol` selects a protocol mode in place of a tool.
+    if let Some(code) = protocol::run(argv, env) {
+        return code;
+    }
     // 1. The mock's own options. Nothing is read from stdin and no file is
     //    opened until this succeeds.
     let invocation = match cli::parse(argv, registry) {
@@ -134,7 +139,7 @@ pub fn run(
     scenario.response.exit_code
 }
 
-fn emit_failure(stderr: &mut dyn Write, record: FailureRecord) -> u8 {
+pub(crate) fn emit_failure(stderr: &mut dyn Write, record: FailureRecord) -> u8 {
     let _ = stderr.write_all(record.to_line().as_bytes());
     let _ = stderr.flush();
     record.code

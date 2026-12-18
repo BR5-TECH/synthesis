@@ -34,18 +34,6 @@ impl crate::agentic::CliRunner for NoCli {
     }
 }
 
-/// The same for the network.
-pub(super) struct NoEndpoint;
-
-impl crate::ai_shared::EndpointProber for NoEndpoint {
-    fn probe(
-        &self,
-        _request: &crate::ai_shared::ProbeRequest,
-    ) -> Result<Vec<crate::ai_shared::ModelOption>, crate::ai_shared::ProbeError> {
-        panic!("no turn of these tests contacts an endpoint")
-    }
-}
-
 /// A vault that holds a credential for every vendor, and hands none of it to
 /// anything: the preflight asks whether one is present and never what it is.
 pub(super) struct EveryKeyIsThere;

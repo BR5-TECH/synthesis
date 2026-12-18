@@ -287,7 +287,6 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
                 "codex-cli 0.172.0".to_string(),
             )]),
         }),
-        Box::new(NoProber),
         Box::new(Arc::new(FakeKeys::default())),
     )
     .with_home(empty_home.path());
@@ -319,6 +318,9 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
         &Silent,
         &context,
         AgentExecutionRequest {
+            steering: None,
+            permissions: None,
+            exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: workspace.path().to_path_buf(),
@@ -351,7 +353,6 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
         Box::new(FakeRunner {
             banners: HashMap::from([("/usr/bin/claude".to_string(), "claude 2.1.232".to_string())]),
         }),
-        Box::new(NoProber),
         Box::new(Arc::new(FakeKeys::default())),
     );
     let harness = harness_for("claude_code");
@@ -371,6 +372,9 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
         &Silent,
         &context,
         AgentExecutionRequest {
+            steering: None,
+            permissions: None,
+            exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: harness.workspace(),
@@ -405,6 +409,9 @@ fn an_unusable_execution_directory_is_refused_before_launch() {
             &Silent,
             &harness.context(),
             AgentExecutionRequest {
+                steering: None,
+                permissions: None,
+                exchange: None,
                 sandbox_scope: None,
                 turn_kind: super::super::TurnKind::Work,
                 execution_directory: path,

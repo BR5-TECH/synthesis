@@ -3,7 +3,6 @@ import {
   isValidClaudeOauthToken,
   isValidCodexAccessToken,
   type AgenticIntegration,
-  type AgenticVendorId,
   type AgenticVerifyConfig,
   type ClaudeAuthMode,
   type CodexAuthMode,
@@ -18,16 +17,11 @@ import {
   type GatewayFields,
 } from "./claudeGateway";
 
-/** The same, for the agentic level's API-kind vendors (AII-FR-19). */
-export function defaultAgenticBaseUrl(vendor: AgenticVendorId): string {
-  return vendor === "claude_agent_api" ? "https://api.anthropic.com/v1" : "";
-}
-
 // ---------------------------------------------------------------------------
 // The Agentic level
 // ---------------------------------------------------------------------------
 
-/** The candidate configuration of an agentic tab, whichever kind it is. */
+/** The candidate configuration of an agentic tab. */
 export interface AgenticDraft extends GatewayFields {
   /**
    * Claude Code's open sub-tab (AII-FR-IUUM). A candidate like the rest of the
@@ -35,8 +29,6 @@ export interface AgenticDraft extends GatewayFields {
    */
   authMode: ClaudeAuthMode;
   path: string;
-  baseUrl: string;
-  apiKey: string;
   /**
    * Claude Code's OAuth token (AII-FR-49). Lives here and nowhere else, and only
    * until the submission carrying it resolves — nothing persists it, carries it
@@ -61,7 +53,7 @@ export interface AgenticDraft extends GatewayFields {
  * fact that decides it.
  */
 export function isCodexTab(i: AgenticIntegration): boolean {
-  return i.kind === "cli" && i.vendor === "codex";
+  return i.vendor === "codex";
 }
 
 /** AIC-FR-UFYH: a Codex record with no stored mode reads as `login_folder`. */
@@ -97,7 +89,7 @@ export function accessTokenValidation(value: string): string {
  * from (AIC-FR-26), and keeps the two from drifting apart.
  */
 export function rendersOauthTokenField(i: AgenticIntegration): boolean {
-  return i.kind === "cli" && i.keyRequired;
+  return i.keyRequired;
 }
 
 /**
@@ -178,8 +170,6 @@ export function claudeDraftEdited(
 export function draftForIntegration(i: AgenticIntegration): AgenticDraft {
   return {
     path: i.binaryPath ?? "",
-    baseUrl: i.baseUrl ?? defaultAgenticBaseUrl(i.vendor),
-    apiKey: "",
     oauthToken: "",
     authMode: i.authMode ?? "subscription",
     gatewayUrl: i.gatewayBaseUrl ?? "",
@@ -195,7 +185,7 @@ export function draftForIntegration(i: AgenticIntegration): AgenticDraft {
  * AII-FR-20 / FR-21 / FR-22 / FR-27: the Agentic level's verification status
  * line. Same precedence rules as `apiStatus`, and the same reason for them.
  *
- * Pure and exported so both kinds' precedence is testable directly.
+ * Pure and exported so its precedence is testable directly.
  */
 export function agenticStatus(
   integration: AgenticIntegration,
@@ -214,103 +204,73 @@ export function agenticStatus(
   }
   if (error) return { text: error, tone: "warn" };
 
-  if (integration.kind === "cli") {
-    // AII-FR-DKDC / AIC-FR-QHLN: a Custom Gateway runs no binary, so its status
-    // follows the gateway fields and the gateway token alone.
-    if (rendersOauthTokenField(integration) && draft.authMode === "custom_gateway") {
-      if (claudeDraftEdited(integration, draft) || integration.state === "unconfigured") {
-        return { text: "Not verified — verify this gateway before use.", tone: "muted" };
-      }
-      if (integration.state === "key_unavailable") {
-        return {
-          text: "The stored gateway token can no longer be read. Enter one and verify again.",
-          tone: "warn",
-        };
-      }
-      return { text: "Bedrock gateway · token stored · verified", tone: "ok" };
-    }
-    const stored = integration.binaryPath ?? "";
-    const candidate = draft.path.trim();
-    // A newly typed token is an edit like any other: it returns the tab to an
-    // unverified presentation until Verify commits it (AII-FR-22). So is a
-    // change of sub-tab, of a gateway field, or of an environment entry.
-    const edited = candidate !== stored || claudeDraftEdited(integration, draft);
-
-    if (edited || integration.state === "unconfigured") {
-      if (candidate === "") {
-        return detectionFoundNothing
-          ? {
-              text: "No binary found. Enter the path to it, or browse for it.",
-              tone: "muted",
-            }
-          : { text: "No binary configured yet.", tone: "muted" };
-      }
-      // AII-FR-17: a value detection produced is marked as detected. It is still
-      // only a candidate — detection persists nothing — so it says so in the
-      // same breath, but the author should not have to wonder where it came from.
-      if (detectedPath !== null && candidate === detectedPath.trim()) {
-        return { text: "Detected — verify this path before use.", tone: "muted" };
-      }
-      return { text: "Not verified — verify this path before use.", tone: "muted" };
-    }
-
-    // AII-FR-27: a stored configuration that has degraded keeps everything it
-    // had and says so, rather than being cleared or silently re-detected.
-    if (integration.state === "missing") {
-      return {
-        text: "The binary is no longer at this path. Verify it again once it is back.",
-        tone: "warn",
-      };
+  // AII-FR-DKDC / AIC-FR-QHLN: a Custom Gateway runs no binary, so its status
+  // follows the gateway fields and the gateway token alone.
+  if (rendersOauthTokenField(integration) && draft.authMode === "custom_gateway") {
+    if (claudeDraftEdited(integration, draft) || integration.state === "unconfigured") {
+      return { text: "Not verified — verify this gateway before use.", tone: "muted" };
     }
     if (integration.state === "key_unavailable") {
       return {
-        // A gateway record returns above, so only the OAuth token, or Codex's
-        // access token, is left here (AIC-FR-15).
-        text: isCodexTab(integration)
-          ? "The stored access token can no longer be read. Enter one and verify again."
-          : "The stored OAuth token can no longer be read. Enter one and verify again.",
+        text: "The stored gateway token can no longer be read. Enter one and verify again.",
         tone: "warn",
       };
     }
+    return { text: "Bedrock gateway · token stored · verified", tone: "ok" };
+  }
+  const stored = integration.binaryPath ?? "";
+  const candidate = draft.path.trim();
+  // A newly typed token is an edit like any other: it returns the tab to an
+  // unverified presentation until Verify commits it (AII-FR-22). So is a
+  // change of sub-tab, of a gateway field, or of an environment entry.
+  const edited = candidate !== stored || claudeDraftEdited(integration, draft);
 
-    const origin =
-      integration.pathOrigin === "detected" ? "detected" : "you supplied this path";
-    const version = integration.version ? ` · ${integration.version}` : "";
-    return { text: `${origin} · verified${version}`, tone: "ok" };
+  if (edited || integration.state === "unconfigured") {
+    if (candidate === "") {
+      return detectionFoundNothing
+        ? {
+            text: "No binary found. Enter the path to it, or browse for it.",
+            tone: "muted",
+          }
+        : { text: "No binary configured yet.", tone: "muted" };
+    }
+    // AII-FR-17: a value detection produced is marked as detected. It is still
+    // only a candidate — detection persists nothing — so it says so in the
+    // same breath, but the author should not have to wonder where it came from.
+    if (detectedPath !== null && candidate === detectedPath.trim()) {
+      return { text: "Detected — verify this path before use.", tone: "muted" };
+    }
+    return { text: "Not verified — verify this path before use.", tone: "muted" };
   }
 
-  // API kind.
-  const stored = integration.baseUrl ?? "";
-  const urlEdited = draft.baseUrl.trim() !== stored;
-  const keyEdited = draft.apiKey.trim() !== "";
-
-  if (urlEdited || keyEdited || integration.state === "unconfigured") {
-    if (draft.baseUrl.trim() === "") {
-      return { text: "No endpoint configured yet.", tone: "muted" };
-    }
+  // AII-FR-27: a stored configuration that has degraded keeps everything it
+  // had and says so, rather than being cleared or silently re-detected.
+  if (integration.state === "missing") {
     return {
-      text: "Not verified — verify this endpoint before use.",
-      tone: "muted",
+      text: "The binary is no longer at this path. Verify it again once it is back.",
+      tone: "warn",
     };
   }
-
   if (integration.state === "key_unavailable") {
     return {
-      text: "The stored key can no longer be read. Verify this endpoint again.",
+      // A gateway record returns above, so only the OAuth token, or Codex's
+      // access token, is left here (AIC-FR-15).
+      text: isCodexTab(integration)
+        ? "The stored access token can no longer be read. Enter one and verify again."
+        : "The stored OAuth token can no longer be read. Enter one and verify again.",
       tone: "warn",
     };
   }
 
-  const when = integration.verifiedAt ? ` · ${integration.verifiedAt}` : "";
-  return { text: `verified${when}`, tone: "ok" };
+  const origin =
+    integration.pathOrigin === "detected" ? "detected" : "you supplied this path";
+  const version = integration.version ? ` · ${integration.version}` : "";
+  return { text: `${origin} · verified${version}`, tone: "ok" };
 }
-
 
 export function emptyDraft(): AgenticDraft {
   return {
     path: "",
-    baseUrl: "",
-    apiKey: "",
     oauthToken: "",
     authMode: "subscription",
     gatewayUrl: "",

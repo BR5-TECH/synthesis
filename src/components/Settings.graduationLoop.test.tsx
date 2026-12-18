@@ -233,7 +233,7 @@ describe("Project settings — Graduation loop sliders", () => {
     const b = backend();
     const user = userEvent.setup();
     await openGraduation();
-    const work = (await screen.findByLabelText("Work CLI")) as HTMLSelectElement;
+    const work = (await screen.findByLabelText("Work agent")) as HTMLSelectElement;
     const sliders = screen.getByTestId("graduation-loop-settings");
     const card = screen.getByTestId("graduation-stage-clis");
     expect(sliders.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

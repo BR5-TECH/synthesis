@@ -279,6 +279,17 @@ pub fn read_queue_index(fs: &fsa::FsAccess, base: &StoreBase, project_key: &str)
 /// read-modify-writes of one project's order never interleave.
 static QUEUE_INDEX_HOLD: Mutex<()> = Mutex::new(());
 
+/// GRD-FR-KYFJ: run `change` under [`QUEUE_INDEX_HOLD`], for a write of one
+/// run record that does not change the order. Every write of a record takes
+/// this hold, so a read and a write in `change` see no other write between.
+pub fn with_record_hold<T>(change: impl FnOnce() -> T) -> T {
+    let _hold = match QUEUE_INDEX_HOLD.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    change()
+}
+
 /// GRD-FR-KYFJ: change the project's run order under [`QUEUE_INDEX_HOLD`].
 ///
 /// The order is read strictly: only an order that does not exist reads as

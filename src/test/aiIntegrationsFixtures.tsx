@@ -19,6 +19,7 @@ import { AgenticAiIntegrations, AiApiIntegrations } from "../components/AiIntegr
 import type {
   AgenticIntegration,
   AgenticVendorId,
+  ProtocolBackend,
   AiApiIntegration,
   AiApiProviderId,
   ModelOption,
@@ -125,16 +126,8 @@ export const AGENTIC_NAMES: Record<AgenticVendorId, string> = {
   claude_code: "Claude Code",
   codex: "Codex",
   opencode: "OpenCode",
-  claude_agent_api: "Claude Agent API",
-  custom_agent_api: "Custom agent API",
 };
-export const AGENTIC_ALL: AgenticVendorId[] = [
-  "claude_code",
-  "codex",
-  "opencode",
-  "claude_agent_api",
-  "custom_agent_api",
-];
+export const AGENTIC_ALL: AgenticVendorId[] = ["claude_code", "codex", "opencode"];
 export const CLI_VENDORS: AgenticVendorId[] = ["claude_code", "codex", "opencode"];
 
 /** A well-formed OAuth token (AII-FR-50). It is a fake value, not a real credential. */
@@ -145,21 +138,16 @@ export function agenticIntegration(
   vendor: AgenticVendorId,
   over: Partial<AgenticIntegration> = {},
 ): AgenticIntegration {
-  const kind: AgenticIntegration["kind"] = CLI_VENDORS.includes(vendor)
-    ? "cli"
-    : "api";
   return {
     vendor,
-    kind,
     displayName: AGENTIC_NAMES[vendor],
     binaryPath: null,
     pathOrigin: "unset",
-    baseUrl: null,
     keyState: "unset",
     maskedHint: null,
-    // AIC-FR-25: the credential fields follow the credential, not the kind.
-    // Claude Code holds an OAuth token; Codex and OpenCode hold nothing.
-    keyRequired: vendor === "claude_agent_api" || vendor === "claude_code",
+    // AIC-FR-25: the credential fields follow the credential. Claude Code
+    // holds an OAuth token; Codex and OpenCode hold nothing.
+    keyRequired: vendor === "claude_code",
     state: "unconfigured",
     version: null,
     verifiedAt: null,
@@ -203,21 +191,6 @@ export function cliVerified(
   });
 }
 
-export function apiAgentVerified(
-  vendor: AgenticVendorId,
-  baseUrl: string,
-  over: Partial<AgenticIntegration> = {},
-): AgenticIntegration {
-  return agenticIntegration(vendor, {
-    baseUrl,
-    keyState: "set",
-    maskedHint: "a71c",
-    state: "verified",
-    verifiedAt: "2026-07-30T14:02:00Z",
-    ...over,
-  });
-}
-
 /**
  * Every command either level may call, wired to two lists plus per-command
  * overrides. A command with no override and no default throws, so a test that
@@ -231,6 +204,8 @@ export function backendFor(invokeMock: Mock) {
       agentic?: AgenticIntegration[];
       project?: ProjectAgenticIntegration;
       projectApi?: ProjectAiApiIntegration;
+      /** PAS-FR-WTCV: what "list protocol backends" answers. */
+      protocolBackends?: ProtocolBackend[];
     } = {},
     overrides: Record<string, (args?: Record<string, unknown>) => unknown> = {},
   ) {
@@ -251,6 +226,10 @@ export function backendFor(invokeMock: Mock) {
             return [];
           case "list_agentic_integrations":
             return agentic;
+          // AII-FR-RVKD / PAS-FR-WTCV: the Protocol backends part reads its
+          // list when the Agentic AI section mounts.
+          case "list_protocol_backends":
+            return opts.protocolBackends ?? [];
           // GLS-FR-DLMP: the Document size limit, read when the section mounts.
           case "load_document_limit_percent":
             return 30;

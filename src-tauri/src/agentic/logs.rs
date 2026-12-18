@@ -37,8 +37,6 @@ pub(super) fn log_verify_attempt<S: LogSink + Clone + Send + 'static>(
             // reader needs to tell a new-credential submission from one reusing
             // what is stored, and a boolean cannot leak.
             "hasPath" => config.path.is_some(),
-            "hasBaseUrl" => config.base_url.is_some(),
-            "newApiKey" => config.api_key.is_some(),
             "newOauthToken" => config.oauth_token.is_some(),
             // AIC-FR-WNQR / AIC-FR-SXVA: the mode, whether a new gateway token
             // came with it, and how many author entries — never a value.
@@ -94,9 +92,8 @@ pub(super) fn log_verify_outcome<S: LogSink + Clone + Send + 'static>(
             log_fields! {
                 "vendor" => vendor,
                 // One of this module's own typed errors, which are fixed strings
-                // chosen here (AIC-FR-22 / AIC-FR-26 / AIC-FR-27). No CLI output
-                // and no endpoint response body is carried through: either can
-                // echo an argument or a header, and `token_malformed` in
+                // chosen here (AIC-FR-05 / AIC-FR-26 / AIC-FR-27). No CLI output
+                // is carried through: it can echo an argument, and `token_malformed` in
                 // particular must never be able to quote the value that provoked
                 // it.
                 "error" => error.as_str(),
@@ -184,6 +181,8 @@ pub(super) fn outcome_code(error: &str) -> &str {
         ERR_KEYCHAIN_UNAVAILABLE,
         ERR_NO_PROJECT,
         ERR_UNKNOWN_STAGE,
+        ERR_UNKNOWN_BACKEND,
+        ERR_STAGE_NOT_SERVED,
     ];
     if CODES.contains(&error) {
         error

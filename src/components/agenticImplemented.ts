@@ -33,8 +33,6 @@ export function implementAllAgenticVendorsForTest(): void {
     "claude_code",
     "codex",
     "opencode",
-    "claude_agent_api",
-    "custom_agent_api",
   ]);
 }
 

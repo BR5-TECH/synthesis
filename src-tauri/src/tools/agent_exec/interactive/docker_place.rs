@@ -30,7 +30,7 @@ pub(super) fn image_vendor(
             )?;
             match invocation {
                 AgenticInvocation::Cli { vendor, .. } => Ok(vendor),
-                AgenticInvocation::Api { .. } => {
+                AgenticInvocation::Protocol { .. } => {
                     Err("the project's agentic integration is not a CLI".to_string())
                 }
             }

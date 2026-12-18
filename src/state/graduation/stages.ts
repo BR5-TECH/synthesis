@@ -20,6 +20,7 @@ import {
   totalTimeLimitRestOf,
 } from "./rest";
 import { SLOT_WAIT_HEADLINE } from "./slotWait";
+import { PERMISSION_WAIT_WORDS, waitsForPermission } from "./liveTurn";
 import { planRestHeadline, planRestOf } from "./planRest";
 import type {
   GraduationObservability,
@@ -141,6 +142,11 @@ function queueWord(run: GraduationRun): string {
   return run.directTarget && !run.streamId ? "worktree's queue" : "stream";
 }
 
+/** RSG-FR-GTLH: a turn that waits for the author's permission says so. */
+function withPermissionWait(run: GraduationRun, sentence: string): string {
+  return waitsForPermission(run) ? `${sentence} · ${PERMISSION_WAIT_WORDS}` : sentence;
+}
+
 /**
  * GRU-FR-HKBD / GRU-FR-LBPR: the one sentence the row is built around.
  *
@@ -180,9 +186,15 @@ export function conditionSentence(
       if (isPrSummaryRun(run)) return "Summarizing";
       // GRU-FR-YSTV: a merge run reconciles where a draft run works.
       // GOB-FR-CAXV: an OpenSpec change run says the word of its phase.
-      return `${changeRunStageWord(run, "working") ?? (isMergeRun(run) ? "Reconciling" : "Working")} · pass ${passOf(run)} of ${passBoundOf(run)}`;
+      return withPermissionWait(
+        run,
+        `${changeRunStageWord(run, "working") ?? (isMergeRun(run) ? "Reconciling" : "Working")} · pass ${passOf(run)} of ${passBoundOf(run)}`,
+      );
     case "reviewing":
-      return `${changeRunStageWord(run, "review") ?? (isMergeRun(run) ? "Reviewing" : "Review")} · pass ${passOf(run)} of ${passBoundOf(run)}`;
+      return withPermissionWait(
+        run,
+        `${changeRunStageWord(run, "review") ?? (isMergeRun(run) ? "Reviewing" : "Review")} · pass ${passOf(run)} of ${passBoundOf(run)}`,
+      );
     case "awaiting_author":
       // GRU-FR-FZCN / GRU-FR-WKTL / GRU-FR-WVDV: five shapes rest a run for
       // the author — an escalation it asked, a review that did not settle, a
@@ -279,6 +291,8 @@ export function interruptionCause(reason: GraduationInterruptionReason): string 
       return "the agent's answer could not be read";
     case "launch_failed":
       return "the agent turn could not start";
+    case "exchange_failed":
+      return "the exchange branch failed";
     case "retryable_failure":
       return "the cause was not recorded";
   }

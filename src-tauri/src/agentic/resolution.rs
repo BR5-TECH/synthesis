@@ -27,50 +27,23 @@ pub fn state_of(
             Some(_) => IntegrationState::KeyUnavailable,
         };
     }
-    match descriptor.kind {
-        VendorKind::Cli => match record.binary_path.as_deref() {
-            None | Some("") => IntegrationState::Unconfigured,
-            Some(path) => {
-                if !probe.exists(Path::new(path)) {
-                    // AIC-FR-15: `missing` wins where both degradations hold,
-                    // because a path that no longer exists is the first thing
-                    // the author has to correct — re-supplying a token against a
-                    // binary that is not there would not fix anything.
-                    IntegrationState::Missing
-                } else if requires_present_credential(record, descriptor) && !key_present {
-                    // AIC-FR-15: Claude Code's token, or Codex's access token
-                    // in `access_token` mode.
-                    IntegrationState::KeyUnavailable
-                } else {
-                    IntegrationState::Verified
-                }
+    match record.binary_path.as_deref() {
+        None | Some("") => IntegrationState::Unconfigured,
+        Some(path) => {
+            if !probe.exists(Path::new(path)) {
+                // AIC-FR-15: `missing` wins where both degradations hold,
+                // because a path that no longer exists is the first thing
+                // the author has to correct — re-supplying a token against a
+                // binary that is not there would not fix anything.
+                IntegrationState::Missing
+            } else if requires_present_credential(record, descriptor) && !key_present {
+                // AIC-FR-15: Claude Code's token, or Codex's access token
+                // in `access_token` mode.
+                IntegrationState::KeyUnavailable
+            } else {
+                IntegrationState::Verified
             }
-        },
-        VendorKind::Api => match record.base_url.as_deref() {
-            None | Some("") => IntegrationState::Unconfigured,
-            // A record that was verified with a key must still have one.
-            Some(_) if record.masked_hint.is_some() => {
-                if key_present {
-                    IntegrationState::Verified
-                } else {
-                    IntegrationState::KeyUnavailable
-                }
-            }
-            // No hint at all. For a vendor whose key is optional that is a
-            // deployment configured without one, and nothing is missing. For a
-            // vendor that requires one it is a record that cannot work — a
-            // half-written or hand-edited store — and calling it `verified`
-            // would let it be activated and then hand `resolve_agentic_invocation`
-            // an endpoint with no credential, turning a configuration problem
-            // into a 401 at the moment of use. Better a row that says re-verify.
-            Some(_) => {
-                if descriptor.key_required {
-                    IntegrationState::KeyUnavailable
-                } else {
-                    IntegrationState::Verified
-                }
-            }
-        },
+        }
     }
 }
 
@@ -90,11 +63,8 @@ pub(super) fn requires_present_credential(
 /// the listing (AIC-FR-24): an unreadable entry is indistinguishable, from the
 /// author's side, from one that is not there, and both mean "verify this again".
 ///
-/// The two credential-holding shapes are probed slightly differently. An
-/// API-kind record is probed only once it carries a masked hint, because a
-/// deployment verified with no key at all has nothing to look for. Claude Code
-/// is probed on the strength of the descriptor alone: its token is mandatory
-/// (AIC-FR-26), so a stored configuration with no hint recorded is a
+/// Claude Code is probed on the strength of the descriptor alone: its token is
+/// mandatory (AIC-FR-26), so a stored configuration with no hint recorded is a
 /// half-written store rather than a keyless setup, and asking the keychain is
 /// what tells the two apart.
 pub(super) fn key_presence(
@@ -102,11 +72,7 @@ pub(super) fn key_presence(
     record: &AgenticRecord,
     descriptor: &AgenticVendor,
 ) -> bool {
-    let worth_probing = match descriptor.kind {
-        VendorKind::Api => record.masked_hint.is_some(),
-        VendorKind::Cli => requires_present_credential(record, descriptor),
-    };
-    if !worth_probing {
+    if !requires_present_credential(record, descriptor) {
         return false;
     }
     // AIC-FR-15 / AIC-FR-WNQR: Claude Code's `state` follows the credential of
@@ -247,29 +213,13 @@ pub fn integrations_from(
                     (false, false) => KeyState::Unset,
                 }
             } else {
-                match (stored.masked_hint.is_some(), has_key) {
-                    (false, _) => KeyState::Unset,
-                    (true, true) => KeyState::Set,
-                    (true, false) => KeyState::Unavailable,
-                }
+                KeyState::Unset
             };
             AgenticIntegration {
                 vendor: descriptor.vendor.to_string(),
-                kind: descriptor.kind,
                 display_name: descriptor.display_name.to_string(),
-                // AIC-FR-25: each kind's fields, and only its own.
-                binary_path: match descriptor.kind {
-                    VendorKind::Cli => stored.binary_path.clone(),
-                    VendorKind::Api => None,
-                },
-                path_origin: match descriptor.kind {
-                    VendorKind::Cli => stored.path_origin,
-                    VendorKind::Api => PathOrigin::Unset,
-                },
-                base_url: match descriptor.kind {
-                    VendorKind::Cli => None,
-                    VendorKind::Api => stored.base_url.clone(),
-                },
+                binary_path: stored.binary_path.clone(),
+                path_origin: stored.path_origin,
                 key_state,
                 // AIC-FR-25: a vendor that holds nothing reports no hint, even
                 // if a hand-edited store put one there.
@@ -530,17 +480,5 @@ pub fn resolve_project(
             ProjectResolution::NoneConfigured
         },
         override_vendor: None,
-    }
-}
-
-/// Map a probe failure onto this module's typed error vocabulary (AIC-FR-22).
-pub(super) fn agentic_probe_error(e: ProbeError) -> String {
-    match e {
-        ProbeError::Unreachable(_) => ERR_UNREACHABLE.to_string(),
-        ProbeError::Rejected => ERR_REJECTED.to_string(),
-        // The endpoint answered, but not as an agent-execution API.
-        ProbeError::NotExpectedKind => ERR_NOT_AN_AGENT_ENDPOINT.to_string(),
-        ProbeError::TimedOut => ERR_TIMED_OUT.to_string(),
-        ProbeError::TlsUntrusted(failure) => failure.wire(),
     }
 }

@@ -20,7 +20,6 @@ import {
   AGENTIC_ALL,
   API_ALL,
   agenticIntegration,
-  apiAgentVerified,
   apiIntegration,
   apiVerified,
   backendFor,
@@ -270,18 +269,14 @@ describe("the project AI integration controls", () => {
   it("renders no endpoint, key, path, model list, or verification state (AII-FR-35)", async () => {
     // AII-FR-35: each control is one line naming the resolution, plus one action.
     backend({
-      agentic: [
-        apiAgentVerified("claude_agent_api", "https://agent.example/v1", {
-          active: true,
-        }),
-      ],
+      agentic: [cliVerified("claude_code", "/opt/agent/bin/claude", { active: true })],
       api: [
         apiVerified("openrouter", "https://openrouter.ai/api/v1", {
           active: true,
         }),
       ],
       project: {
-        vendor: "claude_agent_api",
+        vendor: "claude_code",
         resolution: "inherited",
         overrideVendor: null,
       },
@@ -295,9 +290,9 @@ describe("the project AI integration controls", () => {
     await screen.findByTestId("settings-agentic-integration-resolution");
 
     const html = document.body.innerHTML;
-    // Both levels probed: an endpoint and a masked hint from each.
-    expect(html).not.toContain("agent.example/v1");
-    expect(html).not.toContain("a71c");
+    // Both levels probed: a path or an endpoint, and a masked hint from each.
+    expect(html).not.toContain("/opt/agent/bin/claude");
+    expect(html).not.toContain("ygAA");
     expect(html).not.toContain("openrouter.ai/api/v1");
     expect(html).not.toContain("3f9a");
     expect(

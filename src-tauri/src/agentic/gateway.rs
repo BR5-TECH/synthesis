@@ -108,7 +108,7 @@ pub fn split_env_entry(entry: &str) -> Option<(&str, &str)> {
 
 /// AIC-FR-XTEZ / AIC-FR-SXVA: check every entry, naming a bad one by its
 /// position or its name and never by its value.
-pub(super) fn validate_env_vars(entries: &[String]) -> Result<(), String> {
+pub(crate) fn validate_env_vars(entries: &[String]) -> Result<(), String> {
     for (index, entry) in entries.iter().enumerate() {
         let Some((name, _)) = split_env_entry(entry) else {
             return Err(format!("{ERR_ENV_VAR_INVALID}:{}", index + 1));
@@ -176,7 +176,7 @@ const MASKED_VALUE_MIN_CHARS: usize = 8;
 const HINT_MIN_TOKEN_CHARS: usize = 8;
 
 /// AIC-FR-YXAB: the hint the registry keeps for a gateway token, if any.
-pub(super) fn gateway_hint(token: &str) -> Option<String> {
+pub(crate) fn gateway_hint(token: &str) -> Option<String> {
     (token.chars().count() >= HINT_MIN_TOKEN_CHARS).then(|| mask_hint(token))
 }
 

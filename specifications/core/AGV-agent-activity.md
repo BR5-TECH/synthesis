@@ -68,6 +68,7 @@ A run-scoped sink, constructed against one run identifier and handed to `../tool
 16. **AGV-FR-VZBU** This module is **not the source a graduation log surface reads**. `../ui/GLW-graduation-log-window.md` reads the persisted activity stream and invokes nothing here, and `read_agent_activity` answers for this module's stream alone whoever calls it.
 17. **AGV-FR-ZSRV** The activity this module holds is **unfiltered**: every kind the executor reports, the payload, and the excluded kinds of `GRS-graduation-run-log-storage.md` GRS-FR-VZUZ among them. A graduation turn reaches this module and the persisted activity stream through two separate sinks, and the safe-content boundary of the persisted stream changes nothing here.
 18. **AGV-FR-MKLB** A `milestone` record is kept and served as any other record. It carries its own kind, `milestone`, which surfaces label as itself (per `../ui/RUN-runs.md` RUN-FR-YQAE), and its summary is the compact JSON marker the executor wrote.
+19. **AGV-FR-EUJE** A record of the kinds `plan`, `steering`, `permission_request`, `permission_decision`, and `exchange`, which come from protocol agent turns alone (per `../tools/EAC-execute-agent-cli.md` EAC-FR-NBVE), is kept and served as any other record.
 
 ## Non-functional requirements
 

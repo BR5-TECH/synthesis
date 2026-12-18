@@ -32,7 +32,6 @@ fn the_launch_handoff_answers_only_for_executable_clis() {
     let codex = harness(
         FakeFs::with_executable(&["/usr/bin/codex"]),
         FakeRunner::saying("/usr/bin/codex", "codex-cli 0.172.0"),
-        Arc::new(FakeProber::default()),
         FakeKeychain::new(),
     );
     let codex = Harness { ai: codex.ai.with_home(home.path()), ..codex };
@@ -47,8 +46,8 @@ fn the_launch_handoff_answers_only_for_executable_clis() {
         other => panic!("expected a config mount, got {other:?}"),
     }
 
-    // OpenCode is CLI-kind and still refused: no execution protocol is
-    // pinned for it. Neither API-kind vendor is executable either.
+    // OpenCode is refused: no execution protocol is pinned for it. The ids of
+    // the retired API vendors are no vendor at all (AIC-FR-ZQPD).
     for vendor in ["opencode", "claude_agent_api", "custom_agent_api"] {
         assert_eq!(
             resolve_agent_launch_credential(&h.store, &h.ai, vendor).unwrap_err(),
@@ -127,7 +126,6 @@ fn the_handoff_type_never_renders_and_every_refusal_is_typed() {
     let codex = harness(
         FakeFs::with_executable(&["/usr/bin/codex"]),
         FakeRunner::saying("/usr/bin/codex", "codex-cli 0.172.0"),
-        Arc::new(FakeProber::default()),
         FakeKeychain::new(),
     );
     let codex_ai = codex.ai.with_home(empty_home.path());
@@ -193,12 +191,12 @@ fn aic_ts38_this_module_names_the_agent_and_holds_no_image_or_backend() {
     }
 
     // And the executable vendors are Claude Code and Codex alone: OpenCode
-    // may be configured like any other CLI-kind vendor and resolves no
+    // may be configured like any other CLI vendor and resolves no
     // launch, so a project that configures an image for it has configured
     // one nothing can yet run.
     assert_eq!(crate::project_settings::images::EXECUTABLE_VENDORS, ["claude_code", "codex"]);
     assert!(!crate::project_settings::images::is_executable_vendor("opencode"));
-    for api_kind in ["claude_agent_api", "custom_agent_api"] {
-        assert!(!crate::project_settings::images::is_executable_vendor(api_kind));
+    for retired in ["claude_agent_api", "custom_agent_api"] {
+        assert!(!crate::project_settings::images::is_executable_vendor(retired));
     }
 }

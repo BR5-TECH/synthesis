@@ -147,7 +147,8 @@ export type GraduationInterruptionReason =
   | "agent_exited"
   | "agent_terminated"
   | "unreadable_answer"
-  | "launch_failed";
+  | "launch_failed"
+  | "exchange_failed";
 
 /** GRD-FR-XVUD: why an interrupted run stopped and what it waits for. */
 export interface GraduationInterruption {

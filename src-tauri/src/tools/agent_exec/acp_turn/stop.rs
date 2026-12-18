@@ -16,7 +16,7 @@ use super::super::runtime::CancellationToken;
 const CANCEL_POLL: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum StopCause {
+pub(in crate::tools::agent_exec) enum StopCause {
     /// The caller cancelled the turn.
     Cancelled,
     /// The turn time limit passed.
@@ -26,18 +26,18 @@ pub(super) enum StopCause {
 }
 
 #[derive(Clone)]
-pub(super) struct Stop {
+pub(in crate::tools::agent_exec) struct Stop {
     sender: Arc<watch::Sender<Option<StopCause>>>,
 }
 
 impl Stop {
-    pub(super) fn new() -> Self {
+    pub(in crate::tools::agent_exec) fn new() -> Self {
         let (sender, _) = watch::channel(None);
         Stop { sender: Arc::new(sender) }
     }
 
     /// Set the cause, where none is set yet.
-    pub(super) fn stop(&self, cause: StopCause) {
+    pub(in crate::tools::agent_exec) fn stop(&self, cause: StopCause) {
         self.sender.send_if_modified(|held| {
             if held.is_none() {
                 *held = Some(cause);
@@ -48,19 +48,19 @@ impl Stop {
         });
     }
 
-    pub(super) fn cause(&self) -> Option<StopCause> {
+    pub(in crate::tools::agent_exec) fn cause(&self) -> Option<StopCause> {
         *self.sender.borrow()
     }
 
     /// Ends once a cause is set.
-    pub(super) async fn stopped(&self) {
+    pub(in crate::tools::agent_exec) async fn stopped(&self) {
         let mut receiver = self.sender.subscribe();
         let _ = receiver.wait_for(Option::is_some).await;
     }
 
     /// Set `Cancelled` when the caller cancels, and `TimedOut` after `limit`.
     /// The watch ends with the turn, when `done` is set.
-    pub(super) fn watch(
+    pub(in crate::tools::agent_exec) fn watch(
         &self,
         cancellation: CancellationToken,
         limit: Duration,

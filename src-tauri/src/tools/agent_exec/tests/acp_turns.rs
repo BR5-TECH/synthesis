@@ -370,10 +370,10 @@ fn an_oversized_task_is_refused_before_connect() {
     assert_eq!(agent.opens(), 0);
 }
 
-// EAP-FR-SKNF is a later increment: a `git_branch` backend is refused before
-// anything connects.
+// EAP-FR-SKNF, GBX-FR-BFVX: a `git_branch` turn with no exchange scope is
+// refused before anything connects.
 #[test]
-fn a_git_branch_backend_is_refused_before_connect() {
+fn a_git_branch_turn_with_no_exchange_scope_is_refused_before_connect() {
     let mut record = backend(Transport::AcpWebsocket);
     record.code_exchange = CodeExchange::GitBranch;
     let harness = acp_harness(record);
@@ -381,7 +381,10 @@ fn a_git_branch_backend_is_refused_before_connect() {
     let run = run_turn(&harness, &agent, None, task("go"), |_| {});
     assert_eq!(
         run.result.unwrap_err(),
-        AgentExecutionError::UnsupportedIntegration("protocol:pab-1".into())
+        AgentExecutionError::ProtocolLaunchFailed(ProtocolLaunchFailure {
+            code: "exchange_unavailable".into(),
+            message: None,
+        })
     );
     assert_eq!(agent.opens(), 0);
 }

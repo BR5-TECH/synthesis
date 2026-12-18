@@ -206,6 +206,7 @@ fn launch(
         AgentExecutionRequest {
             steering: None,
             permissions: None,
+            exchange: None,
             sandbox_scope,
             turn_kind,
             execution_directory: harness.workspace(),
@@ -531,6 +532,7 @@ fn a_turn_cancelled_before_its_vm_is_there_ends_cancelled() {
         AgentExecutionRequest {
             steering: None,
             permissions: None,
+            exchange: None,
             sandbox_scope: scope(),
             turn_kind: TurnKind::Work,
             execution_directory: harness.workspace(),
@@ -572,6 +574,7 @@ fn a_link_left_in_the_generated_store_is_never_followed() {
             AgentExecutionRequest {
                 steering: None,
                 permissions: None,
+                exchange: None,
                 sandbox_scope: scope(),
                 turn_kind: TurnKind::Work,
                 execution_directory: harness.workspace(),
@@ -728,6 +731,7 @@ fn gateway_launch(
         AgentExecutionRequest {
             steering: None,
             permissions: None,
+            exchange: None,
             sandbox_scope: scope(),
             turn_kind: TurnKind::Work,
             execution_directory: harness.workspace(),

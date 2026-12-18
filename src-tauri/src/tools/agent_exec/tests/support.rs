@@ -263,6 +263,7 @@ pub(super) fn run_with_cancel(
         AgentExecutionRequest {
             steering: None,
             permissions: None,
+            exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: harness.workspace(),
@@ -314,6 +315,7 @@ pub(super) fn run_in(
         AgentExecutionRequest {
             steering: None,
             permissions: None,
+            exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory,
@@ -351,6 +353,7 @@ pub(super) fn run_as(
         AgentExecutionRequest {
             steering: None,
             permissions: None,
+            exchange: None,
             sandbox_scope: None,
             turn_kind,
             execution_directory: harness.workspace(),
@@ -499,6 +502,7 @@ pub(super) fn run_watching(
         AgentExecutionRequest {
             steering: None,
             permissions: None,
+            exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: harness.workspace(),

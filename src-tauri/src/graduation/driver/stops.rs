@@ -146,6 +146,21 @@ fn runtime_report(message: &str) -> String {
 /// of error and nothing of its text; the full error goes to the application log.
 /// A sandbox failure also gives the runtime's own message (GXD-FR-QUCP).
 pub(super) fn stop_of_launch_error(error: &AgentExecutionError, limit_ms: u64) -> Stop {
+    // GBX-FR-BFVX: an exchange failure after the turn rests the run with its
+    // own reason, and the detail names the outcome code and its correction.
+    if let AgentExecutionError::ExchangeFailed(failure) = error {
+        return Stop {
+            reason: GraduationInterruptionReason::ExchangeFailed,
+            detail: exchange_detail(&failure.code, failure.message.as_deref()),
+            facts: StopFacts {
+                process_outcome: None,
+                duration_ms: None,
+                limit_ms: Some(limit_ms),
+                exit_code: None,
+                refusal: None,
+            },
+        };
+    }
     // GXD-FR-UZHX: the one sentence that names a path. The path is the author's
     // own Docker-in-Docker setting, never a credential or user content.
     let socket_detail;
@@ -219,6 +234,7 @@ pub(super) fn stop_of_launch_error(error: &AgentExecutionError, limit_ms: u64) -
             socket_detail = protocol_launch_detail(failure);
             socket_detail.as_str()
         }
+        AgentExecutionError::ExchangeFailed(_) => "The exchange branch failed.",
     };
     Stop {
         reason: GraduationInterruptionReason::LaunchFailed,
@@ -276,7 +292,33 @@ pub(super) fn launch_error_kind(error: &AgentExecutionError) -> &'static str {
         AgentExecutionError::SandboxLaunchFailed(_) => "sandbox_launch_failed",
         AgentExecutionError::DevcontainerLaunchFailed(_) => "devcontainer_launch_failed",
         AgentExecutionError::ProtocolLaunchFailed(_) => "protocol_launch_failed",
+        AgentExecutionError::ExchangeFailed(_) => "exchange_failed",
     }
+}
+
+/// GBX-FR-BFVX, GBX-FR-NOQC: the detail of an exchange failure after the
+/// turn: the outcome code, its correction, and the remote's line.
+pub(super) fn exchange_detail(code: &str, message: Option<&str>) -> String {
+    let cause = match code {
+        crate::git_exchange::ERR_FETCH_FAILED => {
+            "The exchange branch could not be fetched from the project remote. Check the connection and the GitHub token of the project"
+        }
+        crate::git_exchange::ERR_DIVERGED => {
+            "The agent rewrote the history of the exchange branch, so its work was not applied. Make sure that the agent pushes commits on top of the snapshot"
+        }
+        crate::git_exchange::ERR_BRANCH_MISSING => {
+            "The exchange branch is no longer on the project remote, so the agent's work was not applied. Make sure that nothing deletes the branch while a run works"
+        }
+        crate::git_exchange::ERR_LOCAL_FAILED => {
+            "The agent's work could not be written to the working copy. Make sure that nothing changes the working copy while a run works"
+        }
+        _ => "The git branch exchange failed after the turn. Check the project remote and its GitHub token",
+    };
+    let reported = message
+        .map(runtime_report)
+        .unwrap_or_default()
+        .replace("The sandbox runtime reported:", "The remote reported:");
+    format!("{cause} ({code}). Then use Continue.{reported}")
 }
 
 /// GXD-FR-FAIZ: the detail of a protocol turn that failed before its first
@@ -306,6 +348,24 @@ pub(super) fn protocol_launch_detail(
             }
             "exchange_failed" => {
                 "The exchange branch of the protocol agent failed. Correct the cause in the repository."
+            }
+            crate::git_exchange::ERR_NO_REMOTE => {
+                "The project has no GitHub remote named origin for the exchange branch (exchange_no_remote). Add the remote, or choose a backend that does not use the git branch exchange."
+            }
+            crate::git_exchange::ERR_NO_TOKEN => {
+                "No GitHub token resolves for the host of the project's origin remote (exchange_no_token). Select a token for the project in Project settings."
+            }
+            crate::git_exchange::ERR_PUSH_REJECTED => {
+                "The project remote refused the push of the exchange branch (exchange_push_rejected). Check that the GitHub token of the project can write to the repository."
+            }
+            crate::git_exchange::ERR_LOCAL_FAILED => {
+                "The snapshot of the working copy could not be made (exchange_local_failed). Check the repository of the run."
+            }
+            crate::tools::agent_exec::exchange_turn::ERR_EXCHANGE_UNAVAILABLE => {
+                "This turn has no run whose exchange branch it can use (exchange_unavailable). Choose a backend that does not use the git branch exchange for this stage."
+            }
+            "agent_error" => {
+                "The protocol agent refused the task with an error. Check the agent, or choose another backend for this stage."
             }
             _ => {
                 "The protocol agent backend cannot be used. Verify the backend in Global settings, in the Protocol backends part of the Agentic AI section."
@@ -381,7 +441,10 @@ pub(super) fn detail_of(reason: GraduationInterruptionReason) -> &'static str {
 /// settled. A turn that could not launch ran nothing, so its detail stays the
 /// one sentence for its error kind.
 pub(super) fn settled_detail(stop: &Stop, committed: Option<bool>) -> String {
-    if stop.reason == GraduationInterruptionReason::LaunchFailed {
+    if matches!(
+        stop.reason,
+        GraduationInterruptionReason::LaunchFailed | GraduationInterruptionReason::ExchangeFailed
+    ) {
         return stop.detail.clone();
     }
     format!("{} {}", stop.detail, committed_sentence(committed))
@@ -825,6 +888,9 @@ mod tests {
         assert!(stop.detail.contains("Continue"), "{}", stop.detail);
     }
 }
+
+#[cfg(test)]
+mod exchange_tests;
 
 #[cfg(test)]
 mod protocol_launch_tests {

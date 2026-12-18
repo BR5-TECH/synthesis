@@ -264,6 +264,7 @@ fn argv_of(vendor: &str, kind: TurnKind, instruction: &str) -> Vec<String> {
         AgentExecutionRequest {
             steering: None,
             permissions: None,
+            exchange: None,
             sandbox_scope: None,
             turn_kind: kind,
             execution_directory: harness.workspace(),

@@ -23,29 +23,34 @@ const DOMAINS: [Domain; 2] = [Domain::Ai, Domain::Backend];
 
 /// The channel of an activity: the agent's protocol messages, its stderr, or
 /// the executor itself.
-pub(super) const CHANNEL_AGENT: &str = "stdout";
-pub(super) const CHANNEL_STDERR: &str = "stderr";
-pub(super) const CHANNEL_EXECUTOR: &str = "executor";
+pub(in crate::tools::agent_exec) const CHANNEL_AGENT: &str = "stdout";
+pub(in crate::tools::agent_exec) const CHANNEL_STDERR: &str = "stderr";
+pub(in crate::tools::agent_exec) const CHANNEL_EXECUTOR: &str = "executor";
 
 /// The activity and the log of one turn.
-pub(super) struct TurnEmitter<S: LogSink + Clone + Send + Sync + 'static> {
-    pub(super) log: S,
-    pub(super) activity: Option<Arc<dyn AgentActivitySink>>,
-    pub(super) durable: Option<Arc<dyn DurableOutputSink>>,
+pub(in crate::tools::agent_exec) struct TurnEmitter<S: LogSink + Clone + Send + Sync + 'static> {
+    pub(in crate::tools::agent_exec) log: S,
+    pub(in crate::tools::agent_exec) activity: Option<Arc<dyn AgentActivitySink>>,
+    pub(in crate::tools::agent_exec) durable: Option<Arc<dyn DurableOutputSink>>,
     /// Every value no record may carry: the bearer secret.
     secrets: Vec<String>,
-    pub(super) backend_id: String,
-    pub(super) transport: &'static str,
+    pub(in crate::tools::agent_exec) backend_id: String,
+    pub(in crate::tools::agent_exec) transport: &'static str,
     durable_failure: Mutex<Option<DurableOutputFailure>>,
     stop: Stop,
     /// EAC-FR-HRTK: the milestone state and the open line of the agent's text,
     /// for the four kinds of turn that announce milestones.
     milestones: Option<Mutex<(MilestoneState, String)>>,
+    /// EAA-FR-GVTB: the fields every record of the turn also names, such as
+    /// the A2A task id and its state. Ids and states alone.
+    context: Mutex<Fields>,
+    /// The `method` field of an activity record: `session/update` for ACP.
+    activity_method: &'static str,
 }
 
 impl<S: LogSink + Clone + Send + Sync + 'static> TurnEmitter<S> {
     #[allow(clippy::too_many_arguments)] // Each is one part of the turn the emitter reports on.
-    pub(super) fn new(
+    pub(in crate::tools::agent_exec) fn new(
         log: S,
         activity: Option<Arc<dyn AgentActivitySink>>,
         durable: Option<Arc<dyn DurableOutputSink>>,
@@ -66,18 +71,42 @@ impl<S: LogSink + Clone + Send + Sync + 'static> TurnEmitter<S> {
             stop,
             milestones: announces_milestones
                 .then(|| Mutex::new((MilestoneState::default(), String::new()))),
+            context: Mutex::new(Fields::new()),
+            activity_method: "session/update",
         }
     }
 
+    /// The `method` field of the activity records of a protocol other than
+    /// ACP.
+    pub(in crate::tools::agent_exec) fn with_activity_method(
+        mut self,
+        method: &'static str,
+    ) -> Self {
+        self.activity_method = method;
+        self
+    }
+
+    /// EAA-FR-GVTB: set one field that every later record names.
+    pub(in crate::tools::agent_exec) fn set_context(&self, key: &str, value: &str) {
+        self.context
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key.to_string(), serde_json::json!(value));
+    }
+
+    fn context(&self) -> Fields {
+        self.context.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
     /// EAC-FR-29: `text` with every held value masked.
-    pub(super) fn mask(&self, text: &str) -> String {
+    pub(in crate::tools::agent_exec) fn mask(&self, text: &str) -> String {
         let refs: Vec<&str> = self.secrets.iter().map(String::as_str).collect();
         protocol::mask_secrets(text, &refs)
     }
 
     /// Emit one activity to the activity sink, the durable sink, and a `DEBUG`
     /// record. The summary and the payload are masked here.
-    pub(super) fn emit(
+    pub(in crate::tools::agent_exec) fn emit(
         &self,
         channel: &'static str,
         kind: ActivityKind,
@@ -97,20 +126,16 @@ impl<S: LogSink + Clone + Send + Sync + 'static> TurnEmitter<S> {
         // EAP-FR-QWOG: the record names the backend, the transport, and the
         // kind. Its summary is already masked; a payload stays out of the
         // log, as it can hold a file's content or a command's output.
-        logging::log_debug(
-            &self.log,
-            &BUFFER,
-            &DOMAINS,
-            "agent activity",
-            log_fields! {
-                "backend_id" => self.backend_id.as_str(),
-                "transport" => self.transport,
-                "method" => "session/update",
-                "outcome" => "observed",
-                "channel" => channel,
-                "kind" => event.kind,
-            },
-        );
+        let mut fields = log_fields! {
+            "backend_id" => self.backend_id.as_str(),
+            "transport" => self.transport,
+            "method" => self.activity_method,
+            "outcome" => "observed",
+            "channel" => channel,
+            "kind" => event.kind,
+        };
+        fields.extend(self.context());
+        logging::log_debug(&self.log, &BUFFER, &DOMAINS, "agent activity", fields);
         if let Some(sink) = &self.activity {
             sink.activity(event.clone());
         }
@@ -149,14 +174,16 @@ impl<S: LogSink + Clone + Send + Sync + 'static> TurnEmitter<S> {
     }
 
     /// EAC-FR-ZVRP: the failure the durable sink answered, if any.
-    pub(super) fn take_durable_failure(&self) -> Option<DurableOutputFailure> {
+    pub(in crate::tools::agent_exec) fn take_durable_failure(
+        &self,
+    ) -> Option<DurableOutputFailure> {
         self.durable_failure.lock().unwrap_or_else(|e| e.into_inner()).take()
     }
 
     /// EAC-FR-HRTK: the text of one agent message chunk. Each whole line is
     /// scanned for a milestone marker, and a valid marker becomes a
     /// `milestone` activity.
-    pub(super) fn scan_message(&self, text: &str) {
+    pub(in crate::tools::agent_exec) fn scan_message(&self, text: &str) {
         let Some(state) = &self.milestones else { return };
         let markers = {
             let mut held = state.lock().unwrap_or_else(|e| e.into_inner());
@@ -174,7 +201,7 @@ impl<S: LogSink + Clone + Send + Sync + 'static> TurnEmitter<S> {
 
     /// EAC-FR-HRTK: the open line at the end of a prompt is scanned as a whole
     /// line.
-    pub(super) fn flush_message(&self) {
+    pub(in crate::tools::agent_exec) fn flush_message(&self) {
         let Some(state) = &self.milestones else { return };
         let markers = {
             let mut held = state.lock().unwrap_or_else(|e| e.into_inner());
@@ -199,7 +226,7 @@ impl<S: LogSink + Clone + Send + Sync + 'static> TurnEmitter<S> {
     /// EAP-FR-QWOG: one log record of the executor. It names the backend id,
     /// the transport, the method, and the outcome. `extra` holds counts and
     /// codes alone.
-    pub(super) fn record(
+    pub(in crate::tools::agent_exec) fn record(
         &self,
         level: LogLevel,
         message: &str,
@@ -213,6 +240,7 @@ impl<S: LogSink + Clone + Send + Sync + 'static> TurnEmitter<S> {
             "method" => method,
             "outcome" => outcome,
         };
+        fields.extend(self.context());
         fields.extend(extra);
         logging::log(&self.log, &BUFFER, level, &DOMAINS, message, fields);
     }

@@ -539,6 +539,9 @@ pub fn revert_graduation_run<R: tauri::Runtime>(
     // turn continues on a branch that no longer holds that work.
     if run.state.is_terminal() {
         runs::save_run(&app, &mut run)?;
+        // GRD-FR-LCWE: a reverted run has its exchange branch deleted. A run
+        // that is not ended yet has it deleted by its discard below.
+        super::exchange_cleanup::delete_run_exchange_branch(&app, &run);
     } else {
         end_discarded(&app, &mut run)?;
     }

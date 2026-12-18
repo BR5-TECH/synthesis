@@ -97,6 +97,7 @@ fn a_directory_outside_the_allowlist_is_refused_by_the_guard() {
         AgentExecutionRequest {
             steering: None,
             permissions: None,
+            exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: outside.path().to_path_buf(),
@@ -165,6 +166,7 @@ fn an_unmountable_directory_is_refused_through_the_executor() {
         AgentExecutionRequest {
             steering: None,
             permissions: None,
+            exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: comma,
@@ -188,12 +190,11 @@ fn an_unmountable_directory_is_refused_through_the_executor() {
 // The protocol backend branch
 // ---------------------------------------------------------------------------
 
-/// EAC-FR-03, EAC-FR-04, EAC-FR-NBVE, AIC-FR-19, AIC-FR-ZTTQ: a `work` stage
-/// that names an A2A backend resolves to that backend, and the executor
-/// refuses it before anything launches, because this build has no A2A
-/// executor yet.
+/// EAC-FR-03, EAC-FR-04, EAC-FR-NBVE, AIC-FR-19, AIC-FR-ZTTQ, EAA-FR-CKRV: a
+/// `work` stage that names an A2A backend resolves to that backend, and a card
+/// that speaks another major version is refused before anything launches.
 #[test]
-fn an_a2a_backend_stage_is_refused_before_launch() {
+fn an_a2a_backend_of_another_major_version_is_refused_before_launch() {
     use crate::agent_protocols::{
         A2aCardSummary, CardSkill, Protocol, ProtocolBackendRecord, StageBinding, Stages, Transport,
     };
@@ -214,6 +215,11 @@ fn an_a2a_backend_stage_is_refused_before_launch() {
             },
             card: Some(A2aCardSummary {
                 streaming: true,
+                interface: crate::agent_protocols::CardInterface {
+                    url: "https://agent.example/a2a".into(),
+                    protocol_version: "0.3.0".into(),
+                    tenant: None,
+                },
                 skills: vec![CardSkill { id: "code".into(), ..CardSkill::default() }],
                 ..A2aCardSummary::default()
             }),
@@ -241,6 +247,7 @@ fn an_a2a_backend_stage_is_refused_before_launch() {
         AgentExecutionRequest {
             steering: None,
             permissions: None,
+            exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: harness.workspace.path().to_path_buf(),
@@ -253,7 +260,13 @@ fn an_a2a_backend_stage_is_refused_before_launch() {
     ))
     .unwrap_err();
 
-    assert_eq!(error, AgentExecutionError::UnsupportedIntegration("protocol:pab-1".into()));
+    assert_eq!(
+        error,
+        AgentExecutionError::ProtocolLaunchFailed(ProtocolLaunchFailure {
+            code: "protocol_version_unsupported".into(),
+            message: None,
+        })
+    );
     assert_eq!(runtime.launched(), 0);
     assert!(!format!("{error:?}").contains("agent.example"), "no URL in the refusal");
 }

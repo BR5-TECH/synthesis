@@ -19,7 +19,7 @@ pub(super) const CONNECTION_LOST: &str = "connection_lost";
 
 /// EAP-FR-AUNE: the `vendor_failure` of a session the agent refuses for
 /// authentication.
-pub(super) const AUTH_REQUIRED_FAILURE: &str =
+pub(in crate::tools::agent_exec) const AUTH_REQUIRED_FAILURE: &str =
     "the agent asks for authentication that the backend does not supply";
 
 /// The JSON-RPC error code ACP gives `auth_required`.
@@ -69,7 +69,7 @@ pub(super) fn vendor_of(backend_id: &str) -> String {
 
 /// EAP-FR-GIDX, EAP-FR-ELSH: the retryable `failed` result with `code`. It
 /// is a completed turn with a failure envelope that the executor writes.
-fn retryable_failure(code: &str) -> AgentResponseEnvelope {
+pub(in crate::tools::agent_exec) fn retryable_failure(code: &str) -> AgentResponseEnvelope {
     AgentResponseEnvelope {
         protocol_version: protocol::PROTOCOL_VERSION,
         outcome: AgentOutcome::Failure,
@@ -92,7 +92,7 @@ fn retryable_failure(code: &str) -> AgentResponseEnvelope {
 /// The agent's text can hold narration and milestone lines before the
 /// document. Where the whole text is not one document, the last line that
 /// opens a document or a code fence starts the envelope.
-fn read_answer(
+pub(in crate::tools::agent_exec) fn read_answer(
     answer: &str,
     contract: Option<ResultContract>,
 ) -> Result<AgentResponseEnvelope, EnvelopeInvalid> {

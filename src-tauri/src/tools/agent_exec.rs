@@ -49,7 +49,9 @@ pub mod protocol;
 pub mod runtime;
 pub mod sandbox;
 
+pub mod a2a_turn;
 pub mod acp_turn;
+pub mod exchange_turn;
 pub mod live_turn;
 pub use live_turn::{
     PermissionAnswer, PermissionAsk, PermissionDesk, PermissionOption, PermissionToolCall,
@@ -260,6 +262,10 @@ pub struct AgentExecutionRequest {
     /// EAC-FR-KDWQ: where an ACP permission request waits for the author.
     /// Read only by the protocol executors.
     pub permissions: Option<Arc<dyn PermissionDesk>>,
+    /// GBX-FR-MRUE: the run whose exchange branch a protocol turn in the git
+    /// branch exchange uses, and the remote it goes to. Read only by the
+    /// protocol executors. `None` for a launch that is not part of a run.
+    pub exchange: Option<exchange_turn::ExchangeScope>,
 }
 
 /// EAC-FR-IRRD: the closed set of turn kinds a caller may name.
@@ -490,6 +496,19 @@ pub enum AgentExecutionError {
     /// EAP-FR-ELSH / EAP-FR-UTRW: a protocol agent backend could not be
     /// reached before the first prompt.
     ProtocolLaunchFailed(ProtocolLaunchFailure),
+    /// GBX-FR-BFVX: the git branch exchange failed after the turn. Unlike
+    /// every pre-launch member, the agent ran: nothing of its work reached the
+    /// execution directory.
+    ExchangeFailed(ExchangeFailure),
+}
+
+/// GBX-FR-BFVX, GBX-FR-NOQC: why the exchange failed after a turn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExchangeFailure {
+    /// An outcome code of `GBX-git-branch-exchange.md`.
+    pub code: String,
+    /// The remote's message, on one line, cut to 300 characters, masked.
+    pub message: Option<String>,
 }
 
 /// EAP-FR-ELSH: why a protocol turn did not reach its first prompt.
@@ -549,6 +568,7 @@ impl AgentExecutionError {
             AgentExecutionError::SandboxLaunchFailed(_) => "sandbox_launch_failed",
             AgentExecutionError::DevcontainerLaunchFailed(_) => "devcontainer_launch_failed",
             AgentExecutionError::ProtocolLaunchFailed(_) => "protocol_launch_failed",
+            AgentExecutionError::ExchangeFailed(_) => "exchange_failed",
         }
     }
 }

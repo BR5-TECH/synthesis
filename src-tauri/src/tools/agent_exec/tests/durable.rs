@@ -61,6 +61,7 @@ fn run_keeping(
         AgentExecutionRequest {
             steering: None,
             permissions: None,
+            exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: harness.workspace(),
@@ -132,6 +133,7 @@ fn the_excluded_kinds_stay_out_of_the_durable_sink_and_in_the_live_one() {
         AgentExecutionRequest {
             steering: None,
             permissions: None,
+            exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: harness.workspace(),

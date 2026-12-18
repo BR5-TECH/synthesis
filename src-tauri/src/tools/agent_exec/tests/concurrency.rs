@@ -86,6 +86,7 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
                 AgentExecutionRequest {
                     steering: None,
                     permissions: None,
+                    exchange: None,
                     sandbox_scope: None,
                     turn_kind: super::super::TurnKind::Work,
                     execution_directory: claude.workspace(),
@@ -102,6 +103,7 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
                 AgentExecutionRequest {
                     steering: None,
                     permissions: None,
+                    exchange: None,
                     sandbox_scope: None,
                     turn_kind: super::super::TurnKind::Work,
                     execution_directory: codex.workspace(),
@@ -165,6 +167,7 @@ fn concurrent_requests_cannot_cross_contaminate() {
                 AgentExecutionRequest {
                     steering: None,
                     permissions: None,
+                    exchange: None,
                     sandbox_scope: None,
                     turn_kind: super::super::TurnKind::Work,
                     execution_directory: claude.workspace(),
@@ -181,6 +184,7 @@ fn concurrent_requests_cannot_cross_contaminate() {
                 AgentExecutionRequest {
                     steering: None,
                     permissions: None,
+                    exchange: None,
                     sandbox_scope: None,
                     turn_kind: super::super::TurnKind::Work,
                     execution_directory: codex.workspace(),

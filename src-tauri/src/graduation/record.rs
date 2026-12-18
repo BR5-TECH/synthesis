@@ -260,6 +260,8 @@ pub enum GraduationInterruptionReason {
     UnreadableAnswer,
     /// GXD-FR-UZHX: the turn could not be launched.
     LaunchFailed,
+    /// GBX-FR-BFVX: the git branch exchange failed after a protocol turn.
+    ExchangeFailed,
 }
 
 impl GraduationInterruptionReason {
@@ -276,6 +278,7 @@ impl GraduationInterruptionReason {
             Self::AgentTerminated => "agent_terminated",
             Self::UnreadableAnswer => "unreadable_answer",
             Self::LaunchFailed => "launch_failed",
+            Self::ExchangeFailed => "exchange_failed",
         }
     }
 

@@ -101,15 +101,27 @@ fn protocol_invocation_errors_are_configuration_errors() {
     assert!(stderr.contains("missing_scenario_option"), "{stderr}");
 }
 
-// ACM-FR-TKDQ: the server modes are refused in this build; `acp-stdio`
-// speaks JSON-RPC on stdin and stdout.
+// ACM-FR-TKDQ: each server mode writes one `listening` line with a loopback
+// address and ends with exit 0 when stdin closes with nothing waiting.
+#[test]
+fn a_server_mode_listens_and_ends_when_stdin_closes() {
+    let file = scenario_file(&json!({ "version": 1 }));
+    let path = file.path().to_str().unwrap();
+    for mode in ["a2a", "acp-websocket", "acp-http"] {
+        let (code, stdout, stderr) = run_argv(&["--protocol", mode, "--scenario", path], "");
+        assert_eq!(code, 0, "{mode}: {stderr}");
+        assert!(stderr.is_empty(), "{mode}: {stderr}");
+        let address = stdout.strip_prefix("listening 127.0.0.1:").expect("listening line");
+        assert!(address.ends_with('\n') && address.lines().count() == 1, "{stdout}");
+        assert!(address.trim_end().parse::<u16>().is_ok_and(|port| port > 0), "{stdout}");
+    }
+}
+
+// ACM-FR-TKDQ: `acp-stdio` speaks JSON-RPC on stdin and stdout.
 #[test]
 fn acp_stdio_serves_on_its_own_streams() {
     let file = scenario_file(&json!({ "version": 1 }));
     let path = file.path().to_str().unwrap();
-    let (code, _, stderr) = run_argv(&["--protocol", "acp-http", "--scenario", path], "");
-    assert_eq!(code, 64);
-    assert!(stderr.contains("mode_unsupported"), "{stderr}");
     let stdin = format!("{}\n", request(1, "initialize", json!({})));
     let (code, stdout, stderr) = run_argv(&["--protocol", "acp-stdio", "--scenario", path], &stdin);
     assert_eq!(code, 0, "{stderr}");
@@ -300,4 +312,38 @@ fn the_shipped_protocol_example_runs() {
     let (code, messages, stderr) = serve(document, &lines);
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(result_of(&messages, 3)["stopReason"], json!("end_turn"));
+}
+
+// ACM-FR-YPFX: an `a2a` turn with an unknown event, an unknown field, or a
+// state outside the A2A set is a configuration error.
+#[test]
+fn a_bad_a2a_turn_is_refused() {
+    let good = r#"{"version":1,"turns":[{"holds":"x","events":[
+        {"task":{"state":"TASK_STATE_SUBMITTED"}},
+        {"status":{"state":"TASK_STATE_AUTH_REQUIRED","text":"t","data":{}}},
+        {"artifact":{"name":"n","text":"t","append":true,"last_chunk":true}},
+        {"message":{"text":"m"}},{"raw":{"message":{}}},"close","hold"]}]}"#;
+    assert!(parse_scenario(good).is_ok());
+    let bad_state = r#"{"version":1,"turns":[{"events":[{"status":{"state":"DONE"}}]}]}"#;
+    assert!(matches!(parse_scenario(bad_state), Err(MismatchType::BadType)));
+    let bad_event = r#"{"version":1,"turns":[{"events":[{"sleep":{}}]}]}"#;
+    assert!(parse_scenario(bad_event).is_err());
+    let extra = r#"{"version":1,"turns":[{"events":[{"message":{"text":"m","extra":1}}]}]}"#;
+    assert!(matches!(parse_scenario(extra), Err(MismatchType::UnknownField)));
+    let extra_turn = r#"{"version":1,"turns":[{"wait":1}]}"#;
+    assert!(matches!(parse_scenario(extra_turn), Err(MismatchType::UnknownField)));
+}
+
+// ACM-FR-29: every shipped protocol example is a valid protocol scenario.
+#[test]
+fn every_shipped_protocol_example_parses() {
+    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("scenarios/protocol");
+    let mut count = 0;
+    for entry in std::fs::read_dir(directory).expect("examples") {
+        let path = entry.expect("entry").path();
+        let text = std::fs::read_to_string(&path).expect("example");
+        assert!(parse_scenario(&text).is_ok(), "{}", path.display());
+        count += 1;
+    }
+    assert!(count >= 4);
 }

@@ -417,6 +417,7 @@ fn launch_shape(shape: &Shape) -> Verdict {
         AgentExecutionRequest {
             steering: None,
             permissions: None,
+            exchange: None,
             sandbox_scope: Some(probe_scope()),
             turn_kind: TurnKind::Work,
             execution_directory: harness.workspace(),

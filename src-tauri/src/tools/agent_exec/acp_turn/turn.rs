@@ -41,6 +41,11 @@ pub(super) struct TurnPlan {
     pub policy: PermissionPolicy,
     /// EAP-FR-DOAB: whether a terminal image is known.
     pub terminal_known: bool,
+    /// EAP-FR-SKNF, EAP-FR-DOAB: the backend moves code through the exchange
+    /// branch, and the client serves no file and no terminal.
+    pub git_branch: bool,
+    /// EAP-FR-SKNF: the exchange branch the turn pushed before `initialize`.
+    pub ticket: Option<crate::git_exchange::ExchangeTicket>,
     /// EAP-FR-JHGK: the terminal launcher and container of a remote turn.
     pub remote_terminals: Option<(Box<dyn TerminalContainerLauncher>, TerminalContainerSpec)>,
     pub host_directory: PathBuf,
@@ -68,17 +73,19 @@ fn transport_failure(error: &TransportError) -> AgentExecutionError {
     }
 }
 
-/// EAP-FR-DOAB: the client capabilities of a `served_workspace` turn.
-fn client_capabilities(terminal: bool) -> Value {
+/// EAP-FR-DOAB: the client capabilities of a turn. A `served_workspace`
+/// turn serves the file system, and a terminal where its image is known. A
+/// `git_branch` turn serves neither.
+fn client_capabilities(terminal: bool, served: bool) -> Value {
     json!({
-        "fs": { "readTextFile": true, "writeTextFile": true },
-        "terminal": terminal,
+        "fs": { "readTextFile": served, "writeTextFile": served },
+        "terminal": terminal && served,
     })
 }
 
 /// EAP-FR-HCSR: the two text blocks of a fresh prompt.
-fn prompt_blocks(instruction: &str, document: &[u8]) -> Value {
-    let lead = format!("{instruction}\n\n{}", protocol::RESPONSE_CONTRACT.as_str());
+fn prompt_blocks(instruction: &str, contract: &str, document: &[u8]) -> Value {
+    let lead = format!("{instruction}\n\n{contract}");
     json!([
         { "type": "text", "text": lead },
         { "type": "text", "text": String::from_utf8_lossy(document) },
@@ -323,9 +330,33 @@ where
     ));
     let limit = Duration::from_millis(request.task.execution.timeout_ms);
     let watch = stop.watch(request.cancellation.clone(), limit, done.clone());
-    let result = connected(collaborators, connector, &request, &mut plan, &stop, &emitter).await;
+    let mut result =
+        connected(collaborators, connector, &request, &mut plan, &stop, &emitter).await;
     done.store(true, Ordering::SeqCst);
     watch.abort();
+
+    // EAP-FR-SKNF: a completed work-kind turn applies the exchange branch.
+    if let (Some(ticket), Ok(execution)) = (&plan.ticket, &result) {
+        match super::super::exchange_turn::apply(
+            sink,
+            request.exchange.as_ref(),
+            ticket,
+            &plan.host_directory,
+            request.turn_kind,
+            execution,
+        )
+        .await
+        {
+            Ok(Some(applied)) => {
+                let fetched = super::super::exchange_turn::fetched_summary(ticket, &applied);
+                emitter.emit(CHANNEL_EXECUTOR, ActivityKind::Exchange, &fetched, &fetched);
+                let written = super::super::exchange_turn::applied_summary(ticket, &applied);
+                emitter.emit(CHANNEL_EXECUTOR, ActivityKind::Exchange, &written, &written);
+            }
+            Ok(None) => {}
+            Err(error) => result = Err(error),
+        }
+    }
 
     // EAC-FR-ZVRP: a durable failure is the turn's error, after the close.
     if let Some(mut failure) = emitter.take_durable_failure() {
@@ -376,6 +407,25 @@ where
     );
     emitter.emit(CHANNEL_EXECUTOR, ActivityKind::Invocation, &invocation, &invocation);
     emitter.record(LogLevel::Info, "acp turn started", "initialize", "started", log_fields! {});
+
+    // EAP-FR-SKNF: the exchange branch, before `initialize`, and the task
+    // document that names it.
+    if plan.git_branch {
+        let ticket = super::super::exchange_turn::prepare(
+            &emitter.log,
+            request.exchange.as_ref(),
+            &plan.host_directory,
+        )
+        .await?;
+        let pushed = super::super::exchange_turn::pushed_summary(&ticket);
+        emitter.emit(CHANNEL_EXECUTOR, ActivityKind::Exchange, &pushed, &pushed);
+        plan.document = super::super::exchange_turn::exchange_document(&request.task, &ticket)
+            .map_err(AgentExecutionError::RequestTooLarge)?;
+        plan.ticket = Some(ticket);
+        if stop.cause().is_some() {
+            return Ok(stopped_early(stop));
+        }
+    }
 
     let connect_limit = match plan.endpoint {
         AcpEndpoint::Stdio { .. } => collaborators.stdio_connect_limit,
@@ -428,6 +478,7 @@ where
         desk: request.permissions.clone(),
         answer: Mutex::new(Default::default()),
         replaying: AtomicBool::new(false),
+        served: !plan.git_branch,
     });
     let mut connection =
         JsonRpcConnection::new(transport, Box::new(AcpClient { state: state.clone() }));
@@ -450,7 +501,11 @@ where
 
     // EAP-FR-HCSR: one prompt with the two text blocks.
     state.begin_prompt();
-    let blocks = prompt_blocks(&request.task.instruction, &plan.document);
+    let contract = match plan.git_branch {
+        true => protocol::EXCHANGE_RESPONSE_CONTRACT.as_str(),
+        false => protocol::RESPONSE_CONTRACT.as_str(),
+    };
+    let blocks = prompt_blocks(&request.task.instruction, contract, &plan.document);
     let end = prompt(&mut connection, stop, &session_id, blocks, collaborators.cancel_grace).await;
     emitter.flush_message();
     let lost = end == PromptEnd::Lost;
@@ -512,7 +567,7 @@ where
     S: LogSink + Clone + Send + Sync + 'static,
 {
     let emitter = &state.emitter;
-    let capabilities = client_capabilities(plan.terminal_known);
+    let capabilities = client_capabilities(plan.terminal_known, !plan.git_branch);
     let answer =
         match unless_stopped(stop, initialize(connection, capabilities, connect_limit)).await {
             None => return Err(Early::Stopped),
@@ -569,19 +624,33 @@ mod tests {
     // where a terminal image is known.
     #[test]
     fn the_client_capabilities_follow_the_terminal_image() {
-        let with = client_capabilities(true);
+        let with = client_capabilities(true, true);
         assert_eq!(with["fs"]["readTextFile"], true);
         assert_eq!(with["fs"]["writeTextFile"], true);
         assert_eq!(with["terminal"], true);
-        assert_eq!(client_capabilities(false)["terminal"], false);
+        assert_eq!(client_capabilities(false, true)["terminal"], false);
         assert_eq!(with.as_object().unwrap().len(), 2, "no other capability");
+    }
+
+    // EAP-FR-DOAB: a `git_branch` turn declares no file system and no
+    // terminal, whatever image is known.
+    #[test]
+    fn a_git_branch_turn_declares_nothing() {
+        let none = client_capabilities(true, false);
+        assert_eq!(none["fs"]["readTextFile"], false);
+        assert_eq!(none["fs"]["writeTextFile"], false);
+        assert_eq!(none["terminal"], false);
     }
 
     // EAP-FR-HCSR: two text blocks: the instruction with the response
     // contract, and the task document.
     #[test]
     fn a_fresh_prompt_has_two_text_blocks() {
-        let blocks = prompt_blocks("Fix the bug.", br#"{"protocol_version":1}"#);
+        let blocks = prompt_blocks(
+            "Fix the bug.",
+            protocol::RESPONSE_CONTRACT.as_str(),
+            br#"{"protocol_version":1}"#,
+        );
         let blocks = blocks.as_array().unwrap();
         assert_eq!(blocks.len(), 2);
         assert!(blocks.iter().all(|b| b["type"] == "text"));

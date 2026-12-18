@@ -922,7 +922,8 @@ mod tests {
             | R::ExecutionTimeout
             | R::AgentExited
             | R::AgentTerminated
-            | R::UnreadableAnswer => (false, false),
+            | R::UnreadableAnswer
+            | R::ExchangeFailed => (false, false),
         };
         for reason in [
             R::AuthorPause,
@@ -936,6 +937,7 @@ mod tests {
             R::AgentExited,
             R::AgentTerminated,
             R::UnreadableAnswer,
+            R::ExchangeFailed,
         ] {
             let (in_place, review) = expected(reason);
             assert_eq!(stops_in_place(reason), in_place, "{reason:?} stops in place");

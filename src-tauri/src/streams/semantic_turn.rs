@@ -193,6 +193,7 @@ async fn execute<R: tauri::Runtime>(
     let request = AgentExecutionRequest {
         steering: None,
         permissions: None,
+        exchange: None,
         // GXD-FR-SHNW / EAC-FR-QYBJ: a stream update is not a graduation run,
         // so it names no sandbox scope and launches through Docker.
         sandbox_scope: None,

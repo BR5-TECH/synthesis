@@ -291,6 +291,8 @@ export function interruptionCause(reason: GraduationInterruptionReason): string 
       return "the agent's answer could not be read";
     case "launch_failed":
       return "the agent turn could not start";
+    case "exchange_failed":
+      return "the exchange branch failed";
     case "retryable_failure":
       return "the cause was not recorded";
   }

@@ -66,7 +66,7 @@ pub enum MismatchType {
     // Configuration errors: the protocol modes (ACM-FR-TWVM).
     BothModeOptions,
     UnknownProtocol,
-    ModeUnsupported,
+    ListenFailed,
     // Protocol steps (ACM-FR-ISWY, ACM-FR-UOIL).
     UnexpectedRequest,
     AnswerContent,
@@ -144,6 +144,13 @@ impl FailureRecord {
             actual_length: None,
             mismatch_type: Some(mismatch_type),
         }
+    }
+
+    /// ACM-FR-ISWY: a server mode got a request that no step accounts for,
+    /// for example an `acp-http` call that does not send back the cookie of
+    /// its connection. No step index applies.
+    pub fn protocol_transport(mismatch_type: MismatchType) -> Self {
+        FailureRecord { index: None, ..Self::protocol_mismatch(0, mismatch_type) }
     }
 
     /// The wire form: one compact object, one newline, nothing else.

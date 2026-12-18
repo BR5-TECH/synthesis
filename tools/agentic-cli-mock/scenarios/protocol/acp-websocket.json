@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "bearer": "mock-secret",
+  "agent": { "load_session": false, "resume": true, "close": true },
+  "session_id": "ws-session",
+  "prompts": [
+    {
+      "steps": [
+        { "say": "Reading the task." },
+        {
+          "request": {
+            "method": "session/request_permission",
+            "params": {
+              "toolCall": { "toolCallId": "edit-1", "title": "Edit README.md", "kind": "edit" },
+              "options": [
+                { "optionId": "allow-once", "name": "Allow", "kind": "allow_once" },
+                { "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }
+              ]
+            },
+            "holds": "allow-once"
+          }
+        },
+        { "say": "{\"status\":\"done\"}" }
+      ],
+      "stop_reason": "end_turn"
+    }
+  ]
+}

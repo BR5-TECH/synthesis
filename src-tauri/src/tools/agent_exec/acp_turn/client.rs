@@ -47,6 +47,9 @@ pub(super) struct TurnState<S: LogSink + Clone + Send + Sync + 'static> {
     pub answer: Mutex<Answer>,
     /// EAP-FR-NLZD: set while `session/load` replays the session.
     pub replaying: AtomicBool,
+    /// EAP-FR-DOAB: whether the turn serves files and terminals. A
+    /// `git_branch` turn serves neither.
+    pub served: bool,
 }
 
 impl<S: LogSink + Clone + Send + Sync + 'static> TurnState<S> {
@@ -377,6 +380,12 @@ impl<S: LogSink + Clone + Send + Sync + 'static> IncomingHandler for AcpClient<S
         params: &'a Value,
     ) -> BoxFuture<'a, Result<Value, (i64, String)>> {
         Box::pin(async move {
+            if !self.state.served && (method.starts_with("fs/") || method.starts_with("terminal/"))
+            {
+                // EAP-FR-DOAB: a `git_branch` turn declared no such capability.
+                self.state.refused(method, "not_served");
+                return Err((METHOD_NOT_FOUND, "method not found".to_string()));
+            }
             match method {
                 "fs/read_text_file" => self.read_file(params),
                 "fs/write_text_file" => self.write_file(params),

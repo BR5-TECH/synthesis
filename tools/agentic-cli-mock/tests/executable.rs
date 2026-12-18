@@ -1022,8 +1022,9 @@ fn the_manifest_keeps_the_crate_independent_of_the_application() {
         "this crate is its own workspace root and declares no membership"
     );
 
-    // Exactly the dependency set ACM-FR-01 allows: a JSON reader and a base64
-    // codec, plus a test-only temp-directory helper.
+    // ACM-FR-01: a JSON reader and a base64 codec, the runtime, HTTP/1.1 and
+    // WebSocket crates of the server modes (ACM-FR-TKDQ), and no crate that
+    // links a system library: no TLS stack and no HTTP client.
     let (runtime, development) =
         manifest.split_once("[dev-dependencies]").expect("manifest declares dev-dependencies");
     let runtime = runtime.split_once("[dependencies]").expect("manifest declares dependencies").1;
@@ -1031,7 +1032,9 @@ fn the_manifest_keeps_the_crate_independent_of_the_application() {
     for crate_name in ["serde", "serde_json", "base64"] {
         assert!(runtime.contains(crate_name), "missing {crate_name}");
     }
-    for forbidden in ["tauri", "git2", "keyring", "ureq", "reqwest", "tokio"] {
+    for forbidden in
+        ["tauri", "git2", "keyring", "ureq", "reqwest", "rustls", "native-tls", "openssl", "client"]
+    {
         assert!(!runtime.contains(forbidden), "{forbidden} is not permitted in this crate");
     }
     assert!(development.contains("tempfile"));

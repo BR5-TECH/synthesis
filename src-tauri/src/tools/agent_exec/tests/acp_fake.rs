@@ -470,6 +470,7 @@ fn collaborators(
         session_limit: Duration::from_secs(30),
         cancel_grace: Duration::from_secs(10),
         close_limit: Duration::from_secs(10),
+        ..ProtocolCollaborators::default()
     }
 }
 
@@ -488,10 +489,34 @@ pub(super) fn run_turn(
     task: AgentTaskRequest,
     adjust: impl FnOnce(&mut AgentExecutionRequest),
 ) -> TurnRun {
+    run_turn_on(true, harness, agent, terminals, task, adjust)
+}
+
+/// Run one turn on a runtime with the real clock. A turn that does blocking
+/// work (the git branch exchange) needs it: a paused clock moves on while a
+/// blocking task runs, so every limit would pass at once.
+pub(super) fn run_live_turn(
+    harness: &Harness,
+    agent: &Arc<FakeAgent>,
+    task: AgentTaskRequest,
+    adjust: impl FnOnce(&mut AgentExecutionRequest),
+) -> TurnRun {
+    run_turn_on(false, harness, agent, None, task, adjust)
+}
+
+fn run_turn_on(
+    paused: bool,
+    harness: &Harness,
+    agent: &Arc<FakeAgent>,
+    terminals: Option<Arc<FakeTerminals>>,
+    task: AgentTaskRequest,
+    adjust: impl FnOnce(&mut AgentExecutionRequest),
+) -> TurnRun {
     let activity = Arc::new(CollectedActivity::default());
     let mut request = AgentExecutionRequest {
         steering: None,
         permissions: None,
+        exchange: None,
         sandbox_scope: None,
         turn_kind: TurnKind::Work,
         execution_directory: harness.workspace(),
@@ -507,7 +532,7 @@ pub(super) fn run_turn(
         .with_protocol(collaborators(agent, terminals));
     let result = tokio::runtime::Builder::new_current_thread()
         .enable_all()
-        .start_paused(true)
+        .start_paused(paused)
         .build()
         .expect("runtime")
         .block_on(async {

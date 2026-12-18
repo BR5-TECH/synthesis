@@ -176,6 +176,7 @@ async fn probe(
             AgentExecutionRequest {
                 steering: None,
                 permissions: None,
+                exchange: None,
                 sandbox_scope: Some(scope.clone()),
                 turn_kind,
                 execution_directory: directory.to_path_buf(),
@@ -410,6 +411,7 @@ fn sandbox_real_a_turn_that_outlives_its_answer_is_stopped_and_completes() {
                 AgentExecutionRequest {
                     steering: None,
                     permissions: None,
+                    exchange: None,
                     sandbox_scope: Some(scope.clone()),
                     turn_kind: TurnKind::Work,
                     execution_directory: workspace.clone(),

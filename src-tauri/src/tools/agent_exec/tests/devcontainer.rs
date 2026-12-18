@@ -168,6 +168,7 @@ fn run_dev_with(
         AgentExecutionRequest {
             steering: None,
             permissions: None,
+            exchange: None,
             sandbox_scope: scope,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: harness.workspace(),

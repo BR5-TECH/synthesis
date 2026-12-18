@@ -51,6 +51,7 @@ pub mod flow_validation;
 pub mod fonts;
 pub mod fs;
 pub mod git;
+pub mod git_exchange;
 pub mod github_polling;
 pub mod github_publication;
 pub mod github_tokens;

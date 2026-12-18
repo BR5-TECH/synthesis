@@ -41,6 +41,9 @@ use support::*;
 #[path = "../mock_tests/mod.rs"]
 mod mock_tests;
 
+mod a2a_fake;
+mod a2a_turns;
+mod acp_exchange;
 mod acp_fake;
 mod acp_turns;
 mod acp_turns_tools;

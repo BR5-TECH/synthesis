@@ -2,7 +2,7 @@
 //!
 //! The single entry point of the executor hands a protocol resolution here. An
 //! `acp` backend runs its turn over the transport of the backend's record; an
-//! `a2a` backend is refused, because this build has no A2A executor yet.
+//! `a2a` backend runs its turn through `a2a_turn`.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -15,10 +15,10 @@ use crate::protocol_exec::acp::container::StdioContainerSpec;
 use crate::protocol_exec::acp::exec::{TerminalContainerLauncher, TerminalContainerSpec};
 
 mod client;
-mod emit;
-mod outcome;
+pub(super) mod emit;
+pub(super) mod outcome;
 mod served_fs;
-mod stop;
+pub(super) mod stop;
 mod terminals;
 mod turn;
 mod updates;
@@ -54,6 +54,13 @@ pub struct ProtocolCollaborators {
     pub cancel_grace: Duration,
     /// How long the close of the transport may take.
     pub close_limit: Duration,
+    /// EAA-FR-TXOD: how long one A2A call, or the opening of its stream, may
+    /// take.
+    pub a2a_request_limit: Duration,
+    /// EAA-FR-ZGLC: the waits before each `SubscribeToTask`.
+    pub a2a_resubscribe_delays: Vec<Duration>,
+    /// EAA-FR-UJOB: how long the answer to `CancelTask` may take.
+    pub a2a_cancel_grace: Duration,
 }
 
 impl Default for ProtocolCollaborators {
@@ -73,6 +80,13 @@ impl Default for ProtocolCollaborators {
             session_limit: Duration::from_secs(60),
             cancel_grace: Duration::from_secs(10),
             close_limit: Duration::from_secs(10),
+            a2a_request_limit: Duration::from_secs(30),
+            a2a_resubscribe_delays: vec![
+                Duration::from_secs(1),
+                Duration::from_secs(2),
+                Duration::from_secs(4),
+            ],
+            a2a_cancel_grace: Duration::from_secs(5),
         }
     }
 }
@@ -134,9 +148,6 @@ impl AgentCliExecutor {
         request.task.validate().map_err(AgentExecutionError::TaskInvalid)?;
         let document =
             request.task.to_stdin_bytes().map_err(AgentExecutionError::RequestTooLarge)?;
-        if route.protocol == Protocol::A2a {
-            return Err(protocol_unsupported(&route.backend_id));
-        }
         let collaborators = match &self.protocol {
             Some(held) => held.clone(),
             None => Arc::new(ProtocolCollaborators::default()),
@@ -147,10 +158,12 @@ impl AgentCliExecutor {
             &route.backend_id,
         )
         .map_err(|code| launch_failed(code, None))?;
-        // EAP-FR-SKNF: the git branch exchange comes with a later increment.
-        if launch.record.code_exchange == CodeExchange::GitBranch {
-            return Err(protocol_unsupported(&route.backend_id));
+        if route.protocol == Protocol::A2a || launch.record.protocol == Protocol::A2a {
+            return self.launch_a2a(sink, context, request, launch, collaborators, started).await;
         }
+        // EAP-FR-SKNF, EAP-FR-DOAB: a `git_branch` backend serves no file and
+        // no terminal, and its code moves through the exchange branch.
+        let git_branch = launch.record.code_exchange == CodeExchange::GitBranch;
         let directory = self.validate_directory(context.fs, &request.execution_directory)?;
         let transport = transport_id(launch.record.transport);
         let root = match launch.record.transport {
@@ -210,6 +223,7 @@ impl AgentCliExecutor {
                 launch.record.workspace_image.clone(),
             ),
         };
+        let terminal_image = terminal_image.filter(|_| !git_branch);
         let remote_terminals = match (&endpoint, &terminal_image) {
             (AcpEndpoint::Stdio { .. }, _) | (_, None) => None,
             (_, Some(image)) => Some((
@@ -231,6 +245,8 @@ impl AgentCliExecutor {
             bearer: launch.bearer,
             policy: launch.record.permission_policy,
             terminal_known: terminal_image.is_some(),
+            git_branch,
+            ticket: None,
             remote_terminals,
             host_directory: directory,
             root,

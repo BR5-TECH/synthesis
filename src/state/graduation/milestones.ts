@@ -29,8 +29,14 @@ export interface CurrentTurn {
 /** GRU-FR-JHVX: the one kind the list reads. */
 export const MILESTONE_KIND = "milestone";
 
-/** GRU-FR-YMMF: the one kind the progress line reads. */
+/** GRU-FR-YMMF: the kind of the agent's own progress text. */
 export const MESSAGE_KIND = "message";
+
+/**
+ * RSG-FR-WBCO: the kind of a step of the git branch exchange. The progress
+ * line reads it with `message`, so the newer of the two is the line.
+ */
+export const EXCHANGE_KIND = "exchange";
 
 /** GRU-FR-WQHM: the largest plan the executor delivers (EAC-FR-VCBJ). */
 const MAX_TITLES = 5;

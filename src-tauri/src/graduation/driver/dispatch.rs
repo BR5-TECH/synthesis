@@ -80,6 +80,20 @@ pub(super) async fn execute<R: tauri::Runtime>(
         sandbox_scope: Some(crate::tools::agent_exec::sandbox::SandboxScope {
             queue_key: run.queue_key(),
         }),
+        // GBX-FR-WTHN / GBX-FR-MRUE: a backend that exchanges its code through
+        // a git branch uses the run's branch on the project's GitHub remote.
+        // The snapshot keeps out what the run does not commit.
+        exchange: Some(crate::tools::agent_exec::exchange_turn::ExchangeScope {
+            run_id: run.id.clone(),
+            remote: Arc::new(crate::git_exchange::GithubExchangeRemote {
+                app: app.clone(),
+                project_key: run.project_key.clone(),
+            }),
+            ignored: Arc::new(|path: &str| {
+                super::checks_folder::is_check_path(path)
+                    || crate::graduation::plan_updates::scratch::is_scratch_path(path)
+            }),
+        }),
         execution_directory: execution_directory.to_path_buf(),
         task,
         supplementary_mount: None,

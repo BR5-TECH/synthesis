@@ -23,6 +23,7 @@ use crate::tools::agent_exec::{
     AgentExecution, AgentExecutionError, AgentExecutionRequest, ProcessOutcome, TurnKind,
 };
 
+mod a2a_escalation;
 mod activity_stream;
 mod archive_support;
 mod blocking;
@@ -467,6 +468,8 @@ struct Seen {
     semantic_mount: bool,
     /// GXD-FR-SHNW: the run queue the dispatch named as its sandbox scope.
     sandbox_scope: Option<String>,
+    /// GBX-FR-WTHN: the run whose exchange branch the dispatch named.
+    exchange_run: Option<String>,
     /// EAC-FR-DWBS: the project key the dispatch named its VM with.
     project_key: String,
     /// EAC-FR-43: the result contract the task named.
@@ -696,6 +699,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
             resume_vendor: request.task.resume.as_ref().and_then(|resume| resume.vendor.clone()),
             semantic_mount: request.supplementary_mount.is_some(),
             sandbox_scope: request.sandbox_scope.as_ref().map(|scope| scope.queue_key.clone()),
+            exchange_run: request.exchange.as_ref().map(|scope| scope.run_id.clone()),
             project_key: project_key.to_string(),
             result_contract: request.task.result_contract,
         });

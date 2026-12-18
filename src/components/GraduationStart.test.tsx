@@ -114,6 +114,8 @@ const windowCommands = () =>
       c !== "list_graduation_queue" &&
       // GSD-FR-DCLQ: the OpenSpec status read is one of the reads of an open.
       c !== "get_openspec_status" &&
+      // GSD-FR-YDJG: the stage agents read is one of the reads of an open.
+      c !== "get_project_agentic_stage_integrations" &&
       c !== "append_log_records",
   );
 

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "card": {
+    "name": "Mock A2A agent",
+    "description": "A scripted A2A agent of agentic-cli-mock.",
+    "version": "1.0.0",
+    "supportedInterfaces": [
+      { "url": "{base_url}/", "protocolBinding": "JSONRPC", "protocolVersion": "1.0" }
+    ],
+    "capabilities": { "streaming": true, "pushNotifications": false },
+    "defaultInputModes": ["text/plain", "application/json"],
+    "defaultOutputModes": ["text/plain", "application/json"],
+    "skills": [
+      { "id": "implement", "name": "Implement", "description": "Implements a task.", "tags": ["code"] }
+    ]
+  },
+  "turns": [
+    {
+      "events": [
+        { "task": { "state": "TASK_STATE_SUBMITTED" } },
+        { "status": { "state": "TASK_STATE_WORKING", "text": "Reading the task." } },
+        {
+          "status": {
+            "state": "TASK_STATE_INPUT_REQUIRED",
+            "text": "Which database do I use?",
+            "data": {
+              "reason": "The task does not name a database.",
+              "questions": [{ "id": "q1", "text": "Which database do I use?", "options": ["PostgreSQL", "SQLite"] }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "holds": "PostgreSQL",
+      "events": [
+        { "status": { "state": "TASK_STATE_WORKING", "text": "Using PostgreSQL." } },
+        {
+          "artifact": {
+            "name": "result",
+            "data": { "outcome": "completed", "summary": "Done with PostgreSQL." },
+            "last_chunk": true
+          }
+        },
+        { "status": { "state": "TASK_STATE_COMPLETED" } }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+/* PAS-FR-QHEN through PAS-FR-OYCL: the Protocol backends part of the Agentic
+   AI section. It sits below the CLI tabs, with a gap that marks it as a part
+   of its own. Each row is one button, so the whole row opens the dialog. It
+   has no width limit of its own: it takes the full width of the section, as
+   the CLI tab strip and the tab panel above it do, so the right edges align. */
+.protocol-backends { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-8); min-width: 0; }
+.protocol-backends__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.protocol-backends__title { margin: 0; font-size: var(--fs-ui-md); font-weight: 600; color: var(--fg-1); }
+.protocol-backends__intro { margin: 0 0 var(--sp-1); }
+.protocol-backends__empty { margin: 0; padding: var(--sp-3) var(--sp-4); border: 1px dashed var(--border-1); border-radius: var(--r-md); }
+.protocol-backends__error { display: flex; align-items: center; gap: var(--sp-3); margin: 0; color: var(--danger); font-size: var(--fs-ui-sm); }
+.protocol-backends__list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border-1); border-radius: var(--r-md); background: var(--bg-panel); overflow: hidden; }
+.protocol-backends__list > li + li { border-top: 1px solid var(--border-1); }
+
+/* The name takes the free space; the chips, the state, and the stage marks
+   keep their columns, so the marks of every row line up under each other. */
+.protocol-backend {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px 140px auto;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: var(--sp-2) var(--sp-4);
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.protocol-backend:hover { background: var(--bg-sunken); }
+.protocol-backend:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.protocol-backend__name { font-size: var(--fs-ui-sm); font-weight: 600; color: var(--fg-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.protocol-backend__protocol { display: inline-flex; align-items: center; gap: var(--sp-1-5); }
+.protocol-backend__transport { font-size: var(--fs-ui-xs); color: var(--fg-2); }
+.protocol-backend .badge { justify-self: start; }
+.protocol-backend__marks { display: inline-flex; gap: var(--sp-1); }
+/* PAS-FR-OYCL: a stage that the backend serves reads in the success colour;
+   a dash reads quiet. The letter keeps the mark readable without colour. */
+.protocol-backend__mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 30px; padding: 1px 4px;
+  border-radius: var(--r-xs);
+  font-family: var(--font-mono); font-size: var(--fs-ui-xs);
+  color: var(--fg-3); background: var(--bg-sunken);
+}
+.protocol-backend__mark--serves { color: var(--ok); background: var(--ok-soft); }
+
+/* PAS-FR-EAJR: the backend dialog. `.modal.modal--wide` is the bounded flex
+   column, and `.mcp-dialog` gives the field grid and the form width. */
+.protocol-dialog .modal__body { overflow-y: auto; }
+.protocol-dialog__group { border: 0; margin: 0 0 var(--sp-5); padding: 0; min-width: 0; }
+.protocol-dialog__group:disabled { opacity: 0.55; }
+.protocol-dialog__group-title {
+  width: 100%;
+  margin-bottom: var(--sp-3);
+  padding: 0 0 var(--sp-1);
+  border-bottom: 1px solid var(--border-1);
+  font-size: var(--fs-ui-sm); font-weight: 600; color: var(--fg-1);
+}
+.protocol-dialog__verify { display: flex; align-items: center; gap: var(--sp-3); margin-left: calc(130px + var(--sp-3)); }
+.protocol-dialog__status { margin: 0; font-size: var(--fs-ui-xs); color: var(--fg-2); }
+.protocol-dialog__status--ok { color: var(--ok); }
+.protocol-dialog__verify-error { margin: var(--sp-1) 0 0 calc(130px + var(--sp-3)); }
+.protocol-dialog__facts { margin: 0 0 var(--sp-2); font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.protocol-dialog__agent-name { font-weight: 600; color: var(--fg-1); }
+.protocol-dialog__warning { margin: 0 0 var(--sp-2); font-size: var(--fs-ui-xs); color: var(--warn); }
+.protocol-dialog__skills { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1-5); }
+.protocol-dialog__skill { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1-5); }
+.protocol-dialog__skill-name { font-size: var(--fs-ui-sm); color: var(--fg-1); }
+.protocol-dialog__skill-description { flex-basis: 100%; font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.protocol-dialog__stage { display: grid; grid-template-columns: 130px minmax(0, 280px) 1fr; gap: var(--sp-3); align-items: center; margin-bottom: var(--sp-2); }
+.protocol-dialog__stage .mcp-dialog__label { padding-top: 0; }
+.protocol-dialog__suits { font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.protocol-dialog__suits--yes { color: var(--ok); }
+.protocol-dialog__choices { display: flex; flex-direction: column; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.protocol-dialog__choice { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.protocol-dialog__choice input { margin-top: 3px; }
+.protocol-dialog__choice-text { display: flex; flex-direction: column; gap: 2px; }
+.protocol-dialog__statement { margin: 0; color: var(--fg-2); }
+.protocol-dialog__terminal { margin-top: var(--sp-2); }
+.protocol-dialog__pending { margin: 0 0 var(--sp-3); }
+.protocol-dialog__actions { display: flex; align-items: center; gap: var(--sp-2); }
+.protocol-dialog__confirm { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.protocol-dialog__done { margin-left: auto; }

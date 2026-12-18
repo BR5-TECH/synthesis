@@ -793,4 +793,5 @@ mod gateway;
 mod idle;
 mod project_stop;
 mod reuse;
+mod stdio;
 mod unconfirmed;

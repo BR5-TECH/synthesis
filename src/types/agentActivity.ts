@@ -50,7 +50,13 @@ export type AgentActivityKind =
   | "finished"
   | "error"
   | "diagnostic"
-  | "unrecognized";
+  | "unrecognized"
+  // EAC-FR-NBVE: the kinds of a protocol agent turn.
+  | "plan"
+  | "steering"
+  | "permission_request"
+  | "permission_decision"
+  | "exchange";
 
 /** AGV-FR-11: what a consumer is told when a run's activity changed. */
 export interface AgentActivityState {

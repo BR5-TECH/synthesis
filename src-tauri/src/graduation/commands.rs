@@ -282,6 +282,20 @@ pub fn pause_graduation_run<R: tauri::Runtime>(
     if let Some(state) = app.try_project_store::<GraduationState>() {
         state.cancel_run(&run_id, GraduationInterruptionReason::AuthorPause);
     }
+    // RST-FR-KCPL: a message that waits is not delivered to a paused run.
+    steering::undeliver_queued(&app, &run_id);
+    // GXD-FR-HWRK: no permission waits on a paused run. Each wait ends with
+    // no answer, so the executor answers the agent `cancelled`.
+    let cancelled = live_turn::cancel_pending(&run_id);
+    if cancelled > 0 {
+        logging::log_info(
+            &app,
+            &BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "graduation cancelled the pending permissions of a paused run",
+            log_fields! { "run_id" => run_id.clone(), "count" => cancelled },
+        );
+    }
     // GXD-FR-TJRV: a run paused in the review resumes at the review.
     if run.state == GraduationRunState::Reviewing {
         run.checkpoint.resume_part = Some(driver::phases::PART_REVIEW.to_string());
@@ -539,6 +553,9 @@ pub fn revert_graduation_run<R: tauri::Runtime>(
     // turn continues on a branch that no longer holds that work.
     if run.state.is_terminal() {
         runs::save_run(&app, &mut run)?;
+        // GRD-FR-LCWE: a reverted run has its exchange branch deleted. A run
+        // that is not ended yet has it deleted by its discard below.
+        super::exchange_cleanup::delete_run_exchange_branch(&app, &run);
     } else {
         end_discarded(&app, &mut run)?;
     }
@@ -810,6 +827,9 @@ pub(crate) fn build_run(
         },
         observability,
         escalation: None,
+        steering: Vec::new(),
+        live_turn: None,
+        pending_permissions: Vec::new(),
         blocker: None,
         interruption: None,
         restarted_from_run_id: None,

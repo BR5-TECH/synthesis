@@ -53,6 +53,8 @@ import {
   type DestinationInput,
 } from "./GraduationStart/destination";
 import { DirectChoice, directBlocker } from "./GraduationStart/direct";
+import { StageAgentLines } from "./GraduationStart/stageAgents";
+import { parseBackendStartRefusal, type BackendStartRefusal } from "./protocolBackendText";
 import { BRANCHES_FAILED_ID, NewStreamFields } from "./GraduationStart/newStream";
 import {
   CHANGE_NAME_REFUSALS,
@@ -123,6 +125,8 @@ export function GraduationStart({
   const [busy, setBusy] = useState(false);
   // GSD-FR-RFIG: a refusal in words, or an OpenSpec failure for its notice.
   const [error, setError] = useState<string | OpenSpecFailure | null>(null);
+  /** GSD-FR-RMIL: a protocol backend refusal, under the line of its stage. */
+  const [backendRefusal, setBackendRefusal] = useState<BackendStartRefusal | null>(null);
   /** GSD-FR-QGTC: both New stream and Temporary stream make a stream here. */
   const makesStream = destination === "new" || destination === "temporary";
   /** GSD-FR-CXVA: whether the streams listing itself could not be read. */
@@ -386,6 +390,7 @@ export function GraduationStart({
     startInFlight.current = true;
     setBusy(true);
     setError(null);
+    setBackendRefusal(null);
     setNameError(null);
     setChangeError(null);
     let createdStream: string | null = null;
@@ -459,7 +464,10 @@ export function GraduationStart({
       // GSD-FR-RFIG: an OpenSpec failure renders its notice.
       const failure = noticeFailureOf(reason);
       // GSD-FR-DCBH: a refusal of the change name renders against the field.
+      // GSD-FR-RMIL: a protocol backend refusal renders under its stage line.
+      const backend = parseBackendStartRefusal(text);
       if (CHANGE_NAME_REFUSALS.includes(code)) setChangeError(changeNameRefusalText(code));
+      else if (backend) setBackendRefusal(backend);
       else setError(failure ?? graduationErrorMessage(text));
       logError(["frontend"], "graduation could not be started", { draftId, code });
       // GSD-FR-BXKR: a missing Docker socket is also raised as an Error toast,
@@ -562,6 +570,9 @@ export function GraduationStart({
             An agent does the work this prompt asks for, in a work stream, and
             commits it there when a review lets it through.
           </p>
+
+          {/* GSD-FR-YDJG / GSD-FR-RMIL: the agent of each stage. */}
+          <StageAgentLines refusal={backendRefusal} />
 
           {streams === null && (
             <p className="t-ui-sm">Reading the project's work streams…</p>

@@ -82,6 +82,12 @@ pub fn transition<R: tauri::Runtime>(
     if releases {
         release_stream(app, run);
     }
+    // GRD-FR-LCWE: the exchange branch belongs to the run, so a run that
+    // completes or is discarded has it deleted. A `failed` run keeps it until
+    // the author discards the run.
+    if matches!(next, GraduationRunState::Completed | GraduationRunState::Discarded) {
+        super::exchange_cleanup::delete_run_exchange_branch(app, run);
+    }
     events::announce_queue(app, run);
     // GRD-FR-UESX: a run that is completed or discarded can leave its queue
     // idle, and an idle queue's sandbox VM stops (EAC-FR-LQRI). A `failed` run

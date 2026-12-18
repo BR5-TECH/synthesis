@@ -36,7 +36,6 @@ import {
   agenticStatus,
   canVerifyAgentic,
   cliConfigFor,
-  defaultAgenticBaseUrl,
   draftForIntegration,
   emptyDraft,
   isCodexTab,
@@ -45,6 +44,7 @@ import {
 } from "./agenticDraft";
 import { isAgenticVendorImplemented } from "./agenticImplemented";
 import { ToBeImplementedNotice } from "./ToBeImplementedNotice";
+import { ProtocolBackends } from "./ProtocolBackends";
 
 /**
  * The **Agentic AI** level of `specifications/ui/AII-ai-integrations.md`
@@ -127,7 +127,7 @@ export function AgenticAiIntegrations() {
       setActionErrors((prev) => ({ ...prev, [leaving.vendor]: "" }));
       // With no stored path to fall back to, detection is re-armed so
       // re-entering the tab offers its suggestion again.
-      if (leaving.kind === "cli" && !leaving.binaryPath) {
+      if (!leaving.binaryPath) {
         setDetected((prev) => ({ ...prev, [leaving.vendor]: false }));
         setDetectionEmpty((prev) => ({ ...prev, [leaving.vendor]: false }));
       }
@@ -151,7 +151,7 @@ export function AgenticAiIntegrations() {
   // AII-FR-17: a CLI tab with no stored path asks the backend to find one, once.
   // Detection persists nothing, so a value it produces is still only a candidate.
   useEffect(() => {
-    if (!current || current.kind !== "cli" || detected[current.vendor]) return;
+    if (!current || detected[current.vendor]) return;
     // AII-FR-OTQY: a tab that is not implemented invokes no operation.
     if (!isAgenticVendorImplemented(current.vendor)) return;
     if (gatewayOpen) return;
@@ -227,21 +227,16 @@ export function AgenticAiIntegrations() {
     }
   };
 
-  // The config carries the fields of the tab's own kind and no others
-  // (AII-FR-16).
-  const onVerify = async (target: AgenticVendorId, kind: "cli" | "api") => {
+  // AII-FR-20: the config carries the fields of the tab's own vendor and no
+  // others (AII-FR-16).
+  const onVerify = async (target: AgenticVendorId) => {
     const draft = drafts[target] ?? emptyDraft();
-    const key = draft.apiKey.trim();
     const stored = integrations?.find((i) => i.vendor === target);
     // AIC-FR-26: `{ path, oauthToken }` when the author supplied a new token,
     // `{ path }` when they are keeping the stored one — which the section can
     // send without ever having read it. Claude Code adds the open sub-tab's
     // shape (AII-FR-IUUM, AII-FR-DKDC).
-    const config: AgenticVerifyConfig =
-      kind === "cli"
-        ? cliConfigFor(stored, draft)
-        : { baseUrl: draft.baseUrl, apiKey: key === "" ? null : key };
-    await submitVerify(target, config);
+    await submitVerify(target, cliConfigFor(stored, draft));
   };
 
   // AII-FR-23: selections apply at once. A null `turnKind` sets the default
@@ -324,7 +319,7 @@ export function AgenticAiIntegrations() {
       setIntegrations(Array.isArray(list) ? list : []);
       setDrafts((prev) => ({
         ...prev,
-        [target]: { ...emptyDraft(), baseUrl: defaultAgenticBaseUrl(target) },
+        [target]: emptyDraft(),
       }));
       setConfigErrors((prev) => ({ ...prev, [target]: "" }));
       // Detection is deliberately suppressed rather than re-armed. AII-FR-26
@@ -385,7 +380,7 @@ export function AgenticAiIntegrations() {
         vendorBusy === "detecting" ||
         !canVerifyAgentic(current, draft)
       }
-      onClick={() => void onVerify(current.vendor, "cli")}
+      onClick={() => void onVerify(current.vendor)}
     >
       {vendorBusy === "verifying" ? "Verifying…" : "Verify"}
     </button>
@@ -404,15 +399,15 @@ export function AgenticAiIntegrations() {
   return (
     <section data-testid="agentic-level">
       <p className="t-p" style={{ marginBottom: 16 }}>
-        The agent backends Synthesis hands work to — a coding-agent CLI installed
-        here, or an agent-execution endpoint it reaches over the network.
-        Configure as many as you like; one is active at a time, and a project can
-        override that choice in its own settings.
+        The agent backends Synthesis hands work to — a coding-agent CLI
+        installed here, or a protocol agent backend reached through A2A or ACP.
+        Configure as many as you like; one CLI is active at a time, and a
+        project can override that choice in its own settings.
       </p>
 
       {integrations === null && <div className="t-muted">Loading…</div>}
 
-      {/* AII-FR-16: one strip, both kinds. */}
+      {/* AII-FR-16: one strip of CLI integrations. */}
       <div
         role="tablist"
         aria-label="Agentic AI"
@@ -425,7 +420,6 @@ export function AgenticAiIntegrations() {
             aria-selected={i.vendor === vendor}
             className="btn btn--ghost btn--sm"
             data-active={i.vendor === vendor}
-            data-kind={i.kind}
             // AII-FR-OTQY: still selectable, with a grayed label.
             data-unimplemented={!isAgenticVendorImplemented(i.vendor)}
             style={settingsTabStyle(
@@ -477,188 +471,123 @@ export function AgenticAiIntegrations() {
               </div>
             )}
 
-            {/* AII-FR-16: a tab renders the configuration fields of its own kind
-                and no others, in the same position either way. */}
-            {current.kind === "cli" ? (
-              <>
-                {/* AII-FR-IUUM: Claude Code chooses between its two credential
-                    shapes above the binary field. */}
-                {hasTokenField && (
-                  <ClaudeAuthTabs
-                    mode={draft.authMode}
-                    // AII-FR-53: a token typed under the sub-tab being left
-                    // goes with it, so neither field outlives the view it was
-                    // typed in.
-                    onChoose={(authMode) =>
-                      onEditDraft(
-                        current.vendor,
-                        authMode === "custom_gateway"
-                          ? { authMode, oauthToken: "" }
-                          : { authMode, gatewayToken: "" },
-                      )
-                    }
-                  />
-                )}
-                {/* AII-FR-LOYM: Codex chooses between its login folder and an
-                    access token above the binary field. Both sub-tabs keep the
-                    binary field. */}
-                {codex && (
-                  <CodexAuthTabs
-                    mode={draft.codexAuthMode}
-                    // AII-FR-53: a token typed under the Access token sub-tab
-                    // goes when the author leaves it.
-                    onChoose={(codexAuthMode) =>
-                      onEditDraft(current.vendor, { codexAuthMode, accessToken: "" })
-                    }
-                  />
-                )}
-                {/* AII-FR-IUUM: the Custom Gateway sub-tab runs no binary, so it
-                    renders no binary field. */}
-                {!(hasTokenField && draft.authMode === "custom_gateway") && (
-                  <div
-                    className="picker-field"
-                    style={{ marginBottom: hasTokenField || codexTokenRow ? 10 : 4 }}
-                  >
-                    <label
-                      className="picker-field__label"
-                      htmlFor={`agentic-path-${current.vendor}`}
-                    >
-                      Binary
-                    </label>
-                    {/* AII-FR-16: Verify occupies the same position in every tab,
-                        so this row centres its controls exactly as the token row
-                        and the API key row do. Without it Verify sits 3px higher
-                        here than on the Claude Code tab. */}
-                    <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                      <input
-                        id={`agentic-path-${current.vendor}`}
-                        className="input input--mono"
-                        spellCheck={false}
-                        autoComplete="off"
-                        placeholder={`path to the ${current.displayName} CLI`}
-                        value={draft.path}
-                        onChange={(e) =>
-                          onEditDraft(current.vendor, { path: e.target.value })
-                        }
-                        style={{ flex: 1 }}
-                      />
-                      {/* AII-FR-18: a path of the author's own, typed or picked. */}
-                      <button
-                        className="btn btn--ghost btn--sm"
-                        onClick={() => void onBrowse(current.vendor)}
-                      >
-                        Browse…
-                      </button>
-                      {/* AII-FR-49: where a token field follows, Verify sits on it
-                          instead, so the path and the credential are submitted as
-                          one act rather than two. */}
-                      {/* AII-FR-RNSO: Codex's Login folder sub-tab keeps Verify
-                          on the binary row. */}
-                      {codex && !codexTokenRow && codexVerifyButton}
-                      {!hasTokenField && !codex && (
-                        <button
-                          className="btn btn--default btn--sm"
-                          disabled={
-                            vendorBusy === "verifying" || vendorBusy === "detecting"
-                          }
-                          onClick={() => void onVerify(current.vendor, "cli")}
-                        >
-                          {vendorBusy === "verifying" ? "Verifying…" : "Verify"}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* AII-FR-RNSO / AII-FR-XXSQ: what the open Codex sub-tab
-                    renders below the binary field. */}
-                {codex && !codexTokenRow && <CodexLoginFolderNote />}
-                {codexTokenRow && (
-                  <CodexAccessTokenRow
-                    integration={current}
-                    draft={draft}
-                    onEdit={(patch) => onEditDraft(current.vendor, patch)}
-                    verifyButton={codexVerifyButton}
-                  />
-                )}
-
-                {/* AII-FR-49 .. AII-FR-53, AII-FR-PHFX, AII-FR-EJMG: the open
-                    sub-tab's credential row and the shared environment field.
-                    Rendered by this tab alone. */}
-                {hasTokenField && (
-                  <ClaudeCredentialRows
-                    integration={current}
-                    draft={draft}
-                    busy={vendorBusy === "working" ? "idle" : vendorBusy}
-                    onEdit={(patch) => onEditDraft(current.vendor, patch)}
-                    onVerify={() => void onVerify(current.vendor, "cli")}
-                  />
-                )}
-              </>
-            ) : (
-              <>
-                {/* AII-FR-19: prefilled for the named vendor, empty for Custom
-                    agent API, which is how a self-hosted deployment is pointed at. */}
-                <div className="picker-field" style={{ marginBottom: 10 }}>
+            {/* AII-FR-16: a tab renders the configuration fields of its own
+                vendor and no others. */}
+            <>
+              {/* AII-FR-IUUM: Claude Code chooses between its two credential
+                  shapes above the binary field. */}
+              {hasTokenField && (
+                <ClaudeAuthTabs
+                  mode={draft.authMode}
+                  // AII-FR-53: a token typed under the sub-tab being left
+                  // goes with it, so neither field outlives the view it was
+                  // typed in.
+                  onChoose={(authMode) =>
+                    onEditDraft(
+                      current.vendor,
+                      authMode === "custom_gateway"
+                        ? { authMode, oauthToken: "" }
+                        : { authMode, gatewayToken: "" },
+                    )
+                  }
+                />
+              )}
+              {/* AII-FR-LOYM: Codex chooses between its login folder and an
+                  access token above the binary field. Both sub-tabs keep the
+                  binary field. */}
+              {codex && (
+                <CodexAuthTabs
+                  mode={draft.codexAuthMode}
+                  // AII-FR-53: a token typed under the Access token sub-tab
+                  // goes when the author leaves it.
+                  onChoose={(codexAuthMode) =>
+                    onEditDraft(current.vendor, { codexAuthMode, accessToken: "" })
+                  }
+                />
+              )}
+              {/* AII-FR-IUUM: the Custom Gateway sub-tab runs no binary, so it
+                  renders no binary field. */}
+              {!(hasTokenField && draft.authMode === "custom_gateway") && (
+                <div
+                  className="picker-field"
+                  style={{ marginBottom: hasTokenField || codexTokenRow ? 10 : 4 }}
+                >
                   <label
                     className="picker-field__label"
-                    htmlFor={`agentic-url-${current.vendor}`}
+                    htmlFor={`agentic-path-${current.vendor}`}
                   >
-                    Base URL
+                    Binary
                   </label>
-                  <input
-                    id={`agentic-url-${current.vendor}`}
-                    className="input input--mono"
-                    spellCheck={false}
-                    autoComplete="off"
-                    placeholder={
-                      defaultAgenticBaseUrl(current.vendor) ||
-                      "https://your-agent.example/v1"
-                    }
-                    value={draft.baseUrl}
-                    onChange={(e) =>
-                      onEditDraft(current.vendor, { baseUrl: e.target.value })
-                    }
-                  />
-                </div>
-                <div className="picker-field" style={{ marginBottom: 4 }}>
-                  <label
-                    className="picker-field__label"
-                    htmlFor={`agentic-key-${current.vendor}`}
-                  >
-                    API key
-                  </label>
+                  {/* AII-FR-16: Verify occupies the same position in every tab,
+                      so this row centres its controls exactly as the token row
+                      and the API key row do. Without it Verify sits 3px higher
+                      here than on the Claude Code tab. */}
                   <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                     <input
-                      id={`agentic-key-${current.vendor}`}
-                      type="password"
+                      id={`agentic-path-${current.vendor}`}
                       className="input input--mono"
                       spellCheck={false}
                       autoComplete="off"
-                      placeholder={
-                        current.maskedHint
-                          ? `•••• ${current.maskedHint}`
-                          : current.keyRequired
-                            ? "required"
-                            : "optional"
-                      }
-                      value={draft.apiKey}
+                      placeholder={`path to the ${current.displayName} CLI`}
+                      value={draft.path}
                       onChange={(e) =>
-                        onEditDraft(current.vendor, { apiKey: e.target.value })
+                        onEditDraft(current.vendor, { path: e.target.value })
                       }
                       style={{ flex: 1 }}
                     />
+                    {/* AII-FR-18: a path of the author's own, typed or picked. */}
                     <button
-                      className="btn btn--default btn--sm"
-                      disabled={vendorBusy === "verifying"}
-                      onClick={() => void onVerify(current.vendor, "api")}
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => void onBrowse(current.vendor)}
                     >
-                      {vendorBusy === "verifying" ? "Verifying…" : "Verify"}
+                      Browse…
                     </button>
+                    {/* AII-FR-49: where a token field follows, Verify sits on it
+                        instead, so the path and the credential are submitted as
+                        one act rather than two. */}
+                    {/* AII-FR-RNSO: Codex's Login folder sub-tab keeps Verify
+                        on the binary row. */}
+                    {codex && !codexTokenRow && codexVerifyButton}
+                    {!hasTokenField && !codex && (
+                      <button
+                        className="btn btn--default btn--sm"
+                        disabled={
+                          vendorBusy === "verifying" || vendorBusy === "detecting"
+                        }
+                        onClick={() => void onVerify(current.vendor)}
+                      >
+                        {vendorBusy === "verifying" ? "Verifying…" : "Verify"}
+                      </button>
+                    )}
                   </div>
                 </div>
-              </>
-            )}
+              )}
+
+              {/* AII-FR-RNSO / AII-FR-XXSQ: what the open Codex sub-tab
+                  renders below the binary field. */}
+              {codex && !codexTokenRow && <CodexLoginFolderNote />}
+              {codexTokenRow && (
+                <CodexAccessTokenRow
+                  integration={current}
+                  draft={draft}
+                  onEdit={(patch) => onEditDraft(current.vendor, patch)}
+                  verifyButton={codexVerifyButton}
+                />
+              )}
+
+              {/* AII-FR-49 .. AII-FR-53, AII-FR-PHFX, AII-FR-EJMG: the open
+                  sub-tab's credential row and the shared environment field.
+                  Rendered by this tab alone. */}
+              {hasTokenField && (
+                <ClaudeCredentialRows
+                  integration={current}
+                  draft={draft}
+                  busy={vendorBusy === "working" ? "idle" : vendorBusy}
+                  onEdit={(patch) => onEditDraft(current.vendor, patch)}
+                  onVerify={() => void onVerify(current.vendor)}
+                />
+              )}
+            </>
 
             <div
               className="t-ui-sm"
@@ -685,10 +614,7 @@ export function AgenticAiIntegrations() {
               data-testid="agentic-models-origin"
               style={{ marginBottom: 4 }}
             >
-              {modelsOriginLabel(
-                current.modelsOrigin,
-                current.kind === "cli" ? "the installed CLI" : "the endpoint",
-              )}
+              {modelsOriginLabel(current.modelsOrigin, "the installed CLI")}
             </div>
 
             {/* AII-FR-24: a vendor that declares no effort levels renders no
@@ -801,18 +727,20 @@ export function AgenticAiIntegrations() {
                 style={{ marginTop: 14 }}
               >
                 {current.displayName} is not set up yet.{" "}
-                {current.kind === "cli"
-                  ? hasTokenField
-                    ? "Point Synthesis at its binary, give it an OAuth token or a gateway, and verify to use this integration."
-                    : codex
-                      ? "Point Synthesis at its binary, use the login folder or give it an access token, and verify to use this integration."
-                      : "Point Synthesis at its binary and verify it to use this integration."
-                  : "Give Synthesis its endpoint and verify it to use this integration."}
+                {hasTokenField
+                  ? "Point Synthesis at its binary, give it an OAuth token or a gateway, and verify to use this integration."
+                  : codex
+                    ? "Point Synthesis at its binary, use the login folder or give it an access token, and verify to use this integration."
+                    : "Point Synthesis at its binary and verify it to use this integration."}
               </div>
             )}
           </fieldset>
         </div>
       )}
+
+      {/* AII-FR-RVKD: the Protocol backends part, below the tab strip and the
+          open tab's panel. It changes no tab, and no tab changes it. */}
+      <ProtocolBackends />
     </section>
   );
 }

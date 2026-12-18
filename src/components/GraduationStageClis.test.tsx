@@ -6,11 +6,14 @@ import { resetLogBufferForTest } from "../logging";
 import type {
   AgenticVendorId,
   ProjectAgenticStageIntegrations,
+  StageAgentRef,
+  StageBackendChoice,
   StageIntegration,
 } from "../types";
-import { GraduationStageClis } from "./GraduationStageClis";
+import { GraduationStageClis, offersChoice, stageChoiceError } from "./GraduationStageClis";
 
-// SET-FR-EHKP through SET-FR-HJJV: the Work CLI and Review CLI rows of the
+// SET-FR-EHKP through SET-FR-HJJV, SET-FR-BUDZ, SET-FR-FCGN: the Work agent
+// and Review agent rows of the
 // Project settings Implementation section.
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -22,7 +25,7 @@ const inherited = (vendor: AgenticVendorId | null = "claude_code"): StageIntegra
   resolution: "inherited",
   overrideVendor: null,
 });
-const overridden = (vendor: AgenticVendorId): StageIntegration => ({
+const overridden = (vendor: StageAgentRef): StageIntegration => ({
   vendor,
   resolution: "overridden",
   overrideVendor: vendor,
@@ -65,7 +68,7 @@ function backend(
         }
         return Promise.resolve(state);
       case "set_project_agentic_stage_integration": {
-        const { stage, vendor } = args as { stage: "work" | "review"; vendor: AgenticVendorId | null };
+        const { stage, vendor } = args as { stage: "work" | "review"; vendor: StageAgentRef | null };
         if (b.refuse) return Promise.reject(b.refuse);
         b.sets.push({ stage, vendor });
         state = { ...state, [stage]: vendor ? overridden(vendor) : inherited() };
@@ -77,6 +80,9 @@ function backend(
   });
   return b;
 }
+
+/** SET-FR-FCGN: the disabled entry of an empty Protocol backends group. */
+const NO_BACKENDS = "Add backends in Global settings → Agentic AI";
 
 const row = (stage: "work" | "review") =>
   within(screen.getByTestId(`graduation-stage-${stage}`));
@@ -122,24 +128,25 @@ describe("GraduationStageClis", () => {
       expect(invokeMock).toHaveBeenCalledWith("get_project_agentic_stage_integrations"),
     );
     await act(async () => {});
-    expect(screen.getByLabelText("Work CLI")).toBeInTheDocument();
-    expect(optionTexts("work")).toEqual(["Same as project (Claude Code)", "Claude Code", "Codex"]);
+    expect(screen.getByLabelText("Work agent")).toBeInTheDocument();
+    expect(optionTexts("work")).toEqual(["Same as project (Claude Code)", "Claude Code", "Codex", NO_BACKENDS]);
   });
 
   it("SET-FR-EHKP, SET-FR-YERT: with two CLIs both rows offer Same as project first, then each CLI", async () => {
     backend({ review: overridden("codex") });
     render(<GraduationStageClis />);
-    expect(await screen.findByLabelText("Work CLI")).toBeInTheDocument();
-    expect(screen.getByLabelText("Review CLI")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Work agent")).toBeInTheDocument();
+    expect(screen.getByLabelText("Review agent")).toBeInTheDocument();
     for (const stage of ["work", "review"] as const) {
-      expect(optionTexts(stage)).toEqual(["Same as project (Claude Code)", "Claude Code", "Codex"]);
+      expect(optionTexts(stage)).toEqual(["Same as project (Claude Code)", "Claude Code", "Codex", NO_BACKENDS]);
     }
     expect(select("work").value).toBe("");
     expect(select("review").value).toBe("codex");
     expect(
-      screen.getByText(/Work CLI writes the change and the Review CLI reviews it/),
+      screen.getByText(/Work agent writes the change and the Review agent reviews it/),
     ).toBeInTheDocument();
     expect(screen.getByText(/applies to your own runs only/)).toBeInTheDocument();
+    expect(screen.getByText(/protocol backend accepts steering while it runs/)).toBeInTheDocument();
     expect(screen.getByText(/own model and\s+effort from Global settings/)).toBeInTheDocument();
   });
 
@@ -147,7 +154,7 @@ describe("GraduationStageClis", () => {
     const b = backend();
     const user = userEvent.setup();
     render(<GraduationStageClis />);
-    await screen.findByLabelText("Work CLI");
+    await screen.findByLabelText("Work agent");
 
     await user.selectOptions(select("work"), "codex");
     await waitFor(() => expect(select("work").value).toBe("codex"));
@@ -164,7 +171,7 @@ describe("GraduationStageClis", () => {
     backend();
     const user = userEvent.setup();
     render(<GraduationStageClis />);
-    await screen.findByLabelText("Work CLI");
+    await screen.findByLabelText("Work agent");
     select("work").focus();
     await user.selectOptions(select("work"), "codex");
     expect(select("work")).toHaveFocus();
@@ -177,7 +184,7 @@ describe("GraduationStageClis", () => {
     const b = backend();
     const user = userEvent.setup();
     render(<GraduationStageClis />);
-    await screen.findByLabelText("Review CLI");
+    await screen.findByLabelText("Review agent");
     b.refuse = "not_verified";
 
     await user.selectOptions(select("review"), "codex");
@@ -193,13 +200,14 @@ describe("GraduationStageClis", () => {
       choosable: ["claude_code", "codex"],
     });
     render(<GraduationStageClis />);
-    await screen.findByLabelText("Work CLI");
+    await screen.findByLabelText("Work agent");
     expect(select("work").value).toBe("opencode");
     expect(optionTexts("work")).toEqual([
       "Same as project (Claude Code)",
       "Claude Code",
       "Codex",
       "OpenCode",
+      NO_BACKENDS,
     ]);
     expect(row("work").getByTestId("graduation-stage-work-unavailable")).toHaveTextContent(
       "OpenCode is not available. Claude Code runs this stage instead.",
@@ -213,22 +221,175 @@ describe("GraduationStageClis", () => {
     await waitFor(() => expect(b.release).not.toBeNull());
     expect(container).toBeEmptyDOMElement();
     b.release?.();
-    expect(await screen.findByLabelText("Work CLI")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Work agent")).toBeInTheDocument();
   });
 
-  it("SET-FR-HJJV: a failed read says the CLI choice could not be read", async () => {
+  it("SET-FR-HJJV: a failed read says the agent choice could not be read", async () => {
     backend({}, { failRead: true });
     render(<GraduationStageClis />);
     expect(await screen.findByTestId("graduation-stage-load-error")).toHaveTextContent(
-      "could not be read",
+      "The agent choice for implementation runs could not be read.",
     );
-    expect(screen.queryByLabelText("Work CLI")).toBeNull();
+    expect(screen.queryByLabelText("Work agent")).toBeNull();
   });
 
   it("SET-FR-EHKP: with no project CLI the first entry is Same as project alone", async () => {
     backend({ work: inherited(null), review: inherited(null) }, { project: null });
     render(<GraduationStageClis />);
-    await screen.findByLabelText("Work CLI");
+    await screen.findByLabelText("Work agent");
     expect(optionTexts("work")[0]).toBe("Same as project");
+  });
+});
+
+/** A protocol backend as a stage choice (AIC-FR-TYCZ). */
+function choice(over: Partial<StageBackendChoice> = {}): StageBackendChoice {
+  return {
+    ref: "protocol:pab-1",
+    name: "Gemini coder",
+    protocol: "acp",
+    transport: "acp_websocket",
+    work: { serves: true, cause: null },
+    review: { serves: false, cause: "stage_not_bound" },
+    ...over,
+  };
+}
+
+describe("GraduationStageClis with protocol backends", () => {
+  it("SET-FR-EHKP: the rows group the local CLIs and the protocol backends", async () => {
+    backend({ backends: [choice()] });
+    render(<GraduationStageClis />);
+    await screen.findByLabelText("Work agent");
+    const groups = Array.from(select("work").querySelectorAll("optgroup")).map((g) => g.label);
+    expect(groups).toEqual(["Local CLIs", "Protocol backends"]);
+    const local = select("work").querySelector('optgroup[label="Local CLIs"]');
+    expect(Array.from(local?.querySelectorAll("option") ?? []).map((o) => o.textContent)).toEqual([
+      "Claude Code",
+      "Codex",
+    ]);
+  });
+
+  it("SET-FR-EHKP: a backend that serves a stage is a choice besides the project vendor", async () => {
+    backend({ choosable: ["claude_code"], backends: [choice()] });
+    render(<GraduationStageClis />);
+    expect(await screen.findByLabelText("Work agent")).toBeInTheDocument();
+  });
+
+  it("SET-FR-EHKP: a backend that serves no stage is no choice, so the rows stay away", async () => {
+    backend({
+      choosable: ["claude_code"],
+      backends: [choice({ work: { serves: false, cause: "not_verified" }, review: { serves: false, cause: "not_verified" } })],
+    });
+    const { container } = render(<GraduationStageClis />);
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("get_project_agentic_stage_integrations"),
+    );
+    await act(async () => {});
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("SET-FR-BUDZ: an entry names the backend with its protocol and transport, and a backend that does not serve the stage is disabled with its cause", async () => {
+    backend({
+      backends: [
+        choice(),
+        choice({
+          ref: "protocol:pab-2",
+          name: "Acme reviewer",
+          protocol: "a2a",
+          transport: "a2a_jsonrpc",
+          work: { serves: false, cause: "skill_missing" },
+          review: { serves: true, cause: null },
+        }),
+      ],
+    });
+    render(<GraduationStageClis />);
+    await screen.findByLabelText("Work agent");
+    const work = Array.from(select("work").options).filter((o) => o.value.startsWith("protocol:"));
+    expect(work.map((o) => [o.textContent, o.disabled])).toEqual([
+      ["Gemini coder · ACP · WebSocket", false],
+      ["Acme reviewer · A2A (the skill is missing from the card)", true],
+    ]);
+    const review = Array.from(select("review").options).filter((o) => o.value.startsWith("protocol:"));
+    expect(review.map((o) => [o.textContent, o.disabled])).toEqual([
+      ["Gemini coder · ACP · WebSocket (not bound to this stage)", true],
+      ["Acme reviewer · A2A", false],
+    ]);
+  });
+
+  it("SET-FR-FCGN: with no backend the group holds one disabled entry that says where backends are added", async () => {
+    backend({ backends: [] });
+    render(<GraduationStageClis />);
+    await screen.findByLabelText("Work agent");
+    const group = select("work").querySelector('optgroup[label="Protocol backends"]');
+    const entries = Array.from(group?.querySelectorAll("option") ?? []);
+    expect(entries.map((o) => [o.textContent, o.disabled])).toEqual([[NO_BACKENDS, true]]);
+  });
+
+  it("SET-FR-NCSF: a protocol backend sends its protocol reference", async () => {
+    const b = backend({ backends: [choice()] });
+    const user = userEvent.setup();
+    render(<GraduationStageClis />);
+    await screen.findByLabelText("Work agent");
+    await user.selectOptions(select("work"), "protocol:pab-1");
+    await waitFor(() => expect(select("work").value).toBe("protocol:pab-1"));
+    expect(b.sets).toEqual([{ stage: "work", vendor: "protocol:pab-1" }]);
+  });
+
+  it("SET-FR-NCSF: a refusal of a backend choice keeps the previous choice and says what to do", async () => {
+    const b = backend({ backends: [choice()] });
+    const user = userEvent.setup();
+    render(<GraduationStageClis />);
+    await screen.findByLabelText("Work agent");
+    b.refuse = "stage_not_served";
+    await user.selectOptions(select("work"), "protocol:pab-1");
+    expect(await row("work").findByRole("alert")).toHaveTextContent(
+      "That protocol backend does not serve this stage.",
+    );
+    expect(select("work").value).toBe("");
+  });
+
+  it("SET-FR-IBKP: a stored backend that does not serve the stage stays selected, and the row says runs cannot start", async () => {
+    backend({
+      backends: [choice({ review: { serves: false, cause: "not_verified" } })],
+      review: {
+        vendor: null,
+        resolution: "override_unavailable",
+        overrideVendor: "protocol:pab-1",
+      },
+    });
+    render(<GraduationStageClis />);
+    await screen.findByLabelText("Review agent");
+    expect(select("review").value).toBe("protocol:pab-1");
+    expect(row("review").getByTestId("graduation-stage-review-unavailable")).toHaveTextContent(
+      "Runs of this stage cannot start until Gemini coder serves it again or another agent is chosen.",
+    );
+  });
+
+  it("SET-FR-IBKP: a stored backend that no longer exists stays selected as one more entry", async () => {
+    backend({
+      backends: [],
+      work: { vendor: null, resolution: "override_unavailable", overrideVendor: "protocol:gone" },
+    });
+    render(<GraduationStageClis />);
+    await screen.findByLabelText("Work agent");
+    expect(select("work").value).toBe("protocol:gone");
+    expect(optionTexts("work")).toContain("The removed backend");
+    expect(optionTexts("work")).not.toContain(NO_BACKENDS);
+  });
+
+  it("SET-FR-NCSF: each refusal code of a backend choice reads in words", () => {
+    expect(stageChoiceError("unknown_backend")).toMatch(/no longer exists/);
+    expect(stageChoiceError("not_verified")).toMatch(/not verified/);
+    expect(stageChoiceError("unknown_stage")).toMatch(/not known/);
+  });
+
+  it("SET-FR-EHKP: a stored override keeps the rows, so the author can clear it", () => {
+    const stages: ProjectAgenticStageIntegrations = {
+      work: overridden("protocol:pab-1"),
+      review: inherited(),
+      choosable: ["claude_code"],
+      backends: [],
+    };
+    expect(offersChoice(stages, "claude_code")).toBe(true);
+    expect(offersChoice({ ...stages, work: inherited() }, "claude_code")).toBe(false);
   });
 });

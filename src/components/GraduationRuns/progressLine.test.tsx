@@ -148,7 +148,7 @@ const working = (pass = 1, id = "r1"): GraduationRun =>
   makeRun(id, "working", { checkpoint: { pass } as never });
 
 describe("the progress line", () => {
-  it("GRU-FR-NPQY, GRU-FR-YMMF: a working run shows the newest message summary, read by kind and limit", async () => {
+  it("GRU-FR-NPQY, GRU-FR-YMMF, RSG-FR-WBCO: a working run shows the newest message summary, read by kind and limit", async () => {
     messages = { r1: "Reading the spec" };
     render(<ProgressLine run={working(2)} />);
     const line = await screen.findByTestId("graduation-progress");
@@ -161,7 +161,7 @@ describe("the progress line", () => {
       stream: "activity",
       cursor: null,
       limit: 1,
-      kinds: ["message"],
+      kinds: ["message", "exchange"],
     });
   });
 
@@ -212,6 +212,31 @@ describe("the progress line", () => {
     render(<ProgressLine run={working()} />);
     expect(await screen.findByTestId("graduation-progress")).toHaveTextContent("Newer step");
     expect(screen.queryByText("Older step")).toBeNull();
+  });
+
+  it("RSG-FR-WBCO: an exchange step newer than every message is the line, and a newer message replaces it", async () => {
+    const pushed = "The agent pushed 3 commits to synthesis/exchange/r1 (abc1234..def5678)";
+    next = () =>
+      Promise.resolve(
+        makeLogPage({
+          status: "available",
+          entries: [makeActivityEntry(8, pushed, { kind: "exchange", channel: "executor" })],
+        }),
+      );
+    render(<ProgressLine run={working()} />);
+    const line = await screen.findByTestId("graduation-progress");
+    expect(line).toHaveTextContent(pushed);
+    expect(within(line).getByText(pushed)).toHaveAttribute("title", pushed);
+    expect(lastMessageRead()?.kinds).toEqual(["message", "exchange"]);
+
+    messages = { r1: "Reading the applied files" };
+    await append("r1");
+    await waitFor(() =>
+      expect(screen.getByTestId("graduation-progress")).toHaveTextContent(
+        "Reading the applied files",
+      ),
+    );
+    expect(screen.queryByText(pushed)).toBeNull();
   });
 
   it("GRU-FR-NPQY: a turn with no message record shows no line until one comes", async () => {

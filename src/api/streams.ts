@@ -26,6 +26,8 @@ import type {
   GraduationLogPage,
   GraduationLogPassScope,
   GraduationLogStream,
+  SteeringEntry,
+  SteeringMode,
 } from "../types";
 
 // --- Work streams (streams.rs / WKS-work-streams.md) -----------------------
@@ -312,6 +314,28 @@ export const answerGraduationEscalation = (
   runId: string,
   answers: EscalationAnswerInput[],
 ) => invoke<GraduationRun>("answer_graduation_escalation", { runId, answers });
+
+/**
+ * GXD-FR-DMEX / RSG-FR-VQDN: answer one pending permission of a run with the
+ * chosen option. Refused with `permission_not_pending` or `unknown_option`.
+ */
+export const answerGraduationPermission = (runId: string, requestId: string, optionId: string) =>
+  invoke<GraduationRun>("answer_graduation_permission", { runId, requestId, optionId });
+
+/**
+ * RST-FR-MWAE / RSG-FR-ZRVF: give the live turn of a run one steering message.
+ * Refused with `text_empty`, `text_too_long`, `no_live_turn`,
+ * `steering_unsupported` or `run_not_found`.
+ */
+export const steerGraduationTurn = (runId: string, text: string, mode: SteeringMode) =>
+  invoke<SteeringEntry>("steer_graduation_turn", { runId, text, mode });
+
+/**
+ * RST-FR-WQFY / RSG-FR-FWUN: withdraw one queued steering message. Refused with
+ * `not_queued`, `not_found` or `run_not_found`.
+ */
+export const withdrawGraduationSteering = (runId: string, steeringId: string) =>
+  invoke<SteeringEntry>("withdraw_graduation_steering", { runId, steeringId });
 
 /** GRD-FR-BLCR: revert the commits one completed run made, as new commits. */
 export const revertGraduationRun = (runId: string) =>

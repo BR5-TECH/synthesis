@@ -17,7 +17,8 @@ AppSecrets {
   github:     { tokens:    { <token_id>:    <secret> } },
   ai_api:     { providers: { <provider_id>: <secret> } },
   voice_ai:   { providers: { <provider_id>: <secret> } },
-  agentic:    { vendors:   { <vendor_id>:   <secret> } },
+  agentic:    { vendors:   { <vendor_id>:   <secret> },
+                protocols: { <backend_id>: { bearer: <secret> } } },
   projects:   { <project_key>: { <namespace>: { <key>: <secret> } } },
   mcp:        { servers: { <server_id>: { <slot>: <secret> } } },
   quarantine: string | null,   // a prior value of this entry that would not decode (ASV-FR-17)
@@ -34,6 +35,7 @@ github token id T    ->  ["github",  "tokens",    T]
 ai api provider P    ->  ["ai_api",  "providers", P]
 voice ai provider P  ->  ["voice_ai", "providers", P]
 agentic vendor V     ->  ["agentic", "vendors",   V]
+protocol backend B   ->  ["agentic", "protocols", B, "bearer"]
 project-scoped value ->  ["projects", <project_key>, <namespace>, <key>]
 mcp server I, slot S  ->  ["projects", <project_key>, "mcp", I, S]
 personal mcp server I of one project, slot S  ->  ["projects", <project_key>, "personal_mcp", I, S]
@@ -80,7 +82,7 @@ VaultError = vault_unavailable
 ## Functional requirements
 1. **ASV-FR-01** Every application-managed secret is held in one operating-system keyring entry, reached through the `keyring` crate. The entry has the service name `com.synthesis.secrets` and the account name `application-secrets`. Both names are stable, and the application writes to no other keyring entry — not for a secret, not for a copy, and not for a value it could not read.
 2. **ASV-FR-02** The value of the entry is one `AppSecrets` object, serialized as one UTF-8 JSON string. The object carries a `version` field whose value is `1`.
-3. **ASV-FR-03** A leaf of `AppSecrets` is a secret string. Each level between the root and a leaf is an object keyed by an identifier the owning module chooses: a token id under `github.tokens`, a provider id under `ai_api.providers`, a provider id under `voice_ai.providers`, a vendor id under `agentic.vendors`, and a project key under `projects`.
+3. **ASV-FR-03** A leaf of `AppSecrets` is a secret string. Each level between the root and a leaf is an object keyed by an identifier the owning module chooses: a token id under `github.tokens`, a provider id under `ai_api.providers`, a provider id under `voice_ai.providers`, a vendor id under `agentic.vendors`, a backend id under `agentic.protocols` (`PAB-protocol-agent-backends.md` PAB-FR-NYOG), and a project key under `projects`.
 4. **ASV-FR-04** A secret is addressed by its `SecretPath` and by nothing else. This module gives a path no meaning: it does not know what a token id is, and it never reads a path to decide what to do.
 5. **ASV-FR-05** A new secret type needs a new path, not a new schema. This module accepts a path of any depth, creates each absent object between the root and the leaf when it writes, and refuses no path because the schema of this version does not name it.
 6. **ASV-FR-06** A read-modify-write keeps every field it does not know. A namespace, an object, or a leaf that this version does not name is written back unchanged, so a build that adds a secret type does not destroy the secrets of a build that adds a different one.

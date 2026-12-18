@@ -159,9 +159,6 @@ pub(super) fn plan_cli_auth(
     descriptor: &AgenticVendor,
     config: &VerifyConfig,
 ) -> Result<CliAuthPlan, String> {
-    if config.base_url.is_some() || config.api_key.is_some() {
-        return Err(ERR_WRONG_CONFIG_KIND.into());
-    }
     if descriptor.requires_oauth_token() {
         return plan_claude(ai, descriptor, config);
     }

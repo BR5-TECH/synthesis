@@ -57,8 +57,8 @@ impl AgentCliExecutor {
                 // whatever happens to be installed on this machine.
                 ..
             } => (vendor, model_id, effort_id),
-            AgenticInvocation::Api { vendor, .. } => {
-                return Err(AgentExecutionError::UnsupportedIntegration(vendor));
+            AgenticInvocation::Protocol { backend_id, .. } => {
+                return Err(protocol_unsupported(&backend_id));
             }
         };
 

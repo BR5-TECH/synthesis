@@ -7,24 +7,11 @@
 // --- Agentic integrations (AIC-agentic-integrations.md / AII-ai-integrations.md)
 
 /**
- * The five supported agentic vendors (AIC-FR-01): three CLIs installed on this
- * machine and two agent-execution endpoints reached over HTTP. Ids are stable
- * and are what every command below is keyed by; the display name travels on the
- * record so the UI never has to carry its own table.
+ * The three supported agentic vendors (AIC-FR-01), each a coding-agent CLI.
+ * Ids are stable and are what every command below is keyed by; the display
+ * name travels on the record so the UI never has to carry its own table.
  */
-export type AgenticVendorId =
-  | "claude_code"
-  | "codex"
-  | "opencode"
-  | "claude_agent_api"
-  | "custom_agent_api";
-
-/**
- * Which kind of backend a vendor is, and therefore which configuration fields
- * its record carries (AIC-FR-25). This is what lets one tab strip render both
- * kinds without guessing which fields are meaningful.
- */
-export type AgenticKind = "cli" | "api";
+export type AgenticVendorId = "claude_code" | "codex" | "opencode";
 
 /**
  * Claude Code's authentication mode (AIC-FR-WNQR): a subscription's OAuth token,
@@ -40,10 +27,10 @@ export type ClaudeAuthMode = "subscription" | "custom_gateway";
  */
 export type CodexAuthMode = "login_folder" | "access_token";
 
-/** Where a stored binary path came from (AIC-FR-07). CLI kind only. */
+/** Where a stored binary path came from (AIC-FR-07). */
 export type AgenticPathOrigin = "detected" | "user_supplied" | "unset";
 
-/** Whether an API-kind record's key is readable (AIC-FR-15). */
+/** Whether a record's credential is readable (AIC-FR-15). */
 export type KeyState = "set" | "unset" | "unavailable";
 
 /**
@@ -146,18 +133,14 @@ export interface EffortOption {
  */
 export interface AgenticIntegration {
   vendor: AgenticVendorId;
-  kind: AgenticKind;
   displayName: string;
-  /** CLI kind only; always null for an API agent (AIC-FR-25). */
   binaryPath: string | null;
   pathOrigin: AgenticPathOrigin;
-  /** API kind only; always null for a CLI (AIC-FR-25). */
-  baseUrl: string | null;
   /**
-   * AIC-FR-25: the credential fields follow the credential, not the kind. They
-   * describe an API-kind vendor's key, Claude Code's OAuth token, and Codex's
-   * access token in `access_token` mode. Codex in `login_folder` mode and
-   * OpenCode hold nothing, so they read `unset` with a null hint.
+   * AIC-FR-25: the credential fields follow the credential. They describe
+   * Claude Code's OAuth token and Codex's access token in `access_token` mode.
+   * Codex in `login_folder` mode and OpenCode hold nothing, so they read
+   * `unset` with a null hint.
    */
   keyState: KeyState;
   /**
@@ -242,14 +225,12 @@ export const AGENTIC_TURN_KINDS = [
 export type AgenticTurnKind = (typeof AGENTIC_TURN_KINDS)[number]["id"];
 
 /**
- * The kind-shaped configuration a verification is asked to check (AIC-FR-25).
- * Supplying a field that does not belong to the vendor's kind is refused with
- * `wrong_config_kind` rather than silently ignored.
+ * The vendor-shaped configuration a verification is asked to check
+ * (AIC-FR-25). Supplying a field that does not belong to the vendor is refused
+ * with `wrong_config_kind` rather than silently ignored.
  */
 export interface AgenticVerifyConfig {
   path?: string | null;
-  baseUrl?: string | null;
-  apiKey?: string | null;
   /**
    * Claude Code only (AIC-FR-26). Present when the author supplied a new token;
    * absent when they are keeping the one already in the keychain. Sending it to
@@ -343,20 +324,186 @@ export interface ProjectAgenticIntegration {
 /** AIC-FR-HOCA: the two graduation stages a project can give their own CLI. */
 export type GraduationStage = "work" | "review";
 
+/**
+ * AIC-FR-HOCA: what a stage override or a stage resolution names — a vendor
+ * id, or a protocol agent backend as `protocol:<backend id>`.
+ */
+export type StageAgentRef = AgenticVendorId | `protocol:${string}`;
+
+/** AIC-FR-HOCA: the prefix of a protocol agent backend reference. */
+export const PROTOCOL_REF_PREFIX = "protocol:";
+
+/** True when `ref` names a protocol agent backend rather than a vendor. */
+export function isProtocolRef(
+  ref: string | null | undefined,
+): ref is `protocol:${string}` {
+  return typeof ref === "string" && ref.startsWith(PROTOCOL_REF_PREFIX);
+}
+
 /** AIC-FR-TYCZ: how one graduation stage resolved. */
 export interface StageIntegration {
-  /** The vendor that runs the stage, or null when nothing resolves. */
-  vendor: AgenticVendorId | null;
+  /** The vendor or backend that runs the stage, or null when nothing resolves. */
+  vendor: StageAgentRef | null;
   /** `overridden`, `inherited` (follows the project), or `override_unavailable`. */
   resolution: AiResolution;
   /** The stored override, whether or not it still resolves. */
-  overrideVendor: AgenticVendorId | null;
+  overrideVendor: StageAgentRef | null;
+}
+
+/**
+ * AIC-FR-TYCZ: one protocol agent backend as a stage choice, with the
+ * suitability of PAB-FR-FUAV for each stage.
+ */
+export interface StageBackendChoice {
+  ref: `protocol:${string}`;
+  name: string;
+  protocol: ProtocolKind;
+  transport: ProtocolTransport;
+  work: Suitability;
+  review: Suitability;
 }
 
 /** AIC-FR-TYCZ: the answer of "get project agentic stage integrations". */
 export interface ProjectAgenticStageIntegrations {
   work: StageIntegration;
   review: StageIntegration;
-  /** The verified CLI-kind vendors, in catalog order. */
+  /** The verified vendors, in catalog order. */
   choosable: AgenticVendorId[];
+  /** Every protocol agent backend. Absent from an older backend's answer. */
+  backends?: StageBackendChoice[];
+}
+
+// --- Protocol agent backends (PAB-protocol-agent-backends.md / PAS-protocol-agent-settings.md)
+
+/** PAB-FR-KQWT: the two protocols. */
+export type ProtocolKind = "a2a" | "acp";
+
+/** PAB-FR-MZRA: the transports of each protocol. */
+export type ProtocolTransport =
+  | "a2a_jsonrpc"
+  | "acp_stdio"
+  | "acp_websocket"
+  | "acp_http";
+
+/** PAB-FR-ZOVN: a backend's state. */
+export type ProtocolBackendState =
+  | "unverified"
+  | "verified"
+  | "key_unavailable"
+  | "auth_unsupported";
+
+/** PAB-FR-FUAV: why a backend does not serve a stage. */
+export type SuitabilityCause =
+  | "not_verified"
+  | "stage_not_bound"
+  | "skill_missing"
+  | "streaming_unsupported";
+
+/** PAB-FR-FUAV: whether a backend serves one stage, and the first cause if not. */
+export interface Suitability {
+  serves: boolean;
+  cause: SuitabilityCause | null;
+}
+
+/** PAB-FR-ZBRD / PAB-FR-GKMY: one stage binding. */
+export interface StageBinding {
+  skillId: string | null;
+}
+
+/** PAB-FR-HBOP. */
+export type CodeExchange = "served_workspace" | "git_branch";
+
+/** PAB-FR-OWCZ. */
+export type PermissionPolicy = "allow_in_scope" | "ask_author";
+
+/** PAB-FR-YIRK: one skill of a stored Agent Card. */
+export interface A2aSkillSummary {
+  id: string;
+  name: string;
+  description: string;
+  tags: string[];
+  inputModes: string[];
+  outputModes: string[];
+}
+
+/** PAB-FR-YIRK: the card summary that a successful A2A verification stores. */
+export interface A2aCardSummary {
+  name: string;
+  description: string;
+  version: string;
+  interface: { url: string; protocolVersion: string; tenant: string | null };
+  streaming: boolean;
+  defaultInputModes: string[];
+  defaultOutputModes: string[];
+  securitySchemeTypes: string[];
+  skills: A2aSkillSummary[];
+}
+
+/** PAB-FR-SDWL: the agent summary that a successful ACP verification stores. */
+export interface AcpAgentSummary {
+  name: string;
+  title: string | null;
+  version: string | null;
+  protocolVersion: number;
+  loadSession: boolean;
+  resumeSession: boolean;
+  closeSession: boolean;
+  authMethods: { id: string; name: string }[];
+}
+
+/** One stage of a protocol backend. */
+export type ProtocolStages = {
+  work: StageBinding | null;
+  review: StageBinding | null;
+};
+
+/**
+ * PAB contract surface: the one record of a protocol agent backend that
+ * crosses the IPC boundary. No field holds the bearer secret (PAB-FR-MYFC).
+ */
+export interface ProtocolBackend {
+  id: string;
+  name: string;
+  protocol: ProtocolKind;
+  transport: ProtocolTransport;
+  url: string | null;
+  image: string | null;
+  command: string[];
+  envVars: string[];
+  /** `none`, `bearer`, or a kind this build does not know (PAB-FR-QXIR). */
+  auth: { kind: string };
+  keyState: KeyState;
+  maskedHint: string | null;
+  codeExchange: CodeExchange;
+  workspaceImage: string | null;
+  permissionPolicy: PermissionPolicy;
+  stages: ProtocolStages;
+  suitability: { work: Suitability; review: Suitability };
+  state: ProtocolBackendState;
+  warnings: "auth_scheme_mismatch"[];
+  verifiedAt: string | null;
+  card: A2aCardSummary | null;
+  agent: AcpAgentSummary | null;
+}
+
+/** PAB contract surface: the config that "verify protocol backend" checks. */
+export interface ProtocolBackendConfig {
+  protocol: ProtocolKind;
+  transport: ProtocolTransport;
+  url?: string;
+  image?: string;
+  command?: string[];
+  envVars?: string[];
+  /** A bearer auth without `secret` keeps the stored secret (PAB-FR-TLAY). */
+  auth: { kind: "none" } | { kind: "bearer"; secret?: string };
+}
+
+/** PAB contract surface: what "update protocol backend settings" changes. */
+export interface ProtocolBackendSettings {
+  name?: string;
+  stages?: ProtocolStages;
+  permissionPolicy?: PermissionPolicy;
+  codeExchange?: CodeExchange;
+  /** `""` clears it. */
+  workspaceImage?: string;
 }

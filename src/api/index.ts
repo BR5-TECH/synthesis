@@ -30,6 +30,7 @@ export * from "./newDraftProposals";
 export * from "./git";
 export * from "./githubPolling";
 export * from "./integrations";
+export * from "./protocolBackends";
 export * from "./library";
 export * from "./mapPlan";
 export * from "./mcp";

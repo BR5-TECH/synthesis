@@ -96,6 +96,29 @@ fn every_command_name_is_registered_in_generate_handler() {
     }
 }
 
+// AIC-FR-21: every command of the agentic integration contract surface
+// exists in the build,
+// and the internal resolution is not a command.
+#[test]
+fn every_agentic_contract_command_is_registered() {
+    for name in [
+        "list_agentic_integrations",
+        "detect_agentic_cli_binary",
+        "verify_agentic_integration",
+        "set_agentic_integration_model",
+        "set_agentic_integration_effort",
+        "set_active_agentic_integration",
+        "clear_agentic_integration",
+        "get_project_agentic_integration",
+        "set_project_agentic_integration",
+        "get_project_agentic_stage_integrations",
+        "set_project_agentic_stage_integration",
+    ] {
+        assert!(COMMAND_NAMES.contains(&name), "{name} is not a registered command");
+    }
+    assert!(!COMMAND_NAMES.contains(&"resolve_agentic_invocation"));
+}
+
 #[test]
 fn every_registered_command_is_named_in_command_names() {
     // The converse of the check above, and the half that was missing. The
@@ -247,6 +270,10 @@ fn no_agent_invocation_path_is_reachable_from_the_frontend() {
          agent invocation within reach of any frontend invoke",
     );
     assert!(!COMMAND_NAMES.contains(&"resolve_agentic_invocation"));
+    // PAB-FR-OGPT: the launch material of a protocol backend carries its
+    // bearer secret, so it is no command either.
+    assert!(!handler.contains("resolve_protocol_backend_launch"));
+    assert!(!COMMAND_NAMES.contains(&"resolve_protocol_backend_launch"));
     assert!(
         !handler.contains("resolve_ai_api_call"),
         "resolve_ai_api_call must never be a registered command: it returns \

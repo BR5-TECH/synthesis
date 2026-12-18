@@ -689,6 +689,29 @@ fn resolve_project_token_id(
     Ok((id, record.effective_host()))
 }
 
+/// GSU-FR-DWFQ / GBX-FR-LXZE: whether the open project resolves a token for
+/// `remote_host` whose secret the vault holds. It asks the vault for presence
+/// and never reads the value.
+pub fn project_token_present(
+    store: &GlobalSettingsStore,
+    tokens: &GithubTokens,
+    project_key: &str,
+    remote_host: &str,
+) -> bool {
+    let Ok((id, token_host)) = resolve_project_token_id(store, project_key) else {
+        return false;
+    };
+    if token_host != host::stored_host(remote_host) {
+        return false;
+    }
+    tokens
+        .secrets
+        .presence(&[id.as_str()])
+        .ok()
+        .and_then(|answers| answers.get(&id).copied())
+        .unwrap_or(false)
+}
+
 fn read_secret(tokens: &GithubTokens, id: &str) -> Result<String, String> {
     match tokens.secrets.get(id) {
         Ok(Some(secret)) => Ok(secret),

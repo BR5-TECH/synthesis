@@ -68,14 +68,12 @@ export function aiErrorMessage(e: unknown): string {
       return "The endpoint refused that key.";
     case AI_ERRORS.notAnAiEndpoint:
       return "That URL answered, but not as a conversational API.";
-    case AI_ERRORS.notAnAgentEndpoint:
-      return "That URL answered, but not as an agent-execution endpoint.";
     case AI_ERRORS.timedOut:
       return "It did not answer in time and was stopped.";
     case AI_ERRORS.keychainUnavailable:
       return "The system keychain would not answer, so the key was not stored.";
     case AI_ERRORS.wrongConfigKind:
-      return "That configuration does not match this integration's kind.";
+      return "That configuration does not match this integration.";
     case AI_ERRORS.notACliIntegration:
       return "This integration has no binary to look for.";
     case AI_ERRORS.unknownModel:

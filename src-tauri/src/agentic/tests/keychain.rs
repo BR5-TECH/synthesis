@@ -8,21 +8,15 @@ use super::*;
 fn aic_ts26_a_locked_keychain_fails_the_write_but_never_the_listing() {
     let keys = FakeKeychain::new();
     let h = harness(
-        FakeFs::with_executable(&[]),
-        Arc::new(FakeRunner::default()),
-        FakeProber::returning(&[("claude-opus-5", "Claude Opus 5")]),
+        FakeFs::with_executable(&["/usr/bin/claude"]),
+        FakeRunner::saying("/usr/bin/claude", "claude 2.1.4"),
         keys.clone(),
     );
     keys.lock_it();
 
     assert_eq!(
-        verify_integration_impl(
-            &h.store,
-            &h.ai,
-            "claude_agent_api",
-            &api_config("https://api.anthropic.com/v1", Some("k-1234")),
-        )
-        .unwrap_err(),
+        verify_integration_impl(&h.store, &h.ai, "claude_code", &claude_config(Some(SAMPLE_TOKEN)))
+            .unwrap_err(),
         ERR_KEYCHAIN_UNAVAILABLE
     );
     assert!(
@@ -33,44 +27,7 @@ fn aic_ts26_a_locked_keychain_fails_the_write_but_never_the_listing() {
     // Listing keeps working: it probes for presence and downgrades rather
     // than failing.
     let list = list_integrations_impl(&h.store, &h.ai).unwrap();
-    assert_eq!(list.len(), 5);
-}
-
-#[test]
-fn re_verifying_an_api_agent_without_a_key_does_not_leave_the_old_one_readable() {
-    // AIC-FR-14 / AIC-FR-20. `custom_agent_api` is the one agentic vendor
-    // whose key is optional, so it is the one that can be reconfigured from
-    // keyed to keyless. The record then carries no hint — and an entry left
-    // behind in the credential store would be a key nothing describes and
-    // nothing can clear.
-    let h = harness(
-        FakeFs::with_executable(&[]),
-        Arc::new(FakeRunner::default()),
-        FakeProber::returning(&[("local-agent", "Local agent")]),
-        FakeKeychain::new(),
-    );
-    verify_integration_impl(
-        &h.store,
-        &h.ai,
-        "custom_agent_api",
-        &api_config("http://localhost:8080/v1", Some("sk-old-1234")),
-    )
-    .unwrap();
-    assert_eq!(h.keys.get_raw("custom_agent_api").as_deref(), Some("sk-old-1234"));
-
-    let rec = verify_integration_impl(
-        &h.store,
-        &h.ai,
-        "custom_agent_api",
-        &api_config("http://localhost:8080/v1", None),
-    )
-    .unwrap();
-    assert_eq!(rec.masked_hint, None);
-    assert_eq!(rec.key_state, KeyState::Unset);
-    assert!(
-        h.keys.get_raw("custom_agent_api").is_none(),
-        "no orphaned key may survive behind a hintless record"
-    );
+    assert_eq!(list.len(), 3);
 }
 
 #[test]
@@ -83,12 +40,7 @@ fn verifying_a_credential_free_cli_never_touches_the_credential_store() {
     // adding Claude Code's token could easily have generalised into.
     let keys = FakeKeychain::new();
     let fs = FakeFs::with_executable(&["/usr/bin/codex"]);
-    let h = harness(
-        fs,
-        FakeRunner::saying("/usr/bin/codex", "codex-cli 0.4.0"),
-        Arc::new(FakeProber::default()),
-        keys.clone(),
-    );
+    let h = harness(fs, FakeRunner::saying("/usr/bin/codex", "codex-cli 0.4.0"), keys.clone());
     keys.lock_it();
 
     let rec = verify_integration_impl(
@@ -112,29 +64,22 @@ fn no_debug_output_of_a_key_bearing_shape_contains_the_key() {
     // key. `Debug` is the channel that would leak one by accident — a stray
     // `{:?}`, an `assert_eq!` failure, an `unwrap` panic — so the two shapes
     // that hold cleartext redact it rather than deriving the obvious impl.
-    let invocation = AgenticInvocation::Api {
-        vendor: "claude_agent_api".into(),
-        base_url: "https://api.anthropic.com/v1".into(),
-        api_key: Some("sk-ant-supersecret".into()),
-        model_id: None,
-        effort_id: None,
-    };
-    let rendered = format!("{invocation:?}");
-    assert!(!rendered.contains("supersecret"), "leaked via Debug: {rendered}");
-    assert!(rendered.contains("<redacted>"));
-    // The rest of the shape stays legible — redaction must not cost the
-    // diagnostics the type exists to provide.
-    assert!(rendered.contains("claude_agent_api"));
-    assert!(rendered.contains("https://api.anthropic.com/v1"));
-
     let config = VerifyConfig {
-        base_url: Some("https://api.anthropic.com/v1".into()),
-        api_key: Some("sk-ant-supersecret".into()),
+        path: Some("/usr/bin/claude".into()),
+        oauth_token: Some("sk-ant-oat01-supersecret".into()),
+        gateway_token: Some("gw-supersecret".into()),
         ..Default::default()
     };
     let rendered = format!("{config:?}");
     assert!(!rendered.contains("supersecret"), "leaked via Debug: {rendered}");
     assert!(rendered.contains("<redacted>"));
+
+    // AIC-FR-19: a protocol invocation names its backend and carries no secret.
+    let protocol = AgenticInvocation::Protocol {
+        backend_id: "pab-1".into(),
+        protocol: crate::agent_protocols::Protocol::Acp,
+    };
+    assert!(format!("{protocol:?}").contains("pab-1"));
 
     // A CLI invocation has no key to redact and says so plainly.
     let cli = AgenticInvocation::Cli {

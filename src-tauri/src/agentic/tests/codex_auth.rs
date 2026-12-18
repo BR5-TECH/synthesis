@@ -12,7 +12,6 @@ fn codex_harness() -> Harness {
     harness(
         FakeFs::with_executable(&["/usr/bin/codex"]),
         FakeRunner::saying("/usr/bin/codex", "codex-cli 0.172.0"),
-        Arc::new(FakeProber::default()),
         FakeKeychain::new(),
     )
 }
@@ -161,7 +160,6 @@ fn a_codex_payload_of_another_shape_is_refused() {
         VerifyConfig { access_token: Some(CODEX_TOKEN.into()), ..folder_config() },
         VerifyConfig { auth_mode: Some("subscription".into()), ..base() },
         VerifyConfig { auth_mode: Some("api_key".into()), ..base() },
-        VerifyConfig { base_url: Some("https://x.example".into()), ..base() },
     ];
     for config in cases {
         let h = codex_harness();
@@ -446,7 +444,6 @@ fn a_wrong_or_silent_binary_writes_no_token() {
     let wrong = harness(
         FakeFs::with_executable(&["/usr/bin/codex"]),
         FakeRunner::saying("/usr/bin/codex", "claude 2.1.232"),
-        Arc::new(FakeProber::default()),
         FakeKeychain::new(),
     );
     assert_eq!(
@@ -459,7 +456,6 @@ fn a_wrong_or_silent_binary_writes_no_token() {
     let silent = harness(
         FakeFs::with_executable(&["/usr/bin/codex"]),
         FakeRunner::failing("timeout"),
-        Arc::new(FakeProber::default()),
         FakeKeychain::new(),
     );
     assert_eq!(
@@ -523,7 +519,6 @@ fn a_later_codex_version_still_verifies() {
     let h = harness(
         FakeFs::with_executable(&["/usr/bin/codex"]),
         FakeRunner::saying("/usr/bin/codex", "codex-cli 0.180.0"),
-        Arc::new(FakeProber::default()),
         FakeKeychain::new(),
     );
     let record = verify_integration_impl(&h.store, &h.ai, "codex", &folder_config()).unwrap();

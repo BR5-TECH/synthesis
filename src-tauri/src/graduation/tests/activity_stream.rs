@@ -68,6 +68,11 @@ fn only_a_safe_kind_of_an_agent_turn_becomes_a_record() {
         "finished",
         "error",
         "diagnostic",
+        "plan",
+        "steering",
+        "permission_request",
+        "permission_decision",
+        "exchange",
     ] {
         assert!(
             logs::activity_record(

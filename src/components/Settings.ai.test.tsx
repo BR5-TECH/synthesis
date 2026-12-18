@@ -31,11 +31,9 @@ function agenticIntegration(
 ): AgenticIntegration {
   return {
     vendor,
-    kind: "cli",
     displayName,
     binaryPath: state === "unconfigured" ? null : `/bin/${vendor}`,
     pathOrigin: state === "unconfigured" ? "unset" : "detected",
-    baseUrl: null,
     keyState: "unset",
     maskedHint: null,
     keyRequired: false,

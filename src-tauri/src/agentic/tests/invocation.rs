@@ -8,12 +8,7 @@ use super::*;
 #[test]
 fn aic_ts21_an_invocation_is_tagged_by_kind_and_refuses_when_nothing_resolves() {
     let fs = FakeFs::with_executable(&["/usr/bin/claude"]);
-    let h = harness(
-        fs,
-        FakeRunner::saying("/usr/bin/claude", "claude 2.1.4"),
-        FakeProber::returning(&[("claude-opus-5", "Claude Opus 5")]),
-        FakeKeychain::new(),
-    );
+    let h = harness(fs, FakeRunner::saying("/usr/bin/claude", "claude 2.1.4"), FakeKeychain::new());
 
     // Nothing configured at all.
     assert_eq!(
@@ -40,28 +35,6 @@ fn aic_ts21_an_invocation_is_tagged_by_kind_and_refuses_when_nothing_resolves() 
         }
         other => panic!("expected a CLI invocation, got {other:?}"),
     }
-
-    // Now an API agent, overridden for this project.
-    verify_integration_impl(
-        &h.store,
-        &h.ai,
-        "claude_agent_api",
-        &api_config("https://api.anthropic.com/v1", Some("sk-ant-a71c")),
-    )
-    .unwrap();
-    set_project_impl(&h.store, &h.ai, "/dev/acme", Some("claude_agent_api")).unwrap();
-    match resolve_agentic_invocation(&h.store, &h.ai, "/dev/acme", None).unwrap() {
-        AgenticInvocation::Api { vendor, base_url, api_key, .. } => {
-            assert_eq!(vendor, "claude_agent_api");
-            assert_eq!(base_url, "https://api.anthropic.com/v1");
-            assert_eq!(
-                api_key.as_deref(),
-                Some("sk-ant-a71c"),
-                "the one place a key is read back, for the caller about to present it"
-            );
-        }
-        other => panic!("expected an API invocation, got {other:?}"),
-    }
 }
 
 // -- AIC-FR-20, AIC-FR-25: no key in the store -----------------------------------
@@ -77,23 +50,13 @@ fn aic_ts22_no_key_reaches_the_registry_and_a_cli_record_has_no_key_field() {
         verify_integration_impl(&h.store, &h.ai, vendor, &cli_config_for(vendor, path))
             .unwrap_or_else(|e| panic!("{vendor} should verify, got {e}"));
     }
-    verify_integration_impl(
-        &h.store,
-        &h.ai,
-        "claude_agent_api",
-        &api_config("https://api.anthropic.com/v1", Some("sk-ant-secret-a71c")),
-    )
-    .unwrap();
-
     let (records, _) = h.store.load_agentic_registry().unwrap();
     let as_text = serde_json::to_string(&records).unwrap();
-    assert!(!as_text.contains("sk-ant-secret"), "no key material may reach the registry");
     assert!(
         !as_text.contains(SAMPLE_TOKEN) && !as_text.contains("sk-ant-oat01-"),
         "no OAuth token material may reach the registry"
     );
-    assert!(as_text.contains("a71c"), "the masked hint is the exception");
-    assert!(as_text.contains("ygAA"), "and so is the token's");
+    assert!(as_text.contains("ygAA"), "the masked hint is the exception");
 
     // AIC-FR-25: Claude Code carries the credential fields because it holds
     // a credential; Codex and OpenCode carry none because they hold nothing.

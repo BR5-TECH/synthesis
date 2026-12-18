@@ -30,6 +30,14 @@ pub(crate) fn image_preflight<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> R
     // configuration rather than by launching anything.
     let mut vendors: Vec<String> = Vec::new();
     for kind in PREFLIGHT_TURN_KINDS {
+        // GSU-FR-LWDT: a stage that names a protocol backend needs no vendor
+        // image; it gets the checks of its backend.
+        if let Some(backend_id) =
+            super::stage_backends::stage_backend_of(&store, &project_key, kind)
+        {
+            super::stage_backends::check_stage_backend(app, &store, &root, kind, &backend_id)?;
+            continue;
+        }
         let invocation = crate::agentic::resolve_agentic_invocation(
             &store,
             &integrations,
@@ -37,13 +45,11 @@ pub(crate) fn image_preflight<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> R
             Some(kind),
         )
         .map_err(|_| ERR_VENDOR_EXECUTION_UNSUPPORTED.to_string())?;
-        // EAC-FR-04: only a CLI-kind vendor is executable in a container, so an
-        // API-kind one is refused here rather than at launch.
+        // A protocol invocation comes from a stage override, which the branch
+        // above handles.
         let vendor = match invocation {
             crate::agentic::AgenticInvocation::Cli { vendor, .. } => vendor,
-            crate::agentic::AgenticInvocation::Api { .. } => {
-                return Err(ERR_VENDOR_EXECUTION_UNSUPPORTED.to_string())
-            }
+            crate::agentic::AgenticInvocation::Protocol { .. } => continue,
         };
         if !vendors.contains(&vendor) {
             vendors.push(vendor);

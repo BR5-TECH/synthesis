@@ -27,9 +27,7 @@ use crate::agentic::{
     self, verify_integration_impl, AgenticIntegrations, CliOutput, CliRunner, FileProbe, RunError,
     VerifyConfig,
 };
-use crate::ai_shared::{
-    EndpointProber, ModelOption, ProbeError, ProbeRequest, SecretStore, SecretUnavailable,
-};
+use crate::ai_shared::{SecretStore, SecretUnavailable};
 use crate::fs::FsAccess;
 use crate::global_settings::GlobalSettingsStore;
 use crate::logging::{BufferState, LogSink};
@@ -43,6 +41,14 @@ use support::*;
 #[path = "../mock_tests/mod.rs"]
 mod mock_tests;
 
+mod a2a_fake;
+mod a2a_turns;
+mod acp_concurrent;
+mod acp_exchange;
+mod acp_fake;
+mod acp_sandbox;
+mod acp_turns;
+mod acp_turns_tools;
 mod bash_timeouts;
 mod capture;
 mod codex_grammar;
@@ -72,6 +78,9 @@ mod rebase_mounts;
 mod sandbox_launch;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod sandbox_probe;
+mod secret_leaks;
+mod steering_turns;
+mod steering_withdrawal;
 mod surface;
 mod task_document;
 mod vendor_failure;
@@ -121,23 +130,6 @@ impl CliRunner for FakeRunner {
             }
             None => Err(RunError::NotFound),
         }
-    }
-}
-
-/// A prober that answers, so an API-kind vendor can be verified.
-#[derive(Default)]
-struct OkProber;
-impl EndpointProber for OkProber {
-    fn probe(&self, _request: &ProbeRequest<'_>) -> Result<Vec<ModelOption>, ProbeError> {
-        Ok(vec![ModelOption::new("agent-1", "Agent One")])
-    }
-}
-
-#[derive(Default)]
-struct NoProber;
-impl EndpointProber for NoProber {
-    fn probe(&self, _request: &ProbeRequest<'_>) -> Result<Vec<ModelOption>, ProbeError> {
-        Ok(Vec::new())
     }
 }
 
@@ -621,7 +613,6 @@ fn harness_verified_with(vendor: &str, config: Option<VerifyConfig>) -> Harness 
     let ai = AgenticIntegrations::new(
         Box::new(probe),
         Box::new(runner),
-        Box::new(NoProber),
         Box::new(Arc::new(FakeKeys::default())),
     )
     .with_home(home.path());
@@ -655,7 +646,6 @@ fn empty_harness() -> Harness {
     let ai = AgenticIntegrations::new(
         Box::new(FakeProbe::default()),
         Box::new(FakeRunner { banners: HashMap::new() }),
-        Box::new(NoProber),
         Box::new(Arc::new(FakeKeys::default())),
     )
     .with_home(home.path());

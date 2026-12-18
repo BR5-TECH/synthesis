@@ -20,23 +20,13 @@ fn vault_harness(
     fs: Arc<FakeFs>,
     registry: Vec<AgenticRecord>,
 ) -> (GlobalSettingsStore, AgenticIntegrations) {
-    vault_harness_with(keyring, fs, registry, Arc::new(FakeProber::default()))
-}
-
-fn vault_harness_with(
-    keyring: &FakeKeyring,
-    fs: Arc<FakeFs>,
-    registry: Vec<AgenticRecord>,
-    prober: Arc<FakeProber>,
-) -> (GlobalSettingsStore, AgenticIntegrations) {
     let store = GlobalSettingsStore::in_memory();
     store.save_agentic_registry(registry.clone(), None).unwrap();
     let vault = Arc::new(Vault::new(Box::new(keyring.clone())));
     vault.set_candidate_source(Box::new(move || migration_candidates(&registry)));
     let ai = AgenticIntegrations::new(
         Box::new(fs),
-        Box::new(Arc::new(FakeRunner::default())),
-        Box::new(prober),
+        Box::new(FakeRunner::saying("/usr/bin/claude", "claude 2.1.4")),
         Box::new(VaultSecrets::new(vault, VAULT_NAMESPACE)),
     );
     (store, ai)
@@ -56,27 +46,26 @@ fn vault_provocations() -> Vec<Provocation> {
     ]
 }
 
-/// A verified API-kind record with a stored credential.
-fn verified_api_record(vendor: &str, hint: &str) -> AgenticRecord {
+/// A verified Claude Code record with a stored credential.
+fn verified_claude_record(hint: &str) -> AgenticRecord {
     AgenticRecord {
-        vendor: vendor.to_string(),
-        base_url: Some("https://api.anthropic.com/v1".into()),
+        vendor: "claude_code".into(),
+        binary_path: Some("/usr/bin/claude".into()),
         masked_hint: Some(hint.to_string()),
         verified_at: Some("2026-01-01T00:00:00Z".into()),
-        ..AgenticRecord::empty(vendor)
+        ..AgenticRecord::empty("claude_code")
     }
 }
 
-/// AIC-FR-32, AIC-FR-20, AIC-FR-15: an API-kind vendor and Claude Code whose credentials are
-/// still in the legacy per-vendor entries are adopted on the first listing;
-/// no candidate is supplied for Codex or OpenCode; and both records read
-/// `verified` rather than `key_unavailable`.
+/// AIC-FR-32, AIC-FR-20, AIC-FR-15: Claude Code's credential, still in the
+/// legacy per-vendor entry, is adopted on the first listing; no candidate is
+/// supplied for Codex or OpenCode; and the record reads `verified` rather
+/// than `key_unavailable`.
 #[test]
 fn aic_ts37_legacy_credentials_are_adopted_and_codex_is_left_alone() {
     use crate::secret_vault::test_support::Call;
 
     let keyring = FakeKeyring::default();
-    keyring.set_legacy(LEGACY_KEYCHAIN_SERVICE, "claude_agent_api", "k-api-key");
     keyring.set_legacy(LEGACY_KEYCHAIN_SERVICE, "claude_code", "sk-ant-oat01-token");
     // A legacy entry Codex never had, planted to prove nothing goes looking
     // for one: no candidate names it, so it is neither read nor deleted.
@@ -86,13 +75,6 @@ fn aic_ts37_legacy_credentials_are_adopted_and_codex_is_left_alone() {
         &keyring,
         fs,
         vec![
-            AgenticRecord {
-                vendor: "claude_agent_api".into(),
-                base_url: Some("https://api.anthropic.com/v1".into()),
-                masked_hint: Some("-key".into()),
-                verified_at: Some("2026-01-01T00:00:00Z".into()),
-                ..AgenticRecord::empty("claude_agent_api")
-            },
             AgenticRecord {
                 vendor: "claude_code".into(),
                 binary_path: Some("/usr/bin/claude".into()),
@@ -111,14 +93,10 @@ fn aic_ts37_legacy_credentials_are_adopted_and_codex_is_left_alone() {
 
     let list = list_integrations_impl(&store, &ai).unwrap();
 
-    let api = list.iter().find(|i| i.vendor == "claude_agent_api").unwrap();
     let cli = list.iter().find(|i| i.vendor == "claude_code").unwrap();
-    assert_eq!(api.state, IntegrationState::Verified);
-    assert_eq!(api.key_state, KeyState::Set);
     assert_eq!(cli.state, IntegrationState::Verified);
     assert_eq!(cli.key_state, KeyState::Set);
 
-    assert!(keyring.legacy(LEGACY_KEYCHAIN_SERVICE, "claude_agent_api").is_none());
     assert!(keyring.legacy(LEGACY_KEYCHAIN_SERVICE, "claude_code").is_none());
     // AIC-FR-32 / ASV-FR-20: no earlier layout stored a Codex token, so
     // migration never names Codex — its legacy entry was not read and not
@@ -138,7 +116,6 @@ fn aic_ts37_legacy_credentials_are_adopted_and_codex_is_left_alone() {
         .and_then(|v| v.get("vendors"))
         .and_then(|v| v.as_object())
         .expect("the agentic.vendors namespace exists");
-    assert_eq!(vendors.get("claude_agent_api").and_then(|v| v.as_str()), Some("k-api-key"));
     assert_eq!(vendors.get("claude_code").and_then(|v| v.as_str()), Some("sk-ant-oat01-token"));
     assert!(!vendors.contains_key("codex"));
 }
@@ -153,7 +130,7 @@ fn aic_fr32_no_candidate_is_supplied_for_a_keyless_vendor() {
     let candidates = migration_candidates(&registry);
 
     let accounts: Vec<&str> = candidates.iter().map(|c| c.legacy_account.as_str()).collect();
-    assert_eq!(accounts, vec!["claude_code", "claude_agent_api", "custom_agent_api"]);
+    assert_eq!(accounts, vec!["claude_code"]);
     for candidate in &candidates {
         assert_eq!(candidate.legacy_service, "com.synthesis.agentic-integration");
         assert_eq!(candidate.path[0], "agentic");
@@ -176,28 +153,17 @@ fn aic_ts26_every_vault_failure_downgrades_but_never_fails_the_listing() {
         provoke(&keyring);
         let (store, ai) = vault_harness(
             &keyring,
-            FakeFs::with_executable(&[]),
-            vec![
-                verified_api_record("claude_agent_api", "1234"),
-                verified_api_record("custom_agent_api", "5678"),
-            ],
+            FakeFs::with_executable(&["/usr/bin/claude"]),
+            vec![verified_claude_record("1234")],
         );
 
         let list = list_integrations_impl(&store, &ai).unwrap();
 
-        assert_eq!(list.len(), 5, "provoked {name}");
-        // A vault that will not answer downgrades **every** record holding
-        // a credential, not the one that happened to be asked first.
-        for vendor in ["claude_agent_api", "custom_agent_api"] {
-            let record = list.iter().find(|i| i.vendor == vendor).unwrap();
-            assert_eq!(record.key_state, KeyState::Unavailable, "provoked {name} for {vendor}");
-            assert_eq!(
-                record.state,
-                IntegrationState::KeyUnavailable,
-                "provoked {name} for {vendor}"
-            );
-        }
-        assert_eq!(store.load_agentic_registry().unwrap().0.len(), 2);
+        assert_eq!(list.len(), 3, "provoked {name}");
+        let record = list.iter().find(|i| i.vendor == "claude_code").unwrap();
+        assert_eq!(record.key_state, KeyState::Unavailable, "provoked {name}");
+        assert_eq!(record.state, IntegrationState::KeyUnavailable, "provoked {name}");
+        assert_eq!(store.load_agentic_registry().unwrap().0.len(), 1);
     }
 }
 
@@ -219,19 +185,11 @@ fn aic_ts26_every_vault_write_failure_is_one_keychain_unavailable() {
         // The verification path, which writes the credential.
         let keyring = FakeKeyring::default();
         provoke(&keyring);
-        let (store, ai) = vault_harness_with(
-            &keyring,
-            FakeFs::with_executable(&[]),
-            vec![],
-            FakeProber::returning(&[("claude-opus-5", "Claude Opus 5")]),
-        );
-        let err = verify_integration_impl(
-            &store,
-            &ai,
-            "claude_agent_api",
-            &api_config("https://api.anthropic.com/v1", Some("k-1234")),
-        )
-        .unwrap_err();
+        let (store, ai) =
+            vault_harness(&keyring, FakeFs::with_executable(&["/usr/bin/claude"]), vec![]);
+        let err =
+            verify_integration_impl(&store, &ai, "claude_code", &claude_config(Some(SAMPLE_TOKEN)))
+                .unwrap_err();
         assert_eq!(err, ERR_KEYCHAIN_UNAVAILABLE, "verify, provoked {name}");
         assert!(
             store.load_agentic_registry().unwrap().0.is_empty(),
@@ -243,10 +201,10 @@ fn aic_ts26_every_vault_write_failure_is_one_keychain_unavailable() {
         provoke(&keyring);
         let (store, ai) = vault_harness(
             &keyring,
-            FakeFs::with_executable(&[]),
-            vec![verified_api_record("claude_agent_api", "1234")],
+            FakeFs::with_executable(&["/usr/bin/claude"]),
+            vec![verified_claude_record("1234")],
         );
-        let err = clear_integration_impl(&store, &ai, "claude_agent_api").unwrap_err();
+        let err = clear_integration_impl(&store, &ai, "claude_code").unwrap_err();
         assert_eq!(err, ERR_KEYCHAIN_UNAVAILABLE, "clear, provoked {name}");
         assert_eq!(
             store.load_agentic_registry().unwrap().0.len(),
@@ -264,22 +222,16 @@ fn no_vault_error_code_reaches_the_ipc_boundary() {
     for (name, provoke) in vault_provocations() {
         let keyring = FakeKeyring::default();
         provoke(&keyring);
-        let (store, ai) = vault_harness_with(
+        let (store, ai) = vault_harness(
             &keyring,
             FakeFs::with_executable(&["/usr/bin/claude"]),
-            vec![verified_api_record("claude_agent_api", "1234")],
-            FakeProber::returning(&[("claude-opus-5", "Claude Opus 5")]),
+            vec![verified_claude_record("1234")],
         );
 
         let errors = [
-            verify_integration_impl(
-                &store,
-                &ai,
-                "custom_agent_api",
-                &api_config("http://localhost:8080/v1", Some("sk-1234")),
-            )
-            .err(),
-            clear_integration_impl(&store, &ai, "claude_agent_api").err(),
+            verify_integration_impl(&store, &ai, "claude_code", &claude_config(Some(SAMPLE_TOKEN)))
+                .err(),
+            clear_integration_impl(&store, &ai, "claude_code").err(),
             resolve_agentic_invocation(&store, &ai, "/dev/acme", None).err(),
         ];
         for error in errors.into_iter().flatten() {
@@ -382,6 +334,6 @@ fn aic_fr02_a_listing_makes_no_keyring_access_after_the_cache_is_initialized() {
 
     let list = list_integrations_impl(&store, &ai).unwrap();
 
-    assert_eq!(list.len(), 5);
+    assert_eq!(list.len(), 3);
     assert_eq!(keyring.count(&Call::Read) - reads_before, 0);
 }

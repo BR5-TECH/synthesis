@@ -44,7 +44,7 @@ The backend module that turns a finished draft prompt into committed work. A dra
 20. **GRD-FR-PQMX** The **graduation message** is the message of the commit a `ready` verdict makes. For a direct run it is exactly the run's name, `input.draft_name`, on one line with no body: each control character in the name is read as a space, and the result is trimmed. For an OpenSpec change run it is the message of `OCR-openspec-change-runs.md` OCR-FR-UZNC. For every other run it is the first non-empty line of the prompt, then a blank line, then `Implemented from the change "<draft_name>".`. A direct run's empty name and any run's empty prompt line are each replaced by `Implementation run`.
 21. **GRD-FR-SWOJ** A turn that stopped without a review — cancelled, timed out, or ended by a failure — has whatever it wrote committed as an **abandoned turn**, marked as one in the commit message. A tree equal to the branch head's creates no commit. The run rests `interrupted` and keeps its queue and its project slot. A merge run and a rework run commit no abandoned turn: what the stopped turn wrote stays in the worktree the run owns, and the run rests `interrupted`.
     - *Why:* A shared stream cannot be discarded to clean up after a run, so the alternative to committing is a working copy that holds a stopped turn's writes unrecorded.
-21. **GRD-FR-PUXO** An interrupted run records one **interruption reason**: `author_pause`, `application_shutdown`, `project_changed`, `execution_abandoned`, `log_persistence_failed`, `execution_timeout`, `agent_exited`, `agent_terminated`, `unreadable_answer`, `launch_failed`, or `retryable_failure`. It also records when the run stopped and a short author-facing detail. `retryable_failure` names a stop whose cause was not recorded.
+21. **GRD-FR-PUXO** An interrupted run records one **interruption reason**: `author_pause`, `application_shutdown`, `project_changed`, `execution_abandoned`, `log_persistence_failed`, `execution_timeout`, `agent_exited`, `agent_terminated`, `unreadable_answer`, `launch_failed`, `exchange_failed`, or `retryable_failure`. It also records when the run stopped and a short author-facing detail. `retryable_failure` names a stop whose cause was not recorded.
 22. **GRD-FR-BLCR** `revert_graduation_run(run_id)` reverts the commits one run made, as new commits on the target's branch, and rewrites no history. It is refused with `run_state_not_permitted` for a queued run and while the run is doing agent work (`working` or `reviewing`), and with `run_not_revertable` where the run made none and for every merge run. Reverting a `blocked`, `interrupted` or `awaiting_author` run moves it to `discarded` and removes the runs queued behind it (GRD-FR-QCZF).
 22. **GRD-FR-TMFL** `revert_graduation_run` holds the index of the target's worktree for the whole revert (per `GTC-git.md` GTC-FR-19), and refuses with `revert_index_held` where another write holds it. It refuses with `revert_worktree_dirty` where uncommitted work of that worktree, staged or not, tracked or untracked, is at a path the revert changes, or at a folder that holds such a path or a file in its place. Uncommitted work at every other path does not refuse the revert and stays as it is. The check folder (per `../ai/GRL-graduation-loop.md` GRL-FR-DCKG) and the scratch folder of a plan update (per `OPU-openspec-plan-updates.md` OPU-FR-WINO) are never uncommitted work.
     - *Why:* A direct run reverts in the author's own worktree, which usually holds edits the app does not commit, such as a draft's prompt (per `DRS-draft-storage.md`). The move of GRD-FR-TXNE writes no file the author changed, so only the paths the revert writes can lose the author's work.
@@ -59,6 +59,7 @@ The backend module that turns a finished draft prompt into committed work. A dra
 24. **GRD-FR-ZAMI** `restart_graduation_run(run_id, stream_id, standing_work, standing_work_message)` is accepted from `discarded` alone and, for a run that is not a merge run, creates a **new run** over the discarded run's captured input, with its own id, place, checkpoint and observability. It records `restarted_from_run_id`, and the discarded run is not reopened. A discarded direct run restarts as a direct run (GRD-FR-PNMU). A discarded OpenSpec change run restarts on its own stream (per `OCR-openspec-change-runs.md` OCR-FR-SAVO). A merge run has no captured draft input and is refused with `run_state_not_permitted` (GRD-FR-YTCR).
 25. **GRD-FR-XVUD** On the first read of a project's queue after launch, a run the store holds in `working` or `reviewing` with no loop behind it moves to `interrupted` with the reason `execution_abandoned`, and keeps the stream it held (per `WKS-work-streams.md` WKS-FR-LWEI). A run moved out of `reviewing` resumes at the review (per `GXD-graduation-execution.md` GXD-FR-ELUF). A run that a loop of this process is still inside is not moved, and a later read of the queue moves no run.
 26. **GRD-FR-GMTX** A run reaching a terminal state reclaims **nothing of the stream**: no branch is deleted, no working copy is removed, and no commit is undone. A stream outlives every run that ran in it and is removed only by its own deletion. A merge run and a rework run reclaim what they own themselves, which is neither the stream nor a branch of the author (GRD-FR-KZPT, `OCR-openspec-change-runs.md` OCR-FR-FJFI).
+26. **GRD-FR-LCWE** When a run completes, is discarded, or is reverted, the module deletes the run's exchange branch on the project remote (per `GBX-git-branch-exchange.md` GBX-FR-PZLR). The exchange branch belongs to the run, and is no branch of the stream or of the author. A failed delete changes nothing of the run.
 26. **GRD-FR-UESX** A queue is **idle** when no run holds it (GRD-FR-BNTC), no member stands in `queued`, and this process has no claim on it for a run. When a run moves to `completed` or `discarded` and its queue is then idle, the module asks the executor to stop the queue's VM (per `../tools/EAC-execute-agent-cli.md` EAC-FR-LQRI). A run at rest holds its queue, so its VM keeps running.
 27. **GRD-FR-NHRY** Every agent or model operation a run that has a source draft performs is counted against that draft. A merge run has no source draft and writes no statistics line. An OpenSpec change run counts against its change (per `OCR-openspec-change-runs.md` OCR-FR-XIBE). When one finishes, this module appends one `agent_operation` line and one `token_usage` line for each provider-reported usage record (per `DSS-draft-statistics-storage.md` DSS-FR-SVJU). Nothing is estimated.
 28. **GRD-FR-KRTU** The interval recorded is the operation's actual execution and never anything else. Time a run spends queued, waiting for the author, blocked, or interrupted is not agent time and is recorded in no line.
@@ -69,6 +70,8 @@ The backend module that turns a finished draft prompt into committed work. A dra
 33. **GRD-FR-KVNZ** Every behaviour of this module is exercisable on a machine with no container runtime, no agentic CLI, no provider credential and no network. The state machine, the queues, the ordering rules, the refusals and the record are reached through the dispatch seam of `GXD-graduation-execution.md` alone.
 34. **GRD-FR-WKMD** A run rests `awaiting_author` on an escalation, a review that did not settle, a spent pass budget (`../ai/GRL-graduation-loop.md` GRL-FR-XBUE), a spent total time (GRD-FR-SKLO), checks that did not pass (GRD-FR-PYJN), a plan rest (`OPU-openspec-plan-updates.md` OPU-FR-UOYJ), or a repeated blocker (GRL-FR-QZFB). Each other rest keeps its reason and holds no escalation. Every such run keeps its queue and project slot (GRD-FR-BNTC).
 35. **GRD-FR-KQLD** `answer_graduation_escalation` appends the accepted answers to the run's decision ledger (per `GXD-graduation-execution.md` GXD-FR-NWSL). The ledger is part of the run record that every run read returns, survives a relaunch, an interruption, a resume and a Continue, and ends when the run completes or is discarded.
+35. **GRD-FR-GGNZ** The run record carries `steering`, the run's steering log (per `RST-run-steering.md` RST-FR-VYNG), `live_turn` (per `GXD-graduation-execution.md` GXD-FR-LTVQ), and `pending_permissions` (GXD-FR-PQRM). Every run read returns them. A stored run without them reads an empty log, a null `live_turn`, and no pending permission.
+35. **GRD-FR-AZER** A run that GRD-FR-XVUD moves to `interrupted` holds no `live_turn` and no pending permission after the move, and its `queued` steering entries are `undelivered` (per `RST-run-steering.md` RST-FR-KCPL).
 
 34. **GRD-FR-UTTX** A run records its **used total time**: the sum, in milliseconds, of the execution time of every turn it dispatched. Time the run spends `queued`, `awaiting_author`, `blocked` or `interrupted` is not added. A turn stopped at its effective timeout adds at least that timeout. The run record stores the value, so it survives an application restart.
 34. **GRD-FR-SKLO** A run at rest on the total time limit records a **rest**: the reason `total_time_limit`, when it rested, the limit, and the used total time. `continue_graduation_run` against it clears the rest, resets the used total time alone, and resumes from the checkpoint (per `../ai/GRL-graduation-loop.md` GRL-FR-SPRE). A run with a rest is not a run whose pass budget is spent.
@@ -165,6 +168,8 @@ A merge run also owns, in the repository, the scratch branch `synthesis/merge-ru
 - `set_graduation_auto_start(run_id, enabled)` → `GraduationRun`
 - `reorder_graduation_run(run_id, expected_position, new_position)` → `GraduationQueue`
 - `answer_graduation_escalation(run_id, answers)` → `GraduationRun`
+- `answer_graduation_permission(run_id, request_id, option_id)` → `GraduationRun` (per `GXD-graduation-execution.md` GXD-FR-DMEX)
+- `steer_graduation_turn(run_id, text, mode)` → `SteeringEntry` and `withdraw_graduation_steering(run_id, steering_id)` → `SteeringEntry` (per `RST-run-steering.md`)
 - `revert_graduation_run(run_id)` → `GraduationRun`
 - `discard_graduation_run(run_id)` → `GraduationRun`
 - `restart_graduation_run(run_id, stream_id, standing_work, standing_work_message)` → `GraduationRun`
@@ -176,6 +181,7 @@ A merge run also owns, in the repository, the scratch branch `synthesis/merge-ru
 ### Events (Tauri event bus)
 - `"graduation queue changed"` — `{ project_key, stream_id, worktree_path }`
 - `"graduation run changed"` — `{ run_id, state }`
+- `graduation-steering-changed` — `{ run_id, steering_id, state }` (per `RST-run-steering.md` RST-FR-NUZP)
 
 ### Record shapes
 ```
@@ -222,6 +228,7 @@ GraduationInterruptionReason =   // GRD-FR-PUXO
   | "execution_abandoned" | "log_persistence_failed"
   | "execution_timeout" | "agent_exited" | "agent_terminated"
   | "unreadable_answer" | "launch_failed"
+  | "exchange_failed"            // GBX-git-branch-exchange.md GBX-FR-BFVX
   | "retryable_failure"          // the cause was not recorded
 
 GraduationRest {                 // GRD-FR-SKLO, GRD-FR-PYJN, OPU-FR-UOYJ
@@ -272,6 +279,9 @@ GraduationRun {
                                  //   review_history (ReviewHistoryEntry[], GXD-FR-WRVH), both append-only
   observability,                 // per GOB-graduation-observability.md
   escalation?,                   // the questions waiting on the author
+  steering,                      // SteeringEntry[] of RST-run-steering.md; GRD-FR-GGNZ
+  live_turn,                     // LiveTurn | null; GXD-FR-LTVQ
+  pending_permissions,           // PendingPermission[] of GXD-graduation-execution.md; GXD-FR-PQRM
   blocker?,                      // what blocks it and the act that clears it; an OpenSpec blocker also holds
                                  //   its cause, its detail (the CLI state of `cli_unavailable` and
                                  //   `openspec_image_cli_unavailable`), and its diagnostics (OFP-openspec-failure-policy.md OFP-FR-TBHX)

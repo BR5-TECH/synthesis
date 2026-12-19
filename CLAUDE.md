@@ -10,12 +10,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Always use `analyst` skill when adjusting or creating specifications in the project.
 - Always use `engineer` skill when implementing specifications or in any other way adjusting the code.
 - Always use `frontend-design` skill when working on UI/UX components.
+- Always use `maintainer` skill when creating or updating a pull request. The skill also covers the steps after the PR: watch the checks, keep the PR mergeable, and, after the merge, clean the build output of the worktree and update the local `main`.
 
 ## Development process
 
 - Always start with capturing the planned changes in specifications, either by creating new feature specifications or amending existing ones. `analyst` skill must be used for this.
 - Once specifications are adjusted - implement the requested changes using the `engineer`  skill. If during implementation gap in spec was identified - use `analyst` skill again, to adjust the specifications as needed.
 - When ambiguity is identified - escalate to user with questions.
+- A pull request is part of the development process. When a job that the user requested is done, create a pull request with the `maintainer` skill and enable auto-merge on it. Skip this only when the user says not to, or when the job changes no file.
 
 ## Commands
 

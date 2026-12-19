@@ -10,3 +10,5 @@ patchedDependencies:
 hoistPattern:
   - '*'
   - '!type-fest'
+overrides:
+  dompurify: ^3.5.1

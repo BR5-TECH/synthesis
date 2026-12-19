@@ -129,9 +129,10 @@ describe("Diff viewer layout (asserted against the stylesheet)", () => {
     );
     // And the run's text starts on the same measure a static block's does, so a
     // removed block rendered beside one does not sit at a different indent.
-    expect(rule(components, '.diff-run \[data-mark\]')).toMatch(
-      /padding-left\s*:\s*calc\(12px \+ var\(--sp-2\)\)/,
-    );
+    // DFV-FR-BNDX: that measure is the page's own text edge, because the sign
+    // stands in the page margin. Neither one is inset at the side.
+    expect(rule(components, '.diff-run \[data-mark\]')).not.toMatch(/padding-left\s*:/);
+    expect(rule(components, ".diff-block")).toMatch(/padding\s*:\s*2px 0\s*;/);
   });
 
   it("draws the split view's two pages behind the whole document, not one screen of it (DFV-FR-38)", () => {
@@ -271,6 +272,68 @@ describe("Diff viewer layout (asserted against the stylesheet)", () => {
       expect(decl).toMatch(/var\(--doc-page-outer\)/);
       expect(decl).toMatch(/var\(--doc-page-padding\)/);
     }
+  });
+
+  it("DFV-FR-BNDX: draws a marked block as a band from edge to edge, joined to the next one", () => {
+    // jsdom computes no layout, so the band is asserted on the rules that
+    // draw it. The page margin it goes out into is set on both page kinds.
+    expect(rule(components, ".diff-rich--page")).toMatch(
+      /--diff-bleed\s*:\s*var\(--doc-page-gutter\)/,
+    );
+    expect(rule(components, ".diff-rich--split")).toMatch(/--diff-bleed\s*:/);
+    // The band of a run's block reaches past its box on both sides, and the
+    // page or the pane clips it at the inner edge, so an indented or aligned
+    // block reaches both edges too.
+    const runBand = rule(components, '.diff-run [data-mark="added"],\n.diff-run [data-mark="removed"]');
+    expect(runBand).toMatch(/border-image\s*:[^;]*fill[^;]*100vw/);
+    expect(rule(components, ".diff-rich--page")).toMatch(/overflow-x\s*:\s*clip/);
+    // A static block is as wide as the page's text, so it reaches the margin.
+    const staticBand = rule(components, '.diff-block[data-mark="added"],\n.diff-block[data-mark="removed"]');
+    expect(staticBand).toMatch(/border-image\s*:[^;]*fill[^;]*var\(--diff-reach\)/);
+    expect(components).not.toMatch(/\[data-mark="none"\][^{]*\{[^}]*border-image/);
+    // A joined block paints the gap below it, down to the next band.
+    expect(rule(components, '.diff-run [data-join="true"]')).toMatch(
+      /border-image-outset\s*:[^;]*var\(--hunk-join\)/,
+    );
+    // The sign stands in the margin, left of the text. In a run it is placed
+    // against the run's document, not the block, so no indent moves it and no code block's
+    // scroll box clips it.
+    const runSign = rule(components, ".diff-run [data-glyph]::before");
+    expect(runSign).toMatch(/position\s*:\s*absolute/);
+    expect(runSign).toMatch(/left\s*:\s*var\(--diff-sign-left\)/);
+    expect(runSign).not.toMatch(/(^|\n)\s*top\s*:/);
+    expect(rule(components, ".diff-run")).toMatch(
+      /--diff-sign-left\s*:\s*calc\(-1 \* var\(--diff-bleed, 0px\)\)/,
+    );
+    expect(rule(components, ".diff-run [data-mark]")).not.toMatch(/position\s*:/);
+    const marker = rule(components, ".diff-block__marker");
+    expect(marker).toMatch(/position\s*:\s*absolute/);
+    expect(marker).toMatch(/left\s*:\s*calc\(-1 \* var\(--diff-reach\)\)/);
+    expect(rule(components, ".diff-block")).not.toMatch(/display\s*:\s*flex/);
+    // A table row takes no band of its own: its cells carry the tint.
+    expect(rule(components, ".diff-run tr[data-mark]")).toMatch(/border-image\s*:\s*none/);
+    // In Side-by-side the band of the target's last block reaches down to the
+    // bottom of its row, where the run clips it, so it meets the band of the
+    // next row. The blocks stay in normal flow, so their margins collapse as
+    // they do on the page.
+    expect(rule(components, ".diff-rich--split .diff-run")).toMatch(/overflow\s*:\s*clip/);
+    // The sign is placed against the run's document, which starts at the
+    // text edge in a pane as on a page, so a pane takes the same offset.
+    expect(components).not.toMatch(/--diff-sign-left\s*:\s*0/);
+    expect(components).toMatch(
+      /\.diff-rich--split \.diff-run__doc > \[data-mark="added"\]:last-child,[^{]*\{[^}]*border-image-outset\s*:\s*0 100vw 100vh/,
+    );
+    expect(components).not.toMatch(/\.diff-run__doc\s*\{[^}]*display\s*:\s*flex/);
+    // A pane's run and its static blocks hold their text at the same inset,
+    // and a static block is the pane's page, so its band is its own box.
+    expect(rule(components, ".diff-rich--split .diff-run")).toMatch(
+      /padding\s*:\s*0 var\(--diff-bleed\)/,
+    );
+    const paneBlock = rule(components, ".diff-rich--split .diff-block");
+    expect(paneBlock).toMatch(/--diff-reach\s*:\s*0px/);
+    expect(paneBlock).toMatch(/padding\s*:\s*2px var\(--diff-bleed\)/);
+    // The gap a join paints is the change review's, defined once.
+    expect(rule(readStylesheet("components/hunk-blocks.css"), ":root")).toMatch(/--hunk-join\s*:/);
   });
 
   it("overrides every metric the source modes set, so rich matches the Editor", () => {

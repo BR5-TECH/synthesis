@@ -39,6 +39,9 @@
 @import "./components/openspec-change-runs.css";
 @import "./components/openspec-failure-notice.css";
 @import "./components/mcp-servers.css";
+@import "./components/protocol-backends.css";
 @import "./components/terminals.css";
 @import "./components/document-settings.css";
 @import "./components/page-ruler.css";
+@import "./components/gherkin.css";
+@import "./components/openapi-view.css";

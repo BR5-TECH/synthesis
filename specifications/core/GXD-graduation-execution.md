@@ -10,7 +10,7 @@ The single seam through which a graduation run reaches an execution agent, and t
 2. **GXD-FR-KXXB** Every turn is one call to `../tools/EAC-execute-agent-cli.md`'s `execute_agent_cli`, with the turn's execution directory as its `execution_directory`: the stream's working copy for a work turn, the run's throwaway checkout for a review turn (per `../ai/GRL-graduation-loop.md` GRL-FR-YKRI), the run's merge worktree for a `merge_work` turn, and the run's throwaway review checkout for a `merge_review` turn (per `GRD-graduation.md` GRD-FR-KZPT). A rework run's work turn stands in the run's rework worktree, and its review turn in a review checkout derived from it (per `OCR-openspec-change-runs.md` OCR-FR-QUSP, OCR-FR-TQCW).
 3. **GXD-FR-ODGX** The graduation context travels in the task's structured `input` object and nowhere else — not in the instruction, not in an argument vector, not in an environment variable, and not in a mounted file.
 4. **GXD-FR-XQJR** Every dispatch names its **turn kind** — `work`, `review`, `semantic_rebase`, `merge_work`, `merge_review`, or `pr_maintenance` — and the executor uses it to resolve the vendor, model and effort for that kind (per `AIC-agentic-integrations.md` AIC-FR-19). A run of a draft and an OpenSpec change run dispatch `work` and `review` turns, a merge run dispatches `merge_work` and `merge_review` turns, a PR summary run dispatches one `pr_maintenance` turn, and `semantic_rebase` serves a stream update alone.
-5. **GXD-FR-GBBC** This module supplies no vendor, model, reasoning effort, image, credential or container argument. It supplies the execution directory, the task, the turn kind, the sandbox scope of GXD-FR-SHNW, a cancellation token and the sinks. A resume reference carries back the vendor the executor reported for that session (per `../tools/EAC-execute-agent-cli.md` EAC-FR-WLOC), unchanged.
+5. **GXD-FR-GBBC** It supplies no vendor, model, effort, image, credential or container argument. It supplies the execution directory, the task, the turn kind, the sandbox scope (GXD-FR-SHNW), a cancellation token, the sinks, the steering inbox, the permission desk (GXD-FR-PQRM), and the exchange scope (`GBX-git-branch-exchange.md` GBX-FR-WTHN). A resume reference carries back the vendor the executor reported for that session (per `../tools/EAC-execute-agent-cli.md` EAC-FR-WLOC), unchanged.
 6. **GXD-FR-LBYG** The response envelope is the agent's **report of its turn and never evidence about the filesystem**. No claimed file list and no summary is accepted as what changed; what changed is read from the working copy.
 7. **GXD-FR-XEUX** **The seam ends no run.** Every process outcome and every pre-launch error maps to a run outcome, and not one of them is terminal. A run that could not start a container rests rather than fails.
 8. **GXD-FR-GMDI** The run's persisted **checkpoint** carries the pass it stands at, its `PassBudgetWindow`, the phase it resumes at (`work`, `review`, `apply` for a merge run, or `record` per `OCR-openspec-change-runs.md` OCR-FR-PBKH and `OPU-openspec-plan-updates.md` OPU-FR-BKZX), the change set held against the base commit, what the ignore rules kept out of it, the work turn's reported failure, the next turn's instruction, the escalation state, the last blocker code with its repeat count, the run's decision ledger (GXD-FR-NWSL) and the run's review history (GXD-FR-WRVH). It carries no secret.
@@ -53,6 +53,11 @@ The single seam through which a graduation run reaches an execution agent, and t
 27. **GXD-FR-WRVH** Each draft run and each merge run keeps one **review history**: the findings of every review verdict, in order, each with the pass of its review. A `ready` verdict adds nothing. The history is append-only and is never truncated, summarised or reordered. A `work` turn and a `merge_work` turn carry it as `review_history`, in every pass and after every resume.
 28. **GXD-FR-QPFT** The `review_history` of a work turn holds the findings of the passes before the latest review, because the latest findings stay in the turn's `loop_instruction` (per `../ai/GRL-graduation-loop.md` GRL-FR-GQAB). A `review` turn, a `merge_review` turn and a `semantic_rebase` turn carry no review history.
 29. **GXD-FR-ZLBK** The ledger and the review history end when the run ends, whether it completes or is discarded. They add no size limit, and the bound of the turn input stays as `../tools/EAC-execute-agent-cli.md` EAC-FR-08 sets it. The ledger of a stream update is on the update record (per `WKS-work-streams.md` WKS-FR-ZKUP).
+30. **GXD-FR-LTVQ** While a turn of a run is dispatched, the run record holds `live_turn`: the turn kind and the backend the turn runs on, a CLI vendor or a protocol agent backend, with `steerable` true for a protocol agent backend (per `RST-run-steering.md`). The field is cleared, durably, when the turn returns.
+31. **GXD-FR-PQRM** An ACP permission request under the `ask_author` policy (per `../tools/EAP-execute-acp-agent.md` EAP-FR-CBQE) adds a **pending permission** to the run record, durably: its id, the tool call's title, kind, paths, and command, and its options. The run's condition is `waiting` until the request is answered (per `GOB-graduation-observability.md`).
+32. **GXD-FR-DMEX** `answer_graduation_permission(run_id, request_id, option_id)` answers one pending permission with the chosen option, removes it from the run record, and returns the run. A request that is not pending returns `permission_not_pending`, an option the request does not offer returns `unknown_option`, and neither records anything.
+33. **GXD-FR-HWRK** When a turn returns, every pending permission of the run is removed. A pause cancels the turn, so the executor answers each pending request `cancelled` (per `../tools/EAP-execute-acp-agent.md` EAP-FR-CBQE).
+34. **GXD-FR-FAIZ** A turn on a protocol agent backend that fails before its first prompt rests the run `interrupted` with `launch_failed`, and Continue is offered. The detail names the cause and its correction: the agent is unreachable, refused the credential, has an untrusted certificate, speaks an unsupported protocol version, or has an image that cannot start, or the exchange branch failed.
 
 ## Contract surface
 
@@ -108,6 +113,21 @@ TurnOutcome =
 
 ### Tauri commands
 - `answer_graduation_escalation(run_id, answers)` → `GraduationRun`, registered by `GRD-graduation.md`.
+- `"answer graduation permission"` → `answer_graduation_permission(run_id, request_id, option_id)` → `GraduationRun`, or `permission_not_pending`, `unknown_option`, `run_not_found` (GXD-FR-DMEX).
+
+```
+PendingPermission {
+  id:        string,
+  title:     string,
+  kind:      "read" | "edit" | "delete" | "move" | "search" | "execute"
+           | "think" | "fetch" | "switch_mode" | "other",
+  paths:     string[],         // relative to the workspace root
+  command:   string | null,
+  options:   { option_id: string, name: string,
+               kind: "allow_once" | "allow_always" | "reject_once" | "reject_always" }[],
+  requested_at: timestamp,
+}
+```
 
 ## Non-functional requirements
 - Every behaviour here is exercisable with the dispatch seam bound to a recording double (GXD-FR-QLFA), on a machine with no container runtime, no credential and no network.

@@ -27,9 +27,11 @@ Add `--release` for `target/release/agentic-cli-mock`. On Windows both carry a
 `.exe` suffix. The build never installs anything onto `PATH`.
 
 The crate is its own workspace root — the repository root holds no Cargo
-manifest — and depends only on `serde`, `serde_json` and `base64`. It compiles
-in a checkout with no `src-tauri/` directory at all, and needs none of the
-system libraries the application links against.
+manifest. The CLI mode needs only `serde`, `serde_json` and `base64`; the
+server protocol modes add `tokio`, `hyper` (HTTP/1.1 server), `hyper-util`,
+`http-body-util`, `bytes`, `futures-util` and `tokio-tungstenite` (no TLS
+feature). It compiles in a checkout with no `src-tauri/` directory at all, and
+needs none of the system libraries the application links against.
 
 Its tests:
 
@@ -175,7 +177,8 @@ and without disclosing where on disk it lives. `expected_length` and
 `actual_length` are element counts when two vectors are compared and byte
 counts when two arguments or two stdin streams are.
 
-`check` is one of `scenario`, `adapter`, `args`, `required_args`, `stdin`.
+`check` is one of `scenario`, `adapter`, `args`, `required_args`, `stdin`,
+and `protocol` for a protocol mode.
 Every configuration error reports `check: "scenario"`; which one it was lives in
 `mismatch_type`.
 
@@ -188,6 +191,8 @@ Every configuration error reports `check: "scenario"`; which one it was lives in
 | `required_args` | `absent` |
 | `stdin` | `length`, `content` |
 | `scenario` | `missing_tool_option`, `unknown_tool`, `missing_scenario_option`, `unknown_option`, `unreadable`, `malformed_json`, `duplicate_key`, `unknown_field`, `bad_version`, `bad_encoding`, `bad_type`, `bad_exit_code`, `bad_delay` |
+| `scenario` (protocol modes) | `both_mode_options`, `unknown_protocol`, `listen_failed` |
+| `protocol` | `unexpected_request`, `answer_content`, `client_closed` |
 
 An `arity` failure reports element counts and no index. A `value` failure
 reports the lowest differing index and the two arguments' byte lengths. An
@@ -209,6 +214,240 @@ resolved first (so every later record can name it), then an undefined or
 repeated option, then a missing `--scenario`. A repeated `--tool` or
 `--scenario` reports `unknown_option`, since neither spelling is an invocation
 the mock defines.
+
+## Protocol modes
+
+```
+agentic-cli-mock --protocol <a2a|acp-stdio|acp-websocket|acp-http> --scenario <path>
+```
+
+`--protocol` takes the place of `--tool`. An invocation that names both is a
+configuration error (`both_mode_options`), and so is an unknown mode
+(`unknown_protocol`).
+
+- `acp-stdio` speaks newline-delimited JSON-RPC on its own stdin and stdout.
+  It ends when stdin ends, and exits `65` at once when a step fails, after
+  it answered the prompt with a JSON-RPC error.
+- `acp-websocket`, `acp-http` and `a2a` are server modes. Each one listens on
+  `127.0.0.1` at a port that the system assigns, writes one line
+  `listening <address>` (for example `listening 127.0.0.1:53211`) to stdout,
+  and serves until stdin closes. Then it exits `0`, or writes one failure
+  record and exits `65` when a step failed, a step still waits, or an awaited
+  request did not arrive. The record is written when stdin closes, not when
+  the failure occurs. A port that cannot be bound exits `64` with
+  `listen_failed`.
+
+The mock opens no socket apart from this loopback listener and resolves no
+hostname.
+
+### The protocol scenario
+
+```text
+ProtocolScenario {
+  version:     1,                 // required
+  agent?:      { load_session?, resume?, close?, protocol_version? },  // ACP
+  session_id?: string,            // ACP, default "mock-session"
+  prompts?:    PromptScript[],    // ACP, one for each session/prompt
+  card?:       object,            // a2a: the Agent Card
+  turns?:      Turn[],            // a2a: one for each SendStreamingMessage
+  bearer?:     string,            // server modes: the required bearer secret
+}
+```
+
+Unknown fields are refused at every level (`unknown_field`). Where `bearer`
+is given, a server-mode request without `Authorization: Bearer <bearer>` gets
+HTTP `401`. In `a2a` mode the Agent Card is public and needs no bearer.
+
+### ACP modes
+
+The `agent` capabilities (`load_session`, `resume`, `close`, and an optional
+`protocol_version`) shape the `initialize` answer. `session_id` is what
+`session/new` returns. `prompts` holds one entry for each `session/prompt` in
+order. Each prompt has `steps` and a `stop_reason` (`end_turn` where absent). A
+step is one of:
+
+- `{"say": "text"}` sends an `agent_message_chunk` update.
+- `{"update": {...}}` sends a `session/update` with this `update` object.
+- `{"request": {"method", "params", "holds"}}` sends a request to the client
+  and waits for its answer. The answer must hold the `holds` text.
+- `{"expect": {"method", "holds"}}` waits for a message of the client with
+  this method that holds the text. A matching request with an id gets an
+  empty result. A `session/cancel` that matches ends the prompt with
+  `cancelled`.
+
+An `expect` step of `session/prompt` that is the **first** step of a prompt
+checks the `session/prompt` that began that prompt, for example the prompt
+that carries a steering message. A prompt that does not hold the text gets
+`-32600`, and the run fails at step `0`.
+
+`holds` matches the text of the client's message, never its keys or its JSON
+syntax: the `text` of the content blocks of a `session/prompt`, every text
+value of the `result` of an answer (for example the `optionId` of a
+permission answer), and every text value of the `params` of any other message.
+
+The mock answers `initialize`, `session/new`, `session/resume`,
+`session/load` and `session/close`, ignores a `session/cancel` outside a
+prompt, and answers any other request with `-32601`. A `session/cancel` while
+a request waits ends the prompt with `cancelled`, and so does a
+`session/cancel` that is already here while the prompt plays steps that do not
+wait. A cancel that comes after the next `session/prompt` belongs to that
+prompt. A request that does not match an `expect` step gets a JSON-RPC error. A
+wrong answer, a mismatch, or a client that closes while a step waits gives one
+failure record with `check: "protocol"`, the step index, and exit `65`. After a
+failed step, the prompt and every request that is already here get the error
+`-32603`. A request that did not match an `expect` step keeps its `-32600`.
+
+These scripts give a permission prompt and a steering message:
+
+```json
+{
+  "version": 1,
+  "prompts": [
+    { "steps": [
+      { "say": "Working." },
+      { "request": {
+        "method": "session/request_permission",
+        "params": { "toolCall": { "toolCallId": "t1", "title": "Run tests", "kind": "execute" },
+                    "options": [{ "optionId": "allow-once", "name": "Allow", "kind": "allow_once" }] },
+        "holds": "allow-once"
+      } },
+      { "expect": { "method": "session/cancel" } }
+    ] },
+    { "steps": [
+      { "expect": { "method": "session/prompt", "holds": "Cover the empty case" } },
+      { "say": "{\"status\":\"done\"}" }
+    ] }
+  ]
+}
+```
+
+An interrupt sends `session/cancel`, which ends the first prompt with
+`cancelled`, and then the steering text as the next `session/prompt`. An
+after-step message is the next `session/prompt` after `end_turn`, so its
+script is the same as the second one.
+
+In the server modes each connection gets its own engine, and the prompts play
+in order across all connections, so a client that opens a new connection for
+each turn gets the next prompt each time.
+
+**`acp-websocket`.** One WebSocket per connection, at any path. Each text frame
+is one JSON-RPC message; a binary frame is ignored. The bearer, where the
+scenario has one, goes in the `Authorization` header of the handshake.
+
+**`acp-http`.** The streamable HTTP transport of the ACP remote transport RFD:
+
+- `initialize` is a `POST` without `Acp-Connection-Id`. It is answered `200`
+  with the header `Acp-Connection-Id`, one cookie (`acp_mock=…`), and the
+  JSON-RPC response in the body.
+- Every later request carries `Acp-Connection-Id` and the cookie. A request
+  without the cookie gets `400` and is a failure (`unexpected_request`, no
+  index). An unknown connection id gets `404`.
+- Every later `POST` (requests, notifications, and the client's answers to
+  agent requests) is answered `202`.
+- Each message of the agent goes on a `GET` `text/event-stream`, one event
+  `data: <json>` for each message. A stream opened with `Acp-Session-Id` gets
+  the answers to posts that carried that header and the agent messages whose
+  `params.sessionId` names that session. A stream opened without it (the
+  connection stream) gets the rest, for example the `session/new` answer.
+  Messages wait until their stream is open, and a new stream for the same key
+  ends the one before it.
+- `DELETE` ends the connection.
+- After a failed step, the prompt and the requests that wait get their
+  JSON-RPC error on their streams. Then every stream of the connection ends,
+  and a later `POST` gets `410`.
+
+The mock speaks HTTP/1.1 only. The application's HTTP client offers HTTP/2
+only through TLS ALPN, so over plain `http://127.0.0.1` it speaks HTTP/1.1
+too.
+
+### The `a2a` mode
+
+A2A 1.0 over its JSON-RPC binding, HTTP/1.1.
+
+- `GET /.well-known/agent-card.json` gives `card`, with each `{base_url}` text
+  in it replaced by `http://<listening address>`. Use
+  `"url": "{base_url}/"` in `supportedInterfaces[0]`.
+- A `POST` to any path is one JSON-RPC call. A call without
+  `A2A-Version: 1.0` gets error `-32009`.
+- `SendStreamingMessage` plays the next turn and answers `text/event-stream`.
+  Each event is `data: {"jsonrpc":"2.0","id":<request id>,"result":<StreamResponse>}`
+  and the result holds exactly one of `task`, `statusUpdate`,
+  `artifactUpdate`, or `message`. A message without `taskId` starts a new task
+  (`task-1`, `task-2`, …) in its `contextId`, or in a new `context-<n>`. A
+  message whose `taskId` names a task that is not in a terminal state
+  continues that task. An unknown `taskId` gets `-32001`, and a task in a
+  terminal state gets `UnsupportedOperationError` (`-32004`). Neither takes a
+  turn. A message past the last turn completes its task at
+  once.
+- `SubscribeToTask` streams the task as it is now, then the events that wait
+  after a `close`. A held task that is not settled stays open for
+  `CancelTask`. Any other task gives its snapshot and the stream ends.
+- `GetTask` gives the task as it is now.
+- `CancelTask` ends the task with `TASK_STATE_CANCELED`, sends that status on
+  the live stream, ends it, and gives the task. A task in a terminal state gets
+  `-32002`. An unknown task gets `-32001`, for every task method.
+- Any other method gets `-32601`.
+
+`GetTask`, `CancelTask` and `SubscribeToTask` take `{"id": "<task id>"}`, or
+`{"name": "tasks/<task id>"}`.
+
+```text
+Turn {
+  holds?: string,     // the text parts of the message must hold this text
+  events: Event[],
+}
+
+Event = {"task":     {state, text?}}                    // a whole Task
+      | {"status":   {state, text?, data?}}             // a statusUpdate
+      | {"artifact": {artifact_id?, name?, text?, data?, append?, last_chunk?}}
+      | {"message":  {text?, data?}}                     // an agent Message
+      | {"raw":      <StreamResponse>}                   // sent as it is
+      | "close"      // end the stream; the rest waits for SubscribeToTask
+      | "hold"       // keep the stream open until CancelTask
+```
+
+`state` is one of `TASK_STATE_SUBMITTED`, `TASK_STATE_WORKING`,
+`TASK_STATE_COMPLETED`, `TASK_STATE_FAILED`, `TASK_STATE_CANCELED`,
+`TASK_STATE_INPUT_REQUIRED`, `TASK_STATE_REJECTED`, `TASK_STATE_AUTH_REQUIRED`.
+`text` becomes a `{"text"}` part and `data` a `{"data", "mediaType":
+"application/json"}` part of the status message, the artifact, or the message.
+The mock fills `taskId` and `contextId`. An artifact without `artifact_id` gets
+a new id; `append` adds its parts to the artifact with the same id.
+
+```json
+{
+  "version": 1,
+  "card": { "name": "Mock", "supportedInterfaces": [{ "url": "{base_url}/", "protocolBinding": "JSONRPC", "protocolVersion": "1.0" }] },
+  "turns": [
+    { "events": [
+      { "task": { "state": "TASK_STATE_SUBMITTED" } },
+      { "status": { "state": "TASK_STATE_INPUT_REQUIRED", "text": "Which database?" } }
+    ] },
+    { "holds": "PostgreSQL", "events": [
+      { "artifact": { "name": "result", "data": { "outcome": "completed" } } },
+      { "status": { "state": "TASK_STATE_COMPLETED" } }
+    ] }
+  ]
+}
+```
+
+An interrupt is a `CancelTask` of the held task, then a new
+`SendStreamingMessage` with no `taskId`, the same `contextId`, the cancelled
+task in `referenceTaskIds`, and the steering text in a text part. The turn
+after the held one gives `holds` for that text.
+
+A message that does not hold the text of its turn gets error `-32600` and is a
+failure (`unexpected_request`, the turn index). When stdin closes while a
+`hold` stream still waits for `CancelTask`, or while the next turn has a
+`holds` text that did not arrive, the run fails with `client_closed`.
+
+### Examples
+
+- `scenarios/protocol/acp-permission.json` — `acp-stdio`.
+- `scenarios/protocol/acp-websocket.json` — `acp-websocket`, with a bearer.
+- `scenarios/protocol/acp-http.json` — `acp-http`.
+- `scenarios/protocol/a2a-input-required.json` — `a2a`, a task that asks for
+  input and completes after the answer.
 
 ## Using it from a harness or a container
 

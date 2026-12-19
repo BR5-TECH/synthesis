@@ -28,6 +28,7 @@ use tauri::State;
 use crate::project::ProjectState;
 
 pub mod agent_environment;
+pub mod ai_image_checks;
 pub mod build_seam;
 pub mod concurrency;
 pub mod delivery_settings;

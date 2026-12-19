@@ -136,9 +136,12 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
     // AGC-FR-14: the provider the project resolved to at dispatch, with the
     // agent's own model and reasoning. The provider's stored model and
     // reasoning selections are never used for an agent.
+    // AAP-FR-VKMX: the worktree holds the project-local store, which keeps
+    // the image check of a Custom model.
     let endpoint = ai_api::resolve_ai_api_endpoint(
         store,
         ai,
+        Some(&plan.roots.worktree),
         &plan.provider,
         &plan.agent.model_id,
         plan.agent.reasoning.clone(),

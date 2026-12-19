@@ -40,7 +40,6 @@ fn codex_harness() -> Harness {
     harness(
         FakeFs::with_executable(&["/usr/bin/codex"]),
         FakeRunner::saying("/usr/bin/codex", "codex-cli 0.172.0"),
-        Arc::new(FakeProber::default()),
         FakeKeychain::new(),
     )
 }

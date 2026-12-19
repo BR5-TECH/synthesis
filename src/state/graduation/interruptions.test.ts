@@ -27,6 +27,7 @@ const FAILURES: GraduationInterruptionReason[] = [
   "agent_terminated",
   "unreadable_answer",
   "launch_failed",
+  "exchange_failed",
   "log_persistence_failed",
   "execution_abandoned",
   "retryable_failure",
@@ -44,6 +45,7 @@ describe("the headline of an interrupted run", () => {
     ["agent_terminated", "Stopped — the agent process was terminated"],
     ["unreadable_answer", "Stopped — the agent's answer could not be read"],
     ["launch_failed", "Stopped — the agent turn could not start"],
+    ["exchange_failed", "Stopped — the exchange branch failed"],
     ["retryable_failure", "Stopped — the cause was not recorded"],
     ["log_persistence_failed", "Stopped — its log could not be written"],
     ["execution_abandoned", "Stopped — the application closed while it was working"],
@@ -56,6 +58,11 @@ describe("the headline of an interrupted run", () => {
       expect(conditionSentence(interrupted(reason))).toBe(headline);
     },
   );
+
+  it("GRD-FR-PUXO, GBX-FR-BFVX: an exchange failure after the turn is a failure stop with its own cause", () => {
+    expect(interruptionCause("exchange_failed")).toBe("the exchange branch failed");
+    expect(isFailureStop("exchange_failed")).toBe(true);
+  });
 
   it("GRU-FR-BHJO: no two reasons share a headline", () => {
     const headlines = [...FAILURES, ...DELIBERATE].map((reason) =>

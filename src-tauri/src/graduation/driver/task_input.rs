@@ -102,6 +102,28 @@ fn review_history_for(run: &GraduationRun, part: &str) -> Vec<ReviewHistoryTaskE
         .collect()
 }
 
+/// RST-FR-ADRQ: one delivered steering message a turn carries.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct AuthorSteeringEntry {
+    pub text: String,
+    pub turn_kind: String,
+    pub pass: u32,
+}
+
+/// RST-FR-ADRQ: the delivered entries of the run's steering log, in delivery
+/// order. Entries in any other state are not carried.
+pub(crate) fn author_steering_for(run: &GraduationRun) -> Vec<AuthorSteeringEntry> {
+    crate::graduation::steering::delivered_in_order(run)
+        .into_iter()
+        .map(|entry| AuthorSteeringEntry {
+            text: entry.text.clone(),
+            turn_kind: entry.turn_kind.clone(),
+            pass: entry.pass,
+        })
+        .collect()
+}
+
 /// GRL contract surface: the input object every turn carries.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -194,6 +216,10 @@ pub struct GraduationTaskInput {
     pub escalation_context: Option<String>,
     #[serde(default)]
     pub escalation_answers: Vec<GraduationEscalationAnswer>,
+    /// RST-FR-ADRQ: what the author told the run's earlier turns, in
+    /// delivery order. It counts in the input limit of EAC-FR-08.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub author_steering: Vec<AuthorSteeringEntry>,
 }
 
 impl GraduationTaskInput {
@@ -423,6 +449,7 @@ pub fn compose_input(run: &GraduationRun, part: &str, purpose: &str) -> Graduati
         hidden_paths_omitted: run.checkpoint.hidden_paths_omitted,
         escalation_context: run.escalation.as_ref().map(|e| e.reason.clone()),
         escalation_answers: run.checkpoint.pending_escalation_answers.clone(),
+        author_steering: author_steering_for(run),
     }
 }
 
@@ -459,6 +486,7 @@ pub fn compose_pr_summary_input(run: &GraduationRun) -> Option<GraduationTaskInp
             merge_base: data.merge_base.clone().unwrap_or_default(),
             inputs,
         }),
+        author_steering: author_steering_for(run),
         ..GraduationTaskInput::default()
     })
 }

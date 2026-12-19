@@ -24,7 +24,7 @@ pub(super) fn encoded(bytes: &[u8]) -> String {
 
 /// A draft whose prompt reads a paragraph, an embedded image, a second
 /// paragraph, and a second embedded image — the shape AGC-FR-06, AGC-FR-35 names.
-fn draft_with_two_embedded_images(h: &Harness) -> (String, Vec<u8>, Vec<u8>) {
+pub(super) fn draft_with_two_embedded_images(h: &Harness) -> (String, Vec<u8>, Vec<u8>) {
     let root = h.root();
     let created = crate::drafts::create_draft_at_root(&root, Some("pictures")).expect("draft");
     let draft_id = created.draft.id.clone();

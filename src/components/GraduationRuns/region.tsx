@@ -80,6 +80,7 @@ import { MergePaths, MergePublication, MergeResult } from "./merge";
 import { MilestoneList } from "./milestones";
 import { ProgressLine } from "./progressLine";
 import { PrSummaryResult } from "./prSummary";
+import { RunSteering } from "./runSteering";
 
 /**
  * GRU-FR-CKOB: the states whose own paragraph already says what the run is
@@ -333,6 +334,10 @@ export function RunRegion({
       {/* GRU-FR-NPQY: the agent's newest progress sentence, under the list.
           GRU-FR-SOIJ: keyed by run and by name, as the list is (GRU-FR-AFSW). */}
       <ProgressLine key={`progress:${run.id}`} run={run} />
+      {/* GRU-FR-UEYS: the run steering part, between the progress line and
+          the path lists. Keyed by run and by name, as the list is
+          (GRU-FR-AFSW). */}
+      <RunSteering key={`steering:${run.id}`} run={run} onAnswered={onAnswered} />
 
       {/* GRU-FR-LBPR / GRU-FR-FZCN / GRU-FR-DBUS: a run resting on a blocker
           states it in either state that carries one. */}

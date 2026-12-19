@@ -28,6 +28,8 @@ pub enum Check {
     Args,
     RequiredArgs,
     Stdin,
+    /// ACM-FR-ISWY / ACM-FR-UOIL: a step of a protocol scenario.
+    Protocol,
 }
 
 /// ACM-FR-25: the fixed set. Nothing outside it is ever emitted, so a caller
@@ -61,6 +63,14 @@ pub enum MismatchType {
     BadType,
     BadExitCode,
     BadDelay,
+    // Configuration errors: the protocol modes (ACM-FR-TWVM).
+    BothModeOptions,
+    UnknownProtocol,
+    ListenFailed,
+    // Protocol steps (ACM-FR-ISWY, ACM-FR-UOIL).
+    UnexpectedRequest,
+    AnswerContent,
+    ClientClosed,
 }
 
 /// The record itself. Field declaration order *is* the emitted order — a
@@ -118,6 +128,29 @@ impl FailureRecord {
             actual_length: mismatch.actual_length,
             mismatch_type: Some(mismatch.mismatch_type),
         }
+    }
+
+    /// ACM-FR-ISWY / ACM-FR-UOIL: a protocol step did not get what it waits
+    /// for. `index` is the zero-based step of the prompt.
+    pub fn protocol_mismatch(index: usize, mismatch_type: MismatchType) -> Self {
+        FailureRecord {
+            kind: Kind::ExpectationMismatch,
+            code: EXIT_EXPECTATION_MISMATCH,
+            tool: None,
+            check: Check::Protocol,
+            index: Some(index),
+            name: None,
+            expected_length: None,
+            actual_length: None,
+            mismatch_type: Some(mismatch_type),
+        }
+    }
+
+    /// ACM-FR-ISWY: a server mode got a request that no step accounts for,
+    /// for example an `acp-http` call that does not send back the cookie of
+    /// its connection. No step index applies.
+    pub fn protocol_transport(mismatch_type: MismatchType) -> Self {
+        FailureRecord { index: None, ..Self::protocol_mismatch(0, mismatch_type) }
     }
 
     /// The wire form: one compact object, one newline, nothing else.

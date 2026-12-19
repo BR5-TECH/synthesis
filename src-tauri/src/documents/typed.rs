@@ -104,6 +104,9 @@ pub(super) fn extra_type_sources(
 /// DCL-FR-TQZB: add to `manual` the files the type sources include, which are
 /// the supported files that resolve to `doc`.
 pub(super) fn merge_files(manual: &mut Discovery, typed: Discovery, is_doc: &dyn Fn(&str) -> bool) {
+    // DCL-FR-UHWJ: a type folder is watched as a manual one is, so its folders
+    // are covered as well.
+    manual.folders.extend(typed.folders);
     let keep = |files: BTreeMap<String, DocumentFormat>| {
         files.into_iter().filter(|(path, _)| is_doc(path)).collect::<Vec<_>>()
     };

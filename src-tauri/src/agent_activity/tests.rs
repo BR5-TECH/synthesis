@@ -609,3 +609,17 @@ fn a_milestone_record_is_kept_with_its_own_kind() {
     assert_eq!(page.records[1].kind, "milestone");
     assert_eq!(page.records[1].summary, marker);
 }
+
+/// AGV-FR-EUJE: a record of a kind that only a protocol agent turn gives is
+/// kept and served as any other record.
+#[test]
+fn a_protocol_turn_kind_is_kept_and_served() {
+    let store = ActivityStore::new();
+    let kinds = ["plan", "steering", "permission_request", "permission_decision", "exchange"];
+    for kind in kinds {
+        store.append("run", event(kind, kind)).expect("recorded");
+    }
+    let page = store.read("run", None, None);
+    let served: Vec<&str> = page.records.iter().map(|r| r.kind.as_str()).collect();
+    assert_eq!(served, kinds);
+}

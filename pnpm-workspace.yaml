@@ -1,4 +1,12 @@
 allowBuilds:
   esbuild: true
+  '@scarf/scarf': false
+  '@tree-sitter-grammars/tree-sitter-yaml': false
+  core-js-pure: false
+  tree-sitter: false
+  tree-sitter-json: false
 patchedDependencies:
   ghostty-web@0.4.0: patches/ghostty-web@0.4.0.patch
+hoistPattern:
+  - '*'
+  - '!type-fest'

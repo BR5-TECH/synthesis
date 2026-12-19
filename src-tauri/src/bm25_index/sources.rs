@@ -28,6 +28,7 @@ pub(super) fn collect_sources<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     root: &crate::fs::RootFs,
     scope: PassScope,
+    previous: &IndexSet,
 ) -> (Vec<SourceFile>, Vec<crate::skills::SkillDescriptor>, BTreeMap<String, &'static str>) {
     let mut sources = Vec::new();
     if scope.artifacts {
@@ -63,7 +64,8 @@ pub(super) fn collect_sources<R: tauri::Runtime>(
     if scope.documents {
         // BMI-FR-WBKZ: the documents arrive already read, on the channel of
         // `DCL-documents-collection.md`; no read is performed here (BMI-FR-26).
-        sources.extend(documents::collect_documents(app));
+        // BMI-FR-MWFJ: a document whose revision the index holds is not read.
+        sources.extend(documents::collect_documents(app, &previous.document_revisions()));
     }
 
     // DSL-FR-13: the skills index's documents are the descriptors themselves,
@@ -95,6 +97,7 @@ pub(super) fn collect_sources<R: tauri::Runtime>(
             file: FileRef::artifact(skill.path.clone()),
             text: Ok(skill.document()),
             plain_text: false,
+            revision: None,
         });
     }
     let exclusions: BTreeMap<String, &'static str> =
@@ -117,6 +120,7 @@ pub(super) fn builtin_skill_sources() -> (Vec<SourceFile>, Vec<crate::skills::Sk
             file: FileRef::artifact(skill.path.clone()),
             text: Ok(skill.document()),
             plain_text: false,
+            revision: None,
         })
         .collect();
     (sources, skills)
@@ -167,7 +171,7 @@ pub(super) fn read_artifact(
         Ok(abs) => read_bounded(root, &abs),
         Err(e) => Err(format!("refused: {e}")),
     };
-    SourceFile { index, file, text, plain_text: false }
+    SourceFile { index, file, text, plain_text: false, revision: None }
 }
 
 /// BMI-FR-28: the `notes` index's documents — one per persisted note, each the
@@ -193,6 +197,7 @@ pub(super) fn collect_notes(root: &crate::fs::RootFs) -> Vec<SourceFile> {
                 Ok(document.body)
             },
             plain_text: false,
+            revision: None,
         })
         .collect();
     sources.extend(skipped.into_iter().map(|skip| SourceFile {
@@ -200,6 +205,7 @@ pub(super) fn collect_notes(root: &crate::fs::RootFs) -> Vec<SourceFile> {
         file: FileRef::note(skip.note_id),
         text: Err(skip.reason.to_string()),
         plain_text: false,
+        revision: None,
     }));
     sources
 }
@@ -210,7 +216,7 @@ pub(super) fn read_draft_file(root: &crate::fs::RootFs, draft_id: &str, path: &s
         Ok(abs) => read_bounded(root, &abs),
         Err(e) => Err(e),
     };
-    SourceFile { index: IndexId::Drafts, file, text, plain_text: false }
+    SourceFile { index: IndexId::Drafts, file, text, plain_text: false, revision: None }
 }
 
 /// BMI-FR-09: a file above the size ceiling, or one that does not decode as

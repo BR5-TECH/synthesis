@@ -16,8 +16,12 @@ What has to be true before a graduation run exists. `start_graduation` settles w
 3. **GSU-FR-UIDE** A propose start is refused with `openspec_change_exists` where `openspec/changes/<name>/` is a folder in the stream's working copy, or where a non-terminal OpenSpec run of any phase on the same stream names the same change (per `OCR-openspec-change-runs.md` OCR-FR-VHQW).
 3. **GSU-FR-ZYXC** `start_direct_graduation` makes no propose run, and it takes no change name.
 3. **GSU-FR-QSNE** A restart of a propose run is a propose run of the same change name. The checks of GSU-FR-MTDA and GSU-FR-CZEP apply to it afresh, and the check of GSU-FR-UIDE does not, the folder being the restarted run's own work.
-4. **GSU-FR-GLVQ** The **image preflight** runs before a run exists and probes no daemon. The project must commit an image for each vendor that the run's `work` and `review` turns resolve to (per `AIC-agentic-integrations.md` AIC-FR-ZTTQ), the Docker backend must be verified, and, where Docker-in-Docker is enabled (per `PSS-project-settings-storage.md` PSS-FR-DIND) and the effective isolation is not Microsandbox, the Docker socket must exist (GSU-FR-RQDS). A dev container gets the checks of `DVC-devcontainer-environment.md` DVC-FR-HINW instead.
-5. **GSU-FR-SQRC** The image preflight returns one of these typed refusals: `vendor_image_unconfigured`, `vendor_image_invalid`, `vendor_execution_unsupported`, `docker_backend_unverified`, `docker_socket_unavailable`, and, for a dev container, the five of `DVC-devcontainer-environment.md` DVC-FR-ETQN. Each names what the author must configure or restore.
+4. **GSU-FR-GLVQ** The **image preflight** runs before a run exists and probes no daemon. The project commits an image for each CLI vendor that the run's `work` and `review` turns resolve to (per `AIC-agentic-integrations.md` AIC-FR-ZTTQ), the Docker backend must be verified, and, where Docker-in-Docker is enabled (per `PSS-project-settings-storage.md` PSS-FR-DIND) and the effective isolation is not Microsandbox, the Docker socket must exist (GSU-FR-RQDS). A dev container gets the checks of `DVC-devcontainer-environment.md` DVC-FR-HINW instead.
+5. **GSU-FR-SQRC** The image preflight returns one of these typed refusals: `vendor_image_unconfigured`, `vendor_image_invalid`, `vendor_execution_unsupported`, `docker_backend_unverified`, `docker_socket_unavailable`, and, for a dev container, the five of `DVC-devcontainer-environment.md` DVC-FR-ETQN, and, for a protocol agent backend, those of GSU-FR-LWDT, GSU-FR-DWFQ, and GSU-FR-BOZQ. Each names what the author must configure or restore.
+5. **GSU-FR-LWDT** A `work` or `review` stage whose stored override names a protocol agent backend (per `AIC-agentic-integrations.md` AIC-FR-HOCA) needs no vendor image. The preflight refuses it with `backend_not_verified` where the backend is not `verified` or no longer exists, and with `stage_not_served` where the backend does not serve that stage (per `PAB-protocol-agent-backends.md` PAB-FR-FUAV).
+   - *Why:* The author chose a remote agent for the stage, so a silent fall-back to the project's CLI would run work on an agent the author did not choose.
+5. **GSU-FR-DWFQ** A stage whose backend uses the `git_branch` code exchange is refused with `exchange_no_remote` where the project has no GitHub `origin` remote, and with `exchange_no_token` where no GitHub token resolves for its host (per `GBX-git-branch-exchange.md` GBX-FR-QOAP, GBX-FR-LXZE). The preflight reads the presence of the token and never its value.
+5. **GSU-FR-BOZQ** A stage whose backend is an `acp_stdio` backend with an empty `image` is refused with `image_empty`. Each refusal of GSU-FR-LWDT, GSU-FR-DWFQ, and this requirement names the stage and the backend.
 6. **GSU-FR-MLEJ** The start records the author's `standing_work` choice on the run, one of `keep`, `commit` or `commit_and_push`, with the `standing_work_message` that commit takes (per `GRD-graduation.md` GRD-FR-RJFC). The run applies both when it is dispatched. The start reads no working copy, and work standing in the stream refuses no start.
 7. **GSU-FR-RWYQ** The prompt is read through `DRS-draft-storage.md`'s `read_draft_prompt` and is captured whole, with the checksum of the captured bytes. It is captured once and never re-read for that run.
 8. **GSU-FR-NCJN** A run is enqueued with `auto_start` enabled and at the latest end of the project's run order (per `GRD-graduation.md` GRD-FR-VLFO). Enqueuing does not dispatch: the stream's queue decides when the run starts.
@@ -53,6 +57,9 @@ openspec_mode_inactive       cli_unavailable
 invalid_change_name          openspec_change_exists
 unknown_stream               vendor_image_unconfigured
 vendor_image_invalid         vendor_execution_unsupported
+backend_not_verified         stage_not_served
+exchange_no_remote           exchange_no_token
+image_empty
 docker_backend_unverified    docker_socket_unavailable
 worktree_identity_changed
 direct_worktree_detached     direct_branch_changed
@@ -79,6 +86,6 @@ DirectGraduationPreflight {
 - The capture of `CapturedGraduationInput`, whose shape `GRD-graduation.md` holds.
 
 ## Non-functional requirements
-- The preflight opens no container, boots no VM, contacts no daemon or registry and resolves no credential. Where Docker-in-Docker is enabled and the effective isolation is not Microsandbox, it reads the metadata of one path and no content. It does not inspect the image for a Docker daemon or for the OpenSpec CLI: the image probe of `OFP-openspec-failure-policy.md` OFP-FR-BZDP checks the CLI at the first dispatch of the run.
+- The preflight opens no container, boots no VM, contacts no daemon, registry, or remote agent, and resolves no credential. It reads whether a GitHub token is present for an exchange remote (GSU-FR-DWFQ). Where Docker-in-Docker is enabled and the effective isolation is not Microsandbox, it reads the metadata of one path and no content. It does not inspect the image for a Docker daemon or for the OpenSpec CLI: the image probe of `OFP-openspec-failure-policy.md` OFP-FR-BZDP checks the CLI at the first dispatch of the run.
 - A refusal costs no branch, no working copy and no draft lock.
 - `preflight_direct_graduation` opens one repository and reads its status once. It contacts no remote.

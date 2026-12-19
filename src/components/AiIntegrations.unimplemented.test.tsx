@@ -17,7 +17,6 @@ import {
   BothLevels,
   agenticIntegration,
   agenticLevel,
-  apiAgentVerified,
   argsOfFor,
   backendFor,
   cliVerified,
@@ -107,35 +106,26 @@ describe("an agentic vendor that is not implemented", () => {
     expect(commands()).not.toContain("verify_agentic_integration");
   });
 
-  it("AII-FR-OTQY, AII-FR-16: an API tab is read-only and still shows that it is active", async () => {
+  it("AII-FR-OTQY, AII-FR-16: an unimplemented tab is read-only and still shows that it is active", async () => {
     backend({
       agentic: [
         cliVerified("claude_code", "/bin/claude"),
         agenticIntegration("codex"),
-        agenticIntegration("opencode"),
-        apiAgentVerified("claude_agent_api", "https://api.anthropic.com/v1", {
-          active: true,
-        }),
-        agenticIntegration("custom_agent_api"),
+        cliVerified("opencode", "/bin/opencode", { active: true }),
       ],
     });
     render(<BothLevels />);
     const user = userEvent.setup();
 
-    const apiTab = await agenticLevel().findByRole("tab", {
-      name: /Claude Agent API/,
-    });
+    const tab = await agenticLevel().findByRole("tab", { name: /OpenCode/ });
     // The active badge stays on the tab.
-    expect(within(apiTab).getByText("active")).toBeInTheDocument();
-    await user.click(apiTab);
+    expect(within(tab).getByText("active")).toBeInTheDocument();
+    await user.click(tab);
 
-    const panel = await agenticLevel().findByTestId(
-      "agentic-panel-claude_agent_api",
-    );
+    const panel = await agenticLevel().findByTestId("agentic-panel-opencode");
     expect(within(panel).getByTestId("to-be-implemented")).toBeInTheDocument();
     expect(within(panel).getByTestId("agentic-active-marker")).toBeInTheDocument();
-    expect(within(panel).getByLabelText("Base URL")).toBeDisabled();
-    expect(within(panel).getByLabelText("API key")).toBeDisabled();
+    expect(within(panel).getByLabelText("Binary")).toBeDisabled();
     expect(within(panel).getByRole("button", { name: "Clear" })).toBeDisabled();
     for (const control of operableControls(panel)) expect(control).toBeDisabled();
 
@@ -172,11 +162,7 @@ describe("an agentic vendor that is not implemented", () => {
       }),
     );
 
-    for (const [name, vendor] of [
-      [/OpenCode/, "opencode"],
-      [/Claude Agent API/, "claude_agent_api"],
-      [/Custom agent API/, "custom_agent_api"],
-    ] as const) {
+    for (const [name, vendor] of [[/OpenCode/, "opencode"]] as const) {
       await user.click(await agenticLevel().findByRole("tab", { name }));
       const panel = await agenticLevel().findByTestId(`agentic-panel-${vendor}`);
       expect(within(panel).getByTestId("to-be-implemented")).toBeInTheDocument();

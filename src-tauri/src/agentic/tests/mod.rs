@@ -1,7 +1,7 @@
 //! The tests of `../../../specifications/core/AIC-agentic-integrations.md`.
 //!
 //! This file holds the test doubles the whole suite runs against — the fake
-//! filesystem, CLI runner, endpoint prober, and keychain — with the harness
+//! filesystem, CLI runner, and keychain — with the harness
 //! that binds them and the small configuration builders. Every topic file
 //! beside it starts with `use super::*;` and holds one subject.
 //!
@@ -139,41 +139,6 @@ impl CliRunner for Arc<FakeRunner> {
 }
 
 #[derive(Default)]
-struct FakeProber {
-    models: StdMutex<Vec<ModelOption>>,
-    error: StdMutex<Option<ProbeError>>,
-    calls: StdMutex<Vec<(String, Option<String>, AuthStyle)>>,
-}
-
-impl FakeProber {
-    fn returning(models: &[(&str, &str)]) -> Arc<Self> {
-        let p = Arc::new(Self::default());
-        *p.models.lock().unwrap() =
-            models.iter().map(|(id, label)| ModelOption::new(id, label)).collect();
-        p
-    }
-    fn failing(e: ProbeError) -> Arc<Self> {
-        let p = Arc::new(Self::default());
-        *p.error.lock().unwrap() = Some(e);
-        p
-    }
-}
-
-impl EndpointProber for Arc<FakeProber> {
-    fn probe(&self, request: &ProbeRequest<'_>) -> Result<Vec<ModelOption>, ProbeError> {
-        self.calls.lock().unwrap().push((
-            format!("{}{}", request.base_url, request.models_path),
-            request.api_key.map(str::to_string),
-            request.auth,
-        ));
-        if let Some(e) = self.error.lock().unwrap().clone() {
-            return Err(e);
-        }
-        Ok(self.models.lock().unwrap().clone())
-    }
-}
-
-#[derive(Default)]
 struct FakeKeychain {
     entries: StdMutex<HashMap<String, String>>,
     locked: StdMutex<bool>,
@@ -253,18 +218,12 @@ struct Harness {
     runner: Arc<FakeRunner>,
 }
 
-fn harness(
-    fs: Arc<FakeFs>,
-    runner: Arc<FakeRunner>,
-    prober: Arc<FakeProber>,
-    keys: Arc<FakeKeychain>,
-) -> Harness {
+fn harness(fs: Arc<FakeFs>, runner: Arc<FakeRunner>, keys: Arc<FakeKeychain>) -> Harness {
     Harness {
         store: GlobalSettingsStore::in_memory(),
         ai: AgenticIntegrations::new(
             Box::new(fs.clone()),
             Box::new(runner.clone()),
-            Box::new(prober),
             Box::new(keys.clone()),
         ),
         fs,
@@ -297,14 +256,6 @@ fn cli_config_for(vendor: &str, path: &str) -> VerifyConfig {
     }
 }
 
-fn api_config(base_url: &str, key: Option<&str>) -> VerifyConfig {
-    VerifyConfig {
-        base_url: Some(base_url.to_string()),
-        api_key: key.map(str::to_string),
-        ..Default::default()
-    }
-}
-
 fn find<'a>(list: &'a [AgenticIntegration], vendor: &str) -> &'a AgenticIntegration {
     list.iter().find(|i| i.vendor == vendor).unwrap()
 }
@@ -315,7 +266,6 @@ fn claude_harness() -> Harness {
     harness(
         FakeFs::with_executable(&["/usr/bin/claude"]),
         FakeRunner::saying("/usr/bin/claude", "claude 2.1.4"),
-        Arc::new(FakeProber::default()),
         FakeKeychain::new(),
     )
 }
@@ -337,7 +287,6 @@ fn all_clis_harness() -> Harness {
             ("/usr/bin/codex", "codex-cli 0.4.0"),
             ("/usr/bin/opencode", "opencode 0.9.1"),
         ]),
-        FakeProber::returning(&[("claude-opus-5", "Claude Opus 5")]),
         FakeKeychain::new(),
     )
 }
@@ -351,7 +300,6 @@ fn claude_config(oauth_token: Option<&str>) -> VerifyConfig {
 }
 
 mod active_choice;
-mod api_vendors;
 mod cli_verification;
 mod codex_auth;
 mod codex_models;
@@ -366,6 +314,7 @@ mod models_and_efforts;
 mod oauth_token;
 mod outcome_logs;
 mod project_override;
+mod protocol_stages;
 mod real_runner;
 mod record_shape;
 mod selections;

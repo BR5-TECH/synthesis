@@ -338,6 +338,9 @@ struct FileEntry {
     checksum: String,
     language: Language,
     chunk_count: u32,
+    /// BMI-FR-MWFJ: the `revision` of the document the chunks came from, for
+    /// the `documents` index. `None` for every other index.
+    revision: Option<String>,
 }
 
 /// The thirteen indexes (BMI-FR-02), as one immutable snapshot.
@@ -381,6 +384,16 @@ pub struct IndexSet {
 }
 
 impl IndexSet {
+    /// BMI-FR-MWFJ: the `revision` this snapshot holds for each document of the
+    /// `documents` index, by document id.
+    pub fn document_revisions(&self) -> std::collections::HashMap<String, String> {
+        self.files
+            .iter()
+            .filter(|((index, _), _)| *index == IndexId::Documents)
+            .filter_map(|((_, file), entry)| Some((file.path.clone(), entry.revision.clone()?)))
+            .collect()
+    }
+
     /// EMB-FR-JIJH: whether the `documents` index describes the sources of the
     /// collection, and not the empty list of a collection that has not read
     /// them yet.
@@ -513,6 +526,10 @@ pub struct SourceFile {
     /// BMI-FR-FGGU: split at blank lines only, and never at a heading. A `text`
     /// or `pdf` document is plain text, so a `#` line in it is not a section.
     pub plain_text: bool,
+    /// BMI-FR-MWFJ: the `revision` of a document. When it equals the revision
+    /// the index holds for the file, the file keeps its chunks and `text` is not
+    /// looked at. `None` for every source that is not a document.
+    pub revision: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -790,7 +807,8 @@ impl Bm25Indexer {
                 && app
                     .try_project_store::<crate::documents::DocumentsCollection>()
                     .is_some_and(|collection| collection.has_refreshed());
-            let (sources, skills, exclusions) = collect_sources(app, root, scope);
+            let previous = self.snapshot();
+            let (sources, skills, exclusions) = collect_sources(app, root, scope, &previous);
             progress::update_and_publish(
                 app,
                 &registry,
@@ -798,7 +816,6 @@ impl Bm25Indexer {
                 Some(0),
                 Some(sources.len() as u64),
             );
-            let previous = self.snapshot();
             log_skill_exclusions(app, &previous, &exclusions);
             let (mut next, stats) = reconcile(
                 &previous,

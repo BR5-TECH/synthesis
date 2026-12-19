@@ -836,6 +836,12 @@ export const Icon = {
       <path d="M7 17v-4h1.3a1.2 1.2 0 0 1 0 2.4H7M11.5 13v4M11.5 13h.9a2 2 0 0 1 0 4h-.9" />
     </I>
   ),
+  /* OAV-FR-VGZC: the API view of an OpenAPI file — braces round a path. */
+  Api: (p: IconProps) => (
+    <I {...p}>
+      <path d="M8 4c-2 0-2.5 1-2.5 3v2.5C5.5 11 4.5 12 3.5 12c1 0 2 1 2 2.5V17c0 2 .5 3 2.5 3M16 4c2 0 2.5 1 2.5 3v2.5c0 1.5 1 2.5 2 2.5-1 0-2 1-2 2.5V17c0 2-.5 3-2.5 3M13.5 8.5l-3 7" />
+    </I>
+  ),
   /* DFV-FR-16: source text versus the rendered document. */
   Rich: (p: IconProps) => (
     <I {...p}>

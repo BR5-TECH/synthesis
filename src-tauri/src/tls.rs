@@ -491,5 +491,15 @@ pub fn websocket_client_config() -> Result<Arc<rustls::ClientConfig>, String> {
     Ok(Arc::new(config))
 }
 
+/// AAP-FR-WMCX, PAB-FR-RLOE: the `wss` configuration of
+/// [`websocket_client_config`], with the record its verifier notes a refused
+/// certificate in, so a caller can tell `tls_untrusted` from `unreachable`.
+pub fn websocket_client_config_recorded() -> Result<(Arc<rustls::ClientConfig>, TlsRecord), String>
+{
+    let record = TlsRecord::new();
+    let config = roots().rustls_config(&[b"http/1.1"], &record).map_err(|e| e.to_string())?;
+    Ok((Arc::new(config), record))
+}
+
 #[cfg(test)]
 pub(crate) mod tests;

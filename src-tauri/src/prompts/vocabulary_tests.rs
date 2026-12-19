@@ -32,6 +32,10 @@ const PROMPTS: &[(&str, &str)] = &[
         "agent-exec/response-contract.md",
         include_str!("../../../resources/prompts/agent-exec/response-contract.md"),
     ),
+    (
+        "agent-exec/exchange-contract.md",
+        include_str!("../../../resources/prompts/agent-exec/exchange-contract.md"),
+    ),
     ("graduation/work.md", include_str!("../../../resources/prompts/graduation/work.md")),
     ("graduation/review.md", include_str!("../../../resources/prompts/graduation/review.md")),
     ("graduation/rebase.md", include_str!("../../../resources/prompts/graduation/rebase.md")),

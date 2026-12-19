@@ -172,6 +172,8 @@ mod configuration;
 mod context_window;
 mod detection_http;
 mod gateway_contract;
+mod image_check;
+mod image_input;
 mod local_models;
 mod read_paths;
 mod reasoning;

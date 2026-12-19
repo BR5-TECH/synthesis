@@ -6,7 +6,7 @@
 //! subfolder it cannot read costs that subfolder alone, with a `WARN` record, and
 //! the walk continues.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use crate::fs::{EntryKind, FsAccess, FsError, GrantRefusal};
@@ -35,6 +35,9 @@ pub struct Discovery {
     /// The supported files that only an unavailable `file` source names. Each
     /// keeps its own entry as an unavailable document (DCL-FR-EWPO).
     pub unavailable_files: BTreeMap<String, DocumentFormat>,
+    /// DCL-FR-UHWJ: every folder the walk of an available folder source
+    /// listed, the source folder included, by normalised path.
+    pub folders: BTreeSet<String>,
 }
 
 /// Map the reason a grant was refused onto the reason a source reports.
@@ -90,11 +93,12 @@ fn probe(
 fn walk(
     access: &FsAccess,
     dir: &str,
-    files: &mut BTreeMap<String, DocumentFormat>,
+    found: &mut Discovery,
     log: &dyn DocLog,
     depth: usize,
 ) -> Result<(), FsError> {
     let (entries, omitted) = access.list_dir_reporting(PathBuf::from(dir))?;
+    found.folders.insert(dir.to_string());
     if omitted > 0 {
         // DCL-FR-KMHY: an entry that vanished during the listing costs that
         // entry alone.
@@ -122,11 +126,11 @@ fn walk(
             }
             EntryKind::File => {
                 if let Some(format) = format_of(&entry.name) {
-                    files.insert(child, format);
+                    found.files.insert(child, format);
                 }
             }
             EntryKind::Dir => {
-                if walk(access, &child, files, log, depth + 1).is_err() {
+                if walk(access, &child, found, log, depth + 1).is_err() {
                     log.log(
                         LogLevel::Warn,
                         "documents folder skipped because it cannot be read",
@@ -160,7 +164,7 @@ pub fn discover(
                 }
                 SourceKind::Folder => {
                     if let Some(access) = access {
-                        if let Err(e) = walk(access, &key, &mut found.files, log, 0) {
+                        if let Err(e) = walk(access, &key, &mut found, log, 0) {
                             outcome = Err(reason_of_error(&e));
                         }
                     }

@@ -32,7 +32,7 @@ use crate::tools::agent_exec::protocol::{
 /// `CARGO_BIN_EXE_` cannot reach it. It is built if it is not there yet rather
 /// than skipped: a test that quietly does nothing when its double is missing
 /// reports success for a run that verified nothing.
-fn mock_binary() -> PathBuf {
+pub(super) fn mock_binary() -> PathBuf {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("the repository root")

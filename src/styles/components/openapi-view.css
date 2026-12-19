@@ -1,0 +1,96 @@
+/* ---------- The API view of an OpenAPI tab (OAV-FR-BMQE – OAV-FR-XFLC) ---------- */
+.openapi-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  background: var(--bg-canvas);
+}
+.openapi-view__swagger {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 var(--sp-4) var(--sp-8);
+  box-sizing: border-box;
+}
+.openapi-view .swagger-ui,
+[data-theme="dark"] .openapi-view .swagger-ui {
+  background: transparent;
+  font-family: var(--font-ui-family);
+}
+.openapi-view .swagger-ui .wrapper { padding: 0; }
+.openapi-view__message {
+  margin: auto;
+  max-width: 560px;
+  padding: var(--sp-8) var(--sp-6);
+  text-align: center;
+  color: var(--fg-2);
+}
+.openapi-view__summary { margin: 0 0 var(--sp-2); font-weight: var(--fw-semi); color: var(--fg-1); }
+.openapi-view__detail {
+  margin: 0 0 var(--sp-4);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  font-family: var(--font-source-family);
+  font-size: var(--fs-src-xs);
+  white-space: pre-wrap;
+  text-align: left;
+  color: var(--fg-2);
+}
+
+/* OAV-FR-XFLC: Swagger UI keeps the light text colour on its Errors box in
+   its dark theme. */
+[data-theme="dark"] .openapi-view .swagger-ui .errors-wrapper h4,
+[data-theme="dark"] .openapi-view .swagger-ui .errors-wrapper .errors__clear-btn,
+[data-theme="dark"] .openapi-view .swagger-ui .errors-wrapper .errors h4,
+[data-theme="dark"] .openapi-view .swagger-ui .errors-wrapper .errors small,
+[data-theme="dark"] .openapi-view .swagger-ui .errors-wrapper .message {
+  color: var(--fg-1);
+}
+
+/* OAV-FR-XFLC: in the light theme, the method badges, the version stamps,
+   and the Execute and Cancel controls of Swagger UI have white text on light
+   colours. Dark text and the colours of the application make them legible. */
+html:not([data-theme="dark"]) .openapi-view .swagger-ui .opblock .opblock-summary-method,
+html:not([data-theme="dark"]) .openapi-view .swagger-ui .info .title small,
+html:not([data-theme="dark"]) .openapi-view .swagger-ui .info .title small pre {
+  color: var(--fg-1);
+}
+html:not([data-theme="dark"]) .openapi-view .swagger-ui .btn.execute {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+html:not([data-theme="dark"]) .openapi-view .swagger-ui .btn.cancel {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+html:not([data-theme="dark"]) .openapi-view .swagger-ui .prop-format,
+html:not([data-theme="dark"]) .openapi-view .swagger-ui .parameter__in,
+html:not([data-theme="dark"]) .openapi-view .swagger-ui .model .property {
+  color: var(--fg-3);
+}
+html:not([data-theme="dark"]) .openapi-view .swagger-ui table.model tr.property-row .star,
+html:not([data-theme="dark"]) .openapi-view .swagger-ui .required > span,
+html:not([data-theme="dark"]) .openapi-view .swagger-ui .parameter__name.required span {
+  color: var(--danger);
+}
+
+/* A long path in the Errors box wraps in the box and does not widen the view. */
+.openapi-view .swagger-ui .errors-wrapper,
+.openapi-view .swagger-ui .errors-wrapper * {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+/* OAV-FR-XFLC: the code theme of Swagger UI writes the colour of a number
+   inline, and that colour is too dark for its dark code background. The
+   commas of the colour are escaped as `\2c`. */
+.openapi-view .swagger-ui .highlight-code span[style*="rgb(211\2c  99\2c  99)"],
+.openapi-view .swagger-ui .microlight span[style*="rgb(211\2c  99\2c  99)"] {
+  color: #ff8a80 !important;
+}

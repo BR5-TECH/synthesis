@@ -19,6 +19,7 @@ use crate::logging::{Fields, LogLevel};
 
 mod discovery_tests;
 mod lifecycle_tests;
+mod nested_growth;
 mod paths;
 mod persistence;
 mod reading_tests;
@@ -26,6 +27,7 @@ mod robustness;
 mod sources;
 mod text_lookup_tests;
 mod typed_sources;
+mod watch_health;
 mod watching;
 
 /// A sink that keeps every record, so a test can read back what was reported.

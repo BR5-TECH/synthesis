@@ -12,8 +12,8 @@ fn gss_ts23_the_agentic_registry_survives_a_round_trip_through_disk() {
     // GSS-FR-14. `with_path` rather than `in_memory` for the reason above:
     // the registry is an array of tables and the active vendor is a scalar,
     // so a declaration order that emitted the scalar second would fail to
-    // serialise — and only a real persist proves it does not. Both kinds are
-    // stored here because a CLI record and an API record are the same array.
+    // serialise — and only a real persist proves it does not. Two vendors are
+    // stored here because every record is an entry of the same array.
     use crate::agentic::{AgenticRecord, PathOrigin};
     use crate::ai_shared::{ModelOption, ModelsOrigin};
 
@@ -48,8 +48,8 @@ fn gss_ts23_the_agentic_registry_survives_a_round_trip_through_disk() {
                         ..Default::default()
                     },
                     AgenticRecord {
-                        vendor: "claude_agent_api".into(),
-                        base_url: Some("https://api.anthropic.com/v1".into()),
+                        vendor: "codex".into(),
+                        binary_path: Some("/usr/local/bin/codex".into()),
                         masked_hint: Some("a71c".into()),
                         version: Some("2026-01-01".into()),
                         ..Default::default()
@@ -78,16 +78,16 @@ fn gss_ts23_the_agentic_registry_survives_a_round_trip_through_disk() {
         "a record configured before any kind was distinguished reads back empty",
     );
     assert_eq!(records[0].path_origin, PathOrigin::Detected);
-    assert_eq!(records[1].base_url.as_deref(), Some("https://api.anthropic.com/v1"));
+    assert_eq!(records[1].binary_path.as_deref(), Some("/usr/local/bin/codex"));
     assert_eq!(records[1].masked_hint.as_deref(), Some("a71c"));
     assert_eq!(
         active.as_deref(),
         Some("claude_code"),
-        "one active vendor across both kinds, restored alongside the records"
+        "one active vendor, restored alongside the records"
     );
 
-    // The file carries the API agent's masked hint and nothing more of its
-    // key (GSS-FR-14).
+    // The file carries the masked hint and nothing more of the credential
+    // (GSS-FR-14).
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("a71c"), "the masked hint is the exception");
     let lowered = text.to_lowercase();

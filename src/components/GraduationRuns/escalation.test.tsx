@@ -263,6 +263,30 @@ describe("sending the set", () => {
     });
   });
 
+  it("GEA-FR-PXNE, ESU-FR-GGKI: an escalation a remote A2A agent raised renders and is answered as every other", async () => {
+    // The form the backend records for an input-required task with text
+    // alone: the text is the reason and the one question, with no options.
+    const text = "Which port should the server use?";
+    const remote = makeEscalation({
+      reason: text,
+      questions: [{ position: 1, question: text, options: [] }],
+    });
+    const { onAnswered } = draw(remote);
+    expect(screen.getByRole("region", { name: "Questions from the work turn" })).toBe(block());
+    expect(block()).not.toHaveTextContent(/A2A|remote agent/i);
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Your own answer to question 1 of 1" }),
+      "8080",
+    );
+    await userEvent.click(submit());
+    await waitFor(() => expect(answerCalls()).toHaveLength(1));
+    expect(answerCalls()[0][1]).toStrictEqual({
+      runId: "r1",
+      answers: [{ position: 1, answer: "8080", summary: "8080" }],
+    });
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
+  });
+
   it("GEA-FR-PLTO, DQA-FR-JJON, GEA-FR-QKDA: the own answer offers no note and sends none, and the note returns with the option", async () => {
     const { onAnswered } = draw(twoQuestions());
     await answerBoth("for the option");

@@ -9,7 +9,7 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use super::model::*;
 use super::targets::{Environment, WorktreeFact};
-use crate::agentic::{AgenticIntegrations, IntegrationState, VendorKind};
+use crate::agentic::{AgenticIntegrations, IntegrationState};
 use crate::global_settings::GlobalSettingsStore;
 use crate::project::ProjectState;
 use crate::project_scope::ProjectStores;
@@ -101,7 +101,7 @@ pub fn environment<R: Runtime>(app: &AppHandle<R>, facts: &ProjectFacts) -> Envi
         (Some(store), Some(ai)) => crate::agentic::list_integrations_impl(store, ai)
             .unwrap_or_default()
             .into_iter()
-            .filter(|i| i.kind == VendorKind::Cli && i.state == IntegrationState::Verified)
+            .filter(|i| i.state == IntegrationState::Verified)
             .filter_map(|i| Some((CliVendor::from_id(&i.vendor)?, i.binary_path?)))
             .collect(),
         _ => BTreeMap::new(),

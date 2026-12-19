@@ -130,8 +130,8 @@ pub fn translate_impl<R: tauri::Runtime>(
         ai_api::ERR_PROVIDER_UNCONFIGURED.to_string()
     })?;
     let model = ai_api::default_model_of(&store, &provider).unwrap_or_default();
-    let endpoint =
-        ai_api::resolve_ai_api_endpoint(&store, &ai, &provider, &model, None).map_err(|e| {
+    let endpoint = ai_api::resolve_ai_api_endpoint(&store, &ai, None, &provider, &model, None)
+        .map_err(|e| {
             log_translation_failure(app, &turns, (&provider, &model), document, false, &e);
             ai_api::ERR_PROVIDER_UNCONFIGURED.to_string()
         })?;

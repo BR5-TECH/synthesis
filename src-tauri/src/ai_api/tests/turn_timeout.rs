@@ -123,11 +123,13 @@ fn an_unknown_provider_is_refused_first() {
 #[test]
 fn the_endpoint_carries_the_stored_turn_timeout() {
     let h = verified_harness();
-    let none = resolve_ai_api_endpoint(&h.store, &h.ai, "openrouter", "a/model", None).unwrap();
+    let none =
+        resolve_ai_api_endpoint(&h.store, &h.ai, None, "openrouter", "a/model", None).unwrap();
     assert_eq!(none.turn_timeout_ms, None);
 
     set_turn_timeout_impl(&h.store, &h.ai, "openrouter", Some(600_000)).unwrap();
-    let call = resolve_ai_api_endpoint(&h.store, &h.ai, "openrouter", "a/model", None).unwrap();
+    let call =
+        resolve_ai_api_endpoint(&h.store, &h.ai, None, "openrouter", "a/model", None).unwrap();
     assert_eq!(call.turn_timeout_ms, Some(600_000));
 }
 
@@ -190,7 +192,8 @@ fn each_endpoint_carries_its_own_providers_value() {
     set_turn_timeout_impl(&h.store, &h.ai, "openrouter", Some(600_000)).unwrap();
     set_turn_timeout_impl(&h.store, &h.ai, "anthropic", Some(90_000)).unwrap();
 
-    let call = resolve_ai_api_endpoint(&h.store, &h.ai, "openrouter", "a/model", None).unwrap();
+    let call =
+        resolve_ai_api_endpoint(&h.store, &h.ai, None, "openrouter", "a/model", None).unwrap();
 
     assert_eq!(call.turn_timeout_ms, Some(600_000));
 }

@@ -72,6 +72,15 @@ fn no_backend_module_reaches_the_filesystem_outside_the_helper() {
         // the active root. Two small text files are read; nothing is written.
         ("scanning/repos.rs", "exclude_file_of"),
         ("scanning/ignored.rs", "read_matcher_at"),
+        // GBX: the test double of the git branch exchange, which other
+        // modules' tests share. It is compiled for tests alone, and it writes
+        // and reads only the temporary directories of the test that made them.
+        ("git_exchange/test_support.rs", "push_to_branch"),
+        ("git_exchange/test_support.rs", "read"),
+        ("git_exchange/test_support.rs", "write"),
+        ("git_exchange/test_support.rs", "clear"),
+        ("git_exchange/test_support.rs", "link"),
+        ("git_exchange/test_support.rs", "absent"),
     ];
 
     /// Spellings that reach the filesystem. Path-shaped *method* calls are in

@@ -110,7 +110,9 @@ describe("the Claude Code sub-tabs (AII-FR-IUUM)", () => {
     await user.click(tab(/Custom Gateway/));
     expect(gatewayUrl()).toBeInTheDocument();
     expect(agenticLevel().queryByTestId("agentic-oauth-token")).not.toBeInTheDocument();
-    expect(commandsSoFar().filter((c) => c !== "list_agentic_integrations" && c !== "detect_agentic_cli_binary")).toEqual([]);
+    // PAS-FR-WTCV: the Protocol backends part reads its list on mount.
+    const reads = ["list_agentic_integrations", "detect_agentic_cli_binary", "list_protocol_backends"];
+    expect(commandsSoFar().filter((c) => !reads.includes(c))).toEqual([]);
 
     // No other tab has the strip.
     await user.click(agenticLevel().getByRole("tab", { name: "Codex" }));
@@ -445,7 +447,7 @@ describe("what each tab renders and carries (AII-FR-49, AII-FR-30, AII-FR-PHFX, 
   it("AII-FR-49, AII-FR-16: no other tab renders a gateway, token, or environment field", async () => {
     backend();
     const user = await openLevel();
-    for (const name of ["Codex", "OpenCode", "Claude Agent API", "Custom agent API"]) {
+    for (const name of ["Codex", "OpenCode"]) {
       await user.click(agenticLevel().getByRole("tab", { name }));
       await waitFor(() => expect(agenticLevel().getByRole("tab", { name })).toHaveAttribute("aria-selected", "true"));
       for (const id of [

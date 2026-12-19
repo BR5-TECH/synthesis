@@ -266,7 +266,6 @@ fn aic_ts30_the_token_is_written_only_after_the_path_verifies() {
     let h = harness(
         FakeFs::with_executable(&["/usr/bin/other"]),
         FakeRunner::saying("/usr/bin/other", "GNU coreutils 9.1"),
-        Arc::new(FakeProber::default()),
         FakeKeychain::new(),
     );
     let wrong_binary = VerifyConfig {
@@ -292,7 +291,6 @@ fn aic_ts24_an_oauth_token_belongs_to_claude_code_alone() {
     let h = harness(
         FakeFs::with_executable(&["/usr/bin/codex", "/usr/bin/opencode"]),
         Arc::new(FakeRunner::default()),
-        Arc::new(FakeProber::default()),
         FakeKeychain::new(),
     );
     for vendor in ["codex", "opencode"] {
@@ -308,16 +306,6 @@ fn aic_ts24_an_oauth_token_belongs_to_claude_code_alone() {
         );
         assert!(h.keys.get_raw(vendor).is_none(), "{vendor}");
     }
-    // And to an API-kind vendor, whose credential is its key.
-    let api = VerifyConfig {
-        base_url: Some("https://api.anthropic.com/v1".into()),
-        oauth_token: Some(SAMPLE_TOKEN.into()),
-        ..Default::default()
-    };
-    assert_eq!(
-        verify_integration_impl(&h.store, &h.ai, "claude_agent_api", &api).unwrap_err(),
-        ERR_WRONG_CONFIG_KIND
-    );
     let (records, _) = h.store.load_agentic_registry().unwrap();
     assert!(records.is_empty());
 }

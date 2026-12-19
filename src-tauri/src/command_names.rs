@@ -69,6 +69,9 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     // Installed font families for the Appearance typography controls
     // (FNT-font-enumeration.md FNT-FR-01).
     "list_system_fonts",
+    // Try it out of the OpenAPI view (OHR-openapi-http-request.md
+    // OHR-FR-WNXA).
+    "send_http_request",
     "remove_recent_project",
     "clear_recent_projects",
     "pin_recent_project",
@@ -216,6 +219,9 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "read_graduation_logs",
     "get_draft_graduation",
     "answer_graduation_escalation",
+    "answer_graduation_permission",
+    "steer_graduation_turn",
+    "withdraw_graduation_steering",
     "continue_graduation_run",
     "pause_graduation_run",
     "set_graduation_auto_start",
@@ -485,6 +491,13 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "set_project_agentic_integration",
     "get_project_agentic_stage_integrations",
     "set_project_agentic_stage_integration",
+    // Protocol agent backends (PAB-protocol-agent-backends.md).
+    // `resolve_protocol_backend_launch` is deliberately absent: it hands out a
+    // bearer secret (PAB-FR-OGPT).
+    "list_protocol_backends",
+    "verify_protocol_backend",
+    "update_protocol_backend_settings",
+    "remove_protocol_backend",
     // Docker backend (GSS-global-settings-storage.md GSS-FR-35..GSS-FR-40 /
     // GLS-global-settings.md GLS-FR-29..GLS-FR-31). `resolve_docker_backend` is
     // deliberately absent for the same reason `resolve_agentic_invocation` is:
@@ -527,6 +540,9 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "set_ai_api_turn_timeout",
     "set_ai_api_max_output_tokens",
     "set_ai_api_max_context_size",
+    "check_ai_api_model_images",
+    "list_ai_api_model_image_checks",
+    "set_ai_api_model_images_enabled",
     "set_active_ai_api_integration",
     "clear_ai_api_integration",
     "get_project_ai_api_integration",

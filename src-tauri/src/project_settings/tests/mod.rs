@@ -60,6 +60,7 @@ fn docker_root() -> (tempfile::TempDir, crate::fs::RootFs) {
     (dir, root)
 }
 
+mod ai_image_checks;
 mod changes_panel;
 mod delivery_settings;
 mod docker_images;

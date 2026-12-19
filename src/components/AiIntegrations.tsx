@@ -23,7 +23,12 @@ import {
   modelSelectOptions,
   routeLabel,
 } from "./aiApiCustom";
-import { AiApiCustomReasoningRow, AiApiTokenLimitRow } from "./AiApiCustomRows";
+import {
+  AiApiCustomReasoningRow,
+  AiApiImagesRow,
+  AiApiTokenLimitRow,
+} from "./AiApiCustomRows";
+import { useAiImageChecks } from "./useAiImageChecks";
 import { notifyAgentRegistryChanged } from "../state/agentRegistry";
 import {
   FilterableSelect,
@@ -318,6 +323,8 @@ export function AiApiIntegrations() {
   }, []);
 
   const current = integrations?.find((i) => i.provider === provider) ?? null;
+  /** AII-FR-RYPC: the open project's image checks, read while Custom is open. */
+  const imageChecks = useAiImageChecks(current?.provider === "custom");
 
   /**
    * AII-FR-10: leaving a tab discards its unverified candidate.
@@ -381,6 +388,8 @@ export function AiApiIntegrations() {
       // The key is committed; the field goes back to empty so nothing but the
       // masked hint represents it from here (AII-FR-07).
       setKeyDrafts((prev) => ({ ...prev, [target]: "" }));
+      // AII-FR-RYPC: the base URL may have changed, and the checks follow it.
+      if (target === "custom") void imageChecks.reload();
     } catch (e) {
       // The registry and the keychain are exactly as they were (AAP-FR-06), so
       // nothing but the status line changes.
@@ -704,6 +713,24 @@ export function AiApiIntegrations() {
             >
               {customDetected}
             </div>
+          )}
+
+          {/* AII-FR-GBTN: whether the selected Custom model takes an image in
+              the open project. Keyed by model, so an error stays with the
+              model it was for. */}
+          {current.provider === "custom" && selectedModel && (
+            <AiApiImagesRow
+              key={selectedModel.id}
+              provider={current.provider}
+              model={selectedModel}
+              // AAP-FR-ZCOB: only a result of the current base URL applies.
+              check={imageChecks.checks.find(
+                (c) => c.modelId === selectedModel.id && c.baseUrl === current.baseUrl,
+              )}
+              projectOpen={imageChecks.projectOpen}
+              onChecked={imageChecks.put}
+              describeError={aiErrorMessage}
+            />
           )}
 
           {/* AII-FR-41 / AII-FR-XGIM: the Custom tab always renders its

@@ -14,14 +14,14 @@
 //!   key-derived text either level is allowed to return.
 //! - **Every failure is distinguishable.** `unreachable` and `rejected` call for
 //!   different corrections by the author, so the prober never collapses them
-//!   (AAP-FR-05 / AIC-FR-22).
+//!   (AAP-FR-05).
 
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 /// How long an endpoint may take to answer before the request is abandoned
-/// (AAP-FR-05 / AIC-FR-22). Long enough for a cold serverless start, short
+/// (AAP-FR-05). Long enough for a cold serverless start, short
 /// enough that an unanswering host cannot wedge the settings surface.
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -476,7 +476,7 @@ pub enum BaseUrlError {
 }
 
 /// Normalise an author-supplied base URL, or say why it cannot be used
-/// (AAP-FR-05 / AIC-FR-22).
+/// (AAP-FR-05).
 ///
 /// Pure and checked before any network work, so an empty field and a typo are
 /// reported instantly and are never mistaken for an unreachable host. Trailing
@@ -682,13 +682,7 @@ pub fn parse_models_payload(body: &str) -> Option<Vec<ModelOption>> {
         // provider that says nothing is not a provider saying "no": the shipped
         // catalog is asked next, and a model neither declares anything about
         // carries `false`.
-        let declared = entry
-            .get("input_modalities")
-            .or_else(|| entry.get("architecture").and_then(|a| a.get("input_modalities")))
-            .and_then(|v| v.as_array())
-            .map(|list| {
-                list.iter().filter_map(|v| v.as_str().map(str::to_string)).collect::<Vec<_>>()
-            });
+        let declared = declared_input_modalities(entry);
         models.push(ModelOption {
             // AAP-FR-LADB: the window where the payload carries one.
             detected_context_size: reported_context_window(entry),
@@ -712,13 +706,26 @@ fn reported_context_window(entry: &serde_json::Value) -> Option<u64> {
         .find_map(|value| value.as_u64().filter(|n| *n > 0))
 }
 
+/// AAP-FR-35: the input modalities one OpenAI-shaped `/models` entry declares,
+/// under `input_modalities` or `architecture.input_modalities`. `None` means the
+/// entry declares nothing about them. The Lenient and the Gateway formats both
+/// read them here, so the two cannot differ.
+fn declared_input_modalities(entry: &serde_json::Value) -> Option<Vec<String>> {
+    entry
+        .get("input_modalities")
+        .or_else(|| entry.get("architecture").and_then(|a| a.get("input_modalities")))
+        .and_then(|v| v.as_array())
+        .map(|list| list.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+}
+
 /// AAP-FR-MDLQ / AAP-FR-RTMZ: read a Custom gateway's model list, strictly.
 ///
 /// Valid only if `object` is `list`, `data` is an array, and every entry has a
 /// string `id` and `object` equal to `model`. `mode` is optional and, when
-/// present, is `"chat"`, `"responses"`, or `null`. Every other field is
-/// ignored: nothing about reasoning, images, tools, or streaming is inferred.
-/// `None` means the body is not valid, and no part of it is used.
+/// present, is `"chat"`, `"responses"`, or `null`. The declared input
+/// modalities give the image input of a model (AAP-FR-35); a value of another
+/// shape declares nothing and does not make the list invalid. Every other field
+/// is ignored. `None` means the body is not valid, and no part of it is used.
 pub fn parse_gateway_models_payload(body: &str) -> Option<Vec<ModelOption>> {
     let value: serde_json::Value = serde_json::from_str(body).ok()?;
     if value.get("object")?.as_str()? != "list" {
@@ -740,7 +747,13 @@ pub fn parse_gateway_models_payload(body: &str) -> Option<Vec<ModelOption>> {
         if id.is_empty() || models.iter().any(|m| m.id == id) {
             continue;
         }
-        models.push(ModelOption::new(id, id).with_mode(mode));
+        // AAP-FR-MDLQ: the gateway may declare the model's input modalities.
+        let declared = declared_input_modalities(entry);
+        models.push(
+            ModelOption::new(id, id)
+                .with_mode(mode)
+                .with_declared_image_input(image_input_declared(declared.as_deref())),
+        );
     }
     Some(models)
 }

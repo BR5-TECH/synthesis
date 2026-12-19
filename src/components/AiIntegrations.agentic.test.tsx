@@ -22,16 +22,14 @@ import {
   AGENTIC_ALL,
   AGENTIC_NAMES,
   BothLevels,
-  CLI_VENDORS,
   agenticIntegration,
   agenticLevel,
-  apiAgentVerified,
   argsOfFor,
   backendFor,
   cliVerified,
   commandsFor,
 } from "../test/aiIntegrationsFixtures";
-import { implementAllAgenticVendorsForTest } from "./agenticImplemented";
+import { a2aBackend } from "../test/protocolBackendFixtures";
 
 // The section reaches the backend only through `invoke`; mock the bridge so
 // jsdom never needs the Tauri runtime — and so no test can spawn a real CLI or
@@ -60,9 +58,9 @@ afterEach(cleanup);
 // ---------------------------------------------------------------------------
 
 describe("the Agentic level", () => {
-  it("renders each kind's own fields in one strip (AII-FR-16, AII-FR-49)", async () => {
-    // AII-FR-16 / AIC-FR-25: a CLI tab has a binary field and no endpoint
-    // fields; an API tab has the reverse. Everything downstream is common.
+  it("AII-FR-16 AII-FR-49: renders the CLI fields of each tab in one strip", async () => {
+    // AII-FR-16 / AIC-FR-25: every tab is a CLI tab, with a binary field and
+    // no endpoint fields.
     backend();
     render(<BothLevels />);
     const user = userEvent.setup();
@@ -76,21 +74,11 @@ describe("the Agentic level", () => {
       );
       const panel = await screen.findByTestId(`agentic-panel-${vendor}`);
 
-      if (CLI_VENDORS.includes(vendor)) {
-        expect(within(panel).getByLabelText("Binary")).toBeInTheDocument();
-        expect(
-          within(panel).queryByLabelText("Base URL"),
-        ).not.toBeInTheDocument();
-        expect(
-          within(panel).queryByLabelText("API key"),
-        ).not.toBeInTheDocument();
-      } else {
-        expect(within(panel).getByLabelText("Base URL")).toBeInTheDocument();
-        expect(within(panel).getByLabelText("API key")).toBeInTheDocument();
-        expect(within(panel).queryByLabelText("Binary")).not.toBeInTheDocument();
-      }
+      expect(within(panel).getByLabelText("Binary")).toBeInTheDocument();
+      expect(within(panel).queryByLabelText("Base URL")).not.toBeInTheDocument();
+      expect(within(panel).queryByLabelText("API key")).not.toBeInTheDocument();
 
-      // The common rows are in the same order whichever kind it is.
+      // The common rows are in the same order in every tab.
       const rows = [
         within(panel).getByTestId("agentic-status"),
         within(panel).getByRole("combobox", { name: "Model" }),
@@ -139,22 +127,6 @@ describe("the Agentic level", () => {
     expect(agenticLevel().getByLabelText("Binary")).toHaveValue("");
   });
 
-  it("never asks an API tab to detect a binary (AII-FR-17)", async () => {
-    backend();
-    render(<BothLevels />);
-    const user = userEvent.setup();
-    await user.click(
-      await agenticLevel().findByRole("tab", { name: /Claude Agent API/ }),
-    );
-    await screen.findByTestId("agentic-panel-claude_agent_api");
-    const detections = invokeMock.mock.calls.filter(
-      (c) => c[0] === "detect_agentic_cli_binary",
-    );
-    expect(detections.every((c) => c[1]?.vendor !== "claude_agent_api")).toBe(
-      true,
-    );
-  });
-
   it("discards an abandoned candidate when the tab is left (AII-FR-18, AII-FR-21, AII-FR-22)", async () => {
     // AII-FR-18 / FR-21 / FR-22.
     backend();
@@ -171,65 +143,6 @@ describe("the Agentic level", () => {
 
     expect(await agenticLevel().findByLabelText("Binary")).toHaveValue("");
     expect(commands()).not.toContain("verify_agentic_integration");
-  });
-
-  it("verifies an API-kind agent with the fields of its own kind (AII-FR-19, AII-FR-20)", async () => {
-    // AII-FR-OTQY / SET-FR-GVED: this test uses a vendor that the settings UI
-    // does not implement yet, so it opens the vendor gate.
-    implementAllAgenticVendorsForTest();
-    // AII-FR-19 / FR-20 / AIC-FR-25: the config carries a base URL and a key,
-    // and no path.
-    backend(
-      {},
-      {
-        verify_agentic_integration: (args) =>
-          apiAgentVerified(
-            args?.vendor as AgenticVendorId,
-            (args?.config as { baseUrl: string }).baseUrl,
-          ),
-      },
-    );
-    render(<BothLevels />);
-    const user = userEvent.setup();
-
-    await user.click(
-      await agenticLevel().findByRole("tab", { name: /Custom agent API/ }),
-    );
-    // AII-FR-19: Custom agent API ships no default URL.
-    const url = await agenticLevel().findByLabelText("Base URL");
-    expect(url).toHaveValue("");
-
-    await user.type(url, "https://self-hosted.internal/v1");
-    await user.type(agenticLevel().getByLabelText("API key"), "sk-agent-a71c");
-    await user.click(agenticLevel().getByRole("button", { name: "Verify" }));
-
-    await waitFor(() =>
-      expect(agenticLevel().getByTestId("agentic-status")).toHaveTextContent(
-        /verified/i,
-      ),
-    );
-    expect(argsOf("verify_agentic_integration")).toEqual({
-      vendor: "custom_agent_api",
-      config: {
-        baseUrl: "https://self-hosted.internal/v1",
-        apiKey: "sk-agent-a71c",
-      },
-    });
-    // AII-FR-30: the key is gone from the field and from the page.
-    expect(agenticLevel().getByLabelText("API key")).toHaveValue("");
-    expect(document.body.innerHTML).not.toContain("sk-agent-a71c");
-  });
-
-  it("prefills the named API agent's URL (AII-FR-19, AII-FR-20)", async () => {
-    backend();
-    render(<BothLevels />);
-    const user = userEvent.setup();
-    await user.click(
-      await agenticLevel().findByRole("tab", { name: /Claude Agent API/ }),
-    );
-    expect(await agenticLevel().findByLabelText("Base URL")).toHaveValue(
-      "https://api.anthropic.com/v1",
-    );
   });
 
   it("commits a CLI path on a successful verification (AII-FR-20, AII-FR-21, AII-FR-49, AII-FR-RNSO)", async () => {
@@ -335,17 +248,12 @@ describe("the Agentic level", () => {
 });
 
 describe("the Agentic level", () => {
-  it("hands the single active marker across kinds (AII-FR-25)", async () => {
-    // AII-FR-OTQY / SET-FR-GVED: this test uses a vendor that the settings UI
-    // does not implement yet, so it opens the vendor gate.
-    implementAllAgenticVendorsForTest();
-    // AII-FR-25: one active choice spans CLI and API vendors alike.
+  it("hands the single active marker across tabs (AII-FR-25)", async () => {
+    // AII-FR-25: one active choice spans every CLI vendor.
     let list: AgenticIntegration[] = [
       cliVerified("claude_code", "/usr/bin/claude", { active: true }),
-      agenticIntegration("codex"),
+      cliVerified("codex", "/usr/bin/codex"),
       agenticIntegration("opencode"),
-      apiAgentVerified("claude_agent_api", "https://api.anthropic.com/v1"),
-      agenticIntegration("custom_agent_api"),
     ];
     backend(
       { agentic: list },
@@ -366,7 +274,7 @@ describe("the Agentic level", () => {
     ).toBeInTheDocument();
 
     await user.click(
-      agenticLevel().getByRole("tab", { name: /Claude Agent API/ }),
+      agenticLevel().getByRole("tab", { name: /Codex/ }),
     );
     await user.click(
       await agenticLevel().findByRole("button", {
@@ -419,18 +327,17 @@ describe("the Agentic level", () => {
     expect(commands()).not.toContain("detect_agentic_cli_binary");
   });
 
-  it("reports each kind's degradation while keeping its configuration (AII-FR-27)", async () => {
-    // AII-FR-27.
+  it("AII-FR-27: reports each degradation while keeping its configuration", async () => {
+    // AII-FR-27: a binary that is gone, and a credential that can no longer
+    // be read.
     backend({
       agentic: [
         cliVerified("claude_code", "/usr/bin/claude", { state: "missing" }),
-        agenticIntegration("codex"),
-        agenticIntegration("opencode"),
-        apiAgentVerified("claude_agent_api", "https://api.anthropic.com/v1", {
+        cliVerified("codex", "/usr/bin/codex", {
           state: "key_unavailable",
           keyState: "unavailable",
         }),
-        agenticIntegration("custom_agent_api"),
+        agenticIntegration("opencode"),
       ],
     });
     render(<BothLevels />);
@@ -447,14 +354,12 @@ describe("the Agentic level", () => {
     ).toBeDisabled();
 
     await user.click(
-      agenticLevel().getByRole("tab", { name: /Claude Agent API/ }),
+      agenticLevel().getByRole("tab", { name: /Codex/ }),
     );
     expect(await agenticLevel().findByTestId("agentic-status")).toHaveTextContent(
       /can no longer be read/i,
     );
-    expect(agenticLevel().getByLabelText("Base URL")).toHaveValue(
-      "https://api.anthropic.com/v1",
-    );
+    expect(agenticLevel().getByLabelText("Binary")).toHaveValue("/usr/bin/codex");
     expect(
       agenticLevel().getByRole("button", { name: /use this integration/i }),
     ).toBeDisabled();
@@ -480,5 +385,32 @@ describe("the Agentic level", () => {
     backend({}, { browse_for_file: () => "cancelled" });
     await user.click(agenticLevel().getByRole("button", { name: /browse/i }));
     expect(agenticLevel().getByLabelText("Binary")).toHaveValue("/picked/claude");
+  });
+});
+
+describe("the Protocol backends part of the Agentic level", () => {
+  it("AII-FR-RVKD: the part stands below the tab strip and the open panel, and neither changes the other", async () => {
+    backend({ protocolBackends: [a2aBackend()] });
+    render(<BothLevels />);
+    const user = userEvent.setup();
+    const part = await agenticLevel().findByTestId("protocol-backends");
+    const strip = agenticLevel().getByRole("tablist", { name: "Agentic AI" });
+    const panel = await screen.findByTestId("agentic-panel-claude_code");
+    const after = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(strip.compareDocumentPosition(part) & after).toBeTruthy();
+    expect(panel.compareDocumentPosition(part) & after).toBeTruthy();
+    expect(panel.contains(part)).toBe(false);
+
+    // A tab change keeps the part and its rows, and reads the list no more.
+    await within(part).findByTestId("protocol-backend-pab-a2a");
+    await user.click(agenticLevel().getByRole("tab", { name: /Codex/ }));
+    await screen.findByTestId("agentic-panel-codex");
+    expect(agenticLevel().getByTestId("protocol-backend-pab-a2a")).toBeInTheDocument();
+    expect(commands().filter((c) => c === "list_protocol_backends")).toHaveLength(1);
+
+    // Opening and closing a backend leaves the open tab as it was.
+    await user.click(agenticLevel().getByTestId("protocol-backend-pab-a2a"));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(agenticLevel().getByRole("tab", { name: /Codex/ })).toHaveAttribute("aria-selected", "true");
   });
 });

@@ -696,7 +696,7 @@ describe("the AI API level", () => {
     expect(await apiLevel().findByText(/✗ boom/)).toBeInTheDocument();
     // The other level is unaffected.
     const vendorStrip = await agenticLevel().findByRole("tablist", { name: "Agentic AI" });
-    await waitFor(() => expect(within(vendorStrip).getAllByRole("tab")).toHaveLength(5));
+    await waitFor(() => expect(within(vendorStrip).getAllByRole("tab")).toHaveLength(3));
   });
 });
 

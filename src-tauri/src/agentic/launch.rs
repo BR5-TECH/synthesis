@@ -144,10 +144,9 @@ pub fn resolve_agent_launch_credential(
 ) -> Result<AgentLaunchCredential, String> {
     let descriptor = vendor_descriptor(vendor).ok_or(ERR_NOT_AN_EXECUTABLE_CLI)?;
 
-    // The gate is "can this application execute it", not "is it a CLI":
-    // OpenCode is CLI-kind and still refused, because no execution protocol is
-    // pinned for it (EAC-FR-04).
-    if descriptor.kind != VendorKind::Cli || !descriptor.container_executable {
+    // The gate is "can this application execute it": OpenCode is refused,
+    // because no execution protocol is pinned for it (EAC-FR-04).
+    if !descriptor.container_executable {
         return Err(ERR_NOT_AN_EXECUTABLE_CLI.into());
     }
 
@@ -156,7 +155,7 @@ pub fn resolve_agent_launch_credential(
         // reads. A registry that cannot be read is a refusal, never a quiet
         // fall back to the other mode's credential.
         let (records, _) =
-            store.load_agentic_registry().map_err(|_| ERR_REGISTRY_UNAVAILABLE.to_string())?;
+            load_registry(store).map_err(|_| ERR_REGISTRY_UNAVAILABLE.to_string())?;
         let record = records
             .into_iter()
             .find(|r| r.vendor == vendor)
@@ -182,7 +181,7 @@ pub fn resolve_agent_launch_credential(
     // login directory.
     if let Some(variable) = descriptor.access_token_env {
         let (records, _) =
-            store.load_agentic_registry().map_err(|_| ERR_REGISTRY_UNAVAILABLE.to_string())?;
+            load_registry(store).map_err(|_| ERR_REGISTRY_UNAVAILABLE.to_string())?;
         let mode = records
             .iter()
             .find(|r| r.vendor == vendor)

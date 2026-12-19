@@ -147,7 +147,8 @@ export type GraduationInterruptionReason =
   | "agent_exited"
   | "agent_terminated"
   | "unreadable_answer"
-  | "launch_failed";
+  | "launch_failed"
+  | "exchange_failed";
 
 /** GRD-FR-XVUD: why an interrupted run stopped and what it waits for. */
 export interface GraduationInterruption {
@@ -545,6 +546,67 @@ export interface BranchCompletedRun {
   runSummary?: RunSummary | null;
 }
 
+/**
+ * RSG-FR-JKVA: the backend a live turn runs on. An agent CLI names its vendor.
+ * A protocol agent backend names its record, its protocol and its transport.
+ */
+export type LiveBackend =
+  | { kind: "cli"; vendor: string }
+  | {
+      kind: "protocol";
+      backendId: string;
+      name: string;
+      protocol: "acp" | "a2a";
+      transport: string;
+    };
+
+/** GRD-FR-GGNZ / GXD-FR-LTVQ: the turn of a run that is dispatched now. */
+export interface LiveTurn {
+  /** `work`, `review`, `merge_work`, `merge_review` and the other turn kinds. */
+  turnKind: string;
+  backend: LiveBackend;
+  /** RSG-FR-CHUQ: true while the turn can take steering. */
+  steerable: boolean;
+}
+
+/** GXD-FR-PQRM: one option of a pending permission, in the agent's order. */
+export interface PendingPermissionOption {
+  optionId: string;
+  name: string;
+  /** `allow_once`, `allow_always`, `reject_once` or `reject_always`. */
+  kind: string;
+}
+
+/** GXD-FR-PQRM / GRD-FR-AZER: one permission request that waits for the author. */
+export interface PendingPermission {
+  id: string;
+  title: string;
+  kind: string;
+  /** Relative to the workspace root. */
+  paths: string[];
+  command?: string | null;
+  options: PendingPermissionOption[];
+  requestedAt: string;
+}
+
+/** RST-FR-MWAE: how a steering message reaches the agent. */
+export type SteeringMode = "interrupt" | "after_step";
+
+/** RST-FR-TIYN: the states of a steering entry. */
+export type SteeringState = "queued" | "delivered" | "withdrawn" | "undelivered";
+
+/** GRD-FR-GGNZ / RST-FR-ODKU: one entry of the run's steering log. */
+export interface SteeringEntry {
+  id: string;
+  text: string;
+  mode: SteeringMode;
+  state: SteeringState;
+  turnKind: string;
+  pass: number;
+  submittedAt: string;
+  deliveredAt?: string | null;
+}
+
 export interface GraduationRun {
   id: string;
   /**
@@ -608,6 +670,12 @@ export interface GraduationRun {
   rest?: GraduationRest | null;
   restartedFromRunId?: string | null;
   failure?: GraduationFailure | null;
+  /** GRD-FR-GGNZ: the steering log of the run. */
+  steering?: SteeringEntry[];
+  /** GRD-FR-GGNZ: present while a turn of the run is dispatched. */
+  liveTurn?: LiveTurn | null;
+  /** GRD-FR-AZER: the permission requests that wait for the author. */
+  pendingPermissions?: PendingPermission[];
   createdAt: string;
   updatedAt: string;
 }

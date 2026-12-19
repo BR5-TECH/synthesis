@@ -18,7 +18,7 @@ pub fn list_integrations_impl(
     store: &GlobalSettingsStore,
     ai: &AgenticIntegrations,
 ) -> Result<Vec<AgenticIntegration>, String> {
-    let (records, active) = store.load_agentic_registry()?;
+    let (records, active) = load_registry(store)?;
     Ok(integrations_from(&records, active.as_deref(), &*ai.probe, &vendor_presence(&*ai.secrets)))
 }
 
@@ -28,10 +28,8 @@ pub fn detect_binary_impl(
     ai: &AgenticIntegrations,
     vendor: &str,
 ) -> Result<DetectedBinary, String> {
-    let descriptor = vendor_descriptor(vendor).ok_or(ERR_UNKNOWN_VENDOR)?;
-    if descriptor.kind != VendorKind::Cli {
-        return Err(ERR_NOT_A_CLI_INTEGRATION.into());
-    }
+    // AIC-FR-03: an id that is not a supported vendor has no binary to find.
+    let descriptor = vendor_descriptor(vendor).ok_or(ERR_NOT_A_CLI_INTEGRATION)?;
     let path_var = std::env::var("PATH").ok();
     let home = dirs::home_dir();
     let dirs = detection_directories(path_var.as_deref(), home.as_deref());
@@ -52,14 +50,10 @@ pub(super) fn probe_failure(
     }
 }
 
-/// What a successful verification of either kind produced, before it is written.
+/// What a successful verification produced, before it is written.
 pub(super) struct VerifiedConfig {
     binary_path: Option<String>,
     path_origin: PathOrigin,
-    base_url: Option<String>,
-    /// The key to write to the keychain, when one was supplied.
-    api_key: Option<String>,
-    masked_hint: Option<String>,
     version: Option<String>,
     models: Vec<ModelOption>,
     models_origin: ModelsOrigin,
@@ -150,79 +144,14 @@ pub(super) fn verify_cli(
     Ok(VerifiedConfig {
         binary_path: Some(trimmed.to_string()),
         path_origin,
-        base_url: None,
-        api_key: None,
-        masked_hint: None,
         version: extract_version(&output),
         models,
         models_origin,
     })
 }
 
-/// AIC-FR-22: reach the endpoint, confirm it answers as an agent-execution API,
-/// and learn its models.
-pub(super) fn verify_api(
-    ai: &AgenticIntegrations,
-    descriptor: &AgenticVendor,
-    base_url: &str,
-    api_key: Option<&str>,
-) -> Result<VerifiedConfig, String> {
-    let normalized = normalize_base_url(base_url).map_err(|e| match e {
-        BaseUrlError::Empty => ERR_BASE_URL_EMPTY.to_string(),
-        BaseUrlError::Invalid => ERR_BASE_URL_INVALID.to_string(),
-    })?;
-    let key = api_key.map(str::trim).filter(|k| !k.is_empty());
-    if descriptor.key_required && key.is_none() {
-        // Refused before any request: a missing key is not something the network
-        // can tell us, and asking it would cost a round trip to learn nothing.
-        return Err(ERR_KEY_MISSING.into());
-    }
-
-    let probed = ai
-        .prober
-        .probe(&ProbeRequest {
-            base_url: &normalized,
-            api_key: key,
-            auth: descriptor.auth,
-            models_path: descriptor.models_path,
-            models_format: crate::ai_shared::ModelsFormat::Lenient,
-        })
-        .map_err(agentic_probe_error)?;
-
-    // AIC-FR-08: an endpoint that lists nothing degrades to the bundled catalog
-    // rather than failing a verification that otherwise succeeded.
-    //
-    // AIC-FR-25: an API-kind model carries no effort ladder of its own, so the
-    // vendor list applies to it (AIC-FR-SFMS) whatever the endpoint reported.
-    let (models, models_origin) = if probed.is_empty() {
-        (catalog_models(descriptor), ModelsOrigin::Catalog)
-    } else {
-        let models = probed
-            .into_iter()
-            .map(|mut model| {
-                model.reasoning = None;
-                model
-            })
-            .collect();
-        (models, ModelsOrigin::Probed)
-    };
-
-    Ok(VerifiedConfig {
-        binary_path: None,
-        path_origin: PathOrigin::Unset,
-        base_url: Some(normalized),
-        api_key: key.map(str::to_string),
-        masked_hint: key.map(mask_hint),
-        // An agent endpoint reports no version the way a CLI banner does; the
-        // verification timestamp is what the surface shows instead.
-        version: None,
-        models,
-        models_origin,
-    })
-}
-
-/// AIC-FR-06: a successful verification of either kind is what commits a
-/// configuration. A failure persists nothing.
+/// AIC-FR-06: a successful verification is what commits a configuration. A
+/// failure persists nothing.
 pub fn verify_integration_impl(
     store: &GlobalSettingsStore,
     ai: &AgenticIntegrations,
@@ -236,49 +165,25 @@ pub fn verify_integration_impl(
     // surplus field is what keeps a UI bug from silently verifying against a
     // stale value — and what stops a credential meant for one vendor from being
     // handed to another.
-    let mut plan: Option<CliAuthPlan> = None;
-    let verified = match descriptor.kind {
-        VendorKind::Cli => {
-            let auth = plan_cli_auth(ai, descriptor, config)?;
-            let verified = if auth.gateway.is_some() {
-                // AIC-FR-QHLN: every turn runs Claude Code inside Docker, so a
-                // gateway verification runs no host binary and asks nothing of
-                // the gateway. The stored path is kept as it is.
-                VerifiedConfig {
-                    binary_path: None,
-                    path_origin: PathOrigin::Unset,
-                    base_url: None,
-                    api_key: None,
-                    masked_hint: None,
-                    version: None,
-                    models: catalog_models(descriptor),
-                    models_origin: ModelsOrigin::Catalog,
-                }
-            } else {
-                // Everything about the token is settled above, before the binary
-                // runs, so a value that is not a token costs neither a process
-                // spawn nor a vault round trip (AIC-FR-27, AIC-FR-BXFL).
-                verify_cli(ai, descriptor, config.path.as_deref().unwrap_or(""))?
-            };
-            plan = Some(auth);
-            verified
+    let auth = plan_cli_auth(ai, descriptor, config)?;
+    let verified = if auth.gateway.is_some() {
+        // AIC-FR-QHLN: every turn runs Claude Code inside Docker, so a
+        // gateway verification runs no host binary and asks nothing of the
+        // gateway. The stored path is kept as it is.
+        VerifiedConfig {
+            binary_path: None,
+            path_origin: PathOrigin::Unset,
+            version: None,
+            models: catalog_models(descriptor),
+            models_origin: ModelsOrigin::Catalog,
         }
-        VendorKind::Api => {
-            if config.path.is_some()
-                || carries_claude_only_fields(config)
-                || config.auth_mode.is_some()
-                || config.access_token.is_some()
-            {
-                return Err(ERR_WRONG_CONFIG_KIND.into());
-            }
-            verify_api(
-                ai,
-                descriptor,
-                config.base_url.as_deref().unwrap_or(""),
-                config.api_key.as_deref(),
-            )?
-        }
+    } else {
+        // Everything about the token is settled above, before the binary
+        // runs, so a value that is not a token costs neither a process spawn
+        // nor a vault round trip (AIC-FR-27, AIC-FR-BXFL).
+        verify_cli(ai, descriptor, config.path.as_deref().unwrap_or(""))?
     };
+    let plan = Some(auth);
     let supplied_token = plan.as_ref().and_then(|p| p.supplied_token.clone());
     let gateway = plan.as_ref().and_then(|p| p.gateway.as_ref());
 
@@ -288,43 +193,28 @@ pub fn verify_integration_impl(
     // registry is touched, so a keychain that refuses cannot leave behind a
     // record describing a credential that was never stored.
     //
-    // Matched on the vendor rather than only on whether a credential arrived,
-    // because the absences mean different things. OpenCode, and Codex in
-    // `login_folder` mode, must not touch the credential store even to clear
-    // it — doing so would make a locked vault fail a verification that never
-    // needed one (AIC-FR-OFEO). An API-kind vendor verified without a key is
-    // being reconfigured as keyless: its record will carry no hint, so any
-    // previous entry has to go with it, or the old key would stay in the store
-    // with nothing describing it (AIC-FR-14 / AIC-FR-20). A CLI vendor keeping
-    // its stored token writes nothing, which is what makes a re-verification
-    // leave the token exactly as it was.
+    // OpenCode, and Codex in `login_folder` mode, do not touch the credential
+    // store even to clear it — doing so would make a locked vault fail a
+    // verification that never needed one (AIC-FR-OFEO). A vendor keeping its
+    // stored token writes nothing, which is what makes a re-verification leave
+    // the token exactly as it was.
     //
     // AIC-FR-28: this is also the atomic replacement. `set` overwrites the
     // vendor's one entry in a single step, so the token that was working is
     // still there until the new one lands and there is no observable moment
     // holding both or neither.
-    match (descriptor.kind, verified.api_key.as_deref()) {
-        (VendorKind::Api, Some(key)) => {
-            ai.secrets.set(vendor, key).map_err(|_| ERR_KEYCHAIN_UNAVAILABLE.to_string())?
-        }
-        (VendorKind::Api, None) => {
-            ai.secrets.delete(vendor).map_err(|_| ERR_KEYCHAIN_UNAVAILABLE.to_string())?
-        }
-        (VendorKind::Cli, _) => {
-            if let Some(token) = supplied_token.as_deref() {
-                ai.secrets.set(vendor, token).map_err(|_| ERR_KEYCHAIN_UNAVAILABLE.to_string())?;
-            }
-            // AIC-FR-YXAB: the gateway token has a vault entry of its own, and
-            // a subscription verification never reaches it.
-            if let Some(token) = gateway.and_then(|g| g.supplied_token.as_deref()) {
-                ai.secrets
-                    .set(GATEWAY_SECRET_ID, token)
-                    .map_err(|_| ERR_KEYCHAIN_UNAVAILABLE.to_string())?;
-            }
-        }
+    if let Some(token) = supplied_token.as_deref() {
+        ai.secrets.set(vendor, token).map_err(|_| ERR_KEYCHAIN_UNAVAILABLE.to_string())?;
+    }
+    // AIC-FR-YXAB: the gateway token has a vault entry of its own, and a
+    // subscription verification never reaches it.
+    if let Some(token) = gateway.and_then(|g| g.supplied_token.as_deref()) {
+        ai.secrets
+            .set(GATEWAY_SECRET_ID, token)
+            .map_err(|_| ERR_KEYCHAIN_UNAVAILABLE.to_string())?;
     }
 
-    let (mut records, active) = store.load_agentic_registry()?;
+    let (mut records, active) = load_registry(store)?;
     let index = match records.iter().position(|r| r.vendor == vendor) {
         Some(i) => i,
         None => {
@@ -339,7 +229,6 @@ pub fn verify_integration_impl(
             record.binary_path = verified.binary_path;
             record.path_origin = verified.path_origin;
         }
-        record.base_url = verified.base_url;
         // A new token brings a new hint; a verification that kept the stored
         // token keeps the hint describing it, because the hint describes what is
         // in the keychain rather than what this call carried.
@@ -350,8 +239,7 @@ pub fn verify_integration_impl(
                 record.masked_hint = gateway_hint(token)
             }
             Some(token) => record.masked_hint = Some(mask_hint(token)),
-            None if descriptor.requires_oauth_token() || descriptor.holds_access_token() => {}
-            None => record.masked_hint = verified.masked_hint,
+            None => {}
         }
         if descriptor.holds_access_token() {
             // AIC-FR-UFYH: a successful verification commits the mode.
@@ -395,7 +283,7 @@ pub fn verify_integration_impl(
         record.models_origin = verified.models_origin;
     }
 
-    store.save_agentic_registry(records.clone(), active.clone())?;
+    save_registry(store, ai, records.clone(), active.clone())?;
     integrations_from(&records, active.as_deref(), &*ai.probe, &vendor_presence(&*ai.secrets))
         .into_iter()
         .find(|i| i.vendor == vendor)
@@ -414,7 +302,7 @@ where
 {
     vendor_descriptor(vendor).ok_or(ERR_UNKNOWN_VENDOR)?;
     let _guard = ai.write_lock.lock().map_err(|e| format!("agentic registry poisoned: {e}"))?;
-    let (mut records, active) = store.load_agentic_registry()?;
+    let (mut records, active) = load_registry(store)?;
     let index = match records.iter().position(|r| r.vendor == vendor) {
         Some(i) => i,
         None => {
@@ -423,7 +311,7 @@ where
         }
     };
     apply(&mut records[index])?;
-    store.save_agentic_registry(records.clone(), active.clone())?;
+    save_registry(store, ai, records.clone(), active.clone())?;
     integrations_from(&records, active.as_deref(), &*ai.probe, &vendor_presence(&*ai.secrets))
         .into_iter()
         .find(|i| i.vendor == vendor)
@@ -531,8 +419,8 @@ pub fn set_effort_impl(
     })
 }
 
-/// AIC-FR-12: record the user-global active integration, across both kinds. At
-/// most one is ever recorded — activating one clears any other.
+/// AIC-FR-12: record the user-global active integration. At most one is ever
+/// recorded — activating one clears any other.
 pub fn set_active_impl(
     store: &GlobalSettingsStore,
     ai: &AgenticIntegrations,
@@ -540,7 +428,7 @@ pub fn set_active_impl(
 ) -> Result<Vec<AgenticIntegration>, String> {
     let descriptor = vendor_descriptor(vendor).ok_or(ERR_UNKNOWN_VENDOR)?;
     let _guard = ai.write_lock.lock().map_err(|e| format!("agentic registry poisoned: {e}"))?;
-    let (records, _) = store.load_agentic_registry()?;
+    let (records, _) = load_registry(store)?;
     let present = vendor_presence(&*ai.secrets);
     let verified = records.iter().any(|r| {
         r.vendor == vendor
@@ -550,13 +438,13 @@ pub fn set_active_impl(
     if !verified {
         return Err(ERR_NOT_VERIFIED.into());
     }
-    store.save_agentic_registry(records.clone(), Some(vendor.to_string()))?;
+    save_registry(store, ai, records.clone(), Some(vendor.to_string()))?;
     Ok(integrations_from(&records, Some(vendor), &*ai.probe, &present))
 }
 
 /// AIC-FR-14: return a vendor to `unconfigured`, deleting the vault entry of
-/// every credential the vendor holds — an API-kind vendor's key, both of Claude
-/// Code's tokens, or Codex's access token — as part of the same operation. The
+/// every credential the vendor holds — both of Claude Code's tokens, or Codex's
+/// access token — as part of the same operation. The
 /// record goes with it, so Codex returns to `login_folder`. Idempotent. A cleared vendor that was
 /// active leaves nothing active; a project override naming it is left recorded
 /// and stops resolving.
@@ -579,13 +467,13 @@ pub fn clear_integration_impl(
     if descriptor.requires_oauth_token() {
         ai.secrets.delete(GATEWAY_SECRET_ID).map_err(|_| ERR_KEYCHAIN_UNAVAILABLE.to_string())?;
     }
-    let (mut records, active) = store.load_agentic_registry()?;
+    let (mut records, active) = load_registry(store)?;
     records.retain(|r| r.vendor != vendor);
     let active = match active {
         Some(a) if a == vendor => None,
         other => other,
     };
-    store.save_agentic_registry(records.clone(), active.clone())?;
+    save_registry(store, ai, records.clone(), active.clone())?;
     Ok(integrations_from(&records, active.as_deref(), &*ai.probe, &vendor_presence(&*ai.secrets)))
 }
 
@@ -619,7 +507,7 @@ pub fn get_project_impl(
     ai: &AgenticIntegrations,
     project_key: &str,
 ) -> Result<ProjectAgenticIntegration, String> {
-    let (records, active) = store.load_agentic_registry()?;
+    let (records, active) = load_registry(store)?;
     // An empty key is "no project open" (`ProjectState::slot_key`), whose slot is
     // the shared default one — an override read from there would belong to no
     // project in particular.
@@ -650,7 +538,7 @@ pub fn set_project_impl(
         None => store.clear_agentic_override(project_key)?,
         Some(vendor) => {
             let descriptor = vendor_descriptor(vendor).ok_or(ERR_UNKNOWN_VENDOR)?;
-            let (records, _) = store.load_agentic_registry()?;
+            let (records, _) = load_registry(store)?;
             let present = vendor_presence(&*ai.secrets);
             let verified = records.iter().any(|r| {
                 r.vendor == vendor
@@ -686,7 +574,15 @@ pub fn resolve_agentic_invocation(
     // AIC-FR-ZTTQ: a `work` or `review` turn asks its stage override first. A
     // stage that resolves no verified vendor falls to the project's own
     // resolution.
-    let stage_vendor = stage_vendor_for(store, ai, project_key, turn_kind)?;
+    let stage_vendor = match stage_selection_for(store, ai, project_key, turn_kind)? {
+        Some(StageSelection::Backend { backend_id, protocol }) => {
+            // AIC-FR-19: a backend resolves to its id and its protocol, with no
+            // model and no effort.
+            return Ok(AgenticInvocation::Protocol { backend_id, protocol });
+        }
+        Some(StageSelection::Vendor(vendor)) => Some(vendor),
+        None => None,
+    };
     resolve_invocation(store, ai, project_key, turn_kind, stage_vendor)
 }
 
@@ -725,53 +621,26 @@ fn resolve_invocation(
         }
     };
     let descriptor = vendor_descriptor(&vendor).ok_or(ERR_NONE_SELECTED)?;
-    let (records, _) = store.load_agentic_registry()?;
+    let (records, _) = load_registry(store)?;
     let record = records.iter().find(|r| r.vendor == vendor).ok_or(ERR_NONE_SELECTED)?;
 
-    match descriptor.kind {
-        VendorKind::Cli => {
-            // AIC-FR-30 / AIC-FR-QHLN: the executor never runs the stored path,
-            // so Claude Code in gateway mode resolves with none.
-            let gateway_mode =
-                descriptor.requires_oauth_token() && record.auth_mode == AuthMode::CustomGateway;
-            let binary_path = if gateway_mode {
-                String::new()
-            } else {
-                record.binary_path.clone().filter(|p| !p.is_empty()).ok_or(ERR_NONE_SELECTED)?
-            };
-            // AIC-FR-29: a CLI invocation is a path, a model, and an effort. No
-            // token is read here and none is carried out — Claude Code's stored
-            // token is stored and nothing more, and transporting it to a
-            // process, a container, or an environment is outside what this
-            // module does.
-            Ok(AgenticInvocation::Cli {
-                vendor,
-                binary_path,
-                model_id: model_for(record, turn_kind),
-                // AIC-FR-TPKB: a stored effort the model does not offer is
-                // read as absent, so the run takes the backend default.
-                effort_id: effort_for(descriptor, record, turn_kind),
-            })
-        }
-        VendorKind::Api => {
-            let base_url =
-                record.base_url.clone().filter(|u| !u.is_empty()).ok_or(ERR_NONE_SELECTED)?;
-            // The one place a key is read back out, and only for a caller that
-            // is about to present it to the endpoint it belongs to.
-            let api_key = if record.masked_hint.is_some() {
-                ai.secrets.get(&vendor).map_err(|_| ERR_KEYCHAIN_UNAVAILABLE.to_string())?
-            } else {
-                None
-            };
-            Ok(AgenticInvocation::Api {
-                vendor,
-                base_url,
-                api_key,
-                model_id: model_for(record, turn_kind),
-                // AIC-FR-TPKB: a stored effort the model does not offer is
-                // read as absent, so the run takes the backend default.
-                effort_id: effort_for(descriptor, record, turn_kind),
-            })
-        }
-    }
+    // AIC-FR-30 / AIC-FR-QHLN: the executor never runs the stored path, so
+    // Claude Code in gateway mode resolves with none.
+    let gateway_mode =
+        descriptor.requires_oauth_token() && record.auth_mode == AuthMode::CustomGateway;
+    let binary_path = if gateway_mode {
+        String::new()
+    } else {
+        record.binary_path.clone().filter(|p| !p.is_empty()).ok_or(ERR_NONE_SELECTED)?
+    };
+    // AIC-FR-29: a CLI invocation is a path, a model, and an effort. No token
+    // is read here and none is carried out.
+    Ok(AgenticInvocation::Cli {
+        vendor,
+        binary_path,
+        model_id: model_for(record, turn_kind),
+        // AIC-FR-TPKB: a stored effort the model does not offer is read as
+        // absent, so the run takes the backend default.
+        effort_id: effort_for(descriptor, record, turn_kind),
+    })
 }

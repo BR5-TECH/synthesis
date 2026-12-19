@@ -245,3 +245,41 @@ fn the_snapshot_does_not_depend_on_the_order_of_sources() {
     assert_eq!(first.names(), second.names());
     assert_eq!(first.names(), ["x.md", "y.md"]);
 }
+
+// DCL-FR-UHWJ: a refresh knows every folder it walked below a folder source,
+// the source folder included, and no folder outside one.
+#[test]
+fn a_refresh_knows_the_folders_it_walked() {
+    let docs = Docs::new();
+    docs.write("refs/top.md", "top");
+    docs.write("refs/a/b/deep.md", "deep");
+    std::fs::create_dir_all(docs.root.join("refs/empty")).unwrap();
+    docs.write("single/one.md", "one");
+    docs.add_folder("refs");
+    docs.add_file("single/one.md");
+    docs.refresh();
+    let expected: std::collections::BTreeSet<String> =
+        ["refs", "refs/a", "refs/a/b", "refs/empty"].iter().map(|p| docs.path_of(p)).collect();
+    assert_eq!(docs.collection.walked_folders(), expected);
+}
+
+// DCL-FR-UPFP, DCL-FR-GORH: the record of a refresh counts the documents it
+// added and removed, and names none.
+#[test]
+fn the_refresh_record_counts_added_and_removed_documents() {
+    let docs = Docs::new();
+    docs.write("refs/top.md", "top");
+    docs.add_folder("refs");
+    docs.refresh();
+    let last = |docs: &Docs| {
+        docs.log.records().into_iter().rev().find(|r| r.1 == "documents refreshed").unwrap().2
+    };
+    docs.write("refs/a/b/new.md", "new");
+    docs.refresh();
+    assert_eq!(last(&docs).get("added"), Some(&serde_json::json!(1)));
+    assert_eq!(last(&docs).get("removed"), Some(&serde_json::json!(0)));
+    std::fs::remove_dir_all(docs.root.join("refs/a")).unwrap();
+    docs.refresh();
+    assert_eq!(last(&docs).get("removed"), Some(&serde_json::json!(1)));
+    assert!(!docs.log.everything().contains("new.md"));
+}

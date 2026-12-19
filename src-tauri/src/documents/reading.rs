@@ -5,6 +5,7 @@
 //! (DCL-FR-BAQY), which reaches the selected paths read-only. A path never
 //! leaves this module for the frontend to read; the frontend gets content.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
@@ -76,13 +77,17 @@ pub(super) fn revision_of(
 }
 
 /// One available document with its text, for the `documents` index
-/// (BMI-FR-WBKZ).
+/// (BMI-FR-WBKZ, DCL-FR-XWWB).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexDocument {
     pub id: String,
     pub format: DocumentFormat,
+    /// The `revision` of the document in the snapshot (DCL-FR-SQEP).
+    pub revision: Option<String>,
     /// The full text, or the fixed reason the document contributes none.
-    pub text: Result<String, &'static str>,
+    /// `None` when the document is unchanged: its revision is the one the
+    /// index holds, and no byte of it was read (DCL-FR-XWWB).
+    pub text: Option<Result<String, &'static str>>,
 }
 
 impl DocumentsCollection {
@@ -312,7 +317,10 @@ impl DocumentsCollection {
         }
     }
 
-    /// BMI-FR-WBKZ: every available document with its text.
+    /// BMI-FR-WBKZ, DCL-FR-XWWB: every available document with its text. A
+    /// document whose revision equals its revision in `held` (document id to
+    /// revision, as the index holds them) comes back unchanged, with no text,
+    /// and is not read.
     ///
     /// DCL-FR-MSHW: with no project open, or with the store unreadable, it
     /// answers with the typed refusal rather than with an empty list.
@@ -320,6 +328,7 @@ impl DocumentsCollection {
         &self,
         fs: &FsAccessState,
         log: &dyn DocLog,
+        held: &HashMap<String, String>,
     ) -> Result<Vec<IndexDocument>, DocumentsError> {
         let entries: Vec<DocumentEntry> = {
             let inner = lock(&self.inner);
@@ -339,14 +348,15 @@ impl DocumentsCollection {
         };
         Ok(entries
             .into_iter()
-            .map(|entry| IndexDocument {
-                text: match self.document_text(fs, log, &entry.id) {
+            .map(|entry| {
+                let unchanged =
+                    entry.revision.is_some() && held.get(&entry.id) == entry.revision.as_ref();
+                let text = (!unchanged).then(|| match self.document_text(fs, log, &entry.id) {
                     Ok(text) => Ok(text),
                     Err(DocumentsError::NoText) => Err("has no extractable text"),
                     Err(_) => Err("is unavailable"),
-                },
-                id: entry.id,
-                format: entry.format,
+                });
+                IndexDocument { text, id: entry.id, format: entry.format, revision: entry.revision }
             })
             .collect())
     }

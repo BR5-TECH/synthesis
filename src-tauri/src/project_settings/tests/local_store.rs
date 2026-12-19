@@ -38,6 +38,20 @@ fn every_local_save(root: &crate::fs::RootFs) -> Vec<(&'static str, Result<(), S
         ("agent environment", write_agent_environment_to(root, &AgentEnvironment::default())),
         ("github pending claims", save_github_pending_claims_to(root, &[])),
         ("devcontainer probe", write_devcontainer_probe_to(root, &DevcontainerProbe::default())),
+        (
+            "ai image checks",
+            crate::project_settings::ai_image_checks::save_ai_image_check(
+                root,
+                &crate::project_settings::ai_image_checks::ModelImageCheck {
+                    provider: "custom".into(),
+                    base_url: "https://a".into(),
+                    model_id: "m".into(),
+                    result: crate::project_settings::ai_image_checks::ImageCheckResult::Supported,
+                    checked_at: "x".into(),
+                    images_enabled: true,
+                },
+            ),
+        ),
     ]
 }
 

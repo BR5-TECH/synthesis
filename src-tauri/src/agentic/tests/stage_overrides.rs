@@ -74,19 +74,11 @@ fn a_stage_override_refuses_what_it_cannot_store() {
         &cli_config_for("claude_code", "/usr/bin/claude"),
     )
     .unwrap();
-    verify_integration_impl(
-        &h.store,
-        &h.ai,
-        "claude_agent_api",
-        &api_config("https://api.anthropic.com/v1", Some("sk-ant-a71c")),
-    )
-    .unwrap();
-
     let refuse = |stage: &str, vendor: Option<&str>| {
         set_project_stage_impl(&h.store, &h.ai, "/dev/acme", stage, vendor).unwrap_err()
     };
     assert_eq!(refuse("work", Some("codex")), ERR_NOT_VERIFIED, "configured nowhere");
-    assert_eq!(refuse("work", Some("claude_agent_api")), ERR_NOT_VERIFIED, "verified, not a CLI");
+    assert_eq!(refuse("work", Some("claude_agent_api")), ERR_UNKNOWN_VENDOR, "a retired vendor");
     assert_eq!(refuse("work", Some("nobody")), ERR_UNKNOWN_VENDOR);
     assert_eq!(refuse("merge_work", Some("claude_code")), ERR_UNKNOWN_STAGE);
     assert_eq!(refuse("pr_maintenance", None), ERR_UNKNOWN_STAGE);

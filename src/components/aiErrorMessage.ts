@@ -68,14 +68,12 @@ export function aiErrorMessage(e: unknown): string {
       return "The endpoint refused that key.";
     case AI_ERRORS.notAnAiEndpoint:
       return "That URL answered, but not as a conversational API.";
-    case AI_ERRORS.notAnAgentEndpoint:
-      return "That URL answered, but not as an agent-execution endpoint.";
     case AI_ERRORS.timedOut:
       return "It did not answer in time and was stopped.";
     case AI_ERRORS.keychainUnavailable:
       return "The system keychain would not answer, so the key was not stored.";
     case AI_ERRORS.wrongConfigKind:
-      return "That configuration does not match this integration's kind.";
+      return "That configuration does not match this integration.";
     case AI_ERRORS.notACliIntegration:
       return "This integration has no binary to look for.";
     case AI_ERRORS.unknownModel:
@@ -100,6 +98,14 @@ export function aiErrorMessage(e: unknown): string {
       return "Enter a whole number of tokens from 1 to 4294967295.";
     case AI_ERRORS.limitUnsupported:
       return "Only the Custom provider holds a max output tokens value.";
+    case AI_ERRORS.imageCheckUnsupported:
+      return "Only a Custom model has an image check.";
+    case AI_ERRORS.imageCheckMissing:
+      return "Check images for this model first.";
+    case AI_ERRORS.checkFailed:
+      return "The check did not finish. Try again.";
+    case AI_ERRORS.noProjectOpen:
+      return "Open a project first. Images are checked per project.";
     case AI_ERRORS.unknownVendor:
     case AI_ERRORS.unknownProvider:
       return "That integration is not one Synthesis supports.";

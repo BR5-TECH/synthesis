@@ -7,12 +7,7 @@ use super::*;
 #[test]
 fn aic_ts11_selections_persist_and_an_unknown_id_is_refused() {
     let fs = FakeFs::with_executable(&["/usr/bin/claude"]);
-    let h = harness(
-        fs,
-        FakeRunner::saying("/usr/bin/claude", "claude 2.1.4"),
-        Arc::new(FakeProber::default()),
-        FakeKeychain::new(),
-    );
+    let h = harness(fs, FakeRunner::saying("/usr/bin/claude", "claude 2.1.4"), FakeKeychain::new());
     verify_integration_impl(
         &h.store,
         &h.ai,
@@ -293,12 +288,8 @@ fn aic_ts_gvwt_a_project_override_carries_no_selections_of_its_own() {
 /// kind is ever stored.
 #[test]
 fn aic_ts_dcpe_every_level_the_cli_accepts_and_nothing_outside_the_sets() {
-    let h = harness(
-        FakeFs::with_executable(&[]),
-        Arc::new(FakeRunner::default()),
-        Arc::new(FakeProber::default()),
-        FakeKeychain::new(),
-    );
+    let h =
+        harness(FakeFs::with_executable(&[]), Arc::new(FakeRunner::default()), FakeKeychain::new());
     let list = list_integrations_impl(&h.store, &h.ai).unwrap();
     assert_eq!(
         find(&list, "claude_code")
@@ -351,7 +342,7 @@ fn aic_ts12_a_selection_the_refreshed_list_drops_falls_back_to_the_default() {
             success: true,
         },
     );
-    let h = harness(fs, runner.clone(), Arc::new(FakeProber::default()), FakeKeychain::new());
+    let h = harness(fs, runner.clone(), FakeKeychain::new());
     verify_integration_impl(
         &h.store,
         &h.ai,
@@ -388,30 +379,45 @@ fn aic_ts12_a_selection_the_refreshed_list_drops_falls_back_to_the_default() {
 /// **every** model selection the record holds, and reaches neither effort
 /// selection.
 ///
-/// An API-kind vendor, because it is the kind that both probes its models
-/// and declares effort levels — an integration whose overrides can be pruned
-/// while its efforts are watched for movement they must never make.
+/// OpenCode, because its model list comes from the installation itself. Its
+/// effort selections are written into the store directly, so the test can
+/// watch them for movement they must never make.
 #[test]
 fn aic_ts12_a_refresh_prunes_the_default_and_every_override_it_dropped() {
-    let prober = FakeProber::returning(&[("m", "M"), ("n", "N")]);
+    let runner = Arc::new(FakeRunner::default());
+    let answer =
+        |stdout: &str| CliOutput { stdout: stdout.into(), stderr: String::new(), success: true };
+    runner
+        .responses
+        .lock()
+        .unwrap()
+        .insert("/usr/bin/opencode".to_string(), answer("opencode 0.4.0\nm\nn"));
     let h = harness(
-        FakeFs::with_executable(&[]),
-        Arc::new(FakeRunner::default()),
-        prober.clone(),
+        FakeFs::with_executable(&["/usr/bin/opencode"]),
+        runner.clone(),
         FakeKeychain::new(),
     );
-    let config = api_config("https://api.anthropic.com/v1", Some("sk-ant-a71c"));
-    verify_integration_impl(&h.store, &h.ai, "claude_agent_api", &config).unwrap();
+    let config = cli_config_for("opencode", "/usr/bin/opencode");
+    verify_integration_impl(&h.store, &h.ai, "opencode", &config).unwrap();
 
-    set_model_impl(&h.store, &h.ai, "claude_agent_api", None, Some("m")).unwrap();
-    set_model_impl(&h.store, &h.ai, "claude_agent_api", Some("review"), Some("m")).unwrap();
-    set_model_impl(&h.store, &h.ai, "claude_agent_api", Some("work"), Some("n")).unwrap();
-    set_effort_impl(&h.store, &h.ai, "claude_agent_api", None, Some("high")).unwrap();
-    set_effort_impl(&h.store, &h.ai, "claude_agent_api", Some("review"), Some("low")).unwrap();
+    set_model_impl(&h.store, &h.ai, "opencode", None, Some("m")).unwrap();
+    set_model_impl(&h.store, &h.ai, "opencode", Some("review"), Some("m")).unwrap();
+    set_model_impl(&h.store, &h.ai, "opencode", Some("work"), Some("n")).unwrap();
+    let (mut records, active) = h.store.load_agentic_registry().unwrap();
+    let stored = records.iter_mut().find(|r| r.vendor == "opencode").unwrap();
+    stored.selected_effort = Some("high".into());
+    stored.effort_overrides.insert("review".into(), "low".into());
+    h.store.save_agentic_registry(records, active).unwrap();
 
-    // The deployment is upgraded: it still offers `n`, and no longer `m`.
-    *prober.models.lock().unwrap() = vec![ModelOption::new("n", "N")];
-    let rec = verify_integration_impl(&h.store, &h.ai, "claude_agent_api", &config).unwrap();
+    // The installation is upgraded: it still offers `n`, and no longer `m`.
+    runner
+        .responses
+        .lock()
+        .unwrap()
+        .insert("/usr/bin/opencode".to_string(), answer("opencode 0.5.0\nn"));
+    verify_integration_impl(&h.store, &h.ai, "opencode", &config).unwrap();
+    let (records, _) = h.store.load_agentic_registry().unwrap();
+    let rec = records.iter().find(|r| r.vendor == "opencode").unwrap().clone();
 
     assert_eq!(
         rec.selected_model, None,

@@ -36,6 +36,20 @@ const LEVEL: Record<string, ActivityLevel> = {
   error: "err",
   diagnostic: "warn",
   unrecognized: "warn",
+  plan: "step",
+  steering: "step",
+  permission_request: "warn",
+  permission_decision: "ok",
+  exchange: "step",
+};
+
+/**
+ * GLW-FR-NEBP: the kinds of a protocol agent turn whose label is not the kind
+ * with its underscores as spaces.
+ */
+const LABEL: Record<string, string> = {
+  permission_request: "permission asked",
+  permission_decision: "permission answered",
 };
 
 /** RUN-FR-03: the level of a kind. A kind that is not known reads as `info`. */
@@ -45,7 +59,7 @@ export function activityLevel(kind: string): ActivityLevel {
 
 /** RUN-FR-03: the short label of a kind. It is wider than the level. */
 export function kindLabel(kind: string): string {
-  return kind.replace(/_/g, " ");
+  return LABEL[kind] ?? kind.replace(/_/g, " ");
 }
 
 /** RUN-FR-11: the local wall-clock time of the instant a record carries. */

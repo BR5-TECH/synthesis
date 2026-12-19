@@ -104,8 +104,6 @@ describe("the Claude Code OAuth token field", () => {
     for (const [tab, label] of [
       [/Codex/, "Binary"],
       [/OpenCode/, "Binary"],
-      [/Claude Agent API/, "Base URL"],
-      [/Custom agent API/, "Base URL"],
     ] as const) {
       await user.click(agenticLevel().getByRole("tab", { name: tab }));
       await waitFor(() =>
@@ -524,10 +522,6 @@ describe("the OAuth token rules", () => {
       expect(rendersOauthTokenField(i)).toBe(false);
       expect(canVerifyAgentic(i, draft())).toBe(true);
     }
-    // An API-kind vendor requiring a key is still not a token vendor.
-    const api = agenticIntegration("claude_agent_api");
-    expect(api.keyRequired).toBe(true);
-    expect(rendersOauthTokenField(api)).toBe(false);
     expect(rendersOauthTokenField(agenticIntegration("claude_code"))).toBe(true);
   });
 });

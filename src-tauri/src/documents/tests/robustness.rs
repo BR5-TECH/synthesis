@@ -160,10 +160,11 @@ fn an_extractor_that_never_returns_is_abandoned_at_the_deadline() {
     // The outcome is cached for the revision, and the index feed is not held.
     assert_eq!(docs.collection.extraction_count(), 1);
     let started = Instant::now();
-    let indexed = docs.collection.documents_for_index(&docs.fs, &docs.log).unwrap();
+    let indexed =
+        docs.collection.documents_for_index(&docs.fs, &docs.log, &Default::default()).unwrap();
     assert!(started.elapsed() < Duration::from_secs(5));
     assert_eq!(indexed.len(), 1);
-    assert!(indexed[0].text.is_err());
+    assert!(matches!(indexed[0].text, Some(Err(_))));
     assert_eq!(docs.collection.extraction_count(), 1, "the abandoned outcome is cached");
     docs.refresh();
 }
@@ -282,12 +283,12 @@ fn the_internal_operations_refuse_with_the_typed_errors() {
         DocumentsError::StoreUnavailable
     );
     assert_eq!(
-        docs.collection.documents_for_index(&docs.fs, &docs.log).unwrap_err(),
+        docs.collection.documents_for_index(&docs.fs, &docs.log, &Default::default()).unwrap_err(),
         DocumentsError::StoreUnavailable
     );
     docs.collection.close();
     assert_eq!(
-        docs.collection.documents_for_index(&docs.fs, &docs.log).unwrap_err(),
+        docs.collection.documents_for_index(&docs.fs, &docs.log, &Default::default()).unwrap_err(),
         DocumentsError::NoProjectOpen
     );
 }
@@ -334,16 +335,16 @@ fn a_store_retry_overtaken_by_a_project_switch_is_dropped() {
 fn stopping_the_watch_does_not_wait_for_a_watch_being_set_up() {
     let docs = Docs::new();
     let watcher = DocumentsWatcher::default();
-    let targets = vec![WatchTarget { path: docs.root.clone(), recursive: false }];
+    let targets = vec![WatchTarget { path: docs.root.clone(), recursive: false, fallback: false }];
     let (entered_send, entered_receive) = mpsc::channel();
     let (release_send, release_receive) = mpsc::channel::<()>();
     let (watcher_ref, docs_ref) = (&watcher, &docs);
     std::thread::scope(|scope| {
         scope.spawn(move || {
-            watcher_ref.watch_with(targets, &docs_ref.log, || {}, &|_, _| {
+            watcher_ref.watch_with(targets, &docs_ref.log, |_| {}, &|_, _, _| {
                 let _ = entered_send.send(());
                 let _ = release_receive.recv_timeout(Duration::from_secs(10));
-                true
+                Ok(())
             });
         });
         entered_receive.recv_timeout(Duration::from_secs(10)).unwrap();
@@ -369,10 +370,10 @@ fn a_watch_set_up_without_a_stop_is_armed() {
     let docs = Docs::new();
     let watcher = DocumentsWatcher::default();
     watcher.watch_with(
-        vec![WatchTarget { path: docs.root.clone(), recursive: false }],
+        vec![WatchTarget { path: docs.root.clone(), recursive: false, fallback: false }],
         &docs.log,
-        || {},
-        &|_, _| true,
+        |_| {},
+        &|_, _, _| Ok(()),
     );
     assert!(watcher.is_armed());
     watcher.stop();

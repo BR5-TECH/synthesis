@@ -56,10 +56,13 @@ mod continue_rest;
 mod direct;
 mod errors;
 mod events;
+mod exchange_cleanup;
 mod idle_sandbox;
 mod landings;
+pub mod live_turn;
 mod merge_run;
 pub mod openspec_start;
+mod permissions;
 pub mod plan_updates;
 mod pr_summary;
 mod queue;
@@ -69,9 +72,11 @@ mod run_progress;
 mod runs;
 mod scheduler;
 mod socket_preflight;
+mod stage_backends;
 mod standing;
 mod start_preflight;
 mod state;
+mod steering;
 mod store;
 mod transitions;
 mod write_check;
@@ -87,6 +92,7 @@ pub use events::{
     GRADUATION_LOG_RECORDS_APPENDED, GRADUATION_QUEUE_CHANGED, GRADUATION_RUN_CHANGED,
 };
 pub use landings::*;
+pub use live_turn::{LiveBackend, LiveTurn, PendingPermission, SteeringEntry};
 pub use logs::{GraduationLogIndexes, GraduationLogStream};
 pub use merge_run::{
     enqueue_merge_run, merge_title, pull_title, reclaim_ended_merge_run, GraduationMergeData,
@@ -98,6 +104,7 @@ pub use observability::{
     GraduationObservability, GraduationStageCondition, GraduationVisualStage, PassRecord,
     PassStatus, StageReason, StageTransition,
 };
+pub use permissions::*;
 pub use pr_summary::*;
 pub use queue::{
     agent_work_run_on_stream, draft_graduation, draft_graduation_stands, holder_of_queue,
@@ -114,6 +121,8 @@ pub use runs::{
 };
 pub use scheduler::*;
 pub use state::GraduationState;
+pub(crate) use steering::undeliver_queued;
+pub use steering::*;
 pub use store::{
     is_checkout_name, new_checkout_nonce, new_run_id, read_queue_index, store_base, store_fs,
     try_read_queue_index, write_queue_index, QueueIndex, QueueIndexEntry, StoreBase,

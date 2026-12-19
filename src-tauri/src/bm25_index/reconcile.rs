@@ -43,6 +43,15 @@ pub fn reconcile(
         let key = (source.index, source.file.clone());
         seen.insert(key.clone());
 
+        // BMI-FR-MWFJ: a document whose revision the index holds keeps its
+        // chunks. Its text was not read, so it is not looked at.
+        if source.revision.is_some()
+            && next.files.get(&key).and_then(|e| e.revision.as_ref()) == source.revision.as_ref()
+        {
+            stats.files_unchanged += 1;
+            continue;
+        }
+
         let text = match source.text {
             Ok(text) => text,
             Err(reason) => {
@@ -59,8 +68,12 @@ pub fn reconcile(
         };
 
         let checksum = crate::fs::sha256_bytes(text.as_bytes());
-        if let Some(existing) = next.files.get(&key) {
+        if let Some(existing) = next.files.get_mut(&key) {
             if existing.checksum == checksum {
+                // A new revision with the same text, such as a PDF whose bytes
+                // changed and whose text did not: the chunks stay, and the
+                // revision is recorded so the next pass does not read it again.
+                existing.revision = source.revision;
                 stats.files_unchanged += 1;
                 continue;
             }
@@ -93,7 +106,15 @@ pub fn reconcile(
         // nothing but whitespace. Without the record its checksum could never
         // match, so it would be re-read, re-hashed and re-chunked on every pass
         // for the life of the session.
-        next.files.insert(key, FileEntry { checksum, language, chunk_count: chunks.len() as u32 });
+        next.files.insert(
+            key,
+            FileEntry {
+                checksum,
+                language,
+                chunk_count: chunks.len() as u32,
+                revision: source.revision,
+            },
+        );
     }
 
     // BMI-FR-15 / BMI-FR-17: anything the pass did not see in an index it

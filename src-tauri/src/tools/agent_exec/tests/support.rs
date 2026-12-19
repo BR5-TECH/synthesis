@@ -261,6 +261,9 @@ pub(super) fn run_with_cancel(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            steering: None,
+            permissions: None,
+            exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: harness.workspace(),
@@ -310,6 +313,9 @@ pub(super) fn run_in(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            steering: None,
+            permissions: None,
+            exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory,
@@ -345,6 +351,9 @@ pub(super) fn run_as(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            steering: None,
+            permissions: None,
+            exchange: None,
             sandbox_scope: None,
             turn_kind,
             execution_directory: harness.workspace(),
@@ -491,6 +500,9 @@ pub(super) fn run_watching(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            steering: None,
+            permissions: None,
+            exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
             execution_directory: harness.workspace(),

@@ -13,6 +13,7 @@ import type {
 import { interruptionCause, isFailureStop } from "./stages";
 import { checksNotPassedRestOf, totalTimeLimitRestOf } from "./rest";
 import { planRaiseStatement, planRestOf } from "./planRest";
+import { waitsForPermission } from "./liveTurn";
 import type { NotificationLevel } from "../toasts";
 import type { QuestionDraftAnswer } from "../questionAnswerDrafts";
 
@@ -68,6 +69,9 @@ export function composeEscalationAnswers(
  * or the application stopped it on purpose.
  */
 export function raisesForRun(run: GraduationRun): boolean {
+  // GRU-FR-YBHX / NTF-FR-ACLX: a turn that waits for the author's permission
+  // raises, as an escalation does.
+  if (waitsForPermission(run)) return true;
   if (run.state === "interrupted") {
     return run.interruption ? isFailureStop(run.interruption.reason) : false;
   }
@@ -100,6 +104,10 @@ export function raiseLevel(run: GraduationRun): NotificationLevel {
     case "awaiting_author":
     case "blocked":
       return "Warn";
+    // NTF-FR-ACLX: a turn that waits for the author's permission.
+    case "working":
+    case "reviewing":
+      return waitsForPermission(run) ? "Warn" : "Info";
     case "failed":
     case "interrupted":
       return "Error";
@@ -131,6 +139,9 @@ export function raiseEntry(run: GraduationRun): string {
     run.blocker?.attempt ?? null,
     run.interruption?.reason ?? null,
     run.interruption?.at ?? null,
+    // GRU-FR-YBHX: one entry while any permission waits, so a request that
+    // arrives while another waits raises nothing.
+    waitsForPermission(run),
   ]);
 }
 
@@ -217,6 +228,8 @@ function awaitingStatement(run: GraduationRun, title: string): string {
 /** GRU-FR-BLSS: the one line the notification carries. */
 export function raiseStatement(run: GraduationRun): string {
   const title = runTitle(run);
+  // NTF-FR-ACLX: the body says that the agent asks for permission.
+  if (waitsForPermission(run)) return `The agent of “${title}” asks for permission.`;
   if (run.merge) {
     switch (run.state) {
       case "awaiting_author":

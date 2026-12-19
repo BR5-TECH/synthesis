@@ -12,7 +12,6 @@ fn gateway_harness() -> Harness {
     harness(
         FakeFs::with_executable(&["/usr/bin/claude"]),
         FakeRunner::saying("/usr/bin/claude", "claude 2.1.4"),
-        FakeProber::returning(&[("claude-a", "Claude A"), ("claude-b", "Claude B")]),
         FakeKeychain::new(),
     )
 }
@@ -90,12 +89,6 @@ fn a_payload_that_mixes_the_two_shapes_is_refused() {
     for_codex.env_vars = Some(vec!["A=b".into()]);
     assert_eq!(
         verify_integration_impl(&codex.store, &codex.ai, "codex", &for_codex).unwrap_err(),
-        ERR_WRONG_CONFIG_KIND
-    );
-    let mut for_api = api_config("https://api.example.com/v1", Some("k"));
-    for_api.auth_mode = Some("custom_gateway".into());
-    assert_eq!(
-        verify_integration_impl(&codex.store, &codex.ai, "claude_agent_api", &for_api).unwrap_err(),
         ERR_WRONG_CONFIG_KIND
     );
     assert!(h.runner.calls.lock().unwrap().is_empty(), "no binary ran");
@@ -281,7 +274,7 @@ fn the_state_follows_the_credential_of_the_stored_mode() {
 fn only_claude_code_carries_the_gateway_fields() {
     let h = all_clis_harness();
     let listed = list_integrations_impl(&h.store, &h.ai).unwrap();
-    for vendor in ["codex", "opencode", "claude_agent_api", "custom_agent_api"] {
+    for vendor in ["codex", "opencode"] {
         let record = find(&listed, vendor);
         assert_eq!(record.auth_mode, None, "{vendor}");
         assert_eq!(record.gateway_base_url, None);
@@ -463,11 +456,9 @@ fn the_presence_query_covers_the_gateway_token() {
 // slash, and the gateway is not asked.
 #[test]
 fn the_base_url_is_normalized_before_it_is_stored_and_launched() {
-    let prober = FakeProber::returning(&[("m", "M")]);
     let h = harness(
         FakeFs::with_executable(&["/usr/bin/claude"]),
         FakeRunner::saying("/usr/bin/claude", "claude 2.1.4"),
-        prober.clone(),
         FakeKeychain::new(),
     );
     let mut config = gateway_config(Some(GATEWAY_TOKEN));
@@ -479,7 +470,6 @@ fn the_base_url_is_normalized_before_it_is_stored_and_launched() {
         value_of(&launch, "ANTHROPIC_BEDROCK_BASE_URL").unwrap().value.expose(),
         GATEWAY_URL
     );
-    assert!(prober.calls.lock().unwrap().is_empty(), "the gateway is not asked");
     assert_eq!(h.keys.calls_for("claude_code_gateway"), vec!["set"], "one whole-object write");
 }
 
@@ -517,11 +507,9 @@ fn a_short_gateway_token_keeps_no_hint() {
 // default when a blank one is sent; a kept token is the one the gateway sees.
 #[test]
 fn a_blank_variable_name_means_the_default_and_a_kept_token_is_the_one_sent() {
-    let prober = FakeProber::returning(&[("m", "M")]);
     let h = harness(
         FakeFs::with_executable(&["/usr/bin/claude"]),
         FakeRunner::saying("/usr/bin/claude", "claude 2.1.4"),
-        prober.clone(),
         FakeKeychain::new(),
     );
     let mut first = gateway_config(Some(&format!("  {GATEWAY_TOKEN}\n")));
@@ -537,7 +525,6 @@ fn a_blank_variable_name_means_the_default_and_a_kept_token_is_the_one_sent() {
     );
     let launch = environment_of(&h);
     assert_eq!(value_of(&launch, "ANTHROPIC_AUTH_TOKEN").unwrap().value.expose(), GATEWAY_TOKEN);
-    assert!(prober.calls.lock().unwrap().is_empty());
 }
 
 // AIC-FR-UFNB, AIC-FR-25: every pairing of a field with the wrong shape or the
@@ -560,12 +547,6 @@ fn every_field_in_the_wrong_place_is_refused() {
     ] {
         assert_eq!(verify(&h, &config).unwrap_err(), ERR_WRONG_CONFIG_KIND);
     }
-    let mut gateway = gateway_config(Some(GATEWAY_TOKEN));
-    gateway.base_url = Some(GATEWAY_URL.into());
-    assert_eq!(verify(&h, &gateway).unwrap_err(), ERR_WRONG_CONFIG_KIND);
-    let mut gateway = gateway_config(Some(GATEWAY_TOKEN));
-    gateway.api_key = Some("k".into());
-    assert_eq!(verify(&h, &gateway).unwrap_err(), ERR_WRONG_CONFIG_KIND);
 
     let others = all_clis_harness();
     for vendor in ["codex", "opencode"] {
@@ -577,21 +558,6 @@ fn every_field_in_the_wrong_place_is_refused() {
             |c| c.gateway_token_var = Some("X".into()),
         ] {
             let mut config = cli_config(&format!("/usr/bin/{vendor}"));
-            change(&mut config);
-            assert_eq!(
-                verify_integration_impl(&others.store, &others.ai, vendor, &config).unwrap_err(),
-                ERR_WRONG_CONFIG_KIND,
-                "{vendor}"
-            );
-        }
-    }
-    for vendor in ["claude_agent_api", "custom_agent_api"] {
-        for change in [
-            (|c: &mut VerifyConfig| c.env_vars = Some(vec![])) as fn(&mut VerifyConfig),
-            |c| c.gateway_base_url = Some(GATEWAY_URL.into()),
-            |c| c.auth_mode = Some("subscription".into()),
-        ] {
-            let mut config = api_config("https://api.example.com/v1", Some("k"));
             change(&mut config);
             assert_eq!(
                 verify_integration_impl(&others.store, &others.ai, vendor, &config).unwrap_err(),

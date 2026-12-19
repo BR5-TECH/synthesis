@@ -296,6 +296,18 @@ pub enum ActivityKind {
     Error,
     /// Anything on stderr, which both pinned protocols define as diagnostics.
     Diagnostic,
+    /// EAC-FR-NBVE: the plan a protocol agent reported (EAP-FR-PNWU).
+    Plan,
+    /// EAC-FR-NBVE: an author's message that was given to a live turn
+    /// (`../core/RST-run-steering.md` RST-FR-SXBO).
+    Steering,
+    /// EAC-FR-NBVE: an ACP agent asked for permission (EAP-FR-WNTS).
+    PermissionRequest,
+    /// EAC-FR-NBVE: the answer to a permission request (EAP-FR-WNTS).
+    PermissionDecision,
+    /// EAC-FR-NBVE: a step of the git branch exchange
+    /// (`../core/GBX-git-branch-exchange.md`).
+    Exchange,
     /// A line no rule matched. Never dropped: an event this build does not know
     /// about is exactly what a reader needs to see when a vendor changes.
     Unrecognized,
@@ -319,6 +331,11 @@ impl ActivityKind {
             ActivityKind::Finished => "finished",
             ActivityKind::Error => "error",
             ActivityKind::Diagnostic => "diagnostic",
+            ActivityKind::Plan => "plan",
+            ActivityKind::Steering => "steering",
+            ActivityKind::PermissionRequest => "permission_request",
+            ActivityKind::PermissionDecision => "permission_decision",
+            ActivityKind::Exchange => "exchange",
             ActivityKind::Unrecognized => "unrecognized",
         }
     }

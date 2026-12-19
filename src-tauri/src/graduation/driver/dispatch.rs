@@ -65,16 +65,43 @@ pub(super) async fn execute<R: tauri::Runtime>(
             timeout_ms: bound.limit_ms,
         },
     };
+    let turn_kind = task_input::turn_kind_for_run(run, part);
+    // GXD-FR-LTVQ: the token of this dispatch. A loop that a pause left
+    // behind ends only its own live turn, and its desk changes nothing of a
+    // later dispatch.
+    let generation = crate::graduation::live_turn::next_generation();
     let request = AgentExecutionRequest {
+        // GXD-FR-GBBC / RST: the author's messages to the live turn.
+        steering: Some(crate::graduation::steering::inbox_for(app, run)),
+        // GXD-FR-GBBC / GXD-FR-PQRM: where an ACP permission request waits.
+        permissions: Some(Arc::new(crate::graduation::live_turn::GraduationPermissionDesk {
+            app: app.clone(),
+            run_id: run.id.clone(),
+            generation,
+        })),
         // GXD-FR-SHNW: the run's queue — its stream, or the pinned worktree of
         // a direct run outside a stream — is the scope whose VM it shares.
         sandbox_scope: Some(crate::tools::agent_exec::sandbox::SandboxScope {
             queue_key: run.queue_key(),
         }),
+        // GBX-FR-WTHN / GBX-FR-MRUE: a backend that exchanges its code through
+        // a git branch uses the run's branch on the project's GitHub remote.
+        // The snapshot keeps out what the run does not commit.
+        exchange: Some(crate::tools::agent_exec::exchange_turn::ExchangeScope {
+            run_id: run.id.clone(),
+            remote: Arc::new(crate::git_exchange::GithubExchangeRemote {
+                app: app.clone(),
+                project_key: run.project_key.clone(),
+            }),
+            ignored: Arc::new(|path: &str| {
+                super::checks_folder::is_check_path(path)
+                    || crate::graduation::plan_updates::scratch::is_scratch_path(path)
+            }),
+        }),
         execution_directory: execution_directory.to_path_buf(),
         task,
         supplementary_mount: None,
-        turn_kind: task_input::turn_kind_for_run(run, part),
+        turn_kind,
         cancellation: cancellation.clone(),
         // GXD-FR-IOZU: what the agent does reaches the run it is doing it for.
         // A turn with no sink is a run the author watches an empty panel for.
@@ -106,8 +133,32 @@ pub(super) async fn execute<R: tauri::Runtime>(
             },
         );
     }
+    // GXD-FR-LTVQ: the run holds its live turn while the turn runs, durably.
+    let live = crate::graduation::live_turn::live_turn_for(app, &run.project_key, turn_kind);
+    let began = live.is_some();
+    if let Some(live) = live {
+        crate::graduation::live_turn::begin(&run.id, generation, live);
+        let _ = crate::graduation::save_run_logged(app, run, "begin_live_turn");
+    }
     let started = std::time::Instant::now();
     let outcome = dispatch.dispatch_graduation_turn(app, &run.project_key, request).await;
+    // GXD-FR-LTVQ / GXD-FR-HWRK: the turn returned, so its live turn and
+    // every pending permission are cleared. The caller writes the run next.
+    // Where a later dispatch of the run began meanwhile, the live turn and
+    // the queued messages are of that dispatch, and nothing changes.
+    if began && crate::graduation::live_turn::end(&run.id, generation) {
+        // RST-FR-KCPL: a message the turn did not take is not delivered.
+        crate::graduation::undeliver_queued(app, &run.id);
+    } else if began {
+        logging::log_info(
+            app,
+            &crate::logging::BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "graduation left the live turn of a later dispatch",
+            log_fields! { "run_id" => run.id.clone(), "part" => part.to_string() },
+        );
+    }
+    crate::graduation::live_turn::overlay(run);
     // GRD-FR-UTTX: the turn's execution time counts against the run's total.
     time_budget::charge(run, started, &outcome, bound);
     recorder.finish(app, run);

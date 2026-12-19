@@ -114,7 +114,7 @@ export interface ProjectAiApiIntegration {
  * constants rather than inline literals.
  */
 export const AI_ERRORS = {
-  // CLI-kind verification (AIC-FR-05).
+  // CLI verification (AIC-FR-05).
   pathEmpty: "path_empty",
   notFound: "not_found",
   notExecutable: "not_executable",
@@ -131,7 +131,7 @@ export const AI_ERRORS = {
   tokenVarInvalid: "token_var_invalid",
   envVarInvalid: "env_var_invalid",
   envVarReserved: "env_var_reserved",
-  // Endpoint verification, both levels (AIC-FR-22 / AAP-FR-05).
+  // Endpoint verification, the AI API level (AAP-FR-05).
   baseUrlEmpty: "base_url_empty",
   baseUrlInvalid: "base_url_invalid",
   keyMissing: "key_missing",
@@ -139,7 +139,6 @@ export const AI_ERRORS = {
   // The wire text is `tls_untrusted:<cause>:<host>` (AAP-FR-HZTB); see `tlsError.ts`.
   tlsUntrusted: "tls_untrusted",
   rejected: "rejected",
-  notAnAgentEndpoint: "not_an_agent_endpoint",
   notAnAiEndpoint: "not_an_ai_endpoint",
   // Shared.
   timedOut: "timed_out",
@@ -151,6 +150,12 @@ export const AI_ERRORS = {
   unknownTurnKind: "unknown_turn_kind",
   /** AIC-FR-STRK: a graduation stage other than `work` or `review`. */
   unknownStage: "unknown_stage",
+  /** AIC-FR-STRK: a stage override that names a protocol backend that does not exist. */
+  unknownBackend: "unknown_backend",
+  /** AIC-FR-STRK: a stage override that names a backend which does not serve the stage. */
+  stageNotServed: "stage_not_served",
+  /** AIC-FR-ZTTQ: the protocol backend of a stage override does not serve the stage now. */
+  stageBackendUnavailable: "stage_backend_unavailable",
   // Reasoning, the AI API level (AAP-FR-27).
   noModelSelected: "no_model_selected",
   reasoningUnsupported: "reasoning_unsupported",
@@ -163,6 +168,11 @@ export const AI_ERRORS = {
   // The token fields, the AI API level (AAP-FR-ITBL).
   tokenLimitInvalid: "token_limit_invalid",
   limitUnsupported: "limit_unsupported",
+  // The image check of a Custom model (AAP-FR-PWSH, AAP-FR-SGXV, AAP-FR-HNRT).
+  imageCheckUnsupported: "image_check_unsupported",
+  imageCheckMissing: "image_check_missing",
+  checkFailed: "check_failed",
+  noProjectOpen: "no_project_open",
   /**
    * AAP-FR-33: the provider has never been configured at all, as distinct from
    * `notVerified` — one is a configuration to write, the other a check to pass.
@@ -175,3 +185,18 @@ export const AI_ERRORS = {
    */
   keyUnavailable: "key_unavailable",
 } as const;
+
+/**
+ * AAP-FR-QDLE: what the image check of a Custom model found. Field names must
+ * match `ModelImageCheck` in `src-tauri/src/project_settings/ai_image_checks.rs`.
+ */
+export interface ModelImageCheck {
+  provider: AiApiProviderId;
+  /** The normalised base URL the check was made against. */
+  baseUrl: string;
+  modelId: string;
+  result: "supported" | "unsupported";
+  checkedAt: string;
+  /** AAP-FR-HNRT: false where the author stops images for this model. */
+  imagesEnabled: boolean;
+}

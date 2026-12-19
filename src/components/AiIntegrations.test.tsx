@@ -98,8 +98,6 @@ describe("the AI integrations section", () => {
       "Claude Code",
       "Codex",
       "OpenCode",
-      "Claude Agent API",
-      "Custom agent API",
     ]);
   });
 
@@ -115,8 +113,15 @@ describe("the AI integrations section", () => {
     const agentic = await screen.findByTestId("agentic-level");
     for (const level of [api, agentic]) {
       expect(level.tagName).toBe("SECTION");
-      expect(within(level).queryByRole("heading")).toBeNull();
     }
+    expect(within(api).queryByRole("heading")).toBeNull();
+    // AII-FR-RVKD / PAS-FR-QHEN: the one heading of the Agentic level is the
+    // heading of its Protocol backends part, which names that part only.
+    expect(
+      within(agentic)
+        .queryAllByRole("heading")
+        .map((h) => h.textContent),
+    ).toEqual(["Protocol backends"]);
     // Containment is deliberately *not* asserted: `BothLevels` renders the two
     // as fragment siblings and neither component renders the other, so one
     // could never contain the other and the check would pass no matter what.
@@ -137,13 +142,11 @@ describe("the AI integrations section", () => {
     await user.clear(apiUrl);
     await user.type(apiUrl, "https://typed-in-api-level.example/v1");
 
-    // The Agentic level's own API tab must not have picked that up.
-    await user.click(
-      agenticLevel().getByRole("tab", { name: /Claude Agent API/ }),
-    );
-    expect(await agenticLevel().findByLabelText("Base URL")).toHaveValue(
-      "https://api.anthropic.com/v1",
-    );
+    // The Agentic level holds no URL field of the API level, in any tab.
+    for (const name of [/Claude Code/, /Codex/, /OpenCode/]) {
+      await user.click(agenticLevel().getByRole("tab", { name }));
+      expect(agenticLevel().queryByLabelText("Base URL")).not.toBeInTheDocument();
+    }
 
     // And the API level's candidate is where it was left.
     expect(apiLevel().getByLabelText("Base URL")).toHaveValue(
@@ -253,6 +256,8 @@ describe("the AI integrations section", () => {
       new Set([
         "list_ai_api_integrations",
         "list_agentic_integrations",
+        // PAS-FR-WTCV: the Protocol backends part reads its stored list.
+        "list_protocol_backends",
         "load_document_limit_percent",
         "load_history_limit_percent",
         "load_extracted_text_limit_kb",
@@ -308,7 +313,7 @@ describe("the AI integrations section", () => {
     for (const name of [/OpenAI/, /OpenRouter/, /Custom/]) {
       await user.click(await apiLevel().findByRole("tab", { name }));
     }
-    for (const name of [/Codex/, /OpenCode/, /Claude Agent API/, /Custom agent API/]) {
+    for (const name of [/Codex/, /OpenCode/]) {
       await user.click(await agenticLevel().findByRole("tab", { name }));
     }
 
@@ -320,10 +325,16 @@ describe("the AI integrations section", () => {
       new Set([
         "list_ai_api_integrations",
         "list_agentic_integrations",
+        // PAS-FR-WTCV: the Protocol backends part reads its list. A read of
+        // stored records, which sends no network request.
+        "list_protocol_backends",
         // GLS-FR-DLMP, GLS-FR-UTNL: stored-state reads, not verifications.
         "load_document_limit_percent",
         "load_history_limit_percent",
         "load_extracted_text_limit_kb",
+        // AII-FR-RYPC: the Custom tab reads the stored image checks. A read of
+        // the project-local store, not a check.
+        "list_ai_api_model_image_checks",
       ]),
     );
   });
@@ -467,7 +478,6 @@ describe("aiErrorMessage", () => {
       AI_ERRORS.unreachable,
       AI_ERRORS.rejected,
       AI_ERRORS.notAnAiEndpoint,
-      AI_ERRORS.notAnAgentEndpoint,
       AI_ERRORS.timedOut,
       AI_ERRORS.keychainUnavailable,
       AI_ERRORS.tokenMissing,

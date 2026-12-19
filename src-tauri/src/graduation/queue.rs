@@ -282,6 +282,7 @@ pub fn project_queue<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<Gra
     // indexes, so a stage is activatable from its first durable record.
     for run in &mut queue.runs {
         logs::overlay_live(app, run);
+        super::live_turn::overlay(run);
     }
     Some(queue)
 }

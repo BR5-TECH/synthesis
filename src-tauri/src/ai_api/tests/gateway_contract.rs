@@ -70,7 +70,7 @@ fn a_root_ending_in_v1_is_refused_without_a_request() {
     );
 }
 
-// AAP-FR-MDLQ, AAP-FR-RTMZ: a valid list with absent, null, and explicit `mode`.
+// AAP-FR-MDLQ, AAP-FR-RTMZ, AAP-FR-35: a valid list with absent, null, and explicit `mode`.
 #[test]
 fn the_model_list_parses_absent_null_and_explicit_mode() {
     let body = r#"{
@@ -97,7 +97,9 @@ fn the_model_list_parses_absent_null_and_explicit_mode() {
     );
     // Nothing is inferred from anything but the standard fields.
     assert!(models.iter().all(|m| m.reasoning.is_none()));
-    assert!(models.iter().all(|m| !m.accepts_image_input));
+    // AAP-FR-MDLQ: the declared input modalities are a standard field.
+    let images: Vec<_> = models.iter().map(|m| (m.id.as_str(), m.accepts_image_input)).collect();
+    assert_eq!(images, vec![("a", false), ("b", false), ("c", false), ("d", true)]);
 }
 
 // AAP-FR-MDLQ: every malformed shape is rejected whole.
@@ -168,7 +170,8 @@ fn mode_is_stored_listed_and_returned_by_both_read_paths() {
         ("resp-only", Some(ModelMode::Responses)),
         ("both", None),
     ] {
-        let endpoint = resolve_ai_api_endpoint(&h.store, &h.ai, "custom", model, None).unwrap();
+        let endpoint =
+            resolve_ai_api_endpoint(&h.store, &h.ai, None, "custom", model, None).unwrap();
         assert_eq!(endpoint.model_mode, expected, "{model}");
         assert_eq!(endpoint.base_url, "https://gw.example.com");
         assert_eq!(endpoint.api_key.as_deref(), Some(SECRET));
@@ -196,13 +199,14 @@ fn a_custom_model_offers_the_fixed_reasoning_set_only() {
     let listed = list_integrations_impl(&h.store, &h.ai).unwrap();
     assert!(find(&listed, "custom").models.iter().all(|m| m.reasoning.is_some()));
     assert_eq!(
-        resolve_ai_api_endpoint(&h.store, &h.ai, "custom", "both", Some(ReasoningChoice::On))
+        resolve_ai_api_endpoint(&h.store, &h.ai, None, "custom", "both", Some(ReasoningChoice::On))
             .unwrap_err(),
         ERR_UNKNOWN_EFFORT,
     );
     let effort = ReasoningChoice::Effort { effort: "high".into() };
     let call =
-        resolve_ai_api_endpoint(&h.store, &h.ai, "custom", "both", Some(effort.clone())).unwrap();
+        resolve_ai_api_endpoint(&h.store, &h.ai, None, "custom", "both", Some(effort.clone()))
+            .unwrap();
     assert_eq!(call.reasoning, Some(effort));
 }
 
@@ -222,7 +226,7 @@ fn the_secret_is_redacted_everywhere_but_the_vault_and_the_call() {
     let catalogs = serde_json::to_string(&list_catalogs_impl(&h.store).unwrap()).unwrap();
     assert!(!catalogs.contains(SECRET));
 
-    let endpoint = resolve_ai_api_endpoint(&h.store, &h.ai, "custom", "both", None).unwrap();
+    let endpoint = resolve_ai_api_endpoint(&h.store, &h.ai, None, "custom", "both", None).unwrap();
     assert_eq!(endpoint.api_key.as_deref(), Some(SECRET));
     assert!(!format!("{endpoint:?}").contains(SECRET));
     assert!(!format!("{:?}", resolve_ai_api_call(&h.store, &h.ai, "p")).contains(SECRET));

@@ -25,6 +25,8 @@ The one surface a graduation run is started from. A draft's **Implement** action
 11. **GSD-FR-CXVA** A stream listing the backend refuses reads as a listing that could not be read, with the refusal beside it. The dialog does not report that the project holds no stream, and it offers no stream destination until the listing is read.
 12. **GSD-FR-JYRP** Every typed refusal `start_graduation` and `start_direct_graduation` return is rendered in the dialog (per `../core/GSU-graduation-start.md` GSU-FR-ELZO, GSU-FR-SZTZ). The dialog stays open with every answer as the author left it, and nothing about the draft changes (per `NAW-new-artifact.md` NAW-FR-21).
 13. **GSD-FR-BXKR** A start that the backend refuses with `docker_socket_unavailable` (per `../core/GSU-graduation-start.md` GSU-FR-RQDS), which occurs only where the effective isolation is None, renders an inline message in the dialog and raises an Error-level notification (per `NTF-notifications.md` NTF-FR-24). The message names the socket path the refusal carries and says what the author must do: start Docker or restore the socket at that path, or correct the Docker-in-Docker socket path in Project settings, and then start the run again. The toast says the same in a shorter form, and its address names the Docker section of the Project group of the Settings window. The refusal creates no run, no queue entry and no draft lock, and the dialog stays open on the terms of GSD-FR-JYRP, so the author can retry without entering an answer again. A merge that the backend refuses for the same cause renders on the stream's own row (per `WSS-work-stream-selector.md` WSS-FR-NPXC) and raises the same toast.
+13. **GSD-FR-YDJG** On open, the dialog reads "get project agentic stage integrations" and shows one line per stage, **Work** and **Review**, naming the agent that runs it: a CLI vendor, or a protocol backend with its protocol and transport, for example `Review · Gemini coder · ACP · WebSocket`. A failed read shows that the agents could not be read.
+13. **GSD-FR-RMIL** A start refused with `backend_not_verified`, `stage_not_served`, `exchange_no_remote`, `exchange_no_token`, or `image_empty` (per `../core/GSU-graduation-start.md` GSU-FR-LWDT, GSU-FR-DWFQ, GSU-FR-BOZQ) renders inline under the line of the stage it names, with its correction in words: verify the backend, bind it to the stage, add a GitHub `origin` remote, add a GitHub token, or set the container image.
 13. **GSD-FR-BFOU** One start is in flight at a time. Every control of the dialog is inert while a start is in flight, and the dialog closes when the backend reports the run and at no earlier moment.
 14. **GSD-FR-WMTD** The dialog is operable by keyboard alone. Focus moves into it when it opens, **Escape** and the backdrop dismiss it while no start is in flight, and every choice, state and refusal is carried in words rather than by colour alone.
 15. **GSD-FR-LXAF** For a GitHub-shadow draft the dialog is unchanged: it asks the same questions, offers the same choices, and starts nothing on its own. Cancelling it, or a refused start, changes nothing about the draft or its GitHub issue (per `../core/GPP-github-polling.md` GPP-FR-ZLBF).
@@ -156,7 +158,7 @@ Work directly names the worktree and asks nothing else:
 
 ## UI contract boundary
 
-**Owned by the UI**: which destination and which stream are proposed first, the default of the commit message and when it is replaced, the fields of **New stream**, the wording of the **Work directly** statement and its disabled reasons, whether the standing-work choice is asked, the wording of the three positions, of the busy-stream statement and of the full-limit statement, the enablement of the confirm, the inline rendering of every refusal, the wording of the Docker socket refusal and the Error toast that goes with it (GSD-FR-BXKR), and the dismissal routes.
+**Owned by the UI**: which destination and which stream are proposed first, the default of the commit message and when it is replaced, the fields of **New stream**, the wording of the **Work directly** statement and its disabled reasons, whether the standing-work choice is asked, the wording of the three positions, of the busy-stream statement and of the full-limit statement, the enablement of the confirm, the inline rendering of every refusal, the wording of the Docker socket refusal and the Error toast that goes with it (GSD-FR-BXKR), the stage agent lines and the inline rendering of a protocol backend refusal (GSD-FR-YDJG, GSD-FR-RMIL), and the dismissal routes.
 
 **Delegated to backend (abstract)**:
 - `list_work_streams`
@@ -168,6 +170,7 @@ Work directly names the worktree and asks nothing else:
 - `get_openspec_status`
 - `get_graduation_capacity`
 - `list_graduation_queue`
+- "get project agentic stage integrations" (`get_project_agentic_stage_integrations`), owned by `../core/AIC-agentic-integrations.md`
 
 ## Non-functional requirements
 - Opening the dialog costs one stream listing, one capacity read, one queue read and one OpenSpec status read. It reads no working copy until **Work directly** is chosen, and then one status read. It computes no change set.

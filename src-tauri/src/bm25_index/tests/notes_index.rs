@@ -13,6 +13,7 @@ fn note(note_id: &str, body: &str) -> SourceFile {
         file: FileRef::note(note_id),
         text: Ok(body.to_string()),
         plain_text: false,
+        revision: None,
     }
 }
 

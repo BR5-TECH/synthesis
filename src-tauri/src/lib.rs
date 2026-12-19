@@ -12,6 +12,7 @@ use tauri::Manager;
 pub mod agent_activity;
 pub mod agent_conversations;
 pub mod agent_groups;
+pub mod agent_protocols;
 pub mod agent_surfaces;
 pub mod agentic;
 pub mod agents;
@@ -50,12 +51,14 @@ pub mod flow_validation;
 pub mod fonts;
 pub mod fs;
 pub mod git;
+pub mod git_exchange;
 pub mod github_polling;
 pub mod github_publication;
 pub mod github_tokens;
 pub mod global_settings;
 pub mod graduation;
 pub mod http;
+pub mod http_request;
 pub mod isolation;
 pub mod layout;
 pub mod library;
@@ -80,6 +83,7 @@ pub mod project_settings;
 pub mod project_windows;
 pub mod prompt_proposals;
 pub mod prompts;
+pub mod protocol_exec;
 pub mod relay_endpoint;
 pub mod repository_store;
 pub mod scanning;
@@ -159,6 +163,9 @@ pub fn run() {
         // binary what it is. The registry is NOT here — it lives in the
         // user-global store above (GSS-FR-14).
         .manage(agentic::AgenticIntegrations::default())
+        // PAB-protocol-agent-backends.md: the vault store of bearer secrets,
+        // the Agent Card fetcher, and the ACP connector of a verification.
+        .manage(agent_protocols::ProtocolBackends::default())
         // OSM-openspec-mode.md: the one OpenSpec seam, with its kept CLI check
         // and its slots for CLI processes (OSM-FR-ZNVZ, OSM-FR-QHRV).
         .manage(openspec::OpenSpec::default())
@@ -365,6 +372,7 @@ pub fn run() {
             settings::load_app_preferences,
             settings::save_app_preferences,
             fonts::list_system_fonts,
+            http_request::send_http_request,
             settings::remove_recent_project,
             settings::clear_recent_projects,
             settings::pin_recent_project,
@@ -486,6 +494,9 @@ pub fn run() {
             graduation::read_graduation_logs,
             graduation::get_draft_graduation,
             graduation::answer_graduation_escalation,
+            graduation::answer_graduation_permission,
+            graduation::steer_graduation_turn,
+            graduation::withdraw_graduation_steering,
             graduation::continue_graduation_run,
             graduation::pause_graduation_run,
             graduation::set_graduation_auto_start,
@@ -706,6 +717,10 @@ pub fn run() {
             agentic::set_project_agentic_integration,
             agentic::get_project_agentic_stage_integrations,
             agentic::set_project_agentic_stage_integration,
+            agent_protocols::list_protocol_backends,
+            agent_protocols::verify_protocol_backend,
+            agent_protocols::update_protocol_backend_settings,
+            agent_protocols::remove_protocol_backend,
             project_settings::load_project_docker_images,
             openspec::get_openspec_status,
             openspec::change::read_openspec_change,
@@ -736,6 +751,9 @@ pub fn run() {
             ai_api::set_ai_api_turn_timeout,
             ai_api::set_ai_api_max_output_tokens,
             ai_api::set_ai_api_max_context_size,
+            ai_api::check_ai_api_model_images,
+            ai_api::list_ai_api_model_image_checks,
+            ai_api::set_ai_api_model_images_enabled,
             ai_api::set_active_ai_api_integration,
             ai_api::clear_ai_api_integration,
             ai_api::get_project_ai_api_integration,

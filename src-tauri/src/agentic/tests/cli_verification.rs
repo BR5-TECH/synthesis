@@ -8,12 +8,7 @@ use super::*;
 #[test]
 fn aic_ts04_a_good_cli_verifies_and_commits_its_path() {
     let fs = FakeFs::with_executable(&["/usr/bin/claude"]);
-    let h = harness(
-        fs,
-        FakeRunner::saying("/usr/bin/claude", "claude 2.1.4"),
-        Arc::new(FakeProber::default()),
-        FakeKeychain::new(),
-    );
+    let h = harness(fs, FakeRunner::saying("/usr/bin/claude", "claude 2.1.4"), FakeKeychain::new());
     let rec = verify_integration_impl(
         &h.store,
         &h.ai,
@@ -25,8 +20,6 @@ fn aic_ts04_a_good_cli_verifies_and_commits_its_path() {
     assert_eq!(rec.version.as_deref(), Some("2.1.4"));
     assert!(rec.verified_at.is_some());
     assert_eq!(rec.binary_path.as_deref(), Some("/usr/bin/claude"));
-    // AIC-FR-25: a CLI record carries no API fields.
-    assert_eq!(rec.base_url, None);
     // AIC-FR-04, AIC-FR-06, AIC-FR-26: Claude Code's token is stored, described by a masked hint,
     // and carried nowhere else. The serialised record is inspected because
     // that is the shape that actually crosses the IPC boundary — a field
@@ -50,7 +43,6 @@ fn aic_ts05_each_cli_failure_is_distinguishable_and_persists_nothing() {
     let h = harness(
         fs.clone(),
         FakeRunner::saying("/usr/bin/other", "GNU coreutils 9.1"),
-        Arc::new(FakeProber::default()),
         FakeKeychain::new(),
     );
 
@@ -100,12 +92,7 @@ fn aic_ts05_each_cli_failure_is_distinguishable_and_persists_nothing() {
 #[test]
 fn aic_ts06_a_failed_verification_never_degrades_a_working_one() {
     let fs = FakeFs::with_executable(&["/a/claude"]);
-    let h = harness(
-        fs,
-        FakeRunner::saying("/a/claude", "claude 2.1.4"),
-        Arc::new(FakeProber::default()),
-        FakeKeychain::new(),
-    );
+    let h = harness(fs, FakeRunner::saying("/a/claude", "claude 2.1.4"), FakeKeychain::new());
     verify_integration_impl(
         &h.store,
         &h.ai,
@@ -134,12 +121,7 @@ fn aic_ts06_a_failed_verification_never_degrades_a_working_one() {
 #[test]
 fn aic_ts07_a_cli_that_never_returns_times_out() {
     let fs = FakeFs::with_executable(&["/usr/bin/claude"]);
-    let h = harness(
-        fs,
-        FakeRunner::failing("timeout"),
-        Arc::new(FakeProber::default()),
-        FakeKeychain::new(),
-    );
+    let h = harness(fs, FakeRunner::failing("timeout"), FakeKeychain::new());
     assert_eq!(
         verify_integration_impl(
             &h.store,
@@ -166,7 +148,7 @@ fn aic_ts08_a_path_the_author_supplied_is_never_replaced_by_detection() {
             CliOutput { stdout: "claude 2.1.4".into(), stderr: String::new(), success: true },
         );
     }
-    let h = harness(fs, runner, Arc::new(FakeProber::default()), FakeKeychain::new());
+    let h = harness(fs, runner, FakeKeychain::new());
 
     let detected = verify_integration_impl(
         &h.store,

@@ -1,42 +1,32 @@
 //! Agentic integrations — `specifications/core/AIC-agentic-integrations.md`.
 //!
-//! The backend home for the agent backends Synthesis may drive. An agentic
-//! integration comes in one of two kinds: a **CLI** launched on this machine
-//! (Claude Code, Codex, OpenCode) or an **API** agent-execution endpoint reached
-//! over HTTP (Claude Agent API, Custom agent API). Whichever kind, this module
-//! locates or reaches it, verifies it by asking what it is, learns which models
-//! it offers, records the model and reasoning effort the author chose, and
-//! resolves which integration applies to the open project.
+//! The backend home for the agent CLIs Synthesis may drive (Claude Code,
+//! Codex, OpenCode). This module locates each CLI, verifies it by asking what
+//! it is, learns which models it offers, records the model and reasoning
+//! effort the author chose, and resolves which integration applies to the
+//! open project and to each graduation stage. A stage can also name a protocol
+//! agent backend of `crate::agent_protocols` (AIC-FR-HOCA).
 //!
-//! Four properties shape the module:
+//! Three properties shape the module:
 //!
-//! - **Verification is what commits a configuration** (AIC-FR-06), for both
-//!   kinds. The fields in the UI hold candidates; nothing reaches the registry
-//!   until the backend has answered. A failed verification therefore persists
-//!   *nothing*, so an integration that was working is never degraded by an
-//!   attempt against a different path, URL, or key.
-//! - **A record carries the fields of its own kind and no others** (AIC-FR-25).
-//!   That is what lets one tab strip render both kinds side by side without the
-//!   UI having to guess which fields are meaningful.
-//! - **Every secret here lives in the vault** (AIC-FR-20) — an API-kind
-//!   vendor's key, Claude Code's tokens, and Codex's optional access token. Each
-//!   is written by a successful verification and never crosses the IPC boundary
-//!   except as `masked_hint`. OpenCode carries no credential, and Codex in its
-//!   `login_folder` mode authenticates through a login directory this module
-//!   neither opens nor reads. A CLI token is written *after* the path
-//!   verification succeeds rather than before (AIC-FR-28) — a token is worth
-//!   storing only for an installation that has proved to exist.
+//! - **Verification is what commits a configuration** (AIC-FR-06). A failed
+//!   verification persists *nothing*, so an integration that was working is
+//!   never degraded by an attempt against a different path or token.
+//! - **Every secret here lives in the vault** (AIC-FR-20): Claude Code's
+//!   tokens and Codex's optional access token. Each is written by a successful
+//!   verification and never crosses the IPC boundary except as `masked_hint`.
+//!   OpenCode carries no credential, and Codex in its `login_folder` mode
+//!   authenticates through a login directory this module neither opens nor
+//!   reads. A CLI token is written *after* the path verification succeeds
+//!   (AIC-FR-28).
 //! - **This module never runs an agent.** The only child process it spawns is a
 //!   version probe, under a bounded timeout, with no argument derived from the
 //!   open project (AIC-FR-04). `resolve_agentic_invocation` hands out the facts
 //!   an invocation needs and is deliberately not a `#[tauri::command]`, so no
 //!   frontend call can reach it (AIC-FR-19).
 //!
-//! All three outside dependencies — the filesystem, the child process, and the
-//! network — are behind traits (`FileProbe`, `CliRunner`, `EndpointProber`) so
-//! every rule below is unit-testable without a CLI installed or a network. CI
-//! has neither, and a test that needed one would either fail there or be deleted
-//! until it passed.
+//! The filesystem and the child process are behind traits (`FileProbe`,
+//! `CliRunner`), so every rule below is unit-testable without a CLI installed.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -46,9 +36,8 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::ai_shared::{
-    mask_hint, normalize_base_url, redacted, AuthStyle, BaseUrlError, EffortOption, EndpointProber,
-    HttpEndpointProber, KeyPresence, ModelOption, ModelReasoning, ModelsOrigin, ProbeError,
-    ProbeRequest, SecretStore,
+    mask_hint, normalize_base_url, redacted, BaseUrlError, EffortOption, KeyPresence, ModelOption,
+    ModelReasoning, ModelsOrigin, SecretStore,
 };
 use crate::global_settings::{now_iso8601, GlobalSettingsStore};
 use crate::log_fields;
@@ -76,25 +65,13 @@ pub const ERR_NOT_EXECUTABLE: &str = "not_executable";
 pub const ERR_NOT_THE_EXPECTED_CLI: &str = "not_the_expected_cli";
 /// It could not be run at all.
 pub const ERR_EXECUTION_FAILED: &str = "execution_failed";
-/// A CLI ran, or an endpoint was called, past the bounded timeout
-/// (AIC-FR-04 / AIC-FR-22).
+/// A CLI ran past the bounded timeout (AIC-FR-04).
 pub const ERR_TIMED_OUT: &str = "timed_out";
-/// Verify was asked to check an empty base URL (AIC-FR-22).
+/// A gateway verification was asked to check an empty base URL (AIC-FR-UFNB).
 pub const ERR_BASE_URL_EMPTY: &str = "base_url_empty";
-/// The base URL is not a well-formed absolute URL (AIC-FR-22).
+/// The gateway base URL is not a well-formed absolute URL (AIC-FR-UFNB).
 pub const ERR_BASE_URL_INVALID: &str = "base_url_invalid";
-/// No key was supplied where the vendor requires one (AIC-FR-22).
-pub const ERR_KEY_MISSING: &str = "key_missing";
-/// The host could not be reached (AIC-FR-22).
-pub const ERR_UNREACHABLE: &str = "unreachable";
-/// The TLS check refused the host's certificate. The error text is
-/// `tls_untrusted:<cause>:<host>` (AIC-FR-22, AAP-FR-HZTB).
-pub const ERR_TLS_UNTRUSTED: &str = "tls_untrusted";
-/// The endpoint answered and refused the credentials (AIC-FR-22).
-pub const ERR_REJECTED: &str = "rejected";
-/// The URL answered, but not as an agent-execution endpoint (AIC-FR-22).
-pub const ERR_NOT_AN_AGENT_ENDPOINT: &str = "not_an_agent_endpoint";
-/// A CLI-shaped config was supplied for an API vendor, or the reverse.
+/// A payload field that belongs to another auth mode (AIC-FR-UFNB).
 pub const ERR_WRONG_CONFIG_KIND: &str = "wrong_config_kind";
 /// Detection was asked for a vendor that has no binary to find (AIC-FR-03).
 pub const ERR_NOT_A_CLI_INTEGRATION: &str = "not_a_cli_integration";
@@ -128,6 +105,18 @@ pub const ERR_NONE_CONFIGURED: &str = "none_configured";
 /// chosen (AIC-FR-19).
 pub const ERR_NONE_SELECTED: &str = "none_selected";
 
+/// AIC-FR-STRK: a stage override that names a protocol backend the registry
+/// does not hold. Never stored.
+pub const ERR_UNKNOWN_BACKEND: &str = "unknown_backend";
+/// AIC-FR-STRK: a stage override that names a backend which does not serve
+/// that stage. Never stored.
+pub const ERR_STAGE_NOT_SERVED: &str = "stage_not_served";
+/// AIC-FR-ZTTQ: the protocol backend of a stage override does not serve the
+/// stage now.
+pub const ERR_STAGE_BACKEND_UNAVAILABLE: &str = "stage_backend_unavailable";
+/// AIC-FR-HOCA: the prefix of a stage override that names a protocol backend.
+pub const PROTOCOL_OVERRIDE_PREFIX: &str = "protocol:";
+
 /// A variable name that the Docker client process or the executor owns (AIC-FR-XTEZ).
 pub const ERR_ENV_VAR_RESERVED: &str = "env_var_reserved";
 /// An `env_vars` entry is not `NAME=value` (AIC-FR-XTEZ).
@@ -151,7 +140,7 @@ pub const LEGACY_KEYCHAIN_SERVICE: &str = "com.synthesis.agentic-integration";
 
 /// AIC-FR-20: the vault namespace this module owns
 /// (`ASV-application-secret-vault.md` ASV-FR-03). An agent credential — an
-/// API-kind vendor's key or Claude Code's OAuth token — is addressed at
+/// OAuth token, a gateway token, or a Codex access token — is addressed at
 /// `["agentic", "vendors", <vendor_id>]` and nowhere else. Codex's own login
 /// directory is outside the vault entirely (ASV-FR-32).
 pub const VAULT_NAMESPACE: &[&str] = &["agentic", "vendors"];
@@ -221,6 +210,7 @@ mod launch;
 mod logs;
 mod operations;
 mod records;
+mod registry;
 mod resolution;
 mod runner;
 mod stages;
@@ -235,6 +225,7 @@ pub use launch::*;
 use logs::*;
 pub use operations::*;
 pub use records::*;
+pub use registry::*;
 pub use resolution::*;
 pub use runner::*;
 pub use stages::*;
@@ -250,8 +241,11 @@ use verify_cli_auth::*;
 pub struct AgenticIntegrations {
     probe: Box<dyn FileProbe>,
     runner: Box<dyn CliRunner>,
-    prober: Box<dyn EndpointProber>,
     secrets: Box<dyn SecretStore>,
+    /// The bearer secrets of the protocol backends, read for presence only:
+    /// a stage that names a backend serves only while the backend does
+    /// (AIC-FR-TYCZ, PAB-FR-ZOVN).
+    protocol_secrets: std::sync::Arc<dyn SecretStore>,
     /// Where this machine's user home is, which is what a vendor that
     /// authenticates through its own login directory is resolved against
     /// (AIC-FR-30). Held here rather than read at the call site so the location
@@ -270,12 +264,12 @@ impl Default for AgenticIntegrations {
         Self::new(
             Box::new(RealFileProbe),
             Box::new(RealCliRunner),
-            Box::new(HttpEndpointProber),
             Box::new(crate::secret_vault::VaultSecrets::new(
                 crate::secret_vault::global(),
                 VAULT_NAMESPACE,
             )),
         )
+        .with_protocol_secrets(crate::agent_protocols::vault_secrets())
     }
 }
 
@@ -283,10 +277,23 @@ impl AgenticIntegrations {
     pub fn new(
         probe: Box<dyn FileProbe>,
         runner: Box<dyn CliRunner>,
-        prober: Box<dyn EndpointProber>,
         secrets: Box<dyn SecretStore>,
     ) -> Self {
-        Self { probe, runner, prober, secrets, home: dirs::home_dir(), write_lock: Mutex::new(()) }
+        Self {
+            probe,
+            runner,
+            secrets,
+            protocol_secrets: std::sync::Arc::new(crate::agent_protocols::NoSecrets),
+            home: dirs::home_dir(),
+            write_lock: Mutex::new(()),
+        }
+    }
+
+    /// The same collaborators with another store for the bearer secrets of the
+    /// protocol backends (AIC-FR-TYCZ).
+    pub fn with_protocol_secrets(mut self, secrets: std::sync::Arc<dyn SecretStore>) -> Self {
+        self.protocol_secrets = secrets;
+        self
     }
 
     /// The same collaborators with the user home pointed somewhere else, so a

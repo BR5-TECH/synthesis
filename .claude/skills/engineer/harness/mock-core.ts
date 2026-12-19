@@ -15,6 +15,12 @@ import {
 import { terminalsInvoke } from "./mock-terminals";
 import { embeddingsInvoke } from "./mock-embeddings";
 import { mcpInvoke } from "./mock-mcp";
+import { OPENAPI_NODE, OPENAPI_PATH, PETSTORE_OPENAPI_BODY, openApiInvoke } from "./mock-openapi";
+import {
+  checkProtocolStageChoice,
+  protocolBackendsInvoke,
+  protocolStageChoices,
+} from "./mock-protocol-backends";
 import { gitPanelInvoke } from "./mock-git-panel";
 import { recentsInvoke } from "./mock-recents";
 import {
@@ -408,6 +414,17 @@ function seededTree(): any {
                 artifactType: "spec",
                 typeSource: "inferred",
               },
+              // EDT-FR-QHVR – EDT-FR-NXUD: a file with Gherkin fences, so the
+              // Gherkin treatments are answerable in a browser. See
+              // `MD_BODY_GHERKIN`.
+              {
+                id: "specifications/ui/GHK-gherkin.md",
+                name: "GHK-gherkin.md",
+                path: "specifications/ui/GHK-gherkin.md",
+                nodeKind: "file",
+                artifactType: "spec",
+                typeSource: "inferred",
+              },
               // CAD-FR-RLDM / EDT-FR-JFGN: a file with one CALM fence (the
               // "Business flow" template), so the CALM viewer and the CALM
               // diagram editor are answerable in a browser. See
@@ -664,6 +681,8 @@ function seededTree(): any {
           },
         ],
       },
+      // OAV-FR-BMQE: an OpenAPI file, so the API view is answerable in a browser.
+      OPENAPI_NODE,
       { id: "README.md", name: "README.md", path: "README.md", nodeKind: "file" },
       ...nestedRepoSeed(),
       ...bigTreeSeed(),
@@ -1048,6 +1067,67 @@ down, the frontmatter region must collapse to its single-line summary bar
  * invalid fence. `MD_BODY_DIAGRAMS_OLD` is the earlier revision the Diff tab
  * compares against; its diagram differs in one node label.
  */
+/** EDT-FR-QHVR – EDT-FR-NXUD: Gherkin fences, with every kind of token. */
+const MD_BODY_GHERKIN = `# Checkout scenarios
+
+The acceptance criteria of the checkout, as the team wrote them.
+
+\`\`\`gherkin
+@checkout @smoke
+Feature: Checkout with a saved card
+  As a returning customer
+  I want to pay with the card I saved
+  So that I finish the order quickly
+
+  # The card fixture comes from the payments sandbox.
+  Background:
+    Given a customer "Ada" with a saved card
+    And the cart holds 2 items
+
+  Rule: a saved card skips the card form
+
+  Scenario: Pay with the saved card
+    // TODO: cover the 3-D Secure challenge
+    When Ada opens the checkout
+    And she selects "Pay with saved card"
+    Then the order is placed
+    But no card form is shown
+    * the receipt links to https://shop.example/orders
+
+  Scenario Outline: Pay in a currency
+    Given the store currency is <currency>
+    When Ada pays <amount>
+    Then the receipt shows "<shown>"
+
+    Examples:
+      | currency | amount | shown   |
+      | EUR      | 10.00  | €10.00  |
+      | USD      | 12.50  | $12.50  |
+
+  Scenario: Receipt text
+    Then the receipt reads:
+      """
+      Thank you, Ada.
+      # This line is part of the doc string.
+      """
+\`\`\`
+
+A fence with the \`feature\` alias and a fence in another language:
+
+\`\`\`feature
+Feature: Refunds
+  Scenario: Refund a paid order
+    Given a paid order
+    When the customer asks for a refund
+    Then the payment is returned
+\`\`\`
+
+\`\`\`ts
+// A TypeScript fence stays plain on the rich surface.
+const total = 10;
+\`\`\`
+`;
+
 const MD_BODY_DIAGRAMS = `# Diagrams fixture
 
 A paragraph before the diagram.
@@ -2639,10 +2719,12 @@ function seededArtifactBody(id: string): string {
   const source = SOURCE_BODIES[ext.toLowerCase()];
   if (id.endsWith(".flow.md")) return FLOW_PLAN_BODY;
   if (id.endsWith(".calm.json")) return CALM_ARCHITECTURE_BODY;
+  if (id === OPENAPI_PATH) return PETSTORE_OPENAPI_BODY;
   if (source !== undefined) return source;
   if (id.endsWith("EDT-editor.md")) return MD_BODY_FM;
   if (id.endsWith("CLM-calm-fence.md")) return MD_BODY_CALM_FENCE;
   if (id.endsWith("DIA-diagrams.md")) return MD_BODY_DIAGRAMS;
+  if (id.endsWith("GHK-gherkin.md")) return MD_BODY_GHERKIN;
   if (id.endsWith("MKP-markup.md")) return MD_BODY_MARKUP;
   if (id.endsWith("FID-fidelity.md")) return MD_BODY_FIDELITY;
   if (id.endsWith("SKILL.md")) return MD_BODY_SKILL;
@@ -4059,11 +4141,9 @@ function dropUnofferedEfforts(record: any) {
 const agentics = [
   {
     vendor: "claude_code",
-    kind: "cli",
     displayName: "Claude Code",
     binaryPath: "/opt/homebrew/bin/claude",
     pathOrigin: "detected",
-    baseUrl: null,
     // AIC-FR-25 / AIC-FR-26: Claude Code is the one CLI vendor that holds a
     // credential — an OAuth token, because it runs where it cannot sign in for
     // itself. It cannot reach `verified` without one, so a verified record
@@ -4094,11 +4174,9 @@ const agentics = [
   },
   {
     vendor: "codex",
-    kind: "cli",
     displayName: "Codex",
     binaryPath: null,
     pathOrigin: "unset",
-    baseUrl: null,
     // AIC-FR-25: Codex's key fields describe its access token, in
     // `access_token` mode only.
     keyState: "unset",
@@ -4120,59 +4198,13 @@ const agentics = [
   },
   {
     vendor: "opencode",
-    kind: "cli",
     displayName: "OpenCode",
     binaryPath: "/usr/local/bin/opencode",
     pathOrigin: "user_supplied",
-    baseUrl: null,
     keyState: "unset",
     maskedHint: null,
     keyRequired: false,
     state: "missing",
-    version: null,
-    verifiedAt: null,
-    models: [],
-    modelsOrigin: "catalog",
-    selectedModel: null,
-    reasoningEfforts: [],
-    selectedEffort: null,
-    modelOverrides: {} as Record<string, string>,
-    effortOverrides: {} as Record<string, string>,
-    active: false,
-  },
-  {
-    vendor: "claude_agent_api",
-    kind: "api",
-    displayName: "Claude Agent API",
-    binaryPath: null,
-    pathOrigin: "unset",
-    baseUrl: "https://api.anthropic.com",
-    keyState: "set",
-    maskedHint: "7d1e",
-    keyRequired: true,
-    state: "verified",
-    version: null,
-    verifiedAt: "2026-07-20T10:00:00Z",
-    models: [{ id: "claude-opus-5", label: "Claude Opus 5" }],
-    modelsOrigin: "probed",
-    selectedModel: "claude-opus-5",
-    reasoningEfforts: [],
-    selectedEffort: null,
-    modelOverrides: {} as Record<string, string>,
-    effortOverrides: {} as Record<string, string>,
-    active: false,
-  },
-  {
-    vendor: "custom_agent_api",
-    kind: "api",
-    displayName: "Custom Agent API",
-    binaryPath: null,
-    pathOrigin: "unset",
-    baseUrl: null,
-    keyState: "unset",
-    maskedHint: null,
-    keyRequired: false,
-    state: "unconfigured",
     version: null,
     verifiedAt: null,
     models: [],
@@ -4285,6 +4317,14 @@ const aiApis = [
         label: "plain-model",
         reasoning: { mandatory: false, supportedEfforts: ["none", "low", "medium", "high"] },
       },
+      // AII-FR-GBTN, AII-FR-QJTA: the gateway declares that this model takes
+      // an image, so the row shows "declared by gateway" until it is checked.
+      {
+        id: "llava:13b",
+        label: "llava:13b",
+        acceptsImageInput: true,
+        reasoning: { mandatory: false, supportedEfforts: ["none", "low", "medium", "high"] },
+      },
     ],
     modelsOrigin: "probed",
     selectedModel: "qwen3:32b",
@@ -4295,6 +4335,12 @@ const aiApis = [
     active: false,
   },
 ];
+
+/**
+ * AAP-FR-ZCOB, PSS-FR-KWIM: the demo project's image checks. The mock answers
+ * every model with `supported` except `plain-model`, which refuses the image.
+ */
+const mockImageChecks: Record<string, unknown>[] = [];
 
 // --- Conversational agents (AGR-agent-registry.md / AGT-agents.md) ---------
 //
@@ -7414,6 +7460,80 @@ graduationRuns.push(
       pushed: false,
       pushFailure: { code: "invalid_token" },
     },
+    // RSG-FR-JKVA / RSG-FR-YKGB: its turn runs on an ACP backend and waits
+    // for two permissions. `answer_graduation_permission` answers them; an
+    // option id with `stale` in it is refused as no longer pending.
+    liveTurn: {
+      turnKind: "work",
+      backend: {
+        kind: "protocol",
+        backendId: "pab-18c2f-1",
+        name: "Gemini coder",
+        protocol: "acp",
+        transport: "acp_websocket",
+      },
+      steerable: true,
+    },
+    pendingPermissions: [
+      {
+        id: "perm-1",
+        title: 'Run "pnpm test"',
+        kind: "execute",
+        paths: [],
+        command: "pnpm test",
+        options: [
+          { optionId: "allow-once", name: "Allow once", kind: "allow_once" },
+          { optionId: "allow-always", name: "Always allow", kind: "allow_always" },
+          { optionId: "reject-once", name: "Reject", kind: "reject_once" },
+        ],
+        requestedAt: "2026-09-05T10:05:00Z",
+      },
+      {
+        id: "perm-2",
+        title: "Edit the gutter renderer",
+        kind: "edit",
+        paths: ["src/components/DiffView/gutter.tsx", "src/styles/components/gutter.css"],
+        options: [
+          { optionId: "allow-once", name: "Allow", kind: "allow_once" },
+          { optionId: "stale-reject", name: "Reject always", kind: "reject_always" },
+        ],
+        requestedAt: "2026-09-05T10:05:30Z",
+      },
+    ],
+    // RSG-FR-FWUN / RSG-FR-ERBM: a steering log with one queued, one
+    // delivered, and one withdrawn entry. `steer_graduation_turn` adds to it.
+    steering: [
+      {
+        id: "st-1",
+        text: "Keep the gutter marks out of the minimap.\nThe minimap has its own colours.",
+        mode: "interrupt",
+        state: "delivered",
+        turnKind: "work",
+        pass: 1,
+        submittedAt: "2026-09-05T10:03:00Z",
+        deliveredAt: "2026-09-05T10:03:01Z",
+      },
+      {
+        id: "st-2",
+        text: "Use <mark> for reviewed hunks & nothing else.",
+        mode: "after_step",
+        state: "withdrawn",
+        turnKind: "work",
+        pass: 1,
+        submittedAt: "2026-09-05T10:04:00Z",
+        deliveredAt: null,
+      },
+      {
+        id: "st-3",
+        text: "Also cover the empty case",
+        mode: "after_step",
+        state: "queued",
+        turnKind: "work",
+        pass: 1,
+        submittedAt: "2026-09-05T10:05:10Z",
+        deliveredAt: null,
+      },
+    ],
     input: {
       draftId: "d-7",
       draftName: "Gutter marks for review",
@@ -8331,6 +8451,30 @@ function syncGraduationLogIndex(runId: string) {
   if (run) run.logs.activity = graduationActivityIndex(runId);
 }
 
+/*
+ * RSG-FR-WBCO: `g-21`'s turn (working, pass 1) holds a `message` record and a
+ * newer `exchange` record, so its progress line shows the exchange step.
+ */
+graduationActivity["g-21"] = [
+  {
+    sequence: 1,
+    at: "2026-09-05T10:04:40Z",
+    phaseId: "working",
+    pass: 1,
+    kind: "message",
+    summary: "Editing the gutter renderer",
+  },
+  {
+    sequence: 2,
+    at: "2026-09-05T10:05:20Z",
+    phaseId: "working",
+    pass: 1,
+    kind: "exchange",
+    summary: "The agent pushed 3 commits to synthesis/exchange/g-21 (a91bc04..e52f1d7)",
+  },
+];
+syncGraduationLogIndex("g-21");
+
 (globalThis as Record<string, unknown>).__appendGraduationActivity = (
   runId: string,
   phaseId: string,
@@ -8474,13 +8618,20 @@ function graduationActDelay(): Promise<void> {
   return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
 }
 
-/** GRD-FR-EFAU: the two events every graduation surface re-reads on. */
-function graduationChanged(run: any): any {
+/**
+ * GRD-FR-EFAU: the two events every graduation surface re-reads on.
+ *
+ * `keepObservability` is for an act that changes no state, such as an answer
+ * to a permission. A seeded run keeps its own observability record (its
+ * stepper and its passes) then, because `applyObservability` writes the
+ * record of the specification part and no passes.
+ */
+function graduationChanged(run: any, options: { keepObservability?: boolean } = {}): any {
   run.updatedAt = new Date().toISOString();
   // GRD-FR-53: the stage is a function of the state, so a state change moves
   // the stage row too. Recomputed rather than written per transition, so the
   // two cannot disagree.
-  applyObservability(run);
+  if (!options.keepObservability || !run.observability) applyObservability(run);
   fireBus("graduation-run-changed", { runId: run.id, state: run.state });
   // GRD-FR-EFAU: **every** queue-change event names a queue, so a consumer is
   // never told only that something in the project changed.
@@ -9039,7 +9190,13 @@ function stageIntegrations() {
       ? { vendor: override, resolution: "overridden", overrideVendor: override }
       : { vendor: "claude_code", resolution: "inherited", overrideVendor: null };
   };
-  return { work: stage("work"), review: stage("review"), choosable: ["claude_code", "codex"] };
+  return {
+    work: stage("work"),
+    review: stage("review"),
+    choosable: ["claude_code", "codex"],
+    // AIC-FR-TYCZ / SET-FR-BUDZ: every protocol backend, with its suitability.
+    backends: protocolStageChoices(),
+  };
 }
 
 async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<any> {
@@ -9091,9 +9248,16 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   // EMB-embeddings-index.md: the Indexing sections and the Semantic search mode.
   const embeddings = embeddingsInvoke(cmd, a);
   if (embeddings !== NOT_HANDLED) return embeddings;
+  // PAB-protocol-agent-backends.md: the protocol backend commands live in
+  // their own module.
+  const protocol = protocolBackendsInvoke(cmd, a);
+  if (protocol !== NOT_HANDLED) return protocol;
   // MCS-mcp-server-connections.md: the MCP servers section of the Project settings.
   const mcp = mcpInvoke(cmd, a);
   if (mcp !== NOT_HANDLED) return mcp;
+  // OHR-openapi-http-request.md: Try it out of the OpenAPI view.
+  const openApi = openApiInvoke(cmd, a);
+  if (openApi !== NOT_HANDLED) return openApi;
   // GIT-git.md: the Git panel's history, branch and pull request commands.
   const gitPanel = gitPanelInvoke(cmd, a);
   if (gitPanel !== NOT_HANDLED) return gitPanel;
@@ -10648,6 +10812,83 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       run.escalation = null;
       run.state = "running";
       return graduationChanged(run);
+    }
+    /*
+     * GXD-FR-DMEX / RSG-FR-VQDN: answer one pending permission. An option id
+     * with `stale` in it is refused as no longer pending (RSG-FR-GTLH).
+     */
+    case "answer_graduation_permission": {
+      await graduationActDelay();
+      const run = findRun(String(a.runId ?? ""));
+      const pending: any[] = run.pendingPermissions ?? [];
+      const request = pending.find((p) => p.id === String(a.requestId ?? ""));
+      const optionId = String(a.optionId ?? "");
+      if (!request || optionId.includes("stale")) {
+        run.pendingPermissions = pending.filter((p) => p !== request);
+        // eslint-disable-next-line no-throw-literal
+        throw "permission_not_pending";
+      }
+      // eslint-disable-next-line no-throw-literal
+      if (!request.options.some((o: any) => o.optionId === optionId)) throw "unknown_option";
+      run.pendingPermissions = pending.filter((p) => p !== request);
+      // An answer changes no state, so the run keeps its stepper and passes.
+      return graduationChanged(run, { keepObservability: true });
+    }
+    /*
+     * RST-FR-MWAE / RSG-FR-ZRVF: give the live turn one steering message. An
+     * `interrupt` entry is delivered a moment later; an `after_step` entry
+     * stays queued. Text with `ended` in it is refused as `no_live_turn`.
+     */
+    case "steer_graduation_turn": {
+      await graduationActDelay();
+      const run = findRun(String(a.runId ?? ""));
+      const text = String(a.text ?? "").trim();
+      const mode = String(a.mode ?? "");
+      // eslint-disable-next-line no-throw-literal
+      if (!text) throw "text_empty";
+      // eslint-disable-next-line no-throw-literal
+      if (Array.from(text).length > 8000) throw "text_too_long";
+      // eslint-disable-next-line no-throw-literal
+      if (!run.liveTurn || text.includes("ended")) throw "no_live_turn";
+      // eslint-disable-next-line no-throw-literal
+      if (!run.liveTurn.steerable) throw "steering_unsupported";
+      const entry = {
+        id: `st-${Date.now()}`,
+        text,
+        mode,
+        state: "queued",
+        turnKind: run.liveTurn.turnKind,
+        pass: 1,
+        submittedAt: new Date().toISOString(),
+        deliveredAt: null as string | null,
+      };
+      run.steering = [...(run.steering ?? []), entry];
+      fireBus("graduation-steering-changed", { runId: run.id, steeringId: entry.id, state: "queued" });
+      if (mode === "interrupt") {
+        setTimeout(() => {
+          entry.state = "delivered";
+          entry.deliveredAt = new Date().toISOString();
+          fireBus("graduation-steering-changed", {
+            runId: run.id,
+            steeringId: entry.id,
+            state: "delivered",
+          });
+        }, 1500);
+      }
+      return { ...entry };
+    }
+    /* RST-FR-WQFY / RSG-FR-FWUN: withdraw one queued steering message. */
+    case "withdraw_graduation_steering": {
+      await graduationActDelay();
+      const run = findRun(String(a.runId ?? ""));
+      const entry = (run.steering ?? []).find((e: any) => e.id === String(a.steeringId ?? ""));
+      // eslint-disable-next-line no-throw-literal
+      if (!entry) throw "not_found";
+      // eslint-disable-next-line no-throw-literal
+      if (entry.state !== "queued") throw "not_queued";
+      entry.state = "withdrawn";
+      fireBus("graduation-steering-changed", { runId: run.id, steeringId: entry.id, state: "withdrawn" });
+      return { ...entry };
     }
     case "continue_graduation_run": {
       await graduationActDelay();
@@ -12217,8 +12458,6 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       if (record) {
         record.binaryPath = null;
         record.pathOrigin = "unset";
-        // `baseUrl` is left alone: for a named API vendor it is the
-        // descriptor's prefilled default (AII-FR-19), which survives a clear.
         record.keyState = "unset";
         record.maskedHint = null;
         record.state = "unconfigured";
@@ -12415,7 +12654,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       // AIC-FR-QHLN: Custom Gateway mode. The gateway serves the Amazon
       // Bedrock runtime API, so a verification runs no binary and asks no
       // gateway: it checks the token and commits.
-      if (record.kind === "cli" && config.authMode === "custom_gateway") {
+      if (config.authMode === "custom_gateway") {
         const baseUrl = typeof config.gatewayBaseUrl === "string" ? config.gatewayBaseUrl : "";
         const gatewayToken =
           typeof config.gatewayToken === "string" ? config.gatewayToken.trim() : null;
@@ -12461,7 +12700,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         record.state = "verified";
         return record;
       }
-      if (record.kind === "cli" && record.keyRequired) {
+      if (record.keyRequired) {
         const token = typeof config.oauthToken === "string" ? config.oauthToken.trim() : null;
         if (token === null && record.keyState !== "set") throw "token_missing";
         if (token !== null && !/^sk-ant-oat01-[A-Za-z0-9-]+$/.test(token)) throw "token_malformed";
@@ -12472,7 +12711,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           record.maskedHint = token.slice(-4);
         }
       }
-      if (record.kind === "cli" && typeof config.path === "string") {
+      if (typeof config.path === "string") {
         record.binaryPath = config.path;
         record.pathOrigin = mockPathOrigin(record.vendor, config.path);
       }
@@ -12539,10 +12778,14 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     case "set_project_agentic_integration":
       return { vendor: a.vendor ?? null, resolution: a.vendor ? "overridden" : "inherited", overrideVendor: a.vendor ?? null };
     // SET-FR-EHKP: both CLIs verified, so the Implementation section shows
-    // the Work CLI and Review CLI rows.
+    // the Work agent and Review agent rows.
     case "get_project_agentic_stage_integrations":
       return stageIntegrations();
     case "set_project_agentic_stage_integration":
+      // SET-FR-NCSF: a protocol backend must serve the stage.
+      if (typeof a.vendor === "string" && a.vendor.startsWith("protocol:")) {
+        checkProtocolStageChoice(a.vendor, a.stage as "work" | "review");
+      }
       if (a.vendor) stageOverrides[a.stage as "work" | "review"] = a.vendor;
       else delete stageOverrides[a.stage as "work" | "review"];
       return stageIntegrations();
@@ -12566,9 +12809,46 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     case "get_active_ai_api_catalog":
       return activeAiApiResolution();
     case "verify_ai_api_integration":
-    case "set_ai_api_model":
     case "set_ai_api_reasoning":
       return aiApis[0];
+    case "set_ai_api_model": {
+      const record = aiApis.find((i: Record<string, unknown>) => i.provider === a.provider);
+      if (!record) throw "unknown_provider";
+      record.selectedModel = a.modelId ?? null;
+      return record;
+    }
+    // AAP-FR-PWSH, AAP-FR-QDLE: the image check of a Custom model.
+    case "check_ai_api_model_images": {
+      if (a.provider !== "custom") throw "image_check_unsupported";
+      const record = aiApis.find((i: Record<string, unknown>) => i.provider === "custom") as any;
+      if (!record?.models.some((m: { id: string }) => m.id === a.modelId)) throw "unknown_model";
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      const supported = a.modelId !== "plain-model";
+      const check = {
+        provider: "custom",
+        baseUrl: record.baseUrl,
+        modelId: a.modelId,
+        result: supported ? "supported" : "unsupported",
+        checkedAt: new Date().toISOString(),
+        imagesEnabled: supported,
+      };
+      const at = mockImageChecks.findIndex((c) => c.modelId === a.modelId);
+      if (at >= 0) mockImageChecks.splice(at, 1);
+      mockImageChecks.push(check);
+      return check;
+    }
+    // AAP-FR-ZCOB: the checks of the current base URL.
+    case "list_ai_api_model_image_checks":
+      return a.provider === "custom" ? [...mockImageChecks] : [];
+    // AAP-FR-HNRT: the Send images switch of a supported result.
+    case "set_ai_api_model_images_enabled": {
+      const check = mockImageChecks.find(
+        (c) => c.modelId === a.modelId && c.result === "supported",
+      );
+      if (!check) throw "image_check_missing";
+      check.imagesEnabled = a.enabled;
+      return { ...check };
+    }
     // AAP-FR-FGNK: the provider's own record carries the stored value, and a
     // value outside 30 s to 3600 s is refused as the backend refuses it.
     case "set_ai_api_turn_timeout": {

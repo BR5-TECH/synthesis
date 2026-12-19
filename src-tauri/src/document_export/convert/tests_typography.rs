@@ -80,7 +80,8 @@ fn docx_embeds_no_font_file() {
     let dir = tempfile::tempdir().unwrap();
     let (converted, _) = run(SAMPLE, Format::Docx, false, &render_ok, dir.path());
     let archive = zip::ZipArchive::new(std::io::Cursor::new(&converted.bytes[..])).expect("a zip");
-    let names: Vec<&str> = archive.file_names().collect();
+    let names: Vec<String> =
+        archive.file_names().map(|n| n.expect("a file name").into_owned()).collect();
     assert!(!names.iter().any(|n| n.starts_with("word/fonts/")), "{names:?}");
     let font_table = docx_part(SAMPLE, "word/fontTable.xml");
     assert!(!font_table.contains("w:embed"), "{font_table}");

@@ -49,6 +49,7 @@ import type { HostSplitControls } from "./props";
 import { insertDiagramFence, type DiagramTemplate } from "./diagramTemplates";
 import { ArchitectureReview } from "./ArchitectureReview";
 import { ArchitectureDiagramView, useArchitectureView } from "./ArchitectureView";
+import { OpenApiApiView, useOpenApiView } from "./OpenApiView";
 import type { CalmTemplate } from "../../calm/templates";
 import { CALM_LANGUAGE } from "../diagramKind";
 import type { DocumentOutline } from "./useDocumentOutline";
@@ -172,6 +173,19 @@ export function EditorView(props: EditorViewProps) {
     sourceRef: props.findGroup.sourceRef,
   });
   const showDiagram = architecture.active && architecture.view === "diagram";
+  // OAV-FR-BMQE: an OpenAPI file has an API view beside its Source view.
+  const openApi = useOpenApiView({
+    name: props.artifactId,
+    eligible: !props.isMarkdown && props.artifactType !== "architecture",
+    loaded: props.doc.loaded,
+    buffer: props.session.buffer,
+    findActive: props.findGroup.find.form !== null,
+    focusedThread: props.focusedThread,
+    sourceRef: props.findGroup.sourceRef,
+  });
+  // OAV-FR-YRSL: a pending proposal shows its review on the source surface.
+  const openApiReview = openApi.active && props.review !== undefined && props.review !== null;
+  const showApi = openApi.active && openApi.view === "api" && !openApiReview;
   // CMT-FR-02 / ESH-FR-SSDV: a source file marks its fragments on its source.
   const railOnSource = !props.isMarkdown;
   const { bodyScrollRef, identityBlock, revealFragment } = props.anchorGroup;
@@ -548,11 +562,15 @@ export function EditorView(props: EditorViewProps) {
           onShowSource={architecture.showSource}
         />
       )}
+      {/* OAV-FR-BMQE: the API view of an OpenAPI file. */}
+      {showApi && (
+        <OpenApiApiView read={openApi.read} onShowSource={openApi.showSource} />
+      )}
       {mode === "text" && !(!isMarkdown && review) && (
         <div
           className="editor__source-wrap"
           ref={sourceWrapRef}
-          style={showDiagram ? { display: "none" } : undefined}
+          style={showDiagram || showApi ? { display: "none" } : undefined}
           /* ESH-FR-YTNN: while the layer is showing, the textarea's own glyphs
              give way to it and only the caret and the selection remain visible
              — so this says whether there is a layer, not which of the reasons
@@ -741,6 +759,15 @@ export function EditorView(props: EditorViewProps) {
           architecture={
             architecture.active
               ? { view: architecture.view, onToggle: architecture.toggle }
+              : undefined
+          }
+          openApi={
+            openApi.active
+              ? {
+                  view: showApi ? "api" : "source",
+                  onToggle: openApi.toggle,
+                  disabled: openApiReview,
+                }
               : undefined
           }
           modeLocked={modeLocked}

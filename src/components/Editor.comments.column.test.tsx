@@ -55,6 +55,9 @@ const listeners = new Map<string, Set<(e: { payload: unknown }) => void>>();
 function emitEvent(name: string, payload: unknown) {
   [...(listeners.get(name) ?? [])].forEach((h) => h({ payload }));
 }
+vi.mock("./Editor/OpenApiSwagger", () => ({
+  default: () => <div data-testid="swagger-mock" />,
+}));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(
     async (event: string, cb: (e: { payload: unknown }) => void) => {
@@ -750,6 +753,31 @@ describe("CMT-FR-36 / CMT-FR-30: landing on a thread sent from the Comments pane
       "aria-expanded",
       "true",
     );
+  });
+});
+
+describe("OAV-FR-ZTMB: an OpenAPI file reached from a discussion", () => {
+  it("OAV-FR-ZTMB: opens on the Source view with the thread chosen, and keeps the toggle", async () => {
+    const api = "api.yaml";
+    const body = "openapi: 3.0.3\ninfo:\n  title: Pets\n  version: '1'\npaths: {}\n";
+    const thread = makeThread({
+      id: "t1",
+      target: { kind: "artifact", artifactId: api },
+      fragmentTarget: { ...fragment({ start: body.indexOf("Pets"), end: 0, quote: "Pets" }, api), owner: { kind: "artifact", artifactId: api } },
+    });
+    await mount({
+      artifactId: api,
+      load: { body, checksum: "ck1" },
+      threads: [thread],
+      focusThreadId: "t1",
+      onThreadFocused: vi.fn(),
+    });
+    await waitFor(() => expect(screen.getByTestId("openapi-view-toggle")).toBeInTheDocument());
+    expect(screen.getByTestId("openapi-view-toggle")).toHaveAccessibleName("Show API view");
+    expect(screen.queryByTestId("openapi-view")).toBeNull();
+    const wrap = document.querySelector(".editor__source-wrap") as HTMLElement;
+    expect(wrap).not.toHaveStyle({ display: "none" });
+    expect(await within(column()).findByTestId("comment-thread-t1")).toBeInTheDocument();
   });
 });
 

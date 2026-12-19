@@ -15,6 +15,7 @@ import {
 import { terminalsInvoke } from "./mock-terminals";
 import { embeddingsInvoke } from "./mock-embeddings";
 import { mcpInvoke } from "./mock-mcp";
+import { OPENAPI_NODE, OPENAPI_PATH, PETSTORE_OPENAPI_BODY, openApiInvoke } from "./mock-openapi";
 import {
   checkProtocolStageChoice,
   protocolBackendsInvoke,
@@ -680,6 +681,8 @@ function seededTree(): any {
           },
         ],
       },
+      // OAV-FR-BMQE: an OpenAPI file, so the API view is answerable in a browser.
+      OPENAPI_NODE,
       { id: "README.md", name: "README.md", path: "README.md", nodeKind: "file" },
       ...nestedRepoSeed(),
       ...bigTreeSeed(),
@@ -2716,6 +2719,7 @@ function seededArtifactBody(id: string): string {
   const source = SOURCE_BODIES[ext.toLowerCase()];
   if (id.endsWith(".flow.md")) return FLOW_PLAN_BODY;
   if (id.endsWith(".calm.json")) return CALM_ARCHITECTURE_BODY;
+  if (id === OPENAPI_PATH) return PETSTORE_OPENAPI_BODY;
   if (source !== undefined) return source;
   if (id.endsWith("EDT-editor.md")) return MD_BODY_FM;
   if (id.endsWith("CLM-calm-fence.md")) return MD_BODY_CALM_FENCE;
@@ -9251,6 +9255,9 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   // MCS-mcp-server-connections.md: the MCP servers section of the Project settings.
   const mcp = mcpInvoke(cmd, a);
   if (mcp !== NOT_HANDLED) return mcp;
+  // OHR-openapi-http-request.md: Try it out of the OpenAPI view.
+  const openApi = openApiInvoke(cmd, a);
+  if (openApi !== NOT_HANDLED) return openApi;
   // GIT-git.md: the Git panel's history, branch and pull request commands.
   const gitPanel = gitPanelInvoke(cmd, a);
   if (gitPanel !== NOT_HANDLED) return gitPanel;

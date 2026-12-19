@@ -2,6 +2,7 @@ import { Icon } from "../icons";
 import { SplitControls, type SplitRatio } from "../DraftDiscussion";
 import type { EditMode } from "../../state/editHistory";
 import { TocControl } from "./TocControl";
+import { SHOW_API_VIEW, SHOW_OPENAPI_SOURCE } from "./OpenApiView";
 import type { DocumentOutline } from "./useDocumentOutline";
 
 /**
@@ -71,6 +72,11 @@ interface ActionClusterProps {
    * place of the editing-mode toggle.
    */
   architecture?: { view: "diagram" | "source"; onToggle: () => void };
+  /**
+   * OAV-FR-VGZC: the API / Source toggle of an OpenAPI tab, in the place of
+   * the editing-mode toggle. OAV-FR-YRSL: disabled while a proposal is pending.
+   */
+  openApi?: { view: "api" | "source"; onToggle: () => void; disabled?: boolean };
 }
 
 export function ActionCluster({
@@ -84,6 +90,7 @@ export function ActionCluster({
   report,
   outline,
   architecture,
+  openApi,
 }: ActionClusterProps) {
   return (
     <div className="editor__actions">
@@ -155,6 +162,21 @@ export function ActionCluster({
           ) : (
             <Icon.Architecture size={15} />
           )}
+        </button>
+      )}
+      {/* OAV-FR-VGZC, OAV-FR-EGNA: enabled in a tab that takes no input,
+          because a switch of the view changes no byte. */}
+      {openApi && (
+        <button
+          className="btn btn--ghost btn--icon"
+          aria-label={openApi.view === "api" ? SHOW_OPENAPI_SOURCE : SHOW_API_VIEW}
+          title={openApi.view === "api" ? SHOW_OPENAPI_SOURCE : SHOW_API_VIEW}
+          data-active={openApi.view === "source"}
+          data-testid="openapi-view-toggle"
+          disabled={openApi.disabled === true}
+          onClick={openApi.onToggle}
+        >
+          {openApi.view === "api" ? <Icon.Code size={15} /> : <Icon.Api size={15} />}
         </button>
       )}
       {/* EDT-FR-16 / DDS-FR-XQMF: the column's controls at the trailing end,

@@ -28,6 +28,7 @@ export * from "./remoteConnectivity";
 export * from "./drafts";
 export * from "./newDraftProposals";
 export * from "./git";
+export * from "./httpRequest";
 export * from "./githubPolling";
 export * from "./integrations";
 export * from "./protocolBackends";

@@ -69,6 +69,9 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     // Installed font families for the Appearance typography controls
     // (FNT-font-enumeration.md FNT-FR-01).
     "list_system_fonts",
+    // Try it out of the OpenAPI view (OHR-openapi-http-request.md
+    // OHR-FR-WNXA).
+    "send_http_request",
     "remove_recent_project",
     "clear_recent_projects",
     "pin_recent_project",

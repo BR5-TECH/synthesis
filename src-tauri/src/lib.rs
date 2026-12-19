@@ -58,6 +58,7 @@ pub mod github_tokens;
 pub mod global_settings;
 pub mod graduation;
 pub mod http;
+pub mod http_request;
 pub mod isolation;
 pub mod layout;
 pub mod library;
@@ -371,6 +372,7 @@ pub fn run() {
             settings::load_app_preferences,
             settings::save_app_preferences,
             fonts::list_system_fonts,
+            http_request::send_http_request,
             settings::remove_recent_project,
             settings::clear_recent_projects,
             settings::pin_recent_project,

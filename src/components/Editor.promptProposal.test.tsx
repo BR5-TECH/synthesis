@@ -16,6 +16,9 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(async () => () => {}),
 }));
 const dispatchMock = vi.fn(async (..._args: unknown[]) => {});
+vi.mock("./Editor/OpenApiSwagger", () => ({
+  default: () => <div data-testid="swagger-mock" />,
+}));
 vi.mock("./DraftDiscussion/decisionDispatch", () => ({
   dispatchDecision: (...args: unknown[]) => dispatchMock(...args),
 }));
@@ -574,6 +577,41 @@ describe("PCR-FR-WLTE: the rich surface only", () => {
       notePromptProposalChanged({ artifactId: MD, proposal: proposalFor(MD, ["rejected", "rejected"]) });
     });
     await waitFor(() => expect(screen.getByTestId("editor-mode-toggle")).toBeEnabled());
+  });
+});
+
+const API = "api/openapi.yaml";
+const API_LEAD = "openapi: 3.0.3\ninfo:\n  title: ";
+const API_BODY = `${API_LEAD}beta\n  version: '1'\npaths: {}\n`;
+
+describe("OAV-FR-YRSL: an OpenAPI file under review", () => {
+  it("OAV-FR-YRSL: the review shows on the source surface, the toggle is disabled, and it is enabled again when the proposal closes", async () => {
+    backend.bodies[API] = API_BODY;
+    backend.proposals = [proposalFor(API, ["pending"])];
+    backend.hunks = {
+      hunks: [
+        hunk({
+          id: "h1",
+          before: "beta",
+          after: "BETA",
+          anchor: { lead: API_LEAD, trail: "", hint_start: API_LEAD.length, hint_end: API_LEAD.length + 4 },
+        }),
+      ],
+      resolutions: [],
+      checksum: "hk-1",
+      legacy: false,
+    };
+    renderTab(API, sessions);
+    expect(await screen.findByTestId("source-review")).toBeInTheDocument();
+    const toggle = await screen.findByTestId("openapi-view-toggle");
+    expect(toggle).toBeDisabled();
+    expect(screen.queryByTestId("openapi-view")).toBeNull();
+    await act(async () => {
+      notePromptProposalChanged({ artifactId: API, proposal: proposalFor(API, ["rejected"]) });
+    });
+    await waitFor(() => expect(screen.getByTestId("openapi-view-toggle")).toBeEnabled());
+    // The tab opened on the API view, so the API view shows again.
+    expect(await screen.findByTestId("swagger-mock")).toBeInTheDocument();
   });
 });
 

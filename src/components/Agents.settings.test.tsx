@@ -661,6 +661,55 @@ describe("AGT-FR-09 … AGT-FR-21: the Personal Agents section", () => {
     ).toEqual(["Model default", "Off", "high", "medium", "low"]);
   });
 
+  it("AGT-FR-16, AGT-FR-RFSH, AAP-FR-HTRQ: a Personal agent on the Anthropic provider offers the levels its model declares and saves the choice", async () => {
+    const b = backend({
+      agents: [],
+      integrations: [
+        integration({
+          provider: "anthropic",
+          models: [
+            {
+              id: "claude-sonnet-5-5",
+              label: "Claude Sonnet 5.5",
+              reasoning: { mandatory: false, supportedEfforts: ["low", "medium", "high"] },
+            },
+            { id: "claude-haiku-4-5", label: "Claude Haiku 4.5" },
+          ],
+        }),
+      ],
+    });
+    render(<PersonalAgents />);
+    await userEvent.click(await screen.findByTestId("agent-create"));
+    const editor = await screen.findByTestId("agent-editor");
+    await userEvent.type(within(editor).getByTestId("agent-nickname"), "arch");
+
+    // A model that takes no effort level renders no reasoning row.
+    await userEvent.click(within(editor).getByTestId("agent-model"));
+    await userEvent.click(await screen.findByText("Claude Haiku 4.5"));
+    await waitFor(() =>
+      expect(within(editor).getByTestId("agent-model")).toHaveTextContent("Claude Haiku 4.5"),
+    );
+    expect(screen.queryByTestId("agent-reasoning")).not.toBeInTheDocument();
+
+    await userEvent.click(within(editor).getByTestId("agent-model"));
+    await userEvent.click(await screen.findByText("Claude Sonnet 5.5"));
+    await userEvent.click(await screen.findByTestId("agent-reasoning"));
+    const listbox = await screen.findByRole("listbox");
+    expect(
+      within(listbox).getAllByRole("option").map((o) => o.textContent),
+    ).toEqual(["Model default", "Off", "low", "medium", "high"]);
+    await userEvent.click(within(listbox).getByText("medium"));
+    await userEvent.click(within(editor).getByTestId("agent-editor-confirm"));
+
+    await waitFor(() => expect(calls(b, "create_agent")).toHaveLength(1));
+    const { scope, draft } = calls(b, "create_agent")[0].args as {
+      scope: string;
+      draft: Agent;
+    };
+    expect(scope).toBe("personal");
+    expect(draft.reasoning).toEqual({ kind: "effort", effort: "medium" });
+  });
+
   it("returns the reasoning selector to the model default when the new model cannot honour it", async () => {
     // AGT-FR-17's second clause / AGT-FR-17: the editor never holds a
     // combination the backend would reject.

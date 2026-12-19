@@ -181,3 +181,4 @@ mod session_logging;
 mod stored_keys;
 mod turn_timeout;
 mod vault;
+mod vendor_reasoning;

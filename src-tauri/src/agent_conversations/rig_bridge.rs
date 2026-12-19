@@ -52,6 +52,11 @@ pub(super) mod rig_seam {
             // reply normally. Without this, a gateway that sends a reason of its
             // own would lose every answer.
             .accept_unknown_finish_reasons(true);
+        // CVL-FR-HBNW: an Anthropic call gives its reasoning to the framework as
+        // the typed option, and the framework writes the fields the model takes.
+        if let Some(reasoning) = anthropic_reasoning(endpoint) {
+            built = built.reasoning(reasoning);
+        }
         // CVL-FR-10: the compiled prompt occupies the request's instruction
         // position, which is `rig`'s system instruction, and the input occupies
         // its first user message. No provider receives the two in any other
@@ -81,7 +86,8 @@ pub(super) mod rig_seam {
     ///
     /// CVL-FR-HBNW: an Anthropic call carries no `reasoning` object. The
     /// Messages API refuses an unknown top-level field, and `rig` flattens these
-    /// params into the top level of the body.
+    /// params into the top level of the body. Its reasoning is the typed option
+    /// of [`anthropic_reasoning`].
     ///
     /// CVL-FR-ZPGW: a Custom call carries its effective reasoning in the field
     /// of its route — `reasoning_effort` on Chat Completions, and
@@ -104,10 +110,43 @@ pub(super) mod rig_seam {
             });
         }
         match endpoint.reasoning.as_ref()? {
+            // CVL-FR-QWNB: OpenAI turns reasoning off with the `none` level and
+            // has no on switch, so `on` leaves the model at its own default.
+            ReasoningChoice::Off if endpoint.provider == "openai" => {
+                Some(serde_json::json!({ "reasoning": { "effort": "none" } }))
+            }
+            ReasoningChoice::On if endpoint.provider == "openai" => None,
             ReasoningChoice::Off => Some(serde_json::json!({ "reasoning": { "enabled": false } })),
             ReasoningChoice::On => Some(serde_json::json!({ "reasoning": { "enabled": true } })),
             ReasoningChoice::Effort { effort } => {
                 Some(serde_json::json!({ "reasoning": { "effort": effort } }))
+            }
+        }
+    }
+
+    /// CVL-FR-HBNW: the typed reasoning option of an Anthropic call. A null
+    /// choice, and any provider but `anthropic`, gives none. A level that the
+    /// framework does not know gives none either, so nothing is sent for it.
+    pub fn anthropic_reasoning(endpoint: &AiApiCall) -> Option<rig::completion::Reasoning> {
+        use ai_api::ReasoningChoice;
+        use rig::completion::{Effort, Reasoning};
+        if endpoint.provider != "anthropic" {
+            return None;
+        }
+        match endpoint.reasoning.as_ref()? {
+            ReasoningChoice::Off => Some(Reasoning::Off),
+            ReasoningChoice::On => None,
+            ReasoningChoice::Effort { effort } => {
+                let effort = match effort.as_str() {
+                    "minimal" => Effort::Minimal,
+                    "low" => Effort::Low,
+                    "medium" => Effort::Medium,
+                    "high" => Effort::High,
+                    "xhigh" => Effort::XHigh,
+                    "max" => Effort::Max,
+                    _ => return None,
+                };
+                Some(Reasoning::Effort(effort))
             }
         }
     }

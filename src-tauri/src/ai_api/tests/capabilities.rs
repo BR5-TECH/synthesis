@@ -194,9 +194,10 @@ fn aap_ts23_each_model_carries_the_reasoning_it_declares_and_no_more() {
 #[test]
 fn aap_ts24_a_bundled_catalog_carries_no_reasoning_at_all() {
     // AAP-FR-24: reasoning is something only the provider can report about a
-    // model, so a list that never came from one declares nothing.
+    // model, so a list that never came from one declares nothing of its own. The
+    // stored list of a bundled catalogue holds none.
     let h = harness(FakeProber::returning(&[]), FakeKeychain::new());
-    let rec = verify_integration_impl(
+    verify_integration_impl(
         &h.store,
         &h.ai,
         "anthropic",
@@ -204,13 +205,16 @@ fn aap_ts24_a_bundled_catalog_carries_no_reasoning_at_all() {
         Some("sk-ant-1234"),
     )
     .unwrap();
-    assert_eq!(rec.models_origin, ModelsOrigin::Catalog);
+    let (records, _) = h.store.load_ai_api_registry().unwrap();
+    let stored = records.iter().find(|r| r.provider == "anthropic").unwrap();
+    assert_eq!(stored.models_origin, ModelsOrigin::Catalog);
     assert!(
-        rec.models.iter().all(|m| m.reasoning.is_none()),
-        "a bundled catalogue declares no reasoning"
+        stored.models.iter().all(|m| m.reasoning.is_none()),
+        "a bundled catalogue stores no reasoning"
     );
 
-    // AAP-FR-25: and the shipped catalogues themselves carry none either.
+    // AAP-FR-25: and the shipped catalogues themselves carry none either. What
+    // callers read is the descriptor of AAP-FR-HTRQ.
     for descriptor in PROVIDERS {
         assert!(
             catalog_models(descriptor).iter().all(|m| m.reasoning.is_none()),

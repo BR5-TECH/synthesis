@@ -88,11 +88,8 @@ pub fn set_reasoning_impl(
                 record.selected_reasoning = Some(choice);
             }
             Some(choice) => {
-                let available = if record.models.is_empty() {
-                    catalog_models(descriptor)
-                } else {
-                    record.models.clone()
-                };
+                // AAP-FR-HTRQ: the list callers read, with its descriptors.
+                let available = available_models(record, descriptor);
                 // Distinguishing "no model chosen" from "this model cannot
                 // reason" matters to the author: the first is fixed by picking a
                 // model, the second by picking a different one.

@@ -337,6 +337,11 @@ fn available_models(record: &AiApiRecord, descriptor: &AiApiProvider) -> Vec<Mod
     if descriptor.provider == custom_limits::CUSTOM {
         return custom_limits::with_custom_reasoning(models);
     }
+    // AAP-FR-HTRQ: the same for `anthropic` and `openai`, from the framework's
+    // model catalog.
+    if vendor_reasoning::takes_catalog_reasoning(descriptor.provider) {
+        return vendor_reasoning::with_catalog_reasoning(descriptor.provider, models);
+    }
     models
 }
 
@@ -443,6 +448,14 @@ fn reasoning_survives(
     if provider == custom_limits::CUSTOM {
         return custom_limits::custom_reasoning_error(choice).is_none();
     }
+    // AAP-FR-HTRQ: a stored list holds no descriptor of `anthropic` or `openai`.
+    let described;
+    let models = if vendor_reasoning::takes_catalog_reasoning(provider) {
+        described = vendor_reasoning::with_catalog_reasoning(provider, models.to_vec());
+        &described[..]
+    } else {
+        models
+    };
     let model = selected.and_then(|id| models.iter().find(|m| m.id == id));
     model.is_some() && reasoning_error(model, choice).is_none()
 }
@@ -968,6 +981,7 @@ mod project_override;
 mod read_paths;
 mod selections;
 mod turn_timeout;
+pub(crate) mod vendor_reasoning;
 mod verify;
 pub use agent_provider::*;
 pub use commands::*;

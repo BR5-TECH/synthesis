@@ -323,12 +323,14 @@ fn every_custom_model_offers_the_fixed_reasoning_set() {
         );
         assert_eq!(reasoning.default_effort, None);
     }
-    // The models of another provider still declare none.
+    // The models of another provider do not take the Custom set (AAP-FR-HTRQ).
     let openai =
         verify_integration_impl(&h.store, &h.ai, "openai", "https://api.openai.com/v1", Some("k"))
             .unwrap();
     assert!(!openai.models.is_empty());
-    assert!(openai.models.iter().all(|m| m.reasoning.is_none()));
+    assert!(openai.models.iter().all(|m| {
+        m.reasoning == crate::ai_api::vendor_reasoning::catalog_reasoning("openai", &m.id)
+    }));
 }
 
 // AAP-FR-27, AAP-FR-AYKU, AAP-FR-WSIC: the Custom reasoning default needs no

@@ -191,7 +191,7 @@ docx-rs = "0.4.22"
 # directory before `docx-rs` reads it. The version `docx-rs` reads with, so
 # nothing is added to the build. The DXP-FR-CPPT tests read the
 # `word/document.xml` of an exported `.docx` with it too.
-zip = { version = "8.6", default-features = false, features = ["deflate-flate2"] }
+zip = { version = "9.3", default-features = false, features = ["deflate-flate2"] }
 # DXP-FR-JYHX / DXP-FR-YVIV: decodes a project image before it reaches a writer,
 # and encodes the empty image a vertical break takes in a PDF. The version and
 # features `markdown2pdf` already brings, so nothing is added to the build.

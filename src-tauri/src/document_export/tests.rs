@@ -232,7 +232,7 @@ fn a_local_image_reaches_both_formats() {
     let bytes = std::fs::read(&docx).unwrap();
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
     let media: Vec<String> = (0..archive.len())
-        .map(|i| archive.by_index(i).unwrap().name().to_string())
+        .map(|i| archive.by_index(i).unwrap().name().unwrap().to_string())
         .filter(|name| name.starts_with("word/media/") && !name.ends_with('/'))
         .collect();
     assert_eq!(media.len(), 1, "only the local image is embedded: {media:?}");

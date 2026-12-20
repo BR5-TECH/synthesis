@@ -1,7 +1,7 @@
 //! The exact tool set of a turn on a `factory` target
 //! (`CVL-conversation-loop.md` CVL-FR-ETSC, CVL-FR-PWEK, CVL-FR-VLIN;
 //! `FDS-factory-discussions.md` FDS-FR-BCFZ; `FTL-factory-tools.md`
-//! FTL-FR-OOUJ, FTL-FR-JCGI).
+//! FTL-FR-OOUJ, FTL-FR-GDOQ, FTL-FR-JCGI).
 //!
 //! One part of `../tests/mod.rs`, which holds the harness.
 
@@ -26,16 +26,18 @@ const GATHERING: [&str; 11] = [
     "ask_user_comment",
 ];
 
-/// FTL-FR-VMCA: the seven Factory tools.
-const FACTORY: [&str; 7] = [
+/// FTL-FR-VMCA, FTL-FR-GDOQ: the six Factory tools that each surface takes.
+const FACTORY: [&str; 6] = [
     "read_factory_state",
     "read_factory_inbox",
     "read_hld_feature",
     "read_factory_spend",
     "read_run_facts",
     "propose_queue_change",
-    "pause_factory_runs",
 ];
+
+/// FTL-FR-GDOQ: the Factory tool that only a surface of the `floor` slot takes.
+const PAUSE: [&str; 1] = ["pause_factory_runs"];
 
 /// CVL-FR-RWQB: the plan tools.
 const PLAN: [&str; 5] = [
@@ -47,9 +49,11 @@ const PLAN: [&str; 5] = [
 ];
 
 fn thread_on(h: &Harness, surface: FactorySurface) -> Discussion {
+    // FDS-FR-WLNJ: a surface of one item or one run takes a subject.
+    let subject = (!surface.has_no_subject()).then(|| "t1".to_string());
     crate::comments::open_discussion_unchecked(
         &h.root(),
-        &DiscussionTarget::Factory { surface, subject: None },
+        &DiscussionTarget::Factory { surface, subject },
         None,
         "@arch what waits?".into(),
         Vec::new(),
@@ -78,35 +82,54 @@ fn set_of(groups: &[&[&str]]) -> BTreeSet<String> {
     groups.iter().flat_map(|g| g.iter()).map(|n| n.to_string()).collect()
 }
 
-// CVL-FR-ETSC, FDS-FR-BCFZ, FTL-FR-OOUJ, FTL-FR-JCGI, FOR-FR-PSZE: a floor
-// turn is offered exactly the gathering tools but `read_file`,
-// `ask_discussion_questions`, and the seven Factory tools. No other tool, so
-// no tool that approves, starts, resumes, sets a level or a limit, answers a
-// run question, merges, or writes to a main branch. A reconcile turn is
-// offered the same set and `propose_prompt_changes` (CVL-FR-PWEK).
+// CVL-FR-ETSC, FDS-FR-BCFZ, FTL-FR-OOUJ, FTL-FR-GDOQ, FTL-FR-JCGI,
+// FOR-FR-PSZE: a turn on each surface of the `floor` slot is offered exactly
+// the gathering tools but `read_file`, `ask_discussion_questions`, and the
+// seven Factory tools. A turn on the `roadmap`, `feature`, or
+// `change_request` surface is offered the same set without
+// `pause_factory_runs`. No other tool, so no tool that approves, starts,
+// resumes, sets a level or a limit, answers a run question, merges, or writes
+// to a main branch. A reconcile turn is offered the six Factory tools and
+// `propose_prompt_changes` (CVL-FR-PWEK), and no pause tool.
 #[test]
 fn a_factory_turn_is_offered_exactly_its_tools() {
-    let h = Harness::new(vec![Ok("ok".into()), Ok("ok".into())]);
+    let h = Harness::new((0..FactorySurface::ALL.len()).map(|_| Ok("ok".into())).collect());
     h.mount();
     h.create_agent("arch", "");
-    let floor = offered(&h, &thread_on(&h, FactorySurface::Floor));
-    assert_eq!(floor, set_of(&[&GATHERING, &["ask_discussion_questions"], &FACTORY]));
-    let reconcile = offered(&h, &thread_on(&h, FactorySurface::Reconcile));
-    assert_eq!(
-        reconcile,
-        set_of(&[&GATHERING, &["ask_discussion_questions"], &FACTORY, &["propose_prompt_changes"]])
-    );
+    let base: Vec<&[&str]> = vec![&GATHERING, &["ask_discussion_questions"], &FACTORY];
+    for surface in FactorySurface::ALL {
+        let tools = offered(&h, &thread_on(&h, surface));
+        let extra: &[&str] = match surface {
+            FactorySurface::Floor
+            | FactorySurface::Batch
+            | FactorySurface::Run
+            | FactorySurface::Failure
+            | FactorySurface::Merge => &PAUSE,
+            FactorySurface::Roadmap | FactorySurface::Feature | FactorySurface::ChangeRequest => {
+                &[]
+            }
+            FactorySurface::Reconcile => &["propose_prompt_changes"],
+        };
+        let mut groups = base.clone();
+        groups.push(extra);
+        let expected = set_of(&groups);
+        assert_eq!(tools, expected, "{surface:?}");
+    }
 }
 
-// CVL-FR-VLIN, CVL-FR-ETSC, FTL-FR-OOUJ, FTL-FR-JCGI: where the delivery
-// source allows the plan tools, a floor turn and a reconcile turn are
-// offered exactly their set and the five plan tools, and nothing more.
+// CVL-FR-VLIN, CVL-FR-ETSC, FTL-FR-OOUJ, FTL-FR-GDOQ, FTL-FR-JCGI: where
+// the delivery source allows the plan tools, a floor turn and a reconcile
+// turn are offered exactly their set and the five plan tools, and nothing
+// more.
 #[test]
 fn a_factory_turn_with_a_plan_is_offered_exactly_its_tools_and_the_plan_tools() {
     let replies = (0..2).map(|_| Ok(ScriptedReply::answer(said("ok")))).collect();
     let h = plan_project(replies);
     let floor = offered(&h, &thread_on(&h, FactorySurface::Floor));
-    assert_eq!(floor, set_of(&[&GATHERING, &["ask_discussion_questions"], &FACTORY, &PLAN]));
+    assert_eq!(
+        floor,
+        set_of(&[&GATHERING, &["ask_discussion_questions"], &FACTORY, &PAUSE, &PLAN])
+    );
     let reconcile = offered(&h, &thread_on(&h, FactorySurface::Reconcile));
     assert_eq!(
         reconcile,
@@ -139,7 +162,7 @@ fn a_turn_on_a_file_is_offered_no_factory_tool() {
     )
     .expect("a discussion");
     let tools = offered(&h, &file);
-    for name in FACTORY {
+    for name in FACTORY.into_iter().chain(PAUSE) {
         assert!(!tools.contains(name), "{name} offered on a file turn: {tools:?}");
     }
 }

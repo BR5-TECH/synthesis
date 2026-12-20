@@ -532,8 +532,10 @@ impl CompletionSeam for ScriptedCompletion {
                 [set, with_plan]
             })
             .collect();
-        // CVL-FR-ETSC, CVL-FR-PWEK, CVL-FR-VLIN: a factory turn has a set of its
-        // own, then `propose_prompt_changes` on Reconcile, then the plan tools.
+        // CVL-FR-ETSC, CVL-FR-PWEK, CVL-FR-VLIN, FTL-FR-GDOQ: a factory turn
+        // has a set of its own, then `pause_factory_runs` on a surface of the
+        // floor slot or `propose_prompt_changes` on Reconcile, then the plan
+        // tools.
         let mut permitted = permitted;
         let mut factory = vec![
             crate::tools::spec_search::NAME,
@@ -549,10 +551,13 @@ impl CompletionSeam for ScriptedCompletion {
             crate::tools::ask_user_comment::NAME,
             crate::tools::ask_discussion_questions::NAME,
         ];
-        factory.extend(crate::tools::factory_tools::NAMES);
+        let pause = crate::tools::factory_tools::PAUSE_FACTORY_RUNS;
+        factory.extend(crate::tools::factory_tools::NAMES.into_iter().filter(|n| *n != pause));
+        let mut floor = factory.clone();
+        floor.push(pause);
         let mut reconcile = factory.clone();
         reconcile.push(crate::tools::propose_prompt_changes::NAME);
-        for set in [factory, reconcile] {
+        for set in [factory, floor, reconcile] {
             let mut with_plan = set.clone();
             with_plan.extend([
                 crate::tools::plan_issue_read::LIST_NAME,

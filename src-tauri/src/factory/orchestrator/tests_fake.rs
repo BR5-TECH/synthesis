@@ -214,11 +214,22 @@ pub fn plan_body() -> serde_json::Value {
 
 pub const FLOW: &str = "plans/delivery.flow";
 
-/// A harness whose delivery source is the Flow plan of the tests.
+/// FOR-FR-HUXS: make the empty folder of each OpenSpec change in `names`, so
+/// that a link to it is not refused. An empty folder hashes as no file.
+pub fn openspec_changes(h: &Harness, names: &[&str]) {
+    for name in names {
+        std::fs::create_dir_all(h.root().path().join("openspec/changes").join(name))
+            .expect("a change folder");
+    }
+}
+
+/// A harness whose delivery source is the Flow plan of the tests. The
+/// OpenSpec changes `c-t1`, `c-t2`, and `c-d1` exist.
 pub fn flow_harness() -> Harness {
     let h = Harness::new();
     h.write(FLOW, &plan_body().to_string());
     h.write("stories/f1.md", "Given a story\n");
+    openspec_changes(&h, &["c-t1", "c-t2", "c-d1"]);
     h.save_delivery_settings(&DeliverySettings {
         source: DeliverySourceChoice::File { flow_id: FLOW.into() },
         ..DeliverySettings::default()

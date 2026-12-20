@@ -143,11 +143,11 @@ pub(super) struct ContributionFlags<'a> {
 
 /// CVL-FR-ETSC, CVL-FR-VLIN, CVL-FR-PWEK, FDS-FR-BCFZ: the tools of a turn on
 /// a `factory` target. The gathering tools of CVL-FR-08 except `read_file`,
-/// `ask_discussion_questions`, the seven Factory tools, and the plan tools
-/// while the delivery source allows them. A turn of the `reconcile` surface
-/// also gets `propose_prompt_changes`, bound to the HLD files of the project.
-/// No proposal tool or decision tool of CVL-FR-08, no execution tool, and no
-/// MCP tool.
+/// `ask_discussion_questions`, the Factory tools that the surface takes
+/// (FTL-FR-GDOQ), and the plan tools while the delivery source allows them.
+/// A turn of the `reconcile` surface also gets `propose_prompt_changes`, bound
+/// to the HLD files of the project. No proposal tool or decision tool of
+/// CVL-FR-08, no execution tool, and no MCP tool.
 // Each argument binds a different tool to this one turn, as in
 // `conversation_tools`.
 #[allow(clippy::too_many_arguments)]
@@ -192,7 +192,7 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
             author.clone(),
             Arc::clone(asked_questions),
         )),
-        // FTL-FR-OOUJ: the seven Factory tools.
+        // FTL-FR-OOUJ: the six Factory tools that each surface gets.
         erase_tool(ftl::ReadFactoryStateTool::new(app.clone())),
         erase_tool(ftl::ReadFactoryInboxTool::new(app.clone())),
         erase_tool(ftl::ReadHldFeatureTool::new(app.clone())),
@@ -205,15 +205,19 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
             author.clone(),
             Arc::clone(proposed),
         )),
-        erase_tool(ftl::PauseFactoryRunsTool::new(
+    ];
+    // FTL-FR-GDOQ: only a surface of the `floor` slot gets the pause tool.
+    let surface = origin.factory_target().map(|(s, _)| s);
+    if surface.is_some_and(|s| s.slot() == comments::FactorySlot::Floor) {
+        tools.push(erase_tool(ftl::PauseFactoryRunsTool::new(
             app.clone(),
             roots.owned(),
             origin.clone(),
             author.clone(),
-        )),
-    ];
+        )));
+    }
     // CVL-FR-PWEK, RCN-FR-HQEB: the reconcile turn proposes HLD hunks.
-    if origin.factory_target().is_some_and(|(s, _)| s == comments::FactorySurface::Reconcile) {
+    if surface == Some(comments::FactorySurface::Reconcile) {
         tools.push(erase_tool(
             crate::tools::propose_prompt_changes::ProposePromptChangesTool::new(
                 app.clone(),

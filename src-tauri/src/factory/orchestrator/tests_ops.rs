@@ -141,15 +141,48 @@ fn link_change_request_links_an_openspec_change_or_a_draft() {
         state.items[1].change_request,
         Some(ChangeRequestRef::Openspec { change: "c-t1".into() })
     );
-    let draft = ChangeRequestRef::Draft { draft_id: "draft-9".into() };
+    let draft_id =
+        crate::drafts::create_draft_impl(&h.root(), Some("Work"), None).unwrap().draft.id;
+    let draft = ChangeRequestRef::Draft { draft_id: draft_id.clone() };
     link_change_request_impl(&app, &BUFFER, &fx, "t1", draft).unwrap();
-    assert!(h.read(FLOW).contains("\"draftId\": \"draft-9\""), "{}", h.read(FLOW));
+    let linked = format!("\"draftId\": \"{draft_id}\"");
+    assert!(h.read(FLOW).contains(&linked), "{}", h.read(FLOW));
     assert!(load(&home(&app).unwrap()).unwrap().change_links.is_empty());
     let container = ChangeRequestRef::Openspec { change: "c".into() };
     assert_eq!(
         link_change_request_impl(&app, &BUFFER, &fx, "f1", container).unwrap_err().code,
         "not_approvable"
     );
+}
+
+// FOR-FR-HUXS: a link to an OpenSpec change that is not in
+// `openspec/changes/` is refused with `unknown_change`, and a link to a
+// draft that does not exist with `unknown_draft`. A refused link writes
+// nothing: no change link, and no `draftId` in the Flow.
+#[test]
+fn link_change_request_refuses_an_unknown_change_or_draft() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    let app = h.handle();
+    let flow = h.read(FLOW);
+    let change = ChangeRequestRef::Openspec { change: "c-none".into() };
+    let err = link_change_request_impl(&app, &BUFFER, &fx, "t1", change).unwrap_err();
+    assert_eq!(err.code, "unknown_change");
+    let draft = ChangeRequestRef::Draft { draft_id: "draft-none".into() };
+    let err = link_change_request_impl(&app, &BUFFER, &fx, "t1", draft).unwrap_err();
+    assert_eq!(err.code, "unknown_draft");
+    // A file with the name of the change is not a change.
+    h.write("openspec/changes/c-file", "not a folder\n");
+    let file = ChangeRequestRef::Openspec { change: "c-file".into() };
+    let err = link_change_request_impl(&app, &BUFFER, &fx, "t1", file).unwrap_err();
+    assert_eq!(err.code, "unknown_change");
+    let bad = ChangeRequestRef::Openspec { change: "../c-t1".into() };
+    let err = link_change_request_impl(&app, &BUFFER, &fx, "t1", bad).unwrap_err();
+    assert_eq!(err.code, "invalid_change_name");
+    assert_eq!(h.read(FLOW), flow);
+    assert!(load(&home(&app).unwrap()).unwrap().change_links.is_empty());
+    let state = get_state_impl(&app, &BUFFER, &fx).unwrap();
+    assert_eq!(state.items.iter().find(|i| i.item_id == "t1").unwrap().change_request, None);
 }
 
 // FOR-FR-KNKB, FOR-FR-TFKN: a profile override is stored per role, keeps
@@ -189,6 +222,30 @@ fn stories_come_from_the_first_markdown_artifact() {
     assert_eq!(stories.path.as_deref(), Some("stories/f1.md"));
     assert_eq!(load_stories_impl(&app, &BUFFER, "t1").unwrap_err().code, "not_a_feature");
     assert_eq!(load_stories_impl(&app, &BUFFER, "zz").unwrap_err().code, "unknown_item");
+}
+
+// FOR-FR-MKHV, FOR-FR-EXVF: a Flow feature with no Markdown artifact keeps
+// its stories in its description: `source` is `file` and the path is null.
+// A feature with no artifact and no description returns empty text.
+#[test]
+fn the_stories_of_a_flow_feature_with_no_markdown_artifact_are_its_description() {
+    let h = flow_harness();
+    let app = h.handle();
+    let mut body = super::tests_fake::plan_body();
+    body["items"][1]["artifactIds"] = serde_json::json!(["assets/f1.png"]);
+    body["items"][1]["description"] = "Given a described story".into();
+    h.write(FLOW, &body.to_string());
+    let stories = load_stories_impl(&app, &BUFFER, "f1").unwrap();
+    assert_eq!(stories.text, "Given a described story");
+    assert_eq!(stories.source, StoriesSource::File);
+    assert_eq!(stories.path, None);
+    let items = body["items"].as_array_mut().unwrap();
+    items[1].as_object_mut().unwrap().remove("artifactIds");
+    items[1].as_object_mut().unwrap().remove("description");
+    h.write(FLOW, &body.to_string());
+    let stories = load_stories_impl(&app, &BUFFER, "f1").unwrap();
+    assert_eq!((stories.text.as_str(), stories.path), ("", None));
+    assert_eq!(stories.source, StoriesSource::File);
 }
 
 // FOR-FR-MSQP: the level of the project and of a milestone are stored in the

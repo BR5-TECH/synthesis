@@ -58,6 +58,7 @@ fn approval(h: &Harness, fx: &FakeEffects, id: &str) -> ApprovalState {
 }
 
 fn link_openspec(h: &Harness, fx: &FakeEffects, id: &str) {
+    super::tests_fake::openspec_changes(h, &[&format!("c-{id}")]);
     let cr = ChangeRequestRef::Openspec { change: format!("c-{id}") };
     link_change_request_impl(&h.handle(), &BUFFER, fx, id, cr).unwrap();
 }
@@ -142,12 +143,14 @@ fn link_change_request_links_a_draft_by_the_link_draft_edit() {
     link_openspec(&h, &fx, "issue-3");
     assert_eq!(load(&home(&app).unwrap()).unwrap().change_links.len(), 1);
     assert!(h.fake.writes().is_empty(), "{:?}", h.fake.writes());
-    let draft = ChangeRequestRef::Draft { draft_id: "draft-9".into() };
+    let draft_id =
+        crate::drafts::create_draft_impl(&h.root(), Some("Work"), None).unwrap().draft.id;
+    let draft = ChangeRequestRef::Draft { draft_id: draft_id.clone() };
     link_change_request_impl(&app, &BUFFER, &fx, "issue-3", draft).unwrap();
     assert!(h.fake.writes().is_empty(), "an overlay edit: {:?}", h.fake.writes());
     let plan = load_plan_impl(&app, false).unwrap();
     let task = plan.document.items.iter().find(|i| i.id == "issue-3").unwrap();
-    assert_eq!(task.draft_id.as_deref(), Some("draft-9"));
+    assert_eq!(task.draft_id.as_deref(), Some(draft_id.as_str()));
     assert!(load(&home(&app).unwrap()).unwrap().change_links.is_empty());
     for container in ["issue-2", "issue-1", "milestone-1"] {
         let cr = ChangeRequestRef::Openspec { change: "c".into() };

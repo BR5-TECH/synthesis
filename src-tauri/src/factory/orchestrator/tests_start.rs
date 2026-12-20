@@ -398,14 +398,19 @@ fn a_refused_run_keeps_the_task_branch_for_the_next_start() {
 }
 
 // FOR-FR-XJBO, FOR-FR-VZGN: a draft change request starts the draft run; a
-// draft link that names no draft is no change request.
+// draft link that the plan holds and that names no draft is no change
+// request. The plan is edited by hand, because `link_change_request`
+// refuses such a link (FOR-FR-HUXS).
 #[test]
 fn a_draft_link_that_names_no_draft_is_no_change_request() {
     let h = flow_harness();
     let fx = FakeEffects::default();
     let app = h.handle();
-    let draft = ChangeRequestRef::Draft { draft_id: "missing".into() };
-    let item = link_change_request_impl(&app, &BUFFER, &fx, "d1", draft).unwrap();
+    let mut body = super::tests_fake::plan_body();
+    body["items"][4]["draftId"] = "missing".into();
+    h.write(FLOW, &body.to_string());
+    let state = get_state_impl(&app, &BUFFER, &fx).unwrap();
+    let item = state.items.iter().find(|i| i.item_id == "d1").unwrap();
     assert_eq!(item.change_request, None);
     assert_eq!(
         approve_impl(&app, &BUFFER, &fx, "d1", &rev(&h, &fx)).unwrap_err().code,

@@ -1,7 +1,7 @@
 //! FOR-FR-MKHV, FOR-FR-PGML, FOR-FR-NUES, FOR-FR-EXVF: the scope fingerprint
 //! of each item, and the stories of a feature.
 //!
-//! The fingerprint reads the stories file of a feature, the prompt of a draft,
+//! The fingerprint reads the stories of a feature, the prompt of a draft,
 //! or the files of an OpenSpec change. The hash itself is pure over those
 //! texts. The order, the edges, the priority, the milestone or the release,
 //! and the agent profiles of an item are not part of it (FOR-FR-NUES).
@@ -19,7 +19,7 @@ use super::status::change_request_of;
 use super::store::StateFile;
 
 /// The folder of the OpenSpec changes, relative to the project root.
-const OPENSPEC_CHANGES: &str = "openspec/changes";
+pub(super) const OPENSPEC_CHANGES: &str = "openspec/changes";
 /// A bound on the files of one change that the fingerprint reads.
 const MAX_CHANGE_FILES: usize = 2000;
 
@@ -46,25 +46,26 @@ fn is_markdown(path: &str) -> bool {
     lower.ends_with(".md") || lower.ends_with(".markdown")
 }
 
-/// FOR-FR-EXVF: the stories of a feature. A Flow feature keeps them in the
-/// first Markdown artifact of its `artifactIds`; a GitHub feature keeps them
+/// FOR-FR-MKHV, FOR-FR-EXVF: the stories of a feature. A Flow feature keeps
+/// them in the first Markdown artifact of its `artifactIds`, or in its
+/// description where it has no Markdown artifact. A GitHub feature keeps them
 /// in its issue body, which is its description.
 pub fn stories_of(root: &RootFs, source: &PlanSource, item: &Item) -> FeatureStories {
+    let description = item.description.clone().unwrap_or_default();
     if *source == PlanSource::Github {
-        return FeatureStories {
-            text: item.description.clone().unwrap_or_default(),
-            source: StoriesSource::Issue,
-            path: None,
-        };
+        return FeatureStories { text: description, source: StoriesSource::Issue, path: None };
     }
     let path =
         item.artifact_ids.as_deref().unwrap_or_default().iter().find(|p| is_markdown(p)).cloned();
-    let text = path
-        .as_deref()
-        .and_then(|p| crate::fs::resolve_under(root.path(), p).ok())
+    let Some(path) = path else {
+        // FOR-FR-EXVF: the description of a Flow feature is `file` with no path.
+        return FeatureStories { text: description, source: StoriesSource::File, path: None };
+    };
+    let text = crate::fs::resolve_under(root.path(), &path)
+        .ok()
         .and_then(|abs| root.read_text(abs).ok())
         .unwrap_or_default();
-    FeatureStories { text, source: StoriesSource::File, path }
+    FeatureStories { text, source: StoriesSource::File, path: Some(path) }
 }
 
 /// The files of a folder, relative to it, sorted, at most `MAX_CHANGE_FILES`.

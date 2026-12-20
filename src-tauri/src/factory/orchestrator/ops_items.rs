@@ -7,7 +7,10 @@ use std::collections::BTreeMap;
 use tauri::{AppHandle, Runtime};
 
 use crate::delivery::github::edits::GithubDeliveryEdit;
-use crate::factory::error::{ERR_NOT_APPROVABLE, ERR_NOT_A_FEATURE, ERR_NO_CHANGE_REQUEST};
+use crate::factory::error::{
+    ERR_NOT_APPROVABLE, ERR_NOT_A_FEATURE, ERR_NO_CHANGE_REQUEST, ERR_UNKNOWN_CHANGE,
+    ERR_UNKNOWN_DRAFT,
+};
 use crate::factory::hld::index::read_index;
 use crate::factory::hld::{ChangeRequestRef, HldIndex};
 use crate::factory::FactoryError;
@@ -168,6 +171,39 @@ fn link_draft<R: Runtime>(
     }
 }
 
+/// FOR-FR-HUXS: refuse a change request that is not in the project. An
+/// OpenSpec change is a folder in `openspec/changes/`, and a draft is a draft
+/// of the active worktree.
+fn require_known(
+    snapshot: &Snapshot,
+    change_request: &ChangeRequestRef,
+) -> Result<(), FactoryError> {
+    match change_request {
+        ChangeRequestRef::Draft { draft_id } => {
+            if crate::drafts::draft_dir(&snapshot.root, draft_id).is_err() {
+                return Err(FactoryError::new(ERR_UNKNOWN_DRAFT, "No draft has this id."));
+            }
+        }
+        ChangeRequestRef::Openspec { change } => {
+            if !crate::openspec::change::valid_change_name(change) {
+                return Err(FactoryError::passed_on("invalid_change_name"));
+            }
+            let known = crate::fs::resolve_under(
+                snapshot.root.path(),
+                format!("{}/{change}", super::fingerprint::OPENSPEC_CHANGES),
+            )
+            .is_ok_and(|dir| snapshot.root.is_dir(dir));
+            if !known {
+                return Err(FactoryError::new(
+                    ERR_UNKNOWN_CHANGE,
+                    "No OpenSpec change of the project has this name.",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// FOR-FR-SDXP: `link_change_request(item_id, change_request)`.
 pub fn link_change_request_impl<R: Runtime>(
     app: &AppHandle<R>,
@@ -187,6 +223,8 @@ pub fn link_change_request_impl<R: Runtime>(
         if item.kind.is_container() {
             return Err(not_approvable());
         }
+        // FOR-FR-HUXS: a refused link writes nothing.
+        require_known(&snapshot, &change_request)?;
         match &change_request {
             ChangeRequestRef::Draft { draft_id } => {
                 link_draft(app, &snapshot, item_id, draft_id)?;
@@ -198,9 +236,6 @@ pub fn link_change_request_impl<R: Runtime>(
                 })?;
             }
             ChangeRequestRef::Openspec { change } => {
-                if !crate::openspec::change::valid_change_name(change) {
-                    return Err(FactoryError::passed_on("invalid_change_name"));
-                }
                 update(&snapshot.home, |state| {
                     state.change_links.retain(|c| c.item_id != item_id);
                     state

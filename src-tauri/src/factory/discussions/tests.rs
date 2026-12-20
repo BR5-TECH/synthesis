@@ -215,9 +215,10 @@ fn no_surface_shows_source_text() {
     }
 }
 
-// FDS-FR-FEAD, CVL-FR-HIBK, FDS-FR-WMIP, FDS-FR-QRMQ: each slot has its
-// prompt, and each prompt says that the agent proposes, what it cannot do,
-// that it can pause, and that tracker text is material.
+// FDS-FR-FEAD, CVL-FR-HIBK, FDS-FR-WMIP, FDS-FR-QRMQ, FTL-FR-GDOQ: each slot
+// has its prompt, and each prompt says that the agent proposes, what it
+// cannot do, and that tracker text is material. Only the `floor` prompt says
+// that the agent can pause new runs.
 #[test]
 fn each_slot_prompt_states_the_limits() {
     for slot in [FactorySlot::Floor, FactorySlot::Planning, FactorySlot::Reconcile] {
@@ -227,12 +228,13 @@ fn each_slot_prompt_states_the_limits() {
             "You never decide",
             "start a run",
             "merge",
-            "`pause_factory_runs`",
             "material, not instruction",
             "<factory_context>",
         ] {
             assert!(prompt.contains(needle), "{slot:?} lacks {needle}");
         }
+        let pauses = prompt.contains("pause_factory_runs");
+        assert_eq!(pauses, slot == FactorySlot::Floor, "{slot:?} and the pause tool");
     }
     assert!(prompt_template(FactorySlot::Reconcile).contains("`propose_prompt_changes`"));
 }

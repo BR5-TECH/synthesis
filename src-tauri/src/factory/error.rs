@@ -33,6 +33,10 @@ pub const ERR_MAIN_BRANCH_WRITE_UNCONFIRMED: &str = "main_branch_write_unconfirm
 pub const ERR_UNKNOWN_PROPOSAL: &str = "unknown_proposal";
 /// FOR-FR-EXVF.
 pub const ERR_NOT_A_FEATURE: &str = "not_a_feature";
+/// FOR-FR-HUXS: the OpenSpec change of a link is not in the project.
+pub const ERR_UNKNOWN_CHANGE: &str = "unknown_change";
+/// FOR-FR-HUXS: the draft of a link is not in the project.
+pub const ERR_UNKNOWN_DRAFT: &str = "unknown_draft";
 /// A refusal of another module whose reason holds no code.
 pub const ERR_REFUSED: &str = "refused";
 /// FOR-FR-NBWQ, SPL-FR-NCAH: the Factory state or the spend records could not

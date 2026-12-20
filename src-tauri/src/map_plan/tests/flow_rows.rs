@@ -306,3 +306,78 @@ fn the_catalog_refuses_a_missing_source() {
     let refused = super::super::catalog::catalog_blocking(&plan.app()).unwrap_err();
     assert_eq!(refused.code, "no_delivery_source");
 }
+
+/// MPR-FR-GZSQ: the body of a new Flow feature goes to the Markdown file
+/// `plan/features/<id>.md`. The file is the only artifact of the item, and the
+/// description holds the first paragraph of the body.
+#[test]
+fn an_accepted_feature_row_writes_its_body_to_a_stories_file() {
+    let plan = flow_plan();
+    let mut feature = new_issue("Sign in");
+    feature.issue_type = Some("Feature".into());
+    feature.body = Some("\nThe user signs in.\nWith a token.\n\n## Stories\n\nGiven a user".into());
+    feature.milestone = Some(MilestoneRef { number: "m1".into(), title: "First".into() });
+    let proposal = record_flow(&plan, vec![create_row("a", feature)]);
+    let done = accept(&plan, &proposal, "a").unwrap();
+    assert_eq!(row_of(&done, "a").result.as_ref().unwrap().issue_number, Some("f2".into()));
+    let doc = doc(&plan);
+    let f2 = doc.items.iter().find(|i| i.id == "f2").unwrap();
+    assert_eq!(f2.kind, Kind::Feature);
+    assert_eq!(f2.artifact_ids.as_deref(), Some(&["plan/features/f2.md".to_string()][..]));
+    assert_eq!(f2.description.as_deref(), Some("The user signs in.\nWith a token."));
+    assert_eq!(
+        plan.h.read("plan/features/f2.md"),
+        "\nThe user signs in.\nWith a token.\n\n## Stories\n\nGiven a user\n"
+    );
+}
+
+/// MPR-FR-GZSQ, MPR-FR-PKMR: a task keeps its whole body as its description
+/// and gets no file. A feature with no body gets no file and no artifact.
+#[test]
+fn only_a_feature_with_a_body_gets_a_stories_file() {
+    let plan = flow_plan();
+    let mut task = new_issue("Field");
+    task.issue_type = Some("Task".into());
+    task.body = Some("First.\n\nSecond.".into());
+    let mut feature = new_issue("Empty");
+    feature.issue_type = Some("Feature".into());
+    let proposal = record_flow(&plan, vec![create_row("a", task), create_row("b", feature)]);
+    accept(&plan, &proposal, "a").unwrap();
+    accept(&plan, &proposal, "b").unwrap();
+    let doc = doc(&plan);
+    let t2 = doc.items.iter().find(|i| i.id == "t2").unwrap();
+    assert_eq!(t2.description.as_deref(), Some("First.\n\nSecond."));
+    assert_eq!(t2.artifact_ids, None);
+    let f2 = doc.items.iter().find(|i| i.id == "f2").unwrap();
+    assert_eq!((f2.description.as_deref(), f2.artifact_ids.as_deref()), (None, None));
+    assert!(!plan.h.root().path().join("plan/features").exists());
+}
+
+/// MPR-FR-GZSQ, MPR-FR-BUTS: a feature row that makes the Flow invalid
+/// writes no stories file and does not change the Flow.
+#[test]
+fn an_invalid_feature_row_writes_no_stories_file() {
+    let plan = flow_plan();
+    let mut feature = new_issue("Sign in");
+    feature.issue_type = Some("Feature".into());
+    feature.body = Some("The user signs in.".into());
+    // A feature carries no release (FGV-FR-ZUMC).
+    feature.release = Some("R1".into());
+    let proposal = record_flow(&plan, vec![create_row("a", feature)]);
+    let before = plan.h.read(FLOW);
+    let failed = accept(&plan, &proposal, "a").unwrap();
+    assert_eq!(row_of(&failed, "a").error.as_ref().unwrap().code, "flow_invalid");
+    assert_eq!(plan.h.read(FLOW), before);
+    assert!(!plan.h.root().path().join("plan/features").exists());
+}
+
+/// MPR-FR-GZSQ: the first paragraph is the lines up to the first blank line,
+/// after the blank lines at the start.
+#[test]
+fn the_first_paragraph_ends_at_the_first_blank_line() {
+    use crate::map_plan::flow_rows::first_paragraph;
+    assert_eq!(first_paragraph("One.\nTwo.\n\nThree."), "One.\nTwo.");
+    assert_eq!(first_paragraph("\n  \r\nOne.\r\n \r\nTwo."), "One.");
+    assert_eq!(first_paragraph("Only."), "Only.");
+    assert_eq!(first_paragraph("\n\n"), "");
+}

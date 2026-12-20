@@ -252,14 +252,22 @@ export interface ComparisonContent {
   onReject: () => Promise<boolean>;
 }
 
+/**
+ * DCR-FR-TLXH, EDT-FR-QWNB: what the request of a review shows. The pop-up
+ * compares two diagrams. The viewer shows the new diagram of the hunk alone.
+ */
+export type ComparisonMode = "compare" | "zoom";
+
 export interface ComparisonRequest {
   /** A new number for each opening, so each opening starts fresh. */
   id: number;
+  /** What the review opened: the pop-up or the viewer of the new diagram. */
+  mode: ComparisonMode;
   /** The review that owns the hunk. */
   owner: string;
   /** The state of the hunk when the pop-up opened. */
   openedState: string;
-  /** The Compare button that opened the pop-up (DCR-FR-UKMP). */
+  /** The Compare button or the Zoom button that opened it (DCR-FR-UKMP). */
   opener: HTMLElement | null;
   /** Where focus goes when the Compare button is gone: the document column. */
   fallback: HTMLElement | null;
@@ -301,8 +309,9 @@ export function holdComparison(held: boolean): void {
 }
 
 /**
- * DCR-FR-ESIY: open the comparison pop-up for one hunk. It closes every other
- * overlay as it opens (EDT-FR-TOVY, SNV-FR-56).
+ * DCR-FR-ESIY, DCR-FR-TLXH: open the comparison pop-up, or the viewer of the
+ * new diagram, for one hunk. It closes every other overlay as it opens
+ * (EDT-FR-TOVY, SNV-FR-56).
  */
 export function openComparison(
   owner: string,
@@ -310,13 +319,14 @@ export function openComparison(
   content: ComparisonContent,
   opener: HTMLElement | null,
   fallback: HTMLElement | null,
+  mode: ComparisonMode = "compare",
 ): void {
   comparison = null;
   comparisonHeld = false;
   closeDiagramRequest("other-overlay");
   opening?.();
-  comparison = { id: nextId++, owner, openedState, opener, fallback, content };
-  logInfo(["frontend"], "diagram comparison opened", {});
+  comparison = { id: nextId++, mode, owner, openedState, opener, fallback, content };
+  logInfo(["frontend"], "diagram comparison opened", { mode });
   emitComparison();
 }
 

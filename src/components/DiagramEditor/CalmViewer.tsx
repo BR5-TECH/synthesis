@@ -15,6 +15,8 @@ import {
 } from "../CalmDiagram/CalmInteractive";
 import { useCalmRead, type RenderedCalm } from "../CalmDiagram/useCalmRead";
 import type { CalmLayout } from "../../calm/types";
+import { PaneFailure } from "./ComparisonCalm";
+import { NO_DIAGRAM } from "./DiagramPreview";
 import { LegendToggle } from "./LegendToggle";
 import { OverlayFrame } from "./OverlayFrame";
 import type { DiagramEditorRequest } from "./store";
@@ -25,22 +27,78 @@ export const CALM_VIEWER_LABEL = "View CALM architecture";
 
 export function CalmViewerOverlay({ request }: { request: DiagramEditorRequest }) {
   const shownSource = useRef<string | null>(null);
-  const waitingRef = useRef<HTMLParagraphElement>(null);
   const { source, finish } = useFence(request, () => shownSource.current);
   shownSource.current = source;
+  return (
+    <CalmViewerView
+      source={source}
+      onClose={finish}
+      // EDT-FR-JRDD: a source that stops being a valid diagram closes the viewer.
+      onInvalid={() => finish("not-a-diagram")}
+    />
+  );
+}
+
+/**
+ * The viewer of one CALM source. `onInvalid` is called when the source stops
+ * being a valid diagram (EDT-FR-JRDD). Without it, the viewer stays open and
+ * shows the source and the error statement (EDT-FR-QWNB).
+ */
+export function CalmViewerView({
+  source,
+  onClose,
+  onInvalid,
+}: {
+  source: string;
+  onClose: (reason: "close" | "escape") => void;
+  onInvalid?: () => void;
+}) {
+  const waitingRef = useRef<HTMLParagraphElement>(null);
+  const failureRef = useRef<HTMLDivElement>(null);
   const { empty, settled, lastRendered } = useCalmRead(source);
 
   // EDT-FR-JRDD: a source that stops being a valid diagram closes the viewer.
   const invalid = empty || settled?.state === "error";
+  const invalidRef = useRef(onInvalid);
+  invalidRef.current = onInvalid;
   useEffect(() => {
-    if (!invalid) return;
+    if (!invalid || !invalidRef.current) return;
     logDebug(["frontend"], "the CALM viewer has no valid diagram", { empty });
-    finish("not-a-diagram");
-  }, [invalid, empty, finish]);
+    invalidRef.current();
+  }, [invalid, empty]);
+  const failed = onInvalid === undefined && invalid;
+  useEffect(() => {
+    if (failed) failureRef.current?.focus();
+  }, [failed]);
 
   // EDT-FR-LVFQ: while a changed source reads, the last diagram stays.
   const shown: RenderedCalm | null =
     settled?.state === "rendered" ? settled : invalid ? null : lastRendered;
+  if (failed) {
+    // EDT-FR-QWNB: the source and the statement, both as text.
+    return (
+      <OverlayFrame
+        label={CALM_VIEWER_LABEL}
+        className="diagram-viewer calm-viewer"
+        scrimTestId="diagram-viewer-scrim"
+        home={failureRef}
+        onClose={onClose}
+      >
+        <div ref={failureRef} className="diagram-viewer__failure" tabIndex={0}>
+          {settled?.state === "error" ? (
+            <PaneFailure
+              summary={settled.summary}
+              detail={settled.detail}
+              source={source}
+              label={CALM_VIEWER_LABEL}
+            />
+          ) : (
+            <p className="diagram-comparison__empty">{NO_DIAGRAM}</p>
+          )}
+        </div>
+      </OverlayFrame>
+    );
+  }
   if (!shown) {
     return (
       <OverlayFrame
@@ -48,7 +106,7 @@ export function CalmViewerOverlay({ request }: { request: DiagramEditorRequest }
         className="diagram-viewer calm-viewer"
         scrimTestId="diagram-viewer-scrim"
         home={waitingRef}
-        onClose={finish}
+        onClose={onClose}
       >
         <p ref={waitingRef} className="diagram-editor__statement" tabIndex={-1}>
           Reading the architecture…
@@ -56,7 +114,7 @@ export function CalmViewerOverlay({ request }: { request: DiagramEditorRequest }
       </OverlayFrame>
     );
   }
-  return <CalmViewerBody layout={shown.layout} finish={finish} />;
+  return <CalmViewerBody layout={shown.layout} finish={onClose} />;
 }
 
 function CalmViewerBody({
@@ -64,7 +122,7 @@ function CalmViewerBody({
   finish,
 }: {
   layout: CalmLayout;
-  finish: ReturnType<typeof useFence>["finish"];
+  finish: (reason: "close" | "escape") => void;
 }) {
   const ix = useCalmInteraction(layout);
 

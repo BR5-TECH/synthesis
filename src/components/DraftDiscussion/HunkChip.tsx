@@ -19,6 +19,8 @@ import { HUNK_ATTR } from "./hunkDecorations";
 
 /** DCR-FR-HBTM: the accessible name and the tooltip of Compare. */
 export const COMPARE_LABEL = "Compare diagrams";
+/** DCR-FR-TLXH: the accessible name and the tooltip of Zoom. */
+export const ZOOM_LABEL = "View proposed diagram";
 
 /** The chip's own height, so a deletion's chip sits inside the space it reserves. */
 const CHIP_H = 34;
@@ -31,6 +33,7 @@ export function HunkChip({
   onReject,
   onDiscuss,
   onCompare,
+  onZoom,
 }: {
   hunk: DecoratedHunk;
   /** The element the chip is positioned within — the document's scroller. */
@@ -44,6 +47,11 @@ export function HunkChip({
    * Compare button, which takes the focus back when the pop-up closes.
    */
   onCompare?: (opener: HTMLElement) => void;
+  /**
+   * DCR-FR-TLXH: opens the viewer of the new diagram of a diagram hunk. Given
+   * the Zoom button, which takes the focus back when the viewer closes.
+   */
+  onZoom?: (opener: HTMLElement) => void;
 }) {
   const [box, setBox] = useState<{ top: number; left: number } | null>(null);
   // DCR-FR-12: a rejected change can still be taken or talked about while its
@@ -52,14 +60,17 @@ export function HunkChip({
   const rejected = hunk.state === "rejected";
   const ref = useRef<HTMLDivElement>(null);
   const compareRef = useRef<HTMLButtonElement>(null);
+  const zoomRef = useRef<HTMLButtonElement>(null);
 
   // DCR-FR-UKMP: where the pop-up closes on a hunk that is decided, the chip
-  // goes with the hunk, and the focus that the Compare button holds goes to the
-  // document column. A layout cleanup runs while the button is still in place.
+  // goes with the hunk, and the focus that the Compare button or the Zoom
+  // button holds goes to the document column. A layout cleanup runs while the
+  // button is still in place.
   useLayoutEffect(
     () => () => {
       const host = hostRef.current;
-      if (!host || !compareRef.current || document.activeElement !== compareRef.current) return;
+      const held = document.activeElement;
+      if (!host || !held || (held !== compareRef.current && held !== zoomRef.current)) return;
       if (!host.hasAttribute("tabindex")) host.setAttribute("tabindex", "-1");
       host.focus({ preventScroll: true });
     },
@@ -201,6 +212,20 @@ export function HunkChip({
         >
           <Icon.SideBySide size={12} />
           <span>Compare</span>
+        </button>
+      )}
+      {/* DCR-FR-TLXH: the new diagram alone, large. A removal has none. */}
+      {hunk.diagram?.newSource != null && onZoom && (
+        <button
+          ref={zoomRef}
+          type="button"
+          className="btn btn--ghost btn--sm"
+          aria-label={ZOOM_LABEL}
+          title={ZOOM_LABEL}
+          onClick={(event) => onZoom(event.currentTarget)}
+        >
+          <Icon.Expand size={12} />
+          <span>Zoom</span>
         </button>
       )}
       {hunk.lost && (

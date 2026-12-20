@@ -247,6 +247,19 @@
   -webkit-user-select: none;
 }
 .diagram-viewer__area--dragging.doc { cursor: grabbing; }
+/* EDT-FR-QWNB: a source that does not render shows its source and the message
+   in the place of the drawing. */
+.diagram-viewer__failure {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  background: var(--doc-page-bg);
+}
+.diagram-viewer__failure:focus { outline: none; }
+.diagram-viewer__failure:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
 .diagram-viewer__area:focus { outline: none; }
 .diagram-viewer__area:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
 /* EDT-FR-LJAP, EDT-FR-MZIF: the transform scales from the top-left corner. */

@@ -252,9 +252,19 @@ describe("a diagram hunk of an Architecture file (CAD-FR-EZPB)", () => {
     expect(screen.getByTestId("architecture-view-toggle")).toHaveAccessibleName(
       "Show architecture source",
     );
-    for (const name of ["Accept", "Reject", "Compare diagrams"]) {
+    for (const name of ["Accept", "Reject", "Compare diagrams", "View proposed diagram"]) {
       expect(await screen.findByRole("button", { name })).toBeInTheDocument();
     }
+  });
+
+  it("CAD-FR-EZPB, DCR-FR-TLXH: Zoom shows the proposed architecture in the CALM viewer", async () => {
+    openArchitecture();
+    await drawnHunk();
+    fireEvent.click(await screen.findByRole("button", { name: "View proposed diagram" }));
+    const viewer = screen.getByRole("dialog", { name: "View CALM architecture" });
+    expect(await within(viewer).findByTestId("calm-flow")).toBeInTheDocument();
+    expect(within(viewer).getAllByText("Payment gateway").length).toBeGreaterThan(0);
+    expect(within(viewer).queryByRole("button", { name: "Accept" })).toBeNull();
   });
 
   it("CAD-FR-GLCQ: Compare shows the whole file before and after as CALM canvases", async () => {

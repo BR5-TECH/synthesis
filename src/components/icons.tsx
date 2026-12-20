@@ -1,6 +1,6 @@
 import type { ReactNode, SVGProps } from "react";
 
-import { ARCHITECTURE_GLYPH, CODE_GLYPH, DIAGRAM_GLYPH } from "./domIcons";
+import { ARCHITECTURE_GLYPH, CODE_GLYPH, DIAGRAM_GLYPH, EXPAND_GLYPH } from "./domIcons";
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number };
 
@@ -772,6 +772,13 @@ export const Icon = {
   Fit: (p: IconProps) => (
     <I {...p}>
       <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+    </I>
+  ),
+  /* DCR-FR-TLXH: the expand glyph of the View button of a diagram fence
+     (EDT-FR-YVAI), for the Zoom button of a diagram hunk. */
+  Expand: (p: IconProps) => (
+    <I {...p}>
+      <path d={EXPAND_GLYPH} />
     </I>
   ),
   /* DFV-FR-08: the three visualization modes. One column of stacked rows; two

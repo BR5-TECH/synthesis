@@ -1,34 +1,41 @@
-# Synthesis: High-Level Design
+<!-- center -->
+# Synthesis IDE
 
-This document is the north star of Synthesis. It states what the product must do, why each feature has value for the customer, and which parts of the architecture supply it. It holds the features that exist and the features that are planned.
+This document is the north star of Synthesis. It states what the product is for, why each capability has value for the customer, and which parts of the architecture supply it. It describes the target state only. It holds design decisions, not detailed requirements. The specifications define the detailed behavior. It does not track what is built. The delivery state of each feature comes from the plan, the runs, and the issues of the project.
 
-The document is describes the target state from high-level perspective.
+Synthesis is an IDE for HLD-driven development. The author and agents write the HLD first. The Factory then turns it into released work, and the author decides at each step.
 
 <!-- %%% -->
 ## Vision
 
 An engineer turns an idea into reviewed, committed work with AI, and stays the person who makes each decision. The engineer can do this at the desk, in several projects at the same time, or from a phone. A team shares one view of the projects, the plans, and the access rules.
 
+The main way to work is HLD-driven development. The author and agents write the high-level design (HLD) together. The HLD states the target state of the system. The Factory then decomposes the HLD into a roadmap of releases, milestones, and features. The author and agents plan each feature as tasks, and each task becomes a change request. Coding agents implement the change requests in runs, one after another or in parallel where the plan allows. The author stays at the helm and decides at each gate. The other capabilities of Synthesis (drafts, discussions, runs, work streams, the delivery plan, GitHub, OpenSpec, and remote control) are the building blocks of the Factory. They also work alone, and one draft can still go straight to a run.
+
 The product follows these principles:
 
-- **The author makes each decision.** An agent only asks and proposes. The author accepts or rejects each edit, each run, and each write to a main branch.
+- **The author makes each decision.** An agent only asks and proposes. The author accepts or rejects each edit, each feature, each change request, and each write to a main branch.
+- **The Factory works from a defined job.** No agent starts work that the author has not defined and approved. The author approves each feature and each change request before a run can start.
+- **The author sets the autonomy.** The author selects how runs start: step by step, in batches, or up to the next gate. The default is step by step.
 - **The author selects the AI.** The author selects the AI providers, the models, and the coding agent. Synthesis contains no model and sells no tokens.
-- **AI is isolated during the discussion.** A discussion agent has no access to the source code, the raw files, or a shell. It uses only the tools that the application supplies.
-- **Execution is unattended, but reviewed.** A coding agent works in an isolated sandbox. A second agent session reviews the work before the application commits it.
-- **All work stays in Git.** Drafts, notes, plans, and results are committed to the repository. The team gets them with a normal checkout.
-- **The work continues when the author is away.** The author sees and controls the work of the IDE from a phone. The relay that carries this traffic cannot read it.
+- **The IDE and the Factory are modular.** Each capability sits behind one contract. The author can use a different implementation agent, review agent, tracker, or sandbox with no change to the workflow. The rules that protect the author are the same for each module (see Extension points).
+- **One orchestrator drives delivery.** The Factory orchestrator is deterministic code. It decides when approved work may start. Agents plan, implement, and review, but they never orchestrate.
+- **AI is isolated during the discussion.** A discussion agent has no access to the source code, the raw files, or a shell. It uses only the tools that the application supplies. The planning agents of the Factory follow the same rule.
+- **Execution is unattended, but reviewed.** A coding agent works in an isolated sandbox. A second agent session reviews the work before the application commits it. After the review, a proof of delivery shows what changed.
+- **All work stays in Git.** The HLD, drafts, notes, change requests, and results are committed to the repository. A plan in a Flow file is committed too, and a plan in a tracker stays in the tracker. The team gets the work with a normal checkout.
+- **The work continues when the author is away.** The author sees, decides, and controls the work of the IDE from a phone. The relay that carries this traffic cannot read it.
 
 <!-- %%% -->
 ## Users and roles
 
-- **Author.** An engineer who turns an idea into a correct prompt, and then into committed work. The author works in the New Artifact tab, the discussions, the Runs panel, and the Changes panel.
-- **Architect.** Plans the delivery, and keeps the specifications and the architecture complete. The architect works in the Map tab, the Flow canvas, and the CALM diagrams.
+- **Author.** An engineer who turns an idea into a correct prompt, and then into committed work. The author works in the Dashboard, the New Artifact tab, the discussions, the Runs panel, and the Changes panel.
+- **Architect.** Writes the HLD with agents, approves the roadmap and its features, and keeps the specifications and the architecture complete. The architect works in the Dashboard, the Map tab, the Flow canvas, and the CALM diagrams.
 - **Reviewer.** Examines what an agent changed before the work reaches the base branch. The reviewer uses the Diff viewer, the run region, and the pull request window.
-- **Remote author** (target). The author away from the desk. The remote author follows the work, answers agents, and starts graduations from a phone.
-- **Team member** (target). A person in a team or an organization on the team server. A team member gets access to a project through a grant to them, to their team, or to their organization.
-- **Team administrator** (target). Manages the teams, the organizations, the invitations, and the access to projects.
+- **Remote author.** The author away from the desk. The remote author follows the work, decides in the decision inbox, answers agents, and starts implementation runs from a phone.
+- **Team member.** A person in a team or an organization on the team server. A team member gets access to a project through a grant to them, to their team, or to their organization.
+- **Team administrator.** Manages the teams, the organizations, the invitations, and the access to projects.
 
-Today one author uses the application on one computer. Team work goes through Git and GitHub.
+One person can hold several roles. On a small project, one person is the author, the architect, and the reviewer.
 
 <!-- %%% -->
 ## Architecture
@@ -39,7 +46,7 @@ Synthesis has three main parts:
 
 - **The desktop application.** A Tauri 2 application with two processes. The **Synthesis UI** (React 19, TypeScript) runs in the webview. It has no direct access to the disk, to Git, or to the network. The **Synthesis core** (Rust) does all the work: files, Git, secrets, AI calls, agent sandboxes, and GitHub. The UI sends each request to the core as a command, and the core sends updates back as events.
 - **The agent sandbox.** A Docker container, a Microsandbox microVM, or the dev container of the project, on the computer of the author or remotely. A coding agent CLI runs in it and can write only to the working copy of its run.
-- **The Synthesis server** (partial). A Rust service in a Linux container image. It has two halves. The **relay** connects IDE workers and remote clients, and routes encrypted traffic that it cannot read. The **application service** owns identity, teams, organizations, project access, and the project data that a remote client reads.
+- **The Synthesis server.** A Rust service in a Linux container image. It has two halves. The **relay** connects IDE workers and remote clients, and routes encrypted traffic that it cannot read. The **application service** owns identity, teams, organizations, project access, and the project data that a remote client reads.
 
 ### Architecture principles
 
@@ -51,12 +58,38 @@ These decisions stay true in the target state:
 - Each external system is behind a trait in the core. Tests replace it with a fake. A new vendor needs only one new adapter.
 - Git is the store of all shared work. The application commits drafts, notes, and results to the repository.
 - Each remote message is encrypted from end to end. The relay reads only the routing data.
-- The server uses a hexagonal design. A durable store replaces the memory store with no change to the API.
+- The Factory adds no second source of truth. It reads and writes the HLD, the plan, the change requests, and the runs through the existing modules of the core.
+- The server uses a hexagonal design. The application service keeps its records in a durable store behind a port, so the API does not depend on the store.
 - Each requirement in `specifications/` has an identifier. Code and tests cite it, and a check in CI finds each broken citation.
+
+### Extension points
+
+Synthesis is modular. Each capability area sits behind one contract, and an area can be absent. For example, a project can work with no voice, no OpenSpec, and no remote worker. The author chooses among the adapters in Settings. The UI shows each choice in the same places, with no special screen for one vendor. Synthesis loads no third-party code into the core. An adapter is built into the application, or it is a protocol agent that runs outside the core.
+
+These are the extension points:
+
+- **Implementation agent.** A CLI backend (Claude Code or Codex) or a protocol agent (A2A or ACP).
+- **Review agent.** The same contract as the implementation agent, with a different role. One run can use several review agents in parallel.
+- **Planning agent and AI provider.** A persona with a model, on OpenRouter, Anthropic, OpenAI, or a custom gateway.
+- **Plan tracker.** A GitHub Project, a Flow file, or another tracker through one adapter.
+- **Change-request format.** An OpenSpec change or a draft.
+- **Sandbox runtime.** Docker, Microsandbox, or the dev container of the project.
+- **Voice provider and MCP tools.**
+
+These rules are fixed. No adapter can change them:
+
+- The author approves each feature, each change request, and each write to a main branch.
+- A backend writes only in the working copy of its run. The host makes all commits.
+- Planning and discussion agents have no access to the source code and no shell.
+- A secret reaches only the executor, at launch.
+- A review runs in a new session, with no context of the work turn.
+- An agent cannot approve, start a run, raise the autonomy level, or merge.
+- Each backend returns the same normalized result, and the same events, logs, and cost records. Cost limits and activity views work for each backend.
+- Each backend declares what it can do: the kinds of turn, resume from a checkpoint, a structured verdict, and cost reporting. The Factory refuses a role that a backend cannot fill, and it tells the author why.
 
 ### System context
 
-The diagram shows the target state. 
+The diagram shows the target state.
 
 ```calm
 {
@@ -70,7 +103,7 @@ The diagram shows the target state.
       "unique-id": "author",
       "node-type": "actor",
       "name": "Author",
-      "description": "The engineer who writes the prompts and decides each proposal, at the desk or on a phone."
+      "description": "The engineer who writes the HLD and the prompts and decides each proposal, at the desk or on a phone."
     },
     {
       "unique-id": "team-member",
@@ -89,35 +122,32 @@ The diagram shows the target state.
       "node-type": "webclient",
       "name": "Synthesis UI",
       "description": "React and TypeScript in the Tauri webview. One OS window for each open project.",
-      "metadata": { "status": "partial", "customer-value": "One workspace for prompts, discussions, runs, plans, and Git." }
+      "metadata": { "customer-value": "One workspace for the HLD, prompts, discussions, runs, plans, and Git." }
     },
     {
       "unique-id": "synthesis-core",
       "node-type": "service",
       "name": "Synthesis core",
-      "description": "The Rust backend. It owns all files, Git, secrets, AI calls, and agent sandboxes. It is also the relay worker of the IDE.",
-      "metadata": { "status": "partial", "customer-value": "One trusted place that enforces the limits of each agent." }
+      "description": "The Rust backend. It owns all files, Git, secrets, AI calls, and agent sandboxes. It runs the Factory orchestrator. It is also the relay worker of the IDE.",
+      "metadata": { "customer-value": "One trusted place that enforces the limits of each agent." }
     },
     {
       "unique-id": "project-repository",
       "node-type": "data-asset",
       "name": "Project repository",
-      "description": "The Git repository of the project, with its .synthesis folder of drafts, notes, and settings.",
-      "metadata": { "status": "delivered" }
+      "description": "The Git repository of the project, with its HLD and its .synthesis folder of drafts, notes, and settings."
     },
     {
       "unique-id": "graduation-store",
       "node-type": "database",
-      "name": "Graduation store",
-      "description": "The run queues, run records, run logs, and stream worktrees in the ~/.synthesis folder.",
-      "metadata": { "status": "delivered" }
+      "name": "Implementation store",
+      "description": "The run queues, run records, run logs, stream worktrees, and Factory state in the ~/.synthesis folder."
     },
     {
       "unique-id": "os-keyring",
       "node-type": "database",
       "name": "OS keyring",
-      "description": "One keyring entry that holds every secret of the application.",
-      "metadata": { "status": "delivered" }
+      "description": "One keyring entry that holds every secret of the application."
     },
     {
       "unique-id": "container-runtime",
@@ -129,15 +159,15 @@ The diagram shows the target state.
       "unique-id": "agent-sandbox",
       "node-type": "service",
       "name": "Agent sandbox",
-      "description": "A hardened Docker container for each turn, a process in the microVM of the queue, or one exec in the dev container of the queue. It runs Claude Code or Codex on the working copy of the run.",
-      "metadata": { "status": "delivered", "customer-value": "Unattended work that cannot write outside its working copy." }
+      "description": "A hardened Docker container for each turn, a process in the microVM of the queue, or one exec in the dev container of the queue. It runs the coding agent CLI of the role, for example Claude Code or Codex, on the working copy of the run.",
+      "metadata": { "customer-value": "Unattended work that cannot write outside its working copy." }
     },
     {
       "unique-id": "phone",
       "node-type": "webclient",
       "name": "Remote client",
       "description": "The app on the phone of the author. It pairs with one IDE by a QR code.",
-      "metadata": { "status": "planned", "customer-value": "The author follows and controls the work when away from the desk." }
+      "metadata": { "customer-value": "The author follows, decides, and controls the work when away from the desk." }
     },
     {
       "unique-id": "server-host",
@@ -149,36 +179,39 @@ The diagram shows the target state.
       "unique-id": "synthesis-server",
       "node-type": "system",
       "name": "Synthesis server",
-      "description": "One Rust service with two halves: the relay and the application service.",
-      "metadata": { "status": "partial" }
+      "description": "One Rust service with two halves: the relay and the application service. It can also host an optional headless Factory worker."
     },
     {
       "unique-id": "relay",
       "node-type": "service",
       "name": "Relay",
-      "description": "Connects IDE workers and remote clients. It routes encrypted messages and cannot read them.",
-      "metadata": { "status": "partial" }
+      "description": "Connects IDE workers and remote clients. It routes encrypted messages and cannot read them."
     },
     {
       "unique-id": "application-service",
       "node-type": "service",
       "name": "Application service",
       "description": "Users, teams, organizations, invitations, devices, project access, drafts, and conversations.",
-      "metadata": { "status": "partial", "customer-value": "One access model for each project, team, and device." }
+      "metadata": { "customer-value": "One access model for each project, team, and device." }
+    },
+    {
+      "unique-id": "factory-worker",
+      "node-type": "service",
+      "name": "Headless Factory worker",
+      "description": "Optional. It hosts the same Factory orchestrator as the IDE, with the same gates and rules, for the projects that the author hands to it. It keeps the work going while the IDE is closed.",
+      "metadata": { "customer-value": "The Factory continues when the author is away and the IDE is closed." }
     },
     {
       "unique-id": "server-store",
       "node-type": "database",
       "name": "Server store",
-      "description": "The durable store of the application service. Today the records are in memory.",
-      "metadata": { "status": "planned" }
+      "description": "The durable store of the application service."
     },
     {
       "unique-id": "identity-provider",
       "node-type": "system",
       "name": "Identity provider",
-      "description": "The OIDC provider of the team.",
-      "metadata": { "status": "planned" }
+      "description": "The OIDC provider of the team."
     },
     {
       "unique-id": "cloud-services",
@@ -190,36 +223,31 @@ The diagram shows the target state.
       "unique-id": "ai-api-providers",
       "node-type": "system",
       "name": "AI API providers",
-      "description": "OpenRouter, Anthropic, OpenAI, or a custom gateway. They answer the discussion turns.",
-      "metadata": { "status": "delivered" }
+      "description": "OpenRouter, Anthropic, OpenAI, or a custom gateway. They answer the discussion and planning turns."
     },
     {
       "unique-id": "agent-vendors",
       "node-type": "system",
       "name": "Agent vendor services",
-      "description": "The services that Claude Code and Codex call from the sandbox.",
-      "metadata": { "status": "delivered" }
+      "description": "The services that the agent CLIs, such as Claude Code and Codex, call from the sandbox."
     },
     {
       "unique-id": "voice-providers",
       "node-type": "system",
       "name": "Voice AI providers",
-      "description": "Speech-to-text and text-to-speech, Realtime first. A local server is also possible.",
-      "metadata": { "status": "delivered" }
+      "description": "Speech-to-text and text-to-speech, Realtime first. A local server is also possible."
     },
     {
       "unique-id": "github",
       "node-type": "system",
       "name": "GitHub",
-      "description": "Issues, GitHub Projects, pull requests, and Git over HTTPS.",
-      "metadata": { "status": "delivered" }
+      "description": "Issues, GitHub Projects, pull requests, and Git over HTTPS. Another tracker, such as Jira or Linear, can hold the plan in its place."
     },
     {
       "unique-id": "mcp-servers",
       "node-type": "system",
       "name": "MCP servers",
-      "description": "Local or remote tools of the team, for example a tracker or a database.",
-      "metadata": { "status": "delivered" }
+      "description": "Local or remote tools of the team, for example a tracker or a database."
     }
   ],
   "relationships": [
@@ -251,7 +279,7 @@ The diagram shows the target state.
       "unique-id": "server-halves",
       "description": "Contains",
       "relationship-type": {
-        "composed-of": { "container": "synthesis-server", "nodes": ["relay", "application-service"] }
+        "composed-of": { "container": "synthesis-server", "nodes": ["relay", "application-service", "factory-worker"] }
       }
     },
     {
@@ -301,7 +329,7 @@ The diagram shows the target state.
     },
     {
       "unique-id": "core-to-store",
-      "description": "Keeps runs and stream worktrees",
+      "description": "Keeps runs, stream worktrees, and Factory state",
       "relationship-type": {
         "connects": { "source": { "node": "synthesis-core" }, "destination": { "node": "graduation-store" } }
       }
@@ -330,7 +358,7 @@ The diagram shows the target state.
     },
     {
       "unique-id": "core-to-ai-api",
-      "description": "Discussion turns",
+      "description": "Discussion and planning turns",
       "protocol": "HTTPS",
       "relationship-type": {
         "connects": { "source": { "node": "synthesis-core" }, "destination": { "node": "ai-api-providers" } }
@@ -409,7 +437,7 @@ The diagram shows the target state.
         { "relationship-unique-id": "ui-to-core", "sequence-number": 2, "description": "The UI sends the comment to the core." },
         { "relationship-unique-id": "core-to-ai-api", "sequence-number": 3, "description": "The persona answers and proposes edits." },
         { "relationship-unique-id": "core-to-repository", "sequence-number": 4, "description": "The author accepts edits, and the core saves the draft." },
-        { "relationship-unique-id": "core-to-store", "sequence-number": 5, "description": "The author graduates the draft, and the core queues a run." },
+        { "relationship-unique-id": "core-to-store", "sequence-number": 5, "description": "The author implements the draft, and the core queues a run." },
         { "relationship-unique-id": "core-to-sandbox", "sequence-number": 6, "description": "The core starts the work turn and then the review turn." },
         { "relationship-unique-id": "sandbox-to-vendors", "sequence-number": 7, "description": "The agent does the work with its own model." },
         { "relationship-unique-id": "core-to-repository", "sequence-number": 8, "description": "After a ready review, the core commits on the stream branch." },
@@ -419,7 +447,7 @@ The diagram shows the target state.
     {
       "unique-id": "control-a-run-from-a-phone",
       "name": "Control a run from a phone",
-      "description": "Planned. The author answers a run that waits for them, from the phone.",
+      "description": "The author answers a run that waits for them, from the phone.",
       "transitions": [
         { "relationship-unique-id": "core-to-relay", "sequence-number": 1, "description": "The IDE sends the question of the run as an encrypted message." },
         { "relationship-unique-id": "phone-to-relay", "sequence-number": 2, "description": "The relay gives the message to the phone.", "direction": "destination-to-source" },
@@ -461,8 +489,7 @@ The diagram shows the capability areas inside the desktop application, in the ta
       "unique-id": "workspace-surfaces",
       "node-type": "webclient",
       "name": "Workspace surfaces",
-      "description": "Editor, New Artifact tab, discussions, Map tab, Runs panel, Changes panel, Git panel.",
-      "metadata": { "status": "delivered" }
+      "description": "Dashboard with the Factory, editor, New Artifact tab, discussions, Map tab, Runs panel, Changes panel, Git panel."
     },
     {
       "unique-id": "backend",
@@ -474,85 +501,85 @@ The diagram shows the capability areas inside the desktop application, in the ta
       "unique-id": "project-sessions",
       "node-type": "service",
       "name": "Project sessions",
-      "description": "One isolated session for each open project. Today the core holds one session.",
-      "metadata": { "status": "partial", "customer-value": "Several projects work at the same time and never mix." }
+      "description": "One isolated session for each open project.",
+      "metadata": { "customer-value": "Several projects work at the same time and never mix." }
+    },
+    {
+      "unique-id": "factory",
+      "node-type": "service",
+      "name": "Factory orchestrator",
+      "description": "Turns the HLD into released work. It links each HLD feature to its roadmap item, change request, run, and task branch. It keeps the autonomy settings, the cost limits, the decision inbox, and the work queue. It starts only approved work.",
+      "metadata": { "customer-value": "One design drives the whole product, and the author decides at each gate." }
     },
     {
       "unique-id": "authoring",
       "node-type": "service",
       "name": "Authoring",
-      "description": "Drafts, artifacts, notes, comments, proposals, version history, and statistics.",
-      "metadata": { "status": "delivered", "customer-value": "Prompts that the author refines safely and can compare with earlier versions." }
+      "description": "The HLD, drafts, artifacts, notes, comments, proposals, version history, and statistics.",
+      "metadata": { "customer-value": "Prompts that the author refines safely and can compare with earlier versions." }
     },
     {
       "unique-id": "discussion-engine",
       "node-type": "service",
       "name": "Discussion engine",
-      "description": "Agent personas, agent groups, the conversation loop, and the model tools.",
-      "metadata": { "status": "delivered", "customer-value": "AI collaborators that ask, advise, and propose, but never decide." }
+      "description": "Agent personas, agent groups, planning agents, the conversation loop, and the model tools.",
+      "metadata": { "customer-value": "AI collaborators that ask, advise, and propose, but never decide." }
     },
     {
       "unique-id": "knowledge",
       "node-type": "service",
       "name": "Knowledge indexes",
-      "description": "BM25 indexes, optional embeddings, skills, the Documents collection, and MCP connections.",
-      "metadata": { "status": "delivered" }
+      "description": "BM25 indexes, optional embeddings, skills, the Documents collection, and MCP connections."
     },
     {
       "unique-id": "voice",
       "node-type": "service",
       "name": "Voice",
-      "description": "Speech-to-text and text-to-speech for discussions.",
-      "metadata": { "status": "delivered" }
+      "description": "Speech-to-text and text-to-speech for discussions."
     },
     {
       "unique-id": "graduation-engine",
       "node-type": "service",
-      "name": "Graduation engine",
+      "name": "Implementation engine",
       "description": "The run queue, the state machine, the executor, escalation, and run logs.",
-      "metadata": { "status": "delivered", "customer-value": "Reviewed work with no supervision, which survives a restart." }
+      "metadata": { "customer-value": "Reviewed work with no supervision, which survives a restart." }
     },
     {
       "unique-id": "streams-git",
       "node-type": "service",
       "name": "Work streams and Git",
-      "description": "Streams, update and merge runs, changes, commits, push, pull, and history.",
-      "metadata": { "status": "delivered" }
+      "description": "Streams, update and merge runs, changes, commits, push, pull, and history."
     },
     {
       "unique-id": "delivery",
       "node-type": "service",
       "name": "Delivery planning",
-      "description": "Flow documents, the GitHub delivery plan, overlap analysis, and the specification index.",
-      "metadata": { "status": "delivered" }
+      "description": "Flow documents, the tracker delivery plan, overlap analysis, and the specification index."
     },
     {
       "unique-id": "github-integration",
       "node-type": "service",
       "name": "GitHub integration",
-      "description": "Issue publication, ready tasks, pull requests, and tokens.",
-      "metadata": { "status": "delivered" }
+      "description": "Issue publication, ready tasks, pull requests, and tokens."
     },
     {
       "unique-id": "openspec",
       "node-type": "service",
       "name": "OpenSpec mode",
-      "description": "The OpenSpec CLI seam, change runs, plan updates, and archive.",
-      "metadata": { "status": "delivered" }
+      "description": "The OpenSpec CLI seam, change runs, plan updates, and archive."
     },
     {
       "unique-id": "remote-worker",
       "node-type": "service",
       "name": "Remote worker",
       "description": "Connects the IDE to the relay, exposes the open projects, and runs each remote request through the same operations as the UI.",
-      "metadata": { "status": "planned", "customer-value": "The phone uses the same rules as the desktop." }
+      "metadata": { "customer-value": "The phone uses the same rules as the desktop." }
     },
     {
       "unique-id": "foundation",
       "node-type": "service",
       "name": "Security foundation",
-      "description": "FsAccess, the secret vault, logging, progress, and notifications.",
-      "metadata": { "status": "delivered" }
+      "description": "FsAccess, the secret vault, logging, progress, and notifications."
     },
     {
       "unique-id": "repository",
@@ -564,7 +591,7 @@ The diagram shows the capability areas inside the desktop application, in the ta
       "unique-id": "ai-provider",
       "node-type": "system",
       "name": "AI API provider",
-      "description": "The provider that the project uses for discussions."
+      "description": "The provider that the project uses for discussions and planning."
     },
     {
       "unique-id": "relay",
@@ -587,7 +614,7 @@ The diagram shows the capability areas inside the desktop application, in the ta
       "relationship-type": {
         "composed-of": {
           "container": "backend",
-          "nodes": ["project-sessions", "authoring", "discussion-engine", "knowledge", "voice", "graduation-engine", "streams-git", "delivery", "github-integration", "openspec", "remote-worker", "foundation"]
+          "nodes": ["project-sessions", "factory", "authoring", "discussion-engine", "knowledge", "voice", "graduation-engine", "streams-git", "delivery", "github-integration", "openspec", "remote-worker", "foundation"]
         }
       }
     },
@@ -610,6 +637,41 @@ The diagram shows the capability areas inside the desktop application, in the ta
       "description": "Comments and decisions",
       "relationship-type": {
         "connects": { "source": { "node": "project-sessions" }, "destination": { "node": "authoring" } }
+      }
+    },
+    {
+      "unique-id": "sessions-to-factory",
+      "description": "Factory commands and decisions of one project",
+      "relationship-type": {
+        "connects": { "source": { "node": "project-sessions" }, "destination": { "node": "factory" } }
+      }
+    },
+    {
+      "unique-id": "factory-to-discussion",
+      "description": "Starts planning agent turns and the Factory Floor thread",
+      "relationship-type": {
+        "connects": { "source": { "node": "factory" }, "destination": { "node": "discussion-engine" } }
+      }
+    },
+    {
+      "unique-id": "factory-to-delivery",
+      "description": "Reads and writes the roadmap",
+      "relationship-type": {
+        "connects": { "source": { "node": "factory" }, "destination": { "node": "delivery" } }
+      }
+    },
+    {
+      "unique-id": "factory-to-openspec",
+      "description": "Creates change requests",
+      "relationship-type": {
+        "connects": { "source": { "node": "factory" }, "destination": { "node": "openspec" } }
+      }
+    },
+    {
+      "unique-id": "factory-to-graduation",
+      "description": "Starts approved runs",
+      "relationship-type": {
+        "connects": { "source": { "node": "factory" }, "destination": { "node": "graduation-engine" } }
       }
     },
     {
@@ -643,7 +705,7 @@ The diagram shows the capability areas inside the desktop application, in the ta
     },
     {
       "unique-id": "authoring-to-graduation",
-      "description": "Graduates a draft",
+      "description": "Implements a draft",
       "relationship-type": {
         "connects": { "source": { "node": "authoring" }, "destination": { "node": "graduation-engine" } }
       }
@@ -728,6 +790,33 @@ The diagram shows the capability areas inside the desktop application, in the ta
         { "relationship-unique-id": "authoring-to-discussion", "sequence-number": 7, "description": "The proposal returns to the draft.", "direction": "destination-to-source" },
         { "relationship-unique-id": "authoring-to-foundation", "sequence-number": 8, "description": "The author accepts a hunk, and the draft and its history are saved." }
       ]
+    },
+    {
+      "unique-id": "hld-to-released-work",
+      "name": "HLD to released work",
+      "description": "The author and agents turn the HLD into approved tasks, and coding agents build them. The author decides at each gate.",
+      "transitions": [
+        { "relationship-unique-id": "author-uses-surfaces", "sequence-number": 1, "description": "The author opens the Dashboard and asks a planning agent to decompose the HLD." },
+        { "relationship-unique-id": "surfaces-to-sessions", "sequence-number": 2, "description": "The window sends the request to the session of its project." },
+        { "relationship-unique-id": "sessions-to-factory", "sequence-number": 3, "description": "The Factory orchestrator takes the request." },
+        { "relationship-unique-id": "factory-to-discussion", "sequence-number": 4, "description": "A planning agent proposes releases, milestones, and features from the HLD. The author approves each feature." },
+        { "relationship-unique-id": "factory-to-delivery", "sequence-number": 5, "description": "The approved roadmap is saved in the plan of the project." },
+        { "relationship-unique-id": "factory-to-openspec", "sequence-number": 6, "description": "Each task becomes a change request. The author approves each change request." },
+        { "relationship-unique-id": "factory-to-graduation", "sequence-number": 7, "description": "The Factory starts the approved runs as the autonomy level allows." },
+        { "relationship-unique-id": "graduation-to-streams", "sequence-number": 8, "description": "After a ready review, the core commits on the task branch. The author decides the merge." }
+      ]
+    },
+    {
+      "unique-id": "drive-the-factory-with-the-agent",
+      "name": "Drive the Factory with the agent",
+      "description": "The author asks the Factory Floor to add a defect to the work queue. The agent only proposes, and the author decides.",
+      "transitions": [
+        { "relationship-unique-id": "author-uses-surfaces", "sequence-number": 1, "description": "The author asks the Factory Floor on the Dashboard to add a defect." },
+        { "relationship-unique-id": "surfaces-to-sessions", "sequence-number": 2, "description": "The window sends the request to the session of its project." },
+        { "relationship-unique-id": "sessions-to-factory", "sequence-number": 3, "description": "The Factory orchestrator takes the request." },
+        { "relationship-unique-id": "factory-to-discussion", "sequence-number": 4, "description": "The Factory Floor proposes the new item and its place in the queue. It has no tool to approve or to start a run." },
+        { "relationship-unique-id": "factory-to-delivery", "sequence-number": 5, "description": "The author accepts the proposal. The item enters the plan as proposed, with its edges and priority, and it still needs approval before a run." }
+      ]
     }
   ]
 }
@@ -735,13 +824,13 @@ The diagram shows the capability areas inside the desktop application, in the ta
 
 ### The main path of value
 
-All the capabilities serve one path: from an idea to a pull request. Each stage keeps its data, so the author can stop and continue later.
+All the capabilities serve two connected paths. The Factory path goes from the HLD to released work (see the Factory capability). The single-task path, shown here, goes from one idea to a pull request. The Factory repeats the single-task path for each task. Each stage keeps its data, so the author can stop and continue later.
 
 ```mermaid
 flowchart TD
     draft["1. Draft<br/>one Markdown prompt"]
     discuss["2. Discussion<br/>personas ask and propose"]
-    run["3. Graduation run<br/>work turn, then review turn"]
+    run["3. Implementation run<br/>work turn, review turn, then proof"]
     stream["4. Work stream<br/>branch and working copy"]
     merge{"5. Merge into<br/>the base branch"}
     mergerun["Merge run<br/>an agent resolves conflicts"]
@@ -751,7 +840,7 @@ flowchart TD
 
     draft --> discuss
     discuss -- "author accepts or rejects" --> draft
-    draft -- "Graduate" --> run
+    draft -- "Implement" --> run
     run -- "revise" --> run
     run -- "ready: commit" --> stream
     stream --> merge
@@ -766,23 +855,118 @@ flowchart TD
 <!-- %% -->
 ## Capabilities
 
-Each capability starts with its value for the customer. Then it lists its features with their IDs and status. The architecture notes name the main parts and the owner specifications.
+Each capability starts with its value for the customer. Then it lists its features. Each feature states one design decision. The detailed behavior, the rules of the UI, and the acceptance criteria belong to the specifications. The architecture notes name the main parts.
+
+### Factory
+
+**Value:** the author drives a whole product from one design. The author and agents write the HLD, which states the target state. The Factory turns the HLD into a roadmap, the roadmap into tasks, and the tasks into reviewed commits. The author approves the work before agents start, and decides at each gate. The author gets the speed of unattended agents and keeps control.
+
+The Factory is the lead capability. It is built on the other capabilities. It adds no second source of truth and no separate way to work. It uses the same drafts, discussions, plans, runs, and work streams, with the same rules.
+
+**The work hierarchy:**
+
+- A **release** is a logical unit of delivery. It holds one or more milestones. It can also hold defects.
+- A **milestone** holds one or more features. It can also hold defects.
+- A **feature** holds one or more tasks.
+- A **task** is one job for a coding agent. It is captured as a change request.
+- A **defect** is a fix that belongs to a release or to a milestone. It is planned and run like a task.
+
+**The stages:**
+
+1. **Define.** The author and agents write the HLD.
+2. **Decompose.** A planning agent proposes releases, milestones, and features. The author approves each feature.
+3. **Plan.** Each approved feature is split into tasks. Each task is a change request, and the author approves it.
+4. **Build.** Coding agents implement the approved change requests in runs, in parallel where the plan allows.
+5. **Integrate.** The task branches merge into the base branch. The author decides each write to a main branch.
+6. **Release.** A release is complete when all its milestones and defects are done.
+7. **Reconcile.** After a merge, an agent compares the delivered work with the HLD and proposes updates to the HLD or to the plan. The author decides.
+
+- **FA-1 HLD.** The HLD is a document in the repository. The author and agents edit it in a discussion. An agent proposes hunks, and the author decides each one, as in any discussion. Each feature of the HLD has a stable ID that the author chooses.
+  - **HLD tree.** The author names the HLD files of a project in the project settings. A small project has one file. A larger project can have one program HLD and one HLD for each component. The author decides how to frame the work. A feature ID is unique in all the HLD files of the project.
+- **FA-2 Roadmap from the HLD.** A planning agent proposes releases, milestones, and features from the HLD. Each item cites the HLD feature that it delivers. The author decides each item. A planning agent reads the HLD, the specifications, and the plan. It has no access to the source code, and it only proposes.
+  - **Release.** A release is a group of milestones in the plan. The UI shows it as a label above its milestones. It adds no new kind of plan item.
+  - **Stories.** A large feature has stories and scenarios. They stay where the tracker keeps the text of the feature: in a file in Git for a Flow plan, and in the issue body for a GitHub Project.
+- **FA-3 Feature approval.** The author approves each feature before it is planned into tasks. A feature that is not approved gets no tasks and no runs.
+- **FA-4 Change requests.** For an approved feature, an agent and the author plan the tasks. Each task is a change request: an OpenSpec change when OpenSpec mode is on, and a draft otherwise. In the tracker it is a task, for example a GitHub issue. A task states what the system must do and which qualities it must have, not how to build it. The implementation agent plans the low-level work in its work turn. The author approves each change request. No run starts without an approved change request.
+- **FA-5 Autonomy levels.** The author sets the autonomy level for a project, and can set it for a milestone. At each level, the author approves each feature and each change request, answers the questions of agents, and decides each write to a main branch. The level controls only how approved work starts:
+  - **Step by step.** The author starts each run. This is the default.
+  - **Batch.** The author starts a group of approved change requests with one decision. The decision shows the spend so far, the limit, the concurrency, the pass budget, and the overlaps.
+  - **Run to the next gate.** An approved change request starts when the work that blocks it is done. The Factory stops at the next gate.
+- **FA-6 Parallel implementation.** The Factory runs approved change requests as implementation runs. Tasks that no edge orders and that change different areas run in parallel, each on its own branch. A task waits for the tasks that block it. The overlap analysis shows file conflicts before the author starts a batch. Each run keeps its work and review passes.
+- **FA-7 Decision inbox.** One list shows everything that waits for the author: HLD hunks, features, change requests, queue proposals of the Factory Floor, batch starts, run questions, failed runs, the cost gate, merges, and the HLD gaps. The list puts first what blocks work. Each item opens the place where the work is. The author decides from the desktop or from the phone.
+- **FA-8 Failures.** When a run fails, or its review does not end inside the pass budget, the run stops and asks the author. The failed task goes to the decision inbox. Tasks that depend on it wait. Other runs continue. The author can answer, restart the run, re-plan the task, or amend the HLD.
+- **FA-9 Traceability and reconciliation.** Each HLD feature links to its roadmap items, change requests, runs, and commits. The HLD changes often, so the Factory keeps a gap analysis up to date: the HLD features that have no plan item, and the features whose text changed after their plan items were made. The gap analysis is a reminder on the Dashboard and one item in the decision inbox. An HLD change does not pause the work and does not block an item. The author decides what to re-plan. The Reconcile stage keeps the HLD true to the delivered work.
+- **FA-10 Cost and limits.** The Factory shows no forecast. It reports the spend that is known: tokens always, and money where the vendor reports it. A live view shows the spend against the limit. The run limits of the project apply. The author can set a cost limit for a milestone or a release, in money, in tokens, or in both. The Factory checks the limit after each turn. At the first limit that is reached, it pauses new runs and asks the author. Runs in flight continue. The author can also pause all new runs at any time.
+- **FA-11 Factory on the Dashboard.** The Factory has no tab of its own. The Dashboard is the first tab of a project, and the Factory is its main content. It shows the line from the HLD to merged work, the delivery widget with its releases, the decision inbox, the work queue, the Factory Floor, the spend, and the pause control. The Map tab, the Runs panel, and the Changes panel show the same work in more detail. A Factory in a background project keeps working, like each background project.
+- **FA-12 Roadmap in the tracker of the project.** The roadmap is the delivery plan. The author chooses its home for each project: a GitHub Project or a Flow file in Git. A tracker such as Jira or Linear needs only one adapter. The Factory works in the same way with each tracker.
+- **FA-13 Work queue.** The Dashboard shows the work queue: the planned releases, milestones, features, tasks, and defects, with their state. The queue is a view of the delivery plan. It is not a second list. An agent proposes the order from the requirements of the features, and the author decides each dependency edge.
+  - **Order.** Dependency edges set the order. A priority breaks ties. Edges and priorities are in the shared plan, so each member of the team sees the same queue. A Flow file stores the priority as a field of the item. A GitHub Project stores it in its `Priority` field where the Project has one, and in a `priority:` label otherwise; the edges are blocked-by relations.
+  - **Rearrange.** The author moves items, edges, and priorities. The queue shows the effect of a move before the author confirms it, including new overlaps. A change of order keeps the approval of an item. A change of scope resets it.
+  - **Views.** Compact lanes are the default view. The full Flow graph is optional. The lanes are also the phone view.
+  - **Consistency.** An edit names the revision of the plan that the author saw. A stale edit is refused.
+- **FA-14 Factory Floor.** The Dashboard has a docked thread with an agent: the Factory Floor. The author drives the Factory by talking to this agent, in text or by voice. Each other Factory surface has the same docked discussion, with an agent that knows the context of that surface.
+  - **Role slots.** Planning, the Factory Floor, reconcile, and architecture are role slots. A new project fills each slot with the one default agent of the author. The author can assign another agent persona to a slot later. One agent is enough. The IDE gives each slot a prompt of its own. Each thread is a project-level discussion (DR-3). It supports agent groups and skills (KN-2), like each other agent.
+  - **Sees.** Each docked discussion shows what the agent sees. The line follows the selection of the author.
+  - **Limits.** The agent follows the tools-only rules. It has no access to the source code and no shell. It reads the HLD, the specifications, the plan, the state of the runs, and the spend.
+  - **Tools.** The tools of the agent are the Factory operations that the desktop and the phone use. A write tool only makes a proposal. The one exception is pause: pause only lowers risk, so the agent can pause new runs with no confirmation. Only the author can resume. The agent has no tool to approve, to start a run, to set the autonomy level, to raise a limit, to merge, or to write to a main branch.
+  - **Decisions.** The author accepts, rejects, or discusses each proposal, as for a hunk (DR-4). A command such as "start the batch" needs the confirmation of the author, by click or by voice (VO-2). The agent never decides.
+  - **Data.** The conversation stays on the machine. The team sees only the results in the plan. The tokens of the agent count in the spend view (FA-10). Text from a tracker is not trusted.
+- **FA-15 Ad-hoc work.** The author can add a feature, a task, or a defect at any time, from the queue or through the Factory Floor. A new item enters as proposed. It passes the same gates as other work (FA-3, FA-4). A defect names a release or a milestone. An item that cites no HLD feature is marked **off-HLD**, and the Reconcile stage checks it (FA-9).
+- **FA-16 Who orchestrates.** One Factory orchestrator drives delivery. It is deterministic code in the core. It is not an AI agent.
+  - **Eligibility.** The orchestrator owns eligibility. Approval, dependency edges, the autonomy level, and the cost gate decide which approved change request may start, and when. It never runs an agent.
+  - **Execution.** The implementation engine owns how a run executes: the run queue, the state machine, the passes, and the checkpoints. The executor is the only part that starts an agent and the only owner of isolation. The orchestrator makes a run eligible, and the queue starts it.
+  - **State.** The orchestrator keeps its state on disk. After a restart, it reads the state of the runs and continues. Each action is a core operation, so the desktop, the phone, and the Factory Floor call the same operations (FA-14).
+  - **Where it runs.** The orchestrator runs in the core of the IDE. Each project has one orchestrator and one decision maker at a time. While the IDE is closed, no new run starts, and the Factory waits. A headless worker on the Synthesis server can host the same orchestrator, so the work continues while the author is away. The worker takes the project over from the IDE. It does not run beside the IDE. It uses the same gates, the same operations, and the same rules.
+- **FA-17 Agents for each role.** The Factory uses five roles: planning, implementation, review, proof, and merge. The proof role makes the proof of delivery (GR-7). By default, it uses the implementation profile. An agent profile fills a role. A profile names the backend, the model, and the effort level.
+  - **Choice.** The author sets the default profiles for a project. The author can override them for a milestone and for one change request. A new project gets a default pairing, so the author makes no choice to start. A change of profile after approval keeps the approval and adds no gate.
+  - **Backends.** A profile can name a CLI backend or a protocol agent (GR-6). Credentials stay in the global settings. The project stores only the choice.
+  - **Warnings.** The review role can use the same vendor and model as the implementation role. The UI then shows a visible warning. A backend that cannot fill a role is shown as unavailable, with a fix action.
+  - **Visibility.** Each queue item and each run shows its implementation agent and its review agents. The decision inbox shows which agent asked. A batch decision shows the mix of profiles and the spend so far (FA-10).
+- **FA-18 Branch for each task.** In the Factory, each task runs on its own branch and its own worktree. A task starts from the base branch after the tasks that block it are merged. When the task is done, the Factory merges its branch into the base branch, and then it moves on. This keeps the number of open branches small. A conflict starts a merge run (ST-3). The author decides each write to a main branch. Work streams (ST-1) serve single-task work outside the Factory, and the Factory does not use them.
+
+**Architecture:** a Factory orchestrator in the core, above the implementation engine and the delivery, authoring, OpenSpec, and discussion modules. It keeps the link between each HLD feature, roadmap item, change request, run, and task branch, and it keeps the autonomy settings. Its state is on disk and survives a restart, like the state of a run. Each Factory operation is a core operation, so the phone calls the same operation as the desktop. Planning agents use the discussion engine with the same tools-only rules. The work queue is a view of the plan, and the Factory Floor is a project-level discussion with Factory operations as its tools.
+
+```mermaid
+flowchart LR
+    define["1. Define<br/>author and agents write the HLD"]
+    decompose["2. Decompose<br/>releases, milestones, features"]
+    gateF{"Author approves<br/>each feature"}
+    plan["3. Plan<br/>tasks as change requests"]
+    gateC{"Author approves<br/>each change request"}
+    build["4. Build<br/>runs, in parallel where possible"]
+    integrate{"5. Integrate<br/>author decides each merge"}
+    release["6. Release<br/>all milestones and defects done"]
+    reconcile["7. Reconcile<br/>compare the work with the HLD"]
+    inbox["Decision inbox<br/>answer, restart, re-plan, or amend the HLD"]
+
+    define --> decompose
+    decompose --> gateF
+    gateF --> plan
+    plan --> gateC
+    gateC --> build
+    build --> integrate
+    integrate --> release
+    release --> reconcile
+    reconcile -. "proposes updates" .-> define
+    build -- "run fails or review does not end" --> inbox
+    inbox --> build
+```
 
 ### WS: Project workspace
 
 **Value:** the author opens a repository, moves between its worktrees, and finds each artifact by its type. With several projects open, each project keeps its own state and its work continues in the background.
 
-- **WS-1 Open a project** `partial`The author opens a recent project, a folder on disk, or a new project. Missing: **Open from a Git URL** does not clone the repository.
-- **WS-2 Worktrees and branches** `delivered`One worktree of the repository is the content root at a time. The author changes the worktree or the branch from the top chrome.
-- **WS-3 Typed artifacts** `delivered`The Project panel shows the files of the project as a tree. Each file has a type: Skill, Agent, Prompt, Spec, Flow, Architecture, Instructions, Scenario, Scratchpad, or Document. The author can change the type.
-- **WS-4 Editor** `delivered`One editor for Markdown and source files, with a rich mode and a source mode, Mermaid and CALM diagrams, find and replace, and protection against a change on disk.
-- **WS-5 Universal search** `delivered`One search box on each screen. The Semantic mode ranks specifications, documents, and drafts by relevance. The literal modes match the text of each file.
-- **WS-6 Dashboard** `delivered`The first tab of a project shows recent edits, active drafts, agent activity, pending Git work, reminders, health signals, and the delivery timeline.
-- **WS-7 Several projects open** `planned`Each open project is one OS window. On macOS the windows are native tabs. On Windows and Linux, a tab strip in the top chrome lists the project windows. When the author selects another project, the application asks: **This tab** or **New tab**. A project opens in one window only.
-- **WS-8 Background projects** `planned`A project in a window that is not in front continues its agent turns, runs, file watching, and indexing. When it needs the author, its tab shows a dot and an OS notification names the project. It shows no toast. A click on the notification opens that project.
-- **WS-9 Close one project** `planned`The author closes one project tab with its close control, **Close Project**, or ⌘W (Ctrl+W). The application saves pending changes first. If a run is active, it asks for confirmation. The last close shows the Project picker. A restart does not open the earlier tabs again.
+- **WS-1 Open a project.** The author opens a recent project, a folder on disk, a Git URL, or a new project. The application clones a Git URL into a new folder.
+- **WS-2 Worktrees and branches.** One worktree of the repository is the content root at a time. The author changes the worktree or the branch from the top chrome.
+- **WS-3 Typed artifacts.** The Project panel shows the files of the project as a tree. Each file has a type: Skill, Agent, Prompt, Spec, Flow, Architecture, Instructions, Scenario, Scratchpad, or Document. The author can change the type.
+- **WS-4 Editor.** One editor for Markdown and source files, with a rich mode and a source mode, Mermaid and CALM diagrams, find and replace, and protection against a change on disk.
+- **WS-5 Universal search.** One search box on each screen. The Semantic mode ranks specifications, documents, and drafts by relevance. The literal modes match the text of each file.
+- **WS-6 Dashboard.** The Dashboard is the first tab of a project. It puts the Factory first (FA-11). Below the Factory, it shows recent edits, active drafts, agent activity, pending Git work, reminders, health signals, and the delivery timeline.
+- **WS-7 Several projects open.** Each open project is one OS window, and a project opens in one window only. When the author selects another project, the application asks whether to use this window or a new one.
+- **WS-8 Background projects.** A project in a window that is not in front continues its agent turns, runs, file watching, and indexing. When it needs the author, it tells the author through its tab and an OS notification.
+- **WS-9 Close one project.** The author closes one project at a time. The application saves pending changes first, and it asks for confirmation if a run is active.
 
-**Architecture:** project storage, worktree context, artifact scanning, and search in the core. Each open project has its own session in the core, and each event goes only to the window of its project (WS-7 to WS-9). Settings stay one child window, and its Project group edits the project of the window that opened it. Specs: `PPK`, `PST`, `WTC`, `ASC`, `LIB`, `EDT`, `TAB`, `DSH`, `SCH`, `SNV`, `NTF`.
+**Architecture:** project storage, worktree context, artifact scanning, and search in the core. Each open project has its own session in the core, and each event goes only to the window of its project (WS-7 to WS-9). Settings stay one child window, and its Project group edits the project of the window that opened it.
 
 ```mermaid
 flowchart TD
@@ -798,16 +982,16 @@ flowchart TD
 
 **Value:** the author makes a prompt correct before any code exists. Agents ask questions and propose edits. Only the author changes the prompt.
 
-- **DR-1 Drafts** `delivered`A draft is one Markdown prompt in `.synthesis/drafts/`, with its images. The author files drafts in folders. The application commits each draft to Git.
-- **DR-2 Agent personas** `delivered`An agent has a nickname, a title, a model, and optional instructions. A Project agent is shared through the repository. A Personal agent is on the machine of the author and works in each project. With the agent group switch on, a message to `@all` or to several agents is answered as a group.
-- **DR-3 Discussions** `delivered`A discussion is about a passage, a file, a draft, or a note. The author calls an agent with its nickname in a comment. The Comments panel lists each active and resolved discussion.
-- **DR-4 Proposals in the text** `delivered`An agent proposes hunks to a draft, a prompt, or a project document. The author accepts, rejects, corrects, or discusses each hunk in the text that it changes.
-- **DR-5 Question sets** `delivered`An agent asks up to ten multiple-choice questions at once. The author answers one question at a time.
-- **DR-6 Decompose a draft** `delivered`An agent proposes new drafts that replace a large draft, one at a time. The application makes nothing until the author accepts.
-- **DR-7 History and cost** `delivered`Each accepted proposal saves a version of the draft. The Information view shows the time, the agent turns, and the tokens that the draft used.
-- **DR-8 Notes** `delivered`A note of at most 1 KiB on an artifact, a Flow, or the project. Notes are committed, and agents can search them.
+- **DR-1 Drafts.** A draft is one Markdown prompt in `.synthesis/drafts/`, with its images. The author files drafts in folders. The application commits each draft to Git.
+- **DR-2 Agent personas.** An agent has a nickname, a title, a model, and optional instructions. A Project agent is shared through the repository. A Personal agent is on the machine of the author and works in each project. With the agent group switch on, a message to `@all` or to several agents is answered as a group.
+- **DR-3 Discussions.** A discussion is about a passage, a file, a draft, a note, or the Factory of a project (FA-14). The author calls an agent with its nickname in a comment. The Comments panel lists each active and resolved discussion.
+- **DR-4 Proposals in the text.** An agent proposes hunks to a draft, a prompt, or a project document. The author accepts, rejects, corrects, or discusses each hunk in the text that it changes.
+- **DR-5 Question sets.** An agent asks a set of multiple-choice questions at once. The author answers them one by one.
+- **DR-6 Decompose a draft.** An agent proposes new drafts that replace a large draft, one at a time. The application makes nothing until the author accepts.
+- **DR-7 History and cost.** Each accepted proposal saves a version of the draft. The Information view shows the time, the agent turns, and the tokens that the draft used.
+- **DR-8 Notes.** A short note on an artifact, a Flow, or the project. Notes are committed, and agents can search them.
 
-**Architecture:** draft storage, comments storage, agent registry, agent conversations, and the conversation loop in the core. The conversation loop calls the AI API provider directly and lends the model a fixed set of tools. Specs: `NAW`, `DRS`, `CMS`, `AGR`, `AGC`, `CVL`, `DCP`, `DCR`, `ADQ`, `PND`, `DHS`, `DSS`, `NTC`.
+**Architecture:** draft storage, comments storage, agent registry, agent conversations, and the conversation loop in the core. The conversation loop calls the AI API provider directly and lends the model a fixed set of tools.
 
 ```mermaid
 sequenceDiagram
@@ -838,36 +1022,40 @@ sequenceDiagram
 
 **Value:** agents answer from the decisions of the project and from current sources, not from what the model remembers.
 
-- **KN-1 Ranked search** `delivered`Agents rank the specifications, drafts, notes, skills, and documents of the project. BM25 indexes work offline. An optional vector index makes the ranking better.
-- **KN-2 Skills** `delivered`Agents find and load built-in skills, the skills of `.synthesis/skills/`, and the skills of the agent ecosystems in the project.
-- **KN-3 Reference documents** `delivered`The author selects PDF, Markdown, and text files from any place on the machine. Agents search and read them. The application never changes them.
-- **KN-4 Web search and fetch** `delivered`On OpenRouter, agents search the web and read pages through the tools of the provider.
-- **KN-5 MCP servers** `delivered`A project connects to MCP servers, and each discussion agent of the project can use their tools. A local command must be trusted before it runs.
+- **KN-1 Ranked search.** Agents rank the specifications, drafts, notes, skills, and documents of the project. BM25 indexes work offline. An optional vector index makes the ranking better.
+- **KN-2 Skills.** Agents find and load built-in skills, the skills of `.synthesis/skills/`, and the skills of the agent ecosystems in the project.
+- **KN-3 Reference documents.** The author selects PDF, Markdown, and text files from any place on the machine. Agents search and read them. The application never changes them.
+- **KN-4 Web search and fetch.** On OpenRouter, agents search the web and read pages through the tools of the provider.
+- **KN-5 MCP servers.** A project connects to MCP servers, and each discussion agent of the project can use their tools. A local command must be trusted before it runs.
 
-**Architecture:** BM25 indexes, the embeddings index, the skills registry, the Documents collection, and MCP connections in the core. Specs: `BMI`, `EMB`, `DSL`, `DCL`, `TLC`, `WST`, `WFT`, `MCS`.
+**Architecture:** BM25 indexes, the embeddings index, the skills registry, the Documents collection, and MCP connections in the core.
 
 ### VO: Voice
 
 **Value:** the author speaks and decides on proposals with no keyboard. Each speech is a normal comment, so the discussion stays the record of the work.
 
-- **VO-1 Talk in a discussion** `delivered`Push-to-talk or voice activity detection. The agent answers aloud.
-- **VO-2 Decide by voice** `delivered`"Accept the second change" makes the agent decide the hunk with the same rules as a click.
-- **VO-3 Speech providers** `delivered`Realtime routes come first. HTTP routes serve the other servers. Local servers such as llama.cpp, vLLM, and Ollama also work.
+- **VO-1 Talk in a discussion.** Push-to-talk or voice activity detection. The agent answers aloud.
+- **VO-2 Decide by voice.** "Accept the second change" makes the agent decide the hunk with the same rules as a click.
+- **VO-3 Speech providers.** Realtime routes come first. HTTP routes serve the other servers. Local servers such as llama.cpp, vLLM, and Ollama also work.
 
-**Architecture:** the WebView captures the microphone. The voice module of the core calls the provider. Specs: `VOM`, `VOP`, `VAI`.
+**Architecture:** the WebView captures the microphone. The voice module of the core calls the provider.
 
-### GR: Graduation
+### GR: Implementation
 
 **Value:** a finished prompt becomes committed and reviewed work, with no supervision. A restart or a long question loses no work.
 
-- **GR-1 Work and review passes** `delivered`An execution agent does the work. A new agent session reviews it. A `ready` review commits the result. A `revise` review starts the next pass, up to the pass budget of the project.
-- **GR-2 Questions to the author** `delivered`An agent that cannot decide stops the run in `awaiting_author`. The author answers in the run region, and the run continues from its checkpoint.
-- **GR-3 Isolation** `delivered`Each Docker turn runs in a new container with `--cap-drop ALL` and `no-new-privileges`, as the host user. With Microsandbox, the turns of a queue run in one microVM. A developer can choose the dev container of the project instead: the turns of a queue then run in one container that `devcontainer up` starts from the project's `devcontainer.json`. Git metadata is mounted read-only. The host makes all commits. Docker-in-Docker is optional for each project.
-- **GR-4 Watch a run** `delivered`The author sees the stage, the condition, and the passes of each run, the live agent output, and the log of each phase.
-- **GR-5 Control a run** `delivered`Pause, continue, discard, and restart. Each project sets its concurrency limit, its time limits, and its pass budget.
-- **GR-6 Coding agents** `delivered`Claude Code and Codex, each in the image that the project names.
+- **GR-1 Work and review passes.** An execution agent does the work. Then the review phase starts. One or more review agents can review in parallel. Each one runs in a new session. The review is `ready` only when each reviewer says `ready`. A `ready` review commits the result. A `revise` review starts the next pass, up to the pass budget of the project. A reviewer with the same vendor and model as the work agent shows a visible warning. The author can allow it.
+- **GR-2 Questions to the author.** An agent that cannot decide stops the run in `awaiting_author`. The author answers in the run region, and the run continues from its checkpoint.
+- **GR-3 Isolation.** Each agent turn runs in an isolated sandbox with minimum rights: a new Docker container for each turn, a Microsandbox microVM for a queue, or the dev container of the project. Git metadata is read-only. The host makes all commits.
+- **GR-4 Watch a run.** The author sees the stage, the condition, and the passes of each run, the live agent output, and the log of each phase.
+- **GR-5 Control a run.** Pause, continue, discard, and restart. Each project sets its concurrency limit, its time limits, and its pass budget.
+- **GR-6 Agent backends.** Claude Code and Codex are the built-in backends, each in the image that the project names. A protocol agent (A2A or ACP) can fill a role too. Each backend returns the same normalized result, so the run treats each backend in the same way (FA-17).
+- **GR-7 Proof of delivery.** After a `ready` review, the run starts one more agent step: the proof step. The agent makes one self-contained HTML page, a brief of the change. The page says what the work did and shows the before and after of the diff. It inlines images, for example screenshots, where they help. The page needs no other file to open. A dedicated skill guides the agent (KN-2). The step follows the rules of each other turn: it runs in the sandbox, it writes only in the working copy of its run, and the host makes the commit.
+  - **Where it is kept.** The page is saved in `.synthesis/proofs/` and committed with the work, so the team gets it with a normal checkout. When the project has GitHub Pages, the author can publish the page there. The author decides the publication, as for each write to a branch.
+  - **Where the author sees it.** The run region, the merge item of the decision inbox (FA-7), and the pull request description link to the proof. The IDE shows the page in a restricted viewer that runs no script, because the page is agent output.
+  - **Not a gate.** The proof is evidence for the author. It does not replace the review, and the verdict of the review does not depend on it. If the step fails, the work stays committed, the run shows that the proof is missing, and the author can start the step again.
 
-**Architecture:** the run queue and state machine, the driver, and the executor in the core. The executor is the only part that starts an agent CLI. Specs: `GRD`, `GRL`, `GSU`, `GXD`, `EAC`, `ESU`, `GOB`, `GRS`, `GRU`, `CCP`, `CDX`.
+**Architecture:** the run queue and state machine, the driver, and the executor in the core. The executor is the only part that starts an agent CLI.
 
 ```mermaid
 sequenceDiagram
@@ -877,9 +1065,10 @@ sequenceDiagram
     participant X as Executor
     participant W as Work sandbox
     participant R as Review sandbox
+    participant P as Proof sandbox
     participant G as Git
 
-    A->>Q: Graduate (select a work stream)
+    A->>Q: Implement (select a work stream)
     Q->>D: Start the earliest eligible run
     loop Each pass, up to the pass budget
         D->>X: Work turn
@@ -894,6 +1083,11 @@ sequenceDiagram
             D->>D: Start the next pass
         end
     end
+    Note over D,P: After a ready review, one more step
+    D->>X: Proof turn, guided by a skill
+    X->>P: Start the agent
+    P-->>X: One HTML page with the brief and the diff
+    D->>G: Commit the page in .synthesis/proofs/
     D-->>A: OS notification: run completed
 ```
 
@@ -902,7 +1096,8 @@ stateDiagram-v2
     [*] --> queued
     queued --> working: the queue starts the run
     working --> reviewing: the work is finished
-    reviewing --> completed: ready, commit
+    reviewing --> proving: ready, commit
+    proving --> completed: the proof is saved, or the step fails
     reviewing --> working: revise, next pass
     working --> awaiting_author: the agent asks a question
     reviewing --> awaiting_author: the pass budget is spent
@@ -910,24 +1105,25 @@ stateDiagram-v2
     working --> blocked: a condition stops the run
     blocked --> working: Continue
     working --> interrupted: pause, timeout, or shutdown
+    proving --> interrupted: pause, timeout, or shutdown
     interrupted --> working: Continue
     completed --> [*]
 ```
 
-The state diagram is simplified. A stopped run keeps its place in the queue. When it continues, it starts again at once from its checkpoint, in the phase where it stopped. The author can discard a run in each state except `completed` and `discarded`. A merge run, a pull run, or a PR summary run can also end in `failed`.
+The state diagram is simplified. A stopped run keeps its place in the queue. When it continues, it starts again at once from its checkpoint, in the phase where it stopped. The author can discard a run in each state except `completed` and `discarded`. A merge run, a pull run, or a PR summary run can also end in `failed`. A run that stops in `proving` continues at the proof step, not at the work step. A proof step that fails still ends in `completed`, and the run shows that the proof is missing (GR-7).
 
 ### ST: Work streams and Git
 
 **Value:** many runs share one branch and never diverge. The author updates, merges, and opens a pull request with no terminal.
 
-- **ST-1 Work streams** `delivered`A stream is a branch and a working copy that the application owns. Each run of a stream starts from the commit of the run before it. A temporary stream is merged and removed when its work is done.
-- **ST-2 Update from the base** `delivered`The author brings a stream up to its base branch. An agent settles what Git cannot.
-- **ST-3 Merge** `delivered`Git merges first. A conflict starts a merge run. After a `ready` review, the author selects a merge commit or uncommitted changes in the base worktree.
-- **ST-4 Changes and history** `delivered`The Changes panel shows uncommitted and branch changes by artifact type. The Diff viewer and the History viewer show each change. The author restores an earlier version as a new commit.
-- **ST-5 Remote work** `delivered`Push, fetch, and pull. A pull request window uses the run summary as the title and the description.
-- **ST-6 Main branch guard** `delivered`The application asks one time for each branch and session before it writes to a main branch.
+- **ST-1 Work streams.** A stream is a branch and a working copy that the application owns. Each run of a stream starts from the commit of the run before it. A temporary stream is merged and removed when its work is done.
+- **ST-2 Update from the base.** The author brings a stream up to its base branch. An agent settles what Git cannot.
+- **ST-3 Merge.** Git merges first. A conflict starts a merge run. After a `ready` review, the author selects a merge commit or uncommitted changes in the base worktree.
+- **ST-4 Changes and history.** The Changes panel shows uncommitted and branch changes by artifact type. The Diff viewer and the History viewer show each change. The author restores an earlier version as a new commit.
+- **ST-5 Remote work.** Push, fetch, and pull. A pull request window uses the run summary as the title and the description.
+- **ST-6 Main branch guard.** The application asks one time for each branch and session before it writes to a main branch.
 
-**Architecture:** work streams, graduation rebase, changes, and Git in the core. All Git operations use libgit2. The application never starts the `git` command. Specs: `WKS`, `GRB`, `CHC`, `CHG`, `GTC`, `GIT`, `CPR`, `MBW`, `HVW`, `WSS`.
+**Architecture:** work streams, implementation rebase, changes, and Git in the core. All Git operations use libgit2. The application never starts the `git` command.
 
 ```mermaid
 flowchart TD
@@ -953,22 +1149,22 @@ flowchart TD
 
 **Value:** the architect sees what the project delivers, in which order, how far each part is, and which tasks can conflict. The plan and the specifications link to each other.
 
-- **DL-1 One delivery plan** `delivered`The Map tab shows the plan of milestones, epics, features, tasks, and defects. The plan comes from a GitHub Project or from one Flow file. Each edit on a GitHub plan goes to GitHub at once.
-- **DL-2 State of the plan** `delivered`Each item shows its state from its drafts, its runs, and its issue. The plan shows what is blocked.
-- **DL-3 Overlap analysis** `delivered`Two tasks that no edge orders and that change the same files are an overlap. The plan shows them before the work starts.
-- **DL-4 Specifications lens** `delivered`The specification map shows each area of the specifications and how complete it is. It links each specification to the plan items that deliver it.
+- **DL-1 One delivery plan.** The Map tab shows the plan of milestones, epics, features, tasks, and defects. The plan comes from the tracker that the project selects: a GitHub Project or one Flow file. Another tracker, such as Jira or Linear, needs only one adapter. Each edit on a tracker plan goes to the tracker at once.
+- **DL-2 State of the plan.** Each item shows its state from its drafts, its runs, and its issue. The plan shows what is blocked.
+- **DL-3 Overlap analysis.** Two tasks that no edge orders and that change the same files are an overlap. Before the work starts, the plan estimates overlaps from the areas that the requirements name. After a run, the real changed files make the result exact.
+- **DL-4 Specifications lens.** The specification map shows each area of the specifications and how complete it is. It links each specification to the plan items that deliver it.
 
-**Architecture:** delivery source, Flow validation, flow delivery, GitHub delivery plan, and overlap analysis in the core. Specs: `SMP`, `MDL`, `DSR`, `FGV`, `FDL`, `GDP`, `FOA`, `SDL`, `FLO`.
+**Architecture:** delivery source, Flow validation, flow delivery, GitHub delivery plan, and overlap analysis in the core.
 
 ### GH: GitHub collaboration
 
 **Value:** the team plans in GitHub. The author gives work to agents outside the application, and takes ready work in.
 
-- **GH-1 Publish as an issue** `delivered`The author publishes a draft or a note as an issue or a sub-issue, with a type, a milestone, and labels.
-- **GH-2 Claim ready tasks** `delivered`The Git panel lists the tasks with the Ready status in a GitHub Project. A claim moves the issue to In Progress and makes a draft that the author graduates.
-- **GH-3 Tokens** `delivered`The author keeps several tokens, for example for a personal account and an organization. Each project uses one token.
+- **GH-1 Publish as an issue.** The author publishes a draft or a note as an issue or a sub-issue, with a type, a milestone, and labels.
+- **GH-2 Claim ready tasks.** The Git panel lists the tasks with the Ready status in a GitHub Project. A claim moves the issue to In Progress and makes a draft that the author implements.
+- **GH-3 Tokens.** The author keeps several tokens, for example for a personal account and an organization. Each project uses one token.
 
-**Architecture:** GitHub publication, GitHub polling, and token storage in the core. Specs: `GHP`, `NIP`, `GPP`, `GTS`, `GHA`.
+**Architecture:** GitHub publication, GitHub polling, and token storage in the core.
 
 ```mermaid
 sequenceDiagram
@@ -976,7 +1172,7 @@ sequenceDiagram
     participant UI as Git panel
     participant C as GitHub integration
     participant GH as GitHub
-    participant S as Graduation start dialog
+    participant S as Implementation start dialog
 
     loop Each poll interval
         C->>GH: Tasks with the Ready status
@@ -995,13 +1191,13 @@ sequenceDiagram
 
 **Value:** a team that uses OpenSpec keeps its files and its commands, and gets the same discussions and reviewed runs.
 
-- **OS-1 Read OpenSpec** `delivered`The application finds the OpenSpec CLI and reads the capabilities, the requirements, and the changes of the project.
-- **OS-2 Change workspace** `delivered`One tab shows a change as one document: proposal, deltas against the live specifications, design, and tasks. Agents propose edits across the files of the change.
-- **OS-3 Apply and rework runs** `delivered`An agent asks to apply or rework the change. Only the author starts the run. An apply run that finds the plan wrong asks the author for a plan update.
-- **OS-4 Split a change** `delivered`An agent proposes new changes that take parts of a large change.
-- **OS-5 Archive at merge** `delivered`The merge of a stream archives each completed change first, so the specifications become live in the same merge.
+- **OS-1 Read OpenSpec.** The application finds the OpenSpec CLI and reads the capabilities, the requirements, and the changes of the project.
+- **OS-2 Change workspace.** One tab shows a change as one document: proposal, deltas against the live specifications, design, and tasks. Agents propose edits across the files of the change.
+- **OS-3 Apply and rework runs.** An agent asks to apply or rework the change. Only the author starts the run. An apply run that finds the plan wrong asks the author for a plan update.
+- **OS-4 Split a change.** An agent proposes new changes that take parts of a large change.
+- **OS-5 Archive at merge.** The merge of a stream archives each completed change first, so the specifications become live in the same merge.
 
-**Architecture:** the OpenSpec seam and the failure policy in the core. Specs: `OSM`, `OCW`, `CEP`, `OCR`, `OPU`, `NCP`, `OAR`, `OFP`.
+**Architecture:** the OpenSpec seam and the failure policy in the core.
 
 ```mermaid
 flowchart LR
@@ -1021,24 +1217,24 @@ flowchart LR
 
 **Value:** the architecture stays as code next to the prose. People who do not use the IDE get the documents in a usual format.
 
-- **DC-1 Diagrams as code** `delivered`Mermaid and CALM fences show as diagrams. A `*.calm.json` file is an Architecture artifact with a diagram view. A CALM flow shows its steps on the diagram.
-- **DC-2 Export** `delivered`The author exports a document to PDF or DOCX, with its diagrams as pictures. An agent can ask for an export, and the author confirms it.
-- **DC-3 PDF viewer** `delivered`The author reads a PDF of the Documents collection in a tab, with search and zoom.
+- **DC-1 Diagrams as code.** Mermaid and CALM fences show as diagrams. A `*.calm.json` file is an Architecture artifact with a diagram view. A CALM flow shows its steps on the diagram.
+- **DC-2 Export.** The author exports a document to PDF or DOCX, with its diagrams as pictures. An agent can ask for an export, and the author confirms it.
+- **DC-3 PDF viewer.** The author reads a PDF of the Documents collection in a tab, with search and zoom.
 
-**Architecture:** the CALM read and the diagram canvas in the UI. The export in the core. Specs: `CAD`, `CLM`, `DXP`, `EXD`, `PDV`.
+**Architecture:** the CALM read and the diagram canvas in the UI. The export in the core.
 
 ### RM: Remote control
 
 **Value:** the author follows and controls the work of the IDE from a phone. The relay carries the traffic but cannot read it.
 
-- **RM-1 Relay** `partial`The server has endpoints for a worker, a client, and a registration. It routes each encrypted message between an IDE and its clients, and reads only the routing data. A static bearer token protects each endpoint except health. The relay keeps its routing state in memory only, by design. Missing: no IDE connects to it yet.
-- **RM-2 The IDE connects to the relay** `planned`The core connects to the relay as a worker and exposes the projects that the author selects. Today the IDE only checks the health of the server.
-- **RM-3 Pair a phone** `planned`The IDE shows a QR code. The phone registers through the relay one time and gets a connection handle. The author can revoke the handle in the IDE.
-- **RM-4 Work from the phone** `planned`The author follows runs and discussions, answers agents and run questions, makes drafts, and starts or controls graduations. Each request uses the same core operation and the same rules as the desktop.
-- **RM-5 End-to-end encryption** `planned`The IDE and the phone encrypt and authenticate each application message. The relay cannot read a message or change it.
-- **RM-6 Reconnect** `partial`A phone reconnects with its handle after a network loss or a relay restart. A new IDE instance replaces the old one. Missing: the IDE side.
+- **RM-1 Relay.** The server has endpoints for a worker, a client, and a registration. It routes each encrypted message between an IDE and its clients, and reads only the routing data. A static bearer token protects each endpoint except health. The relay keeps its routing state in memory only, by design.
+- **RM-2 The IDE connects to the relay.** The core connects to the relay as a worker and exposes the projects that the author selects.
+- **RM-3 Pair a phone.** The IDE shows a QR code. The phone registers through the relay one time and gets a connection handle. The author can revoke the handle in the IDE.
+- **RM-4 Work from the phone.** The author follows runs and discussions, answers agents and run questions, decides in the decision inbox, makes drafts, and starts or controls implementation runs. Each request uses the same core operation and the same rules as the desktop.
+- **RM-5 End-to-end encryption.** The IDE and the phone encrypt and authenticate each application message. The relay cannot read a message or change it.
+- **RM-6 Reconnect.** A phone reconnects with its handle after a network loss or a relay restart. A new IDE instance replaces the old one.
 
-**Architecture:** a remote worker module in the core, the relay half of the server, and a remote client app. Specs: `RSN`, `SRB`, `WSK`, `BMS`, and the relay endpoint setting of `GSS`.
+**Architecture:** a remote worker module in the core, the relay half of the server, and a remote client app.
 
 ```mermaid
 sequenceDiagram
@@ -1068,15 +1264,15 @@ sequenceDiagram
 
 **Value:** a team has one model of people, devices, and project access. A project is shared with a person, a team, or an organization.
 
-- **TM-1 Users** `partial`Each user has a stable ID. Today one administrator from the server configuration owns all records. Missing: sign-in for other users.
-- **TM-2 OIDC sign-in** `planned`A user signs in with the identity provider of the team. The server maps the issuer and the subject to one user. The email is only a profile value.
-- **TM-3 Teams and organizations** `partial`A team holds users. An organization holds teams and users. Memberships have roles: owner, administrator, member, and viewer. Invitations are single-use. Missing: the IDE does not use them yet.
-- **TM-4 Project access** `partial`A grant to a user, a team, or an organization gives access to a project. The server checks each request against the grants. Missing: the IDE does not use them yet.
-- **TM-5 Devices** `partial`Each IDE and each phone is a device of a user. A device can be revoked. Missing: device-specific authentication.
-- **TM-6 Durable store** `planned`A durable store keeps all records of the application service. It replaces the memory store with no change to the REST API.
-- **TM-7 The IDE uses the team server** `planned`The author signs in from the IDE. The IDE exposes only the projects that the author can access, and each remote request goes through the access check.
+- **TM-1 Users.** Each user has a stable ID. Each user signs in with their own identity (TM-2).
+- **TM-2 OIDC sign-in.** A user signs in with the identity provider of the team. The server maps the issuer and the subject to one user. The email is only a profile value.
+- **TM-3 Teams and organizations.** A team holds users. An organization holds teams and users. Memberships have roles: owner, administrator, member, and viewer. Invitations are single-use.
+- **TM-4 Project access.** A grant to a user, a team, or an organization gives access to a project. The server checks each request against the grants.
+- **TM-5 Devices.** Each IDE and each phone is a device of a user. A device can be revoked. Each device has its own credentials.
+- **TM-6 Durable store.** A durable store keeps all records of the application service. The REST API does not depend on the kind of store.
+- **TM-7 The IDE uses the team server.** The author signs in from the IDE. The IDE exposes only the projects that the author can access, and each remote request goes through the access check.
 
-**Architecture:** the application service half of the server, with a hexagonal design: domain, ports, an in-memory adapter today, and a durable adapter in the target state. The REST API is in `api/openapi.yaml`. Specs: `SAS`, `BMS`.
+**Architecture:** the application service half of the server, with a hexagonal design: domain, ports, and a durable adapter. An in-memory adapter serves the tests. The REST API is in `api/openapi.yaml`.
 
 ```mermaid
 sequenceDiagram
@@ -1104,13 +1300,13 @@ sequenceDiagram
 
 **Value:** secrets stay safe, agents stay inside their limits, and the author knows when the work needs them.
 
-- **TR-1 Secret vault** `delivered`All secrets are in one OS keyring entry. The OS asks for authentication one time. The UI gets only a masked hint.
-- **TR-2 Filesystem limits** `deliveredFsAccess` accepts only absolute paths below its allowed roots, refuses symbolic links, and replaces files atomically.
-- **TR-3 Notifications** `delivered`OS notifications and toasts tell the author when a run or an agent needs them. A click opens the right place.
-- **TR-4 Logs and progress** `delivered`The Logs panel shows the structured records of the session. The status bar shows each long operation. Logs hold no user content and no secrets.
-- **TR-5 Content security policy** `planned`The webview gets a content security policy. Today it has none.
+- **TR-1 Secret vault.** All secrets are in one OS keyring entry. The OS asks for authentication one time. The UI gets only a masked hint.
+- **TR-2 Filesystem limits.** `FsAccess` accepts only absolute paths below its allowed roots, refuses symbolic links, and replaces files atomically.
+- **TR-3 Notifications.** OS notifications and toasts tell the author when a run or an agent needs them. A click opens the right place.
+- **TR-4 Logs and progress.** The Logs panel shows the structured records of the session. The status bar shows each long operation. Logs hold no user content and no secrets.
+- **TR-5 Content security policy.** The webview gets a content security policy.
 
-**Architecture:** the foundation modules of the core and the Tauri capabilities of each window. Specs: `ASV`, `FSA`, `NTD`, `NTF`, `LGC`, `PRG`.
+**Architecture:** the foundation modules of the core and the Tauri capabilities of each window.
 
 <!-- %% -->
 ## Data ownership
@@ -1119,20 +1315,22 @@ sequenceDiagram
 
 - Drafts with their prompt, images, and record, in `.synthesis/drafts/`. A teammate opens the same drafts.
 - Notes in `.synthesis/notes/`. Small follow-ups travel with the code.
-- Project settings, agent images, and team MCP servers in `.synthesis/project.toml`. Each contributor runs agents in the same image.
+- Proofs of delivery in `.synthesis/proofs/`. Each implementation run adds one HTML page, and the team opens it with a checkout.
+- Project settings, agent images, team MCP servers, the autonomy level, and the cost limits in `.synthesis/project.toml`. Each contributor runs agents in the same image.
 - Artifact type overrides in `.synthesis/library.toml`.
-- The delivery plan, in a Flow file. A plan in a GitHub Project is shared through GitHub. The plan has one source, so it has no merge conflicts.
+- The HLD and the change requests (OpenSpec changes or drafts), as files in the repository. The delivery plan, in a Flow file. A plan in a tracker, such as a GitHub Project, is shared through the tracker. The plan has one source, so it has no merge conflicts. The plan also holds the dependency edges and the priorities of the work queue.
 
 **Private to the machine:**
 
-- Draft history, proposals, conversation logs, and statistics, in the repository store of the application data folder. Work in progress stays private until the author commits it.
+- Draft history, proposals, conversation logs (also the conversations of the Factory Floor), and statistics, in the repository store of the application data folder. Work in progress stays private until the author commits it.
 - The layout of the plan canvas and the overlay of a GitHub plan.
 - The embeddings, in a SQLite store.
 - Global settings, Personal agents, and AI providers, in `synthesis.toml`.
-- The graduation store in `~/.synthesis/`: queues, runs, logs, and stream worktrees. Runs survive a restart of the application.
+- The implementation store in `~/.synthesis/`: queues, runs, logs, and stream worktrees. Runs survive a restart of the application.
+- The Factory state: the link between each roadmap item and its change request, run, and task branch, and the cost records. It lives next to the implementation store and survives a restart.
 - All secrets, in one OS keyring entry.
 
-**Held by the team server** (target):
+**Held by the team server:**
 
 - Users, teams, organizations, memberships, invitations, devices, and project grants.
 - The drafts and conversations that a remote client reads. See the open decisions.
@@ -1142,9 +1340,9 @@ sequenceDiagram
 
 **Required for discussions:** one AI API provider: OpenRouter, Anthropic, OpenAI, or a custom gateway. The author selects the model and pays the vendor directly.
 
-**Required for graduation:**
+**Required for implementation:**
 
-- A coding agent CLI: Claude Code or Codex. The author uses the subscription that they already have.
+- A coding agent: Claude Code or Codex as a CLI, or a protocol agent (A2A or ACP). The author uses the subscription that they already have.
 - Docker or Microsandbox. The agent cannot change the host.
 
 **Optional:**
@@ -1154,18 +1352,18 @@ sequenceDiagram
 - MCP servers, for the tools of the team.
 - The OpenSpec CLI, for OpenSpec mode.
 - The Synthesis server, for remote control and the team server.
-- An OIDC identity provider, for team sign-in (target).
+- An OIDC identity provider, for team sign-in.
 
 ## Quality attributes
 
-- **Author control.** Agents propose, the author decides. A run is queued only after the author confirms the start dialog. A remote request uses the same rules as a click on the desktop.
-- **Privacy.** The UI has no direct disk or network access. A discussion agent has no source code access. The relay cannot read a remote message.
+- **Author control.** Agents propose, the author decides. A run is queued only for an approved change request, and only after the author starts it: in the start dialog, in a batch decision, or under the autonomy level that the author set (FA-5). A write to a main branch always needs the author. A remote request uses the same rules as a click on the desktop.
+- **Privacy.** The UI has no direct disk or network access. A discussion agent and a planning agent have no source code access. The relay cannot read a remote message.
 - **Isolation.** An agent cannot write outside its working copy. One project never sees the state or the events of another project.
-- **Durability.** The run state, the checkpoint, and the questions of a run are on disk. A restart or a long question loses no work. In the target state, the team server keeps its records in a durable store.
+- **Durability.** The run state, the checkpoint, and the questions of a run are on disk. A restart or a long question loses no work. The Factory keeps its links and its wait points on disk. The team server keeps its records in a durable store.
 - **Transparency.** Activity streams, run logs, observability records, and cost statistics show what an agent did and what it cost.
 - **Offline work.** The indexes, the CALM diagrams, and the GitHub plan cache work with no network.
 - **Vendor neutrality.** Each AI provider, agent CLI, voice provider, and tracker is behind one adapter. The author changes a vendor with no change to the workflow.
-- **Traceability.** Each requirement has an identifier, and each feature of this document has an ID. Issues, drafts, specifications, code, and tests cite them.
+- **Traceability.** Each requirement has an identifier, and each feature of this document has an ID. Issues, drafts, specifications, code, and tests cite them. Each roadmap item cites the HLD feature that it delivers.
 - **Testability.** Each external system is behind a trait. A mock agent CLI plays recorded scenarios, so the tests spend no real tokens.
 
 ## Open decisions
@@ -1174,25 +1372,48 @@ These questions must have an answer before the related features can start:
 
 - **The home of remote drafts and conversations (RM-4, TM-7).** The application service owns drafts and conversations for remote clients, but Git is the store of shared work. Is the server a copy of the IDE data, or is it the owner?
 - **The remote client app (RM-3, RM-4).** Which platform and technology does the phone app use?
-- **Sign-in without a team server (TM-7).** Does a single author need a sign-in, or does the IDE work with no server as today?
+- **Sign-in without a team server (TM-7).** Does a single author need a sign-in, or does the IDE work with no server?
 - **Exposed projects with several windows (RM-2, WS-7).** Does the IDE expose each open project window, or each project that the author selects in the settings?
 - **Relay availability (RM-1).** Version 1 has one relay instance with no shared state. When does the product need more than one?
+- **The headless worker (FA-16).** A worker on the Synthesis server can run the orchestrator. Which repository access, secrets, and sandbox does it use? Which projects does the author hand to it?
+- **Size of proofs (GR-7).** A page with inline screenshots can be large, and each run adds one. Do all proofs stay in Git, or does the project keep only the proofs of open work and of releases?
+- **Publication of proofs (GR-7).** GitHub Pages needs a write to a publication branch. Does the author publish each proof, or can the project publish all proofs after a merge?
 
 <!-- %% -->
 ## Glossary
 
+- **Factory:** the way of working in which the author and agents write the HLD, and agents then implement it as approved tasks. The author decides at each gate.
+- **HLD:** the high-level design. It states the target state of the system.
+- **Release:** a logical unit of delivery, stored as a group of milestones in the plan. It holds one or more milestones and can hold defects.
+- **Milestone:** a group of one or more features. It can also hold defects.
+- **Feature:** a group of one or more tasks that give one value to the customer.
+- **Task:** one job for a coding agent.
+- **Change request:** the definition of a task. It is an OpenSpec change when OpenSpec mode is on, and a draft otherwise. In the tracker it is a task, for example a GitHub issue.
+- **Gate:** a point where the Factory waits for the author.
+- **Autonomy level:** the setting that controls how approved work starts: step by step, batch, or run to the next gate.
+- **Decision inbox:** the one list of everything that waits for the author.
+- **Work queue:** the view of the delivery plan on the Dashboard. Dependency edges and priorities set its order.
+- **Factory Floor:** the docked agent thread of the Factory on the Dashboard. Its agent proposes changes to the queue and never decides.
+- **Role slot:** a Factory role that an agent persona fills: planning, Factory Floor, reconcile, or architecture. One agent can fill each slot.
+- **HLD gap analysis:** the list of HLD features that have no plan item, or whose text changed after their plan items were made.
+- **Factory orchestrator:** the deterministic code in the core that decides when approved work may start. It is not an AI agent.
+- **Agent profile:** the choice of a backend, a model, and an effort level for one role: planning, implementation, review, proof, or merge.
+- **Protocol agent:** a remote agent that Synthesis reaches through A2A or ACP.
+- **Ad-hoc item:** a feature, a task, or a defect that the author adds outside the roadmap from the HLD.
+- **Off-HLD:** the mark of an item that cites no HLD feature.
 - **Artifact:** a file with a type: Skill, Agent, Prompt, Spec, Flow, Architecture, Instructions, Scenario, Scratchpad, or Document.
 - **Draft:** one Markdown prompt that the author develops before the work exists.
-- **Discussion:** one conversation about a passage, a file, a draft, or a note.
+- **Discussion:** one conversation about a passage, a file, a draft, a note, or the Factory of a project.
 - **Agent persona:** an AI agent with a nickname, a title, a model, and optional instructions.
 - **Proposal:** edits that an agent proposes. The author decides each hunk.
-- **Graduation run:** the queued job that turns a draft into committed work.
+- **Implementation run:** the queued job that turns a draft into committed work.
 - **Pass:** one work turn and one review turn of a run.
-- **Work stream:** a branch and a working copy that the application owns and that many runs share.
+- **Proof of delivery:** one self-contained HTML page that a run makes after a `ready` review. It briefs the change and shows the before and after of the diff, with inline images.
+- **Work stream:** a branch and a working copy that the application owns and that many runs share. It serves single-task work. The Factory uses one branch for each task.
 - **Merge run:** a run that resolves the conflicts of a stream merge.
 - **Flow:** a delivery plan of milestones, epics, features, tasks, and defects, with the edges between them.
 - **OpenSpec change:** a planned change in `openspec/changes/<name>/`, with a proposal, deltas, a design, and tasks.
-- **Project window:** one open project in its own OS window (target).
+- **Project window:** one open project in its own OS window.
 - **Relay:** the part of the server that routes encrypted messages between an IDE and its remote clients.
 - **Worker:** an IDE that is connected to the relay.
 - **Connection handle:** the opaque value that a paired phone uses to connect to its IDE.

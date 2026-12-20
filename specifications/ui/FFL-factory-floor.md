@@ -1,0 +1,68 @@
+# Factory Floor
+
+**Spec code:** `FFL`
+
+## Intent
+The docked agent discussion of the Factory (per `docs/HLD.md` FA-14). On the Dashboard it is the **Factory Floor**: one thread where the author drives the Factory by talking to an agent, in text or by voice. Each other Factory surface — the roadmap proposal, the feature view, the change request tab, the batch decision, the run and failure tab, the merge decision, and the Reconcile tab — docks the same column, with an agent that knows the context of that surface. The column is the discussion column of `DDS-draft-discussion.md`, so the author learns one discussion surface. It adds a **"Sees" line** that shows what the agent reads, and it follows the selection of the author. The agent only proposes: it reads the HLD, the specifications, the plan, the state of the runs, and the spend, and it has no source code and no shell. The one write it makes with no confirmation is a pause of new runs, because a pause only lowers risk. Out of scope: a second discussion engine, a persona picker in the column, and the phone surfaces.
+
+## Functional requirements
+1. **FFL-FR-JDKN** The Dashboard's Factory region (per `FRG-factory-region.md`) docks the Factory Floor column at its trailing edge. Each Factory surface of this group docks the same column beside its content: `RMP-roadmap-proposal.md`, `CRA-change-request-approval.md`, `BTD-batch-decision.md`, `FRT-factory-run-tab.md`, `MGD-merge-decision.md`, and `RCT-reconcile-tab.md`.
+2. **FFL-FR-KCTY** The column is the discussion column of `DDS-draft-discussion.md`: its message rendering, its composer, its question sets, its pending contribution, its context indicator, and its tail following, on the terms of that spec.
+3. **FFL-FR-OOPM** The split of the column holds the presets and the accelerator of `DDS-draft-discussion.md` DDS-FR-PNXR. The ratio is restored per surface kind.
+4. **FFL-FR-GXXV** One control hides and shows the column, on the terms of `DDS-draft-discussion.md` DDS-FR-XQMF. It stands at the trailing end of the surface's tab strip row or action row, and in a modal it stands in the modal header. Whether the column is hidden is restored per surface kind.
+5. **FFL-FR-WCIE** The column opens its discussion through `"open factory discussion (target)"`, with the surface's `factory` target: the surface kind and its subject. The Dashboard's target is the surface `floor` with no subject.
+6. **FFL-FR-KFHW** The column header names the agent of the target's role slot as `@nickname`, and the slot's role: `Factory` for `floor`, `Planning` for `planning`, and `Reconcile` for `reconcile`. The agent is the one that `roles` of `"get factory state"` names for that slot.
+7. **FFL-FR-ECZA** The header carries a tab pair where the surface has a second view of the same discussion, such as **Discussion** and **Coverage** in the roadmap proposal. The second view belongs to the host surface's spec.
+8. **FFL-FR-MSIG** Under the header, a **"Sees" line** shows the label `Sees` and one chip for each entry of `"get factory discussion context (target, selection)"`, in the order of the answer. The line always ends with the chip `no source code`.
+9. **FFL-FR-FKUE** The column re-reads the "Sees" line each time the author's selection in the host surface changes, and on `"factory changed"`. A chip whose entry names an item, a run, or an HLD feature opens it on activation.
+10. **FFL-FR-GOPF** A message that the author posts goes to the agent of the role slot through the comment and turn operations that the discussion column uses, with the selection of the host surface as the context of the turn.
+11. **FFL-FR-KHTZ** An agent comment that carries a **queue proposal** renders one proposal card below its body: the `proposal` chip, a title that names the change, one line of the edges, the priority, and the areas, and **Accept**, **Reject**, and **Discuss**.
+12. **FFL-FR-AQVJ** **Accept** on a queue proposal card invokes `"preview queue change (change)"` and shows the effect on the order and the new overlaps in the card. **Confirm** then accepts the proposal through `"decide queue proposal (proposal_id, decision, plan_revision)"`, which applies all its steps.
+13. **FFL-FR-ZZHR** **Reject** rejects the proposal through `"decide queue proposal (proposal_id, decision, plan_revision)"` and writes nothing to the plan. A refusal with `stale_plan` shows on the card and keeps the proposal. **Discuss** focuses the reply composer with a quote of the card's title.
+14. **FFL-FR-UJEJ** A plan proposal row for a new feature, task, or defect (FFL-FR-PAJG) carries the line "Accept adds it as proposed. It still needs approval before a run."
+15. **FFL-FR-PAJG** An agent comment that carries a plan proposal of `../tools/PPT-propose-plan-changes-tool.md` renders its summary row and review on the terms of `MPV-map-proposal-review.md`.
+16. **FFL-FR-OWSW** An agent comment that reports a pause of new runs renders one state row: a dot in the `--warn` tone, the word `paused`, and who paused. It offers **Resume new runs**, which invokes `"resume factory"`.
+17. **FFL-FR-SBBE** An agent reply that refuses an action the agent has no tool for, such as a start, an approval, or a merge, renders as an ordinary message. The column offers no control that performs that action on the agent's behalf.
+18. **FFL-FR-NPQY** An agent message that names an action the author can take in the host surface carries a **suggestion chip** with that action's label, such as `Plan F-31 next`. Activating the chip performs nothing by itself: it opens the control of the host surface with the action prepared, and the author confirms there.
+19. **FFL-FR-AUNT** The composer's placeholder reads `Ask about` and the subject of the surface, such as `Ask about the plan` on the Dashboard, `Ask about CR-2` in the change request tab, or `Ask about this merge` in the merge decision.
+20. **FFL-FR-FYTI** The voice area of `VOM-voice-mode.md` works in this column as in the draft's discussion column.
+21. **FFL-FR-SQHX** On the Dashboard, the column shows the Factory Floor thread of the project. Each other surface shows the thread of its own target, and a new target starts with no messages and the composer focused when the author opens it with **Discuss**.
+22. **FFL-FR-NPYF** The column logs each open of a factory discussion and each decision on a queue proposal through `LOG-logs.md`, with the target kind and the outcome, and with no message text.
+
+## Wireframes
+```
+┌ Factory Floor ─────────────── @agent · Factory ┐
+│ Sees [plan R1] [inbox 8] [3 runs] [spend M2]   │
+│      [no source code]                          │
+│ ──────────────────────────────────────────────  │
+│ Author 13:02                                   │
+│ │ Add a defect: …                              │
+│ agent · Factory 13:02                          │
+│ It belongs to M2. …                            │
+│ ┌ PRP Add D-4 to M2 ─────────────────────────┐ │
+│ │ defect · edge FA-7 T2 → D-4 · priority high│ │
+│ │ areas: <area>                              │ │
+│ │ [Accept] [Reject] [Discuss]                │ │
+│ │ Accept adds it as proposed. It still needs │ │
+│ │ approval before a run.                     │ │
+│ └────────────────────────────────────────────┘ │
+│ ● reading the plan                             │
+│ ┌──────────────────────────────────────────┐  │
+│ │ Ask about the plan                       │  │
+│ └──────────────────────────────────────────┘  │
+└────────────────────────────────────────────────┘
+```
+- Layout notes: the column takes the geometry of `DDS-draft-discussion.md` in both themes. "Sees" chips use the `chip-type` class with a mono label and wrap to a second row. The proposal card uses the card rules of `DDS-draft-discussion.md` DDS-FR-BRHN and the three-letter chip of DDS-FR-MCUP. The `no source code` chip uses the quieter text tone.
+
+## UI contract boundary
+- **Owned by the UI**: the column's placement on each surface, the "Sees" line rendering, the proposal cards and their wording, the suggestion chips, the composer placeholder, the persisted ratio and hidden state per surface kind, and focus.
+- **Delegated to backend (abstract)**:
+  - `"open factory discussion (target)"` and `"get factory discussion context (target, selection)"` — owned by `../core/FDS-factory-discussions.md`.
+  - `"get factory state"`, `"preview queue change (change)"`, `"decide queue proposal (proposal_id, decision, plan_revision)"`, `"resume factory"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
+  - `"read discussion"`, `"add comment to discussion (discussion, body, quotes, attachments)"`, and the event `"discussion changed"` — owned by `../core/CMS-comments-storage.md`.
+  - `"dispatch agent turn"` and `"dispatch agent group"` — owned by `../core/AGC-agent-conversations.md`.
+  - The plan proposal review is `MPV-map-proposal-review.md`'s, with its own operations.
+
+## Non-functional requirements
+- The column never shows a control that approves, starts a run, sets the autonomy level, raises a limit, or merges on behalf of the agent. Each such action stays a control of its host surface.
+- The conversation stays on the machine. The column sends no message text to the team server.

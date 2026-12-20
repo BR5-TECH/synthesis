@@ -3,7 +3,7 @@
 **Spec code:** `DSR`
 
 ## Intent
-The backend that decides where the project's one delivery plan lives, and that moves the plan from one home to the other. A project has one **delivery**: the plan of milestones, epics, features, tasks, and defects that the Map tab shows first (per `../ui/MDL-map-delivery-lens.md`). Exactly one system holds it at a time. This is the **delivery source**: either the GitHub Project selected for the project (per `GPP-github-polling.md`), which `GDP-github-delivery-plan.md` reads and writes, or one Flow file of the project (per `FGV-flow-graph-validation.md`). With one source, no change needs a merge, and the architect, the agents, and the team read the same plan. The module also holds the mapping between GitHub issue Types and plan kinds, and the two moves between sources: publish a Flow file to GitHub, and export the GitHub plan to a Flow file. Out of scope: each request to GitHub, which belongs to `GDP-github-delivery-plan.md`; the per-machine layout and overlay, which belong to `DMS-delivery-machine-state.md`; the state of an item, which belongs to `FDL-flow-delivery.md`; and every Flow file that is not the delivery, which stays an ordinary planning document in a Flow tab.
+The backend that decides where the project's one delivery plan lives, and that moves the plan from one home to the other. A project has one **delivery**: the plan of milestones, epics, features, tasks, and defects that the Map tab shows first, where a group of milestones makes a release, (per `../ui/MDL-map-delivery-lens.md`). Exactly one system holds it at a time. This is the **delivery source**: either the GitHub Project selected for the project (per `GPP-github-polling.md`), which `GDP-github-delivery-plan.md` reads and writes, or one Flow file of the project (per `FGV-flow-graph-validation.md`). With one source, no change needs a merge, and the architect, the agents, and the team read the same plan. The module also holds the mapping between GitHub issue Types and plan kinds, and the two moves between sources: publish a Flow file to GitHub, and export the GitHub plan to a Flow file. Out of scope: each request to GitHub, which belongs to `GDP-github-delivery-plan.md`; the per-machine layout and overlay, which belong to `DMS-delivery-machine-state.md`; the state of an item, which belongs to `FDL-flow-delivery.md`; and every Flow file that is not the delivery, which stays an ordinary planning document in a Flow tab.
 
 ## Functional requirements
 1. **DSR-FR-HOEW** The **delivery settings** hold the **source choice** and the **Type mapping** (DSR-FR-ZJMC). The source choice is `automatic`, `github`, or `file` with the artifact id of one `flow`-typed file. The settings are project-public, and they are read and written through `PSS-project-settings-storage.md` (PSS-FR-KZGG).
@@ -27,6 +27,7 @@ The backend that decides where the project's one delivery plan lives, and that m
 19. **DSR-FR-JWYO** An export that completes sets the source choice to `file` with the new artifact id, and returns that id and the path. It changes nothing on GitHub, and it keeps the overlay of the GitHub plan.
 19. **DSR-FR-OJLB** `load_delivery_milestones(refresh)` resolves the source (DSR-FR-AECK). For `none` it answers the source with its reason and no milestone. For `github` it reads the plan through `load_github_delivery_plan(refresh)` (per `GDP-github-delivery-plan.md` GDP-FR-QSHX). For `file` it reads the Flow and its states through `FDL-flow-delivery.md` (FDL-FR-AZQM).
 19. **DSR-FR-FQZD** The answer holds the plan's name and each milestone item in milestone order (per `../ui/FLO-flow.md` FLO-FR-MCFR), with its id, name, due date, state, leaf counts (per `FDL-flow-delivery.md` FDL-FR-IJXW), and count of blocked work items under it (per `FDL-flow-delivery.md` FDL-FR-KWMT). The first milestone whose state is neither `done` nor `dropped` is marked `current`.
+19. **DSR-FR-RRDA** Each milestone of the answer also carries its `release`: the release name of the milestone (per `FDL-flow-delivery.md` FDL-FR-GYWL), or `null`. The answer lists each release once in `releases`, in the order of the first milestone that names it.
 19. **DSR-FR-BIYW** The milestone order starts from the document order of a Flow file, and from the order of `GDP-github-delivery-plan.md` GDP-FR-HNEW for a GitHub plan. The answer carries the `read_at` and `stale` of a GitHub plan, and neither for a Flow file.
 19. **DSR-FR-SKPX** `load_delivery_milestones` refuses with the error of the read it makes: a configuration or request error of a GitHub plan with no cache, and `flow_invalid` with the report for a Flow file that fails validation. It writes nothing.
 20. **DSR-FR-LYMF** Each operation of this module logs its start, its outcome, its counts, and every error, handled ones included, through `LGC-logging.md`. No record carries a token, a Type name, an item name, a description, or a URL query.
@@ -70,8 +71,10 @@ DeliveryMilestones {
     state,           // ItemDeliveryState.state (FDL-flow-delivery.md)
     leaf_counts,     // { not_started, drafting, in_progress, done, dropped }
     blocked_leaves,  // count of blocked work items under the milestone (DSR-FR-FQZD)
-    current          // true on one milestone at most (DSR-FR-FQZD)
+    current,         // true on one milestone at most (DSR-FR-FQZD)
+    release          // release name, or null (DSR-FR-RRDA)
   }[],
+  releases,          // release names in the order of their first milestone (DSR-FR-RRDA)
   read_at,           // GitHub plan alone, else null
   stale              // GitHub plan alone, else false
 }

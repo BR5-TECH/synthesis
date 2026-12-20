@@ -39,6 +39,8 @@ working                     → working, condition active
                               (waiting while a permission is pending, GOB-FR-APFX)
 reviewing                   → review,  condition active
                               (waiting while a permission is pending, GOB-FR-APFX)
+proving                     → review,  condition active
+                              (the proof step of POD-proof-of-delivery.md)
 awaiting_author             → the stage the run stood at, condition waiting
 blocked                     → the stage the run stood at, condition blocked
 interrupted                 → the stage the run stood at, condition paused

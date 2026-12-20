@@ -1,0 +1,68 @@
+# HLD index
+
+**Spec code:** `HLI`
+
+## Intent
+The backend that reads the HLD of a project and links it to the delivered work. The HLD is one or more Markdown files in the repository that state the target state of the system. Each feature of the HLD has a stable ID that the author chooses. This module finds the features in the HLD files, traces each feature to the plan items that cite it and to their change requests, runs, and commits, and keeps a **gap analysis** up to date: the features with no plan item, and the features whose text changed after their plan items were approved. The HLD changes often, so the gap analysis is a reminder for the author. It never pauses the work and never blocks an item. Out of scope: the editing of the HLD, which is an ordinary discussion with hunks (`../tools/PPC-propose-prompt-changes-tool.md`), and the plan, which `DSR-delivery-source.md` owns.
+
+## Functional requirements
+1. **HLI-FR-MNWL** The **HLD files** of a project are the paths of the Factory settings (per `PSS-project-settings-storage.md` PSS-FR-MOQI). Where the setting is unset, the HLD files are `docs/HLD.md` where that file exists, and none otherwise. The author decides how many files there are and how they divide the work.
+2. **HLI-FR-OBQV** Each HLD file has an optional **component**: the name of the component of the Factory settings whose path holds the file. A file under no component path has no component.
+3. **HLI-FR-MJIS** A **feature** starts at a list item that starts with bold text `**<ID> <title>.**`, or at a heading of level 3 to 6 that starts with `<ID> `. `<ID>` is one token with no space that holds a `-` and a digit. The title is the rest of the bold text or heading, less a final `.`.
+4. **HLI-FR-JZTS** A feature's **text** is its list item with each nested list item under it, or its heading with the content under it up to the next heading of the same or a higher level. Text in a fenced code block is never a feature.
+5. **HLI-FR-DHRD** A feature's **capability** is the text of the nearest heading of level 3 above it that is not itself a feature, or none. A feature's **line** is the 1-based line where it starts.
+6. **HLI-FR-GGAY** A feature's **text hash** is the sha256 of its text with the trailing space of each line removed. Two reads of the same text give the same hash.
+7. **HLI-FR-KXUJ** A feature ID is unique across all the HLD files of a project. Where an ID occurs more than once, the first occurrence in the order of the HLD files, then in line order, is the feature. Each other occurrence is listed in `duplicates` with its path and line.
+8. **HLI-FR-WQSZ** `load_hld_index()` returns each HLD file in the order of the settings with its path, its component, and its features in line order. A file that does not exist is returned with `missing` true and no feature. The call writes nothing.
+9. **HLI-FR-RIGY** A plan item **cites** the HLD features of its HLD citation (per `FGV-flow-graph-validation.md` FGV-FR-PHDV and `GDP-github-delivery-plan.md` GDP-FR-YFYS). A task or a defect with no citation of its own cites what its nearest feature ancestor cites.
+10. **HLI-FR-YBBI** `load_hld_trace(feature_id)` returns the feature, each plan item that cites it in plan order, the change request of each task and defect, their runs in start order with their states, and the merge commit of each merged task (per `FOR-factory-orchestrator.md` FOR-FR-BIPY). It refuses an ID that is in no HLD file with `unknown_feature`.
+11. **HLI-FR-KMWT** `load_hld_gaps()` returns the gap analysis: `unplanned`, the IDs of the features that no item cites, except where each item that cites it is `dropped`; and `changed_since_planned`, each feature whose text hash differs from the latest hash recorded for an item that cites it, by approval or by review (per `FOR-factory-orchestrator.md` FOR-FR-NYEM, FOR-FR-ZNDW), with those items.
+12. **HLI-FR-XBRW** The gap analysis also returns `off_hld`, the features, tasks, and defects that cite no feature, and `unknown_citations`, each cited ID that is in no HLD file with the items that cite it.
+13. **HLI-FR-VICT** A gap changes nothing in the plan and in the Factory state. It stops no run, resets no approval, and changes no status of `FOR-factory-orchestrator.md`.
+14. **HLI-FR-LDDU** `"hld index changed"` is emitted when an HLD file is written, created, or removed, by the application or by another process (per `ASC-artifact-scanning.md` ASC-FR-15), and when the HLD files of the settings change.
+15. **HLI-FR-KCYB** Each operation logs its start, its outcome, the counts of files and features, and every error, handled ones included, through `LGC-logging.md`. No record carries a feature title or HLD text.
+16. **HLI-FR-XVSQ** Each operation refuses with `no_project_open` when no project is open, and logs the refusal.
+
+## Contract surface
+### Tauri commands
+- `"load hld index"` → `load_hld_index()` → `HldIndex`. Invoked by `../ui/HLE-hld-editor.md` and `../ui/FRG-factory-region.md`, and in-process by `../tools/FTL-factory-tools.md` and `RCN-reconcile.md`.
+- `"load hld trace (feature_id)"` → `load_hld_trace(feature_id)` → `HldTrace`. Invoked by `../ui/HLE-hld-editor.md`.
+- `"load hld gaps"` → `load_hld_gaps()` → `HldGaps`. Invoked by `../ui/FRG-factory-region.md` and `../ui/HLE-hld-editor.md`, and in-process by `DIB-decision-inbox.md` and `RCN-reconcile.md`.
+
+### Events
+- `"hld index changed"` — payload `{}` (HLI-FR-LDDU).
+
+```
+HldIndex {
+  files: {
+    path,
+    component,       // component name, or null
+    missing,         // true where the file does not exist
+    features: { id, title, capability, line, text_hash }[]
+  }[],
+  duplicates: { id, path, line }[]
+}
+
+HldTrace {
+  feature: { id, title, path, line, text_hash },
+  items: { item_id, kind, name, status }[],          // status of FOR-factory-orchestrator.md
+  change_requests: { item_id, change_request }[],
+  runs: { item_id, run_id, state }[],
+  commits: { item_id, commit }[]
+}
+
+HldGaps {
+  unplanned: feature_id[],
+  changed_since_planned: { feature_id, item_ids }[],
+  off_hld: item_id[],
+  unknown_citations: { feature_id, item_ids }[]
+}
+```
+
+Errors are typed: `no_project_open` and `unknown_feature`.
+
+This module reads the HLD files through `PST-project-storage.md`, the settings through `PSS-project-settings-storage.md`, the plan through `DSR-delivery-source.md`, and the approvals, task records, and statuses through `FOR-factory-orchestrator.md`.
+
+## Non-functional requirements
+- An index of several HLD files with several hundred features is read fast enough to follow each save of an HLD file without a delay that the author sees.
+- The index is derived on each call, so it never disagrees with the files on disk.

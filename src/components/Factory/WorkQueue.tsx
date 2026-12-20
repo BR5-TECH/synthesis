@@ -4,7 +4,7 @@
  * each task. A move goes to the plan through the Factory, and the author sees
  * its effect before confirming it.
  */
-import { useMemo, useState, type DragEvent, type KeyboardEvent } from "react";
+import { Fragment, useMemo, useState, type DragEvent, type KeyboardEvent } from "react";
 
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
@@ -54,9 +54,8 @@ export function WorkQueue({
     [data, planData, milestoneId, keep],
   );
   const move = useQueueMove({ state: data, onState, onReload });
-  // BTD-FR-ZBAB: the ready items of the milestone, which Start… offers to the batch decision.
-  const readyOf = (lane: QueueLane) => lane.chips.filter((c) => c.item.status === "ready").map((c) => c.itemId);
-  const ready = lanes.flatMap(readyOf);
+  // WQU-FR-QVED / BTD-FR-ZBAB: the ready items of the milestone, which Start… offers to the batch decision.
+  const ready = lanes.flatMap((lane) => lane.chips.filter((c) => c.item.status === "ready").map((c) => c.itemId));
   const [dragged, setDragged] = useState<string | null>(null);
 
   const ownLevel = data?.autonomy.milestones.find((m) => m.itemId === milestoneId)?.level ?? null;
@@ -110,19 +109,32 @@ export function WorkQueue({
   });
 
   const chipEl = (chip: QueueChip, laneKind: QueueLane["kind"]) => (
-    <button
-      key={chip.itemId}
-      type="button"
-      className="fac-chip"
-      data-tone={chip.tone ?? undefined}
-      data-testid={`queue-chip-${chip.itemId}`}
-      title={laneKind === "feature" ? chip.name : undefined}
-      onClick={() => onRoute(chipRoute(chip))}
-      onKeyDown={(e) => onMoveKey(e, chip.itemId)}
-      {...dragProps(chip.itemId)}
-    >
-      {laneKind === "feature" ? `${chip.label} ${chip.word}` : chip.word}
-    </button>
+    <Fragment key={chip.itemId}>
+      <button
+        type="button"
+        className="fac-chip"
+        data-tone={chip.tone ?? undefined}
+        data-testid={`queue-chip-${chip.itemId}`}
+        title={laneKind === "feature" ? chip.name : undefined}
+        onClick={() => onRoute(chipRoute(chip))}
+        onKeyDown={(e) => onMoveKey(e, chip.itemId)}
+        {...dragProps(chip.itemId)}
+      >
+        {laneKind === "feature" ? `${chip.label} ${chip.word}` : chip.word}
+      </button>
+      {/* WQU-FR-QVED: a ready chip starts its one item through the batch decision. */}
+      {chip.item.status === "ready" && (
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          data-testid={`queue-chip-start-${chip.itemId}`}
+          aria-label={`Start ${chip.name}`}
+          onClick={() => onRoute({ kind: "batch_decision", itemId: milestoneId, itemIds: [chip.itemId] })}
+        >
+          Start
+        </button>
+      )}
+    </Fragment>
   );
 
   const spendData = spend.data;
@@ -174,7 +186,7 @@ export function WorkQueue({
             </option>
           ))}
         </select>
-        {/* WQU-FR-HFMJ: the add flow of the Map Delivery lens, for this milestone. */}
+        {/* WQU-FR-HFMJ: the Map Delivery lens adds one item of the chosen kind under this milestone (MDL-FR-RPXW). */}
         <select
           className="input input--sm fac-queue__select"
           aria-label="Add…"
@@ -237,7 +249,7 @@ export function WorkQueue({
             >
               <span className="fac-lane__ids">{lane.hld.join(", ")}</span>
               {lane.kind === "feature" ? (
-                // RMP-FR-VHAE: a feature in the plan opens in the full feature view.
+                // WQU-FR-MSPQ / RMP-FR-VHAE: a feature in the plan opens in the full feature view.
                 <button
                   type="button"
                   className="fac-lane__name fac-lane__open"
@@ -270,17 +282,6 @@ export function WorkQueue({
                 )}
                 {lane.tasksToApprove > 0 && (
                   <span className="badge badge--accent">{lane.tasksToApprove} to approve</span>
-                )}
-                {/* BTD-FR-ZBAB: Start on the ready items of one lane. */}
-                {!lane.toApprove && readyOf(lane).length > 0 && (
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--sm"
-                    data-testid={`queue-lane-start-${lane.itemId}`}
-                    onClick={() => onRoute({ kind: "batch_decision", itemId: milestoneId, itemIds: readyOf(lane) })}
-                  >
-                    Start
-                  </button>
                 )}
               </span>
             </div>

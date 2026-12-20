@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import { factoryState, gaps, hldIndex, plan } from "../../test/factoryFixtures";
-import type { MapPlanProposal, MapPlanRow } from "../../types";
+import type { DeliverySource, MapPlanProposal, MapPlanRow } from "../../types";
 import { parseFeatureBody, splitScenarios } from "./featureBody";
 import {
   acceptedItemId,
@@ -16,6 +16,7 @@ import {
   decidedLine,
   featureCards,
   groupCards,
+  issueUrl,
   planItemId,
   roadmapLabel,
 } from "./roadmapModel";
@@ -192,5 +193,48 @@ describe("feature body", () => {
     expect(parts[2]).toEqual(expect.objectContaining({ index: 5, title: "b" }));
     // A fence with no scenario stays Markdown.
     expect(splitScenarios("```gherkin\nGiven x\n```").every((p) => p.kind === "markdown")).toBe(true);
+  });
+});
+
+describe("the form of a feature body", () => {
+  it("RMP-FR-KILY: a body in the form has its stories, its Scenario: lines, and its Value, After, and Open HLD decision lines", () => {
+    const doc = parseFeatureBody(BODY);
+    expect(doc.form).toBe(true);
+    expect(doc.stories.map((s) => s.id)).toEqual(["S1", "S2"]);
+    expect(doc.scenarios).toBe(3);
+  });
+
+  it("RMP-FR-KILY: a body with no ### S<n> heading shows as text, with no story or scenario count", () => {
+    const text = ["Free text about the feature.", "", "## S1 Not a level 3 story", "", "```gherkin", "Scenario: x", "```", "", "Value: speed"].join("\n");
+    const doc = parseFeatureBody(text);
+    expect(doc.form).toBe(false);
+    expect(doc.stories).toEqual([]);
+    expect(doc.scenarios).toBe(0);
+    expect(doc.summary).toEqual([{ kind: "markdown", text }]);
+    expect(doc.summaryLine).toBe("Free text about the feature.");
+    expect(doc.value).toBe("speed");
+  });
+
+  it("RMP-FR-KILY: only a line that starts with Scenario: counts as a scenario", () => {
+    const doc = parseFeatureBody(["### S1 One", "", "```gherkin", "Scenario: a", "Scenario Outline: b", "```"].join("\n"));
+    expect(doc.scenarios).toBe(1);
+    expect(doc.stories[0].scenarios).toBe(1);
+  });
+});
+
+describe("the issue of a feature", () => {
+  it("RMP-FR-ISEC: Open stories of an issue opens the URL of the delivery source and the issue number", () => {
+    const github: DeliverySource = {
+      kind: "github",
+      project: { nodeId: "p", title: "Plan", ownerLogin: "acme", number: 1, url: "" },
+      repository: { host: "github.example.com", owner: "acme", name: "shop" },
+      configuration: { state: "valid" } as never,
+    };
+    expect(issueUrl("issue-42", github)).toBe("https://github.example.com/acme/shop/issues/42");
+    expect(issueUrl("issue-42", { ...github, repository: { host: "", owner: "acme", name: "shop" } })).toBe(
+      "https://github.com/acme/shop/issues/42",
+    );
+    expect(issueUrl("f1", github)).toBeNull();
+    expect(issueUrl("issue-42", { kind: "file", flowId: "plan.flow.md", path: "plan.flow.md" })).toBeNull();
   });
 });

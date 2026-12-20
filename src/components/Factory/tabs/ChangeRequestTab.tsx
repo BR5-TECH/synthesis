@@ -69,7 +69,7 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
   const edges = useMemo(() => edgesAmong(plan.data, ids), [plan.data, ids]);
   const proposed = useMemo(() => (state.data ? proposedAmong(state.data, ids, edges) : []), [state.data, ids, edges]);
   const overlaps = useMemo(
-    () => overlapsAmong(preview.data?.addedOverlaps ?? [], ids, edges, state.data?.order ?? []),
+    () => overlapsAmong(preview.data?.overlaps ?? [], ids, edges, state.data?.order ?? []),
     [preview.data, ids, edges, state.data],
   );
 

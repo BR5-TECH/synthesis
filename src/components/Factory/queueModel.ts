@@ -45,9 +45,9 @@ const TONE: Readonly<Record<string, ChipTone>> = {
 };
 
 /**
- * WQU-FR-AOPS: the status word of an item. `pass N` and `review` need the
- * stage of the latest run, which `FactoryItem` does not carry, so a running
- * item reads `running`.
+ * WQU-FR-AOPS: the status word of an item. A running item reads `pass N` in
+ * the work phase of its latest run and `review` in its review or proof phase
+ * (FOR-FR-YIZH).
  */
 export function statusWord(item: FactoryItem, labelOf: (itemId: string) => string): string {
   switch (item.status) {
@@ -62,7 +62,7 @@ export function statusWord(item: FactoryItem, labelOf: (itemId: string) => strin
     case "held":
       return "held";
     case "running":
-      return "running";
+      return runningWord(item);
     case "awaiting_author":
       return "asks";
     case "failed":
@@ -74,6 +74,14 @@ export function statusWord(item: FactoryItem, labelOf: (itemId: string) => strin
     case "dropped":
       return "dropped";
   }
+}
+
+/** WQU-FR-AOPS: the word of a running item, from the phase of its latest run. */
+function runningWord(item: FactoryItem): string {
+  const run = item.latestRun;
+  // A running item always has a latest run. The word stays readable where it has none.
+  if (!run) return "running";
+  return run.phase === "work" ? `pass ${run.pass}` : "review";
 }
 
 export const toneOf = (word: string): ChipTone => TONE[word] ?? null;

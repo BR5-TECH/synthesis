@@ -7,6 +7,7 @@
  * discriminants and enumeration values are snake_case strings.
  */
 import type { FlowValidationReport } from "./core";
+import type { BranchWriteGuard } from "./mainBranchWrite";
 import type { FlowOverlap } from "./flowPlan";
 import type { DeliveryMilestone, DeliveryMilestones } from "./delivery";
 
@@ -60,6 +61,21 @@ export interface FactoryItem {
   /** The effective autonomy level. */
   level: FactoryLevel;
   profiles: { implementation: string | null; review: string | null };
+  /** FOR-FR-YIZH: the latest run of a task or a defect. Null where it has no run. */
+  latestRun: FactoryLatestRun | null;
+}
+
+/** FOR-FR-YIZH: the phase of a run. */
+export type FactoryRunPhase = "work" | "review" | "proof";
+
+/** FOR-FR-YIZH: the latest run of an item. `proof` is the POD proof state, or null. */
+export interface FactoryLatestRun {
+  runId: string;
+  /** The run state of `GRD-graduation.md`. */
+  state: string;
+  pass: number;
+  phase: FactoryRunPhase;
+  proof: "attached" | "missing" | null;
 }
 
 /** FOR-FR-QJMR: who paused new runs. */
@@ -133,15 +149,16 @@ export interface StartResult {
 /** FOR-FR-DBTP. */
 export interface QueuePreview {
   order: string[];
+  /** FOR-FR-TNQM: every overlap of the plan after the change. */
+  overlaps: FlowOverlap[];
   addedOverlaps: FlowOverlap[];
   removedOverlaps: FlowOverlap[];
   approvalsReset: string[];
 }
 
 /**
- * MGD-FR-XSUG / GSM-FR-PQHS: one main branch write of a merge that reaches a
- * submodule, in the order of the merge. The FOR contract does not carry it
- * yet, so each use reads it as optional.
+ * FOR-FR-CIIC / MGD-FR-XSUG: one main branch write of a merge, in the order of
+ * the merge. A merge of no submodule has one entry.
  */
 export interface MergeWrite {
   /** The project-relative root of the repository. `""` is the main repository. */
@@ -155,9 +172,9 @@ export interface MergeWrite {
 }
 
 export type MergeOutcome =
-  | { result: "merged"; commit: string; writes?: MergeWrite[] }
-  | { result: "conflicted"; mergeRunId: string; writes?: MergeWrite[] }
-  | { result: "nothing_to_merge" };
+  | { result: "merged"; commit: string; writes: MergeWrite[] }
+  | { result: "conflicted"; mergeRunId: string; writes: MergeWrite[] }
+  | { result: "nothing_to_merge"; writes: MergeWrite[] };
 
 export type MergePublication = "commit" | "uncommitted";
 
@@ -292,8 +309,10 @@ export interface FactoryError {
   message: string;
   key?: string;
   report?: FlowValidationReport;
-  /** MGD-FR-YUGW: the writes of a merge that failed after an earlier write. */
+  /** FOR-FR-CIIC: the writes of a merge refusal. */
   writes?: MergeWrite[];
+  /** FOR-FR-UXLQ: on `main_branch_write_unconfirmed`, the guard of the branch that needs the confirmation. */
+  guard?: BranchWriteGuard | null;
 }
 
 /**

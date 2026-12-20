@@ -65,7 +65,7 @@ describe("floorModel", () => {
 
   it("FFL-FR-AQVJ: the preview names the new order, each new overlap, and each reset approval", () => {
     const lines = previewLines(
-      { order: ["t2", "t5"], addedOverlaps: [{ items: ["t2", "t5"], paths: ["a.ts"] }], removedOverlaps: [], approvalsReset: ["t5"] },
+      { order: ["t2", "t5"], overlaps: [{ items: ["t2", "t5"], paths: ["a.ts"] }], addedOverlaps: [{ items: ["t2", "t5"], paths: ["a.ts"] }], removedOverlaps: [], approvalsReset: ["t5"] },
       label,
     );
     expect(lines).toEqual([
@@ -73,7 +73,7 @@ describe("floorModel", () => {
       "New overlap: T2 and T5 both change a.ts.",
       "Approval goes back to proposed for T5.",
     ]);
-    expect(previewLines({ order: [], addedOverlaps: [], removedOverlaps: [], approvalsReset: [] }, label)).toContain("No new overlap.");
+    expect(previewLines({ order: [], overlaps: [], addedOverlaps: [], removedOverlaps: [], approvalsReset: [] }, label)).toContain("No new overlap.");
   });
 
   it("FFL-FR-OWSW: an agent comment whose pause tool call is done reports a pause; a failed call or a human does not", () => {

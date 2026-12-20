@@ -23,7 +23,14 @@ import {
   WRITE_CANCELLED,
   type WriteCancelled,
 } from "../../../state/mainBranchWrite";
-import type { BranchWriteGuard, MergeOutcome, MergePublication, PublishedProof } from "../../../types";
+import type {
+  BranchWriteGuard,
+  FactoryError,
+  MergeOutcome,
+  MergePublication,
+  MergeWrite,
+  PublishedProof,
+} from "../../../types";
 
 /** One main branch that a merge writes. `repository` names a submodule; it is absent for the main one. */
 export interface WriteTarget {
@@ -32,15 +39,41 @@ export interface WriteTarget {
 }
 
 /**
- * The refusal of a Factory operation is a typed object. The main branch write
- * flow reads the refusal as text, so an object with the code
- * `main_branch_write_unconfirmed` is given to it as that text.
+ * The refusal `main_branch_write_unconfirmed` of a Factory operation, in the
+ * text form that the main branch write flow reads (MBW-FR-YSMC). `refusal` is
+ * the typed refusal of the backend, so the caller reads its `writes` again
+ * where the flow passes the refusal on.
+ */
+export class FactoryWriteRefusal extends Error {
+  readonly refusal: FactoryError;
+  constructor(refusal: FactoryError) {
+    const guard = refusal.guard ?? null;
+    super(guard ? `${ERR_UNCONFIRMED}: ${JSON.stringify(guard)}` : ERR_UNCONFIRMED);
+    this.refusal = refusal;
+  }
+}
+
+/**
+ * FOR-FR-UXLQ: the refusal of a Factory operation is a typed object, and the
+ * refusal `main_branch_write_unconfirmed` carries the guard of the branch that
+ * needs the confirmation in its `guard` field. The main branch write flow reads
+ * a refusal as text, so that refusal is given to it as text with its guard.
+ * Each other refusal stays as it is.
  */
 export function asWriteRefusal(error: unknown): unknown {
-  if (factoryErrorCode(error) !== ERR_UNCONFIRMED) return error;
-  const message = (error as { message?: unknown }).message;
-  const text = typeof message === "string" && message.startsWith(ERR_UNCONFIRMED) ? message : ERR_UNCONFIRMED;
-  return new Error(text);
+  if (factoryErrorCode(error) !== ERR_UNCONFIRMED || typeof error !== "object" || error === null) return error;
+  return new FactoryWriteRefusal(error as FactoryError);
+}
+
+/** The typed refusal of the backend behind a refusal that the flow passed on. */
+export function originalRefusal(error: unknown): unknown {
+  return error instanceof FactoryWriteRefusal ? error.refusal : error;
+}
+
+/** FOR-FR-CIIC: the `writes` that a merge refusal carries, or null. */
+export function refusalWrites(error: unknown): MergeWrite[] | null {
+  const writes = (originalRefusal(error) as { writes?: unknown } | null)?.writes;
+  return Array.isArray(writes) ? (writes as MergeWrite[]) : null;
 }
 
 /** MBW-FR-JVRV / MBW-FR-UWLE: ask for each branch in order. False where the author cancels one. */
@@ -73,16 +106,25 @@ export async function mergeWithConfirmations(
   itemId: string,
   publication: MergePublication,
   targets: readonly WriteTarget[],
+  onWrites: (writes: MergeWrite[]) => void = () => {},
 ): Promise<MergeOutcome | WriteCancelled> {
   if (!(await confirmEachWrite(targets))) {
     logInfo(["frontend"], "factory task merge cancelled", { itemId, outcome: "cancelled" });
     return WRITE_CANCELLED;
   }
-  return runMainBranchWrite(
-    "merge_factory_task",
-    () => api.mergeFactoryTask(itemId, publication).catch((e: unknown) => Promise.reject(asWriteRefusal(e))),
-    { branch: targets[0]?.branch ?? null, ensured: true },
-  );
+  const invoke = () =>
+    api.mergeFactoryTask(itemId, publication).catch((e: unknown) => {
+      // MGD-FR-XSUG: a refusal names the writes of the merge, also while it asks for a confirmation.
+      const writes = refusalWrites(e);
+      if (writes) onWrites(writes);
+      return Promise.reject(asWriteRefusal(e));
+    });
+  try {
+    return await runMainBranchWrite("merge_factory_task", invoke, { branch: targets[0]?.branch ?? null, ensured: true });
+  } catch (e) {
+    // MBW-FR-YSMC: a second refusal ends the write with the typed refusal of the backend.
+    throw originalRefusal(e);
+  }
 }
 
 /**
@@ -91,5 +133,8 @@ export async function mergeWithConfirmations(
  * (MBW-FR-YSMC).
  */
 export function publishWithConfirmation(runId: string): Promise<PublishedProof | WriteCancelled> {
-  return runMainBranchWrite("publish_proof", () => api.publishProof(runId), { ensured: true });
+  const invoke = () => api.publishProof(runId).catch((e: unknown) => Promise.reject(asWriteRefusal(e)));
+  return runMainBranchWrite("publish_proof", invoke, { ensured: true }).catch((e: unknown) =>
+    Promise.reject(originalRefusal(e)),
+  );
 }

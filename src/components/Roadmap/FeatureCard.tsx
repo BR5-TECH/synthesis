@@ -16,7 +16,8 @@ function factsOf(card: Card): string[] {
   const stories = doc.stories.length;
   const facts: string[] = [];
   if (doc.value) facts.push(`value: ${doc.value}`);
-  if (stories > 0 || doc.scenarios > 0) {
+  // RMP-FR-KILY: a body that does not follow the form has no story or scenario count.
+  if (doc.form) {
     facts.push(`${stories} ${stories === 1 ? "story" : "stories"} · ${doc.scenarios} ${doc.scenarios === 1 ? "scenario" : "scenarios"}`);
   }
   if (doc.after) facts.push(`after ${doc.after}`);

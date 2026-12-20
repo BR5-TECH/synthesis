@@ -13,6 +13,7 @@ import type {
   InboxKind,
   Spend,
 } from "../../types";
+import type { ReconcileFinding } from "../../types/reconcile";
 
 /** FRG-FR-UJCR: the three autonomy levels, in the order of the control. */
 export const LEVELS: readonly { level: FactoryLevel; label: string }[] = [
@@ -95,15 +96,17 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * `get_factory_state`, `load_hld_index`, and `load_hld_gaps`, for the items of
  * one component.
  *
- * The **To merge** line `N with proof` and the **Merged** line `N to
- * reconcile` need data that none of the three answers carries, so they are not
- * shown.
+ * FRG-FR-SHHG: `N with proof` counts the `awaiting_merge` items whose latest
+ * run has the proof `attached`. `N to reconcile` counts the findings of
+ * `list_reconcile_findings` that are not `in_sync`. A finding that names no
+ * HLD feature counts under Program alone.
  */
 export function hldSteps(
   state: FactoryState | null,
   index: HldIndex | null,
   gaps: HldGaps | null,
   component: string | null,
+  findings: readonly ReconcileFinding[] | null = null,
 ): HldStep[] {
   const components = featureComponents(index);
   const items = (state?.items ?? []).filter((item) => inComponent(item.hld, component, components));
@@ -130,6 +133,11 @@ export function hldSteps(
   const inRuns = countOf(leaves, (item) =>
     item.status === "running" || item.status === "awaiting_author" || item.status === "failed",
   );
+  const toMerge = leaves.filter((item) => item.status === "awaiting_merge");
+  const withProof = countOf(toMerge, (item) => item.latestRun?.proof === "attached");
+  const toReconcile = (findings ?? []).filter(
+    (f) => f.kind !== "in_sync" && inComponent(f.featureId === null ? [] : [f.featureId], component, components),
+  ).length;
   const runWaiting = [asks > 0 ? plural(asks, "ask", "asks") : null, failed > 0 ? `${failed} failed` : null]
     .filter(Boolean)
     .join(" · ");
@@ -160,15 +168,15 @@ export function hldSteps(
     {
       key: "to_merge",
       label: "To merge",
-      count: countOf(leaves, (item) => item.status === "awaiting_merge"),
-      waiting: null,
+      count: toMerge.length,
+      waiting: withProof > 0 ? `${withProof} with proof` : null,
       warn: false,
     },
     {
       key: "merged",
       label: "Merged",
       count: countOf(leaves, (item) => item.status === "merged"),
-      waiting: null,
+      waiting: toReconcile > 0 ? `${toReconcile} to reconcile` : null,
       warn: false,
     },
   ];

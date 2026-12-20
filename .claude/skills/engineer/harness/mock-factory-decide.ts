@@ -11,8 +11,10 @@
  *   against `flows/payments-hld.md`), an off-HLD defect, a stale feature, and
  *   one in sync.
  *
- * Flags: `?factoryMergeConflict` answers the merge with a conflict, and
- * `?factoryMergePartial` refuses it after the first of two writes.
+ * Flags: `?factoryMergeConflict` answers the merge with a conflict,
+ * `?factoryMergePartial` refuses it after the first of two writes, and
+ * `?factoryMergeSubmodule` refuses the first merge with the guard of the
+ * submodule `vendor/ui-kit` (FOR-FR-UXLQ), then merges two writes.
  */
 
 import { NOT_HANDLED } from "./mock-github-polling";
@@ -26,6 +28,8 @@ const ME = { kind: "human", login: "" };
 function fire(name: string, payload: unknown = {}) {
   queueMicrotask(() => (window as any).__fireBusEvent?.(name, payload));
 }
+
+let submoduleRefused = false;
 
 const keyOf = (target: any) => `${target?.surface ?? ""}:${target?.subject ?? ""}`;
 const isDecideTarget = (target: any) =>
@@ -65,6 +69,20 @@ thread({ kind: "factory", surface: "reconcile", subject: null }, [
 ]);
 
 const byId = (id: string) => [...threads.values()].find((t) => t.id === id);
+
+/**
+ * AGC-FR-NNBD: the backend starts the slot agent for a factory comment that
+ * names no agent. The stand-in answers once, a moment later, as that agent.
+ */
+function slotReply(t: any, body: string) {
+  if (/(^|\s)@\w/.test(body)) return;
+  setTimeout(() => {
+    const at = new Date().toISOString();
+    t.comments = [...t.comments, { id: `${t.id}-c${t.comments.length + 1}`, author: FOREMAN, body: "I read the plan for this. Nothing else changes.", quotes: [], attachments: [], createdAt: at }];
+    t.updatedAt = at;
+    fire("discussion-changed", structuredClone(t));
+  }, 1200);
+}
 
 let findings: any[] = [
   {
@@ -158,6 +176,7 @@ export function factoryDecideInvoke(cmd: string, a: Record<string, any>): unknow
     case "open_discussion": {
       if (!isDecideTarget(a.target)) return NOT_HANDLED;
       const t = thread(a.target, [{ id: `c-${Date.now()}`, author: ME, body: String(a.body ?? ""), quotes: [], attachments: a.attachments ?? [], createdAt: new Date().toISOString() }]);
+      slotReply(t, String(a.body ?? ""));
       return structuredClone(t);
     }
     case "add_comment": {
@@ -166,6 +185,7 @@ export function factoryDecideInvoke(cmd: string, a: Record<string, any>): unknow
       const at = new Date().toISOString();
       t.comments = [...t.comments, { id: `${t.id}-c${t.comments.length + 1}`, author: ME, body: String(a.body ?? ""), quotes: a.quotes ?? [], attachments: a.attachments ?? [], createdAt: at }];
       t.updatedAt = at;
+      if (t.target?.kind === "factory") slotReply(t, String(a.body ?? ""));
       return structuredClone(t);
     }
     case "list_reconcile_findings":
@@ -185,7 +205,9 @@ export function factoryDecideInvoke(cmd: string, a: Record<string, any>): unknow
     case "publish_proof":
       return { url: `https://demo.github.io/proofs/${String(a.runId)}.html` };
     case "merge_factory_task":
-      if (flag("factoryMergeConflict")) return { result: "conflicted", mergeRunId: "run-merge-1" };
+      if (flag("factoryMergeConflict")) {
+        return { result: "conflicted", mergeRunId: "run-merge-1", writes: [{ repository: "", branch: "main", files: 2, state: "failed", reason: "The merge conflicts." }] };
+      }
       if (flag("factoryMergePartial")) {
         return Promise.reject({
           code: "merge_failed",
@@ -196,7 +218,23 @@ export function factoryDecideInvoke(cmd: string, a: Record<string, any>): unknow
           ],
         });
       }
-      return { result: "merged", commit: "5e6f7a8b9c" };
+      if (flag("factoryMergeSubmodule")) {
+        const writes = (state: string) => [
+          { repository: "vendor/ui-kit", branch: "main", files: 3, state, reason: null },
+          { repository: "", branch: "main", files: 2, state, reason: null },
+        ];
+        if (!submoduleRefused) {
+          submoduleRefused = true;
+          return Promise.reject({
+            code: "main_branch_write_unconfirmed",
+            message: "The write to main of vendor/ui-kit is not confirmed.",
+            guard: { branch: "main", isDefault: true, protection: "unprotected", isMain: true, confirmed: false, repository: "vendor/ui-kit" },
+            writes: writes("pending"),
+          });
+        }
+        return { result: "merged", commit: "5e6f7a8b9c", writes: writes("merged") };
+      }
+      return { result: "merged", commit: "5e6f7a8b9c", writes: [{ repository: "", branch: "main", files: 2, state: "merged", reason: null }] };
     case "list_branch_compare_files":
       if (a.name !== "factory/t1") return NOT_HANDLED;
       return { branch: "factory/t1", kind: "local", base: "main", sameAsBase: false, files: [{ path: "src/checkout/token.ts", status: "modified", isBinary: false }] };

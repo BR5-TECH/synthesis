@@ -22,7 +22,8 @@ export type DashboardWidgetKey =
   | "hld_gaps"
   | "factory_inbox"
   | "factory_spend"
-  | "queue_spend";
+  | "queue_spend"
+  | "reconcile_findings";
 
 /**
  * DSH-FR-17 / DSH-FR-18 / DSH-FR-19: what one widget knows about its own data.

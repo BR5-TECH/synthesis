@@ -30,9 +30,10 @@ export function MergeWriteRows({ writes, taskBranch }: { writes: readonly MergeW
               Merge into {repositoryName(w)} {w.branch}
             </span>
             <span className="fac-mgd__write-line">{writeRowLine(w, taskBranch)}</span>
-            {w.state !== "pending" && (
-              <span className={`badge ${w.state === "merged" ? "badge--ok" : "badge--danger"}`}>{w.state}</span>
-            )}
+            {/* MGD-FR-XSUG: each row names its state: pending, merged, or failed. */}
+            <span className={`badge${w.state === "merged" ? " badge--ok" : w.state === "failed" ? " badge--danger" : ""}`}>
+              {w.state}
+            </span>
             {w.state === "failed" && w.reason && <span className="fac-mgd__write-reason">{w.reason}</span>}
           </li>
         ))}

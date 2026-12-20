@@ -11,7 +11,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invokeM
 import { resetLogBufferForTest } from "../../../logging";
 import { currentMainBranchWrite, settleMainBranchWrite, WRITE_CANCELLED } from "../../../state/mainBranchWrite";
 import { mainGuard, scriptedReads, unconfirmedRefusal } from "../../../test/mainBranchWriteFixtures";
-import { asWriteRefusal, mergeWithConfirmations, publishWithConfirmation } from "./mergeFlow";
+import { asWriteRefusal, mergeWithConfirmations, publishWithConfirmation, refusalWrites } from "./mergeFlow";
 
 let mergeAnswers: (() => Promise<unknown>)[];
 let publishAnswers: (() => Promise<unknown>)[];
@@ -27,9 +27,15 @@ async function answer(confirmed: boolean): Promise<string | null> {
   return named;
 }
 
+/** FOR-FR-UXLQ / FOR-FR-CIIC: the typed refusal carries the guard and the writes of the merge. */
 const refusal = (repository?: string) => ({
   code: "main_branch_write_unconfirmed",
-  message: unconfirmedRefusal(mainGuard(repository ? { repository } : {})),
+  message: "The write to a main branch is not confirmed.",
+  guard: mainGuard(repository ? { repository } : {}),
+  writes: [
+    { repository: repository ?? "", branch: "main", files: 2, state: "pending", reason: null },
+    { repository: "", branch: "main", files: 1, state: "pending", reason: null },
+  ],
 });
 
 beforeEach(() => {
@@ -97,6 +103,34 @@ describe("the merge write path", () => {
     await answer(false);
     expect(await run).toBe(WRITE_CANCELLED);
     expect(calls("merge_factory_task")).toEqual([]);
+  });
+
+  it("FOR-FR-UXLQ, MBW-FR-YSMC, MGD-FR-XSUG: the guard comes from the guard field of the refusal, not from its message, and the writes reach the surface", async () => {
+    scriptedReads(mainGuard({ confirmed: true }));
+    // The message holds no guard: only the `guard` field names the submodule.
+    mergeAnswers = [() => Promise.reject(refusal("vendor/kit"))];
+    const seen: unknown[] = [];
+    const run = mergeWithConfirmations("t1", "commit", [{ branch: "main" }], (w) => seen.push(w));
+    expect(await answer(true)).toBe("vendor/kit");
+    expect(await run).toEqual({ result: "merged", commit: "abc" });
+    expect(seen).toEqual([refusal("vendor/kit").writes]);
+  });
+
+  it("MBW-FR-YSMC: a second refusal for the confirmed branch ends the merge with the typed refusal of the backend", async () => {
+    scriptedReads(mainGuard({ confirmed: true }));
+    mergeAnswers = [() => Promise.reject(refusal("vendor/kit")), () => Promise.reject(refusal("vendor/kit"))];
+    const run = mergeWithConfirmations("t1", "commit", [{ branch: "main" }]);
+    expect(await answer(true)).toBe("vendor/kit");
+    await expect(run).rejects.toEqual(refusal("vendor/kit"));
+    expect(calls("merge_factory_task")).toHaveLength(2);
+  });
+
+  it("FOR-FR-CIIC: the writes of a refusal are read from the typed refusal, and a refusal with none gives null", () => {
+    const writes = refusal().writes;
+    expect(refusalWrites({ code: "merge_failed", message: "x", writes })).toEqual(writes);
+    expect(refusalWrites(asWriteRefusal(refusal()))).toEqual(writes);
+    expect(refusalWrites({ code: "stale_plan", message: "x" })).toBeNull();
+    expect(refusalWrites(null)).toBeNull();
   });
 
   it("MGD-FR-ANGW: another refusal passes through as a refusal", async () => {

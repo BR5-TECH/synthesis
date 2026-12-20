@@ -72,7 +72,8 @@ beforeEach(() => {
     observability: { passes: [{ pass: 1, status: "passed", verdict: "ready", findings: [] }] },
     proof: { state: "saved", path: ".synthesis/proofs/r-t1.html", size: 2048 },
   };
-  mergeAnswer = () => Promise.resolve({ result: "merged", commit: "abc" });
+  mergeAnswer = () =>
+    Promise.resolve({ result: "merged", commit: "abc", writes: [{ repository: "", branch: "main", files: 2, state: "merged", reason: null }] });
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string) => {
     switch (cmd) {
@@ -204,7 +205,8 @@ describe("the decision bar", () => {
   });
 
   it("MGD-FR-MJJU: a conflict says that a merge run resolves it and the decision comes back to the inbox", async () => {
-    mergeAnswer = () => Promise.resolve({ result: "conflicted", mergeRunId: "m-1" });
+    mergeAnswer = () =>
+      Promise.resolve({ result: "conflicted", mergeRunId: "m-1", writes: [{ repository: "", branch: "main", files: 2, state: "failed", reason: "conflict" }] });
     renderTab();
     await userEvent.click(await within(await bar()).findByRole("button", { name: "Merge into main" }));
     const out = await screen.findByTestId("mgd-outcome");
@@ -249,6 +251,54 @@ describe("the decision bar", () => {
     expect(within(rows).getByTestId("mgd-write-2")).toHaveTextContent("The push was refused.");
     expect(rows).toHaveTextContent("The merge wrote vendor/kit main and did not write this repository main. Nothing was reverted. A merge run was added to your inbox.");
     expect(within(await bar()).queryByRole("button", { name: /revert/i })).toBeNull();
+  });
+
+  it("MGD-FR-XSUG, FOR-FR-UXLQ, MBW-FR-YSMC: a refusal that names two writes lists them with their state, asks for the branch of its guard, and the merged rows stay with the outcome", async () => {
+    scriptedReads(mainGuard({ confirmed: true }));
+    const writes = (state: MergeWrite["state"]): MergeWrite[] => [
+      { repository: "vendor/kit", branch: "main", files: 3, state, reason: null },
+      { repository: "", branch: "main", files: 1, state, reason: null },
+    ];
+    const answers = [
+      () =>
+        Promise.reject({
+          code: "main_branch_write_unconfirmed",
+          message: "The write to a main branch is not confirmed.",
+          guard: mainGuard({ repository: "vendor/kit" }),
+          writes: writes("pending"),
+        }),
+      () => Promise.resolve({ result: "merged", commit: "abc", writes: writes("merged") }),
+    ];
+    mergeAnswer = () => answers.shift()!();
+    renderTab();
+    await userEvent.click(await within(await bar()).findByRole("button", { name: "Merge into main" }));
+    await waitFor(() => expect(currentMainBranchWrite()?.guard?.repository).toBe("vendor/kit"));
+    const pending = within(await bar()).getByTestId("mgd-writes");
+    expect(within(pending).getByTestId("mgd-write-1")).toHaveTextContent("Merge into vendor/kit main");
+    expect(within(pending).getByTestId("mgd-write-1")).toHaveTextContent("3 files");
+    expect(within(pending).getByTestId("mgd-write-1")).toHaveTextContent("pending");
+    expect(within(pending).getByTestId("mgd-write-2")).toHaveTextContent("pending");
+    act(() => settleMainBranchWrite(true));
+    expect(await screen.findByTestId("mgd-outcome")).toHaveTextContent("Merged into main.");
+    expect(screen.queryByTestId("mgd-decision-bar")).toBeNull();
+    const done = screen.getByTestId("mgd-writes");
+    expect(within(done).getByTestId("mgd-write-1")).toHaveTextContent("merged");
+    expect(within(done).getByTestId("mgd-write-2")).toHaveTextContent("merged");
+    expect(calls("merge_factory_task")).toHaveLength(2);
+  });
+
+  it("FOR-FR-CIIC: a refusal with one write and nothing written shows the refusal, and no partial failure", async () => {
+    mergeAnswer = () =>
+      Promise.reject({
+        code: "stale_plan",
+        message: "The plan changed.",
+        writes: [{ repository: "", branch: "main", files: 1, state: "pending", reason: null }],
+      });
+    renderTab();
+    await userEvent.click(await within(await bar()).findByRole("button", { name: "Merge into main" }));
+    await waitFor(() => expect(visibleToasts()[0]).toMatchObject({ level: "Error", title: "Not merged" }));
+    expect(screen.queryByTestId("mgd-failure")).toBeNull();
+    expect(screen.queryByTestId("mgd-writes")).toBeNull();
   });
 
   it("MGD-FR-LVQK: a task merged in another surface closes the bar and says what happened", async () => {

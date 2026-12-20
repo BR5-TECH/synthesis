@@ -108,6 +108,11 @@ describe("the shared model", () => {
     expect(profileOf(item("t3", "task", { profiles: { implementation: "claude_code:opus", review: null } }), "implementation", null).words).toBe(
       "Claude Code · opus",
     );
+    // A protocol backend with a model shows the backend name, then the model.
+    const withBackend = { ...INTEGRATIONS, backends: [{ ref: "protocol:a1", name: "Local ACP" }] } as unknown as ProjectAgenticStageIntegrations;
+    const ownBackend = (profile: string) => item("t4", "task", { profiles: { implementation: profile, review: null } });
+    expect(profileOf(ownBackend("protocol:a1"), "implementation", withBackend).words).toBe("Local ACP");
+    expect(profileOf(ownBackend("protocol:a1:qwen3"), "implementation", withBackend).words).toBe("Local ACP · qwen3");
   });
 
   it("CRA-FR-VPAG: the diagram puts a blocked node in a later column and ends on a cycle", () => {

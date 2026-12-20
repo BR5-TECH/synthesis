@@ -98,7 +98,8 @@ export function FactoryFloorColumn({
   onOpened,
 }: FactoryFloorColumnProps) {
   const [view, setView] = useState<"discussion" | "second">("discussion");
-  const discussions = useDiscussions(target, true);
+  // FFL-FR-GOPF / CMS-FR-JDDO: each comment carries the selection of the host surface.
+  const discussions = useDiscussions(target, true, undefined, { selection });
   const threads = useMemo(() => discussions.discussions.map((d) => d.thread), [discussions.discussions]);
   const [selected, setSelected] = useRailSelection(column);
   const state = useFactoryLoad("factory_state", api.getFactoryState, { enabled: true, events: ["factory"] });

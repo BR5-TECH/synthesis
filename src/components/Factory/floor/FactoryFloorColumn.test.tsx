@@ -32,7 +32,7 @@ import { resetToasts, visibleToasts } from "../../../state/toasts";
 import { projectAgent } from "../../../test/editorAgentsFixtures";
 import { factoryState, item, PLAN_DOC } from "../../../test/factoryFixtures";
 import type { Discussion, FactoryDiscussionTarget, FactoryState } from "../../../types";
-import { FactoryFloorColumn } from "./FactoryFloorColumn";
+import { FactoryFloorColumn, type FactoryFloorColumnProps } from "./FactoryFloorColumn";
 
 const TARGET: FactoryDiscussionTarget = { kind: "factory", surface: "floor", subject: null };
 const AGENT = { kind: "agent" as const, agentId: "a1", handle: "foreman", title: "Factory" };
@@ -88,7 +88,7 @@ beforeEach(() => {
     updatedAt: AT,
   } as Discussion;
   invokeMock.mockReset();
-  invokeMock.mockImplementation((cmd: string) => {
+  invokeMock.mockImplementation((cmd: string, args: unknown) => {
     switch (cmd) {
       case "append_log_records":
         return Promise.resolve();
@@ -119,7 +119,7 @@ beforeEach(() => {
       case "list_agent_turns":
         return Promise.resolve([]);
       case "preview_queue_change":
-        return Promise.resolve({ order: ["t2", "t5"], addedOverlaps: [{ items: ["t2", "t5"], paths: ["src/form.ts"] }], removedOverlaps: [], approvalsReset: [] });
+        return Promise.resolve({ order: ["t2", "t5"], overlaps: [{ items: ["t2", "t5"], paths: ["src/form.ts"] }], addedOverlaps: [{ items: ["t2", "t5"], paths: ["src/form.ts"] }], removedOverlaps: [], approvalsReset: [] });
       case "decide_queue_proposal":
         return decideError ? Promise.reject(decideError) : Promise.resolve(structuredClone(state));
       case "list_map_plan_proposals":
@@ -130,11 +130,29 @@ beforeEach(() => {
             commentId: "c3",
             createdAt: AT,
             source: "file",
-            rows: [{ key: "D-4", kind: "create_issue", fields: { title: "Decline text", type: "Defect", labels: [] }, state: "waiting", blockedBy: null, error: null, result: null }],
+            rows: [
+              { key: "D-4", kind: "create_issue", fields: { title: "Decline text", type: "Defect", labels: [] }, state: "waiting", blockedBy: null, error: null, result: null },
+              { key: "T-9", kind: "create_issue", fields: { title: "Retry text", type: "Task", labels: [] }, state: "waiting", blockedBy: null, error: null, result: null },
+            ],
           },
         ]);
       case "resume_factory":
         return Promise.resolve({ ...structuredClone(state), paused: null });
+      case "add_comment": {
+        const a = args as { body: string };
+        const id = `c-new-${thread.comments.length}`;
+        thread = { ...thread, comments: [...thread.comments, { id, author: { kind: "human", login: "me" }, body: a.body, quotes: [], attachments: [], createdAt: AT }] } as Discussion;
+        return Promise.resolve(structuredClone(thread));
+      }
+      case "dispatch_agent_turn":
+        return Promise.resolve({
+          id: "turn-1",
+          agentId: "a1",
+          nickname: "foreman",
+          origin: (args as { origin: unknown }).origin,
+          triggerCommentId: (args as { triggerCommentId: string }).triggerCommentId,
+          state: "running",
+        });
       default:
         return Promise.reject(new Error(`unexpected ${cmd}`));
     }
@@ -169,6 +187,8 @@ describe("the column of the Factory Floor", () => {
     renderFloor();
     const line = await screen.findByTestId("floor-proposed-line");
     expect(line).toHaveTextContent("Accept adds it as proposed. It still needs approval before a run.");
+    // FFL-FR-UJEJ: the line shows once for the comment, also with two rows that add an item.
+    expect(screen.getAllByTestId("floor-proposed-line")).toHaveLength(1);
     expect(line.closest("[data-comment-id]")).toHaveAttribute("data-comment-id", "c3");
   });
 
@@ -272,6 +292,39 @@ describe("the column of the Factory Floor", () => {
     renderFloor();
     await screen.findByText("Order the form work.");
     expect(await screen.findByPlaceholderText("Ask about the plan")).toBeInTheDocument();
+  });
+
+  it("AGC-FR-NNBD, CTA-FR-LCFU, CMS-FR-JDDO, FFL-FR-GOPF: a comment that names no agent dispatches no active agent, carries the selection, and a tagged comment dispatches its agent", async () => {
+    // The author addressed @foreman before, so @foreman is the active agent of the thread.
+    thread.comments[0] = { ...thread.comments[0], body: "@foreman Order the form work." };
+    const selection = { itemId: "t2", runId: "r1" };
+    const floor = (post: FactoryFloorColumnProps["post"]) => (
+      <FactoryFloorColumn
+        target={TARGET}
+        column={factoryColumn("floor")}
+        selection={selection}
+        fallbackSees={[{ kind: "isolation", label: "no source code", ref: null }]}
+        hidden={false}
+        focusSignal={0}
+        noun="plan"
+        ownerLabel="Factory Floor"
+        subject="the plan"
+        testId="floor"
+        post={post}
+      />
+    );
+    const view = render(floor(null));
+    await screen.findByText(/Order the form work\./);
+    view.rerender(floor({ text: "What waits next?", nonce: 1 }));
+    await waitFor(() => expect(calls("add_comment")).toHaveLength(1));
+    expect(calls("add_comment")[0]).toMatchObject({ discussionId: "floor-1", body: "What waits next?", selection });
+    // The backend starts the slot agent itself; the surface asks no active agent.
+    await screen.findByText("What waits next?");
+    expect(calls("dispatch_agent_turn")).toEqual([]);
+
+    view.rerender(floor({ text: "@foreman Plan T5 next.", nonce: 2 }));
+    await waitFor(() => expect(calls("dispatch_agent_turn")).toHaveLength(1));
+    expect(calls("dispatch_agent_turn")[0]).toMatchObject({ nickname: "foreman" });
   });
 
   it("INB-FR-LFYP: a request to focus a queue proposal focuses its card", async () => {

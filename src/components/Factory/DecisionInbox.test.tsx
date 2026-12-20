@@ -170,9 +170,10 @@ describe("DecisionInbox", () => {
     expect(box()).toHaveTextContent("Nothing waits for you.");
   });
 
-  it("INB-FR-CEOB, INB-FR-VBTJ: a kind filter with no match does not say that nothing waits", () => {
+  it("INB-FR-ZXGB, INB-FR-CEOB, INB-FR-VBTJ: a kind filter with no match while other items wait shows the single line No item of this kind waits.", () => {
     renderInbox(ROWS, { kindFilter: "cost_gate" });
     expect(box()).toHaveTextContent("No item of this kind waits.");
+    expect(box()).not.toHaveTextContent("Nothing waits for you.");
   });
 
   it("INB-FR-KSJG: a selected row that stays keeps its selection, else the row at the same position", () => {
@@ -233,7 +234,7 @@ describe("DecisionInbox", () => {
     expect(within(box()).getByRole("listbox")).toHaveAttribute("aria-activedescendant", screen.getByTestId("inbox-row-h4").id);
   });
 
-  it("DIB-FR-OVFP, INB-FR-SIYJ: a merge row names the review verdict, the count of reviews, and the proof", () => {
+  it("INB-FR-OYWQ, DIB-FR-OVFP, INB-FR-SIYJ: a merge row names the review verdict, the count of reviews, and the proof", () => {
     renderInbox([
       inboxItem("m1", "merge", { title: "Tokenize", reviewVerdict: "ready", reviewCount: 2, proofAttached: true }),
       inboxItem("m2", "merge", { title: "Card form", reviewVerdict: "revise", reviewCount: 1, proofAttached: false }),

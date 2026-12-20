@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { FactoryItem } from "../../types";
+import type { ReconcileFinding, ReconcileFindingKind } from "../../types/reconcile";
 import { factoryState, gaps, hldIndex, inboxItem, item, plan, spend } from "../../test/factoryFixtures";
 import {
   ageOf,
@@ -92,6 +93,44 @@ describe("factoryModel", () => {
   it("FRG-FR-NNAN: a changed feature alone takes the warning tone", () => {
     const steps = hldSteps(factoryState(), hldIndex(), { ...gaps(), unplanned: [] }, null);
     expect(steps[0]).toMatchObject({ waiting: "1 changed", warn: true });
+  });
+
+  it("FRG-FR-SHHG: N with proof counts awaiting_merge items whose latest run has the proof attached; N to reconcile counts findings that are not in_sync", () => {
+    const run = (proof: "attached" | "missing" | null) => ({ runId: "r", state: "completed", pass: 1, phase: "proof" as const, proof });
+    const state = factoryState({
+      items: [
+        item("t1", "task", { hld: ["FA-1"], status: "awaiting_merge", latestRun: run("attached") }),
+        item("t2", "task", { hld: ["SV-1"], status: "awaiting_merge", latestRun: run("attached") }),
+        item("t3", "task", { hld: ["FA-1"], status: "awaiting_merge", latestRun: run("missing") }),
+        item("t4", "task", { hld: ["FA-1"], status: "awaiting_merge", latestRun: null }),
+        // A proof on an item that is not awaiting_merge does not count.
+        item("t5", "task", { hld: ["FA-1"], status: "merged", latestRun: run("attached") }),
+      ],
+    });
+    const finding = (id: string, kind: ReconcileFindingKind, featureId: string | null): ReconcileFinding => ({
+      id,
+      kind,
+      featureId,
+      itemIds: [],
+      evidence: { commits: [], runId: null, proofPath: null, answers: [] },
+      proposalRef: null,
+      mergedAt: "2026-12-20T09:00:00Z",
+    });
+    const findings = [
+      finding("a", "hld_hunk", "FA-1"),
+      finding("b", "off_hld", null),
+      finding("c", "changed_since_planned", "SV-1"),
+      finding("d", "in_sync", "FA-1"),
+    ];
+    const byKey = Object.fromEntries(hldSteps(state, hldIndex(), NO_GAPS, null, findings).map((s) => [s.key, s]));
+    expect(byKey.to_merge).toMatchObject({ count: 4, waiting: "2 with proof" });
+    expect(byKey.merged).toMatchObject({ count: 1, waiting: "3 to reconcile" });
+    // FRG-FR-YHJH: a component keeps its own items and findings; a finding with no feature is Program alone.
+    const server = Object.fromEntries(hldSteps(state, hldIndex(), NO_GAPS, "server", findings).map((s) => [s.key, s]));
+    expect(server.to_merge.waiting).toBe("1 with proof");
+    expect(server.merged.waiting).toBe("1 to reconcile");
+    // With no findings read yet, the Merged step shows no waiting line.
+    expect(hldSteps(state, hldIndex(), NO_GAPS, null, null)[5].waiting).toBeNull();
   });
 
   it("FRG-FR-YHJH: a component filters the HLD line", () => {
@@ -258,6 +297,10 @@ describe("queueModel", () => {
     expect(word({ status: "awaiting_merge" })).toBe("merge");
     expect(word({ status: "merged" })).toBe("merged");
     expect(word({ status: "dropped" })).toBe("dropped");
+    const run = (phase: "work" | "review" | "proof") => ({ runId: "r", state: "running", pass: 3, phase, proof: null });
+    expect(word({ status: "running", latestRun: run("work") })).toBe("pass 3");
+    expect(word({ status: "running", latestRun: run("review") })).toBe("review");
+    expect(word({ status: "running", latestRun: run("proof") })).toBe("review");
     expect([toneOf("asks"), toneOf("failed"), toneOf("merge"), toneOf("merged"), toneOf("ready")]).toEqual([
       "danger",
       "danger",

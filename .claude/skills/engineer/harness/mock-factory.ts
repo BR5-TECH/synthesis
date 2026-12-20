@@ -10,8 +10,8 @@
  * Flags: `?factoryNone` answers with no HLD file, `?factoryComponents` names
  * two components, `?factoryLimitReached` marks the spend of Beta as reached,
  * `?factoryStalePlan` refuses each apply with `stale_plan`, `?factoryFails`
- * refuses `get_factory_state`, and `?factoryInboxMany` adds rows so a group
- * shows `N more`.
+ * refuses `get_factory_state`, `?factoryInboxMany` adds rows so a group
+ * shows `N more`, and `?factoryHldUnset` serves the HLD paths as unset (null).
  */
 
 import { NOT_HANDLED } from "./mock-github-polling";
@@ -51,7 +51,17 @@ const item = (
   offHld: false,
   level: "step",
   profiles: { implementation: null, review: null },
+  latestRun: null,
   ...extra,
+});
+
+// FOR-FR-YIZH: the latest run of a task or a defect.
+const run = (runId: string, state: string, pass: number, phase: "work" | "review" | "proof", proof: string | null = null) => ({
+  runId,
+  state,
+  pass,
+  phase,
+  proof,
 });
 
 const draft = (draftId: string) => ({ kind: "draft", draftId });
@@ -68,6 +78,7 @@ let state: Item = {
       changeRequest: draft("d-tok"),
       runs: ["run-t1"],
       taskBranch: "factory/t1",
+      latestRun: run("run-t1", "completed", 2, "proof", "attached"),
     }),
     item("t2", "task", "waiting", { hld: ["PAY-1"], changeRequest: draft("d-card"), waitsOn: ["t1"] }),
     item("t3", "task", "not_approved", {
@@ -82,12 +93,14 @@ let state: Item = {
       changeRequest: draft("d-decline"),
       runs: ["run-x1"],
       offHld: true,
+      latestRun: run("run-x1", "failed", 1, "work"),
     }),
     item("f3", "feature", "waiting", { hld: ["PAY-3"] }),
     item("t7", "task", "awaiting_author", {
       hld: ["PAY-3"],
       changeRequest: draft("d-velocity"),
       runs: ["run-t7"],
+      latestRun: run("run-t7", "awaiting_author", 2, "work"),
     }),
     item("f4", "feature", "waiting", { hld: ["PAY-4"], level: "batch" }),
     item("t8", "task", "ready", { hld: ["PAY-4"], changeRequest: draft("d-payout"), level: "batch" }),
@@ -102,7 +115,8 @@ let state: Item = {
 };
 
 let settings: Item = {
-  hldPaths: flag("factoryNone") ? [] : ["flows/payments-hld.md"],
+  // HLI-FR-MNWL: `factoryHldUnset` serves the unset paths as null.
+  hldPaths: flag("factoryHldUnset") ? null : flag("factoryNone") ? [] : ["flows/payments-hld.md"],
   components: flag("factoryComponents")
     ? [
         { name: "checkout", path: "flows" },
@@ -439,11 +453,16 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       return result;
     }
     case "merge_factory_task":
-      return { result: "nothing_to_merge" };
+      return { result: "nothing_to_merge", writes: [{ repository: "", branch: "main", files: 0, state: "merged", reason: null }] };
     case "preview_queue_change":
       return {
         order: orderAfter(a.change ?? []),
-        addedOverlaps: [
+        // FOR-FR-TNQM: every overlap of the plan after the change.
+        overlaps: [
+          { items: ["t2", "t7"], paths: ["specifications/ui/LIB-library.md"] },
+          { items: ["t2", "t3"], paths: ["specifications/ui/LIB-library.md"] },
+        ],
+        addedOverlaps: (a.change ?? []).length === 0 ? [] : [
           { items: ["t2", "t7"], paths: ["specifications/ui/LIB-library.md"] },
           // CRA-FR-MNJU: two tasks of Card capture with no edge between them.
           { items: ["t2", "t3"], paths: ["specifications/ui/LIB-library.md"] },

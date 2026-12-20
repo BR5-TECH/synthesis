@@ -73,9 +73,11 @@ export function profileWords(
   if (VENDOR_WORDS[profile]) return VENDOR_WORDS[profile];
   const backend = integrations?.backends?.find((b) => b.ref === profile);
   if (backend) return backend.name;
-  // A profile is stored text; a `vendor:model` profile names the model after its vendor.
+  // CRA-FR-KTEJ: a `<backend>:<model>` profile shows its backend, then its model.
   const [vendor, ...model] = profile.split(":");
   if (VENDOR_WORDS[vendor] && model.length > 0) return `${VENDOR_WORDS[vendor]} · ${model.join(":")}`;
+  const withModel = integrations?.backends?.find((b) => profile.startsWith(`${b.ref}:`));
+  if (withModel) return `${withModel.name} · ${profile.slice(withModel.ref.length + 1)}`;
   return profile;
 }
 

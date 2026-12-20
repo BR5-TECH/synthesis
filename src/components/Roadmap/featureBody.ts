@@ -4,11 +4,11 @@
  * their Gherkin scenarios, and the sections Qualities, Out of scope, and Open
  * questions.
  *
- * The body is Markdown. A story is a heading whose text starts with `S` and a
- * number (`### S1 Hand over`). A scenario is a `Scenario:` line of a Gherkin
- * fence. A line `Value: …`, `After: …`, or `Open HLD decision: …` gives the
- * muted line of the card. Text that follows none of these rules shows in the
- * summary or in the section that holds it, so nothing of the body is lost.
+ * RMP-FR-KILY: the body is Markdown in one form. A story is a level 3 heading
+ * `### S<n> <title>`. A scenario is a line of a Gherkin fence that starts with
+ * `Scenario:`. A line `Value: …`, `After: …`, or `Open HLD decision: …` gives
+ * the muted line of the card. A body with no story heading does not follow the
+ * form: it shows as text, with no story or scenario count.
  */
 
 /** One part of the text of a section: Markdown, or one Gherkin scenario. */
@@ -33,6 +33,8 @@ export interface FeatureSection {
 }
 
 export interface FeatureDoc {
+  /** RMP-FR-KILY: the body follows the form, so its stories and scenarios are counted. */
+  form: boolean;
   summary: TextPart[];
   /** The first paragraph of the summary, for the card. */
   summaryLine: string;
@@ -46,9 +48,11 @@ export interface FeatureDoc {
 }
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
-const STORY = /^(S\d+)\b[\s.:-]*(.*)$/;
+const STORY = /^(S\d+)\s+(.*)$/;
+/** RMP-FR-KILY: the heading level of a story. */
+const STORY_LEVEL = 3;
 const FENCE_OPEN = /^\s*(```|~~~)\s*([\w-]*)/;
-const SCENARIO = /^\s*(Scenario(?: Outline| Template)?|Example):\s*(.*)$/;
+const SCENARIO = /^\s*(Scenario):\s*(.*)$/;
 const MORE: Readonly<Record<string, MoreName>> = {
   qualities: "Qualities",
   "out of scope": "Out of scope",
@@ -121,7 +125,7 @@ export function parseFeatureBody(body: string): FeatureDoc {
     if (heading) {
       const level = heading[1].length;
       const text = heading[2];
-      const story = STORY.exec(text);
+      const story = level === STORY_LEVEL ? STORY.exec(text) : null;
       const section = MORE[text.toLowerCase().replace(/[.:]$/, "")];
       if (story) {
         current = { id: story[1], title: story[2], level, lines: [] } as (typeof stories)[number];
@@ -137,6 +141,29 @@ export function parseFeatureBody(body: string): FeatureDoc {
     }
     (current ? current.lines : summary).push(line);
   }
+  const firstParagraph = (text: string) =>
+    text
+      .split(/\n\s*\n/)
+      .map((p) => p.trim())
+      .find((p) => p !== "" && !HEADING.test(p) && !/^\s*(?:\*\*)?(value|after|open hld decision)/i.test(p)) ?? "";
+  const facts = {
+    value: lineValue(lines, "value"),
+    after: lineValue(lines, "after"),
+    openDecision: lineValue(lines, "open HLD decision"),
+    lines: body === "" ? 0 : lines.length,
+  };
+  // RMP-FR-KILY: a body with no story heading shows as text, with no count.
+  if (stories.length === 0) {
+    return {
+      form: false,
+      summary: body.trim() === "" ? [] : [{ kind: "markdown", text: body }],
+      summaryLine: firstParagraph(body).replace(/\s*\n\s*/g, " "),
+      ...facts,
+      stories: [],
+      more: [],
+      scenarios: 0,
+    };
+  }
   let index = 0;
   const summaryParts = splitScenarios(summary.join("\n"), index);
   index += scenarioCount(summaryParts);
@@ -150,21 +177,13 @@ export function parseFeatureBody(body: string): FeatureDoc {
     index += scenarioCount(parts);
     return { name: m.name, parts, items: m.lines.filter((l) => /^\s*([-*+]|\d+[.)])\s+/.test(l)).length };
   });
-  const firstParagraph =
-    summary
-      .join("\n")
-      .split(/\n\s*\n/)
-      .map((p) => p.trim())
-      .find((p) => p !== "" && !HEADING.test(p) && !/^\s*(?:\*\*)?(value|after|open hld decision)/i.test(p)) ?? "";
   return {
+    form: true,
     summary: summaryParts,
-    summaryLine: firstParagraph.replace(/\s*\n\s*/g, " "),
-    value: lineValue(lines, "value"),
-    after: lineValue(lines, "after"),
-    openDecision: lineValue(lines, "open HLD decision"),
+    summaryLine: firstParagraph(summary.join("\n")).replace(/\s*\n\s*/g, " "),
+    ...facts,
     stories: storyDocs,
     more: moreDocs,
     scenarios: index,
-    lines: body === "" ? 0 : lines.length,
   };
 }

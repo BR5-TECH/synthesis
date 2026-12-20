@@ -216,7 +216,8 @@ export function FeatureView({
               <button type="button" className="rmp-fv__entry" onClick={() => scrollTo(anchor(prefix, "summary"))}>
                 Summary and value
               </button>
-              <p className="rmp-fv__group">Stories · {doc!.stories.length}</p>
+              {/* RMP-FR-KILY: a body that does not follow the form shows no story count. */}
+              {doc!.form && <p className="rmp-fv__group">Stories · {doc!.stories.length}</p>}
               {doc!.stories.map((s) => (
                 <button key={s.id} type="button" className="rmp-fv__entry rmp-fv__entry--story" onClick={() => scrollTo(anchor(prefix, s.id))}>
                   <span className="rmp-fv__story-id">{s.id}</span> {s.title}
@@ -231,7 +232,8 @@ export function FeatureView({
                 </button>
               ))}
               <p className="rmp-fv__foot">
-                {doc!.scenarios} {doc!.scenarios === 1 ? "scenario" : "scenarios"} · {doc!.lines} lines
+                {doc!.form && `${doc!.scenarios} ${doc!.scenarios === 1 ? "scenario" : "scenarios"} · `}
+                {doc!.lines} lines
                 <br />
                 <span className="rmp-fv__place">{subject.place}</span>
               </p>

@@ -16,6 +16,7 @@ import { listenProject } from "../../projectEvents";
 import { factoryErrorCode, factoryErrorMessage } from "../../state/factoryErrors";
 import { loadFactoryPlan, type FactoryPlan } from "../../state/factoryPlan";
 import type { FactorySettings, FactoryState, HldGaps, HldIndex, InboxItem, Spend, SpendScope } from "../../types";
+import type { ReconcileFinding } from "../../types/reconcile";
 import { useWidget, type WidgetErrorText, type WidgetState } from "../dashboardWidget";
 
 /** The text of a refused Factory loader. The log carries the code alone. */
@@ -34,6 +35,8 @@ export interface FactoryData {
   plan: Part<FactoryPlan | null>;
   /** FRG-FR-TVLZ: the components of the settings, in settings order. */
   settings: Part<FactorySettings>;
+  /** FRG-FR-SHHG: the Reconcile findings, for `N to reconcile`. */
+  findings: Part<ReconcileFinding[]>;
 }
 
 /** Subscribe to `listeners`, and unsubscribe each one once on cleanup. */
@@ -56,6 +59,7 @@ export function useFactoryData(): FactoryData {
   const inbox = useWidget<InboxItem[]>("factory_inbox", api.listFactoryInbox, FACTORY_ERROR_TEXT);
   const plan = useWidget<FactoryPlan | null>("factory_plan", loadFactoryPlan, FACTORY_ERROR_TEXT);
   const settings = useWidget<FactorySettings>("factory_settings", api.getFactorySettings, FACTORY_ERROR_TEXT);
+  const findings = useWidget<ReconcileFinding[]>("reconcile_findings", api.listReconcileFindings, FACTORY_ERROR_TEXT);
 
   const { refresh: rState, reset: xState } = state;
   const { refresh: rIndex, reset: xIndex } = index;
@@ -63,6 +67,7 @@ export function useFactoryData(): FactoryData {
   const { refresh: rInbox, reset: xInbox } = inbox;
   const { refresh: rPlan, reset: xPlan } = plan;
   const { refresh: rSettings, reset: xSettings } = settings;
+  const { refresh: rFindings, reset: xFindings } = findings;
 
   const all = useCallback(() => {
     rState();
@@ -71,7 +76,8 @@ export function useFactoryData(): FactoryData {
     rInbox();
     rPlan();
     rSettings();
-  }, [rState, rIndex, rGaps, rInbox, rPlan, rSettings]);
+    rFindings();
+  }, [rState, rIndex, rGaps, rInbox, rPlan, rSettings, rFindings]);
 
   // DSH-FR-17: every loader is invoked at once and none is waited for.
   useEffect(() => all(), [all]);
@@ -93,10 +99,12 @@ export function useFactoryData(): FactoryData {
         rSettings();
       }),
       factoryEvents.onFactoryInboxChanged(() => rInbox()),
+      // FRG-FR-SHHG: `N to reconcile` follows the findings.
+      factoryEvents.onReconcileFindingsChanged(() => rFindings()),
       listenProject(events.DELIVERY_SOURCE_CHANGED, () => all()),
       listenProject(events.GITHUB_DELIVERY_PLAN_CHANGED, () => rPlan()),
     ],
-    [all, rState, rIndex, rGaps, rInbox, rPlan, rSettings],
+    [all, rState, rIndex, rGaps, rInbox, rPlan, rSettings, rFindings],
   );
 
   // DSH-FR-19: a change of the active worktree discards each outstanding
@@ -110,13 +118,14 @@ export function useFactoryData(): FactoryData {
         xInbox();
         xPlan();
         xSettings();
+        xFindings();
         all();
       }),
     ],
-    [all, xState, xIndex, xGaps, xInbox, xPlan, xSettings],
+    [all, xState, xIndex, xGaps, xInbox, xPlan, xSettings, xFindings],
   );
 
-  return { state, index, gaps, inbox, plan, settings };
+  return { state, index, gaps, inbox, plan, settings, findings };
 }
 
 /** A scope as a stable key, so a loader changes only where the scope changes. */

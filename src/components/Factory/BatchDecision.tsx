@@ -91,7 +91,7 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
   const titles = useCrTitles(rows);
   const titleOf = (id: string) => titles.get(id) ?? plan.data?.byId.get(id)?.name ?? id;
   const overlaps = useMemo(
-    () => overlapsAmong(preview.data?.addedOverlaps ?? [], ids, edgesAmong(plan.data, ids), state.data?.order ?? []),
+    () => overlapsAmong(preview.data?.overlaps ?? [], ids, edgesAmong(plan.data, ids), state.data?.order ?? []),
     [preview.data, ids, plan.data, state.data],
   );
   const hold = holdList(overlaps, choices);

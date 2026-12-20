@@ -15,10 +15,10 @@ import { showFactoryDone, showFactoryRefusal } from "../../state/factoryToasts";
 import { openProjectFile, roadmapTarget } from "../../state/factoryTabs";
 import { useProjectAgents } from "../../state/agentRegistry";
 import type { FactoryDiscussionTarget, FactoryTabTarget } from "../../types";
-import { githubSourceOf } from "../DeliveryLens/useDeliveryPlan";
 import { nicknameOf } from "../Editor/hld/useHldEditor";
 import { useFactoryLoad } from "../Factory/useFactoryLoad";
 import { parseFeatureBody } from "./featureBody";
+import { issueUrl } from "./roadmapModel";
 import { FeatureView, type FeatureSubject } from "./FeatureView";
 import { RoadmapDiscussion } from "./RoadmapDiscussion";
 import { RowFeatureView } from "./RowFeatureView";
@@ -55,12 +55,11 @@ export function RowFeatureTab({ target }: { target: RowTarget }) {
   );
 }
 
-/** RMP-FR-WOTA: open the issue of a plan item in the browser. */
+/** RMP-FR-WOTA / RMP-FR-ISEC: open the issue of a plan item in the browser. */
 async function openIssue(itemId: string): Promise<void> {
-  const number = /^issue-(\d+)$/.exec(itemId)?.[1];
-  const github = githubSourceOf(await api.getDeliverySource());
-  if (!number || !github) throw new Error("The issue has no address.");
-  await api.openTrackerLink(`https://github.com/${github.repository.owner}/${github.repository.name}/issues/${number}`);
+  const url = issueUrl(itemId, await api.getDeliverySource());
+  if (!url) throw new Error("The issue has no address.");
+  await api.openTrackerLink(url);
 }
 
 /** RMP-FR-VHAE / RMP-FR-WOTA: the feature tab of a feature that is in the plan. */

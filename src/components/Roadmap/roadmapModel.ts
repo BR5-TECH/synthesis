@@ -10,7 +10,7 @@
  */
 import type { FactoryPlan } from "../../state/factoryPlan";
 import { milestoneOf } from "../../state/factoryPlan";
-import type { FactoryState, HldGaps, HldIndex, MapPlanProposal, MapPlanRow } from "../../types";
+import type { DeliverySource, FactoryState, HldGaps, HldIndex, MapPlanProposal, MapPlanRow } from "../../types";
 import { parseFeatureBody, type FeatureDoc } from "./featureBody";
 
 /** RMP-FR-YETW: the decision state of a card. */
@@ -273,4 +273,12 @@ export function approvalOf(state: FactoryState | null, itemId: string | null): "
   const item = state.items.find((i) => i.itemId === itemId);
   if (!item) return "unknown";
   return item.approval === "approved" ? "approved" : "not_approved";
+}
+
+/** RMP-FR-ISEC: the issue URL that the delivery source and the issue number give, or null. */
+export function issueUrl(itemId: string, source: DeliverySource | null): string | null {
+  const number = /^issue-(\d+)$/.exec(itemId)?.[1];
+  if (!number || source?.kind !== "github") return null;
+  const { host, owner, name } = source.repository;
+  return `https://${host || "github.com"}/${owner}/${name}/issues/${number}`;
 }

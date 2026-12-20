@@ -24,9 +24,17 @@ import { gridTemplate } from "../../DraftDiscussion/ratio";
 import { isWebLink, proofSize, ProofViewer } from "../../ProofViewer";
 import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
 import { useFactoryLoad } from "../useFactoryLoad";
-import { MergeDecisionBar } from "./MergeDecisionBar";
-import { mergeWithConfirmations, publishWithConfirmation } from "./mergeFlow";
-import { closedElsewhere, factLine, mergeQuestion, mergeTabLabel, outcomeLine, unblocked } from "./mgdModel";
+import { MergeDecisionBar, MergeWriteRows } from "./MergeDecisionBar";
+import { mergeWithConfirmations, publishWithConfirmation, refusalWrites } from "./mergeFlow";
+import {
+  closedElsewhere,
+  factLine,
+  mergeQuestion,
+  mergeTabLabel,
+  outcomeLine,
+  partialFailure,
+  unblocked,
+} from "./mgdModel";
 import { citation, taskLabels } from "./tabModel";
 
 type MergeTarget = Extract<FactoryTabTarget, { kind: "merge" }>;
@@ -79,23 +87,22 @@ export function MergeTab({ target }: { target: MergeTarget }) {
     setBusy(true);
     try {
       // MGD-FR-EZCM: the base branch is the one main branch the surface knows.
-      const result = await mergeWithConfirmations(itemId, publication, [{ branch: base }]);
+      // MGD-FR-XSUG: a refusal that asks for a confirmation shows the writes of the merge.
+      const result = await mergeWithConfirmations(itemId, publication, [{ branch: base }], setWrites);
       if (result === WRITE_CANCELLED) return;
       logInfo(["frontend"], "factory task merge", { ...fields, outcome: result.result });
       setOutcome(result);
-      if (result.result !== "nothing_to_merge" && result.writes) setWrites(result.writes);
+      setWrites(result.writes ?? []);
       if (result.result === "merged") showFactoryDone(`Merged into ${base}`);
       else if (result.result === "conflicted") showFactoryDone("A merge run resolves the conflict");
     } catch (e) {
       logWarn(["frontend"], "factory task merge refused", { ...fields, outcome: factoryErrorCode(e) });
+      // FOR-FR-CIIC: each merge refusal carries the writes of the merge.
+      const failed = refusalWrites(e) ?? [];
+      setWrites(failed);
       // MGD-FR-YUGW / MBW-FR-OMDO: a later write failed after an earlier one.
-      const failed = (e as { writes?: MergeWrite[] } | null)?.writes;
-      if (failed && failed.length > 0) {
-        setWrites(failed);
-        setFailure("The merge stopped after a write. Nothing was reverted.");
-      } else {
-        showFactoryRefusal("Not merged", e);
-      }
+      if (partialFailure(failed)) setFailure("The merge stopped after a write. Nothing was reverted.");
+      else showFactoryRefusal("Not merged", e);
     } finally {
       setBusy(false);
       state.refresh();
@@ -258,6 +265,8 @@ export function MergeTab({ target }: { target: MergeTarget }) {
               )}
             </p>
           )}
+          {/* MGD-FR-XSUG / MGD-FR-EAYS: the bar closes after the merge; its write rows stay with the outcome. */}
+          {outcome && !barOpen && taskBranch !== null && <MergeWriteRows writes={writes} taskBranch={taskBranch} />}
           {elsewhere && (
             <p className="fac-mgd__outcome" role="status" data-testid="mgd-elsewhere">
               {elsewhere}

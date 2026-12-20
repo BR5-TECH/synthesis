@@ -99,7 +99,9 @@ beforeEach(() => {
       case "preview_queue_change":
         return Promise.resolve({
           order: ["t1", "t2", "t5"],
-          addedOverlaps: [{ items: ["t2", "t5"], paths: ["src/form.ts"] }],
+          // CRA-FR-MNJU: the overlaps of the plan; an empty change adds none.
+          overlaps: [{ items: ["t2", "t5"], paths: ["src/form.ts"] }],
+          addedOverlaps: [],
           removedOverlaps: [],
           approvalsReset: [],
         });

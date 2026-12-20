@@ -14,6 +14,7 @@ import {
   activeAgents,
   decisionTargets,
   dispatchTargets,
+  factoryDispatchTargets,
   composerPlaceholder,
   pendingContributionsOf,
   withoutAwaitingReply,
@@ -597,5 +598,14 @@ describe("CTA-FR-ZOLW, CTA-FR-XMCQ: one pending contribution for each agent", ()
   it("equal starts keep the held order", () => {
     const order = pendingContributionsOf([running("t2", "sec"), running("t1", "arch")]);
     expect(order.map((c) => c.turn.agentId)).toEqual(["sec", "arch"]);
+  });
+});
+
+describe("factoryDispatchTargets", () => {
+  it("AGC-FR-NNBD, CTA-FR-LCFU: a factory comment reaches the agents of its own tags, and an untagged one reaches nobody here", () => {
+    expect(factoryDispatchTargets("@arch and @sec, look", ROSTER)).toEqual(["arch", "sec"]);
+    // The backend starts the slot agent for an untagged comment; the active agents are not asked.
+    expect(factoryDispatchTargets("and now?", ROSTER)).toEqual([]);
+    expect(factoryDispatchTargets("@nobody here", ROSTER)).toEqual([]);
   });
 });

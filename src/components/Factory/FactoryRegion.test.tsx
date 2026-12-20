@@ -14,6 +14,7 @@ import { resetToasts, visibleToasts } from "../../state/toasts";
 import { configureFactoryShell, takeHldRequest, type FactoryShellRoutes } from "../../state/factoryTabs";
 import { factoryState, gaps, hldIndex, inboxItem, settings, spend, PLAN_DOC } from "../../test/factoryFixtures";
 import type { DeliveryMilestones, FactoryState, HldIndex, InboxItem, LayoutPreferences } from "../../types";
+import type { ReconcileFinding } from "../../types/reconcile";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -52,6 +53,17 @@ let state: FactoryState;
 let inbox: InboxItem[];
 let layout: LayoutPreferences;
 let handlers: Record<string, (args: Record<string, unknown>) => unknown>;
+let findings: ReconcileFinding[];
+
+const finding = (id: string, kind: ReconcileFinding["kind"]): ReconcileFinding => ({
+  id,
+  kind,
+  featureId: "FA-1",
+  itemIds: [],
+  evidence: { commits: [], runId: null, proofPath: null, answers: [] },
+  proposalRef: null,
+  mergedAt: "2026-11-14T10:00:00.000Z",
+});
 
 function calls(cmd: string) {
   return invokeMock.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1] as Record<string, unknown>);
@@ -80,6 +92,7 @@ beforeEach(() => {
   ];
   layout = {};
   handlers = {};
+  findings = [];
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
     if (handlers[cmd]) return Promise.resolve().then(() => handlers[cmd](args));
@@ -113,6 +126,8 @@ beforeEach(() => {
         return Promise.resolve(settings({ components: [{ name: "desktop", path: "." }, { name: "server", path: "server" }] }));
       case "load_factory_spend":
         return Promise.resolve(spend({ scope: args.scope as never }));
+      case "list_reconcile_findings":
+        return Promise.resolve(findings);
       default:
         return Promise.reject(new Error(`unexpected command ${cmd}`));
     }
@@ -281,6 +296,24 @@ describe("Factory region: HLD line and filters", () => {
     await waitFor(() => expect(step).toHaveTextContent("1 with no plan item · 1 changed"));
     expect(step).toHaveAttribute("data-warn", "true");
     expect(screen.getByTestId("factory-hld-line").querySelectorAll(".fac-step")).toHaveLength(6);
+  });
+
+  it("FRG-FR-SHHG, FRG-FR-LJNN: To merge counts the items with the proof attached, and Merged the findings to reconcile, read again on their event", async () => {
+    state = factoryState({
+      items: state.items.map((i) =>
+        i.itemId === "t1"
+          ? { ...i, latestRun: { runId: "r-t1", state: "completed", pass: 1, phase: "proof" as const, proof: "attached" as const } }
+          : i,
+      ),
+    });
+    findings = [finding("a", "hld_hunk"), finding("b", "in_sync")];
+    renderDashboard();
+    await waitFor(() => expect(screen.getByTestId("factory-step-to_merge")).toHaveTextContent("1 with proof"));
+    await waitFor(() => expect(screen.getByTestId("factory-step-merged")).toHaveTextContent("1 to reconcile"));
+    await waitFor(() => expect((listeners["reconcile-findings-changed"] ?? []).length).toBeGreaterThan(0));
+    findings = [finding("a", "hld_hunk"), finding("c", "off_hld")];
+    emitEvent("reconcile-findings-changed", { open: 2, running: false });
+    await waitFor(() => expect(screen.getByTestId("factory-step-merged")).toHaveTextContent("2 to reconcile"));
   });
 
   it("FRG-FR-SMQR: each step opens its place", async () => {

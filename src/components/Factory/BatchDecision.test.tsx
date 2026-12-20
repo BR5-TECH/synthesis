@@ -87,7 +87,8 @@ beforeEach(() => {
           choosable: ["claude_code", "codex"],
         });
       case "preview_queue_change":
-        return Promise.resolve({ order: state.order, addedOverlaps: [{ items: ["t2", "t1"], paths: ["src/eligibility.rs"] }], removedOverlaps: [], approvalsReset: [] });
+        // BTD-FR-DASO: the empty change reads the overlaps of the plan, and no added overlap.
+        return Promise.resolve({ order: state.order, overlaps: [{ items: ["t2", "t1"], paths: ["src/eligibility.rs"] }], addedOverlaps: [], removedOverlaps: [], approvalsReset: [] });
       case "load_factory_spend":
         return Promise.resolve(milestoneSpend);
       case "open_draft":
@@ -194,7 +195,7 @@ describe("the batch decision", () => {
     expect(screen.getByTestId("btd-start")).toBeDisabled();
   });
 
-  it("BTD-FR-FXAZ: the header toggle widens the modal and hosts the discussion of the surface batch", async () => {
+  it("BTD-FR-FXAZ, FFL-FR-GXXV: the header toggle widens the modal and hosts the discussion of the surface batch; the shown state lasts while the modal is open", async () => {
     await openModal();
     await userEvent.click(screen.getByTestId("btd-discussion-toggle"));
     expect(await screen.findByTestId("btd-discussion")).toBeInTheDocument();
@@ -202,6 +203,13 @@ describe("the batch decision", () => {
     await waitFor(() =>
       expect(calls("get_factory_discussion_context")[0]).toMatchObject({ target: { kind: "factory", surface: "batch", subject: "m1" } }),
     );
+    // A new opening of the modal starts with the discussion hidden.
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByTestId("batch-decision")).toBeNull());
+    act(() => openBatchDecision(["t1"]));
+    await screen.findByTestId("batch-decision");
+    expect(screen.queryByTestId("btd-discussion")).toBeNull();
+    expect(screen.getByTestId("btd-discussion-toggle")).toHaveAttribute("aria-pressed", "false");
   });
 
   it("BTD-FR-ACUE: Escape cancels", async () => {

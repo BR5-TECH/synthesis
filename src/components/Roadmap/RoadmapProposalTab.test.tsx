@@ -220,6 +220,12 @@ describe("roadmap proposal tab", () => {
     await userEvent.click(within(await card("F-2")).getByRole("button", { name: "Accept feature" }));
     await waitFor(() => expect(calls("approve_factory_item")).toEqual([{ itemId: "n-F-2", planRevision: "rev-1" }]));
     expect(calls("accept_map_plan_row")[0]).toEqual(expect.objectContaining({ discussionId: "d1", proposalId: "pp1", rowKey: "F-2" }));
+    // The plan revision is read after the accept and before the approval.
+    const order = invokeMock.mock.calls.map((c) => c[0] as string);
+    const accepted = order.indexOf("accept_map_plan_row");
+    const read = order.indexOf("get_factory_state", accepted);
+    expect(read).toBeGreaterThan(accepted);
+    expect(order.indexOf("approve_factory_item")).toBeGreaterThan(read);
     expect(visibleToasts().map((t) => t.title)).toContain("Feature approved");
   });
 
@@ -273,7 +279,7 @@ describe("roadmap proposal tab", () => {
     expect(await screen.findByTestId("rmp-feature-view")).toBeInTheDocument();
   });
 
-  it("RMP-FR-WVPE, RMP-FR-OHTM: the column shows Discussion with its Sees line, and Coverage with the uncovered features", async () => {
+  it("RMP-FR-WVPE, RMP-FR-OHTM, RMP-FR-ISEC: the column shows Discussion with its Sees line, a card that is not accepted selects its first cited HLD feature, and Coverage shows the uncovered features", async () => {
     renderTab();
     await card("F-1");
     expect(await screen.findByTestId("rmp-sees")).toHaveTextContent("roadmap proposal GA");

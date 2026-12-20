@@ -121,7 +121,13 @@ export function FactoryRegion({
     showFactory && queueId ? { kind: "milestone", itemId: queueId } : null,
   );
 
-  const steps = hldSteps(data.state.state.data, index, data.gaps.state.data, shownComponent);
+  const steps = hldSteps(
+    data.state.state.data,
+    index,
+    data.gaps.state.data,
+    shownComponent,
+    data.findings.state.data,
+  );
   const lineError = data.state.state.error ?? data.index.state.error ?? data.gaps.state.error;
 
   // FRG-FR-SMQR.

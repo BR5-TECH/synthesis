@@ -62,6 +62,7 @@ export function item(itemId: string, kind: FactoryItem["kind"], extra: Partial<F
     offHld: false,
     level: "step",
     profiles: { implementation: null, review: null },
+    latestRun: null,
     ...extra,
   };
 }

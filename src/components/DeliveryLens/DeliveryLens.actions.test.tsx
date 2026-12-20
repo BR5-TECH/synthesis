@@ -396,7 +396,7 @@ describe("requests of the map (MDL-FR-EEDO, MDL-FR-JIKK)", () => {
     expect(r.store.snapshot().planWork).toBeNull();
   });
 
-  it("WQU-FR-HFMJ: a request to add an item adds one of the chosen kind in the milestone through create_item, and selects it", async () => {
+  it("MDL-FR-RPXW, WQU-FR-HFMJ: a request of the work queue adds one item of the chosen kind under the milestone with its default name, and selects it", async () => {
     b.apply = (edit) => {
       const e = edit as unknown as GithubDeliveryEdit;
       if (e.kind === "create_item") {
@@ -408,6 +408,7 @@ describe("requests of the map (MDL-FR-EEDO, MDL-FR-JIKK)", () => {
     act(() => r.store.requestPlanAdd("m1", "defect"));
     await waitFor(() => expect(callsOf(b, "apply_github_delivery_edit")).toHaveLength(1));
     expect(callsOf(b, "apply_github_delivery_edit")[0].edit).toMatchObject({ kind: "create_item", itemKind: "defect", containerId: "m1" });
+    expect((callsOf(b, "apply_github_delivery_edit")[0].edit as { name?: unknown }).name).toEqual(expect.stringMatching(/\S/));
     await waitFor(() => expect(itemEl("new-2")).toHaveAttribute("data-selected", "true"));
     expect(r.store.snapshot().planAdd).toBeNull();
     expect(r.store.snapshot().lens).toBe("delivery");

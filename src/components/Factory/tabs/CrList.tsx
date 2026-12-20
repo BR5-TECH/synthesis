@@ -62,7 +62,7 @@ function AddEdge({
       setError("The plan refused this edge. It can make a cycle.");
     }
   };
-  const remaining = (preview?.addedOverlaps ?? []).filter(
+  const remaining = (preview?.overlaps ?? []).filter(
     (o) => ids.has(o.items[0]) && ids.has(o.items[1]) && !(o.items.includes(from) && o.items.includes(to)),
   );
   return (

@@ -25,6 +25,7 @@ const calls = (cmd: string) =>
 
 const PREVIEW: QueuePreview = {
   order: ["t2", "t1", "x1"],
+  overlaps: [{ items: ["t1", "t2"], paths: ["src/x.ts"] }],
   addedOverlaps: [{ items: ["t1", "t2"], paths: ["src/x.ts"] }],
   removedOverlaps: [],
   approvalsReset: [],
@@ -145,7 +146,31 @@ describe("WorkQueue: lanes", () => {
     expect(onRoute).toHaveBeenCalledTimes(3);
   });
 
-  it("WQU-FR-MKVU, RMP-FR-VHAE: each lane is a named group, and the name of a feature lane opens its full feature view", async () => {
+  it("WQU-FR-AOPS: a running chip shows pass N in the work phase of its latest run, and review in its review or proof phase", () => {
+    const base = factoryState();
+    const run = (phase: "work" | "review" | "proof", pass: number) => ({
+      runId: "r",
+      state: "running",
+      pass,
+      phase,
+      proof: null,
+    });
+    const state = factoryState({
+      items: base.items.map((i) => {
+        if (i.itemId === "t1") return { ...i, status: "running" as const, latestRun: run("work", 2) };
+        if (i.itemId === "t2") return { ...i, status: "running" as const, waitsOn: [], latestRun: run("review", 1) };
+        if (i.itemId === "x1") return { ...i, status: "running" as const, latestRun: run("proof", 3) };
+        return i;
+      }),
+    });
+    renderQueue(state);
+    expect(screen.getByTestId("queue-chip-t1")).toHaveTextContent("T1 pass 2");
+    expect(screen.getByTestId("queue-chip-t1")).not.toHaveAttribute("data-tone");
+    expect(screen.getByTestId("queue-chip-t2")).toHaveTextContent("T2 review");
+    expect(screen.getByTestId("queue-chip-x1")).toHaveTextContent("review");
+  });
+
+  it("WQU-FR-MKVU, WQU-FR-MSPQ, RMP-FR-VHAE: each lane is a named group, and the name of a feature lane opens its full feature view", async () => {
     const { onRoute } = renderQueue();
     const f1 = screen.getByTestId("queue-lane-f1");
     expect(f1).toHaveAttribute("role", "group");
@@ -322,21 +347,27 @@ describe("WorkQueue: moves", () => {
 });
 
 describe("WorkQueue: start", () => {
-  it("BTD-FR-ZBAB: Start… opens the batch decision on the ready items of the milestone, and Start on one lane on its own", async () => {
+  it("WQU-FR-QVED, BTD-FR-ZBAB: Start… opens the batch decision on each ready item of the milestone, and Start on a ready chip on that one item", async () => {
     const base = factoryState();
     const ready = factoryState({
-      items: base.items.map((i) => (i.itemId === "t2" ? { ...i, status: "ready" as const, waitsOn: [] } : i)),
+      items: base.items.map((i) =>
+        i.itemId === "t2" || i.itemId === "x1" ? { ...i, status: "ready" as const, waitsOn: [] } : i,
+      ),
     });
     const { onRoute } = renderQueue(ready);
     await userEvent.click(screen.getByTestId("queue-start"));
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "batch_decision", itemId: "m1", itemIds: ["t2", "x1"] });
+    await userEvent.click(screen.getByRole("button", { name: "Start Card form" }));
     expect(onRoute).toHaveBeenLastCalledWith({ kind: "batch_decision", itemId: "m1", itemIds: ["t2"] });
-    await userEvent.click(screen.getByTestId("queue-lane-start-f1"));
-    expect(onRoute).toHaveBeenLastCalledWith({ kind: "batch_decision", itemId: "m1", itemIds: ["t2"] });
+    await userEvent.click(screen.getByTestId("queue-chip-start-x1"));
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "batch_decision", itemId: "m1", itemIds: ["x1"] });
+    // A chip that is not ready has no Start.
+    expect(screen.queryByTestId("queue-chip-start-t1")).toBeNull();
   });
 
-  it("BTD-FR-ZBAB: with no ready item, Start… is disabled and no lane offers Start", () => {
+  it("WQU-FR-QVED: with no ready item, Start… is disabled and no chip offers Start", () => {
     renderQueue();
     expect(screen.getByTestId("queue-start")).toBeDisabled();
-    expect(screen.queryByTestId("queue-lane-start-f1")).toBeNull();
+    expect(queue().querySelector("[data-testid^='queue-chip-start-']")).toBeNull();
   });
 });

@@ -134,10 +134,42 @@ describe("the words and the guard", () => {
     expect(proofRefusal("something_else")).toContain("refused");
   });
 
-  it("GRU-FR-GEAT: the guard goes first in the head, in a page with a head, with only a root, and with neither", () => {
-    expect(restrictedProofDocument("<html><head><title>x</title></head></html>")).toMatch(/<head><meta http-equiv="Content-Security-Policy"[^>]*><base target="_blank"><title>/);
-    expect(restrictedProofDocument("<html lang=en><body>x</body></html>")).toMatch(/^<html lang=en><head><meta /);
-    expect(restrictedProofDocument("<p>x</p>")).toMatch(/^<head><meta /);
+  it("GRU-FR-GEAT, MGD-FR-FCUO: the guard is the first child of the head of the parsed page", () => {
+    const guarded = /<head><meta http-equiv="Content-Security-Policy" content="[^"]*"><base target="_blank">/;
+    expect(restrictedProofDocument("<html><head><title>x</title></head></html>")).toMatch(guarded);
+    expect(restrictedProofDocument("<html lang=en><body>x</body></html>")).toMatch(guarded);
+    expect(restrictedProofDocument("<p>x</p>")).toMatch(guarded);
+    expect(restrictedProofDocument("<p>x</p>")).toContain("default-src 'none'");
+  });
+
+  it("GRU-FR-GEAT, MGD-FR-FCUO: a <header>, a <head> in a comment, or text before the head cannot move the guard out of the head", () => {
+    const header = new DOMParser().parseFromString(restrictedProofDocument("<html><body><header>h</header></body></html>"), "text/html");
+    expect(header.head.firstElementChild?.getAttribute("http-equiv")).toBe("Content-Security-Policy");
+    const comment = new DOMParser().parseFromString(restrictedProofDocument("<!-- <head> --><p>x</p>"), "text/html");
+    expect(comment.head.firstElementChild?.getAttribute("http-equiv")).toBe("Content-Security-Policy");
+    const early = restrictedProofDocument('<img src="https://example.invalid/a.png"><html><head></head></html>');
+    const parsed = new DOMParser().parseFromString(early, "text/html");
+    expect(parsed.head.firstElementChild?.getAttribute("http-equiv")).toBe("Content-Security-Policy");
+  });
+
+  it("GRU-FR-GEAT, MGD-FR-FCUO: a refresh, a base, a link, a script, a form, an embed and each on* handler are removed", () => {
+    const page =
+      '<html><head><meta http-equiv="refresh" content="0;url=https://example.invalid/"><base href="https://example.invalid/">' +
+      '<link rel="stylesheet" href="https://example.invalid/a.css"><script>1</script></head>' +
+      '<body onload="x()"><form action="https://example.invalid/"><input></form><iframe src="https://example.invalid/"></iframe>' +
+      '<object data="x"></object><embed src="x"><p onclick="y()">kept</p></body></html>';
+    const out = new DOMParser().parseFromString(restrictedProofDocument(page), "text/html");
+    expect(out.querySelectorAll("meta")).toHaveLength(1);
+    expect(out.querySelector("meta")?.getAttribute("http-equiv")).toBe("Content-Security-Policy");
+    expect(out.querySelectorAll("base")).toHaveLength(1);
+    expect(out.querySelector("base")?.getAttribute("href")).toBeNull();
+    expect(out.querySelectorAll("link, script, form, iframe, object, embed")).toHaveLength(0);
+    expect(out.body.getAttribute("onload")).toBeNull();
+    expect(out.querySelector("p")?.getAttribute("onclick")).toBeNull();
+    expect(out.querySelector("p")?.textContent).toBe("kept");
+  });
+
+  it("GRU-FR-GEAT: the size of a page reads in bytes or MB", () => {
     expect(proofSize(12)).toBe("12 bytes");
     expect(proofSize(3 * 1024 * 1024)).toBe("3.0 MB");
   });

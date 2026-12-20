@@ -14,21 +14,34 @@
 export const PROOF_CSP =
   "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; form-action 'none'";
 
-const GUARD = `<meta http-equiv="Content-Security-Policy" content="${PROOF_CSP}"><base target="_blank">`;
+/**
+ * Elements that can load, navigate, embed, or run something. The page loses
+ * each of them before it is shown: a `meta` can refresh the frame to a remote
+ * address, which no content security policy stops.
+ */
+const REMOVED_ELEMENTS = "script, noscript, meta, base, link, iframe, frame, frameset, object, embed, form, portal";
 
-/** The page with the guard first in its head. */
+/**
+ * The page as a parsed document: each element of `REMOVED_ELEMENTS` and each
+ * `on*` attribute is removed, and the guard (the policy and the base target)
+ * is the first child of the head. The parser places the head, so no text of
+ * the page (a comment, a `<header>`) can move the guard out of it.
+ */
 export function restrictedProofDocument(html: string): string {
-  const head = /<head[^>]*>/i.exec(html);
-  if (head) {
-    const at = head.index + head[0].length;
-    return html.slice(0, at) + GUARD + html.slice(at);
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  for (const element of Array.from(doc.querySelectorAll(REMOVED_ELEMENTS))) element.remove();
+  for (const element of Array.from(doc.querySelectorAll("*"))) {
+    for (const attribute of Array.from(element.attributes)) {
+      if (attribute.name.toLowerCase().startsWith("on")) element.removeAttribute(attribute.name);
+    }
   }
-  const root = /<html[^>]*>/i.exec(html);
-  if (root) {
-    const at = root.index + root[0].length;
-    return `${html.slice(0, at)}<head>${GUARD}</head>${html.slice(at)}`;
-  }
-  return `<head>${GUARD}</head>${html}`;
+  const policy = doc.createElement("meta");
+  policy.setAttribute("http-equiv", "Content-Security-Policy");
+  policy.setAttribute("content", PROOF_CSP);
+  const base = doc.createElement("base");
+  base.setAttribute("target", "_blank");
+  doc.head.prepend(policy, base);
+  return `<!doctype html>${doc.documentElement.outerHTML}`;
 }
 
 /** The size of a page in words: bytes, KB, or MB. */

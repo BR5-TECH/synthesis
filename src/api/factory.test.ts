@@ -1,0 +1,108 @@
+/**
+ * The typed wrappers of the Factory operations. Each wrapper names the command
+ * and the arguments of its core spec (`FOR-factory-orchestrator.md`,
+ * `DIB-decision-inbox.md`, `SPL-spend-and-limits.md`, `HLI-hld-index.md`
+ * contract surfaces), in the camelCase form that Tauri maps to snake_case.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const invokeMock = vi.fn();
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (...args: unknown[]) => invokeMock(...args),
+}));
+
+import * as factory from "./factory";
+
+beforeEach(() => {
+  invokeMock.mockReset();
+  invokeMock.mockResolvedValue({});
+});
+
+const call = () => invokeMock.mock.calls[0];
+
+describe("Factory command wrappers", () => {
+  it.each([
+    ["get_factory_state", () => factory.getFactoryState(), undefined],
+    [
+      "approve_factory_item",
+      () => factory.approveFactoryItem("f1", "rev-1"),
+      { itemId: "f1", planRevision: "rev-1" },
+    ],
+    ["revoke_factory_approval", () => factory.revokeFactoryApproval("f1"), { itemId: "f1" }],
+    [
+      "link_change_request",
+      () => factory.linkChangeRequest("t1", { kind: "draft", draftId: "d1" }),
+      { itemId: "t1", changeRequest: { kind: "draft", draftId: "d1" } },
+    ],
+    [
+      "set_factory_autonomy",
+      () => factory.setFactoryAutonomy({ kind: "milestone", itemId: "m1" }, null),
+      { scope: { kind: "milestone", itemId: "m1" }, level: null },
+    ],
+    [
+      "start_factory_runs",
+      () => factory.startFactoryRuns(["t1"], [{ itemId: "t2", until: ["t1"] }]),
+      { itemIds: ["t1"], hold: [{ itemId: "t2", until: ["t1"] }] },
+    ],
+    ["pause_factory", () => factory.pauseFactory("author"), { reason: "author" }],
+    ["resume_factory", () => factory.resumeFactory(), undefined],
+    [
+      "set_factory_item_profile",
+      () => factory.setFactoryItemProfile("t1", "review", null),
+      { itemId: "t1", role: "review", profile: null },
+    ],
+    ["load_feature_stories", () => factory.loadFeatureStories("f1"), { itemId: "f1" }],
+    [
+      "merge_factory_task",
+      () => factory.mergeFactoryTask("t1", "commit"),
+      { itemId: "t1", publication: "commit" },
+    ],
+    [
+      "preview_queue_change",
+      () => factory.previewQueueChange([{ kind: "set_priority", itemId: "t1", priority: "high" }]),
+      { change: [{ kind: "set_priority", itemId: "t1", priority: "high" }] },
+    ],
+    [
+      "apply_queue_change",
+      () => factory.applyQueueChange([{ kind: "add_edge", from: "t1", to: "t2" }], "rev-2"),
+      { change: [{ kind: "add_edge", from: "t1", to: "t2" }], planRevision: "rev-2" },
+    ],
+    [
+      "decide_queue_proposal",
+      () => factory.decideQueueProposal("p1", "accept", "rev-3"),
+      { proposalId: "p1", decision: "accept", planRevision: "rev-3" },
+    ],
+    ["get_factory_settings", () => factory.getFactorySettings(), undefined],
+    ["list_factory_inbox", () => factory.listFactoryInbox(), undefined],
+    [
+      "load_factory_spend",
+      () => factory.loadFactorySpend({ kind: "release", name: "R1" }),
+      { scope: { kind: "release", name: "R1" } },
+    ],
+    [
+      "set_factory_limit",
+      () => factory.setFactoryLimit({ kind: "milestone", itemId: "m1" }, { money: 120, tokens: null }),
+      { scope: { kind: "milestone", itemId: "m1" }, limit: { money: 120, tokens: null } },
+    ],
+    ["load_hld_index", () => factory.loadHldIndex(), undefined],
+    ["load_hld_trace", () => factory.loadHldTrace("FA-1"), { featureId: "FA-1" }],
+    ["load_hld_gaps", () => factory.loadHldGaps(), undefined],
+  ] as const)("FOR, DIB, SPL, HLI contract: %s", async (command, run, args) => {
+    await run();
+    expect(call()[0]).toBe(command);
+    expect(call()[1]).toEqual(args);
+  });
+
+  it("FOR-FR-KQRA: set_factory_settings sends the whole settings record", async () => {
+    const settings = {
+      hldPaths: null,
+      components: [{ name: "server", path: "server" }],
+      roles: { planning: null, floor: "a1", reconcile: null, architecture: null },
+      proofOfDelivery: true,
+      autonomy: "step" as const,
+      milestoneAutonomy: [],
+    };
+    await factory.setFactorySettings(settings);
+    expect(call()).toEqual(["set_factory_settings", { settings }]);
+  });
+});

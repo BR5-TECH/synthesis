@@ -45,6 +45,8 @@ import {
 } from "./mock-openspec-plan";
 import { FLOW_PLAN_BODY, flowPlanInvoke, validateFlowPlan } from "./mock-flow-plan";
 import { deliveryInvoke } from "./mock-delivery";
+import { factoryInvoke } from "./mock-factory";
+import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke } from "./mock-factory-surfaces";
 import { arrivingPlanProposal, mapDiscussionsInvoke, planProposalComments } from "./mock-map-discussions";
 import { CALM_TEMPLATES } from "../../../../src/calm/templates";
 import { treeCommand, wireNode } from "../../../../src/test/treeCommands";
@@ -2718,6 +2720,8 @@ function seededArtifactBody(id: string): string {
   const ext = id.split("/").pop()?.split(".").pop() ?? "";
   const source = SOURCE_BODIES[ext.toLowerCase()];
   if (id.endsWith(".flow.md")) return FLOW_PLAN_BODY;
+  // HLE-hld-editor.md: the HLD of the delivery plan.
+  if (id === FACTORY_HLD_PATH) return FACTORY_HLD_BODY;
   if (id.endsWith(".calm.json")) return CALM_ARCHITECTURE_BODY;
   if (id === OPENAPI_PATH) return PETSTORE_OPENAPI_BODY;
   if (source !== undefined) return source;
@@ -9152,6 +9156,9 @@ export async function invoke(cmd: string, args?: Record<string, any>): Promise<a
   // demo change on its stream (see mock-openspec.ts).
   const change = openspecDiscussionInvoke(cmd, args ?? {});
   if (change !== NOT_HANDLED) return change;
+  // HLE / RMP: the roadmap discussion and its plan proposal (see mock-factory-surfaces.ts).
+  const factorySurface = factorySurfacesInvoke(cmd, args ?? {});
+  if (factorySurface !== NOT_HANDLED) return factorySurface;
   // MPR: the threads of the Map tab (see mock-map-discussions.ts).
   const mapThread = mapDiscussionsInvoke(cmd, args ?? {});
   if (mapThread !== NOT_HANDLED) return mapThread;
@@ -9284,6 +9291,9 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     artifactBodies[path] = { body, checksum: `ck-export-${nextArtifactChecksum++}` };
   });
   if (delivery !== NOT_HANDLED) return delivery;
+  // FOR / DIB / SPL / HLI: the Factory region of the Dashboard and the Factory settings.
+  const factory = factoryInvoke(cmd, a);
+  if (factory !== NOT_HANDLED) return factory;
   // FLO-flow.md / DMS-delivery-machine-state.md: the delivery plan's state,
   // its overlaps, and the per-machine layout of each scope.
   const flowPlan = flowPlanInvoke(cmd, a);

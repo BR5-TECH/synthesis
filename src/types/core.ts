@@ -8,6 +8,7 @@ import type { DiscussionTarget } from "./comments";
 import { DiffTarget } from "./diff";
 import { SearchMode } from "./search";
 import type { ChangeLocation } from "./openspec";
+import type { FactoryTabTarget } from "./factory";
 
 export type ArtifactType =
   | "skill"
@@ -221,7 +222,8 @@ export interface Tab {
     | "pdf"
     | "draftPreview"
     | "openspecChange"
-    | "terminal";
+    | "terminal"
+    | "factory";
   dirty?: boolean;
   /**
    * TAB-FR-VKPS: the terminal session a Terminal tab shows. The tab is
@@ -275,6 +277,8 @@ export interface Tab {
   subject?: string;
   /** TAB-FR-KOTW: the change a change workspace tab shows (OCW-FR-DMGL). */
   openspecChange?: OpenSpecChangeTabTarget;
+  /** TAB-FR-RHHY: the subject of a Factory tab. It holds no editing session. */
+  factory?: FactoryTabTarget;
 }
 
 /**

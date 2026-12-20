@@ -49,6 +49,7 @@ import { useEditorScrollMemory } from "./useEditorScrollMemory";
 import { useEditorSurface } from "./useEditorSurface";
 import { useFragmentHost } from "./useFragmentHost";
 import { useSourceComments } from "./useSourceComments";
+import { useHldEditor } from "./hld/useHldEditor";
 
 export { AFFORDANCE_WIDTH } from "./selection";
 
@@ -774,6 +775,10 @@ function LiveEditor({
     mode,
   );
 
+  // HLE-hld-editor.md: the HLD parts of an HLD file, in the Editor tab alone.
+  const hld = useHldEditor({ artifactId, enabled: toc && isMarkdown && !reader, editor, mode, source: session.buffer, sourceRef, review: activeReview, agents: comments.agents });
+  const shownReview = useMemo(() => (hld && activeReview ? { ...activeReview, chipNote: hld.chipNote } : activeReview), [hld, activeReview]);
+
   // CMT-FR-28 / CMT-FR-05 / DTV-FR-GAEL: the marks and the Comment affordance
   // of the source surface.
   const { sourceAnchors, captureSourceSelection } = useSourceComments({
@@ -889,7 +894,7 @@ function LiveEditor({
       sourceAnchors={sourceAnchors}
       imageHost={imageHost}
       report={report}
-      review={activeReview}
+      review={shownReview}
       reviewFooter={reviewFooter}
       showComments={showComments}
       showActions={showActions}
@@ -924,6 +929,7 @@ function LiveEditor({
       hostSplit={hostSplit}
       hostLayout={hostLayout}
       onHostActivate={fragmentHost?.onActivate}
+      hld={hld}
     />
   );
 

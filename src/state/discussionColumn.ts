@@ -53,7 +53,8 @@ export type ColumnKey =
   | `file:${string}`
   | `change:${string}`
   | `map:${string}`
-  | `document:${string}`;
+  | `document:${string}`
+  | `factory:${string}`;
 
 export function draftColumn(draftId: string): ColumnKey {
   return `draft:${draftId}`;
@@ -78,6 +79,14 @@ export const MAP_COLUMN: ColumnKey = "map:discussion";
 /** CMT-FR-30: a file's column is keyed by its project-relative path. */
 export function fileColumn(path: string): ColumnKey {
   return `file:${path}`;
+}
+
+/**
+ * RMP-FR-OHTM: the discussion column of one Factory tab. Its split is kept for
+ * the session alone.
+ */
+export function factoryColumn(tabKey: string): ColumnKey {
+  return `factory:${tabKey}`;
 }
 
 /** DTV-FR-JPNW: the discussion column of one Document tab. */

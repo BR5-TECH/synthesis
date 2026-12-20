@@ -19,6 +19,7 @@ import { SpecMap } from "./SpecMap";
 import { DocumentTextViewer } from "./DocumentViewer";
 import { PdfViewer } from "./PdfViewer";
 import { OpenSpecChangeWorkspace } from "./OpenSpecChange";
+import { FactoryTabView } from "./Factory/tabs/FactoryTabView";
 import { InPlaceReviewScope } from "./MapPlanProposal";
 import { LinkOpenerContext } from "./linkFollow";
 import { useViewportLinkOpener } from "../hooks/shell/useFileLinkOpener";
@@ -207,6 +208,8 @@ function ViewportSurface({
         // DSH-FR-DFDW: a milestone or the widget header opens the Map tab on
         // its Delivery lens.
         onShowDeliveryItem={onShowDeliveryItem}
+        // DSH-FR-DFDW / FRG-FR-YHJH: the Factory view is restored per project.
+        projectKey={projectKey}
       />
     );
   // TAB-FR-QXMV / TAB-FR-23: a conversation tab, keyed on the tab's own id so a
@@ -309,6 +312,9 @@ function ViewportSurface({
         onOpenArtifact={onOpenArtifact}
       />
     );
+  // TAB-FR-RHHY: a Factory tab, keyed on the tab id, which names its subject.
+  if (activeT?.kind === "factory" && activeT.factory)
+    return <FactoryTabView key={activeT.id} target={activeT.factory} />;
   // TAB-FR-VKPS / TRM-FR-XBVB: one terminal session, keyed on its id.
   if (activeT?.kind === "terminal" && activeT.terminalId)
     return <TerminalTab key={activeT.id} terminalId={activeT.terminalId} />;

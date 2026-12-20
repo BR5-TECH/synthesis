@@ -1,0 +1,473 @@
+/*
+ * Factory stand-in (FOR, DIB, SPL, HLI), for UI auditing only.
+ *
+ * The Factory works on the seeded delivery plan of `mock-flow-plan.ts`
+ * ("Payments v2"). Its HLD is `flows/payments-hld.md`, with six features
+ * PAY-1 to PAY-6. The state holds one item in each interesting status, so the
+ * HLD line, the decision inbox, and the work queue of the Dashboard show each
+ * marker.
+ *
+ * Flags: `?factoryNone` answers with no HLD file, `?factoryComponents` names
+ * two components, `?factoryLimitReached` marks the spend of Beta as reached,
+ * `?factoryStalePlan` refuses each apply with `stale_plan`, `?factoryFails`
+ * refuses `get_factory_state`, and `?factoryInboxMany` adds rows so a group
+ * shows `N more`.
+ */
+
+import { NOT_HANDLED } from "./mock-github-polling";
+
+const flag = (name: string) => new URLSearchParams(location.search).has(name);
+
+function fire(name: string, payload: unknown = {}) {
+  queueMicrotask(() => {
+    const emit = (globalThis as Record<string, unknown>).__fireBusEvent as
+      | ((n: string, p?: unknown) => void)
+      | undefined;
+    emit?.(name, payload);
+  });
+}
+
+const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+
+type Item = Record<string, any>;
+
+const item = (
+  itemId: string,
+  kind: "feature" | "task" | "defect",
+  status: string,
+  extra: Partial<Item> = {},
+): Item => ({
+  itemId,
+  kind,
+  approval: status === "not_approved" ? "proposed" : "approved",
+  approvedAt: status === "not_approved" ? null : minutesAgo(600),
+  changeRequest: null,
+  taskBranch: null,
+  runs: [],
+  status,
+  waitsOn: [],
+  heldFor: [],
+  hld: [],
+  offHld: false,
+  level: "step",
+  profiles: { implementation: null, review: null },
+  ...extra,
+});
+
+const draft = (draftId: string) => ({ kind: "draft", draftId });
+
+let revision = 1;
+let state: Item = {
+  planRevision: `rev-${revision}`,
+  autonomy: { project: "step", milestones: [{ itemId: "m2", level: "batch" }] },
+  paused: null,
+  items: [
+    item("f1", "feature", "waiting", { hld: ["PAY-1"] }),
+    item("t1", "task", "awaiting_merge", {
+      hld: ["PAY-1"],
+      changeRequest: draft("d-tok"),
+      runs: ["run-t1"],
+      taskBranch: "factory/t1",
+    }),
+    item("t2", "task", "waiting", { hld: ["PAY-1"], changeRequest: draft("d-card"), waitsOn: ["t1"] }),
+    item("t3", "task", "not_approved", {
+      hld: ["PAY-1"],
+      changeRequest: { kind: "openspec", change: "add-3ds-challenge" },
+    }),
+    item("f2", "feature", "not_approved", { hld: ["PAY-2"] }),
+    item("t4", "task", "not_approved", { hld: ["PAY-2"] }),
+    item("t5", "task", "not_approved", { hld: ["PAY-2"] }),
+    item("t6", "task", "not_approved", { hld: ["PAY-2"] }),
+    item("x1", "defect", "failed", {
+      changeRequest: draft("d-decline"),
+      runs: ["run-x1"],
+      offHld: true,
+    }),
+    item("f3", "feature", "waiting", { hld: ["PAY-3"] }),
+    item("t7", "task", "awaiting_author", {
+      hld: ["PAY-3"],
+      changeRequest: draft("d-velocity"),
+      runs: ["run-t7"],
+    }),
+    item("f4", "feature", "waiting", { hld: ["PAY-4"], level: "batch" }),
+    item("t8", "task", "ready", { hld: ["PAY-4"], changeRequest: draft("d-payout"), level: "batch" }),
+    item("f5", "feature", "not_approved", { hld: ["PAY-5"], approval: "scope_changed" }),
+  ],
+  order: ["t1", "x1", "t7", "t2", "t3", "t4", "t5", "t6", "t8"],
+  queueProposals: [],
+  roles: { planning: null, floor: null, reconcile: null, architecture: null },
+};
+
+let settings: Item = {
+  hldPaths: flag("factoryNone") ? [] : ["flows/payments-hld.md"],
+  components: flag("factoryComponents")
+    ? [
+        { name: "checkout", path: "flows" },
+        { name: "payouts", path: "payouts" },
+      ]
+    : [],
+  roles: { planning: null, floor: null, reconcile: null, architecture: null },
+  proofOfDelivery: true,
+  autonomy: "step",
+  milestoneAutonomy: [{ itemId: "m2", level: "batch" }],
+};
+
+const FEATURES = [
+  ["PAY-1", "Card capture", "Checkout"],
+  ["PAY-2", "Refunds", "Checkout"],
+  ["PAY-3", "Fraud rules", "Risk"],
+  ["PAY-4", "Payouts", "Settlement"],
+  ["PAY-5", "Disputes", "Settlement"],
+  ["PAY-6", "Chargeback alerts", "Settlement"],
+];
+
+function hldIndex() {
+  if (flag("factoryNone")) return { files: [], duplicates: [] };
+  return {
+    files: [
+      {
+        path: "flows/payments-hld.md",
+        component: flag("factoryComponents") ? "checkout" : null,
+        missing: false,
+        features: FEATURES.map(([id, title, capability], i) => ({
+          id,
+          title,
+          capability,
+          line: 10 + i * 6,
+          textHash: `hash-${id}`,
+        })),
+      },
+    ],
+    duplicates: [],
+  };
+}
+
+const gaps = () => ({
+  unplanned: ["PAY-6"],
+  changedSincePlanned: [{ featureId: "PAY-5", itemIds: ["f5"] }],
+  offHld: ["x1"],
+  unknownCitations: [],
+});
+
+function inbox() {
+  const rows: Item[] = [
+    {
+      id: "q:run-t7",
+      kind: "run_question",
+      group: "blocks_work",
+      title: "Which velocity window applies to a new card?",
+      itemId: "t7",
+      itemIds: ["t7"],
+      featureIds: ["PAY-3"],
+      runId: "run-t7",
+      proposalRef: null,
+      askedBy: "implementation agent",
+      waitingCount: 0,
+      since: minutesAgo(4),
+    },
+    {
+      id: "f:run-x1",
+      kind: "failed_run",
+      group: "blocks_work",
+      title: "Decline message: review did not end in 3 passes",
+      itemId: "x1",
+      itemIds: ["x1"],
+      featureIds: [],
+      runId: "run-x1",
+      proposalRef: null,
+      askedBy: null,
+      waitingCount: 0,
+      since: minutesAgo(18),
+    },
+  ];
+  if (state.paused?.reason === "cost_gate") {
+    rows.push({
+      id: "c:gate",
+      kind: "cost_gate",
+      group: "blocks_work",
+      title: "The cost limit of Beta is reached",
+      itemId: null,
+      itemIds: [],
+      featureIds: [],
+      runId: null,
+      proposalRef: null,
+      askedBy: null,
+      waitingCount: 0,
+      since: minutesAgo(2),
+    });
+  }
+  rows.push(
+    {
+      id: "a:m1",
+      kind: "feature",
+      group: "approvals",
+      title: "2 features to approve in Beta",
+      itemId: "m1",
+      itemIds: ["f2", "f5"],
+      featureIds: ["PAY-2", "PAY-5"],
+      runId: null,
+      proposalRef: null,
+      askedBy: "@planner",
+      waitingCount: 0,
+      since: minutesAgo(60),
+    },
+    {
+      id: "cr:f1",
+      kind: "change_request",
+      group: "approvals",
+      title: "1 change request for Card capture",
+      itemId: "f1",
+      itemIds: ["t3"],
+      featureIds: ["PAY-1"],
+      runId: null,
+      proposalRef: null,
+      askedBy: null,
+      waitingCount: 0,
+      since: minutesAgo(90),
+    },
+    {
+      id: "b:m2",
+      kind: "batch_start",
+      group: "approvals",
+      title: "Start 1 approved change request",
+      itemId: "m2",
+      itemIds: ["t8"],
+      featureIds: ["PAY-4"],
+      runId: null,
+      proposalRef: null,
+      askedBy: null,
+      waitingCount: 0,
+      since: minutesAgo(120),
+    },
+  );
+  if (flag("factoryInboxMany")) {
+    for (let i = 0; i < 4; i += 1) {
+      rows.push({
+        id: `h:${i}`,
+        kind: "hld_hunk",
+        group: "approvals",
+        title: "payments-hld.md",
+        itemId: null,
+        itemIds: [],
+        featureIds: ["PAY-6"],
+        runId: null,
+        proposalRef: { kind: "prompt", id: `p-${i}` },
+        askedBy: "@architect",
+        waitingCount: 0,
+        since: minutesAgo(200 + i),
+      });
+    }
+  }
+  rows.push(
+    {
+      id: "m:t1",
+      kind: "merge",
+      group: "merges",
+      title: "Tokenize card numbers",
+      itemId: "t1",
+      itemIds: ["t1"],
+      featureIds: ["PAY-1"],
+      runId: "run-t1",
+      proposalRef: null,
+      askedBy: null,
+      waitingCount: 1,
+      since: minutesAgo(30),
+    },
+    {
+      id: "g:hld",
+      kind: "hld_gaps",
+      group: "reminders",
+      title: "1 HLD feature with no plan item · 1 changed",
+      itemId: null,
+      itemIds: [],
+      featureIds: ["PAY-5", "PAY-6"],
+      runId: null,
+      proposalRef: null,
+      askedBy: null,
+      waitingCount: 0,
+      since: minutesAgo(300),
+    },
+  );
+  return rows;
+}
+
+function spend(scope: Item) {
+  const base = { scope, currency: "USD" as string | null, runs: 6, runsWithoutMoney: 1 };
+  if (scope?.kind === "milestone" && scope.itemId === "m1") {
+    return {
+      ...base,
+      tokens: { input: 2_400_000, output: 310_000 },
+      money: 41.2,
+      limit: { money: 120, tokens: null },
+      reached: flag("factoryLimitReached"),
+    };
+  }
+  if (scope?.kind === "milestone") {
+    return { ...base, tokens: { input: 52_000, output: 9_000 }, money: null, currency: null, runs: 1, runsWithoutMoney: 1, limit: null, reached: false };
+  }
+  return { ...base, tokens: { input: 3_100_000, output: 420_000 }, money: 63.4, limit: null, reached: false };
+}
+
+function changed() {
+  revision += 1;
+  state = { ...state, planRevision: `rev-${revision}` };
+  fire("factory-changed", { revision: state.planRevision });
+  fire("factory-inbox-changed", { count: inbox().length });
+}
+
+/** FOR-FR-DBTP: the order after a change. A raised priority moves the item first. */
+function orderAfter(change: Item[]): string[] {
+  let order = [...state.order];
+  for (const step of change) {
+    if (step.kind === "set_priority") {
+      order = order.filter((id) => id !== step.itemId);
+      if (step.priority === "high") order.unshift(step.itemId);
+      else order.push(step.itemId);
+    }
+    if (step.kind === "add_edge") {
+      order = order.filter((id) => id !== step.to);
+      const at = order.indexOf(step.from);
+      order.splice(at + 1, 0, step.to);
+    }
+  }
+  return order;
+}
+
+const setItem = (itemId: string, patch: Item) => {
+  state = { ...state, items: state.items.map((i: Item) => (i.itemId === itemId ? { ...i, ...patch } : i)) };
+  return state.items.find((i: Item) => i.itemId === itemId);
+};
+
+/**
+ * RMP-FR-AZRJ: a feature that an accepted roadmap row added to the plan
+ * (`mock-factory-surfaces.ts`). It waits for its approval.
+ */
+export function addFactoryFeature(itemId: string, hld: string[]): void {
+  if (state.items.some((i: Item) => i.itemId === itemId)) return;
+  state = { ...state, items: [...state.items, item(itemId, "feature", "not_approved", { hld })] };
+  changed();
+}
+
+/** The Factory commands; NOT_HANDLED for every other one. */
+export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
+  switch (cmd) {
+    case "get_factory_state":
+      if (flag("factoryFails")) return Promise.reject({ code: "no_project_open", message: "No project is open." });
+      return structuredClone(state);
+    case "set_factory_autonomy": {
+      const { scope, level } = a;
+      if (scope?.kind === "milestone") {
+        const rest = state.autonomy.milestones.filter((m: Item) => m.itemId !== scope.itemId);
+        state = {
+          ...state,
+          autonomy: { ...state.autonomy, milestones: level ? [...rest, { itemId: scope.itemId, level }] : rest },
+        };
+      } else {
+        state = { ...state, autonomy: { ...state.autonomy, project: level } };
+        settings = { ...settings, autonomy: level };
+      }
+      changed();
+      return structuredClone(state);
+    }
+    case "pause_factory":
+      if (!state.paused) state = { ...state, paused: { reason: a.reason, at: new Date().toISOString() } };
+      changed();
+      return structuredClone(state);
+    case "resume_factory":
+      state = { ...state, paused: null };
+      changed();
+      return structuredClone(state);
+    case "approve_factory_item": {
+      if (a.planRevision !== state.planRevision) return Promise.reject({ code: "stale_plan", message: "The plan changed." });
+      const done = setItem(a.itemId, { approval: "approved", approvedAt: new Date().toISOString(), status: "ready" });
+      changed();
+      return done;
+    }
+    case "revoke_factory_approval": {
+      const done = setItem(a.itemId, { approval: "proposed", approvedAt: null, status: "not_approved" });
+      changed();
+      return done;
+    }
+    case "link_change_request":
+      return setItem(a.itemId, { changeRequest: a.changeRequest });
+    case "set_factory_item_profile":
+      return setItem(a.itemId, {});
+    case "load_feature_stories":
+      return {
+        text: [
+          "Full card capture for the hosted checkout, with tokenization before any server sees the number.",
+          "",
+          "Value: no card data in our logs",
+          "",
+          "### S1 Tokenize",
+          "",
+          "```gherkin",
+          "Scenario: a card is tokenized",
+          "  Given the hosted checkout",
+          "  When the shopper enters a card",
+          "  Then the server receives a token",
+          "```",
+        ].join("\n"),
+        source: "file",
+        path: "flows/payments-hld.md",
+      };
+    case "start_factory_runs":
+      return { started: [], held: [], refused: (a.itemIds ?? []).map((itemId: string) => ({ itemId, reason: "not_ready" })) };
+    case "merge_factory_task":
+      return { result: "nothing_to_merge" };
+    case "preview_queue_change":
+      return {
+        order: orderAfter(a.change ?? []),
+        addedOverlaps: [{ items: ["t2", "t7"], paths: ["specifications/ui/LIB-library.md"] }],
+        removedOverlaps: [],
+        approvalsReset: [],
+      };
+    case "apply_queue_change":
+      if (flag("factoryStalePlan") || a.planRevision !== state.planRevision) {
+        return Promise.reject({ code: "stale_plan", message: "The plan changed." });
+      }
+      state = { ...state, order: orderAfter(a.change ?? []) };
+      changed();
+      return structuredClone(state);
+    case "decide_queue_proposal":
+      return structuredClone(state);
+    case "get_factory_settings":
+      return structuredClone(settings);
+    case "set_factory_settings": {
+      const next = a.settings as Item;
+      const names = (next.components ?? []).map((c: Item) => c.name);
+      if (names.some((n: string) => !n) || new Set(names).size !== names.length) {
+        return Promise.reject({ code: "factory_settings_invalid", message: "A component name is empty or repeats.", key: "components" });
+      }
+      if ((next.components ?? []).some((c: Item) => !c.path || c.path.startsWith("/") || c.path.includes(".."))) {
+        return Promise.reject({ code: "factory_settings_invalid", message: "A component path must be project-relative.", key: "components" });
+      }
+      settings = structuredClone(next);
+      fire("hld-index-changed", {});
+      return structuredClone(settings);
+    }
+    case "list_factory_inbox":
+      return inbox();
+    case "load_factory_spend":
+      return spend(a.scope);
+    case "set_factory_limit":
+      return spend(a.scope);
+    case "load_hld_index":
+      return hldIndex();
+    case "load_hld_gaps":
+      return gaps();
+    case "load_hld_trace": {
+      const feature = FEATURES.find(([id]) => id === a.featureId);
+      if (!feature) return Promise.reject({ code: "unknown_feature", message: "The feature is in no HLD file." });
+      return {
+        feature: { id: feature[0], title: feature[1], path: "flows/payments-hld.md", line: 10, textHash: `hash-${feature[0]}` },
+        items: state.items.filter((i: Item) => i.hld.includes(feature[0])).map((i: Item) => ({ itemId: i.itemId, kind: i.kind, name: i.itemId, status: i.status })),
+        changeRequests: [],
+        runs: [],
+        commits: [],
+      };
+    }
+    default:
+      return NOT_HANDLED;
+  }
+}

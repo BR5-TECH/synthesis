@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import type { ReactNode } from "react";
 import * as api from "../api";
 import * as events from "../events";
@@ -11,12 +11,18 @@ import {
   deliveryHasContent,
   useDeliveryRefreshEvents,
 } from "./DashboardDelivery";
+import { FactoryRegion, factoryRegionVisible } from "./Factory/FactoryRegion";
+import { useFactoryData } from "./Factory/useFactoryData";
+import { useFactoryView } from "../state/factoryView";
+import type { FactoryRouteTargets } from "../state/factoryRoutes";
+import { factoryTabRoutes } from "../state/factoryTabs";
 import type {
   ActiveDraftItem,
   AgentRunItem,
   DashboardWidgetName,
   DeliveryMilestones,
   OpenableArtifact,
+  ReleasedMilestones,
   PendingGitActivity,
   RecentlyEditedArtifact,
 } from "../types";
@@ -140,6 +146,12 @@ interface DashboardProps {
    * DSH-FR-NNWM). Tests give a fixed one, so no result depends on real time.
    */
   clock?: () => Date;
+  /**
+   * The open project, as the key of its layout record. The selected milestone
+   * and the component filter of the Factory region are restored per project
+   * (DSH-FR-DFDW, FRG-FR-YHJH).
+   */
+  projectKey?: string;
 }
 
 const systemClock = () => new Date();
@@ -152,6 +164,7 @@ export function Dashboard({
   onOpenRun,
   onShowDeliveryItem,
   clock = systemClock,
+  projectKey,
 }: DashboardProps) {
   const recent = useWidget<RecentlyEditedArtifact[]>(
     "recently_edited",
@@ -165,6 +178,21 @@ export function Dashboard({
   const loadDelivery = useCallback(() => api.loadDeliveryMilestones(false), []);
   const delivery = useWidget<DeliveryMilestones>("delivery", loadDelivery, DELIVERY_ERROR_TEXT);
   const today = localDate(clock());
+  // FRG-factory-region.md: the loaders of the Factory region, and its view.
+  const factory = useFactoryData();
+  const view = useFactoryView(projectKey);
+  const targets = useMemo<FactoryRouteTargets>(
+    () => ({
+      openFile: (path) =>
+        onOpenArtifact({ id: path, name: path.split("/").pop() ?? path }),
+      openRun: (runId) => (onOpenRun ? onOpenRun(runId) : onOpenRuns()),
+      openRuns: onOpenRuns,
+      showPlanItem: (itemId) => onShowDeliveryItem?.(itemId),
+      // HLE-FR-ESMW / RMP-FR-HRGM: the HLD editor and the roadmap proposal tab.
+      ...factoryTabRoutes((path) => onOpenArtifact({ id: path, name: path.split("/").pop() ?? path })),
+    }),
+    [onOpenArtifact, onOpenRun, onOpenRuns, onShowDeliveryItem],
+  );
 
   // DSH-FR-17: every loader is invoked asynchronously and none is waited for.
   // Widgets render as their results arrive, in whatever order they arrive.
@@ -299,8 +327,21 @@ export function Dashboard({
   const recentHasOwnContent =
     recent.state.loading || recent.state.error !== null || recentItems.length > 0;
   const deliveryVisible = deliveryHasContent(delivery.state);
+  const deliveryAnswer = (delivery.state.data as ReleasedMilestones | null) ?? null;
+  // FRG-FR-PMVX: the region is the first content while the project has an HLD
+  // file or a delivery source.
+  const regionVisible = factoryRegionVisible(factory, deliveryAnswer);
   const dashboardHasContent =
-    recentHasOwnContent || draftsVisible || runsVisible || gitVisible || deliveryVisible;
+    regionVisible || recentHasOwnContent || draftsVisible || runsVisible || gitVisible || deliveryVisible;
+  const deliveryWidget = deliveryVisible ? (
+    <DeliveryWidget
+      state={delivery.state}
+      today={today}
+      onShow={(itemId) => onShowDeliveryItem?.(itemId)}
+      selected={view.milestone}
+      onSelect={view.selectMilestone}
+    />
+  ) : null;
 
   if (!dashboardHasContent) {
     return (
@@ -318,6 +359,21 @@ export function Dashboard({
 
   return (
     <div className="dash">
+      {/* DSH-FR-03 / FRG-FR-FEJR: the Factory region first, with the Delivery
+          widget under its HLD line (DSH-FR-AHRJ). */}
+      {(regionVisible || deliveryVisible) && (
+        <FactoryRegion
+          data={factory}
+          showFactory={regionVisible}
+          delivery={deliveryWidget}
+          deliveryAnswer={deliveryAnswer}
+          selectedMilestone={view.milestone}
+          component={view.component}
+          onComponent={view.selectComponent}
+          targets={targets}
+          now={clock()}
+        />
+      )}
       {/* DSH-FR-09: the Recently edited widget stays visible while the Dashboard
           has content; when its list is empty it renders an empty state rather
           than hiding (the DSH-FR-04 exception). */}
@@ -427,15 +483,6 @@ export function Dashboard({
         </DashWidget>
       )}
 
-      {/* DSH-FR-AHRJ: the Delivery widget is the full-width last row, below the
-          grid of the other widgets, and its place is fixed. */}
-      {deliveryVisible && (
-        <DeliveryWidget
-          state={delivery.state}
-          today={today}
-          onShow={(itemId) => onShowDeliveryItem?.(itemId)}
-        />
-      )}
     </div>
   );
 }

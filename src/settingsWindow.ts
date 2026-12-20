@@ -49,6 +49,7 @@ export const PROJECT_SECTION_KEYS = [
   "bindings",
   "github-polling",
   "delivery",
+  "factory",
   "adapters",
   "mcp",
   "plugins",

@@ -1,0 +1,196 @@
+/**
+ * The pure model of the roadmap proposal tab (`RMP-roadmap-proposal.md`) and
+ * the parts of a feature body.
+ */
+import { describe, expect, it } from "vitest";
+
+import { factoryState, gaps, hldIndex, plan } from "../../test/factoryFixtures";
+import type { MapPlanProposal, MapPlanRow } from "../../types";
+import { parseFeatureBody, splitScenarios } from "./featureBody";
+import {
+  acceptedItemId,
+  approvalOf,
+  cardState,
+  coverageLine,
+  coverageRows,
+  decidedLine,
+  featureCards,
+  groupCards,
+  planItemId,
+  roadmapLabel,
+} from "./roadmapModel";
+
+const issue = (key: string, fields: Record<string, unknown>, over: Partial<MapPlanRow> = {}): MapPlanRow =>
+  ({
+    key,
+    kind: "create_issue",
+    state: "waiting",
+    blockedBy: null,
+    error: null,
+    result: null,
+    fields: { title: key, labels: [], ...fields },
+    ...over,
+  }) as MapPlanRow;
+
+const proposal = (rows: MapPlanRow[], extra: Partial<MapPlanProposal> = {}): MapPlanProposal => ({
+  id: "pp1",
+  discussionId: "d1",
+  commentId: "c1",
+  createdAt: "2026-12-20T09:00:00Z",
+  source: "file",
+  rows,
+  ...extra,
+});
+
+describe("feature cards", () => {
+  it("RMP-FR-BTBA: a card for each new or changed issue, with its ID, name, citations, and milestone", () => {
+    const cards = featureCards([
+      proposal([
+        issue("F-1", { title: "Alerts", hld: ["FA-3"], milestone: { number: "m2", title: "GA" } }),
+        { key: "M-9", kind: "create_milestone", state: "waiting", blockedBy: null, error: null, result: null, fields: { title: "RC", release: "R2" } },
+        issue("F-2", { title: "Report", milestoneRow: "M-9" }),
+        { key: "D-1", kind: "new_draft", state: "waiting", blockedBy: null, error: null, result: null, fields: { name: "x", body: "" } },
+      ]),
+    ]);
+    expect(cards.map((c) => [c.label, c.name, c.cites, c.milestone])).toEqual([
+      ["F-1", "Alerts", ["FA-3"], { kind: "plan", itemId: "m2", title: "GA" }],
+      ["F-2", "Report", [], { kind: "row", key: "M-9", title: "RC", release: "R2" }],
+    ]);
+  });
+
+  it("RMP-FR-YETW: the decision state of each row status", () => {
+    expect(cardState(issue("a", {}))).toBe("to decide");
+    expect(cardState(issue("a", {}, { state: "accepted" }))).toBe("accepted");
+    expect(cardState(issue("a", {}, { state: "rejected" }))).toBe("rejected");
+    expect(cardState(issue("a", {}, { state: "failed" }))).toBe("failed");
+  });
+
+  it("RMP-FR-AZRJ: the plan item of an accepted row, by the source of the proposal", () => {
+    expect(planItemId(12, "issue", "github")).toBe("issue-12");
+    expect(planItemId("f9", "issue", "file")).toBe("f9");
+    expect(acceptedItemId(issue("a", {}, { state: "accepted", result: { issueNumber: 7 } }), "github")).toBe("issue-7");
+    expect(acceptedItemId(issue("a", {}), "github")).toBeNull();
+  });
+
+  it("RMP-FR-VIBD, RMP-FR-VTJF: the approval of the plan item of an accepted card", () => {
+    const state = factoryState();
+    expect(approvalOf(state, "f1")).toBe("approved");
+    expect(approvalOf(state, "f2")).toBe("not_approved");
+    expect(approvalOf(state, "zz")).toBe("unknown");
+    expect(approvalOf(null, "f1")).toBe("unknown");
+  });
+});
+
+describe("groups and lines", () => {
+  it("RMP-FR-JABO: by release, then by milestone in plan order; untouched milestones are context; new and no milestone follow", () => {
+    const cards = featureCards([
+      proposal([
+        issue("F-1", { milestone: { number: "m2", title: "GA" } }),
+        { key: "M-9", kind: "create_milestone", state: "waiting", blockedBy: null, error: null, result: null, fields: { title: "RC", release: "R1" } },
+        issue("F-2", { milestoneRow: "M-9" }),
+        issue("F-3", {}),
+      ]),
+    ]);
+    const groups = groupCards(cards, plan(), new Map([["m1", "in_progress"]]));
+    expect(groups.map((g) => [g.release, g.milestones.map((m) => [m.title, m.context, m.cards.map((c) => c.label)])])).toEqual([
+      ["R1", [["Beta", true, []]]],
+      [null, [["GA", false, ["F-1"]]]],
+      ["R1", [["RC", false, ["F-2"]]]],
+      [null, [["No milestone", false, ["F-3"]]]],
+    ]);
+    const beta = groups[0].milestones[0];
+    expect(beta.state).toBe("in_progress");
+    expect(beta.planFeatures).toBe(2);
+  });
+
+  it("RMP-FR-KSLV: the label names the one milestone of every pending card", () => {
+    const one = featureCards([proposal([issue("a", { milestone: { number: "m2", title: "GA" } }), issue("b", { milestone: { number: "m2", title: "GA" } })])]);
+    expect(roadmapLabel(one)).toBe("Roadmap proposal · GA");
+    const two = featureCards([proposal([issue("a", { milestone: { number: "m2", title: "GA" } }), issue("b", { milestone: { number: "m1", title: "Beta" } })])]);
+    expect(roadmapLabel(two)).toBe("Roadmap proposal");
+    const none = featureCards([proposal([issue("a", {}, { state: "accepted" })])]);
+    expect(roadmapLabel(none)).toBe("Roadmap proposal");
+  });
+
+  it("RMP-FR-ZKNO: the coverage and the decision count", () => {
+    expect(coverageLine(hldIndex(), gaps())).toBe("3 of 4 HLD features planned");
+    expect(coverageLine(null, gaps())).toBeNull();
+    const cards = featureCards([proposal([issue("a", {}), issue("b", {}, { state: "rejected" })])]);
+    expect(decidedLine(cards)).toBe("1 of 2 decided");
+  });
+
+  it("RMP-FR-WVPE: each unplanned HLD feature with the cards that cite it, and none for an uncited one", () => {
+    const cards = featureCards([proposal([issue("a", { hld: ["FA-3"] }), issue("b", { hld: ["FA-3"] }, { state: "rejected" })])]);
+    const rows = coverageRows(hldIndex(), gaps(), cards);
+    expect(rows.map((r) => [r.featureId, r.title, r.cards.map((c) => c.label)])).toEqual([["FA-3", "Alerts", ["a"]]]);
+    expect(coverageRows(hldIndex(), { ...gaps(), unplanned: ["FA-2"] }, cards)[0].cards).toEqual([]);
+  });
+});
+
+const BODY = [
+  "The author hands a project over.",
+  "It continues.",
+  "",
+  "Value: work goes on",
+  "After: F-31",
+  "Open HLD decision: worker secrets",
+  "",
+  "### S1 Hand over",
+  "",
+  "```gherkin",
+  "Feature: hand over",
+  "Scenario: one",
+  "  Given a",
+  "Scenario: two",
+  "  Given b",
+  "```",
+  "",
+  "### S2 Take back",
+  "",
+  "```gherkin",
+  "Scenario: three",
+  "```",
+  "",
+  "## Qualities",
+  "",
+  "- Fast.",
+  "",
+  "## Open questions",
+  "",
+  "- One?",
+  "- Two?",
+].join("\n");
+
+describe("feature body", () => {
+  it("RMP-FR-BTBA: the summary line, the value, the item it waits for, and an open HLD decision", () => {
+    const doc = parseFeatureBody(BODY);
+    expect(doc.summaryLine).toBe("The author hands a project over. It continues.");
+    expect(doc.value).toBe("work goes on");
+    expect(doc.after).toBe("F-31");
+    expect(doc.openDecision).toBe("worker secrets");
+  });
+
+  it("RMP-FR-UUAH: the stories with their scenario counts, the sections of More, and the counts of the footer", () => {
+    const doc = parseFeatureBody(BODY);
+    expect(doc.stories.map((s) => [s.id, s.title, s.scenarios])).toEqual([
+      ["S1", "Hand over", 2],
+      ["S2", "Take back", 1],
+    ]);
+    expect(doc.more.map((m) => [m.name, m.items])).toEqual([
+      ["Qualities", 1],
+      ["Open questions", 2],
+    ]);
+    expect(doc.scenarios).toBe(3);
+    expect(doc.lines).toBe(BODY.split("\n").length);
+  });
+
+  it("RMP-FR-ZBFI: a Gherkin fence splits into one part for each scenario, numbered across the body", () => {
+    const parts = splitScenarios("Intro\n```gherkin\nFeature: f\nScenario: a\n  Given x\nScenario: b\n```\nOutro", 4);
+    expect(parts.map((p) => p.kind)).toEqual(["markdown", "scenario", "scenario", "markdown"]);
+    expect(parts[1]).toEqual(expect.objectContaining({ index: 4, title: "a" }));
+    expect(parts[1].text).toContain("Feature: f");
+    expect(parts[2]).toEqual(expect.objectContaining({ index: 5, title: "b" }));
+    // A fence with no scenario stays Markdown.
+    expect(splitScenarios("```gherkin\nGiven x\n```").every((p) => p.kind === "markdown")).toBe(true);
+  });
+});

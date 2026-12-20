@@ -4,16 +4,12 @@
    scrolls instead of clipping them (DSH-FR-HVOQ). */
 .dash-delivery { grid-column: 1 / -1; min-height: max-content; }
 
-/* DSH-FR-DFDW: the header opens the Map tab on its Delivery lens. */
+/* DSH-FR-OUPX: the title and the plan name. DSH-FR-YNTI: Open in Map is a
+   button of its own at the trailing end. */
 .dash-delivery__head {
   flex: 1; min-width: 0;
   display: flex; align-items: baseline; gap: 6px;
-  padding: 0; border: 0; background: none;
-  font: inherit; color: inherit; text-align: left; cursor: pointer;
-  border-radius: var(--r-xs);
 }
-.dash-delivery__head:hover .dash-delivery__plan { color: var(--fg-1); }
-.dash-delivery__head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dash-delivery__title { flex: none; }
 .dash-delivery__plan {
   font-size: var(--fs-ui-sm); color: var(--fg-2); font-weight: 600;

@@ -151,12 +151,16 @@ describe("Dashboard — Delivery widget: place and visibility", () => {
     expect(deliveryCalls()).toEqual([false]);
   });
 
-  it("DSH-FR-03, DSH-FR-AHRJ: the widget is the last row of the Dashboard, and it spans the full width", async () => {
+  it("DSH-FR-03, DSH-FR-AHRJ: the widget stands in the Factory region under the HLD line, and it spans the full width", async () => {
     recent = [{ id: "a.md", name: "a.md", kind: "markdown", modifiedAt: "2026-11-14T09:00:00.000Z" }];
     renderDashboard();
     const el = await widget();
     await screen.findByText("a.md");
-    expect(el.parentElement?.lastElementChild).toBe(el);
+    const region = await screen.findByTestId("factory-region");
+    expect(el.parentElement).toBe(region);
+    expect(el.previousElementSibling).toBe(screen.getByTestId("factory-hld-line"));
+    // DSH-FR-03: the region is the first content, the widget grid follows.
+    expect(region.parentElement?.firstElementChild).toBe(region);
     expect(el).toHaveClass("dash-widget", "dash-delivery");
     const sheet = readStylesheet("kit.css").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(sheet).toMatch(/\.dash-delivery\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
@@ -338,20 +342,59 @@ describe("Dashboard — Delivery widget: scroll (DSH-FR-EWPI)", () => {
   });
 });
 
-describe("Dashboard — Delivery widget: activation (DSH-FR-DFDW)", () => {
-  it("DSH-FR-DFDW: activating a milestone asks for the Delivery lens with that milestone", async () => {
+describe("Dashboard — Delivery widget: selection (DSH-FR-DFDW, DSH-FR-YNTI)", () => {
+  it("DSH-FR-DFDW: activating a milestone selects it, and opens no other surface", async () => {
     const { onShowDeliveryItem } = renderDashboard();
-    await userEvent.click(await screen.findByTestId("delivery-milestone-m-ga"));
-    expect(onShowDeliveryItem).toHaveBeenCalledWith("m-ga");
+    const ga = await screen.findByTestId("delivery-milestone-m-ga");
+    expect(ga).toHaveAttribute("aria-selected", "false");
+    await userEvent.click(ga);
+    expect(screen.getByTestId("delivery-milestone-m-ga")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("delivery-milestone-m-ga")).toHaveAttribute("data-selected", "true");
     await userEvent.click(screen.getByTestId("delivery-milestone-m-v21"));
-    expect(onShowDeliveryItem).toHaveBeenLastCalledWith("m-v21");
+    expect(screen.getByTestId("delivery-milestone-m-v21")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("delivery-milestone-m-ga")).toHaveAttribute("aria-selected", "false");
+    expect(onShowDeliveryItem).not.toHaveBeenCalled();
   });
 
-  it("DSH-FR-DFDW: activating the header asks for the Delivery lens alone", async () => {
+  it("DSH-FR-DFDW: no milestone is selected when the Dashboard opens", async () => {
+    renderDashboard();
+    await screen.findByTestId("delivery-milestone-m-beta");
+    expect(document.querySelector('[data-selected="true"]')).toBeNull();
+  });
+
+  it("DSH-FR-YNTI: Open in Map opens the Delivery lens alone where no milestone is selected", async () => {
     const { onShowDeliveryItem } = renderDashboard();
     const el = await widget();
-    await userEvent.click(await within(el).findByRole("button", { name: /Delivery/ }));
+    await userEvent.click(await within(el).findByRole("button", { name: "Open in Map" }));
     expect(onShowDeliveryItem).toHaveBeenCalledWith(null);
+  });
+
+  it("DSH-FR-YNTI: Open in Map opens the Delivery lens with the selected milestone", async () => {
+    const { onShowDeliveryItem } = renderDashboard();
+    await userEvent.click(await screen.findByTestId("delivery-milestone-m-ga"));
+    await userEvent.click(within(await widget()).getByRole("button", { name: "Open in Map" }));
+    expect(onShowDeliveryItem).toHaveBeenCalledWith("m-ga");
+  });
+});
+
+describe("Dashboard — Delivery widget: releases (DSH-FR-DNIU)", () => {
+  it("DSH-FR-DNIU: milestones of one release show under one label; the release of the current milestone adds this release", async () => {
+    const released = PLAN.map((m) => ({
+      ...m,
+      release: m.itemId === "m-alpha" || m.itemId === "m-private" ? "R1" : m.itemId === "m-v21" ? null : "R2",
+    }));
+    delivery = async () => answer({ milestones: released });
+    renderDashboard();
+    await screen.findByTestId("delivery-milestone-m-beta");
+    const labels = screen.getAllByTestId("delivery-release").map((l) => l.textContent);
+    // The axis carries R1 and R2 once each; the undated v2.1 names no release.
+    expect(labels).toEqual(["R1", "R2 · this release"]);
+  });
+
+  it("DSH-FR-DNIU: a milestone with no release shows no label", async () => {
+    renderDashboard();
+    await screen.findByTestId("delivery-milestone-m-beta");
+    expect(screen.queryAllByTestId("delivery-release")).toHaveLength(0);
   });
 });
 

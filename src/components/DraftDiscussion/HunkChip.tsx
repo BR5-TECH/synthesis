@@ -34,6 +34,7 @@ export function HunkChip({
   onDiscuss,
   onCompare,
   onZoom,
+  note = null,
 }: {
   hunk: DecoratedHunk;
   /** The element the chip is positioned within — the document's scroller. */
@@ -52,6 +53,11 @@ export function HunkChip({
    * the Zoom button, which takes the focus back when the viewer closes.
    */
   onZoom?: (opener: HTMLElement) => void;
+  /**
+   * HLE-FR-BUSC: a muted line about the change, in the one row of the chip, so
+   * the chip keeps its height and covers no line of the document.
+   */
+  note?: string | null;
 }) {
   const [box, setBox] = useState<{ top: number; left: number } | null>(null);
   // DCR-FR-12: a rejected change can still be taken or talked about while its
@@ -231,6 +237,11 @@ export function HunkChip({
       {hunk.lost && (
         <span className="dds-chip__lost t-ui-xs" role="status">
           no longer in the prompt
+        </span>
+      )}
+      {note && (
+        <span className="dds-chip__note t-ui-xs" title={note} data-testid="hunk-chip-note">
+          {note}
         </span>
       )}
     </div>

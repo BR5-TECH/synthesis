@@ -1,0 +1,339 @@
+/**
+ * The Factory region on the Dashboard (`FRG-factory-region.md`, and
+ * `DSH-dashboard.md` DSH-FR-03, DSH-FR-DFDW for the region).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { Dashboard } from "../Dashboard";
+import { flushLogs, resetLogBufferForTest } from "../../logging";
+import { resetLayoutPreferencesCache } from "../../state/layoutPreferences";
+import { resetToasts, visibleToasts } from "../../state/toasts";
+import { takeHldRequest } from "../../state/factoryTabs";
+import { factoryState, gaps, hldIndex, inboxItem, settings, spend, PLAN_DOC } from "../../test/factoryFixtures";
+import type { DeliveryMilestones, FactoryState, HldIndex, InboxItem, LayoutPreferences } from "../../types";
+
+const invokeMock = vi.fn();
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (...args: unknown[]) => invokeMock(...args),
+}));
+
+const listeners: Record<string, ((payload: unknown) => void)[]> = {};
+function emitEvent(name: string, payload: unknown = {}) {
+  (listeners[name] ?? []).forEach((handler) => handler(payload));
+}
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async (name: string, handler: (event: { payload: unknown }) => void) => {
+    const wrapped = (payload: unknown) => handler({ payload });
+    (listeners[name] ??= []).push(wrapped);
+    return () => {
+      listeners[name] = (listeners[name] ?? []).filter((h) => h !== wrapped);
+    };
+  }),
+}));
+
+const clock = () => new Date("2026-11-14T12:00:00.000Z");
+
+const milestone = (itemId: string, name: string, current = false) => ({
+  itemId,
+  name,
+  due: null,
+  state: "in_progress" as const,
+  leafCounts: { notStarted: 1, drafting: 0, inProgress: 0, done: 0, dropped: 0 },
+  blockedLeaves: 0,
+  current,
+});
+
+let delivery: DeliveryMilestones;
+let index: HldIndex;
+let state: FactoryState;
+let inbox: InboxItem[];
+let layout: LayoutPreferences;
+let handlers: Record<string, (args: Record<string, unknown>) => unknown>;
+
+function calls(cmd: string) {
+  return invokeMock.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1] as Record<string, unknown>);
+}
+
+beforeEach(() => {
+  resetLogBufferForTest();
+  resetLayoutPreferencesCache();
+  resetToasts();
+  for (const k in listeners) delete listeners[k];
+  delivery = {
+    source: { kind: "file", flowId: "plan.flow.md", path: "plan.flow.md" },
+    planName: "Plan",
+    milestones: [milestone("m1", "Beta", true), milestone("m2", "GA")],
+    readAt: null,
+    stale: false,
+  };
+  index = hldIndex();
+  state = factoryState();
+  inbox = [
+    inboxItem("q1", "run_question", { title: "Which window?", runId: "r-t4", featureIds: ["FA-2"], askedBy: "implementation agent" }),
+    inboxItem("a1", "feature", { title: "Features of Beta", itemId: "m1", featureIds: ["SV-1"] }),
+    inboxItem("c1", "change_request", { title: "Requests of Card capture", itemId: "f1", featureIds: ["FA-1"] }),
+    inboxItem("mg", "merge", { title: "Tokenize", itemId: "t1", runId: "r-t1", featureIds: ["FA-1"] }),
+  ];
+  layout = {};
+  handlers = {};
+  invokeMock.mockReset();
+  invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
+    if (handlers[cmd]) return Promise.resolve().then(() => handlers[cmd](args));
+    switch (cmd) {
+      case "append_log_records":
+      case "save_layout_preferences":
+        return Promise.resolve();
+      case "load_layout_preferences":
+        return Promise.resolve(layout);
+      case "list_recently_edited_artifacts":
+      case "list_active_drafts":
+      case "list_recent_agent_runs":
+        return Promise.resolve([]);
+      case "list_pending_git_activity":
+        return Promise.resolve({ modifiedArtifacts: 0, modifiedSourceFiles: 0, unpushedCommits: null, fetchableCommits: null });
+      case "load_delivery_milestones":
+        return Promise.resolve(delivery);
+      case "get_delivery_source":
+        return Promise.resolve(delivery.source);
+      case "load_artifact_contents_by_id":
+        return Promise.resolve({ body: JSON.stringify(PLAN_DOC), checksum: "c" });
+      case "get_factory_state":
+        return Promise.resolve(state);
+      case "load_hld_index":
+        return Promise.resolve(index);
+      case "load_hld_gaps":
+        return Promise.resolve(gaps());
+      case "list_factory_inbox":
+        return Promise.resolve(inbox);
+      case "get_factory_settings":
+        return Promise.resolve(settings({ components: [{ name: "desktop", path: "." }, { name: "server", path: "server" }] }));
+      case "load_factory_spend":
+        return Promise.resolve(spend({ scope: args.scope as never }));
+      default:
+        return Promise.reject(new Error(`unexpected command ${cmd}`));
+    }
+  });
+});
+afterEach(cleanup);
+
+function renderDashboard() {
+  const props = {
+    onOpenArtifact: vi.fn(),
+    onOpenRuns: vi.fn(),
+    onOpenGit: vi.fn(),
+    onOpenRun: vi.fn(),
+    onShowDeliveryItem: vi.fn(),
+  };
+  render(<Dashboard {...props} clock={clock} projectKey="/p" />);
+  return props;
+}
+
+const region = () => screen.findByTestId("factory-region");
+
+describe("Factory region: place and visibility", () => {
+  it("FRG-FR-PMVX, FRG-FR-FEJR, DSH-FR-03: the region is first, with header, HLD line, Delivery, inbox, and queue in order", async () => {
+    renderDashboard();
+    const el = await region();
+    expect(el.parentElement?.firstElementChild).toBe(el);
+    await within(el).findByTestId("dashboard-delivery");
+    const order = [...el.children].map((c) => c.getAttribute("data-testid"));
+    expect(order).toEqual(["factory-header", "factory-hld-line", "dashboard-delivery", "decision-inbox", "work-queue"]);
+  });
+
+  it("FRG-FR-PMVX: absent with no HLD file and a none source", async () => {
+    index = { files: [], duplicates: [] };
+    delivery = { ...delivery, source: { kind: "none", reason: "no_source" }, milestones: [] };
+    renderDashboard();
+    await waitFor(() => expect(calls("load_hld_index")).toHaveLength(1));
+    await screen.findByText("Nothing here yet");
+    expect(screen.queryByTestId("factory-region")).toBeNull();
+  });
+
+  it("FRG-FR-PMVX: shown with an HLD file and a none source", async () => {
+    delivery = { ...delivery, source: { kind: "none", reason: "no_source" }, milestones: [] };
+    renderDashboard();
+    expect(await region()).toBeInTheDocument();
+  });
+});
+
+describe("Factory region: header", () => {
+  it("FRG-FR-POKI, FRG-FR-TVLZ: the eyebrow, the source line, and the component filter with Program first", async () => {
+    renderDashboard();
+    const head = await screen.findByTestId("factory-header");
+    expect(within(head).getByText("Factory")).toBeInTheDocument();
+    expect(await within(head).findByText("2 HLD files · 4 features")).toBeInTheDocument();
+    const filter = await within(head).findByRole("radiogroup", { name: "Component" });
+    expect(within(filter).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Program", "desktop", "server"]);
+    expect(within(filter).getByRole("radio", { name: "Program" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("FRG-FR-UJCR, FRG-FR-QOFK: a level is set with no confirmation, and the control shows the level the core returns", async () => {
+    handlers.set_factory_autonomy = () => ({ ...state, autonomy: { project: "next_gate", milestones: [] } });
+    renderDashboard();
+    const control = await screen.findByRole("radiogroup", { name: "Autonomy" });
+    expect(within(control).getByRole("radio", { name: "Step by step" })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(within(control).getByRole("radio", { name: "Batch" }));
+    expect(calls("set_factory_autonomy")).toEqual([{ scope: { kind: "project" }, level: "batch" }]);
+    await waitFor(() =>
+      expect(within(control).getByRole("radio", { name: "Run to next gate" })).toHaveAttribute("aria-checked", "true"),
+    );
+    expect(within(control).getByRole("radio", { name: "Batch" })).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("FRG-FR-QOFK: a refused level keeps the shown level and shows an error toast", async () => {
+    handlers.set_factory_autonomy = () => Promise.reject({ code: "no_project_open", message: "No project is open." });
+    renderDashboard();
+    const control = await screen.findByRole("radiogroup", { name: "Autonomy" });
+    await userEvent.click(within(control).getByRole("radio", { name: "Batch" }));
+    await waitFor(() => expect(visibleToasts()).toHaveLength(1));
+    expect(visibleToasts()[0]).toMatchObject({ level: "Error", body: "No project is open." });
+    expect(within(control).getByRole("radio", { name: "Step by step" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("FRG-FR-SYJN: Pause new runs pauses with the reason author; a paused Factory says who and offers Resume", async () => {
+    handlers.pause_factory = () => ({ ...state, paused: { reason: "author", at: "x" } });
+    renderDashboard();
+    await userEvent.click(await screen.findByRole("button", { name: "Pause new runs" }));
+    expect(calls("pause_factory")).toEqual([{ reason: "author" }]);
+    expect(await screen.findByTestId("factory-paused")).toHaveTextContent("New runs paused by you");
+    handlers.resume_factory = () => ({ ...state, paused: null });
+    await userEvent.click(screen.getByRole("button", { name: "Resume" }));
+    expect(calls("resume_factory")).toHaveLength(1);
+    expect(await screen.findByRole("button", { name: "Pause new runs" })).toBeInTheDocument();
+  });
+
+  it("FRG-FR-SYJN: a pause by the cost limit is named", async () => {
+    state = factoryState({ paused: { reason: "cost_gate", at: "x" } });
+    renderDashboard();
+    expect(await screen.findByTestId("factory-paused")).toHaveTextContent("New runs paused by the cost limit");
+  });
+
+  it("FRG-FR-DZQO, FRG-FR-QKQU: the spend of the project, then of the selected milestone", async () => {
+    renderDashboard();
+    const line = await screen.findByTestId("factory-spend");
+    expect(line).toHaveTextContent("$41.20 · project");
+    expect(line.getAttribute("title")).toContain("1 without money from the vendor");
+    await userEvent.click(await screen.findByTestId("delivery-milestone-m2"));
+    await waitFor(() => expect(screen.getByTestId("factory-spend")).toHaveTextContent("$41.20 · GA"));
+    expect(calls("load_factory_spend")).toContainEqual({ scope: { kind: "milestone", itemId: "m2" } });
+  });
+
+  it("FRG-FR-WTPW: a reached limit takes the danger tone and the words limit reached", async () => {
+    handlers.load_factory_spend = (args) => spend({ scope: args.scope as never, limit: { money: 40, tokens: null }, reached: true });
+    renderDashboard();
+    const line = await screen.findByTestId("factory-spend");
+    expect(line).toHaveTextContent("$41.20 of $40.00 · project · limit reached");
+    expect(line).toHaveAttribute("data-reached", "true");
+  });
+});
+
+describe("Factory region: HLD line and filters", () => {
+  it("FRG-FR-LYUU, FRG-FR-NNAN: six steps; the HLD features step warns with both counts", async () => {
+    renderDashboard();
+    const step = await screen.findByTestId("factory-step-features");
+    await waitFor(() => expect(step).toHaveTextContent("1 with no plan item · 1 changed"));
+    expect(step).toHaveAttribute("data-warn", "true");
+    expect(screen.getByTestId("factory-hld-line").querySelectorAll(".fac-step")).toHaveLength(6);
+  });
+
+  it("FRG-FR-SMQR: each step opens its place", async () => {
+    const props = renderDashboard();
+    await userEvent.click(await screen.findByTestId("factory-step-features"));
+    expect(props.onOpenArtifact).toHaveBeenCalledWith({ id: "docs/HLD.md", name: "HLD.md" });
+    // HLE-FR-ESMW: the HLD file takes the Gaps filter when its tab opens.
+    expect(takeHldRequest("docs/HLD.md")).toEqual({ gapFilter: true });
+    await userEvent.click(screen.getByTestId("factory-step-in_runs"));
+    expect(props.onOpenRuns).toHaveBeenCalled();
+    await userEvent.click(screen.getByTestId("factory-step-merged"));
+    expect(props.onShowDeliveryItem).toHaveBeenCalledWith(null);
+  });
+
+  it("FRG-FR-SMQR, INB-FR-VBTJ: Approved filters the inbox to features, and the chip clears the filter", async () => {
+    renderDashboard();
+    const box = await screen.findByTestId("decision-inbox");
+    await within(box).findByText("Which window?");
+    await userEvent.click(screen.getByTestId("factory-step-approved"));
+    expect(within(box).queryByText("Which window?")).toBeNull();
+    expect(within(box).getByText("Features of Beta")).toBeInTheDocument();
+    await userEvent.click(within(box).getByRole("button", { name: "Clear the filter features" }));
+    expect(within(box).getByText("Which window?")).toBeInTheDocument();
+  });
+
+  it("FRG-FR-YHJH: a component filters the HLD line, the inbox, and the queue, writes nothing to the Factory, and is restored per project", async () => {
+    renderDashboard();
+    const box = await screen.findByTestId("decision-inbox");
+    await within(box).findByText("Which window?");
+    await screen.findByTestId("queue-lane-f1");
+    await userEvent.click(screen.getByRole("radio", { name: "server" }));
+    expect(within(box).queryByText("Which window?")).toBeNull();
+    expect(within(box).getByText("Features of Beta")).toBeInTheDocument();
+    expect(screen.queryByTestId("queue-lane-f1")).toBeNull();
+    expect(screen.getByTestId("queue-lane-f2")).toBeInTheDocument();
+    expect(screen.getByTestId("factory-source")).toHaveTextContent("from HLD.md · 1 feature");
+    await waitFor(() => expect(calls("save_layout_preferences").length).toBeGreaterThan(0));
+    const saved = calls("save_layout_preferences").pop() as { prefs?: LayoutPreferences } & LayoutPreferences;
+    expect(JSON.stringify(saved)).toContain('"component":"server"');
+    expect(calls("set_factory_settings")).toHaveLength(0);
+  });
+
+  it("FRG-FR-YHJH, DSH-FR-DFDW: the restored view selects the component and the milestone", async () => {
+    layout = { factoryView: { component: "server", selectedMilestone: "m2" } };
+    renderDashboard();
+    await waitFor(() => expect(screen.getByRole("radio", { name: "server" })).toHaveAttribute("aria-checked", "true"));
+    expect(await screen.findByTestId("delivery-milestone-m2")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("DSH-FR-DFDW, WQU-FR-PEJC: a restored milestone that the plan no longer holds reads as no selection", async () => {
+    layout = { factoryView: { selectedMilestone: "gone" } };
+    renderDashboard();
+    await screen.findByTestId("queue-lane-f1");
+    expect(await screen.findByTestId("factory-spend")).toHaveTextContent("· project");
+    expect(calls("load_factory_spend")).not.toContainEqual({ scope: { kind: "milestone", itemId: "gone" } });
+  });
+});
+
+describe("Factory region: refresh", () => {
+  it("FRG-FR-OPQM: each event re-invokes its loaders", async () => {
+    renderDashboard();
+    await screen.findByTestId("queue-lane-f1");
+    await waitFor(() => expect((listeners["factory-inbox-changed"] ?? []).length).toBeGreaterThan(0));
+    const before = (cmd: string) => calls(cmd).length;
+    const inboxCalls = before("list_factory_inbox");
+    emitEvent("factory-inbox-changed", { count: 1 });
+    await waitFor(() => expect(calls("list_factory_inbox")).toHaveLength(inboxCalls + 1));
+
+    const stateCalls = before("get_factory_state");
+    emitEvent("factory-changed", { revision: "rev-2" });
+    await waitFor(() => expect(calls("get_factory_state").length).toBeGreaterThan(stateCalls));
+
+    const indexCalls = before("load_hld_index");
+    emitEvent("hld-index-changed", {});
+    await waitFor(() => expect(calls("load_hld_index")).toHaveLength(indexCalls + 1));
+
+    const settingsCalls = before("get_factory_settings");
+    emitEvent("delivery-source-changed", {});
+    await waitFor(() => expect(calls("get_factory_settings")).toHaveLength(settingsCalls + 1));
+  });
+
+  it("DSH-FR-17, DSH-FR-18: a failed inbox shows its own error while the rest of the region renders", async () => {
+    handlers.list_factory_inbox = () => Promise.reject({ code: "no_project_open", message: "No project is open." });
+    renderDashboard();
+    const box = await screen.findByTestId("decision-inbox");
+    expect(await within(box).findByRole("alert")).toHaveTextContent("The decision inbox could not be read.");
+    expect(await screen.findByTestId("queue-lane-f1")).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup", { name: "Autonomy" })).toBeInTheDocument();
+  });
+
+  it("FRG-FR-ZPKP: no log record holds an item name or a title", async () => {
+    handlers.set_factory_autonomy = () => Promise.reject({ code: "no_project_open", message: "No project is open." });
+    renderDashboard();
+    await userEvent.click(await screen.findByRole("radio", { name: "Batch" }));
+    await userEvent.click(await screen.findByText("Which window?"));
+    await waitFor(() => expect(visibleToasts()).toHaveLength(1));
+    flushLogs();
+    const logged = JSON.stringify(calls("append_log_records"));
+    for (const text of ["Which window?", "Card capture", "Beta", "Tokenize"]) expect(logged).not.toContain(text);
+  });
+});

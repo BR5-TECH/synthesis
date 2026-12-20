@@ -4,6 +4,7 @@
  * names of the wire.
  */
 import type { ProposalUpdateCounts } from "./proposalReferences";
+import type { DiscussionTarget } from "./comments";
 
 /** MPR-FR-CEKS: one node of the Map that a thread is about. */
 export interface MapNodeRef {
@@ -68,6 +69,12 @@ export interface CreateIssueFields {
   /** An existing issue by number, or another row of the proposal by key. */
   parent?: { issue: number } | { row: string };
   labels: string[];
+  /** MPR-FR-ZSCK: the release of a defect. */
+  release?: string | null;
+  /** MPR-FR-ZSCK: the plan priority. */
+  priority?: "high" | "normal" | "low" | null;
+  /** MPR-FR-ZSCK: the HLD feature ids that the item cites. */
+  hld?: string[];
 }
 
 /** MPR-FR-GKOL: one changed field, as it was and as it would be. */
@@ -107,6 +114,8 @@ export interface CreateMilestoneFields {
   title: string;
   description?: string;
   due?: string;
+  /** MPR-FR-ZSCK: the release of the milestone. */
+  release?: string | null;
 }
 
 /**
@@ -151,6 +160,10 @@ export type MapPlanRow =
 export interface MapPlanProposal {
   id: string;
   discussionId: string;
+  /** MPR-FR-RVRN: the owner of the discussion. Absent for a Map thread. */
+  owner?: { target: DiscussionTarget; fragmentFile?: string | null };
+  /** MPR-FR-MNTY: the kind of the delivery source at the recording. */
+  source?: "github" | "file";
   commentId: string;
   createdAt: string;
   /** MPR-FR-QIJF: when Synthesis asked the agent to prepare the failed rows again. */

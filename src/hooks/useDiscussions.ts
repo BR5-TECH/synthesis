@@ -423,6 +423,9 @@ export function useDiscussions(
       if (kind === "document_discussion" || kind === "document_comment")
         return turn.origin.target.kind === "document" &&
           `document:${turn.origin.target.documentId}` === targetKey;
+      // FDS-FR-WLNJ: a Factory thread belongs to the column of its surface and subject.
+      if (kind === "factory_discussion")
+        return discussionTargetKey(turn.origin.target) === targetKey;
       return false;
     },
     [targetKey],

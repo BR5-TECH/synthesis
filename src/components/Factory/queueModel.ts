@@ -1,0 +1,203 @@
+/**
+ * The pure parts of the work queue (`WQU-work-queue.md`): the lanes of one
+ * milestone, the chips with their status words, and the route of each chip.
+ * The order is the order of `get_factory_state`: this file computes no order.
+ */
+import { featureOf, milestoneOf, type FactoryPlan } from "../../state/factoryPlan";
+import type { FactoryRoute } from "../../state/factoryRoutes";
+import type { FactoryItem, FactoryPriority, FactoryState } from "../../types";
+
+export type ChipTone = "danger" | "accent" | "ok" | null;
+
+/** WQU-FR-AOPS: one task chip. */
+export interface QueueChip {
+  itemId: string;
+  /** The short label, `T1` in the order of its lane. */
+  label: string;
+  /** The name of the task in the plan. */
+  name: string;
+  word: string;
+  tone: ChipTone;
+  item: FactoryItem;
+}
+
+/** WQU-FR-MKVU / WQU-FR-TNAY: one lane. */
+export interface QueueLane {
+  itemId: string;
+  kind: "feature" | "task" | "defect";
+  name: string;
+  hld: string[];
+  offHld: boolean;
+  scopeChanged: boolean;
+  /** WQU-FR-LWBU: the feature is not approved, so the lane shows `to approve`. */
+  toApprove: boolean;
+  /** WQU-FR-LWBU: the count of tasks to approve in an approved feature. */
+  tasksToApprove: number;
+  chips: QueueChip[];
+}
+
+/** WQU-FR-AOPS: the tone of each status word. */
+const TONE: Readonly<Record<string, ChipTone>> = {
+  asks: "danger",
+  failed: "danger",
+  merge: "accent",
+  merged: "ok",
+};
+
+/**
+ * WQU-FR-AOPS: the status word of an item. `pass N` and `review` need the
+ * stage of the latest run, which `FactoryItem` does not carry, so a running
+ * item reads `running`.
+ */
+export function statusWord(item: FactoryItem, labelOf: (itemId: string) => string): string {
+  switch (item.status) {
+    case "not_approved":
+      return "to approve";
+    case "no_change_request":
+      return "no change request";
+    case "waiting":
+      return item.waitsOn.length > 0 ? `waits ${labelOf(item.waitsOn[0])}` : "waits";
+    case "ready":
+      return "ready";
+    case "held":
+      return "held";
+    case "running":
+      return "running";
+    case "awaiting_author":
+      return "asks";
+    case "failed":
+      return "failed";
+    case "awaiting_merge":
+      return "merge";
+    case "merged":
+      return "merged";
+    case "dropped":
+      return "dropped";
+  }
+}
+
+export const toneOf = (word: string): ChipTone => TONE[word] ?? null;
+
+/**
+ * WQU-FR-PEJC: the milestone of the queue: the selected one, else the current
+ * one, else none.
+ */
+export function queueMilestone(selected: string | null, current: string | null): string | null {
+  return selected ?? current;
+}
+
+/** WQU-FR-MKVU / WQU-FR-TNAY: the lanes of `milestoneId`, in queue order. */
+export function lanesOf(
+  state: FactoryState,
+  plan: FactoryPlan,
+  milestoneId: string,
+  keep: (item: FactoryItem) => boolean = () => true,
+): QueueLane[] {
+  const factory = new Map(state.items.map((item) => [item.itemId, item]));
+  const orderAt = new Map(state.order.map((id, i) => [id, i]));
+  const milestone = plan.byId.get(milestoneId);
+  const release = milestone?.release ?? null;
+  const rank = (id: string) => orderAt.get(id) ?? Number.MAX_SAFE_INTEGER;
+
+  // The tasks and defects under a feature, by feature, in queue order.
+  const leavesOf = new Map<string, string[]>();
+  const loose: string[] = [];
+  for (const id of state.order) {
+    const planItem = plan.byId.get(id);
+    if (!planItem) continue;
+    const inMilestone = milestoneOf(plan, id) === milestoneId;
+    // WQU-FR-TNAY: a defect of the release that names no milestone.
+    const ofRelease =
+      planItem.kind === "defect" &&
+      release !== null &&
+      planItem.release === release &&
+      milestoneOf(plan, id) === null;
+    if (!inMilestone && !ofRelease) continue;
+    const feature = featureOf(plan, id);
+    if (feature) leavesOf.set(feature, [...(leavesOf.get(feature) ?? []), id]);
+    else loose.push(id);
+  }
+
+  // Labels: `T<n>` in the order of each lane.
+  const labels = new Map<string, string>();
+  for (const ids of leavesOf.values()) ids.forEach((id, i) => labels.set(id, `T${i + 1}`));
+  const labelOf = (id: string) => labels.get(id) ?? plan.byId.get(id)?.name ?? id;
+
+  const chip = (id: string): QueueChip | null => {
+    const item = factory.get(id);
+    if (!item || !keep(item)) return null;
+    const word = statusWord(item, labelOf);
+    return { itemId: id, label: labelOf(id), name: plan.byId.get(id)?.name ?? id, word, tone: toneOf(word), item };
+  };
+
+  const features = plan.items
+    .filter((p) => p.kind === "feature" && milestoneOf(plan, p.id) === milestoneId)
+    .map((p, planIndex) => ({ p, planIndex, first: Math.min(...(leavesOf.get(p.id) ?? []).map(rank)) }))
+    .sort((a, b) => a.first - b.first || a.planIndex - b.planIndex);
+
+  const lanes: QueueLane[] = [];
+  for (const { p } of features) {
+    const item = factory.get(p.id);
+    if (!item || !keep(item)) continue;
+    const chips = (leavesOf.get(p.id) ?? []).map(chip).filter((c): c is QueueChip => c !== null);
+    const approved = item.approval === "approved";
+    lanes.push({
+      itemId: p.id,
+      kind: "feature",
+      name: p.name,
+      hld: item.hld,
+      offHld: item.offHld,
+      scopeChanged: item.approval === "scope_changed",
+      toApprove: !approved,
+      tasksToApprove: approved ? chips.filter((c) => c.item.approval !== "approved").length : 0,
+      chips,
+    });
+  }
+  // WQU-FR-TNAY: defects, and tasks with no feature, after the features.
+  for (const id of loose) {
+    const c = chip(id);
+    if (!c) continue;
+    lanes.push({
+      itemId: id,
+      kind: c.item.kind,
+      name: c.name,
+      hld: c.item.hld,
+      offHld: c.item.offHld,
+      scopeChanged: c.item.approval === "scope_changed",
+      toApprove: false,
+      tasksToApprove: 0,
+      chips: [{ ...c, label: plan.byId.get(id)?.name ?? id }],
+    });
+  }
+  return lanes;
+}
+
+/** WQU-FR-KKBS: the surface that a chip opens. */
+export function chipRoute(chip: QueueChip): FactoryRoute {
+  const latestRun = chip.item.runs[chip.item.runs.length - 1] ?? null;
+  switch (chip.word) {
+    case "to approve":
+      return { kind: "change_request", itemId: chip.itemId };
+    case "asks":
+      return { kind: "run", runId: latestRun, view: "question" };
+    case "failed":
+      return { kind: "run", runId: latestRun, view: "failure" };
+    case "merge":
+      return { kind: "merge", itemId: chip.itemId, runId: latestRun };
+    default:
+      return latestRun
+        ? { kind: "run", runId: latestRun, view: "run" }
+        : { kind: "change_request", itemId: chip.itemId };
+  }
+}
+
+const PRIORITIES: readonly FactoryPriority[] = ["low", "normal", "high"];
+
+/**
+ * WQU-FR-XQVZ: a keyboard move sets a priority one step up or down. Null where
+ * the item is already at the end of the scale.
+ */
+export function movedPriority(current: FactoryPriority, direction: "up" | "down"): FactoryPriority | null {
+  const at = PRIORITIES.indexOf(current) + (direction === "up" ? 1 : -1);
+  return at >= 0 && at < PRIORITIES.length ? PRIORITIES[at] : null;
+}

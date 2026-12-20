@@ -21,6 +21,8 @@ import { Icon } from "../icons";
 import { FindPanel } from "../FindPanel";
 import { GutterMap, gridTemplate } from "../DraftDiscussion";
 import { EditorDiscussionColumn } from "./EditorDiscussionColumn";
+import { HldDocumentLayout } from "./hld/HldLayout";
+import type { HldEditor } from "./hld/useHldEditor";
 import { GithubTokenPicker } from "../GithubTokenPicker";
 import { MapPlanReviewLayer } from "../MapPlanProposal";
 import { ReviewOverlay } from "./ReviewOverlay";
@@ -138,6 +140,8 @@ export interface EditorViewProps {
   hostSplit?: HostSplitControls;
   /** DTV-FR-JPNW: the host's split below the toolbar. */
   hostLayout?: (documentColumn: ReactNode) => ReactNode;
+  /** HLE-hld-editor.md: the HLD parts of an HLD file, or null. */
+  hld?: HldEditor | null;
 }
 
 export function EditorView(props: EditorViewProps) {
@@ -761,6 +765,7 @@ export function EditorView(props: EditorViewProps) {
               ? { view: architecture.view, onToggle: architecture.toggle }
               : undefined
           }
+          hldOutline={props.hld ? { hidden: props.hld.outlineHidden, onToggle: props.hld.toggleOutline } : undefined}
           openApi={
             openApi.active
               ? {
@@ -806,7 +811,7 @@ export function EditorView(props: EditorViewProps) {
           data-testid="editor-discussion-split"
         >
           <div className="editor__column">
-            {documentColumn}
+            {props.hld ? <HldDocumentLayout hld={props.hld}>{documentColumn}</HldDocumentLayout> : documentColumn}
             {/* MPV-FR-ZQRE: the plan review sheet shows over the file, beside
                 the discussion column. */}
             <MapPlanReviewLayer placement="tab" />
@@ -839,6 +844,7 @@ export function EditorView(props: EditorViewProps) {
             hunkOpening={props.hunkOpening}
             onCancelHunk={props.onCancelHunk}
             onHunkDiscussionOpened={props.onHunkDiscussionOpened}
+            hld={props.hld}
           />
         </div>
       ) : hostLayout ? (

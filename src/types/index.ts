@@ -6,6 +6,7 @@
 export * from "./core";
 export * from "./flowPlan";
 export * from "./delivery";
+export * from "./factory";
 export * from "./changes";
 export * from "./diff";
 export * from "./search";

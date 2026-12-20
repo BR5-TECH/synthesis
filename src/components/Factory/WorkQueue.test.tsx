@@ -1,0 +1,269 @@
+/**
+ * The work queue (`WQU-work-queue.md`).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+
+const invokeMock = vi.fn();
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (...args: unknown[]) => invokeMock(...args),
+}));
+
+import { WorkQueue, ORDER_NOTE } from "./WorkQueue";
+import { STALE_NOTICE } from "./QueueMove";
+import { resetLogBufferForTest } from "../../logging";
+import { resetToasts, visibleToasts } from "../../state/toasts";
+import { factoryState, plan, spend } from "../../test/factoryFixtures";
+import type { FactoryState, QueuePreview } from "../../types";
+
+let handlers: Record<string, (args: Record<string, unknown>) => unknown>;
+
+const calls = (cmd: string) =>
+  invokeMock.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1] as Record<string, unknown>);
+
+const PREVIEW: QueuePreview = {
+  order: ["t2", "t1", "x1"],
+  addedOverlaps: [{ items: ["t1", "t2"], paths: ["src/x.ts"] }],
+  removedOverlaps: [],
+  approvalsReset: [],
+};
+
+beforeEach(() => {
+  resetLogBufferForTest();
+  resetToasts();
+  handlers = { preview_queue_change: () => PREVIEW };
+  invokeMock.mockReset();
+  invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
+    if (cmd === "append_log_records") return Promise.resolve();
+    if (handlers[cmd]) return Promise.resolve().then(() => handlers[cmd](args));
+    return Promise.reject(new Error(`unexpected command ${cmd}`));
+  });
+});
+afterEach(cleanup);
+
+/** A queue whose state the test can replace, as a refresh does. */
+function Harness({
+  initial,
+  milestoneId,
+  onRoute,
+  onReload,
+  expose,
+}: {
+  initial: FactoryState;
+  milestoneId: string | null;
+  onRoute: (r: unknown) => void;
+  onReload: () => void;
+  expose: (set: (s: FactoryState) => void) => void;
+}) {
+  const [state, setState] = useState(initial);
+  expose(setState);
+  return (
+    <WorkQueue
+      state={{ data: state, error: null, loading: false, stale: false }}
+      plan={{ data: plan(), error: null, loading: false, stale: false }}
+      milestoneId={milestoneId}
+      milestoneName={milestoneId === "m1" ? "Beta" : milestoneId}
+      spend={{ data: spend({ limit: { money: 120, tokens: null } }), error: null, loading: false, stale: false }}
+      keep={() => true}
+      onState={setState}
+      onReload={onReload}
+      onRoute={onRoute as never}
+    />
+  );
+}
+
+function renderQueue(initial: FactoryState = factoryState(), milestoneId: string | null = "m1") {
+  const onRoute = vi.fn();
+  const onReload = vi.fn();
+  let set!: (s: FactoryState) => void;
+  render(
+    <Harness initial={initial} milestoneId={milestoneId} onRoute={onRoute} onReload={onReload} expose={(s) => (set = s)} />,
+  );
+  return { onRoute, onReload, setState: (s: FactoryState) => set(s) };
+}
+
+const queue = () => screen.getByTestId("work-queue");
+
+describe("WorkQueue: lanes", () => {
+  it("WQU-FR-PEJC, WQU-FR-SVRZ: the header names the milestone and its spend; the note stands under the lanes", () => {
+    renderQueue();
+    expect(within(queue()).getByText("Work queue")).toBeInTheDocument();
+    expect(within(queue()).getByText("Beta")).toBeInTheDocument();
+    expect(screen.getByTestId("queue-spend")).toHaveTextContent("$41.20 / $120.00");
+    expect(within(queue()).getByText(ORDER_NOTE)).toBeInTheDocument();
+  });
+
+  it("WQU-FR-MKVU, WQU-FR-AOPS, WQU-FR-LWBU, WQU-FR-TNAY: lanes with IDs, names, chips, and marks", () => {
+    renderQueue();
+    const f1 = screen.getByTestId("queue-lane-f1");
+    expect(within(f1).getByText("FA-1")).toBeInTheDocument();
+    expect(within(f1).getByText("Card capture")).toBeInTheDocument();
+    expect(screen.getByTestId("queue-chip-t1")).toHaveTextContent("T1 merge");
+    expect(screen.getByTestId("queue-chip-t1")).toHaveAttribute("data-tone", "accent");
+    expect(screen.getByTestId("queue-chip-t2")).toHaveTextContent("T2 waits T1");
+    expect(within(screen.getByTestId("queue-lane-f2")).getByRole("button", { name: "to approve" })).toBeInTheDocument();
+    const x1 = screen.getByTestId("queue-lane-x1");
+    expect(within(x1).getByText("defect")).toBeInTheDocument();
+    expect(within(x1).getByText("off-HLD")).toBeInTheDocument();
+    expect(screen.getByTestId("queue-chip-x1")).toHaveAttribute("data-tone", "danger");
+  });
+
+  it("WQU-FR-TNAY: a lane in scope_changed shows the mark", () => {
+    const state = factoryState();
+    state.items = state.items.map((i) => (i.itemId === "f1" ? { ...i, approval: "scope_changed" } : i));
+    renderQueue(state);
+    expect(within(screen.getByTestId("queue-lane-f1")).getByText("scope changed")).toBeInTheDocument();
+  });
+
+  it("WQU-FR-PEJC: with no milestone, the queue says so", () => {
+    renderQueue(factoryState(), null);
+    expect(queue()).toHaveTextContent("No milestone is selected.");
+  });
+
+  it("WQU-FR-KKBS: a chip opens the surface of its status", async () => {
+    const { onRoute } = renderQueue();
+    await userEvent.click(screen.getByTestId("queue-chip-x1"));
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "run", runId: "r-x1", view: "failure" });
+    await userEvent.click(screen.getByTestId("queue-chip-t1"));
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "merge", itemId: "t1", runId: "r-t1" });
+  });
+
+  it("WQU-FR-PBWO, WQU-FR-HFMJ: Graph opens the Map and Lanes stays; Add opens the add flow of the Map", async () => {
+    const { onRoute } = renderQueue();
+    const view = within(queue()).getByRole("radiogroup", { name: "Queue view" });
+    await userEvent.click(within(view).getByRole("radio", { name: "Graph" }));
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "plan_item", itemId: "m1" });
+    expect(within(view).getByRole("radio", { name: "Lanes" })).toHaveAttribute("aria-checked", "true");
+    const add = screen.getByRole("combobox", { name: "Add…" });
+    await userEvent.selectOptions(add, "task");
+    expect(onRoute).toHaveBeenCalledTimes(2);
+    expect(add).toHaveValue("");
+  });
+
+  it("WQU-FR-SHRU: the milestone autonomy menu sets the milestone scope, and Project level removes it", async () => {
+    handlers.set_factory_autonomy = (args) => {
+      const level = args.level as "batch" | null;
+      return factoryState({ autonomy: { project: "step", milestones: level ? [{ itemId: "m1", level }] : [] } });
+    };
+    renderQueue();
+    const menu = screen.getByRole("combobox", { name: "Autonomy for this milestone" });
+    await userEvent.selectOptions(menu, "batch");
+    expect(calls("set_factory_autonomy")[0]).toEqual({ scope: { kind: "milestone", itemId: "m1" }, level: "batch" });
+    expect(await within(queue()).findByText("Batch", { selector: ".fac-queue__level" })).toBeInTheDocument();
+    await userEvent.selectOptions(menu, "project");
+    expect(calls("set_factory_autonomy")[1]).toEqual({ scope: { kind: "milestone", itemId: "m1" }, level: null });
+    await waitFor(() => expect(queue().querySelector(".fac-queue__level")).toBeNull());
+  });
+
+  it("WQU-FR-SHRU: a refused level shows an error toast", async () => {
+    handlers.set_factory_autonomy = () => Promise.reject({ code: "no_project_open", message: "No project is open." });
+    renderQueue();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Autonomy for this milestone" }), "batch");
+    await waitFor(() => expect(visibleToasts()[0]).toMatchObject({ level: "Error" }));
+  });
+});
+
+describe("WorkQueue: moves", () => {
+  it("WQU-FR-XQVZ, WQU-FR-EVWW: Alt+↑ previews a higher priority, shows the new order and the overlap, and writes nothing", async () => {
+    renderQueue();
+    fireEvent.keyDown(screen.getByTestId("queue-lane-f1"), { key: "ArrowUp" });
+    expect(calls("preview_queue_change")).toHaveLength(0);
+    fireEvent.keyDown(screen.getByTestId("queue-chip-t1"), { key: "ArrowUp", altKey: true });
+    expect(calls("preview_queue_change")[0]).toEqual({
+      change: [{ kind: "set_priority", itemId: "t1", priority: "high" }],
+    });
+    const preview = await screen.findByTestId("queue-preview");
+    expect(await within(preview).findByText("moved ▸ Tokenize")).toBeInTheDocument();
+    expect(within(preview).getByText("New overlap: Tokenize and Card form share src/x.ts")).toBeInTheDocument();
+    expect(calls("apply_queue_change")).toHaveLength(0);
+  });
+
+  it("WQU-FR-XQVZ: Alt+↑ at the high priority previews nothing", () => {
+    renderQueue();
+    // t2 has the priority high in the plan.
+    fireEvent.keyDown(screen.getByTestId("queue-chip-t2"), { key: "ArrowUp", altKey: true });
+    expect(calls("preview_queue_change")).toHaveLength(0);
+  });
+
+  it("WQU-FR-XQVZ: a drop on another item proposes a dependency edge from that item", async () => {
+    renderQueue();
+    const transfer = { setData: vi.fn(), effectAllowed: "" };
+    fireEvent.dragStart(screen.getByTestId("queue-chip-t2"), { dataTransfer: transfer });
+    fireEvent.drop(screen.getByTestId("queue-lane-x1"), { dataTransfer: transfer });
+    expect(calls("preview_queue_change")[0]).toEqual({ change: [{ kind: "add_edge", from: "x1", to: "t2" }] });
+    fireEvent.dragStart(screen.getByTestId("queue-chip-t1"), { dataTransfer: transfer });
+    fireEvent.drop(screen.getByTestId("queue-chip-t1"), { dataTransfer: transfer });
+    expect(calls("preview_queue_change")).toHaveLength(1);
+  });
+
+  it("WQU-FR-UHFJ: Confirm applies the change with the plan revision of the shown answer", async () => {
+    handlers.apply_queue_change = () => factoryState({ planRevision: "rev-2" });
+    renderQueue();
+    fireEvent.keyDown(screen.getByTestId("queue-chip-t1"), { key: "ArrowUp", altKey: true });
+    const confirm = await within(await screen.findByTestId("queue-preview")).findByRole("button", { name: "Confirm" });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
+    expect(calls("apply_queue_change")[0]).toEqual({
+      change: [{ kind: "set_priority", itemId: "t1", priority: "high" }],
+      planRevision: "rev-1",
+    });
+    await waitFor(() => expect(screen.queryByTestId("queue-preview")).toBeNull());
+    expect(visibleToasts()[0]).toMatchObject({ level: "Info", title: "Queue changed" });
+    expect(screen.queryByTestId("queue-notice")).toBeNull();
+  });
+
+  it("WQU-FR-UHFJ: Cancel and Escape restore the order and write nothing", async () => {
+    renderQueue();
+    fireEvent.keyDown(screen.getByTestId("queue-chip-t1"), { key: "ArrowUp", altKey: true });
+    await userEvent.click(await within(await screen.findByTestId("queue-preview")).findByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("queue-preview")).toBeNull();
+    fireEvent.keyDown(screen.getByTestId("queue-chip-t1"), { key: "ArrowUp", altKey: true });
+    await screen.findByTestId("queue-preview");
+    fireEvent.keyDown(queue(), { key: "Escape" });
+    expect(screen.queryByTestId("queue-preview")).toBeNull();
+    expect(calls("apply_queue_change")).toHaveLength(0);
+  });
+
+  it("WQU-FR-UDUT: a stale plan reloads and shows the notice", async () => {
+    handlers.apply_queue_change = () => Promise.reject({ code: "stale_plan", message: "The plan changed." });
+    const { onReload } = renderQueue();
+    fireEvent.keyDown(screen.getByTestId("queue-chip-t1"), { key: "ArrowUp", altKey: true });
+    const confirm = await within(await screen.findByTestId("queue-preview")).findByRole("button", { name: "Confirm" });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
+    expect(await screen.findByTestId("queue-notice")).toHaveTextContent(STALE_NOTICE);
+    expect(screen.queryByTestId("queue-preview")).toBeNull();
+    expect(onReload).toHaveBeenCalled();
+  });
+
+  it("WQU-FR-UDUT: another refusal shows its text inline and keeps the preview", async () => {
+    handlers.apply_queue_change = () => Promise.reject({ code: "flow_invalid", message: "The plan would hold a cycle." });
+    renderQueue();
+    fireEvent.keyDown(screen.getByTestId("queue-chip-t1"), { key: "ArrowUp", altKey: true });
+    const preview = await screen.findByTestId("queue-preview");
+    const confirm = await within(preview).findByRole("button", { name: "Confirm" });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
+    expect(await within(preview).findByRole("alert")).toHaveTextContent("The plan would hold a cycle.");
+  });
+
+  it("WQU-FR-EVWW: a refused preview shows its error and Confirm stays disabled", async () => {
+    handlers.preview_queue_change = () => Promise.reject({ code: "flow_invalid", message: "Not valid." });
+    renderQueue();
+    fireEvent.keyDown(screen.getByTestId("queue-chip-t1"), { key: "ArrowUp", altKey: true });
+    const preview = await screen.findByTestId("queue-preview");
+    expect(await within(preview).findByRole("alert")).toHaveTextContent("Not valid.");
+    expect(within(preview).getByRole("button", { name: "Confirm" })).toBeDisabled();
+  });
+
+  it("WQU-FR-LGEC: a refresh while the preview is open closes it and shows the stale notice", async () => {
+    const { setState } = renderQueue();
+    fireEvent.keyDown(screen.getByTestId("queue-chip-t1"), { key: "ArrowUp", altKey: true });
+    await within(await screen.findByTestId("queue-preview")).findByText("moved ▸ Tokenize");
+    setState(factoryState({ planRevision: "rev-9" }));
+    expect(await screen.findByTestId("queue-notice")).toHaveTextContent(STALE_NOTICE);
+    expect(screen.queryByTestId("queue-preview")).toBeNull();
+  });
+});

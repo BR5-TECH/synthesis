@@ -24,6 +24,7 @@ export * from "./agentSurfaces";
 export * from "./embeddings";
 export * from "./flowPlan";
 export * from "./delivery";
+export * from "./factory";
 export * from "./remoteConnectivity";
 export * from "./drafts";
 export * from "./newDraftProposals";

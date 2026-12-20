@@ -138,6 +138,9 @@ export function ownerLabelOf(target: DiscussionTarget): string {
     // CMP-FR-27: a document discussion carries the file name of the document.
     case "document":
       return documentNames?.get(target.documentId) ?? "Document";
+    // FDS-FR-WLNJ: a Factory thread is called by its surface.
+    case "factory":
+      return "Factory";
   }
 }
 

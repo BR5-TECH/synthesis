@@ -1,0 +1,169 @@
+/**
+ * Shared test data of the Factory region: a plan, a Factory state, an HLD
+ * index, gaps, an inbox, and spend answers. Tests only.
+ */
+import { planOf, type FactoryPlan } from "../state/factoryPlan";
+import type { FlowDocument } from "../state/flowDocument";
+import type {
+  FactoryItem,
+  FactorySettings,
+  FactoryState,
+  HldGaps,
+  HldIndex,
+  InboxItem,
+  Spend,
+} from "../types";
+
+/** Milestone m1 (release R1) holds features f1, f2 and the defect x1; m2 holds f3. */
+export const PLAN_DOC: FlowDocument = {
+  version: 3,
+  name: "Plan",
+  references: [],
+  items: [
+    { id: "m1", kind: "milestone", name: "Beta" },
+    { id: "f1", kind: "feature", name: "Card capture", parentId: "m1" },
+    { id: "t1", kind: "task", name: "Tokenize", parentId: "f1" },
+    { id: "t2", kind: "task", name: "Card form", parentId: "f1" },
+    { id: "f2", kind: "feature", name: "Refunds", parentId: "m1" },
+    { id: "t3", kind: "task", name: "Refund API", parentId: "f2" },
+    { id: "x1", kind: "defect", name: "Decline text", parentId: "m1" },
+    { id: "m2", kind: "milestone", name: "GA" },
+    { id: "f3", kind: "feature", name: "Payouts", parentId: "m2" },
+    { id: "t4", kind: "task", name: "Payout schedule", parentId: "f3" },
+    { id: "x2", kind: "defect", name: "Release defect" },
+  ],
+  edges: [],
+};
+
+/** The raw JSON fields that the parser of this build may not keep. */
+export const PLAN_RAW = {
+  items: [
+    { id: "m1", release: "R1" },
+    { id: "x2", release: "R1" },
+    { id: "t2", priority: "high" },
+  ],
+};
+
+export const plan = (): FactoryPlan => planOf(PLAN_DOC, PLAN_RAW);
+
+export function item(itemId: string, kind: FactoryItem["kind"], extra: Partial<FactoryItem> = {}): FactoryItem {
+  return {
+    itemId,
+    kind,
+    approval: "approved",
+    approvedAt: null,
+    changeRequest: { kind: "draft", draftId: `d-${itemId}` },
+    taskBranch: null,
+    runs: [],
+    status: "ready",
+    waitsOn: [],
+    heldFor: [],
+    hld: [],
+    offHld: false,
+    level: "step",
+    profiles: { implementation: null, review: null },
+    ...extra,
+  };
+}
+
+export function factoryState(extra: Partial<FactoryState> = {}): FactoryState {
+  return {
+    planRevision: "rev-1",
+    autonomy: { project: "step", milestones: [] },
+    paused: null,
+    items: [
+      item("f1", "feature", { hld: ["FA-1"], changeRequest: null, status: "waiting" }),
+      item("t1", "task", { hld: ["FA-1"], status: "awaiting_merge", runs: ["r-t1"] }),
+      item("t2", "task", { hld: ["FA-1"], status: "waiting", waitsOn: ["t1"] }),
+      item("f2", "feature", { hld: ["SV-1"], approval: "proposed", changeRequest: null, status: "not_approved" }),
+      item("t3", "task", { hld: ["SV-1"], approval: "proposed", status: "not_approved" }),
+      item("x1", "defect", { offHld: true, status: "failed", runs: ["r-x1"] }),
+      item("f3", "feature", { hld: ["FA-2"], changeRequest: null, status: "waiting" }),
+      item("t4", "task", { hld: ["FA-2"], status: "awaiting_author", runs: ["r-t4"] }),
+      item("x2", "defect", { offHld: true, status: "running", runs: ["r-x2"] }),
+    ],
+    order: ["t1", "x1", "t2", "t3", "t4", "x2"],
+    queueProposals: [],
+    roles: { planning: null, floor: null, reconcile: null, architecture: null },
+    ...extra,
+  };
+}
+
+export const hldIndex = (): HldIndex => ({
+  files: [
+    {
+      path: "docs/HLD.md",
+      component: "desktop",
+      missing: false,
+      features: [
+        { id: "FA-1", title: "Capture", capability: null, line: 3, textHash: "h1" },
+        { id: "FA-2", title: "Payouts", capability: null, line: 9, textHash: "h2" },
+        { id: "FA-3", title: "Alerts", capability: null, line: 12, textHash: "h3" },
+      ],
+    },
+    {
+      path: "server/HLD.md",
+      component: "server",
+      missing: false,
+      features: [{ id: "SV-1", title: "Refund API", capability: null, line: 2, textHash: "h4" }],
+    },
+  ],
+  duplicates: [],
+});
+
+export const gaps = (): HldGaps => ({
+  unplanned: ["FA-3"],
+  changedSincePlanned: [{ featureId: "SV-1", itemIds: ["f2"] }],
+  offHld: ["x1", "x2"],
+  unknownCitations: [],
+});
+
+export function inboxItem(id: string, kind: InboxItem["kind"], extra: Partial<InboxItem> = {}): InboxItem {
+  const group: InboxItem["group"] =
+    kind === "run_question" || kind === "failed_run" || kind === "cost_gate"
+      ? "blocks_work"
+      : kind === "merge"
+        ? "merges"
+        : kind === "hld_gaps"
+          ? "reminders"
+          : "approvals";
+  return {
+    id,
+    kind,
+    group,
+    title: `Title ${id}`,
+    itemId: null,
+    itemIds: [],
+    featureIds: [],
+    runId: null,
+    proposalRef: null,
+    askedBy: null,
+    waitingCount: 0,
+    since: "2026-11-14T11:56:00.000Z",
+    ...extra,
+  };
+}
+
+export function spend(extra: Partial<Spend> = {}): Spend {
+  return {
+    scope: { kind: "project" },
+    tokens: { input: 1_000_000, output: 200_000 },
+    money: 41.2,
+    currency: "USD",
+    runs: 5,
+    runsWithoutMoney: 1,
+    limit: null,
+    reached: false,
+    ...extra,
+  };
+}
+
+export const settings = (extra: Partial<FactorySettings> = {}): FactorySettings => ({
+  hldPaths: ["docs/HLD.md"],
+  components: [],
+  roles: { planning: null, floor: null, reconcile: null, architecture: null },
+  proofOfDelivery: true,
+  autonomy: "step",
+  milestoneAutonomy: [],
+  ...extra,
+});

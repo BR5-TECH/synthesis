@@ -1,0 +1,355 @@
+/**
+ * The shapes of the Factory: the orchestrator (`FOR-factory-orchestrator.md`),
+ * the decision inbox (`DIB-decision-inbox.md`), spend and limits
+ * (`SPL-spend-and-limits.md`), and the HLD index (`HLI-hld-index.md`).
+ *
+ * Field names are camelCase, as the backend serializes them. Union
+ * discriminants and enumeration values are snake_case strings.
+ */
+import type { FlowValidationReport } from "./core";
+import type { FlowOverlap } from "./flowPlan";
+import type { DeliveryMilestone, DeliveryMilestones } from "./delivery";
+
+/** FOR-FR-SPOQ: the autonomy level. */
+export type FactoryLevel = "step" | "batch" | "next_gate";
+
+/** FOR-FR-LPTX: the approval state of an item. */
+export type FactoryApproval = "proposed" | "approved" | "scope_changed";
+
+/** FOR-FR-BUXI: the status of an item that is not a milestone or an epic. */
+export type FactoryItemStatus =
+  | "not_approved"
+  | "no_change_request"
+  | "waiting"
+  | "ready"
+  | "held"
+  | "running"
+  | "awaiting_author"
+  | "failed"
+  | "awaiting_merge"
+  | "merged"
+  | "dropped";
+
+export type FactoryItemKind = "feature" | "task" | "defect";
+
+/** FOR-FR-VZGN: the change request of a task or a defect. */
+export type ChangeRequestRef =
+  | { kind: "draft"; draftId: string }
+  | { kind: "openspec"; change: string };
+
+/** FOR-FR-KNKB: the roles whose agent profile an item can override. */
+export type FactoryProfileRole = "implementation" | "review";
+
+/** FOR contract surface: `FactoryItem`. */
+export interface FactoryItem {
+  itemId: string;
+  kind: FactoryItemKind;
+  approval: FactoryApproval;
+  approvedAt: string | null;
+  changeRequest: ChangeRequestRef | null;
+  taskBranch: string | null;
+  /** Run ids in start order. */
+  runs: string[];
+  status: FactoryItemStatus;
+  /** FOR-FR-LNWX: item ids, in edge document order. */
+  waitsOn: string[];
+  heldFor: string[];
+  /** HLD feature ids the item cites, its own or its feature's. */
+  hld: string[];
+  offHld: boolean;
+  /** The effective autonomy level. */
+  level: FactoryLevel;
+  profiles: { implementation: string | null; review: string | null };
+}
+
+/** FOR-FR-QJMR: who paused new runs. */
+export type FactoryPauseReason = "author" | "agent" | "cost_gate" | "failure";
+
+export interface FactoryPause {
+  reason: FactoryPauseReason;
+  at: string;
+}
+
+/** FOR-FR-NZVU: the role slots, each an agent id or null. */
+export interface FactoryRoles {
+  planning: string | null;
+  floor: string | null;
+  reconcile: string | null;
+  architecture: string | null;
+}
+
+export type FactoryRoleSlot = keyof FactoryRoles;
+
+/** FOR-FR-BBHQ: one step of a queue change. */
+export type QueueStep =
+  | { kind: "add_edge"; from: string; to: string }
+  | { kind: "remove_edge"; from: string; to: string }
+  | { kind: "set_priority"; itemId: string; priority: FactoryPriority }
+  | { kind: "set_release"; itemId: string; release: string | null }
+  | { kind: "move"; itemId: string; containerId: string };
+
+export type QueueChange = QueueStep[];
+
+/** The plan priority of an item. An absent priority is `normal`. */
+export type FactoryPriority = "high" | "normal" | "low";
+
+/** FOR-FR-STSU: a queue proposal of an agent that waits for a decision. */
+export interface QueueProposal {
+  id: string;
+  change: QueueChange;
+  agentId: string;
+  commentRef: string;
+  planRevision: string;
+  at: string;
+}
+
+/** FOR contract surface: `FactoryState`. */
+export interface FactoryState {
+  planRevision: string;
+  autonomy: { project: FactoryLevel; milestones: { itemId: string; level: FactoryLevel }[] };
+  paused: FactoryPause | null;
+  items: FactoryItem[];
+  /** FOR-FR-TXHL: task and defect ids in queue order. */
+  order: string[];
+  queueProposals: QueueProposal[];
+  roles: FactoryRoles;
+}
+
+/** FOR-FR-MSQP: the scope of an autonomy level. */
+export type FactoryAutonomyScope = { kind: "project" } | { kind: "milestone"; itemId: string };
+
+/** FOR-FR-RGWB. */
+export interface FactoryHold {
+  itemId: string;
+  until: string[];
+}
+
+export interface StartResult {
+  started: string[];
+  held: string[];
+  refused: { itemId: string; reason: string }[];
+}
+
+/** FOR-FR-DBTP. */
+export interface QueuePreview {
+  order: string[];
+  addedOverlaps: FlowOverlap[];
+  removedOverlaps: FlowOverlap[];
+  approvalsReset: string[];
+}
+
+export type MergeOutcome =
+  | { result: "merged"; commit: string }
+  | { result: "conflicted"; mergeRunId: string }
+  | { result: "nothing_to_merge" };
+
+export type MergePublication = "commit" | "uncommitted";
+
+/** FOR-FR-EXVF. */
+export interface FeatureStories {
+  text: string;
+  source: "file" | "issue";
+  path: string | null;
+}
+
+/** PSS-FR-MOQI: one component of the program. */
+export interface FactoryComponent {
+  name: string;
+  path: string;
+}
+
+/** FOR-FR-KQRA: the Factory settings with defaults applied. */
+export interface FactorySettings {
+  /** Project-relative paths. Null while unset (HLI-FR-MNWL). */
+  hldPaths: string[] | null;
+  components: FactoryComponent[];
+  roles: FactoryRoles;
+  proofOfDelivery: boolean;
+  autonomy: FactoryLevel;
+  milestoneAutonomy: { itemId: string; level: FactoryLevel }[];
+}
+
+/** DIB contract surface: the kind of an inbox item. */
+export type InboxKind =
+  | "run_question"
+  | "failed_run"
+  | "cost_gate"
+  | "feature"
+  | "change_request"
+  | "batch_start"
+  | "hld_hunk"
+  | "queue_proposal"
+  | "merge"
+  | "hld_gaps";
+
+/** DIB-FR-JBAS. */
+export type InboxGroup = "blocks_work" | "approvals" | "merges" | "reminders";
+
+/** DIB contract surface: `InboxItem`. */
+export interface InboxItem {
+  id: string;
+  kind: InboxKind;
+  group: InboxGroup;
+  title: string;
+  itemId: string | null;
+  itemIds: string[];
+  featureIds: string[];
+  runId: string | null;
+  proposalRef: { kind: "plan" | "prompt" | "queue"; id: string } | null;
+  askedBy: string | null;
+  waitingCount: number;
+  since: string;
+}
+
+/** SPL contract surface: the scope of a spend or a limit. */
+export type SpendScope =
+  | { kind: "project" }
+  | { kind: "milestone"; itemId: string }
+  | { kind: "release"; name: string };
+
+export interface SpendLimit {
+  money: number | null;
+  tokens: number | null;
+}
+
+/** SPL contract surface: `Spend`. */
+export interface Spend {
+  scope: SpendScope;
+  tokens: { input: number; output: number };
+  money: number | null;
+  currency: "USD" | null;
+  runs: number;
+  runsWithoutMoney: number;
+  limit: SpendLimit | null;
+  reached: boolean;
+}
+
+/** HLI contract surface: one feature of an HLD file. */
+export interface HldFeature {
+  id: string;
+  title: string;
+  capability: string | null;
+  line: number;
+  textHash: string;
+}
+
+export interface HldFile {
+  path: string;
+  component: string | null;
+  missing: boolean;
+  features: HldFeature[];
+}
+
+/** HLI contract surface: `HldIndex`. */
+export interface HldIndex {
+  files: HldFile[];
+  duplicates: { id: string; path: string; line: number }[];
+}
+
+/** HLI contract surface: `HldTrace`. */
+export interface HldTrace {
+  feature: { id: string; title: string; path: string; line: number; textHash: string };
+  items: { itemId: string; kind: string; name: string; status: FactoryItemStatus }[];
+  changeRequests: { itemId: string; changeRequest: ChangeRequestRef }[];
+  runs: { itemId: string; runId: string; state: string }[];
+  commits: { itemId: string; commit: string }[];
+}
+
+/** HLI contract surface: `HldGaps`. */
+export interface HldGaps {
+  unplanned: string[];
+  changedSincePlanned: { featureId: string; itemIds: string[] }[];
+  offHld: string[];
+  unknownCitations: { featureId: string; itemIds: string[] }[];
+}
+
+/** The typed error of the Factory operations. `key` names a settings key (PSS-FR-YIKN). */
+export interface FactoryError {
+  code: string;
+  message: string;
+  key?: string;
+  report?: FlowValidationReport;
+}
+
+/**
+ * DSR-FR-RRDA: a milestone with its release. The field is optional here, so
+ * this file reads an answer of a backend that does not send it yet.
+ */
+export type ReleasedMilestone = DeliveryMilestone & { release?: string | null };
+
+/** DSR-FR-RRDA: the milestones answer with its list of releases. */
+export type ReleasedMilestones = DeliveryMilestones & { releases?: string[] };
+
+/** The payloads of the Factory events. */
+export interface FactoryChangedPayload {
+  revision: string;
+}
+export interface FactoryInboxChangedPayload {
+  count: number;
+}
+export interface FactorySpendChangedPayload {
+  scopes: SpendScope[];
+}
+
+/** FDS-FR-WLNJ: the surface of a Factory discussion. */
+export type FactorySurface =
+  | "floor"
+  | "roadmap"
+  | "feature"
+  | "change_request"
+  | "batch"
+  | "run"
+  | "failure"
+  | "merge"
+  | "reconcile";
+
+/** FDS contract surface: `FactoryTarget`, the `factory` kind of a discussion target. */
+export interface FactoryDiscussionTarget {
+  kind: "factory";
+  surface: FactorySurface;
+  subject: string | null;
+}
+
+/** FDS-FR-ZAOO: what the author selected on the surface when a comment was posted. */
+export interface FactorySelection {
+  itemId?: string;
+  featureId?: string;
+  runId?: string;
+  story?: string;
+  scenario?: string;
+  findingId?: string;
+}
+
+/** FDS-FR-NGPJ: one entry of the Sees list. */
+export interface FactorySeesEntry {
+  kind: string;
+  label: string;
+  ref: string | null;
+}
+
+/** FDS contract surface: `Sees`. */
+export interface FactorySees {
+  slot: "floor" | "planning" | "reconcile";
+  agent: { id: string; nickname: string } | null;
+  entries: FactorySeesEntry[];
+}
+
+/**
+ * TAB-FR-RHHY: the subject of a Factory tab. Each kind is identified by its
+ * subject alone, so a second open of the same subject focuses the open tab.
+ */
+export type FactoryTabTarget =
+  /** RMP-FR-KSLV: the roadmap proposal tab, by the id of its discussion. */
+  | { kind: "roadmap"; discussionId: string; subject: string | null }
+  /** RMP-FR-DNBG: the feature tab of one proposal row. */
+  | { kind: "feature"; discussionId: string; rowKey: string }
+  /** RMP-FR-VHAE: the feature tab of a feature that is in the plan. */
+  | { kind: "plan_feature"; itemId: string }
+  /** CRA-change-request-approval.md: the change request of one item. */
+  | { kind: "change_request"; itemId: string }
+  /** FRT-factory-run-tab.md: one run. */
+  | { kind: "run"; runId: string }
+  /** MGD-merge-decision.md: the merge of one task. */
+  | { kind: "merge"; itemId: string }
+  /** RCT-reconcile-tab.md: the one Reconcile tab. */
+  | { kind: "reconcile" };

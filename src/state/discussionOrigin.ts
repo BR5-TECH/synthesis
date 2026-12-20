@@ -51,7 +51,8 @@ export type OriginKind =
   | "change_comment"
   | "map_discussion"
   | "document_comment"
-  | "document_discussion";
+  | "document_discussion"
+  | "factory_discussion";
 
 /** AGC-FR-05: the kind of conversation the origin names. */
 export function originKind(o: ConversationOrigin): OriginKind {
@@ -72,6 +73,9 @@ export function originKind(o: ConversationOrigin): OriginKind {
     // CMS-FR-LHUM: a document owner has whole-document and fragment discussions.
     case "document":
       return fragment ? "document_comment" : "document_discussion";
+    // FDS-FR-CNWP: a Factory thread never carries a fragment target.
+    case "factory":
+      return "factory_discussion";
   }
 }
 
@@ -92,6 +96,7 @@ export function locatorOf(target: DiscussionTarget): {
     case "change":
     case "map":
     case "document":
+    case "factory":
       return {};
   }
 }

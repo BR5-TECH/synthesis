@@ -333,6 +333,22 @@ export interface LayoutPreferences {
 
   /** SNV-FR-RKWD / DPN-FR-AREM: the Documents panel filter and folders. */
   documentsPanel?: DocumentsPanelPreferences | null;
+
+  /**
+   * DSH-FR-DFDW / FRG-FR-YHJH / FRG-FR-ICHO: the view of the Factory region,
+   * restored per project.
+   */
+  factoryView?: FactoryViewPreferences | null;
+}
+
+/** The saved view of the Factory region. An absent field means the default. */
+export interface FactoryViewPreferences {
+  /** DSH-FR-DFDW: the selected milestone of the Delivery widget. */
+  selectedMilestone?: string | null;
+  /** FRG-FR-YHJH: the selected component, or null for Program. */
+  component?: string | null;
+  /** FRG-FR-ICHO: the Factory Floor column is hidden. */
+  floorHidden?: boolean | null;
 }
 
 /** SMP-FR-JVCU: the saved Map view. An absent field means the map default. */

@@ -1,0 +1,173 @@
+/* ---------- Dashboard: Factory region ----------
+   FRG-factory-region.md, INB-decision-inbox.md, WQU-work-queue.md, on the
+   Synthesis design system. Tokens only: no literal colour, 1px borders, no
+   shadow at rest. A state is said in words as well as in colour. Prefix: fac-. */
+
+/* FRG-FR-PMVX / FRG-FR-FEJR: the first content of the Dashboard, full width. */
+.fac-region {
+  grid-column: 1 / -1;
+  display: flex; flex-direction: column; gap: 16px;
+  min-width: 0;
+}
+/* FRG-FR-NAOG: the mount point of the Factory Floor column. */
+.fac-dock { grid-column: 1 / -1; display: flex; gap: 16px; min-width: 0; align-items: flex-start; }
+.fac-dock > .fac-region { flex: 1; }
+.fac-dock__floor { flex: none; width: 360px; min-width: 0; }
+
+/* FRG-FR-POKI: the header. */
+.fac-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
+.fac-head__eyebrow {
+  font-size: var(--fs-ui-lg); font-weight: 600; color: var(--fg-1);
+}
+.fac-head__source { font-family: var(--font-mono); font-size: var(--fs-ui-sm); color: var(--fg-3); white-space: nowrap; }
+.fac-head__spacer { flex: 1; }
+.fac-head__muted { font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.fac-head__error { font-size: var(--fs-ui-sm); color: var(--danger); }
+.fac-head__spend { font-family: var(--font-mono); font-size: var(--fs-ui-sm); color: var(--fg-2); white-space: nowrap; }
+/* FRG-FR-WTPW: the danger tone, and the words `limit reached`. */
+.fac-head__spend[data-reached="true"] { color: var(--danger); }
+.fac-head__reached { font-family: var(--font-sans); font-weight: 600; }
+.fac-head__paused { font-size: var(--fs-ui-sm); font-weight: 600; color: var(--warn); }
+
+/* FRG-FR-LYUU: six steps in one row, joined by connectors. */
+.fac-line { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fac-line__error { font-size: var(--fs-ui-sm); color: var(--danger); }
+.fac-line__steps { display: flex; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.fac-line__item { flex: 1; display: flex; align-items: center; min-width: 0; }
+.fac-line__connector { flex: none; width: 16px; height: 0; border-top: 1px solid var(--border-2); }
+.fac-step {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 10px 12px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-1);
+  border-radius: var(--r-md);
+  font: inherit; color: var(--fg-1); text-align: left; cursor: pointer;
+}
+.fac-step:hover { background: var(--bg-hover); }
+.fac-step:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.fac-step__label {
+  font-size: var(--fs-ui-xs); text-transform: uppercase; letter-spacing: var(--ls-caps);
+  color: var(--fg-3); font-weight: 600; white-space: nowrap;
+}
+.fac-step__count { font-size: var(--fs-ui-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.fac-step__waiting {
+  font-size: var(--fs-ui-sm); color: var(--fg-3);
+  min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* FRG-FR-NNAN: the warning tone, never colour alone: the line carries its words. */
+.fac-step[data-warn="true"] .fac-step__waiting { color: var(--warn); }
+
+/* INB: the decision inbox. */
+.fac-inbox, .fac-queue { grid-column: auto; }
+.fac-inbox:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.fac-inbox__title { display: inline-flex; align-items: baseline; gap: 8px; }
+.fac-inbox__filter { border: 0; cursor: pointer; font: inherit; font-size: var(--fs-ui-xs); }
+.fac-keys { font-size: var(--fs-ui-xs); color: var(--fg-3); white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
+.fac-inbox__group { display: flex; flex-direction: column; gap: 2px; }
+.fac-inbox__group + .fac-inbox__group { margin-top: 8px; }
+.fac-inbox__group-label {
+  padding: 4px 8px;
+  font-size: var(--fs-ui-xs); text-transform: uppercase; letter-spacing: var(--ls-caps);
+  color: var(--fg-3); font-weight: 600;
+}
+.fac-inbox__row { align-items: flex-start; }
+/* INB-FR-NGPZ: the selected row shows the hover ground and a focus ring. */
+.fac-inbox__row[data-selected="true"] { background: var(--bg-hover); box-shadow: var(--shadow-focus); }
+.fac-inbox__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fac-inbox__meta {
+  font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.fac-inbox__more {
+  align-self: flex-start;
+  padding: 4px 8px; border: 0; background: none;
+  font: inherit; font-size: var(--fs-ui-sm); color: var(--accent); cursor: pointer;
+  border-radius: var(--r-xs);
+}
+.fac-inbox__more:hover { text-decoration: underline; }
+.fac-inbox__more:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.fac-inbox__empty { padding: 6px 8px; font-size: var(--fs-ui-md); color: var(--fg-3); }
+
+/* WQU: the work queue. */
+.fac-queue__head { flex-wrap: wrap; }
+.fac-queue__title { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; }
+.fac-queue__milestone { font-size: var(--fs-ui-sm); color: var(--fg-2); text-transform: none; letter-spacing: 0; }
+.fac-queue__level { font-size: var(--fs-ui-xs); color: var(--accent); text-transform: none; letter-spacing: 0; }
+.fac-queue__select { width: auto; }
+.fac-queue__spend { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); white-space: nowrap; }
+.fac-queue__spend[data-reached="true"] { color: var(--danger); }
+.fac-queue__body { gap: 4px; }
+.fac-queue__note { margin: 8px 0 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+
+/* WQU-FR-MKVU: one lane per feature, one row. */
+.fac-lane {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 8px; min-width: 0;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-ui-md);
+}
+.fac-lane:hover { background: var(--bg-hover); }
+.fac-lane:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.fac-lane[data-kind="defect"] { border: 1px dashed var(--border-2); }
+.fac-lane[data-moved="true"] { background: var(--accent-soft); }
+.fac-lane__ids { flex: none; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); min-width: 48px; }
+.fac-lane__name { flex: 1; min-width: 0; color: var(--fg-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fac-lane__chips { flex: none; display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+/* WQU-FR-AOPS: a task chip, in the shape of `chip-type` with the badge tones. */
+.fac-chip {
+  border: 0; cursor: pointer;
+  font: inherit; font-family: var(--font-mono); font-size: var(--fs-ui-xs);
+  padding: 1px 6px; border-radius: var(--r-xs);
+  background: var(--bg-sunken); color: var(--fg-2);
+  white-space: nowrap;
+}
+.fac-chip:hover { color: var(--fg-1); }
+.fac-chip:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.fac-chip[data-tone="danger"] { background: var(--danger-soft); color: var(--danger); }
+.fac-chip[data-tone="accent"] { background: var(--accent-soft); color: var(--accent); }
+.fac-chip[data-tone="ok"] { background: var(--ok-soft); color: var(--ok); }
+
+/* WQU-FR-EVWW: the preview of a move, in place. */
+.fac-preview {
+  display: flex; flex-direction: column; gap: 6px;
+  margin-top: 6px; padding: 8px 10px;
+  border: 1px solid var(--border-2); border-radius: var(--r-sm);
+}
+.fac-preview__line { font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.fac-preview__order { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.fac-preview__item[data-moved="true"] { color: var(--accent); font-weight: 600; }
+.fac-preview__warn { font-size: var(--fs-ui-sm); color: var(--warn); }
+.fac-preview__error { font-size: var(--fs-ui-sm); color: var(--danger); }
+.fac-preview__actions { display: flex; justify-content: flex-end; gap: 6px; }
+.fac-preview__notice { margin-top: 6px; font-size: var(--fs-ui-sm); color: var(--warn); }
+
+/* DSH-FR-DNIU: release labels above their milestones. */
+.dash-delivery__releases { position: relative; }
+.dash-delivery__release {
+  display: block;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border-2);
+  font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dash-delivery__release--axis { position: absolute; top: 0; box-sizing: border-box; }
+.dash-delivery__release-group { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.dash-delivery__release-group + .dash-delivery__release-group { padding-left: 28px; }
+.dash-delivery__steps:has(> [data-release]) > .dash-delivery__release-group:not([data-release]) { padding-top: 24px; }
+/* DSH-FR-DFDW: the selected milestone carries the focus ring. */
+.dash-delivery__milestone[data-selected="true"] { box-shadow: var(--shadow-focus); }
+
+/* SET-FR-XYRT: the Factory section of Project settings. */
+.fac-set { padding: 14px 16px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.fac-set__title { display: block; font-size: var(--fs-ui-md); font-weight: 600; color: var(--fg-1); }
+.fac-set__lead { margin: 0; }
+.fac-set__hint { display: block; }
+.fac-set__stack { display: flex; flex-direction: column; gap: 6px; }
+.fac-set__option { display: flex; gap: 8px; align-items: baseline; }
+.fac-set__list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; align-self: stretch; }
+.fac-set__row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fac-set__name { font-size: var(--fs-ui-sm); font-weight: 600; color: var(--fg-1); }
+.fac-set__path { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--fs-ui-sm); color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fac-set__grid { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; align-self: stretch; }
+.fac-set__cell { display: contents; }

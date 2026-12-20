@@ -58,6 +58,7 @@ fn a_container_is_live_while_its_run_is_in_flight() {
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            stage_overrides: None,
             steering: None,
             permissions: None,
             exchange: None,
@@ -127,6 +128,7 @@ fn a_launch_after_the_exit_removal_starts_no_container() {
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            stage_overrides: None,
             steering: None,
             permissions: None,
             exchange: None,

@@ -31,6 +31,18 @@ export interface ItemDeliveryState {
   blocked: boolean;
   blockedBy: string[];
   leafCounts: FlowLeafCounts | null;
+  /**
+   * FDL-FR-GYWL: the release name, or null. The backend always sends this and
+   * the three fields below; they are optional here so that existing fixtures
+   * stay valid.
+   */
+  release?: string | null;
+  /** FDL-FR-SWOI: the item's own priority, `normal` where it has none. */
+  priority?: "high" | "normal" | "low";
+  /** FDL-FR-LKBF: the HLD feature IDs the item cites. */
+  hld?: string[];
+  /** FDL-FR-LKBF: true where `hld` comes from a feature ancestor. */
+  hldInherited?: boolean;
 }
 
 export interface FlowDeliveryState {

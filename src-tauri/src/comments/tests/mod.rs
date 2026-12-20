@@ -283,6 +283,7 @@ mod document_attachments;
 mod document_commands;
 mod document_owner;
 mod errors_and_lifecycle;
+mod factory_owner;
 mod local_participant;
 mod log_and_fold;
 mod map_threads;

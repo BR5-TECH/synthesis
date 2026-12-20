@@ -23,11 +23,14 @@ The backend authority on what a Flow document is. A Flow is a **delivery plan**:
 14. **FGV-FR-KBLT** An edge between an item and one of its ancestors or descendants yields a violation of code `edge_within_lineage`.
 15. **FGV-FR-PMTY** `blocks` edges that make a leaf wait, directly or through other leaves, for itself yield a violation of code `dependency_cycle` on each of those edges. A leaf waits for every leaf at or under an edge's `from` when the edge's `to` is that leaf or one of its ancestors. A container that holds no leaf counts as a leaf.
     - *Why:* A container is done only when its leaves are done, and an empty one never is (`FDL-flow-delivery.md` FDL-FR-JYKC), so such a cycle is a deadlock.
-16. **FGV-FR-MZIA** A field present on an item whose kind does not carry it yields a violation of code `field_not_allowed_for_kind`: `draftId` or `footprint` on a container kind, and `due` on any kind but `milestone`.
+16. **FGV-FR-MZIA** A field present on an item whose kind does not carry it yields a violation of code `field_not_allowed_for_kind`: `draftId` or `footprint` on a container kind, `due` on any kind but `milestone`, `release` on any kind but `milestone` and `defect`, `priority` on a `milestone` or an `epic`, and `hld` on a `milestone`.
 17. **FGV-FR-CTFX** Two items whose `draftId` values are equal yield a violation of code `duplicate_draft_link` on the second and each later item.
 18. **FGV-FR-RQEM** A `footprint` entry that is empty, absolute, contains a `..` segment, or repeats an earlier entry of the same item yields a violation of code `invalid_footprint_path`.
 19. **FGV-FR-RRND** A `due` that is not a calendar date in the form `YYYY-MM-DD` yields a violation of code `invalid_due_date`.
 20. **FGV-FR-JDGO** An `artifactIds` list or the document's `references` list that holds the same id twice yields a violation of code `duplicate_reference`.
+20. **FGV-FR-ZUMC** A milestone's optional `release` names the release that the milestone belongs to. A release is the group of the milestones that name it, and has no item of its own. A defect's `release` puts the defect in that release directly. A `release` that is empty once trimmed yields a violation of code `invalid_release`.
+20. **FGV-FR-HBTA** An item's optional `priority` is `high`, `normal`, or `low`. An absent `priority` means `normal`. Any other value yields a violation of code `shape` (per FGV-FR-08).
+20. **FGV-FR-PHDV** An item's optional `hld` lists the IDs of the HLD features that the item delivers (per `HLI-hld-index.md`). An entry that is empty, holds a space, or repeats an earlier entry of the same item yields a violation of code `invalid_hld_citation`. An ID that is in no HLD file is not a violation.
 22. **FGV-FR-15** These are not violations: a reference that resolves to no file; a `draftId` that names no draft; a `footprint` path that names nothing on disk; an empty Flow or item name; an empty container; and `relates` edges that form a cycle.
 
 ## Contract surface
@@ -46,7 +49,7 @@ The backend authority on what a Flow document is. A Flow is a **delivery plan**:
   }
   ```
 
-  `element_id` names the item a violation sits on, `edge_id` names the edge, and a violation about the document as a whole carries none of them. `code` is one of the fixed set that FGV-FR-06 to FGV-FR-JDGO define; `message` states the violation in the terms an author reads it in.
+  `element_id` names the item a violation sits on, `edge_id` names the edge, and a violation about the document as a whole carries none of them. `code` is one of the fixed set that FGV-FR-06 to FGV-FR-PHDV define; `message` states the violation in the terms an author reads it in.
 
 ### The Flow document schema
 - The Flow document schema, version `3`:
@@ -64,13 +67,15 @@ The backend authority on what a Flow document is. A Flow is a **delivery plan**:
         "name": "Beta",
         "description": "Accept **Visa** and **Mastercard**.",
         "artifactIds": ["specifications/core/PAY-payments.md"],
-        "due": "2027-03-31"
+        "due": "2027-03-31",
+        "release": "R1"
       },
       {
         "id": "f1",
         "kind": "feature",
         "name": "Card capture",
-        "parentId": "m1"
+        "parentId": "m1",
+        "hld": ["PAY-3"]
       },
       {
         "id": "t1",
@@ -78,7 +83,8 @@ The backend authority on what a Flow document is. A Flow is a **delivery plan**:
         "name": "Tokenize card numbers",
         "parentId": "f1",
         "draftId": "dr_7f3a",
-        "footprint": ["src-tauri/src/payments/", "specifications/core/PAY-payments.md"]
+        "footprint": ["src-tauri/src/payments/", "specifications/core/PAY-payments.md"],
+        "priority": "high"
       },
       {
         "id": "t2",
@@ -99,7 +105,7 @@ The backend authority on what a Flow document is. A Flow is a **delivery plan**:
   }
   ```
 
-  Every item carries `id`, `kind`, and `name`. `kind` is one of `milestone`, `epic`, `feature`, `task`, and `defect`; the first three are **container kinds** and `task` and `defect` are **leaf kinds**. `description`, `artifactIds`, `parentId`, `draftId`, `footprint`, and `due` are optional, and each is absent rather than empty when unset. An absent `parentId` means the item sits at the top level. `artifactIds` and `references` hold the stable, path-derived node keys of `ASC-artifact-scanning.md` ASC-FR-13 in the order the author added them. `draftId` holds the stable id of a draft (`DRS-draft-storage.md`). A `footprint` entry is a project-relative path, a trailing `/` naming a folder. `due` is a calendar date. No item carries a position, a size, or a collapsed state: `DMS-delivery-machine-state.md` keeps them per machine.
+  Every item carries `id`, `kind`, and `name`. `kind` is one of `milestone`, `epic`, `feature`, `task`, and `defect`; the first three are **container kinds** and `task` and `defect` are **leaf kinds**. `description`, `artifactIds`, `parentId`, `draftId`, `footprint`, `due`, `release`, `priority`, and `hld` are optional, and each is absent rather than empty when unset. An absent `parentId` means the item sits at the top level. `artifactIds` and `references` hold the stable, path-derived node keys of `ASC-artifact-scanning.md` ASC-FR-13 in the order the author added them. `draftId` holds the stable id of a draft (`DRS-draft-storage.md`). A `footprint` entry is a project-relative path, a trailing `/` naming a folder. `due` is a calendar date. `release` is a release name, `priority` is `high`, `normal`, or `low`, and `hld` is a list of HLD feature IDs. No item carries a position, a size, or a collapsed state: `DMS-delivery-machine-state.md` keeps them per machine.
 
   An edge carries `id`, `from`, `to`, and `type`, which is `blocks` or `relates`. A `blocks` edge reads "`from` blocks `to`": `to` waits for `from`. A `relates` edge carries no order, and its `from` and `to` are only the ends it was drawn between.
 

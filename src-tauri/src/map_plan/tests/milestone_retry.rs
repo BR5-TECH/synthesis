@@ -35,6 +35,7 @@ fn new_milestone_row(key: &str, title: &str) -> MapPlanRow {
             title: title.into(),
             description: None,
             due: None,
+            release: None,
         }),
     )
 }
@@ -44,7 +45,7 @@ fn reopen_row(key: &str, changes: Vec<RowChange>) -> MapPlanRow {
     row(
         key,
         RowFields::ModifyMilestone(ModifyMilestoneFields {
-            number: 2,
+            number: 2.into(),
             title: "Milestone 2".into(),
             base_updated_at: "2026-01-02T00:00:02Z".into(),
             open_issues: 0,
@@ -105,7 +106,7 @@ fn a_retry_of_a_milestone_change_writes_only_the_fields_not_done() {
     assert_eq!(row.state, RowState::Accepted, "{:?}", row.error);
     assert_eq!((row.error.clone(), row.progress.clone()), (None, None));
     let result = row.result.as_ref().unwrap();
-    assert_eq!(result.milestone_number, Some(2));
+    assert_eq!(result.milestone_number, Some(2.into()));
     assert_eq!(result.applied_changes, Some(vec!["title".to_string(), "state".to_string()]));
     let writes = plan.h.fake.writes();
     assert_eq!(
@@ -161,7 +162,7 @@ fn a_retry_takes_the_milestone_of_a_create_with_no_answer() {
     let row = row_of(&done, "m");
     assert_eq!(row.state, RowState::Accepted, "{:?}", row.error);
     let made = plan.h.fake.lock().milestones.iter().find(|m| m.title == "Beta").unwrap().number;
-    assert_eq!(row.result.as_ref().unwrap().milestone_number, Some(made));
+    assert_eq!(row.result.as_ref().unwrap().milestone_number, Some(made.into()));
     let url = plan.h.fake.lock().milestones.iter().find(|m| m.number == made).unwrap().url.clone();
     assert_eq!(row.result.as_ref().unwrap().milestone_url.as_deref(), Some(url.as_str()));
     assert_eq!(row.progress, None);
@@ -225,13 +226,21 @@ fn a_retry_never_takes_the_milestone_of_another_row() {
     accept(&plan, &proposal, "m").unwrap();
     heal(&plan);
     let accepted = accept(&plan, &proposal, "n").unwrap();
-    let other = row_of(&accepted, "n").result.as_ref().unwrap().milestone_number.unwrap();
+    let other = row_of(&accepted, "n")
+        .result
+        .as_ref()
+        .unwrap()
+        .milestone_number
+        .clone()
+        .unwrap()
+        .as_u64()
+        .unwrap();
     // The other row's milestone takes the title of the failed row on GitHub.
     plan.h.fake.lock().milestones.iter_mut().find(|m| m.number == other).unwrap().title =
         "Epsilon".into();
     let decided = retry(&plan, &proposal, "m").unwrap();
     let row = row_of(&decided, "m");
-    assert_ne!(row.result.as_ref().and_then(|r| r.milestone_number), Some(other));
+    assert_ne!(row.result.as_ref().and_then(|r| r.milestone_number.clone()), Some(other.into()));
     assert_eq!(row.error.as_ref().map(|e| e.code.as_str()), Some("milestone_title_taken"));
 }
 

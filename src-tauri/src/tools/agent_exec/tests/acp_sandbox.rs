@@ -110,6 +110,7 @@ fn run_vm_turn(
     };
     let activity = Arc::new(CollectedActivity::default());
     let request = AgentExecutionRequest {
+        stage_overrides: None,
         steering: None,
         permissions: None,
         exchange: None,
@@ -237,6 +238,7 @@ fn a_scoped_remote_turn_runs_its_commands_in_the_scope_vm() {
         ..ProtocolCollaborators::default()
     };
     let request = AgentExecutionRequest {
+        stage_overrides: None,
         steering: None,
         permissions: None,
         exchange: None,

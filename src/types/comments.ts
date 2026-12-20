@@ -17,6 +17,7 @@ import type { ChangeProposalReference, ProposalHunkReference, ProposalUpdateCoun
 export type { ChangeProposalReference, ProposalHunkReference, ProposalUpdateCounts } from "./proposalReferences";
 import type { ChangeActionRequestReference } from "./changeRuns";
 import type { MapNodeAttachment, MapNodeRef, MapPlanProposalReference } from "./mapPlan";
+import type { FactoryDiscussionTarget } from "./factory";
 export type {
   PendingQuestion,
   PendingQuestionSet,
@@ -793,7 +794,12 @@ export type DiscussionTarget =
    * CMS-FR-LHUM: one document of the Documents collection, named by its
    * document id. Its discussions live in the repository machine store.
    */
-  | { kind: "document"; documentId: string };
+  | { kind: "document"; documentId: string }
+  /**
+   * FDS-FR-WLNJ: the thread of one Factory surface, with its subject. Its
+   * discussions live in the repository machine store.
+   */
+  | FactoryDiscussionTarget;
 
 /**
  * A stable string for one target, for keying session-lived state and for the
@@ -816,6 +822,9 @@ export function discussionTargetKey(target: DiscussionTarget): string {
     // CVP-FR-FXAN: a document owner is keyed by its document id.
     case "document":
       return `document:${target.documentId}`;
+    // FDS-FR-WLNJ: a Factory owner is keyed by its surface and its subject.
+    case "factory":
+      return `factory:${target.surface}:${target.subject ?? ""}`;
   }
 }
 
@@ -960,6 +969,8 @@ export const COMMENT_ERRORS = {
    * or one of them names an option the record does not hold.
    */
   questionAnswersIncomplete: "question_answers_incomplete",
+  /** FDS contract surface: a `factory` discussion target that names no known surface or subject. */
+  invalidFactoryTarget: "invalid_factory_target",
 } as const;
 
 /**

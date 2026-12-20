@@ -259,6 +259,8 @@ pub(super) fn reply_from_openrouter(
             .and_then(|usage| usage.prompt_tokens_details.as_ref())
             .and_then(|details| details.cache_write_tokens)
             .map(u64::from),
+        // SPL-FR-MKSC: the cost that OpenRouter reports for the call.
+        reported_money: response.usage.as_ref().and_then(|usage| usage.cost),
         // CVL-FR-28: this client reports no reasoning count, and no request
         // identifier of its own on an answered call.
         reasoning_tokens: None,

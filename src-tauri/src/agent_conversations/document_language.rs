@@ -178,7 +178,8 @@ pub(crate) fn target_text(
             super::change_language_text(stream_id, change, fragment)
         }
         // CMS-FR-RHXL: the Map holds no text of its own to read a language from.
-        DiscussionTarget::Map => None,
+        // CMS-FR-RPSZ: nor does a Factory surface.
+        DiscussionTarget::Map | DiscussionTarget::Factory { .. } => None,
         // AGC-FR-DWOM: the text of the document.
         DiscussionTarget::Document { document_id } => {
             crate::documents::reference_text(document_id).ok().map(|document| document.text)
@@ -211,6 +212,7 @@ pub(crate) fn log_document_language<R: tauri::Runtime>(
         DiscussionTarget::Change { .. } => "change",
         DiscussionTarget::Map => "map",
         DiscussionTarget::Document { .. } => "document",
+        DiscussionTarget::Factory { .. } => "factory",
     };
     logging::log_debug(
         app,

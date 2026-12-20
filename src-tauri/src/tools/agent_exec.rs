@@ -266,6 +266,13 @@ pub struct AgentExecutionRequest {
     /// branch exchange uses, and the remote it goes to. Read only by the
     /// protocol executors. `None` for a launch that is not part of a run.
     pub exchange: Option<exchange_turn::ExchangeScope>,
+    /// FOR-FR-KNKB, FOR-FR-TFKN: the stage overrides of the Factory item the
+    /// run belongs to, by stage (`work`, `review`), each a reference of
+    /// AIC-FR-HOCA. A stage it does not name takes the project stage override.
+    /// Not an exception to EAC-FR-02: nothing here is resolved by the caller.
+    /// The executor resolves and verifies each reference through AIC, as it
+    /// does a stored override.
+    pub stage_overrides: Option<std::collections::BTreeMap<String, String>>,
 }
 
 /// EAC-FR-IRRD: the closed set of turn kinds a caller may name.
@@ -289,6 +296,9 @@ pub enum TurnKind {
     /// the one turn of a PR summary run. It resolves the author's
     /// `pr_maintenance` selections and is not masked.
     PrMaintenance,
+    /// GXD-FR-KOEX: the proof turn of `POD-proof-of-delivery.md`. It resolves
+    /// the author's `work` selections and is not masked.
+    Proof,
 }
 
 impl TurnKind {
@@ -308,6 +318,7 @@ impl TurnKind {
             Self::MergeWork => "merge_work",
             Self::MergeReview => "merge_review",
             Self::PrMaintenance => "pr_maintenance",
+            Self::Proof => "proof",
         }
     }
 
@@ -319,7 +330,7 @@ impl TurnKind {
     /// that kind of work.
     pub fn selection_key(self) -> &'static str {
         match self {
-            Self::Work | Self::MergeWork => "work",
+            Self::Work | Self::MergeWork | Self::Proof => "work",
             Self::Review | Self::MergeReview => "review",
             Self::SemanticRebase => "semantic_rebase",
             Self::PrMaintenance => "pr_maintenance",
@@ -866,7 +877,11 @@ impl AgentCliExecutor {
         let started = Instant::now();
         // EAC-FR-NBVE: a protocol resolution hands the whole request to its
         // own executor, which creates no container of this module.
-        let result = match acp_turn::protocol_route(context, request.turn_kind) {
+        let result = match acp_turn::protocol_route(
+            context,
+            request.turn_kind,
+            request.stage_overrides.as_ref(),
+        ) {
             Some(route) => self.launch_protocol(sink, context, request, route).await,
             None => self.launch(sink, context, request, started).await,
         };

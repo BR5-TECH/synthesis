@@ -33,6 +33,10 @@ pub struct FakeState {
     pub milestones: Vec<TrackerMilestone>,
     pub board: Vec<(String, Option<String>, Board)>,
     pub status_field: Option<StatusFieldRead>,
+    /// GDP-FR-AWXU: the `Priority` field of the Project, or `None`.
+    pub priority_field: Option<StatusFieldRead>,
+    /// GDP-FR-AWXU: the `Priority` option name of each Project item, by item id.
+    pub priorities: std::collections::HashMap<String, String>,
     pub types: Vec<String>,
     /// The label names of the repository.
     pub labels: Vec<String>,
@@ -119,6 +123,7 @@ pub fn issue(number: u64, issue_type: Option<&str>) -> TrackerIssue {
         parent: None,
         blocked_by: Vec::new(),
         assignees: Vec::new(),
+        labels: Vec::new(),
         updated_at: format!("2026-01-01T00:00:{number:02}Z"),
     }
 }
@@ -156,6 +161,8 @@ impl FakeTracker {
                 milestones: Vec::new(),
                 board: Vec::new(),
                 status_field: Some(status_field()),
+                priority_field: None,
+                priorities: std::collections::HashMap::new(),
                 types: vec!["Epic".into(), "Feature".into(), "Task".into(), "Bug".into()],
                 labels: vec!["bug".into(), "docs".into(), "Needs Review".into()],
                 issue_labels: std::collections::HashMap::new(),
@@ -272,6 +279,13 @@ impl FakeState {
         Ok(m)
     }
 
+    /// The issue with the labels that the fake holds for it, as a read of the
+    /// `github` adapter gives it.
+    fn with_labels(&self, mut issue: TrackerIssue) -> TrackerIssue {
+        issue.labels = self.issue_labels.get(&issue.number).cloned().unwrap_or_default();
+        issue
+    }
+
     fn next_number(&self) -> u64 {
         let issues = self.issues.iter().map(|i| i.number).max().unwrap_or(0);
         issues.max(self.last_issue).max(100) + 1
@@ -288,13 +302,14 @@ impl FakeTracker {
             .map(|(item_id, status, content)| ProjectItemRead {
                 item_id: item_id.clone(),
                 status: status.clone(),
+                priority: s.priorities.get(item_id).cloned(),
                 content: match content {
                     Board::Issue(n) => s
                         .issues
                         .iter()
                         .find(|i| i.number == *n)
                         .cloned()
-                        .map(ItemContent::Issue)
+                        .map(|i| ItemContent::Issue(s.with_labels(i)))
                         .unwrap_or(ItemContent::Draft),
                     Board::PullRequest => ItemContent::PullRequest,
                     Board::Draft => ItemContent::Draft,
@@ -309,6 +324,7 @@ impl FakeTracker {
             number: 7,
             url: PROJECT_URL.into(),
             status_field: s.status_field.clone(),
+            priority_field: s.priority_field.clone(),
             items,
         })
     }
@@ -343,7 +359,7 @@ impl TrackerAdapter for FakeTracker {
         if s.pull_requests.contains(&number) {
             return Ok(None);
         }
-        Ok(s.issues.iter().find(|i| i.number == number).cloned())
+        Ok(s.issues.iter().find(|i| i.number == number).cloned().map(|i| s.with_labels(i)))
     }
 
     fn read_milestone(&self, number: u64) -> Result<Option<TrackerMilestone>, String> {
@@ -533,6 +549,10 @@ impl TrackerAdapter for FakeTracker {
         Ok(self.read(format!("read_status_field {project_id}"))?.status_field.clone())
     }
 
+    fn read_priority_field(&self, project_id: &str) -> Result<Option<StatusFieldRead>, String> {
+        Ok(self.read(format!("read_priority_field {project_id}"))?.priority_field.clone())
+    }
+
     fn read_issue_detail(
         &self,
         number: u64,
@@ -605,13 +625,21 @@ impl TrackerAdapter for FakeTracker {
     ) -> Result<(), String> {
         let mut s = self
             .write(format!("set_project_status {project_id} {item_id} {field_id} {option_id}"))?;
-        let name = s
-            .status_field
-            .as_ref()
-            .filter(|f| f.field_id == field_id)
-            .and_then(|f| f.options.iter().find(|o| o.id == option_id))
-            .map(|o| o.name.clone())
-            .ok_or("github_request_failed")?;
+        let option = |f: &Option<StatusFieldRead>| {
+            f.as_ref()
+                .filter(|f| f.field_id == field_id)
+                .and_then(|f| f.options.iter().find(|o| o.id == option_id))
+                .map(|o| o.name.clone())
+        };
+        if !s.board.iter().any(|(id, _, _)| id == item_id) {
+            return Err("github_request_failed".into());
+        }
+        // GDP-FR-JSPL: the same write sets the `Priority` field.
+        if let Some(name) = option(&s.priority_field) {
+            s.priorities.insert(item_id.to_string(), name);
+            return Ok(());
+        }
+        let name = option(&s.status_field).ok_or("github_request_failed")?;
         let entry =
             s.board.iter_mut().find(|(id, _, _)| id == item_id).ok_or("github_request_failed")?;
         entry.1 = Some(name);
@@ -824,6 +852,11 @@ impl Harness {
         let path = self.dir.path().join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, body).unwrap();
+    }
+
+    /// Make a folder of the project, with its parents.
+    pub fn make_dir(&self, rel: &str) {
+        std::fs::create_dir_all(self.dir.path().join(rel)).unwrap();
     }
 
     /// Read a file of the project, as stored.

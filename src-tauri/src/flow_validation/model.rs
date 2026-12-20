@@ -74,6 +74,36 @@ impl Kind {
     }
 }
 
+/// FGV-FR-HBTA: the priority of an item. An absent `priority` means `Normal`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Priority {
+    High,
+    #[default]
+    Normal,
+    Low,
+}
+
+impl Priority {
+    /// The priority of a lowercase name, or `None` for another value.
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "high" => Self::High,
+            "normal" => Self::Normal,
+            "low" => Self::Low,
+            _ => return None,
+        })
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::High => "high",
+            Self::Normal => "normal",
+            Self::Low => "low",
+        }
+    }
+}
+
 /// One plan item. Field order is the order the document writes them in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -93,6 +123,15 @@ pub struct Item {
     pub footprint: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due: Option<String>,
+    /// FGV-FR-ZUMC: the release of a milestone or of a defect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
+    /// FGV-FR-HBTA: absent means `normal`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<Priority>,
+    /// FGV-FR-PHDV: the IDs of the HLD features that the item delivers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hld: Option<Vec<String>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

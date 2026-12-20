@@ -13,9 +13,47 @@ use super::*;
 /// The labels, and the sub-issues, that one detail read takes at most.
 const DETAIL_PAGE: usize = 100;
 
+/// GDP-FR-AWXU: the `Priority` field of a Project, under its own alias so it
+/// sits beside the `Status` field in one query.
+pub(super) const PRIORITY_FIELD: &str = "priorityField: field(name: \"Priority\") { \
+     ... on ProjectV2SingleSelectField { id options { id name } } }";
+
+/// GDP-FR-AWXU: the `Priority` value of a Project item.
+pub(super) const PRIORITY_VALUE: &str = "priority: fieldValueByName(name: \"Priority\") { \
+     ... on ProjectV2ItemFieldSingleSelectValue { name } }";
+
+/// GDP-FR-PHUU, GDP-FR-AWXU: the labels of a plan issue, under an alias, so
+/// the detail read can ask for `labels` with other arguments.
+pub(super) const PLAN_LABELS: &str = "planLabels: labels(first: 50) { nodes { name } }";
+
+/// GDP-FR-PHUU, GDP-FR-AWXU: the label names of a plan issue value. Pure.
+pub(super) fn plan_labels_of(value: &Value) -> Vec<String> {
+    value
+        .get("planLabels")
+        .and_then(|c| c.get("nodes"))
+        .and_then(Value::as_array)
+        .map(|nodes| nodes.iter().map(|n| str_of(n, "name")).filter(|n| !n.is_empty()).collect())
+        .unwrap_or_default()
+}
+
+/// GDP-FR-AWXU: the `Priority` field of a Project `node` value, or `None`.
+pub(super) fn priority_field_of(node: &Value) -> Option<StatusFieldRead> {
+    single_select_of(node.get("priorityField")?)
+}
+
+/// GDP-FR-AWXU: the `Priority` option name of a Project item value, or `None`.
+pub(super) fn priority_value_of(item: &Value) -> Option<String> {
+    item.get("priority").and_then(|v| v.get("name")).and_then(Value::as_str).map(str::to_string)
+}
+
 /// GDP-FR-QFQF: the `Status` field of a Project `node` value, or `None`.
 pub(super) fn status_field_of(node: &Value) -> Option<StatusFieldRead> {
-    let field = node.get("field").filter(|f| !f.is_null())?;
+    single_select_of(node.get("field")?)
+}
+
+/// A single-select field value with its options, or `None`.
+fn single_select_of(field: &Value) -> Option<StatusFieldRead> {
+    let field = Some(field).filter(|f| !f.is_null())?;
     let field_id = field.get("id").and_then(Value::as_str)?.to_string();
     let options = field
         .get("options")
@@ -113,6 +151,22 @@ impl GithubTracker {
             .filter(|n| n.get("id").is_some())
             .ok_or_else(|| ERR_PROJECT_UNAVAILABLE.to_string())?;
         Ok(status_field_of(node))
+    }
+
+    /// GDP-FR-UPXR, GDP-FR-JSPL: the `Priority` field of the Project.
+    pub(super) fn priority_field(
+        &self,
+        project_id: &str,
+    ) -> Result<Option<StatusFieldRead>, String> {
+        let query = format!(
+            "query($id: ID!) {{ node(id: $id) {{ ... on ProjectV2 {{ id {PRIORITY_FIELD} }} }} }}"
+        );
+        let data = self.graphql_data(&query, json!({ "id": project_id }))?;
+        let node = data
+            .get("node")
+            .filter(|n| n.get("id").is_some())
+            .ok_or_else(|| ERR_PROJECT_UNAVAILABLE.to_string())?;
+        Ok(priority_field_of(node))
     }
 
     /// GDP-FR-QFQF: one issue in full.

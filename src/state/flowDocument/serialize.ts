@@ -26,6 +26,10 @@ function item(i: FlowItem): Record<string, unknown> {
       ? { footprint: [...i.footprint] }
       : {}),
     ...(i.due !== undefined ? { due: i.due } : {}),
+    // FGV-FR-ZUMC / FGV-FR-HBTA / FGV-FR-PHDV: in the order of the backend model.
+    ...(i.release !== undefined ? { release: i.release } : {}),
+    ...(i.priority !== undefined ? { priority: i.priority } : {}),
+    ...(i.hld && i.hld.length > 0 ? { hld: [...i.hld] } : {}),
   };
 }
 

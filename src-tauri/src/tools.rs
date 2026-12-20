@@ -55,6 +55,7 @@ pub mod document_search;
 pub mod draft_read;
 pub mod draft_search;
 pub mod escalate_to_user;
+pub mod factory_tools;
 pub mod file_read;
 pub mod legacy_names;
 pub mod measure_document;

@@ -90,6 +90,9 @@ function wholeNoun(discussion: Discussion): string {
       return "map";
     case "document":
       return "document";
+    // FDS-FR-WLNJ: a Factory thread is about one Factory surface.
+    case "factory":
+      return "Factory";
   }
 }
 

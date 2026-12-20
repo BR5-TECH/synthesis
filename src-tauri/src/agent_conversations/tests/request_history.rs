@@ -278,6 +278,7 @@ fn a_quote_that_resolves_to_nobody_keeps_its_excerpt_and_loses_only_the_handle()
         created_at: "2026-01-01T00:00:02Z".into(),
         option_descriptions: Vec::new(),
         spoken_original: None,
+        selection: None,
         tool_calls: Vec::new(),
     };
     let rendered = comment_text(&orphaned, &handles);

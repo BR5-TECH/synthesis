@@ -158,6 +158,29 @@ pub fn add_comment_reporting_id(
     spoken_original: Option<String>,
     stamp: Stamp<'_>,
 ) -> Result<(Discussion, String), String> {
+    let parts = CommentParts { body, quotes, attachments, spoken_original };
+    add_comment_with_selection(root, target, thread_id, parts, None, stamp)
+}
+
+/// The parts of a comment that an author writes.
+pub struct CommentParts {
+    pub body: String,
+    pub quotes: Vec<CommentQuote>,
+    pub attachments: Vec<AttachmentInput>,
+    pub spoken_original: Option<String>,
+}
+
+/// [`add_comment_reporting_id`], with the selection of a `factory` comment
+/// (CMS-FR-JDDO) appended in the same write as the comment.
+pub fn add_comment_with_selection(
+    root: &crate::fs::RootFs,
+    target: ThreadRef<'_>,
+    thread_id: &str,
+    parts: CommentParts,
+    selection: Option<FactorySelection>,
+    stamp: Stamp<'_>,
+) -> Result<(Discussion, String), String> {
+    let CommentParts { body, quotes, attachments, spoken_original } = parts;
     let Stamp { by, at } = stamp;
     let thread = target.find(root, thread_id)?;
     // CMS-FR-17: a resolved discussion takes no further comment.
@@ -192,7 +215,10 @@ pub fn add_comment_reporting_id(
                 spoken_original: spoken_original.filter(|t| !t.trim().is_empty()),
                 tool_calls: Vec::new(),
             },
-        )],
+        )]
+        .into_iter()
+        .chain(selection.map(|s| selection_event(thread_id, &comment_id, s)))
+        .collect(),
     )?;
     Ok((target.find(root, thread_id)?, comment_id))
 }

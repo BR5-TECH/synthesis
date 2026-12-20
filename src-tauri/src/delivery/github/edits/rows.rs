@@ -7,6 +7,10 @@
 //! requirement, and stops at the first failure (GDP-FR-MSVS).
 
 use super::*;
+use crate::delivery::github::plan_fields::{
+    description_keeping_release, with_hld, with_release, RELEASE_LABEL,
+};
+use crate::flow_validation::model::Priority;
 
 /// MPR-FR-YCHW: the values of a new issue. Parent and milestone are numbers.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,6 +21,12 @@ pub(crate) struct NewIssueRow {
     pub milestone: Option<u64>,
     pub parent: Option<u64>,
     pub labels: Vec<String>,
+    /// MPR-FR-ZSCK: the HLD line of the body (GDP-FR-XLST). Empty for none.
+    pub hld: Vec<String>,
+    /// MPR-FR-ZSCK: the `release:` label of a defect (GDP-FR-LXYJ).
+    pub release: Option<String>,
+    /// MPR-FR-ZSCK: written after the create (GDP-FR-JSPL).
+    pub priority: Option<Priority>,
     /// MPR-FR-SKZQ, GDP-FR-RXUD: where a retry of the row starts, or `None`
     /// for a first attempt.
     pub resume: Option<CreateResume>,
@@ -40,6 +50,12 @@ pub(crate) struct IssueChangeRow {
     pub labels_add: Vec<String>,
     pub labels_remove: Vec<String>,
     pub status: Option<String>,
+    /// MPR-FR-ZSCK: `Some(None)` removes the release (GDP-FR-LXYJ).
+    pub release: Option<Option<String>>,
+    /// MPR-FR-ZSCK, GDP-FR-JSPL.
+    pub priority: Option<Priority>,
+    /// MPR-FR-ZSCK, GDP-FR-XLST: an empty list removes the HLD line.
+    pub hld: Option<Vec<String>>,
     pub close: Option<CloseReason>,
     /// MPR-FR-SKZQ, GDP-FR-RXUD: the fields that an earlier attempt wrote.
     /// A retry does not write them again, and `base_updated_at` is then the
@@ -53,6 +69,8 @@ pub(crate) struct NewMilestoneRow {
     pub title: String,
     pub description: Option<String>,
     pub due: Option<String>,
+    /// MPR-FR-ZSCK: the release line of the description (GDP-FR-LXYJ).
+    pub release: Option<String>,
     /// MPR-FR-QMRT, GDP-FR-HWLN: where a retry of the row starts, or `None`
     /// for a first attempt.
     pub resume: Option<MilestoneResume>,
@@ -79,6 +97,8 @@ pub(crate) struct MilestoneChangeRow {
     pub title: Option<String>,
     pub description: Option<String>,
     pub due: Option<Option<String>>,
+    /// MPR-FR-ZSCK: `Some(None)` removes the release line (GDP-FR-LXYJ).
+    pub release: Option<Option<String>>,
     pub state: Option<MilestoneState>,
     /// MPR-FR-SKZQ, GDP-FR-RXUD: the fields that an earlier attempt wrote.
     /// A retry does not write them again, and `base_updated_at` is then the
@@ -120,11 +140,18 @@ impl TrackerEdit<'_> {
     /// MPR-FR-YCHW: create the issue of a row and add it to the Project.
     pub(super) fn create_row(&mut self, row: &NewIssueRow) -> Result<(u64, String), DeliveryError> {
         let issue_type = row.issue_type.as_deref().map(|t| self.canonical_type(t)).transpose()?;
-        let labels = self.canonical_labels(&row.labels)?;
+        // MPR-FR-ZSCK, GDP-FR-LXYJ: the release of a defect is its one
+        // `release:` label. The label must exist (GDP-FR-ICDW).
+        let mut wanted = row.labels.clone();
+        if let Some(release) = row.release.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+            wanted.push(format!("{RELEASE_LABEL}{release}"));
+        }
+        let labels = self.canonical_labels(&wanted)?;
         self.write_new_issue(
             NewIssue {
                 title: row.title.clone(),
-                body: row.body.clone().unwrap_or_default(),
+                // MPR-FR-ZSCK, GDP-FR-XLST: the HLD line is part of the body.
+                body: with_hld(&row.body.clone().unwrap_or_default(), &row.hld),
                 issue_type,
                 milestone: row.milestone,
                 labels,
@@ -144,7 +171,11 @@ impl TrackerEdit<'_> {
             .adapter
             .create_milestone(&NewMilestone {
                 title: row.title.clone(),
-                description: row.description.clone().unwrap_or_default(),
+                // MPR-FR-ZSCK, GDP-FR-LXYJ: the release line of the milestone.
+                description: with_release(
+                    &row.description.clone().unwrap_or_default(),
+                    row.release.as_deref().map(str::trim).filter(|r| !r.is_empty()),
+                ),
                 due: row.due.clone(),
             })
             .map_err(|c| github_error(&c))?;
@@ -200,19 +231,33 @@ impl TrackerEdit<'_> {
         let title = row.title.clone().filter(|_| open("title"));
         let description = row.description.clone().filter(|_| open("description"));
         let due = row.due.clone().filter(|_| open("due"));
+        let release = row.release.clone().filter(|_| open("release"));
         let state = row.state.filter(|_| open("state"));
         self.check_fresh(item, &row.base_updated_at)?;
+        // GDP-FR-LXYJ: a new description keeps the release line of the
+        // milestone, and a release change sets that line (MPR-FR-ZSCK).
+        let text = match (&description, &release) {
+            (None, None) => None,
+            _ => {
+                let current =
+                    self.read.milestone(n).map(|m| m.description.clone()).unwrap_or_default();
+                let base = match &description {
+                    Some(d) => description_keeping_release(&current, d),
+                    None => current,
+                };
+                Some(match &release {
+                    Some(r) => with_release(&base, r.as_deref().map(str::trim)),
+                    None => base,
+                })
+            }
+        };
         if let Some(title) = &title {
             self.check_milestone_title(title, Some(n))?;
         }
         if state == Some(MilestoneState::Closed) {
             self.check_no_open_plan_issues(n)?;
         }
-        let fields = MilestoneChange {
-            title: title.clone(),
-            description: description.clone(),
-            due: due.clone(),
-        };
+        let fields = MilestoneChange { title: title.clone(), description: text, due: due.clone() };
         let mut writes = Writes::default();
         let result = (|| {
             if fields != MilestoneChange::default() {
@@ -221,6 +266,7 @@ impl TrackerEdit<'_> {
                     ("title", title.is_some()),
                     ("description", description.is_some()),
                     ("due", due.is_some()),
+                    ("release", release.is_some()),
                 ] {
                     if set {
                         done.push(name.to_string());
@@ -349,6 +395,19 @@ impl TrackerEdit<'_> {
         if let Some(status) = &row.status {
             self.run_field(row, done, "status", |e, at| e.set_status(&id, status, at))?;
         }
+        // MPR-FR-ZSCK: the plan fields, through the edits of GDP-FR-LXYJ,
+        // GDP-FR-JSPL, and GDP-FR-XLST.
+        if let Some(release) = &row.release {
+            self.run_field(row, done, "release", |e, at| {
+                e.set_release(&id, release.as_deref(), at)
+            })?;
+        }
+        if let Some(priority) = row.priority {
+            self.run_field(row, done, "priority", |e, at| e.set_priority(&id, priority, at))?;
+        }
+        if let Some(hld) = &row.hld {
+            self.run_field(row, done, "hld", |e, at| e.set_hld(&id, hld, at))?;
+        }
         if let Some(reason) = row.close {
             self.run_field(row, done, "close", |e, at| e.close_item(&id, reason, at))?;
         }
@@ -391,6 +450,29 @@ pub(crate) fn apply_row<R: Runtime>(
             let created = match &row.resume {
                 Some(from) => edit.resume_create(row, from),
                 None => edit.create_row(row),
+            };
+            // MPR-FR-ZSCK, GDP-FR-JSPL: the priority of the new issue. A failure
+            // names the issue, so a retry does not make it twice.
+            let created = match (created, row.priority) {
+                (Ok((number, url)), Some(priority)) => edit
+                    .write_priority(number, priority)
+                    .map(|()| (number, url.clone()))
+                    .map_err(|mut e| {
+                        let node_id =
+                            edit.read.issue(number).map(|i| i.node_id.clone()).unwrap_or_default();
+                        e.set_partial(PartialWrite {
+                            issue: Some(CreatedIssue {
+                                number,
+                                url,
+                                node_id,
+                                project_item: true,
+                                parent: true,
+                            }),
+                            ..Default::default()
+                        });
+                        e
+                    }),
+                (created, _) => created,
             };
             created.map(|(number, url)| RowApplied { number, url: Some(url), fields: Vec::new() })
         }

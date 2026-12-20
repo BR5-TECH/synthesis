@@ -59,6 +59,7 @@ fn run_keeping(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            stage_overrides: None,
             steering: None,
             permissions: None,
             exchange: None,
@@ -131,6 +132,7 @@ fn the_excluded_kinds_stay_out_of_the_durable_sink_and_in_the_live_one() {
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            stage_overrides: None,
             steering: None,
             permissions: None,
             exchange: None,

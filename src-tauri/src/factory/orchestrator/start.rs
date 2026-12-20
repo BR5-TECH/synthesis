@@ -1,0 +1,245 @@
+//! FOR-FR-OEMA, FOR-FR-RGWB, FOR-FR-EHHU, FOR-FR-XJBO, FOR-FR-BIPY,
+//! FOR-FR-KOML: the starts of the orchestrator.
+//!
+//! Each start holds the start lock of the project and decides on a snapshot
+//! read under it, so an item never starts twice (FOR-FR-VCOV).
+
+use tauri::{AppHandle, Runtime};
+
+use crate::factory::error::{ERR_COST_GATE, ERR_PAUSED, ERR_UNKNOWN_ITEM};
+use crate::factory::hld::ChangeRequestRef;
+use crate::factory::FactoryError;
+use crate::logging::LogBuffer;
+
+use super::effects::FactoryEffects;
+use super::model::{Hold, ItemStatus, Refused, StartResult};
+use super::oplog::Op;
+use super::snapshot::Snapshot;
+use super::status::change_request_of;
+use super::store::{start_lock_for, update};
+
+/// FOR-FR-EHHU, FOR-FR-XJBO, FOR-FR-BIPY: start one `ready` item. The task
+/// branch of its record is used again where it still exists; otherwise a new
+/// one is made and recorded before the run starts. Answers the run id.
+pub fn start_one<R: Runtime>(
+    app: &AppHandle<R>,
+    effects: &dyn FactoryEffects<R>,
+    snapshot: &Snapshot,
+    item_id: &str,
+) -> Result<String, FactoryError> {
+    let item = snapshot.plan.item(item_id).ok_or_else(FactoryError::unknown_item)?;
+    let change_request = change_request_of(item, snapshot.plan.state(item_id), &snapshot.store)
+        .ok_or_else(|| {
+            FactoryError::new(
+                crate::factory::error::ERR_NO_CHANGE_REQUEST,
+                "The item has no change request.",
+            )
+        })?;
+    let current = super::store::load(&snapshot.home)?;
+    let reuse = current
+        .task(item_id)
+        .and_then(|r| r.stream_id.clone())
+        .filter(|s| effects.stream_exists(app, s));
+    let stream_id = match reuse {
+        Some(stream_id) => stream_id,
+        None => {
+            let branch = effects.create_task_branch(app, item_id)?;
+            update(&snapshot.home, |state| {
+                let record = state.task_mut(item_id);
+                record.stream_id = Some(branch.stream_id.clone());
+                record.branch = Some(branch.branch.clone());
+                record.merged = false;
+                Ok(())
+            })?;
+            branch.stream_id
+        }
+    };
+    let run_id = match &change_request {
+        ChangeRequestRef::Draft { draft_id } => {
+            effects.start_draft_run(app, draft_id, &stream_id)?
+        }
+        ChangeRequestRef::Openspec { change } => {
+            effects.start_change_run(app, &stream_id, change)?
+        }
+    };
+    update(&snapshot.home, |state| {
+        let record = state.task_mut(item_id);
+        if !record.runs.contains(&run_id) {
+            record.runs.push(run_id.clone());
+        }
+        Ok(())
+    })?;
+    Ok(run_id)
+}
+
+/// FOR-FR-OEMA: why an item does not start now, or `None` where it starts.
+fn refusal_of(snapshot: &Snapshot, item_id: &str) -> Option<String> {
+    if snapshot.store.pause.is_some() {
+        return Some(ERR_PAUSED.to_string());
+    }
+    let Some(status) = snapshot.view.status(item_id) else {
+        return Some(ERR_UNKNOWN_ITEM.to_string());
+    };
+    if status != ItemStatus::Ready {
+        return Some(status.as_str().to_string());
+    }
+    if snapshot.gated.contains(item_id) {
+        return Some(ERR_COST_GATE.to_string());
+    }
+    None
+}
+
+/// FOR-FR-RGWB: whether a hold may be recorded for an item of this status.
+fn holdable(status: Option<ItemStatus>) -> bool {
+    matches!(status, Some(ItemStatus::Ready | ItemStatus::Waiting | ItemStatus::Held))
+}
+
+/// Start each item of `ids` that may start, in queue order, and refuse the
+/// others with their reason.
+fn start_in_order<R: Runtime>(
+    op: &Op<'_, R>,
+    effects: &dyn FactoryEffects<R>,
+    snapshot: &Snapshot,
+    ids: &[String],
+    result: &mut StartResult,
+) {
+    let mut ordered: Vec<&String> = ids.iter().collect();
+    let rank = |id: &str| snapshot.view.order.iter().position(|o| o == id).unwrap_or(usize::MAX);
+    ordered.sort_by_key(|id| rank(id));
+    ordered.dedup();
+    for id in ordered {
+        if let Some(reason) = refusal_of(snapshot, id) {
+            result.refused.push(Refused { item_id: id.clone(), reason });
+            continue;
+        }
+        match start_one(op.app, effects, snapshot, id) {
+            Ok(_) => result.started.push(id.clone()),
+            Err(error) => {
+                op.note(
+                    "factory start of an item refused",
+                    crate::log_fields! { "item_id" => id, "code" => &error.code },
+                );
+                result.refused.push(Refused { item_id: id.clone(), reason: error.code });
+            }
+        }
+    }
+}
+
+/// FOR-FR-OEMA, FOR-FR-RGWB: `start_factory_runs(item_ids, hold)`.
+pub fn start_factory_runs_impl<R: Runtime>(
+    app: &AppHandle<R>,
+    buffer: &'static LogBuffer,
+    effects: &dyn FactoryEffects<R>,
+    item_ids: Vec<String>,
+    hold: Vec<Hold>,
+) -> Result<StartResult, FactoryError> {
+    let op = Op::start(app, buffer, "start_factory_runs");
+    let home = super::store::home(app).map_err(|e| op.refuse(e))?;
+    let lock = start_lock_for(&home.project_key);
+    let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
+    let snapshot = Snapshot::take(app, effects).map_err(|e| op.refuse(e))?;
+    let mut result = StartResult::default();
+    let paused = snapshot.store.pause.is_some();
+    // FOR-FR-RGWB: a hold whose items are all merged or dropped holds nothing.
+    let finished = |id: &str| snapshot.view.status(id).is_none_or(ItemStatus::is_finished);
+    let mut holds: Vec<Hold> = Vec::new();
+    for h in hold {
+        // FOR-FR-OEMA: while paused, each item is refused with `paused`, a
+        // held one too, and no hold is stored.
+        if paused {
+            result.refused.push(Refused { item_id: h.item_id.clone(), reason: ERR_PAUSED.into() });
+            continue;
+        }
+        if h.until.iter().all(|u| finished(u)) {
+            continue;
+        }
+        if !holdable(snapshot.view.status(&h.item_id)) {
+            let reason =
+                snapshot.view.status(&h.item_id).map(|s| s.as_str()).unwrap_or(ERR_UNKNOWN_ITEM);
+            result.refused.push(Refused { item_id: h.item_id.clone(), reason: reason.to_string() });
+            continue;
+        }
+        result.held.push(h.item_id.clone());
+        holds.push(h);
+    }
+    if !holds.is_empty() {
+        update(&snapshot.home, |state| {
+            for h in &holds {
+                state.holds.retain(|x| x.item_id != h.item_id);
+                state.holds.push(h.clone());
+            }
+            Ok(())
+        })
+        .map_err(|e| op.refuse(e))?;
+    }
+    let to_start: Vec<String> = item_ids
+        .into_iter()
+        .filter(|id| !result.held.contains(id) && !result.refused.iter().any(|r| r.item_id == *id))
+        .collect();
+    start_in_order(&op, effects, &snapshot, &to_start, &mut result);
+    op.done(crate::log_fields! {
+        "started" => result.started.len(),
+        "held" => result.held.len(),
+        "refused" => result.refused.len(),
+    });
+    Ok(result)
+}
+
+/// FOR-FR-KOML, FOR-FR-RGWB: start what the orchestrator starts by itself:
+/// each held item whose hold ended, and each `ready` item at the level
+/// `next_gate`, in queue order. Nothing starts while paused; a hold stays
+/// until its item can start. Answers the started items.
+pub fn start_due<R: Runtime>(
+    app: &AppHandle<R>,
+    buffer: &'static LogBuffer,
+    effects: &dyn FactoryEffects<R>,
+) -> Result<Vec<String>, FactoryError> {
+    let op = Op::start(app, buffer, "factory_auto_start");
+    let home = super::store::home(app)?;
+    let lock = start_lock_for(&home.project_key);
+    let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
+    let snapshot = Snapshot::take(app, effects)?;
+    if snapshot.store.pause.is_some() {
+        return Ok(Vec::new());
+    }
+    let ended: Vec<String> = snapshot
+        .view
+        .holds_ended
+        .iter()
+        .filter(|id| !snapshot.gated.contains(*id))
+        .cloned()
+        .collect();
+    let mut due: Vec<String> = ended.clone();
+    for id in &snapshot.view.auto_start {
+        if !due.contains(id) {
+            due.push(id.clone());
+        }
+    }
+    if due.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut result = StartResult::default();
+    start_in_order(&op, effects, &snapshot, &due, &mut result);
+    // FOR-FR-RGWB: a hold goes only when its item started. An item whose start
+    // was refused keeps its hold, so the next pass tries it again.
+    let started: Vec<&String> = ended.iter().filter(|id| result.started.contains(id)).collect();
+    if !started.is_empty() {
+        let removed = update(&snapshot.home, |state| {
+            state.holds.retain(|h| !started.contains(&&h.item_id));
+            Ok(())
+        });
+        // The items started, so the answer names them. A hold that stays
+        // holds nothing, because the item has a run.
+        if let Err(error) = removed {
+            op.note(
+                "factory holds of started items not removed",
+                crate::log_fields! { "code" => &error.code },
+            );
+        }
+    }
+    op.done(crate::log_fields! {
+        "started" => result.started.len(),
+        "refused" => result.refused.len(),
+    });
+    Ok(result.started)
+}

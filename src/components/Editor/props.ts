@@ -131,6 +131,8 @@ export interface EditorReview {
    * counts a change the page does not show says nothing about the difference.
    */
   onPlaced: (hunkIds: string[]) => void;
+  /** HLE-FR-BUSC: a muted line that the action chip of a hunk shows, or null. */
+  chipNote?: (hunkId: string) => string | null;
 }
 
 /**

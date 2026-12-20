@@ -39,6 +39,7 @@ import {
 } from "../events";
 import {
   dispatchTargets,
+  factoryDispatchTargets,
   withoutAwaitingReply,
   mergeKnownTurn,
 } from "../state/activeAgents";
@@ -75,6 +76,7 @@ import {
   type CommentQuote,
   type Discussion,
   type DiscussionTarget,
+  type FactorySelection,
   type FragmentTarget,
   type Participant,
   type ProjectAgent,
@@ -178,6 +180,19 @@ export interface DiscussionsOverrides {
     attachments: AttachmentInput[];
     spokenOriginal?: string;
   }) => Promise<Discussion>;
+  /**
+   * CMS-FR-JDDO / FDS-FR-ZAOO: what the author selected on the host surface.
+   * A comment of a `factory` discussion carries it; no other owner sends one.
+   */
+  selection?: FactorySelection;
+}
+
+/** CMS-FR-JDDO: the selection argument, for a `factory` discussion alone. */
+function selectionArgs(
+  target: DiscussionTarget,
+  selection: FactorySelection | undefined,
+): { selection?: FactorySelection } {
+  return target.kind === "factory" && selection ? { selection } : {};
 }
 
 /**
@@ -423,6 +438,9 @@ export function useDiscussions(
       if (kind === "document_discussion" || kind === "document_comment")
         return turn.origin.target.kind === "document" &&
           `document:${turn.origin.target.documentId}` === targetKey;
+      // FDS-FR-WLNJ: a Factory thread belongs to the column of its surface and subject.
+      if (kind === "factory_discussion")
+        return discussionTargetKey(turn.origin.target) === targetKey;
       return false;
     },
     [targetKey],
@@ -529,9 +547,13 @@ export function useDiscussions(
       // CTA-FR-SZOC: the agents that a speech reached get the comment through
       // "end speech turn", so it is not dispatched to them again.
       const spoken = claimSpeechPost(thread, body);
-      const targets = dispatchTargets(thread, body, rosterRef.current).filter(
-        (nickname) => !spoken.has(nickname),
-      );
+      // AGC-FR-NNBD: in a factory discussion the backend starts the slot agent
+      // for a comment that names no agent, so the active agents are not asked.
+      const routed =
+        targetRef.current?.kind === "factory"
+          ? factoryDispatchTargets(body, rosterRef.current)
+          : dispatchTargets(thread, body, rosterRef.current);
+      const targets = routed.filter((nickname) => !spoken.has(nickname));
       if (targets.length === 0) {
         // CTA-FR-QUXJ: see `useComments` — an ordinary outcome, recorded so a
         // conversation that answered nothing is not mistaken for a lost
@@ -644,6 +666,7 @@ export function useDiscussions(
               attachments,
               // VOM-FR-QWMK: the transcript of a translated speech comment.
               ...spokenOriginalArgs(body),
+              ...selectionArgs(current, overridesRef.current?.selection),
             });
         clearError(COMPOSER_KEY);
         mergeThread(created);
@@ -678,6 +701,7 @@ export function useDiscussions(
           attachments,
           // VOM-FR-QWMK: the transcript of a translated speech comment.
           ...spokenOriginalArgs(body),
+          ...selectionArgs(current, overridesRef.current?.selection),
         });
         clearError(threadId);
         mergeThread(updated);

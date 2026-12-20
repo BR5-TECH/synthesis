@@ -23,6 +23,8 @@ static MERGE_REVIEW_SOURCE: &str =
 /// GRL-FR-TZKR: the instruction the one turn of a PR summary run carries.
 static PR_SUMMARY_SOURCE: &str =
     include_str!("../../../../resources/prompts/graduation/pr-summary.md");
+/// GXD-FR-KOEX / POD-FR-KCGG: the instruction the proof turn carries.
+static PROOF_SOURCE: &str = include_str!("../../../../resources/prompts/graduation/proof.md");
 /// What an undispatchable tool call is answered with.
 static REFUSALS_SOURCE: &str = include_str!("../../../../resources/prompts/graduation/refusals.md");
 /// GRL-FR-GADT, GRL-FR-FYKL, GRL-FR-APHV: the two blocks of a propose run.
@@ -56,6 +58,8 @@ pub static OPENSPEC_APPLY: LazyLock<String> =
     LazyLock::new(|| crate::prompts::instruction_text(OPENSPEC_APPLY_SOURCE));
 pub static OPENSPEC_REWORK: LazyLock<String> =
     LazyLock::new(|| crate::prompts::instruction_text(OPENSPEC_REWORK_SOURCE));
+pub static PROOF_PROMPT: LazyLock<String> =
+    LazyLock::new(|| crate::prompts::instruction_text(PROOF_SOURCE));
 pub static REFUSALS: LazyLock<String> =
     LazyLock::new(|| crate::prompts::instruction_text(REFUSALS_SOURCE));
 
@@ -68,6 +72,7 @@ pub fn instruction_for(part: &str) -> &'static str {
     match part {
         super::phases::PART_REVIEW => &REVIEW_PROMPT,
         super::phases::PART_SEMANTIC_MERGE => &REBASE_PROMPT,
+        super::phases::PART_PROOF => &PROOF_PROMPT,
         _ => &WORK_PROMPT,
     }
 }

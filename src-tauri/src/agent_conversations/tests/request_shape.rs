@@ -344,6 +344,15 @@ fn the_prompt_is_compiled_in_and_nothing_can_reach_it() {
     {
         expected.push(group_prompt.to_string());
     }
+    // CVL-FR-HIBK, FDS-FR-FEAD: the three prompts of the Factory slots,
+    // compiled into the Factory discussions module on the same terms.
+    let factory = include_str!("../../factory/discussions/mod.rs");
+    for factory_prompt in ["factory-floor.md", "factory-planning.md", "factory-reconcile.md"] {
+        expected.push(factory_prompt.to_string());
+        let include = format!(r#"include_str!("../../../../resources/prompts/{factory_prompt}")"#);
+        assert_eq!(factory.matches(factory_prompt).count(), 1, "{factory_prompt} is named once");
+        assert!(factory.contains(&include));
+    }
     expected.sort();
     assert_eq!(on_disk, expected, "the prompts directory holds something else");
     let compaction = include_str!("../compaction.rs");

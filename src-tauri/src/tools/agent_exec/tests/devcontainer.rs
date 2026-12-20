@@ -166,6 +166,7 @@ fn run_dev_with(
         &Silent,
         &context,
         AgentExecutionRequest {
+            stage_overrides: None,
             steering: None,
             permissions: None,
             exchange: None,

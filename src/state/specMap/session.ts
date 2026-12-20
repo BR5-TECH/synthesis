@@ -121,6 +121,11 @@ export interface SpecMapState {
   deliveryReveal: { itemId: string; nonce: number } | null;
   /** SDL-FR-CFHH: a task the Delivery lens adds, consumed by the lens. */
   planWork: { name: string; references: string[]; nonce: number } | null;
+  /**
+   * WQU-FR-HFMJ: an item of one kind that the Delivery lens adds under a
+   * milestone, or at the top level, consumed by the lens.
+   */
+  planAdd: { parentId: string | null; kind: "feature" | "task" | "defect"; nonce: number } | null;
   /** SMP-FR-AUFA: the visibility, the split, and the thread of the Discussion column. */
   discussion: MapDiscussionState;
   /**
@@ -153,6 +158,7 @@ function initialState(): SpecMapState {
     unplanned: false,
     deliveryReveal: null,
     planWork: null,
+    planAdd: null,
     discussion: initialDiscussionState(),
     deliveryNode: null,
   };
@@ -439,6 +445,15 @@ export class SpecMapSessionStore {
 
   consumePlanWork = (nonce: number): void => {
     if (this.state.planWork?.nonce === nonce) this.set({ planWork: null });
+  };
+
+  /** WQU-FR-HFMJ: ask the Delivery lens to add an item of `kind` under `parentId`, and show that lens. */
+  requestPlanAdd = (parentId: string | null, kind: "feature" | "task" | "defect"): void => {
+    this.set({ lens: "delivery", planAdd: { parentId, kind, nonce: ++this.nonce } });
+  };
+
+  consumePlanAdd = (nonce: number): void => {
+    if (this.state.planAdd?.nonce === nonce) this.set({ planAdd: null });
   };
 
   /** SDL-FR-VUQH: turning **unplanned** on turns **gaps only** off. */

@@ -32,6 +32,11 @@ export function draftSummaryOf(draftId: string): DraftSummary | undefined {
   return routes?.draftOf(draftId);
 }
 
+/** CRA-FR-HVEH: open the New Artifact tab of one draft. */
+export function openDraftTab(draftId: string): void {
+  routes?.openDraft(draftId);
+}
+
 /** DCR-FR-HWLA: open the draft preview tab of one proposal. */
 export function openDraftPreview(proposalId: string, label: string): void {
   routes?.openPreview(proposalId, label);

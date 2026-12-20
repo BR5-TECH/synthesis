@@ -347,11 +347,36 @@ fn locate_thread(
 ) -> Result<(String, bool), String> {
     let found = comments::read_discussion_by_id(store, root, thread_id)
         .ok_or(comments::ERR_DISCUSSION_NOT_FOUND)?;
+    // PPC-FR-FVNI: a proposal of a reconcile turn lives in the reconcile
+    // discussion, a whole-target discussion.
+    if let Some((surface, subject)) = found.target.factory_owner() {
+        return Ok((factory_thread_key(surface, subject), true));
+    }
     let artifact_id = found.artifact_id().ok_or(comments::ERR_DISCUSSION_NOT_FOUND)?.to_string();
     Ok((artifact_id, !found.is_fragment_targeted()))
 }
 
+/// PPC-FR-FVNI: the key of a Factory thread in place of an artifact id. It
+/// starts with a character that no project-relative path holds, and it is
+/// never written anywhere.
+const FACTORY_THREAD_KEY: char = '\u{1}';
+
+fn factory_thread_key(surface: comments::FactorySurface, subject: Option<&str>) -> String {
+    format!("{FACTORY_THREAD_KEY}{}{FACTORY_THREAD_KEY}{}", surface.as_str(), subject.unwrap_or(""))
+}
+
+/// The Factory thread that a key of [`factory_thread_key`] names.
+fn factory_thread_of(key: &str) -> Option<ThreadRef<'_>> {
+    let rest = key.strip_prefix(FACTORY_THREAD_KEY)?;
+    let (surface, subject) = rest.split_once(FACTORY_THREAD_KEY)?;
+    let surface = comments::FactorySurface::parse(surface)?;
+    Some(ThreadRef::factory_discussion(surface, (!subject.is_empty()).then_some(subject)))
+}
+
 fn thread_ref(artifact_id: &str, discussion: bool) -> ThreadRef<'_> {
+    if let Some(thread) = factory_thread_of(artifact_id) {
+        return thread;
+    }
     if discussion {
         ThreadRef::artifact_discussion(artifact_id)
     } else {

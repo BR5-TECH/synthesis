@@ -19,6 +19,9 @@ const PROMPTS: &[(&str, &str)] = &[
     ("discuss-draft.md", include_str!("../../../resources/prompts/discuss-draft.md")),
     ("discuss-map.md", include_str!("../../../resources/prompts/discuss-map.md")),
     ("discuss-note.md", include_str!("../../../resources/prompts/discuss-note.md")),
+    ("factory-floor.md", include_str!("../../../resources/prompts/factory-floor.md")),
+    ("factory-planning.md", include_str!("../../../resources/prompts/factory-planning.md")),
+    ("factory-reconcile.md", include_str!("../../../resources/prompts/factory-reconcile.md")),
     ("group-advisor.md", include_str!("../../../resources/prompts/group-advisor.md")),
     ("group-classifier.md", include_str!("../../../resources/prompts/group-classifier.md")),
     ("group-meta.md", include_str!("../../../resources/prompts/group-meta.md")),
@@ -48,6 +51,7 @@ const PROMPTS: &[(&str, &str)] = &[
         "graduation/merge-review.md",
         include_str!("../../../resources/prompts/graduation/merge-review.md"),
     ),
+    ("graduation/proof.md", include_str!("../../../resources/prompts/graduation/proof.md")),
     (
         "graduation/pr-summary.md",
         include_str!("../../../resources/prompts/graduation/pr-summary.md"),

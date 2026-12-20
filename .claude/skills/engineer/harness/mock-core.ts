@@ -45,6 +45,10 @@ import {
 } from "./mock-openspec-plan";
 import { FLOW_PLAN_BODY, flowPlanInvoke, validateFlowPlan } from "./mock-flow-plan";
 import { deliveryInvoke } from "./mock-delivery";
+import { factoryInvoke } from "./mock-factory";
+import { factoryRunInvoke, factoryRunSeeds } from "./mock-factory-runs";
+import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke } from "./mock-factory-surfaces";
+import { factoryDecideInvoke } from "./mock-factory-decide";
 import { arrivingPlanProposal, mapDiscussionsInvoke, planProposalComments } from "./mock-map-discussions";
 import { CALM_TEMPLATES } from "../../../../src/calm/templates";
 import { treeCommand, wireNode } from "../../../../src/test/treeCommands";
@@ -2718,6 +2722,8 @@ function seededArtifactBody(id: string): string {
   const ext = id.split("/").pop()?.split(".").pop() ?? "";
   const source = SOURCE_BODIES[ext.toLowerCase()];
   if (id.endsWith(".flow.md")) return FLOW_PLAN_BODY;
+  // HLE-hld-editor.md: the HLD of the delivery plan.
+  if (id === FACTORY_HLD_PATH) return FACTORY_HLD_BODY;
   if (id.endsWith(".calm.json")) return CALM_ARCHITECTURE_BODY;
   if (id === OPENAPI_PATH) return PETSTORE_OPENAPI_BODY;
   if (source !== undefined) return source;
@@ -7430,6 +7436,8 @@ graduationRuns.push(makeStreamRun(OPENSPEC_DEMO_RUN_FIELDS));
 // OCR-FR-VHQW / OCW-FR-JHAB: a completed rework run and a working apply run of
 // the demo change. See mock-openspec-runs.ts.
 graduationRuns.push(makeStreamRun(reworkRunFields()), makeStreamRun(applyRunFields()));
+// FRT-factory-run-tab.md / GRU-FR-DRXO..IHCV: the runs of the Factory stand-in. See mock-factory-runs.ts.
+graduationRuns.push(...factoryRunSeeds(makeStreamRun));
 (drafts as any[]).push({ ...OPENSPEC_DEMO_DRAFT });
 draftRecords[OPENSPEC_DEMO_DRAFT_ID] = { ...OPENSPEC_DEMO_RECORD };
 draftFiles[OPENSPEC_DEMO_DRAFT_ID] = [String(OPENSPEC_DEMO_RECORD.promptPath)];
@@ -9152,6 +9160,12 @@ export async function invoke(cmd: string, args?: Record<string, any>): Promise<a
   // demo change on its stream (see mock-openspec.ts).
   const change = openspecDiscussionInvoke(cmd, args ?? {});
   if (change !== NOT_HANDLED) return change;
+  // FFL / MGD / RCT: the Factory Floor, the merge decision, and Reconcile (see mock-factory-decide.ts).
+  const factoryDecide = factoryDecideInvoke(cmd, args ?? {});
+  if (factoryDecide !== NOT_HANDLED) return factoryDecide;
+  // HLE / RMP: the roadmap discussion and its plan proposal (see mock-factory-surfaces.ts).
+  const factorySurface = factorySurfacesInvoke(cmd, args ?? {});
+  if (factorySurface !== NOT_HANDLED) return factorySurface;
   // MPR: the threads of the Map tab (see mock-map-discussions.ts).
   const mapThread = mapDiscussionsInvoke(cmd, args ?? {});
   if (mapThread !== NOT_HANDLED) return mapThread;
@@ -9284,6 +9298,12 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     artifactBodies[path] = { body, checksum: `ck-export-${nextArtifactChecksum++}` };
   });
   if (delivery !== NOT_HANDLED) return delivery;
+  // FOR / DIB / SPL / HLI: the Factory region of the Dashboard and the Factory settings.
+  const factory = factoryInvoke(cmd, a);
+  if (factory !== NOT_HANDLED) return factory;
+  // POD-proof-of-delivery.md: the proof commands of the seeded Factory runs.
+  const factoryRun = factoryRunInvoke(cmd, a, graduationRuns);
+  if (factoryRun !== NOT_HANDLED) return factoryRun;
   // FLO-flow.md / DMS-delivery-machine-state.md: the delivery plan's state,
   // its overlaps, and the per-machine layout of each scope.
   const flowPlan = flowPlanInvoke(cmd, a);

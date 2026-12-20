@@ -21,6 +21,7 @@ mod conflict_types;
 mod default_update;
 mod git;
 mod lookup;
+mod member_merge;
 mod merge;
 mod merge_apply;
 mod merge_handoff;
@@ -45,6 +46,9 @@ pub use commands::*;
 pub use conflict_types::{StreamMergeConflict, StreamMergeDecision, SEMANTIC_REBASE_TURN};
 pub use default_update::{read_default_branch_update, update_from_default_branch_blocking};
 pub use lookup::{live_streams, stream_at_path, stream_by_id, stream_on_branch};
+pub use member_merge::{
+    check_stream_merge_writes, merge_stream_member, plan_stream_merge, MemberPointer, MemberWrite,
+};
 pub use merge_apply::{apply_merge_run, merge_tips_moved, MergeApplied, MergeApplyFailure};
 pub use merge_handoff::*;
 pub(crate) use merge_snapshot::{has_ref as has_snapshot_ref, release_ref as release_snapshot_ref};

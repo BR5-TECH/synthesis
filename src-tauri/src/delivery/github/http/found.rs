@@ -97,6 +97,11 @@ impl GithubTracker {
             parent: None,
             blocked_by: Vec::new(),
             assignees: assignees_of(value),
+            labels: value
+                .get("labels")
+                .and_then(Value::as_array)
+                .map(|l| l.iter().map(|n| str_of(n, "name")).filter(|n| !n.is_empty()).collect())
+                .unwrap_or_default(),
             updated_at: str_of(value, "updated_at"),
         })
     }

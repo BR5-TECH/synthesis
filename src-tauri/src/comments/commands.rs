@@ -214,12 +214,32 @@ pub fn open_discussion<R: tauri::Runtime>(
     body: String,
     attachments: Vec<AttachmentInput>,
     spoken_original: Option<String>,
+    selection: Option<serde_json::Value>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Discussion, String> {
     let root = project.require_store()?;
     let worktree = project.require_root()?;
     let by = acting_participant(&store, &project)?;
+    // CMS-FR-JDDO: a selection is checked before anything is appended.
+    let selection = parse_selection(&target, selection)?;
+    // CMS-FR-RPSZ: a Factory target is a whole-target discussion of the
+    // project, with the selection of its first comment.
+    if target.factory_owner().is_some() {
+        if fragment_target.is_some() {
+            return Err(ERR_INVALID_FRAGMENT.to_string());
+        }
+        drop(project);
+        let opening = Opening { body, attachments, spoken_original };
+        let stamp = Stamp { by: &by, at: &now_rfc3339() };
+        let (discussion, comment_id) =
+            open_factory_thread_in(&root, &target, opening, selection, stamp)?;
+        crate::agent_conversations::note_author_comment(&app, &comment_id);
+        emit_discussion_changed(&app, &discussion);
+        // FDS-FR-IWBN: a comment that addresses no agent goes to the slot.
+        crate::factory::discussions::routing::route_comment(&app, &discussion, &comment_id);
+        return Ok(discussion);
+    }
     // CMS-FR-FACZ: a change owner resolves to a live stream and a change folder
     // in its working copy before anything is appended.
     if let Some((stream_id, change)) = target.change_owner() {
@@ -292,6 +312,7 @@ pub fn add_comment<R: tauri::Runtime>(
     quotes: Vec<CommentQuote>,
     attachments: Vec<AttachmentInput>,
     spoken_original: Option<String>,
+    selection: Option<serde_json::Value>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Discussion, String> {
@@ -299,14 +320,15 @@ pub fn add_comment<R: tauri::Runtime>(
     let worktree = project.require_root()?;
     let by = acting_participant(&store, &project)?;
     let current = discussion_for_write(&root, &worktree, &discussion_id)?;
-    let (discussion, comment_id) = add_comment_reporting_id(
+    drop(project);
+    // CMS-FR-JDDO: only a `factory` comment carries a selection.
+    let selection = parse_selection(&current.target, selection)?;
+    let (discussion, comment_id) = add_comment_with_selection(
         &root,
         current.log_ref(),
         &discussion_id,
-        body,
-        quotes,
-        attachments,
-        spoken_original,
+        CommentParts { body, quotes, attachments, spoken_original },
+        selection,
         Stamp { by: &by, at: &now_rfc3339() },
     )?;
     // CMS-FR-VRZA: the appended comment is an author comment (AGC-FR-TFEN),
@@ -320,6 +342,8 @@ pub fn add_comment<R: tauri::Runtime>(
     // stopped wanting the answer that failed.
     crate::agent_conversations::retire_recoverable_for_human_comment(&app, &discussion_id);
     emit_discussion_changed(&app, &discussion);
+    // FDS-FR-IWBN: a Factory comment that addresses no agent goes to the slot.
+    crate::factory::discussions::routing::route_comment(&app, &discussion, &comment_id);
     Ok(discussion)
 }
 
@@ -370,6 +394,10 @@ pub(super) fn attachment_scope(discussion: &Discussion) -> LogScope<'_> {
         }
         // CMS-FR-RJWN: a document's blobs live in the document's own folder.
         DiscussionTarget::Document { document_id } => LogScope::DocumentDiscussion { document_id },
+        // FDS-FR-GVRK: the blobs of a Factory thread live in the Factory folder.
+        DiscussionTarget::Factory { surface, subject } => {
+            LogScope::FactoryDiscussion { surface: *surface, subject: subject.as_deref() }
+        }
     }
 }
 

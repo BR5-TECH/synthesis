@@ -233,6 +233,10 @@ pub(super) mod rig_seam {
             output_tokens: usage.output_tokens,
             cache_write_tokens: usage.cache_creation_input_tokens,
             reasoning_tokens: usage.reasoning_tokens,
+            // SPL-FR-MKSC: rig fills its cost from a price catalog where the
+            // provider reports none, which is an estimate. No cost is taken
+            // from it.
+            reported_money: None,
             // CVL-FR-31: a provider-native tool is OpenRouter's alone
             // (TLC-FR-23), and `rig`'s own response shape carries no report of
             // one — the client that does fills this in for itself.

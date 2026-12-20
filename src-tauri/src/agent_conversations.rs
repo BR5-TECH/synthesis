@@ -132,6 +132,7 @@ mod delivery;
 mod dispatch;
 pub mod document_language;
 mod estimate;
+mod factory_context;
 mod failures;
 mod flow_context;
 mod groups;
@@ -318,6 +319,7 @@ pub fn prompt_template(kind: OriginKind) -> &'static str {
         OriginKind::DocumentComment | OriginKind::DocumentDiscussion => {
             DISCUSS_DOCUMENT_PROMPT_TEMPLATE
         }
+        OriginKind::FactoryDiscussion(slot) => crate::factory::discussions::prompt_template(slot),
     }
 }
 
@@ -565,6 +567,10 @@ fn conversation_tools<R: tauri::Runtime>(
     budget: DocumentBudget,
     skills: &crate::skills::SkillFilter,
 ) -> Vec<rig::tool::DynamicTool> {
+    // CVL-FR-ETSC: a Factory turn has a set of its own.
+    if origin.is_factory() {
+        return factory_turn_tools(app, session, roots, origin, author, flags, budget, skills);
+    }
     let ContributionFlags { asked, asked_questions, proposed, plan_card } = flags;
     let mut tools = vec![
         erase_tool(crate::tools::spec_search::SpecSearchTool::new(app.clone())),
@@ -775,18 +781,6 @@ fn conversation_tools<R: tauri::Runtime>(
     // CVL-FR-TJZI: the tools of the ready MCP servers of the project, last.
     tools.extend(crate::mcp::conversation_tools(app));
     tools
-}
-
-/// The three signals that the turn-ending tools set when a contribution goes
-/// out (CVL-FR-15): a question, a set of discussion questions, or a proposal.
-/// [`conversation_tools`] gives each one to the tool that sets it.
-#[derive(Clone, Copy)]
-struct ContributionFlags<'a> {
-    asked: &'a Arc<AtomicBool>,
-    asked_questions: &'a Arc<AtomicBool>,
-    proposed: &'a Arc<AtomicBool>,
-    /// PPT-FR-ZMBA: the plan card of the turn, for `propose_plan_changes`.
-    plan_card: &'a Arc<crate::tools::propose_plan_changes::PlanTurnCard>,
 }
 
 // ---------------------------------------------------------------------------

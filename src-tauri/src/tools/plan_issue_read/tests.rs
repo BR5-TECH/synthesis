@@ -11,6 +11,7 @@ use crate::delivery::settings::{DeliverySettings, MappedKind, ReadEntry};
 use crate::logging::{Domain, LogFilter, LogLevel};
 use crate::tools::tests::plan_fixture::PlanFixture;
 
+mod flow;
 mod milestones;
 
 type List = ListPlanIssuesTool<Mock>;
@@ -547,7 +548,7 @@ fn the_refusals_are_those_of_the_contract_surface() {
     }
     assert_eq!(
         PLAN_UNAVAILABLE,
-        "The project has no GitHub Project selected for its plan, or its configuration is not valid. Tell the author; asking again will not succeed."
+        "The project has no valid GitHub Project or valid Flow file for its plan. Tell the author; asking again will not succeed."
     );
     assert_eq!(COULD_NOT_READ, "The plan could not be read.");
     let broken = read_refusal(&DeliveryError::new("github_request_failed", "x"));

@@ -96,6 +96,7 @@ const MILESTONES = [
     leafCounts: counts(4, 3, 1, 0),
     blockedLeaves: 4,
     current: true,
+    release: "R1 Payments",
   },
   {
     itemId: "m2",
@@ -105,6 +106,7 @@ const MILESTONES = [
     leafCounts: counts(0, 1, 0, 0),
     blockedLeaves: 1,
     current: false,
+    release: "R1 Payments",
   },
   {
     itemId: "m3",
@@ -114,6 +116,7 @@ const MILESTONES = [
     leafCounts: counts(0, 0, 0, 0),
     blockedLeaves: 0,
     current: false,
+    release: "R2 Growth",
   },
 ];
 
@@ -218,6 +221,8 @@ export function deliveryInvoke(
       return {
         source,
         planName: "Payments v2",
+        // DSR-FR-RRDA: each release once, in the order of its first milestone.
+        releases: ["R1 Payments", "R2 Growth"],
         // `?deliveryUndated`: no milestone has a due date (DSH-FR-NZXN).
         // `?deliveryPastDue`: Beta is past due, so its card holds every line.
         milestones: flag("deliveryUndated")

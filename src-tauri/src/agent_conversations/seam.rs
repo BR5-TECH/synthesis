@@ -169,6 +169,10 @@ pub struct ModelReply {
     /// CVL-FR-28: the part of the output the model spent on reasoning, as the
     /// provider counted it, or `None` where it counted nothing.
     pub reasoning_tokens: Option<u64>,
+    /// SPL-FR-MKSC, FDS-FR-KBFS: what this one call cost in US dollars, as the
+    /// provider reported it. `None` where the provider reported no cost. A
+    /// price from a catalog is an estimate and is never put here.
+    pub reported_money: Option<f64>,
     /// CVL-FR-28: the provider's own identifier for this response.
     pub response_id: Option<String>,
     /// CVL-FR-28: the provider's own identifier for the request, which is what

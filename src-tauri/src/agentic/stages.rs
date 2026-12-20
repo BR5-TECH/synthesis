@@ -253,11 +253,25 @@ pub fn stage_selection_for(
     project_key: &str,
     turn_kind: Option<&str>,
 ) -> Result<Option<StageSelection>, String> {
+    stage_selection_with(store, ai, project_key, turn_kind, None)
+}
+
+/// [`stage_selection_for`], where `item` holds the stage overrides of a
+/// Factory item (FOR-FR-KNKB, FOR-FR-TFKN). A stage that `item` names is read
+/// from it; every other stage reads the project stage override.
+pub fn stage_selection_with(
+    store: &GlobalSettingsStore,
+    ai: &AgenticIntegrations,
+    project_key: &str,
+    turn_kind: Option<&str>,
+    item: Option<&std::collections::BTreeMap<String, String>>,
+) -> Result<Option<StageSelection>, String> {
     let Some(stage) = stage_of_turn(turn_kind) else {
         return Ok(None);
     };
     let overrides = stored_overrides(store, project_key)?;
-    let Some(reference) = overrides.get(stage) else {
+    let Some(reference) = item.and_then(|item| item.get(stage)).or_else(|| overrides.get(stage))
+    else {
         return Ok(None);
     };
     if let Some(id) = backend_reference(reference) {

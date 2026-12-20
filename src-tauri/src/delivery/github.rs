@@ -17,6 +17,7 @@ pub mod cache;
 pub mod edits;
 pub mod http;
 pub mod plan;
+pub mod plan_fields;
 pub mod plan_milestones;
 pub mod plan_reads;
 
@@ -62,6 +63,9 @@ pub const ERR_MILESTONE_EDGE_UNSUPPORTED: &str = "milestone_edge_unsupported";
 pub const ERR_LABEL_UNKNOWN: &str = "label_unknown";
 /// GDP-FR-KOWL.
 pub const ERR_STATUS_UNKNOWN: &str = "status_unknown";
+/// GDP-FR-JSPL: the Project has no such `Priority` option, and the repository
+/// has no such `priority:` label.
+pub const ERR_PRIORITY_UNAVAILABLE: &str = "priority_unavailable";
 /// GDP-FR-MVAA.
 pub const ERR_NO_CHANGE: &str = "no_change";
 /// GDP-FR-HULQ.

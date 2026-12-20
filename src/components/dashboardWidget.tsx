@@ -8,8 +8,22 @@ import type { ReactNode } from "react";
 import { logError } from "../logging";
 import type { DashboardWidgetName } from "../types";
 
-/** The name of a widget in the log records. The Delivery widget has no backend failure channel. */
-export type DashboardWidgetKey = DashboardWidgetName | "delivery";
+/**
+ * The name of a widget in the log records. The Delivery widget and the parts of
+ * the Factory region (FRG-FR-OPQM) have no backend failure channel.
+ */
+export type DashboardWidgetKey =
+  | DashboardWidgetName
+  | "delivery"
+  | "factory_state"
+  | "factory_settings"
+  | "factory_plan"
+  | "hld_index"
+  | "hld_gaps"
+  | "factory_inbox"
+  | "factory_spend"
+  | "queue_spend"
+  | "reconcile_findings";
 
 /**
  * DSH-FR-17 / DSH-FR-18 / DSH-FR-19: what one widget knows about its own data.

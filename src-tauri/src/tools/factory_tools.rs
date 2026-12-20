@@ -1,0 +1,86 @@
+//! `FTL-factory-tools.md`: the tools of a Factory agent in a Factory
+//! discussion. They are the Factory operations that the desktop uses, seen
+//! from an agent, and they hold no Factory logic of their own.
+//!
+//! The five read tools change nothing (FTL-FR-NCWT). `propose_queue_change`
+//! records one queue proposal and appends one comment, and ends the turn
+//! (FTL-FR-MLYJ, FTL-FR-JQRI). `pause_factory_runs` pauses new runs and
+//! appends one comment (FTL-FR-YNUZ). No tool of the set approves, starts,
+//! resumes, sets a level or a limit, answers a run question, merges,
+//! publishes a proof, or writes to a main branch (FTL-FR-JCGI).
+
+mod queue;
+mod reads;
+mod refusal;
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod tests_facts;
+#[cfg(test)]
+mod tests_state;
+
+pub use queue::{PauseFactoryRunsTool, ProposeQueueChangeTool, StepArg};
+pub use reads::{
+    ReadFactoryInboxTool, ReadFactorySpendTool, ReadFactoryStateTool, ReadHldFeatureTool,
+    ReadRunFactsTool,
+};
+pub use refusal::FactoryToolRefusal;
+
+/// FTL-FR-VMCA: the names of the set.
+pub const READ_FACTORY_STATE: &str = "read_factory_state";
+pub const READ_FACTORY_INBOX: &str = "read_factory_inbox";
+pub const READ_HLD_FEATURE: &str = "read_hld_feature";
+pub const READ_FACTORY_SPEND: &str = "read_factory_spend";
+pub const READ_RUN_FACTS: &str = "read_run_facts";
+pub const PROPOSE_QUEUE_CHANGE: &str = "propose_queue_change";
+pub const PAUSE_FACTORY_RUNS: &str = "pause_factory_runs";
+
+/// FTL-FR-VMCA: each name of the set, in contract order.
+pub const NAMES: [&str; 7] = [
+    READ_FACTORY_STATE,
+    READ_FACTORY_INBOX,
+    READ_HLD_FEATURE,
+    READ_FACTORY_SPEND,
+    READ_RUN_FACTS,
+    PROPOSE_QUEUE_CHANGE,
+    PAUSE_FACTORY_RUNS,
+];
+
+/// FTL contract surface: the fixed descriptions (TLC-FR-05).
+pub const READ_FACTORY_STATE_DESCRIPTION: &str = "Read the state of the Factory: the autonomy level, whether new runs are paused, and each plan item with its approval, its status, its change request, its runs, and what it waits for. You can limit the answer to one milestone.";
+pub const READ_FACTORY_INBOX_DESCRIPTION: &str =
+    "Read the decision inbox: what waits for the author, in the order that the author sees it.";
+pub const READ_HLD_FEATURE_DESCRIPTION: &str = "Read one feature of the HLD by its id: its text, the plan items that deliver it, and whether it has a plan item.";
+pub const READ_FACTORY_SPEND_DESCRIPTION: &str = "Read the spend of the project, a milestone, or a release: tokens, money where the vendor reports it, and the limit that the author set. There is no forecast.";
+pub const READ_RUN_FACTS_DESCRIPTION: &str = "Read the facts of one run: its state, its passes, the review verdicts, the questions and answers, and the changed paths with their line counts. It gives no source code and no diff.";
+pub const PROPOSE_QUEUE_CHANGE_DESCRIPTION: &str = "Propose a change to the work queue: move an item, add or remove a dependency edge, or set a priority or a release. To propose a new feature, task, defect, or milestone, use `propose_plan_changes`. The author decides the proposal. Your turn ends after this call.";
+pub const PAUSE_FACTORY_RUNS_DESCRIPTION: &str = "Pause new runs of the Factory. Runs in flight continue. Only the author can resume. Use it when new runs would add risk.";
+
+/// FTL-FR-CWOF: the record of one call: the tool name, the outcome, and the
+/// duration. No record holds a reason, an item name, or a description.
+fn log_outcome<R: tauri::Runtime, T>(
+    app: &tauri::AppHandle<R>,
+    buffer: &'static crate::logging::LogBuffer,
+    tool: &'static str,
+    started: std::time::Instant,
+    outcome: &Result<T, FactoryToolRefusal>,
+) where
+    tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
+{
+    let ms = started.elapsed().as_millis() as u64;
+    match outcome {
+        Ok(_) => super::log_tool_success(app, buffer, tool, crate::log_fields! { "ms" => ms }),
+        Err(refusal) => crate::logging::log_warn(
+            app,
+            buffer,
+            &[crate::logging::Domain::Ai, crate::logging::Domain::Backend],
+            "tool call refused",
+            crate::log_fields! {
+                "tool" => tool,
+                "reason" => refusal.code,
+                "retryable" => refusal.retryable,
+                "ms" => ms,
+            },
+        ),
+    }
+}

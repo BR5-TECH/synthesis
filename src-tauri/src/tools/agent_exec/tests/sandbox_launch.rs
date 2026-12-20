@@ -204,6 +204,7 @@ fn launch(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            stage_overrides: None,
             steering: None,
             permissions: None,
             exchange: None,
@@ -530,6 +531,7 @@ fn a_turn_cancelled_before_its_vm_is_there_ends_cancelled() {
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            stage_overrides: None,
             steering: None,
             permissions: None,
             exchange: None,
@@ -572,6 +574,7 @@ fn a_link_left_in_the_generated_store_is_never_followed() {
             &Silent,
             &harness.context(),
             AgentExecutionRequest {
+                stage_overrides: None,
                 steering: None,
                 permissions: None,
                 exchange: None,
@@ -729,6 +732,7 @@ fn gateway_launch(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            stage_overrides: None,
             steering: None,
             permissions: None,
             exchange: None,

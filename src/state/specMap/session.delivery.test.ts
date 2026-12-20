@@ -176,6 +176,21 @@ describe("requests to the Delivery lens (MDL-FR-JIKK, SDL-FR-CFHH, SDL-FR-MCGI)"
   });
 });
 
+describe("the add flow of the work queue (WQU-FR-HFMJ)", () => {
+  it("WQU-FR-HFMJ: Add shows the Delivery lens with the kind and the milestone to add in, which the lens consumes once", () => {
+    const store = new SpecMapSessionStore(makeOps());
+    store.setLens("specifications");
+    store.requestPlanAdd("m1", "feature");
+    const request = store.snapshot().planAdd!;
+    expect(store.snapshot().lens).toBe("delivery");
+    expect(request).toMatchObject({ parentId: "m1", kind: "feature" });
+    store.consumePlanAdd(request.nonce - 1);
+    expect(store.snapshot().planAdd).not.toBeNull();
+    store.consumePlanAdd(request.nonce);
+    expect(store.snapshot().planAdd).toBeNull();
+  });
+});
+
 describe("the unplanned toggle (SDL-FR-HZLB, SDL-FR-VUQH)", () => {
   it("SDL-FR-HZLB: the toggle is off by default", () => {
     expect(new SpecMapSessionStore(makeOps()).snapshot().unplanned).toBe(false);

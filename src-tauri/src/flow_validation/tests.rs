@@ -41,13 +41,15 @@ pub(crate) const CANONICAL: &str = r#"{
       "name": "Beta",
       "description": "Accept **Visa** and **Mastercard**.",
       "artifactIds": ["specifications/core/PAY-payments.md"],
-      "due": "2027-03-31"
+      "due": "2027-03-31",
+      "release": "R1"
     },
     {
       "id": "f1",
       "kind": "feature",
       "name": "Card capture",
-      "parentId": "m1"
+      "parentId": "m1",
+      "hld": ["PAY-3"]
     },
     {
       "id": "t1",
@@ -55,7 +57,8 @@ pub(crate) const CANONICAL: &str = r#"{
       "name": "Tokenize card numbers",
       "parentId": "f1",
       "draftId": "dr_7f3a",
-      "footprint": ["src-tauri/src/payments/", "specifications/core/PAY-payments.md"]
+      "footprint": ["src-tauri/src/payments/", "specifications/core/PAY-payments.md"],
+      "priority": "high"
     },
     {
       "id": "t2",
@@ -218,6 +221,97 @@ fn fields_not_allowed_for_kind() {
         json!([]),
     );
     assert!(validate(&containers).valid, "{:?}", validate(&containers).violations);
+}
+
+/// FGV-FR-MZIA, FGV-FR-ZUMC, FGV-FR-HBTA, FGV-FR-PHDV: `release` on a
+/// milestone and a defect alone, `priority` not on a milestone or an epic,
+/// and `hld` not on a milestone.
+#[test]
+fn release_priority_and_hld_are_allowed_by_kind() {
+    let with = |id: &str, kind: &str, field: &str, value: Value| {
+        let mut v = item(id, kind, None);
+        v[field] = value;
+        v
+    };
+    let allowed = doc(
+        json!([
+            with("m1", "milestone", "release", json!("R1")),
+            with("x1", "defect", "release", json!("R1")),
+            with("f1", "feature", "priority", json!("low")),
+            with("t1", "task", "priority", json!("normal")),
+            with("x2", "defect", "priority", json!("high")),
+            with("e1", "epic", "hld", json!(["A-1"])),
+            with("f2", "feature", "hld", json!(["A-1", "B-2"])),
+            with("t2", "task", "hld", json!(["A-1"])),
+            with("x3", "defect", "hld", json!(["UNKNOWN-9"])),
+        ]),
+        json!([]),
+    );
+    assert!(validate(&allowed).valid, "{:?}", validate(&allowed).violations);
+
+    let refused = doc(
+        json!([
+            with("e1", "epic", "release", json!("R1")),
+            with("f1", "feature", "release", json!("R1")),
+            with("t1", "task", "release", json!("R1")),
+            with("m1", "milestone", "priority", json!("high")),
+            with("e2", "epic", "priority", json!("high")),
+            with("m2", "milestone", "hld", json!(["A-1"])),
+        ]),
+        json!([]),
+    );
+    let report = validate(&refused);
+    let got: Vec<_> =
+        report.violations.iter().map(|v| (v.code, v.element_id.clone().unwrap())).collect();
+    let expected: Vec<_> = ["e1", "f1", "t1", "m1", "e2", "m2"]
+        .iter()
+        .map(|id| ("field_not_allowed_for_kind", id.to_string()))
+        .collect();
+    assert_eq!(got, expected);
+}
+
+/// FGV-FR-ZUMC, FGV-FR-HBTA, FGV-FR-PHDV: an empty release, a priority
+/// outside the enumeration, and a citation entry that is empty, holds a
+/// space, or repeats. A citation of an ID in no HLD file is valid.
+#[test]
+fn release_priority_and_hld_values() {
+    let mut m = item("m1", "milestone", None);
+    m["release"] = json!("  ");
+    let mut x = item("x1", "defect", None);
+    x["release"] = json!(7);
+    let mut t = item("t1", "task", None);
+    t["priority"] = json!("urgent");
+    let mut t2 = item("t2", "task", None);
+    t2["priority"] = json!("HIGH");
+    let mut f = item("f1", "feature", None);
+    f["hld"] = json!(["A-1", "", "B 2", "A-1", "C-3"]);
+    let mut f2 = item("f2", "feature", None);
+    f2["hld"] = json!("A-1");
+    let mut f3 = item("f3", "feature", None);
+    f3["hld"] = json!([1]);
+    let report = validate(&doc(json!([m, x, t, t2, f, f2, f3]), json!([])));
+    let got: Vec<_> =
+        report.violations.iter().map(|v| (v.code, v.element_id.clone().unwrap())).collect();
+    let s = |c: &'static str, id: &str| (c, id.to_string());
+    assert_eq!(
+        got,
+        vec![
+            s("invalid_release", "m1"),
+            s("shape", "x1"),
+            s("shape", "t1"),
+            s("shape", "t2"),
+            s("invalid_hld_citation", "f1"),
+            s("invalid_hld_citation", "f1"),
+            s("invalid_hld_citation", "f1"),
+            s("shape", "f2"),
+            s("shape", "f3"),
+        ]
+    );
+    assert!(report.violations[4].message.contains("``"), "{:?}", report.violations[4]);
+
+    let mut ok = item("t1", "task", None);
+    ok["hld"] = json!([]);
+    assert!(validate(&doc(json!([ok]), json!([]))).valid, "an empty list cites nothing");
 }
 
 /// FGV-FR-RQEM: empty, absolute, climbing, and repeated footprint entries.

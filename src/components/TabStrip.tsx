@@ -8,6 +8,7 @@ import { setTerminalThemeOverride } from "../state/terminalActions";
 import { Icon } from "./icons";
 import type { Tab, TabCloseScope } from "../types";
 import { HOME_TAB_TARGET } from "../types";
+import { isHldPath, useHldIndex } from "../state/hldIndex";
 
 /**
  * NTF-FR-35: how a tab's needs-attention emphasis is drawn right now. `"pulse"`
@@ -94,6 +95,9 @@ export function TabStrip({
   onOverlayOpening,
   onMoveTab,
 }: TabStripProps) {
+  // HLE-FR-ATND: an HLD file carries the chip `HLD`. The index is read once a
+  // Markdown file is open.
+  const hld = useHldIndex(tabs.some((t) => /\.md$/i.test(t.artifactId ?? "")));
   // SNV-FR-09: the Home affordance stands in the Dashboard tab's own place at
   // the head of the strip, and only while that tab is closed — so the Dashboard
   // is presented exactly once, as the affordance or as the tab, never as both.
@@ -592,7 +596,11 @@ export function TabStrip({
                 <span className="tab__pin" aria-hidden="true">
                   <Icon.Pin size={9} />
                 </span>
-                {t.chip ? (
+                {isHldPath(hld, t.artifactId) && (t.kind ?? "editor") === "editor" ? (
+                  <span className="chip-type" data-type="hld">
+                    HLD
+                  </span>
+                ) : t.chip ? (
                   <span className="chip-type" data-type={t.type}>
                     {t.chip}
                   </span>
@@ -622,6 +630,9 @@ export function TabStrip({
                 ) : t.kind === "openspecChange" ? (
                   // OCW-FR-DMGL: a reader of one OpenSpec change.
                   <Icon.Diff size={12} data-icon="openspec-change" />
+                ) : t.kind === "factory" ? (
+                  // TAB-FR-RHHY: a viewer of one Factory subject.
+                  <Icon.Boxes size={12} data-icon="factory" />
                 ) : (
                   <Icon.Settings size={12} />
                 )}

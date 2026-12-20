@@ -14,8 +14,10 @@ use crate::tools::tests::plan_fixture::{agent, human, PlanFixture};
 mod batch;
 mod cache_reads;
 mod chaining;
+mod flow;
 mod milestones;
 mod other_discussions;
+mod plan_fields;
 mod updates;
 
 type Tool = ProposePlanChangesTool<Mock>;
@@ -178,7 +180,12 @@ fn the_description_and_the_schema_are_fixed() {
     assert_eq!(f.tool().parameters(), other.tool().parameters());
     assert!(DESCRIPTION.starts_with("Propose work on the delivery plan"));
     assert!(DESCRIPTION
-        .ends_with("It is posted only where you changed the proposal after its rationale."));
+        .contains("It is posted only where you changed the proposal after its rationale."));
+    // PPT-FR-CKTB, PPT-FR-DNJA: the description ends with the plan fields and
+    // the Flow plan.
+    assert!(DESCRIPTION.ends_with(
+        "A row can also set `release`, `priority`, and `hld`. Where the plan is a Flow file, an issue is a Flow item, `number` is its item id, and labels, Status, close, and milestone state do not apply."
+    ));
     assert!(DESCRIPTION.contains("Propose one complete step in one call"));
     assert!(DESCRIPTION.contains("A step of 5 to 10 related rows is normal."));
     assert!(!DESCRIPTION.contains("propose one step"));
@@ -344,10 +351,10 @@ fn a_new_issue_is_checked_against_the_plan() {
     assert_eq!(fields.body.as_deref(), Some("Why."));
     assert_eq!(fields.issue_type.as_deref(), Some("Feature"));
     assert_eq!(
-        fields.milestone.as_ref().map(|m| (m.number, m.title.as_str())),
-        Some((1, "Milestone 1"))
+        fields.milestone.as_ref().map(|m| (m.number.clone(), m.title.as_str())),
+        Some((1.into(), "Milestone 1"))
     );
-    assert_eq!(fields.parent, Some(crate::map_plan::ParentRef::Issue(2)));
+    assert_eq!(fields.parent, Some(crate::map_plan::ParentRef::Issue(2.into())));
     assert_eq!(fields.labels, vec!["docs".to_string()]);
 }
 
@@ -368,7 +375,7 @@ fn a_change_records_the_values_before_and_after() {
     .unwrap();
     let row = f.only_row();
     let fields = modify_fields(&row);
-    assert_eq!((fields.number, fields.title.as_str()), (3, "Issue 3"));
+    assert_eq!((fields.number.clone(), fields.title.as_str()), (3.into(), "Issue 3"));
     assert_eq!(fields.base_updated_at, "2026-01-01T00:00:03Z");
     let changes: Vec<&str> = fields.changes.iter().map(|c| c.field.as_str()).collect();
     assert_eq!(changes, ["body", "type", "milestone", "parent", "status"], "the title is the same");

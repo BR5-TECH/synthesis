@@ -66,6 +66,12 @@ pub(super) async fn execute<R: tauri::Runtime>(
         },
     };
     let turn_kind = task_input::turn_kind_for_run(run, part);
+    // FOR-FR-TFKN: the profiles of the Factory item are read when the run is
+    // first dispatched, and the run keeps them to its end.
+    if run.stage_overrides.is_none() {
+        run.stage_overrides =
+            crate::factory::orchestrator::run_profiles::stage_overrides_of(app, run);
+    }
     // GXD-FR-LTVQ: the token of this dispatch. A loop that a pause left
     // behind ends only its own live turn, and its desk changes nothing of a
     // later dispatch.
@@ -99,6 +105,8 @@ pub(super) async fn execute<R: tauri::Runtime>(
             }),
         }),
         execution_directory: execution_directory.to_path_buf(),
+        // FOR-FR-KNKB: an empty set reads the project stage overrides alone.
+        stage_overrides: run.stage_overrides.clone().filter(|o| !o.is_empty()),
         task,
         supplementary_mount: None,
         turn_kind,
@@ -134,7 +142,12 @@ pub(super) async fn execute<R: tauri::Runtime>(
         );
     }
     // GXD-FR-LTVQ: the run holds its live turn while the turn runs, durably.
-    let live = crate::graduation::live_turn::live_turn_for(app, &run.project_key, turn_kind);
+    let live = crate::graduation::live_turn::live_turn_for(
+        app,
+        &run.project_key,
+        turn_kind,
+        request.stage_overrides.as_ref(),
+    );
     let began = live.is_some();
     if let Some(live) = live {
         crate::graduation::live_turn::begin(&run.id, generation, live);
@@ -162,6 +175,8 @@ pub(super) async fn execute<R: tauri::Runtime>(
     // GRD-FR-UTTX: the turn's execution time counts against the run's total.
     time_budget::charge(run, started, &outcome, bound);
     recorder.finish(app, run);
+    // GXD-FR-FIUG / GXD-FR-GXIA: the spend of the turn, for a run of a Factory item.
+    crate::factory::spend::turn::record_turn(app, run, part, &outcome);
     // OPU-FR-RFFH: a turn that may not give a plan update has one refused.
     if super::plan_turns::admits_plan_update(run, part) {
         return outcome;

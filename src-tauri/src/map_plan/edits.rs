@@ -157,7 +157,7 @@ fn check_parent_row(
             return Ok(None);
         };
         match &fields.parent {
-            Some(ParentRef::Issue(number)) => return Ok(Some(*number)),
+            Some(ParentRef::Issue(number)) => return Ok(number.as_u64()),
             Some(ParentRef::Row(next)) if *next == rows[at].key => break,
             Some(ParentRef::Row(next)) => match rows.iter().position(|r| r.key == *next) {
                 Some(found) => cursor = found,
@@ -167,6 +167,12 @@ fn check_parent_row(
         }
     }
     Err(field_invalid("parent", "the parent makes a cycle"))
+}
+
+/// MPR-FR-MNTY: the edits of the author check their names against the GitHub
+/// plan, so an edit names a GitHub number. A Flow item id is refused.
+fn github_number(number: &super::model::PlanNumber, field: &str) -> Result<u64, MapPlanError> {
+    number.as_u64().ok_or_else(|| field_invalid(field, "an edit names a GitHub number"))
 }
 
 fn label_set(names: &[String]) -> Vec<String> {
@@ -293,7 +299,7 @@ fn edit_modify(
         ));
     };
     let issue = &now.issue;
-    out.own_issue = Some(fields.number);
+    out.own_issue = Some(github_number(&fields.number, "number")?);
     let mut next = fields.clone();
     let mut touched: Vec<&str> = Vec::new();
     if let Some(title) = &edits.title {
@@ -322,7 +328,7 @@ fn edit_modify(
     }
     if let Some(milestone) = &edits.milestone {
         if let Some(m) = milestone {
-            out.milestones.push(m.number);
+            out.milestones.push(github_number(&m.number, "milestone")?);
         }
         let before = match (issue.milestone, &issue.milestone_title) {
             (Some(number), Some(title)) => json!({ "number": number, "title": title }),
@@ -337,7 +343,7 @@ fn edit_modify(
             Some(ParentRef::Issue(n)) if *n == fields.number => {
                 return Err(field_invalid("parent", "an issue cannot be its own parent"));
             }
-            Some(ParentRef::Issue(n)) => out.parent_issues.push(*n),
+            Some(ParentRef::Issue(n)) => out.parent_issues.push(github_number(n, "parent")?),
             Some(ParentRef::Row(key)) => out.chain_issue = check_parent_row(rows, at, key)?,
             None => {}
         }
@@ -453,7 +459,7 @@ fn edit_create(
     }
     if let Some(milestone) = &edits.milestone {
         if let Some(m) = milestone {
-            out.milestones.push(m.number);
+            out.milestones.push(github_number(&m.number, "milestone")?);
         }
         if *milestone != next.milestone || next.milestone_row.is_some() {
             next.milestone = milestone.clone();
@@ -463,7 +469,7 @@ fn edit_create(
     }
     if let Some(parent) = &edits.parent {
         match parent {
-            Some(ParentRef::Issue(n)) => out.parent_issues.push(*n),
+            Some(ParentRef::Issue(n)) => out.parent_issues.push(github_number(n, "parent")?),
             Some(ParentRef::Row(key)) => {
                 check_parent_row(rows, at, key)?;
             }

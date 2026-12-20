@@ -86,7 +86,7 @@ fn the_save_the_merge_and_the_starts_run_the_check() {
     assert_checked_before(artifacts, "save_artifact_contents_blocking", active, save);
     let merge = include_str!("../../streams/merge_handoff.rs");
     let base = "Some(&stream.base_branch)";
-    assert_checked_before(merge, "merge_work_stream_blocking", base, "begin_repository_update");
+    assert_checked_before(merge, "merge_work_stream_pointed", base, "begin_repository_update");
     let commands = include_str!("../../graduation/commands.rs");
     assert_checked_before(commands, "start_graduation", "require_start_write", "save_run(");
     assert_checked_before(commands, "restart_graduation_run", "require_restart_write", "save_run(");

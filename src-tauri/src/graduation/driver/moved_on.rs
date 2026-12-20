@@ -38,6 +38,7 @@ pub(super) fn moved_on<R: tauri::Runtime>(
             GraduationRunState::Interrupted
                 | GraduationRunState::Working
                 | GraduationRunState::Reviewing
+                | GraduationRunState::Proving
         );
     (!own_or_stop).then_some(stored)
 }
@@ -122,11 +123,8 @@ pub(super) fn rest_on_running_container<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
 ) {
-    let resume_part = if run.state == GraduationRunState::Reviewing {
-        phases::PART_REVIEW
-    } else {
-        phases::PART_WORK
-    };
+    // POD-FR-HERX: a run stopped in `proving` resumes at the proof step.
+    let resume_part = phases::resume_part_of(run.state).unwrap_or(phases::PART_WORK);
     logging::log_error(
         app,
         &crate::logging::BUFFER,

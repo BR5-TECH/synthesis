@@ -273,13 +273,16 @@ pub(super) fn settle_execution_with<R: tauri::Runtime>(
 /// GRD-FR-ARLT: a review that let the work through commits it onto the stream.
 ///
 /// GRD-FR-UUGP: `summary` is recorded as the run's `run_summary` in the write
-/// that completes the run, and nowhere earlier.
+/// that completes the run, and nowhere earlier. GRD-FR-YTVE: where the proof
+/// step applies, the run moves to `proving` in place of `completed`, with the
+/// summary already recorded, because the proof turn reads it (POD-FR-AGCE).
+/// Answers whether the run is now `proving`.
 pub(super) fn finish<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
     worktree: &Path,
     summary: Option<crate::graduation::RunSummary>,
-) {
+) -> bool {
     // GRD-FR-VAUE: a direct run commits only on the branch it pinned, in the
     // worktree it pinned. Anything else commits nothing and rests the run.
     if !crate::graduation::commit_target_ok(run, worktree) {
@@ -292,7 +295,7 @@ pub(super) fn finish<R: tauri::Runtime>(
             "Check the pinned branch out again, then continue the run.",
             phases::PART_REVIEW,
         );
-        return;
+        return false;
     }
     let base = run.base_commit.clone().unwrap_or_default();
     let message = graduation_message(run);
@@ -335,7 +338,7 @@ pub(super) fn finish<R: tauri::Runtime>(
                         "Resolve the stream's state, then continue the run.",
                         phases::PART_REVIEW,
                     );
-                    return;
+                    return false;
                 }
             }
         }
@@ -349,14 +352,21 @@ pub(super) fn finish<R: tauri::Runtime>(
                 "Resolve the stream's state, then continue the run.",
                 phases::PART_REVIEW,
             );
-            return;
+            return false;
         }
     }
     let committed = StructuredEvent::new(GraduationLogProducer::Commit, "work committed")
         .with("commits", run.commits.len() as u64)
         .with("paths", run.checkpoint.changed_paths.len() as u64);
     if !logs::emit(app, run, committed) {
-        return;
+        return false;
+    }
+    // GRD-FR-YTVE / POD-FR-JUWC: the proof step comes after the commit.
+    if crate::graduation::proof::step_applies(app, run) {
+        run.run_summary = summary;
+        run.proof =
+            crate::graduation::ProofRecord::of_state(crate::graduation::ProofState::Pending);
+        return transitions::transition(app, run, GraduationRunState::Proving).is_ok();
     }
     let _ = transitions::enter_stage(
         app,
@@ -369,6 +379,7 @@ pub(super) fn finish<R: tauri::Runtime>(
     // it.
     crate::graduation::landings::record_direct_landing(run);
     let _ = transitions::transition(app, run, GraduationRunState::Completed);
+    false
 }
 
 /// GRD-FR-SWOJ: the title every abandoned turn's commit opens with.
@@ -400,6 +411,10 @@ pub(super) fn abandon<R: tauri::Runtime>(
     // resumes at the review. The work did not change while it rested.
     if run.state == GraduationRunState::Reviewing && review_resumes_in_place(reason) {
         run.checkpoint.resume_part = Some(phases::PART_REVIEW.to_string());
+    }
+    // POD-FR-HERX: a run stopped in `proving` resumes at the proof step.
+    if run.state == GraduationRunState::Proving {
+        run.checkpoint.resume_part = Some(phases::PART_PROOF.to_string());
     }
     let committed = commit_stopped_turn(app, run, worktree);
     // GRD-FR-HRXA: a run a later command moved on keeps the state that command

@@ -4,7 +4,9 @@
 use super::errors::{
     announce, error, log_operation, no_project, store_unavailable, ERR_PROPOSAL_OPEN,
 };
-use super::model::{MapPlanError, MapPlanProposal, MapPlanRow, ProposalComment, RowState};
+use super::model::{
+    MapPlanError, MapPlanProposal, MapPlanRow, PlanSource, ProposalComment, RowState,
+};
 use super::owner::ProposalDiscussion;
 use super::{rules, store};
 use crate::comments::{Stamp, ERR_DISCUSSION_RESOLVED};
@@ -37,19 +39,31 @@ pub fn record_map_plan_proposal<R: tauri::Runtime>(
     rows: Vec<MapPlanRow>,
     comment: ProposalComment,
 ) -> Result<MapPlanProposal, MapPlanError> {
+    record_map_plan_proposal_from(app, discussion, PlanSource::Github, rows, comment)
+}
+
+/// MPR-FR-MNTY: the same, for the delivery source of the kind `source`, which
+/// the proposal records. The rows name the items of that source.
+pub fn record_map_plan_proposal_from<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    discussion: impl Into<ProposalDiscussion>,
+    source: PlanSource,
+    rows: Vec<MapPlanRow>,
+    comment: ProposalComment,
+) -> Result<MapPlanProposal, MapPlanError> {
     let discussion = discussion.into();
     let discussion_id = discussion.id.as_str();
     let result = open_store(app).and_then(|store| {
         // MPR-FR-HKYH: a recording waits for a decision that runs, so the check
         // of the open row and the write see the same rows.
         let _turn = super::deciding::lock_decisions();
-        record_in(&store, &discussion, rows, comment)
+        record_in(&store, &discussion, source, rows, comment)
     });
     match &result {
         Ok((proposal, discussion)) => {
             crate::comments::emit_discussion_changed(app, discussion);
             announce(app, discussion_id);
-            log_operation(app, false, "record", "recorded", "proposal", "");
+            log_operation(app, false, "record", "recorded", source.as_str(), "");
             Ok(rules::with_blocks(proposal.clone()))
         }
         Err(e) => {
@@ -65,6 +79,7 @@ pub fn record_map_plan_proposal<R: tauri::Runtime>(
 fn record_in(
     store: &RootFs,
     discussion: &ProposalDiscussion,
+    source: PlanSource,
     rows: Vec<MapPlanRow>,
     comment: ProposalComment,
 ) -> Result<(MapPlanProposal, crate::comments::Discussion), MapPlanError> {
@@ -80,6 +95,7 @@ fn record_in(
     let proposal = MapPlanProposal {
         id: crate::notes::new_note_id(),
         discussion_id: thread.id.clone(),
+        source,
         owner: discussion.owner.clone(),
         comment_id: crate::notes::new_note_id(),
         created_at: now.clone(),

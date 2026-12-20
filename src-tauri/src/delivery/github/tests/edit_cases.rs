@@ -188,6 +188,37 @@ fn create_item_makes_an_issue_in_its_containers() {
     );
 }
 
+/// MDL-FR-RPXW, WQU-FR-HFMJ, GDP-FR-UDOL: in a GitHub plan, the work queue's
+/// add of a feature, a task, or a defect under a milestone is one `create_item`
+/// edit with the milestone as its container. Each new issue sits in that
+/// milestone, with the kind asked for.
+#[test]
+fn create_item_adds_each_work_kind_under_a_milestone() {
+    let (h, _) = loaded();
+    for kind in [Kind::Feature, Kind::Task, Kind::Defect] {
+        let (plan, id) = create(
+            &h,
+            E::CreateItem {
+                item_kind: kind,
+                name: "New".into(),
+                container_id: Some("milestone-1".into()),
+                description: None,
+                due: None,
+                parent_id: None,
+                milestone_id: None,
+                labels: Vec::new(),
+            },
+        )
+        .unwrap();
+        let id = id.unwrap();
+        let number: u64 = id.trim_start_matches("issue-").parse().unwrap();
+        let milestone = h.fake.lock().issues.iter().find(|i| i.number == number).unwrap().milestone;
+        assert_eq!(milestone, Some(1), "{kind:?}");
+        let new = item(&plan, &id);
+        assert_eq!((new.kind, new.parent_id.as_deref()), (kind, Some("milestone-1")), "{kind:?}");
+    }
+}
+
 /// GDP-FR-CNVO: a repository that offers Types but not the create Type is
 /// `issue_type_unavailable`. A repository with no Type takes an untyped issue
 /// for the kind of the untyped choice alone.

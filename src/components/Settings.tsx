@@ -9,6 +9,7 @@ import { DraftTemplateSection } from "./DraftTemplateSection";
 import { OpenSpecImageRequirement, OpenSpecSection } from "./OpenSpecSection";
 import { GithubPollingSection } from "./GithubPollingSection";
 import { DeliverySettingsSection } from "./DeliverySettingsSection";
+import { FactorySettingsSection } from "./FactorySettingsSection";
 import { GithubPublicationSettingsGroup } from "./GithubPublicationSettings";
 import { GraduationSettingsSection } from "./GraduationSettingsSection";
 import { GraduationStageClis } from "./GraduationStageClis";
@@ -71,6 +72,13 @@ export const PROJECT_SECTIONS: [ProjectSectionKey, string, string][] = [
     "delivery",
     "Delivery",
     "Where the project's delivery plan lives, and how GitHub issue Types map to plan kinds.",
+  ],
+  // SET-FR-03 / SET-FR-XYRT: the Factory section, after Delivery. Each change
+  // persists at once, outside the section dirty state (SET-FR-IGPE).
+  [
+    "factory",
+    "Factory",
+    "How approved work starts, which HLD files the Factory reads, and which agent fills each Factory role.",
   ],
   ["adapters", "Agent adapters", "The agent backends available to this project."],
   // SET-FR-06 / MSS-FR-DZIQ: the MCP servers section. Each action writes at
@@ -489,6 +497,10 @@ export function Settings({
           once, so it takes no part in the save-before-close sweep. */}
       {section === "delivery" && <DeliverySettingsSection />}
 
+      {/* SET-FR-XYRT through SET-FR-IGPE: the Factory section persists at
+          once, so it takes no part in the save-before-close sweep. */}
+      {section === "factory" && <FactorySettingsSection key={contentRoot} contentRoot={contentRoot} />}
+
       {/* The placeholder for the sections that are still stubs. Listed as the
           ones it *excludes*, so a section built later has to be named here —
           the Draft template section is one of them (SET-FR-16), and the stub
@@ -501,6 +513,7 @@ export function Settings({
         section !== "graduation" &&
         section !== "github-polling" &&
         section !== "delivery" &&
+        section !== "factory" &&
         section !== "agents" &&
         section !== "mcp" &&
         section !== "indexing" && (

@@ -74,6 +74,8 @@ pub(super) fn bare_merge_run() -> GraduationRun {
         run_summary: None,
         landings: Vec::new(),
         reverts: Vec::new(),
+        proof: ProofRecord::default(),
+        stage_overrides: None,
         created_at: "t0".into(),
         updated_at: "t0".into(),
     }

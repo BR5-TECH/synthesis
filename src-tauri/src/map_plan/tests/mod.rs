@@ -14,12 +14,14 @@ use crate::delivery::github::tests::fake::{Harness, PROJECT};
 mod decisions;
 mod drafts;
 mod edits;
+mod flow_rows;
 mod follow_up;
 mod issue_rows;
 mod milestone_retry;
 mod milestone_rows;
 mod modify_parents;
 mod other_owners;
+mod plan_fields;
 mod recording;
 mod refusals;
 mod reopening;
@@ -107,6 +109,9 @@ pub(super) fn new_issue(title: &str) -> CreateIssueFields {
         milestone_row: None,
         parent: None,
         labels: Vec::new(),
+        release: None,
+        priority: None,
+        hld: None,
     }
 }
 
@@ -162,7 +167,7 @@ pub(super) fn modify_row(key: &str, number: u64, changes: Vec<RowChange>) -> Map
     row(
         key,
         RowFields::ModifyIssue(ModifyIssueFields {
-            number,
+            number: number.into(),
             title: format!("Issue {number}"),
             base_updated_at: base(number),
             changes,

@@ -77,6 +77,8 @@ interface ActionClusterProps {
    * the editing-mode toggle. OAV-FR-YRSL: disabled while a proposal is pending.
    */
   openApi?: { view: "api" | "source"; onToggle: () => void; disabled?: boolean };
+  /** HLE-FR-WLMF: the control that hides and shows the HLD outline. */
+  hldOutline?: { hidden: boolean; onToggle: () => void };
 }
 
 export function ActionCluster({
@@ -91,6 +93,7 @@ export function ActionCluster({
   outline,
   architecture,
   openApi,
+  hldOutline,
 }: ActionClusterProps) {
   return (
     <div className="editor__actions">
@@ -123,6 +126,19 @@ export function ActionCluster({
       )}
       {/* EDT-FR-LGQA: directly before the mode toggle, with no control
           between them. */}
+      {/* HLE-FR-WLMF: the HLD outline of an HLD file. */}
+      {hldOutline && (
+        <button
+          className="btn btn--ghost btn--icon"
+          aria-label={hldOutline.hidden ? "Show the HLD outline" : "Hide the HLD outline"}
+          title={hldOutline.hidden ? "Show the HLD outline" : "Hide the HLD outline"}
+          aria-pressed={!hldOutline.hidden}
+          data-testid="hld-outline-toggle"
+          onClick={hldOutline.onToggle}
+        >
+          <Icon.PanelRight size={15} />
+        </button>
+      )}
       {outline && <TocControl outline={outline} />}
       {mode && onToggleMode && (
         <button

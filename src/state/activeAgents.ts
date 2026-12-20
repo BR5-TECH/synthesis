@@ -115,6 +115,17 @@ export function dispatchTargets(
 }
 
 /**
+ * AGC-FR-NNBD: who a human comment of a `factory` discussion reaches through a
+ * dispatch of this surface. The backend starts the turn of the role slot agent
+ * itself for a comment that addresses no agent, so the surface never falls back
+ * to the active agents (CTA-FR-LCFU) there: it dispatches the agents that the
+ * comment's own tags name, or nobody.
+ */
+export function factoryDispatchTargets(body: string, roster: Roster): string[] {
+  return addressedNicknames(body, roster);
+}
+
+/**
  * DCR-FR-15 / PCR-FR-14: who a **proposal decision** reaches.
  *
  * A decision's comment is one the author wrote (DCP-FR-15, PCP-FR-16), so it

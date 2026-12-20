@@ -25,7 +25,9 @@ use crate::delivery::machine_state::{
 };
 use crate::delivery::settings::DeliverySourceChoice;
 use crate::delivery::DeliveryError;
-use crate::flow_validation::model::{parse_valid, EdgeType, FlowDocument, Hierarchy, Item, Kind};
+use crate::flow_validation::model::{
+    parse_valid, EdgeType, FlowDocument, Hierarchy, Item, Kind, Priority,
+};
 use crate::logging::LogLevel;
 
 use super::{
@@ -95,6 +97,44 @@ struct Run<'a, R: Runtime> {
     plan: Option<GithubDeliveryPlan>,
     /// The partial creates of an earlier publish that this one finished.
     completed: usize,
+    /// DSR-FR-TDKJ: the field writes that the repository could not take.
+    skipped_fields: usize,
+}
+
+/// DSR-FR-TDKJ: one plan field that a publish writes after the create.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum FieldWrite {
+    Hld(Vec<String>),
+    Release(String),
+    Priority(Priority),
+}
+
+/// DSR-FR-TDKJ, GDP-FR-OSBK, FGV-FR-MZIA: the fields of `item` that a
+/// publish writes, each only for a kind that holds it. An empty value writes
+/// nothing, because a new item holds no value. Pure.
+pub(crate) fn field_writes(item: &Item) -> Vec<FieldWrite> {
+    let mut writes = Vec::new();
+    let hld = item.hld.clone().unwrap_or_default();
+    if !hld.is_empty() && item.kind != Kind::Milestone {
+        writes.push(FieldWrite::Hld(hld));
+    }
+    let release = item.release.as_deref().map(str::trim).filter(|r| !r.is_empty());
+    if let Some(release) = release.filter(|_| matches!(item.kind, Kind::Milestone | Kind::Defect)) {
+        writes.push(FieldWrite::Release(release.to_string()));
+    }
+    if let Some(priority) =
+        item.priority.filter(|_| matches!(item.kind, Kind::Feature | Kind::Task | Kind::Defect))
+    {
+        writes.push(FieldWrite::Priority(priority));
+    }
+    writes
+}
+
+/// DSR-FR-TDKJ: a refusal that skips one field and does not stop the
+/// publish. The repository holds no such release label or priority, and the
+/// items exist on GitHub already.
+fn skips_field(error: &DeliveryError) -> bool {
+    error.code == github::ERR_LABEL_UNKNOWN || error.code == github::ERR_PRIORITY_UNAVAILABLE
 }
 
 impl<R: Runtime> Run<'_, R> {
@@ -102,6 +142,61 @@ impl<R: Runtime> Run<'_, R> {
         let (plan, id) = apply_for_target(self.app, self.target, &edit)?;
         self.plan = Some(plan);
         Ok(id)
+    }
+
+    /// DSR-FR-TDKJ: write the HLD citation, the release, and the priority of
+    /// each created item that the journal does not mark as written, through
+    /// the `set_hld`, `set_release`, and `set_priority` edits. The journal
+    /// marks the item after its writes, so a resumed publish writes only the
+    /// rest. A release label or a priority that the repository does not hold
+    /// skips that field with a record.
+    fn write_fields(&mut self, doc: &FlowDocument) -> Result<(), DeliveryError> {
+        for item in containers_first(doc) {
+            if self.journal.fields.contains(&item.id) {
+                continue;
+            }
+            let Some(id) = self.mapped(&item.id) else { continue };
+            let writes = field_writes(item);
+            if writes.is_empty() {
+                continue;
+            }
+            for write in writes {
+                if self.plan.is_none() {
+                    self.plan = Some(github::load_target(self.app, self.target, false)?);
+                }
+                let updated_at = self.facts(&id).map(|f| f.updated_at.clone()).unwrap_or_default();
+                let item_id = id.clone();
+                let edit = match write {
+                    FieldWrite::Hld(hld) => GithubDeliveryEdit::SetHld { item_id, hld, updated_at },
+                    FieldWrite::Release(release) => GithubDeliveryEdit::SetRelease {
+                        item_id,
+                        release: Some(release),
+                        updated_at,
+                    },
+                    FieldWrite::Priority(priority) => {
+                        GithubDeliveryEdit::SetPriority { item_id, priority, updated_at }
+                    }
+                };
+                let name = edit.name();
+                match self.edit(edit) {
+                    Ok(_) => {}
+                    Err(error) if skips_field(&error) => {
+                        self.skipped_fields += 1;
+                        log(
+                            self.app,
+                            LogLevel::Warn,
+                            true,
+                            "delivery publish skipped a field",
+                            crate::log_fields! { "edit" => name, "code" => &error.code },
+                        );
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            self.journal.fields.insert(item.id.clone());
+            write_publish_journal(&self.store, self.flow_id, &self.journal)?;
+        }
+        Ok(())
     }
 
     /// The tracker facts of `item_id` in the last plan.
@@ -404,9 +499,11 @@ pub fn publish_impl<R: Runtime>(app: &AppHandle<R>) -> Result<PublishResult, Del
         result: PublishResult::default(),
         plan: None,
         completed: 0,
+        skipped_fields: 0,
     };
     let steps = run
         .create_items(&doc)
+        .and_then(|_| run.write_fields(&doc))
         .and_then(|_| run.create_relations(&doc))
         .and_then(|_| run.carry_machine_state(&doc));
     if let Err(mut error) = steps {
@@ -443,7 +540,8 @@ pub fn publish_impl<R: Runtime>(app: &AppHandle<R>) -> Result<PublishResult, Del
             "issues" => run.result.issues,
             "relations" => run.result.relations,
             "resumed" => resumed,
-            "completed" => run.completed,
+        "completed" => run.completed,
+            "skipped_fields" => run.skipped_fields,
             "ms" => started.elapsed().as_millis() as u64,
         },
     );

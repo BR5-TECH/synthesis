@@ -42,7 +42,15 @@ fn a_changed_issue_takes_the_number_of_its_new_parent() {
     assert_eq!(refused.code, "parent_not_accepted");
     assert!(plan.h.fake.writes().is_empty());
     let decided = accept(&plan, &proposal, "epic").unwrap();
-    let number = row_of(&decided, "epic").result.as_ref().unwrap().issue_number.unwrap();
+    let number = row_of(&decided, "epic")
+        .result
+        .as_ref()
+        .unwrap()
+        .issue_number
+        .clone()
+        .unwrap()
+        .as_u64()
+        .unwrap();
     let decided = accept(&plan, &proposal, "move").unwrap();
     assert_eq!(
         state_of(&decided, "move"),

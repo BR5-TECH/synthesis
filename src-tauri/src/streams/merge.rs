@@ -29,6 +29,16 @@ pub(super) fn refuse_dirty(
     stream_worktree: &Path,
     base_worktree: Option<&Path>,
 ) -> Result<(), String> {
+    refuse_dirty_except(stream_worktree, base_worktree, &[])
+}
+
+/// [`refuse_dirty`], where the base side may hold a moved submodule at each
+/// path of `merged_members`: GSM-FR-ANVO, the merge of that member came first.
+pub(super) fn refuse_dirty_except(
+    stream_worktree: &Path,
+    base_worktree: Option<&Path>,
+    merged_members: &[String],
+) -> Result<(), String> {
     // A working copy that cannot be opened reports no uncommitted path, which
     // would read as clean. A stream whose directory has gone is refused here
     // rather than merged from a tree nothing can see (WKS-FR-AXRD).
@@ -44,7 +54,8 @@ pub(super) fn refuse_dirty(
     }
     // A base branch no worktree holds has no tree to be dirty.
     if let Some(base_worktree) = base_worktree {
-        let dirty = git::uncommitted_paths(base_worktree, true);
+        let mut dirty = git::uncommitted_paths(base_worktree, true);
+        dirty.retain(|path| !merged_members.iter().any(|m| m == path));
         if !dirty.is_empty() {
             return Err(format!("{ERR_BASE_DIRTY}: {}", dirty.join(", ")));
         }
@@ -66,7 +77,13 @@ pub(super) fn branch_tip(main: &git2::Repository, name: &str) -> Result<git2::Oi
 ///
 /// The whole point of preparing separately is WKS-FR-RAOM: a caller learns what
 /// conflicts before either working copy has been touched.
-pub(super) fn prepare(main: &git2::Repository, stream: &WorkStream) -> Result<Prepared, String> {
+///
+/// GSM-FR-ANVO: the merge records `pointers` for the submodules they name.
+pub(super) fn prepare_pointed(
+    main: &git2::Repository,
+    stream: &WorkStream,
+    pointers: &[(String, git2::Oid)],
+) -> Result<Prepared, String> {
     let resolve = |name: &str| -> Result<git2::Oid, String> {
         main.find_branch(name, git2::BranchType::Local)
             .map_err(|_| ERR_UNKNOWN_STREAM.to_string())?
@@ -93,7 +110,7 @@ pub(super) fn prepare(main: &git2::Repository, stream: &WorkStream) -> Result<Pr
         });
     }
 
-    prepare_between(main, base_oid, stream_oid)
+    prepare_with_pointers(main, base_oid, stream_oid, pointers)
 }
 
 /// The same comparison, between two revisions the caller already holds.
@@ -106,10 +123,25 @@ pub(super) fn prepare_between(
     base_oid: git2::Oid,
     stream_oid: git2::Oid,
 ) -> Result<Prepared, String> {
+    prepare_with_pointers(main, base_oid, stream_oid, &[])
+}
+
+/// GSM-FR-ANVO: the same comparison, where the merge records `pointers` for
+/// the submodules they name in place of what the merge of the two trees
+/// gives. A pointer settles a conflict at its path.
+pub(super) fn prepare_with_pointers(
+    main: &git2::Repository,
+    base_oid: git2::Oid,
+    stream_oid: git2::Oid,
+    pointers: &[(String, git2::Oid)],
+) -> Result<Prepared, String> {
     let stream_commit = main.find_commit(stream_oid).map_err(|e| e.to_string())?;
     let base_commit = main.find_commit(base_oid).map_err(|e| e.to_string())?;
-    let index =
+    let mut index =
         main.merge_commits(&base_commit, &stream_commit, None).map_err(|e| e.to_string())?;
+    for (path, commit) in pointers {
+        set_pointer(&mut index, path, *commit)?;
+    }
 
     let mut conflicted_paths: Vec<String> = Vec::new();
     if index.has_conflicts() {
@@ -170,6 +202,32 @@ pub(super) fn prepare_between(
         stream_oid,
         base_oid,
     })
+}
+
+/// GSM-FR-ANVO: make the entry at `path` the submodule pointer `commit`. A
+/// conflict at the path goes with the entry it replaces.
+pub(super) fn set_pointer(
+    index: &mut git2::Index,
+    path: &str,
+    commit: git2::Oid,
+) -> Result<(), String> {
+    // `remove_path` also removes the conflict entries of the path.
+    let _ = index.remove_path(Path::new(path));
+    let entry = git2::IndexEntry {
+        ctime: git2::IndexTime::new(0, 0),
+        mtime: git2::IndexTime::new(0, 0),
+        dev: 0,
+        ino: 0,
+        mode: 0o160000,
+        uid: 0,
+        gid: 0,
+        file_size: 0,
+        id: commit,
+        flags: path.len().min(0xfff) as u16,
+        flags_extended: 0,
+        path: path.as_bytes().to_vec(),
+    };
+    index.add(&entry).map_err(|e| e.to_string())
 }
 
 /// WKS-FR-GKPX: write a prepared merge into the base branch.

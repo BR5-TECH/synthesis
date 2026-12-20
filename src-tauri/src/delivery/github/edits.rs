@@ -27,6 +27,7 @@ use super::plan::{build_plan, issue_id, milestone_id, parse_item_id, BuiltPlan, 
 use super::*;
 
 mod extra;
+mod fields;
 mod resume;
 mod rows;
 
@@ -176,6 +177,25 @@ pub enum GithubDeliveryEdit {
         state: MilestoneState,
         updated_at: String,
     },
+    /// GDP-FR-XLST: `hld` is the list of HLD feature ids.
+    SetHld {
+        item_id: String,
+        #[serde(default)]
+        hld: Vec<String>,
+        updated_at: String,
+    },
+    /// GDP-FR-LXYJ: `release` is a release name, or `None` to remove it.
+    SetRelease {
+        item_id: String,
+        release: Option<String>,
+        updated_at: String,
+    },
+    /// GDP-FR-JSPL.
+    SetPriority {
+        item_id: String,
+        priority: crate::flow_validation::model::Priority,
+        updated_at: String,
+    },
     SetReferences {
         item_id: String,
         artifact_ids: Vec<String>,
@@ -220,6 +240,9 @@ impl GithubDeliveryEdit {
             Self::SetParent { .. } => "set_parent",
             Self::SetMilestone { .. } => "set_milestone",
             Self::SetMilestoneState { .. } => "set_milestone_state",
+            Self::SetHld { .. } => "set_hld",
+            Self::SetRelease { .. } => "set_release",
+            Self::SetPriority { .. } => "set_priority",
             Self::SetReferences { .. } => "set_references",
             Self::SetFootprint { .. } => "set_footprint",
             Self::LinkDraft { .. } => "link_draft",
@@ -500,6 +523,15 @@ impl TrackerEdit<'_> {
             GithubDeliveryEdit::SetMilestoneState { number, state, updated_at } => {
                 self.set_milestone_state(*number, *state, updated_at).map(|_| None)
             }
+            GithubDeliveryEdit::SetHld { item_id, hld, updated_at } => {
+                self.set_hld(item_id, hld, updated_at).map(|_| None)
+            }
+            GithubDeliveryEdit::SetRelease { item_id, release, updated_at } => {
+                self.set_release(item_id, release.as_deref(), updated_at).map(|_| None)
+            }
+            GithubDeliveryEdit::SetPriority { item_id, priority, updated_at } => {
+                self.set_priority(item_id, *priority, updated_at).map(|_| None)
+            }
             GithubDeliveryEdit::Rename { item_id, name, updated_at } => {
                 let item = self.item(item_id)?;
                 self.check_fresh(item, updated_at)?;
@@ -521,17 +553,19 @@ impl TrackerEdit<'_> {
             GithubDeliveryEdit::SetDescription { item_id, description, updated_at } => {
                 let item = self.item(item_id)?;
                 self.check_fresh(item, updated_at)?;
+                // GDP-FR-XLST: the HLD line of an issue body stays, and so does
+                // the release line of a milestone (GDP-FR-LXYJ).
+                let text = self.description_keeping_fields(item, description);
                 self.with_refresh(&[item], |e, w| match item {
-                    PlanRef::Issue(n) => w.run(e.adapter.update_issue(
-                        n,
-                        &IssueChange { body: Some(description.clone()), ..Default::default() },
-                    )),
+                    PlanRef::Issue(n) => {
+                        w.run(e.adapter.update_issue(
+                            n,
+                            &IssueChange { body: Some(text), ..Default::default() },
+                        ))
+                    }
                     PlanRef::Milestone(m) => w.run(e.adapter.update_milestone(
                         m,
-                        &MilestoneChange {
-                            description: Some(description.clone()),
-                            ..Default::default()
-                        },
+                        &MilestoneChange { description: Some(text), ..Default::default() },
                     )),
                 })?;
                 Ok(None)

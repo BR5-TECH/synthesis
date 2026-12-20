@@ -20,6 +20,7 @@ import type {
   GraduationCapacity,
   GraduationQueue,
   GraduationRun,
+  ProofPage,
   PrSummaryMode,
   StandingWork,
   GraduationLogCursor,
@@ -340,6 +341,13 @@ export const withdrawGraduationSteering = (runId: string, steeringId: string) =>
 /** GRD-FR-BLCR: revert the commits one completed run made, as new commits. */
 export const revertGraduationRun = (runId: string) =>
   invoke<GraduationRun>("revert_graduation_run", { runId });
+
+/** POD-FR-FBSH: `"restart proof step (run_id)"`, for a completed run whose proof is missing. */
+export const restartProofStep = (runId: string) =>
+  invoke<GraduationRun>("restart_proof_step", { runId });
+
+/** POD-FR-PVYT: `"read proof (run_id)"`, the saved page from its commit. */
+export const readProof = (runId: string) => invoke<ProofPage>("read_proof", { runId });
 
 /** GRD-FR-EWTN: end a run without reverting anything it committed. */
 export const discardGraduationRun = (runId: string) =>

@@ -235,3 +235,28 @@ fn the_project_read_path_ignores_the_stage_overrides() {
     }
     assert_eq!(cli(&h, Some("work")).0, "codex", "a graduation work turn follows the stage");
 }
+
+// FOR-FR-KNKB, FOR-FR-TFKN, GXD-FR-KOEX: the profiles of a Factory item take
+// the place of the project stage override for the stage they name. A stage
+// they do not name keeps the project stage override, and the proof turn reads
+// the `work` stage.
+#[test]
+fn an_item_profile_takes_the_place_of_the_project_stage_override() {
+    let h = two_clis();
+    set_project_stage_impl(&h.store, &h.ai, "/dev/acme", "review", Some("codex")).unwrap();
+    let item: std::collections::BTreeMap<String, String> =
+        [("work".to_string(), "codex".to_string())].into_iter().collect();
+    let vendor = |kind: &str, item: Option<&std::collections::BTreeMap<String, String>>| {
+        match resolve_agentic_invocation_with(&h.store, &h.ai, "/dev/acme", Some(kind), item)
+            .unwrap()
+        {
+            AgenticInvocation::Cli { vendor, .. } => vendor,
+            other => panic!("a CLI vendor resolved to {other:?}"),
+        }
+    };
+    assert_eq!(vendor("work", None), "claude_code", "no item: the project integration");
+    assert_eq!(vendor("work", Some(&item)), "codex", "the item names the work stage");
+    assert_eq!(vendor("review", Some(&item)), "codex", "the project stage override stays");
+    let proof = crate::tools::agent_exec::TurnKind::Proof.selection_key();
+    assert_eq!(vendor(proof, Some(&item)), "codex", "the proof turn reads the work stage");
+}

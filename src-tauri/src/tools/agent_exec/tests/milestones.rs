@@ -262,6 +262,7 @@ fn argv_of(vendor: &str, kind: TurnKind, instruction: &str) -> Vec<String> {
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            stage_overrides: None,
             steering: None,
             permissions: None,
             exchange: None,

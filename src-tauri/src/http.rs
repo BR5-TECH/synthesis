@@ -199,6 +199,11 @@ impl Request {
         Self::new(Method::PATCH, url, timeout)
     }
 
+    /// A `PUT` that must end within `timeout`, body included.
+    pub fn put(url: &str, timeout: Duration) -> Self {
+        Self::new(Method::PUT, url, timeout)
+    }
+
     /// A `DELETE` that must end within `timeout`, body included.
     pub fn delete(url: &str, timeout: Duration) -> Self {
         Self::new(Method::DELETE, url, timeout)

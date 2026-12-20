@@ -66,9 +66,27 @@ pub async fn accept_map_plan_row(
 #[tauri::command]
 pub async fn read_map_plan_catalog(
     app: tauri::AppHandle,
-) -> Result<crate::delivery::github::plan_reads::MapPlanCatalog, MapPlanError> {
+) -> Result<super::catalog::PlanCatalogAnswer, MapPlanError> {
+    read_catalog(app).await
+}
+
+/// MPR-FR-CTLG, MPR-FR-MYVF: the body of `"read map plan catalog"`.
+pub async fn read_catalog<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<super::catalog::PlanCatalogAnswer, MapPlanError> {
+    let worker = app.clone();
+    let file = crate::project_scope::context::spawn_blocking(move || {
+        super::catalog::catalog_blocking(&worker)
+    })
+    .await
+    .join_logged(&crate::logging::Unpublished, "map_plan::read_catalog")
+    .map_err(|_| error("store_unavailable", "The operation stopped unexpectedly."))??;
+    if let Some(file) = file {
+        return Ok(super::catalog::PlanCatalogAnswer::File(file));
+    }
     crate::delivery::github::plan_reads::map_plan_catalog(app)
         .await
+        .map(super::catalog::PlanCatalogAnswer::Github)
         .map_err(|e| error(&e.code, &e.message))
 }
 

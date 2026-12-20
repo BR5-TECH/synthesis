@@ -46,4 +46,8 @@ export type MainBranchWriteKind =
   | "push"
   | "merge_stream"
   | "start_graduation"
-  | "start_direct_run";
+  | "start_direct_run"
+  /** MGD-FR-EZCM: the merge of a Factory task. */
+  | "merge_factory_task"
+  /** MGD-FR-MSOM: the publish of a proof of delivery. */
+  | "publish_proof";

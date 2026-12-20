@@ -456,3 +456,7 @@ pub async fn get_delivery_source(app: AppHandle) -> Result<DeliverySource, Deliv
 mod tests;
 #[cfg(test)]
 mod tests_publish;
+#[cfg(test)]
+mod tests_publish_fields;
+#[cfg(test)]
+mod tests_releases;

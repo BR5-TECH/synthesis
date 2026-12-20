@@ -1,0 +1,59 @@
+# HLD editor
+
+**Spec code:** `HLE`
+
+## Intent
+The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file opens in the Editor tab as each Markdown file does, and the tab adds an HLD outline, a trace band for the selected feature, and the gap marks of the HLD gap analysis. The author and agents edit the HLD in the discussion column of the file: an agent proposes hunks, and the author decides each hunk with the review of `PCR-prompt-change-review.md`. The outline shows which HLD features have plan items, which are in runs, and which have no plan item or changed after they were planned, so the author knows what to decompose next. Where the project has several HLD files, the outline is a tree of them. Out of scope: a separate HLD tab kind, a gate on an HLD edit, and any pause of the Factory on an HLD edit.
+
+## Functional requirements
+1. **HLE-FR-ATND** A file is an **HLD file** while `load_hld_index` lists its path. An HLD file opens in the Editor tab (per `EDT-editor.md`) with the parts of this spec. Its tab chip reads `HLD`. Every other Markdown file opens without them.
+2. **HLE-FR-WXMB** The Editor tab of an HLD file shows the **HLD outline** as a pane at its leading side, before the document column. The outline lists the capabilities of the file in file order, and under each capability its features, each with its ID in monospace and its title.
+3. **HLE-FR-RVOZ** Each feature in the outline shows one state dot: `--ok` where an approved plan item cites it, `--live` where a run of such an item is active, and none otherwise. A feature with no plan item shows the badge `no plan`, and a feature changed since planned shows `changed`, both from `load_hld_gaps`.
+4. **HLE-FR-NYCS** A feature whose text a pending hunk of the file changes shows the badge `N hunks` in the outline. Activating the badge reveals the first such hunk in the document column (per `PCR-prompt-change-review.md`).
+5. **HLE-FR-MJHZ** The outline footer shows one muted legend line for the dots and the count `N features have no plan item`, and the action **Decompose with @<agent>…**, where `<agent>` is the agent that `roles` of `"get factory state"` names for the `planning` slot.
+6. **HLE-FR-PNUW** Activating a feature in the outline scrolls the document to its line and selects it. Moving the caret into the text of a feature also selects that feature in the outline.
+7. **HLE-FR-ESMW** The outline header holds a **Gaps** filter. While it is on, the outline shows only the features with a `no plan` or `changed` badge, and their capabilities. The HLD line of `FRG-factory-region.md` turns the filter on when it opens the file.
+8. **HLE-FR-ZQZR** While a feature is selected, a **trace band** shows above the editing surface: the breadcrumb `<file> › <capability>`, the feature ID and title, the counts of its roadmap items, change requests, runs, and merged items from `load_hld_trace`, and the count of off-HLD items in the milestones of its roadmap items.
+9. **HLE-FR-JAHM** Activating a count of the trace band expands a list under the band with one row for each item of that count: the milestone, the task label, and its status word. Activating a row opens its surface by the routing of `WQU-work-queue.md`.
+10. **HLE-FR-BUSC** The action chip of a pending hunk that changes the text of a feature that plan items cite shows the muted line `N plan items cite <ID>. After you accept, they show as changed since planned.` The hunk is decided as any other hunk, with no further step.
+11. **HLE-FR-AIDV** The discussion column of an HLD file is the artifact discussion of the file (per `DDS-draft-discussion.md`). A new discussion addresses first the agent that `roles` of `"get factory state"` names for the `architecture` slot. Its toggle, presets, and accelerator are those of `EDT-editor.md` EDT-FR-16.
+12. **HLE-FR-BABV** The column header of an HLD file shows a **Sees** line: the file name, the selected feature, `plan`, and `no source code`. The line follows the selected feature.
+13. **HLE-FR-RKBB** **Decompose with @<agent>…** opens the roadmap proposal tab (per `RMP-roadmap-proposal.md`) with its composer focused and the selected features named in the composer as a draft text. It sends nothing.
+14. **HLE-FR-UTAO** Where `load_hld_index` lists more than one file, the outline shows the **HLD tree**: one node for each file, in the order of the settings, with the file name, its component name where it has one, and its feature count. The node of the open file is expanded.
+15. **HLE-FR-MKCV** Activating a feature under another file node opens that file in its Editor tab, or focuses the tab that shows it, and selects the feature there.
+16. **HLE-FR-NKEA** Where `load_hld_index` reports a feature ID in more than one place, each copy shows the badge `duplicate ID` in the outline, with a tooltip that names the other files and lines.
+17. **HLE-FR-FJSB** The outline and the trace band re-invoke their loaders on `"hld index changed"` and `"factory changed"`. A selected feature that no longer exists clears the selection and hides the band.
+18. **HLE-FR-WLMF** One control in the Editor toolbar hides and shows the HLD outline. The hidden state is kept per file for the session.
+
+## User stories
+- As an architect, I want to see which HLD features have no plan item, so that I know what to decompose next.
+- As an architect, I want to know before I accept a hunk which plan items cite the feature it changes, so that I can re-plan them when I choose.
+- As an architect of a program, I want to move between the program HLD and the component HLDs in one tree, so that I keep one picture of the system.
+
+## Wireframes
+```
+┌ HLD outline ────────┬ HLD.md › Capabilities › Factory ──────────────┬ Discussion  @architect ┐
+│ [Gaps]              │ FA-16 Who orchestrates                         │ Sees HLD.md FA-16 plan │
+│ ▾ HLD.md (program)  │ 2 roadmap items · 5 CRs · 2 runs · 1 merged    │      · no source code  │
+│  Factory            ├────────────────────────────────────────────────┤ …thread…               │
+│  ● FA-1 HLD         │ <feature text>                                 │                        │
+│    FA-9 Trace [no plan]                                              │                        │
+│  ● FA-16 Who orch. [2 hunks] │ ┌ hunk 1 of 2 @agent [Accept][Reject][Discuss]┐                │
+│ ▸ server/HLD.md (server) 11 │ │ N plan items cite FA-16. After you accept…  │                │
+│ ─────────────────── │ └──────────────────────────────────────────────┘ │                     │
+│ ● planned ● in runs │                                                │                        │
+│ 3 have no plan item │                                                │ [Reply to @architect]  │
+│ [Decompose with @planner…]                                           │                        │
+└─────────────────────┴────────────────────────────────────────────────┴────────────────────────┘
+```
+- Layout notes: the outline pane has a fixed width and scrolls on its own. Feature IDs use the monospace face and `--fg-3`. The state dots use the `dot` classes and the badges the `badge` classes, each with its word. The trace band sits in the band of `EDT-editor.md` between the action cluster and the editing surface, and never moves the text below it while it expands.
+
+## UI contract boundary
+- **Owned by the UI**: the outline pane and its tree, the dots and badges, the Gaps filter, the selection that follows the caret, the trace band and its expanded list, the hunk note, the Sees line, the outline toggle and its restored state, and the draft text of the Decompose action.
+- **Delegated to backend (abstract)**:
+  - `"load hld index"`, `"load hld trace (feature_id)"`, `"load hld gaps"`, and the event `"hld index changed"` — owned by `../core/HLI-hld-index.md`.
+  - `"get factory state"` and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
+
+## Non-functional requirements
+- The HLD file stays a plain Markdown file. The outline and the band read it and write nothing to it. Only an accepted hunk or an edit of the author changes it.
+- The outline answers fast enough to follow each edit of the author without a visible delay on an HLD of a few thousand lines.

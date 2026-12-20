@@ -24,6 +24,8 @@ import type { Discussion, FragmentTarget } from "../../types";
 import type { HunkOpening } from "../DraftDiscussion/OpenDiscussion";
 import type { CommentSelection } from "./selection";
 import type { useEditorDiscussions } from "./useEditorDiscussions";
+import { addressed, HldSeesLine } from "./hld/HldLayout";
+import type { HldEditor } from "./hld/useHldEditor";
 
 export function EditorDiscussionColumn({
   group,
@@ -46,6 +48,7 @@ export function EditorDiscussionColumn({
   hunkOpening = null,
   onCancelHunk,
   onHunkDiscussionOpened,
+  hld = null,
 }: {
   group: ReturnType<typeof useEditorDiscussions>;
   /** The grid the splitter's drag is measured against. */
@@ -75,6 +78,8 @@ export function EditorDiscussionColumn({
   onCancelHunk?: () => void;
   /** PCR-FR-HDMC: the discussion of a change exists, so the change is held. */
   onHunkDiscussionOpened?: (created: Discussion) => void;
+  /** HLE-FR-AIDV / HLE-FR-BABV: the HLD parts of an HLD file. */
+  hld?: HldEditor | null;
 }) {
   const { comments, control, split } = group;
   // The discussion target names the file, and so do the statements: a
@@ -174,13 +179,19 @@ export function EditorDiscussionColumn({
         errors={errors}
         blocked={blocked}
         anchor={null}
-        onOpenDiscussion={(request) =>
+        onOpenDiscussion={(request) => {
+          // HLE-FR-AIDV: a new discussion of an HLD file addresses its architect first.
+          const body = hld ? addressed(request.body, hld.architect) : request.body;
           // ACT-FR-19: a fragment discussion is the anchored hook's and a
           // whole-file one the action control's, each with its own dispatch
           // rules (CTA-FR-DNMV, CTA-FR-HCMJ).
-          request.fragmentTarget
-            ? comments.openThread(request.fragmentTarget, request.body, request.attachments)
-            : control.discussions.open(request.body, request.attachments)
+          return request.fragmentTarget
+            ? comments.openThread(request.fragmentTarget, body, request.attachments)
+            : control.discussions.open(body, request.attachments);
+        }}
+        headerAccessory={hld ? <HldSeesLine hld={hld} /> : undefined}
+        opening={
+          hld?.architect ? { placeholder: `Ask @${hld.architect} about the HLD…` } : undefined
         }
         onOpened={(created: Discussion) => {
           // ACT-FR-16: the composer goes, and focus lands in the reply composer

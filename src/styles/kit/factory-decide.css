@@ -1,0 +1,158 @@
+/* ---------- Factory decisions: the Floor column, the merge decision, Reconcile ----------
+   FFL-factory-floor.md, MGD-merge-decision.md, RCT-reconcile-tab.md, on the
+   Synthesis design system. Tokens only: no literal colour, 1px borders, no
+   shadow at rest. A state is said in words as well as in colour. Prefix: fac-. */
+
+/* FRG-FR-NAOG: the Floor docks at the trailing side of the whole Dashboard. */
+.fac-floor-dock { height: 100%; min-height: 0; min-width: 0; }
+/* Beside the Floor, the Dashboard is narrower: its widgets take one column
+   until two columns each have room for their rows. */
+.fac-floor-dock > .dash {
+  min-width: 0; min-height: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+.fac-floor-controls { display: inline-flex; align-items: center; gap: var(--sp-1); }
+
+/* FFL-FR-KFHW: the header names the agent of the slot and the role. */
+.fac-floor { min-height: 0; }
+.fac-floor__head { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; flex-wrap: wrap; }
+.fac-floor__agent { font-family: var(--font-mono); font-size: var(--fs-ui-sm); font-weight: 600; color: var(--fg-1); }
+.fac-floor__role { font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.fac-floor__views { margin-left: auto; }
+
+/* FFL-FR-FKUE: a chip that opens what it names. */
+.fac-sees__chip--open { cursor: pointer; color: var(--accent); }
+.fac-sees__chip--open:hover { border-color: var(--border-2); background: var(--bg-hover); }
+.fac-sees__chip--open:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+
+/* FFL-FR-UJEJ: the line of a plan proposal that adds an item. */
+.fac-floor__proposed { margin: var(--sp-1) 0 0; font-size: var(--fs-ui-xs); color: var(--fg-3); }
+
+/* FFL-FR-OWSW: the pause state row. */
+.fac-floor__pause { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); font-size: var(--fs-ui-sm); }
+.fac-floor__pause-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }
+.fac-floor__pause-word { font-weight: 600; color: var(--warn); }
+.fac-floor__pause-by { color: var(--fg-3); flex: 1; min-width: 0; }
+
+/* FFL-FR-KHTZ: the queue proposal card, with the three-letter chip of DDS-FR-MCUP. */
+.dds-stream-chip[data-kind="proposal"] { background: var(--accent-soft); color: var(--accent); }
+.fac-qp { margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-1); }
+.fac-qp:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.fac-qp__head { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.fac-qp__title { font-size: var(--fs-ui-sm); font-weight: 600; color: var(--fg-1); }
+.fac-qp__facts { margin: 0; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-2); overflow-wrap: anywhere; }
+.fac-qp__preview { padding: var(--sp-1) var(--sp-2); border-left: 2px solid var(--accent); background: var(--bg-panel); }
+.fac-qp__preview-line { margin: 0; font-size: var(--fs-ui-xs); color: var(--fg-2); }
+.fac-qp__notice { margin: 0; font-size: var(--fs-ui-xs); color: var(--warn); }
+.fac-qp__actions { display: flex; gap: var(--sp-1); flex-wrap: wrap; }
+
+/* MGD-FR-WNWC: the Merge step of the run tab opens the merge decision. */
+.fac-run__step-open {
+  display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; background: none;
+  text-align: left; cursor: pointer; color: inherit; font: inherit;
+}
+.fac-run__step-open:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.fac-run__step-open:hover .fac-run__step-words { color: var(--accent); }
+
+/* ---------- Merge decision ---------- */
+
+.fac-mgd, .fac-rct { min-height: 0; min-width: 0; }
+
+/* MGD-FR-CPMO / MGD-FR-JLTK: the header chip, the restricted line, the path. */
+.fac-mgd__band { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 0 var(--sp-3); }
+.fac-mgd__head-line { font-size: var(--fs-ui-xs); color: var(--fg-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fac-mgd__path { font-family: var(--font-mono); color: var(--fg-2); }
+.fac-mgd__doc { overflow: hidden; }
+/* MGD-FR-FCUO: the frame fills the document column and scrolls inside itself. */
+.fac-mgd__viewer { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--sp-3); }
+.fac-mgd__viewer > .proof-viewer { flex: 1; min-height: 0; }
+.fac-mgd__missing { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-ui-md); color: var(--fg-2); }
+.fac-mgd__missing > p { margin: 0; }
+/* MGD-FR-VNKF: the confirmation that names the address. */
+.fac-mgd__link { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border-1); background: var(--warn-soft); }
+.fac-mgd__link-line { margin: 0; flex: 1; min-width: 0; font-size: var(--fs-ui-sm); color: var(--fg-1); overflow-wrap: anywhere; }
+.fac-mgd__outcome { margin: 0; padding: var(--sp-2) var(--sp-3); display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-ui-sm); color: var(--fg-1); border-top: 1px solid var(--border-1); }
+
+/* MGD-FR-EYSK: the decision bar sticks to the foot of the document column. */
+.fac-mgd__bar {
+  flex: none; display: flex; flex-direction: column; gap: var(--sp-2);
+  padding: var(--sp-3); border-top: 1px solid var(--border-1); background: var(--bg-canvas);
+}
+.fac-mgd__question { margin: 0; font-size: var(--fs-ui-md); font-weight: 600; color: var(--fg-1); }
+.fac-mgd__facts { margin: 0; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-2); overflow-wrap: anywhere; }
+.fac-mgd__choice { display: flex; gap: var(--sp-3); flex-wrap: wrap; }
+.fac-mgd__option { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-ui-sm); color: var(--fg-1); }
+.fac-mgd__actions, .fac-mgd__confirm { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; }
+.fac-mgd__confirm-line { margin: 0; flex: 1; min-width: 0; font-size: var(--fs-ui-sm); color: var(--fg-2); }
+
+/* MGD-FR-XSUG / MGD-FR-ZQXT / MGD-FR-YUGW: one row for each main branch. */
+.fac-mgd__writes { display: flex; flex-direction: column; gap: var(--sp-1); }
+/* After the merge the rows stay with the outcome, outside the bar: they keep the padding of the bar. */
+.fac-mgd__doc > .fac-mgd__writes { padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border-1); }
+.fac-mgd__write-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-1); }
+/* The number, the name over the branch line, and the state at the trailing end of each row. */
+.fac-mgd__write {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "n name state" ". line state" ". reason reason";
+  column-gap: var(--sp-2); row-gap: 2px; align-items: center;
+  font-size: var(--fs-ui-sm);
+}
+.fac-mgd__write-n { grid-area: n; font-family: var(--font-mono); color: var(--fg-3); }
+.fac-mgd__write-name { grid-area: name; min-width: 0; font-weight: 600; color: var(--fg-1); overflow-wrap: anywhere; }
+.fac-mgd__write-line { grid-area: line; min-width: 0; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-2); overflow-wrap: anywhere; }
+.fac-mgd__write > .badge { grid-area: state; justify-self: end; }
+.fac-mgd__write-reason { grid-area: reason; color: var(--danger); }
+.fac-mgd__atomic { margin: 0; font-size: var(--fs-ui-xs); color: var(--fg-3); }
+
+/* ---------- Reconcile ---------- */
+
+/* RCT-FR-UKBL / RCT-FR-GQJW: the findings rail has the fixed rail width. */
+.fac-rct__rail {
+  flex: none; width: 280px; min-height: 0; overflow: auto;
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  padding: var(--sp-3); border-right: 1px solid var(--border-1); background: var(--bg-panel);
+}
+.fac-rct__rail-head { margin: 0; display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-ui-sm); font-weight: 600; color: var(--fg-1); }
+/* RCT-FR-CEXK: a live dot and the word while a pass runs. */
+.fac-rct__live { display: inline-flex; align-items: center; gap: var(--sp-1); font-weight: 400; color: var(--live); }
+.fac-rct__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
+.fac-rct__list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.fac-rct__row {
+  display: grid; grid-template-columns: auto 1fr; gap: 2px var(--sp-2); padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-sm); cursor: pointer;
+}
+.fac-rct__row:hover { background: var(--bg-hover); }
+.fac-rct__row[aria-selected="true"] { background: var(--bg-active); }
+.fac-rct__ref { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-1); align-self: center; }
+.fac-rct__summary { grid-column: 1 / -1; font-size: var(--fs-ui-xs); color: var(--fg-2); }
+.fac-rct__agent { margin: auto 0 0; font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-rct__note { margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.fac-rct__empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
+
+/* RCT-FR-HZEN: the detail of the selected finding. */
+.fac-rct__doc { overflow: auto; }
+.fac-rct__detail { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); }
+.fac-rct__title { margin: 0; display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; font-size: var(--fs-ui-lg); font-weight: 600; color: var(--fg-1); }
+.fac-rct__meta { font-family: var(--font-mono); font-size: var(--fs-ui-xs); font-weight: 400; color: var(--fg-3); }
+.fac-rct__why { margin: 0; font-size: var(--fs-ui-md); color: var(--fg-2); }
+
+/* RCT-FR-YCKS: the hunk in the tones of DCR-FR-07. */
+.fac-rct__hunk { border: 1px solid var(--border-1); border-radius: var(--r-sm); overflow: hidden; }
+.fac-rct__where { margin: 0; padding: var(--sp-1) var(--sp-2); font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); border-bottom: 1px solid var(--border-1); }
+.fac-rct__line { display: grid; grid-template-columns: 4ch 2ch 1fr; font-family: var(--font-mono); font-size: var(--fs-ui-xs); }
+.fac-rct__line[data-sign="-"] { background: var(--diff-del-bg); box-shadow: inset 2px 0 0 var(--danger); }
+.fac-rct__line[data-sign="-"] .fac-rct__text { text-decoration: line-through; }
+.fac-rct__line[data-sign="+"] { background: var(--diff-add-bg); box-shadow: inset 2px 0 0 var(--ok); }
+.fac-rct__n { color: var(--fg-3); text-align: right; padding-right: var(--sp-1); }
+.fac-rct__sign { color: var(--fg-2); }
+.fac-rct__text { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg-1); }
+.fac-rct__actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.fac-rct__keys { margin-left: auto; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
+
+/* RCT-FR-PHBP / RCT-FR-EOIB: the evidence row and the effect of an accept. */
+.fac-rct__evidence { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; font-size: var(--fs-ui-sm); }
+.fac-rct__commit { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-2); }
+.fac-rct__answer { margin: 0; flex-basis: 100%; font-size: var(--fs-ui-xs); color: var(--fg-2); }
+.fac-rct__effect { margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.fac-rct__items { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-1); }
+.fac-rct__item { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-ui-sm); }

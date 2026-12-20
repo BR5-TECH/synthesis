@@ -620,7 +620,8 @@ pub fn hunk_attachment(
         // CVL-FR-EAIL: a document holds no proposal, so its hunk names no owner.
         comments::DiscussionTarget::Note { .. }
         | comments::DiscussionTarget::Map
-        | comments::DiscussionTarget::Document { .. } => (None, None, None),
+        | comments::DiscussionTarget::Document { .. }
+        | comments::DiscussionTarget::Factory { .. } => (None, None, None),
         // CMS-FR-YQAX: a hunk of a change edit proposal names its change.
         comments::DiscussionTarget::Change { stream_id, change } => (
             None,

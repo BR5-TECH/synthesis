@@ -152,6 +152,9 @@ pub fn recompute_impl<R: Runtime>(
     match settle_records(app, effects) {
         Ok(merged) => {
             for (item_id, stream) in merged {
+                // RCN-FR-EBQW: a merge that its merge run applied waits for
+                // Reconcile too.
+                crate::factory::reconcile::add_pending_merge(app, buffer, &item_id);
                 let removed = effects.remove_task_branch(app, &stream).and_then(|()| {
                     update(&home(app)?, |state| {
                         let record = state.task_mut(&item_id);

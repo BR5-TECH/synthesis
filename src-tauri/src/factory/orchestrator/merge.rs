@@ -68,6 +68,8 @@ pub fn merge_impl<R: Runtime>(
                         crate::log_fields! { "item_id" => item_id, "code" => &e.code },
                     ),
                 }
+                // RCN-FR-EBQW: a completed merge waits for Reconcile.
+                crate::factory::reconcile::add_pending_merge(app, buffer, item_id);
                 MergeOutcome::Merged { commit }
             }
             StreamMergeResult::Conflicted { run_id, .. } => {

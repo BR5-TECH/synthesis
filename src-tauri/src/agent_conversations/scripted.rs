@@ -418,6 +418,9 @@ impl CompletionSeam for ScriptedCompletion {
             DISCUSS_CHANGE_PROMPT_TEMPLATE,
             DISCUSS_MAP_PROMPT_TEMPLATE,
             DISCUSS_DOCUMENT_PROMPT_TEMPLATE,
+            crate::factory::discussions::FACTORY_FLOOR_PROMPT_TEMPLATE,
+            crate::factory::discussions::FACTORY_PLANNING_PROMPT_TEMPLATE,
+            crate::factory::discussions::FACTORY_RECONCILE_PROMPT_TEMPLATE,
         ]
         .iter()
         .any(|template| carries_template(&request.instructions, template));
@@ -529,6 +532,38 @@ impl CompletionSeam for ScriptedCompletion {
                 [set, with_plan]
             })
             .collect();
+        // CVL-FR-ETSC, CVL-FR-PWEK, CVL-FR-VLIN: a factory turn has a set of its
+        // own, then `propose_prompt_changes` on Reconcile, then the plan tools.
+        let mut permitted = permitted;
+        let mut factory = vec![
+            crate::tools::spec_search::NAME,
+            crate::tools::draft_search::NAME,
+            crate::tools::draft_read::NAME,
+            crate::tools::note_search::NAME,
+            crate::tools::document_search::NAME,
+            crate::tools::document_get::NAME,
+            crate::tools::skill_search::NAME,
+            crate::tools::skill_list::NAME,
+            crate::tools::skill_load::NAME,
+            crate::tools::measure_document::NAME,
+            crate::tools::ask_user_comment::NAME,
+            crate::tools::ask_discussion_questions::NAME,
+        ];
+        factory.extend(crate::tools::factory_tools::NAMES);
+        let mut reconcile = factory.clone();
+        reconcile.push(crate::tools::propose_prompt_changes::NAME);
+        for set in [factory, reconcile] {
+            let mut with_plan = set.clone();
+            with_plan.extend([
+                crate::tools::plan_issue_read::LIST_NAME,
+                crate::tools::plan_issue_read::SEARCH_NAME,
+                crate::tools::plan_issue_read::READ_NAME,
+                crate::tools::plan_issue_read::milestones::NAME,
+                crate::tools::propose_plan_changes::NAME,
+            ]);
+            permitted.push(set);
+            permitted.push(with_plan);
+        }
         assert!(
             is_compaction || permitted.contains(&offered),
             "every request offers the twelve, then `ask_discussion_questions` on a discussion, then at most one proposal tool, and nothing else: {offered:?}",

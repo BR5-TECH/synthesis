@@ -73,6 +73,7 @@ impl App {
             "body".into(),
             vec![inline_png("a.png", b"\x89PNG")],
             None,
+            None,
             self.app.state(),
             self.app.state::<crate::project::ProjectState>().into(),
         )
@@ -162,6 +163,7 @@ fn open_without_a_collection_or_a_project_is_refused() {
         None,
         "body".into(),
         Vec::new(),
+        None,
         None,
         bare.state(),
         bare.state::<crate::project::ProjectState>().into(),

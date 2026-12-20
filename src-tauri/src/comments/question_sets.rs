@@ -195,6 +195,11 @@ pub enum DiscussionRef {
     Document {
         document_id: String,
     },
+    /// FDS-FR-GVRK: the log of one Factory target.
+    Factory {
+        surface: FactorySurface,
+        subject: Option<String>,
+    },
 }
 
 impl DiscussionRef {
@@ -209,6 +214,9 @@ impl DiscussionRef {
                 ThreadRef::change_discussion(stream_id, change)
             }
             DiscussionRef::Document { document_id } => ThreadRef::document_discussion(document_id),
+            DiscussionRef::Factory { surface, subject } => {
+                ThreadRef::factory_discussion(*surface, subject.as_deref())
+            }
         }
     }
 }
@@ -236,6 +244,9 @@ pub fn discussion_ref_of(discussion: &Discussion) -> Option<DiscussionRef> {
         DiscussionTarget::Map => DiscussionRef::Map,
         DiscussionTarget::Document { document_id } => {
             DiscussionRef::Document { document_id: document_id.clone() }
+        }
+        DiscussionTarget::Factory { surface, subject } => {
+            DiscussionRef::Factory { surface: *surface, subject: subject.clone() }
         }
     })
 }

@@ -32,6 +32,8 @@ pub(super) fn validate_fragment(
         DiscussionTarget::Note { .. } => return Err(ERR_INVALID_FRAGMENT.to_string()),
         // CMS-FR-RHXL: the Map has no text to point into.
         DiscussionTarget::Map => return Err(ERR_INVALID_FRAGMENT.to_string()),
+        // CMS-FR-RPSZ: a Factory target is a whole-target discussion.
+        DiscussionTarget::Factory { .. } => return Err(ERR_INVALID_FRAGMENT.to_string()),
         // CMS-FR-84: the change-relative path of one file of the change. It must
         // stay inside the change folder.
         DiscussionTarget::Change { .. } => {
@@ -357,6 +359,9 @@ pub fn log_ref_for<'a>(
         }
         (DiscussionTarget::Document { document_id }, None) => {
             ThreadRef::document_discussion(document_id)
+        }
+        (DiscussionTarget::Factory { surface, subject }, _) => {
+            ThreadRef::factory_discussion(*surface, subject.as_deref())
         }
     }
 }

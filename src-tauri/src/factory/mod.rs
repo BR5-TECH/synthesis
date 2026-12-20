@@ -6,14 +6,20 @@
 //! in [`orchestrator`], the decision inbox (`DIB-decision-inbox.md`) in
 //! [`inbox`], and spend and limits (`SPL-spend-and-limits.md`) in [`spend`].
 //! The orchestrator gives the HLD index its facts through
-//! [`hld::FactoryFacts`].
+//! [`hld::FactoryFacts`]. The Factory discussions (`FDS-factory-discussions.md`)
+//! are in [`discussions`], and Reconcile (`RCN-reconcile.md`) in [`reconcile`].
 
 pub mod commands;
+pub mod commands_discussions;
 pub mod commands_orchestrator;
+pub mod discussions;
 pub mod error;
 pub mod hld;
+pub mod hld_text;
 pub mod inbox;
 pub mod orchestrator;
+pub mod reconcile;
+pub mod run_facts;
 pub mod settings;
 pub mod spend;
 

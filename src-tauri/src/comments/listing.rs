@@ -636,6 +636,9 @@ pub fn list_discussions_in(root: &crate::fs::RootFs, target: &DiscussionTarget) 
             v.extend(fold_document_discussion(root, document_id));
             v
         }
+        DiscussionTarget::Factory { surface, subject } => {
+            fold_factory_discussions(root, *surface, subject.as_deref())
+        }
     };
     items = order_owner_discussions(items);
     items
@@ -715,6 +718,13 @@ pub fn list_all_discussions_with_documents_in(
     // project itself, so its owner always resolves.
     for discussion in fold_map_discussions(root) {
         out.push(DiscussionListItem { discussion, owner_unavailable: false });
+    }
+    // FDS-FR-GVRK: the Factory threads are listed with the others. A Factory
+    // surface is the project itself, so its owner always resolves.
+    for target in stored_factory_targets(root) {
+        for discussion in list_discussions_in(root, &target) {
+            out.push(DiscussionListItem { discussion, owner_unavailable: false });
+        }
     }
     sort_items(&mut out);
     out

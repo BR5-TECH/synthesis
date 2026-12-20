@@ -170,6 +170,21 @@ pub(super) fn record_refinement_usage<R: tauri::Runtime>(
 ) where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
+    // AGC-FR-YFPY, SPL-FR-QAOP: a Factory turn records no draft statistics.
+    // Its usage goes to the spend ledger as the spend of a Factory discussion.
+    if plan.origin.is_factory() {
+        let (input, output) = (reply.prompt_tokens, reply.output_tokens);
+        if input.is_some() || output.is_some() {
+            crate::factory::spend::turn::record_discussion_turn(
+                app,
+                plan.origin.discussion_id(),
+                input.unwrap_or(0),
+                output.unwrap_or(0),
+                None,
+            );
+        }
+        return;
+    }
     let owner = StatisticsOwner::of(&plan.origin);
     if owner.is_none() {
         return;
@@ -378,6 +393,14 @@ pub(super) fn finish<R: tauri::Runtime>(
     // refused dispatch, a context the builder could not read, a cancellation
     // before the first call.
     record_refinement_lifecycle(app, &turn, reached_model);
+    // RCN-FR-SSRC: the end of the turn of a reconcile pass ends the pass.
+    if turn.origin.is_factory() {
+        let reconcile = turn
+            .origin
+            .factory_target()
+            .is_some_and(|(s, _)| s == comments::FactorySurface::Reconcile);
+        crate::factory::reconcile::on_turn_ended(app, &turn.id, turn.state, reconcile);
+    }
     if let Some(operation) = operation {
         progress::terminate_and_publish(
             app,

@@ -129,6 +129,106 @@ pub(super) fn plan_tools_for_turn<R: tauri::Runtime>(
     ]
 }
 
+/// The three signals that the turn-ending tools set when a contribution goes
+/// out (CVL-FR-15): a question, a set of discussion questions, or a proposal.
+/// [`conversation_tools`] gives each one to the tool that sets it.
+#[derive(Clone, Copy)]
+pub(super) struct ContributionFlags<'a> {
+    pub(super) asked: &'a Arc<AtomicBool>,
+    pub(super) asked_questions: &'a Arc<AtomicBool>,
+    pub(super) proposed: &'a Arc<AtomicBool>,
+    /// PPT-FR-ZMBA: the plan card of the turn, for `propose_plan_changes`.
+    pub(super) plan_card: &'a Arc<crate::tools::propose_plan_changes::PlanTurnCard>,
+}
+
+/// CVL-FR-ETSC, CVL-FR-VLIN, CVL-FR-PWEK, FDS-FR-BCFZ: the tools of a turn on
+/// a `factory` target. The gathering tools of CVL-FR-08 except `read_file`,
+/// `ask_discussion_questions`, the seven Factory tools, and the plan tools
+/// while the delivery source allows them. A turn of the `reconcile` surface
+/// also gets `propose_prompt_changes`, bound to the HLD files of the project.
+/// No proposal tool or decision tool of CVL-FR-08, no execution tool, and no
+/// MCP tool.
+// Each argument binds a different tool to this one turn, as in
+// `conversation_tools`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn factory_turn_tools<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    session: &str,
+    roots: Roots<'_>,
+    origin: &ConversationOrigin,
+    author: &Participant,
+    flags: ContributionFlags<'_>,
+    budget: DocumentBudget,
+    skills: &crate::skills::SkillFilter,
+) -> Vec<rig::tool::DynamicTool> {
+    use crate::tools::factory_tools as ftl;
+    let ContributionFlags { asked, asked_questions, proposed, plan_card } = flags;
+    let mut tools = vec![
+        erase_tool(crate::tools::spec_search::SpecSearchTool::new(app.clone())),
+        erase_tool(crate::tools::draft_search::DraftSearchTool::new(app.clone(), session)),
+        erase_tool(crate::tools::draft_read::DraftReadTool::new(app.clone(), session)),
+        erase_tool(crate::tools::note_search::NoteSearchTool::new(app.clone(), session)),
+        erase_tool(crate::tools::document_search::SearchDocumentsTool::new(app.clone())),
+        erase_tool(crate::tools::document_get::GetDocumentTool::new(app.clone())),
+        erase_tool(crate::tools::skill_search::SkillSearchTool::new(app.clone(), skills.clone())),
+        erase_tool(crate::tools::skill_list::SkillListTool::new(app.clone(), skills.clone())),
+        erase_tool(crate::tools::skill_load::SkillLoadTool::new(app.clone(), skills.clone())),
+        erase_tool(crate::tools::measure_document::MeasureDocumentTool::new(
+            app.clone(),
+            session,
+            budget,
+        )),
+        erase_tool(crate::tools::ask_user_comment::AskUserCommentTool::new(
+            app.clone(),
+            roots.owned(),
+            origin.clone(),
+            author.clone(),
+            Arc::clone(asked),
+        )),
+        erase_tool(crate::tools::ask_discussion_questions::AskDiscussionQuestionsTool::new(
+            app.clone(),
+            roots.owned(),
+            origin.clone(),
+            author.clone(),
+            Arc::clone(asked_questions),
+        )),
+        // FTL-FR-OOUJ: the seven Factory tools.
+        erase_tool(ftl::ReadFactoryStateTool::new(app.clone())),
+        erase_tool(ftl::ReadFactoryInboxTool::new(app.clone())),
+        erase_tool(ftl::ReadHldFeatureTool::new(app.clone())),
+        erase_tool(ftl::ReadFactorySpendTool::new(app.clone())),
+        erase_tool(ftl::ReadRunFactsTool::new(app.clone())),
+        erase_tool(ftl::ProposeQueueChangeTool::new(
+            app.clone(),
+            roots.owned(),
+            origin.clone(),
+            author.clone(),
+            Arc::clone(proposed),
+        )),
+        erase_tool(ftl::PauseFactoryRunsTool::new(
+            app.clone(),
+            roots.owned(),
+            origin.clone(),
+            author.clone(),
+        )),
+    ];
+    // CVL-FR-PWEK, RCN-FR-HQEB: the reconcile turn proposes HLD hunks.
+    if origin.factory_target().is_some_and(|(s, _)| s == comments::FactorySurface::Reconcile) {
+        tools.push(erase_tool(
+            crate::tools::propose_prompt_changes::ProposePromptChangesTool::new(
+                app.clone(),
+                roots.owned(),
+                origin.clone(),
+                author.clone(),
+                Arc::clone(proposed),
+            ),
+        ));
+    }
+    // CVL-FR-VLIN, CVL-FR-RWQB: the plan tools, while the source allows them.
+    tools.extend(plan_tools_for_turn(app, roots, origin, author, plan_card));
+    tools
+}
+
 /// Erase a `PortableTool` into the form the loop can dispatch by name.
 ///
 /// The typed `PortableTool` knows its own argument type; the loop has a name and

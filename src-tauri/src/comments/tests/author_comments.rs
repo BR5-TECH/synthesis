@@ -52,6 +52,7 @@ impl Opened {
             body.into(),
             Vec::new(),
             None,
+            None,
             self.app.state(),
             self.app.state::<crate::project::ProjectState>().into(),
         )
@@ -65,6 +66,7 @@ impl Opened {
             body.into(),
             Vec::new(),
             Vec::new(),
+            None,
             None,
             self.app.state(),
             self.app.state::<crate::project::ProjectState>().into(),

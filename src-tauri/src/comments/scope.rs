@@ -55,6 +55,11 @@ pub enum LogScope<'a> {
     DocumentDiscussion {
         document_id: &'a str,
     },
+    /// FDS-FR-GVRK: the log of one Factory target, in `comments/factory/`.
+    FactoryDiscussion {
+        surface: FactorySurface,
+        subject: Option<&'a str>,
+    },
 }
 
 impl LogScope<'_> {
@@ -96,6 +101,9 @@ impl LogScope<'_> {
             LogScope::DocumentDiscussion { document_id } => {
                 fsa::resolve_under(document_comments_dir(root, document_id)?, DISCUSSION_LOG_NAME)
                     .map_err(|e| e.to_string())
+            }
+            LogScope::FactoryDiscussion { surface, subject } => {
+                factory_log_path(root, *surface, *subject)
             }
         }
     }
@@ -164,6 +172,9 @@ impl LogScope<'_> {
             | LogScope::DocumentDiscussion { document_id } => {
                 document_comments_dir(root, document_id)?
             }
+            // FDS-FR-GVRK: the blobs and the question sets of every Factory
+            // thread sit in the Factory folder.
+            LogScope::FactoryDiscussion { .. } => factory_comments_dir(root)?,
         })
     }
 
@@ -216,6 +227,13 @@ pub enum DiscussionTarget {
     /// id (`doc-` and 32 lowercase hexadecimal characters, CMS-FR-NORF).
     #[serde(rename_all = "camelCase")]
     Document { document_id: String },
+    /// CMS-FR-RPSZ: one Factory surface of the project, by its surface and its
+    /// subject (FDS-FR-WLNJ). A whole-target owner: it holds no fragment.
+    Factory {
+        surface: FactorySurface,
+        #[serde(default)]
+        subject: Option<String>,
+    },
 }
 
 impl DiscussionTarget {
@@ -223,6 +241,14 @@ impl DiscussionTarget {
     pub fn change_owner(&self) -> Option<(&str, &str)> {
         match self {
             DiscussionTarget::Change { stream_id, change } => Some((stream_id, change)),
+            _ => None,
+        }
+    }
+
+    /// CMS-FR-RPSZ: the surface and the subject of a Factory owner.
+    pub fn factory_owner(&self) -> Option<(FactorySurface, Option<&str>)> {
+        match self {
+            DiscussionTarget::Factory { surface, subject } => Some((*surface, subject.as_deref())),
             _ => None,
         }
     }
@@ -309,6 +335,11 @@ impl<'a> ThreadRef<'a> {
         Self { scope: LogScope::DocumentDiscussion { document_id }, file_rel: "" }
     }
 
+    /// FDS-FR-GVRK: the log of one Factory target. It belongs to no one file.
+    pub fn factory_discussion(surface: FactorySurface, subject: Option<&'a str>) -> Self {
+        Self { scope: LogScope::FactoryDiscussion { surface, subject }, file_rel: "" }
+    }
+
     /// Every thread the log this names currently holds.
     pub(super) fn list(&self, root: &fsa::RootFs) -> Vec<Discussion> {
         match self.scope {
@@ -333,6 +364,9 @@ impl<'a> ThreadRef<'a> {
             }
             LogScope::DocumentDiscussion { document_id } => {
                 fold_document_discussion(root, document_id)
+            }
+            LogScope::FactoryDiscussion { surface, subject } => {
+                fold_factory_discussions(root, surface, subject)
             }
         }
     }

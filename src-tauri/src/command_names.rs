@@ -325,6 +325,11 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "list_factory_inbox",
     "load_factory_spend",
     "set_factory_limit",
+    "open_factory_discussion",
+    "get_factory_discussion_context",
+    "start_reconcile",
+    "list_reconcile_findings",
+    "dismiss_reconcile_finding",
     "open_tracker_link",
     // Held project close / application quit (SNV-FR-25 / SNV-FR-26 / EDT-FR-33).
     "close_project",

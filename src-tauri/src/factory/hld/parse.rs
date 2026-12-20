@@ -12,6 +12,9 @@ pub struct ParsedFeature {
     pub capability: Option<String>,
     /// HLI-FR-DHRD: the 1-based line where the feature starts.
     pub line: usize,
+    /// The 1-based line after the last line of the feature text, so the text
+    /// is the lines `line..end_line` (FTL-FR-PXOO).
+    pub end_line: usize,
     /// HLI-FR-GGAY.
     pub text_hash: String,
 }
@@ -162,8 +165,19 @@ pub fn parse_features(text: &str) -> Vec<ParsedFeature> {
             title,
             capability: capability.clone(),
             line: i + 1,
+            end_line: end + 1,
             text_hash: text_hash(&lines[i..end]),
         });
     }
     out
+}
+
+/// FTL-FR-PXOO, FDS-FR-ORXA: the text of the feature `id` in the HLD file
+/// text, or `None` where the file holds no such feature.
+pub fn feature_text(text: &str, id: &str) -> Option<String> {
+    let found = parse_features(text).into_iter().find(|f| f.id == id)?;
+    let lines: Vec<&str> = text.split('\n').collect();
+    let start = found.line.saturating_sub(1);
+    let end = found.end_line.saturating_sub(1).min(lines.len());
+    Some(lines.get(start..end)?.join("\n"))
 }

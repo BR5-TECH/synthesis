@@ -28,7 +28,10 @@ export interface FactoryTabActions {
 
 /** TAB-FR-RHHY: the record of a Factory tab. */
 export function factoryTabRecord(target: FactoryTabTarget, label: string): Tab {
-  return { id: factoryTabId(target), label, kind: "factory", factory: target };
+  const record: Tab = { id: factoryTabId(target), label, kind: "factory", factory: target };
+  // CRA-FR-QZWS: the change request tab carries the header chip `CR`.
+  if (target.kind === "change_request") return { ...record, chip: "CR", type: "spec" };
+  return record;
 }
 
 export function createFactoryTabActions(deps: FactoryTabDeps): FactoryTabActions {

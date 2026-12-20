@@ -13,9 +13,12 @@ import { useSyncExternalStore } from "react";
 import * as api from "../api";
 import { logDebug, logInfo } from "../logging";
 import type { FactoryDiscussionTarget, FactoryTabTarget } from "../types";
+import { openBatchDecision } from "./batchDecision";
 import { setComposerBody } from "./discussionSession";
 import { requestPendingFocus } from "./discussionFocus";
 import { routeFactory, type FactoryRoute, type FactoryRouteTargets } from "./factoryRoutes";
+import { featureOf, loadFactoryPlan } from "./factoryPlan";
+import { requestTabView } from "./factoryTabRequests";
 import { showFactoryRefusal } from "./factoryToasts";
 
 /** What the shell gives the Factory surfaces. */
@@ -107,7 +110,10 @@ export function routeFactoryFromTab(route: FactoryRoute): void {
  */
 export function factoryTabRoutes(
   openFile: (path: string) => void,
-): Pick<FactoryRouteTargets, "openHldFile" | "openRoadmap" | "openPlanFeature"> {
+): Pick<
+  FactoryRouteTargets,
+  "openHldFile" | "openRoadmap" | "openPlanFeature" | "openChangeRequest" | "openRunTab" | "openBatch"
+> {
   return {
     openHldFile: (path, gapFilter) => {
       if (gapFilter) recordHldRequest(path, { gapFilter });
@@ -115,7 +121,36 @@ export function factoryTabRoutes(
     },
     openRoadmap: (itemId) => void openRoadmapProposal(itemId),
     openPlanFeature: (itemId) => openFactoryTab({ kind: "plan_feature", itemId }),
+    openChangeRequest: (itemId) => void openChangeRequestTab(itemId),
+    openRunTab: (runId, view) => openRunTab(runId, view),
+    openBatch: (itemIds) => openBatchDecision(itemIds),
   };
+}
+
+/**
+ * CRA-FR-TSGD: open the change request tab of the feature of `itemId`, or
+ * focus the open one, and select the change request of `itemId` where it is
+ * a task. An item with no feature is its own subject.
+ */
+export async function openChangeRequestTab(itemId: string): Promise<void> {
+  let subject = itemId;
+  try {
+    const plan = await loadFactoryPlan();
+    const item = plan?.byId.get(itemId);
+    if (plan && item && item.kind !== "feature") subject = featureOf(plan, itemId) ?? itemId;
+  } catch {
+    logDebug(["frontend"], "change request tab opened without the plan", {});
+  }
+  const target: FactoryTabTarget = { kind: "change_request", itemId: subject };
+  if (subject !== itemId) requestTabView(factoryTabId(target), itemId);
+  openFactoryTab(target);
+}
+
+/** FRT-FR-RMCU: open the run tab of one run, or focus the open one, on one view. */
+export function openRunTab(runId: string, view: "question" | "failure" | "cost_gate" | "run" = "run"): void {
+  const target: FactoryTabTarget = { kind: "run", runId };
+  requestTabView(factoryTabId(target), view);
+  openFactoryTab(target);
 }
 /** FDS-FR-WLNJ: the target of the roadmap discussion of a subject. */
 export function roadmapTarget(subject: string | null): FactoryDiscussionTarget {

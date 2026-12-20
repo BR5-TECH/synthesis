@@ -78,6 +78,7 @@ export function runTone(
   switch (state) {
     case "working":
     case "reviewing":
+    case "proving":
       return "live";
     case "completed":
       return "ok";

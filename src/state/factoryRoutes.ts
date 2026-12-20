@@ -4,13 +4,14 @@
  * `WQU-work-queue.md` WQU-FR-KKBS).
  *
  * Each Factory surface names the place where the author decides, and this
- * module opens it. The HLD editor (`HLE-hld-editor.md`) and the roadmap
- * proposal tab (`RMP-roadmap-proposal.md`) exist. Some places do not exist yet:
- * the change request tab, the run tab, the batch decision, the merge decision
- * tab, the Reconcile tab, and the Factory Floor. Until they exist, a route
- * opens the nearest surface that does: the Runs panel for a run, and the Map
- * tab on its Delivery lens for a plan item. A later surface changes this
- * module only.
+ * module opens it. The HLD editor (`HLE-hld-editor.md`), the roadmap
+ * proposal tab (`RMP-roadmap-proposal.md`), the change request tab
+ * (`CRA-change-request-approval.md`), the run tab (`FRT-factory-run-tab.md`),
+ * and the batch decision (`BTD-batch-decision.md`) exist. Some places do not
+ * exist yet: the merge decision tab, the Reconcile tab, and the Factory Floor.
+ * Until they exist, a route opens the nearest surface that does: the Runs
+ * panel for a run, and the Map tab on its Delivery lens for a plan item. A
+ * later surface changes this module only.
  */
 import { logDebug } from "../logging";
 
@@ -55,6 +56,12 @@ export interface FactoryRouteTargets {
   openRoadmap?: (itemId: string | null) => void;
   /** RMP-FR-VHAE: open the feature tab of a feature that is in the plan. */
   openPlanFeature?: (itemId: string) => void;
+  /** CRA-FR-TSGD: open the change request tab of the feature of an item, with the item selected. */
+  openChangeRequest?: (itemId: string) => void;
+  /** FRT-FR-RMCU: open the run tab of one run, on one view. */
+  openRunTab?: (runId: string, view: "question" | "failure" | "cost_gate" | "run") => void;
+  /** BTD-FR-ZBAB: open the batch decision of some change requests. */
+  openBatch?: (itemIds: string[]) => void;
 }
 
 /** Open the place of `route`. The log record holds the kind of the route alone. */
@@ -67,7 +74,9 @@ export function routeFactory(route: FactoryRoute, targets: FactoryRouteTargets):
       else targets.openFile(route.path);
       return;
     case "run":
-      if (route.runId) targets.openRun(route.runId);
+      // FRT-FR-RMCU: the run tab, on the view the route names.
+      if (route.runId && targets.openRunTab) targets.openRunTab(route.runId, route.view);
+      else if (route.runId) targets.openRun(route.runId);
       else targets.openRuns();
       return;
     case "runs_panel":
@@ -83,10 +92,14 @@ export function routeFactory(route: FactoryRoute, targets: FactoryRouteTargets):
       else targets.showPlanItem(route.itemId);
       return;
     case "change_request":
-      targets.showPlanItem(route.itemId);
+      // CRA-FR-TSGD: the change request tab of the item's feature.
+      if (route.itemId && targets.openChangeRequest) targets.openChangeRequest(route.itemId);
+      else targets.showPlanItem(route.itemId);
       return;
     case "batch_decision":
-      targets.showPlanItem(route.itemId ?? route.itemIds[0] ?? null);
+      // BTD-FR-ZBAB: the batch decision of the change requests of the route.
+      if (route.itemIds.length > 0 && targets.openBatch) targets.openBatch(route.itemIds);
+      else targets.showPlanItem(route.itemId ?? route.itemIds[0] ?? null);
       return;
     case "reconcile":
     case "queue_proposal":

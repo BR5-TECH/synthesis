@@ -94,7 +94,10 @@ let state: Item = {
     item("f5", "feature", "not_approved", { hld: ["PAY-5"], approval: "scope_changed" }),
   ],
   order: ["t1", "x1", "t7", "t2", "t3", "t4", "t5", "t6", "t8"],
-  queueProposals: [],
+  // CRA-FR-WGYA: a proposed edge between two tasks of Card capture.
+  queueProposals: [
+    { id: "qp-1", change: [{ kind: "add_edge", from: "t2", to: "t3" }], agentId: "planner", commentRef: "c-1", planRevision: "rev-1", at: minutesAgo(20) },
+  ],
   roles: { planning: null, floor: null, reconcile: null, architecture: null },
 };
 
@@ -390,8 +393,13 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
     }
     case "link_change_request":
       return setItem(a.itemId, { changeRequest: a.changeRequest });
-    case "set_factory_item_profile":
-      return setItem(a.itemId, {});
+    case "set_factory_item_profile": {
+      // FOR-FR-TFKN: a profile change keeps the approval and adds no marker.
+      const current = state.items.find((i: Item) => i.itemId === a.itemId);
+      const done = setItem(a.itemId, { profiles: { ...current?.profiles, [a.role]: a.profile } });
+      changed();
+      return done;
+    }
     case "load_feature_stories":
       return {
         text: [
@@ -411,14 +419,35 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
         source: "file",
         path: "flows/payments-hld.md",
       };
-    case "start_factory_runs":
-      return { started: [], held: [], refused: (a.itemIds ?? []).map((itemId: string) => ({ itemId, reason: "not_ready" })) };
+    case "start_factory_runs": {
+      // FOR-FR-OEMA: a ready item starts, a held one waits, and each other is refused with its status.
+      const held = new Set((a.hold ?? []).map((h: Item) => h.itemId));
+      const result = { started: [] as string[], held: [] as string[], refused: [] as Item[] };
+      for (const id of a.itemIds ?? []) {
+        const it = state.items.find((i: Item) => i.itemId === id);
+        if (state.paused) result.refused.push({ itemId: id, reason: "paused" });
+        else if (!it || it.status !== "ready") result.refused.push({ itemId: id, reason: it?.status ?? "unknown_item" });
+        else if (held.has(id)) {
+          setItem(id, { status: "held" });
+          result.held.push(id);
+        } else {
+          setItem(id, { status: "running" });
+          result.started.push(id);
+        }
+      }
+      changed();
+      return result;
+    }
     case "merge_factory_task":
       return { result: "nothing_to_merge" };
     case "preview_queue_change":
       return {
         order: orderAfter(a.change ?? []),
-        addedOverlaps: [{ items: ["t2", "t7"], paths: ["specifications/ui/LIB-library.md"] }],
+        addedOverlaps: [
+          { items: ["t2", "t7"], paths: ["specifications/ui/LIB-library.md"] },
+          // CRA-FR-MNJU: two tasks of Card capture with no edge between them.
+          { items: ["t2", "t3"], paths: ["specifications/ui/LIB-library.md"] },
+        ],
         removedOverlaps: [],
         approvalsReset: [],
       };

@@ -21,12 +21,23 @@ export interface PlanItem {
   release: string | null;
   /** The plan priority, `normal` where absent. */
   priority: "high" | "normal" | "low";
+  /** FLO-FR-ZEJU: the paths that a task or a defect changes (CRA-FR-WIVJ, BTD-FR-LYVK). */
+  footprint?: string[];
+}
+
+/** FLO-FR-15: one edge of the plan. `blocks` runs from the blocking item to the blocked one. */
+export interface PlanEdge {
+  from: string;
+  to: string;
+  type: "blocks" | "relates";
 }
 
 /** The plan of the delivery source, indexed by item id. */
 export interface FactoryPlan {
   items: PlanItem[];
   byId: Map<string, PlanItem>;
+  /** The edges of the plan (CRA-FR-VPAG). Absent where a caller built a plan with none. */
+  edges?: PlanEdge[];
 }
 
 /** The optional fields of a plan item that the delivery plan adds (FGV). */
@@ -41,6 +52,7 @@ function toPlanItem(item: ExtendedFlowItem): PlanItem {
     parentId: item.parentId ?? null,
     release: typeof item.release === "string" && item.release !== "" ? item.release : null,
     priority,
+    ...(item.footprint && item.footprint.length > 0 ? { footprint: [...item.footprint] } : {}),
   };
 }
 
@@ -62,7 +74,8 @@ export function planOf(doc: FlowDocument, raw?: unknown): FactoryPlan {
     const extra = rawItems.get(item.id) ?? {};
     return toPlanItem({ ...extra, ...item } as ExtendedFlowItem);
   });
-  return { items, byId: new Map(items.map((item) => [item.id, item])) };
+  const edges = (doc.edges ?? []).map((e) => ({ from: e.from, to: e.to, type: e.type }));
+  return { items, byId: new Map(items.map((item) => [item.id, item])), edges };
 }
 
 /** The nearest milestone ancestor of `itemId`, or null. */

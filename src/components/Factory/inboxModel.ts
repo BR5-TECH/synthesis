@@ -51,7 +51,8 @@ export function inboxRoute(item: InboxItem, index: HldIndex | null): FactoryRout
     case "feature":
       return { kind: "roadmap_proposal", itemId: item.itemId };
     case "change_request":
-      return { kind: "change_request", itemId: item.itemId ?? item.itemIds[0] ?? null };
+      // CRA-FR-TSGD: the first change request of the row is selected in the tab of its feature.
+      return { kind: "change_request", itemId: item.itemIds[0] ?? item.itemId ?? null };
     case "batch_start":
       return { kind: "batch_decision", itemId: item.itemId, itemIds: item.itemIds };
     case "merge":

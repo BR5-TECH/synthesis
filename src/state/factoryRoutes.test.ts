@@ -70,4 +70,22 @@ describe("routeFactory", () => {
     expect(targets.openFile).not.toHaveBeenCalled();
     expect(targets.showPlanItem).not.toHaveBeenCalled();
   });
+
+  it("CRA-FR-TSGD, FRT-FR-RMCU, BTD-FR-ZBAB: with the Factory tab routes, a change request, a run, and a batch open their surfaces", () => {
+    const openChangeRequest = vi.fn();
+    const openRunTab = vi.fn();
+    const openBatch = vi.fn();
+    const full = { ...targets, openChangeRequest, openRunTab, openBatch } as unknown as FactoryRouteTargets;
+    routeFactory({ kind: "change_request", itemId: "t3" }, full);
+    routeFactory({ kind: "run", runId: "r1", view: "failure" }, full);
+    routeFactory({ kind: "run", runId: null, view: "cost_gate" }, full);
+    routeFactory({ kind: "batch_decision", itemId: "m2", itemIds: ["t8", "t9"] }, full);
+    routeFactory({ kind: "batch_decision", itemId: "m2", itemIds: [] }, full);
+    expect(openChangeRequest).toHaveBeenCalledWith("t3");
+    expect(openRunTab).toHaveBeenCalledWith("r1", "failure");
+    expect(targets.openRuns).toHaveBeenCalledTimes(1);
+    expect(openBatch).toHaveBeenCalledWith(["t8", "t9"]);
+    expect(targets.showPlanItem).toHaveBeenCalledWith("m2");
+    expect(targets.openRun).not.toHaveBeenCalled();
+  });
 });

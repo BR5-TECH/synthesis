@@ -267,3 +267,23 @@ describe("WorkQueue: moves", () => {
     expect(screen.queryByTestId("queue-preview")).toBeNull();
   });
 });
+
+describe("WorkQueue: start", () => {
+  it("BTD-FR-ZBAB: Start… opens the batch decision on the ready items of the milestone, and Start on one lane on its own", async () => {
+    const base = factoryState();
+    const ready = factoryState({
+      items: base.items.map((i) => (i.itemId === "t2" ? { ...i, status: "ready" as const, waitsOn: [] } : i)),
+    });
+    const { onRoute } = renderQueue(ready);
+    await userEvent.click(screen.getByTestId("queue-start"));
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "batch_decision", itemId: "m1", itemIds: ["t2"] });
+    await userEvent.click(screen.getByTestId("queue-lane-start-f1"));
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "batch_decision", itemId: "m1", itemIds: ["t2"] });
+  });
+
+  it("BTD-FR-ZBAB: with no ready item, Start… is disabled and no lane offers Start", () => {
+    renderQueue();
+    expect(screen.getByTestId("queue-start")).toBeDisabled();
+    expect(screen.queryByTestId("queue-lane-start-f1")).toBeNull();
+  });
+});

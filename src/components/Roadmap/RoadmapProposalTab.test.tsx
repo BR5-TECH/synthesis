@@ -415,10 +415,10 @@ describe("feature tabs and placeholders", () => {
   });
 
   it("TAB-FR-RHHY: a Factory kind with no surface yet shows a placeholder that names its subject", () => {
-    renderTab({ kind: "run", runId: "r-9" });
+    renderTab({ kind: "merge", itemId: "t-9" });
     const placeholder = screen.getByTestId("factory-tab-placeholder");
-    expect(placeholder).toHaveTextContent("Run");
-    expect(placeholder).toHaveTextContent("r-9");
+    expect(placeholder).toHaveTextContent("Merge decision");
+    expect(placeholder).toHaveTextContent("t-9");
   });
 
   it("RMP-FR-HRGM: the summary row of a roadmap proposal opens the roadmap proposal tab", async () => {

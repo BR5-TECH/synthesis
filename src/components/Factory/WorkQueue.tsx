@@ -54,6 +54,9 @@ export function WorkQueue({
     [data, planData, milestoneId, keep],
   );
   const move = useQueueMove({ state: data, onState, onReload });
+  // BTD-FR-ZBAB: the ready items of the milestone, which Start… offers to the batch decision.
+  const readyOf = (lane: QueueLane) => lane.chips.filter((c) => c.item.status === "ready").map((c) => c.itemId);
+  const ready = lanes.flatMap(readyOf);
   const [dragged, setDragged] = useState<string | null>(null);
 
   const ownLevel = data?.autonomy.milestones.find((m) => m.itemId === milestoneId)?.level ?? null;
@@ -186,6 +189,15 @@ export function WorkQueue({
           <option value="task">Task</option>
           <option value="defect">Defect</option>
         </select>
+        <button
+          type="button"
+          className="btn btn--sm"
+          disabled={ready.length === 0}
+          data-testid="queue-start"
+          onClick={() => onRoute({ kind: "batch_decision", itemId: milestoneId, itemIds: ready })}
+        >
+          Start…
+        </button>
         {spendData && (
           <span
             className="fac-queue__spend"
@@ -244,6 +256,17 @@ export function WorkQueue({
                 )}
                 {lane.tasksToApprove > 0 && (
                   <span className="badge badge--accent">{lane.tasksToApprove} to approve</span>
+                )}
+                {/* BTD-FR-ZBAB: Start on the ready items of one lane. */}
+                {!lane.toApprove && readyOf(lane).length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    data-testid={`queue-lane-start-${lane.itemId}`}
+                    onClick={() => onRoute({ kind: "batch_decision", itemId: milestoneId, itemIds: readyOf(lane) })}
+                  >
+                    Start
+                  </button>
                 )}
               </span>
             </div>

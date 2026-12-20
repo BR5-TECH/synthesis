@@ -1,0 +1,354 @@
+/**
+ * The run tab (`FRT-factory-run-tab.md`).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+const invokeMock = vi.fn();
+vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invokeMock(...args) }));
+const listeners: Record<string, ((event: { payload: unknown }) => void)[]> = {};
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async (name: string, handler: (event: { payload: unknown }) => void) => {
+    (listeners[name] ??= []).push(handler);
+    return () => {
+      listeners[name] = (listeners[name] ?? []).filter((h) => h !== handler);
+    };
+  }),
+}));
+const logInfo = vi.fn();
+vi.mock("../../../logging", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../logging")>();
+  return { ...actual, logInfo: (...args: Parameters<typeof actual.logInfo>) => (logInfo(...args), actual.logInfo(...args)) };
+});
+
+import { resetLogBufferForTest } from "../../../logging";
+import { resetAgentRegistry } from "../../../state/agentRegistry";
+import { resetDiscussionColumns } from "../../../state/discussionColumn";
+import { forgetEveryDraft, recallAnswer } from "../../../state/escalationDrafts";
+import { requestTabView, resetTabViewsForTest } from "../../../state/factoryTabRequests";
+import { configureFactoryShell, factoryTabId, resetFactoryTabsForTest, type FactoryShellRoutes } from "../../../state/factoryTabs";
+import { resetToasts } from "../../../state/toasts";
+import { factoryState, hldIndex, item, PLAN_DOC, spend } from "../../../test/factoryFixtures";
+import { makeRun } from "../../../test/graduationFixtures";
+import type { Discussion, FactoryState, FactoryTabTarget, GraduationRun, Spend } from "../../../types";
+import { FactoryTabView } from "./FactoryTabView";
+
+const DOC = {
+  ...PLAN_DOC,
+  items: [
+    ...PLAN_DOC.items,
+    { id: "t6", kind: "task" as const, name: "Inbox grouping", parentId: "f1" },
+    { id: "t7", kind: "task" as const, name: "Batch decision", parentId: "f1" },
+  ],
+};
+
+const ESCALATION = {
+  origin: "work" as const,
+  raisedAt: "2026-12-20T10:00:00Z",
+  reason: "The change request says durable, but not where.",
+  questions: [
+    {
+      position: 1,
+      question: "Where does the state live?",
+      options: [
+        { answer: "file", summary: "One JSON file", description: "Replaced atomically." },
+        { answer: "store", summary: "The SQLite store", description: "Next to the run queue." },
+      ],
+    },
+  ],
+};
+
+const PASSES = [
+  {
+    pass: 1,
+    status: "failed" as const,
+    task: "t",
+    verdict: "revise" as const,
+    findings: [{ severity: "major" as never, description: "Order of equal items is not stable", affectedFiles: [], correction: "" }],
+    startedAt: "2026-12-20T09:00:00Z",
+  },
+];
+
+let state: FactoryState;
+let runs: GraduationRun[];
+let milestoneSpend: Spend;
+let discussions: Discussion[];
+let routes: { [K in keyof FactoryShellRoutes]: ReturnType<typeof vi.fn> };
+
+const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1] as Record<string, unknown>);
+const emit = (name: string, payload: unknown = {}) => (listeners[name] ?? []).forEach((h) => h({ payload }));
+
+beforeEach(() => {
+  resetLogBufferForTest();
+  resetFactoryTabsForTest();
+  resetTabViewsForTest();
+  resetDiscussionColumns();
+  resetAgentRegistry();
+  resetToasts();
+  forgetEveryDraft();
+  logInfo.mockClear();
+  for (const k in listeners) delete listeners[k];
+  state = factoryState({
+    items: [
+      item("f1", "feature", { hld: ["FA-16"], changeRequest: null }),
+      item("t1", "task", { hld: ["FA-16"], status: "awaiting_author", runs: ["r1"], taskBranch: "task/fa16-t1" }),
+      item("t2", "task", { hld: ["FA-16"], status: "running", runs: ["r2"], taskBranch: "task/fa16-t2" }),
+      item("t6", "task", { hld: ["FA-16"], status: "failed", runs: ["r3"], taskBranch: "task/fa16-t3" }),
+      item("t7", "task", { hld: ["FA-16"], status: "held", heldFor: ["t1"] }),
+    ],
+    order: ["t1", "t2", "t6", "t7"],
+  });
+  runs = [
+    makeRun("r1", "awaiting_author", { escalation: ESCALATION as never, checkpoint: { pass: 2 } }),
+    makeRun("r2", "working"),
+    makeRun("r3", "failed", {
+      failure: { code: "review_budget", message: "x" } as never,
+      observability: { observabilityVersion: 1, currentStage: "review", stageCondition: "stopped", stageHistory: [], passes: PASSES },
+    }),
+  ];
+  milestoneSpend = spend({ scope: { kind: "milestone", itemId: "m1" }, limit: { money: 120, tokens: null } });
+  discussions = [];
+  invokeMock.mockReset();
+  invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
+    switch (cmd) {
+      case "append_log_records":
+        return Promise.resolve();
+      case "get_factory_state":
+        return Promise.resolve(structuredClone(state));
+      case "get_delivery_source":
+        return Promise.resolve({ kind: "file", flowId: "plan.flow.md", path: "plan.flow.md" });
+      case "load_artifact_contents_by_id":
+        return Promise.resolve({ body: JSON.stringify(DOC), checksum: "c" });
+      case "list_graduation_queue":
+        return Promise.resolve({ projectKey: "/p", runs: structuredClone(runs) });
+      case "get_graduation_capacity":
+        return Promise.resolve({ limit: 2, inUse: 1, waitingForSlot: [] });
+      case "get_project_agentic_stage_integrations":
+        return Promise.resolve({
+          work: { vendor: "claude_code", resolution: "inherited", overrideVendor: null },
+          review: { vendor: "codex", resolution: "inherited", overrideVendor: null },
+          choosable: ["claude_code", "codex"],
+        });
+      case "load_isolation_settings":
+        return Promise.resolve({ settings: { mode: "microsandbox" } });
+      case "load_factory_spend":
+        return Promise.resolve(milestoneSpend);
+      case "set_factory_limit":
+        milestoneSpend = { ...milestoneSpend, limit: args.limit as Spend["limit"], reached: false };
+        return Promise.resolve(milestoneSpend);
+      case "resume_factory":
+        state = { ...state, paused: null };
+        return Promise.resolve(structuredClone(state));
+      case "start_factory_runs":
+        return Promise.resolve({ started: args.itemIds, held: [], refused: [] });
+      case "pause_graduation_run":
+      case "discard_graduation_run":
+        return Promise.resolve(runs[1]);
+      case "load_hld_index":
+        return Promise.resolve({ ...hldIndex(), files: [{ path: "docs/HLD.md", component: null, missing: false, features: [{ id: "FA-16", title: "State", capability: null, line: 4, textHash: "h" }] }] });
+      case "get_factory_discussion_context":
+        return Promise.resolve({ slot: "floor", agent: null, entries: [{ kind: "isolation", label: "no source code", ref: null }] });
+      case "list_discussions":
+        return Promise.resolve(structuredClone(discussions));
+      case "list_project_agents":
+      case "list_agent_turns":
+      case "list_graduation_steering":
+        return Promise.resolve([]);
+      default:
+        return Promise.reject(new Error(`unexpected ${cmd}`));
+    }
+  });
+  routes = { openTab: vi.fn(), relabel: vi.fn(), close: vi.fn(), openFile: vi.fn(), openRun: vi.fn(), openRuns: vi.fn(), showPlanItem: vi.fn() };
+  configureFactoryShell(routes as unknown as FactoryShellRoutes);
+});
+afterEach(cleanup);
+
+const target = (runId: string): FactoryTabTarget => ({ kind: "run", runId });
+const renderTab = (runId = "r1") => render(<FactoryTabView target={target(runId)} />);
+
+describe("the rail", () => {
+  it("FRT-FR-RMCU, FRT-FR-BJFY: the tab opens on its run, and its label names the task, and failed where it failed", async () => {
+    renderTab("r1");
+    await screen.findByTestId("factory-run-tab");
+    await waitFor(() => expect(routes.relabel).toHaveBeenCalledWith(target("r1"), "Run FA-16 T1"));
+    cleanup();
+    renderTab("r3");
+    await waitFor(() => expect(routes.relabel).toHaveBeenCalledWith(target("r3"), "Run FA-16 T3 · failed"));
+  });
+
+  it("FRT-FR-VPNQ, FRT-FR-RXBH: the rail names the milestone and the slots, and each run with its badge and line", async () => {
+    renderTab();
+    const rail = await screen.findByTestId("frt-rail");
+    await waitFor(() => expect(rail).toHaveTextContent("Runs · Beta"));
+    await waitFor(() => expect(rail).toHaveTextContent("1 of 2 slots"));
+    expect(screen.getByTestId("frt-rail-r1")).toHaveTextContent("asks you");
+    expect(screen.getByTestId("frt-rail-r1")).toHaveTextContent("FA-16 T1");
+    expect(screen.getByTestId("frt-rail-r1")).toHaveTextContent("pass 2 · work");
+    expect(screen.getByTestId("frt-rail-r2")).toHaveTextContent("working");
+    expect(screen.getByTestId("frt-rail-r3")).toHaveTextContent("failed");
+  });
+
+  it("FRT-FR-TTJR: the Waiting group says why each item waits", async () => {
+    renderTab();
+    expect(await screen.findByTestId("frt-waiting")).toHaveTextContent("starts after T1 merges");
+  });
+
+  it("FRT-FR-MZIA: a rail row shows its run, and the runs are read again on a run event", async () => {
+    renderTab();
+    await userEvent.click(await screen.findByTestId("frt-rail-r2"));
+    expect(screen.getByTestId("frt-head")).toHaveTextContent("Card form");
+    const reads = calls("list_graduation_queue").length;
+    act(() => emit("graduation-run-changed", { runId: "r2", state: "working" }));
+    await waitFor(() => expect(calls("list_graduation_queue").length).toBeGreaterThan(reads));
+  });
+});
+
+describe("the main column", () => {
+  it("FRT-FR-GMSZ, FRT-FR-AYNV, FRT-FR-WNWQ: the header names the task and its branch; Pause pauses; Discard confirms first", async () => {
+    renderTab("r2");
+    const head = await screen.findByTestId("frt-head");
+    expect(head).toHaveTextContent("Card form");
+    expect(head).toHaveTextContent("FA-16 T2 · task/fa16-t2");
+    await userEvent.click(within(head).getByRole("button", { name: "Pause" }));
+    expect(calls("pause_graduation_run")).toEqual([{ runId: "r2" }]);
+    await userEvent.click(within(head).getByRole("button", { name: "Discard" }));
+    expect(calls("discard_graduation_run")).toHaveLength(0);
+    await userEvent.click(within(screen.getByTestId("frt-confirm")).getByRole("button", { name: "Discard run" }));
+    expect(calls("discard_graduation_run")).toEqual([{ runId: "r2" }]);
+    await waitFor(() => expect(logInfo).toHaveBeenCalledWith(["frontend"], "factory run discarded", { runId: "r2", outcome: "discarded" }));
+  });
+
+  it("FRT-FR-LVGG: Restart confirms that the branch and the change request stay, then starts the task again", async () => {
+    renderTab("r2");
+    await userEvent.click(within(await screen.findByTestId("frt-head")).getByRole("button", { name: "Restart" }));
+    expect(screen.getByTestId("frt-confirm")).toHaveTextContent("The branch stays, and the change request stays the same.");
+    await userEvent.click(within(screen.getByTestId("frt-confirm")).getByRole("button", { name: "Restart" }));
+    expect(calls("start_factory_runs")).toEqual([{ itemIds: ["t2"], hold: [] }]);
+    await waitFor(() => expect(logInfo).toHaveBeenCalledWith(["frontend"], "factory run restarted", { runId: "r2", outcome: "started" }));
+  });
+
+  it("FRT-FR-KFTA: the pass strip names each pass, then Review, Proof, and Merge", async () => {
+    renderTab();
+    const strip = await screen.findByTestId("frt-strip");
+    const names = within(strip).getAllByRole("listitem").map((li) => li.firstChild?.textContent);
+    expect(names.slice(-3)).toEqual(["Review", "Proof", "Merge"]);
+    expect(strip).toHaveTextContent("you decide");
+  });
+
+  it("FRT-FR-LNLO, FRT-FR-HBBT, FRT-FR-ZYLZ: a question renders the answering surface with Ask @agent and the checkpoint line", async () => {
+    renderTab();
+    expect(await screen.findByTestId("graduation-escalation")).toHaveTextContent("Where does the state live?");
+    const aside = screen.getByTestId("frt-answer-aside");
+    expect(aside).toHaveTextContent("The run continues from its checkpoint. Your answer is saved in the run record.");
+    await userEvent.click(within(aside).getByRole("button", { name: /^Ask @/ }));
+    expect(screen.getByTestId("frt-discussion")).toBeVisible();
+    expect(calls("add_comment")).toHaveLength(0);
+  });
+
+  it("FRT-FR-BJLJ: an agent message that names an option puts it in the answer, with the message as the note", async () => {
+    discussions = [
+      {
+        id: "d1",
+        target: { kind: "factory", surface: "run", subject: "r1" },
+        fragmentTarget: null,
+        comments: [{ id: "c1", author: { kind: "agent", agentId: "a1", handle: "architect" }, body: "Option 2 fits FA-16.", quotes: [], attachments: [], createdAt: "2026-12-20T10:01:00Z" }],
+        resolved: false,
+        createdAt: "x",
+        updatedAt: "x",
+      } as unknown as Discussion,
+    ];
+    renderTab();
+    await userEvent.click(await screen.findByRole("button", { name: "Put option 2 in my answer" }));
+    expect(recallAnswer("r1", 1)).toMatchObject({ selected: 2, note: "Option 2 fits FA-16." });
+    expect(calls("answer_graduation_escalation")).toHaveLength(0);
+  });
+
+  it("FRT-FR-QSTC: the live output names the sandbox and the branch it writes", async () => {
+    renderTab("r2");
+    const live = await screen.findByTestId("frt-live");
+    await waitFor(() => expect(live).toHaveTextContent("sandbox: microsandbox · writes task/fa16-t2"));
+    expect(live).toHaveTextContent("Live output · pass 1");
+  });
+
+  it("FRT-FR-VESF, FRT-FR-PZXM, FRT-FR-XAWL, FRT-FR-JAYF, FRT-FR-BAOS: a failed run shows the failure view in place of the live output", async () => {
+    renderTab("r3");
+    const view = await screen.findByTestId("frt-failure");
+    expect(screen.queryByTestId("frt-live")).toBeNull();
+    expect(view).toHaveTextContent("The work stays on its branch. Nothing is merged.");
+    expect(view).toHaveTextContent("Other runs continue.");
+    expect(screen.getByTestId("frt-verdict-1")).toHaveTextContent("revise · 1 finding · Order of equal items is not stable");
+    await waitFor(() => expect(screen.getByTestId("frt-verdict-1")).toHaveTextContent("Codex"));
+    for (const name of ["Answer and continue", "Restart the run", "Re-plan the task", "Amend the HLD"]) {
+      expect(view).toHaveTextContent(name);
+    }
+    expect(within(view).getByRole("button", { name: "Answer…" })).toBeDisabled();
+    expect(view).toHaveTextContent("A failed run cannot continue.");
+  });
+
+  it("FRT-FR-TEHT: Re-plan opens the change request tab, and Amend the HLD opens the cited feature", async () => {
+    renderTab("r3");
+    const view = await screen.findByTestId("frt-failure");
+    expect(view).toHaveTextContent("resets its approval");
+    await userEvent.click(within(view).getByRole("button", { name: "Re-plan" }));
+    await waitFor(() => expect(routes.openTab).toHaveBeenCalledWith({ kind: "change_request", itemId: "f1" }, "Change request"));
+    await userEvent.click(within(view).getByRole("button", { name: "Open the HLD" }));
+    await waitFor(() => expect(routes.openFile).toHaveBeenCalledWith("docs/HLD.md"));
+  });
+
+  it("FRT-FR-VESF, FRT-FR-BAOS: a run that spent its pass budget shows the failure view, and Answer goes to its Continue", async () => {
+    runs[0] = makeRun("r1", "awaiting_author", { checkpoint: { pass: 3, passLimit: 3, passFloor: 1 } });
+    renderTab();
+    const view = await screen.findByTestId("frt-failure");
+    expect(view).toHaveTextContent("did not end inside the pass budget");
+    await userEvent.click(within(view).getByRole("button", { name: "Answer…" }));
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-action")).toBe("continue"));
+  });
+});
+
+describe("the cost gate and the discussion", () => {
+  it("FRT-FR-HQHM, FRT-FR-RQTO, FRT-FR-RITP: a reached limit shows the banner; Keep paused collapses it and changes nothing", async () => {
+    milestoneSpend = { ...milestoneSpend, money: 120, reached: true };
+    renderTab();
+    const gate = await screen.findByTestId("frt-cost-gate");
+    expect(gate).toHaveTextContent("Cost gate: Beta has spent $120.00 of its $120.00 limit.");
+    expect(gate).toHaveTextContent("1 run in flight continues.");
+    expect(calls("load_factory_spend")).toContainEqual({ scope: { kind: "milestone", itemId: "m1" } });
+    await userEvent.click(within(gate).getByRole("button", { name: "Keep paused" }));
+    expect(screen.queryByTestId("frt-cost-gate")).toBeNull();
+    expect(calls("set_factory_limit")).toHaveLength(0);
+  });
+
+  it("FRT-FR-LXBY, FRT-FR-WNWQ: Raise limit sets the new limit, and a cleared gate offers Resume new runs", async () => {
+    milestoneSpend = { ...milestoneSpend, money: 120, reached: true };
+    state.paused = { reason: "cost_gate", at: "x" };
+    renderTab();
+    const gate = await screen.findByTestId("frt-cost-gate");
+    await userEvent.click(within(gate).getByRole("button", { name: "Raise limit…" }));
+    const money = within(gate).getByLabelText("Money limit, USD");
+    await userEvent.clear(money);
+    await userEvent.type(money, "150");
+    await userEvent.click(within(gate).getByRole("button", { name: "Set limit" }));
+    expect(calls("set_factory_limit")).toEqual([{ scope: { kind: "milestone", itemId: "m1" }, limit: { money: 150, tokens: null } }]);
+    await userEvent.click(await within(screen.getByTestId("frt-cost-gate")).findByRole("button", { name: "Resume new runs" }));
+    expect(calls("resume_factory")).toHaveLength(1);
+    expect(logInfo).toHaveBeenCalledWith(["frontend"], "factory limit raised", { runId: "r1", scope: "milestone", cleared: true });
+  });
+
+  it("FRT-FR-RMCU: an open on the cost gate shows a banner that the tab had collapsed", async () => {
+    milestoneSpend = { ...milestoneSpend, reached: true };
+    renderTab();
+    await userEvent.click(within(await screen.findByTestId("frt-cost-gate")).getByRole("button", { name: "Keep paused" }));
+    act(() => requestTabView(factoryTabId(target("r1")), "cost_gate"));
+    expect(await screen.findByTestId("frt-cost-gate")).toBeInTheDocument();
+  });
+
+  it("FRT-FR-VCUS: the discussion is of the surface run, or failure while the failure view shows", async () => {
+    renderTab();
+    await waitFor(() => expect(calls("get_factory_discussion_context")[0]).toMatchObject({ target: { kind: "factory", surface: "run", subject: "r1" } }));
+    await userEvent.click(screen.getByTestId("frt-rail-r3"));
+    await waitFor(() =>
+      expect(calls("get_factory_discussion_context")).toContainEqual(expect.objectContaining({ target: { kind: "factory", surface: "failure", subject: "r3" } })),
+    );
+  });
+});

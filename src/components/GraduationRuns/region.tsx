@@ -12,7 +12,7 @@
  * and the check state (GRU-FR-SOFY, GRU-FR-PXCW, GRU-FR-HZLV).
  */
 
-import { useMemo, type MutableRefObject } from "react";
+import { useMemo, type MutableRefObject, type ReactNode } from "react";
 
 import { logInfo } from "../../logging";
 import { formatSectionAddress } from "../../settingsWindow";
@@ -80,6 +80,7 @@ import { MergePaths, MergePublication, MergeResult } from "./merge";
 import { MilestoneList } from "./milestones";
 import { ProgressLine } from "./progressLine";
 import { PrSummaryResult } from "./prSummary";
+import { ProofLine } from "./proofLine";
 import { RunSteering } from "./runSteering";
 
 /**
@@ -127,6 +128,8 @@ export interface RunRegionProps {
   pressedRef: MutableRefObject<PressedAction | null>;
   openRestart: boolean;
   onRestartOpened: () => void;
+  /** FRT-FR-HBBT / FRT-FR-ZYLZ: what a host adds under the answering surface. */
+  escalationAside?: ReactNode;
 }
 
 /**
@@ -181,6 +184,7 @@ export function RunRegion({
   pressedRef,
   openRestart,
   onRestartOpened,
+  escalationAside,
 }: RunRegionProps) {
   const title = runTitle(run);
   const phase = changeRunPhase(run);
@@ -338,6 +342,9 @@ export function RunRegion({
           the path lists. Keyed by run and by name, as the list is
           (GRU-FR-AFSW). */}
       <RunSteering key={`steering:${run.id}`} run={run} onAnswered={onAnswered} />
+      {/* GRU-FR-DRXO / GRU-FR-UZRE / GRU-FR-GEAT / GRU-FR-IHCV: the proof of
+          delivery, under the stage row. */}
+      <ProofLine run={run} onChanged={onAnswered} />
 
       {/* GRU-FR-LBPR / GRU-FR-FZCN / GRU-FR-DBUS: a run resting on a blocker
           states it in either state that carries one. */}
@@ -450,6 +457,7 @@ export function RunRegion({
           onAnswered={onAnswered}
         />
       )}
+      {run.escalation && run.state === "awaiting_author" && escalationAside}
 
       {/* GRU-FR-NQLG: the decisions the author made during this run, once,
           read-only and collapsed. It is keyed by run, so another run starts

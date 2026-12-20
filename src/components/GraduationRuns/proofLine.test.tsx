@@ -1,0 +1,144 @@
+/**
+ * GRU-FR-DRXO / GRU-FR-UZRE / GRU-FR-GEAT / GRU-FR-IHCV / GRU-FR-YSTV: the
+ * proof line of a run, the `proving` state, and the restricted proof viewer.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { invoke } from "@tauri-apps/api/core";
+
+import { resetLogBufferForTest } from "../../logging";
+import { actionsFor, conditionSentence, isWorking, stageDescriptorsFor, stateLabelOf } from "../../state/graduation";
+import { makeRun } from "../../test/graduationFixtures";
+import { holdsQueue, isAgentWork } from "../../types";
+import { restrictedProofDocument, proofSize, PROOF_CSP } from "../ProofViewer";
+import { missingReason, ProofLine, proofRefusal } from "./proofLine";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+const invoked = vi.mocked(invoke);
+
+let answers: Record<string, () => Promise<unknown>>;
+
+beforeEach(() => {
+  resetLogBufferForTest();
+  answers = {};
+  invoked.mockReset();
+  invoked.mockImplementation((command: string) => {
+    if (command === "append_log_records") return Promise.resolve();
+    const answer = answers[command];
+    return answer ? answer() : Promise.reject(new Error(`unexpected command ${command}`));
+  });
+});
+afterEach(cleanup);
+
+describe("the proving state", () => {
+  it("GRU-FR-DRXO: a proving run is agent work that holds its queue, reads Proving, and offers Pause and Discard", () => {
+    const run = makeRun("r1", "proving");
+    expect(stateLabelOf(run)).toBe("Proving");
+    expect(conditionSentence(run)).toBe("Making the proof of delivery");
+    expect(actionsFor(run)).toEqual(expect.arrayContaining(["pause", "discard"]));
+    expect(actionsFor(run)).not.toContain("continue");
+    expect(holdsQueue("proving")).toBe(true);
+    expect(isAgentWork("proving")).toBe(true);
+    expect(isWorking("proving")).toBe(true);
+  });
+
+  it("GRU-FR-YSTV, GRU-FR-DRXO: a proving run keeps the four stages of every run in the same order", () => {
+    const ids = stageDescriptorsFor(makeRun("r1", "proving")).map((s) => s.id);
+    expect(ids).toEqual(stageDescriptorsFor(makeRun("r2", "working")).map((s) => s.id));
+    expect(ids).toHaveLength(4);
+  });
+});
+
+describe("ProofLine", () => {
+  it("GRU-FR-DRXO: a proving run says the proof is being made and that the work is committed, with no action", () => {
+    render(<ProofLine run={makeRun("r1", "proving", { proof: { state: "running" } })} onChanged={() => {}} />);
+    expect(screen.getByTestId("graduation-proof")).toHaveTextContent("Making the proof of delivery");
+    expect(screen.getByTestId("graduation-proof")).toHaveTextContent("already committed");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("GRU-FR-IHCV: a proof step that runs on a completed run has the line and no action; off renders nothing", () => {
+    const { rerender } = render(
+      <ProofLine run={makeRun("r1", "completed", { proof: { state: "running" } })} onChanged={() => {}} />,
+    );
+    expect(screen.getByTestId("graduation-proof")).toHaveTextContent("Making the proof of delivery");
+    expect(screen.queryByRole("button")).toBeNull();
+    rerender(<ProofLine run={makeRun("r1", "completed", { proof: { state: "off" } })} onChanged={() => {}} />);
+    expect(screen.queryByTestId("graduation-proof")).toBeNull();
+    rerender(<ProofLine run={makeRun("r1", "completed")} onChanged={() => {}} />);
+    expect(screen.queryByTestId("graduation-proof")).toBeNull();
+  });
+
+  it("GRU-FR-UZRE: a missing proof says why, and Make proof again invokes restart_proof_step", async () => {
+    const changed = vi.fn();
+    answers.restart_proof_step = () => Promise.resolve(makeRun("r1", "completed"));
+    render(
+      <ProofLine
+        run={makeRun("r1", "completed", { proof: { state: "missing", error: "timed_out" } })}
+        onChanged={changed}
+      />,
+    );
+    expect(screen.getByTestId("graduation-proof")).toHaveTextContent("Proof of delivery missing.");
+    expect(screen.getByTestId("graduation-proof")).toHaveTextContent("reached its time limit");
+    await userEvent.click(screen.getByRole("button", { name: "Make proof again" }));
+    expect(invoked).toHaveBeenCalledWith("restart_proof_step", { runId: "r1" });
+    expect(changed).toHaveBeenCalled();
+  });
+
+  it("GRU-FR-UZRE: a refused restart shows its reason in words on the line", async () => {
+    answers.restart_proof_step = () => Promise.reject("queue_busy");
+    render(
+      <ProofLine run={makeRun("r1", "completed", { proof: { state: "missing", error: "file_missing" } })} onChanged={() => {}} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Make proof again" }));
+    expect(await screen.findByTestId("graduation-proof-refusal")).toHaveTextContent("Another run holds the queue");
+  });
+
+  it("GRU-FR-GEAT: a saved proof shows its size, and Open proof reads read_proof into a sandboxed frame", async () => {
+    answers.read_proof = () =>
+      Promise.resolve({ path: ".synthesis/proofs/r1.html", html: "<html><head></head><body>Done</body></html>", size: 2048 });
+    render(
+      <ProofLine
+        run={makeRun("r1", "completed", { proof: { state: "saved", path: ".synthesis/proofs/r1.html", commit: "c1", size: 2048 } })}
+        onChanged={() => {}}
+      />,
+    );
+    expect(screen.getByTestId("graduation-proof")).toHaveTextContent("Proof of delivery · 2.0 KB");
+    await userEvent.click(screen.getByRole("button", { name: "Open proof" }));
+    expect(invoked).toHaveBeenCalledWith("read_proof", { runId: "r1" });
+    const frame = await screen.findByTestId("proof-viewer-frame");
+    expect(frame.getAttribute("sandbox")).toBe("");
+    expect(frame.getAttribute("srcdoc")).toContain(PROOF_CSP);
+    expect(screen.getByTestId("proof-viewer")).toHaveTextContent("Scripts and network loads are off.");
+    await userEvent.click(screen.getByRole("button", { name: "Close proof" }));
+    expect(screen.queryByTestId("proof-viewer")).toBeNull();
+  });
+
+  it("GRU-FR-GEAT: a refused read shows its reason in words", async () => {
+    answers.read_proof = () => Promise.reject({ code: "proof_not_saved", message: "x" });
+    render(<ProofLine run={makeRun("r1", "completed", { proof: { state: "saved", size: 10 } })} onChanged={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Open proof" }));
+    expect(await screen.findByTestId("graduation-proof-refusal")).toHaveTextContent("The proof is not saved.");
+  });
+});
+
+describe("the words and the guard", () => {
+  it("GRU-FR-UZRE: each missing reason and each refusal has words", () => {
+    for (const e of ["turn_failed", "timed_out", "launch_failed", "proof_asked_question", "file_missing", "not_html", null]) {
+      expect(missingReason(e)).toMatch(/\.$/);
+    }
+    expect(proofRefusal("proof_target_gone")).toContain("branch");
+    expect(proofRefusal({ code: "proof_not_missing" })).toContain("not missing");
+    expect(proofRefusal("something_else")).toContain("refused");
+  });
+
+  it("GRU-FR-GEAT: the guard goes first in the head, in a page with a head, with only a root, and with neither", () => {
+    expect(restrictedProofDocument("<html><head><title>x</title></head></html>")).toMatch(/<head><meta http-equiv="Content-Security-Policy"[^>]*><base target="_blank"><title>/);
+    expect(restrictedProofDocument("<html lang=en><body>x</body></html>")).toMatch(/^<html lang=en><head><meta /);
+    expect(restrictedProofDocument("<p>x</p>")).toMatch(/^<head><meta /);
+    expect(proofSize(12)).toBe("12 bytes");
+    expect(proofSize(3 * 1024 * 1024)).toBe("3.0 MB");
+  });
+});

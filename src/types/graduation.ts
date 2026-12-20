@@ -16,7 +16,7 @@ import type {
   ReviewFindingKind,
 } from "./planUpdates";
 
-/** GRD-FR-QJHM: the nine states a run stands in. */
+/** GRD-FR-QJHM: the ten states a run stands in. */
 export type GraduationRunState =
   /** Waiting for its stream. */
   | "queued"
@@ -24,6 +24,8 @@ export type GraduationRunState =
   | "working"
   /** A review turn is judging what the work turn wrote. */
   | "reviewing"
+  /** GRD-FR-YTVE: the work is committed; the proof turn writes the proof of delivery (POD). */
+  | "proving"
   /** An escalation, or a review that did not settle, waits on the author. */
   | "awaiting_author"
   /** A condition the author clears. */
@@ -52,6 +54,7 @@ export const TERMINAL_RUN_STATES: readonly GraduationRunState[] = [
 export const QUEUE_HOLDING_STATES: readonly GraduationRunState[] = [
   "working",
   "reviewing",
+  "proving",
   "blocked",
   "awaiting_author",
   "interrupted",
@@ -62,6 +65,7 @@ export const QUEUE_HOLDING_STATES: readonly GraduationRunState[] = [
 export const AGENT_WORK_STATES: readonly GraduationRunState[] = [
   "working",
   "reviewing",
+  "proving",
   "blocked",
 ];
 
@@ -651,6 +655,8 @@ export interface GraduationRun {
   runSummary?: RunSummary | null;
   /** GRD-FR-PXQN: empty until the run's work is on a branch. */
   landings?: Landing[];
+  /** POD contract: the proof of delivery. Absent from an older backend's answer, which reads as `off`. */
+  proof?: ProofRecord | null;
   /** GRD-FR-RVXK: one entry per revert of the run. */
   reverts?: Landing[];
   workTurns: number;
@@ -678,6 +684,38 @@ export interface GraduationRun {
   pendingPermissions?: PendingPermission[];
   createdAt: string;
   updatedAt: string;
+}
+
+/** POD contract: the state of the proof step of a run. */
+export type ProofState = "off" | "pending" | "running" | "saved" | "missing";
+
+/** POD-FR-VSOX: why a proof page is missing. */
+export type ProofError =
+  | "turn_failed"
+  | "timed_out"
+  | "launch_failed"
+  | "proof_asked_question"
+  | "file_missing"
+  | "not_html";
+
+/** POD contract: `ProofRecord`, the `proof` of a run. */
+export interface ProofRecord {
+  state: ProofState;
+  /** `.synthesis/proofs/<run id>.html`; saved alone. */
+  path?: string | null;
+  /** The commit that holds the page; saved alone. */
+  commit?: string | null;
+  /** Bytes; saved alone. */
+  size?: number | null;
+  /** Missing alone. */
+  error?: ProofError | string | null;
+}
+
+/** POD-FR-PVYT: the answer of `read_proof`. */
+export interface ProofPage {
+  path: string;
+  html: string;
+  size: number;
 }
 
 /** GRD-FR-LGDV: the project's whole run order. */

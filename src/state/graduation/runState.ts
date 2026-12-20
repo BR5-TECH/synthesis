@@ -20,6 +20,9 @@ export function stateLabel(state: GraduationRunState): string {
       return "Working";
     case "reviewing":
       return "In review";
+    case "proving":
+      // GRU-FR-DRXO: the proof step of POD-proof-of-delivery.md.
+      return "Proving";
     case "awaiting_author":
       return "Waiting on you";
     case "blocked":
@@ -103,8 +106,9 @@ export function actionsFor(run: GraduationRun): RunAction[] {
       break;
     case "working":
     case "reviewing":
+    case "proving":
       // GRD-FR-MDQZ: the author's own stop is accepted only while the run is
-      // doing agent work.
+      // doing agent work. GRU-FR-DRXO: the proof step is agent work too.
       offered.add("pause").add("discard");
       break;
     case "awaiting_author":
@@ -141,6 +145,7 @@ export function actionsFor(run: GraduationRun): RunAction[] {
     (run.commits ?? []).length > 0 &&
     run.state !== "working" &&
     run.state !== "reviewing" &&
+    run.state !== "proving" &&
     run.state !== "queued"
   ) {
     offered.add("revert");

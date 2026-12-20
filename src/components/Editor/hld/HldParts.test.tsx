@@ -193,14 +193,16 @@ describe("trace band", () => {
     ]);
   });
 
-  it("HLE-FR-JAHM: a count expands its rows, and a row opens its surface", async () => {
+  it("HLE-FR-JAHM, CRA-FR-TSGD: a count expands its rows, and a row opens its surface", async () => {
     render(<HldDocumentLayout hld={hldEditor({ selected: "FA-1" })}>doc</HldDocumentLayout>);
     await userEvent.click(screen.getByRole("button", { name: "1 change request" }));
     const list = screen.getByRole("list", { name: "1 change request" });
     expect(within(list).getByRole("button")).toHaveTextContent("BetaTokenizeawaiting merge");
     await userEvent.click(within(list).getByRole("button"));
-    // A change request route opens the Map on the item until its tab exists.
-    expect(routes.showPlanItem).toHaveBeenCalledWith("t1");
+    // CRA-FR-TSGD: a change request route opens the change request tab.
+    await waitFor(() =>
+      expect(routes.openTab).toHaveBeenCalledWith(expect.objectContaining({ kind: "change_request" }), "Change request"),
+    );
     expect(screen.queryByRole("list", { name: "1 change request" })).toBeNull();
   });
 

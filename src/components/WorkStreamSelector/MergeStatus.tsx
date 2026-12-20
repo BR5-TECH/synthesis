@@ -32,6 +32,9 @@ export function mergeRunWord(state: StreamMergeRunLink["state"]): string {
       return "reconciling";
     case "reviewing":
       return "being reviewed";
+    case "proving":
+      // POD-FR-LWJV: a merge run makes no proof step; the word is for the type alone.
+      return "being proved";
     case "blocked":
       return "blocked";
     case "interrupted":

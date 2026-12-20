@@ -180,10 +180,11 @@ describe("Factory routes", () => {
     expect(takeHldRequest("other/HLD.md")).toBeNull();
   });
 
-  it("HLE-FR-JAHM, RMP-FR-VHAE: a route from a tab opens the feature tab of a plan feature", () => {
+  it("HLE-FR-JAHM, RMP-FR-VHAE, FRT-FR-RMCU: a route from a tab opens the feature tab of a plan feature, and the run tab of a run", () => {
     routeFactoryFromTab({ kind: "plan_feature", itemId: "f1" });
     routeFactoryFromTab({ kind: "run", runId: "r1", view: "run" });
     expect(routes.openTab).toHaveBeenCalledWith({ kind: "plan_feature", itemId: "f1" }, "Feature");
-    expect(routes.openRun).toHaveBeenCalledWith("r1");
+    expect(routes.openTab).toHaveBeenCalledWith({ kind: "run", runId: "r1" }, "Run");
+    expect(routes.openRun).not.toHaveBeenCalled();
   });
 });

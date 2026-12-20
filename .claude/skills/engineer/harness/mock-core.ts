@@ -46,6 +46,7 @@ import {
 import { FLOW_PLAN_BODY, flowPlanInvoke, validateFlowPlan } from "./mock-flow-plan";
 import { deliveryInvoke } from "./mock-delivery";
 import { factoryInvoke } from "./mock-factory";
+import { factoryRunInvoke, factoryRunSeeds } from "./mock-factory-runs";
 import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke } from "./mock-factory-surfaces";
 import { arrivingPlanProposal, mapDiscussionsInvoke, planProposalComments } from "./mock-map-discussions";
 import { CALM_TEMPLATES } from "../../../../src/calm/templates";
@@ -7434,6 +7435,8 @@ graduationRuns.push(makeStreamRun(OPENSPEC_DEMO_RUN_FIELDS));
 // OCR-FR-VHQW / OCW-FR-JHAB: a completed rework run and a working apply run of
 // the demo change. See mock-openspec-runs.ts.
 graduationRuns.push(makeStreamRun(reworkRunFields()), makeStreamRun(applyRunFields()));
+// FRT-factory-run-tab.md / GRU-FR-DRXO..IHCV: the runs of the Factory stand-in. See mock-factory-runs.ts.
+graduationRuns.push(...factoryRunSeeds(makeStreamRun));
 (drafts as any[]).push({ ...OPENSPEC_DEMO_DRAFT });
 draftRecords[OPENSPEC_DEMO_DRAFT_ID] = { ...OPENSPEC_DEMO_RECORD };
 draftFiles[OPENSPEC_DEMO_DRAFT_ID] = [String(OPENSPEC_DEMO_RECORD.promptPath)];
@@ -9294,6 +9297,9 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   // FOR / DIB / SPL / HLI: the Factory region of the Dashboard and the Factory settings.
   const factory = factoryInvoke(cmd, a);
   if (factory !== NOT_HANDLED) return factory;
+  // POD-proof-of-delivery.md: the proof commands of the seeded Factory runs.
+  const factoryRun = factoryRunInvoke(cmd, a, graduationRuns);
+  if (factoryRun !== NOT_HANDLED) return factoryRun;
   // FLO-flow.md / DMS-delivery-machine-state.md: the delivery plan's state,
   // its overlaps, and the per-machine layout of each scope.
   const flowPlan = flowPlanInvoke(cmd, a);

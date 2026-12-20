@@ -1,0 +1,263 @@
+/**
+ * The pure parts of the change request tab (CRA), the batch decision (BTD),
+ * and the run tab (FRT).
+ */
+import { describe, expect, it } from "vitest";
+
+import { planOf } from "../../../state/factoryPlan";
+import { factoryState, item, PLAN_DOC, PLAN_RAW } from "../../../test/factoryFixtures";
+import { makeRun } from "../../../test/graduationFixtures";
+import type { FactoryItem, ProjectAgenticStageIntegrations } from "../../../types";
+import {
+  autonomyLine,
+  batchTitle,
+  freeSlots,
+  holdList,
+  limitLine,
+  pausedLine,
+  primaryLabel,
+  refusalWords,
+  startsCells,
+} from "./btdModel";
+import { approvalRefusal, countLine, crBadge, crKind, crPath, nextToApprove } from "./craModel";
+import {
+  budgetSpent,
+  costGateLine,
+  failureHeadline,
+  passStrip,
+  railBadge,
+  railRows,
+  showsFailure,
+  tabLabel,
+  verdictRows,
+  waitingRows,
+} from "./frtModel";
+import { layout } from "./EdgeDiagram";
+import { namedOptions } from "./optionTransfer";
+import {
+  edgesAmong,
+  overlapsAmong,
+  profileOf,
+  proposedAmong,
+  sameReviewer,
+  taskLabels,
+  tasksOf,
+} from "./tabModel";
+
+const plan = () =>
+  planOf(
+    {
+      ...PLAN_DOC,
+      items: PLAN_DOC.items.map((i) => (i.id === "t1" ? { ...i, footprint: ["src/a.ts"] } : i)),
+      edges: [{ id: "e1", from: "t1", to: "t2", type: "blocks" }],
+    },
+    PLAN_RAW,
+  );
+
+const INTEGRATIONS: ProjectAgenticStageIntegrations = {
+  work: { vendor: "claude_code", resolution: "inherited", overrideVendor: null },
+  review: { vendor: "codex", resolution: "overridden", overrideVendor: "codex" },
+  choosable: ["claude_code", "codex"],
+  backends: [],
+};
+
+describe("the shared model", () => {
+  it("CRA-FR-MNRU: the tasks of a feature in queue order; a defect is its own subject", () => {
+    const state = factoryState();
+    expect(tasksOf(state, plan(), "f1").map((i) => i.itemId)).toEqual(["t1", "t2"]);
+    expect(tasksOf(state, plan(), "x1").map((i) => i.itemId)).toEqual(["x1"]);
+    expect(taskLabels(state, plan()).get("t2")).toBe("T2");
+    expect(taskLabels(state, plan()).get("x1")).toBe("x1");
+  });
+
+  it("CRA-FR-VPAG, CRA-FR-WGYA, CRA-FR-MNJU: edges, proposed edges, and overlaps with no edge", () => {
+    const state = factoryState({
+      queueProposals: [
+        {
+          id: "qp1",
+          change: [
+            { kind: "add_edge", from: "t1", to: "t2" },
+            { kind: "add_edge", from: "t2", to: "t1" },
+            { kind: "set_priority", itemId: "t1", priority: "high" },
+          ],
+          agentId: "a",
+          commentRef: "c",
+          planRevision: "rev-1",
+          at: "x",
+        },
+      ],
+    });
+    const edges = edgesAmong(plan(), ["t1", "t2"]);
+    expect(edges).toEqual([{ from: "t1", to: "t2" }]);
+    expect(proposedAmong(state, ["t1", "t2"], edges)).toEqual([{ from: "t2", to: "t1", proposalId: "qp1" }]);
+    const overlaps = [
+      { items: ["t1", "t2"] as [string, string], paths: ["a"] },
+      { items: ["t3", "t2"] as [string, string], paths: ["b"] },
+      { items: ["t3", "t2"] as [string, string], paths: ["b"] },
+    ];
+    expect(overlapsAmong(overlaps, ["t1", "t2", "t3"], edges, state.order)).toEqual([{ a: "t2", b: "t3", paths: ["b"] }]);
+  });
+
+  it("CRA-FR-KTEJ, CRA-FR-CSWJ: a profile names its backend or reads project default; the same reviewer is told", () => {
+    const own = item("t1", "task", { profiles: { implementation: "codex", review: null } });
+    expect(profileOf(own, "implementation", INTEGRATIONS)).toEqual({ ref: "codex", words: "Codex", isDefault: false });
+    expect(profileOf(own, "review", INTEGRATIONS)).toEqual({ ref: "codex", words: "Codex", isDefault: true });
+    expect(sameReviewer(profileOf(own, "implementation", INTEGRATIONS), profileOf(own, "review", INTEGRATIONS))).toBe(true);
+    const other = item("t2", "task");
+    expect(sameReviewer(profileOf(other, "implementation", INTEGRATIONS), profileOf(other, "review", INTEGRATIONS))).toBe(false);
+    expect(profileOf(item("t3", "task", { profiles: { implementation: "claude_code:opus", review: null } }), "implementation", null).words).toBe(
+      "Claude Code · opus",
+    );
+  });
+
+  it("CRA-FR-VPAG: the diagram puts a blocked node in a later column and ends on a cycle", () => {
+    const placed = layout(
+      [
+        { id: "a", label: "T1" },
+        { id: "b", label: "T2" },
+      ],
+      [
+        { from: "a", to: "b" },
+        { from: "b", to: "a" },
+      ],
+    );
+    expect(placed).toHaveLength(2);
+    expect(layout([{ id: "a", label: "T1" }, { id: "b", label: "T2" }], [{ from: "a", to: "b" }])[1].x).toBeGreaterThan(0);
+  });
+});
+
+describe("the change request model", () => {
+  it("CRA-FR-OHWR, CRA-FR-DICC: badges and the count line", () => {
+    expect(crBadge(item("a", "task"))).toBe("approved");
+    expect(crBadge(item("a", "task", { approval: "proposed" }))).toBe("to approve");
+    expect(crBadge(item("a", "task", { approval: "scope_changed" }))).toBe("scope changed");
+    expect(crBadge(item("a", "task", { changeRequest: null }))).toBe("no change request");
+    expect(countLine([item("a", "task"), item("b", "task", { approval: "proposed" })])).toBe("2 change requests · 1 approved");
+  });
+
+  it("CRA-FR-FNIK: the next row that waits, from the top again", () => {
+    const rows: FactoryItem[] = [
+      item("a", "task", { approval: "proposed" }),
+      item("b", "task"),
+      item("c", "task", { approval: "proposed" }),
+    ];
+    expect(nextToApprove(rows, "a")).toBe("c");
+    expect(nextToApprove(rows, "c")).toBe("a");
+    expect(nextToApprove([item("a", "task")], "a")).toBeNull();
+  });
+
+  it("CRA-FR-BMKK, CRA-FR-BMYQ, CRA-FR-XXEZ: place, kind, and refusal words", () => {
+    expect(crPath({ kind: "draft", draftId: "d1" })).toBe(".synthesis/drafts/d1");
+    expect(crPath({ kind: "openspec", change: "add-x" })).toBe("openspec/changes/add-x");
+    expect(crKind({ kind: "openspec", change: "add-x" })).toBe("OpenSpec change");
+    expect(approvalRefusal({ code: "stale_plan" })).toContain("The plan changed since you read it");
+    expect(approvalRefusal("no_change_request")).toBe("This task has no change request yet");
+    expect(approvalRefusal({ code: "not_approvable" })).toBe("This item cannot be approved");
+  });
+});
+
+describe("the batch decision model", () => {
+  it("BTD-FR-UKLN, BTD-FR-UXFX: the title and the autonomy line", () => {
+    expect(batchTitle(4, "x")).toBe("Start 4 approved change requests?");
+    expect(batchTitle(1, "Card form")).toBe("Start Card form?");
+    expect(autonomyLine("step", 3)).toContain("Batch for this decision only. The project stays at Step by step.");
+    expect(autonomyLine("batch", 3)).toBe("Autonomy: Batch.");
+    expect(autonomyLine("step", 1)).toBe("Autonomy: Step by step.");
+  });
+
+  it("BTD-FR-TGXF, BTD-FR-MICJ, BTD-FR-YIZK: holds, Starts cells, and the primary action", () => {
+    const overlaps = [{ a: "t1", b: "t2", paths: ["p"] }, { a: "t1", b: "t3", paths: ["q"] }];
+    const hold = holdList(overlaps, new Map([["t1>t3", "run" as const]]));
+    expect(hold).toEqual([{ itemId: "t2", until: ["t1"] }]);
+    const rows = [item("t1", "task"), item("t2", "task"), item("t3", "task"), item("t4", "task", { status: "waiting", waitsOn: ["t1"] })];
+    const cells = startsCells(rows, new Set(["t2"]), 1, (id) => id.toUpperCase());
+    expect([...cells.values()]).toEqual(["now", "held", "when a slot is free", "after T1 merges"]);
+    expect(freeSlots({ limit: 3, inUse: 1, waitingForSlot: [] })).toBe(2);
+    expect(freeSlots({ limit: "unlimited", inUse: 1, waitingForSlot: [] })).toBeNull();
+    expect(primaryLabel(4, 1)).toBe("Start 3 now, hold 1");
+    expect(primaryLabel(3, 0)).toBe("Start 3 now");
+    expect(primaryLabel(1, 0)).toBe("Start");
+  });
+
+  it("BTD-FR-IPIW, BTD-FR-SCMZ, BTD-FR-XZFB: paused, limit, and refusal words", () => {
+    expect(pausedLine({ reason: "author", at: "x" })).toBe("New runs are paused by you.");
+    expect(
+      limitLine({ scope: { kind: "project" }, tokens: { input: 1, output: 1 }, money: 1, currency: "USD", runs: 1, runsWithoutMoney: 0, limit: { money: 120, tokens: null }, reached: true }, "Beta"),
+    ).toBe("Beta reached its limit of $120.00. New runs do not start.");
+    expect(refusalWords("paused")).toBe("New runs are paused.");
+    expect(refusalWords("not_approved")).toContain("not approved");
+    expect(refusalWords("odd")).toContain("odd");
+  });
+});
+
+describe("the run tab model", () => {
+  const passes = [
+    { pass: 1, status: "failed" as const, task: "t", verdict: "revise" as const, findings: [{ severity: "major" as never, description: "Order not stable", affectedFiles: [], correction: "" }], startedAt: "x" },
+    { pass: 2, status: "working" as const, task: "t", findings: [], startedAt: "x" },
+  ];
+
+  it("FRT-FR-RXBH: the rail badge of each state", () => {
+    expect(railBadge(makeRun("r", "awaiting_author"), null)).toBe("asks you");
+    expect(railBadge(makeRun("r", "reviewing"), null)).toBe("reviewing");
+    expect(railBadge(makeRun("r", "proving"), null)).toBe("proving");
+    expect(railBadge(makeRun("r", "failed"), null)).toBe("failed");
+    expect(railBadge(makeRun("r", "working"), item("t", "task", { status: "awaiting_merge" }))).toBe("merge");
+    expect(railBadge(makeRun("r", "working"), null)).toBe("working");
+  });
+
+  it("FRT-FR-VPNQ, FRT-FR-TTJR: the rail rows of a milestone and the Waiting group with reasons", () => {
+    const state = factoryState({
+      items: [
+        item("t1", "task", { runs: ["r1"], status: "running" }),
+        item("t2", "task", { status: "held", heldFor: ["t1"] }),
+        item("t3", "task", { status: "waiting", waitsOn: ["t1"] }),
+        item("x1", "defect", { status: "ready" }),
+      ],
+      order: ["t1", "t2", "t3", "x1"],
+      paused: { reason: "cost_gate", at: "x" },
+    });
+    const runs = new Map([["r1", makeRun("r1", "working")]]);
+    expect(railRows(state, plan(), "m1", runs, null).map((r) => r.run.id)).toEqual(["r1"]);
+    expect(waitingRows(state, plan(), "m1", (id) => id.toUpperCase()).map((w) => w.reason)).toEqual([
+      "starts after T1 merges",
+      "waits for T1",
+      "paused by the cost limit",
+    ]);
+  });
+
+  it("FRT-FR-KFTA: one step for each pass, then Review, Proof, Merge in words", () => {
+    const run = makeRun("r", "awaiting_author", { observability: { observabilityVersion: 1, currentStage: "working", stageCondition: "waiting", stageHistory: [], passes }, checkpoint: { pass: 2 } });
+    const steps = passStrip(run);
+    expect(steps.map((s) => s.name)).toEqual(["Pass 1", "Pass 2 · work", "Review", "Proof", "Merge"]);
+    expect(steps[1].words).toBe("awaiting author");
+    expect(steps[4].words).toBe("you decide");
+  });
+
+  it("FRT-FR-VESF, FRT-FR-BJFY, FRT-FR-PZXM, FRT-FR-XAWL: failure, label, headline, and verdicts", () => {
+    const spent = makeRun("r", "awaiting_author");
+    expect(budgetSpent(spent)).toBe(true);
+    expect(showsFailure(spent)).toBe(true);
+    expect(showsFailure(makeRun("r", "awaiting_author", { escalation: { origin: "work", raisedAt: "x", reason: "r", questions: [] } as never }))).toBe(false);
+    expect(tabLabel("FA-7 T2", makeRun("r", "failed"))).toBe("Run FA-7 T2 · failed");
+    expect(tabLabel("FA-7 T2", makeRun("r", "working"))).toBe("Run FA-7 T2");
+    const headline = failureHeadline(spent, ["FA-7 T3", "D-4"]);
+    expect(headline).toContain("did not end inside the pass budget");
+    expect(headline).toContain("Nothing is merged. 2 tasks wait: FA-7 T3, D-4. Other runs continue.");
+    const run = makeRun("r", "failed", { observability: { observabilityVersion: 1, currentStage: "working", stageCondition: "stopped", stageHistory: [], passes } });
+    expect(verdictRows(run)).toEqual([{ pass: 1, verdict: "revise", findings: 1, first: "Order not stable" }]);
+  });
+
+  it("FRT-FR-HQHM: the cost gate names the scope, the spend, the limit, and the runs in flight", () => {
+    const line = costGateLine(
+      { scope: { kind: "milestone", itemId: "m2" }, tokens: { input: 4_000_000, output: 900_000 }, money: 108, currency: "USD", runs: 9, runsWithoutMoney: 0, limit: { money: 120, tokens: null }, reached: true },
+      "M2",
+      2,
+    );
+    expect(line).toBe("Cost gate: M2 has spent $108.00 of its $120.00 limit. 4.9M tokens so far. New runs are paused. 2 runs in flight continue.");
+  });
+
+  it("FRT-FR-BJLJ: an agent message names the options of the open question", () => {
+    expect(namedOptions("Option 2 fits. Not option 9, and option 2 again; also option 1.", 3)).toEqual([2, 1]);
+    expect(namedOptions("No choice here.", 3)).toEqual([]);
+  });
+});

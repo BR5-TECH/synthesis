@@ -294,6 +294,7 @@ impl Fixture {
     }
 }
 
+mod batch;
 mod candidate_edits;
 mod deciding;
 mod diagram_hunks;

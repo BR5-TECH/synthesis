@@ -1,6 +1,8 @@
 /**
- * Accept all reads the proposal's changes once (DCR-FR-WBJL), and a single
- * decision reads them once (DCR-FR-WBJL, DCR-FR-QMTZ).
+ * Accept all of a kind that has no batch operation, which decides the changes
+ * one by one, reads the proposal's changes once (DCR-FR-WBJL), and a single
+ * decision reads them once (DCR-FR-WBJL, DCR-FR-QMTZ). The batch of a kind
+ * that has one is in `useProposalReview.batch.test.tsx`.
  */
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
@@ -87,7 +89,7 @@ beforeEach(() => {
   });
 });
 
-describe("Accept all of a proposal with many changes", () => {
+describe("Accept all of a proposal with many changes, one by one", () => {
   it("DCR-FR-CXZG, DCR-FR-WBJL: decides every change and reads the changes once after the last", async () => {
     const { hook, kind, accepted } = setup();
     await waitFor(() => expect(hook.result.current?.hunks).toHaveLength(COUNT));

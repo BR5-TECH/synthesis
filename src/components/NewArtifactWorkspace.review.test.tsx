@@ -163,10 +163,12 @@ const HUNKS = {
 
 /**
  * The backend, with each decision routed through `onDecide` so a case can
- * refuse one and take the others.
+ * refuse one and take the others. DCR-FR-CXZG: Accept all goes through
+ * `onBatch`, which throws the refusal of the first change or adds to the outcome.
  */
 function backend(opts: {
   onDecide?: (cmd: string, args: Record<string, unknown>) => void;
+  onBatch?: (hunkIds: string[]) => Record<string, unknown> | void;
   hunks?: unknown;
   proposal?: Record<string, unknown>;
 } = {}) {
@@ -198,6 +200,10 @@ function backend(opts: {
           commentId: undefined,
           originKind: "draft_discussion",
         };
+      case "accept_draft_change_hunks": {
+        const more = opts.onBatch?.((args?.hunkIds ?? []) as string[]);
+        return { proposal: record, originKind: "draft_discussion", ...more };
+      }
       case "dispatch_agent_turn":
         return { id: "turn-1", state: "running" };
       default:
@@ -334,29 +340,30 @@ describe("deciding one change at a time (DCR-FR-13, DCR-FR-14, DCR-FR-20)", () =
 });
 
 describe("the whole-proposal actions (DCR-FR-CXZG)", () => {
-  it("DCR-FR-CXZG: Accept all walks the changes in order and stops at the first refusal", async () => {
-    // Each acceptance is its own transaction, so a partial run has to leave the
-    // author looking at exactly what did and did not land.
-    const seen: string[] = [];
+  it("DCR-FR-CXZG, PCP-FR-XTSA: Accept all asks for every change in one call, in order, and the review moves to the change that stopped it", async () => {
+    // The author has to see exactly what landed and what did not.
     backend({
-      onDecide: (cmd, args) => {
-        if (cmd !== "accept_draft_change_hunk") return;
-        seen.push(String(args.hunkId));
-        if (args.hunkId === "h2") throw "anchor_lost";
-      },
+      onBatch: () => ({
+        proposal: proposal({
+          counts: { pending: 2, accepted: 1, rejected: 0, discussing: 0 },
+          ledger: [row("h1", "accepted"), row("h2"), row("h3")],
+        }),
+        stopped: { hunkId: "h2", error: "anchor_lost" },
+      }),
     });
     renderWorkspace();
     const bar = await reviewing();
 
     await userEvent.click(within(bar).getByRole("button", { name: "Accept all" }));
 
-    await waitFor(() => expect(seen).toEqual(["h1", "h2"]));
-    // The third is never asked for: it is still the author's to decide.
-    expect(seen).not.toContain("h3");
-    // DCR-FR-16: and the refusal says what happened, in words.
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      /no longer in the prompt/i,
-    );
+    // DCR-FR-16: the refusal says what happened, in words.
+    expect(await screen.findByRole("alert")).toHaveTextContent(/no longer in the prompt/i);
+    expect(callsTo("accept_draft_change_hunks")).toEqual([
+      { proposalId: "p1", hunkIds: ["h1", "h2", "h3"], feedback: null },
+    ]);
+    expect(callsTo("accept_draft_change_hunk")).toHaveLength(0);
+    // DCR-FR-CXZG: the review is on the change that stopped the batch.
+    expect(draftDiscussionState("d1").focusedHunkId).toBe("h2");
   });
 
   it("DCR-FR-CXZG: Reject all is one operation, not one per change", async () => {
@@ -413,11 +420,9 @@ describe("the discussion after a decision (DCR-FR-15, CVP-FR-CUKV)", () => {
     expect(getDiscussionSession("t1").atTail).toBe(true);
   });
 
-  it("DCR-FR-CXZG, CVP-FR-CUKV: Accept all asks once for each decision that landed, and not for the refused one", async () => {
+  it("DCR-FR-CXZG, CVP-FR-CUKV: an Accept all that stops at a refusal asks once for the batch that landed", async () => {
     backend({
-      onDecide: (cmd, args) => {
-        if (cmd === "accept_draft_change_hunk" && args.hunkId === "h2") throw "anchor_lost";
-      },
+      onBatch: () => ({ stopped: { hunkId: "h2", error: "anchor_lost" } }),
     });
     renderWorkspace();
     const bar = await reviewing();
@@ -426,7 +431,28 @@ describe("the discussion after a decision (DCR-FR-15, CVP-FR-CUKV)", () => {
     await userEvent.click(within(bar).getByRole("button", { name: "Accept all" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/no longer in the prompt/i);
+    // One batch is one decision of the author, so it asks once.
     expect(getDiscussionSession("t1")).toMatchObject({ atTail: true, footRequest: 1 });
+  });
+
+  it("DCR-FR-CXZG, PCP-FR-XTSA, CVP-FR-CUKV: an Accept all refused at its first change accepts nothing and leaves the discussion where the author left it", async () => {
+    backend({
+      onBatch: () => {
+        throw "anchor_lost";
+      },
+    });
+    renderWorkspace();
+    const bar = await reviewing();
+    setDiscussionScroll("t1", 100, false);
+    const historyBefore = callsTo("list_draft_history").length;
+
+    await userEvent.click(within(bar).getByRole("button", { name: "Accept all" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/no longer in the prompt/i);
+    expect(callsTo("accept_draft_change_hunks")).toHaveLength(1);
+    // Nothing landed, so no new version of the History is read.
+    expect(callsTo("list_draft_history")).toHaveLength(historyBefore);
+    expect(getDiscussionSession("t1")).toMatchObject({ atTail: false, footRequest: 0 });
   });
 
   it("CVP-FR-CUKV: a refused Reject all leaves the discussion where the author left it", async () => {
@@ -627,6 +653,7 @@ describe("an edit to a change (DCR-FR-25, DCR-FR-29)", () => {
       /rewritten elsewhere/i,
     );
     expect(callsTo("accept_draft_change_hunk")).toHaveLength(0);
+    expect(callsTo("accept_draft_change_hunks")).toHaveLength(0);
     // And the author's text is still there to choose.
     expect(hunkCandidateBuffers.get(key)?.text).toBe("my own rewrite");
 

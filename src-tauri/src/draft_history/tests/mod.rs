@@ -136,6 +136,7 @@ impl Fixture {
             &self.root,
             Acceptance {
                 hunk_id: None,
+                more_hunk_ids: Vec::new(),
                 resolves: true,
                 proposal,
                 candidate: &candidate.content,

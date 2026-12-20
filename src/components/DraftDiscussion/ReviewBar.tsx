@@ -168,9 +168,9 @@ export function ReviewBar({
         </div>
         <div className="spacer" />
         {/* DCR-FR-CXZG: the convenience path, not the primary one. Reject all
-            is one operation; Accept all walks the changes in order and stops
-            at the first it cannot apply, which is why the two are not a pair of
-            equal weights.
+            is one operation; Accept all is one batch that applies the changes
+            in order and stops at the first it cannot apply, which is why the
+            two are not a pair of equal weights.
 
             DCR-FR-11: one group, so the row wraps between the controls and the
             two whole-proposal actions rather than between the two of them. Split

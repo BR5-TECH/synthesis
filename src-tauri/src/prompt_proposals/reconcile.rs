@@ -74,17 +74,23 @@ where
         // the operation stopped on, so settling `accepted` is truthful either
         // way: the author activated Accept (a journal exists for no other
         // reason) and the file holds exactly the bytes they accepted.
-        let hunk_id = journal.hunk();
+        // PCP-FR-ZIHB: a batch acceptance settles every hunk it names.
+        let hunk_ids: Vec<String> = journal.hunks().into_iter().map(|hunk| hunk.id).collect();
         let mut settled = record.clone();
-        let row_accepted = settled
-            .ledger
-            .iter()
-            .find(|row| row.id == hunk_id)
-            .is_some_and(|row| row.state == HunkState::Accepted);
-        if !row_accepted {
-            if let Some(row) = settled.ledger.iter_mut().find(|row| row.id == hunk_id) {
-                row.state = HunkState::Accepted;
-                row.decided_at = Some(now_rfc3339());
+        let rows_accepted = hunk_ids.iter().all(|hunk_id| {
+            settled
+                .ledger
+                .iter()
+                .find(|row| &row.id == hunk_id)
+                .is_some_and(|row| row.state == HunkState::Accepted)
+        });
+        if !rows_accepted {
+            let now = now_rfc3339();
+            for row in settled.ledger.iter_mut() {
+                if hunk_ids.contains(&row.id) && row.state != HunkState::Accepted {
+                    row.state = HunkState::Accepted;
+                    row.decided_at = Some(now.clone());
+                }
             }
             ledger::resettle(&mut settled);
             settled.comment_owed = journal.resolves;

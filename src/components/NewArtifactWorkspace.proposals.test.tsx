@@ -49,6 +49,7 @@ import {
 import { resetProposalHunks } from "../state/proposalHunks";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
+import { otherCommand } from "../test/invokeMocks";
 
 const { stub } = makeStubs(invokeMock);
 
@@ -228,13 +229,13 @@ describe("a proposed change (NAW-FR-35)", () => {
     ).toBeNull();
   });
 
-  // DCR-FR-13 / NAW-FR-13, NAW-FR-42. The whole point of deciding a change inside
+  // DCR-FR-13 / DCR-FR-CXZG / NAW-FR-13, NAW-FR-42. The whole point of deciding a change inside
   // the document is that the document is already showing the passage — so it has
   // to be showing the accepted text the moment the decision lands. Nothing
   // watches a draft file for external change, and the Editor mounted on it has
   // no reason to load again, so the acceptance is the only thing that can put
   // the new bytes on screen.
-  it("DCR-FR-13, NAW-FR-13, NAW-FR-42: accepting one change writes the pending buffer first and shows the accepted text", async () => {
+  it("DCR-FR-13, DCR-FR-CXZG, NAW-FR-13, NAW-FR-42: accepting the one change from the review bar writes the pending buffer first and shows the accepted text", async () => {
     // The author has an unsaved edit in the prompt when they accept. The buffer
     // is written first, the backend rewrites the file, and the surface reads it
     // again — all of it while the tab stays open on the same document.
@@ -254,7 +255,7 @@ describe("a proposed change (NAW-FR-35)", () => {
           return [PROPOSAL];
         case "load_draft_change_proposal_hunks":
           return HUNKS;
-        case "accept_draft_change_hunk":
+        case "accept_draft_change_hunks":
           // The backend wrote the file, so the next read answers differently.
           body = "the accepted text";
           checksum = "c2";
@@ -274,7 +275,7 @@ describe("a proposed change (NAW-FR-35)", () => {
         case "dispatch_agent_turn":
           return { id: "turn-1", state: "running" };
         default:
-          return undefined;
+          return otherCommand(cmd);
       }
     });
     const { drafts } = renderWorkspace();
@@ -296,15 +297,15 @@ describe("a proposed change (NAW-FR-35)", () => {
       within(bar).getByRole("button", { name: "Accept all" }),
     );
 
-    // DCR-FR-13: one change, accepted on its own.
+    // DCR-FR-CXZG: one batch call, which names the one change of the proposal.
     await waitFor(() =>
       expect(
-        invokeMock.mock.calls.filter((c) => c[0] === "accept_draft_change_hunk"),
+        invokeMock.mock.calls.filter((c) => c[0] === "accept_draft_change_hunks"),
       ).toHaveLength(1),
     );
     expect(
-      invokeMock.mock.calls.find((c) => c[0] === "accept_draft_change_hunk")![1],
-    ).toEqual({ proposalId: "p1", hunkId: "h1", feedback: null });
+      invokeMock.mock.calls.find((c) => c[0] === "accept_draft_change_hunks")![1],
+    ).toEqual({ proposalId: "p1", hunkIds: ["h1"], feedback: null });
 
     // The surface itself, not the record behind it: this is the whole of what
     // the author sees.

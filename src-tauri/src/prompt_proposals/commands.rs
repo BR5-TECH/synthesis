@@ -282,6 +282,56 @@ where
     )
 }
 
+/// PCP-FR-ZIHB / PCP-FR-XTSA: accept the named hunks, in order, as one
+/// acceptance: one transaction, one file write, and one event.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn accept_prompt_change_hunks<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    proposal_id: String,
+    hunk_ids: Vec<String>,
+    feedback: Option<String>,
+    store: State<'_, GlobalSettingsStore>,
+    project: crate::project_scope::Scoped<'_, ProjectState>,
+    tracker: crate::project_scope::Scoped<'_, ContentTracker>,
+) -> Result<PromptDecisionOutcome, String>
+where
+    tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
+{
+    // PCP-FR-RDSM: the main branch write check, before the file is written.
+    crate::git::write_guard::commands::require_project_branch_write(
+        &app,
+        "accept_prompt_change_hunks",
+    )?;
+    let root = require_root(&project)?;
+    let repo_store = require_store(&project)?;
+    // CMS-FR-12 / PCP-FR-16: resolved before anything is written.
+    let by = comments::acting_participant(&store, &project)?;
+    let request = BatchRequest {
+        proposal_id: &proposal_id,
+        hunk_ids: &hunk_ids,
+        feedback: feedback.as_deref(),
+        by: &by,
+    };
+    let outcome = accept_batch(&app, &root, &repo_store, request, &tracker)
+        .inspect_err(|e| log_refusal(&app, "accept_hunks", e))?;
+    logging::log_info(
+        &app,
+        &BUFFER,
+        &[Domain::Backend],
+        "prompt change hunks accepted as one batch",
+        log_fields! {
+            "proposalId" => &proposal_id,
+            "asked" => hunk_ids.len(),
+            "accepted" => outcome.proposal.counts.accepted,
+            "stoppedAt" => outcome.stopped.as_ref().map(|s| s.hunk_id.as_str()).unwrap_or(""),
+            "stoppedBy" => outcome.stopped.as_ref().map(|s| s.error.as_str()).unwrap_or(""),
+            "resolved" => outcome.resolved,
+        },
+    );
+    Ok(outcome)
+}
+
 /// PCP-FR-RJHN: reject one hunk, writing nothing into the file.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
@@ -461,5 +511,6 @@ where
         resolved,
         comment_id,
         origin_kind: origin_kind_of(discussion),
+        stopped: None,
     })
 }

@@ -75,6 +75,55 @@ where
     decide_hunk(app, proposal_id, Some(hunk_id), Decision::Accept, feedback, store, project)
 }
 
+/// DCP-FR-DRYI: accept the named changes, in order, as one acceptance: one
+/// prompt write, one History version, and one event.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn accept_draft_change_hunks<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    proposal_id: String,
+    hunk_ids: Vec<String>,
+    feedback: Option<String>,
+    store: State<'_, GlobalSettingsStore>,
+    project: crate::project_scope::Scoped<'_, ProjectState>,
+) -> Result<DecisionOutcome, String>
+where
+    tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
+{
+    // DCP-FR-WGBN: the main branch write check, before any hunk is applied.
+    crate::git::write_guard::commands::require_project_branch_write(
+        &app,
+        "accept_draft_change_hunks",
+    )?;
+    let root = project.require_root()?;
+    let repo_store = project.require_store()?;
+    let by = comments::acting_participant(&store, &project)?;
+    let outcome = accept_hunks_in_process(
+        &app,
+        &root,
+        &repo_store,
+        &proposal_id,
+        &hunk_ids,
+        feedback.as_deref(),
+        &by,
+    )
+    .inspect_err(|e| log_refusal(&app, "accept_hunks", e))?;
+    crate::logging::log_info(
+        &app,
+        &BUFFER,
+        &[crate::logging::Domain::Backend],
+        "draft change hunks accepted as one batch",
+        crate::log_fields! {
+            "proposalId" => &proposal_id,
+            "asked" => hunk_ids.len(),
+            "accepted" => outcome.proposal.counts.accepted,
+            "stoppedAt" => outcome.stopped.as_ref().map(|s| s.hunk_id.as_str()).unwrap_or(""),
+            "stoppedBy" => outcome.stopped.as_ref().map(|s| s.error.as_str()).unwrap_or(""),
+        },
+    );
+    Ok(outcome)
+}
+
 /// DCP-FR-14: reject one change, writing nothing into the draft.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
@@ -265,5 +314,5 @@ where
     }
     // DCP-FR-14: nothing was written into the draft, so no `drafts-changed`.
     announce(&app, &BUFFER, &proposal, ProposalChangeCause::Decided);
-    Ok(DecisionOutcome { proposal, comment_id, origin_kind })
+    Ok(DecisionOutcome { proposal, comment_id, origin_kind, stopped: None })
 }

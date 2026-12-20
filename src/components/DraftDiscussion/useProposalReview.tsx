@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { participantName } from "../../types";
-import type { HunkCounts, HunkLedgerRow, Participant } from "../../types";
+import type { BatchStop, HunkCounts, HunkLedgerRow, Participant } from "../../types";
 import {
   closeComparison,
   closeComparisonOf,
@@ -47,6 +47,7 @@ import {
   type HunkSource,
 } from "../../state/proposalHunks";
 import { requestDiscussionFoot } from "../../state/discussionSession";
+import { logInfo } from "../../logging";
 
 /**
  * DCR-FR-31: why Accept is off for a change whose text the prompt lacks.
@@ -89,6 +90,14 @@ export interface ProposalReviewKind<P extends ReviewableProposal> {
    * handled a refusal itself and nothing more is to be done.
    */
   decide: (proposal: P, hunkId: string, how: "accept" | "reject") => Promise<boolean>;
+  /**
+   * DCR-FR-CXZG: accept the named changes, in order, as one batch. Resolves
+   * the change the batch stopped at, `undefined` when nothing stopped it, or
+   * `null` when nothing was decided and the kind handled that itself (a
+   * cancel). Rejects when the backend refused the whole batch. A kind without
+   * it accepts the changes one by one.
+   */
+  acceptMany?: (proposal: P, hunkIds: string[]) => Promise<BatchStop | undefined | null>;
   /** DCR-FR-CXZG: reject every change still undecided, as one operation. */
   decline: (proposal: P) => Promise<void>;
   /** DCR-FR-16: a typed refusal in words. */
@@ -286,27 +295,85 @@ export function useProposalReview<P extends ReviewableProposal>({
   );
 
   /**
-   * DCR-FR-CXZG: accept every undecided change, in order, stopping at the first
-   * refusal and leaving the ones after it undecided. DCR-FR-WBJL: the changes
-   * are read again once, after the last decision.
+   * DCR-FR-CXZG: accept every undecided change with one call, in order. The
+   * batch stops at the first refusal and leaves that change and the ones after
+   * it undecided. DCR-FR-WBJL: the changes are read again once, after the call.
    */
   const acceptAll = useCallback(async () => {
     if (pendingProposal === undefined) return;
     const id = pendingProposal.id;
-    let decided = 0;
-    // DCR-FR-WBJL: the events of the decisions start no read while this runs.
+    const acceptMany = kind.acceptMany;
+    // DCR-FR-WBJL: the event of the batch starts no read while it runs.
     const release = holdHunkReads(id);
-    try {
-      for (const row of undecidedRows) {
-        // DCR-FR-WBJL: the read comes once, after the last decision.
-        const landed = await decide(row.id, "accept", { reread: false });
-        if (!landed) return;
-        decided += 1;
+    let landed = false;
+    if (acceptMany === undefined) {
+      // A kind with no batch operation decides the changes one by one.
+      try {
+        for (const row of undecidedRows) {
+          if (!(await decide(row.id, "accept", { reread: false }))) return;
+          landed = true;
+        }
+      } finally {
+        release(landed);
       }
-    } finally {
-      release(decided > 0);
+      return;
     }
-  }, [undecidedRows, decide, pendingProposal]);
+    setDeciding(true);
+    setDecisionError(null);
+    try {
+      // DCR-FR-26 / DCR-FR-29: each edit still resting is brought forward
+      // first. A write that did not land ends the batch before that change.
+      const ids: string[] = [];
+      let unwritten: string | null = null;
+      for (const row of undecidedRows) {
+        const key = hunkKey(id, row.id);
+        if (!(await buffers.flush(key))) {
+          unwritten = buffers.get(key)?.conflict
+            ? "This edit has been rewritten elsewhere since you changed it. Choose which text to keep before deciding it."
+            : "Your rewrite of this edit could not be written, so it has not been decided.";
+          setFocusedHunk(reviewKey, row.id);
+          break;
+        }
+        ids.push(row.id);
+      }
+      if (ids.length === 0) {
+        if (unwritten !== null) setDecisionError(unwritten);
+        return;
+      }
+      const stopped = await acceptMany(pendingProposal, ids);
+      if (stopped === null) return;
+      landed = true;
+      // CVP-FR-CUKV / DCR-FR-15: a decision is a post of the author.
+      requestDiscussionFoot(pendingProposal.threadId);
+      const stopAt = stopped === undefined ? ids.length : ids.indexOf(stopped.hunkId);
+      const accepted = stopAt === -1 ? ids : ids.slice(0, stopAt);
+      // DCR-FR-25: a decided change has nothing left to edit.
+      for (const hunkId of accepted) buffers.drop(hunkKey(id, hunkId));
+      logInfo(["frontend"], "accepted the changes of a proposal as one batch", {
+        proposalId: id,
+        asked: ids.length,
+        accepted: accepted.length,
+        stopped: stopped?.error ?? null,
+      });
+      if (stopped !== undefined) {
+        // DCR-FR-CXZG / DCR-FR-16: the refusal is stated, and the review moves
+        // to the change that stopped the batch.
+        setDecisionError(kind.message(stopped.error));
+        setFocusedHunk(reviewKey, stopped.hunkId);
+      } else if (unwritten !== null) {
+        setDecisionError(unwritten);
+      } else {
+        // Every undecided change landed: the review rests on none of them.
+        setFocusedHunk(reviewKey, null);
+      }
+    } catch (e) {
+      // DCR-FR-16: the batch was refused whole, so nothing changed.
+      setDecisionError(kind.message(String(e)));
+    } finally {
+      setDeciding(false);
+      release(landed);
+    }
+  }, [undecidedRows, decide, pendingProposal, kind, buffers, reviewKey]);
 
   /** DCR-FR-CXZG: reject every change still undecided, as one operation. */
   const rejectAll = useCallback(async () => {

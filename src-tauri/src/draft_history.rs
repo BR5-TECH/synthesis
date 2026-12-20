@@ -310,6 +310,22 @@ pub(crate) struct Journal {
     agent: Participant,
     /// The acting human the decision comment is stamped with.
     comment_by: Participant,
+    /// DHS-FR-13 / DCP-FR-DRYI: the further hunks a batch acceptance settles
+    /// after `hunk_id`, each with the state it held before. Empty for an
+    /// acceptance of one hunk and on a journal an older build left.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    more_hunks: Vec<JournalHunk>,
+}
+
+/// DHS-FR-13: one further hunk of a batch acceptance, with the ledger row it
+/// held before, which a rollback restores.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct JournalHunk {
+    id: String,
+    prior_state: draft_proposals::hunks::HunkState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    prior_decided_at: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -672,6 +688,7 @@ fn stage_for_test(
         hunk_prior_decided_at: None,
         agent: proposal.agent.clone(),
         comment_by: by.clone(),
+        more_hunks: Vec::new(),
     };
     root.write_bytes_atomic(hist.join(JOURNAL_PRIOR), prior.as_bytes())
         .map_err(|e| e.to_string())?;
@@ -764,12 +781,27 @@ pub(crate) fn stage_hunk_prepared_for_test(
     hunk_id: &str,
     by: &Participant,
 ) -> Result<(), String> {
+    stage_hunks_prepared_for_test(root, draft_id, proposal, &[hunk_id], by)
+}
+
+/// [`stage_hunk_prepared_for_test`] for a batch acceptance of several hunks
+/// (DCP-FR-DRYI, DHS-FR-19).
+#[cfg(test)]
+pub(crate) fn stage_hunks_prepared_for_test(
+    root: &fs::RootFs,
+    draft_id: &str,
+    proposal: &DraftChangeProposal,
+    hunk_ids: &[&str],
+    by: &Participant,
+) -> Result<(), String> {
+    let hunk_id = hunk_ids[0];
+    let row_of = |id: &str| proposal.ledger.iter().find(|row| row.id == id);
     let hist = drafts::draft_dir(root, draft_id)?.join(drafts::HISTORY_DIR);
     let prompt = drafts::require_prompt(root, draft_id)?;
     let prior = root
         .read_bytes(drafts::draft_file_abs_path(root, draft_id, &prompt)?)
         .map_err(|e| e.to_string())?;
-    let row = proposal.ledger.iter().find(|row| row.id == hunk_id);
+    let row = row_of(hunk_id);
     let journal = Journal {
         operation_id: new_note_id(),
         draft_id: draft_id.to_string(),
@@ -792,14 +824,23 @@ pub(crate) fn stage_hunk_prepared_for_test(
         hunk_prior_decided_at: row.and_then(|row| row.decided_at.clone()),
         agent: proposal.agent.clone(),
         comment_by: by.clone(),
+        more_hunks: hunk_ids[1..]
+            .iter()
+            .filter_map(|id| row_of(id))
+            .map(|row| JournalHunk {
+                id: row.id.clone(),
+                prior_state: row.state,
+                prior_decided_at: row.decided_at.clone(),
+            })
+            .collect(),
     };
     root.write_bytes_atomic(hist.join(JOURNAL_PRIOR), &prior).map_err(|e| e.to_string())?;
     root.write_toml_atomic(hist.join(JOURNAL_FILE), &journal).map_err(|e| e.to_string())?;
-    draft_proposals::set_hunk_state(
+    draft_proposals::set_hunks_state(
         root,
         draft_id,
         &proposal.id,
-        hunk_id,
+        hunk_ids,
         draft_proposals::hunks::HunkState::Accepted,
     )?;
     Ok(())

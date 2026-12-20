@@ -55,16 +55,7 @@ where
     // PCP-FR-ZQAH / PCP-FR-RJHN: a rejection settles an undecided hunk, and an
     // acceptance an undecided or a rejected one. An accepted hunk is final.
     if let Some(hunk_id) = hunk {
-        let row = record.ledger.iter().find(|row| row.id == hunk_id).ok_or(ERR_HUNK_NOT_FOUND)?;
-        // PCP-FR-18: the agent took this hunk back, so it is not decided.
-        if row.state == HunkState::Withdrawn {
-            return Err(ERR_HUNK_WITHDRAWN.to_string());
-        }
-        let open = row.state.is_undecided()
-            || (decision == Decision::Accept && row.state == HunkState::Rejected);
-        if !open {
-            return Err(ERR_HUNK_ALREADY_DECIDED.to_string());
-        }
+        check_open(&record, hunk_id, decision)?;
     }
     // PCP-FR-RSLV: only the decision that leaves no hunk undecided appends a
     // comment.
@@ -100,8 +91,8 @@ where
             store,
             &record,
             Acceptance {
-                hunk_id,
-                resolves,
+                hunk_ids: &[hunk_id],
+                stopped: None,
                 thread_artifact: &thread_artifact,
                 discussion,
                 feedback,
@@ -143,6 +134,7 @@ where
             resolved: false,
             comment_id: None,
             origin_kind: origin_kind_of(discussion),
+            stopped: None,
         });
     }
 
@@ -179,7 +171,119 @@ where
         resolved: true,
         comment_id,
         origin_kind: origin_kind_of(discussion),
+        stopped: None,
     })
+}
+
+/// PCP-FR-ZQAH / PCP-FR-RJHN / PCP-FR-18: whether one hunk is open to a
+/// decision. A rejection settles an undecided hunk, and an acceptance an
+/// undecided or a rejected one. An accepted hunk is final.
+fn check_open(
+    record: &PromptChangeProposal,
+    hunk_id: &str,
+    decision: Decision,
+) -> Result<(), String> {
+    let row = record.ledger.iter().find(|row| row.id == hunk_id).ok_or(ERR_HUNK_NOT_FOUND)?;
+    // PCP-FR-18: the agent took this hunk back, so it is not decided.
+    if row.state == HunkState::Withdrawn {
+        return Err(ERR_HUNK_WITHDRAWN.to_string());
+    }
+    let open = row.state.is_undecided()
+        || (decision == Decision::Accept && row.state == HunkState::Rejected);
+    if !open {
+        return Err(ERR_HUNK_ALREADY_DECIDED.to_string());
+    }
+    Ok(())
+}
+
+/// What the author accepted as one batch (PCP-FR-ZIHB): the proposal, the
+/// hunks in order, the feedback, and who decided.
+pub(super) struct BatchRequest<'a> {
+    pub(super) proposal_id: &'a str,
+    pub(super) hunk_ids: &'a [String],
+    pub(super) feedback: Option<&'a str>,
+    pub(super) by: &'a Participant,
+}
+
+/// PCP-FR-ZIHB / PCP-FR-XTSA: accept the named hunks, in order, as one
+/// acceptance. The first hunk that is refused stops the batch; the hunks
+/// before it are accepted in the one transaction.
+pub(super) fn accept_batch<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    root: &fs::RootFs,
+    store: &fs::RootFs,
+    request: BatchRequest<'_>,
+    tracker: &ContentTracker,
+) -> Result<PromptDecisionOutcome, String>
+where
+    tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
+{
+    let BatchRequest { proposal_id, hunk_ids, feedback, by } = request;
+    let held = read_proposal(root, proposal_id)?;
+    // PCP-FR-14: as for one hunk, a batch is refused while an acceptance runs.
+    if is_accepting(proposal_id) {
+        return Err(ERR_ACCEPTANCE_IN_PROGRESS.to_string());
+    }
+    let _guard = artifact_lock(&held.artifact_id);
+    reconcile_locked(app, root, store, proposal_id)?;
+    let record = read_proposal(root, proposal_id)?;
+    if record.state != PromptProposalState::Pending {
+        return Err(ERR_ALREADY_DECIDED.to_string());
+    }
+    // PCP-FR-XTSA: the hunks are checked in order. The first that is refused
+    // ends the list, and a refusal of the first is the call's own error.
+    let mut open: Vec<&str> = Vec::with_capacity(hunk_ids.len());
+    let mut stopped = None;
+    // PCP-FR-12 / PCP-FR-BPII: whether the file takes a text hunk and a diagram
+    // hunk, read once for the batch.
+    let for_text = require_proposable_artifact(root, &record.artifact_id, false).map(|_| ());
+    let for_diagram = require_proposable_artifact(root, &record.artifact_id, true).map(|_| ());
+    // A hunk named twice is accepted once, where it is first named.
+    let mut named = std::collections::HashSet::new();
+    for hunk_id in hunk_ids.iter().filter(|id| named.insert(id.as_str())) {
+        // PCP-FR-12 / PCP-FR-BPII: each hunk must suit the file's type, as for
+        // the acceptance of one hunk.
+        let suited = check_open(&record, hunk_id, Decision::Accept).and_then(|()| {
+            if hunk_is_diagram(&record, Some(hunk_id)) {
+                for_diagram.clone()
+            } else {
+                for_text.clone()
+            }
+        });
+        match suited {
+            Ok(()) => open.push(hunk_id.as_str()),
+            Err(error) if open.is_empty() => return Err(error),
+            Err(error) => {
+                stopped = Some(BatchStop { hunk_id: hunk_id.clone(), error });
+                break;
+            }
+        }
+    }
+    if open.is_empty() {
+        return Err(ERR_HUNK_NOT_FOUND.to_string());
+    }
+    let (thread_artifact, discussion) = locate_thread(root, store, &record.thread_id)?;
+    // PCP-FR-16: checked before anything is written.
+    if comments::thread_at(store, thread_ref(&thread_artifact, discussion), &record.thread_id)?
+        .resolved
+    {
+        return Err(comments::ERR_DISCUSSION_RESOLVED.to_string());
+    }
+    accept_locked(
+        app,
+        root,
+        store,
+        &record,
+        Acceptance {
+            hunk_ids: &open,
+            stopped,
+            thread_artifact: &thread_artifact,
+            discussion,
+            feedback,
+            by,
+        },
+        tracker,
+    )
 }
 
 /// PCP-FR-HLDQ: hold one hunk for discussion, or release it. It decides

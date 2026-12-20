@@ -112,6 +112,9 @@ The surface on which an author decides what to do with the changes an agent has 
     - A new diagram that does not render shows its source and the error message in the viewer (DCR-FR-XNPE).
     - While the viewer is open, it follows the proposal on the terms of DCR-FR-GAFN. A hunk that an update leaves without a new diagram closes it.
     - Opening, zooming, panning, and closing the viewer are view state on the terms of DCR-FR-UKMP. When it closes, focus returns to the Zoom button, and to the document column where the Zoom button is no longer there.
+74. **DCR-FR-NRHK** A re-read of a proposal's changes keeps the changes of the last read in the review until the new read answers. The review shows no empty state, and it draws its decorations, chips, counts, and gutter marks again only when the answer differs from what it holds. A re-read that fails leaves the review as it was. Of reads issued for one proposal, the answer of the last one issued is the one the review keeps.
+75. **DCR-FR-QMTZ** Re-reads of one proposal's changes that are requested while a read of it runs fold into one further read that starts when the running one ends. A decision, the event of that decision, and an update that arrive together therefore cost the review one read after the running one, not one read each.
+76. **DCR-FR-WBJL** While **Accept all** runs, no decision and no event of a decision starts a read of the proposal's changes. **Accept all** reads them again once, after its last decision. This holds when **Accept all** stops at a refusal: the read is then made once, if any decision landed. A single **Accept** or **Reject** reads them once after that decision.
 
 ## User stories
 - As an author whose draft grew too big, I want the agent to propose the new drafts one at a time, so that I decide each one with the earlier ones in mind.

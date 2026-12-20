@@ -40,7 +40,12 @@ import {
   undecidedHunks,
   visitedHunks,
 } from "../../state/draftProposals";
-import { rereadHunks, useProposalHunks, type HunkSource } from "../../state/proposalHunks";
+import {
+  holdHunkReads,
+  rereadHunks,
+  useProposalHunks,
+  type HunkSource,
+} from "../../state/proposalHunks";
 import { requestDiscussionFoot } from "../../state/discussionSession";
 
 /**
@@ -203,7 +208,7 @@ export function useProposalReview<P extends ReviewableProposal>({
 
   /** DCR-FR-13 / DCR-FR-14: one decision, about one change. */
   const decide = useCallback(
-    async (hunkId: string, how: "accept" | "reject") => {
+    async (hunkId: string, how: "accept" | "reject", options?: { reread?: boolean }) => {
       if (pendingProposal === undefined) return false;
       const id = pendingProposal.id;
       setDeciding(true);
@@ -231,7 +236,8 @@ export function useProposalReview<P extends ReviewableProposal>({
         // DCR-FR-12: the review moves to the **next** undecided change, chosen
         // from the ledger as it stood when the decision was made.
         setFocusedHunk(reviewKey, nextUndecidedAfter(pendingProposal, hunkId));
-        rereadHunks(id, source);
+        // DCR-FR-WBJL: Accept all reads the changes once, after its last decision.
+        if (options?.reread !== false) rereadHunks(id, source);
         return true;
       } catch (e) {
         // DCR-FR-16: the document is byte-for-byte what it was and every change
@@ -281,14 +287,26 @@ export function useProposalReview<P extends ReviewableProposal>({
 
   /**
    * DCR-FR-CXZG: accept every undecided change, in order, stopping at the first
-   * refusal and leaving the ones after it undecided.
+   * refusal and leaving the ones after it undecided. DCR-FR-WBJL: the changes
+   * are read again once, after the last decision.
    */
   const acceptAll = useCallback(async () => {
-    for (const row of undecidedRows) {
-      const landed = await decide(row.id, "accept");
-      if (!landed) return;
+    if (pendingProposal === undefined) return;
+    const id = pendingProposal.id;
+    let decided = 0;
+    // DCR-FR-WBJL: the events of the decisions start no read while this runs.
+    const release = holdHunkReads(id);
+    try {
+      for (const row of undecidedRows) {
+        // DCR-FR-WBJL: the read comes once, after the last decision.
+        const landed = await decide(row.id, "accept", { reread: false });
+        if (!landed) return;
+        decided += 1;
+      }
+    } finally {
+      release(decided > 0);
     }
-  }, [undecidedRows, decide]);
+  }, [undecidedRows, decide, pendingProposal]);
 
   /** DCR-FR-CXZG: reject every change still undecided, as one operation. */
   const rejectAll = useCallback(async () => {

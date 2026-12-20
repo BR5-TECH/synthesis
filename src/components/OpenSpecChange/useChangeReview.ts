@@ -9,7 +9,7 @@
  * change after each decision, the refusal stated at the hunk, the toasts of a
  * close, and the event that moves the proposals on.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import * as api from "../../api";
 import { onChangeEditProposalsChanged } from "../../events";
@@ -92,6 +92,23 @@ export function useChangeReview(input: {
   const proposals = useChangeProposals(streamId, change);
   const pending = proposals.find((p) => p.state === "pending");
   const [refusal, setRefusal] = useState<HunkRefusal | null>(null);
+  /**
+   * OCW-FR-TAZJ: how many decisions of this tab are in flight. Each one reads
+   * the change and the proposals itself when it lands, so the event of such a
+   * decision reads nothing a second time.
+   */
+  const localDecisions = useRef(0);
+  /**
+   * OCW-FR-TAZJ: the decision this tab settled last, as text. The event of that
+   * decision can arrive after its result, and then it reads nothing a second time.
+   */
+  const settledProposal = useRef<string | null>(null);
+  /**
+   * OCW-FR-TAZJ: an event was left unread because a decision of this tab was
+   * running. The decision reads on its own result. When it ends with none, this
+   * is what makes the tab read the change and the proposals once.
+   */
+  const missedEvent = useRef(false);
   // OCW-FR-XJMR: while the plan questions stand, the chips are unavailable.
   const planHeld = usePlanProposal(streamId, change, pending?.id ?? null).held;
 
@@ -111,6 +128,17 @@ export function useChangeReview(input: {
         cause: payload.cause,
       });
       noteChangeProposalChanged(payload);
+      // OCW-FR-TAZJ: the decision of this tab reads on its own result, whether
+      // its event arrives before or after that result.
+      if (payload.cause === "decided") {
+        const own = settledProposal.current === JSON.stringify(payload.proposal);
+        if (own) settledProposal.current = null;
+        if (own) return;
+        if (localDecisions.current > 0) {
+          missedEvent.current = true;
+          return;
+        }
+      }
       void rereadChangeProposals(streamId, change);
       // A hunk accepted elsewhere wrote a file, so the change is read again.
       if (payload.cause === "decided" || payload.cause === "committed") onDecided();
@@ -161,6 +189,8 @@ export function useChangeReview(input: {
   const settle = useCallback(
     (outcome: ChangeDecisionOutcome, how: string) => {
       setRefusal(null);
+      settledProposal.current = JSON.stringify(outcome.proposal);
+      missedEvent.current = false;
       noteChangeProposalChanged({ streamId, change, proposal: outcome.proposal, cause: "decided" });
       void rereadChangeProposals(streamId, change);
       onDecided();
@@ -194,6 +224,18 @@ export function useChangeReview(input: {
     [streamId, change, onDecided, agents, retryCommit],
   );
 
+  /**
+   * OCW-FR-TAZJ: a decision of this tab ended. When it left an event unread
+   * and read nothing itself, the tab reads now.
+   */
+  const endDecision = useCallback(() => {
+    localDecisions.current -= 1;
+    if (localDecisions.current > 0 || !missedEvent.current) return;
+    missedEvent.current = false;
+    void rereadChangeProposals(streamId, change);
+    onDecided();
+  }, [streamId, change, onDecided]);
+
   /** OCW-FR-DTRX: a refusal, stated at its hunk. Nothing else moves. */
   const refuse = useCallback(
     async (proposalId: string, hunkId: string, error: unknown) => {
@@ -219,6 +261,7 @@ export function useChangeReview(input: {
       noun: "file",
       message: changeDecisionMessage,
       decide: async (proposal, hunkId, how) => {
+        localDecisions.current += 1;
         try {
           const outcome =
             how === "accept"
@@ -241,18 +284,23 @@ export function useChangeReview(input: {
           }
           await refuse(proposal.id, hunkId, error);
           return false;
+        } finally {
+          endDecision();
         }
       },
       decline: async (proposal) => {
+        localDecisions.current += 1;
         try {
           settle(await api.declineChangeEditProposal(proposal.id), "declined");
         } catch (error) {
           const first = proposal.hunks[0]?.id ?? "";
           await refuse(proposal.id, first, error);
+        } finally {
+          endDecision();
         }
       },
     }),
-    [streamId, change, settle, refuse, onDecided],
+    [streamId, change, settle, refuse, onDecided, endDecision],
   );
 
   const reviewable = useMemo(() => (pending ? asReviewable(pending) : undefined), [pending]);
@@ -297,6 +345,7 @@ export function useChangeReview(input: {
   const rejectAll = useCallback(async (): Promise<string | null> => {
     if (!pending) return null;
     if (planHeld) return PLAN_QUESTIONS_FIRST;
+    localDecisions.current += 1;
     try {
       const outcome = await api.declineChangeEditProposal(pending.id);
       settle(outcome, "declined");
@@ -312,8 +361,10 @@ export function useChangeReview(input: {
       return code.includes(CHANGE_PROPOSAL_ERRORS.streamBusy)
         ? streamBusyMessage(streamId)
         : changeDecisionMessage(code);
+    } finally {
+      endDecision();
     }
-  }, [pending, settle, streamId, planHeld]);
+  }, [pending, settle, streamId, planHeld, endDecision]);
 
   return { pending, review, pathOf, refusal, undecided, rejectAll, planHeld };
 }

@@ -186,7 +186,10 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 pdf-extract = "0.12"
 
 # DXP-FR-CPPT: the `docx` export of a DOC artifact is written with this crate.
-docx-rs = "0.4.22"
+# The newest release on crates.io (0.4.22) needs `zip` 8, which has open
+# security alerts. This commit of the upstream `main` branch needs `zip` 9.0.5.
+# Use a crates.io version again when a release needs `zip` 9.0.5 or newer.
+docx-rs = { git = "https://github.com/bokuweb/docx-rs", rev = "fec8542bd84c80c9b1807d2c5ed158b7809f706a" }
 # CMS-FR-WIIE: the unpacked size of a DOCX attachment is read from its central
 # directory before `docx-rs` reads it. The version `docx-rs` reads with, so
 # nothing is added to the build. The DXP-FR-CPPT tests read the

@@ -184,7 +184,7 @@ describe("a proposal whose changes quote Markdown (DCR-FR-LGHZ, DCR-FR-TSNW)", (
     await drawn(["h1", "h2", "h3"]);
     act(() => setFocusedHunk("d1", "h5"));
     expect(await screen.findByText(/not shown in the document/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /accept all/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /accept the rest/i })).toBeEnabled();
     expect(screen.getByRole("button", { name: /reject all/i })).toBeEnabled();
   });
 });

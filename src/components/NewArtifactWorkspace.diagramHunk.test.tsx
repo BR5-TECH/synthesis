@@ -302,7 +302,7 @@ describe("a diagram hunk the document cannot place (DCR-FR-BYSX, DCR-FR-31)", ()
     await screen.findByRole("region", { name: "Proposed edits" });
     expect(await screen.findByText(/not shown in the document/i)).toBeInTheDocument();
     expect(document.querySelector("[data-hunk]")).toBeNull();
-    expect(screen.getByRole("button", { name: /accept all/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /accept the rest/i })).toBeEnabled();
     expect(screen.getByRole("button", { name: /reject all/i })).toBeEnabled();
   });
 });
@@ -664,11 +664,11 @@ describe("a diagram hunk among the hunks of a proposal (DCR-FR-BYSX)", () => {
     expect(document.querySelector(".hunk--diagram .hunk__doc")).toBeNull();
   });
 
-  it("DCR-FR-BYSX, DCR-FR-CXZG: Accept all names the diagram hunk in its one call as it names a text hunk", async () => {
+  it("DCR-FR-BYSX, DCR-FR-CXZG: Accept the rest names the diagram hunk in its one call as it names a text hunk", async () => {
     backend([CHANGE, TEXT]);
     mount();
     await block("h1");
-    fireEvent.click(await screen.findByRole("button", { name: "Accept all" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Accept the rest" }));
     await waitFor(() => expect(callsTo("accept_draft_change_hunks")).toHaveLength(1));
     expect(callsTo("accept_draft_change_hunks")).toEqual([
       { proposalId: "p1", hunkIds: ["h1", "h2"], feedback: null },

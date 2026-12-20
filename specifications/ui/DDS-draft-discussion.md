@@ -98,7 +98,7 @@ At rest — both columns scroll on their own, the discussion pinned to the tail:
 │         (page on its recessed field)      │ │ ┌───────────────────────────────────────┐ │
 │         ── fragment discussions below ──    │ │ │ Reply to @Olaf…                    ➤  │ │
 ├───────────────────────────────────────────┤ │ └───────────────────────────────────────┘ │
-│ edit 1 of 3 [‹ ⌥↑][› ⌥↓]    [Reject all][Accept all] │                                  │
+│ edit 1 of 3 [‹ ⌥↑][› ⌥↓][Reject all][Accept the rest] │                                  │
 └───────────────────────────────────────────┴─┴─┴───────────────────────────────────────┴─┘
 ```
 

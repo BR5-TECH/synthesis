@@ -2,7 +2,7 @@
  * The writes of the New Artifact workspace that ask for the confirmation on a
  * main branch (`../../specifications/ui/MBW-main-branch-write.md` MBW-FR-DBGA,
  * MBW-FR-XBJS, MBW-FR-ILFN): the accept of a change of the draft's proposal,
- * Accept all of its changes (`DCR-draft-change-review.md` DCR-FR-CXZG), and the
+ * Accept the rest of its changes (`DCR-draft-change-review.md` DCR-FR-CXZG), and the
  * rename of the draft from the title of its tab.
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
@@ -183,7 +183,7 @@ describe("the writes of the draft workspace on a main branch (MBW-FR-DBGA)", () 
     expect(reads.confirms).toEqual(["main"]);
   });
 
-  it("DCR-FR-CXZG, MBW-FR-DBGA, MBW-FR-XBJS: Accept all asks for the confirmation once for the whole batch, a cancel invokes no accept, and a confirm invokes the batch once", async () => {
+  it("DCR-FR-CXZG, MBW-FR-DBGA, MBW-FR-XBJS: Accept the rest asks for the confirmation once for the whole batch, a cancel invokes no accept, and a confirm invokes the batch once", async () => {
     const reads = scriptedReads(mainGuard());
     proposalBackend();
     renderWorkspace();
@@ -191,7 +191,7 @@ describe("the writes of the draft workspace on a main branch (MBW-FR-DBGA)", () 
     const bar = await screen.findByRole("region", { name: "Proposed edits" });
     await waitFor(() => expect(callsTo("load_draft_change_proposal_hunks")).toHaveLength(1));
 
-    await userEvent.click(within(bar).getByRole("button", { name: "Accept all" }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Accept the rest" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("You asked to accept a change.");
     expect(callsTo("accept_draft_change_hunks")).toHaveLength(0);
@@ -200,7 +200,7 @@ describe("the writes of the draft workspace on a main branch (MBW-FR-DBGA)", () 
     expect(callsTo("accept_draft_change_hunks")).toHaveLength(0);
     expect(reads.confirms).toEqual([]);
 
-    const acceptAll = within(bar).getByRole("button", { name: "Accept all" });
+    const acceptAll = within(bar).getByRole("button", { name: "Accept the rest" });
     await waitFor(() => expect(acceptAll).toBeEnabled());
     await userEvent.click(acceptAll);
     await userEvent.click(await screen.findByRole("button", { name: "Confirm write to main" }));

@@ -25,6 +25,7 @@ import {
 } from "../DraftDiscussion/useProposalReview";
 import type { EditorReview } from "../Editor/props";
 import { hunkCandidateBuffers } from "../../state/candidateBuffers";
+import { noteProposalChanged } from "../../state/draftProposals";
 import { runMainBranchWrite, WRITE_CANCELLED } from "../../state/mainBranchWrite";
 
 export function useDraftReview({
@@ -83,6 +84,10 @@ export function useDraftReview({
         } else {
           outcome = await api.rejectDraftChangeHunk(pending.id, hunkId);
         }
+        // DCR-FR-CXZG: the record moves with the decision's own answer, so
+        // Accept the rest never names a change decided a moment ago while the
+        // event that reports it is still on its way.
+        noteProposalChanged({ draftId, proposal: outcome.proposal });
         loadHistory();
         // DCR-FR-15: the decision that leaves nothing undecided is the one that
         // appended a comment. An unresolving decision carries no `commentId`
@@ -91,7 +96,7 @@ export function useDraftReview({
         void dispatchDecision(pending, outcome, undefined, agents, "");
         return true;
       },
-      // DCR-FR-CXZG / DCP-FR-DRYI: Accept all is one acceptance, so the
+      // DCR-FR-CXZG / DCP-FR-DRYI: Accept the rest is one acceptance, so the
       // prompt, the History, and the discussion each move once.
       acceptMany: async (pending, hunkIds) => {
         if (path !== null) await flushBeforeApply(path);
@@ -100,6 +105,7 @@ export function useDraftReview({
           api.acceptDraftChangeHunks(pending.id, hunkIds),
         );
         if (written === WRITE_CANCELLED) return null;
+        noteProposalChanged({ draftId, proposal: written.proposal });
         if (path !== null) reloadAfterApply(path);
         loadHistory();
         // DCR-FR-15: a batch that resolved the proposal carries the comment.

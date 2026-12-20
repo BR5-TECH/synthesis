@@ -17,7 +17,7 @@ fn write_hunks(fx: &Fixture, proposal_id: &str, doc: &HunkDocument) {
 /// A proposal as an older build left it: a whole-document candidate in
 /// `<id>.content`, with no hunk document beside it. Such a proposal arrives
 /// through Git long after this build stopped writing them (DCP-FR-QLMH).
-fn make_legacy(fx: &Fixture, proposal_id: &str, candidate: &str) {
+pub(super) fn make_legacy(fx: &Fixture, proposal_id: &str, candidate: &str) {
     let dir = fx.proposals_dir();
     fx.root
         .write_text_atomic(dir.join(format!("{proposal_id}.content")), candidate)
@@ -47,7 +47,7 @@ fn replace(before: &str, after: &str) -> crate::draft_proposals::hunks::Proposed
 /// This is what actually arrives on a pull (DCP-FR-02), and the shape every
 /// legacy claim has to hold against — a fixture that kept the ledger would be
 /// testing this build's own writer.
-fn strip_to_old_record(fx: &Fixture, proposal_id: &str) {
+pub(super) fn strip_to_old_record(fx: &Fixture, proposal_id: &str) {
     let path = fx.proposals_dir().join(format!("{proposal_id}.toml"));
     let text = fx.root.read_text(&path).expect("record");
     let mut kept: Vec<&str> = Vec::new();

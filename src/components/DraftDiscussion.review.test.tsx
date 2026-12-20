@@ -203,7 +203,7 @@ describe("the review bar (DCR-FR-11)", () => {
         onRejectAll={onRejectAll}
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: "Accept all" }));
+    await userEvent.click(screen.getByRole("button", { name: "Accept the rest" }));
     await userEvent.click(screen.getByRole("button", { name: "Reject all" }));
     expect(onAcceptAll).toHaveBeenCalledTimes(1);
     expect(onRejectAll).toHaveBeenCalledTimes(1);
@@ -232,7 +232,7 @@ describe("the review bar (DCR-FR-11)", () => {
         onRejectAll={onRejectAll}
       />,
     );
-    expect(screen.getByRole("button", { name: "Accept all" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Accept the rest" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Reject all" })).toBeDisabled();
   });
 
@@ -258,7 +258,7 @@ describe("the review bar (DCR-FR-11)", () => {
       "The draft file could not be written. Nothing was changed.",
     );
     // Retried without retyping anything: the actions are still live.
-    expect(screen.getByRole("button", { name: "Accept all" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Accept the rest" })).toBeEnabled();
   });
 
   it("DCR-FR-16: a decision in flight turns both whole-proposal actions off", () => {
@@ -279,7 +279,7 @@ describe("the review bar (DCR-FR-11)", () => {
         onRejectAll={vi.fn()}
       />,
     );
-    expect(screen.getByRole("button", { name: "Accept all" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Accept the rest" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Reject all" })).toBeDisabled();
   });
 });
@@ -846,7 +846,7 @@ describe("a change the review cannot draw (DCR-FR-31)", () => {
     expect(screen.getByText(/not shown in the document/i)).toBeInTheDocument();
     // Still decidable: the backend can decide a change this surface cannot draw,
     // and rejecting is how the author clears it.
-    expect(screen.getByRole("button", { name: "Accept all" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Accept the rest" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Reject all" })).toBeEnabled();
   });
 

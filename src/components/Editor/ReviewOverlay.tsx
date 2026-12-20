@@ -47,6 +47,12 @@ export function ReviewOverlay({
           ? (opener) => review.onCompare?.(focused.id, opener, hostRef.current)
           : undefined
       }
+      // DCR-FR-TLXH: the viewer of the new diagram, on the same terms.
+      onZoom={
+        review.onZoom
+          ? (opener) => review.onZoom?.(focused.id, opener, hostRef.current)
+          : undefined
+      }
     />
   );
 }

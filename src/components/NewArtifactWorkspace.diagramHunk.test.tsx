@@ -486,6 +486,153 @@ describe("the Compare button and the comparison pop-up (DCR-FR-HBTM, DCR-FR-ESIY
   });
 });
 
+describe("the Zoom button and the viewer of the proposed diagram (DCR-FR-TLXH)", () => {
+  const ZOOM = "View proposed diagram";
+  const viewerDialog = () => screen.getByRole("dialog", { name: "View Mermaid diagram" });
+
+  async function viewerSource(): Promise<string> {
+    const svg = await waitFor(() => {
+      const found = viewerDialog().querySelector(".mermaid-diagram svg");
+      expect(found).not.toBeNull();
+      return found as SVGElement;
+    });
+    return svg.getAttribute("data-source") ?? "";
+  }
+
+  it("DCR-FR-TLXH: Zoom opens a viewer with the new diagram alone, and no Accept or Reject", async () => {
+    backend([CHANGE]);
+    mount();
+    await block();
+    fireEvent.click(await screen.findByRole("button", { name: ZOOM }));
+    expect(viewerDialog()).toHaveAttribute("aria-modal", "true");
+    expect(await viewerSource()).toContain("B --> C");
+    expect(within(viewerDialog()).queryByRole("button", { name: "Accept" })).toBeNull();
+    expect(within(viewerDialog()).queryByRole("button", { name: "Reject" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Compare diagrams" })).toBeNull();
+  });
+
+  it("DCR-FR-TLXH: an addition can be zoomed", async () => {
+    backend([ADDITION]);
+    mount();
+    await block();
+    fireEvent.click(await screen.findByRole("button", { name: ZOOM }));
+    expect(await viewerSource()).toContain("X --> Y");
+  });
+
+  it("DCR-FR-TLXH: a removal has no Zoom button, because it has no new diagram", async () => {
+    backend([REMOVAL]);
+    mount();
+    await block();
+    expect(await screen.findByRole("button", { name: "Compare diagrams" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: ZOOM })).toBeNull();
+  });
+
+  it("DCR-FR-TLXH, DCR-FR-UKMP: Escape and Close decide nothing, write nothing, and return the focus to Zoom", async () => {
+    backend([CHANGE]);
+    mount();
+    await block();
+    const zoom = await screen.findByRole("button", { name: ZOOM });
+    fireEvent.click(zoom);
+    fireEvent.keyDown(within(viewerDialog()).getByRole("img", { name: "Mermaid diagram" }), {
+      key: "Escape",
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(zoom).toHaveFocus();
+
+    fireEvent.click(zoom);
+    fireEvent.click(within(viewerDialog()).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(zoom).toHaveFocus();
+
+    await letWriteLand();
+    expect(callsTo("accept_draft_change_hunk")).toEqual([]);
+    expect(callsTo("reject_draft_change_hunk")).toEqual([]);
+    expect(callsTo("save_draft_file_contents")).toEqual([]);
+  });
+
+  it("DCR-FR-TLXH, DCR-FR-GAFN: a hunk decided elsewhere closes the viewer", async () => {
+    const record = backend([CHANGE]);
+    mount();
+    await block();
+    fireEvent.click(await screen.findByRole("button", { name: ZOOM }));
+    viewerDialog();
+
+    act(() =>
+      noteProposalChanged({
+        draftId: "d1",
+        proposal: { ...proposal([CHANGE], "accepted"), id: record.id },
+        cause: "decided",
+      } as never),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(callsTo("accept_draft_change_hunk")).toEqual([]);
+  });
+
+  it("DCR-FR-TLXH, DCR-FR-GAFN: an update that changes the hunk draws the new source in the open viewer", async () => {
+    backend([CHANGE]);
+    mount();
+    await block();
+    fireEvent.click(await screen.findByRole("button", { name: ZOOM }));
+    expect(await viewerSource()).toContain("B --> C");
+
+    const revised: Hunk = {
+      ...CHANGE,
+      revision: 1,
+      after: "```mermaid\nflowchart TD\n  A --> B\n  B --> D\n```",
+    };
+    backend([revised]);
+    act(() =>
+      noteProposalChanged({
+        draftId: "d1",
+        proposal: proposal([revised]),
+        cause: "updated",
+      } as never),
+    );
+    await waitFor(() =>
+      expect(
+        viewerDialog().querySelector(".mermaid-diagram svg")?.getAttribute("data-source"),
+      ).toContain("B --> D"),
+    );
+    expect(viewerDialog()).toBeInTheDocument();
+  });
+
+  it("DCR-FR-TLXH, DCR-FR-GAFN: an update that turns the hunk into a removal closes the viewer", async () => {
+    backend([CHANGE]);
+    mount();
+    await block();
+    fireEvent.click(await screen.findByRole("button", { name: ZOOM }));
+    viewerDialog();
+
+    const removal: Hunk = { ...REMOVAL, revision: 1 };
+    backend([removal]);
+    act(() =>
+      noteProposalChanged({
+        draftId: "d1",
+        proposal: proposal([removal]),
+        cause: "updated",
+      } as never),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("DCR-FR-TLXH, DCR-FR-UKMP: where the hunk is decided elsewhere, the focus does not fall to the page", async () => {
+    const record = backend([CHANGE]);
+    mount();
+    await block();
+    fireEvent.click(await screen.findByRole("button", { name: ZOOM }));
+    viewerDialog();
+    act(() =>
+      noteProposalChanged({
+        draftId: "d1",
+        proposal: { ...proposal([CHANGE], "accepted"), id: record.id },
+        cause: "decided",
+      } as never),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).not.toBe(document.body);
+  });
+});
+
 describe("a diagram hunk among the hunks of a proposal (DCR-FR-BYSX)", () => {
   const TEXT: Hunk = {
     id: "h2",

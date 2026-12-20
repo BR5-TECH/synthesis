@@ -111,6 +111,12 @@ export interface EditorReview {
    */
   onCompare?: (hunkId: string, opener: HTMLElement | null, fallback: HTMLElement | null) => void;
   /**
+   * DCR-FR-TLXH: open the viewer of the new diagram of a diagram hunk. `opener`
+   * and `fallback` are the Zoom button and the document column, on the terms of
+   * `onCompare`.
+   */
+  onZoom?: (hunkId: string, opener: HTMLElement | null, fallback: HTMLElement | null) => void;
+  /**
    * DCR-FR-11 / DDS layout: the review bar, rendered by the host and placed
    * here — between the formatting toolbar and the scroller, so it reads as
    * chrome of the document rather than of the tab.

@@ -47,6 +47,7 @@ function mount(h: DecoratedHunk) {
     onReject: vi.fn(),
     onDiscuss: vi.fn(),
     onCompare: vi.fn(),
+    onZoom: vi.fn(),
   };
   render(<HunkChip hunk={h} hostRef={{ current: scroller }} busy={false} {...handlers} />);
   return handlers;
@@ -116,12 +117,18 @@ describe("DCR-FR-HBTM: Compare on the chip of a diagram hunk", () => {
     expect(screen.queryByRole("button", { name: "Compare diagrams" })).toBeNull();
   });
 
-  it("DCR-FR-HBTM: an undecided diagram hunk's chip holds Accept, Reject, Discuss, and Compare, in that order", () => {
+  it("DCR-FR-HBTM, DCR-FR-TLXH: an undecided diagram hunk's chip holds Accept, Reject, Discuss, Compare, and Zoom, in that order", () => {
     mount(hunk({ diagram, editable: false }));
     const names = screen
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim());
-    expect(names).toEqual(["Accept", "Reject", "Discuss →", "Compare diagrams"]);
+    expect(names).toEqual([
+      "Accept",
+      "Reject",
+      "Discuss →",
+      "Compare diagrams",
+      "View proposed diagram",
+    ]);
   });
 
   it("DCR-FR-HBTM: Compare is an icon with a text label, named and titled Compare diagrams", () => {
@@ -210,5 +217,97 @@ describe("DCR-FR-HBTM: Compare on the chip of a diagram hunk", () => {
       "Edit 2 of 3, diagram removal proposed by @arch",
     );
     expect(hunkLabel(hunk({ diagram }))).not.toMatch(/change/i);
+  });
+});
+
+describe("DCR-FR-TLXH: Zoom on the chip of a diagram hunk", () => {
+  const diagram = {
+    kind: "mermaid" as const,
+    oldSource: "flowchart TD\n  A --> B",
+    newSource: "flowchart TD\n  A --> C",
+  };
+  const zoomName = "View proposed diagram";
+
+  function mountOver(over: Partial<DecoratedHunk>, extra: { busy?: boolean; onZoom?: boolean } = {}) {
+    const scroller = document.createElement("div");
+    const block = document.createElement("div");
+    block.className = "hunk hunk--add";
+    block.setAttribute(HUNK_ATTR, "h2");
+    scroller.appendChild(block);
+    document.body.appendChild(scroller);
+    hosts.push(scroller);
+    const onZoom = vi.fn();
+    const view = render(
+      <HunkChip
+        hunk={hunk(over)}
+        hostRef={{ current: scroller }}
+        busy={extra.busy ?? false}
+        onAccept={vi.fn()}
+        onReject={vi.fn()}
+        onDiscuss={vi.fn()}
+        onCompare={vi.fn()}
+        onZoom={extra.onZoom === false ? undefined : onZoom}
+      />,
+    );
+    return { scroller, view, onZoom };
+  }
+
+  it("DCR-FR-TLXH: a text hunk's chip has no Zoom button", () => {
+    mount(hunk());
+    expect(screen.queryByRole("button", { name: zoomName })).toBeNull();
+  });
+
+  it("DCR-FR-TLXH: Zoom is an icon with a text label, named and titled View proposed diagram", () => {
+    mount(hunk({ diagram, editable: false }));
+    const zoom = screen.getByRole("button", { name: zoomName });
+    expect(zoom).toHaveAttribute("title", zoomName);
+    expect(zoom).toHaveTextContent("Zoom");
+    expect(zoom.querySelector("svg")).not.toBeNull();
+  });
+
+  it("DCR-FR-TLXH: an addition's chip holds Zoom", () => {
+    mount(hunk({ diagram: { ...diagram, oldSource: null }, editable: false }));
+    expect(screen.getByRole("button", { name: zoomName })).toBeInTheDocument();
+  });
+
+  it("DCR-FR-TLXH: a removal's chip has Compare and no Zoom, because it has no new diagram", () => {
+    mount(hunk({ diagram: { ...diagram, newSource: null }, editable: false }));
+    expect(screen.getByRole("button", { name: "Compare diagrams" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: zoomName })).toBeNull();
+  });
+
+  it("DCR-FR-TLXH: a rejected diagram hunk's chip holds Zoom", () => {
+    mount(hunk({ diagram, editable: false, state: "rejected" }));
+    expect(screen.getByRole("button", { name: zoomName })).toBeInTheDocument();
+  });
+
+  it("DCR-FR-TLXH: a chip without a Zoom handler draws no Zoom button", () => {
+    mountOver({ diagram, editable: false }, { onZoom: false });
+    expect(screen.queryByRole("button", { name: zoomName })).toBeNull();
+  });
+
+  it("DCR-FR-TLXH: Zoom decides nothing, gives its button to the review, and works by keyboard", async () => {
+    const handlers = mount(hunk({ diagram, editable: false }));
+    const zoom = screen.getByRole("button", { name: zoomName });
+    zoom.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(handlers.onZoom).toHaveBeenCalledTimes(1);
+    expect(handlers.onZoom).toHaveBeenCalledWith(zoom);
+    expect(handlers.onAccept).not.toHaveBeenCalled();
+    expect(handlers.onReject).not.toHaveBeenCalled();
+    expect(handlers.onCompare).not.toHaveBeenCalled();
+  });
+
+  it("DCR-FR-TLXH: Zoom stays on while a decision is in flight, because it decides nothing", () => {
+    mountOver({ diagram, editable: false }, { busy: true });
+    expect(screen.getByRole("button", { name: zoomName })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Accept/ })).toBeDisabled();
+  });
+
+  it("DCR-FR-TLXH, DCR-FR-UKMP: when the chip goes away with the focus on Zoom, the focus goes to the document column", () => {
+    const { scroller, view } = mountOver({ diagram, editable: false });
+    screen.getByRole("button", { name: zoomName }).focus();
+    view.unmount();
+    expect(scroller).toHaveFocus();
   });
 });

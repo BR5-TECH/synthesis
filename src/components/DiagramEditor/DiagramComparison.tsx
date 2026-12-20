@@ -25,6 +25,8 @@ import {
   PROPOSED_PANE_LABEL,
 } from "./ComparisonPane";
 import { OverlayFrame } from "./OverlayFrame";
+import { ProposedViewerOverlay } from "./ProposedViewer";
+import { useComparisonFocusReturn } from "./useComparisonFocusReturn";
 import {
   closeComparison,
   comparisonRequest,
@@ -41,6 +43,8 @@ export const DIAGRAM_COMPARISON_LABEL = "Compare diagrams";
 export function DiagramComparisonHost() {
   const request = useSyncExternalStore(subscribeComparison, comparisonRequest);
   if (!request) return null;
+  // DCR-FR-TLXH: Zoom opens the viewer of the new diagram, not the pop-up.
+  if (request.mode === "zoom") return <ProposedViewerOverlay key={request.id} request={request} />;
   return <DiagramComparisonOverlay key={request.id} request={request} />;
 }
 
@@ -76,19 +80,11 @@ function DiagramComparisonOverlay({ request }: { request: ComparisonRequest }) {
 
   // DCR-FR-UKMP, EDT-FR-HCWP: focus returns to the Compare button, and to the
   // document column where the button is gone because the hunk is decided.
-  const latest = useRef(request);
-  latest.current = request;
+  useComparisonFocusReturn(request);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      const { opener, fallback } = latest.current;
-      const target = opener?.isConnected ? opener : fallback?.isConnected ? fallback : null;
-      if (!target) return;
-      if (target === fallback && !target.hasAttribute("tabindex")) {
-        target.setAttribute("tabindex", "-1");
-      }
-      target.focus({ preventScroll: true });
     };
   }, []);
 

@@ -198,6 +198,19 @@ describe("a diagram hunk on the rich surface of a file (PCR-FR-DMXE)", () => {
     expect(await screen.findByRole("button", { name: "Compare diagrams" })).toBeInTheDocument();
   });
 
+  it("PCR-FR-DMXE, DCR-FR-TLXH: Zoom opens the viewer of the new diagram and decides nothing", async () => {
+    open(MD);
+    await screen.findByRole("region", { name: "Proposed edits" });
+    fireEvent.click(await screen.findByRole("button", { name: "View proposed diagram" }));
+    const viewer = screen.getByRole("dialog", { name: "View Mermaid diagram" });
+    await waitFor(() => expect(viewer.querySelector(".mermaid-diagram svg")).not.toBeNull());
+    expect(within(viewer).queryByRole("button", { name: "Accept" })).toBeNull();
+    fireEvent.click(within(viewer).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(callsTo("accept_prompt_change_hunk")).toEqual([]);
+    expect(callsTo("reject_prompt_change_hunk")).toEqual([]);
+  });
+
   it("PCR-FR-DMXE, DCR-FR-WTCQ: the file takes no edit and no hunk edit is written", async () => {
     open(MD);
     await screen.findByRole("region", { name: "Proposed edits" });

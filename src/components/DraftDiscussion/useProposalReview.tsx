@@ -404,14 +404,34 @@ export function useProposalReview<P extends ReviewableProposal>({
 
   const comparisonOwner = proposalId === null ? null : `${reviewKey}:${proposalId}`;
 
-  /** DCR-FR-ESIY: Compare opens the pop-up of a diagram hunk. */
-  const compareHunk = useCallback(
-    (hunkId: string, opener: HTMLElement | null, fallback: HTMLElement | null) => {
+  /**
+   * DCR-FR-ESIY, DCR-FR-TLXH: Compare opens the pop-up of a diagram hunk, and
+   * Zoom opens the viewer of its new diagram. Both follow the proposal.
+   */
+  const openHunkOverlay = useCallback(
+    (
+      mode: "compare" | "zoom",
+      hunkId: string,
+      opener: HTMLElement | null,
+      fallback: HTMLElement | null,
+    ) => {
       const hunk = reviewHunks.find((h) => h.id === hunkId);
       if (hunk === undefined || !hunk.diagram || comparisonOwner === null) return;
-      openComparison(comparisonOwner, hunk.state, comparisonContent(hunk), opener, fallback);
+      // A removal has no new diagram to zoom in on.
+      if (mode === "zoom" && hunk.diagram.newSource === null) return;
+      openComparison(comparisonOwner, hunk.state, comparisonContent(hunk), opener, fallback, mode);
     },
     [reviewHunks, comparisonOwner, comparisonContent],
+  );
+  const compareHunk = useCallback(
+    (hunkId: string, opener: HTMLElement | null, fallback: HTMLElement | null) =>
+      openHunkOverlay("compare", hunkId, opener, fallback),
+    [openHunkOverlay],
+  );
+  const zoomHunk = useCallback(
+    (hunkId: string, opener: HTMLElement | null, fallback: HTMLElement | null) =>
+      openHunkOverlay("zoom", hunkId, opener, fallback),
+    [openHunkOverlay],
   );
 
   // DCR-FR-GAFN: the pop-up follows the proposal. A hunk decided elsewhere or
@@ -484,6 +504,7 @@ export function useProposalReview<P extends ReviewableProposal>({
     onDiscuss: onDiscussHunk,
     onEdit: editHunk,
     onCompare: compareHunk,
+    onZoom: zoomHunk,
     // DCR-FR-11: the review bar, at the foot of the document column.
     bar: !viewingVersion ? (
       <ReviewBar

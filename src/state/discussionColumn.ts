@@ -89,6 +89,20 @@ export function factoryColumn(tabKey: string): ColumnKey {
   return `factory:${tabKey}`;
 }
 
+/**
+ * FFL-FR-OOPM / FFL-FR-GXXV / FRG-FR-NAOG: the split and the hidden state of
+ * the Factory discussion column of one surface kind. Each surface of a kind
+ * shares them, and they are restored per project.
+ */
+export function factoryKindColumn(surface: string): ColumnKey {
+  return `factory:${FACTORY_KIND}${surface}`;
+}
+
+/** The part of a Factory key that marks the split of a surface kind. */
+const FACTORY_KIND = "kind:";
+/** The prefix of a stored Factory entry among the document entries. */
+const FACTORY_STORED = `factory:${FACTORY_KIND}`;
+
 /** DTV-FR-JPNW: the discussion column of one Document tab. */
 export function documentColumn(documentId: string): ColumnKey {
   return `document:${documentId}`;
@@ -181,6 +195,15 @@ function storedAs(key: ColumnKey): {
       hidden: "draftDiscussionHidden",
     };
   }
+  // FFL-FR-OOPM: the split of a Factory surface kind is stored beside the
+  // documents, under its whole key, so no document id is read as one.
+  if (key.startsWith(FACTORY_STORED)) {
+    return {
+      id: key,
+      ratios: "documentDiscussionRatios",
+      hidden: "documentDiscussionHidden",
+    };
+  }
   // DTV-FR-QOCA: a Document tab's column is stored by document id, apart from
   // the files.
   if (key.startsWith("document:")) {
@@ -249,6 +272,9 @@ function dropStaleDocumentEntries(project: string): void {
  */
 function persist(key: ColumnKey, entry: { ratio?: string; hidden?: boolean }): void {
   if (projectKey === null || key.startsWith("change:") || key.startsWith("map:")) return;
+  // FFL-FR-OOPM: a Factory column is kept per surface kind. The column of one
+  // Factory tab keeps its rail alone, which is never stored.
+  if (key.startsWith("factory:") && !key.startsWith(FACTORY_STORED)) return;
   const project = projectKey;
   const at = storedAs(key);
   void patchLayoutPreferences(project, (base) => {
@@ -312,7 +338,11 @@ export async function restoreDiscussionColumns(key: string): Promise<void> {
     withoutStale(prefs.fileDiscussionHidden),
     fileColumn,
   );
-  restore(prefs.documentDiscussionRatios, prefs.documentDiscussionHidden, documentColumn);
+  const documents = splitFactoryEntries(prefs.documentDiscussionRatios);
+  const documentsHidden = splitFactoryEntries(prefs.documentDiscussionHidden);
+  restore(documents.own, documentsHidden.own, documentColumn);
+  // FFL-FR-OOPM / FRG-FR-NAOG: the Factory entries hold their whole key.
+  restore(documents.factory, documentsHidden.factory, (id) => id as ColumnKey);
   if (hasStale(prefs.fileDiscussionRatios) || hasStale(prefs.fileDiscussionHidden)) {
     dropStaleDocumentEntries(key);
   }
@@ -322,6 +352,20 @@ export async function restoreDiscussionColumns(key: string): Promise<void> {
     entries: restored,
   });
   emit();
+}
+
+/** FFL-FR-OOPM: the stored entries of the documents and of the Factory kinds, apart. */
+function splitFactoryEntries<T>(entries: Record<string, T> | undefined): {
+  own: Record<string, T>;
+  factory: Record<string, T>;
+} {
+  const own: Record<string, T> = {};
+  const factory: Record<string, T> = {};
+  for (const [id, value] of Object.entries(entries ?? {})) {
+    if (id.startsWith(FACTORY_STORED)) factory[id] = value;
+    else own[id] = value;
+  }
+  return { own, factory };
 }
 
 /**

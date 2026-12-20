@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { logDebug } from "../../logging";
 import { setComposerBody } from "../../state/discussionSession";
 import { requestPendingFocus } from "../../state/discussionFocus";
-import { factoryColumn } from "../../state/discussionColumn";
+import { factoryColumn, factoryKindColumn } from "../../state/discussionColumn";
 import { openFactoryTab, relabelFactoryTab, roadmapTarget } from "../../state/factoryTabs";
 import type { FactoryTabTarget } from "../../types";
 import { Splitter, useDiscussionSplit } from "../DraftDiscussion";
@@ -30,7 +30,8 @@ export function RoadmapProposalTab({ target }: { target: RoadmapTarget }) {
   const roadmap = useRoadmap(target.discussionId);
   const discussionTarget = useMemo(() => roadmapTarget(target.subject), [target.subject]);
   const column = factoryColumn(`roadmap:${target.discussionId}`);
-  const split = useDiscussionSplit(column);
+  // FFL-FR-OOPM / FFL-FR-GXXV: the split and the hidden state are kept per surface kind.
+  const split = useDiscussionSplit(factoryKindColumn("roadmap"));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [focus, setFocus] = useState(0);

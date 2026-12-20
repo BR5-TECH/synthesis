@@ -30,7 +30,7 @@ import {
   startsCells,
   type HoldChoice,
 } from "./tabs/btdModel";
-import { FactoryTabDiscussion } from "./tabs/FactoryTabDiscussion";
+import { FactoryFloorColumn } from "./floor/FactoryFloorColumn";
 import { citation, overlapsAmong, profileOf, taskLabels, edgesAmong } from "./tabs/tabModel";
 import { useCrTitles } from "./tabs/useCrTitles";
 import { useFactoryLoad } from "./useFactoryLoad";
@@ -261,7 +261,7 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
           </div>
         </div>
         {discussion && (
-          <FactoryTabDiscussion
+          <FactoryFloorColumn
             target={discussionTarget}
             column={factoryColumn(`batch:${milestone ?? "project"}`)}
             selection={milestone ? { itemId: milestone } : {}}
@@ -276,7 +276,7 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
             focusSignal={0}
             noun="batch"
             ownerLabel="Batch"
-            placeholder="Ask about this batch"
+            subject="this batch"
             testId="btd-discussion"
           />
         )}

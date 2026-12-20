@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "r
 import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
 import { useProjectAgents } from "../../../state/agentRegistry";
-import { factoryColumn } from "../../../state/discussionColumn";
+import { factoryColumn, factoryKindColumn } from "../../../state/discussionColumn";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import { loadFactoryPlan } from "../../../state/factoryPlan";
 import { takeTabView, useTabViewVersion } from "../../../state/factoryTabRequests";
@@ -25,7 +25,7 @@ import { useFactoryLoad } from "../useFactoryLoad";
 import { approvalRefusal, nextToApprove, SCOPE_LINE, STALE_PLAN, waitsForApproval } from "./craModel";
 import { CrDocument, ProfileBlock } from "./CrDocument";
 import { CrList } from "./CrList";
-import { FactoryTabDiscussion } from "./FactoryTabDiscussion";
+import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
 import { useCrTitles } from "./useCrTitles";
 import { citation, edgesAmong, overlapsAmong, proposedAmong, taskLabels, tasksOf, type Edge } from "./tabModel";
 
@@ -49,7 +49,8 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
   const preview = useFactoryLoad("cr_overlaps", loadOverlaps, { enabled: revision !== "", key: revision });
   const agents = useProjectAgents();
   const column = factoryColumn(`change-request:${subject}`);
-  const split = useDiscussionSplit(column);
+  // FFL-FR-OOPM / FFL-FR-GXXV: the split and the hidden state are kept per surface kind.
+  const split = useDiscussionSplit(factoryKindColumn("change_request"));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [edgeNotice, setEdgeNotice] = useState<string | null>(null);
@@ -271,7 +272,7 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
             </footer>
           </div>
           <Splitter ratio={split.view.ratio} onChange={split.setRatio} boundsRef={split.splitRef} hidden={split.view.hidden} />
-          <FactoryTabDiscussion
+          <FactoryFloorColumn
             target={discussionTarget}
             column={column}
             selection={{
@@ -291,7 +292,7 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
             focusSignal={focus}
             noun="change request"
             ownerLabel="Change request"
-            placeholder={selectedLabel ? `Ask about ${selectedLabel}` : "Ask about the change requests"}
+            subject={selectedLabel ?? "the change requests"}
             testId="cra-discussion"
             seed={seed}
           />

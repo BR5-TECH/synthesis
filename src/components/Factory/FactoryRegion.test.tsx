@@ -3,14 +3,15 @@
  * `DSH-dashboard.md` DSH-FR-03, DSH-FR-DFDW for the region).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { Dashboard } from "../Dashboard";
 import { flushLogs, resetLogBufferForTest } from "../../logging";
 import { resetLayoutPreferencesCache } from "../../state/layoutPreferences";
+import { factoryKindColumn, discussionColumnState, resetDiscussionColumns, restoreDiscussionColumns } from "../../state/discussionColumn";
 import { resetToasts, visibleToasts } from "../../state/toasts";
-import { takeHldRequest } from "../../state/factoryTabs";
+import { configureFactoryShell, takeHldRequest, type FactoryShellRoutes } from "../../state/factoryTabs";
 import { factoryState, gaps, hldIndex, inboxItem, settings, spend, PLAN_DOC } from "../../test/factoryFixtures";
 import type { DeliveryMilestones, FactoryState, HldIndex, InboxItem, LayoutPreferences } from "../../types";
 
@@ -60,6 +61,7 @@ beforeEach(() => {
   resetLogBufferForTest();
   resetLayoutPreferencesCache();
   resetToasts();
+  resetDiscussionColumns();
   for (const k in listeners) delete listeners[k];
   delivery = {
     source: { kind: "file", flowId: "plan.flow.md", path: "plan.flow.md" },
@@ -246,8 +248,12 @@ describe("Factory region: HLD line and filters", () => {
     expect(takeHldRequest("docs/HLD.md")).toEqual({ gapFilter: true });
     await userEvent.click(screen.getByTestId("factory-step-in_runs"));
     expect(props.onOpenRuns).toHaveBeenCalled();
+    // RCT-FR-TOFZ: Merged opens the Reconcile tab.
+    const openTab = vi.fn();
+    configureFactoryShell({ openTab } as unknown as FactoryShellRoutes);
     await userEvent.click(screen.getByTestId("factory-step-merged"));
-    expect(props.onShowDeliveryItem).toHaveBeenCalledWith(null);
+    expect(openTab).toHaveBeenCalledWith({ kind: "reconcile" }, "Reconcile");
+    configureFactoryShell(null);
   });
 
   it("FRG-FR-SMQR, INB-FR-VBTJ: Approved filters the inbox to features, and the chip clears the filter", async () => {
@@ -335,5 +341,56 @@ describe("Factory region: refresh", () => {
     flushLogs();
     const logged = JSON.stringify(calls("append_log_records"));
     for (const text of ["Which window?", "Card capture", "Beta", "Tokenize"]) expect(logged).not.toContain(text);
+  });
+});
+
+describe("Factory Floor on the Dashboard", () => {
+  it("FRG-FR-NAOG, FFL-FR-JDKN: the Floor column docks at the trailing side of the whole Dashboard, beside the region and the widgets", async () => {
+    renderDashboard();
+    const el = await region();
+    const dock = screen.getByTestId("floor-dock");
+    expect(dock).toHaveClass("dds-split");
+    expect(dock.firstElementChild).toHaveClass("dash");
+    expect(dock.firstElementChild).toContainElement(el);
+    expect(dock.lastElementChild).toBe(screen.getByTestId("factory-floor"));
+    await waitFor(() => expect(calls("get_factory_discussion_context")[0]).toMatchObject({ target: { kind: "factory", surface: "floor", subject: null } }));
+  });
+
+  it("FRG-FR-ICHO, FFL-FR-GXXV: one toggle at the trailing end of the region header hides and shows the Floor, and the region takes the full width", async () => {
+    renderDashboard();
+    const el = await region();
+    const toggle = within(el).getByTestId("floor-toggle");
+    expect(toggle.closest(".fac-head")?.lastElementChild).toContainElement(toggle);
+    await userEvent.click(toggle);
+    const dock = screen.getByTestId("floor-dock");
+    expect(dock).toHaveAttribute("data-discussion", "hidden");
+    expect(dock.style.gridTemplateColumns).toBe("1fr");
+    expect(screen.getByTestId("factory-floor")).not.toBeVisible();
+    expect(discussionColumnState(factoryKindColumn("floor")).hidden).toBe(true);
+    await userEvent.click(toggle);
+    expect(dock).toHaveAttribute("data-discussion", "shown");
+  });
+
+  it("FRG-FR-NAOG, FFL-FR-OOPM: the presets and the accelerator of DDS-FR-PNXR set the split of the Floor, and it is stored per project", async () => {
+    await restoreDiscussionColumns("/p");
+    renderDashboard();
+    await region();
+    const before = discussionColumnState(factoryKindColumn("floor")).ratio;
+    fireEvent.keyDown(window, { key: "\\", metaKey: true });
+    await waitFor(() => expect(discussionColumnState(factoryKindColumn("floor")).ratio).not.toBe(before));
+    await waitFor(() => expect(calls("save_layout_preferences").length).toBeGreaterThan(0));
+    const saved = calls("save_layout_preferences").slice(-1)[0]?.preferences as LayoutPreferences | undefined;
+    expect(saved?.documentDiscussionRatios?.["factory:kind:floor"]).toBeTruthy();
+  });
+
+  it("FRG-FR-ICHO, FFL-FR-GXXV: a project whose Floor was hidden restores it hidden; one never hidden shows it", async () => {
+    layout = { documentDiscussionHidden: { "factory:kind:floor": true, "doc-1": false } };
+    await restoreDiscussionColumns("/p");
+    expect(discussionColumnState(factoryKindColumn("floor")).hidden).toBe(true);
+    expect(discussionColumnState("document:doc-1").hidden).toBe(false);
+    resetDiscussionColumns();
+    layout = {};
+    await restoreDiscussionColumns("/p2");
+    expect(discussionColumnState(factoryKindColumn("floor")).hidden).toBe(false);
   });
 });

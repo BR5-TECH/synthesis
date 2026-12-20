@@ -4,9 +4,9 @@
  * from top to bottom (FRG-FR-FEJR). The region decides nothing on its own:
  * each decision is a click of the author, sent to the core as one operation.
  *
- * The Factory Floor column (FRG-FR-NAOG, FRG-FR-ICHO) is a later slice. The
- * `floor` prop is its mount point: the region renders it beside itself where
- * it is given.
+ * The Factory Floor column (FRG-FR-NAOG) docks at the trailing side of the
+ * whole Dashboard, so the Dashboard owns it. Its split controls and its toggle
+ * (FRG-FR-ICHO) stand at the trailing end of the region header.
  */
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 
@@ -48,8 +48,8 @@ interface Props {
   onComponent: (name: string | null) => void;
   targets: FactoryRouteTargets;
   now: Date;
-  /** FRG-FR-NAOG: the mount point of the Factory Floor column. */
-  floor?: ReactNode;
+  /** FRG-FR-ICHO: the split controls and the toggle of the Factory Floor column. */
+  floorControls?: ReactNode;
 }
 
 /**
@@ -70,7 +70,7 @@ export function FactoryRegion({
   onComponent,
   targets,
   now,
-  floor,
+  floorControls,
 }: Props) {
   const index = data.index.state.data;
   const settings = data.settings.state.data;
@@ -159,6 +159,7 @@ export function FactoryRegion({
           onComponent={onComponent}
           spend={headerSpend}
           scopeName={milestoneName(selected) ?? "project"}
+          trailing={floorControls}
         />
       )}
       {showFactory && (
@@ -200,11 +201,5 @@ export function FactoryRegion({
     </section>
   );
 
-  if (!floor) return region;
-  return (
-    <div className="fac-dock">
-      {region}
-      <div className="fac-dock__floor">{floor}</div>
-    </div>
-  );
+  return region;
 }

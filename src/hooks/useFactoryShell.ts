@@ -25,6 +25,8 @@ export function useFactoryShell(
       openRun: (runId) => latest.current.openRun(runId),
       openRuns: () => latest.current.s.openRuns(),
       showPlanItem: (itemId) => latest.current.s.showDeliveryItem(itemId),
+      // MGD-FR-LNQZ: the Changes panel.
+      openChanges: () => latest.current.s.setPanelSurface("changes"),
     });
     return () => configureFactoryShell(null);
   }, []);

@@ -23,7 +23,7 @@
  * `../DraftDiscussion/OpenDiscussion.tsx`, which post, attach, and clear on the
  * same terms.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Icon } from "../icons";
 import {
@@ -35,6 +35,7 @@ import {
 import { MentionComposer } from "../Agents";
 import { agentRoster } from "../agentTags";
 import { commentErrorMessage } from "./messages";
+import { ComposerPlaceholderContext } from "./composerPlaceholder";
 import { logDebug, logWarn } from "../../logging";
 import { activeAgents, composerPlaceholder, dispatchTargets } from "../../state/activeAgents";
 import { getVoiceState, useVoiceState } from "../../state/voiceSession";
@@ -235,8 +236,11 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
     () => (thread ? activeAgents(thread, roster) : []),
     [thread, roster],
   );
+  // FFL-FR-AUNT: a host of the column can name the subject of each composer.
+  const hostPlaceholder = useContext(ComposerPlaceholderContext);
   const placeholder =
     props.placeholder ??
+    hostPlaceholder ??
     (props.mode === "reply" ? composerPlaceholder(recipients) : "Ask an agent…");
 
   // ACT-FR-QWNP: put the caret where the author is about to write.

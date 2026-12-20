@@ -1,27 +1,17 @@
 /**
- * The discussion column of the roadmap proposal tab (`RMP-roadmap-proposal.md`
- * RMP-FR-WVPE, RMP-FR-OHTM): the Factory discussion of the surface `roadmap`,
- * answered by the agent of the `planning` slot, with its Sees line, and the
- * **Coverage** view of the HLD features that have no plan item.
- *
- * The column is the shared discussion column (`DDS-draft-discussion.md`), so
- * its toggle, its presets, its accelerator, and the proposal cards of its
- * comments are those of each other discussion column.
+ * The discussion column of the roadmap proposal tab and of the feature view
+ * (`RMP-roadmap-proposal.md` RMP-FR-WVPE, RMP-FR-OHTM): the docked Factory
+ * discussion of `FFL-factory-floor.md` on the surface of its target, answered
+ * by the agent of the `planning` slot, with the **Coverage** view of the HLD
+ * features that have no plan item as its second view (FFL-FR-ECZA).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect } from "react";
 
-import { identityBlockFor } from "../../hooks/useComments";
-import { useDiscussions } from "../../hooks/useDiscussions";
-import { logDebug } from "../../logging";
-import { requestPendingFocus } from "../../state/discussionFocus";
 import { useRailSelection, type ColumnKey } from "../../state/discussionColumn";
 import type { FactoryDiscussionTarget, FactorySeesEntry, FactorySelection } from "../../types";
-import { DiscussionColumn, discussionsLoadFailures } from "../DraftDiscussion/DiscussionColumn";
+import { FactoryFloorColumn } from "../Factory/floor/FactoryFloorColumn";
 import { coverageRows, type FeatureCard } from "./roadmapModel";
-import { SeesLine, useFactorySees } from "./SeesLine";
 import type { Roadmap } from "./useRoadmap";
-
-type View = "discussion" | "coverage";
 
 function Coverage({ roadmap, onShowCard }: { roadmap: Roadmap; onShowCard: (card: FeatureCard) => void }) {
   const rows = coverageRows(roadmap.index, roadmap.gaps.data, roadmap.cards);
@@ -74,77 +64,27 @@ export function RoadmapDiscussion({
   focusSignal: number;
   onShowCard: (card: FeatureCard) => void;
 }) {
-  const [view, setView] = useState<View>("discussion");
-  const discussions = useDiscussions(target, true);
-  const threads = useMemo(() => discussions.discussions.map((d) => d.thread), [discussions.discussions]);
   const [selected, setSelected] = useRailSelection(column);
   useEffect(() => {
     if (selected === null && discussionId !== "") setSelected(discussionId);
     // Only the first discussion of the tab is chosen here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [discussionId]);
-  // RMP-FR-HUZJ: Discuss shows the discussion view.
-  useEffect(() => {
-    if (focusSignal > 0) setView("discussion");
-  }, [focusSignal]);
-  const sees = useFactorySees(target, selection, fallbackSees);
-  const identityBlock = identityBlockFor(discussions.identityError);
-
-  const header = (
-    <div className="rmp-column__head">
-      {roadmap && (
-        <div className="rmp-column__views" role="tablist" aria-label="Column view">
-          {(["discussion", "coverage"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="tab"
-              aria-selected={view === v}
-              className="rmp-column__view"
-              onClick={() => setView(v)}
-            >
-              {v === "discussion" ? "Discussion" : "Coverage"}
-            </button>
-          ))}
-        </div>
-      )}
-      <SeesLine entries={sees} testId="rmp-sees" />
-    </div>
-  );
-
   return (
-    <div className="rmp-column" hidden={hidden} data-testid="rmp-column">
-      {header}
-      {view === "coverage" && roadmap && <Coverage roadmap={roadmap} onShowCard={onShowCard} />}
-      <DiscussionColumn
-        hidden={view !== "discussion"}
-        column={column}
-        target={target}
-        noun="roadmap"
-        material="roadmap"
-        testId="rmp-discussion-column"
-        discussions={threads}
-        selectedThreadId={selected}
-        onSelectThread={setSelected}
-        identity={discussions.identity}
-        identityBlock={identityBlock ? { message: identityBlock.message, route: identityBlock.route } : null}
-        agents={discussions.agents}
-        onReply={discussions.reply}
-        onSetResolved={discussions.setResolved}
-        errors={discussions.errors}
-        blocked={false}
-        anchor={null}
-        onOpenDiscussion={(request) => discussions.open(request.body, request.attachments, null)}
-        onOpened={(created) => {
-          logDebug(["frontend"], "roadmap discussion opened", {});
-          requestPendingFocus(created.id, "composer");
-          setSelected(created.id);
-        }}
-        ownerLabel="Roadmap"
-        focusSignal={focusSignal}
-        opening={{ placeholder: "Ask about the roadmap…" }}
-        loadFailures={discussionsLoadFailures(discussions)}
-      />
-    </div>
+    <FactoryFloorColumn
+      target={target}
+      column={column}
+      selection={selection}
+      fallbackSees={fallbackSees}
+      hidden={hidden}
+      focusSignal={focusSignal}
+      noun="roadmap"
+      ownerLabel="Roadmap"
+      // FFL-FR-AUNT.
+      subject={target.surface === "feature" ? "this feature" : "the roadmap"}
+      testId="rmp"
+      initialThreadId={discussionId !== "" ? discussionId : undefined}
+      secondView={roadmap ? { label: "Coverage", content: <Coverage roadmap={roadmap} onShowCard={onShowCard} /> } : undefined}
+    />
   );
 }

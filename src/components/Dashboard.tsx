@@ -12,6 +12,9 @@ import {
   useDeliveryRefreshEvents,
 } from "./DashboardDelivery";
 import { FactoryRegion, factoryRegionVisible } from "./Factory/FactoryRegion";
+import { FloorControls, FloorDock } from "./Factory/floor/FloorDock";
+import { useDiscussionSplit } from "./DraftDiscussion/useDiscussionSplit";
+import { factoryKindColumn } from "../state/discussionColumn";
 import { useFactoryData } from "./Factory/useFactoryData";
 import { useFactoryView } from "../state/factoryView";
 import type { FactoryRouteTargets } from "../state/factoryRoutes";
@@ -332,6 +335,9 @@ export function Dashboard({
   // FRG-FR-PMVX: the region is the first content while the project has an HLD
   // file or a delivery source.
   const regionVisible = factoryRegionVisible(factory, deliveryAnswer);
+  // FRG-FR-NAOG / FRG-FR-ICHO: the split and the hidden state of the Floor,
+  // restored per project. The accelerator answers while the Floor shows.
+  const floorSplit = useDiscussionSplit(factoryKindColumn("floor"), regionVisible);
   const dashboardHasContent =
     regionVisible || recentHasOwnContent || draftsVisible || runsVisible || gitVisible || deliveryVisible;
   const deliveryWidget = deliveryVisible ? (
@@ -358,7 +364,7 @@ export function Dashboard({
     );
   }
 
-  return (
+  const content = (
     <div className="dash">
       {/* DSH-FR-03 / FRG-FR-FEJR: the Factory region first, with the Delivery
           widget under its HLD line (DSH-FR-AHRJ). */}
@@ -373,6 +379,7 @@ export function Dashboard({
           onComponent={view.selectComponent}
           targets={targets}
           now={clock()}
+          floorControls={regionVisible ? <FloorControls split={floorSplit} /> : undefined}
         />
       )}
       {/* DSH-FR-09: the Recently edited widget stays visible while the Dashboard
@@ -485,5 +492,13 @@ export function Dashboard({
       )}
 
     </div>
+  );
+  // FRG-FR-NAOG: the Factory Floor docks at the trailing side of the whole
+  // Dashboard while the region shows. The region and the widgets scroll
+  // together; the Floor scrolls on its own.
+  return (
+    <FloorDock split={floorSplit} shown={regionVisible}>
+      {content}
+    </FloorDock>
   );
 }

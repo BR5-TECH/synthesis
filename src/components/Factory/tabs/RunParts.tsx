@@ -12,16 +12,29 @@ import { LogRows } from "../../GraduationLogWindow/viewport";
 import { useLogScope } from "../../GraduationLogWindow/useLogScope";
 import { passStrip, verdictRows } from "./frtModel";
 
-/** FRT-FR-KFTA: one step for each pass, then Review, Proof, and Merge, each in words. */
-export function PassStrip({ run }: { run: GraduationRun }) {
+/**
+ * FRT-FR-KFTA: one step for each pass, then Review, Proof, and Merge, each in
+ * words. MGD-FR-WNWC: where the task waits for a merge, the Merge step opens
+ * the merge decision tab.
+ */
+export function PassStrip({ run, onMerge }: { run: GraduationRun; onMerge?: () => void }) {
   return (
     <ol className="fac-run__strip" aria-label="Passes" data-testid="frt-strip">
-      {passStrip(run).map((step) => (
-        <li key={step.key} className="fac-run__step" data-state={step.state}>
-          <span className="fac-run__step-name">{step.name}</span>
-          <span className="fac-run__step-words">{step.words}</span>
-        </li>
-      ))}
+      {passStrip(run).map((step) =>
+        step.key === "merge" && onMerge ? (
+          <li key={step.key} className="fac-run__step" data-state={step.state}>
+            <button type="button" className="fac-run__step-open" onClick={onMerge} data-testid="frt-merge-step">
+              <span className="fac-run__step-name">{step.name}</span>
+              <span className="fac-run__step-words">{step.words}</span>
+            </button>
+          </li>
+        ) : (
+          <li key={step.key} className="fac-run__step" data-state={step.state}>
+            <span className="fac-run__step-name">{step.name}</span>
+            <span className="fac-run__step-words">{step.words}</span>
+          </li>
+        ),
+      )}
     </ol>
   );
 }

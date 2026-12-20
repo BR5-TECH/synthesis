@@ -23,6 +23,7 @@ import {
   QuestionWithDescriptions,
 } from "../../discussion/OptionDescriptions";
 import { CommentAttachmentList } from "../../CommentAttachments";
+import { CommentExtras } from "./commentExtras";
 import { formatRelative } from "../../ProjectPicker";
 import { Icon } from "../../icons";
 import type { AgentRoster } from "../../agentTags";
@@ -212,6 +213,8 @@ export function MessageBlock({
             variant="stream"
             targetKind={targetKind}
           />
+          {/* FFL-FR-KHTZ / FFL-FR-OWSW: what the host draws below a comment. */}
+          <CommentExtras comment={comment} />
         </div>
       ))}
     </div>

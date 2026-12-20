@@ -414,11 +414,12 @@ describe("feature tabs and placeholders", () => {
     expect(routes.openFile).toHaveBeenCalledWith("plan/features/f1.md");
   });
 
-  it("TAB-FR-RHHY: a Factory kind with no surface yet shows a placeholder that names its subject", () => {
+  it("TAB-FR-RHHY: the merge kind and the reconcile kind open their own surfaces", async () => {
     renderTab({ kind: "merge", itemId: "t-9" });
-    const placeholder = screen.getByTestId("factory-tab-placeholder");
-    expect(placeholder).toHaveTextContent("Merge decision");
-    expect(placeholder).toHaveTextContent("t-9");
+    expect(screen.queryByTestId("factory-tab-placeholder")).toBeNull();
+    cleanup();
+    renderTab({ kind: "reconcile" });
+    expect(await screen.findByTestId("reconcile-tab")).toBeInTheDocument();
   });
 
   it("RMP-FR-HRGM: the summary row of a roadmap proposal opens the roadmap proposal tab", async () => {

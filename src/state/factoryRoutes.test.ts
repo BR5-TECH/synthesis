@@ -88,4 +88,19 @@ describe("routeFactory", () => {
     expect(targets.showPlanItem).toHaveBeenCalledWith("m2");
     expect(targets.openRun).not.toHaveBeenCalled();
   });
+
+  it("MGD-FR-WNWC, FRG-FR-SMQR, RCT-FR-TOFZ, INB-FR-LFYP: a merge opens the merge tab, Merged opens the Reconcile tab, and a queue proposal focuses its card", () => {
+    const openMerge = vi.fn();
+    const openReconcile = vi.fn();
+    const focusQueueProposal = vi.fn();
+    const full = { ...targets, openMerge, openReconcile, focusQueueProposal } as unknown as FactoryRouteTargets;
+    routeFactory({ kind: "merge", itemId: "t1", runId: "r1" }, full);
+    routeFactory({ kind: "reconcile" }, full);
+    routeFactory({ kind: "queue_proposal", proposalId: "qp1" }, full);
+    expect(openMerge).toHaveBeenCalledWith("t1");
+    expect(openReconcile).toHaveBeenCalledTimes(1);
+    expect(focusQueueProposal).toHaveBeenCalledWith("qp1");
+    expect(targets.openRun).not.toHaveBeenCalled();
+    expect(targets.showPlanItem).not.toHaveBeenCalled();
+  });
 });

@@ -7,11 +7,11 @@
  * module opens it. The HLD editor (`HLE-hld-editor.md`), the roadmap
  * proposal tab (`RMP-roadmap-proposal.md`), the change request tab
  * (`CRA-change-request-approval.md`), the run tab (`FRT-factory-run-tab.md`),
- * and the batch decision (`BTD-batch-decision.md`) exist. Some places do not
- * exist yet: the merge decision tab, the Reconcile tab, and the Factory Floor.
- * Until they exist, a route opens the nearest surface that does: the Runs
- * panel for a run, and the Map tab on its Delivery lens for a plan item. A
- * later surface changes this module only.
+ * the batch decision (`BTD-batch-decision.md`), the merge decision tab
+ * (`MGD-merge-decision.md`), the Reconcile tab (`RCT-reconcile-tab.md`), and
+ * the Factory Floor (`FFL-factory-floor.md`) exist. Where a host gives no
+ * target for a place, a route opens the nearest surface that does: the Runs
+ * panel for a run, and the Map tab on its Delivery lens for a plan item.
  */
 import { logDebug } from "../logging";
 
@@ -62,6 +62,12 @@ export interface FactoryRouteTargets {
   openRunTab?: (runId: string, view: "question" | "failure" | "cost_gate" | "run") => void;
   /** BTD-FR-ZBAB: open the batch decision of some change requests. */
   openBatch?: (itemIds: string[]) => void;
+  /** MGD-FR-WNWC: open the merge decision tab of one task. */
+  openMerge?: (itemId: string) => void;
+  /** RCT-FR-TOFZ: open the Reconcile tab. */
+  openReconcile?: () => void;
+  /** INB-FR-LFYP: focus the card of one queue proposal in the Factory Floor. */
+  focusQueueProposal?: (proposalId: string) => void;
 }
 
 /** Open the place of `route`. The log record holds the kind of the route alone. */
@@ -83,7 +89,9 @@ export function routeFactory(route: FactoryRoute, targets: FactoryRouteTargets):
       targets.openRuns();
       return;
     case "merge":
-      if (route.runId) targets.openRun(route.runId);
+      // MGD-FR-WNWC: the merge decision tab of the task.
+      if (route.itemId && targets.openMerge) targets.openMerge(route.itemId);
+      else if (route.runId) targets.openRun(route.runId);
       else targets.showPlanItem(route.itemId);
       return;
     case "roadmap_proposal":
@@ -102,8 +110,14 @@ export function routeFactory(route: FactoryRoute, targets: FactoryRouteTargets):
       else targets.showPlanItem(route.itemId ?? route.itemIds[0] ?? null);
       return;
     case "reconcile":
+      // FRG-FR-SMQR / RCT-FR-TOFZ: the Reconcile tab.
+      if (targets.openReconcile) targets.openReconcile();
+      else targets.showPlanItem(null);
+      return;
     case "queue_proposal":
-      targets.showPlanItem(null);
+      // INB-FR-LFYP: the card of the proposal in the Factory Floor.
+      if (route.proposalId && targets.focusQueueProposal) targets.focusQueueProposal(route.proposalId);
+      else targets.showPlanItem(null);
       return;
     case "plan_item":
       targets.showPlanItem(route.itemId);

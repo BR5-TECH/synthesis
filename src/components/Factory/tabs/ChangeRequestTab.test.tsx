@@ -31,7 +31,7 @@ import { resetToasts, visibleToasts } from "../../../state/toasts";
 import { factoryState, item, PLAN_DOC } from "../../../test/factoryFixtures";
 import type { FactoryState, FactoryTabTarget, ProjectAgenticStageIntegrations } from "../../../types";
 import { FactoryTabView } from "./FactoryTabView";
-import { openingKey } from "./FactoryTabDiscussion";
+import { openingKey } from "../floor/FactoryFloorColumn";
 
 const DOC = {
   ...PLAN_DOC,

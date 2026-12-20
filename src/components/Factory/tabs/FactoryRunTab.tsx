@@ -12,10 +12,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
 import { useProjectAgents } from "../../../state/agentRegistry";
-import { factoryColumn } from "../../../state/discussionColumn";
+import { factoryColumn, factoryKindColumn } from "../../../state/discussionColumn";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import { takeTabView, useTabViewVersion } from "../../../state/factoryTabRequests";
-import { factoryTabId, openChangeRequestTab, openHldFile, relabelFactoryTab } from "../../../state/factoryTabs";
+import { factoryTabId, openChangeRequestTab, openFactoryTab, openHldFile, relabelFactoryTab } from "../../../state/factoryTabs";
 import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
 import {
   canPause,
@@ -37,7 +37,7 @@ import type { PressedAction, RunAct } from "../../GraduationRuns/actionRow";
 import { RunRegion } from "../../GraduationRuns/region";
 import { refusalWords } from "./btdModel";
 import { CostGate } from "./CostGate";
-import { FactoryTabDiscussion } from "./FactoryTabDiscussion";
+import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
 import { budgetSpent, failureHeadline, railRows, showsFailure, tabLabel, waitersOf, waitingRows } from "./frtModel";
 import { namedOptions, newestAgentMessage, openQuestion, putOption } from "./optionTransfer";
 import { RunRail } from "./RunRail";
@@ -58,7 +58,8 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
   const plan = data.plan.data;
   const agents = useProjectAgents();
   const column = factoryColumn(`run:${target.runId}`);
-  const split = useDiscussionSplit(column);
+  // FFL-FR-OOPM / FFL-FR-GXXV: the split and the hidden state are kept per surface kind.
+  const split = useDiscussionSplit(factoryKindColumn("run"));
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<{ runId: string; message: string } | null>(null);
   const [confirming, setConfirming] = useState<"restart" | "discard" | null>(null);
@@ -296,7 +297,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                   </div>
                 </div>
               )}
-              <PassStrip run={run} />
+              <PassStrip run={run} onMerge={item?.status === "awaiting_merge" ? () => openFactoryTab({ kind: "merge", itemId: item.itemId }) : undefined} />
               {failure && (
                 <FailureView
                   run={run}
@@ -344,7 +345,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
             </div>
           </div>
           <Splitter ratio={split.view.ratio} onChange={split.setRatio} boundsRef={split.splitRef} hidden={split.view.hidden} />
-          <FactoryTabDiscussion
+          <FactoryFloorColumn
             target={discussionTarget}
             column={column}
             selection={{ runId: selectedRunId, ...(item ? { itemId: item.itemId } : {}) }}
@@ -360,7 +361,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
             focusSignal={focus}
             noun="run"
             ownerLabel="Run"
-            placeholder={failure ? "Ask about this failure" : "Ask about this run"}
+            subject={failure ? "this failure" : "this run"}
             testId="frt-discussion"
             accessory={(threads, selected) => {
               // FRT-FR-BJLJ: the newest agent message that names an option of the open question.

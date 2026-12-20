@@ -138,9 +138,25 @@ export interface QueuePreview {
   approvalsReset: string[];
 }
 
+/**
+ * MGD-FR-XSUG / GSM-FR-PQHS: one main branch write of a merge that reaches a
+ * submodule, in the order of the merge. The FOR contract does not carry it
+ * yet, so each use reads it as optional.
+ */
+export interface MergeWrite {
+  /** The project-relative root of the repository. `""` is the main repository. */
+  repository: string;
+  branch: string;
+  /** The count of changed files, where known. */
+  files: number | null;
+  state: "pending" | "merged" | "failed";
+  /** Why the write failed, in words. */
+  reason: string | null;
+}
+
 export type MergeOutcome =
-  | { result: "merged"; commit: string }
-  | { result: "conflicted"; mergeRunId: string }
+  | { result: "merged"; commit: string; writes?: MergeWrite[] }
+  | { result: "conflicted"; mergeRunId: string; writes?: MergeWrite[] }
   | { result: "nothing_to_merge" };
 
 export type MergePublication = "commit" | "uncommitted";
@@ -269,6 +285,8 @@ export interface FactoryError {
   message: string;
   key?: string;
   report?: FlowValidationReport;
+  /** MGD-FR-YUGW: the writes of a merge that failed after an earlier write. */
+  writes?: MergeWrite[];
 }
 
 /**

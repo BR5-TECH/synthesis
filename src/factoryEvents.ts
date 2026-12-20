@@ -12,6 +12,7 @@ import type {
   FactoryInboxChangedPayload,
   FactorySpendChangedPayload,
 } from "./types/factory";
+import type { ReconcileFindingsChangedPayload } from "./types/reconcile";
 
 /** FOR-FR-MDXF: a status or the plan revision changed. */
 export const FACTORY_CHANGED = "factory-changed";
@@ -21,6 +22,8 @@ export const HLD_INDEX_CHANGED = "hld-index-changed";
 export const FACTORY_INBOX_CHANGED = "factory-inbox-changed";
 /** SPL-FR-FAEL: a spend record or a limit was stored. */
 export const FACTORY_SPEND_CHANGED = "factory-spend-changed";
+/** RCN-FR-YMXX: a Reconcile finding changed. */
+export const RECONCILE_FINDINGS_CHANGED = "reconcile-findings-changed";
 
 export const onFactoryChanged = (
   handler: (payload: FactoryChangedPayload) => void,
@@ -39,3 +42,8 @@ export const onFactorySpendChanged = (
   handler: (payload: FactorySpendChangedPayload) => void,
 ): Promise<UnlistenFn> =>
   listenProject<FactorySpendChangedPayload>(FACTORY_SPEND_CHANGED, (e) => handler(e.payload));
+
+export const onReconcileFindingsChanged = (
+  handler: (payload: ReconcileFindingsChangedPayload) => void,
+): Promise<UnlistenFn> =>
+  listenProject<ReconcileFindingsChangedPayload>(RECONCILE_FINDINGS_CHANGED, (e) => handler(e.payload));

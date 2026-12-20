@@ -1,0 +1,56 @@
+/**
+ * FFL-FR-OWSW: the state row below an agent comment that reports a pause of
+ * new runs. A pause only lowers risk, so it is the one write that an agent
+ * makes with no confirmation; **Resume new runs** is the author's.
+ */
+import { useState } from "react";
+
+import * as api from "../../../api";
+import { logInfo, logWarn } from "../../../logging";
+import { factoryErrorCode } from "../../../state/factoryErrors";
+import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
+import type { FactoryPause } from "../../../types";
+
+export function PauseRow({
+  by,
+  paused,
+  onResumed,
+}: {
+  /** Who paused, in words. */
+  by: string;
+  /** The pause of the Factory state now. Null where new runs run again. */
+  paused: FactoryPause | null;
+  onResumed: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const resume = async () => {
+    setBusy(true);
+    try {
+      await api.resumeFactory();
+      logInfo(["frontend"], "factory resumed from the floor", { outcome: "resumed" });
+      showFactoryDone("New runs resumed");
+      onResumed();
+    } catch (e) {
+      logWarn(["frontend"], "factory resume refused", { outcome: factoryErrorCode(e) });
+      showFactoryRefusal("New runs not resumed", e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="fac-floor__pause" role="status" data-testid="floor-pause-row">
+      <span className="fac-floor__pause-dot" aria-hidden="true" />
+      <span className="fac-floor__pause-word">paused</span>
+      <span className="fac-floor__pause-by">by {by}</span>
+      <button
+        type="button"
+        className="btn btn--sm"
+        disabled={busy || paused === null}
+        title={paused === null ? "New runs are not paused now." : undefined}
+        onClick={() => void resume()}
+      >
+        Resume new runs
+      </button>
+    </div>
+  );
+}

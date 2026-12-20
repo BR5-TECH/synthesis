@@ -19,6 +19,7 @@ import { requestPendingFocus } from "./discussionFocus";
 import { routeFactory, type FactoryRoute, type FactoryRouteTargets } from "./factoryRoutes";
 import { featureOf, loadFactoryPlan } from "./factoryPlan";
 import { requestTabView } from "./factoryTabRequests";
+import { requestQueueProposalFocus } from "./queueProposalFocus";
 import { showFactoryRefusal } from "./factoryToasts";
 
 /** What the shell gives the Factory surfaces. */
@@ -29,6 +30,8 @@ export interface FactoryShellRoutes extends FactoryRouteTargets {
   relabel: (target: FactoryTabTarget, label: string) => void;
   /** RMP-FR-DNBG: close the open tab of a subject, if any. */
   close: (target: FactoryTabTarget) => void;
+  /** MGD-FR-LNQZ: show the Changes panel. */
+  openChanges?: () => void;
 }
 
 let routes: FactoryShellRoutes | null = null;
@@ -99,6 +102,21 @@ export function openProjectFile(path: string): void {
   routes?.openFile(path);
 }
 
+/**
+ * MGD-FR-LNQZ: show the Changes panel in its branch mode against `base`. The
+ * other fields of the panel record stay as stored.
+ */
+export async function openBranchChanges(base: string): Promise<void> {
+  try {
+    const held = await api.loadChangesPanelState();
+    await api.saveChangesPanelState({ ...held, mode: "branch", targetBranch: base });
+    logDebug(["frontend"], "changes panel opened in branch mode", {});
+  } catch {
+    logDebug(["frontend"], "changes panel record not written", {});
+  }
+  routes?.openChanges?.();
+}
+
 /** The route of a Factory surface that is not on the Dashboard (HLE-FR-JAHM). */
 export function routeFactoryFromTab(route: FactoryRoute): void {
   if (routes) routeFactory(route, { ...routes, ...factoryTabRoutes(routes.openFile) });
@@ -112,7 +130,15 @@ export function factoryTabRoutes(
   openFile: (path: string) => void,
 ): Pick<
   FactoryRouteTargets,
-  "openHldFile" | "openRoadmap" | "openPlanFeature" | "openChangeRequest" | "openRunTab" | "openBatch"
+  | "openHldFile"
+  | "openRoadmap"
+  | "openPlanFeature"
+  | "openChangeRequest"
+  | "openRunTab"
+  | "openBatch"
+  | "openMerge"
+  | "openReconcile"
+  | "focusQueueProposal"
 > {
   return {
     openHldFile: (path, gapFilter) => {
@@ -124,6 +150,9 @@ export function factoryTabRoutes(
     openChangeRequest: (itemId) => void openChangeRequestTab(itemId),
     openRunTab: (runId, view) => openRunTab(runId, view),
     openBatch: (itemIds) => openBatchDecision(itemIds),
+    openMerge: (itemId) => openFactoryTab({ kind: "merge", itemId }),
+    openReconcile: () => openFactoryTab({ kind: "reconcile" }),
+    focusQueueProposal: (proposalId) => requestQueueProposalFocus(proposalId),
   };
 }
 

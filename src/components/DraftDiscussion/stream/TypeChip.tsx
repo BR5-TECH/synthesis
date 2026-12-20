@@ -12,7 +12,7 @@
  * `--accent-soft` for a question, `--ok` on `--ok-soft` for a change — so the
  * chip follows the theme with everything around it (DDS-FR-RJEV).
  */
-export type StreamChipKind = "question" | "change" | "newDraft" | "run";
+export type StreamChipKind = "question" | "change" | "newDraft" | "run" | "proposal";
 
 const LABELS: Record<StreamChipKind, string> = {
   question: "QST",
@@ -21,6 +21,8 @@ const LABELS: Record<StreamChipKind, string> = {
   newDraft: "NEW",
   // OCW-FR-QCPB: a request that a run be started.
   run: "RUN",
+  // FFL-FR-KHTZ: a queue proposal of a Factory agent.
+  proposal: "PRP",
 };
 
 export function TypeChip({ kind }: { kind: StreamChipKind }) {

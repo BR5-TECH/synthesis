@@ -38,16 +38,55 @@ export function proofSize(bytes: number): string {
   return `${bytes} bytes`;
 }
 
-export function ProofViewer({ html, title }: { html: string; title: string }) {
+/**
+ * MGD-FR-VNKF: the address of the link that a click in the page activates, or
+ * null where the click is on no link. The click never navigates the frame.
+ */
+export function linkOfClick(event: Pick<MouseEvent, "target" | "preventDefault">): string | null {
+  const target = event.target as { closest?: (selector: string) => Element | null } | null;
+  const anchor = target?.closest?.("a[href]") ?? null;
+  if (!anchor) return null;
+  event.preventDefault();
+  return anchor.getAttribute("href");
+}
+
+/** MGD-FR-VNKF: a link to the web, which the system browser can open. */
+export function isWebLink(href: string): boolean {
+  return /^https?:\/\/./i.test(href);
+}
+
+export function ProofViewer({
+  html,
+  title,
+  onLink,
+}: {
+  html: string;
+  title: string;
+  /**
+   * MGD-FR-VNKF: a link of the page was activated. Where it is given, the
+   * frame shares the origin of the window so the window can read the click;
+   * the page still runs no script and loads nothing from the network.
+   */
+  onLink?: (href: string) => void;
+}) {
+  const attach = (frame: HTMLIFrameElement | null) => {
+    const doc = frame?.contentDocument;
+    if (!doc || !onLink) return;
+    doc.addEventListener("click", (event) => {
+      const href = linkOfClick(event);
+      if (href !== null) onLink(href);
+    });
+  };
   return (
     <div className="proof-viewer" data-testid="proof-viewer">
       <p className="proof-viewer__note">This page is agent output. Scripts and network loads are off.</p>
       <iframe
         className="proof-viewer__frame"
         title={title}
-        sandbox=""
+        sandbox={onLink ? "allow-same-origin" : ""}
         referrerPolicy="no-referrer"
         srcDoc={restrictedProofDocument(html)}
+        onLoad={(e) => attach(e.currentTarget)}
         data-testid="proof-viewer-frame"
       />
     </div>

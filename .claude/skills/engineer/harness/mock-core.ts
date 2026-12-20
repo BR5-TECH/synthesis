@@ -48,6 +48,7 @@ import { deliveryInvoke } from "./mock-delivery";
 import { factoryInvoke } from "./mock-factory";
 import { factoryRunInvoke, factoryRunSeeds } from "./mock-factory-runs";
 import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke } from "./mock-factory-surfaces";
+import { factoryDecideInvoke } from "./mock-factory-decide";
 import { arrivingPlanProposal, mapDiscussionsInvoke, planProposalComments } from "./mock-map-discussions";
 import { CALM_TEMPLATES } from "../../../../src/calm/templates";
 import { treeCommand, wireNode } from "../../../../src/test/treeCommands";
@@ -9159,6 +9160,9 @@ export async function invoke(cmd: string, args?: Record<string, any>): Promise<a
   // demo change on its stream (see mock-openspec.ts).
   const change = openspecDiscussionInvoke(cmd, args ?? {});
   if (change !== NOT_HANDLED) return change;
+  // FFL / MGD / RCT: the Factory Floor, the merge decision, and Reconcile (see mock-factory-decide.ts).
+  const factoryDecide = factoryDecideInvoke(cmd, args ?? {});
+  if (factoryDecide !== NOT_HANDLED) return factoryDecide;
   // HLE / RMP: the roadmap discussion and its plan proposal (see mock-factory-surfaces.ts).
   const factorySurface = factorySurfacesInvoke(cmd, args ?? {});
   if (factorySurface !== NOT_HANDLED) return factorySurface;

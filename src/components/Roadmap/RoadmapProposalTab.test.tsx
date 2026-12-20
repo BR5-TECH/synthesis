@@ -420,6 +420,20 @@ describe("feature tabs and placeholders", () => {
     expect(routes.openFile).toHaveBeenCalledWith("plan/features/f1.md");
   });
 
+  it("RMP-FR-WOTA, RMP-FR-VHAE: stories in a Flow description show no Open stories, and the footer names the Flow description", async () => {
+    invokeMock.mockImplementation(((base) => (cmd: string, args: Record<string, unknown>) =>
+      cmd === "load_feature_stories"
+        ? Promise.resolve({ text: BODY, source: "file", path: null })
+        : base(cmd, args))(invokeMock.getMockImplementation()!));
+    renderTab({ kind: "plan_feature", itemId: "f1" });
+    const view = await screen.findByTestId("rmp-feature-view");
+    expect(view).toHaveTextContent("Flow description");
+    expect(await within(view).findByRole("button", { name: "Revoke approval" })).toBeInTheDocument();
+    expect(within(view).queryByRole("button", { name: "Open stories" })).toBeNull();
+    expect(routes.openFile).not.toHaveBeenCalled();
+    expect(calls("open_tracker_link")).toEqual([]);
+  });
+
   it("TAB-FR-RHHY: the merge kind and the reconcile kind open their own surfaces", async () => {
     renderTab({ kind: "merge", itemId: "t-9" });
     expect(screen.queryByTestId("factory-tab-placeholder")).toBeNull();

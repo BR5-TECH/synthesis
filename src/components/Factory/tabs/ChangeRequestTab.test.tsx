@@ -27,6 +27,7 @@ import {
   type FactoryShellRoutes,
 } from "../../../state/factoryTabs";
 import { configureOpenSpecChangeRoutes } from "../../../state/openspec/changeRoutes";
+import { setModalOpening } from "../../../state/modalOpening";
 import { resetToasts, visibleToasts } from "../../../state/toasts";
 import { factoryState, item, PLAN_DOC } from "../../../test/factoryFixtures";
 import type { FactoryState, FactoryTabTarget, ProjectAgenticStageIntegrations } from "../../../types";
@@ -48,6 +49,8 @@ let state: FactoryState;
 let integrations: ProjectAgenticStageIntegrations;
 let approveError: unknown;
 let applyError: unknown;
+let linkError: unknown;
+let openspecActive: boolean;
 let routes: { [K in keyof FactoryShellRoutes]: ReturnType<typeof vi.fn> };
 const openChange = vi.fn();
 
@@ -63,6 +66,8 @@ beforeEach(() => {
   logInfo.mockClear();
   approveError = null;
   applyError = null;
+  linkError = null;
+  openspecActive = false;
   state = factoryState({
     items: [
       item("f1", "feature", { hld: ["FA-1"], changeRequest: null }),
@@ -107,6 +112,23 @@ beforeEach(() => {
         });
       case "apply_queue_change":
         return applyError ? Promise.reject(applyError) : Promise.resolve(structuredClone(state));
+      case "list_drafts":
+        return Promise.resolve({
+          folders: [],
+          drafts: [
+            { id: "d-a", name: "Card form", status: "active", updatedAt: "" },
+            { id: "d-b", name: "Old form", status: "archived", updatedAt: "" },
+            { id: "d-c", name: "Broken form", status: "active", inconsistent: true, updatedAt: "" },
+          ],
+        });
+      case "get_openspec_status":
+        return Promise.resolve({ active: openspecActive });
+      case "link_change_request": {
+        if (linkError) return Promise.reject(linkError);
+        const at = state.items.findIndex((i) => i.itemId === args.itemId);
+        state.items[at] = { ...state.items[at], changeRequest: args.changeRequest as FactoryState["items"][number]["changeRequest"] };
+        return Promise.resolve(state.items[at]);
+      }
       case "approve_factory_item":
         return approveError ? Promise.reject(approveError) : Promise.resolve(item(String(args.itemId), "task"));
       case "revoke_factory_approval":
@@ -145,6 +167,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   configureOpenSpecChangeRoutes(null);
+  setModalOpening(null);
 });
 
 const renderTab = () => render(<FactoryTabView target={TARGET} />);
@@ -300,14 +323,71 @@ describe("the document column", () => {
     expect(await screen.findByTestId("cra-scope-changed")).toHaveTextContent("Approve it again");
   });
 
-  it("CRA-FR-WOSI: a task with no change request says so and offers no Approve", async () => {
+  it("CRA-FR-WOSI: a task with no change request says so, offers Link change request… and Discuss, and no Approve", async () => {
     state.items[2] = { ...state.items[2], changeRequest: null };
     renderTab();
     expect(await row("t2")).toHaveTextContent("no change request");
     await userEvent.click(await row("t2"));
-    expect(await screen.findByTestId("cra-no-change-request")).toHaveTextContent("No change request yet");
+    const empty = await screen.findByTestId("cra-no-change-request");
+    expect(empty).toHaveTextContent("No change request yet");
+    expect(within(empty).getByRole("button", { name: "Link change request…" })).toBeInTheDocument();
+    expect(within(empty).getByRole("button", { name: "Discuss with @planner" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve change request" })).toBeNull();
-    expect(screen.getByRole("button", { name: /Discuss with @/ })).toBeInTheDocument();
+  });
+});
+
+describe("the link of a change request", () => {
+  const openLink = async () => {
+    state.items[2] = { ...state.items[2], changeRequest: null };
+    renderTab();
+    await userEvent.click(await row("t2"));
+    const empty = await screen.findByTestId("cra-no-change-request");
+    await userEvent.click(within(empty).getByRole("button", { name: "Link change request…" }));
+    return screen.findByTestId("cra-link-dialog");
+  };
+
+  it("CRA-FR-HCKK, CRA-FR-GIPY, SNV-FR-56: the dialog offers the active drafts, and a link that lands closes it and shows Approve", async () => {
+    const opening = vi.fn();
+    setModalOpening(opening);
+    const dialog = await openLink();
+    expect(opening).toHaveBeenCalled();
+    await within(dialog).findByRole("radio", { name: /Card form/ });
+    expect(within(dialog).queryByText("Old form")).toBeNull();
+    expect(within(dialog).queryByText("Broken form")).toBeNull();
+    await waitFor(() => expect(calls("get_openspec_status")).toHaveLength(1));
+    expect(within(dialog).queryByLabelText("OpenSpec change name")).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Link" })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole("radio", { name: /Card form/ }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Link" }));
+    expect(calls("link_change_request")).toEqual([{ itemId: "t2", changeRequest: { kind: "draft", draftId: "d-a" } }]);
+    await waitFor(() => expect(screen.queryByTestId("cra-link-dialog")).toBeNull());
+    expect(await screen.findByRole("button", { name: "Approve change request" })).toBeEnabled();
+    expect(visibleToasts().some((t) => t.title === "Change request linked")).toBe(true);
+  });
+
+  it("CRA-FR-HCKK: in OpenSpec mode the dialog takes the name of an OpenSpec change", async () => {
+    openspecActive = true;
+    const dialog = await openLink();
+    const field = await within(dialog).findByLabelText("OpenSpec change name");
+    await userEvent.type(field, "add-card");
+    expect(within(dialog).getByRole("radio", { name: "OpenSpec change" })).toBeChecked();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Link" }));
+    expect(calls("link_change_request")).toEqual([{ itemId: "t2", changeRequest: { kind: "openspec", change: "add-card" } }]);
+  });
+
+  it("CRA-FR-GIPY: a refused link keeps the dialog open and names the refusal in words", async () => {
+    openspecActive = true;
+    linkError = { code: "unknown_change", message: "No change." };
+    const dialog = await openLink();
+    await userEvent.type(await within(dialog).findByLabelText("OpenSpec change name"), "add-nothing");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Link" }));
+    expect(await within(dialog).findByTestId("cra-link-refusal")).toHaveTextContent("No OpenSpec change of this name is in openspec/changes/.");
+    expect(screen.getByTestId("cra-link-dialog")).toBeInTheDocument();
+    linkError = { code: "unknown_draft", message: "No draft." };
+    await userEvent.click(within(dialog).getByRole("radio", { name: /Card form/ }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Link" }));
+    await waitFor(() => expect(within(dialog).getByTestId("cra-link-refusal")).toHaveTextContent("This draft is not in the project."));
+    expect(screen.queryByRole("button", { name: "Approve change request" })).toBeNull();
   });
 });
 

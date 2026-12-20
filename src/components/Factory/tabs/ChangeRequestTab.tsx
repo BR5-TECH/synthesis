@@ -5,7 +5,7 @@
  * bar where the author approves it. The docked Factory discussion of the
  * surface `change_request` stands at the trailing side.
  */
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
@@ -25,6 +25,7 @@ import { useFactoryLoad } from "../useFactoryLoad";
 import { approvalRefusal, nextToApprove, SCOPE_LINE, STALE_PLAN, waitsForApproval } from "./craModel";
 import { CrDocument, ProfileBlock } from "./CrDocument";
 import { CrList } from "./CrList";
+import { LinkChangeRequestDialog } from "./LinkChangeRequestDialog";
 import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
 import { useCrTitles } from "./useCrTitles";
 import { citation, edgesAmong, overlapsAmong, proposedAmong, taskLabels, tasksOf, type Edge } from "./tabModel";
@@ -57,6 +58,9 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
   const [refusal, setRefusal] = useState<string | null>(null);
   const [focus, setFocus] = useState(0);
   const [seed, setSeed] = useState<{ text: string; nonce: number } | null>(null);
+  // CRA-FR-HCKK: the task whose link dialog is open, or null.
+  const [linkFor, setLinkFor] = useState<string | null>(null);
+  const linkButton = useRef<HTMLButtonElement>(null);
 
   const tasks = useMemo(
     () => (state.data ? tasksOf(state.data, plan.data, subject) : []),
@@ -236,7 +240,25 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
             <div className="fac-cr__scroll">
               {selected ? (
                 <>
-                  <CrDocument item={selected} fallbackTitle={rowTitle(selected.itemId)} />
+                  <CrDocument
+                    item={selected}
+                    fallbackTitle={rowTitle(selected.itemId)}
+                    emptyActions={
+                      <>
+                        <button
+                          ref={linkButton}
+                          type="button"
+                          className="btn btn--default btn--sm"
+                          onClick={() => setLinkFor(selected.itemId)}
+                        >
+                          Link change request…
+                        </button>
+                        <button type="button" className="btn btn--ghost btn--sm" onClick={showDiscussion}>
+                          Discuss with @{planner}
+                        </button>
+                      </>
+                    }
+                  />
                   <ProfileBlock
                     item={selected}
                     integrations={integrations.data}
@@ -300,6 +322,19 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
           />
         </div>
       </div>
+      {/* CRA-FR-HCKK: outside the document column, so its keys are not the keys of CRA-FR-WMAS. */}
+      {linkFor !== null && (
+        <LinkChangeRequestDialog
+          itemId={linkFor}
+          itemLabel={labels.get(linkFor) ?? linkFor}
+          onClose={() => setLinkFor(null)}
+          onLinked={() => {
+            state.refresh();
+            plan.refresh();
+          }}
+          returnFocus={linkButton.current}
+        />
+      )}
     </div>
   );
 }

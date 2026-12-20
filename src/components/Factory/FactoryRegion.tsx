@@ -12,7 +12,7 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 
 import { logDebug } from "../../logging";
 import { routeFactory, type FactoryRoute, type FactoryRouteTargets } from "../../state/factoryRoutes";
-import type { FactoryItem, FactoryState, InboxItem, InboxKind, ReleasedMilestones } from "../../types";
+import type { FactoryItem, FactoryState, InboxItem, InboxKind, ReleasedMilestone, ReleasedMilestones } from "../../types";
 import { DecisionInbox } from "./DecisionInbox";
 import { FactoryHeader } from "./FactoryHeader";
 import { HldLine } from "./HldLine";
@@ -119,7 +119,15 @@ export function FactoryRegion({
   const queueSpend = useSpend(
     "queue_spend",
     showFactory && queueId ? { kind: "milestone", itemId: queueId } : null,
-  );
+  ).state;
+  // FRG-FR-OIFA: the selected milestone with its release, for the limit dialog.
+  const selectedRelease = (id: string): string | null =>
+    (deliveryAnswer?.milestones.find((m) => m.itemId === id) as ReleasedMilestone | undefined)?.release ??
+    data.plan.state.data?.byId.get(id)?.release ??
+    null;
+  const limitMilestone = selected
+    ? { itemId: selected, name: milestoneName(selected) ?? selected, release: selectedRelease(selected) }
+    : null;
 
   const steps = hldSteps(
     data.state.state.data,
@@ -163,8 +171,10 @@ export function FactoryRegion({
           components={components}
           component={shownComponent}
           onComponent={onComponent}
-          spend={headerSpend}
+          spend={headerSpend.state}
           scopeName={milestoneName(selected) ?? "project"}
+          milestone={limitMilestone}
+          onSpendReload={headerSpend.reload}
           trailing={floorControls}
         />
       )}

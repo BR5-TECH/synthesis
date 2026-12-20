@@ -79,5 +79,19 @@ export function approvalRefusal(reason: unknown): string {
   }
 }
 
+/** CRA-FR-GIPY: a refusal of a link, in words. */
+export function linkRefusal(reason: unknown): string {
+  switch (factoryErrorCode(reason)) {
+    case "unknown_draft":
+      return "This draft is not in the project. Choose another draft.";
+    case "unknown_change":
+      return "No OpenSpec change of this name is in openspec/changes/.";
+    case "not_approvable":
+      return "This item cannot take a change request.";
+    default:
+      return "The link was refused.";
+  }
+}
+
 /** CRA-FR-BBIN. */
 export const SCOPE_LINE = "A change of scope resets the approval. A change of order keeps it.";

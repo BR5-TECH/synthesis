@@ -18,6 +18,7 @@ const CODE_TEXT: Record<string, string> = {
   flow_invalid: "The change makes the plan not valid.",
   factory_settings_invalid: "The Factory setting is not valid.",
   limit_invalid: "The limit is not valid.",
+  limit_scope_unsupported: "The project has no limit. Set the limit of a milestone or of a release.",
 };
 
 /** The code of a refusal. A code holds no name and no description, so a log can carry it. */

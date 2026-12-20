@@ -19,7 +19,7 @@ import {
   refusalWords,
   startsCells,
 } from "./btdModel";
-import { approvalRefusal, countLine, crBadge, crKind, crPath, nextToApprove } from "./craModel";
+import { approvalRefusal, countLine, crBadge, crKind, crPath, linkRefusal, nextToApprove } from "./craModel";
 import {
   budgetSpent,
   costGateLine,
@@ -158,6 +158,13 @@ describe("the change request model", () => {
     expect(approvalRefusal({ code: "stale_plan" })).toContain("The plan changed since you read it");
     expect(approvalRefusal("no_change_request")).toBe("This task has no change request yet");
     expect(approvalRefusal({ code: "not_approvable" })).toBe("This item cannot be approved");
+  });
+
+  it("CRA-FR-GIPY: each refusal of a link in words", () => {
+    expect(linkRefusal({ code: "unknown_draft", message: "x" })).toBe("This draft is not in the project. Choose another draft.");
+    expect(linkRefusal({ code: "unknown_change", message: "x" })).toBe("No OpenSpec change of this name is in openspec/changes/.");
+    expect(linkRefusal("not_approvable")).toBe("This item cannot take a change request.");
+    expect(linkRefusal(new Error("boom"))).toBe("The link was refused.");
   });
 });
 

@@ -27,6 +27,13 @@
 /* FRG-FR-WTPW: the danger tone, and the words `limit reached`. */
 .fac-head__spend[data-reached="true"] { color: var(--danger); }
 .fac-head__reached { font-family: var(--font-sans); font-weight: 600; }
+/* FRG-FR-OIFA: the limit dialog of the spend line. */
+.fac-limit__body { display: flex; flex-direction: column; gap: var(--sp-2); }
+.fac-limit__scope { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; border: 0; }
+.fac-limit__choice { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-ui-sm); color: var(--fg-1); }
+.fac-limit__fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.fac-limit__note { margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.fac-limit__error { margin: 0; font-size: var(--fs-ui-sm); color: var(--danger); }
 .fac-head__paused { font-size: var(--fs-ui-sm); font-weight: 600; color: var(--warn); }
 
 /* FRG-FR-LYUU: six steps in one row, joined by connectors. A row too narrow

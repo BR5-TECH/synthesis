@@ -292,6 +292,86 @@ describe("Factory region: header", () => {
   });
 });
 
+describe("Factory region: the limit dialog", () => {
+  const limitOf = (scope: { kind: string; itemId?: string; name?: string }) =>
+    scope.kind === "milestone" ? { money: 50, tokens: null } : scope.kind === "release" ? { money: null, tokens: 900_000 } : null;
+
+  async function openForGa() {
+    delivery.milestones[1] = { ...delivery.milestones[1], release: "R1" } as DeliveryMilestones["milestones"][number];
+    handlers.load_factory_spend = (args) => spend({ scope: args.scope as never, limit: limitOf(args.scope as never) });
+    renderDashboard();
+    await userEvent.click(await screen.findByTestId("delivery-milestone-m2"));
+    await waitFor(() => expect(screen.getByTestId("factory-spend")).toHaveTextContent("· GA"));
+    await userEvent.click(screen.getByRole("button", { name: "Set limit…" }));
+    return screen.findByTestId("factory-limit-dialog");
+  }
+
+  it("FRG-FR-OIFA, FRG-FR-DEIV: Set limit… opens one dialog for the selected milestone with its stored limit, and the release is a scope choice", async () => {
+    const dialog = await openForGa();
+    expect(within(dialog).getByRole("radio", { name: "Milestone GA" })).toBeChecked();
+    await waitFor(() => expect(within(dialog).getByTestId("factory-limit-stored")).toHaveTextContent("The limit is $50.00."));
+    expect(within(dialog).getByLabelText("Money (USD)")).toHaveValue("50");
+    expect(within(dialog).getByLabelText("Tokens")).toHaveValue("");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Release R1" }));
+    await waitFor(() => expect(within(dialog).getByTestId("factory-limit-stored")).toHaveTextContent("The limit is 900,000 tokens."));
+    expect(calls("load_factory_spend")).toContainEqual({ scope: { kind: "release", name: "R1" } });
+    expect(within(dialog).getByLabelText("Money (USD)")).toHaveValue("");
+  });
+
+  it("FRG-FR-DEIV, FRG-FR-ASPK: Save sends the units that are filled, closes the dialog, reads the spend again, and adds no gate", async () => {
+    handlers.set_factory_limit = (args) => spend({ scope: args.scope as never });
+    const dialog = await openForGa();
+    const money = within(dialog).getByLabelText("Money (USD)");
+    await waitFor(() => expect(money).toHaveValue("50"));
+    await userEvent.clear(money);
+    await userEvent.type(within(dialog).getByLabelText("Tokens"), "200000");
+    const reads = calls("load_factory_spend").length;
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(calls("set_factory_limit")).toEqual([{ scope: { kind: "milestone", itemId: "m2" }, limit: { money: null, tokens: 200000 } }]);
+    await waitFor(() => expect(screen.queryByTestId("factory-limit-dialog")).toBeNull());
+    await waitFor(() => expect(calls("load_factory_spend").length).toBeGreaterThan(reads));
+    expect(calls("load_factory_spend").slice(-1)[0]).toEqual({ scope: { kind: "milestone", itemId: "m2" } });
+    expect(visibleToasts().some((t) => t.title === "Limit saved")).toBe(true);
+    for (const gate of ["pause_factory", "approve_factory_item", "revoke_factory_approval", "set_factory_autonomy"]) {
+      expect(calls(gate)).toEqual([]);
+    }
+  });
+
+  it("FRG-FR-DEIV: Clear limit sends no limit for the chosen scope", async () => {
+    handlers.set_factory_limit = (args) => spend({ scope: args.scope as never });
+    const dialog = await openForGa();
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Release R1" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Clear limit" }));
+    expect(calls("set_factory_limit")).toEqual([{ scope: { kind: "release", name: "R1" }, limit: null }]);
+    await waitFor(() => expect(screen.queryByTestId("factory-limit-dialog")).toBeNull());
+    expect(visibleToasts().some((t) => t.title === "Limit cleared")).toBe(true);
+  });
+
+  it("FRG-FR-ASPK: a refused write keeps the dialog open and shows the error in it", async () => {
+    handlers.set_factory_limit = () => Promise.reject({ code: "limit_invalid", message: "limit_invalid" });
+    const dialog = await openForGa();
+    const money = within(dialog).getByLabelText("Money (USD)");
+    await waitFor(() => expect(money).toHaveValue("50"));
+    await userEvent.clear(money);
+    await userEvent.type(money, "0");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByTestId("factory-limit-error")).toHaveTextContent("The limit is not valid.");
+    expect(screen.getByTestId("factory-limit-dialog")).toBeInTheDocument();
+  });
+
+  it("FRG-FR-OIFA: with no milestone selected the dialog is for the project, which has no limit, and offers no Save", async () => {
+    renderDashboard();
+    await screen.findByTestId("factory-spend");
+    await userEvent.click(screen.getByRole("button", { name: "Set limit…" }));
+    const dialog = await screen.findByTestId("factory-limit-dialog");
+    expect(within(dialog).getByTestId("factory-limit-project")).toHaveTextContent("The project has no limit of its own.");
+    expect(within(dialog).queryByRole("button", { name: "Save" })).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByTestId("factory-limit-dialog")).toBeNull();
+    expect(calls("set_factory_limit")).toEqual([]);
+  });
+});
+
 describe("Factory region: HLD line and filters", () => {
   it("FRG-FR-LYUU, FRG-FR-NNAN: six steps; the HLD features step warns with both counts", async () => {
     renderDashboard();

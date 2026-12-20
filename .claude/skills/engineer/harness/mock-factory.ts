@@ -12,6 +12,11 @@
  * `?factoryStalePlan` refuses each apply with `stale_plan`, `?factoryFails`
  * refuses `get_factory_state`, `?factoryInboxMany` adds rows so a group
  * shows `N more`, and `?factoryHldUnset` serves the HLD paths as unset (null).
+ * `?factoryLinkRefuse=<code>` refuses each `link_change_request` with that
+ * code (`unknown_draft`, `unknown_change`, `not_approvable`), and
+ * `?factoryStoriesFlow` serves the stories of a feature from a Flow
+ * description (RMP-FR-WOTA). `set_factory_limit` keeps the limits it is given
+ * (FRG-FR-DEIV) and refuses as SPL-FR-OPOU says.
  */
 
 import { NOT_HANDLED } from "./mock-github-polling";
@@ -308,21 +313,48 @@ function inbox() {
   return rows;
 }
 
+// SPL-FR-ZZMH: the limits of the milestones and the releases, by scope key.
+const limits = new Map<string, { money: number | null; tokens: number | null }>([["m:m1", { money: 120, tokens: null }]]);
+const limitKey = (scope: Item) => (scope?.kind === "release" ? `r:${scope.name}` : `m:${scope?.itemId}`);
+
+/** SPL-FR-HYLY: reached where the money or the tokens are at or above a limit. */
+function withLimit(scope: Item, answer: Item) {
+  const limit = scope?.kind === "project" ? null : (limits.get(limitKey(scope)) ?? null);
+  const tokens = answer.tokens.input + answer.tokens.output;
+  const over =
+    !!limit &&
+    ((limit.money !== null && answer.money !== null && answer.money >= limit.money) ||
+      (limit.tokens !== null && tokens >= limit.tokens));
+  return { ...answer, limit, reached: over || (limitKey(scope) === "m:m1" && flag("factoryLimitReached")) };
+}
+
 function spend(scope: Item) {
   const base = { scope, currency: "USD" as string | null, runs: 6, runsWithoutMoney: 1 };
   if (scope?.kind === "milestone" && scope.itemId === "m1") {
-    return {
-      ...base,
-      tokens: { input: 2_400_000, output: 310_000 },
-      money: 41.2,
-      limit: { money: 120, tokens: null },
-      reached: flag("factoryLimitReached"),
-    };
+    return withLimit(scope, { ...base, tokens: { input: 2_400_000, output: 310_000 }, money: 41.2 });
   }
   if (scope?.kind === "milestone") {
-    return { ...base, tokens: { input: 52_000, output: 9_000 }, money: null, currency: null, runs: 1, runsWithoutMoney: 1, limit: null, reached: false };
+    return withLimit(scope, { ...base, tokens: { input: 52_000, output: 9_000 }, money: null, currency: null, runs: 1, runsWithoutMoney: 1 });
   }
-  return { ...base, tokens: { input: 3_100_000, output: 420_000 }, money: 63.4, limit: null, reached: false };
+  return withLimit(scope, { ...base, tokens: { input: 3_100_000, output: 420_000 }, money: 63.4 });
+}
+
+/** SPL-FR-OPOU: store or remove the limit of a milestone or a release. */
+function setLimit(scope: Item, limit: Item | null) {
+  if (!scope || scope.kind === "project") {
+    return Promise.reject({ code: "limit_scope_unsupported", message: "The project has no limit." });
+  }
+  if (limit) {
+    const values = [limit.money, limit.tokens].filter((v) => v !== null && v !== undefined);
+    if (values.length === 0 || values.some((v) => typeof v !== "number" || !(v > 0))) {
+      return Promise.reject({ code: "limit_invalid", message: "The limit is not valid." });
+    }
+    limits.set(limitKey(scope), { money: limit.money ?? null, tokens: limit.tokens ?? null });
+  } else {
+    limits.delete(limitKey(scope));
+  }
+  fire("factory-spend-changed", { scopes: [scope] });
+  return spend(scope);
 }
 
 function changed() {
@@ -405,8 +437,18 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       changed();
       return done;
     }
-    case "link_change_request":
-      return setItem(a.itemId, { changeRequest: a.changeRequest });
+    case "link_change_request": {
+      // FOR-FR-SDXP / FOR-FR-HUXS: a container refuses; `?factoryLinkRefuse=<code>` refuses with that code.
+      const refuse = new URLSearchParams(location.search).get("factoryLinkRefuse");
+      if (refuse) return Promise.reject({ code: refuse, message: refuse });
+      const target = state.items.find((i: Item) => i.itemId === a.itemId);
+      if (!target || (target.kind !== "task" && target.kind !== "defect")) {
+        return Promise.reject({ code: "not_approvable", message: "The item cannot be approved." });
+      }
+      const done = setItem(a.itemId, { changeRequest: a.changeRequest });
+      changed();
+      return done;
+    }
     case "set_factory_item_profile": {
       // FOR-FR-TFKN: a profile change keeps the approval and adds no marker.
       const current = state.items.find((i: Item) => i.itemId === a.itemId);
@@ -431,7 +473,8 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
           "```",
         ].join("\n"),
         source: "file",
-        path: "flows/payments-hld.md",
+        // FOR-FR-EXVF: a Flow description is a `file` source with no path.
+        path: flag("factoryStoriesFlow") ? null : "flows/payments-hld.md",
       };
     case "start_factory_runs": {
       // FOR-FR-OEMA: a ready item starts, a held one waits, and each other is refused with its status.
@@ -499,7 +542,7 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
     case "load_factory_spend":
       return spend(a.scope);
     case "set_factory_limit":
-      return spend(a.scope);
+      return setLimit(a.scope, a.limit ?? null);
     case "load_hld_index":
       return hldIndex();
     case "load_hld_gaps":

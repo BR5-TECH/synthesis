@@ -5,7 +5,7 @@
  * read-only on the page, and the profile block of the agents that implement
  * and review it.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
@@ -178,14 +178,24 @@ export function ProfileBlock({
 }
 
 /** CRA-FR-BMKK / CRA-FR-KRXA / CRA-FR-TQQS / CRA-FR-WOSI: the head and the text. */
-export function CrDocument({ item, fallbackTitle }: { item: FactoryItem; fallbackTitle: string }) {
+export function CrDocument({
+  item,
+  fallbackTitle,
+  emptyActions,
+}: {
+  item: FactoryItem;
+  fallbackTitle: string;
+  /** CRA-FR-WOSI: **Link change request…** and **Discuss with @agent** of a task with no change request. */
+  emptyActions?: ReactNode;
+}) {
   const ref = item.changeRequest;
   const { text, error } = useCrText(ref);
   if (!ref) {
     return (
       <div className="fac-cr__empty" data-testid="cra-no-change-request">
         <p className="fac-cr__empty-line">No change request yet</p>
-        <p className="fac-cr__note">Ask the planning agent to write one with Discuss.</p>
+        <p className="fac-cr__note">Link a draft or an OpenSpec change, or ask the planning agent to write one.</p>
+        {emptyActions && <div className="fac-cr__empty-actions">{emptyActions}</div>}
       </div>
     );
   }

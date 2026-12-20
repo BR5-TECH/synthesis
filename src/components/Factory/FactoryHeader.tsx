@@ -2,9 +2,10 @@
  * The header of the Factory region (`FRG-factory-region.md` FRG-FR-POKI): the
  * eyebrow, the source line, the component filter (FRG-FR-TVLZ), the autonomy
  * control (FRG-FR-UJCR, FRG-FR-QOFK), the spend line (FRG-FR-DZQO through
- * FRG-FR-WTPW), and the pause control (FRG-FR-SYJN).
+ * FRG-FR-WTPW) with its limit dialog (FRG-FR-OIFA), and the pause control
+ * (FRG-FR-SYJN).
  */
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
@@ -13,6 +14,7 @@ import { showFactoryRefusal } from "../../state/factoryToasts";
 import type { FactoryComponent, FactoryLevel, FactoryState, Spend } from "../../types";
 import type { WidgetState } from "../dashboardWidget";
 import { LEVELS, pausedBy, spendAmount, spendTooltip } from "./factoryModel";
+import { SetLimitDialog, type LimitMilestone } from "./SetLimitDialog";
 
 interface Props {
   state: WidgetState<FactoryState>;
@@ -25,6 +27,10 @@ interface Props {
   spend: WidgetState<Spend>;
   /** The name of the scope of the spend line: a milestone name or `project`. */
   scopeName: string;
+  /** FRG-FR-OIFA: the selected milestone with its release, or null for the project. */
+  milestone: LimitMilestone | null;
+  /** FRG-FR-ASPK: read the spend line again. */
+  onSpendReload: () => void;
   /** FRG-FR-ICHO: the trailing end of the header, where the Floor toggle stands. */
   trailing?: ReactNode;
 }
@@ -75,9 +81,13 @@ export function FactoryHeader({
   onComponent,
   spend,
   scopeName,
+  milestone,
+  onSpendReload,
   trailing,
 }: Props) {
   const [busy, setBusy] = useState(false);
+  const [limitOpen, setLimitOpen] = useState(false);
+  const limitButton = useRef<HTMLButtonElement>(null);
   const data = state.data;
 
   // FRG-FR-UJCR / FRG-FR-QOFK: no confirmation, and no optimistic change: the
@@ -164,6 +174,25 @@ export function FactoryHeader({
           {spendAmount(spendData)} · {scopeName}
           {spendData.reached && <span className="fac-head__reached"> · limit reached</span>}
         </span>
+      )}
+      {spendData && (
+        <button
+          ref={limitButton}
+          type="button"
+          className="btn btn--ghost btn--sm"
+          data-testid="factory-set-limit"
+          onClick={() => setLimitOpen(true)}
+        >
+          Set limit…
+        </button>
+      )}
+      {limitOpen && (
+        <SetLimitDialog
+          milestone={milestone}
+          onClose={() => setLimitOpen(false)}
+          onSaved={onSpendReload}
+          returnFocus={limitButton.current}
+        />
       )}
       {data && data.paused !== null && (
         <span className="fac-head__paused" data-testid="factory-paused">

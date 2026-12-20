@@ -135,11 +135,12 @@ const scopeKey = (scope: SpendScope) =>
 /**
  * FRG-FR-DZQO / WQU-FR-PEJC: the spend of one scope, read again on a change of
  * the scope, on `"factory spend changed"`, and on `"factory changed"`.
+ * FRG-FR-ASPK: `reload` reads it again after a saved limit.
  */
 export function useSpend(
   widget: "factory_spend" | "queue_spend",
   scope: SpendScope | null,
-): WidgetState<Spend> {
+): { state: WidgetState<Spend>; reload: () => void } {
   const key = scope ? scopeKey(scope) : null;
   const load = useCallback(
     () => (scope ? api.loadFactorySpend(scope) : Promise.reject("no_scope")),
@@ -166,5 +167,8 @@ export function useSpend(
           ],
     [key, refresh],
   );
-  return spend.state;
+  const reload = useCallback(() => {
+    if (key !== null) refresh();
+  }, [key, refresh]);
+  return { state: spend.state, reload };
 }

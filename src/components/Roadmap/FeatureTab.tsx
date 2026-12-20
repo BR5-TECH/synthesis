@@ -3,7 +3,8 @@
  * RMP-FR-WOTA): the full feature view as a tab. A tab of a proposal row shows
  * the view of the row with its decisions. A tab of a feature that is in the
  * plan reads its text from `load_feature_stories` and offers **Approve** or
- * **Revoke approval** and **Open stories**.
+ * **Revoke approval** and **Open stories**, except for stories in a Flow
+ * description, which have nothing to open.
  */
 import { useCallback, useMemo, useRef, useState } from "react";
 
@@ -87,7 +88,8 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
       name,
       meta: item && item.hld.length > 0 ? `cites ${item.hld.join(", ")}` : "",
       doc: parseFeatureBody(stories.data.text),
-      place: stories.data.source === "file" ? (stories.data.path ?? "file") : "issue body",
+      // FOR-FR-EXVF: a `file` source with no path is the description of a Flow feature.
+      place: stories.data.source === "file" ? (stories.data.path ?? "Flow description") : "issue body",
     };
   }, [stories.data, itemId, name, item]);
 
@@ -99,6 +101,8 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
     );
   }
   const approved = item?.approval === "approved";
+  // RMP-FR-WOTA: stories in a Flow description have no file and no issue to open.
+  const inFlowDescription = stories.data.source === "file" && stories.data.path === null;
   const decide = async () => {
     if (decidingRef.current) return;
     decidingRef.current = true;
@@ -140,9 +144,11 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
         barLine={null}
         actions={
           <>
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => void openStories()}>
-              Open stories
-            </button>
+            {!inFlowDescription && (
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => void openStories()}>
+                Open stories
+              </button>
+            )}
             <button
               type="button"
               className={approved ? "btn btn--sm" : "btn btn--primary btn--sm"}

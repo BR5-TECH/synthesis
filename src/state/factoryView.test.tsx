@@ -2,8 +2,8 @@
  * The view of the Factory region restored per project (`DSH-dashboard.md`
  * DSH-FR-DFDW, `FRG-factory-region.md` FRG-FR-YHJH).
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -52,6 +52,8 @@ beforeEach(() => {
     }
   });
 });
+// A hook of one test must not stay mounted into the next one.
+afterEach(cleanup);
 
 describe("factoryView", () => {
   it("DSH-FR-DFDW, FRG-FR-YHJH: a value that is not a string reads as unset", () => {

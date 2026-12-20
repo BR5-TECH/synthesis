@@ -80,7 +80,11 @@
   background: var(--bg-canvas); border: 1px solid var(--border-2); border-radius: var(--r-xs); cursor: pointer;
 }
 .fac-edges__node[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-.fac-edges__accept { position: absolute; padding: 0 6px; background: var(--bg-canvas); border: 1px solid var(--accent); color: var(--accent); }
+/* CRA-FR-WGYA: Accept sits centred on its edge, in the gap between the two columns. */
+.fac-edges__accept {
+  position: absolute; transform: translate(-50%, -50%); white-space: nowrap;
+  padding: 0 6px; background: var(--bg-canvas); border: 1px solid var(--accent); color: var(--accent);
+}
 .fac-edges__legend { margin: 0; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--warn); }
 
 /* CRA-FR-WIVJ: the profile block. */

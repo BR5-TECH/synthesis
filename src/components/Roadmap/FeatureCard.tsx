@@ -78,6 +78,7 @@ export function FeatureCard({
   const refusedApproval = card.itemId !== null && roadmap.notApproved.has(card.itemId);
   const notApproved = card.state === "accepted" && (approval === "not_approved" || refusedApproval);
   const toDecide = card.state === "to decide";
+  const approving = card.itemId !== null && roadmap.approving.has(card.itemId);
 
   // RMP-FR-CAEW: the keys of a selected card. A key in a control of the card is the control's.
   const onKey = (e: KeyboardEvent<HTMLElement>) => {
@@ -154,12 +155,12 @@ export function FeatureCard({
           </>
         )}
         {notApproved && card.itemId && (
-          <button type="button" className="btn btn--primary btn--sm" onClick={() => void roadmap.approve(card.itemId!)}>
+          <button type="button" className="btn btn--primary btn--sm" disabled={approving} onClick={() => void roadmap.approve(card.itemId!)}>
             Approve
           </button>
         )}
         {card.state === "accepted" && approval === "approved" && card.itemId && (
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => void roadmap.revoke(card.itemId!)}>
+          <button type="button" className="btn btn--ghost btn--sm" disabled={approving} onClick={() => void roadmap.revoke(card.itemId!)}>
             Revoke approval
           </button>
         )}

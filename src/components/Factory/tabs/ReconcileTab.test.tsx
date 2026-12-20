@@ -213,20 +213,20 @@ describe("an HLD hunk", () => {
     await waitFor(() => expect(within(detail).getByRole("button", { name: "Accept hunk" })).toBeEnabled());
     await userEvent.click(within(detail).getByRole("button", { name: "Accept hunk" }));
     await waitFor(() => expect(calls("accept_prompt_change_hunk")).toEqual([{ proposalId: "pp1", hunkId: "hk1", feedback: null }]));
-    fireEvent.keyDown(screen.getByTestId("reconcile-tab"), { key: "r" });
+    fireEvent.keyDown(screen.getByTestId("rct-list"), { key: "r" });
     await waitFor(() => expect(calls("reject_prompt_change_hunk")).toEqual([{ proposalId: "pp1", hunkId: "hk1", feedback: null }]));
   });
 
   it("RCT-FR-VAAP: J and K move through the rail; a key in a text field is the field's", async () => {
     renderTab();
     await waitFor(async () => expect(await row("h1")).toHaveAttribute("aria-selected", "true"));
-    const tab = screen.getByTestId("reconcile-tab");
+    const tab = screen.getByTestId("rct-list");
     fireEvent.keyDown(tab, { key: "j" });
     await waitFor(() => expect(screen.getByTestId("rct-finding-o1")).toHaveAttribute("aria-selected", "true"));
     fireEvent.keyDown(tab, { key: "k" });
     await waitFor(() => expect(screen.getByTestId("rct-finding-h1")).toHaveAttribute("aria-selected", "true"));
     const field = document.createElement("textarea");
-    tab.appendChild(field);
+    screen.getByTestId("rct-rail").appendChild(field);
     fireEvent.keyDown(field, { key: "j" });
     expect(screen.getByTestId("rct-finding-h1")).toHaveAttribute("aria-selected", "true");
   });
@@ -249,6 +249,82 @@ describe("an HLD hunk", () => {
     await userEvent.click(within(evidence).getByRole("button", { name: /^Run/ }));
     expect(routes.openTab).toHaveBeenCalledWith({ kind: "run", runId: "r-t1" }, "Run");
     await waitFor(() => expect(screen.getByTestId("rct-effect")).toHaveTextContent("T1, T2 cite this feature. An accept changes no approval and no scope."));
+  });
+});
+
+describe("the keys and the guards", () => {
+  /** Answer one command from the test, and every other one as the base mock does. */
+  const answer = (name: string, reply: (args: Record<string, unknown>) => Promise<unknown>) => {
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => (cmd === name ? reply(args) : base(cmd, args)));
+  };
+  const hunkShown = () => waitFor(() => expect(screen.getByTestId("rct-hunk").querySelectorAll(".fac-rct__line")).toHaveLength(2));
+
+  it("RCT-FR-VAAP, RCT-FR-UKBL: the rail is one list box that takes the focus; the selected row is its active descendant", async () => {
+    renderTab();
+    await waitFor(async () => expect(await row("h1")).toHaveAttribute("aria-selected", "true"));
+    const list = screen.getByTestId("rct-list");
+    expect(list).toHaveAttribute("tabindex", "0");
+    expect(list).toHaveAttribute("aria-activedescendant", (await row("h1")).id);
+    list.focus();
+    fireEvent.keyDown(list, { key: "j" });
+    await waitFor(() => expect(list).toHaveAttribute("aria-activedescendant", screen.getByTestId("rct-finding-o1").id));
+    expect(document.activeElement).toBe(list);
+  });
+
+  it("RCT-FR-VAAP: a key in the docked discussion column is not a key of the rail", async () => {
+    renderTab();
+    await waitFor(async () => expect(await row("h1")).toHaveAttribute("aria-selected", "true"));
+    await hunkShown();
+    fireEvent.keyDown(screen.getByTestId("rct-discussion"), { key: "j" });
+    fireEvent.keyDown(screen.getByTestId("rct-discussion"), { key: "a" });
+    expect(screen.getByTestId("rct-finding-h1")).toHaveAttribute("aria-selected", "true");
+    expect(calls("accept_prompt_change_hunk")).toEqual([]);
+  });
+
+  it("RCT-FR-VAAP, RCT-FR-CLEH: A, R and the buttons do nothing on a hunk that is decided", async () => {
+    proposal.ledger = [{ id: "hk1", kind: "replace", state: "accepted", edited: false, revision: 1 }];
+    renderTab();
+    await hunkShown();
+    const detail = screen.getByTestId("rct-detail");
+    await waitFor(() => expect(within(detail).getByRole("button", { name: "Accept hunk" })).toBeDisabled());
+    expect(within(detail).getByRole("button", { name: "Reject" })).toBeDisabled();
+    fireEvent.keyDown(screen.getByTestId("rct-list"), { key: "a" });
+    fireEvent.keyDown(screen.getByTestId("rct-doc"), { key: "r" });
+    expect(calls("accept_prompt_change_hunk")).toEqual([]);
+    expect(calls("reject_prompt_change_hunk")).toEqual([]);
+  });
+
+  it("RCT-FR-VAAP, PCR-FR-15: while the comment of an accept is owed, A and R send no second decision", async () => {
+    answer("accept_prompt_change_hunk", () => Promise.reject(new Error("acceptance_incomplete: the comment is owed")));
+    renderTab();
+    await hunkShown();
+    const detail = screen.getByTestId("rct-detail");
+    await waitFor(() => expect(within(detail).getByRole("button", { name: "Accept hunk" })).toBeEnabled());
+    await userEvent.click(within(detail).getByRole("button", { name: "Accept hunk" }));
+    expect(await within(detail).findByRole("button", { name: "Retry" })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByTestId("rct-list"), { key: "a" });
+    fireEvent.keyDown(screen.getByTestId("rct-list"), { key: "r" });
+    expect(calls("accept_prompt_change_hunk")).toHaveLength(1);
+    expect(calls("reject_prompt_change_hunk")).toEqual([]);
+  });
+
+  it("RCT-FR-RWLK: Add to HLD… posts one request at a time; it is on again when the post settles", async () => {
+    let settle: () => void = () => {};
+    const held = () => new Promise<never>((_, reject) => (settle = () => reject(new Error("closed"))));
+    answer("open_discussion", held);
+    renderTab();
+    await userEvent.click(await row("o1"));
+    const add = within(screen.getByTestId("rct-detail")).getByRole("button", { name: "Add to HLD…" });
+    await userEvent.click(add);
+    await waitFor(() => expect(calls("open_discussion")).toHaveLength(1));
+    expect(add).toBeDisabled();
+    fireEvent.click(add);
+    expect(calls("open_discussion")).toHaveLength(1);
+    act(() => settle());
+    await waitFor(() => expect(add).toBeEnabled());
+    await userEvent.click(add);
+    await waitFor(() => expect(calls("open_discussion")).toHaveLength(2));
   });
 });
 

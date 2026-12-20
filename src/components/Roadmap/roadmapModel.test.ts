@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { factoryState, gaps, hldIndex, plan } from "../../test/factoryFixtures";
 import type { DeliverySource, MapPlanProposal, MapPlanRow } from "../../types";
-import { parseFeatureBody, splitScenarios } from "./featureBody";
+import { parseFeatureBody, separateFactLines, splitScenarios } from "./featureBody";
 import {
   acceptedItemId,
   approvalOf,
@@ -238,3 +238,22 @@ describe("the issue of a feature", () => {
     expect(issueUrl("issue-42", { kind: "file", flowId: "plan.flow.md", path: "plan.flow.md" })).toBeNull();
   });
 });
+
+describe("the fact lines of a feature body", () => {
+  it("RMP-FR-KILY: the Value, After, and Open HLD decision lines stay paragraphs of their own, so Markdown does not join them", () => {
+    const body = ["The checkout tokenizes the card.", "Value: no late answer", "After: f5", "Open HLD decision: FA-10", "", "### S1 Pay", "Text."].join("\n");
+    const doc = parseFeatureBody(body);
+    const summary = doc.summary.map((p) => p.text).join("\n");
+    const paragraphs = summary.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+    expect(paragraphs).toEqual(["The checkout tokenizes the card.", "Value: no late answer", "After: f5", "Open HLD decision: FA-10"]);
+    expect(doc.value).toBe("no late answer");
+    expect(doc.after).toBe("f5");
+    expect(doc.openDecision).toBe("FA-10");
+  });
+
+  it("RMP-FR-KILY: a fact line in a fence or in a list stays as it is", () => {
+    const text = ["```gherkin", "Scenario: a", "Value: inside", "```", "- Value: an item", "- After: next"].join("\n");
+    expect(separateFactLines(text)).toBe(text);
+  });
+});
+

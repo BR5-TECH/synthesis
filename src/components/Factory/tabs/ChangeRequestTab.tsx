@@ -107,7 +107,7 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
   };
 
   // CRA-FR-WGYA / CRA-FR-NZCT / CRA-FR-TENW / CRA-FR-XXEZ.
-  const applyEdges = async (list: Edge[], what: "accept" | "accept_all" | "add") => {
+  const applyEdges = async (list: Edge[], what: "accept" | "accept_all" | "add", revision?: string) => {
     if (!state.data || list.length === 0) return;
     setBusy(true);
     setEdgeNotice(null);
@@ -115,7 +115,8 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
     try {
       await api.applyQueueChange(
         list.map((e) => ({ kind: "add_edge" as const, from: e.from, to: e.to })),
-        state.data.planRevision,
+        // FOR-FR-UTFO: an added edge is decided on the revision of its preview.
+        revision ?? state.data.planRevision,
       );
       logInfo(["frontend"], "change request edges applied", { ...fields, outcome: "applied" });
       showFactoryDone(list.length === 1 ? "Edge added" : `${list.length} edges added`);
@@ -219,9 +220,10 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
           proposed={proposed}
           overlaps={overlaps}
           busy={busy}
+          planRevision={revision}
           notice={edgeNotice}
           onSelect={setSelectedId}
-          onApply={(list, what) => void applyEdges(list, what)}
+          onApply={(list, what, at) => void applyEdges(list, what, at)}
           onKeyDown={onKeyDown}
         />
         <div

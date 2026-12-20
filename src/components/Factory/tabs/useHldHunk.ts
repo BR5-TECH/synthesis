@@ -34,6 +34,8 @@ export interface HldHunk {
   error: string | null;
   /** The index of the hunk the detail shows: the first undecided one. */
   current: number;
+  /** RCT-FR-VAAP: a hunk of the proposal is still undecided, so A and R can act. */
+  undecided: boolean;
   busy: boolean;
   /** PCR-FR-15: the accept landed and its comment is owed. */
   owed: boolean;
@@ -112,8 +114,12 @@ export function useHldHunk(finding: ReconcileFinding | null, agents: readonly Pr
     read();
   };
 
+  // RCT-FR-VAAP / PCR-FR-15: a decided hunk, or an accept whose comment is owed, takes no second decision.
+  const undecided = firstOpen !== -1;
+  const decidable = proposalId !== null && hunkId !== null && undecided && !owed && !busy;
+
   const accept = async () => {
-    if (!proposalId || !hunkId || busy) return;
+    if (!decidable || !proposalId || !hunkId) return;
     setBusy(true);
     try {
       const written = await runMainBranchWrite("accept_change", () => api.acceptPromptChangeHunk(proposalId, hunkId));
@@ -135,7 +141,7 @@ export function useHldHunk(finding: ReconcileFinding | null, agents: readonly Pr
   };
 
   const reject = async () => {
-    if (!proposalId || !hunkId || busy) return;
+    if (!decidable || !proposalId || !hunkId) return;
     setBusy(true);
     try {
       settle(await api.rejectPromptChangeHunk(proposalId, hunkId), "rejected");
@@ -162,5 +168,5 @@ export function useHldHunk(finding: ReconcileFinding | null, agents: readonly Pr
     }
   };
 
-  return { proposal, hunks, file, error, current, busy, owed, accept, reject, retryOwed };
+  return { proposal, hunks, file, error, current, undecided, busy, owed, accept, reject, retryOwed };
 }

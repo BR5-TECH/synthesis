@@ -69,6 +69,29 @@ function lineValue(lines: readonly string[], name: string): string | null {
   return null;
 }
 
+/** RMP-FR-KILY: a `Value:`, `After:`, or `Open HLD decision:` line of the body. */
+const FACT_LINE = /^\s*(?:[-*]\s+)?(?:\*\*)?(value|after|open hld decision)(?:\*\*)?\s*:/i;
+
+/**
+ * RMP-FR-KILY: each fact line is a paragraph of its own. Markdown joins the
+ * lines of one paragraph, so a blank line goes before and after each fact
+ * line outside a fence. A list item stays as it is: it is a line of its own.
+ */
+export function separateFactLines(text: string): string {
+  const lines = text.split("\n");
+  const out: string[] = [];
+  let inFence = false;
+  lines.forEach((line, i) => {
+    if (FENCE_OPEN.test(line)) inFence = !inFence;
+    const fact = !inFence && FACT_LINE.test(line) && !/^\s*[-*]\s+/.test(line);
+    if (fact && out.length > 0 && out[out.length - 1].trim() !== "") out.push("");
+    out.push(line);
+    const next = lines[i + 1];
+    if (fact && next !== undefined && next.trim() !== "") out.push("");
+  });
+  return out.join("\n");
+}
+
 /** Split Markdown into Markdown parts and one part for each scenario of a Gherkin fence. */
 export function splitScenarios(text: string, start = 0): TextPart[] {
   const parts: TextPart[] = [];
@@ -156,7 +179,7 @@ export function parseFeatureBody(body: string): FeatureDoc {
   if (stories.length === 0) {
     return {
       form: false,
-      summary: body.trim() === "" ? [] : [{ kind: "markdown", text: body }],
+      summary: body.trim() === "" ? [] : [{ kind: "markdown", text: separateFactLines(body) }],
       summaryLine: firstParagraph(body).replace(/\s*\n\s*/g, " "),
       ...facts,
       stories: [],
@@ -165,7 +188,7 @@ export function parseFeatureBody(body: string): FeatureDoc {
     };
   }
   let index = 0;
-  const summaryParts = splitScenarios(summary.join("\n"), index);
+  const summaryParts = splitScenarios(separateFactLines(summary.join("\n")), index);
   index += scenarioCount(summaryParts);
   const storyDocs = stories.map((s) => {
     const parts = splitScenarios(s.lines.join("\n"), index);

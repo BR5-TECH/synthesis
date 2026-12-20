@@ -21,6 +21,8 @@
 
 /* TAB-FR-RHHY: the tab of a later Factory surface. */
 .fac-tab-placeholder { padding: var(--sp-8); display: flex; flex-direction: column; gap: var(--sp-2); }
+/* TAB-FR-RHHY: the root of a tab that took the focus when it opened shows no ring; Tab goes on to its controls. */
+[data-tab-root]:focus { outline: none; }
 .fac-tab-placeholder__title { margin: 0; font-size: var(--fs-ui-lg); font-weight: 600; color: var(--fg-1); }
 .fac-tab-placeholder__subject { margin: 0; font-family: var(--font-mono); font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .fac-tab-placeholder__note { margin: 0; font-size: var(--fs-ui-md); color: var(--fg-2); }
@@ -34,12 +36,27 @@
 /* ---------- HLD editor ---------- */
 
 /* HLE-FR-WXMB: the outline at the leading side of the document column. */
-.hld-layout { flex: 1; min-height: 0; min-width: 0; display: flex; }
-.hld-layout__doc { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.hld-layout { flex: 1; min-height: 0; min-width: 0; display: flex; container: hld-layout / inline-size; }
+.hld-layout__row { flex: 1; min-height: 0; min-width: 0; display: flex; }
+/* The document keeps a readable width: the outline gives way first. */
+.hld-layout__doc { flex: 1; min-width: min(480px, 100%); min-height: 0; display: flex; flex-direction: column; position: relative; }
 .hld-outline {
   flex: none; width: 264px; min-height: 0;
   display: flex; flex-direction: column;
   background: var(--bg-panel); border-right: 1px solid var(--border-1);
+}
+/* Short of room for the outline and a readable document, the outline narrows,
+   and then stands above the document with a part of the height. */
+@container hld-layout (max-width: 760px) {
+  .hld-outline { width: 200px; }
+}
+@container hld-layout (max-width: 680px) {
+  .hld-layout__row { flex-direction: column; }
+  .hld-layout__row > .hld-outline {
+    width: auto; max-height: 34%;
+    border-right: 0; border-bottom: 1px solid var(--border-1);
+  }
+  .hld-layout__row > .hld-layout__doc { min-width: 0; }
 }
 .hld-outline__head {
   flex: none; display: flex; align-items: center; gap: var(--sp-2);

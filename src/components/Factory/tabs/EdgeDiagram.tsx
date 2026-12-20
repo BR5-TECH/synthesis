@@ -9,7 +9,8 @@ import type { Edge, Overlap, ProposedEdge } from "./tabModel";
 
 const NODE_W = 52;
 const NODE_H = 24;
-const COL_W = 100;
+/** The gap between two columns holds the Accept of a proposed edge, clear of the nodes. */
+const COL_W = 128;
 const ROW_H = 44;
 const PAD = 4;
 
@@ -132,7 +133,7 @@ export function EdgeDiagram({
               key={`a:${e.from}:${e.to}`}
               type="button"
               className="btn btn--sm fac-edges__accept"
-              style={{ left: (l.x1 + l.x2) / 2 - 24, top: (l.y1 + l.y2) / 2 - 10 }}
+              style={{ left: (l.x1 + l.x2) / 2, top: (l.y1 + l.y2) / 2 }}
               aria-label={`Accept the edge ${labelOf(e.from)} to ${labelOf(e.to)}`}
               disabled={busy}
               onClick={() => onAccept(e)}

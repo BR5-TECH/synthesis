@@ -6,7 +6,7 @@
  * `MBW-main-branch-write.md`. The docked Factory discussion of the surface
  * `merge` stands at the trailing side (MGD-FR-MZKA).
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import * as api from "../../../api";
@@ -46,14 +46,18 @@ export function MergeTab({ target }: { target: MergeTarget }) {
   const item = state.data?.items.find((i) => i.itemId === itemId) ?? null;
   const runId = item?.runs[item.runs.length - 1] ?? null;
   const taskBranch = item?.taskBranch ?? null;
+  // FOR-FR-OANR removes the task branch after the merge; the write rows of the outcome still name it.
+  const [knownBranch, setKnownBranch] = useState<string | null>(taskBranch);
+  if (taskBranch !== null && taskBranch !== knownBranch) setKnownBranch(taskBranch);
   const loadRun = useCallback(() => (runId ? api.getGraduationRun(runId) : Promise.resolve(null)), [runId]);
   const run = useFactoryLoad("merge_run", loadRun, { enabled: runId !== null, key: runId ?? "", events: ["factory"] });
   const proofSaved = run.data?.proof?.state === "saved";
   const loadProof = useCallback(() => api.readProof(runId ?? ""), [runId]);
   // MGD-FR-JLTK: the proof that the run made.
   const proof = useFactoryLoad("merge_proof", loadProof, { enabled: runId !== null && proofSaved, key: runId ?? "" });
-  const loadCompare = useCallback(() => api.listBranchCompareFiles(taskBranch ?? "", "local"), [taskBranch]);
-  const compare = useFactoryLoad("merge_compare", loadCompare, { enabled: taskBranch !== null, key: taskBranch ?? "" });
+  // The base branch is read for the branch the tab knows, so the outcome still names it after the branch is removed.
+  const loadCompare = useCallback(() => api.listBranchCompareFiles(knownBranch ?? "", "local"), [knownBranch]);
+  const compare = useFactoryLoad("merge_compare", loadCompare, { enabled: knownBranch !== null, key: knownBranch ?? "" });
 
   const column = factoryColumn(`merge:${itemId}`);
   // FFL-FR-OOPM / FFL-FR-GXXV: the split and the hidden state are kept per surface kind.
@@ -65,11 +69,27 @@ export function MergeTab({ target }: { target: MergeTarget }) {
   const [failure, setFailure] = useState<string | null>(null);
   const [published, setPublished] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
+  // MBW: the write dialog gives the focus back to the tab when it closes.
+  const [refocus, setRefocus] = useState(0);
+  const tabRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (refocus === 0) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && tabRef.current?.contains(active)) return;
+    const root = tabRef.current;
+    const target =
+      root?.querySelector<HTMLElement>("[data-action='merge']:not([disabled])") ??
+      root?.querySelector<HTMLElement>("[data-testid='mgd-outcome'], [data-testid='mgd-failure']");
+    target?.focus();
+  }, [refocus]);
 
   const labels = useMemo(() => (state.data ? taskLabels(state.data, plan.data) : new Map<string, string>()), [state.data, plan.data]);
   const cite = item ? citation(item, labels.get(item.itemId) ?? item.itemId) : "";
   const title = plan.data?.byId.get(itemId)?.name ?? cite ?? itemId;
-  const base = compare.data?.base ?? "the base branch";
+  // MGD-FR-EZCM: the base branch comes from the compare read. Until it is known,
+  // nothing merges into it and no diff opens against it.
+  const knownBase = compare.data?.base || null;
+  const base = knownBase ?? "the base branch";
 
   // MGD-FR-CPMO.
   useEffect(() => {
@@ -83,12 +103,12 @@ export function MergeTab({ target }: { target: MergeTarget }) {
 
   const fields = { itemId, taskBranch: taskBranch ?? "", base };
   const merge = async () => {
-    if (busy) return;
+    if (busy || !knownBase) return;
     setBusy(true);
     try {
       // MGD-FR-EZCM: the base branch is the one main branch the surface knows.
       // MGD-FR-XSUG: a refusal that asks for a confirmation shows the writes of the merge.
-      const result = await mergeWithConfirmations(itemId, publication, [{ branch: base }], setWrites);
+      const result = await mergeWithConfirmations(itemId, publication, [{ branch: knownBase }], setWrites);
       if (result === WRITE_CANCELLED) return;
       logInfo(["frontend"], "factory task merge", { ...fields, outcome: result.result });
       setOutcome(result);
@@ -105,6 +125,7 @@ export function MergeTab({ target }: { target: MergeTarget }) {
       else showFactoryRefusal("Not merged", e);
     } finally {
       setBusy(false);
+      setRefocus((n) => n + 1);
       state.refresh();
     }
   };
@@ -174,7 +195,7 @@ export function MergeTab({ target }: { target: MergeTarget }) {
 
   const conflictRun = outcome?.result === "conflicted" ? outcome.mergeRunId : null;
   return (
-    <div className="rmp-tab fac-mgd" data-testid="merge-tab">
+    <div className="rmp-tab fac-mgd" data-testid="merge-tab" ref={tabRef}>
       <div className="editor__toolbar rmp-tab__toolbar">
         <div className="editor__band-surface fac-mgd__band">
           <span className="chip-type" data-testid="mgd-chip">
@@ -190,7 +211,12 @@ export function MergeTab({ target }: { target: MergeTarget }) {
             )}
           </span>
           {taskBranch && (
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => void openBranchChanges(base)}>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              disabled={!knownBase}
+              onClick={() => knownBase && void openBranchChanges(knownBase)}
+            >
               Open diff
             </button>
           )}
@@ -256,7 +282,7 @@ export function MergeTab({ target }: { target: MergeTarget }) {
             )}
           </div>
           {outcome && (
-            <p className="fac-mgd__outcome" role="status" data-testid="mgd-outcome">
+            <p className="fac-mgd__outcome" role="status" data-testid="mgd-outcome" tabIndex={-1}>
               {outcomeLine(outcome, base, unblocked(state.data.items, itemId).map((id) => labels.get(id) ?? id))}
               {conflictRun && (
                 <button type="button" className="btn btn--ghost btn--sm" onClick={() => routeFactoryFromTab({ kind: "run", runId: conflictRun, view: "run" })}>
@@ -266,20 +292,25 @@ export function MergeTab({ target }: { target: MergeTarget }) {
             </p>
           )}
           {/* MGD-FR-XSUG / MGD-FR-EAYS: the bar closes after the merge; its write rows stay with the outcome. */}
-          {outcome && !barOpen && taskBranch !== null && <MergeWriteRows writes={writes} taskBranch={taskBranch} />}
+          {outcome && !barOpen && knownBranch !== null && <MergeWriteRows writes={writes} taskBranch={knownBranch} />}
           {elsewhere && (
             <p className="fac-mgd__outcome" role="status" data-testid="mgd-elsewhere">
               {elsewhere}
             </p>
           )}
           {failure && (
-            <p className="fac-mgd__outcome" role="alert" data-testid="mgd-failure">
+            <p className="fac-mgd__outcome" role="alert" data-testid="mgd-failure" tabIndex={-1}>
               {failure}
             </p>
           )}
           {published && (
             <p className="fac-mgd__outcome" role="status" data-testid="mgd-published">
               Published at {published}
+            </p>
+          )}
+          {taskBranch !== null && compare.error && !knownBase && (
+            <p className="fac-mgd__outcome" role="alert" data-testid="mgd-compare-error">
+              The base branch could not be read. {compare.error}
             </p>
           )}
           {(barOpen || failure) && taskBranch !== null && (
@@ -293,6 +324,7 @@ export function MergeTab({ target }: { target: MergeTarget }) {
               onPublication={setPublication}
               busy={busy || failure !== null}
               canPublish={proofSaved}
+              canMerge={knownBase !== null}
               onMerge={() => void merge()}
               onSendBack={() => void sendBack()}
               onPublish={() => void publish()}

@@ -151,6 +151,8 @@ describe("the batch decision", () => {
 
   it("BTD-FR-DASO, BTD-FR-TGXF: an overlap line holds the later task by default, and Run both lets it start", async () => {
     await openModal();
+    // The free slots come from the capacity read: wait for it before the start column is read.
+    await waitFor(() => expect(screen.getByTestId("btd-concurrency")).toHaveTextContent("2 parallel"));
     const line = await screen.findByTestId("btd-overlap-t1>t2");
     expect(line).toHaveTextContent("T1 and T2 have no edge, but both change src/eligibility.rs.");
     expect(within(line).getByRole("radio", { name: "Hold T2 until T1 merges" })).toBeChecked();
@@ -161,10 +163,11 @@ describe("the batch decision", () => {
 
   it("BTD-FR-YIZK, BTD-FR-VGSF, BTD-FR-TNHE, BTD-FR-VXTV: the primary action starts every row once with the held rows, and closes", async () => {
     await openModal();
+    await waitFor(() => expect(screen.getByTestId("btd-concurrency")).toHaveTextContent("2 parallel"));
     await screen.findByTestId("btd-overlap-t1>t2");
     expect(screen.getByText("Spend is reported after each turn.")).toBeInTheDocument();
     const start = screen.getByTestId("btd-start");
-    expect(start).toHaveTextContent("Start 2 now, hold 1");
+    await waitFor(() => expect(start).toHaveTextContent("Start 2 now, hold 1"));
     await userEvent.click(start);
     expect(calls("start_factory_runs")).toEqual([{ itemIds: ["t1", "t2", "t5"], hold: [{ itemId: "t2", until: ["t1"] }] }]);
     await waitFor(() => expect(batchDecisionRequest()).toBeNull());
@@ -174,6 +177,7 @@ describe("the batch decision", () => {
   it("BTD-FR-XZFB: each refused item says why under its row, and the modal stays open", async () => {
     startResult = { started: ["t1"], held: [], refused: [{ itemId: "t5", reason: "waiting" }] };
     await openModal();
+    await waitFor(() => expect(screen.getByTestId("btd-concurrency")).toHaveTextContent("2 parallel"));
     await screen.findByTestId("btd-overlap-t1>t2");
     await userEvent.click(screen.getByTestId("btd-start"));
     expect(await within(screen.getByTestId("btd-row-t5")).findByRole("alert")).toHaveTextContent("waits for another task");
@@ -235,3 +239,22 @@ describe("the batch decision", () => {
     expect(screen.getByTestId("btd-start")).toHaveTextContent(/^Start$/);
   });
 });
+
+describe("one overlay at a time", () => {
+  it("SNV-FR-56, SCH-FR-BMTH: the search key closes the batch decision, so the search overlay opens in its place", async () => {
+    await openModal();
+    const mac = /Mac/.test(navigator.platform);
+    await userEvent.keyboard(mac ? "{Meta>}k{/Meta}" : "{Control>}k{/Control}");
+    await waitFor(() => expect(batchDecisionRequest()).toBeNull());
+    expect(screen.queryByTestId("batch-decision")).toBeNull();
+    expect(calls("start_factory_runs")).toEqual([]);
+  });
+
+  it("SNV-FR-56: another key leaves the batch decision open", async () => {
+    await openModal();
+    await userEvent.keyboard("k");
+    expect(batchDecisionRequest()).not.toBeNull();
+    expect(screen.getByTestId("batch-decision")).toBeInTheDocument();
+  });
+});
+

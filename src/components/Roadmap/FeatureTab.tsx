@@ -5,7 +5,7 @@
  * plan reads its text from `load_feature_stories` and offers **Approve** or
  * **Revoke approval** and **Open stories**.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import * as api from "../../api";
 import { logWarn } from "../../logging";
@@ -70,6 +70,9 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
   const state = useFactoryLoad("factory_state", api.getFactoryState, { enabled: true, events: ["factory"] });
   const plan = useFactoryLoad("factory_plan", loadFactoryPlan, { enabled: true, events: ["factory"] });
   const [scenario, setScenario] = useState<{ story: string | null; index: number } | null>(null);
+  // RMP-FR-WOTA: one Approve or Revoke at a time.
+  const [deciding, setDeciding] = useState(false);
+  const decidingRef = useRef(false);
   const discussionTarget = useMemo<FactoryDiscussionTarget>(
     () => ({ kind: "factory", surface: "feature", subject: itemId }),
     [itemId],
@@ -97,6 +100,9 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
   }
   const approved = item?.approval === "approved";
   const decide = async () => {
+    if (decidingRef.current) return;
+    decidingRef.current = true;
+    setDeciding(true);
     try {
       if (approved) {
         await api.revokeFactoryApproval(itemId);
@@ -107,7 +113,11 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
         showFactoryDone("Feature approved");
       }
     } catch (e) {
+      logWarn(["frontend"], "plan feature decision refused", { approved });
       showFactoryRefusal(approved ? "Approval not revoked" : "Feature not approved", e);
+    } finally {
+      decidingRef.current = false;
+      setDeciding(false);
     }
   };
   const openStories = async () => {
@@ -133,7 +143,12 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
             <button type="button" className="btn btn--ghost btn--sm" onClick={() => void openStories()}>
               Open stories
             </button>
-            <button type="button" className={approved ? "btn btn--sm" : "btn btn--primary btn--sm"} onClick={() => void decide()}>
+            <button
+              type="button"
+              className={approved ? "btn btn--sm" : "btn btn--primary btn--sm"}
+              disabled={deciding}
+              onClick={() => void decide()}
+            >
               {approved ? "Revoke approval" : "Approve"}
             </button>
           </>

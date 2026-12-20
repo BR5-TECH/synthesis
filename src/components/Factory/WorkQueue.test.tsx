@@ -170,6 +170,22 @@ describe("WorkQueue: lanes", () => {
     expect(screen.getByTestId("queue-chip-x1")).toHaveTextContent("review");
   });
 
+  it("WQU-FR-AOPS, FOR-FR-YIZH: a run that makes its proof (state proving, phase proof) shows review, in no danger tone", () => {
+    const base = factoryState();
+    const state = factoryState({
+      items: base.items.map((i) =>
+        i.itemId === "t1"
+          ? { ...i, status: "running" as const, latestRun: { runId: "r-t1", state: "proving", pass: 2, phase: "proof" as const, proof: null } }
+          : i,
+      ),
+    });
+    renderQueue(state);
+    const chip = screen.getByTestId("queue-chip-t1");
+    expect(chip).toHaveTextContent("T1 review");
+    expect(chip).not.toHaveTextContent("pass");
+    expect(chip).not.toHaveAttribute("data-tone", "danger");
+  });
+
   it("WQU-FR-MKVU, WQU-FR-MSPQ, RMP-FR-VHAE: each lane is a named group, and the name of a feature lane opens its full feature view", async () => {
     const { onRoute } = renderQueue();
     const f1 = screen.getByTestId("queue-lane-f1");

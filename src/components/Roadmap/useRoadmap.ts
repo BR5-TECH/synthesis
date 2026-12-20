@@ -8,7 +8,7 @@
  * accepts the row and then approves the new plan item (RMP-FR-AZRJ): the author
  * makes one decision.
  */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
@@ -37,6 +37,8 @@ export interface Roadmap {
   refusal: (card: FeatureCard) => string | null;
   /** RMP-FR-VIBD: the items whose approval was refused after the accept. */
   notApproved: ReadonlySet<string>;
+  /** The items whose approval or revoke is in flight: a second press sends nothing. */
+  approving: ReadonlySet<string>;
   accept: (card: FeatureCard) => Promise<void>;
   reject: (card: FeatureCard) => Promise<void>;
   reopen: (card: FeatureCard) => Promise<void>;
@@ -72,6 +74,19 @@ export function useRoadmap(discussionId: string): Roadmap {
   const milestones = useFactoryLoad("delivery_milestones", loadMilestones, { enabled: true, events: ["factory"] });
   const index = useHldIndex(true);
   const [notApproved, setNotApproved] = useState<ReadonlySet<string>>(new Set());
+  const [approving, setApproving] = useState<ReadonlySet<string>>(new Set());
+  // The guard reads the set of now, not the set of the render that made the callback.
+  const inFlight = useRef(new Set<string>());
+  const hold = useCallback((itemId: string): boolean => {
+    if (inFlight.current.has(itemId)) return false;
+    inFlight.current.add(itemId);
+    setApproving(new Set(inFlight.current));
+    return true;
+  }, []);
+  const release = useCallback((itemId: string) => {
+    inFlight.current.delete(itemId);
+    setApproving(new Set(inFlight.current));
+  }, []);
 
   const decideRow = useCallback(
     (card: FeatureCard, action: "accept" | "reject" | "reopen") =>
@@ -80,6 +95,7 @@ export function useRoadmap(discussionId: string): Roadmap {
   );
 
   const approve = useCallback(async (itemId: string) => {
+    if (!hold(itemId)) return;
     try {
       await approveNow(itemId);
       setNotApproved((s) => {
@@ -93,8 +109,10 @@ export function useRoadmap(discussionId: string): Roadmap {
       setNotApproved((s) => new Set(s).add(itemId));
       logWarn(["frontend"], "roadmap feature approval refused", { code: factoryErrorCode(e) });
       showFactoryRefusal("Added to the plan, not approved", e);
+    } finally {
+      release(itemId);
     }
-  }, []);
+  }, [hold, release]);
 
   const accept = useCallback(
     async (card: FeatureCard) => {
@@ -112,13 +130,17 @@ export function useRoadmap(discussionId: string): Roadmap {
   );
 
   const revoke = useCallback(async (itemId: string) => {
+    if (!hold(itemId)) return;
     try {
       await api.revokeFactoryApproval(itemId);
       showFactoryDone("Approval revoked", "The feature stays in the plan.");
     } catch (e) {
+      logWarn(["frontend"], "roadmap approval revoke refused", { code: factoryErrorCode(e) });
       showFactoryRefusal("Approval not revoked", e);
+    } finally {
+      release(itemId);
     }
-  }, []);
+  }, [hold, release]);
 
   return {
     discussionId,
@@ -133,6 +155,7 @@ export function useRoadmap(discussionId: string): Roadmap {
     busy: (card) => snap.busy.has(rowId(card.proposalId, card.row.key)),
     refusal: (card) => snap.refusals.get(rowId(card.proposalId, card.row.key)) ?? null,
     notApproved,
+    approving,
     accept,
     reject: async (card) => void (await decideRow(card, "reject")),
     reopen: async (card) => void (await decideRow(card, "reopen")),

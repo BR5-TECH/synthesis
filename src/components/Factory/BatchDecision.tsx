@@ -5,7 +5,7 @@
  * start of each change request, and the overlaps between them. Only its
  * primary action starts runs.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
@@ -16,6 +16,7 @@ import { loadFactoryPlan, milestoneOf } from "../../state/factoryPlan";
 import { showFactoryDone, showFactoryRefusal } from "../../state/factoryToasts";
 import type { FactoryDiscussionTarget, FactoryItem, Spend, SpendScope } from "../../types";
 import { Modal } from "../DraftsPanelParts";
+import { isMacPlatform } from "../../platform";
 import { formatMoney, formatTokens } from "./factoryModel";
 import {
   autonomyLine,
@@ -76,6 +77,17 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
   const [refused, setRefused] = useState(new Map<string, string>());
   const [busy, setBusy] = useState(false);
   const [discussion, setDiscussion] = useState(false);
+
+  // SNV-FR-56: the search overlay (SCH-FR-BMTH) opens in place of the modal, so at most one overlay shows.
+  // The capture phase sees the key before the shell, which then opens the search.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const commandKey = isMacPlatform() ? e.metaKey : e.ctrlKey;
+      if (commandKey && e.key.toLowerCase() === "k") closeBatchDecision();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
 
   const rows = useMemo<FactoryItem[]>(() => {
     if (!state.data) return [];

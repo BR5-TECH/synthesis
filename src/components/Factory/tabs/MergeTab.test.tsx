@@ -41,6 +41,7 @@ const TARGET: FactoryTabTarget = { kind: "merge", itemId: "t1" };
 let state: FactoryState;
 let run: Record<string, unknown>;
 let mergeAnswer: () => Promise<unknown>;
+let compareAnswer: () => Promise<unknown>;
 let routes: { [K in keyof FactoryShellRoutes]: ReturnType<typeof vi.fn> };
 
 const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1] as Record<string, unknown>);
@@ -74,6 +75,7 @@ beforeEach(() => {
   };
   mergeAnswer = () =>
     Promise.resolve({ result: "merged", commit: "abc", writes: [{ repository: "", branch: "main", files: 2, state: "merged", reason: null }] });
+  compareAnswer = () => Promise.resolve({ branch: "factory/t1", kind: "local", base: "main", sameAsBase: false, files: [] });
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string) => {
     switch (cmd) {
@@ -90,7 +92,7 @@ beforeEach(() => {
       case "read_proof":
         return Promise.resolve({ path: ".synthesis/proofs/r-t1.html", html: "<html><head></head><body><a href='https://example.com/a'>a</a></body></html>", size: 2048 });
       case "list_branch_compare_files":
-        return Promise.resolve({ branch: "factory/t1", kind: "local", base: "main", sameAsBase: false, files: [] });
+        return compareAnswer();
       case "merge_factory_task":
         return mergeAnswer();
       case "start_factory_runs":
@@ -181,7 +183,7 @@ describe("the decision bar", () => {
     renderTab();
     const b = await bar();
     await waitFor(() => expect(b).toHaveTextContent("Merge Tokenize into main?"));
-    expect(screen.getByTestId("mgd-facts")).toHaveTextContent("factory/t1 → main · 2 commits · review 1 of 1 ready · checks pass");
+    await waitFor(() => expect(screen.getByTestId("mgd-facts")).toHaveTextContent("factory/t1 → main · 2 commits · review 1 of 1 ready · checks pass"));
     expect(within(b).getByRole("radio", { name: "Merge commit on main" })).toBeChecked();
     expect(within(b).getByRole("radio", { name: "Changes in base worktree" })).not.toBeChecked();
     for (const name of ["Publish proof to Pages", "Send back", "Merge into main"]) expect(within(b).getByRole("button", { name })).toBeInTheDocument();
@@ -249,7 +251,7 @@ describe("the decision bar", () => {
     expect(within(rows).getByTestId("mgd-write-1")).toHaveTextContent("merged");
     expect(within(rows).getByTestId("mgd-write-2")).toHaveTextContent("failed");
     expect(within(rows).getByTestId("mgd-write-2")).toHaveTextContent("The push was refused.");
-    expect(rows).toHaveTextContent("The merge wrote vendor/kit main and did not write this repository main. Nothing was reverted. A merge run was added to your inbox.");
+    expect(rows).toHaveTextContent("The merge wrote vendor/kit main and did not write this repository main. Nothing was reverted. A new merge writes only what is not merged.");
     expect(within(await bar()).queryByRole("button", { name: /revert/i })).toBeNull();
   });
 
@@ -320,7 +322,117 @@ describe("the decision bar", () => {
   });
 });
 
+describe("the base branch and the focus", () => {
+  it("MGD-FR-EZCM: until the base branch is read, Merge and Open diff are off and nothing merges", async () => {
+    compareAnswer = () => new Promise(() => {});
+    renderTab();
+    const b = await bar();
+    expect(within(b).getByRole("button", { name: "Merge into the base branch" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Open diff" })).toBeDisabled();
+    fireEvent.click(within(b).getByRole("button", { name: "Merge into the base branch" }));
+    expect(calls("merge_factory_task")).toEqual([]);
+    expect(routes.openChanges).not.toHaveBeenCalled();
+  });
+
+  it("MGD-FR-EZCM: a base branch that cannot be read shows the error, and the merge stays off", async () => {
+    compareAnswer = () => Promise.reject({ code: "unknown_branch", message: "The branch is gone." });
+    renderTab();
+    expect(await screen.findByTestId("mgd-compare-error")).toHaveTextContent("The base branch could not be read. The branch is gone.");
+    expect(within(await bar()).getByRole("button", { name: "Merge into the base branch" })).toBeDisabled();
+  });
+
+  it("MGD-FR-ANGW, MBW-FR-GYVD: a cancelled write confirmation gives the focus back to Merge", async () => {
+    scriptedReads(mainGuard());
+    renderTab();
+    const b = await bar();
+    const merge = await within(b).findByRole("button", { name: "Merge into main" });
+    await waitFor(() => expect(merge).toBeEnabled());
+    await userEvent.click(merge);
+    await waitFor(() => expect(currentMainBranchWrite()?.write).toBe("merge_factory_task"));
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    act(() => settleMainBranchWrite(false));
+    await waitFor(() => expect(document.activeElement).toBe(within(screen.getByTestId("mgd-decision-bar")).getByRole("button", { name: "Merge into main" })));
+    expect(calls("merge_factory_task")).toEqual([]);
+  });
+});
+
+describe("after the merge", () => {
+  it("MGD-FR-EAYS, MGD-FR-XSUG, FOR-FR-OANR: the write rows stay with the outcome after the task branch is removed", async () => {
+    const writes: MergeWrite[] = [
+      { repository: "vendor/kit", branch: "main", files: 3, state: "merged", reason: null },
+      { repository: "", branch: "main", files: 1, state: "merged", reason: null },
+    ];
+    mergeAnswer = () => {
+      // The merge records the item as merged and removes its task branch.
+      state = { ...state, items: state.items.map((i) => (i.itemId === "t1" ? { ...i, status: "merged" as const, taskBranch: null } : i)) };
+      return Promise.resolve({ result: "merged", commit: "abc", writes });
+    };
+    renderTab();
+    const merge = await within(await bar()).findByRole("button", { name: "Merge into main" });
+    await waitFor(() => expect(merge).toBeEnabled());
+    await userEvent.click(merge);
+    expect(await screen.findByTestId("mgd-outcome")).toHaveTextContent("Merged into main.");
+    await waitFor(() => expect(calls("get_factory_state").length).toBeGreaterThan(1));
+    const rows = await screen.findByTestId("mgd-writes");
+    expect(within(rows).getByTestId("mgd-write-1")).toHaveTextContent("factory/t1 → vendor/kit/main");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("mgd-outcome")));
+  });
+});
+
+describe("the focus of a tab that opens", () => {
+  it("TAB-FR-RHHY, INB-FR-NGPZ: a tab that opens while no control has the focus takes it at its root, past its loading line", async () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    renderTab();
+    const tab = await screen.findByTestId("merge-tab");
+    await waitFor(() => expect(document.activeElement).toBe(tab));
+    expect(tab).toHaveAttribute("data-tab-root");
+  });
+
+  it("TAB-FR-RHHY: a control that has the focus keeps it when the tab opens", async () => {
+    const control = document.createElement("button");
+    document.body.appendChild(control);
+    control.focus();
+    renderTab();
+    await screen.findByTestId("merge-tab");
+    await bar();
+    expect(document.activeElement).toBe(control);
+    control.remove();
+  });
+});
+
 describe("the write rows", () => {
+  it("MGD-FR-YUGW, GSM-FR-PQHS: a conflict in a submodule reads in words, and the line claims no merge run that the backend does not add", () => {
+    render(
+      <MergeWriteRows
+        taskBranch="factory/t1"
+        writes={[
+          { repository: "vendor/a", branch: "main", files: 2, state: "merged", reason: null },
+          { repository: "vendor/kit", branch: "main", files: 3, state: "failed", reason: "member_conflict: vendor/kit" },
+          { repository: "", branch: "main", files: 1, state: "pending", reason: null },
+        ]}
+      />,
+    );
+    expect(screen.getByTestId("mgd-write-2")).toHaveTextContent("The merge into vendor/kit has a conflict. Settle it in vendor/kit, then merge again.");
+    expect(screen.getByTestId("mgd-write-2")).not.toHaveTextContent("member_conflict");
+    const rows = screen.getByTestId("mgd-writes");
+    expect(rows).toHaveTextContent("Nothing was reverted.");
+    expect(rows).not.toHaveTextContent("merge run");
+  });
+
+  it("MGD-FR-ZQXT: the line under several rows says an earlier write stays, and names no merge run", () => {
+    render(
+      <MergeWriteRows
+        taskBranch="b"
+        writes={[
+          { repository: "vendor/kit", branch: "main", files: 3, state: "pending", reason: null },
+          { repository: "", branch: "main", files: 1, state: "pending", reason: null },
+        ]}
+      />,
+    );
+    expect(screen.getByTestId("mgd-writes")).toHaveTextContent("If a later write fails, an earlier write stays merged.");
+    expect(screen.getByTestId("mgd-writes")).not.toHaveTextContent("merge run");
+  });
+
   it("MGD-FR-XSUG, MGD-FR-ZQXT: several writes list one row each in merge order, and the line says they are not atomic", () => {
     render(
       <MergeWriteRows

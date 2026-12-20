@@ -5,7 +5,9 @@
  *
  * It reads while `enabled`, again on each of its events, and again when its
  * `key` changes. An answer that a later read overtook is dropped. A refusal
- * keeps the last data and sets `error`; the log carries the code alone.
+ * keeps the last data and sets `error`; the log carries the code alone. The
+ * data and the error of one key never show under another key: a new key
+ * starts with no data and no error.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -30,23 +32,34 @@ export function useFactoryLoad<T>(
   const { enabled, key = "", events = [] } = options;
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The key of the data and the error held now. A change of key drops both in
+  // the same render, so the surface never shows the answer of the old key.
+  const [heldKey, setHeldKey] = useState(key);
+  if (heldKey !== key) {
+    setHeldKey(key);
+    setData(null);
+    setError(null);
+  }
   const seq = useRef(0);
   const loadRef = useRef(load);
   loadRef.current = load;
+  const keyRef = useRef(key);
+  keyRef.current = key;
 
   const refresh = useCallback(() => {
     const mine = ++seq.current;
+    const at = keyRef.current;
     // A promise chain, so a call that throws at once is a refusal too.
     Promise.resolve()
       .then(() => loadRef.current())
       .then(
         (next) => {
-          if (mine !== seq.current) return;
+          if (mine !== seq.current || at !== keyRef.current) return;
           setData(next ?? null);
           setError(null);
         },
         (e: unknown) => {
-          if (mine !== seq.current) return;
+          if (mine !== seq.current || at !== keyRef.current) return;
           logWarn(["frontend"], "factory surface read failed", { loader: name, code: factoryErrorCode(e) });
           setError(factoryErrorMessage(e));
         },

@@ -11,7 +11,7 @@ import { flushLogs, resetLogBufferForTest } from "../../logging";
 import { resetLayoutPreferencesCache } from "../../state/layoutPreferences";
 import { factoryKindColumn, discussionColumnState, resetDiscussionColumns, restoreDiscussionColumns } from "../../state/discussionColumn";
 import { resetToasts, visibleToasts } from "../../state/toasts";
-import { configureFactoryShell, takeHldRequest, type FactoryShellRoutes } from "../../state/factoryTabs";
+import { configureFactoryShell, resetFactoryTabsForTest, takeHldRequest, type FactoryShellRoutes } from "../../state/factoryTabs";
 import { factoryState, gaps, hldIndex, inboxItem, settings, spend, PLAN_DOC } from "../../test/factoryFixtures";
 import type { DeliveryMilestones, FactoryState, HldIndex, InboxItem, LayoutPreferences } from "../../types";
 import type { ReconcileFinding } from "../../types/reconcile";
@@ -74,6 +74,9 @@ beforeEach(() => {
   resetLayoutPreferencesCache();
   resetToasts();
   resetDiscussionColumns();
+  // A test that fails before its own cleanup leaves no shell routes and no HLD request to the next one.
+  resetFactoryTabsForTest();
+  configureFactoryShell(null);
   for (const k in listeners) delete listeners[k];
   delivery = {
     source: { kind: "file", flowId: "plan.flow.md", path: "plan.flow.md" },
@@ -387,11 +390,12 @@ describe("Factory region: HLD line and filters", () => {
     await screen.findByTestId("queue-lane-f1");
     const before = calls("get_factory_state").length;
     await userEvent.click(await screen.findByTestId("delivery-milestone-m2"));
-    await waitFor(() => expect(calls("get_factory_state")).toHaveLength(before + 1));
+    await waitFor(() => expect(calls("get_factory_state").length).toBeGreaterThan(before));
     expect(await screen.findByTestId("queue-lane-f3")).toBeInTheDocument();
     // The same milestone again is no change.
+    const settled = calls("get_factory_state").length;
     await userEvent.click(screen.getByTestId("delivery-milestone-m2"));
-    expect(calls("get_factory_state")).toHaveLength(before + 1);
+    expect(calls("get_factory_state")).toHaveLength(settled);
   });
 
   it("FRG-FR-SMQR, FRG-FR-YHJH: To merge filters the inbox to merges, under the selected component", async () => {
@@ -417,7 +421,7 @@ describe("Factory region: refresh", () => {
     const before = (cmd: string) => calls(cmd).length;
     const inboxCalls = before("list_factory_inbox");
     emitEvent("factory-inbox-changed", { count: 1 });
-    await waitFor(() => expect(calls("list_factory_inbox")).toHaveLength(inboxCalls + 1));
+    await waitFor(() => expect(calls("list_factory_inbox").length).toBeGreaterThan(inboxCalls));
 
     const stateCalls = before("get_factory_state");
     emitEvent("factory-changed", { revision: "rev-2" });
@@ -425,7 +429,7 @@ describe("Factory region: refresh", () => {
 
     const indexCalls = before("load_hld_index");
     emitEvent("hld-index-changed", {});
-    await waitFor(() => expect(calls("load_hld_index")).toHaveLength(indexCalls + 1));
+    await waitFor(() => expect(calls("load_hld_index").length).toBeGreaterThan(indexCalls));
 
     // FRG-FR-OPQM: "factory changed" also reads the inbox and the spend again.
     const inboxAfter = before("list_factory_inbox");

@@ -438,3 +438,91 @@ describe("feature tabs and placeholders", () => {
     expect(routes.openTab).toHaveBeenCalledWith(TARGET, "Roadmap proposal");
   });
 });
+
+describe("one decision at a time, and the keys of the overlay", () => {
+  /** Hold one command until the test settles it. Every other command answers as the base mock does. */
+  function hold(name: string): () => void {
+    let settle: () => void = () => {};
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) =>
+      cmd === name ? new Promise((resolve) => (settle = () => resolve({}))) : base(cmd, args),
+    );
+    return () => settle();
+  }
+
+  it("RMP-FR-VTJF: Revoke approval on a card is off while its call runs, and a second press sends nothing", async () => {
+    const settle = hold("revoke_factory_approval");
+    renderTab();
+    const revoke = await within(await card("F-3")).findByRole("button", { name: "Revoke approval" });
+    await userEvent.click(revoke);
+    await waitFor(() => expect(revoke).toBeDisabled());
+    await userEvent.click(revoke);
+    expect(calls("revoke_factory_approval")).toHaveLength(1);
+    settle();
+    await waitFor(() => expect(revoke).toBeEnabled());
+  });
+
+  it("RMP-FR-VIBD: Approve after a refused approval is off while its call runs", async () => {
+    approveFails = true;
+    renderTab();
+    await userEvent.click(within(await card("F-2")).getByRole("button", { name: "Accept feature" }));
+    const f2 = await card("F-2");
+    const approve = await within(f2).findByRole("button", { name: "Approve" });
+    approveFails = false;
+    const settle = hold("approve_factory_item");
+    await userEvent.click(approve);
+    await waitFor(() => expect(approve).toBeDisabled());
+    await userEvent.click(approve);
+    expect(calls("approve_factory_item")).toHaveLength(2);
+    settle();
+    await waitFor(() => expect(within(f2).queryByText("Added to the plan, not approved.")).toBeNull());
+  });
+
+  it("RMP-FR-WOTA: in the tab of a feature in the plan, Revoke approval is off while its call runs", async () => {
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) =>
+      cmd === "load_feature_stories" ? Promise.resolve({ text: BODY, source: "file", path: "plan/features/f1.md" }) : base(cmd, args),
+    );
+    const settle = hold("revoke_factory_approval");
+    renderTab({ kind: "plan_feature", itemId: "f1" });
+    const view = await screen.findByTestId("rmp-feature-view");
+    const revoke = await within(view).findByRole("button", { name: "Revoke approval" });
+    await userEvent.click(revoke);
+    await waitFor(() => expect(revoke).toBeDisabled());
+    await userEvent.click(revoke);
+    expect(calls("revoke_factory_approval")).toHaveLength(1);
+    settle();
+    await waitFor(() => expect(revoke).toBeEnabled());
+  });
+
+  it("RMP-FR-DXVQ: Tab and Shift+Tab stay inside the overlay", async () => {
+    renderTab();
+    await userEvent.click(within(await card("F-1")).getByRole("button", { name: "Open full feature" }));
+    const view = await screen.findByTestId("rmp-feature-view");
+    await waitFor(() => expect(document.activeElement).toBe(view));
+    const stops = Array.from(
+      view.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'),
+    );
+    await userEvent.tab();
+    expect(document.activeElement).toBe(stops[0]);
+    await userEvent.tab({ shift: true });
+    expect(document.activeElement).toBe(stops[stops.length - 1]);
+    await userEvent.tab();
+    expect(document.activeElement).toBe(stops[0]);
+  });
+
+  it("RMP-FR-DXVQ: Escape in a field of the overlay leaves the field; the next Escape closes the overlay", async () => {
+    renderTab();
+    await userEvent.click(within(await card("F-1")).getByRole("button", { name: "Open full feature" }));
+    const view = await screen.findByTestId("rmp-feature-view");
+    // A field of the overlay, as the reply composer of its discussion is.
+    const field = document.createElement("textarea");
+    view.appendChild(field);
+    field.focus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByTestId("rmp-feature-view")).toBeInTheDocument();
+    expect(document.activeElement).toBe(view);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByTestId("rmp-feature-view")).toBeNull();
+  });
+});

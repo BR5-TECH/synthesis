@@ -12,6 +12,7 @@ import {
   partialFailure,
   partialLine,
   publicationOptions,
+  reasonWords,
   repositoryName,
   SEND_BACK_LINE,
   writeRowLine,
@@ -34,7 +35,7 @@ export function MergeWriteRows({ writes, taskBranch }: { writes: readonly MergeW
             <span className={`badge${w.state === "merged" ? " badge--ok" : w.state === "failed" ? " badge--danger" : ""}`}>
               {w.state}
             </span>
-            {w.state === "failed" && w.reason && <span className="fac-mgd__write-reason">{w.reason}</span>}
+            {w.state === "failed" && w.reason && <span className="fac-mgd__write-reason">{reasonWords(w.reason)}</span>}
           </li>
         ))}
       </ol>
@@ -54,6 +55,8 @@ export interface MergeDecisionBarProps {
   busy: boolean;
   /** POD-FR-PVYT: the proof is saved, so it can be published. */
   canPublish: boolean;
+  /** MGD-FR-EZCM: the base branch is known, so the merge can name it. */
+  canMerge: boolean;
   onMerge: () => void;
   onSendBack: () => void;
   onPublish: () => void;
@@ -69,6 +72,7 @@ export function MergeDecisionBar({
   onPublication,
   busy,
   canPublish,
+  canMerge,
   onMerge,
   onSendBack,
   onPublish,
@@ -120,7 +124,7 @@ export function MergeDecisionBar({
           <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setConfirmSendBack(true)}>
             Send back
           </button>
-          <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={onMerge}>
+          <button type="button" className="btn btn--primary btn--sm" data-action="merge" disabled={busy || !canMerge} onClick={onMerge}>
             Merge into {base}
           </button>
         </div>

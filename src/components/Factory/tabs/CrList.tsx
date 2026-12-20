@@ -24,11 +24,13 @@ export interface CrListProps {
   proposed: readonly ProposedEdge[];
   overlaps: readonly Overlap[];
   busy: boolean;
+  /** FOR-FR-UTFO: the plan revision of now. */
+  planRevision: string;
   /** CRA-FR-XXEZ: the stale plan line of the last edge decision, if any. */
   notice: string | null;
   onSelect: (id: string) => void;
   /** CRA-FR-WGYA / CRA-FR-NZCT / CRA-FR-TENW: apply edges to the plan. */
-  onApply: (edges: Edge[], what: "accept" | "accept_all" | "add") => void;
+  onApply: (edges: Edge[], what: "accept" | "accept_all" | "add", revision?: string) => void;
   onKeyDown: (e: KeyboardEvent) => void;
 }
 
@@ -37,26 +39,38 @@ function AddEdge({
   tasks,
   labels,
   busy,
+  planRevision,
   onApply,
   onClose,
 }: {
   tasks: readonly FactoryItem[];
   labels: ReadonlyMap<string, string>;
   busy: boolean;
-  onApply: (edge: Edge) => void;
+  planRevision: string;
+  onApply: (edge: Edge, revision: string) => void;
   onClose: () => void;
 }) {
   const [from, setFrom] = useState(tasks[0]?.itemId ?? "");
   const [to, setTo] = useState(tasks[1]?.itemId ?? "");
   const [preview, setPreview] = useState<QueuePreview | null>(null);
+  // FOR-FR-UTFO: the revision that the preview was made against. Confirm sends it.
+  const [previewRevision, setPreviewRevision] = useState(planRevision);
   const [error, setError] = useState<string | null>(null);
+  // CRA-FR-TENW: a preview of an older plan does not show the effect of Confirm, so it goes.
+  const [seenRevision, setSeenRevision] = useState(planRevision);
+  if (seenRevision !== planRevision) {
+    setSeenRevision(planRevision);
+    if (preview && previewRevision !== planRevision) setPreview(null);
+  }
   const ids = new Set(tasks.map((t) => t.itemId));
   const label = (id: string) => labels.get(id) ?? id;
   const ask = async () => {
+    const revision = planRevision;
     setError(null);
     try {
       const answer = await api.previewQueueChange([{ kind: "add_edge", from, to }]);
       setPreview(answer);
+      setPreviewRevision(revision);
     } catch (e) {
       logWarn(["frontend"], "edge preview refused", { from, to, code: factoryErrorCode(e) });
       setError("The plan refused this edge. It can make a cycle.");
@@ -108,7 +122,7 @@ function AddEdge({
         <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
           Cancel
         </button>
-        <button type="button" className="btn btn--primary btn--sm" disabled={busy || !preview} onClick={() => onApply({ from, to })}>
+        <button type="button" className="btn btn--primary btn--sm" disabled={busy || !preview} onClick={() => onApply({ from, to }, previewRevision)}>
           Confirm
         </button>
       </div>
@@ -126,6 +140,7 @@ export function CrList({
   proposed,
   overlaps,
   busy,
+  planRevision,
   notice,
   onSelect,
   onApply,
@@ -217,9 +232,10 @@ export function CrList({
             tasks={tasks}
             labels={labels}
             busy={busy}
-            onApply={(edge) => {
+            planRevision={planRevision}
+            onApply={(edge, revision) => {
               setAdding(false);
-              onApply([edge], "add");
+              onApply([edge], "add", revision);
             }}
             onClose={() => setAdding(false)}
           />

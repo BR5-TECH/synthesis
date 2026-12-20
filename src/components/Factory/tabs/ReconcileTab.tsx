@@ -5,7 +5,7 @@
  * `PCR-prompt-change-review.md`. Nothing here blocks work or pauses the
  * Factory: the tab only informs and proposes.
  */
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
@@ -28,6 +28,9 @@ import { useReconcile } from "./useReconcile";
 
 const TARGET: FactoryDiscussionTarget = { kind: "factory", surface: "reconcile", subject: null };
 
+/** The DOM id of the option of one finding, for `aria-activedescendant`. */
+const optionId = (findingId: string) => `rct-option-${findingId.replace(/[^\w-]/g, "_")}`;
+
 export function ReconcileTab() {
   const reconcile = useReconcile();
   const state = useFactoryLoad("factory_state", api.getFactoryState, { enabled: true, events: ["factory"] });
@@ -40,6 +43,9 @@ export function ReconcileTab() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [opening, setOpening] = useState<HunkOpening | null>(null);
   const [post, setPost] = useState<{ text: string; nonce: number } | null>(null);
+  // RCT-FR-RWLK: one request at a time; a second press while it posts sends nothing.
+  const [posting, setPosting] = useState(false);
+  const postNonce = useRef(0);
   const [focus, setFocus] = useState(0);
 
   const findings = useMemo(() => reconcile.findings ?? [], [reconcile.findings]);
@@ -87,18 +93,26 @@ export function ReconcileTab() {
 
   // RCT-FR-RWLK: the request names the item; nothing is written to the HLD.
   const addToHld = () => {
-    if (!selected) return;
+    if (!selected || posting) return;
     logInfo(["frontend"], "reconcile add to HLD requested", { findingId: selected.id });
-    setPost((p) => ({ text: addToHldRequest(selected.itemIds.map(label)), nonce: (p?.nonce ?? 0) + 1 }));
+    setPosting(true);
+    postNonce.current += 1;
+    setPost({ text: addToHldRequest(selected.itemIds.map(label)), nonce: postNonce.current });
     showColumn();
   };
+  // The post is taken once: a column that mounts again does not post it again.
+  const posted = () => {
+    setPosting(false);
+    setPost(null);
+  };
 
-  // RCT-FR-VAAP.
+  // RCT-FR-VAAP: the keys act in the rail and in the detail, not in the docked column.
   const onKeyDown = (e: KeyboardEvent) => {
     if (inTextField(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
     const at = findings.findIndex((f) => f.id === selectedId);
     const key = e.key.toLowerCase();
-    const isHunk = selected?.kind === "hld_hunk" && !hunk.busy;
+    // A decided hunk, or an accept whose comment is owed (PCR-FR-15), takes no key.
+    const isHunk = selected?.kind === "hld_hunk" && !hunk.busy && !hunk.owed && hunk.undecided;
     if (key === "j" && at < findings.length - 1) setSelectedId(findings[at + 1].id);
     else if (key === "k" && at > 0) setSelectedId(findings[at - 1].id);
     else if (key === "a" && isHunk) void hunk.accept();
@@ -109,7 +123,7 @@ export function ReconcileTab() {
   };
 
   const rail = (
-    <aside className="fac-rct__rail" aria-label="Findings" data-testid="rct-rail">
+    <aside className="fac-rct__rail" aria-label="Findings" data-testid="rct-rail" onKeyDown={onKeyDown}>
       <p className="fac-rct__rail-head">
         {railHeader(findings)}
         {reconcile.running && (
@@ -131,10 +145,19 @@ export function ReconcileTab() {
           </button>
         </div>
       ) : (
-        <ul className="fac-rct__list" role="listbox" aria-label="Findings">
+        // RCT-FR-VAAP: one list box that holds the focus; the selected row is its active descendant.
+        <ul
+          className="fac-rct__list"
+          role="listbox"
+          aria-label="Findings"
+          tabIndex={0}
+          aria-activedescendant={selected ? optionId(selected.id) : undefined}
+          data-testid="rct-list"
+        >
           {findings.map((f: ReconcileFinding) => (
             <li
               key={f.id}
+              id={optionId(f.id)}
               role="option"
               aria-selected={f.id === selectedId}
               className="fac-rct__row"
@@ -155,7 +178,7 @@ export function ReconcileTab() {
   );
 
   return (
-    <div className="rmp-tab fac-rct" data-testid="reconcile-tab" onKeyDown={onKeyDown}>
+    <div className="rmp-tab fac-rct" data-testid="reconcile-tab">
       <div className="editor__toolbar rmp-tab__toolbar">
         <div className="editor__band-surface fac-mgd__band">
           <span className="chip-type" data-testid="rct-chip">
@@ -189,7 +212,7 @@ export function ReconcileTab() {
           style={{ gridTemplateColumns: split.view.hidden ? "1fr" : gridTemplate(split.view.ratio) }}
           data-discussion={split.view.hidden ? "hidden" : "shown"}
         >
-          <div className="rmp-tab__doc fac-rct__doc" tabIndex={-1}>
+          <div className="rmp-tab__doc fac-rct__doc" tabIndex={-1} onKeyDown={onKeyDown} data-testid="rct-doc">
             {selected ? (
               <ReconcileDetail
                 finding={selected}
@@ -198,6 +221,7 @@ export function ReconcileTab() {
                 label={label}
                 capability={capability}
                 busy={reconcile.busy || hunk.busy}
+                posting={posting}
                 onDiscuss={discuss}
                 onAddToHld={addToHld}
                 onDismiss={() => void reconcile.dismiss(selected)}
@@ -224,6 +248,7 @@ export function ReconcileTab() {
             subject={selected ? "this finding" : "the HLD"}
             testId="rct-discussion"
             post={post}
+            onPosted={posted}
             openingHunk={opening}
             onCancelHunk={() => setOpening(null)}
             onOpened={() => {

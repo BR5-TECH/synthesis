@@ -34,7 +34,8 @@ export interface QueueProposalCardProps {
 }
 
 export function QueueProposalCard({ proposal, planRevision, plan, label, surface, onDiscuss, onDecided }: QueueProposalCardProps) {
-  const [preview, setPreview] = useState<QueuePreview | null>(null);
+  // FOR-FR-UTFO: the preview keeps the plan revision it was made against, so Confirm decides on what the author saw.
+  const [preview, setPreview] = useState<{ answer: QueuePreview; revision: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement | null>(null);
@@ -49,12 +50,23 @@ export function QueueProposalCard({ proposal, planRevision, plan, label, surface
     clearQueueProposalFocus(proposal.id);
   }, [focusVersion, proposal.id]);
 
+  // FFL-FR-ZZHR: a preview of an older plan is stale, so it goes and the card says so.
+  const [seenRevision, setSeenRevision] = useState(planRevision);
+  if (seenRevision !== planRevision) {
+    setSeenRevision(planRevision);
+    if (preview && preview.revision !== planRevision) {
+      setPreview(null);
+      setNotice(STALE_CARD);
+    }
+  }
+
   // FFL-FR-AQVJ: the effect first.
   const accept = async () => {
+    const revision = planRevision;
     setBusy(true);
     setNotice(null);
     try {
-      setPreview(await api.previewQueueChange(proposal.change));
+      setPreview({ answer: await api.previewQueueChange(proposal.change), revision });
     } catch (e) {
       logWarn(["frontend"], "queue proposal preview refused", { surface, code: factoryErrorCode(e) });
       showFactoryRefusal("Proposal not previewed", e);
@@ -65,10 +77,12 @@ export function QueueProposalCard({ proposal, planRevision, plan, label, surface
 
   // FFL-FR-AQVJ / FFL-FR-ZZHR / FFL-FR-NPYF.
   const decide = async (decision: "accept" | "reject") => {
+    // FOR-FR-UTFO: Confirm sends the revision of the preview; Reject sends the revision of now.
+    const revision = decision === "accept" && preview ? preview.revision : planRevision;
     setBusy(true);
     setNotice(null);
     try {
-      await api.decideQueueProposal(proposal.id, decision, planRevision);
+      await api.decideQueueProposal(proposal.id, decision, revision);
       logInfo(["frontend"], "queue proposal decided", { surface, decision, outcome: "decided" });
       showFactoryDone(decision === "accept" ? "Proposal accepted" : "Proposal rejected");
       setPreview(null);
@@ -100,7 +114,7 @@ export function QueueProposalCard({ proposal, planRevision, plan, label, surface
       <p className="fac-qp__facts">{changeFacts(proposal.change, label, plan)}</p>
       {preview && (
         <div className="fac-qp__preview" role="status" data-testid="queue-proposal-preview">
-          {previewLines(preview, label).map((line) => (
+          {previewLines(preview.answer, label).map((line) => (
             <p key={line} className="fac-qp__preview-line">
               {line}
             </p>

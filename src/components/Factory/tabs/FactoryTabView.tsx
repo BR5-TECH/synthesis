@@ -10,6 +10,7 @@ import type { FactoryTabTarget } from "../../../types";
 import { PlanFeatureTab, RowFeatureTab } from "../../Roadmap/FeatureTab";
 import { RoadmapProposalTab } from "../../Roadmap/RoadmapProposalTab";
 import { ChangeRequestTab } from "./ChangeRequestTab";
+import { FocusOnOpen } from "./FocusOnOpen";
 import { FactoryRunTab } from "./FactoryRunTab";
 import { MergeTab } from "./MergeTab";
 import { ReconcileTab } from "./ReconcileTab";
@@ -30,7 +31,17 @@ export function placeholderText(target: FactoryTabTarget): { title: string; subj
   }
 }
 
+/** TAB-FR-RHHY: the surface of the tab, and the marker that moves the focus into it when it opens. */
 export function FactoryTabView({ target }: { target: FactoryTabTarget }) {
+  return (
+    <>
+      <FactoryTabSurface target={target} />
+      <FocusOnOpen />
+    </>
+  );
+}
+
+function FactoryTabSurface({ target }: { target: FactoryTabTarget }) {
   switch (target.kind) {
     case "roadmap":
       return <RoadmapProposalTab target={target} />;

@@ -7,9 +7,11 @@
 /* DSH-FR-OUPX: the title and the plan name. DSH-FR-YNTI: Open in Map is a
    button of its own at the trailing end. */
 .dash-delivery__head {
-  flex: 1; min-width: 0;
+  flex: 1 1 140px; min-width: 0;
   display: flex; align-items: baseline; gap: 6px;
 }
+/* A narrow widget puts the count and Open in Map on the next line: nothing overlaps the title. */
+.dash-delivery > .dash-widget__head { flex-wrap: wrap; row-gap: 4px; }
 .dash-delivery__title { flex: none; }
 .dash-delivery__plan {
   font-size: var(--fs-ui-sm); color: var(--fg-2); font-weight: 600;

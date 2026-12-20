@@ -65,6 +65,8 @@ export interface FactoryFloorColumnProps {
   seed?: { text: string; nonce: number } | null;
   /** RCT-FR-RWLK: a text that the column posts to the agent, once for each nonce. */
   post?: { text: string; nonce: number } | null;
+  /** RCT-FR-RWLK: the post of `post` settled, sent or refused. */
+  onPosted?: () => void;
   /** RCT-FR-QNMB: the hunk a new discussion is about, on the terms of PCR-FR-HDMC. */
   openingHunk?: HunkOpening | null;
   onCancelHunk?: () => void;
@@ -93,6 +95,7 @@ export function FactoryFloorColumn({
   accessory,
   seed = null,
   post = null,
+  onPosted,
   openingHunk = null,
   onCancelHunk,
   onOpened,
@@ -170,9 +173,11 @@ export function FactoryFloorColumn({
     const done = shownThread
       ? discussions.reply(shownThread, post.text, [], [])
       : discussions.open(post.text, [], null).then((d) => setSelected(d.id));
-    void Promise.resolve(done).catch((e: unknown) =>
-      logWarn(["frontend"], "factory discussion post failed", { surface: target.surface, outcome: factoryErrorCode(e) }),
-    );
+    void Promise.resolve(done)
+      .catch((e: unknown) =>
+        logWarn(["frontend"], "factory discussion post failed", { surface: target.surface, outcome: factoryErrorCode(e) }),
+      )
+      .finally(() => onPosted?.());
     // The nonce names the post.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [postNonce]);

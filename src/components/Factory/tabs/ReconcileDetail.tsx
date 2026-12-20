@@ -17,6 +17,8 @@ export interface ReconcileDetailProps {
   /** The capability of the feature in the HLD index, where known. */
   capability: string | null;
   busy: boolean;
+  /** RCT-FR-RWLK: a request of Add to HLD… is being posted. */
+  posting: boolean;
   onDiscuss: () => void;
   onAddToHld: () => void;
   onDismiss: () => void;
@@ -98,10 +100,10 @@ export function ReconcileDetail(props: ReconcileDetailProps) {
           </div>
         ) : (
           <div className="fac-rct__actions">
-            <button type="button" className="btn btn--primary btn--sm" disabled={busy || !h} onClick={() => void hunk.accept()}>
+            <button type="button" className="btn btn--primary btn--sm" disabled={busy || !h || !hunk.undecided} onClick={() => void hunk.accept()}>
               Accept hunk
             </button>
-            <button type="button" className="btn btn--ghost btn--sm" disabled={busy || !h} onClick={() => void hunk.reject()}>
+            <button type="button" className="btn btn--ghost btn--sm" disabled={busy || !h || !hunk.undecided} onClick={() => void hunk.reject()}>
               Reject
             </button>
             <button type="button" className="btn btn--ghost btn--sm" disabled={!h} onClick={props.onDiscuss}>
@@ -129,7 +131,7 @@ export function ReconcileDetail(props: ReconcileDetailProps) {
         <>
           <p className="fac-rct__why">{finding.itemIds.map(label).join(", ")} was built with no HLD feature.</p>
           <div className="fac-rct__actions">
-            <button type="button" className="btn btn--sm" disabled={busy} onClick={props.onAddToHld}>
+            <button type="button" className="btn btn--sm" disabled={busy || props.posting} onClick={props.onAddToHld}>
               Add to HLD…
             </button>
             <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={props.onDismiss}>

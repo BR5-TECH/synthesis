@@ -57,7 +57,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
   const state = data.state.data;
   const plan = data.plan.data;
   const agents = useProjectAgents();
-  const column = factoryColumn(`run:${target.runId}`);
+  const column = factoryColumn(`run:${selectedRunId}`);
   // FFL-FR-OOPM / FFL-FR-GXXV: the split and the hidden state are kept per surface kind.
   const split = useDiscussionSplit(factoryKindColumn("run"));
   const [busy, setBusy] = useState(false);

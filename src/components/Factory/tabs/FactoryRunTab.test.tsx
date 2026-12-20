@@ -24,7 +24,7 @@ vi.mock("../../../logging", async (importOriginal) => {
 
 import { resetLogBufferForTest } from "../../../logging";
 import { resetAgentRegistry } from "../../../state/agentRegistry";
-import { resetDiscussionColumns } from "../../../state/discussionColumn";
+import { factoryColumn, patchDiscussionRail, resetDiscussionColumns } from "../../../state/discussionColumn";
 import { forgetEveryDraft, recallAnswer } from "../../../state/escalationDrafts";
 import { requestTabView, resetTabViewsForTest } from "../../../state/factoryTabRequests";
 import { configureFactoryShell, factoryTabId, resetFactoryTabsForTest, type FactoryShellRoutes } from "../../../state/factoryTabs";
@@ -341,6 +341,27 @@ describe("the cost gate and the discussion", () => {
     await userEvent.click(within(await screen.findByTestId("frt-cost-gate")).getByRole("button", { name: "Keep paused" }));
     act(() => requestTabView(factoryTabId(target("r1")), "cost_gate"));
     expect(await screen.findByTestId("frt-cost-gate")).toBeInTheDocument();
+  });
+
+  it("FRT-FR-MZIA, FRT-FR-VCUS: the discussion column follows the selected run, so each run keeps its own thread", async () => {
+    const thread = (id: string, runId: string, body: string) =>
+      ({
+        id,
+        target: { kind: "factory", surface: "run", subject: runId },
+        fragmentTarget: null,
+        comments: [{ id: `c-${id}`, author: { kind: "agent", agentId: "a1", handle: "architect" }, body, quotes: [], attachments: [], createdAt: "2026-12-20T10:01:00Z" }],
+        resolved: false,
+        createdAt: "x",
+        updatedAt: "x",
+      }) as unknown as Discussion;
+    discussions = [thread("d1", "r1", "Thread of the first run."), thread("d2", "r2", "Thread of the second run.")];
+    patchDiscussionRail(factoryColumn("run:r1"), { selectedThreadId: "d1" });
+    patchDiscussionRail(factoryColumn("run:r2"), { selectedThreadId: "d2" });
+    renderTab();
+    expect(await screen.findByText("Thread of the first run.")).toBeInTheDocument();
+    await userEvent.click(await screen.findByTestId("frt-rail-r2"));
+    expect(await screen.findByText("Thread of the second run.")).toBeInTheDocument();
+    expect(screen.queryByText("Thread of the first run.")).toBeNull();
   });
 
   it("FRT-FR-VCUS: the discussion is of the surface run, or failure while the failure view shows", async () => {

@@ -15,10 +15,13 @@ import type { HldEditor } from "./useHldEditor";
 export function HldDocumentLayout({ hld, children }: { hld: HldEditor; children: ReactNode }) {
   return (
     <div className="hld-layout" data-outline={hld.outlineHidden ? "hidden" : "shown"}>
-      {!hld.outlineHidden && <HldOutline hld={hld} />}
-      <div className="hld-layout__doc">
-        <HldTraceBand hld={hld} />
-        {children}
+      {/* The row is inside the container, so a narrow layout can stack the outline above the document. */}
+      <div className="hld-layout__row">
+        {!hld.outlineHidden && <HldOutline hld={hld} />}
+        <div className="hld-layout__doc">
+          <HldTraceBand hld={hld} />
+          {children}
+        </div>
       </div>
     </div>
   );

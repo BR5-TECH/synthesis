@@ -5,7 +5,12 @@
 
 /* FRG-FR-NAOG: the Floor docks at the trailing side of the whole Dashboard. */
 .fac-floor-dock { height: 100%; min-height: 0; min-width: 0; }
-.fac-floor-dock > .dash { min-width: 0; min-height: 0; }
+/* Beside the Floor, the Dashboard is narrower: its widgets take one column
+   until two columns each have room for their rows. */
+.fac-floor-dock > .dash {
+  min-width: 0; min-height: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
 .fac-floor-controls { display: inline-flex; align-items: center; gap: var(--sp-1); }
 
 /* FFL-FR-KFHW: the header names the agent of the slot and the role. */
@@ -82,12 +87,21 @@
 
 /* MGD-FR-XSUG / MGD-FR-ZQXT / MGD-FR-YUGW: one row for each main branch. */
 .fac-mgd__writes { display: flex; flex-direction: column; gap: var(--sp-1); }
+/* After the merge the rows stay with the outcome, outside the bar: they keep the padding of the bar. */
+.fac-mgd__doc > .fac-mgd__writes { padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border-1); }
 .fac-mgd__write-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-1); }
-.fac-mgd__write { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; font-size: var(--fs-ui-sm); }
-.fac-mgd__write-n { font-family: var(--font-mono); color: var(--fg-3); }
-.fac-mgd__write-name { font-weight: 600; color: var(--fg-1); }
-.fac-mgd__write-line { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-2); }
-.fac-mgd__write-reason { color: var(--danger); }
+/* The number, the name over the branch line, and the state at the trailing end of each row. */
+.fac-mgd__write {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "n name state" ". line state" ". reason reason";
+  column-gap: var(--sp-2); row-gap: 2px; align-items: center;
+  font-size: var(--fs-ui-sm);
+}
+.fac-mgd__write-n { grid-area: n; font-family: var(--font-mono); color: var(--fg-3); }
+.fac-mgd__write-name { grid-area: name; min-width: 0; font-weight: 600; color: var(--fg-1); overflow-wrap: anywhere; }
+.fac-mgd__write-line { grid-area: line; min-width: 0; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-2); overflow-wrap: anywhere; }
+.fac-mgd__write > .badge { grid-area: state; justify-self: end; }
+.fac-mgd__write-reason { grid-area: reason; color: var(--danger); }
 .fac-mgd__atomic { margin: 0; font-size: var(--fs-ui-xs); color: var(--fg-3); }
 
 /* ---------- Reconcile ---------- */

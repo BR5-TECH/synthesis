@@ -13,12 +13,43 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import * as factory from "./factory";
 
+/** The commands that this file calls. Each other command is refused, as the backend refuses it. */
+const KNOWN = new Set([
+  "get_factory_state",
+  "approve_factory_item",
+  "revoke_factory_approval",
+  "link_change_request",
+  "set_factory_autonomy",
+  "start_factory_runs",
+  "pause_factory",
+  "resume_factory",
+  "set_factory_item_profile",
+  "load_feature_stories",
+  "merge_factory_task",
+  "preview_queue_change",
+  "apply_queue_change",
+  "decide_queue_proposal",
+  "get_factory_settings",
+  "set_factory_settings",
+  "list_factory_inbox",
+  "load_factory_spend",
+  "set_factory_limit",
+  "load_hld_index",
+  "load_hld_trace",
+  "load_hld_gaps",
+]);
+
 beforeEach(() => {
   invokeMock.mockReset();
-  invokeMock.mockResolvedValue({});
+  invokeMock.mockImplementation((cmd: string) => {
+    if (cmd === "append_log_records") return Promise.resolve();
+    return KNOWN.has(cmd) ? Promise.resolve({}) : Promise.reject(new Error(`unexpected ${cmd}`));
+  });
 });
 
-const call = () => invokeMock.mock.calls[0];
+/** The calls of the wrapper, with no log write. */
+const commandCalls = () => invokeMock.mock.calls.filter((c) => c[0] !== "append_log_records");
+const call = () => commandCalls()[0];
 
 describe("Factory command wrappers", () => {
   it.each([
@@ -89,6 +120,7 @@ describe("Factory command wrappers", () => {
     ["load_hld_gaps", () => factory.loadHldGaps(), undefined],
   ] as const)("FOR, DIB, SPL, HLI contract: %s", async (command, run, args) => {
     await run();
+    expect(commandCalls()).toHaveLength(1);
     expect(call()[0]).toBe(command);
     expect(call()[1]).toEqual(args);
   });

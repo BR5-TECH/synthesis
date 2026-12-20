@@ -97,8 +97,7 @@ export function closedElsewhere(item: FactoryItem | null): string | null {
 export const SEND_BACK_LINE = "The task branch stays, and a new run of the task starts. Nothing is written to a main branch.";
 
 /** MGD-FR-ZQXT: the line under several write rows. */
-export const NOT_ATOMIC_LINE =
-  "The writes are not one atomic step. If a later write fails, an earlier write stays merged, and a merge run goes to your inbox.";
+export const NOT_ATOMIC_LINE = "The writes are not one atomic step. If a later write fails, an earlier write stays merged.";
 
 /** MGD-FR-XSUG: the name of a repository in a write row. */
 export function repositoryName(write: MergeWrite): string {
@@ -117,9 +116,31 @@ export function partialFailure(writes: readonly MergeWrite[]): boolean {
   return writes.some((w) => w.state === "merged") && writes.some((w) => w.state === "failed");
 }
 
-/** MGD-FR-YUGW / MBW-FR-OMDO: which main branches the merge wrote and which it did not. */
+/**
+ * MGD-FR-YUGW / MBW-FR-OMDO: which main branches the merge wrote and which it
+ * did not. A partial failure is a refusal of the backend, and it adds no merge
+ * run (a conflict in a submodule is the author's to settle, GSM intent), so
+ * the line does not say that a merge run was added. A merge again writes only
+ * the branches that are not merged (GSM-FR-PQHS).
+ */
 export function partialLine(writes: readonly MergeWrite[]): string {
   const wrote = writes.filter((w) => w.state === "merged").map((w) => `${repositoryName(w)} ${w.branch}`);
   const not = writes.filter((w) => w.state !== "merged").map((w) => `${repositoryName(w)} ${w.branch}`);
-  return `The merge wrote ${wrote.join(", ")} and did not write ${not.join(", ")}. Nothing was reverted. A merge run was added to your inbox.`;
+  return `The merge wrote ${wrote.join(", ")} and did not write ${not.join(", ")}. Nothing was reverted. A new merge writes only what is not merged.`;
+}
+
+/** The words of the refusal codes that a submodule write gives as `<code>: <path>`. */
+const REASON_WORDS: Record<string, (path: string) => string> = {
+  member_conflict: (path) => `The merge into ${path} has a conflict. Settle it in ${path}, then merge again.`,
+  member_commits_missing: (path) => `No checkout holds the commits of the task branch in ${path}.`,
+  member_not_checked_out: (path) => `${path} has no checkout in the worktree of the base branch.`,
+  detached_head: (path) => `The checkout of ${path} is on no branch.`,
+  base_dirty: (paths) => `Changes that are not committed stop the merge: ${paths}.`,
+};
+
+/** MGD-FR-YUGW: the reason of a failed write row, in words. An unknown reason shows as it is. */
+export function reasonWords(reason: string): string {
+  const match = /^([a-z_]+): (.+)$/.exec(reason);
+  const words = match ? REASON_WORDS[match[1]] : undefined;
+  return match && words ? words(match[2]) : reason;
 }

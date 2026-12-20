@@ -79,6 +79,10 @@ function Parts({
   );
 }
 
+/** The parts of the overlay that take the focus with Tab. */
+const FOCUSABLE =
+  'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+
 /** The anchor id of an outline entry. */
 const anchor = (prefix: string, key: string) => `${prefix}-${key.replace(/[^\w-]/g, "_")}`;
 
@@ -121,10 +125,46 @@ export function FeatureView({
     if (overlay) root.current?.focus();
   }, [overlay]);
 
+  // RMP-FR-DXVQ: the overlay is modal, so Tab and Shift+Tab stay inside it.
+  const trapTab = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const dialog = root.current;
+    if (!dialog) return;
+    const nodes = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((n) => !n.closest("[hidden]"));
+    if (nodes.length === 0) {
+      e.preventDefault();
+      return;
+    }
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    const at = document.activeElement;
+    if (at === dialog || !(at instanceof Node) || !dialog.contains(at)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    } else if (e.shiftKey && at === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && at === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
   // RMP-FR-DXVQ / RMP-FR-IHMA: Escape closes the overlay; J and K move between the cards.
   const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (overlay && e.key === "Tab") {
+      trapTab(e);
+      return;
+    }
     const field = (e.target as HTMLElement).closest("textarea, input, [contenteditable='true']");
-    if (field) return;
+    if (field) {
+      // RMP-FR-DXVQ: Escape in a field that did not take it leaves the field; the next Escape closes the overlay.
+      if (e.key === "Escape" && onClose && !e.defaultPrevented) {
+        e.preventDefault();
+        e.stopPropagation();
+        root.current?.focus();
+      }
+      return;
+    }
     if (e.key === "Escape" && onClose) {
       e.preventDefault();
       e.stopPropagation();

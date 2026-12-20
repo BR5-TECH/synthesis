@@ -183,10 +183,41 @@ describe("the list column", () => {
   });
 
   it("CRA-FR-NZCT: Accept edges accepts every proposed edge in one call", async () => {
+    state.queueProposals.push({ id: "qp2", change: [{ kind: "add_edge", from: "t1", to: "t5" }], agentId: "a1", commentRef: "c2", planRevision: "rev-1", at: "x" });
     renderTab();
     await screen.findByRole("button", { name: "Accept the edge T2 to T3" });
+    await screen.findByRole("button", { name: "Accept the edge T1 to T3" });
     await userEvent.click(screen.getByRole("button", { name: "Accept edges" }));
-    expect(calls("apply_queue_change")).toHaveLength(1);
+    await waitFor(() => expect(calls("apply_queue_change")).toHaveLength(1));
+    const [applied] = calls("apply_queue_change");
+    expect(applied.planRevision).toBe("rev-1");
+    expect(applied.change).toHaveLength(2);
+    expect(applied.change).toEqual(
+      expect.arrayContaining([
+        { kind: "add_edge", from: "t2", to: "t5" },
+        { kind: "add_edge", from: "t1", to: "t5" },
+      ]),
+    );
+  });
+
+  it("CRA-FR-TENW, FOR-FR-UTFO: a preview of an older plan revision goes, and Confirm applies on the revision of the new preview", async () => {
+    renderTab();
+    await row("t1");
+    await userEvent.click(screen.getByRole("button", { name: "Add edge…" }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Blocking task" }), "t1");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Blocked task" }), "t5");
+    await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await screen.findByTestId("cra-edge-preview");
+    // An edge accepted here reads the state again, and the plan revision is now new.
+    state = { ...state, planRevision: "rev-2" };
+    await userEvent.click(screen.getByRole("button", { name: "Accept the edge T2 to T3" }));
+    await waitFor(() => expect(screen.queryByTestId("cra-edge-preview")).toBeNull());
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await screen.findByTestId("cra-edge-preview");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(calls("apply_queue_change")).toHaveLength(2));
+    expect(calls("apply_queue_change")[1]).toEqual({ change: [{ kind: "add_edge", from: "t1", to: "t5" }], planRevision: "rev-2" });
   });
 
   it("CRA-FR-TENW: Add edge… previews the new order and the overlaps that remain, and Confirm applies it", async () => {

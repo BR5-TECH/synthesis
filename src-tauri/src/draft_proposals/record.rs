@@ -135,6 +135,10 @@ pub struct DecisionOutcome {
     /// `draft_discussion` or `draft_comment`, as `AGC-agent-conversations.md`
     /// spells them (AGC-FR-05).
     pub origin_kind: &'static str,
+    /// DCP-FR-DRYI / PCP-FR-XTSA: the hunk that stopped a batch acceptance,
+    /// and its typed error. Absent where nothing stopped it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<crate::prompt_proposals::BatchStop>,
 }
 
 /// DCP-FR-10: the candidate's text, for the surface about to render a diff of

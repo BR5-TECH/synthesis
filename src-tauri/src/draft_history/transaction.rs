@@ -74,6 +74,9 @@ pub struct Acceptance<'a> {
     pub proposal: &'a DraftChangeProposal,
     /// The change being accepted, or `None` for a whole-proposal acceptance.
     pub hunk_id: Option<String>,
+    /// DCP-FR-DRYI: the further changes a batch acceptance settles after
+    /// `hunk_id`, in order. Empty for an acceptance of one change.
+    pub more_hunk_ids: Vec<String>,
     /// Whether this decision resolves the proposal (DHS-FR-15).
     pub resolves: bool,
     /// The candidate's text exactly as proposal storage holds it. The line-ending
@@ -202,6 +205,17 @@ where
         hunk_prior_decided_at: prior_row.and_then(|row| row.decided_at.clone()),
         agent: input.proposal.agent.clone(),
         comment_by: input.comment_by.clone(),
+        // DHS-FR-13: each further hunk of a batch, with the row it held before.
+        more_hunks: input
+            .more_hunk_ids
+            .iter()
+            .filter_map(|id| input.proposal.ledger.iter().find(|row| &row.id == id))
+            .map(|row| JournalHunk {
+                id: row.id.clone(),
+                prior_state: row.state,
+                prior_decided_at: row.decided_at.clone(),
+            })
+            .collect(),
     };
 
     // Anything from here to the commit point that fails is undone whole.
@@ -239,7 +253,8 @@ where
                     path: &prompt,
                     source: DraftHistorySource::ProposalAccepted {
                         proposal_id: input.proposal.id.clone(),
-                        hunk_id: input.hunk_id.clone(),
+                        // DHS-FR-08: a version of more than one hunk names none.
+                        hunk_id: input.hunk_id.clone().filter(|_| input.more_hunk_ids.is_empty()),
                         agent: input.proposal.agent.clone(),
                     },
                 },
@@ -254,11 +269,15 @@ where
             // DCP-FR-PWSF: one hunk's row moves and the record resettles around
             // it, so hunks decided by an earlier operation are untouched.
             Some(hunk_id) => {
-                draft_proposals::set_hunk_state(
+                // DCP-FR-DRYI: a batch moves every row it accepts in one write.
+                let ids: Vec<&str> = std::iter::once(hunk_id)
+                    .chain(input.more_hunk_ids.iter().map(String::as_str))
+                    .collect();
+                draft_proposals::set_hunks_state(
                     root,
                     draft_id,
                     &input.proposal.id,
-                    hunk_id,
+                    &ids,
                     draft_proposals::hunks::HunkState::Accepted,
                 )?;
             }
@@ -439,14 +458,25 @@ fn roll_back(root: &fs::RootFs, dir: &Path, hist: &Path, journal: &Journal) -> R
         }
     }
     match journal.hunk_id.as_deref() {
-        Some(hunk_id) => draft_proposals::restore_hunk_state(
-            root,
-            &journal.draft_id,
-            &journal.proposal_id,
-            hunk_id,
-            journal.hunk_prior_state.unwrap_or(draft_proposals::hunks::HunkState::Pending),
-            journal.hunk_prior_decided_at.clone(),
-        ),
+        Some(hunk_id) => {
+            // DHS-FR-19: every hunk the operation names goes back to its row.
+            let first = (
+                hunk_id,
+                journal.hunk_prior_state.unwrap_or(draft_proposals::hunks::HunkState::Pending),
+                journal.hunk_prior_decided_at.clone(),
+            );
+            let rows: Vec<_> = std::iter::once(first)
+                .chain(journal.more_hunks.iter().map(|hunk| {
+                    (hunk.id.as_str(), hunk.prior_state, hunk.prior_decided_at.clone())
+                }))
+                .collect();
+            draft_proposals::restore_hunks_state(
+                root,
+                &journal.draft_id,
+                &journal.proposal_id,
+                &rows,
+            )
+        }
         None => draft_proposals::set_pending(root, &journal.draft_id, &journal.proposal_id),
     }
     .map_err(|_| ERR_HISTORY_RECOVERY_FAILED.to_string())?;

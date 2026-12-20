@@ -319,6 +319,7 @@ fn an_acceptance_that_changes_no_byte_creates_no_entry() {
         &f.root,
         Acceptance {
             hunk_id: None,
+            more_hunk_ids: Vec::new(),
             resolves: true,
             proposal: &proposal,
             candidate: PROPOSED,
@@ -359,6 +360,7 @@ fn a_first_acceptance_that_changes_no_byte_settles_no_original_either() {
         &f.root,
         Acceptance {
             hunk_id: None,
+            more_hunk_ids: Vec::new(),
             resolves: true,
             proposal: &proposal,
             candidate: ORIGINAL_TEXT,

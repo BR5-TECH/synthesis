@@ -143,6 +143,7 @@ function backend(hunks: Hunk[], state: HunkState = "pending") {
           legacy: false,
         };
       case "accept_draft_change_hunk":
+      case "accept_draft_change_hunks":
       case "reject_draft_change_hunk": {
         const failure = refuse?.(cmd) ?? null;
         if (failure !== null) throw failure;
@@ -663,15 +664,15 @@ describe("a diagram hunk among the hunks of a proposal (DCR-FR-BYSX)", () => {
     expect(document.querySelector(".hunk--diagram .hunk__doc")).toBeNull();
   });
 
-  it("DCR-FR-BYSX, DCR-FR-CXZG: Accept all decides the diagram hunk as it decides a text hunk", async () => {
+  it("DCR-FR-BYSX, DCR-FR-CXZG: Accept all names the diagram hunk in its one call as it names a text hunk", async () => {
     backend([CHANGE, TEXT]);
     mount();
     await block("h1");
     fireEvent.click(await screen.findByRole("button", { name: "Accept all" }));
-    await waitFor(() => expect(callsTo("accept_draft_change_hunk")).toHaveLength(2));
-    expect(callsTo("accept_draft_change_hunk")).toEqual([
-      { proposalId: "p1", hunkId: "h1", feedback: null },
-      { proposalId: "p1", hunkId: "h2", feedback: null },
+    await waitFor(() => expect(callsTo("accept_draft_change_hunks")).toHaveLength(1));
+    expect(callsTo("accept_draft_change_hunks")).toEqual([
+      { proposalId: "p1", hunkIds: ["h1", "h2"], feedback: null },
     ]);
+    expect(callsTo("accept_draft_change_hunk")).toEqual([]);
   });
 });

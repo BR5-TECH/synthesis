@@ -625,6 +625,7 @@ where
             crate::draft_history::Acceptance {
                 proposal: &record,
                 hunk_id: hunk.map(str::to_string),
+                more_hunk_ids: Vec::new(),
                 resolves,
                 candidate: &candidate,
                 comment_body: decision_body(
@@ -990,6 +991,9 @@ pub use commands::*;
 /// DCP-FR-LAWR: the decision functions that the commands and the tool share.
 mod in_process;
 pub(crate) use in_process::*;
+/// DCP-FR-DRYI: accepting many hunks as one acceptance.
+mod batch;
+pub(crate) use batch::*;
 
 pub use crate::text_hunks::anchors;
 pub mod hunks;

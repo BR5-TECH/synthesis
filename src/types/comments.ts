@@ -522,6 +522,17 @@ export interface DecisionOutcome {
    */
   commentId?: string;
   originKind: "draft_discussion" | "draft_comment";
+  /** DCP-FR-DRYI / PCP-FR-XTSA: the change that stopped a batch acceptance. */
+  stopped?: BatchStop;
+}
+
+/**
+ * PCP-FR-XTSA: the change at which a batch acceptance stopped, and its typed
+ * error. The changes before it were accepted; it and the ones after it were not.
+ */
+export interface BatchStop {
+  hunkId: string;
+  error: string;
 }
 
 /**
@@ -685,6 +696,8 @@ export interface PromptDecisionOutcome {
    */
   commentId?: string;
   originKind: "artifact_discussion" | "artifact_comment";
+  /** PCP-FR-XTSA: the change that stopped a batch acceptance. */
+  stopped?: BatchStop;
 }
 
 /** PCP-FR-17: what happened to the proposal an event carries. */

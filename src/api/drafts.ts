@@ -287,6 +287,22 @@ export const acceptDraftChangeHunk = (
   });
 
 /**
+ * DCP-FR-DRYI: accept the named changes, in order, as one acceptance: one
+ * prompt write, one History version, and one event. The first change refused
+ * stops the batch, and the outcome names it in `stopped`.
+ */
+export const acceptDraftChangeHunks = (
+  proposalId: string,
+  hunkIds: string[],
+  feedback?: string | null,
+) =>
+  invoke<DecisionOutcome>("accept_draft_change_hunks", {
+    proposalId,
+    hunkIds,
+    feedback: feedback ?? null,
+  });
+
+/**
  * DCR-FR-13 / DCP-FR-14: reject one change. Writes nothing into the draft.
  *
  * Never refused for a lost anchor, which is what makes rejection the way an
@@ -392,6 +408,22 @@ export const acceptPromptChangeHunk = (
   invoke<PromptDecisionOutcome>("accept_prompt_change_hunk", {
     proposalId,
     hunkId,
+    feedback: feedback ?? null,
+  });
+
+/**
+ * PCP-FR-ZIHB / PCP-FR-XTSA: accept the named changes, in order, as one
+ * acceptance: one file write and one event. The first change refused stops the
+ * batch, and the outcome names it in `stopped`.
+ */
+export const acceptPromptChangeHunks = (
+  proposalId: string,
+  hunkIds: string[],
+  feedback?: string | null,
+) =>
+  invoke<PromptDecisionOutcome>("accept_prompt_change_hunks", {
+    proposalId,
+    hunkIds,
     feedback: feedback ?? null,
   });
 

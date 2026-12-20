@@ -226,6 +226,7 @@ impl Fixture {
             resolved,
             comment_id,
             origin_kind: origin_kind_of(discussion),
+            stopped: None,
         })
     }
 
@@ -298,6 +299,7 @@ fn stage_for_test(f: &Fixture, proposal: &PromptChangeProposal, committed: bool)
         prior_decided_at: None,
         resolves: true,
         comment_by: human(),
+        more: Vec::new(),
     };
     std::fs::write(dir.join(format!("{}.prior", proposal.id)), &prior).expect("prior");
     f.root
@@ -314,6 +316,7 @@ fn stage_for_test(f: &Fixture, proposal: &PromptChangeProposal, committed: bool)
 }
 
 mod accepting;
+mod batch;
 mod containment;
 mod deciding;
 mod diagram_hunks;

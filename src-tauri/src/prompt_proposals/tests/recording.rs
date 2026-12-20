@@ -95,6 +95,7 @@ fn no_tauri_command_records_a_proposal() {
             "list_prompt_change_proposals",
             "load_prompt_change_proposal_hunks",
             "accept_prompt_change_hunk",
+            "accept_prompt_change_hunks",
             "reject_prompt_change_hunk",
             "set_prompt_change_hunk_discussing",
             "edit_prompt_change_hunk",

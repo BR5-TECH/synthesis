@@ -177,6 +177,11 @@ fn the_library_writes_and_the_accepts_run_the_check() {
     let prompts = include_str!("../../prompt_proposals/commands.rs");
     assert_checked_before(prompts, "accept_prompt_change_hunk", project, "decide_command(");
     assert!(off_main_thread(prompts, "accept_prompt_change_hunk"));
+    // DCP-FR-DRYI, PCP-FR-ZIHB: the batch accepts write too.
+    assert_checked_before(drafts, "accept_draft_change_hunks", project, "accept_hunks_in_process(");
+    assert!(off_main_thread(drafts, "accept_draft_change_hunks"));
+    assert_checked_before(prompts, "accept_prompt_change_hunks", project, "accept_batch(");
+    assert!(off_main_thread(prompts, "accept_prompt_change_hunks"));
     let new_drafts = include_str!("../../new_draft_proposals/commands.rs");
     assert_checked_before(new_drafts, "accept_new_draft_proposal", project, "decide_command(");
     assert!(off_main_thread(new_drafts, "accept_new_draft_proposal"));

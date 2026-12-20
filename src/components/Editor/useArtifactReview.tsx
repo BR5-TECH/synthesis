@@ -47,6 +47,12 @@ function dispatchOutcome(
   });
 }
 
+/**
+ * PCR-FR-15: what an acceptance answers when it landed with its decision
+ * comment still owed. It is not a refusal.
+ */
+const OWED: unique symbol = Symbol("owed");
+
 export function useArtifactReview({
   artifactId,
   sessions,
@@ -92,7 +98,18 @@ export function useArtifactReview({
           settle(pending, outcome, "rejected");
           return true;
         }
-        return accept(pending, hunkId);
+        return (await accept(pending, [hunkId], () =>
+          api.acceptPromptChangeHunk(pending.id, hunkId),
+        )) !== null;
+      },
+      // DCR-FR-CXZG / PCP-FR-ZIHB: Accept all is one acceptance, so the file
+      // is written once and the session reset once.
+      acceptMany: async (pending, hunkIds) => {
+        const outcome = await accept(pending, hunkIds, () =>
+          api.acceptPromptChangeHunks(pending.id, hunkIds),
+        );
+        if (outcome === null) return null;
+        return outcome === OWED ? undefined : outcome.stopped;
       },
       decline: async (pending) => {
         const outcome = await api.declinePromptChangeProposal(pending.id);
@@ -135,7 +152,11 @@ export function useArtifactReview({
    * Then the acceptance. On success the session is reset to what the file now
    * holds. On a refusal the quiesce is lifted and the typed error is said.
    */
-  async function accept(pending: PromptChangeProposal, hunkId: string): Promise<boolean> {
+  async function accept(
+    pending: PromptChangeProposal,
+    hunkIds: string[],
+    call: () => Promise<PromptDecisionOutcome>,
+  ): Promise<PromptDecisionOutcome | typeof OWED | null> {
     const session = sessions.get(artifactId);
     // The author's typing reaches disk first, so the backend resolves the
     // change against the file the author is looking at.
@@ -164,7 +185,7 @@ export function useArtifactReview({
         });
       }
     };
-    let outcome: Awaited<ReturnType<typeof api.acceptPromptChangeHunk>>;
+    let outcome: PromptDecisionOutcome;
     try {
       await sessions.quiesce([artifactId]);
       sessions.dismissConflict(artifactId);
@@ -172,15 +193,21 @@ export function useArtifactReview({
       // confirmation on a main branch first. A cancel writes nothing, so the
       // hunk joins the set only when the write runs.
       const written = await runMainBranchWrite("accept_change", () => {
-        acceptedHere.current.add(hunkId);
-        return api.acceptPromptChangeHunk(pending.id, hunkId);
+        for (const hunkId of hunkIds) acceptedHere.current.add(hunkId);
+        return call();
       });
       if (written === WRITE_CANCELLED) {
         sessions.unquiesce(artifactId);
         release();
-        return false;
+        return null;
       }
       outcome = written;
+      // PCP-FR-XTSA: the changes from the one that stopped the batch on were
+      // not accepted here, so a later acceptance of them elsewhere is seen.
+      const stopAt = outcome.stopped ? hunkIds.indexOf(outcome.stopped.hunkId) : -1;
+      if (stopAt !== -1) {
+        for (const hunkId of hunkIds.slice(stopAt)) acceptedHere.current.delete(hunkId);
+      }
     } catch (error) {
       const reason = String(error);
       if (reason.includes(PROMPT_PROPOSAL_ERRORS.acceptanceIncomplete)) {
@@ -194,7 +221,7 @@ export function useArtifactReview({
           artifactId,
         });
         setOwedHere(pending);
-        return true;
+        return OWED;
       }
       // PCR-FR-AXPW: a refusal resets nothing and lifts the quiesce.
       sessions.unquiesce(artifactId);
@@ -214,7 +241,7 @@ export function useArtifactReview({
     } finally {
       release();
     }
-    return true;
+    return outcome;
   }
 
   /**

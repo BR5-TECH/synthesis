@@ -272,6 +272,7 @@ fn an_interrupted_hunk_acceptance_rolls_back_that_hunk_alone() {
         prior_decided_at: None,
         resolves: true,
         comment_by: human(),
+        more: Vec::new(),
     };
     std::fs::write(dir.join(format!("{}.prior", recorded.id)), &prior).expect("prior");
     f.root.write_toml_atomic(dir.join(format!("{}.journal", recorded.id)), &journal).unwrap();

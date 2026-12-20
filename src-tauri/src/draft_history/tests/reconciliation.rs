@@ -323,6 +323,7 @@ fn a_standing_journal_that_cannot_be_cleared_refuses_a_second_acceptance() {
         &f.root,
         Acceptance {
             hunk_id: None,
+            more_hunk_ids: Vec::new(),
             resolves: true,
             proposal: &first,
             candidate: "something else\n",

@@ -49,7 +49,11 @@ export function inboxRoute(item: InboxItem, index: HldIndex | null): FactoryRout
     case "cost_gate":
       return { kind: "run", runId: item.runId, view: "cost_gate" };
     case "feature":
-      return { kind: "roadmap_proposal", itemId: item.itemId };
+      // RMP-FR-VHAE: the features of a milestone that are in the plan open in
+      // the full feature view. A plan proposal opens the roadmap proposal tab.
+      return item.proposalRef === null && item.itemIds.length > 0
+        ? { kind: "plan_feature", itemId: item.itemIds[0] }
+        : { kind: "roadmap_proposal", itemId: item.itemId };
     case "change_request":
       // CRA-FR-TSGD: the first change request of the row is selected in the tab of its feature.
       return { kind: "change_request", itemId: item.itemIds[0] ?? item.itemId ?? null };
@@ -68,6 +72,21 @@ export function inboxRoute(item: InboxItem, index: HldIndex | null): FactoryRout
     case "queue_proposal":
       return { kind: "queue_proposal", proposalId: item.proposalRef?.id ?? null };
   }
+}
+
+/**
+ * DIB-FR-OVFP: the review verdict, the count of reviews, and the proof of a
+ * merge row, in words. Empty for another kind, and for a field the answer
+ * does not carry.
+ */
+export function mergeFacts(item: InboxItem): string[] {
+  if (item.kind !== "merge") return [];
+  const count = item.reviewCount ?? null;
+  return [
+    item.reviewVerdict ? `review ${item.reviewVerdict}` : null,
+    count !== null && count > 0 ? `${count} ${count === 1 ? "review" : "reviews"}` : null,
+    item.proofAttached === true ? "proof attached" : item.proofAttached === false ? "no proof" : null,
+  ].filter((part): part is string => part !== null);
 }
 
 /** One group of the inbox with its rows, in the order of the answer. */
@@ -100,4 +119,22 @@ export function keepSelection(
   const at = previous.findIndex((item) => item.id === selected);
   if (at < 0) return null;
   return next[Math.min(at, next.length - 1)].id;
+}
+
+/**
+ * INB-FR-XWKE / INB-FR-KSJG: the group that must show all its rows so that
+ * `selected` is on screen, or null where the row shows already.
+ */
+export function groupToOpen(
+  groups: InboxSection[],
+  expanded: ReadonlySet<string>,
+  selected: string | null,
+): InboxGroup | null {
+  if (selected === null) return null;
+  for (const g of groups) {
+    const at = g.items.findIndex((item) => item.id === selected);
+    if (at < 0) continue;
+    return at >= GROUP_CUT && !expanded.has(g.group) ? g.group : null;
+  }
+  return null;
 }

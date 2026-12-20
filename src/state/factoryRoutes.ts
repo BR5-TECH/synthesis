@@ -37,8 +37,13 @@ export type FactoryRoute =
   | { kind: "queue_proposal"; proposalId: string | null }
   /** MDL-map-delivery-lens.md: one plan item, or the lens alone. */
   | { kind: "plan_item"; itemId: string | null }
+  /** WQU-FR-HFMJ: the add flow of the Map Delivery lens, for one kind under one milestone. */
+  | { kind: "plan_add"; milestoneId: string | null; itemKind: PlanAddKind }
   /** RMP-FR-VHAE: the full feature view of a feature that is in the plan. */
   | { kind: "plan_feature"; itemId: string };
+
+/** WQU-FR-HFMJ: the kinds that **Add…** of the work queue offers. */
+export type PlanAddKind = "feature" | "task" | "defect";
 
 /** The surfaces that exist today, which the shell gives to the Dashboard. */
 export interface FactoryRouteTargets {
@@ -50,6 +55,8 @@ export interface FactoryRouteTargets {
   openRuns: () => void;
   /** Open the Map tab on its Delivery lens, with one item selected or none. */
   showPlanItem: (itemId: string | null) => void;
+  /** WQU-FR-HFMJ: add an item of one kind in the Map tab on its Delivery lens, under a milestone or at the top level. */
+  addPlanItem?: (milestoneId: string | null, kind: PlanAddKind) => void;
   /** HLE-FR-ESMW: open an HLD file in its Editor tab, with the Gaps filter on where asked. */
   openHldFile?: (path: string, gapFilter: boolean) => void;
   /** RMP-FR-HRGM: open the roadmap proposal tab of a milestone, or of the project. */
@@ -121,6 +128,12 @@ export function routeFactory(route: FactoryRoute, targets: FactoryRouteTargets):
       return;
     case "plan_item":
       targets.showPlanItem(route.itemId);
+      return;
+    case "plan_add":
+      // WQU-FR-HFMJ: the add flow keeps the chosen kind. With no add target,
+      // the lens shows the milestone.
+      if (targets.addPlanItem) targets.addPlanItem(route.milestoneId, route.itemKind);
+      else targets.showPlanItem(route.milestoneId);
       return;
     case "plan_feature":
       if (targets.openPlanFeature) targets.openPlanFeature(route.itemId);

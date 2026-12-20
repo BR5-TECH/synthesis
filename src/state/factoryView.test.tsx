@@ -17,14 +17,19 @@ import type { LayoutPreferences } from "../types";
 
 let layouts: Record<string, LayoutPreferences>;
 let current: string;
+let deferred: boolean;
 let release: (() => void) | null;
 let saveFails: boolean;
 
 beforeEach(() => {
   resetLogBufferForTest();
   resetLayoutPreferencesCache();
-  layouts = { "/a": { factoryView: { selectedMilestone: "m1", component: "server" } }, "/b": {} };
+  layouts = {
+    "/a": { factoryView: { selectedMilestone: "m1", component: "server" } },
+    "/b": { factoryView: { selectedMilestone: "m9", component: "desktop" } },
+  };
   current = "/a";
+  deferred = false;
   release = null;
   saveFails = false;
   invokeMock.mockReset();
@@ -33,7 +38,7 @@ beforeEach(() => {
       case "append_log_records":
         return Promise.resolve();
       case "load_layout_preferences":
-        if (release === null) return Promise.resolve(layouts[current]);
+        if (!deferred) return Promise.resolve(layouts[current]);
         return new Promise((res) => {
           const answer = layouts[current];
           release = () => res(answer);
@@ -62,20 +67,33 @@ describe("factoryView", () => {
     expect(result.current.component).toBe("server");
     current = "/b";
     rerender({ key: "/b" });
-    await waitFor(() => expect(result.current.milestone).toBeNull());
-    expect(result.current.component).toBeNull();
+    await waitFor(() => expect(result.current.milestone).toBe("m9"));
+    expect(result.current.component).toBe("desktop");
   });
 
-  it("DSH-FR-DFDW: a selection made before the read lands wins over the read, and is saved", async () => {
-    release = () => {};
+  it("DSH-FR-DFDW: a project with no stored view reads no milestone and Program", async () => {
+    layouts["/b"] = {};
+    current = "/b";
+    const { result } = renderHook(() => useFactoryView("/b"));
+    await waitFor(() =>
+      expect(invokeMock.mock.calls.some((c) => c[0] === "load_layout_preferences")).toBe(true),
+    );
+    await act(async () => {});
+    expect(result.current).toMatchObject({ milestone: null, component: null });
+  });
+
+  it("DSH-FR-DFDW, FRG-FR-YHJH: a selection made before the read lands wins over the read for its field alone, and is saved", async () => {
+    deferred = true;
     const { result } = renderHook(() => useFactoryView("/a"));
-    act(() => result.current.selectMilestone("m2"));
     await waitFor(() => expect(release).not.toBeNull());
-    act(() => release?.());
+    act(() => result.current.selectMilestone("m2"));
+    await act(async () => release?.());
+    // The stored component still applies, because the author chose no component.
+    await waitFor(() => expect(result.current.component).toBe("server"));
+    expect(result.current.milestone).toBe("m2");
     await waitFor(() =>
       expect(invokeMock.mock.calls.some((c) => c[0] === "save_layout_preferences")).toBe(true),
     );
-    expect(result.current.milestone).toBe("m2");
     expect(JSON.stringify(invokeMock.mock.calls.filter((c) => c[0] === "save_layout_preferences").pop())).toContain(
       '"selectedMilestone":"m2"',
     );

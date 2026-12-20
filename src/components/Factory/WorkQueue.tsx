@@ -10,7 +10,7 @@ import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
 import { factoryErrorCode } from "../../state/factoryErrors";
 import type { FactoryPlan } from "../../state/factoryPlan";
-import type { FactoryRoute } from "../../state/factoryRoutes";
+import type { FactoryRoute, PlanAddKind } from "../../state/factoryRoutes";
 import { showFactoryRefusal } from "../../state/factoryToasts";
 import type { FactoryItem, FactoryLevel, FactoryState, Spend } from "../../types";
 import { WidgetNotice, type WidgetState } from "../dashboardWidget";
@@ -181,7 +181,8 @@ export function WorkQueue({
           value=""
           disabled={!milestoneId}
           onChange={(e) => {
-            if (e.target.value) onRoute({ kind: "plan_item", itemId: milestoneId });
+            const itemKind = e.target.value as PlanAddKind | "";
+            if (itemKind) onRoute({ kind: "plan_add", milestoneId, itemKind });
           }}
         >
           <option value="">Add…</option>
@@ -224,6 +225,7 @@ export function WorkQueue({
           lanes.map((lane) => (
             <div
               key={lane.itemId}
+              role="group"
               className="fac-lane"
               data-testid={`queue-lane-${lane.itemId}`}
               data-kind={lane.kind}
@@ -234,7 +236,19 @@ export function WorkQueue({
               {...dragProps(lane.itemId)}
             >
               <span className="fac-lane__ids">{lane.hld.join(", ")}</span>
-              <span className="fac-lane__name">{lane.name}</span>
+              {lane.kind === "feature" ? (
+                // RMP-FR-VHAE: a feature in the plan opens in the full feature view.
+                <button
+                  type="button"
+                  className="fac-lane__name fac-lane__open"
+                  title="Open the feature"
+                  onClick={() => onRoute({ kind: "plan_feature", itemId: lane.itemId })}
+                >
+                  {lane.name}
+                </button>
+              ) : (
+                <span className="fac-lane__name">{lane.name}</span>
+              )}
               {lane.kind !== "feature" && (
                 <span className="chip-type" data-type={lane.kind}>
                   {lane.kind}

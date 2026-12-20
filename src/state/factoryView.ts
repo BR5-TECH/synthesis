@@ -39,17 +39,22 @@ export function useFactoryView(projectKey: string | undefined): FactoryView & {
   selectComponent: (name: string | null) => void;
 } {
   const [view, setView] = useState<FactoryView>(EMPTY);
-  // A choice made before the read lands wins over the read.
-  const chosen = useRef(false);
+  // A choice made before the read lands wins over the read, for its own
+  // field alone: the other field still takes the stored value.
+  const chosen = useRef({ milestone: false, component: false });
 
   useEffect(() => {
-    chosen.current = false;
+    chosen.current = { milestone: false, component: false };
     setView(EMPTY);
     if (!projectKey) return;
     let cancelled = false;
     void loadLayoutPreferences(projectKey).then((prefs) => {
-      if (cancelled || chosen.current) return;
-      setView(readFactoryView(prefs));
+      if (cancelled) return;
+      const stored = readFactoryView(prefs);
+      setView((v) => ({
+        milestone: chosen.current.milestone ? v.milestone : stored.milestone,
+        component: chosen.current.component ? v.component : stored.component,
+      }));
     });
     return () => {
       cancelled = true;
@@ -70,7 +75,7 @@ export function useFactoryView(projectKey: string | undefined): FactoryView & {
 
   const selectMilestone = useCallback(
     (itemId: string | null) => {
-      chosen.current = true;
+      chosen.current = { ...chosen.current, milestone: true };
       setView((v) => ({ ...v, milestone: itemId }));
       save({ selectedMilestone: itemId });
     },
@@ -79,7 +84,7 @@ export function useFactoryView(projectKey: string | undefined): FactoryView & {
 
   const selectComponent = useCallback(
     (name: string | null) => {
-      chosen.current = true;
+      chosen.current = { ...chosen.current, component: true };
       setView((v) => ({ ...v, component: name }));
       save({ component: name });
     },

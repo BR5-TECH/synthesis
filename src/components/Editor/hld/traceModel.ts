@@ -36,7 +36,8 @@ export function countWords(kind: TraceCount, n: number): string {
   }
 }
 
-const statusWord = (status: string) => status.replace(/_/g, " ");
+/** A status of FOR in words. A null status, which the trace holds before FOR gives one, is empty. */
+const statusWord = (status: string | null) => (status ?? "").replace(/_/g, " ");
 
 /** WQU-FR-KKBS: the surface of one plan item, by its status. */
 export function itemRoute(state: FactoryState | null, itemId: string): FactoryRoute {
@@ -83,11 +84,11 @@ export function traceRows(
   gaps: HldGaps | null,
 ): Record<TraceCount, TraceRow[]> {
   const statusOf = (itemId: string) =>
-    statusWord(state?.items.find((i) => i.itemId === itemId)?.status ?? trace.items.find((i) => i.itemId === itemId)?.status ?? "");
+    statusWord(state?.items.find((i) => i.itemId === itemId)?.status ?? trace.items.find((i) => i.itemId === itemId)?.status ?? null);
   return {
     roadmap: trace.items
       .filter((i) => i.kind === "feature")
-      .map((i) => ({ key: i.itemId, ...names(plan, i.itemId), label: plan?.byId.get(i.itemId)?.name ?? i.name, status: statusWord(i.status), route: itemRoute(state, i.itemId) })),
+      .map((i) => ({ key: i.itemId, ...names(plan, i.itemId), label: plan?.byId.get(i.itemId)?.name ?? i.name, status: statusWord(i.status ?? state?.items.find((s) => s.itemId === i.itemId)?.status ?? null), route: itemRoute(state, i.itemId) })),
     change_requests: trace.changeRequests.map((c) => ({
       key: c.itemId,
       ...names(plan, c.itemId),

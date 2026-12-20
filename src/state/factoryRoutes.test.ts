@@ -89,6 +89,25 @@ describe("routeFactory", () => {
     expect(targets.openRun).not.toHaveBeenCalled();
   });
 
+  it("WQU-FR-HFMJ: the add flow keeps the chosen kind; with no add target, the Map shows the milestone", () => {
+    const addPlanItem = vi.fn();
+    go({ kind: "plan_add", milestoneId: "m1", itemKind: "defect" });
+    expect(targets.showPlanItem).toHaveBeenCalledWith("m1");
+    routeFactory({ kind: "plan_add", milestoneId: "m1", itemKind: "feature" }, { ...targets, addPlanItem } as unknown as FactoryRouteTargets);
+    routeFactory({ kind: "plan_add", milestoneId: null, itemKind: "task" }, { ...targets, addPlanItem } as unknown as FactoryRouteTargets);
+    expect(addPlanItem.mock.calls).toEqual([["m1", "feature"], [null, "task"]]);
+    expect(targets.showPlanItem).toHaveBeenCalledTimes(1);
+  });
+
+  it("RMP-FR-VHAE: a feature in the plan opens the full feature view, or its plan item where the host has no feature view", () => {
+    const openPlanFeature = vi.fn();
+    go({ kind: "plan_feature", itemId: "f1" });
+    expect(targets.showPlanItem).toHaveBeenCalledWith("f1");
+    routeFactory({ kind: "plan_feature", itemId: "f2" }, { ...targets, openPlanFeature } as unknown as FactoryRouteTargets);
+    expect(openPlanFeature).toHaveBeenCalledWith("f2");
+    expect(targets.showPlanItem).toHaveBeenCalledTimes(1);
+  });
+
   it("MGD-FR-WNWC, FRG-FR-SMQR, RCT-FR-TOFZ, INB-FR-LFYP: a merge opens the merge tab, Merged opens the Reconcile tab, and a queue proposal focuses its card", () => {
     const openMerge = vi.fn();
     const openReconcile = vi.fn();

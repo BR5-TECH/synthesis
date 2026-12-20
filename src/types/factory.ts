@@ -215,6 +215,12 @@ export interface InboxItem {
   askedBy: string | null;
   waitingCount: number;
   since: string;
+  /** DIB-FR-OVFP: on a merge item alone, the verdict of the last review (`ready` or `revise`). */
+  reviewVerdict?: string | null;
+  /** DIB-FR-OVFP: on a merge item alone, the count of review verdicts. */
+  reviewCount?: number | null;
+  /** DIB-FR-OVFP / POD-FR-IRCO: on a merge item alone, whether the proof of delivery is saved. */
+  proofAttached?: boolean | null;
 }
 
 /** SPL contract surface: the scope of a spend or a limit. */
@@ -265,7 +271,8 @@ export interface HldIndex {
 /** HLI contract surface: `HldTrace`. */
 export interface HldTrace {
   feature: { id: string; title: string; path: string; line: number; textHash: string };
-  items: { itemId: string; kind: string; name: string; status: FactoryItemStatus }[];
+  /** HLI contract surface: the status of FOR, or null where the Factory holds no status for the item. */
+  items: { itemId: string; kind: string; name: string; status: FactoryItemStatus | null }[];
   changeRequests: { itemId: string; changeRequest: ChangeRequestRef }[];
   runs: { itemId: string; runId: string; state: string }[];
   commits: { itemId: string; commit: string }[];

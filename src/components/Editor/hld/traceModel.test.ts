@@ -42,6 +42,21 @@ describe("trace band", () => {
     expect(rows.off_hld.map((r) => r.key)).toEqual(["x1"]);
   });
 
+  it("HLE-FR-ZQZR: a trace item with a null status takes the status of the Factory state, or no word where the state has none", () => {
+    const pending: HldTrace = {
+      ...trace,
+      items: [
+        { itemId: "f1", kind: "feature", name: "Card capture", status: null },
+        { itemId: "zz", kind: "feature", name: "Unknown", status: null },
+      ],
+    };
+    const state = factoryState();
+    const own = state.items.find((i) => i.itemId === "f1")?.status.replace(/_/g, " ");
+    const rows = traceRows(pending, state, plan(), gaps());
+    expect(rows.roadmap.map((r) => r.status)).toEqual([own, ""]);
+    expect(traceRows(pending, null, plan(), gaps()).roadmap.map((r) => r.status)).toEqual(["", ""]);
+  });
+
   it("HLE-FR-JAHM, WQU-FR-KKBS: a row opens the surface of its item by its status", () => {
     const state = factoryState();
     expect(itemRoute(state, "t4")).toEqual({ kind: "run", runId: "r-t4", view: "question" });

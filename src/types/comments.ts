@@ -969,6 +969,8 @@ export const COMMENT_ERRORS = {
    * or one of them names an option the record does not hold.
    */
   questionAnswersIncomplete: "question_answers_incomplete",
+  /** FDS contract surface: a `factory` discussion target that names no known surface or subject. */
+  invalidFactoryTarget: "invalid_factory_target",
 } as const;
 
 /**

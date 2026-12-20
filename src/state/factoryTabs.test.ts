@@ -187,4 +187,14 @@ describe("Factory routes", () => {
     expect(routes.openTab).toHaveBeenCalledWith({ kind: "run", runId: "r1" }, "Run");
     expect(routes.openRun).not.toHaveBeenCalled();
   });
+
+  it("WQU-FR-HFMJ: the add flow goes to the shell with the kind, or shows the milestone where the shell has no add flow", () => {
+    routeFactoryFromTab({ kind: "plan_add", milestoneId: "m1", itemKind: "task" });
+    expect(routes.showPlanItem).toHaveBeenCalledWith("m1");
+    const addPlanItem = vi.fn();
+    configureFactoryShell({ ...routes, addPlanItem } as unknown as FactoryShellRoutes);
+    routeFactoryFromTab({ kind: "plan_add", milestoneId: "m1", itemKind: "feature" });
+    expect(addPlanItem).toHaveBeenCalledWith("m1", "feature");
+    expect(routes.showPlanItem).toHaveBeenCalledTimes(1);
+  });
 });

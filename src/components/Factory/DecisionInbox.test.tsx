@@ -195,6 +195,66 @@ describe("DecisionInbox", () => {
     expect(commands).toEqual([]);
   });
 
+  it("INB-FR-NGPZ: the rows are options of one list box, in a group per heading, and the selected row is its active descendant in view", () => {
+    const scrolled = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      renderInbox(ROWS);
+      const list = within(box()).getByRole("listbox", { name: "Decision inbox items" });
+      expect(list).toHaveAttribute("tabindex", "0");
+      expect(within(list).getAllByRole("option")).toHaveLength(5);
+      expect(within(list).getAllByRole("group")).toHaveLength(4);
+      expect(list).not.toHaveAttribute("aria-activedescendant");
+      fireEvent.keyDown(list, { key: "j" });
+      fireEvent.keyDown(list, { key: "j" });
+      const row = screen.getByTestId("inbox-row-f");
+      expect(row).toHaveAttribute("role", "option");
+      expect(list).toHaveAttribute("aria-activedescendant", row.id);
+      expect(screen.getByTestId("inbox-row-q")).toHaveAttribute("aria-selected", "false");
+      expect(scrolled.mock.contexts[scrolled.mock.contexts.length - 1]).toBe(row);
+      // The action button of a row takes no tab stop: the list box holds the focus.
+      expect(within(row).getByRole("button", { name: "Open" })).toHaveAttribute("tabindex", "-1");
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("INB-FR-XWKE, INB-FR-KSJG: a selected row that a refresh moves into the hidden part of its group shows the whole group", () => {
+    const hunks = (ids: string[]) => ids.map((id) => inboxItem(id, "hld_hunk", { title: `Hunk ${id}` }));
+    const { rerender } = renderInbox(hunks(["h0", "h1", "h2", "h3", "h4", "h5"]));
+    for (let i = 0; i < 5; i += 1) fireEvent.keyDown(box(), { key: "j" });
+    expect(selected()).toBe("inbox-row-h4");
+    expect(screen.getByRole("button", { name: "1 more" })).toBeInTheDocument();
+    rerender(hunks(["n0", "n1", "h0", "h1", "h2", "h3", "h4", "h5"]));
+    expect(selected()).toBe("inbox-row-h4");
+    expect(screen.getByTestId("inbox-row-h4")).toBeVisible();
+    expect(screen.queryByText(/more$/)).toBeNull();
+    expect(within(box()).getByRole("listbox")).toHaveAttribute("aria-activedescendant", screen.getByTestId("inbox-row-h4").id);
+  });
+
+  it("DIB-FR-OVFP, INB-FR-SIYJ: a merge row names the review verdict, the count of reviews, and the proof", () => {
+    renderInbox([
+      inboxItem("m1", "merge", { title: "Tokenize", reviewVerdict: "ready", reviewCount: 2, proofAttached: true }),
+      inboxItem("m2", "merge", { title: "Card form", reviewVerdict: "revise", reviewCount: 1, proofAttached: false }),
+      inboxItem("m3", "merge", { title: "Old backend" }),
+    ]);
+    expect(within(screen.getByTestId("inbox-row-m1")).getByText("review ready · 2 reviews · proof attached · 4 min")).toBeInTheDocument();
+    expect(within(screen.getByTestId("inbox-row-m2")).getByText("review revise · 1 review · no proof · 4 min")).toBeInTheDocument();
+    expect(within(screen.getByTestId("inbox-row-m3")).getByText("4 min")).toBeInTheDocument();
+  });
+
+  it("RMP-FR-VHAE, INB-FR-MMGR: features of a milestone that are in the plan open the full feature view; a plan proposal opens the roadmap proposal", async () => {
+    const { onRoute } = renderInbox([
+      inboxItem("fm", "feature", { title: "Features of Beta", itemId: "m1", itemIds: ["f1", "f2"] }),
+      inboxItem("fp", "feature", { title: "Proposal", proposalRef: { kind: "plan", id: "p1" } }),
+    ]);
+    await userEvent.click(screen.getByTestId("inbox-row-fm"));
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "plan_feature", itemId: "f1" });
+    await userEvent.click(screen.getByTestId("inbox-row-fp"));
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "roadmap_proposal", itemId: null });
+  });
+
   it("DSH-FR-18: a refused read shows the error in the inbox", () => {
     renderInbox(null, { error: "No project is open." });
     expect(within(box()).getByRole("alert")).toHaveTextContent("The decision inbox could not be read. No project is open.");

@@ -195,7 +195,7 @@ function MilestoneCard({
       className="dash-delivery__milestone"
       data-current={milestone.current ? "true" : undefined}
       data-selected={selected ? "true" : undefined}
-      aria-selected={selected}
+      aria-pressed={selected}
       data-testid={`delivery-milestone-${milestone.itemId}`}
       style={style}
       onClick={() => onShow(milestone.itemId)}

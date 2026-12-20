@@ -130,7 +130,7 @@ describe("WorkQueue: lanes", () => {
     expect(onRoute).toHaveBeenLastCalledWith({ kind: "merge", itemId: "t1", runId: "r-t1" });
   });
 
-  it("WQU-FR-PBWO, WQU-FR-HFMJ: Graph opens the Map and Lanes stays; Add opens the add flow of the Map", async () => {
+  it("WQU-FR-PBWO, WQU-FR-HFMJ: Graph opens the Map and Lanes stays; Add opens the add flow of the Map with the chosen kind", async () => {
     const { onRoute } = renderQueue();
     const view = within(queue()).getByRole("radiogroup", { name: "Queue view" });
     await userEvent.click(within(view).getByRole("radio", { name: "Graph" }));
@@ -138,8 +138,22 @@ describe("WorkQueue: lanes", () => {
     expect(within(view).getByRole("radio", { name: "Lanes" })).toHaveAttribute("aria-checked", "true");
     const add = screen.getByRole("combobox", { name: "Add…" });
     await userEvent.selectOptions(add, "task");
-    expect(onRoute).toHaveBeenCalledTimes(2);
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "plan_add", milestoneId: "m1", itemKind: "task" });
     expect(add).toHaveValue("");
+    await userEvent.selectOptions(add, "defect");
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "plan_add", milestoneId: "m1", itemKind: "defect" });
+    expect(onRoute).toHaveBeenCalledTimes(3);
+  });
+
+  it("WQU-FR-MKVU, RMP-FR-VHAE: each lane is a named group, and the name of a feature lane opens its full feature view", async () => {
+    const { onRoute } = renderQueue();
+    const f1 = screen.getByTestId("queue-lane-f1");
+    expect(f1).toHaveAttribute("role", "group");
+    expect(f1).toHaveAccessibleName("Card capture");
+    await userEvent.click(within(f1).getByRole("button", { name: "Card capture" }));
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "plan_feature", itemId: "f1" });
+    // A defect lane has no feature view: its name is plain text.
+    expect(within(screen.getByTestId("queue-lane-x1")).queryByRole("button", { name: "Decline text" })).toBeNull();
   });
 
   it("WQU-FR-SHRU: the milestone autonomy menu sets the milestone scope, and Project level removes it", async () => {
@@ -180,6 +194,14 @@ describe("WorkQueue: moves", () => {
     expect(calls("apply_queue_change")).toHaveLength(0);
   });
 
+  it("WQU-FR-XQVZ: Alt+↓ on a focused lane previews a lower priority for its feature", async () => {
+    renderQueue();
+    fireEvent.keyDown(screen.getByTestId("queue-lane-f1"), { key: "ArrowDown", altKey: true });
+    expect(calls("preview_queue_change")).toEqual([{ change: [{ kind: "set_priority", itemId: "f1", priority: "low" }] }]);
+    const preview = await screen.findByTestId("queue-preview");
+    expect(within(preview).getByRole("button", { name: "Confirm" })).toBeInTheDocument();
+  });
+
   it("WQU-FR-XQVZ: Alt+↑ at the high priority previews nothing", () => {
     renderQueue();
     // t2 has the priority high in the plan.
@@ -214,8 +236,36 @@ describe("WorkQueue: moves", () => {
     expect(screen.queryByTestId("queue-notice")).toBeNull();
   });
 
+  it("WQU-FR-UHFJ, FRG-FR-QOFK: after Confirm the queue shows the returned state, and the next move uses its revision", async () => {
+    const base = factoryState();
+    handlers.apply_queue_change = () =>
+      factoryState({
+        planRevision: "rev-2",
+        items: base.items.map((i) => (i.itemId === "t2" ? { ...i, status: "ready" as const, waitsOn: [] } : i)),
+      });
+    renderQueue();
+    fireEvent.keyDown(screen.getByTestId("queue-chip-t1"), { key: "ArrowUp", altKey: true });
+    const confirm = await within(await screen.findByTestId("queue-preview")).findByRole("button", { name: "Confirm" });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
+    await waitFor(() => expect(screen.getByTestId("queue-chip-t2")).toHaveTextContent("T2 ready"));
+    expect(screen.queryByTestId("queue-notice")).toBeNull();
+
+    fireEvent.keyDown(screen.getByTestId("queue-lane-f1"), { key: "ArrowDown", altKey: true });
+    const again = await within(await screen.findByTestId("queue-preview")).findByRole("button", { name: "Confirm" });
+    await waitFor(() => expect(again).toBeEnabled());
+    await userEvent.click(again);
+    await waitFor(() => expect(calls("apply_queue_change")).toHaveLength(2));
+    expect(calls("apply_queue_change")[1]).toMatchObject({ planRevision: "rev-2" });
+  });
+
   it("WQU-FR-UHFJ: Cancel and Escape restore the order and write nothing", async () => {
     renderQueue();
+    const laneOrder = () => [...queue().querySelectorAll("[data-testid^='queue-lane-']")].map((l) => l.getAttribute("data-testid"));
+    const chipOrder = () => [...queue().querySelectorAll("[data-testid^='queue-chip-']")].map((c) => c.getAttribute("data-testid"));
+    const lanesBefore = laneOrder();
+    const chipsBefore = chipOrder();
+    expect(lanesBefore).toEqual(["queue-lane-f1", "queue-lane-f2", "queue-lane-x1", "queue-lane-x2"]);
     fireEvent.keyDown(screen.getByTestId("queue-chip-t1"), { key: "ArrowUp", altKey: true });
     await userEvent.click(await within(await screen.findByTestId("queue-preview")).findByRole("button", { name: "Cancel" }));
     expect(screen.queryByTestId("queue-preview")).toBeNull();
@@ -224,6 +274,9 @@ describe("WorkQueue: moves", () => {
     fireEvent.keyDown(queue(), { key: "Escape" });
     expect(screen.queryByTestId("queue-preview")).toBeNull();
     expect(calls("apply_queue_change")).toHaveLength(0);
+    expect(laneOrder()).toEqual(lanesBefore);
+    expect(chipOrder()).toEqual(chipsBefore);
+    expect(queue().querySelector("[data-moved='true']")).toBeNull();
   });
 
   it("WQU-FR-UDUT: a stale plan reloads and shows the notice", async () => {

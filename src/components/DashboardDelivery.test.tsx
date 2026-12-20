@@ -346,13 +346,13 @@ describe("Dashboard — Delivery widget: selection (DSH-FR-DFDW, DSH-FR-YNTI)", 
   it("DSH-FR-DFDW: activating a milestone selects it, and opens no other surface", async () => {
     const { onShowDeliveryItem } = renderDashboard();
     const ga = await screen.findByTestId("delivery-milestone-m-ga");
-    expect(ga).toHaveAttribute("aria-selected", "false");
+    expect(ga).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(ga);
-    expect(screen.getByTestId("delivery-milestone-m-ga")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("delivery-milestone-m-ga")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("delivery-milestone-m-ga")).toHaveAttribute("data-selected", "true");
     await userEvent.click(screen.getByTestId("delivery-milestone-m-v21"));
-    expect(screen.getByTestId("delivery-milestone-m-v21")).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("delivery-milestone-m-ga")).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByTestId("delivery-milestone-m-v21")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("delivery-milestone-m-ga")).toHaveAttribute("aria-pressed", "false");
     expect(onShowDeliveryItem).not.toHaveBeenCalled();
   });
 

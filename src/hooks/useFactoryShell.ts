@@ -25,6 +25,11 @@ export function useFactoryShell(
       openRun: (runId) => latest.current.openRun(runId),
       openRuns: () => latest.current.s.openRuns(),
       showPlanItem: (itemId) => latest.current.s.showDeliveryItem(itemId),
+      // WQU-FR-HFMJ: the add flow of the Map Delivery lens, with the chosen kind.
+      addPlanItem: (milestoneId, kind) => {
+        latest.current.s.specMap.requestPlanAdd(milestoneId, kind);
+        latest.current.s.openSpecMap();
+      },
       // MGD-FR-LNQZ: the Changes panel.
       openChanges: () => latest.current.s.setPanelSurface("changes"),
     });

@@ -657,6 +657,8 @@ export interface GraduationRun {
   landings?: Landing[];
   /** POD contract: the proof of delivery. Absent from an older backend's answer, which reads as `off`. */
   proof?: ProofRecord | null;
+  /** FOR-FR-TFKN: the stage overrides of the Factory item, kept for the whole run. Absent until the run is first dispatched. */
+  stageOverrides?: Record<string, string> | null;
   /** GRD-FR-RVXK: one entry per revert of the run. */
   reverts?: Landing[];
   workTurns: number;

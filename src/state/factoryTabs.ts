@@ -131,6 +131,7 @@ export function factoryTabRoutes(
 ): Pick<
   FactoryRouteTargets,
   | "openHldFile"
+  | "addPlanItem"
   | "openRoadmap"
   | "openPlanFeature"
   | "openChangeRequest"
@@ -144,6 +145,11 @@ export function factoryTabRoutes(
     openHldFile: (path, gapFilter) => {
       if (gapFilter) recordHldRequest(path, { gapFilter });
       openFile(path);
+    },
+    // WQU-FR-HFMJ: the add flow of the Map Delivery lens, which the shell owns.
+    addPlanItem: (milestoneId, kind) => {
+      if (routes?.addPlanItem) routes.addPlanItem(milestoneId, kind);
+      else routes?.showPlanItem(milestoneId);
     },
     openRoadmap: (itemId) => void openRoadmapProposal(itemId),
     openPlanFeature: (itemId) => openFactoryTab({ kind: "plan_feature", itemId }),

@@ -4,7 +4,7 @@
  * headings. Each row opens the surface where the author decides; the inbox
  * itself invokes no decision operation (INB-FR-REIS).
  */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { inEditableRegion, isTextControl, targetElement } from "../../editableTarget";
 import { logDebug } from "../../logging";
@@ -13,7 +13,7 @@ import type { FactoryRoute } from "../../state/factoryRoutes";
 import type { HldIndex, InboxItem, InboxKind } from "../../types";
 import { WidgetNotice, type WidgetState } from "../dashboardWidget";
 import { ageOf } from "./factoryModel";
-import { GROUP_CUT, KIND_LOOK, inboxRoute, keepSelection, sections } from "./inboxModel";
+import { GROUP_CUT, KIND_LOOK, groupToOpen, inboxRoute, keepSelection, mergeFacts, sections } from "./inboxModel";
 
 interface Props {
   inbox: WidgetState<InboxItem[]>;
@@ -42,6 +42,8 @@ function metaLine(item: InboxItem, plan: FactoryPlan | null, now: Date): string 
     planItem,
     item.askedBy,
     item.waitingCount > 0 ? `${item.waitingCount} ${item.waitingCount === 1 ? "task waits" : "tasks wait"}` : null,
+    // DIB-FR-OVFP: a merge row names the review verdict and the proof.
+    ...mergeFacts(item),
     ageOf(item.since, now) || null,
   ]
     .filter(Boolean)
@@ -66,6 +68,8 @@ export function DecisionInbox({
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const previous = useRef<InboxItem[]>([]);
+  const baseId = useId();
+  const optionId = (itemId: string) => `${baseId}-row-${itemId}`;
 
   // INB-FR-KSJG: a row that is still in the new answer stays selected.
   // Otherwise the row at the same position is selected.
@@ -73,6 +77,19 @@ export function DecisionInbox({
     setSelected((current) => keepSelection(previous.current, current, items));
     previous.current = items;
   }, [items]);
+
+  // INB-FR-XWKE: a selected row in the hidden part of a group shows the whole
+  // group, so the selection is never a row that the author cannot see.
+  useEffect(() => {
+    const group = groupToOpen(groups, expanded, selected);
+    if (group !== null) setExpanded((s) => new Set(s).add(group));
+  }, [groups, expanded, selected]);
+
+  // INB-FR-NGPZ: the selected row stays in view.
+  useEffect(() => {
+    if (selected === null) return;
+    document.getElementById(`${baseId}-row-${selected}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [baseId, selected]);
 
   /** INB-FR-XWKE: the rows of each group that are on screen, in order. */
   const visible = useMemo(
@@ -117,7 +134,6 @@ export function DecisionInbox({
       data-testid="decision-inbox"
       data-stale={inbox.stale ? "true" : undefined}
       aria-label="Decision inbox"
-      tabIndex={0}
       onKeyDown={onKeyDown}
     >
       <div className="dash-widget__head">
@@ -150,58 +166,76 @@ export function DecisionInbox({
             {kindFilter !== null && (inbox.data ?? []).some(keep) ? "No item of this kind waits." : "Nothing waits for you."}
           </div>
         ) : (
-          groups.map((g) => {
-            const open_ = expanded.has(g.group) || g.items.length <= GROUP_CUT;
-            const rows = open_ ? g.items : g.items.slice(0, GROUP_CUT);
-            return (
-              <div key={g.group} className="fac-inbox__group" role="group" aria-label={g.label}>
-                <div className="fac-inbox__group-label">{g.label}</div>
-                {rows.map((item) => {
-                  const look = KIND_LOOK[item.kind];
-                  const meta = metaLine(item, plan, now);
-                  return (
-                    <div
-                      key={item.id}
-                      className="dash-row fac-inbox__row"
-                      data-testid={`inbox-row-${item.id}`}
-                      data-selected={item.id === selected ? "true" : undefined}
-                      aria-selected={item.id === selected}
-                      onClick={() => {
-                        setSelected(item.id);
-                        open(item);
-                      }}
-                    >
-                      <span className={look.tone ? `badge badge--${look.tone}` : "badge"}>{look.badge}</span>
-                      <span className="fac-inbox__text">
-                        <span className="dash-row__name">{item.title}</span>
-                        {meta && <span className="fac-inbox__meta">{meta}</span>}
-                      </span>
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
+          // INB-FR-NGPZ: one list box that holds the focus; the selected row is
+          // its active descendant.
+          <div
+            className="fac-inbox__list"
+            role="listbox"
+            aria-label="Decision inbox items"
+            tabIndex={0}
+            aria-activedescendant={
+              selected !== null && visible.some((i) => i.id === selected) ? optionId(selected) : undefined
+            }
+          >
+            {groups.map((g) => {
+              const open_ = expanded.has(g.group) || g.items.length <= GROUP_CUT;
+              const rows = open_ ? g.items : g.items.slice(0, GROUP_CUT);
+              return (
+                <div key={g.group} className="fac-inbox__group" role="group" aria-label={g.label}>
+                  <div className="fac-inbox__group-label" aria-hidden="true">
+                    {g.label}
+                  </div>
+                  {rows.map((item) => {
+                    const look = KIND_LOOK[item.kind];
+                    const meta = metaLine(item, plan, now);
+                    return (
+                      <div
+                        key={item.id}
+                        id={optionId(item.id)}
+                        role="option"
+                        className="dash-row fac-inbox__row"
+                        data-testid={`inbox-row-${item.id}`}
+                        data-selected={item.id === selected ? "true" : undefined}
+                        aria-selected={item.id === selected}
+                        onClick={() => {
                           setSelected(item.id);
                           open(item);
                         }}
                       >
-                        {look.action}
-                      </button>
-                    </div>
-                  );
-                })}
-                {!open_ && (
-                  <button
-                    type="button"
-                    className="fac-inbox__more"
-                    onClick={() => setExpanded((s) => new Set(s).add(g.group))}
-                  >
-                    {g.items.length - GROUP_CUT} more
-                  </button>
-                )}
-              </div>
-            );
-          })
+                        <span className={look.tone ? `badge badge--${look.tone}` : "badge"}>{look.badge}</span>
+                        <span className="fac-inbox__text">
+                          <span className="dash-row__name">{item.title}</span>
+                          {meta && <span className="fac-inbox__meta">{meta}</span>}
+                        </span>
+                        {/* The row itself is the option that the keys activate, so its button takes no tab stop. */}
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          tabIndex={-1}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelected(item.id);
+                            open(item);
+                          }}
+                        >
+                          {look.action}
+                        </button>
+                      </div>
+                    );
+                  })}
+                  {!open_ && (
+                    <button
+                      type="button"
+                      className="fac-inbox__more"
+                      onClick={() => setExpanded((s) => new Set(s).add(g.group))}
+                    >
+                      {g.items.length - GROUP_CUT} more
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
     </section>

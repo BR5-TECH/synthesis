@@ -230,6 +230,68 @@ describe("addTask (MDL-FR-EEDO)", () => {
   });
 });
 
+describe("addItem (WQU-FR-HFMJ)", () => {
+  it("WQU-FR-HFMJ: in a file binding, a feature of the chosen kind is added under the milestone with its default name, and it is selected", async () => {
+    const { handle, flows } = await fileCanvas();
+    let id: string | null = null;
+    await act(async () => {
+      id = await handle.current!.addItem({ kind: "feature", parentId: "m1" });
+    });
+    expect(id).not.toBeNull();
+    expect(findItem(planOf(flows), id!)).toMatchObject({ kind: "feature", parentId: "m1" });
+    expect(itemEl(id!)).toHaveAttribute("data-selected", "true");
+  });
+
+  it("WQU-FR-HFMJ: with no milestone, a defect is added at the top level", async () => {
+    const { handle, flows } = await fileCanvas();
+    let id: string | null = null;
+    await act(async () => {
+      id = await handle.current!.addItem({ kind: "defect", parentId: null });
+    });
+    const added = findItem(planOf(flows), id!)!;
+    expect(added.kind).toBe("defect");
+    expect(added.parentId).toBeUndefined();
+  });
+
+  it("WQU-FR-HFMJ: a parent that cannot hold the kind adds nothing and resolves null", async () => {
+    const { handle, flows } = await fileCanvas();
+    let id: string | null = "x";
+    await act(async () => {
+      id = await handle.current!.addItem({ kind: "feature", parentId: "t1" });
+    });
+    expect(id).toBeNull();
+    expect(planOf(flows).items).toHaveLength(8);
+  });
+
+  it("WQU-FR-HFMJ: in a plan binding, the item is one create_item edit in the milestone, and the new item of the answer is selected", async () => {
+    const { handle, changes } = planCanvas(() => {
+      const doc = samplePlan();
+      return { ok: true, document: { ...doc, items: [...doc.items, item("issue-92", "task", { parentId: "m1" })] } };
+    });
+    await waitFor(() => expect(itemEl("t1")).toBeInTheDocument());
+    let id: string | null = null;
+    await act(async () => {
+      id = await handle.current!.addItem({ kind: "task", parentId: "m1" });
+    });
+    expect(id).toBe("issue-92");
+    expect(changes).toHaveLength(1);
+    expect(changes[0].edits).toEqual([expect.objectContaining({ kind: "create_item", itemKind: "task", containerId: "m1" })]);
+    await waitFor(() => expect(itemEl("issue-92")).toHaveAttribute("data-selected", "true"));
+  });
+
+  it("WQU-FR-HFMJ, MDL-FR-WMGU: an inert canvas adds no item", async () => {
+    const b = flowBackend(samplePlan(), sampleLayout());
+    const handle = createRef<FlowCanvasHandle>();
+    const { flows } = await renderFlow(b, { ref: handle, inert: true });
+    let id: string | null = "x";
+    await act(async () => {
+      id = await handle.current!.addItem({ kind: "task", parentId: "m1" });
+    });
+    expect(id).toBeNull();
+    expect(planOf(flows).items).toHaveLength(8);
+  });
+});
+
 describe("flush and resetLayout (FLO-FR-27, FLO-FR-47, MDL-FR-JRGK, MDL-FR-QAJN)", () => {
   it("FLO-FR-27, MDL-FR-JRGK: flush writes the pending changes of a file binding now", async () => {
     const { b, handle, flows } = await fileCanvas();

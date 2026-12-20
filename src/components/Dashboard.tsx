@@ -185,6 +185,16 @@ export function Dashboard({
   // FRG-factory-region.md: the loaders of the Factory region, and its view.
   const factory = useFactoryData();
   const view = useFactoryView(projectKey);
+  // WQU-FR-LGEC: a change of the selected milestone reads the Factory state again.
+  const { selectMilestone, milestone: selectedMilestone } = view;
+  const { refresh: refreshFactoryState } = factory.state;
+  const selectMilestoneAndReload = useCallback(
+    (itemId: string | null) => {
+      selectMilestone(itemId);
+      if (itemId !== selectedMilestone) refreshFactoryState();
+    },
+    [selectMilestone, selectedMilestone, refreshFactoryState],
+  );
   const targets = useMemo<FactoryRouteTargets>(
     () => ({
       openFile: (path) =>
@@ -346,7 +356,7 @@ export function Dashboard({
       today={today}
       onShow={(itemId) => onShowDeliveryItem?.(itemId)}
       selected={view.milestone}
-      onSelect={view.selectMilestone}
+      onSelect={selectMilestoneAndReload}
     />
   ) : null;
 

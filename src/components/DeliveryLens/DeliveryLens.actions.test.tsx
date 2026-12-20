@@ -396,6 +396,23 @@ describe("requests of the map (MDL-FR-EEDO, MDL-FR-JIKK)", () => {
     expect(r.store.snapshot().planWork).toBeNull();
   });
 
+  it("WQU-FR-HFMJ: a request to add an item adds one of the chosen kind in the milestone through create_item, and selects it", async () => {
+    b.apply = (edit) => {
+      const e = edit as unknown as GithubDeliveryEdit;
+      if (e.kind === "create_item") {
+        doc = { ...doc, items: [...doc.items, { id: "new-2", kind: e.itemKind, name: e.name, parentId: e.containerId ?? undefined }] };
+      }
+      return answerOf();
+    };
+    const r = await openPlan();
+    act(() => r.store.requestPlanAdd("m1", "defect"));
+    await waitFor(() => expect(callsOf(b, "apply_github_delivery_edit")).toHaveLength(1));
+    expect(callsOf(b, "apply_github_delivery_edit")[0].edit).toMatchObject({ kind: "create_item", itemKind: "defect", containerId: "m1" });
+    await waitFor(() => expect(itemEl("new-2")).toHaveAttribute("data-selected", "true"));
+    expect(r.store.snapshot().planAdd).toBeNull();
+    expect(r.store.snapshot().lens).toBe("delivery");
+  });
+
   it("MDL-FR-EEDO: a refused create_item sends no set_references, shows the error, and keeps the selection", async () => {
     b.apply = () => Promise.reject({ code: "type_unmapped", message: "No Type maps to task." });
     const r = await openPlan();

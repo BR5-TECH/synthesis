@@ -44,7 +44,7 @@ where
     // DCP-FR-16: emitted when a change is decided, after any transaction it
     // delegated has committed.
     announce(app, &BUFFER, &proposal, ProposalChangeCause::Decided);
-    Ok(DecisionOutcome { proposal, comment_id, origin_kind })
+    Ok(DecisionOutcome { proposal, comment_id, origin_kind, stopped: None })
 }
 
 /// DCP-FR-PWSF / DCP-FR-LAWR: hold one change for discussion, or release it.

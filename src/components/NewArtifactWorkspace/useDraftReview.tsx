@@ -91,6 +91,21 @@ export function useDraftReview({
         void dispatchDecision(pending, outcome, undefined, agents, "");
         return true;
       },
+      // DCR-FR-CXZG / DCP-FR-DRYI: Accept all is one acceptance, so the
+      // prompt, the History, and the discussion each move once.
+      acceptMany: async (pending, hunkIds) => {
+        if (path !== null) await flushBeforeApply(path);
+        // MBW-FR-DBGA: one confirmation on a main branch for the whole batch.
+        const written = await runMainBranchWrite("accept_change", () =>
+          api.acceptDraftChangeHunks(pending.id, hunkIds),
+        );
+        if (written === WRITE_CANCELLED) return null;
+        if (path !== null) reloadAfterApply(path);
+        loadHistory();
+        // DCR-FR-15: a batch that resolved the proposal carries the comment.
+        void dispatchDecision(pending, written, undefined, agents, "");
+        return written.stopped;
+      },
       decline: async (pending) => {
         await api.declineDraftChangeProposal(pending.id);
       },

@@ -27,9 +27,6 @@ import {
 } from "../DraftDiscussion";
 import type { EditorReview, ReviewHunk } from "./props";
 
-/** DCR-FR-LGHZ: the rendered texts kept before the cache starts again. */
-const RENDERED_CACHE_LIMIT = 256;
-
 /** DCR-FR-05: a change of the review, placed at `range`. */
 function decorated(hunk: ReviewHunk, range: PosRange): DecoratedHunk {
   return {
@@ -80,16 +77,26 @@ export function useHunkPlacement(
    */
   const [placedHunks, setPlacedHunks] = useState<DecoratedHunk[]>([]);
   /**
-   * DCR-FR-LGHZ: rendered texts by their Markdown, for the editor they were
-   * rendered in. A change's text does not change while the author types, so a
-   * keystroke repeats the search and not the parse.
+   * DCR-FR-LGHZ / DCR-FR-GJAR: rendered texts by their Markdown, for the editor
+   * they were rendered in. A change's text does not change while the author
+   * types, so a keystroke repeats the search and not the parse.
+   *
+   * Each pass keeps the texts it used and drops the others. So the cache holds
+   * every text of the proposal, however many hunks it has, and the text of a
+   * decided hunk goes with it.
    */
   const rendering = useRef<{
     editor: TiptapEditor | null;
     texts: Map<string, string | null>;
   }>({ editor: null, texts: new Map() });
+  /**
+   * DCR-FR-GJAR: what a placement reads of the review. The review object is
+   * new on each render of its owner, and its hunks are not, so the placement
+   * runs again only when the hunks, the document, or the mode change.
+   */
+  const reviewHunks = review?.hunks;
   useLayoutEffect(() => {
-    if (!editor || editor.isDestroyed || !review) {
+    if (!editor || editor.isDestroyed || !reviewHunks) {
       setPlacedHunks((prev) => (prev.length === 0 ? prev : []));
       return;
     }
@@ -104,18 +111,18 @@ export function useHunkPlacement(
     if (rendering.current.editor !== editor) {
       rendering.current = { editor, texts: new Map() };
     }
-    const texts = rendering.current.texts;
+    const held = rendering.current.texts;
+    const used = new Map<string, string | null>();
     const render = (markdown: string | null): string | null => {
       if (markdown === null) return null;
-      if (!texts.has(markdown)) {
-        // A long session must not keep the text of every change it placed.
-        if (texts.size >= RENDERED_CACHE_LIMIT) texts.clear();
-        texts.set(markdown, renderedText(editor, markdown));
+      if (!used.has(markdown)) {
+        const known = held.get(markdown);
+        used.set(markdown, known !== undefined ? known : renderedText(editor, markdown));
       }
-      return texts.get(markdown) ?? null;
+      return used.get(markdown) ?? null;
     };
     const placed: DecoratedHunk[] = [];
-    for (const hunk of review.hunks) {
+    for (const hunk of reviewHunks) {
       // DCR-FR-07 / DCR-FR-17: an accepted change is in the prompt already; a
       // rejected one stays drawn while its proposal is open. DCR-FR-OZVU: a
       // withdrawn change is not drawn.
@@ -167,9 +174,11 @@ export function useHunkPlacement(
         ? prev
         : placed,
     );
+    // DCR-FR-GJAR: a long session keeps only the texts of the hunks it places.
+    rendering.current.texts = used;
     // `docVersion` stands in for the mutable document.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor, docVersion, review, mode]);
+  }, [editor, docVersion, reviewHunks, mode]);
 
   /**
    * DCR-FR-05: push the placed changes and the focused one into the plugin.
@@ -195,7 +204,9 @@ export function useHunkPlacement(
     tr.setMeta("addToHistory", false);
     editor.view.dispatch(tr);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor, placedHunks, review?.focused]);
+    // The plugin calls the review's current edit handler, which follows the
+    // proposal's reading even when no placement changed.
+  }, [editor, placedHunks, review?.focused, review?.onEdit]);
 
   /**
    * DCR-FR-12: a press on a change is what puts it under review.

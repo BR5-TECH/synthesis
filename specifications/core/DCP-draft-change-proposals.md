@@ -75,6 +75,7 @@ HunkResolution =
 - `"list draft change proposals"` → `list_draft_change_proposals(draft_id)` → `DraftChangeProposal[]`, every proposal that draft holds, most recently created first. It reads records alone and never a hunk document.
 - `"load draft change proposal hunks"` → `load_draft_change_proposal_hunks(proposal_id)` → `{ hunks: ProposalHunk[], resolutions: HunkResolution[], checksum }`, in proposal order, each resolution taken against the prompt as it stands. The checksum is the baseline a hunk edit is checked against (DCP-FR-27).
 - `"accept draft change hunk"` → `accept_draft_change_hunk(proposal_id, hunk_id, feedback?)` → a `DecisionOutcome`. Applies that hunk to the prompt and decides nothing else.
+- `"accept draft change hunks"` → `accept_draft_change_hunks(proposal_id, hunk_ids, feedback?)` → a `DecisionOutcome`. Applies the named hunks to the prompt as one acceptance (DCP-FR-DRYI).
 - `"reject draft change hunk"` → `reject_draft_change_hunk(proposal_id, hunk_id, feedback?)` → a `DecisionOutcome`. Writes nothing into the draft.
 - `"hold draft change hunk"` → `set_draft_change_hunk_discussing(proposal_id, hunk_id, discussing)` → the `DraftChangeProposal` as it now stands.
 - `"edit draft change hunk"` → `edit_draft_change_hunk(proposal_id, hunk_id, after, baseline_checksum)` → `{ checksum }` of the hunk document written. Overwrites one undecided hunk's proposed text and writes nothing else anywhere (DCP-FR-25).
@@ -88,6 +89,7 @@ HunkResolution =
 ```
 DecisionOutcome {
   proposal:    DraftChangeProposal,   // as it now stands
+  stopped?,    // { hunk_id, error }: the hunk that stopped a batch acceptance
   resolved,    // true where this decision left the proposal with nothing undecided
   comment_id?, // the resolving decision's own comment; absent otherwise, and
                //   absent where it could not be appended
@@ -208,6 +210,7 @@ The new-draft commands and the `"new draft proposals changed"` event are listed 
     - *Why:* Every surface that reads a proposal keys off these three spellings, and a fourth state would carry information `counts` already carries.
 16. **DCP-FR-11** `accept_draft_change_hunk(proposal_id, hunk_id, feedback?)` accepts one hunk that is undecided or rejected, of a proposal that is not resolved. It checks that state, that `path` still names the draft's prompt, that the anchor resolves, that an identity resolves, and that the conversation is not resolved. It then hands the acceptance to `DHS-draft-history.md`'s transaction (DHS-FR-15).
 17. **DCP-FR-12** An acceptance replaces **the resolved range of that hunk alone** with the hunk's text, and leaves every other byte of the prompt as it was. The write settles the line-ending convention, which is the project's and is applied to every draft write alike (per `DRS-draft-storage.md` DRS-FR-12). The draft's file set is unchanged.
+17. **DCP-FR-DRYI** `accept_draft_change_hunks(proposal_id, hunk_ids, feedback?)` accepts the named hunks in the given order as **one** acceptance: one transaction of `DHS-draft-history.md` (DHS-FR-15), one prompt write, one History version, one event, and at most one decision comment (DCP-FR-15). Each hunk resolves against the text that the hunks before it produced. A refused hunk stops it on the terms of `PCP-prompt-change-proposals.md` PCP-FR-XTSA.
 18. **DCP-FR-NKTB** Every hunk decision is serialised per draft, so two acceptances never read the prompt, splice their own hunk, and write it back over one another.
 19. **DCP-FR-13** The write is atomic on the terms every draft write is (per `FSA-filesystem-access.md` FSA-FR-04). A failure anywhere before the transaction's commit point rolls that one hunk's acceptance back (per `DHS-draft-history.md` DHS-FR-19) — the prompt is byte-for-byte as it was, no history entry exists, and the hunk holds the state it held before — and returns a typed `write_failed`.
 20. **DCP-FR-14** `reject_draft_change_hunk(proposal_id, hunk_id, feedback?)` moves one undecided hunk to `rejected` and **writes nothing into the draft**. `decline_draft_change_proposal(proposal_id, feedback?)` does the same for every undecided hunk at once. Neither removes a hunk document, so a rejected hunk is still read back afterwards.

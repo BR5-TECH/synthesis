@@ -74,6 +74,18 @@ pub(crate) fn set_hunk_state(
     hunk_id: &str,
     state: hunks::HunkState,
 ) -> Result<DraftChangeProposal, String> {
+    set_hunks_state(root, draft_id, proposal_id, &[hunk_id], state)
+}
+
+/// DCP-FR-DRYI: [`set_hunk_state`] for the hunks of a batch acceptance, in one
+/// write of the record.
+pub(crate) fn set_hunks_state(
+    root: &fs::RootFs,
+    draft_id: &str,
+    proposal_id: &str,
+    hunk_ids: &[&str],
+    state: hunks::HunkState,
+) -> Result<DraftChangeProposal, String> {
     let dir = drafts::draft_proposals_dir(root, draft_id)?;
     let mut record = read_proposal(root, draft_id, proposal_id)?;
     // DCP-FR-QLMH: this is the one write every decision about a change goes
@@ -81,21 +93,26 @@ pub(crate) fn set_hunk_state(
     // build wrote — is given the row its one change is named by. The write
     // below is what persists it, which is the decision's own write.
     backfill_legacy_ledger(root, &dir, &mut record, &prompt_of(root, draft_id));
-    let row = record.ledger.iter_mut().find(|row| row.id == hunk_id).ok_or(ERR_HUNK_NOT_FOUND)?;
-    // DCP-FR-PWSF: a decision is made once. Forcing a settled change back to an
-    // undecided state would put the whole proposal back to `pending` — with its
-    // acceptance already written into the prompt and already recorded as a
-    // version — so it is refused here rather than only at the command that
-    // usually calls this. The one move out of a settled state is the
-    // acceptance of a rejected change (DCP-FR-11). Rolling a decision back is
-    // `restore_hunk_state`'s, which is part of a history transaction and says so.
-    let open = row.state.is_undecided()
-        || (row.state == hunks::HunkState::Rejected && state == hunks::HunkState::Accepted);
-    if !open {
-        return Err(ERR_HUNK_ALREADY_DECIDED.to_string());
+    let now = now_rfc3339();
+    for hunk_id in hunk_ids {
+        let row =
+            record.ledger.iter_mut().find(|row| row.id == *hunk_id).ok_or(ERR_HUNK_NOT_FOUND)?;
+        // DCP-FR-PWSF: a decision is made once. Forcing a settled change back to
+        // an undecided state would put the whole proposal back to `pending` —
+        // with its acceptance already written into the prompt and already
+        // recorded as a version — so it is refused here rather than only at the
+        // command that usually calls this. The one move out of a settled state
+        // is the acceptance of a rejected change (DCP-FR-11). Rolling a decision
+        // back is `restore_hunks_state`'s, which is part of a history transaction
+        // and says so.
+        let open = row.state.is_undecided()
+            || (row.state == hunks::HunkState::Rejected && state == hunks::HunkState::Accepted);
+        if !open {
+            return Err(ERR_HUNK_ALREADY_DECIDED.to_string());
+        }
+        row.state = state;
+        row.decided_at = if state.is_undecided() { None } else { Some(now.clone()) };
     }
-    row.state = state;
-    row.decided_at = if state.is_undecided() { None } else { Some(now_rfc3339()) };
     resettle(&mut record);
     root.write_toml_atomic(record_path(&dir, proposal_id), &record).map_err(|e| e.to_string())?;
     // DRS-FR-WYIN / DRS-FR-JDRY: a proposal is private draft storage. The
@@ -104,35 +121,40 @@ pub(crate) fn set_hunk_state(
     Ok(record)
 }
 
-/// DHS-FR-19 / DCP-FR-13: put one hunk's row back to the state it held before
-/// an acceptance that did not commit, leaving every hunk an earlier operation
-/// decided exactly as it was.
+/// DHS-FR-19 / DCP-FR-13 / DCP-FR-DRYI: put the row of each hunk an acceptance
+/// named back to the state it held before, in one write of the record, and
+/// leave every hunk an earlier operation decided exactly as it was.
 ///
 /// That last clause is the whole difference from a whole-proposal rollback: a
 /// careless implementation here destroys decisions that already committed. The
 /// prior state is the journal's (`pending` for a journal an older build wrote),
 /// so a rolled-back acceptance of a rejected change leaves it rejected.
-pub(crate) fn restore_hunk_state(
+pub(crate) fn restore_hunks_state(
     root: &fs::RootFs,
     draft_id: &str,
     proposal_id: &str,
-    hunk_id: &str,
-    prior: hunks::HunkState,
-    prior_decided_at: Option<String>,
+    hunks: &[(&str, hunks::HunkState, Option<String>)],
 ) -> Result<(), String> {
     let dir = drafts::draft_proposals_dir(root, draft_id)?;
     let mut record = read_proposal(root, draft_id, proposal_id)?;
-    // Deliberately not `set_hunk_state`, which refuses to undecide a settled
-    // change. This *is* the one thing allowed to: an acceptance that did not
-    // reach its commit point must leave the change as it stood before, and
-    // every other change of the proposal exactly as it stands. A record
-    // holding no row for this change — one an older build wrote, whose ledger
-    // was only ever in memory — has nothing to roll back and is left alone.
-    let Some(row) = record.ledger.iter_mut().find(|row| row.id == hunk_id) else {
+    let mut moved = false;
+    for (hunk_id, prior, prior_decided_at) in hunks {
+        // Deliberately not `set_hunk_state`, which refuses to undecide a settled
+        // change. This *is* the one thing allowed to: an acceptance that did
+        // not reach its commit point must leave the change as it stood before,
+        // and every other change of the proposal exactly as it stands. A record
+        // holding no row for this change — one an older build wrote, whose
+        // ledger was only ever in memory — has nothing to roll back.
+        let Some(row) = record.ledger.iter_mut().find(|row| row.id == *hunk_id) else {
+            continue;
+        };
+        row.state = *prior;
+        row.decided_at = if prior.is_undecided() { None } else { prior_decided_at.clone() };
+        moved = true;
+    }
+    if !moved {
         return Ok(());
-    };
-    row.state = prior;
-    row.decided_at = if prior.is_undecided() { None } else { prior_decided_at };
+    }
     resettle(&mut record);
     root.write_toml_atomic(record_path(&dir, proposal_id), &record).map_err(|e| e.to_string())?;
     // DRS-FR-WYIN / DRS-FR-JDRY: a proposal is private draft storage. The

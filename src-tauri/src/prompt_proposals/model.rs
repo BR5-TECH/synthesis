@@ -225,6 +225,18 @@ pub struct PromptDecisionOutcome {
     pub comment_id: Option<String>,
     /// `artifact_discussion` or `artifact_comment`, as AGC-FR-05 spells them.
     pub origin_kind: &'static str,
+    /// PCP-FR-XTSA: the hunk that stopped a batch acceptance, and its typed
+    /// error. Absent where nothing stopped it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<BatchStop>,
+}
+
+/// PCP-FR-XTSA: the hunk at which a batch acceptance stopped, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchStop {
+    pub hunk_id: String,
+    pub error: String,
 }
 
 /// PCP-FR-LDHK: one hunk's placement in the file as it stands, for the surface.
@@ -312,6 +324,22 @@ pub(super) struct Journal {
     pub(super) resolves: bool,
     /// The acting human the decision comment is stamped with.
     pub(super) comment_by: Participant,
+    /// PCP-FR-ZIHB / PCP-FR-14: the further hunks a batch acceptance settles
+    /// after `hunk_id`, each with its prior ledger row. Empty for an acceptance
+    /// of one hunk.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) more: Vec<JournalHunk>,
+}
+
+/// PCP-FR-14: one further hunk of a batch acceptance, with the ledger row it
+/// held before, which a rollback restores.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct JournalHunk {
+    pub(super) id: String,
+    pub(super) prior_state: HunkState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) prior_decided_at: Option<String>,
 }
 
 fn pending_state() -> HunkState {
@@ -327,5 +355,16 @@ impl Journal {
     /// the one hunk of a legacy proposal (PCP-FR-LGXQ).
     pub(super) fn hunk(&self) -> &str {
         self.hunk_id.as_deref().unwrap_or(LEGACY_HUNK_ID)
+    }
+
+    /// PCP-FR-14: every hunk this journal settles, in order, each with the
+    /// ledger row it held before.
+    pub(super) fn hunks(&self) -> Vec<JournalHunk> {
+        let first = JournalHunk {
+            id: self.hunk().to_string(),
+            prior_state: self.prior_state,
+            prior_decided_at: self.prior_decided_at.clone(),
+        };
+        std::iter::once(first).chain(self.more.iter().cloned()).collect()
     }
 }

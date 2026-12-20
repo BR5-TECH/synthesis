@@ -34,25 +34,34 @@ pub(super) fn decision_body(
     }
 }
 
-/// The hunk an acceptance settles, the thread that receives the decision
+/// The hunks an acceptance settles, the thread that receives the decision
 /// comment, and the author's own part of the decision (PCP-FR-ZQAH,
-/// PCP-FR-RSLV).
+/// PCP-FR-ZIHB, PCP-FR-RSLV).
 pub(super) struct Acceptance<'a> {
-    pub(super) hunk_id: &'a str,
-    /// PCP-FR-RSLV: whether this acceptance leaves no hunk undecided.
-    pub(super) resolves: bool,
+    /// The hunks to accept, in order. One for a single acceptance; never
+    /// empty.
+    pub(super) hunk_ids: &'a [&'a str],
+    /// PCP-FR-XTSA: why the caller already stopped the batch before these
+    /// hunks, if it did.
+    pub(super) stopped: Option<BatchStop>,
     pub(super) thread_artifact: &'a str,
     pub(super) discussion: bool,
     pub(super) feedback: Option<&'a str>,
     pub(super) by: &'a Participant,
 }
 
-/// PCP-FR-ZQAH / PCP-FR-14: accept one hunk of a pending proposal, as one
-/// transaction with one commit point.
+/// PCP-FR-ZQAH / PCP-FR-ZIHB / PCP-FR-14: accept one or more hunks of a
+/// pending proposal, as one transaction with one commit point.
 ///
-/// The hunk is resolved against the file **as it stands on disk now** and
-/// spliced into it. No baseline checksum is compared. A legacy proposal's one
-/// hunk is accepted as a whole-file replacement (PCP-FR-LGXQ).
+/// Each hunk is resolved against the file **as it stands on disk now**, with
+/// the hunks before it already spliced in. No baseline checksum is compared.
+/// A legacy proposal's one hunk is accepted as a whole-file replacement
+/// (PCP-FR-LGXQ).
+///
+/// PCP-FR-XTSA: a hunk that does not resolve stops the batch there. The hunks
+/// before it are accepted, and it and the hunks after it are left as they are.
+/// When the first hunk does not resolve, nothing is written and its typed error
+/// is returned.
 pub(super) fn accept_locked<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     root: &fs::RootFs,
@@ -64,44 +73,77 @@ pub(super) fn accept_locked<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let Acceptance { hunk_id, resolves, thread_artifact, discussion, feedback, by } = acceptance;
+    let Acceptance { hunk_ids, mut stopped, thread_artifact, discussion, feedback, by } =
+        acceptance;
+    let first_id = *hunk_ids.first().ok_or(ERR_HUNK_NOT_FOUND)?;
     // PCP-FR-14: one acceptance of a proposal at a time.
     let Some(_slot) = try_acceptance_slot(&record.id) else {
         return Err(ERR_ACCEPTANCE_IN_PROGRESS.to_string());
     };
 
     let dir = ensure_folder(root)?;
-    let artifact_path = require_proposable_artifact(
-        root,
-        &record.artifact_id,
-        hunk_is_diagram(record, Some(hunk_id)),
-    )?;
+    let any_diagram = hunk_ids.iter().any(|id| hunk_is_diagram(record, Some(id)));
+    let artifact_path = require_proposable_artifact(root, &record.artifact_id, any_diagram)?;
     let current = root.read_text(&artifact_path).map_err(|_| ERR_ARTIFACT_NOT_FOUND.to_string())?;
     let (doc, legacy) = read_hunk_document(root, &dir, &record.id, &current)?;
+    let mut accepted_ids: Vec<&str> = Vec::with_capacity(hunk_ids.len());
     let candidate = if legacy {
-        // PCP-FR-LGXQ: the whole candidate, verbatim, as it always meant.
+        // PCP-FR-LGXQ: the whole candidate, verbatim, as it always meant. A
+        // legacy proposal holds one hunk.
+        accepted_ids.push(first_id);
         root.read_text(at(&dir, &record.id, CONTENT_EXT))
             .map_err(|_| ERR_PROPOSAL_NOT_FOUND.to_string())?
     } else {
-        let hunk = doc.find(hunk_id).ok_or(ERR_HUNK_NOT_FOUND)?;
-        let before = anchors::normalise_newlines(hunk.before_text());
-        let placed = anchors::resolve(
-            &anchors::normalise_newlines(&current),
-            hunk.kind,
-            &before,
-            &hunk.anchor,
-        );
-        // PCP-FR-ZQAH: re-resolved here against disk rather than trusting what
-        // the surface last showed. A lost hunk is refused and nothing is
-        // written.
-        text::apply_hunk(&current, hunk, placed).ok_or(ERR_ANCHOR_LOST)?
+        let mut running = current.clone();
+        for &hunk_id in hunk_ids {
+            let applied = doc.find(hunk_id).ok_or(ERR_HUNK_NOT_FOUND).and_then(|hunk| {
+                let before = anchors::normalise_newlines(hunk.before_text());
+                let placed = anchors::resolve(
+                    &anchors::normalise_newlines(&running),
+                    hunk.kind,
+                    &before,
+                    &hunk.anchor,
+                );
+                // PCP-FR-ZQAH: re-resolved here against disk, with the hunks
+                // before it applied, rather than trusting what the surface last
+                // showed. A lost hunk is refused.
+                text::apply_hunk(&running, hunk, placed).ok_or(ERR_ANCHOR_LOST)
+            });
+            match applied {
+                Ok(next) => {
+                    running = next;
+                    accepted_ids.push(hunk_id);
+                }
+                // PCP-FR-XTSA: the first hunk refused writes nothing.
+                Err(error) if accepted_ids.is_empty() => return Err(error.to_string()),
+                Err(error) => {
+                    stopped =
+                        Some(BatchStop { hunk_id: hunk_id.to_string(), error: error.to_string() });
+                    break;
+                }
+            }
+        }
+        running
     };
 
-    let prior_row = record.ledger.iter().find(|row| row.id == hunk_id).ok_or(ERR_HUNK_NOT_FOUND)?;
+    // PCP-FR-RSLV: this acceptance resolves the proposal when no hunk that it
+    // does not accept is still undecided.
+    let resolves = !record
+        .ledger
+        .iter()
+        .any(|row| !accepted_ids.contains(&row.id.as_str()) && row.state.is_undecided());
+    let prior_rows = accepted_ids
+        .iter()
+        .map(|id| record.ledger.iter().find(|row| row.id == *id).ok_or(ERR_HUNK_NOT_FOUND))
+        .collect::<Result<Vec<_>, _>>()?;
+    let prior_row = prior_rows[0];
     let mut decided = record.clone();
-    if let Some(row) = decided.ledger.iter_mut().find(|row| row.id == hunk_id) {
-        row.state = HunkState::Accepted;
-        row.decided_at = Some(now_rfc3339());
+    let now = now_rfc3339();
+    for row in decided.ledger.iter_mut() {
+        if accepted_ids.contains(&row.id.as_str()) {
+            row.state = HunkState::Accepted;
+            row.decided_at = Some(now.clone());
+        }
     }
     ledger::resettle(&mut decided);
     decided.comment_owed = resolves;
@@ -126,11 +168,19 @@ where
             String::new()
         },
         created_at: now_rfc3339(),
-        hunk_id: Some(hunk_id.to_string()),
+        hunk_id: Some(first_id.to_string()),
         prior_state: prior_row.state,
         prior_decided_at: prior_row.decided_at.clone(),
         resolves,
         comment_by: by.clone(),
+        more: prior_rows[1..]
+            .iter()
+            .map(|row| JournalHunk {
+                id: row.id.clone(),
+                prior_state: row.state,
+                prior_decided_at: row.decided_at.clone(),
+            })
+            .collect(),
     };
 
     // Everything from here to the commit point either lands or is undone whole,
@@ -189,7 +239,9 @@ where
         log_fields! {
             "artifactId" => &record.artifact_id,
             "proposalId" => &record.id,
-            "hunkId" => hunk_id,
+            "hunkId" => first_id,
+            "hunks" => accepted_ids.len(),
+            "stopped" => stopped.as_ref().map(|s| s.error.as_str()).unwrap_or(""),
             "path" => &record.path,
             "operationId" => &journal.operation_id,
             "resolves" => resolves,
@@ -204,6 +256,7 @@ where
             resolved: false,
             comment_id: None,
             origin_kind: origin_kind_of(discussion),
+            stopped,
         });
     }
 
@@ -241,6 +294,7 @@ where
                 resolved: true,
                 comment_id: Some(journal.comment_id),
                 origin_kind: origin_kind_of(discussion),
+                stopped,
             })
         }
         Err(reason) => {
@@ -255,28 +309,33 @@ where
 /// PCP-FR-14 / PCP-FR-ZQAH: undo a transaction that never reached its commit
 /// point.
 ///
-/// It puts the one hunk the journal names back to its prior row and leaves
-/// every other hunk exactly as it stands — a whole-proposal rollback here would
+/// It puts each hunk the journal names back to its prior row and leaves every
+/// other hunk exactly as it stands — a whole-proposal rollback here would
 /// destroy decisions that already committed. The rollback is read back and
 /// verified before the journal and `.prior` are removed.
 pub(super) fn roll_back(root: &fs::RootFs, dir: &Path, journal: &Journal) -> Result<(), String> {
     let mut record = read_proposal(root, &journal.proposal_id)?;
-    let hunk_id = journal.hunk();
-    if let Some(row) = record.ledger.iter_mut().find(|row| row.id == hunk_id) {
-        row.state = journal.prior_state;
-        row.decided_at = if journal.prior_state.is_undecided() {
-            None
-        } else {
-            journal.prior_decided_at.clone()
-        };
+    let hunks = journal.hunks();
+    for hunk in &hunks {
+        if let Some(row) = record.ledger.iter_mut().find(|row| row.id == hunk.id) {
+            row.state = hunk.prior_state;
+            row.decided_at =
+                if hunk.prior_state.is_undecided() { None } else { hunk.prior_decided_at.clone() };
+        }
     }
     record.comment_owed = false;
     record.decided_at = None;
     ledger::resettle(&mut record);
     root.write_toml_atomic(at(dir, &record.id, RECORD_EXT), &record).map_err(|e| e.to_string())?;
     let verified = read_proposal(root, &record.id)?;
-    let row_back = verified.ledger.iter().find(|row| row.id == hunk_id).map(|row| row.state);
-    if row_back.is_some_and(|state| state != journal.prior_state) || verified.comment_owed {
+    let restored = hunks.iter().all(|hunk| {
+        verified
+            .ledger
+            .iter()
+            .find(|row| row.id == hunk.id)
+            .is_none_or(|row| row.state == hunk.prior_state)
+    });
+    if !restored || verified.comment_owed {
         return Err("rollback not verified".to_string());
     }
     finish(root, dir, &record.id);

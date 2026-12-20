@@ -1,7 +1,8 @@
 /**
  * The in-place review of a proposal to a prompt or DOC file, in its Editor tab
  * (`PCR-prompt-change-review.md` PCR-FR-QHZN, PCR-FR-WLTE, PCR-FR-SKRV,
- * PCR-FR-AXPW, PCR-FR-LGVY, PCR-FR-14, PCR-FR-16; `EDT-editor.md` EDT-FR-RWTG,
+ * PCR-FR-AXPW, PCR-FR-LGVY, PCR-FR-14, PCR-FR-16; `PCP-prompt-change-proposals.md`
+ * PCP-FR-ZIHB, PCP-FR-XTSA; `EDT-editor.md` EDT-FR-RWTG,
  * EDT-FR-RCHS; `ESH-editor-source-files.md` ESH-FR-SRVW; `DCR-draft-change-review.md`
  * DCR-FR-GNRL).
  */
@@ -29,7 +30,11 @@ import { mainGuard, scriptedReads } from "../test/mainBranchWriteFixtures";
 import { EditSessionStore } from "../state/editSessions";
 import { notePromptProposalChanged, resetPromptProposals } from "../state/promptProposals";
 import { promptHunkCandidateBuffers } from "../state/candidateBuffers";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import {
+  artifactReviewKey,
+  draftDiscussionState,
+  resetDraftDiscussions,
+} from "../state/draftDiscussion";
 import { resetProposalHunks } from "../state/proposalHunks";
 import { resetLogBufferForTest } from "../logging";
 import { proposal as fixture } from "../test/promptProposalFixtures";
@@ -108,6 +113,11 @@ interface Backend {
   hunks: ProposalHunks;
   /** What each decision answers; a string is a typed refusal. */
   accept: (hunkId: string) => PromptDecisionOutcome | string;
+  /**
+   * PCP-FR-ZIHB / PCP-FR-XTSA: what Accept all answers for the changes it
+   * names. A string is the typed refusal of the first change.
+   */
+  acceptMany: (hunkIds: string[]) => PromptDecisionOutcome | string;
   reject: (hunkId: string) => PromptDecisionOutcome | string;
 }
 
@@ -154,6 +164,8 @@ function wire() {
         return Promise.resolve(backend.hunks);
       case "accept_prompt_change_hunk":
         return answer(backend.accept(String(args.hunkId)));
+      case "accept_prompt_change_hunks":
+        return answer(backend.acceptMany(args.hunkIds as string[]));
       case "reject_prompt_change_hunk":
         return answer(backend.reject(String(args.hunkId)));
       case "decline_prompt_change_proposal":
@@ -205,6 +217,7 @@ beforeEach(() => {
     proposals: [],
     hunks: { hunks: MD_HUNKS, resolutions: [], checksum: "hk-1", legacy: false },
     accept: () => outcome(["accepted", "pending"], false),
+    acceptMany: () => outcome(["accepted", "accepted"], true),
     reject: () => outcome(["rejected", "pending"], false),
   };
   sessions = new EditSessionStore();
@@ -327,13 +340,14 @@ describe("PCR-FR-LAGZ: a change accepted elsewhere", () => {
 });
 
 describe("PCR-FR-AXPW: deciding one change", () => {
-  it("PCR-FR-AXPW: Accept all accepts each change through accept_prompt_change_hunk, then resets the session to the file", async () => {
+  it("PCR-FR-AXPW, DCR-FR-CXZG, PCP-FR-ZIHB: Accept all accepts every change with one accept_prompt_change_hunks call, then resets the session to the file", async () => {
     withMd();
-    backend.accept = (hunkId) => {
-      backend.bodies[MD] = MD_BODY.replace("The original line.", "A better line.");
-      return hunkId === "h1"
-        ? outcome(["accepted", "pending"], false)
-        : outcome(["accepted", "accepted"], true);
+    backend.acceptMany = () => {
+      backend.bodies[MD] = MD_BODY.replace("The original line.", "A better line.").replace(
+        "A second line.",
+        "A sharper second line.",
+      );
+      return outcome(["accepted", "accepted"], true);
     };
     renderTab(MD, sessions);
     await screen.findByRole("region", { name: "Proposed edits" });
@@ -343,24 +357,26 @@ describe("PCR-FR-AXPW: deciding one change", () => {
       fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
     });
 
+    // PCP-FR-ZIHB: one call names every undecided change, in proposal order.
     await waitFor(() =>
-      expect(callsTo("accept_prompt_change_hunk")).toEqual([
-        { proposalId: "prop-1", hunkId: "h1", feedback: null },
-        { proposalId: "prop-1", hunkId: "h2", feedback: null },
+      expect(callsTo("accept_prompt_change_hunks")).toEqual([
+        { proposalId: "prop-1", hunkIds: ["h1", "h2"], feedback: null },
       ]),
     );
+    expect(callsTo("accept_prompt_change_hunk")).toHaveLength(0);
     // EXC-FR-UVJY: the session takes what the file now holds.
     await waitFor(() =>
       expect(callsTo("load_artifact_contents_by_id").length).toBeGreaterThan(loadsBefore),
     );
-    await waitFor(() => expect(sessions.get(MD)?.buffer).toContain("A better line."));
+    await waitFor(() => expect(sessions.get(MD)?.buffer).toContain("A sharper second line."));
+    expect(sessions.get(MD)?.buffer).toContain("A better line.");
     expect(sessions.get(MD)?.dirty).toBe(false);
   });
 
-  it("PCR-FR-AXPW, MBW-FR-DBGA: Accept on a main branch waits for the confirmation, a cancel accepts nothing and lifts the quiesce, and a confirm accepts", async () => {
+  it("PCR-FR-AXPW, MBW-FR-DBGA, PCP-FR-ZIHB: Accept all on a main branch asks for the confirmation once, a cancel accepts nothing and lifts the quiesce, and a confirm accepts every change in one call", async () => {
     const reads = scriptedReads(mainGuard());
     withMd();
-    backend.accept = () => {
+    backend.acceptMany = () => {
       backend.bodies[MD] = MD_BODY.replace("The original line.", "A better line.");
       return outcome(["accepted", "accepted"], true);
     };
@@ -373,18 +389,27 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     });
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("You asked to accept a change.");
-    expect(callsTo("accept_prompt_change_hunk")).toHaveLength(0);
+    expect(callsTo("accept_prompt_change_hunks")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(callsTo("accept_prompt_change_hunk")).toHaveLength(0);
+    expect(callsTo("accept_prompt_change_hunks")).toHaveLength(0);
     expect(sessions.get(MD)?.quiesced).toBeFalsy();
 
+    const acceptAll = screen.getByRole("button", { name: "Accept all" });
+    await waitFor(() => expect(acceptAll).toBeEnabled());
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+      fireEvent.click(acceptAll);
     });
     fireEvent.click(await screen.findByRole("button", { name: "Confirm write to main" }));
-    await waitFor(() => expect(callsTo("accept_prompt_change_hunk").length).toBeGreaterThan(0));
+    await waitFor(() =>
+      expect(callsTo("accept_prompt_change_hunks")).toEqual([
+        { proposalId: "prop-1", hunkIds: ["h1", "h2"], feedback: null },
+      ]),
+    );
+    // MBW-FR-DBGA: one confirmation for the whole batch, not one per change.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(reads.confirms).toEqual(["main"]);
+    expect(callsTo("accept_prompt_change_hunk")).toHaveLength(0);
   });
 
   it("PCR-FR-AXPW, PCR-FR-LAGZ, MBW-FR-DBGA: a cancelled accept leaves the change open to an accept elsewhere, and the session takes the file's text", async () => {
@@ -400,6 +425,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     await screen.findByRole("dialog");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(callsTo("accept_prompt_change_hunks")).toHaveLength(0);
     expect(callsTo("accept_prompt_change_hunk")).toHaveLength(0);
 
     const reads = callsTo("load_artifact_contents_by_id").length;
@@ -414,7 +440,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     await waitFor(() => expect(sessions.get(MD)?.buffer).toContain("The accepted line."));
   });
 
-  it("PCR-FR-AXPW, EDT-FR-81: an unsaved edit is written before the acceptance is asked for", async () => {
+  it("PCR-FR-AXPW, EDT-FR-81, PCP-FR-ZIHB: an unsaved edit is written before Accept all asks for the acceptance", async () => {
     withMd();
     renderTab(MD, sessions);
     await screen.findByRole("region", { name: "Proposed edits" });
@@ -427,19 +453,24 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
     });
-    await waitFor(() => expect(callsTo("accept_prompt_change_hunk").length).toBeGreaterThan(0));
+    await waitFor(() => expect(callsTo("accept_prompt_change_hunks")).toHaveLength(1));
     const calls = order();
     expect(calls.indexOf("save_artifact_contents")).toBeGreaterThan(-1);
     expect(calls.indexOf("save_artifact_contents")).toBeLessThan(
-      calls.indexOf("accept_prompt_change_hunk"),
+      calls.indexOf("accept_prompt_change_hunks"),
     );
   });
 
-  it("DCR-FR-CXZG, PCR-FR-AXPW: Accept all stops at the first refusal, and the refusal is said in the file's words", async () => {
+  it("DCR-FR-CXZG, PCP-FR-XTSA, PCR-FR-AXPW: an Accept all that stops at a refused change says the refusal in the file's words and moves the review to that change", async () => {
     withMd();
-    backend.accept = () => "anchor_lost";
+    // PCP-FR-XTSA: the first change landed, and the second stopped the batch.
+    backend.acceptMany = () => ({
+      ...outcome(["accepted", "pending"], false),
+      stopped: { hunkId: "h2", error: "anchor_lost" },
+    });
     renderTab(MD, sessions);
     await screen.findByRole("region", { name: "Proposed edits" });
+    const reads = callsTo("load_artifact_contents_by_id").length;
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
@@ -448,9 +479,42 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The text this edit alters is no longer in the file.",
     );
-    expect(callsTo("accept_prompt_change_hunk")).toHaveLength(1);
-    // A refusal resets nothing: the file is read no second time for it.
+    expect(callsTo("accept_prompt_change_hunks")).toEqual([
+      { proposalId: "prop-1", hunkIds: ["h1", "h2"], feedback: null },
+    ]);
+    expect(callsTo("accept_prompt_change_hunk")).toHaveLength(0);
+    // DCR-FR-CXZG: the review moves to the change that stopped the batch.
+    await waitFor(() =>
+      expect(draftDiscussionState(artifactReviewKey(MD)).focusedHunkId).toBe("h2"),
+    );
+    // The part of the batch that landed wrote the file, so the session takes
+    // the file's new text.
+    await waitFor(() =>
+      expect(callsTo("load_artifact_contents_by_id").length).toBeGreaterThan(reads),
+    );
     expect(sessions.get(MD)?.quiesced).toBe(false);
+  });
+
+  it("DCR-FR-CXZG, PCP-FR-XTSA, PCR-FR-AXPW: an Accept all refused at its first change accepts nothing, says the refusal in the file's words, and resets nothing", async () => {
+    withMd();
+    // PCP-FR-XTSA: a refused first change refuses the whole call.
+    backend.acceptMany = () => "anchor_lost";
+    renderTab(MD, sessions);
+    await screen.findByRole("region", { name: "Proposed edits" });
+    const loadsBefore = callsTo("load_artifact_contents_by_id").length;
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The text this edit alters is no longer in the file.",
+    );
+    expect(callsTo("accept_prompt_change_hunks")).toHaveLength(1);
+    // A refusal resets nothing: the file is read no second time for it.
+    expect(callsTo("load_artifact_contents_by_id")).toHaveLength(loadsBefore);
+    expect(sessions.get(MD)?.quiesced).toBe(false);
+    expect(dispatchMock).not.toHaveBeenCalled();
   });
 
   it("PCR-FR-QHZN: Reject all declines the proposal and writes nothing", async () => {
@@ -469,20 +533,39 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     );
     expect(callsTo("save_artifact_contents")).toHaveLength(0);
     expect(callsTo("accept_prompt_change_hunk")).toHaveLength(0);
+    expect(callsTo("accept_prompt_change_hunks")).toHaveLength(0);
   });
 
-  it("PCR-FR-14: a decision that leaves a change undecided dispatches nothing; the resolving one dispatches", async () => {
+  it("PCR-FR-14, PCP-FR-ZIHB: an Accept all that leaves a change undecided dispatches nothing; the one that resolves the proposal dispatches", async () => {
     withMd();
-    backend.accept = (hunkId) =>
-      hunkId === "h1" ? outcome(["accepted", "pending"], false) : outcome(["accepted", "accepted"], true);
+    // The first batch stops at h2, so the proposal stays open. The second
+    // batch names h2 alone and resolves the proposal.
+    backend.acceptMany = (hunkIds) =>
+      hunkIds.length === 2
+        ? { ...outcome(["accepted", "pending"], false), stopped: { hunkId: "h2", error: "anchor_lost" } }
+        : outcome(["accepted", "accepted"], true);
     renderTab(MD, sessions);
     await screen.findByRole("region", { name: "Proposed edits" });
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
     });
+    // The stated refusal shows that the first batch has ended.
+    await screen.findByRole("alert");
+    expect(dispatchMock).not.toHaveBeenCalled();
 
-    await waitFor(() => expect(callsTo("accept_prompt_change_hunk")).toHaveLength(2));
+    const acceptAll = screen.getByRole("button", { name: "Accept all" });
+    await waitFor(() => expect(acceptAll).toBeEnabled());
+    await act(async () => {
+      fireEvent.click(acceptAll);
+    });
+
+    await waitFor(() =>
+      expect(callsTo("accept_prompt_change_hunks")).toEqual([
+        { proposalId: "prop-1", hunkIds: ["h1", "h2"], feedback: null },
+        { proposalId: "prop-1", hunkIds: ["h2"], feedback: null },
+      ]),
+    );
     await waitFor(() => expect(dispatchMock).toHaveBeenCalledTimes(1));
     const [dispatched, decision] = dispatchMock.mock.calls[0] as [
       PromptChangeProposal,
@@ -492,10 +575,10 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     expect(decision.commentId).toBe("c-decision");
   });
 
-  it("PCR-FR-15: an acceptance whose comment is owed says so at the foot of the column and retries the comment alone", async () => {
+  it("PCR-FR-15, PCP-FR-ZIHB: an Accept all whose comment is owed says so at the foot of the column and retries the comment alone", async () => {
     withMd(["pending"]);
     backend.hunks = { hunks: [MD_HUNKS[0]], resolutions: [], checksum: "hk-1", legacy: false };
-    backend.accept = () => "acceptance_incomplete";
+    backend.acceptMany = () => "acceptance_incomplete";
     renderTab(MD, sessions);
     await screen.findByRole("region", { name: "Proposed edits" });
 
@@ -518,7 +601,11 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     await waitFor(() =>
       expect(callsTo("complete_prompt_change_decision")).toEqual([{ proposalId: "prop-1" }]),
     );
-    expect(callsTo("accept_prompt_change_hunk")).toHaveLength(1);
+    // The retry asks for the comment alone, and accepts nothing again.
+    expect(callsTo("accept_prompt_change_hunks")).toEqual([
+      { proposalId: "prop-1", hunkIds: ["h1"], feedback: null },
+    ]);
+    expect(callsTo("accept_prompt_change_hunk")).toHaveLength(0);
     await waitFor(() => expect(dispatchMock).toHaveBeenCalledTimes(1));
   });
 });

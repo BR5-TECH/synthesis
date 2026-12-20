@@ -264,7 +264,14 @@ describe("a diagram hunk on the rich surface of a file (PCR-FR-DMXE)", () => {
     expect(screen.getByRole("dialog", { name: "Compare diagrams" })).toBeInTheDocument();
     expect(callsTo("accept_prompt_change_hunk")).toEqual([]);
 
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Accept" }));
+    // The cancelled decision ends after the confirmation closes. Accept is on
+    // again only then, so the test waits for that state.
+    const accept = within(screen.getByRole("dialog", { name: "Compare diagrams" })).getByRole(
+      "button",
+      { name: "Accept" },
+    );
+    await waitFor(() => expect(accept).toBeEnabled());
+    fireEvent.click(accept);
     fireEvent.click(await screen.findByRole("button", { name: "Confirm write to main" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(callsTo("accept_prompt_change_hunk")).toHaveLength(1);

@@ -16,6 +16,9 @@ The Factory region is the first content of the Dashboard (per `DSH-dashboard.md`
 8. **FRG-FR-DZQO** The spend line shows the spend of the selected milestone (per `DSH-dashboard.md` DSH-FR-DFDW), or of the project where no milestone is selected, read through `load_factory_spend`. It shows money where the answer has money, else tokens, then `of <limit>` where a limit is set, then the scope name.
 9. **FRG-FR-QKQU** The tooltip of the spend line shows the tokens, the money where known, the number of runs, and the number of runs whose vendor reports no money. The region shows no forecast and no estimate anywhere.
 10. **FRG-FR-WTPW** Where the answer of `load_factory_spend` is `reached`, the spend line takes the danger tone and the word `limit reached`.
+10. **FRG-FR-OIFA** The spend line offers **Set limit…**. It opens one small dialog for the selected milestone, or for the project where none is selected, with a scope choice of that milestone or its release, a money field, and a token field.
+10. **FRG-FR-DEIV** The dialog shows the stored limit of the chosen scope. **Save** invokes `"set factory limit (scope, limit)"` with the money, the tokens, or both. **Clear limit** invokes it with no limit. An empty field sets no limit in that unit.
+10. **FRG-FR-ASPK** A refused write keeps the dialog open and shows the error in it. A saved write closes the dialog and the spend line reads again through `load_factory_spend`. Setting a limit adds no gate and changes no approval.
 11. **FRG-FR-SYJN** While new runs are not paused, the pause control reads **Pause new runs** and invokes `pause_factory` with the reason `author`. While they are paused, the header shows `New runs paused` with who paused them (`you`, `the Factory Floor`, or `the cost limit`), and the control reads **Resume** and invokes `resume_factory`.
 12. **FRG-FR-LYUU** The HLD line shows six steps in one row, joined by connectors: **HLD features**, **Approved**, **Change requests**, **In runs**, **To merge**, and **Merged**. Each step shows its count and one muted waiting line, from `get_factory_state`, `load_hld_index`, and `load_hld_gaps`.
 13. **FRG-FR-LJNN** The waiting lines are: `N with no plan item` for HLD features, `N to approve` for Approved and for Change requests, `N asks · N failed` for In runs, `N with proof` for To merge, and `N to reconcile` for Merged. A waiting line with a zero count is not shown.
@@ -59,7 +62,7 @@ The Factory region is the first content of the Dashboard (per `DSH-dashboard.md`
   - `"get factory state"` — autonomy, pause state, and item counts, owned by `../core/FOR-factory-orchestrator.md`.
   - `"set factory autonomy (scope, level)"` — owned by `../core/FOR-factory-orchestrator.md`.
   - `"pause factory (reason)"` and `"resume factory"` — owned by `../core/FOR-factory-orchestrator.md`.
-  - `"load factory spend (scope)"` — owned by `../core/SPL-spend-and-limits.md`.
+  - `"load factory spend (scope)"` and `"set factory limit (scope, limit)"` — owned by `../core/SPL-spend-and-limits.md`.
   - `"load hld index"` and `"load hld gaps"` — owned by `../core/HLI-hld-index.md`.
   - `"get factory settings"` — the components of the filter, owned by `../core/FOR-factory-orchestrator.md`.
   - `"list reconcile findings"` — owned by `../core/RCN-reconcile.md`.

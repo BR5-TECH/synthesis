@@ -31,7 +31,9 @@ The tab where the author approves the change requests of one feature (per `docs/
 23. **CRA-FR-VFUY** **Discuss with @agent** shows the docked discussion where it is hidden and focuses its composer, on the terms of `DDS-draft-discussion.md` DDS-FR-JWNC.
 24. **CRA-FR-BBIN** The decision bar carries the line "A change of scope resets the approval. A change of order keeps it." in the quieter text tone.
 25. **CRA-FR-TQQS** A row whose approval is `scope_changed` shows, in the document column, a line that the text changed after approval and that the author approves it again. It shows no diff of the change.
-26. **CRA-FR-WOSI** A task with no change request shows, in the document column, the line "No change request yet" and asks the planning agent through **Discuss with @agent**. It shows no **Approve change request**.
+26. **CRA-FR-WOSI** A task with no change request shows, in the document column, the line "No change request yet", **Link change request…**, and **Discuss with @agent**, which asks the planning agent. It shows no **Approve change request**.
+26. **CRA-FR-HCKK** **Link change request…** opens a small dialog that offers the active drafts of the project, from `"list drafts"`, and, in OpenSpec mode, a field for the name of an OpenSpec change. **Link** invokes `"link change request (item_id, change_request)"` with the choice.
+26. **CRA-FR-GIPY** A refused link keeps the dialog open and names the refusal in words: `unknown_draft`, `unknown_change`, or `not_approvable`. A link that lands closes the dialog, and the task shows its change request with **Approve change request**.
 27. **CRA-FR-SHLH** The tab hosts the docked Factory discussion of the surface `change_request`, with the feature as its subject, on the terms of `FFL-factory-floor.md`. Selecting a row changes the "Sees" line to that change request (per `FFL-factory-floor.md`).
 28. **CRA-FR-WMAS** **J** and **K** move the selection to the next and the previous row, and **A** approves the selected change request, while the focus is in the list or in the document column and not in a text field.
 29. **CRA-FR-TKQW** The tab logs each approval, revoke, and edge decision through `LOG-logs.md`, with the item ids and the outcome, and with no title and no text.
@@ -58,7 +60,8 @@ The tab where the author approves the change requests of one feature (per `docs/
 ## UI contract boundary
 - **Owned by the UI**: the selection, the list order on screen, the edge diagram layout, the wording of each badge and refusal, the keyboard accelerators, button enablement, and the rendering of the change request text.
 - **Delegated to backend (abstract)**:
-  - `"get factory state"`, `"approve factory item (item_id, plan_revision)"`, `"revoke factory approval (item_id)"`, `"preview queue change (change)"`, `"apply queue change (change, plan_revision)"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
+  - `"get factory state"`, `"approve factory item (item_id, plan_revision)"`, `"revoke factory approval (item_id)"`, `"preview queue change (change)"`, `"apply queue change (change, plan_revision)"`, `"link change request (item_id, change_request)"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
+  - `"list drafts"` — owned by `../core/DRS-draft-storage.md`.
   - `"set factory item profile (item_id, role, profile)"` (owned by `../core/FOR-factory-orchestrator.md`).
   - `"get project agentic stage integrations"` — owned by `../core/AIC-agentic-integrations.md`.
   - `"read openspec change"` — owned by `../core/OSM-openspec-mode.md`, through `OCW-openspec-change-workspace.md`.

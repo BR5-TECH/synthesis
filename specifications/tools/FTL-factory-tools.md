@@ -7,7 +7,7 @@ The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-fa
 
 ## Functional requirements
 1. **FTL-FR-VMCA** The set is seven `rig` portable tools that conform to `TLC-tool-conventions.md` in full: `read_factory_state`, `read_factory_inbox`, `read_hld_feature`, `read_factory_spend`, `read_run_facts`, `propose_queue_change`, and `pause_factory_runs`.
-2. **FTL-FR-OOUJ** The set is attached to each turn on a `factory` target and to no other turn (per `../ai/CVL-conversation-loop.md` CVL-FR-ETSC). Each description and each parameter schema is the fixed text of the contract surface (per TLC-FR-05, TLC-FR-06).
+2. **FTL-FR-OOUJ** The set is attached to each turn on a `factory` target and to no other turn (per `../ai/CVL-conversation-loop.md` CVL-FR-ETSC), except `pause_factory_runs` (FTL-FR-GDOQ). Each description and each parameter schema is the fixed text of the contract surface (per TLC-FR-05, TLC-FR-06).
 3. **FTL-FR-NCWT** The five read tools are declared read-only (per TLC-FR-17). A call changes no file, no plan, no run, and no store.
 4. **FTL-FR-ZVSR** `read_factory_state` returns the answer of `get_factory_state` (per `../core/FOR-factory-orchestrator.md`): the autonomy levels, the pause, and each Factory item with its approval, its status, its change request, its runs, and what it waits on. An optional `milestone` argument limits the items to one milestone.
 5. **FTL-FR-XKDU** `read_factory_inbox` returns the items of `list_factory_inbox` in their order (per `../core/DIB-decision-inbox.md`), each with its kind, its group, its title, and its references.
@@ -23,6 +23,7 @@ The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-fa
 15. **FTL-FR-ZQNL** `propose_queue_change` works in the same way for a Flow plan and for a GitHub plan. The agent proposes new items and milestones through `propose_plan_changes` (per `PPT-propose-plan-changes-tool.md`), for a GitHub plan and for a Flow plan. A queue change never creates an item (per `../core/FOR-factory-orchestrator.md` FOR-FR-DFYJ).
 16. **FTL-FR-YNUZ** `pause_factory_runs` takes a `reason` and calls `pause_factory` with the reason `agent` (per `../core/FOR-factory-orchestrator.md`). New runs then do not start. Runs in flight continue. The call appends one comment of the agent that says that it paused new runs and why.
 17. **FTL-FR-VSGI** `pause_factory_runs` does not end the turn. A call while new runs are already paused changes nothing and returns `already_paused`.
+17. **FTL-FR-GDOQ** `pause_factory_runs` is attached only to a turn whose surface takes the `floor` slot: `floor`, `batch`, `run`, `failure`, and `merge` (per `../core/FDS-factory-discussions.md` FDS-FR-LRPH). A turn on the `roadmap`, `feature`, `change_request`, or `reconcile` surface gets the other six tools.
 18. **FTL-FR-JCGI** No tool of this set approves an item, revokes an approval, starts a run, resumes new runs, sets an autonomy level, sets a limit, answers a run question, merges, publishes a proof, or writes to a main branch. No argument of any tool reaches one of these operations.
 19. **FTL-FR-CWOF** With no project open, each tool returns the shared **no open project** refusal (per TLC-FR-09). Each call logs its tool name, its outcome, and its duration. No record holds a reason, an item name, or a description.
 

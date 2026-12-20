@@ -54,6 +54,18 @@ const listeners = new Set<() => void>();
  * outgoing tree from answering for the incoming one.
  */
 let generation = 0;
+/**
+ * DCR-FR-QMTZ: the proposals whose changes are being read, each with the
+ * generation the read was issued in. One read runs per proposal at a time.
+ */
+const inFlight = new Map<string, number>();
+/** DCR-FR-QMTZ: the proposals asked to be read again while a read of them runs. */
+const queued = new Set<string>();
+/**
+ * DCR-FR-WBJL: the proposals whose re-reads are held while a bulk decision
+ * runs. A request for one of them is held as a request in `queued`.
+ */
+const holds = new Set<string>();
 
 function emit(): void {
   listeners.forEach((l) => l());
@@ -96,35 +108,94 @@ export function rereadHunks(proposalId: string, source?: HunkSource): void {
   void read(proposalId);
 }
 
+/**
+ * DCR-FR-NRHK: a structural comparison, so an answer equal to what the review
+ * holds keeps the reading it has and redraws nothing.
+ */
+function sameHunks(a: ProposalHunks, b: ProposalHunks): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * DCR-FR-QMTZ: one read runs per proposal. A request that arrives while it runs
+ * is held and answered by one further read when the running one ends.
+ */
 async function read(proposalId: string): Promise<void> {
+  if (inFlight.has(proposalId) || (holds.has(proposalId) && readings.has(proposalId))) {
+    queued.add(proposalId);
+    return;
+  }
   const issued = generation;
-  put(proposalId, { status: "reading" });
+  inFlight.set(proposalId, issued);
+  // DCR-FR-NRHK: what was read last stays until the new read answers. Only a
+  // proposal that was never read shows the reading state.
+  const held = readings.get(proposalId);
+  if (held === undefined) put(proposalId, { status: "reading" });
   try {
     const source = sources.get(proposalId) ?? "draft";
     const hunks = await LOADERS[source](proposalId);
     if (issued !== generation) return;
-    put(proposalId, { status: "read", hunks });
-    logDebug(["frontend"], "read the changes a proposal holds", {
-      proposalId,
-      source,
-      changes: hunks.hunks.length,
-      // DCP-FR-BMLX: how many name text the prompt no longer holds, which is
-      // what decides whether Accept stands for them.
-      lost: hunks.resolutions.filter((r) => r.kind === "lost").length,
-    });
+    // The proposal was dropped while the read ran, so nobody wants the answer.
+    if (!readings.has(proposalId)) return;
+    const current = readings.get(proposalId);
+    if (current?.status === "read" && sameHunks(current.hunks, hunks)) {
+      logDebug(["frontend"], "the changes a proposal holds are as they were", {
+        proposalId,
+        source,
+      });
+    } else {
+      put(proposalId, { status: "read", hunks });
+      logDebug(["frontend"], "read the changes a proposal holds", {
+        proposalId,
+        source,
+        changes: hunks.hunks.length,
+        // DCP-FR-BMLX: how many name text the prompt no longer holds, which is
+        // what decides whether Accept stands for them.
+        lost: hunks.resolutions.filter((r) => r.kind === "lost").length,
+      });
+    }
   } catch (e) {
     if (issued !== generation) return;
     const reason = String(e);
-    put(proposalId, { status: "failed", reason });
+    // DCR-FR-NRHK: a failed re-read leaves the changes of the last read.
+    if (held?.status !== "read") put(proposalId, { status: "failed", reason });
     logWarn(["frontend"], "a proposal's changes could not be read", {
       proposalId,
       reason,
+      kept: held?.status === "read",
     });
+  } finally {
+    if (inFlight.get(proposalId) === issued) {
+      inFlight.delete(proposalId);
+      if (queued.delete(proposalId) && issued === generation && readings.has(proposalId)) {
+        void read(proposalId);
+      }
+    }
   }
+}
+
+/**
+ * DCR-FR-WBJL: hold the re-reads of one proposal while a bulk decision runs, so
+ * a decision and its event start none of them. The returned function ends the
+ * hold. It makes one read when a re-read was asked for during the hold, or when
+ * `reread` is true.
+ */
+export function holdHunkReads(proposalId: string): (reread: boolean) => void {
+  holds.add(proposalId);
+  return (reread) => {
+    if (!holds.delete(proposalId)) return;
+    if (reread) queued.add(proposalId);
+    // A running read picks the held request up when it ends.
+    if (queued.has(proposalId) && !inFlight.has(proposalId)) {
+      queued.delete(proposalId);
+      void read(proposalId);
+    }
+  };
 }
 
 /** The reading is no longer wanted — the proposal was decided or is gone. */
 export function dropHunks(proposalId: string): void {
+  queued.delete(proposalId);
   if (!readings.has(proposalId)) return;
   const next = new Map(readings);
   next.delete(proposalId);
@@ -137,6 +208,9 @@ export function resetProposalHunks(): void {
   generation += 1;
   readings = new Map();
   sources.clear();
+  inFlight.clear();
+  queued.clear();
+  holds.clear();
   emit();
 }
 

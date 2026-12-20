@@ -249,6 +249,74 @@ describe("decisions", () => {
     await waitFor(() => expect(calls("list_change_edit_proposals").length).toBeGreaterThan(lists));
   });
 
+  it("OCW-FR-TAZJ: one decision reads the change once and the proposals once, though its event arrives too", async () => {
+    const decided = changeProposal(["accepted", "pending"]);
+    // The backend reports the decision while the command still runs.
+    backend.decide = () => {
+      emit("change-edit-proposals-changed", {
+        streamId: STREAM_ID,
+        change: CHANGE,
+        proposal: decided,
+        cause: "decided",
+      });
+      return outcome({ proposal: decided });
+    };
+    const chip = await openAtProposal();
+    const reads = calls("read_openspec_change").length;
+    const lists = calls("list_change_edit_proposals").length;
+    await userEvent.click(within(chip).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(calls("read_openspec_change").length).toBeGreaterThan(reads));
+    await waitFor(() => expect(calls("list_change_edit_proposals").length).toBeGreaterThan(lists));
+    // Let anything else that the decision started run to its end.
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    expect(calls("read_openspec_change")).toHaveLength(reads + 1);
+    expect(calls("list_change_edit_proposals")).toHaveLength(lists + 1);
+  });
+
+  it("OCW-FR-TAZJ: the event of a decision that arrives after its result reads nothing a second time", async () => {
+    const decided = changeProposal(["accepted", "pending"]);
+    backend.decide = () => outcome({ proposal: decided });
+    const chip = await openAtProposal();
+    const reads = calls("read_openspec_change").length;
+    const lists = calls("list_change_edit_proposals").length;
+    await userEvent.click(within(chip).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(calls("read_openspec_change").length).toBeGreaterThan(reads));
+    await waitFor(() => expect(calls("list_change_edit_proposals").length).toBeGreaterThan(lists));
+    act(() => {
+      emit("change-edit-proposals-changed", {
+        streamId: STREAM_ID,
+        change: CHANGE,
+        proposal: decided,
+        cause: "decided",
+      });
+    });
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    expect(calls("read_openspec_change")).toHaveLength(reads + 1);
+    expect(calls("list_change_edit_proposals")).toHaveLength(lists + 1);
+  });
+
+  it("OCW-FR-TAZJ: a decision of another window, reported while this tab's own decision is refused, is still read", async () => {
+    backend.decide = () => {
+      // Another window decided a hunk while this decision runs, and this one is refused.
+      emit("change-edit-proposals-changed", {
+        streamId: STREAM_ID,
+        change: CHANGE,
+        proposal: changeProposal(["rejected", "pending"]),
+        cause: "decided",
+      });
+      return { reject: "write_failed" };
+    };
+    const chip = await openAtProposal();
+    const reads = calls("read_openspec_change").length;
+    const lists = calls("list_change_edit_proposals").length;
+    await userEvent.click(within(chip).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(calls("read_openspec_change")).toHaveLength(reads + 1));
+    await waitFor(() => expect(calls("list_change_edit_proposals")).toHaveLength(lists + 1));
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    expect(calls("read_openspec_change")).toHaveLength(reads + 1);
+    expect(calls("list_change_edit_proposals")).toHaveLength(lists + 1);
+  });
+
   it("OCW-FR-DTRX: Reject invokes reject change edit hunk, and writes nothing else", async () => {
     backend.decide = () => outcome({ proposal: changeProposal(["rejected", "pending"]) });
     const chip = await openAtProposal();

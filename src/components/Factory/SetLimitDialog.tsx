@@ -208,7 +208,7 @@ export function SetLimitDialog({
                   />
                 </div>
               </div>
-              <p className="fac-limit__note">An empty field sets no limit in that unit. A limit adds no gate.</p>
+              <p className="fac-limit__note">An empty field sets no limit in that unit. At the limit, new runs pause. A limit changes no approval.</p>
             </>
           )}
           {error && (

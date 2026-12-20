@@ -186,7 +186,7 @@ export function SetLimitDialog({
                     className="input input--mono"
                     inputMode="decimal"
                     autoComplete="off"
-                    placeholder="no limit"
+                    placeholder="No limit"
                     disabled={!settled}
                     value={money}
                     onChange={(e) => setMoney(e.target.value)}
@@ -201,7 +201,7 @@ export function SetLimitDialog({
                     className="input input--mono"
                     inputMode="numeric"
                     autoComplete="off"
-                    placeholder="no limit"
+                    placeholder="No limit"
                     disabled={!settled}
                     value={tokens}
                     onChange={(e) => setTokens(e.target.value)}

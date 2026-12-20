@@ -854,6 +854,11 @@ impl Harness {
         std::fs::write(path, body).unwrap();
     }
 
+    /// Make a folder of the project, with its parents.
+    pub fn make_dir(&self, rel: &str) {
+        std::fs::create_dir_all(self.dir.path().join(rel)).unwrap();
+    }
+
     /// Read a file of the project, as stored.
     pub fn read(&self, rel: &str) -> String {
         std::fs::read_to_string(self.dir.path().join(rel)).unwrap()

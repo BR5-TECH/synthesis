@@ -218,8 +218,7 @@ pub const FLOW: &str = "plans/delivery.flow";
 /// that a link to it is not refused. An empty folder hashes as no file.
 pub fn openspec_changes(h: &Harness, names: &[&str]) {
     for name in names {
-        std::fs::create_dir_all(h.root().path().join("openspec/changes").join(name))
-            .expect("a change folder");
+        h.make_dir(&format!("openspec/changes/{name}"));
     }
 }
 

@@ -11,7 +11,7 @@
  * `EditorReview` the shared Editor renders in place.
  *
  * Every route to a decision goes through the one `decide` below — the chip, the
- * accelerators, and Accept all — so what a decision does, what it reports, and
+ * accelerators, and Accept the rest — so what a decision does, what it reports, and
  * what it leaves standing is one behaviour rather than three.
  */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -245,7 +245,7 @@ export function useProposalReview<P extends ReviewableProposal>({
         // DCR-FR-12: the review moves to the **next** undecided change, chosen
         // from the ledger as it stood when the decision was made.
         setFocusedHunk(reviewKey, nextUndecidedAfter(pendingProposal, hunkId));
-        // DCR-FR-WBJL: Accept all reads the changes once, after its last decision.
+        // DCR-FR-WBJL: Accept the rest reads the changes once, after its last decision.
         if (options?.reread !== false) rereadHunks(id, source);
         return true;
       } catch (e) {

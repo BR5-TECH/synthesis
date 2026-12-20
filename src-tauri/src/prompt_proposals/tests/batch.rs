@@ -339,3 +339,107 @@ fn a_batch_of_many_hunks_lands_as_one_write() {
     assert_eq!(outcome.proposal.counts.accepted, 150);
     assert_eq!(Fixture::decided_events(&seen), 2, "the commit and the settled record");
 }
+
+// PCP-FR-ZIHB, PCP-FR-RSLV: after the author rejected a hunk, a batch of the
+// rest leaves it rejected, resolves the proposal, and counts it as rejected.
+#[test]
+fn a_rejected_hunk_stays_rejected_when_the_rest_are_accepted() {
+    let f = Fixture::new();
+    let (recorded, ids) = three_hunks(&f);
+    f.reject_hunk(&recorded.id, &ids[1]).expect("rejected");
+    let rejected_at = read_proposal(&f.root, &recorded.id).unwrap().ledger[1].decided_at.clone();
+
+    let rest = vec![ids[0].clone(), ids[2].clone()];
+    let outcome = f.accept_batch(&recorded.id, &rest).expect("accepted");
+
+    assert!(outcome.resolved);
+    assert_eq!(outcome.proposal.ledger[1].state, HunkState::Rejected);
+    assert_eq!(outcome.proposal.ledger[1].decided_at, rejected_at);
+    assert_eq!(
+        f.artifact_body(),
+        "# Careful review\n\n## Steps\n\nRead the file, summarise it and file two notes.\n"
+    );
+    let body = f.discussion().comments.last().expect("comment").body.clone();
+    assert!(body.contains("2 accepted, 1 rejected"), "{body}");
+}
+
+// PCP-FR-16: a resolved discussion refuses a batch before anything is written.
+#[test]
+fn a_resolved_discussion_refuses_a_batch_and_writes_nothing() {
+    let f = Fixture::new();
+    let (recorded, ids) = three_hunks(&f);
+    f.resolve_conversation();
+    let seen = f.watch();
+
+    assert_eq!(f.accept_batch(&recorded.id, &ids).unwrap_err(), comments::ERR_DISCUSSION_RESOLVED);
+    assert_eq!(f.artifact_body(), ORIGINAL);
+    assert_eq!(read_proposal(&f.root, &recorded.id).unwrap(), recorded);
+    assert_eq!(Fixture::decided_events(&seen), 0);
+}
+
+// PCP-FR-14: a batch is refused while an acceptance of the proposal runs.
+#[test]
+fn a_batch_is_refused_while_an_acceptance_runs() {
+    let f = Fixture::new();
+    let (recorded, ids) = three_hunks(&f);
+    let _running = try_acceptance_slot(&recorded.id).expect("slot");
+
+    assert_eq!(f.accept_batch(&recorded.id, &ids).unwrap_err(), ERR_ACCEPTANCE_IN_PROGRESS);
+    assert_eq!(f.artifact_body(), ORIGINAL);
+    assert_eq!(read_proposal(&f.root, &recorded.id).unwrap(), recorded);
+}
+
+// PCP-FR-14: a batch whose file write fails at the commit point puts every
+// named hunk back to its prior row, a rejected one included, and leaves no
+// journal.
+#[cfg(unix)]
+#[test]
+fn a_failed_write_rolls_back_every_hunk_of_the_batch() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new();
+    let (recorded, ids) = three_hunks(&f);
+    f.reject_hunk(&recorded.id, &ids[1]).expect("rejected");
+    let standing = read_proposal(&f.root, &recorded.id).unwrap();
+    let dir = f.root.path().join("prompts");
+    let restore = std::fs::metadata(&dir).unwrap().permissions();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o500)).unwrap();
+
+    let result = f.accept_batch(&recorded.id, &ids);
+    // Restored before any assertion, so a failing one leaves no locked folder.
+    std::fs::set_permissions(&dir, restore).unwrap();
+    let refused = result.expect_err("the write cannot land");
+
+    assert_eq!(refused, ERR_WRITE_FAILED);
+    assert_eq!(f.artifact_body(), ORIGINAL);
+    let after = read_proposal(&f.root, &recorded.id).unwrap();
+    assert_eq!(after.ledger, standing.ledger);
+    assert!(!after.comment_owed);
+    assert!(!f.folder_files().iter().any(|n| n.ends_with(".journal") || n.ends_with(".prior")));
+}
+
+// PCP-FR-ZIHB, PCP-FR-HLDQ, PCP-FR-RSLV: the author's full mix — one hunk
+// rejected, one held for discussion, one pending. A batch of the held and the
+// pending hunk accepts both, leaves the rejected one as it was, and resolves
+// the proposal.
+#[test]
+fn a_batch_of_the_rest_accepts_a_held_hunk_and_keeps_the_rejected_one() {
+    let f = Fixture::new();
+    let (recorded, ids) = three_hunks(&f);
+    f.reject_hunk(&recorded.id, &ids[0]).expect("rejected");
+    hold_hunk_impl(&f.root, &recorded.id, &ids[1], true).expect("held");
+    let rejected = read_proposal(&f.root, &recorded.id).unwrap().ledger[0].clone();
+
+    let outcome = f.accept_batch(&recorded.id, &ids[1..]).expect("accepted");
+
+    assert!(outcome.stopped.is_none());
+    assert!(outcome.resolved);
+    assert_eq!(outcome.proposal.ledger[0], rejected, "the rejected row is untouched");
+    assert_eq!(outcome.proposal.ledger[1].state, HunkState::Accepted);
+    assert_eq!(outcome.proposal.ledger[2].state, HunkState::Accepted);
+    assert_eq!(
+        f.artifact_body(),
+        "# Review\n\n## Steps\n\nRead the whole file, summarise it and file two notes.\n"
+    );
+    let body = f.discussion().comments.last().expect("comment").body.clone();
+    assert!(body.contains("2 accepted, 1 rejected"), "{body}");
+}

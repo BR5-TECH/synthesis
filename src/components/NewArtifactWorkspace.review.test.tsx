@@ -163,7 +163,7 @@ const HUNKS = {
 
 /**
  * The backend, with each decision routed through `onDecide` so a case can
- * refuse one and take the others. DCR-FR-CXZG: Accept all goes through
+ * refuse one and take the others. DCR-FR-CXZG: Accept the rest goes through
  * `onBatch`, which throws the refusal of the first change or adds to the outcome.
  */
 function backend(opts: {
@@ -340,7 +340,7 @@ describe("deciding one change at a time (DCR-FR-13, DCR-FR-14, DCR-FR-20)", () =
 });
 
 describe("the whole-proposal actions (DCR-FR-CXZG)", () => {
-  it("DCR-FR-CXZG, PCP-FR-XTSA: Accept all asks for every change in one call, in order, and the review moves to the change that stopped it", async () => {
+  it("DCR-FR-CXZG, PCP-FR-XTSA: Accept the rest asks for every change in one call, in order, and the review moves to the change that stopped it", async () => {
     // The author has to see exactly what landed and what did not.
     backend({
       onBatch: () => ({
@@ -354,7 +354,7 @@ describe("the whole-proposal actions (DCR-FR-CXZG)", () => {
     renderWorkspace();
     const bar = await reviewing();
 
-    await userEvent.click(within(bar).getByRole("button", { name: "Accept all" }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Accept the rest" }));
 
     // DCR-FR-16: the refusal says what happened, in words.
     expect(await screen.findByRole("alert")).toHaveTextContent(/no longer in the prompt/i);
@@ -420,7 +420,7 @@ describe("the discussion after a decision (DCR-FR-15, CVP-FR-CUKV)", () => {
     expect(getDiscussionSession("t1").atTail).toBe(true);
   });
 
-  it("DCR-FR-CXZG, CVP-FR-CUKV: an Accept all that stops at a refusal asks once for the batch that landed", async () => {
+  it("DCR-FR-CXZG, CVP-FR-CUKV: an Accept the rest that stops at a refusal asks once for the batch that landed", async () => {
     backend({
       onBatch: () => ({ stopped: { hunkId: "h2", error: "anchor_lost" } }),
     });
@@ -428,14 +428,14 @@ describe("the discussion after a decision (DCR-FR-15, CVP-FR-CUKV)", () => {
     const bar = await reviewing();
     setDiscussionScroll("t1", 100, false);
 
-    await userEvent.click(within(bar).getByRole("button", { name: "Accept all" }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Accept the rest" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/no longer in the prompt/i);
     // One batch is one decision of the author, so it asks once.
     expect(getDiscussionSession("t1")).toMatchObject({ atTail: true, footRequest: 1 });
   });
 
-  it("DCR-FR-CXZG, PCP-FR-XTSA, CVP-FR-CUKV: an Accept all refused at its first change accepts nothing and leaves the discussion where the author left it", async () => {
+  it("DCR-FR-CXZG, PCP-FR-XTSA, CVP-FR-CUKV: an Accept the rest refused at its first change accepts nothing and leaves the discussion where the author left it", async () => {
     backend({
       onBatch: () => {
         throw "anchor_lost";
@@ -446,7 +446,7 @@ describe("the discussion after a decision (DCR-FR-15, CVP-FR-CUKV)", () => {
     setDiscussionScroll("t1", 100, false);
     const historyBefore = callsTo("list_draft_history").length;
 
-    await userEvent.click(within(bar).getByRole("button", { name: "Accept all" }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Accept the rest" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/no longer in the prompt/i);
     expect(callsTo("accept_draft_change_hunks")).toHaveLength(1);
@@ -647,7 +647,7 @@ describe("an edit to a change (DCR-FR-25, DCR-FR-29)", () => {
     // The chip's actions are off while the conflict stands, so the decision is
     // asked for by the route that stays live: the whole-proposal action.
     const bar = screen.getByRole("region", { name: "Proposed edits" });
-    fireEvent.click(within(bar).getByRole("button", { name: "Accept all" }));
+    fireEvent.click(within(bar).getByRole("button", { name: "Accept the rest" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /rewritten elsewhere/i,

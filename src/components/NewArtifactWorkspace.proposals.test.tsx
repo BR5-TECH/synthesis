@@ -159,7 +159,7 @@ describe("a proposed change (NAW-FR-35)", () => {
     // there is a proposal — the author activates nothing to get it.
     const bar = await screen.findByRole("region", { name: "Proposed edits" });
     expect(bar).toHaveTextContent(/reviewing edit 1 of 1/);
-    expect(within(bar).getByRole("button", { name: "Accept all" })).toBeEnabled();
+    expect(within(bar).getByRole("button", { name: "Accept the rest" })).toBeEnabled();
     expect(within(bar).getByRole("button", { name: "Reject all" })).toBeEnabled();
 
     // DCR-FR-01: no modal and no scrim over the tab. Asserted as *no dialog and
@@ -294,7 +294,7 @@ describe("a proposed change (NAW-FR-35)", () => {
       (c) => c[0] === "load_draft_file_contents",
     ).length;
     await userEvent.click(
-      within(bar).getByRole("button", { name: "Accept all" }),
+      within(bar).getByRole("button", { name: "Accept the rest" }),
     );
 
     // DCR-FR-CXZG: one batch call, which names the one change of the proposal.

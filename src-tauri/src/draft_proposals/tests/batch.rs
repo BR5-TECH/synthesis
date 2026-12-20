@@ -264,3 +264,124 @@ fn a_change_named_twice_is_applied_once() {
     assert_eq!(outcome.proposal.state, ProposalState::Accepted);
     assert_eq!(f.file_body(), "# Better spec\n\nThe revised three sections.\n");
 }
+
+// DCP-FR-DRYI, DCP-FR-15: after the author rejected a change, a batch of the
+// rest leaves it rejected, resolves the proposal, and counts it as rejected.
+#[test]
+fn a_rejected_change_stays_rejected_when_the_rest_are_accepted() {
+    let f = Fixture::new();
+    let (p, ids) = three_changes(&f);
+    f.reject_hunk(&p.id, &ids[1]).expect("rejected");
+    let rejected = f.reread(&p.id).ledger[1].clone();
+
+    let outcome = f.accept_batch(&p.id, &[ids[0].clone(), ids[2].clone()]).expect("accepted");
+
+    assert_eq!(outcome.proposal.state, ProposalState::Accepted);
+    assert_eq!(outcome.proposal.ledger[1], rejected, "the rejected row is untouched");
+    assert_eq!(f.history().len(), 2, "the Original and one version");
+    assert_eq!(f.file_body(), "# Better spec\n\nThe original three sections.\n");
+    let body = f.discussion().comments.last().expect("comment").body.clone();
+    assert!(body.contains("2 accepted, 1 rejected"), "{body}");
+}
+
+impl Fixture {
+    /// Nothing of the draft moved: the prompt, the History, and the record.
+    fn assert_nothing_written(&self, p: &DraftChangeProposal) {
+        assert_eq!(self.file_body(), ORIGINAL, "the prompt is unchanged");
+        assert!(self.history().is_empty(), "no version was recorded");
+        assert_eq!(self.reread(&p.id).ledger, p.ledger, "no change moved");
+    }
+}
+
+// DCP-FR-15: a resolved discussion refuses a batch before anything is written.
+#[test]
+fn a_resolved_discussion_refuses_a_batch() {
+    let f = Fixture::new();
+    let (p, ids) = three_changes(&f);
+    f.resolve_conversation();
+    assert_eq!(f.accept_batch(&p.id, &ids).unwrap_err(), comments::ERR_DISCUSSION_RESOLVED);
+    f.assert_nothing_written(&p);
+}
+
+// DRS-FR-QPSC: a GitHub-shadow draft refuses a batch before anything is
+// written.
+#[test]
+fn a_shadow_draft_refuses_a_batch() {
+    let f = Fixture::new();
+    let (p, ids) = three_changes(&f);
+    drafts::mark_github_shadow_for_test(
+        &f.root,
+        &f.draft_id,
+        drafts::GithubIssueLink {
+            repository_host: "github.com".into(),
+            repository_owner: "acme".into(),
+            repository_name: "widgets".into(),
+            issue_number: 4,
+            issue_url: "https://github.com/acme/widgets/issues/4".into(),
+            project_node_id: "PVT_1".into(),
+            claim_state: drafts::GithubClaimState::Claimed,
+        },
+    );
+    assert_eq!(f.accept_batch(&p.id, &ids).unwrap_err(), drafts::ERR_GITHUB_SHADOW);
+    f.assert_nothing_written(&p);
+}
+
+// DCP-FR-18: a prompt renamed since the proposal refuses a batch, and no file
+// is written at either path.
+#[test]
+fn a_renamed_prompt_refuses_a_batch() {
+    let f = Fixture::new();
+    let (p, ids) = three_changes(&f);
+    drafts::rename_draft_impl(&f.root, &f.draft_id, "overview").expect("rename");
+    assert_eq!(f.accept_batch(&p.id, &ids).unwrap_err(), ERR_PATH_MISSING);
+    assert!(f.history().is_empty(), "no version was recorded");
+    assert_eq!(f.reread(&p.id).ledger, p.ledger, "no change moved");
+    assert!(drafts::load_draft_file_impl(&f.root, &f.draft_id, FILE).is_err());
+}
+
+// DCP-FR-DRYI, DCP-FR-PWSF: the author's full mix — one change rejected, one
+// held for discussion, one pending. A batch of the held and the pending change
+// accepts both and leaves the rejected one as it was.
+#[test]
+fn a_batch_of_the_rest_accepts_a_held_change_and_keeps_the_rejected_one() {
+    let f = Fixture::new();
+    let (p, ids) = three_changes(&f);
+    f.reject_hunk(&p.id, &ids[0]).expect("rejected");
+    crate::draft_proposals::set_hunk_state(
+        &f.root,
+        &f.draft_id,
+        &p.id,
+        &ids[1],
+        HunkState::Discussing,
+    )
+    .expect("held");
+    let rejected = f.reread(&p.id).ledger[0].clone();
+
+    let outcome = f.accept_batch(&p.id, &ids[1..]).expect("accepted");
+
+    assert!(outcome.stopped.is_none());
+    assert_eq!(outcome.proposal.state, ProposalState::Accepted);
+    assert_eq!(outcome.proposal.ledger[0], rejected, "the rejected row is untouched");
+    assert_eq!(outcome.proposal.ledger[1].state, HunkState::Accepted);
+    assert_eq!(f.file_body(), "# Spec\n\nThe revised three sections.\n");
+    assert_eq!(f.history().len(), 2, "the Original and one version");
+}
+
+// DCP-FR-DRYI, DCP-FR-QLMH: the one change of a proposal an older build wrote
+// is accepted by a batch on the ordinary terms, with one version.
+#[test]
+fn a_batch_accepts_the_one_change_of_a_legacy_proposal() {
+    let f = Fixture::new();
+    let p = f.propose_hunks(FILE, &[replace("original", "revised")]).expect("recorded");
+    super::hunk_reads::make_legacy(&f, &p.id, "# Spec\n\nThe whole thing, rewritten.\n");
+    super::hunk_reads::strip_to_old_record(&f, &p.id);
+    let read = crate::draft_proposals::load_hunks_impl(&f.root, &p.id).expect("hunks");
+    assert!(read.legacy);
+    let hunk_id = read.hunks[0].id.clone();
+
+    let outcome = f.accept_batch(&p.id, &[hunk_id]).expect("accepted");
+
+    assert_eq!(outcome.proposal.state, ProposalState::Accepted);
+    assert_eq!(f.file_body(), "# Spec\n\nThe whole thing, rewritten.\n");
+    assert_eq!(f.history().len(), 2, "the Original and one version");
+}

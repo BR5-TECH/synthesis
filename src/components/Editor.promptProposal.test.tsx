@@ -114,7 +114,7 @@ interface Backend {
   /** What each decision answers; a string is a typed refusal. */
   accept: (hunkId: string) => PromptDecisionOutcome | string;
   /**
-   * PCP-FR-ZIHB / PCP-FR-XTSA: what Accept all answers for the changes it
+   * PCP-FR-ZIHB / PCP-FR-XTSA: what Accept the rest answers for the changes it
    * names. A string is the typed refusal of the first change.
    */
   acceptMany: (hunkIds: string[]) => PromptDecisionOutcome | string;
@@ -249,7 +249,7 @@ describe("PCR-FR-QHZN: the review renders in place", () => {
     // DCR-FR-27: said about the file, in the draft's words.
     expect(screen.getByTestId("review-standing")).toHaveTextContent("The file has not changed.");
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("button", { name: "Accept all" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Accept the rest" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Reject all" })).toBeEnabled();
   });
 
@@ -340,7 +340,7 @@ describe("PCR-FR-LAGZ: a change accepted elsewhere", () => {
 });
 
 describe("PCR-FR-AXPW: deciding one change", () => {
-  it("PCR-FR-AXPW, DCR-FR-CXZG, PCP-FR-ZIHB: Accept all accepts every change with one accept_prompt_change_hunks call, then resets the session to the file", async () => {
+  it("PCR-FR-AXPW, DCR-FR-CXZG, PCP-FR-ZIHB: Accept the rest accepts every change with one accept_prompt_change_hunks call, then resets the session to the file", async () => {
     withMd();
     backend.acceptMany = () => {
       backend.bodies[MD] = MD_BODY.replace("The original line.", "A better line.").replace(
@@ -354,7 +354,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     const loadsBefore = callsTo("load_artifact_contents_by_id").length;
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+      fireEvent.click(screen.getByRole("button", { name: "Accept the rest" }));
     });
 
     // PCP-FR-ZIHB: one call names every undecided change, in proposal order.
@@ -373,7 +373,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     expect(sessions.get(MD)?.dirty).toBe(false);
   });
 
-  it("PCR-FR-AXPW, MBW-FR-DBGA, PCP-FR-ZIHB: Accept all on a main branch asks for the confirmation once, a cancel accepts nothing and lifts the quiesce, and a confirm accepts every change in one call", async () => {
+  it("PCR-FR-AXPW, MBW-FR-DBGA, PCP-FR-ZIHB: Accept the rest on a main branch asks for the confirmation once, a cancel accepts nothing and lifts the quiesce, and a confirm accepts every change in one call", async () => {
     const reads = scriptedReads(mainGuard());
     withMd();
     backend.acceptMany = () => {
@@ -385,7 +385,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     await screen.findByRole("region", { name: "Proposed edits" });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+      fireEvent.click(screen.getByRole("button", { name: "Accept the rest" }));
     });
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("You asked to accept a change.");
@@ -395,7 +395,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     expect(callsTo("accept_prompt_change_hunks")).toHaveLength(0);
     expect(sessions.get(MD)?.quiesced).toBeFalsy();
 
-    const acceptAll = screen.getByRole("button", { name: "Accept all" });
+    const acceptAll = screen.getByRole("button", { name: "Accept the rest" });
     await waitFor(() => expect(acceptAll).toBeEnabled());
     await act(async () => {
       fireEvent.click(acceptAll);
@@ -420,7 +420,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     await screen.findByRole("region", { name: "Proposed edits" });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+      fireEvent.click(screen.getByRole("button", { name: "Accept the rest" }));
     });
     await screen.findByRole("dialog");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -440,7 +440,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     await waitFor(() => expect(sessions.get(MD)?.buffer).toContain("The accepted line."));
   });
 
-  it("PCR-FR-AXPW, EDT-FR-81, PCP-FR-ZIHB: an unsaved edit is written before Accept all asks for the acceptance", async () => {
+  it("PCR-FR-AXPW, EDT-FR-81, PCP-FR-ZIHB: an unsaved edit is written before Accept the rest asks for the acceptance", async () => {
     withMd();
     renderTab(MD, sessions);
     await screen.findByRole("region", { name: "Proposed edits" });
@@ -451,7 +451,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+      fireEvent.click(screen.getByRole("button", { name: "Accept the rest" }));
     });
     await waitFor(() => expect(callsTo("accept_prompt_change_hunks")).toHaveLength(1));
     const calls = order();
@@ -461,7 +461,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     );
   });
 
-  it("DCR-FR-CXZG, PCP-FR-XTSA, PCR-FR-AXPW: an Accept all that stops at a refused change says the refusal in the file's words and moves the review to that change", async () => {
+  it("DCR-FR-CXZG, PCP-FR-XTSA, PCR-FR-AXPW: an Accept the rest that stops at a refused change says the refusal in the file's words and moves the review to that change", async () => {
     withMd();
     // PCP-FR-XTSA: the first change landed, and the second stopped the batch.
     backend.acceptMany = () => ({
@@ -473,7 +473,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     const reads = callsTo("load_artifact_contents_by_id").length;
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+      fireEvent.click(screen.getByRole("button", { name: "Accept the rest" }));
     });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -495,7 +495,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     expect(sessions.get(MD)?.quiesced).toBe(false);
   });
 
-  it("DCR-FR-CXZG, PCP-FR-XTSA, PCR-FR-AXPW: an Accept all refused at its first change accepts nothing, says the refusal in the file's words, and resets nothing", async () => {
+  it("DCR-FR-CXZG, PCP-FR-XTSA, PCR-FR-AXPW: an Accept the rest refused at its first change accepts nothing, says the refusal in the file's words, and resets nothing", async () => {
     withMd();
     // PCP-FR-XTSA: a refused first change refuses the whole call.
     backend.acceptMany = () => "anchor_lost";
@@ -504,7 +504,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     const loadsBefore = callsTo("load_artifact_contents_by_id").length;
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+      fireEvent.click(screen.getByRole("button", { name: "Accept the rest" }));
     });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -536,7 +536,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     expect(callsTo("accept_prompt_change_hunks")).toHaveLength(0);
   });
 
-  it("PCR-FR-14, PCP-FR-ZIHB: an Accept all that leaves a change undecided dispatches nothing; the one that resolves the proposal dispatches", async () => {
+  it("PCR-FR-14, PCP-FR-ZIHB: an Accept the rest that leaves a change undecided dispatches nothing; the one that resolves the proposal dispatches", async () => {
     withMd();
     // The first batch stops at h2, so the proposal stays open. The second
     // batch names h2 alone and resolves the proposal.
@@ -548,13 +548,13 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     await screen.findByRole("region", { name: "Proposed edits" });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+      fireEvent.click(screen.getByRole("button", { name: "Accept the rest" }));
     });
     // The stated refusal shows that the first batch has ended.
     await screen.findByRole("alert");
     expect(dispatchMock).not.toHaveBeenCalled();
 
-    const acceptAll = screen.getByRole("button", { name: "Accept all" });
+    const acceptAll = screen.getByRole("button", { name: "Accept the rest" });
     await waitFor(() => expect(acceptAll).toBeEnabled());
     await act(async () => {
       fireEvent.click(acceptAll);
@@ -575,7 +575,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     expect(decision.commentId).toBe("c-decision");
   });
 
-  it("PCR-FR-15, PCP-FR-ZIHB: an Accept all whose comment is owed says so at the foot of the column and retries the comment alone", async () => {
+  it("PCR-FR-15, PCP-FR-ZIHB: an Accept the rest whose comment is owed says so at the foot of the column and retries the comment alone", async () => {
     withMd(["pending"]);
     backend.hunks = { hunks: [MD_HUNKS[0]], resolutions: [], checksum: "hk-1", legacy: false };
     backend.acceptMany = () => "acceptance_incomplete";
@@ -583,7 +583,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     await screen.findByRole("region", { name: "Proposed edits" });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+      fireEvent.click(screen.getByRole("button", { name: "Accept the rest" }));
     });
     // The record the backend reports past the commit point.
     await act(async () => {

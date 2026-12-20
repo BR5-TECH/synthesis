@@ -1,5 +1,5 @@
 /**
- * Accept all is one batch call for a kind that has one (DCR-FR-CXZG,
+ * Accept the rest is one batch call for a kind that has one (DCR-FR-CXZG,
  * DCR-FR-WBJL): one call with every undecided change in order, one read of the
  * changes after it, and a stop that the review states and moves to.
  */
@@ -12,7 +12,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
 
-import type { BatchStop } from "../../types";
+import type { BatchStop, HunkState } from "../../types";
 import { resetLogBufferForTest } from "../../logging";
 import { CandidateBufferStore, hunkKey } from "../../state/candidateBuffers";
 import { resetDraftDiscussions } from "../../state/draftDiscussion";
@@ -32,6 +32,7 @@ type Answer = BatchStop | undefined | null;
 function setup(
   answer: (ids: string[]) => Promise<Answer>,
   save: () => Promise<{ checksum: string }> = () => Promise.reject(new Error("no write expected")),
+  states: HunkState[] = Array.from({ length: COUNT }, () => "pending" as const),
 ) {
   const buffers = new CandidateBufferStore({ save, staleError: "candidate_stale" });
   const kind: ProposalReviewKind<ReturnType<typeof proposalOf>> = {
@@ -44,7 +45,7 @@ function setup(
     decline: vi.fn(async () => {}),
     message: (error) => `said: ${error}`,
   };
-  const proposal = proposalOf(Array.from({ length: COUNT }, () => "pending" as const));
+  const proposal = proposalOf(states);
   const hook = renderHook(() =>
     useProposalReview({
       kind,
@@ -79,7 +80,7 @@ beforeEach(() => {
   });
 });
 
-describe("Accept all as one batch (DCR-FR-CXZG)", () => {
+describe("Accept the rest as one batch (DCR-FR-CXZG)", () => {
   it("DCR-FR-CXZG, DCR-FR-WBJL: makes one call with every undecided change in order and reads once after it", async () => {
     const { hook, kind } = setup(async () => undefined);
     await waitFor(() => expect(hook.result.current?.hunks).toHaveLength(COUNT));
@@ -153,6 +154,31 @@ describe("Accept all as one batch (DCR-FR-CXZG)", () => {
     await act(async () => finish?.());
     await idle();
     expect(loads()).toHaveLength(2);
+  });
+
+  it("DCR-FR-CXZG: Accept the rest names only the undecided changes, held ones included, in proposal order", async () => {
+    // The author rejected two changes and held one for discussion; one is
+    // accepted already and the agent withdrew one.
+    const states: HunkState[] = [
+      "rejected",
+      "pending",
+      "accepted",
+      "discussing",
+      "withdrawn",
+      "rejected",
+      "pending",
+      ...Array.from({ length: COUNT - 7 }, () => "accepted" as const),
+    ];
+    const { hook, kind } = setup(async () => undefined, undefined, states);
+    // The withdrawn change is hidden from the review (DCR-FR-OZVU).
+    await waitFor(() => expect(hook.result.current?.hunks).toHaveLength(COUNT - 1));
+
+    await act(async () => bar(hook.result.current).onAcceptAll());
+
+    await waitFor(() => expect(kind.acceptMany).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(kind.acceptMany!).mock.calls[0][1]).toEqual(["h2", "h4", "h7"]);
+    expect(kind.decide).not.toHaveBeenCalled();
+    expect(bar(hook.result.current).error).toBeNull();
   });
 
   it("DCR-FR-26, DCR-FR-CXZG: an edit that cannot be written ends the batch before its change", async () => {

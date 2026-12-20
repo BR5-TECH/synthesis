@@ -1,5 +1,5 @@
 /**
- * Accept all of a kind that has no batch operation, which decides the changes
+ * Accept the rest of a kind that has no batch operation, which decides the changes
  * one by one, reads the proposal's changes once (DCR-FR-WBJL), and a single
  * decision reads them once (DCR-FR-WBJL, DCR-FR-QMTZ). The batch of a kind
  * that has one is in `useProposalReview.batch.test.tsx`.
@@ -89,7 +89,7 @@ beforeEach(() => {
   });
 });
 
-describe("Accept all of a proposal with many changes, one by one", () => {
+describe("Accept the rest of a proposal with many changes, one by one", () => {
   it("DCR-FR-CXZG, DCR-FR-WBJL: decides every change and reads the changes once after the last", async () => {
     const { hook, kind, accepted } = setup();
     await waitFor(() => expect(hook.result.current?.hunks).toHaveLength(COUNT));
@@ -162,7 +162,7 @@ describe("Accept all of a proposal with many changes, one by one", () => {
     expect(loads()).toHaveLength(2);
   });
 
-  it("DCR-FR-WBJL: the events of the decisions of Accept all start no read, whatever their number", async () => {
+  it("DCR-FR-WBJL: the events of the decisions of Accept the rest start no read, whatever their number", async () => {
     // Each decision is reported at once, as the backend does, and the store
     // reads again on every report.
     const { hook, accepted } = setup(null, (id) => rereadHunks(id));
@@ -177,7 +177,7 @@ describe("Accept all of a proposal with many changes, one by one", () => {
     expect(loads()).toHaveLength(2);
   });
 
-  it("DCR-FR-WBJL: a decision of Accept all that throws ends the hold and reads once", async () => {
+  it("DCR-FR-WBJL: a decision of Accept the rest that throws ends the hold and reads once", async () => {
     const { hook, kind } = setup();
     await waitFor(() => expect(hook.result.current?.hunks).toHaveLength(COUNT));
     let decided = 0;
@@ -200,7 +200,7 @@ describe("Accept all of a proposal with many changes, one by one", () => {
     expect(loads()).toHaveLength(3);
   });
 
-  it("DCR-FR-WBJL: an Accept all with nothing to decide reads nothing", async () => {
+  it("DCR-FR-WBJL: an Accept the rest with nothing to decide reads nothing", async () => {
     const { hook, kind } = setup();
     await waitFor(() => expect(hook.result.current?.hunks).toHaveLength(COUNT));
     // A proposal whose changes are all decided offers nothing to accept.

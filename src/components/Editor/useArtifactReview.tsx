@@ -102,7 +102,7 @@ export function useArtifactReview({
           api.acceptPromptChangeHunk(pending.id, hunkId),
         )) !== null;
       },
-      // DCR-FR-CXZG / PCP-FR-ZIHB: Accept all is one acceptance, so the file
+      // DCR-FR-CXZG / PCP-FR-ZIHB: Accept the rest is one acceptance, so the file
       // is written once and the session reset once.
       acceptMany: async (pending, hunkIds) => {
         const outcome = await accept(pending, hunkIds, () =>

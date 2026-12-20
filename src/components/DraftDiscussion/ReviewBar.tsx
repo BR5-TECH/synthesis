@@ -168,7 +168,7 @@ export function ReviewBar({
         </div>
         <div className="spacer" />
         {/* DCR-FR-CXZG: the convenience path, not the primary one. Reject all
-            is one operation; Accept all is one batch that applies the changes
+            is one operation; Accept the rest is one batch that applies the changes
             in order and stops at the first it cannot apply, which is why the
             two are not a pair of equal weights.
 
@@ -190,7 +190,7 @@ export function ReviewBar({
             disabled={busy || left === 0}
             onClick={onAcceptAll}
           >
-            Accept all
+            Accept the rest
           </button>
         </div>
       </div>

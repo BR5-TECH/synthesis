@@ -1,6 +1,7 @@
 //! The field rules of `FGV-flow-graph-validation.md` on typed values: a
 //! footprint (FGV-FR-RQEM), a list of references (FGV-FR-JDGO), draft links
-//! (FGV-FR-CTFX), and the ends of an edge (FGV-FR-11).
+//! (FGV-FR-CTFX), the ends of an edge (FGV-FR-11), a release (FGV-FR-ZUMC), and
+//! an HLD citation (FGV-FR-PHDV).
 //!
 //! The validator reads raw JSON and uses these rules for the parts that are
 //! not about shape. The per-machine overlay of `DMS-delivery-machine-state.md`
@@ -124,6 +125,41 @@ pub fn check_edge_ends<'a>(
             out.push(FlowViolation::doc(
                 "duplicate_edge",
                 format!("{label} joins `{from}` and `{to}`, which an earlier edge joins"),
+            ));
+        }
+    }
+}
+
+/// FGV-FR-ZUMC: `invalid_release` on a `release` that is empty once trimmed.
+pub fn check_release(item_id: &str, release: &str, out: &mut Vec<FlowViolation>) {
+    if release.trim().is_empty() {
+        out.push(FlowViolation::element(
+            "invalid_release",
+            item_id,
+            format!("item `{item_id}` has a `release` that is empty"),
+        ));
+    }
+}
+
+/// FGV-FR-PHDV: whether one HLD citation entry is a feature ID in form: not
+/// empty, and with no space. An ID that is in no HLD file is not refused.
+pub fn hld_entry_ok(entry: &str) -> bool {
+    !entry.is_empty() && !entry.chars().any(char::is_whitespace)
+}
+
+/// FGV-FR-PHDV: `invalid_hld_citation` on each entry of the `hld` list of the
+/// item `item_id` that is empty, holds a space, or repeats an earlier entry.
+pub fn check_hld_citation(item_id: &str, entries: &[String], out: &mut Vec<FlowViolation>) {
+    let mut seen = HashSet::new();
+    for entry in entries {
+        if !hld_entry_ok(entry) || !seen.insert(entry.as_str()) {
+            out.push(FlowViolation::element(
+                "invalid_hld_citation",
+                item_id,
+                format!(
+                    "item `{item_id}` has an HLD citation `{entry}` that is empty, \
+                     holds a space, or repeats"
+                ),
             ));
         }
     }

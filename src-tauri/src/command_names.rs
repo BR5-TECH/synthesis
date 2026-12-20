@@ -297,6 +297,12 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "load_github_delivery_plan",
     "apply_github_delivery_edit",
     "read_github_plan_issue",
+    // Factory settings (FOR-factory-orchestrator.md FOR-FR-KQRA) and HLD index (HLI-hld-index.md).
+    "get_factory_settings",
+    "set_factory_settings",
+    "load_hld_index",
+    "load_hld_trace",
+    "load_hld_gaps",
     "open_tracker_link",
     // Held project close / application quit (SNV-FR-25 / SNV-FR-26 / EDT-FR-33).
     "close_project",

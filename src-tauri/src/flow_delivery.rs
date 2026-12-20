@@ -18,7 +18,9 @@ use serde::Serialize;
 
 use crate::delivery::settings::DeliverySourceChoice;
 use crate::drafts::{DraftStatus, DraftSummary};
-use crate::flow_validation::model::{parse_valid, EdgeType, FlowDocument, Hierarchy, Item};
+use crate::flow_validation::model::{
+    parse_valid, EdgeType, FlowDocument, Hierarchy, Item, Kind, Priority,
+};
 use crate::flow_validation::ValidationReport;
 use crate::graduation::GraduationRunState;
 use crate::logging::{log_info, log_warn, Domain, BUFFER};
@@ -106,6 +108,14 @@ pub struct ItemDeliveryState {
     pub blocked: bool,
     pub blocked_by: Vec<String>,
     pub leaf_counts: Option<LeafCounts>,
+    /// FDL-FR-GYWL: the release name, or `None`.
+    pub release: Option<String>,
+    /// FDL-FR-SWOI: the item's own priority, `normal` where it has none.
+    pub priority: Priority,
+    /// FDL-FR-LKBF: the HLD feature IDs the item cites.
+    pub hld: Vec<String>,
+    /// FDL-FR-LKBF: true where `hld` comes from a feature ancestor.
+    pub hld_inherited: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -333,11 +343,13 @@ pub fn delivery_state_with_tracker(
         states.insert(&item.id, container_state(tracker.get(&item.id), &leaves));
     }
 
+    let items_by_id: HashMap<&str, &Item> = doc.items.iter().map(|i| (i.id.as_str(), i)).collect();
     let items = doc
         .items
         .iter()
         .map(|item| {
             let state = states[item.id.as_str()];
+            let (hld, hld_inherited) = item_hld(item, &hierarchy, &items_by_id);
             // FDL-FR-PXHL: blocks edges into the item or an ancestor whose
             // `from` is not finished. FDL-FR-PRED: relates edges never block.
             let mut targets = hierarchy.ancestors(&item.id);
@@ -377,10 +389,55 @@ pub fn delivery_state_with_tracker(
                 blocked: external || by_status || !blocked_by.is_empty(),
                 blocked_by,
                 leaf_counts: counts.remove(item.id.as_str()),
+                release: item_release(item, &hierarchy, &items_by_id),
+                priority: item.priority.unwrap_or_default(),
+                hld,
+                hld_inherited,
             }
         })
         .collect();
     FlowDeliveryState { items }
+}
+
+/// FDL-FR-GYWL: the release of `item`. A defect that names a release is in
+/// that release directly. Every other item takes the release of its nearest
+/// milestone, which is the item itself for a milestone.
+pub fn item_release(
+    item: &Item,
+    hierarchy: &Hierarchy<'_>,
+    by_id: &HashMap<&str, &Item>,
+) -> Option<String> {
+    if item.kind == Kind::Defect && item.release.is_some() {
+        return item.release.clone();
+    }
+    std::iter::once(item.id.as_str())
+        .chain(hierarchy.ancestors(&item.id))
+        .filter_map(|id| by_id.get(id))
+        .find(|i| i.kind == Kind::Milestone)
+        .and_then(|m| m.release.clone())
+}
+
+/// FDL-FR-LKBF: the HLD citation of `item`, and whether it comes from a
+/// feature ancestor. A task or a defect with no citation of its own takes the
+/// citation of its nearest feature ancestor.
+pub fn item_hld(
+    item: &Item,
+    hierarchy: &Hierarchy<'_>,
+    by_id: &HashMap<&str, &Item>,
+) -> (Vec<String>, bool) {
+    let own = item.hld.clone().unwrap_or_default();
+    if !own.is_empty() || item.kind.is_container() {
+        return (own, false);
+    }
+    let inherited = hierarchy
+        .ancestors(&item.id)
+        .into_iter()
+        .filter_map(|id| by_id.get(id))
+        .find(|i| i.kind == Kind::Feature)
+        .and_then(|f| f.hld.clone())
+        .unwrap_or_default();
+    let from_ancestor = !inherited.is_empty();
+    (inherited, from_ancestor)
 }
 
 /// The active worktree's drafts, with their graduation runs attached
@@ -608,6 +665,8 @@ fn delivery_flow_id<R: tauri::Runtime>(
 
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod tests_fields;
 #[cfg(test)]
 mod tests_tracker;
 #[cfg(test)]

@@ -644,7 +644,7 @@ fn milestones_are_answered_for_each_source() {
     assert_eq!(
         none,
         json!({ "source": { "kind": "none", "reason": "no_source" }, "planName": null,
-                             "milestones": [], "readAt": null, "stale": false })
+                             "milestones": [], "releases": [], "readAt": null, "stale": false })
     );
     file_source(&h, &flow_body());
     let file = milestones_impl(&h.handle(), false).unwrap();

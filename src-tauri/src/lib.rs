@@ -45,6 +45,7 @@ pub mod draft_proposals;
 pub mod draft_watcher;
 pub mod drafts;
 pub mod embeddings;
+pub mod factory;
 pub mod flow_delivery;
 pub mod flow_overlap;
 pub mod flow_validation;
@@ -568,6 +569,11 @@ pub fn run() {
             delivery::github::load_github_delivery_plan,
             delivery::github::apply_github_delivery_edit,
             delivery::github::read_github_plan_issue,
+            factory::commands::get_factory_settings,
+            factory::commands::set_factory_settings,
+            factory::commands::load_hld_index,
+            factory::commands::load_hld_trace,
+            factory::commands::load_hld_gaps,
             delivery::github::open_tracker_link,
             project::close::close_project,
             menu::finish_exit,

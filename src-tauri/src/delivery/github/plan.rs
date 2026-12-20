@@ -25,6 +25,7 @@ use crate::github_polling::RepositoryRef;
 
 use super::adapter::{ItemContent, StateReason, TrackerIssue, TrackerMilestone};
 use super::cache::TrackerRead;
+use super::plan_fields::{issue_priority, label_release, split_hld, split_release};
 
 /// GDP-FR-NFWA: the id of an issue item.
 pub fn issue_id(number: u64) -> String {
@@ -221,8 +222,10 @@ pub fn build_plan(
 ) -> BuiltPlan {
     let mut notices = Notices::default();
 
-    // GDP-FR-BGIT: the plan issues, in Project order.
+    // GDP-FR-BGIT: the plan issues, in Project order, with the Status and
+    // the Priority option of each.
     let mut plan: Vec<(Option<&str>, &TrackerIssue, Kind)> = Vec::new();
+    let mut priority_options: HashMap<u64, &str> = HashMap::new();
     let mut kinds: HashMap<u64, Kind> = HashMap::new();
     for item in &read.project.items {
         let ItemContent::Issue(issue) = &item.content else {
@@ -236,6 +239,9 @@ pub fn build_plan(
         match settings.map_type(issue.issue_type.as_deref()) {
             TypeMapping::Kind(kind) => {
                 kinds.insert(issue.number, kind_of(kind));
+                if let Some(option) = item.priority.as_deref() {
+                    priority_options.insert(issue.number, option);
+                }
                 plan.push((item.status.as_deref(), issue, kind_of(kind)));
             }
             TypeMapping::Excluded => notices.skipped += 1,
@@ -258,16 +264,24 @@ pub fn build_plan(
     // GDP-FR-MYLM, GDP-FR-NFWA, GDP-FR-KBWK, GDP-FR-JCAR.
     let mut items: Vec<Item> = milestones
         .iter()
-        .map(|m| Item {
-            id: milestone_id(m.number),
-            kind: Kind::Milestone,
-            name: m.title.clone(),
-            description: non_empty(&m.description),
-            artifact_ids: None,
-            parent_id: None,
-            draft_id: None,
-            footprint: None,
-            due: m.due.clone(),
+        .map(|m| {
+            // GDP-FR-MYLM, GDP-FR-PHUU: the release line is the release, and
+            // not part of the description.
+            let (description, release) = split_release(&m.description);
+            Item {
+                id: milestone_id(m.number),
+                kind: Kind::Milestone,
+                name: m.title.clone(),
+                description: non_empty(&description),
+                artifact_ids: None,
+                parent_id: None,
+                draft_id: None,
+                footprint: None,
+                due: m.due.clone(),
+                release,
+                priority: None,
+                hld: None,
+            }
         })
         .collect();
     for (_, issue, kind) in &plan {
@@ -290,16 +304,29 @@ pub fn build_plan(
         if parent_id.is_none() {
             parent_id = issue.milestone.filter(|m| milestone_set.contains(m)).map(milestone_id);
         }
+        // GDP-FR-NFWA, GDP-FR-YFYS: the HLD line is the citation, and not part
+        // of the description. GDP-FR-PHUU: a defect's release is its label.
+        // GDP-FR-AWXU: the priority, on the kinds that carry one (FGV-FR-MZIA).
+        let (description, hld) = split_hld(&issue.body);
+        let release = (*kind == Kind::Defect).then(|| label_release(&issue.labels)).flatten();
+        let field_exists = read.project.priority_field.is_some();
+        let option = priority_options.get(&issue.number).copied();
+        let priority = (*kind != Kind::Epic)
+            .then(|| issue_priority(field_exists, option, &issue.labels))
+            .flatten();
         items.push(Item {
             id,
             kind: *kind,
             name: issue.title.clone(),
-            description: non_empty(&issue.body),
+            description: non_empty(&description),
             artifact_ids: None,
             parent_id,
             draft_id: None,
             footprint: None,
             due: None,
+            release,
+            priority,
+            hld,
         });
     }
 

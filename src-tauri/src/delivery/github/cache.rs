@@ -116,6 +116,7 @@ impl TrackerRead {
         self.project.items.push(ProjectItemRead {
             item_id,
             status: None,
+            priority: None,
             content: ItemContent::Issue(issue),
         });
     }
@@ -128,6 +129,18 @@ impl TrackerRead {
             if let ItemContent::Issue(i) = &item.content {
                 if i.number == number && repository.is(&i.owner, &i.repo) {
                     item.status = status.clone();
+                }
+            }
+        }
+    }
+
+    /// GDP-FR-JSPL: set the `Priority` value of the Project item of `number`.
+    pub fn set_priority(&mut self, number: u64, priority: Option<String>) {
+        let repository = self.repository.clone();
+        for item in &mut self.project.items {
+            if let ItemContent::Issue(i) = &item.content {
+                if i.number == number && repository.is(&i.owner, &i.repo) {
+                    item.priority = priority.clone();
                 }
             }
         }

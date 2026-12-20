@@ -26,6 +26,8 @@ pub struct DeliveryMilestone {
     pub leaf_counts: LeafCounts,
     pub blocked_leaves: usize,
     pub current: bool,
+    /// DSR-FR-RRDA: the release of the milestone (FDL-FR-GYWL), or `None`.
+    pub release: Option<String>,
 }
 
 /// DSR contract surface `DeliveryMilestones`.
@@ -35,6 +37,8 @@ pub struct DeliveryMilestones {
     pub source: DeliverySource,
     pub plan_name: Option<String>,
     pub milestones: Vec<DeliveryMilestone>,
+    /// DSR-FR-RRDA: each release once, in the order of its first milestone.
+    pub releases: Vec<String>,
     pub read_at: Option<String>,
     pub stale: bool,
 }
@@ -99,6 +103,7 @@ pub fn milestones_of(doc: &FlowDocument, states: &[ItemDeliveryState]) -> Vec<De
                 leaf_counts: state.and_then(|s| s.leaf_counts.clone()).unwrap_or_default(),
                 blocked_leaves,
                 current: false,
+                release: state.and_then(|s| s.release.clone()),
             }
         })
         .collect();
@@ -107,6 +112,18 @@ pub fn milestones_of(doc: &FlowDocument, states: &[ItemDeliveryState]) -> Vec<De
         out.iter_mut().find(|m| !matches!(m.state, ItemState::Done | ItemState::Dropped))
     {
         first.current = true;
+    }
+    out
+}
+
+/// DSR-FR-RRDA: each release of `milestones` once, in the order of the first
+/// milestone that names it. Pure.
+pub fn releases_of(milestones: &[DeliveryMilestone]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for release in milestones.iter().filter_map(|m| m.release.as_ref()) {
+        if !out.contains(release) {
+            out.push(release.clone());
+        }
     }
     out
 }
@@ -133,14 +150,17 @@ pub fn milestones_impl<R: Runtime>(
             source: source.clone(),
             plan_name: None,
             milestones: Vec::new(),
+            releases: Vec::new(),
             read_at: None,
             stale: false,
         },
         DeliverySource::Github { .. } => {
             let plan = github::load_plan_impl(app, refresh).map_err(fail)?;
+            let milestones = milestones_of(&plan.document, &plan.states);
             DeliveryMilestones {
                 plan_name: plan.document.name.clone(),
-                milestones: milestones_of(&plan.document, &plan.states),
+                releases: releases_of(&milestones),
+                milestones,
                 read_at: Some(plan.read_at.clone()),
                 stale: plan.stale,
                 source: source.clone(),
@@ -154,9 +174,11 @@ pub fn milestones_impl<R: Runtime>(
                 &doc,
                 &crate::flow_delivery::TrackerFacts::new(),
             );
+            let milestones = milestones_of(&doc, &states.items);
             DeliveryMilestones {
                 plan_name: doc.name.clone(),
-                milestones: milestones_of(&doc, &states.items),
+                releases: releases_of(&milestones),
+                milestones,
                 read_at: None,
                 stale: false,
                 source: source.clone(),

@@ -17,6 +17,7 @@ fn on_board(issue: TrackerIssue, status: Option<&str>) -> ProjectItemRead {
     ProjectItemRead {
         item_id: format!("ITEM_{}", issue.number),
         status: status.map(str::to_string),
+        priority: None,
         content: ItemContent::Issue(issue),
     }
 }
@@ -33,6 +34,7 @@ fn read(items: Vec<ProjectItemRead>, milestones: Vec<TrackerMilestone>) -> Track
             number: 7,
             url: "https://github.com/orgs/acme/projects/7".into(),
             status_field: Some(status_field()),
+            priority_field: None,
             items,
         },
         milestones,
@@ -89,9 +91,15 @@ fn only_mapped_issues_of_the_repository_are_plan_issues() {
             ProjectItemRead {
                 item_id: "PR".into(),
                 status: None,
+                priority: None,
                 content: ItemContent::PullRequest,
             },
-            ProjectItemRead { item_id: "D".into(), status: None, content: ItemContent::Draft },
+            ProjectItemRead {
+                item_id: "D".into(),
+                status: None,
+                priority: None,
+                content: ItemContent::Draft,
+            },
         ],
         Vec::new(),
     );

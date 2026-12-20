@@ -42,9 +42,6 @@ pub mod updates;
 
 pub use turn_card::{CardState, PlanTurnCard};
 
-#[cfg(test)]
-mod tests;
-
 /// PPT-FR-STDD.
 pub const NAME: &str = "propose_plan_changes";
 
@@ -690,3 +687,6 @@ where
         self.run(arguments)
     }
 }
+
+#[cfg(test)]
+mod tests;

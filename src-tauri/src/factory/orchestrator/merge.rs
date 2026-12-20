@@ -188,6 +188,11 @@ pub fn merge_impl<R: Runtime>(
 ) -> Result<MergeOutcome, FactoryError> {
     let op = Op::start(app, buffer, "merge_factory_task");
     let run = || {
+        // FOR-FR-CIIC: one merge of the project at a time. The status is read
+        // under the lock, so a second merge of the same item sees it merged.
+        let home = super::store::home(app).map_err(|e| e.with_writes(Vec::new()))?;
+        let lock = super::store::merge_lock_for(&home.project_key);
+        let _merging = lock.lock().unwrap_or_else(|p| p.into_inner());
         let snapshot = Snapshot::take(app, effects).map_err(|e| e.with_writes(Vec::new()))?;
         let status = snapshot
             .view

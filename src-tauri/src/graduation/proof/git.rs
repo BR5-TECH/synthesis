@@ -84,21 +84,7 @@ pub fn discard_except(
         match head_tree.get_path(at) {
             Ok(entry) => {
                 let blob = repo.find_blob(entry.id()).map_err(|e| e.to_string())?;
-                let mut item = git2::IndexEntry {
-                    ctime: git2::IndexTime::new(0, 0),
-                    mtime: git2::IndexTime::new(0, 0),
-                    dev: 0,
-                    ino: 0,
-                    mode: entry.filemode() as u32,
-                    uid: 0,
-                    gid: 0,
-                    file_size: blob.content().len() as u32,
-                    id: entry.id(),
-                    flags: 0,
-                    flags_extended: 0,
-                    path: path.as_bytes().to_vec(),
-                };
-                item.flags = (path.len().min(0xfff)) as u16;
+                let item = index_entry(path, entry.id(), entry.filemode() as u32, blob.size());
                 index.add(&item).map_err(|e| e.to_string())?;
             }
             Err(_) => {
@@ -156,11 +142,35 @@ pub fn commit_page(
     let oid = repo
         .commit(Some("HEAD"), &signature, &signature, message, &tree, &[&head])
         .map_err(|e| e.to_string())?;
-    // The index follows the commit, so the page does not read back to the
-    // author as an uncommitted change.
-    let committed = repo.find_object(oid, None).map_err(|e| e.to_string())?;
-    repo.reset(&committed, git2::ResetType::Mixed, None).map_err(|e| e.to_string())?;
+    // The index follows the commit at the page path alone, so the page does
+    // not read back to the author as an uncommitted change. GRD, POD: in a
+    // direct run the worktree is the author's, and each change that the
+    // author staged stays staged.
+    let mut index = repo.index().map_err(|e| e.to_string())?;
+    index
+        .add(&index_entry(path, blob, git2::FileMode::Blob.into(), bytes.len()))
+        .map_err(|e| e.to_string())?;
+    index.write().map_err(|e| e.to_string())?;
     Ok(oid.to_string())
+}
+
+/// The index entry of the blob `id` at `path`. The entry names a path, not a
+/// pattern.
+fn index_entry(path: &str, id: git2::Oid, mode: u32, size: usize) -> git2::IndexEntry {
+    git2::IndexEntry {
+        ctime: git2::IndexTime::new(0, 0),
+        mtime: git2::IndexTime::new(0, 0),
+        dev: 0,
+        ino: 0,
+        mode,
+        uid: 0,
+        gid: 0,
+        file_size: size as u32,
+        id,
+        flags: (path.len().min(0xfff)) as u16,
+        flags_extended: 0,
+        path: path.as_bytes().to_vec(),
+    }
 }
 
 /// POD-FR-PVYT: the bytes of `path` as `commit` holds them, from the

@@ -14,6 +14,10 @@ mod reads;
 mod refusal;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_facts;
+#[cfg(test)]
+mod tests_state;
 
 pub use queue::{PauseFactoryRunsTool, ProposeQueueChangeTool, StepArg};
 pub use reads::{

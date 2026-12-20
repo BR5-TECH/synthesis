@@ -18,8 +18,8 @@ use crate::project_settings::factory_settings::{
     limit_error, save_factory_settings_to, FactoryLimit, FactorySaveError,
 };
 
-use super::ledger::{append, read_records};
-use super::model::{reached_scopes, spend_of, Spend, SpendLimit, SpendRecord, SpendScope};
+use super::ledger::{append, read_ledger, Ledger};
+use super::model::{Spend, SpendLimit, SpendRecord, SpendScope};
 
 /// SPL-FR-FAEL: `"factory spend changed"`, payload `{ scopes }`.
 pub const FACTORY_SPEND_CHANGED: &str = "factory-spend-changed";
@@ -45,7 +45,7 @@ pub fn load_impl<R: Runtime>(
         let root = project_root(app)?;
         let home = home(app)?;
         let settings = read_record(&root)?;
-        Ok(spend_of(&read_records(&home), &scope, &settings.limits))
+        Ok(read_ledger(app, &home).spend_of(&scope, &settings.limits))
     };
     let spend = run().map_err(|e| op.refuse(e))?;
     op.done(crate::log_fields! {
@@ -61,10 +61,10 @@ pub fn load_impl<R: Runtime>(
 /// limit is reached. Answers whether it ended.
 fn clear_cost_gate(
     home: &FactoryHome,
-    records: &[SpendRecord],
+    ledger: &Ledger,
     limits: &[FactoryLimit],
 ) -> Result<bool, FactoryError> {
-    if !reached_scopes(records, limits).is_empty() {
+    if !ledger.reached_scopes(limits).is_empty() {
         return Ok(false);
     }
     update(home, |state| {
@@ -113,9 +113,9 @@ pub fn set_limit_impl<R: Runtime>(
             FactorySaveError::Invalid(r) => FactoryError::settings_invalid(r.key, r.message),
             FactorySaveError::Store(cause) => FactoryError::store(&cause),
         })?;
-        let records = read_records(&home);
-        let resumed = clear_cost_gate(&home, &records, &record.limits)?;
-        Ok((spend_of(&records, &scope, &record.limits), resumed))
+        let ledger = read_ledger(app, &home);
+        let resumed = clear_cost_gate(&home, &ledger, &record.limits)?;
+        Ok((ledger.spend_of(&scope, &record.limits), resumed))
     };
     let (spend, resumed) = run().map_err(|e| op.refuse(e))?;
     emit_spend_changed(app, vec![scope.clone()]);
@@ -146,9 +146,9 @@ pub fn record_spend<R: Runtime>(
         let home = home(app)?;
         append(&home, &record)?;
         let settings = read_record(&root)?;
-        let records = read_records(&home);
+        let ledger = read_ledger(app, &home);
         let scopes = record.limit_scopes();
-        let reached = scopes.iter().any(|s| spend_of(&records, s, &settings.limits).reached);
+        let reached = scopes.iter().any(|s| ledger.spend_of(s, &settings.limits).reached);
         // SPL-FR-VSIM: at the first limit reached, new runs pause. The runs
         // in flight continue.
         let paused = reached

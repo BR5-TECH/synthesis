@@ -180,7 +180,8 @@ pub(super) fn record_refinement_usage<R: tauri::Runtime>(
                 plan.origin.discussion_id(),
                 input.unwrap_or(0),
                 output.unwrap_or(0),
-                None,
+                // SPL-FR-MKSC: money only where the provider reported it.
+                reply.reported_money,
             );
         }
         return;

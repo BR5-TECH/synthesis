@@ -147,3 +147,144 @@ fn the_changes_from_before_the_turn_are_kept() {
     index.read(true).unwrap();
     assert!(index.get_path(Path::new("a1.txt"), 0).is_none(), "the staged path is unstaged");
 }
+
+/// The merge data of a merge run, or of a pull run where `pull` is given.
+fn merge_data(pull: Option<PullMergeSubject>) -> GraduationMergeData {
+    GraduationMergeData {
+        name: "Merge editor".into(),
+        stream_branch: "synthesis/stream/editor".into(),
+        base_branch: "main".into(),
+        base_tip: "b".repeat(40),
+        stream_tip: "c".repeat(40),
+        merge_base: "a".repeat(40),
+        snapshot_commit: "d".repeat(40),
+        publication: crate::streams::StreamMergePublication::Uncommitted,
+        changed_paths: Vec::new(),
+        unresolved_paths: Vec::new(),
+        conflicts: Vec::new(),
+        result: None,
+        pull,
+        openspec_gate: false,
+    }
+}
+
+// POD-FR-LWJV: the step does not apply to a merge run, a pull run, or a PR
+// summary run, also where the run carries an OpenSpec apply phase.
+#[test]
+fn the_step_does_not_apply_to_merge_pull_and_pr_summary_runs() {
+    let base = GraduationRun::new_for_test("g1", "d1", "2026-12-01T09:00:00Z");
+
+    let mut merge = base.clone();
+    merge.merge = Some(merge_data(None));
+    assert!(merge.is_merge() && !merge.is_pull());
+    assert!(!applies_to(&merge), "a merge run");
+
+    let mut pull = base.clone();
+    pull.merge = Some(merge_data(Some(PullMergeSubject {
+        branch: "main".into(),
+        upstream: "origin/main".into(),
+        source: PullSource::Upstream,
+        worktree_path: "/tmp/w".into(),
+        strategy: crate::git::PullStrategy::Merge,
+    })));
+    assert!(pull.is_pull());
+    assert!(!applies_to(&pull), "a pull run");
+
+    let mut summary = base.clone();
+    summary.pr_summary = Some(PrSummaryData {
+        name: pr_summary_title("feature"),
+        head: "feature".into(),
+        base: "main".into(),
+        mode: PrSummaryMode::Diff,
+        head_tip: None,
+        merge_base: None,
+        inputs: Vec::new(),
+        result: None,
+    });
+    assert!(summary.is_pr_summary());
+    assert!(!applies_to(&summary), "a PR summary run");
+
+    // The kind of the run decides before the OpenSpec phase does.
+    for mut run in [merge, pull, summary] {
+        run.openspec = Some(RunOpenSpec::of_phase(PHASE_APPLY, "add-panel"));
+        assert!(!applies_to(&run), "{:?}", run.merge.is_some());
+    }
+    assert!(applies_to(&base), "a draft run");
+}
+
+/// Commit `content` at `path` on top of the head of `repo`.
+fn commit_file(repo: &git2::Repository, path: &str, content: &str) {
+    let root = repo.workdir().unwrap().to_path_buf();
+    std::fs::write(root.join(path), content).unwrap();
+    let mut index = repo.index().unwrap();
+    index.add_path(Path::new(path)).unwrap();
+    index.write().unwrap();
+    let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+    let signature = repo.signature().unwrap();
+    let head = repo.head().unwrap().peel_to_commit().unwrap();
+    repo.commit(Some("HEAD"), &signature, &signature, "add", &tree, &[&head]).unwrap();
+}
+
+// POD-FR-JZRN, GRD-FR-VAUE, GRD-FR-RFRU: in a direct run the worktree is the
+// author's. The commit of the page holds the page alone, and the commit
+// leaves each change that the author staged staged, and each change that the
+// author did not stage unstaged. Regression: the commit put the whole index
+// back to the head, so every staged change of the author was unstaged.
+#[test]
+fn the_commit_of_the_page_keeps_the_staged_work_of_the_author() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let repo = repo_with_seed(&root);
+    commit_file(&repo, "notes.txt", "notes\n");
+    let seed = repo.head().unwrap().peel_to_commit().unwrap().id();
+    // The author stages an edit of README.md, and edits notes.txt unstaged.
+    std::fs::write(root.join("README.md"), "the author's staged edit\n").unwrap();
+    let mut index = repo.index().unwrap();
+    index.add_path(Path::new("README.md")).unwrap();
+    index.write().unwrap();
+    std::fs::write(root.join("notes.txt"), "the author's unstaged edit\n").unwrap();
+    let staged_blob = repo.blob(b"the author's staged edit\n").unwrap();
+    let page = ".synthesis/proofs/g1.html";
+    std::fs::create_dir_all(root.join(".synthesis/proofs")).unwrap();
+    std::fs::write(root.join(page), "<!DOCTYPE html>").unwrap();
+
+    let commit = git::commit_page(&root, page, b"<!DOCTYPE html>", "Proof of delivery: x").unwrap();
+
+    // The commit holds the page alone, on top of the seed.
+    let head = repo.head().unwrap().peel_to_commit().unwrap();
+    assert_eq!(head.id().to_string(), commit);
+    assert_eq!(head.parent_id(0).unwrap(), seed);
+    let parent_tree = head.parent(0).unwrap().tree().unwrap();
+    let diff =
+        repo.diff_tree_to_tree(Some(&parent_tree), Some(&head.tree().unwrap()), None).unwrap();
+    let paths: Vec<String> = diff
+        .deltas()
+        .filter_map(|d| d.new_file().path().map(|p| p.to_string_lossy().into_owned()))
+        .collect();
+    assert_eq!(paths, vec![page.to_string()]);
+    assert_eq!(git::read_page(&root, &commit, "README.md").unwrap(), b"seed\n");
+
+    // The staged edit of the author is still staged, with the author's text.
+    let mut index = repo.index().unwrap();
+    index.read(true).unwrap();
+    let readme = index.get_path(Path::new("README.md"), 0).expect("README.md in the index");
+    assert_eq!(readme.id, staged_blob);
+    let head_readme = head.tree().unwrap().get_path(Path::new("README.md")).unwrap().id();
+    assert_ne!(readme.id, head_readme);
+    let status = |path: &str| repo.status_file(Path::new(path)).unwrap();
+    assert_eq!(status("README.md"), git2::Status::INDEX_MODIFIED);
+    assert_eq!(
+        std::fs::read_to_string(root.join("README.md")).unwrap(),
+        "the author's staged edit\n"
+    );
+    // The unstaged edit of the author is still unstaged.
+    assert_eq!(status("notes.txt"), git2::Status::WT_MODIFIED);
+    assert_eq!(
+        std::fs::read_to_string(root.join("notes.txt")).unwrap(),
+        "the author's unstaged edit\n"
+    );
+    // The page is neither staged nor changed.
+    assert_eq!(status(page), git2::Status::CURRENT);
+    let page_entry = index.get_path(Path::new(page), 0).expect("the page in the index");
+    assert_eq!(page_entry.id, head.tree().unwrap().get_path(Path::new(page)).unwrap().id());
+}

@@ -28,6 +28,9 @@ pub struct FakeEffects {
     pub check: Mutex<Option<FactoryError>>,
     /// GSM-FR-ANVO: the refusal of a member merge, by repository.
     pub member_refusals: Mutex<HashMap<String, FactoryError>>,
+    /// FOR-FR-CIIC: for each member write and main merge, whether the merge
+    /// lock of the project was held when it ran.
+    pub merge_locked: Mutex<Vec<bool>>,
 }
 
 /// One planned write of the fake.
@@ -50,6 +53,13 @@ impl FakeEffects {
 
     fn call(&self, text: String) {
         self.calls.lock().unwrap().push(text);
+    }
+
+    /// Record whether the merge lock of the project is held now.
+    fn note_merge_lock<R: Runtime>(&self, app: &AppHandle<R>) {
+        let key = super::store::home(app).map(|h| h.project_key).unwrap_or_default();
+        let held = super::store::merge_lock_for(&key).try_lock().is_err();
+        self.merge_locked.lock().unwrap().push(held);
     }
 
     pub fn set_run(&self, run_id: &str, state: GraduationRunState) {
@@ -150,6 +160,7 @@ impl<R: Runtime> FactoryEffects<R> for FakeEffects {
             .map(|p| format!("{}={}", p.repository, p.commit))
             .collect();
         self.call(format!("member {} [{}]", write.repository, inner.join(",")));
+        self.note_merge_lock(_app);
         match self.member_refusals.lock().unwrap().get(&write.repository) {
             Some(e) => Err(e.clone()),
             None => Ok(format!("merged-{}", write.repository)),
@@ -176,6 +187,7 @@ impl<R: Runtime> FactoryEffects<R> for FakeEffects {
             self.call(format!("pointers [{}]", direct.join(",")));
         }
         self.call(format!("merge {stream_id} {kind}"));
+        self.note_merge_lock(_app);
         self.merge.lock().unwrap().clone().unwrap_or(Ok(StreamMergeResult::NothingToMerge))
     }
 

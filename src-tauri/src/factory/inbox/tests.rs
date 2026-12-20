@@ -400,3 +400,215 @@ fn the_inbox_event_is_emitted_on_a_change() {
     assert_eq!(events.len(), 2);
     assert!(events[1].contains("\"count\""));
 }
+
+fn queue(id: &str, at: &str) -> QueueProposal {
+    QueueProposal {
+        id: id.into(),
+        change: vec![QueueStep::AddEdge { from: "t1".into(), to: "t4".into() }],
+        agent_id: "agent-7".into(),
+        comment_ref: "c".into(),
+        plan_revision: "r".into(),
+        at: at.into(),
+    }
+}
+
+// DIB-FR-WQQN, DIB-FR-JBAS: with all ten kinds at once, the list is ordered
+// by group, then by kind in the order of the spec. Items of one kind are
+// ordered by their instant, the oldest first, and not by their id.
+#[test]
+fn all_ten_kinds_are_ordered_by_group_kind_and_age() {
+    let mut fx = Fx::new();
+    fx.items[0].approval = ApprovalState::Proposed;
+    fx.pause =
+        Some(FactoryPause { reason: PauseReason::CostGate, at: "2026-03-01T00:00:00Z".into() });
+    fx.reached = vec![SpendScope::Project];
+    // `feature:m1` waits since the call; the plan proposal is older, and its
+    // id sorts after `feature:m1`.
+    fx.proposals
+        .push(PlanProposalFact { id: "p1".into(), created_at: "2026-01-02T00:00:00Z".into() });
+    fx.hunks.push(HunkFact {
+        proposal_id: "pp1".into(),
+        path: "docs/HLD.md".into(),
+        waiting: 1,
+        created_at: "2026-01-04T00:00:00Z".into(),
+    });
+    // The newer proposal comes first in the source and has the lower id.
+    fx.queue.push(queue("qa", "2026-02-01T00:00:00Z"));
+    fx.queue.push(queue("qz", "2026-01-01T00:00:00Z"));
+    fx.gaps = GapFact { unplanned: vec!["A-2".into()], changed: vec![] };
+    let items = fx.derive();
+    use InboxKind::*;
+    assert_eq!(
+        kinds(&items),
+        [
+            RunQuestion,
+            FailedRun,
+            CostGate,
+            Feature,
+            Feature,
+            ChangeRequest,
+            BatchStart,
+            HldHunk,
+            QueueProposal,
+            QueueProposal,
+            Merge,
+            HldGaps
+        ]
+    );
+    let ids: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(&ids[3..5], ["feature:plan:p1", "feature:m1"]);
+    assert_eq!(&ids[8..10], ["queue_proposal:qz", "queue_proposal:qa"]);
+    let groups: Vec<InboxGroup> = items.iter().map(|i| i.group).collect();
+    use InboxGroup::*;
+    assert_eq!(
+        groups,
+        [
+            BlocksWork, BlocksWork, BlocksWork, Approvals, Approvals, Approvals, Approvals,
+            Approvals, Approvals, Approvals, Merges, Reminders
+        ]
+    );
+}
+
+// DIB-FR-UJNE: a change request item exists for each feature that holds a
+// task or a defect with a change request in `proposed` or `scope_changed`,
+// and names those items. A task with no change request, an approved change
+// request, and a feature make no change request item.
+#[test]
+fn change_request_items_name_the_items_that_wait_by_feature() {
+    use ApprovalState::*;
+    use FactoryItemKind::*;
+    let mut fx = Fx::new();
+    fx.doc = parse_valid(
+        &json!({ "version": 3, "items": [
+            { "id": "m1", "kind": "milestone", "name": "M1" },
+            { "id": "f1", "kind": "feature", "name": "F1", "parentId": "m1" },
+            { "id": "t1", "kind": "task", "name": "T1", "parentId": "f1" },
+            { "id": "d1", "kind": "defect", "name": "D1", "parentId": "f1" },
+            { "id": "t2", "kind": "task", "name": "T2", "parentId": "f1" },
+            { "id": "t3", "kind": "task", "name": "T3", "parentId": "f1" },
+            { "id": "f2", "kind": "feature", "name": "F2", "parentId": "m1" },
+            { "id": "t4", "kind": "task", "name": "T4", "parentId": "f2" }
+        ] })
+        .to_string(),
+    )
+    .unwrap();
+    let mut no_request = item("t4", Task, ItemStatus::NoChangeRequest, Proposed);
+    no_request.change_request = None;
+    fx.items = vec![
+        item("f1", Feature, ItemStatus::Waiting, Proposed),
+        item("t1", Task, ItemStatus::NotApproved, Proposed),
+        item("d1", Defect, ItemStatus::NotApproved, ScopeChanged),
+        item("t2", Task, ItemStatus::Waiting, Approved),
+        item("t3", Task, ItemStatus::NotApproved, ScopeChanged),
+        item("f2", Feature, ItemStatus::Waiting, Approved),
+        no_request,
+    ];
+    fx.store = StateFile::default();
+    fx.runs.clear();
+    let requests: Vec<InboxItem> =
+        fx.derive().into_iter().filter(|i| i.kind == InboxKind::ChangeRequest).collect();
+    assert_eq!(requests.len(), 1, "f2 holds only a task with no change request");
+    assert_eq!(requests[0].id, "change_request:f1");
+    assert_eq!(requests[0].item_id.as_deref(), Some("f1"));
+    assert_eq!(requests[0].title, "F1");
+    assert_eq!(requests[0].item_ids, ["t1", "d1", "t3"]);
+    assert_eq!(requests[0].group, InboxGroup::Approvals);
+}
+
+// DIB-FR-ODMQ: an item carries no action. Its wire shape holds exactly the
+// fields of the contract, and the merge fields on a merge item alone.
+#[test]
+fn an_item_carries_only_the_contract_fields() {
+    let mut fx = Fx::new();
+    fx.items[0].approval = ApprovalState::Proposed;
+    fx.pause =
+        Some(FactoryPause { reason: PauseReason::CostGate, at: "2026-03-01T00:00:00Z".into() });
+    fx.proposals.push(PlanProposalFact { id: "p1".into(), created_at: "a".into() });
+    fx.hunks.push(HunkFact {
+        proposal_id: "pp1".into(),
+        path: "docs/HLD.md".into(),
+        waiting: 1,
+        created_at: "a".into(),
+    });
+    fx.queue.push(queue("q1", "a"));
+    fx.gaps = GapFact { unplanned: vec!["A-2".into()], changed: vec![] };
+    let items = fx.derive();
+    assert_eq!(items.len(), 11, "each kind is present");
+    let contract = [
+        "id",
+        "kind",
+        "group",
+        "title",
+        "itemId",
+        "itemIds",
+        "featureIds",
+        "runId",
+        "proposalRef",
+        "askedBy",
+        "waitingCount",
+        "since",
+    ];
+    for item in &items {
+        let wire = serde_json::to_value(item).unwrap();
+        let mut keys: Vec<&str> = wire.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        let mut expected: Vec<&str> = contract.to_vec();
+        if item.kind == InboxKind::Merge {
+            expected.extend(["reviewVerdict", "reviewCount", "proofAttached"]);
+        }
+        expected.sort_unstable();
+        assert_eq!(keys, expected, "{}", item.id);
+        if let Some(reference) = wire["proposalRef"].as_object() {
+            let mut keys: Vec<&str> = reference.keys().map(String::as_str).collect();
+            keys.sort_unstable();
+            assert_eq!(keys, ["id", "kind"], "{}", item.id);
+        }
+    }
+}
+
+// DIB-FR-ODMQ: the module offers one command, and it only reads. There is no
+// command to decide or to dismiss an inbox item.
+#[test]
+fn the_inbox_offers_no_command_that_decides() {
+    let inbox: Vec<&str> = crate::command_names::COMMAND_NAMES
+        .iter()
+        .copied()
+        .filter(|n| n.contains("inbox"))
+        .collect();
+    let factory_inbox: Vec<&str> = inbox.into_iter().filter(|n| n.contains("factory")).collect();
+    assert_eq!(factory_inbox, ["list_factory_inbox"]);
+}
+
+// DIB-FR-ODMQ, DIB-FR-RPGJ: the author decides an item through the operation
+// that owns its source. The list itself changes nothing, and the item leaves
+// the list when its source changes.
+#[test]
+fn an_item_leaves_the_list_when_its_source_changes() {
+    use crate::factory::orchestrator::ops_control::get_state_impl;
+    use crate::factory::orchestrator::ops_items::{approve_impl, link_change_request_impl};
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    let app = h.handle();
+    let revision = |fx: &FakeEffects| get_state_impl(&app, &BUFFER, fx).unwrap().plan_revision;
+    let ids = |fx: &FakeEffects| -> Vec<String> {
+        list_impl(&app, &BUFFER, fx).unwrap().into_iter().map(|i| i.id).collect()
+    };
+    let flow = h.read(crate::factory::orchestrator::tests_fake::FLOW);
+    let first = ids(&fx);
+    assert!(first.contains(&"feature:m1".to_string()), "{first:?}");
+    // A read does not decide: the item stays, and the plan is not written.
+    assert_eq!(ids(&fx), first);
+    assert_eq!(h.read(crate::factory::orchestrator::tests_fake::FLOW), flow);
+    approve_impl(&app, &BUFFER, &fx, "f1", &revision(&fx)).unwrap();
+    assert!(!ids(&fx).contains(&"feature:m1".to_string()));
+    // DIB-FR-UJNE: t1 has no change request, so no item; a linked change
+    // request makes one, and its approval removes it.
+    assert!(!ids(&fx).contains(&"change_request:f1".to_string()));
+    let cr = ChangeRequestRef::Openspec { change: "c-t1".into() };
+    link_change_request_impl(&app, &BUFFER, &fx, "t1", cr).unwrap();
+    let items = list_impl(&app, &BUFFER, &fx).unwrap();
+    let request = items.iter().find(|i| i.id == "change_request:f1").unwrap();
+    assert_eq!(request.item_ids, ["t1"]);
+    approve_impl(&app, &BUFFER, &fx, "t1", &revision(&fx)).unwrap();
+    assert!(!ids(&fx).contains(&"change_request:f1".to_string()));
+}

@@ -28,10 +28,16 @@ pub mod waits;
 #[cfg(test)]
 pub(crate) mod tests_fake;
 #[cfg(test)]
+mod tests_fingerprint_ops;
+#[cfg(test)]
+mod tests_github;
+#[cfg(test)]
 mod tests_merge;
 #[cfg(test)]
 mod tests_ops;
 #[cfg(test)]
 mod tests_start;
+#[cfg(test)]
+mod tests_start_due;
 #[cfg(test)]
 mod tests_status;

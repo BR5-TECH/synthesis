@@ -7,8 +7,8 @@ use std::collections::{HashMap, HashSet};
 use tauri::{AppHandle, Runtime};
 
 use crate::factory::settings::{project_root, read_record};
-use crate::factory::spend::ledger::read_records;
-use crate::factory::spend::model::{gated_items, reached_scopes, SpendScope};
+use crate::factory::spend::ledger::{read_ledger, Ledger};
+use crate::factory::spend::model::{gated_items, SpendScope};
 use crate::factory::FactoryError;
 use crate::fs::RootFs;
 use crate::project_settings::factory_settings::FactorySettingsRecord;
@@ -102,7 +102,8 @@ impl Snapshot {
         let mut store = load(&home)?;
         let runs = effects.runs(app);
         adopt_runs(&mut store, &runs);
-        Ok(Self::of_parts(root, home, plan, store, settings, runs))
+        let ledger = read_ledger(app, &home);
+        Ok(Self::of_parts(root, home, plan, store, settings, runs, &ledger))
     }
 
     /// The snapshot of the inputs given.
@@ -113,9 +114,12 @@ impl Snapshot {
         store: StateFile,
         settings: FactorySettingsRecord,
         runs: HashMap<String, RunFact>,
+        ledger: &Ledger,
     ) -> Snapshot {
         let fingerprints = fingerprints(&root, &plan, &store);
-        let reached = reached_scopes(&read_records(&home), &settings.limits);
+        // SPL-FR-HYLY: a ledger that cannot be read gates each scope with a
+        // limit.
+        let reached = ledger.reached_scopes(&settings.limits);
         let gated = gated_items(&plan.document, &reached);
         let view = view_of(&plan, &store, &settings, &runs, &fingerprints, &gated);
         Snapshot { root, home, plan, store, settings, runs, fingerprints, reached, gated, view }

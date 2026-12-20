@@ -261,6 +261,13 @@ pub fn start_lock_for(project_key: &str) -> Arc<Mutex<()>> {
     lock_for(&format!("start:{project_key}"))
 }
 
+/// FOR-FR-CIIC: the lock that each Factory merge of the project holds around
+/// its member writes and its main merge, so two merges never write the same
+/// repositories at the same time.
+pub fn merge_lock_for(project_key: &str) -> Arc<Mutex<()>> {
+    lock_for(&format!("merge:{project_key}"))
+}
+
 /// Read, change, and write the state under the project lock. A change that
 /// returns an error writes nothing (FOR-FR-UTFO).
 pub fn update<T>(

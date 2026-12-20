@@ -5,6 +5,7 @@ use super::*;
 use crate::graduation::proof::ProofSwitch;
 
 mod commands;
+mod privacy;
 
 /// A proof turn for the run of the id it is given.
 type ProofTurn = Box<dyn Fn(&str) -> Turn>;

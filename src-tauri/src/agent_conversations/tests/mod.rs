@@ -705,6 +705,8 @@ mod document_limit_turns;
 mod document_target;
 mod durable_record;
 mod export_request_turns;
+mod factory_spend;
+mod factory_tool_allowlist;
 mod factory_turns;
 mod image_checks;
 mod image_probe;

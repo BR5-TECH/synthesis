@@ -3,8 +3,9 @@
 //! when a turn ends, also when the turn was cancelled, timed out, or failed:
 //! what the backend reported before it stopped is recorded.
 //!
-//! The record is written on a thread of its own, so the append never blocks
-//! the run that caused it (SPL-FR-NCAH).
+//! The record is appended on the calling thread, before the caller writes the
+//! run and emits its change, so the cost gate (SPL-FR-VSIM) sees the record
+//! before any start that the run change causes. The append is one line.
 
 use tauri::{AppHandle, Runtime};
 
@@ -93,8 +94,8 @@ fn warn<R: Runtime>(app: &AppHandle<R>, code: &str) {
 }
 
 /// GXD-FR-FIUG: record the spend of one turn of `run`, where the run belongs
-/// to a task record of the Factory. Any other run records nothing. The plan
-/// read and the append run on a thread of their own.
+/// to a task record of the Factory. Any other run records nothing. The record
+/// is written before this returns (SPL-FR-VSIM).
 pub fn record_turn<R: Runtime>(
     app: &AppHandle<R>,
     run: &GraduationRun,
@@ -106,23 +107,22 @@ pub fn record_turn<R: Runtime>(
         Err(e) => return warn(app, &e.code),
     };
     let Some(item_id) = item_of_run(&state, run) else { return };
-    // The record is made now, with no scope, so the thread holds no outcome.
-    let Some(record) = spend_record_of(&item_id, run, part, outcome, (None, None)) else { return };
-    let app = app.clone();
-    crate::project_scope::context::thread_spawn(move || {
-        // SPL-FR-KZPE: the milestone and the release of the item as the plan
-        // stands now. A plan that cannot be read records the item alone.
-        let (milestone, release) = match crate::factory::orchestrator::plan::read_plan(&app) {
-            Ok(plan) => scopes_of(&plan.document, &item_id),
-            Err(e) => {
-                warn(&app, &e.code);
-                (None, None)
-            }
-        };
-        // `record_spend` logs its own refusal.
-        let _ =
-            super::ops::record_spend(&app, &BUFFER, SpendRecord { milestone, release, ..record });
-    });
+    // A turn that never ran makes no record, so the plan is not read for it.
+    if usage_of(outcome).is_none() {
+        return;
+    }
+    // SPL-FR-KZPE: the milestone and the release of the item as the plan
+    // stands now. A plan that cannot be read records the item alone.
+    let scopes = match crate::factory::orchestrator::plan::read_plan(app) {
+        Ok(plan) => scopes_of(&plan.document, &item_id),
+        Err(e) => {
+            warn(app, &e.code);
+            (None, None)
+        }
+    };
+    let Some(record) = spend_record_of(&item_id, run, part, outcome, scopes) else { return };
+    // `record_spend` logs its own refusal.
+    let _ = super::ops::record_spend(app, &BUFFER, record);
 }
 
 /// SPL-FR-QAOP: record the spend of one turn of a Factory discussion. It

@@ -217,6 +217,13 @@ fn base_status(
     if state.is_some_and(|s| s.state == ItemState::Dropped) {
         return Some(ItemStatus::Dropped);
     }
+    // FOR-FR-AZFH: a task that the plan reports done and that has no task
+    // record is done outside the Factory. It is merged, also where it was
+    // never approved, and the orchestrator never starts it.
+    let record = inputs.store.task(&item.id);
+    if record.is_none() && state.is_some_and(|s| s.state == ItemState::Done) {
+        return Some(ItemStatus::Merged);
+    }
     let approved = |id: &str| approvals.get(id) == Some(&ApprovalState::Approved);
     if !approved(&item.id) || feature.is_some_and(|f| !approved(f)) {
         return Some(ItemStatus::NotApproved);
@@ -224,18 +231,11 @@ fn base_status(
     if change_request_of(item, state, inputs.store).is_none() {
         return Some(ItemStatus::NoChangeRequest);
     }
-    // FOR-FR-WXPU: a merged branch is merged. A task that the plan reports
-    // done and that the Factory never started is done outside the Factory,
-    // so it counts as merged and is never started again.
-    let record = inputs.store.task(&item.id);
+    // FOR-FR-WXPU: a merged branch is merged.
     if record.is_some_and(|r| r.merged || merge_run_completed(r, inputs.runs)) {
         return Some(ItemStatus::Merged);
     }
-    let latest = latest_run(inputs.store, &item.id, inputs.runs);
-    if latest.is_none() && state.is_some_and(|s| s.state == ItemState::Done) {
-        return Some(ItemStatus::Merged);
-    }
-    latest.and_then(|(_, run)| status_of_run(run))
+    latest_run(inputs.store, &item.id, inputs.runs).and_then(|(_, run)| status_of_run(run))
 }
 
 /// FOR-FR-BUXI to FOR-FR-RGWB, FOR-FR-SPOQ, FOR-FR-KOML: the statuses of the

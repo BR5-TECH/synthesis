@@ -1,0 +1,199 @@
+//! The tests of the orchestrator on a GitHub plan as the delivery source
+//! (`FOR-factory-orchestrator.md`), with the fake tracker of
+//! `GDP-github-delivery-plan.md` and the fake seam.
+
+use super::model::{ApprovalState, QueueStep, StoriesSource};
+use super::ops_control::{apply_impl, get_state_impl};
+use super::ops_items::{approve_impl, link_change_request_impl, load_stories_impl};
+use super::plan::revision_of;
+use super::store::{home, load};
+use super::tests_fake::FakeEffects;
+use crate::delivery::github::adapter::{StatusChoice, StatusFieldRead};
+use crate::delivery::github::load_plan_impl;
+use crate::delivery::github::tests::fake::{issue, Harness, PROJECT};
+use crate::delivery::settings::{DeliverySettings, DeliverySourceChoice};
+use crate::factory::hld::ChangeRequestRef;
+use crate::flow_validation::model::Priority;
+use crate::logging::BUFFER;
+
+/// The plan of `Harness::github_plan` (epic `issue-1`, feature `issue-2`,
+/// task `issue-3` in `milestone-1`) with a defect `issue-4` at the top
+/// level, a `Priority` field, and a GitHub delivery source. The read cache
+/// holds the plan, and the calls of the fake are cleared.
+fn github() -> Harness {
+    let h = Harness::github_plan();
+    h.save_delivery_settings(&DeliverySettings {
+        source: DeliverySourceChoice::Github,
+        ..DeliverySettings::default()
+    });
+    {
+        let mut s = h.fake.lock();
+        let option = |id: &str, name: &str| StatusChoice { id: id.into(), name: name.into() };
+        s.priority_field = Some(StatusFieldRead {
+            field_id: "FIELD_priority".into(),
+            options: vec![option("P_high", "High"), option("P_low", "Low")],
+        });
+        s.issues.iter_mut().find(|i| i.number == 2).unwrap().body =
+            "Given a story.\n\nHLD: A-1".into();
+    }
+    h.fake.board_issue(issue(4, Some("Bug")), Some("Todo"));
+    refresh(&h);
+    h
+}
+
+/// Read the Project again into the read cache, as a refresh does, and clear
+/// the calls of the fake.
+fn refresh(h: &Harness) {
+    load_plan_impl(&h.handle(), true).unwrap();
+    h.fake.lock().calls.clear();
+}
+
+fn revision(h: &Harness, fx: &FakeEffects) -> String {
+    get_state_impl(&h.handle(), &BUFFER, fx).unwrap().plan_revision
+}
+
+fn approval(h: &Harness, fx: &FakeEffects, id: &str) -> ApprovalState {
+    let state = get_state_impl(&h.handle(), &BUFFER, fx).unwrap();
+    state.items.iter().find(|i| i.item_id == id).unwrap().approval
+}
+
+fn link_openspec(h: &Harness, fx: &FakeEffects, id: &str) {
+    let cr = ChangeRequestRef::Openspec { change: format!("c-{id}") };
+    link_change_request_impl(&h.handle(), &BUFFER, fx, id, cr).unwrap();
+}
+
+fn approve(h: &Harness, fx: &FakeEffects, id: &str) {
+    approve_impl(&h.handle(), &BUFFER, fx, id, &revision(h, fx)).unwrap();
+}
+
+// FOR-FR-SREF, FOR-FR-UTFO: the state reads the items of the GitHub plan;
+// the plan revision is the hash of the plan as read, stays the same for the
+// same plan, and changes when the plan changes.
+#[test]
+fn the_revision_of_a_github_plan_follows_the_plan() {
+    let h = github();
+    let fx = FakeEffects::default();
+    let app = h.handle();
+    let state = get_state_impl(&app, &BUFFER, &fx).unwrap();
+    let ids: Vec<&str> = state.items.iter().map(|i| i.item_id.as_str()).collect();
+    assert_eq!(ids.len(), 3, "{ids:?}");
+    for id in ["issue-2", "issue-3", "issue-4"] {
+        assert!(ids.contains(&id), "{ids:?}");
+    }
+    let first = state.plan_revision;
+    let plan = load_plan_impl(&app, false).unwrap();
+    assert_eq!(first, revision_of(&plan.document));
+    assert_eq!(revision(&h, &fx), first, "the same plan");
+    refresh(&h);
+    assert_eq!(revision(&h, &fx), first, "a refresh of the same plan");
+    h.fake.lock().issues.iter_mut().find(|i| i.number == 3).unwrap().title = "Renamed".into();
+    refresh(&h);
+    let second = revision(&h, &fx);
+    assert_ne!(second, first, "a change of the plan");
+    // FOR-FR-UTFO: the old revision is now stale.
+    let err = approve_impl(&app, &BUFFER, &fx, "issue-2", &first).unwrap_err();
+    assert_eq!(err.code, "stale_plan");
+}
+
+// FOR-FR-EXVF, FOR-FR-MKHV: the stories of a GitHub feature are its issue
+// body, without a path; an item that is not a feature is refused.
+#[test]
+fn the_stories_of_a_github_feature_are_its_issue_body() {
+    let h = github();
+    let app = h.handle();
+    let stories = load_stories_impl(&app, &BUFFER, "issue-2").unwrap();
+    assert_eq!(stories.source, StoriesSource::Issue);
+    assert_eq!(stories.path, None);
+    assert_eq!(stories.text, "Given a story.");
+    assert_eq!(load_stories_impl(&app, &BUFFER, "issue-3").unwrap_err().code, "not_a_feature");
+    assert_eq!(load_stories_impl(&app, &BUFFER, "zz").unwrap_err().code, "unknown_item");
+}
+
+// FOR-FR-MKHV, FOR-FR-LPTX: an edit of the issue body of an approved GitHub
+// feature changes its scope; a change of its board status does not.
+#[test]
+fn an_edit_of_the_issue_body_changes_the_scope_of_a_feature() {
+    let h = github();
+    let fx = FakeEffects::default();
+    approve(&h, &fx, "issue-2");
+    assert_eq!(approval(&h, &fx, "issue-2"), ApprovalState::Approved);
+    {
+        let mut s = h.fake.lock();
+        let entry = s.board.iter_mut().find(|(id, _, _)| id == "ITEM_2").unwrap();
+        entry.1 = Some("In Progress".into());
+    }
+    refresh(&h);
+    assert_eq!(approval(&h, &fx, "issue-2"), ApprovalState::Approved, "the status only");
+    h.fake.lock().issues.iter_mut().find(|i| i.number == 2).unwrap().body =
+        "Given another story.\n\nHLD: A-1".into();
+    refresh(&h);
+    assert_eq!(approval(&h, &fx, "issue-2"), ApprovalState::ScopeChanged);
+}
+
+// FOR-FR-SDXP, FOR-FR-VZGN: on a GitHub plan a draft is linked by the
+// `link_draft` edit of GDP-FR-YBHD. It writes the overlay alone, so no write
+// reaches GitHub; the plan shows the draft, and the OpenSpec link ends. A
+// container is refused.
+#[test]
+fn link_change_request_links_a_draft_by_the_link_draft_edit() {
+    let h = github();
+    let fx = FakeEffects::default();
+    let app = h.handle();
+    link_openspec(&h, &fx, "issue-3");
+    assert_eq!(load(&home(&app).unwrap()).unwrap().change_links.len(), 1);
+    assert!(h.fake.writes().is_empty(), "{:?}", h.fake.writes());
+    let draft = ChangeRequestRef::Draft { draft_id: "draft-9".into() };
+    link_change_request_impl(&app, &BUFFER, &fx, "issue-3", draft).unwrap();
+    assert!(h.fake.writes().is_empty(), "an overlay edit: {:?}", h.fake.writes());
+    let plan = load_plan_impl(&app, false).unwrap();
+    let task = plan.document.items.iter().find(|i| i.id == "issue-3").unwrap();
+    assert_eq!(task.draft_id.as_deref(), Some("draft-9"));
+    assert!(load(&home(&app).unwrap()).unwrap().change_links.is_empty());
+    for container in ["issue-2", "issue-1", "milestone-1"] {
+        let cr = ChangeRequestRef::Openspec { change: "c".into() };
+        let err = link_change_request_impl(&app, &BUFFER, &fx, container, cr).unwrap_err();
+        assert_eq!(err.code, "not_approvable", "{container}");
+    }
+    assert!(h.fake.writes().is_empty(), "{:?}", h.fake.writes());
+}
+
+// FOR-FR-TCQT, FOR-FR-NUES: a queue change of three steps on a GitHub plan
+// gives one edit per step, in step order. It resets no approval.
+#[test]
+fn a_queue_change_writes_the_github_edits_in_step_order() {
+    let h = github();
+    let fx = FakeEffects::default();
+    let app = h.handle();
+    link_openspec(&h, &fx, "issue-3");
+    link_openspec(&h, &fx, "issue-4");
+    for id in ["issue-2", "issue-3", "issue-4"] {
+        approve(&h, &fx, id);
+    }
+    let change = vec![
+        QueueStep::SetPriority { item_id: "issue-3".into(), priority: Priority::High },
+        QueueStep::AddEdge { from: "issue-4".into(), to: "issue-3".into() },
+        QueueStep::Move { item_id: "issue-4".into(), container_id: "milestone-1".into() },
+    ];
+    let before = revision(&h, &fx);
+    let state = apply_impl(&app, &BUFFER, &fx, change, &before).unwrap();
+    assert_eq!(
+        h.fake.writes(),
+        [
+            format!("set_project_status {PROJECT} ITEM_3 FIELD_priority P_high"),
+            "add_blocked_by 3 4".to_string(),
+            "set_milestone 4 Some(1)".to_string(),
+        ]
+    );
+    assert_ne!(state.plan_revision, before);
+    for id in ["issue-2", "issue-3", "issue-4"] {
+        let item = state.items.iter().find(|i| i.item_id == id).unwrap();
+        assert_eq!(item.approval, ApprovalState::Approved, "{id}");
+    }
+    let plan = load_plan_impl(&app, false).unwrap();
+    let task = plan.document.items.iter().find(|i| i.id == "issue-3").unwrap();
+    assert_eq!(task.priority, Some(Priority::High));
+    let defect = plan.document.items.iter().find(|i| i.id == "issue-4").unwrap();
+    assert_eq!(defect.parent_id.as_deref(), Some("milestone-1"));
+    assert!(plan.document.edges.iter().any(|e| e.from == "issue-4" && e.to == "issue-3"));
+    assert_eq!(load(&home(&app).unwrap()).unwrap().approvals.len(), 3);
+}

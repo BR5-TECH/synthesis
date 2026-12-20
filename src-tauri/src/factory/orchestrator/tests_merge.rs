@@ -136,9 +136,11 @@ fn a_refused_check_carries_the_guard_and_a_retry_skips_merged_writes() {
     assert!(fx.calls().contains(&"pointers [lib=lib-head]".to_string()));
 }
 
-// GSM-FR-PQHS, FOR-FR-CIIC: a failure after the first write stops the merge.
-// The member that merged stays merged, the failed write keeps its reason, the
-// rest stays pending, and the item still waits for a merge.
+// GSM-FR-PQHS, FOR-FR-CIIC, FOR-FR-QWBR: a failure after the first write
+// stops the merge with the code of the member write. The member that merged
+// stays merged and is not reverted, the failed write keeps its reason, the
+// rest stays pending, no merge run starts, and the item still waits for a
+// merge.
 #[test]
 fn a_failure_after_the_first_write_stops_and_keeps_what_merged() {
     let h = flow_harness();
@@ -164,9 +166,45 @@ fn a_failure_after_the_first_write_stops_and_keeps_what_merged() {
     );
     assert_eq!(writes[1].reason.as_deref(), Some("member_conflict: b"));
     assert!(!fx.calls().iter().any(|c| c.starts_with("merge ")));
+    assert!(!fx.calls().iter().any(|c| c.starts_with("remove ")), "the branch stays");
+    let record = load(&home(&app).unwrap()).unwrap().task("t1").cloned().unwrap();
+    assert_eq!(record.merge_run, None, "no merge run for a member failure");
+    assert!(!record.merged);
     let state = get_state_impl(&app, &BUFFER, &fx).unwrap();
     let t1 = state.items.iter().find(|i| i.item_id == "t1").unwrap();
     assert_eq!(t1.status, super::model::ItemStatus::AwaitingMerge);
+}
+
+// FOR-FR-QWBR: each failure code of a member write refuses the merge with
+// that code, its reason, and the writes, and starts no merge run.
+#[test]
+fn each_member_failure_refuses_the_merge_with_its_code() {
+    for code in [
+        "member_conflict",
+        "member_not_checked_out",
+        "member_commits_missing",
+        "detached_head",
+        "base_not_checked_out",
+    ] {
+        let h = flow_harness();
+        let fx = FakeEffects::default();
+        awaiting_merge(&h, &fx);
+        *fx.plan.lock().unwrap() = Some(vec![write("a", Some(""), None), write("", None, None)]);
+        let reason = format!("{code}: a");
+        fx.member_refusals.lock().unwrap().insert("a".into(), FactoryError::passed_on(&reason));
+        let app = h.handle();
+        let err = merge_impl(&app, &BUFFER, &fx, "t1", MergePublication::Commit).unwrap_err();
+        assert_eq!(err.code, code);
+        let writes = err.writes().unwrap().to_vec();
+        assert_eq!(
+            states(&writes),
+            [("a", MergeWriteState::Failed), ("", MergeWriteState::Pending)]
+        );
+        assert_eq!(writes[0].reason.as_deref(), Some(reason.as_str()), "{code}");
+        assert!(!fx.calls().iter().any(|c| c.starts_with("merge ")), "{code}");
+        let record = load(&home(&app).unwrap()).unwrap().task("t1").cloned().unwrap();
+        assert_eq!(record.merge_run, None, "{code}");
+    }
 }
 
 // FOR-FR-CIIC: a refusal of the main merge carries the writes, with the main
@@ -268,4 +306,84 @@ fn the_phase_of_a_run() {
     assert_eq!(phase_from(S::AwaitingAuthor, P::Off, V::Review), RunPhase::Review);
     assert_eq!(phase_from(S::Failed, P::Off, V::Working), RunPhase::Work);
     assert_eq!(phase_from(S::Completed, P::Missing, V::Done), RunPhase::Proof);
+}
+
+// FOR-FR-CIIC: each member write and the main merge run under the merge lock
+// of the project, so two merges never write the same repositories at once.
+// The lock is free again after the merge, also after a refusal.
+#[test]
+fn the_member_writes_and_the_main_merge_hold_the_merge_lock() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    awaiting_merge(&h, &fx);
+    *fx.plan.lock().unwrap() = Some(vec![
+        write("lib/a", Some(""), None),
+        write("lib/b", Some(""), None),
+        write("", None, None),
+    ]);
+    *fx.merge.lock().unwrap() = merged_commit();
+    let app = h.handle();
+    merge_impl(&app, &BUFFER, &fx, "t1", MergePublication::Commit).unwrap();
+    assert_eq!(*fx.merge_locked.lock().unwrap(), [true, true, true]);
+    let key = home(&app).unwrap().project_key;
+    assert!(super::store::merge_lock_for(&key).try_lock().is_ok(), "the lock is free");
+    let err = merge_impl(&app, &BUFFER, &fx, "t1", MergePublication::Commit).unwrap_err();
+    assert_eq!(err.code, "merged");
+    assert!(super::store::merge_lock_for(&key).try_lock().is_ok(), "free after a refusal");
+}
+
+// FOR-FR-CIIC: a second merge waits for the first. While one merge holds the
+// lock, another merge of the project does not write; it continues when the
+// lock is free, and then sees the item merged.
+#[test]
+fn a_second_merge_waits_for_the_merge_lock() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    awaiting_merge(&h, &fx);
+    *fx.merge.lock().unwrap() = merged_commit();
+    let app = h.handle();
+    let key = home(&app).unwrap().project_key;
+    let lock = super::store::merge_lock_for(&key);
+    let held = lock.lock().unwrap();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        let worker = scope.spawn(|| {
+            let outcome = merge_impl(&app, &BUFFER, &fx, "t1", MergePublication::Commit);
+            sender.send(()).unwrap();
+            outcome
+        });
+        assert!(
+            receiver.try_recv().is_err() && !fx.calls().iter().any(|c| c.starts_with("merge ")),
+            "no write while the lock is held"
+        );
+        drop(held);
+        receiver.recv().unwrap();
+        let outcome = worker.join().unwrap().unwrap();
+        assert!(matches!(outcome, MergeOutcome::Merged { .. }));
+    });
+}
+
+// RCN-FR-EBQW: a conflict adds no pending merge. When the merge run of the
+// conflict completes, the pass records the item as merged and adds it to the
+// pending merges of Reconcile.
+#[test]
+fn a_merge_run_that_completes_adds_a_pending_merge() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    awaiting_merge(&h, &fx);
+    let app = h.handle();
+    *fx.merge.lock().unwrap() = Some(Ok(StreamMergeResult::Conflicted {
+        run_id: "merge-1".into(),
+        conflicted_paths: vec![],
+        archived: vec![],
+    }));
+    merge_impl(&app, &BUFFER, &fx, "t1", MergePublication::Commit).unwrap();
+    let pending = || -> Vec<String> {
+        let file = crate::factory::reconcile::load(&home(&app).unwrap()).unwrap();
+        file.pending.iter().map(|p| p.item_id.clone()).collect()
+    };
+    assert!(pending().is_empty(), "a conflict is no completed merge");
+    fx.set_run("merge-1", S::Completed);
+    super::recompute::recompute_impl(&app, &BUFFER, &fx);
+    assert_eq!(pending(), ["t1"]);
 }

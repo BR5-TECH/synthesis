@@ -144,7 +144,13 @@ pub fn start_factory_runs_impl<R: Runtime>(
     let finished = |id: &str| snapshot.view.status(id).is_none_or(ItemStatus::is_finished);
     let mut holds: Vec<Hold> = Vec::new();
     for h in hold {
-        if paused || h.until.iter().all(|u| finished(u)) {
+        // FOR-FR-OEMA: while paused, each item is refused with `paused`, a
+        // held one too, and no hold is stored.
+        if paused {
+            result.refused.push(Refused { item_id: h.item_id.clone(), reason: ERR_PAUSED.into() });
+            continue;
+        }
+        if h.until.iter().all(|u| finished(u)) {
             continue;
         }
         if !holdable(snapshot.view.status(&h.item_id)) {
@@ -203,13 +209,7 @@ pub fn start_due<R: Runtime>(
         .filter(|id| !snapshot.gated.contains(*id))
         .cloned()
         .collect();
-    if !ended.is_empty() {
-        update(&snapshot.home, |state| {
-            state.holds.retain(|h| !ended.contains(&h.item_id));
-            Ok(())
-        })?;
-    }
-    let mut due: Vec<String> = ended;
+    let mut due: Vec<String> = ended.clone();
     for id in &snapshot.view.auto_start {
         if !due.contains(id) {
             due.push(id.clone());
@@ -220,6 +220,23 @@ pub fn start_due<R: Runtime>(
     }
     let mut result = StartResult::default();
     start_in_order(&op, effects, &snapshot, &due, &mut result);
+    // FOR-FR-RGWB: a hold goes only when its item started. An item whose start
+    // was refused keeps its hold, so the next pass tries it again.
+    let started: Vec<&String> = ended.iter().filter(|id| result.started.contains(id)).collect();
+    if !started.is_empty() {
+        let removed = update(&snapshot.home, |state| {
+            state.holds.retain(|h| !started.contains(&&h.item_id));
+            Ok(())
+        });
+        // The items started, so the answer names them. A hold that stays
+        // holds nothing, because the item has a run.
+        if let Err(error) = removed {
+            op.note(
+                "factory holds of started items not removed",
+                crate::log_fields! { "code" => &error.code },
+            );
+        }
+    }
     op.done(crate::log_fields! {
         "started" => result.started.len(),
         "refused" => result.refused.len(),

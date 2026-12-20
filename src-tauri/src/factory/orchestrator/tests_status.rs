@@ -216,6 +216,7 @@ fn the_latest_run_gives_the_status() {
         (S::Queued, ItemStatus::Running),
         (S::Working, ItemStatus::Running),
         (S::Reviewing, ItemStatus::Running),
+        (S::Proving, ItemStatus::Running),
         (S::Blocked, ItemStatus::Running),
         (S::Interrupted, ItemStatus::Running),
         (S::AwaitingAuthor, ItemStatus::AwaitingAuthor),
@@ -267,13 +268,33 @@ fn a_merged_branch_is_merged() {
     assert_eq!(fx.status("t1"), ItemStatus::Merged);
 }
 
-// FOR-FR-WXPU: work that the plan reports done and that the Factory never
-// started counts as merged, so it never starts again.
+// FOR-FR-AZFH: work that the plan reports done and that has no task record
+// is merged, so it never starts again. The rule comes before the approval
+// and the change request: a done item that was never approved is merged.
 #[test]
 fn work_done_outside_the_factory_counts_as_merged() {
     let mut fx = Fx::ready();
     fx.set_state("t1", ItemState::Done);
     assert_eq!(fx.status("t1"), ItemStatus::Merged);
+    let mut fx = Fx::new(plan());
+    fx.set_state("d1", ItemState::Done);
+    assert_eq!(fx.status("d1"), ItemStatus::Merged, "never approved, no change request");
+    fx.set_state("d1", ItemState::Dropped);
+    assert_eq!(fx.status("d1"), ItemStatus::Dropped, "dropped comes first");
+}
+
+// FOR-FR-AZFH: the rule needs no task record. A done item whose record holds
+// a discarded run is not merged by it: it follows FOR-FR-WXPU.
+#[test]
+fn a_done_item_with_a_task_record_is_not_merged_by_the_plan_state() {
+    let mut fx = Fx::ready();
+    fx.run("t1", "r1", S::Discarded);
+    fx.set_state("t1", ItemState::Done);
+    assert_eq!(fx.status("t1"), ItemStatus::Ready);
+    let mut fx = Fx::new(plan());
+    fx.run("d1", "r1", S::Discarded);
+    fx.set_state("d1", ItemState::Done);
+    assert_eq!(fx.status("d1"), ItemStatus::NotApproved);
 }
 
 // FOR-FR-LNWX: an item waits on the `from` end of each `blocks` edge into it
@@ -389,19 +410,21 @@ fn the_level_comes_from_the_milestone_or_the_project() {
 }
 
 // FOR-FR-KOML, FOR-FR-OCNE: the orchestrator starts the `ready` items of the
-// level `next_gate` in queue order, and nothing at `step` or `batch`, while
-// paused, or at the cost gate.
+// level `next_gate` in queue order (priority before document order), and
+// nothing at `step` or `batch`, while paused, or at the cost gate.
 #[test]
 fn auto_start_takes_ready_items_at_next_gate_alone() {
     let mut fx = Fx::ready();
+    let t2 = fx.doc.items.iter_mut().find(|i| i.id == "t2").unwrap();
+    t2.priority = Some(crate::flow_validation::model::Priority::High);
     assert!(fx.view().auto_start.is_empty(), "step starts nothing");
     fx.level = AutonomyLevel::Batch;
     assert!(fx.view().auto_start.is_empty(), "batch starts nothing");
     fx.milestones.push(MilestoneAutonomy { item_id: "m1".into(), level: AutonomyLevel::NextGate });
-    assert_eq!(fx.view().auto_start, ["t1", "t2"]);
-    fx.run("t1", "r1", S::Working);
-    assert_eq!(fx.view().auto_start, ["t2"], "a running item is not ready");
-    fx.gated.insert("t2".into());
+    assert_eq!(fx.view().auto_start, ["t2", "t1"], "queue order: t2 has priority high");
+    fx.run("t2", "r1", S::Working);
+    assert_eq!(fx.view().auto_start, ["t1"], "a running item is not ready");
+    fx.gated.insert("t1".into());
     assert!(fx.view().auto_start.is_empty(), "the cost gate");
     fx.gated.clear();
     fx.paused = true;

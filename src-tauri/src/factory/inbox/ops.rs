@@ -39,22 +39,23 @@ fn plan_proposals(store: &RootFs) -> Vec<PlanProposalFact> {
         .filter_map(|e| store.read_text(dir.join(&e.name)).ok())
         .filter_map(|text| serde_json::from_str::<crate::map_plan::MapPlanProposal>(&text).ok())
         .filter(|p| p.rows.iter().any(|r| r.state == crate::map_plan::RowState::Waiting))
-        .map(|p| PlanProposalFact { title: String::new(), id: p.id, created_at: p.created_at })
+        .map(|p| PlanProposalFact { id: p.id, created_at: p.created_at })
         .collect();
     out.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
     out
 }
 
 /// DIB-FR-EIXK: the pending proposals to the HLD files, with the count of
-/// hunks that wait for a decision.
+/// hunks that wait for a decision. DIB-FR-FSBB: each names the
+/// project-relative path of its HLD file, as the settings give it.
 fn hld_hunks(root: &RootFs, paths: &[String]) -> Vec<HunkFact> {
     paths
         .iter()
-        .filter_map(|path| crate::prompt_proposals::pending_for(root, path))
-        .map(|p| HunkFact {
+        .filter_map(|path| crate::prompt_proposals::pending_for(root, path).map(|p| (path, p)))
+        .map(|(path, p)| HunkFact {
             waiting: p.counts.pending + p.counts.discussing,
             proposal_id: p.id,
-            path: p.path,
+            path: path.clone(),
             created_at: p.created_at,
         })
         .collect()

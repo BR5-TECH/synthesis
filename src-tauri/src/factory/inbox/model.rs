@@ -136,7 +136,6 @@ impl InboxItem {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlanProposalFact {
     pub id: String,
-    pub title: String,
     pub created_at: String,
 }
 
@@ -215,7 +214,8 @@ fn grouped<'a>(
     out
 }
 
-/// The earliest approval instant of the items, or the instant of the call.
+/// DIB-FR-FSBB: the earliest approval instant of the items, or the instant of
+/// the call where no item has one.
 fn since_of(store: &StateFile, items: &[&FactoryItem], now: &str) -> String {
     items
         .iter()
@@ -322,12 +322,13 @@ pub fn derive(inputs: &InboxInputs<'_>) -> Vec<InboxItem> {
     }
 
     // DIB-FR-OSKZ: the plan proposals, then the features that wait for an
-    // approval, by milestone.
+    // approval, by milestone. DIB-FR-FSBB: a plan proposal item has an empty
+    // title.
     for p in inputs.plan_proposals {
         let mut entry = InboxItem::new(
             InboxKind::Feature,
             format!("feature:plan:{}", p.id),
-            p.title.clone(),
+            String::new(),
             p.created_at.clone(),
         );
         entry.proposal_ref = Some(ProposalRef { kind: "plan", id: p.id.clone() });
@@ -365,7 +366,8 @@ pub fn derive(inputs: &InboxInputs<'_>) -> Vec<InboxItem> {
         out.push(group_item(InboxKind::BatchStart, doc, key, &members, since));
     }
 
-    // DIB-FR-EIXK.
+    // DIB-FR-EIXK, DIB-FR-FSBB: the title is the project-relative path of the
+    // HLD file.
     for h in inputs.hunks.iter().filter(|h| h.waiting > 0) {
         let mut entry = InboxItem::new(
             InboxKind::HldHunk,

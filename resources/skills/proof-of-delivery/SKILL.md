@@ -1,6 +1,6 @@
 ---
 name: proof-of-delivery
-description: Write the proof of delivery of finished work - one self-contained HTML page that tells the author what the work did, with the before and the after of each changed text, so that the author can judge the work without reading the diff first. Use it in the proof turn of a graduation run.
+description: Write the proof of delivery of finished work - one self-contained HTML page that tells the author what the work did, with the before and the after of each changed text, so that the author can judge the work without reading the diff first. Use it in the proof turn of an implementation run.
 ---
 
 # Proof of delivery

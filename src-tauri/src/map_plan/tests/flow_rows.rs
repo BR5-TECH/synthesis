@@ -124,6 +124,28 @@ fn a_new_item_sits_under_its_parent_item() {
     assert_eq!((t2.kind, t2.parent_id.as_deref()), (Kind::Task, Some("f1")));
 }
 
+/// MPR-FR-PNOV: a `create_issue` row with no Type takes the untyped choice of
+/// the Type mapping as its kind, and `task` where that is unset.
+#[test]
+fn a_row_with_no_type_takes_the_untyped_choice_or_task() {
+    let plan = flow_plan();
+    let proposal = record_flow(
+        &plan,
+        vec![create_row("a", new_issue("Plain")), create_row("b", new_issue("Untyped"))],
+    );
+    accept(&plan, &proposal, "a").unwrap();
+    plan.h.save_delivery_settings(&DeliverySettings {
+        source: DeliverySourceChoice::File { flow_id: FLOW.into() },
+        untyped: Some(crate::delivery::settings::MappedKind::Defect),
+        ..DeliverySettings::default()
+    });
+    accept(&plan, &proposal, "b").unwrap();
+    let doc = doc(&plan);
+    let kind = |name: &str| doc.items.iter().find(|i| i.name == name).unwrap().kind;
+    assert_eq!(kind("Plain"), Kind::Task, "unset: a task");
+    assert_eq!(kind("Untyped"), Kind::Defect, "the untyped choice");
+}
+
 /// MPR-FR-NXRM, MPR-FR-MYEN: a change sets each changed field on the item, and
 /// the result names the item and the fields.
 #[test]

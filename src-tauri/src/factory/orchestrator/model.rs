@@ -84,6 +84,37 @@ pub enum ProfileRole {
     Review,
 }
 
+/// FOR-FR-YIZH: the phase of a run: its work turn, its review, or its proof
+/// of delivery.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunPhase {
+    #[default]
+    Work,
+    Review,
+    Proof,
+}
+
+/// FOR-FR-YIZH: the proof state of `POD-proof-of-delivery.md` that the item
+/// shows: the page is saved, or the step ended with no page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProofMark {
+    Attached,
+    Missing,
+}
+
+/// FOR-FR-YIZH: the latest run of a task or a defect.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LatestRun {
+    pub run_id: String,
+    pub state: crate::graduation::GraduationRunState,
+    pub pass: u32,
+    pub phase: RunPhase,
+    pub proof: Option<ProofMark>,
+}
+
 /// FOR contract surface `FactoryItem`.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -102,6 +133,8 @@ pub struct FactoryItem {
     pub off_hld: bool,
     pub level: AutonomyLevel,
     pub profiles: ItemProfiles,
+    /// FOR-FR-YIZH: `None` for a feature and for an item with no run.
+    pub latest_run: Option<LatestRun>,
 }
 
 /// FOR-FR-QJMR: who paused new runs.
@@ -250,18 +283,45 @@ pub struct StartResult {
 #[serde(rename_all = "camelCase")]
 pub struct QueuePreview {
     pub order: Vec<String>,
+    /// FOR-FR-TNQM: every overlap of the plan after the change.
+    pub overlaps: Vec<Overlap>,
     pub added_overlaps: Vec<Overlap>,
     pub removed_overlaps: Vec<Overlap>,
     pub approvals_reset: Vec<String>,
 }
 
-/// FOR contract surface `MergeOutcome`.
+/// FOR contract surface `MergeOutcome`. FOR-FR-CIIC: each answer carries
+/// its writes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "result", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum MergeOutcome {
-    Merged { commit: String },
-    Conflicted { merge_run_id: String },
-    NothingToMerge,
+    Merged { commit: String, writes: Vec<MergeWrite> },
+    Conflicted { merge_run_id: String, writes: Vec<MergeWrite> },
+    NothingToMerge { writes: Vec<MergeWrite> },
+}
+
+/// FOR-FR-CIIC: the state of one main branch write of a merge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MergeWriteState {
+    Pending,
+    Merged,
+    Failed,
+}
+
+/// FOR-FR-CIIC: one main branch that a merge writes, in merge order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeWrite {
+    /// GSM-FR-SFEI: the project-relative root of the member; `""` for the
+    /// main repository.
+    pub repository: String,
+    pub branch: String,
+    /// The count of changed files, where known.
+    pub files: Option<u32>,
+    pub state: MergeWriteState,
+    /// Why the write failed, in words.
+    pub reason: Option<String>,
 }
 
 /// FOR-FR-FASX: how a merge lands on the base branch.

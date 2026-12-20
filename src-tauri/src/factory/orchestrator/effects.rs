@@ -13,8 +13,9 @@ use tauri::{AppHandle, Runtime};
 use crate::factory::FactoryError;
 use crate::graduation::{GraduationRun, GraduationRunState, StandingWork};
 use crate::project_scope::ProjectKey;
-use crate::streams::{StreamMergePublication, StreamMergeResult};
+use crate::streams::{MemberPointer, MemberWrite, StreamMergePublication, StreamMergeResult};
 
+use super::model::{ProofMark, RunPhase};
 use super::status::RunFact;
 
 /// FOR-FR-EHHU: a task branch that a start made.
@@ -56,12 +57,41 @@ pub trait FactoryEffects<R: Runtime>: Send + Sync {
         change: &str,
     ) -> Result<String, FactoryError>;
 
-    /// FOR-FR-FASX: `merge_work_stream` with its main branch write check.
+    /// FOR-FR-CIIC, GSM-FR-CVLN: the main branch writes of a merge of the
+    /// stream, in merge order, the main repository last. It writes nothing.
+    fn plan_merge(
+        &self,
+        app: &AppHandle<R>,
+        stream_id: &str,
+    ) -> Result<Vec<MemberWrite>, FactoryError>;
+
+    /// GSM-FR-CVLN: the main branch write check of each write that is not
+    /// merged, before the first write.
+    fn check_merge_writes(
+        &self,
+        app: &AppHandle<R>,
+        stream_id: &str,
+        writes: &[MemberWrite],
+    ) -> Result<(), FactoryError>;
+
+    /// GSM-FR-ANVO: merge one submodule write. Answers the commit of its
+    /// branch after the merge.
+    fn merge_member(
+        &self,
+        app: &AppHandle<R>,
+        stream_id: &str,
+        write: &MemberWrite,
+        pointers: &[MemberPointer],
+    ) -> Result<String, FactoryError>;
+
+    /// FOR-FR-FASX: `merge_work_stream` with its main branch write check. The
+    /// merge records the pointer of each member that merged first.
     fn merge(
         &self,
         app: &AppHandle<R>,
         stream_id: &str,
         publication: StreamMergePublication,
+        pointers: &[MemberPointer],
     ) -> Result<StreamMergeResult, FactoryError>;
 
     /// FOR-FR-OANR: remove the task branch.
@@ -98,6 +128,43 @@ pub fn fact_of(run: &GraduationRun) -> RunFact {
         review_count: run.observability.passes.iter().filter(|p| p.verdict.is_some()).count()
             as u32,
         proof_saved: run.proof.state == crate::graduation::ProofState::Saved,
+        pass: run.pass(),
+        phase: phase_of(run),
+        proof: match run.proof.state {
+            crate::graduation::ProofState::Saved => Some(ProofMark::Attached),
+            crate::graduation::ProofState::Missing => Some(ProofMark::Missing),
+            _ => None,
+        },
+    }
+}
+
+/// FOR-FR-YIZH: the phase of a run. The state names it while the run is in
+/// its review or its proof step. Otherwise the proof step that waits or ran
+/// makes it `proof`, the review stage of the record makes it `review`, and
+/// every other run is in its work phase.
+pub fn phase_of(run: &GraduationRun) -> RunPhase {
+    phase_from(run.state, run.proof.state, run.observability.current_stage)
+}
+
+/// FOR-FR-YIZH: [`phase_of`] on the three facts that decide it.
+pub fn phase_from(
+    state: GraduationRunState,
+    proof: crate::graduation::ProofState,
+    stage: crate::graduation::GraduationVisualStage,
+) -> RunPhase {
+    use crate::graduation::{GraduationVisualStage as V, ProofState as P};
+    match state {
+        GraduationRunState::Proving => return RunPhase::Proof,
+        GraduationRunState::Reviewing => return RunPhase::Review,
+        GraduationRunState::Working | GraduationRunState::Queued => return RunPhase::Work,
+        _ => {}
+    }
+    if proof != P::Off {
+        return RunPhase::Proof;
+    }
+    match stage {
+        V::Review | V::Done => RunPhase::Review,
+        V::Queued | V::Working => RunPhase::Work,
     }
 }
 
@@ -180,13 +247,51 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
             .map_err(refusal)
     }
 
+    fn plan_merge(
+        &self,
+        app: &AppHandle<R>,
+        stream_id: &str,
+    ) -> Result<Vec<MemberWrite>, FactoryError> {
+        crate::streams::plan_stream_merge(app, stream_id).map_err(|e| FactoryError::passed_on(&e))
+    }
+
+    fn check_merge_writes(
+        &self,
+        app: &AppHandle<R>,
+        stream_id: &str,
+        writes: &[MemberWrite],
+    ) -> Result<(), FactoryError> {
+        crate::streams::check_stream_merge_writes(app, stream_id, writes)
+            .map_err(|e| FactoryError::passed_on(&e))
+    }
+
+    fn merge_member(
+        &self,
+        app: &AppHandle<R>,
+        stream_id: &str,
+        write: &MemberWrite,
+        pointers: &[MemberPointer],
+    ) -> Result<String, FactoryError> {
+        crate::streams::merge_stream_member(app, stream_id, write, pointers)
+            .map_err(|e| FactoryError::passed_on(&e))
+    }
+
     fn merge(
         &self,
         app: &AppHandle<R>,
         stream_id: &str,
         publication: StreamMergePublication,
+        pointers: &[MemberPointer],
     ) -> Result<StreamMergeResult, FactoryError> {
-        crate::streams::merge_work_stream_blocking(app, stream_id, publication).map_err(refusal)
+        // GSM-FR-ANVO: the main repository records the members directly
+        // inside it; a deeper member is recorded by its own parent.
+        let direct: Vec<(String, git2::Oid)> = pointers
+            .iter()
+            .filter(|p| p.parent.is_empty())
+            .filter_map(|p| git2::Oid::from_str(&p.commit).ok().map(|c| (p.repository.clone(), c)))
+            .collect();
+        crate::streams::merge_work_stream_pointed(app, stream_id, publication, &direct)
+            .map_err(refusal)
     }
 
     fn remove_task_branch(&self, app: &AppHandle<R>, stream_id: &str) -> Result<(), FactoryError> {

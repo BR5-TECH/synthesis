@@ -323,3 +323,46 @@ fn the_field_edits_read_from_the_wire() {
         E::SetPriority { item_id: "i".into(), priority: Priority::Low, updated_at: "t".into() }
     );
 }
+
+/// GDP-FR-OSBK, FGV-FR-MZIA: `set_hld` on a milestone, `set_release` on an
+/// issue that is not a defect, and `set_priority` on a milestone or an epic
+/// refuse with `kind_change_unsupported` and write nothing.
+#[test]
+fn a_field_edit_on_a_kind_that_holds_no_such_field_writes_nothing() {
+    let (h, plan) = loaded();
+    let at = |id: &str| stamp(&plan, id);
+    let refused = [
+        E::SetHld {
+            item_id: "milestone-1".into(),
+            hld: strings(&["A-1"]),
+            updated_at: at("milestone-1"),
+        },
+        E::SetRelease {
+            item_id: "issue-1".into(),
+            release: Some("R1".into()),
+            updated_at: at("issue-1"),
+        },
+        E::SetRelease {
+            item_id: "issue-2".into(),
+            release: Some("R1".into()),
+            updated_at: at("issue-2"),
+        },
+        E::SetRelease { item_id: "issue-3".into(), release: None, updated_at: at("issue-3") },
+        E::SetPriority {
+            item_id: "issue-1".into(),
+            priority: Priority::Low,
+            updated_at: at("issue-1"),
+        },
+        E::SetPriority {
+            item_id: "milestone-1".into(),
+            priority: Priority::Low,
+            updated_at: at("milestone-1"),
+        },
+    ];
+    for e in refused {
+        let name = e.name();
+        let error = edit(&h, e).unwrap_err();
+        assert_eq!(error.code, ERR_KIND_CHANGE_UNSUPPORTED, "{name}");
+    }
+    assert!(h.fake.writes().is_empty(), "{:?}", h.fake.writes());
+}

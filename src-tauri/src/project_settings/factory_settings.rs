@@ -196,6 +196,7 @@ pub fn validate_factory_record(
     let refuse = |key: &'static str, what: &str| {
         Err(FactorySettingsRefusal { key, message: format!("The Factory setting {key} {what}.") })
     };
+    // PSS-FR-BDKK: a milestone level must name a milestone.
     if record.milestone_autonomy.iter().any(|m| m.item_id.trim().is_empty()) {
         return refuse(MILESTONE_AUTONOMY_KEY, "names no milestone");
     }

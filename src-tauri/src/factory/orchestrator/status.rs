@@ -11,7 +11,9 @@ use crate::flow_validation::model::{FlowDocument, Hierarchy, Item, Kind};
 use crate::graduation::GraduationRunState;
 use crate::project_settings::factory_settings::{AutonomyLevel, MilestoneAutonomy};
 
-use super::model::{ApprovalState, FactoryItem, FactoryItemKind, ItemStatus};
+use super::model::{
+    ApprovalState, FactoryItem, FactoryItemKind, ItemStatus, LatestRun, ProofMark, RunPhase,
+};
 use super::store::{StateFile, TaskRecord};
 use super::waits::{queue_order, waits_on};
 
@@ -38,6 +40,13 @@ pub struct RunFact {
     pub review_count: u32,
     /// DIB-FR-OVFP / POD-FR-IRCO: whether the proof of delivery is saved.
     pub proof_saved: bool,
+    /// FOR-FR-YIZH: the pass the run stands at, counted from one.
+    pub pass: u32,
+    /// FOR-FR-YIZH: the phase the run is in.
+    pub phase: RunPhase,
+    /// FOR-FR-YIZH: the proof state, `None` while there is no page and no
+    /// missing page.
+    pub proof: Option<ProofMark>,
 }
 
 /// The inputs of the status function.
@@ -150,6 +159,22 @@ pub fn latest_run<'a>(
     let record = store.task(item_id)?;
     record.runs.iter().rev().find_map(|id| {
         runs.get(id).filter(|r| r.state != GraduationRunState::Discarded).map(|r| (id.clone(), r))
+    })
+}
+
+/// FOR-FR-YIZH: the latest run of a task or a defect, on the terms of
+/// FOR-FR-BMDX. A feature, and an item with no run that counts, has none.
+fn latest_run_of(inputs: &StatusInputs<'_>, item: &Item) -> Option<LatestRun> {
+    if !matches!(item.kind, Kind::Task | Kind::Defect) {
+        return None;
+    }
+    let (run_id, run) = latest_run(inputs.store, &item.id, inputs.runs)?;
+    Some(LatestRun {
+        run_id,
+        state: run.state,
+        pass: run.pass.max(1),
+        phase: run.phase,
+        proof: run.proof,
     })
 }
 
@@ -341,6 +366,7 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
                 hld,
                 level: level_of(&hierarchy, id, inputs.project_level, inputs.milestone_levels),
                 profiles: inputs.store.profiles_of(id),
+                latest_run: latest_run_of(inputs, item),
             })
         })
         .collect();

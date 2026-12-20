@@ -99,6 +99,22 @@ fn the_trace_and_the_gaps_read_the_delivery_plan() {
     assert_eq!(refused.code, "flow_invalid");
 }
 
+/// HLI-FR-TICP: `load_hld_trace` and `load_hld_gaps` refuse with the error of
+/// the plan read, `flow_invalid` with its report, and use no empty plan.
+#[test]
+fn the_trace_and_the_gaps_refuse_with_the_plan_read_error() {
+    let h = Harness::new();
+    h.write("docs/HLD.md", &hld_text());
+    flow_source(&h);
+    h.write("plans/delivery.flow", "{ \"version\": 2 }");
+    let trace = load_trace_impl(&h.handle(), &BUFFER, &PlanFacts, "A-1").unwrap_err();
+    assert_eq!(trace.code, "flow_invalid");
+    assert!(trace.report.is_some(), "the refusal carries the report");
+    let gaps = load_gaps_impl(&h.handle(), &BUFFER, &PlanFacts).unwrap_err();
+    assert_eq!(gaps.code, "flow_invalid");
+    assert!(gaps.report.is_some(), "the refusal carries the report");
+}
+
 /// HLI-FR-XVSQ: each operation refuses with `no_project_open` when no project
 /// is open, and logs the refusal.
 #[test]

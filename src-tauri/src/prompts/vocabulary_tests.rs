@@ -51,6 +51,7 @@ const PROMPTS: &[(&str, &str)] = &[
         "graduation/merge-review.md",
         include_str!("../../../resources/prompts/graduation/merge-review.md"),
     ),
+    ("graduation/proof.md", include_str!("../../../resources/prompts/graduation/proof.md")),
     (
         "graduation/pr-summary.md",
         include_str!("../../../resources/prompts/graduation/pr-summary.md"),

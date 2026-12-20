@@ -114,6 +114,9 @@ pub fn preview(snapshot: &Snapshot, change: &QueueChange) -> Result<QueuePreview
         .collect();
     Ok(QueuePreview {
         order: queue_order(&after),
+        // FOR-FR-TNQM: every overlap after the change, so an empty change
+        // answers the overlaps of the current plan.
+        overlaps: after_overlaps,
         added_overlaps: added,
         removed_overlaps: removed,
         approvals_reset,

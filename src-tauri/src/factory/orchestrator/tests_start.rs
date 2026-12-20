@@ -218,7 +218,9 @@ fn merge_records_the_commit_and_removes_the_branch() {
         archived: vec![],
     }));
     let outcome = merge_impl(&app, &BUFFER, &fx, "t1", MergePublication::Commit).unwrap();
-    assert_eq!(outcome, MergeOutcome::Merged { commit: "abc123".into() });
+    let MergeOutcome::Merged { commit, writes } = outcome else { panic!("merged") };
+    assert_eq!(commit, "abc123");
+    assert_eq!(writes.len(), 1);
     assert!(fx.calls().contains(&"merge s-t1-1 commit".to_string()));
     assert!(fx.calls().contains(&"remove s-t1-1".to_string()));
     let record = load(&home(&app).unwrap()).unwrap().task("t1").cloned().unwrap();
@@ -250,7 +252,8 @@ fn a_conflict_or_a_refused_write_keeps_the_item_waiting() {
         archived: vec![],
     }));
     let outcome = merge_impl(&app, &BUFFER, &fx, "t1", MergePublication::Uncommitted).unwrap();
-    assert_eq!(outcome, MergeOutcome::Conflicted { merge_run_id: "merge-1".into() });
+    let MergeOutcome::Conflicted { merge_run_id, .. } = outcome else { panic!("conflicted") };
+    assert_eq!(merge_run_id, "merge-1");
     assert_eq!(status(&h, &fx, "t1"), ItemStatus::AwaitingMerge);
     fx.set_run("merge-1", S::Completed);
     recompute_impl(&app, &BUFFER, &fx);

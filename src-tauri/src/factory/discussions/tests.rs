@@ -163,6 +163,35 @@ fn batch_run_merge_and_reconcile_surfaces() {
     assert_eq!(kinds(&h, &fx, &target(S::Reconcile, None), &none), ["isolation"]);
 }
 
+// FDS-FR-QYRM: the batch sees the concurrency, from the graduation
+// concurrency limit of the project settings, one run where it is unset.
+#[test]
+fn the_batch_sees_the_concurrency_limit() {
+    let h = harness();
+    let fx = FakeEffects::default();
+    let none = FactorySelection::default();
+    let labels = |h: &Harness| -> Vec<String> {
+        context_impl(&h.handle(), &BUFFER, &fx, &target(S::Batch, None), &none)
+            .unwrap()
+            .entries
+            .iter()
+            .map(|e| e.label.clone())
+            .collect()
+    };
+    assert!(labels(&h).contains(&"Concurrency 1".to_string()), "{:?}", labels(&h));
+    let root = h.root();
+    let mut config = crate::project_settings::load_project_config_from(&root).unwrap();
+    config.graduation_concurrency_limit =
+        Some(crate::project_settings::GraduationConcurrency::limited(3));
+    crate::project_settings::save_project_config_to(&root, config).unwrap();
+    assert!(labels(&h).contains(&"Concurrency 3".to_string()), "{:?}", labels(&h));
+    let mut config = crate::project_settings::load_project_config_from(&root).unwrap();
+    config.graduation_concurrency_limit =
+        Some(crate::project_settings::GraduationConcurrency::Unlimited);
+    crate::project_settings::save_project_config_to(&root, config).unwrap();
+    assert!(labels(&h).contains(&"Concurrency unlimited".to_string()), "{:?}", labels(&h));
+}
+
 // FDS-FR-QVZL, FDS-FR-VZME: no entry holds the text of a source file.
 #[test]
 fn no_surface_shows_source_text() {

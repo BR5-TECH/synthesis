@@ -457,4 +457,6 @@ mod tests;
 #[cfg(test)]
 mod tests_publish;
 #[cfg(test)]
+mod tests_publish_fields;
+#[cfg(test)]
 mod tests_releases;

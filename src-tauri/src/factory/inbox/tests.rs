@@ -61,6 +61,7 @@ fn item(
         off_hld: false,
         level: AutonomyLevel::Step,
         profiles: ItemProfiles::default(),
+        latest_run: None,
     }
 }
 
@@ -199,11 +200,8 @@ fn the_cost_gate_makes_one_item() {
 fn approvals_make_items_by_container() {
     let mut fx = Fx::new();
     fx.items[0].approval = ApprovalState::Proposed;
-    fx.proposals.push(PlanProposalFact {
-        id: "p1".into(),
-        title: String::new(),
-        created_at: "2026-01-02T00:00:00Z".into(),
-    });
+    fx.proposals
+        .push(PlanProposalFact { id: "p1".into(), created_at: "2026-01-02T00:00:00Z".into() });
     let items = fx.derive();
     let features: Vec<&InboxItem> = items.iter().filter(|i| i.kind == InboxKind::Feature).collect();
     assert_eq!(features.len(), 2);
@@ -277,6 +275,49 @@ fn hunks_queue_proposals_and_gaps_make_items() {
     assert_eq!(gaps.group, InboxGroup::Reminders);
     assert_eq!(gaps.feature_ids, ["A-2", "A-1"]);
     assert!(gaps.title.starts_with("1 unplanned, 1 changed"));
+}
+
+// DIB-FR-FSBB: a feature, change request, or batch start item waits since its
+// earliest approval instant, and since the call where no item has one. An HLD
+// hunk item is titled by its HLD path, and a plan proposal item has no title.
+#[test]
+fn instants_and_titles_follow_their_sources() {
+    let mut fx = Fx::new();
+    fx.items[0].approval = ApprovalState::Proposed;
+    fx.proposals
+        .push(PlanProposalFact { id: "p1".into(), created_at: "2026-01-02T00:00:00Z".into() });
+    fx.hunks.push(HunkFact {
+        proposal_id: "pp1".into(),
+        path: "docs/hld/core.md".into(),
+        waiting: 1,
+        created_at: "2026-01-04T00:00:00Z".into(),
+    });
+    // t4 is ready and approved; t5 waits for its change request approval.
+    fx.store.approvals.push(crate::factory::orchestrator::store::Approval {
+        item_id: "t4".into(),
+        fingerprint: "fp".into(),
+        hld_hashes: Default::default(),
+        at: "2026-01-07T00:00:00Z".into(),
+    });
+    let items = fx.derive();
+    let batch = items.iter().find(|i| i.kind == InboxKind::BatchStart).unwrap();
+    assert_eq!(batch.since, "2026-01-07T00:00:00Z");
+    let feature = items.iter().find(|i| i.id == "feature:m1").unwrap();
+    assert_eq!(feature.since, "2026-12-20T00:00:00Z", "no approval: the call instant");
+    let request = items.iter().find(|i| i.kind == InboxKind::ChangeRequest).unwrap();
+    assert_eq!(request.since, "2026-12-20T00:00:00Z");
+    let plan = items.iter().find(|i| i.id == "feature:plan:p1").unwrap();
+    assert_eq!(plan.title, "");
+    assert_eq!(plan.since, "2026-01-02T00:00:00Z");
+    let hunk = items.iter().find(|i| i.kind == InboxKind::HldHunk).unwrap();
+    assert_eq!(hunk.title, "docs/hld/core.md");
+    // DIB-FR-OVFP: items of other kinds leave the merge fields out.
+    for item in items.iter().filter(|i| i.kind != InboxKind::Merge) {
+        let wire = serde_json::to_value(item).unwrap();
+        for key in ["reviewVerdict", "reviewCount", "proofAttached"] {
+            assert!(wire.get(key).is_none(), "{} carries {key}", item.id);
+        }
+    }
 }
 
 // DIB-FR-JBAS, DIB-FR-WQQN, DIB-FR-SHUT: the list is ordered by group, then

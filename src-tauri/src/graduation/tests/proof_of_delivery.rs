@@ -152,6 +152,66 @@ fn a_step_with_no_valid_page_records_a_missing_page_and_completes() {
     }
 }
 
+// POD-FR-VSOX: a proof turn that reaches the total time limit of the run ends
+// the step with a missing page, and the run moves to `completed`.
+#[test]
+fn a_proof_turn_at_the_total_time_limit_records_a_missing_page() {
+    let fx = fixture_with_proof(Some(true));
+    let stream = fx.stream("editor");
+    let mut run = fx.enqueue(&stream, "Add the empty state to the panel.");
+    // Less of the total time is left than the stage time limit, so the total
+    // time ends the proof turn.
+    let stage = crate::graduation::driver::phases::DEFAULT_STAGE_TIME_LIMIT_MS;
+    let total = crate::graduation::driver::phases::DEFAULT_TOTAL_TIME_LIMIT_MS;
+    run.turn_time_used_ms = total - stage + 60_000;
+    crate::graduation::save_run(&fx.app, &mut run).unwrap();
+    let dispatch = ScriptedDispatch::new(vec![
+        Turn::work().writing("src/panel.ts", "1\n"),
+        Turn::ready(),
+        Turn::answering(Answer::Process(ProcessOutcome::Timeout)),
+    ]);
+
+    let done = fx.drive(&run, dispatch);
+
+    assert_eq!(done.state, GraduationRunState::Completed);
+    assert_eq!(done.proof.state, ProofState::Missing);
+    assert_eq!(done.proof.error.as_deref(), Some(crate::graduation::PROOF_TIMED_OUT));
+    assert_eq!(done.proof.commit, None);
+    assert_eq!(done.commits.len(), 1, "the work commit alone");
+}
+
+// POD-FR-VSOX: a page whose commit fails ends the step with a missing page
+// and the code `turn_failed`. Nothing more is committed, and the run moves to
+// `completed`.
+#[test]
+fn a_page_whose_commit_fails_records_a_missing_page() {
+    let fx = fixture_with_proof(Some(true));
+    let stream = fx.stream("editor");
+    let run = fx.enqueue(&stream, "Add the empty state to the panel.");
+    let worktree = stream.worktree();
+    let git_dir = git2::Repository::open(&worktree).unwrap().path().to_path_buf();
+    // A `git` process of the author holds the index while the turn ends, so
+    // the commit of the page is refused.
+    let lock = git_dir.join("index.lock");
+    let held = lock.clone();
+    let dispatch = ScriptedDispatch::new(vec![
+        Turn::work().writing("src/panel.ts", "1\n"),
+        Turn::ready(),
+        proof_writing(&run.id, PAGE).doing(move || std::fs::write(&held, b"").unwrap()),
+    ]);
+
+    let done = fx.drive(&run, dispatch);
+    let _ = std::fs::remove_file(&lock);
+
+    assert_eq!(done.state, GraduationRunState::Completed);
+    assert_eq!(done.proof.state, ProofState::Missing);
+    assert_eq!(done.proof.error.as_deref(), Some(crate::graduation::PROOF_TURN_FAILED));
+    assert_eq!(done.proof.commit, None);
+    assert_eq!(done.commits.len(), 1, "the work commit alone");
+    let (message, _) = head_commit(&worktree);
+    assert!(!message.starts_with("Proof of delivery"), "{message}");
+}
+
 // POD-FR-AUVH, POD-FR-LWJV: with the setting off, no run makes a proof step,
 // and the run's proof state is `off`.
 #[test]

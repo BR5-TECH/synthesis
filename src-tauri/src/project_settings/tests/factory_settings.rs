@@ -1,5 +1,5 @@
-//! The Factory settings (PSS-FR-MOQI, PSS-FR-YIKN, PSS-FR-GIIE, PSS-FR-IAOY,
-//! PSS-FR-PSOP).
+//! The Factory settings (PSS-FR-MOQI, PSS-FR-YIKN, PSS-FR-BDKK, PSS-FR-GIIE,
+//! PSS-FR-IAOY, PSS-FR-PSOP).
 //!
 //! One part of `../tests/mod.rs`, which holds the fixtures these run against.
 
@@ -171,6 +171,32 @@ fn a_save_with_a_value_that_is_not_valid_is_refused_whole() {
         match save_factory_settings_to(&root, &record) {
             Err(FactorySaveError::Invalid(refusal)) => assert_eq!(refusal.key, key, "{record:?}"),
             other => panic!("{record:?} was not refused: {other:?}"),
+        }
+        assert_eq!(project_toml(&dir), "lineEndings = \"crlf\"\n", "nothing is written");
+    }
+}
+
+/// PSS-FR-BDKK: a milestone level that names an empty item id is refused with
+/// `factory_settings_invalid` and the key `milestoneAutonomy`, and writes
+/// nothing.
+#[test]
+fn a_milestone_level_with_an_empty_item_id_is_refused() {
+    let (dir, root) = fresh();
+    write_toml(&dir, "lineEndings = \"crlf\"\n");
+    for item_id in ["", "  "] {
+        let record = FactorySettingsRecord {
+            milestone_autonomy: vec![MilestoneAutonomy {
+                item_id: item_id.into(),
+                level: AutonomyLevel::Step,
+            }],
+            ..custom()
+        };
+        match save_factory_settings_to(&root, &record) {
+            Err(FactorySaveError::Invalid(refusal)) => {
+                assert_eq!(refusal.key, MILESTONE_AUTONOMY_KEY);
+                assert_eq!(refusal.key, "milestoneAutonomy");
+            }
+            other => panic!("{item_id:?} was not refused: {other:?}"),
         }
         assert_eq!(project_toml(&dir), "lineEndings = \"crlf\"\n", "nothing is written");
     }

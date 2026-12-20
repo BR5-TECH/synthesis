@@ -28,6 +28,8 @@ pub mod waits;
 #[cfg(test)]
 pub(crate) mod tests_fake;
 #[cfg(test)]
+mod tests_merge;
+#[cfg(test)]
 mod tests_ops;
 #[cfg(test)]
 mod tests_start;

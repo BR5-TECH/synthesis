@@ -150,6 +150,7 @@ pub fn assemble<R: Runtime>(
                 out.extend(change_request_entry(reader, id));
             }
             out.extend(spend_entry(reader, current_milestone(reader)));
+            out.extend(concurrency_entry(reader));
             out.extend(pass_budget_entry(reader));
             out.extend(overlap_entry(reader, &batch));
         }
@@ -322,7 +323,11 @@ fn spend_entry<R: Runtime>(reader: &Reader<'_, R>, milestone: Option<String>) ->
         .unwrap_or_else(|| "none".to_string());
     let text = format!(
         "Tokens: {} input, {} output. Money: {money}. Runs: {}, of which {} report no money. Limit: {limit}. Limit reached: {}.\n",
-        spend.tokens.input, spend.tokens.output, spend.runs, spend.runs_without_money, spend.reached
+        spend.tokens.input,
+        spend.tokens.output,
+        spend.runs,
+        spend.runs_without_money,
+        spend.reached
     );
     let label = match &milestone {
         Some(m) => format!("Spend of milestone {m}"),
@@ -486,6 +491,28 @@ fn batch_items<R: Runtime>(reader: &Reader<'_, R>) -> Vec<String> {
         .filter(|id| matches!(s.view.status(id), Some(ItemStatus::Ready | ItemStatus::Held)))
         .cloned()
         .collect()
+}
+
+/// FDS-FR-QYRM: the concurrency of the batch: the graduation concurrency
+/// limit of the project settings (PSS-FR-JRWC), one run where it is unset.
+fn concurrency_entry<R: Runtime>(reader: &Reader<'_, R>) -> Option<Assembled> {
+    use crate::project_settings::concurrency::GraduationConcurrency;
+    let root = crate::factory::settings::project_root(reader.app).ok()?;
+    let config = crate::project_settings::load_project_config_from(&root).ok()?;
+    let (label, text) = match config.graduation_concurrency_limit.unwrap_or_default() {
+        GraduationConcurrency::Limited(1) => {
+            ("Concurrency 1".to_string(), "One run of the project runs at a time.\n".to_string())
+        }
+        GraduationConcurrency::Limited(n) => (
+            format!("Concurrency {n}"),
+            format!("At most {n} runs of the project run at the same time.\n"),
+        ),
+        GraduationConcurrency::Unlimited => (
+            "Concurrency unlimited".to_string(),
+            "The project sets no limit on the runs that run at the same time.\n".to_string(),
+        ),
+    };
+    Some(entry("runs", label, None, text))
 }
 
 /// FDS-FR-QYRM: the pass budget of a run.

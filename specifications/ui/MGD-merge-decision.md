@@ -23,8 +23,8 @@ The tab where the author reads the proof of delivery of a task and decides its m
 15. **MGD-FR-MWJB** **Send back** asks for a confirmation that says the task branch stays and a new run of the task starts, and then invokes `"start factory runs (item_ids, hold)"` for the task. It writes to no main branch.
 16. **MGD-FR-MSOM** **Publish proof to Pages** invokes `"publish proof (run_id)"` after the confirmation of `MBW-main-branch-write.md` for the publication branch, and shows the address of the published page.
 17. **MGD-FR-XSUG** Where a merge answer or a merge refusal names more than one write (per `../core/FOR-factory-orchestrator.md` FOR-FR-CIIC), because the task changes a git submodule (per `../core/GSM-git-submodules.md`), the decision bar lists one **write row** for each, in merge order, with its repository, its branch, its count of changed files, and its state.
-18. **MGD-FR-ZQXT** For a merge with several write rows, the line under the rows says that the writes are not one atomic step, and that an earlier write stays when a later one fails.
-19. **MGD-FR-YUGW** A merge whose later write failed after an earlier write completed marks the completed write row `merged` and the failed one `failed` with the reason in words. It says that a merge run was added to the decision inbox and that nothing was reverted.
+18. **MGD-FR-ZQXT** For a merge with several write rows, the line under the rows says that the writes are not one atomic step, that an earlier write stays when a later one fails, and that a new merge writes only what is not merged.
+19. **MGD-FR-YUGW** A merge whose later write failed after an earlier write completed marks the completed write row `merged` and the failed one `failed` with its reason in words (per `../core/FOR-factory-orchestrator.md` FOR-FR-QWBR). It says: "Nothing was reverted. A new merge writes only what is not merged."
 20. **MGD-FR-LVQK** The tab re-reads the task on `"factory changed"`. A task that was merged or sent back in another surface closes the decision bar and says what happened.
 21. **MGD-FR-MZKA** The tab hosts the docked Factory discussion of the surface `merge`, with the task as its subject (per `FFL-factory-floor.md`).
 22. **MGD-FR-LFAV** The tab logs each merge, send back, and publication with the item id, the branch names, and the outcome, through `LOG-logs.md`.
@@ -45,7 +45,7 @@ The tab where the author reads the proof of delivery of a task and decides its m
 Submodule merge:
 │ 1  Merge into <submodule> main   write to main   task/<branch> → <submodule>/main   N files       │
 │ 2  Merge into <parent> main      write to main   task/<branch> → main   the pointer and the proof  │
-│ Not atomic: if step 2 fails, step 1 stays merged and a merge run goes to your inbox.               │
+│ Not atomic: if step 2 fails, step 1 stays merged. A new merge writes only what is not merged.      │
 ```
 - Layout notes: the viewer frame fills the document column and scrolls inside itself. The decision bar sticks to the foot of the document column. Write rows use `diff`-style mono type for branch names. **Merge into …** is `btn--primary`; **Send back** is `btn--ghost`. The discussion column uses the split of `DDS-draft-discussion.md` DDS-FR-PNXR.
 

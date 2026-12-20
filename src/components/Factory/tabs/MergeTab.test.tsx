@@ -392,11 +392,14 @@ describe("the focus of a tab that opens", () => {
     const control = document.createElement("button");
     document.body.appendChild(control);
     control.focus();
-    renderTab();
-    await screen.findByTestId("merge-tab");
-    await bar();
-    expect(document.activeElement).toBe(control);
-    control.remove();
+    try {
+      renderTab();
+      await screen.findByTestId("merge-tab");
+      await bar();
+      expect(document.activeElement).toBe(control);
+    } finally {
+      control.remove();
+    }
   });
 });
 

@@ -500,15 +500,20 @@ describe("one decision at a time, and the keys of the overlay", () => {
     await userEvent.click(within(await card("F-1")).getByRole("button", { name: "Open full feature" }));
     const view = await screen.findByTestId("rmp-feature-view");
     await waitFor(() => expect(document.activeElement).toBe(view));
-    const stops = Array.from(
-      view.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'),
-    );
+    // The docked column of the overlay renders later: wait for its composer, and
+    // read the stops again before each check, so a late control cannot move the last stop.
+    await within(view).findByRole("textbox");
+    const stops = () =>
+      Array.from(
+        view.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'),
+      );
     await userEvent.tab();
-    expect(document.activeElement).toBe(stops[0]);
+    expect(document.activeElement).toBe(stops()[0]);
     await userEvent.tab({ shift: true });
-    expect(document.activeElement).toBe(stops[stops.length - 1]);
+    const last = stops();
+    expect(document.activeElement).toBe(last[last.length - 1]);
     await userEvent.tab();
-    expect(document.activeElement).toBe(stops[0]);
+    expect(document.activeElement).toBe(stops()[0]);
   });
 
   it("RMP-FR-DXVQ: Escape in a field of the overlay leaves the field; the next Escape closes the overlay", async () => {

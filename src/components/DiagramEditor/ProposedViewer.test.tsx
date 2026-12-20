@@ -126,7 +126,8 @@ describe("what the viewer shows (EDT-FR-QWNB, DCR-FR-TLXH)", () => {
     const calm = screen.getByRole("dialog", { name: "View CALM architecture" });
     const alert = await within(calm).findByRole("alert");
     const failure = alert.closest<HTMLElement>(".diagram-viewer__failure");
-    expect(failure).toHaveFocus();
+    // The focus moves in an effect after the alert is drawn, so wait for it.
+    await waitFor(() => expect(failure).toHaveFocus());
     fireEvent.keyDown(failure as HTMLElement, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });

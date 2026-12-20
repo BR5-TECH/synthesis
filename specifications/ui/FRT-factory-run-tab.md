@@ -18,9 +18,9 @@ The tab where the author follows the runs of the Factory and decides what happen
 10. **FRT-FR-KFTA** Under the header, a **pass strip** shows one step for each pass and then the steps **Review**, **Proof**, and **Merge**. Each step names its state in words. The **Merge** step reads `you decide`.
 11. **FRT-FR-LNLO** A run in `awaiting_author` with an escalation renders the answering surface of `GEA-graduation-escalation-answering.md` in the main column, under the pass strip.
 12. **FRT-FR-HBBT** The answering surface carries **Ask @agent**, which shows the docked discussion and posts nothing. The docked discussion then names the question in its "Sees" line (per `FFL-factory-floor.md`).
-13. **FRT-FR-BJLJ** An agent message in the docked discussion that names an option of the open question carries **Put option N in my answer**. It selects that option in the answering surface and adds the message as the note of the question. It submits nothing.
+13. **FRT-FR-BJLJ** Where the newest agent message of the docked discussion names an option of the open question, the composer shows **Put option N in my answer**. It selects that option in the answering surface and adds the message as the note of the question. It submits nothing.
 14. **FRT-FR-ZYLZ** Under the answering surface, a line says that the run continues from its checkpoint and that the answer is saved in the run record.
-15. **FRT-FR-QSTC** The main column shows the **live output** of the run with the sandbox kind and the task branch it writes, through the log rendering of `GRU-graduation-runs.md`.
+15. **FRT-FR-QSTC** The main column shows the **live output** of the run with the sandbox kind of the project (from `load_isolation_settings`) and the task branch it writes, through the log rendering of `GRU-graduation-runs.md`.
 16. **FRT-FR-VESF** A run that is `failed`, or that rests in `awaiting_author` because the pass budget was spent, shows the **failure view** in place of the live output.
 17. **FRT-FR-PZXM** The failure view's headline states in words why the run stopped, that the work stays on its branch, that nothing is merged, and which tasks wait for it. It states that other runs continue.
 18. **FRT-FR-XAWL** The failure view lists the **review verdicts** of each pass: the pass number, the verdict, the count of findings, the first finding's summary, and the review profile.
@@ -63,6 +63,7 @@ The tab where the author follows the runs of the Factory and decides what happen
   - `"load factory spend (scope)"` and `"set factory limit (scope, limit)"` — owned by `../core/SPL-spend-and-limits.md`.
   - `get_graduation_run`, `get_graduation_capacity`, `pause_graduation_run`, `discard_graduation_run`, `read_graduation_logs`, and the events `"graduation queue changed"` and `"graduation run changed"` — owned by `../core/GRD-graduation.md`, through `GRU-graduation-runs.md`.
   - `answer_graduation_escalation` — owned by `../core/GRD-graduation.md`, through `GEA-graduation-escalation-answering.md`.
+  - `"load isolation settings"` — owned by `../core/GSS-global-settings-storage.md`.
   - The docked discussion's operations are those of `FFL-factory-floor.md`.
 
 ## Non-functional requirements

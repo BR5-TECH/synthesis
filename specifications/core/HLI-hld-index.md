@@ -22,6 +22,7 @@ The backend that reads the HLD of a project and links it to the delivered work. 
 14. **HLI-FR-LDDU** `"hld index changed"` is emitted when an HLD file is written, created, or removed, by the application or by another process (per `ASC-artifact-scanning.md` ASC-FR-15), and when the HLD files of the settings change.
 15. **HLI-FR-KCYB** Each operation logs its start, its outcome, the counts of files and features, and every error, handled ones included, through `LGC-logging.md`. No record carries a feature title or HLD text.
 16. **HLI-FR-XVSQ** Each operation refuses with `no_project_open` when no project is open, and logs the refusal.
+16. **HLI-FR-TICP** `load_hld_trace` and `load_hld_gaps` refuse with the error of the plan read of `DSR-delivery-source.md`, for example `flow_invalid` with its report.
 
 ## Contract surface
 ### Tauri commands
@@ -59,7 +60,7 @@ HldGaps {
 }
 ```
 
-Errors are typed: `no_project_open` and `unknown_feature`.
+Errors are typed: `no_project_open`, `unknown_feature`, and each error of the plan read of `DSR-delivery-source.md`.
 
 This module reads the HLD files through `PST-project-storage.md`, the settings through `PSS-project-settings-storage.md`, the plan through `DSR-delivery-source.md`, and the approvals, task records, and statuses through `FOR-factory-orchestrator.md`.
 

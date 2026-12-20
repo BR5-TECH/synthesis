@@ -15,9 +15,9 @@ The modal where the author starts approved change requests (per `docs/HLD.md` FA
 7. **BTD-FR-PLJR** The concurrency cell reads `get_graduation_capacity` and the pass budget cell reads `load_project_config`.
 8. **BTD-FR-LYVK** A **change request table** shows one row for each change request: the HLD citation and title, the implementation profile, the review profiles, when it starts, and its areas.
 9. **BTD-FR-MICJ** The **Starts** cell reads `now` where the item is `ready`, `after <task> merges` where the item waits on another item, and `held` where the author holds it in this decision. Where the concurrency limit is reached, it reads `when a slot is free`.
-10. **BTD-FR-DASO** The modal shows each overlap between two rows with no edge between them as one line: the two tasks and the areas that both change. The overlaps come from `"preview queue change (change)"` with an empty change.
+10. **BTD-FR-DASO** The modal shows each overlap between two rows with no edge between them as one line: the two tasks and the areas that both change. The overlaps are the `overlaps` of `"preview queue change (change)"` invoked with an empty change.
 11. **BTD-FR-TGXF** Each overlap line offers two choices: **Hold <later task> until <earlier task> merges**, selected by default, and **Run both, resolve with a merge run**. The choice sets whether the later task goes in the `hold` list of the start.
-12. **BTD-FR-VXTV** The foot of the modal shows the line "Spend is reported after each turn." and, where a profile of the batch reports tokens alone, which backend that is.
+12. **BTD-FR-VXTV** The foot of the modal shows the line "Spend is reported after each turn." Where runs of the scope reported tokens alone (`runs_without_money` of `SPL-spend-and-limits.md`), the spend cell names their count.
 13. **BTD-FR-YIZK** The action row holds **Cancel** and the primary action `Start N now, hold M`, or `Start N now` where nothing is held. With one change request, the primary action reads `Start`.
 14. **BTD-FR-VGSF** The primary action invokes `"start factory runs (item_ids, hold)"` once with every row and the held rows. It closes the modal where nothing is refused.
 15. **BTD-FR-XZFB** Each refused item of the answer renders under its row, in words, and the modal stays open. Items that started close nothing else.

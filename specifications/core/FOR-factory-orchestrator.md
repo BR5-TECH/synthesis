@@ -28,7 +28,9 @@ The Factory orchestrator is the deterministic code in the core that decides when
 15. **FOR-FR-PASU** A feature's status is `not_approved` while its approval state is not `approved`, `dropped` where its delivery state is `dropped`, `merged` where each task and defect under it is `merged` or `dropped`, and `waiting` in every other case.
 16. **FOR-FR-LAQQ** A task or a defect is `dropped` where its delivery state is `dropped`. It is `not_approved` where it, or the feature that holds it, is not `approved`. It is `no_change_request` where it has no change request. These take precedence, in this order, over every status of FOR-FR-WXPU.
 17. **FOR-FR-WXPU** An approved task or defect with a change request is: `running`, `awaiting_author`, or `failed` from its latest run (FOR-FR-BMDX); `awaiting_merge` where that run is `completed` and its branch is not merged; `merged` where its branch is merged; `waiting` while an item it waits on is not `merged` or `dropped`; `held` while it is held; and `ready` otherwise.
+17. **FOR-FR-AZFH** A task or a defect whose delivery state is `done` and that has no task record is `merged`. The orchestrator never starts a run for it.
 18. **FOR-FR-BMDX** A run in `queued`, `working`, `reviewing`, `proving`, `blocked`, or `interrupted` makes its item `running`. A run in `awaiting_author` makes it `awaiting_author`, except where the run rests on a spent pass budget, which makes it `failed`. A run in `failed` makes it `failed`. A `discarded` run counts as no run.
+18. **FOR-FR-YIZH** Each task and defect carries its **latest run**: the run id, the run state, the pass number, the phase (`work`, `review`, or `proof`), and the proof state of `POD-proof-of-delivery.md` (`attached`, `missing`, or none). An item with no run has no latest run.
 19. **FOR-FR-LNWX** An item **waits on** each item at the `from` end of a `blocks` edge that makes it wait, by the waiting rule of `FGV-flow-graph-validation.md` FGV-FR-PMTY. `waits_on` lists them in edge document order. A task with no edge waits on nothing.
 20. **FOR-FR-TXHL** The **queue order** is the order of all tasks and defects: an item comes after each item it waits on, then a higher priority comes first (`high`, `normal`, `low`), then the plan's document order. `get_factory_state` returns it as `order`.
 21. **FOR-FR-SPOQ** The **autonomy level** is `step`, `batch`, or `next_gate`. The project level is in the Factory settings and is `step` where unset. A milestone can have its own level. An item takes the level of its nearest milestone ancestor that has one, and the project level otherwise.
@@ -45,7 +47,11 @@ The Factory orchestrator is the deterministic code in the core that decides when
 31. **FOR-FR-CEUR** `resume_factory()` clears the pause. Only the author's surface calls it: no agent tool reaches it.
 32. **FOR-FR-FASX** `merge_factory_task(item_id, publication)` merges an `awaiting_merge` item's task branch into the base branch through `merge_work_stream` of `WKS-work-streams.md` WKS-FR-GKPX, with its main branch write check. It refuses each other item with its status.
 33. **FOR-FR-OANR** A merge that returns `merged` records the merge commit in the task record and removes the task branch. A merge that returns `conflicted` keeps the item `awaiting_merge` and returns the id of the merge run. A refused write returns `main_branch_write_unconfirmed` and changes nothing.
+33. **FOR-FR-UXLQ** The refusal `main_branch_write_unconfirmed` carries the guard of the branch that needs the confirmation, in the form of `../ui/MBW-main-branch-write.md` MBW-FR-YSMC. After the author confirms, the same call merges again and skips each write that is already `merged`.
+33. **FOR-FR-CIIC** Each merge answer and each merge refusal carries `writes`: one entry for each main branch that the merge writes, in merge order, with the repository, the branch, the count of changed files, and the state `pending`, `merged`, or `failed` with its reason. A merge of no submodule has one entry.
+33. **FOR-FR-HWCT** A merge that returns `nothing_to_merge` records the item as merged with no merge commit and removes the task branch, because the base branch already holds its work.
 34. **FOR-FR-DBTP** `preview_queue_change(change)` applies the change to a copy of the plan and returns the new queue order, the overlaps that it adds and removes (per `FOA-flow-overlap-analysis.md`), and the items whose approval it resets. It writes nothing.
+34. **FOR-FR-TNQM** The preview also returns `overlaps`: every overlap of the plan after the change. A preview of an empty change therefore returns the overlaps of the current plan, and no added or removed overlap.
 35. **FOR-FR-BBHQ** A queue change is a list of steps, applied in list order. A step adds or removes a `blocks` edge, sets the priority of an item, sets the release of a milestone or a defect, or moves a task, defect, or feature to another container. A change whose result `FGV-flow-graph-validation.md` refuses is refused whole with `flow_invalid` and its report.
 35. **FOR-FR-DFYJ** A queue change never creates or removes a plan item. A new feature, task, defect, or milestone enters the plan through a plan proposal of `MPR-map-plan-proposals.md`, which the author accepts row by row.
 36. **FOR-FR-TCQT** `apply_queue_change(change, plan_revision)` writes all steps of the change to the plan: to the Flow file through `PST-project-storage.md` in one write, or through the edits of `GDP-github-delivery-plan.md` in step order. A queue change resets no approval, because it changes no scope fingerprint.
@@ -112,7 +118,9 @@ FactoryItem {
   hld,                           // HLD feature ids the item cites, its own or its feature's
   off_hld,                       // true where it cites none
   level,                         // the effective autonomy level
-  profiles                       // { implementation, review }: the item's own override, or null each
+  profiles,                      // { implementation, review }: the item's own override, or null each
+  latest_run                     // { run_id, state, pass, phase: "work" | "review" | "proof",
+                                 //   proof: "attached" | "missing" | null } | null
 }
 Role = "implementation" | "review"
 FeatureStories { text, source: "file" | "issue", path }   // path is null for "issue"
@@ -128,15 +136,16 @@ QueueStep =
   | { kind: "set_release", item_id, release: string | null }
   | { kind: "move", item_id, container_id }
 
-QueuePreview { order, added_overlaps: Overlap[], removed_overlaps: Overlap[], approvals_reset: item_id[] }
+QueuePreview { order, overlaps: Overlap[], added_overlaps: Overlap[], removed_overlaps: Overlap[], approvals_reset: item_id[] }
 
 MergeOutcome =
-  | { result: "merged", commit }
-  | { result: "conflicted", merge_run_id }
-  | { result: "nothing_to_merge" }
+  | { result: "merged", commit, writes: MergeWrite[] }
+  | { result: "conflicted", merge_run_id, writes: MergeWrite[] }
+  | { result: "nothing_to_merge", writes: MergeWrite[] }
+MergeWrite { repository, branch, files, state: "pending" | "merged" | "failed", reason }   // files, reason: or null
 
 FactorySettings {
-  hld_paths,          // project-relative paths
+  hld_paths,          // project-relative paths, or null while unset (PSS-FR-GIIE gives the default)
   components,         // { name, path }[]
   roles,              // { planning, floor, reconcile, architecture }: agent id | null
   proof_of_delivery,  // boolean
@@ -145,7 +154,7 @@ FactorySettings {
 }
 ```
 
-Errors are typed: `no_project_open`, `stale_plan`, `not_approvable`, `no_change_request`, `unknown_item`, `paused`, `cost_gate`, `flow_invalid` with the report of `FGV-flow-graph-validation.md`, `main_branch_write_unconfirmed`, `unknown_proposal`, `not_a_feature`, `factory_settings_invalid`, and every error of `GDP-github-delivery-plan.md` and `WKS-work-streams.md` that an operation passes on.
+Errors are typed: `no_project_open`, `stale_plan`, `not_approvable`, `no_change_request`, `unknown_item`, `paused`, `cost_gate`, `flow_invalid` with the report of `FGV-flow-graph-validation.md`, `main_branch_write_unconfirmed`, `unknown_proposal`, `not_a_feature`, `factory_settings_invalid`, and every error of `GDP-github-delivery-plan.md` and `WKS-work-streams.md` that an operation passes on. A merge refusal also carries `writes` (FOR-FR-CIIC).
 
 This module reads the plan through `DSR-delivery-source.md`, `GDP-github-delivery-plan.md`, and `FDL-flow-delivery.md`; starts runs through `GRD-graduation.md` and `OCR-openspec-change-runs.md`; makes and merges task branches through `WKS-work-streams.md`; reads and writes its settings through `PSS-project-settings-storage.md`; and writes its state through `FSA-filesystem-access.md`.
 

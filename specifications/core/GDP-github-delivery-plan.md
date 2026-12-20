@@ -78,6 +78,7 @@ The backend that reads and writes the project's delivery plan when its source is
 49. **GDP-FR-XLST** `set_hld` writes an issue's HLD line as `HLD: ` and the IDs joined by `, `. It replaces an HLD line that exists, adds one as the last line of the body otherwise, and removes it for an empty list. `set_description` keeps the HLD line of the body.
 50. **GDP-FR-LXYJ** `set_release` writes a milestone's release line, after the same rules as GDP-FR-XLST, and keeps the rest of the description. For a defect it sets the label `release:<name>` and removes each other label that starts with `release:`. A label that does not exist refuses the edit with `label_unknown` (per GDP-FR-ICDW).
 51. **GDP-FR-JSPL** `set_priority` sets the option of the `Priority` field where the field exists and holds an option of that name. Otherwise it sets the label `priority:<value>` and removes each other `priority:` label. Where neither the option nor the label exists, it refuses with `priority_unavailable` and writes nothing.
+51. **GDP-FR-OSBK** `set_hld`, `set_release`, or `set_priority` on an item whose kind does not hold that field refuses with `kind_change_unsupported` and writes nothing.
 
 ## Contract surface
 ### Tauri commands

@@ -13,7 +13,7 @@ The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file open
 5. **HLE-FR-MJHZ** The outline footer shows one muted legend line for the dots and the count `N features have no plan item`, and the action **Decompose with @<agent>…**, where `<agent>` is the agent that `roles` of `"get factory state"` names for the `planning` slot.
 6. **HLE-FR-PNUW** Activating a feature in the outline scrolls the document to its line and selects it. Moving the caret into the text of a feature also selects that feature in the outline.
 7. **HLE-FR-ESMW** The outline header holds a **Gaps** filter. While it is on, the outline shows only the features with a `no plan` or `changed` badge, and their capabilities. The HLD line of `FRG-factory-region.md` turns the filter on when it opens the file.
-8. **HLE-FR-ZQZR** While a feature is selected, a **trace band** shows above the editing surface: the breadcrumb `<file> › <capability>`, the feature ID and title, and the counts of its roadmap items, change requests, runs, merged items, and off-HLD items from `load_hld_trace`.
+8. **HLE-FR-ZQZR** While a feature is selected, a **trace band** shows above the editing surface: the breadcrumb `<file> › <capability>`, the feature ID and title, the counts of its roadmap items, change requests, runs, and merged items from `load_hld_trace`, and the count of off-HLD items in the milestones of its roadmap items.
 9. **HLE-FR-JAHM** Activating a count of the trace band expands a list under the band with one row for each item of that count: the milestone, the task label, and its status word. Activating a row opens its surface by the routing of `WQU-work-queue.md`.
 10. **HLE-FR-BUSC** The action chip of a pending hunk that changes the text of a feature that plan items cite shows the muted line `N plan items cite <ID>. After you accept, they show as changed since planned.` The hunk is decided as any other hunk, with no further step.
 11. **HLE-FR-AIDV** The discussion column of an HLD file is the artifact discussion of the file (per `DDS-draft-discussion.md`). A new discussion addresses first the agent that `roles` of `"get factory state"` names for the `architecture` slot. Its toggle, presets, and accelerator are those of `EDT-editor.md` EDT-FR-16.
@@ -23,7 +23,7 @@ The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file open
 15. **HLE-FR-MKCV** Activating a feature under another file node opens that file in its Editor tab, or focuses the tab that shows it, and selects the feature there.
 16. **HLE-FR-NKEA** Where `load_hld_index` reports a feature ID in more than one place, each copy shows the badge `duplicate ID` in the outline, with a tooltip that names the other files and lines.
 17. **HLE-FR-FJSB** The outline and the trace band re-invoke their loaders on `"hld index changed"` and `"factory changed"`. A selected feature that no longer exists clears the selection and hides the band.
-18. **HLE-FR-WLMF** One control in the Editor toolbar hides and shows the HLD outline. The hidden state is restored per file.
+18. **HLE-FR-WLMF** One control in the Editor toolbar hides and shows the HLD outline. The hidden state is kept per file for the session.
 
 ## User stories
 - As an architect, I want to see which HLD features have no plan item, so that I know what to decompose next.

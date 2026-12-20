@@ -2,15 +2,20 @@
 //! start (`FOR-factory-orchestrator.md`), and the HLD index that links the
 //! HLD to the delivered work (`HLI-hld-index.md`).
 //!
-//! This build holds the Factory settings (FOR-FR-KQRA) and the HLD index. The
-//! orchestrator state, the statuses, and the run starts come in the modules
-//! that follow; they read the settings through [`settings`] and give the HLD
-//! index the recorded hashes through [`hld::FactoryFacts`].
+//! The Factory settings (FOR-FR-KQRA) are in [`settings`], the orchestrator
+//! in [`orchestrator`], the decision inbox (`DIB-decision-inbox.md`) in
+//! [`inbox`], and spend and limits (`SPL-spend-and-limits.md`) in [`spend`].
+//! The orchestrator gives the HLD index its facts through
+//! [`hld::FactoryFacts`].
 
 pub mod commands;
+pub mod commands_orchestrator;
 pub mod error;
 pub mod hld;
+pub mod inbox;
+pub mod orchestrator;
 pub mod settings;
+pub mod spend;
 
 pub use error::FactoryError;
 

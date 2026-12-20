@@ -15,7 +15,7 @@ pub mod ops;
 pub mod parse;
 pub mod watch;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::flow_delivery::ItemDeliveryState;
 use crate::graduation::GraduationRunState;
@@ -81,7 +81,7 @@ impl HldIndex {
 }
 
 /// FOR-FR-VZGN: the change request of a task or a defect.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum ChangeRequestRef {
     Draft { draft_id: String },

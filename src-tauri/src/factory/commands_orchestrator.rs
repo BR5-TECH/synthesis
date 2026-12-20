@@ -1,0 +1,188 @@
+//! The Tauri commands of the orchestrator (`FOR-factory-orchestrator.md`),
+//! the decision inbox (`DIB-decision-inbox.md`), and spend and limits
+//! (`SPL-spend-and-limits.md`). Each one is a thin shell over its `_impl`
+//! function, which a test drives with a fake seam.
+
+use tauri::AppHandle;
+
+use crate::logging::BUFFER;
+use crate::project_settings::factory_settings::AutonomyLevel;
+
+use super::hld::ChangeRequestRef;
+use super::inbox::model::InboxItem;
+use super::orchestrator::effects::LiveEffects;
+use super::orchestrator::model::{
+    AutonomyScope, FactoryItem, FactoryState, FeatureStories, Hold, MergeOutcome, MergePublication,
+    PauseReason, ProfileRole, ProposalDecision, QueueChange, QueuePreview, StartResult,
+};
+use super::orchestrator::{merge, ops_control, ops_items, start};
+use super::spend::model::{Spend, SpendLimit, SpendScope};
+use super::FactoryError;
+
+/// FOR contract surface: `"get factory state"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn get_factory_state(app: AppHandle) -> Result<FactoryState, FactoryError> {
+    ops_control::get_state_impl(&app, &BUFFER, &LiveEffects)
+}
+
+/// FOR-FR-QIHM: `"approve factory item (item_id, plan_revision)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn approve_factory_item(
+    app: AppHandle,
+    item_id: String,
+    plan_revision: String,
+) -> Result<FactoryItem, FactoryError> {
+    ops_items::approve_impl(&app, &BUFFER, &LiveEffects, &item_id, &plan_revision)
+}
+
+/// FOR-FR-WGVT: `"revoke factory approval (item_id)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn revoke_factory_approval(
+    app: AppHandle,
+    item_id: String,
+) -> Result<FactoryItem, FactoryError> {
+    ops_items::revoke_impl(&app, &BUFFER, &LiveEffects, &item_id)
+}
+
+/// FOR-FR-SDXP: `"link change request (item_id, change_request)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn link_change_request(
+    app: AppHandle,
+    item_id: String,
+    change_request: ChangeRequestRef,
+) -> Result<FactoryItem, FactoryError> {
+    ops_items::link_change_request_impl(&app, &BUFFER, &LiveEffects, &item_id, change_request)
+}
+
+/// FOR-FR-MSQP: `"set factory autonomy (scope, level)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn set_factory_autonomy(
+    app: AppHandle,
+    scope: AutonomyScope,
+    level: Option<AutonomyLevel>,
+) -> Result<FactoryState, FactoryError> {
+    ops_control::set_autonomy_impl(&app, &BUFFER, &LiveEffects, scope, level)
+}
+
+/// FOR-FR-OEMA: `"start factory runs (item_ids, hold)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn start_factory_runs(
+    app: AppHandle,
+    item_ids: Vec<String>,
+    hold: Vec<Hold>,
+) -> Result<StartResult, FactoryError> {
+    let result = start::start_factory_runs_impl(&app, &BUFFER, &LiveEffects, item_ids, hold)?;
+    super::orchestrator::recompute::schedule(&app);
+    Ok(result)
+}
+
+/// FOR-FR-QJMR: `"pause factory (reason)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn pause_factory(app: AppHandle, reason: PauseReason) -> Result<FactoryState, FactoryError> {
+    ops_control::pause_impl(&app, &BUFFER, &LiveEffects, reason)
+}
+
+/// FOR-FR-CEUR: `"resume factory"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn resume_factory(app: AppHandle) -> Result<FactoryState, FactoryError> {
+    ops_control::resume_impl(&app, &BUFFER, &LiveEffects)
+}
+
+/// FOR-FR-KNKB: `"set factory item profile (item_id, role, profile)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn set_factory_item_profile(
+    app: AppHandle,
+    item_id: String,
+    role: ProfileRole,
+    profile: Option<String>,
+) -> Result<FactoryItem, FactoryError> {
+    ops_items::set_profile_impl(&app, &BUFFER, &LiveEffects, &item_id, role, profile)
+}
+
+/// FOR-FR-EXVF: `"load feature stories (item_id)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn load_feature_stories(
+    app: AppHandle,
+    item_id: String,
+) -> Result<FeatureStories, FactoryError> {
+    ops_items::load_stories_impl(&app, &BUFFER, &item_id)
+}
+
+/// FOR-FR-FASX: `"merge factory task (item_id, publication)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn merge_factory_task(
+    app: AppHandle,
+    item_id: String,
+    publication: MergePublication,
+) -> Result<MergeOutcome, FactoryError> {
+    merge::merge_impl(&app, &BUFFER, &LiveEffects, &item_id, publication)
+}
+
+/// FOR-FR-DBTP: `"preview queue change (change)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn preview_queue_change(
+    app: AppHandle,
+    change: QueueChange,
+) -> Result<QueuePreview, FactoryError> {
+    ops_control::preview_impl(&app, &BUFFER, &LiveEffects, change)
+}
+
+/// FOR-FR-TCQT: `"apply queue change (change, plan_revision)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn apply_queue_change(
+    app: AppHandle,
+    change: QueueChange,
+    plan_revision: String,
+) -> Result<FactoryState, FactoryError> {
+    ops_control::apply_impl(&app, &BUFFER, &LiveEffects, change, &plan_revision)
+}
+
+/// FOR-FR-JNZO: `"decide queue proposal (proposal_id, decision, plan_revision)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn decide_queue_proposal(
+    app: AppHandle,
+    proposal_id: String,
+    decision: ProposalDecision,
+    plan_revision: String,
+) -> Result<FactoryState, FactoryError> {
+    ops_control::decide_impl(&app, &BUFFER, &LiveEffects, &proposal_id, decision, &plan_revision)
+}
+
+/// DIB-FR-RPGJ: `"list factory inbox"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn list_factory_inbox(app: AppHandle) -> Result<Vec<InboxItem>, FactoryError> {
+    super::inbox::ops::list_impl(&app, &BUFFER, &LiveEffects)
+}
+
+/// SPL-FR-TNGS: `"load factory spend (scope)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn load_factory_spend(app: AppHandle, scope: SpendScope) -> Result<Spend, FactoryError> {
+    super::spend::ops::load_impl(&app, &BUFFER, scope)
+}
+
+/// SPL-FR-OPOU: `"set factory limit (scope, limit)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn set_factory_limit(
+    app: AppHandle,
+    scope: SpendScope,
+    limit: Option<SpendLimit>,
+) -> Result<Spend, FactoryError> {
+    super::spend::ops::set_limit_impl(&app, &BUFFER, scope, limit)
+}

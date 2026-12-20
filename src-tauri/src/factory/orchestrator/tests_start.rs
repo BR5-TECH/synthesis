@@ -1,0 +1,411 @@
+//! The tests of the starts, the holds, the merge, the pass, and the queue
+//! changes of the orchestrator (`FOR-factory-orchestrator.md`), with a fake
+//! seam.
+
+use super::merge::merge_impl;
+use super::model::{Hold, ItemStatus, MergeOutcome, MergePublication, QueueStep, Refused};
+use super::ops_control::{apply_impl, get_state_impl, pause_impl, preview_impl, set_autonomy_impl};
+use super::ops_items::{approve_impl, link_change_request_impl};
+use super::recompute::{end_pass, recompute_impl, request_pass, touches_plan, PassState};
+use super::start::{start_due, start_factory_runs_impl};
+use super::store::{home, load};
+use super::tests_fake::{flow_harness, FakeEffects, FLOW};
+use crate::delivery::github::tests::fake::Harness;
+use crate::factory::hld::ChangeRequestRef;
+use crate::factory::orchestrator::model::{AutonomyScope, PauseReason};
+use crate::factory::FactoryError;
+use crate::graduation::GraduationRunState as S;
+use crate::logging::BUFFER;
+use crate::project_settings::factory_settings::AutonomyLevel;
+use crate::streams::StreamMergeResult;
+
+fn rev(h: &Harness, fx: &FakeEffects) -> String {
+    get_state_impl(&h.handle(), &BUFFER, fx).unwrap().plan_revision
+}
+
+/// Approve `f1`, and link and approve `t1`, `t2`, and `d1`.
+fn ready(h: &Harness, fx: &FakeEffects) {
+    let app = h.handle();
+    for id in ["t1", "t2", "d1"] {
+        let cr = ChangeRequestRef::Openspec { change: format!("c-{id}") };
+        link_change_request_impl(&app, &BUFFER, fx, id, cr).unwrap();
+    }
+    for id in ["f1", "t1", "t2", "d1"] {
+        approve_impl(&app, &BUFFER, fx, id, &rev(h, fx)).unwrap();
+    }
+}
+
+fn status(h: &Harness, fx: &FakeEffects, id: &str) -> ItemStatus {
+    let state = get_state_impl(&h.handle(), &BUFFER, fx).unwrap();
+    state.items.iter().find(|i| i.item_id == id).unwrap().status
+}
+
+fn refused(id: &str, reason: &str) -> Refused {
+    Refused { item_id: id.into(), reason: reason.into() }
+}
+
+// FOR-FR-OEMA, FOR-FR-EHHU, FOR-FR-XJBO, FOR-FR-BIPY: a start makes a task
+// branch, starts the apply run of the change request on it, and records
+// both; an item that is not `ready` is refused with its status.
+#[test]
+fn start_starts_ready_items_on_a_task_branch() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    let ids = vec!["t2".to_string(), "t1".to_string(), "f1".to_string(), "zz".to_string()];
+    let result = start_factory_runs_impl(&app, &BUFFER, &fx, ids, vec![]).unwrap();
+    assert_eq!(result.started, ["t1"]);
+    assert_eq!(
+        result.refused,
+        [refused("t2", "waiting"), refused("f1", "waiting"), refused("zz", "unknown_item")]
+    );
+    assert_eq!(fx.calls(), ["branch t1", "change c-t1 on s-t1-1"]);
+    let state = load(&home(&app).unwrap()).unwrap();
+    let record = state.task("t1").unwrap();
+    assert_eq!(record.runs, ["run-1"]);
+    assert_eq!(record.branch.as_deref(), Some("factory-t1"));
+    let item = get_state_impl(&app, &BUFFER, &fx).unwrap();
+    let t1 = item.items.iter().find(|i| i.item_id == "t1").unwrap();
+    assert_eq!(t1.status, ItemStatus::Running);
+    assert_eq!(t1.task_branch.as_deref(), Some("factory-t1"));
+    // FOR-FR-VCOV: a second start of a running item starts nothing.
+    let again = start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into()], vec![]).unwrap();
+    assert_eq!(again.refused, [refused("t1", "running")]);
+    assert_eq!(fx.calls().len(), 2);
+}
+
+// FOR-FR-BIPY: a new start of an item whose run was discarded keeps its
+// task branch and adds to the same record.
+#[test]
+fn a_new_start_keeps_the_task_branch() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into()], vec![]).unwrap();
+    fx.set_run("run-1", S::Discarded);
+    assert_eq!(status(&h, &fx, "t1"), ItemStatus::Ready);
+    start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into()], vec![]).unwrap();
+    assert_eq!(fx.calls(), ["branch t1", "change c-t1 on s-t1-1", "change c-t1 on s-t1-1"]);
+    let state = load(&home(&app).unwrap()).unwrap();
+    assert_eq!(state.task("t1").unwrap().runs, ["run-1", "run-2"]);
+}
+
+// FOR-FR-OEMA, FOR-FR-QJMR: while paused, each item is refused with `paused`.
+#[test]
+fn a_pause_refuses_each_start() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    pause_impl(&app, &BUFFER, &fx, PauseReason::Author).unwrap();
+    let result =
+        start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into(), "d1".into()], vec![])
+            .unwrap();
+    assert_eq!(result.refused, [refused("t1", "paused"), refused("d1", "paused")]);
+    assert!(fx.calls().is_empty());
+}
+
+// FOR-FR-OEMA, SPL-FR-VSIM: an item whose milestone limit is reached is
+// refused with `cost_gate`; an item outside it starts.
+#[test]
+fn the_cost_gate_refuses_the_items_of_its_scope() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    let scope = crate::factory::spend::model::SpendScope::Milestone { item_id: "m1".into() };
+    let limit = crate::factory::spend::model::SpendLimit { money: None, tokens: Some(10) };
+    crate::factory::spend::ops::set_limit_impl(&app, &BUFFER, scope, Some(limit)).unwrap();
+    let home = home(&app).unwrap();
+    crate::factory::spend::ledger::append(
+        &home,
+        &crate::factory::spend::model::SpendRecord {
+            at: "2026-01-01T00:00:00Z".into(),
+            turn: crate::factory::spend::model::TurnKind::Work,
+            run_id: Some("other".into()),
+            item_id: Some("t9".into()),
+            conversation_id: None,
+            milestone: Some("m1".into()),
+            release: None,
+            input: 8,
+            output: 4,
+            money: None,
+        },
+    )
+    .unwrap();
+    let result =
+        start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into(), "d1".into()], vec![])
+            .unwrap();
+    assert_eq!(result.started, ["d1"]);
+    assert_eq!(result.refused, [refused("t1", "cost_gate")]);
+}
+
+// FOR-FR-RGWB: a held item is `held` until its items are merged; then the
+// orchestrator starts it as a start would.
+#[test]
+fn a_held_item_starts_when_its_hold_ends() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    let hold = vec![Hold { item_id: "d1".into(), until: vec!["t1".into()] }];
+    let result =
+        start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into(), "d1".into()], hold).unwrap();
+    assert_eq!(result.started, ["t1"]);
+    assert_eq!(result.held, ["d1"]);
+    assert_eq!(status(&h, &fx, "d1"), ItemStatus::Held);
+    assert!(start_due(&app, &BUFFER, &fx).unwrap().is_empty(), "t1 is not merged");
+    fx.set_run("run-1", S::Completed);
+    super::store::update(&home(&app).unwrap(), |s| {
+        s.task_mut("t1").merged = true;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(start_due(&app, &BUFFER, &fx).unwrap(), ["d1"]);
+    let state = load(&home(&app).unwrap()).unwrap();
+    assert!(state.holds.is_empty());
+    assert_eq!(status(&h, &fx, "d1"), ItemStatus::Running);
+}
+
+// FOR-FR-RGWB: a hold for items that are already merged holds nothing.
+#[test]
+fn a_hold_of_finished_items_starts_at_once() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    let hold = vec![Hold { item_id: "d1".into(), until: vec!["gone".into()] }];
+    let result = start_factory_runs_impl(&app, &BUFFER, &fx, vec!["d1".into()], hold).unwrap();
+    assert_eq!(result.started, ["d1"]);
+    assert!(result.held.is_empty());
+}
+
+// FOR-FR-KOML: at `next_gate` the orchestrator starts each `ready` item in
+// queue order, and stops at each gate: nothing while paused.
+#[test]
+fn next_gate_starts_ready_items_by_itself() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    let scope = AutonomyScope::Milestone { item_id: "m1".into() };
+    set_autonomy_impl(&app, &BUFFER, &fx, scope, Some(AutonomyLevel::NextGate)).unwrap();
+    pause_impl(&app, &BUFFER, &fx, PauseReason::Author).unwrap();
+    assert!(start_due(&app, &BUFFER, &fx).unwrap().is_empty(), "paused");
+    super::ops_control::resume_impl(&app, &BUFFER, &fx).unwrap();
+    assert_eq!(start_due(&app, &BUFFER, &fx).unwrap(), ["t1"], "t2 waits, d1 is at step");
+    assert!(start_due(&app, &BUFFER, &fx).unwrap().is_empty(), "no item starts twice");
+}
+
+// FOR-FR-FASX, FOR-FR-OANR: a merge of an item that does not wait for one
+// is refused with its status; a merged merge records the commit and removes
+// the task branch.
+#[test]
+fn merge_records_the_commit_and_removes_the_branch() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    let err = merge_impl(&app, &BUFFER, &fx, "t1", MergePublication::Commit).unwrap_err();
+    assert_eq!(err.code, "ready");
+    start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into()], vec![]).unwrap();
+    fx.set_run("run-1", S::Completed);
+    *fx.merge.lock().unwrap() = Some(Ok(StreamMergeResult::Merged {
+        merged_paths: vec![],
+        commit: Some("abc123".into()),
+        archived: vec![],
+    }));
+    let outcome = merge_impl(&app, &BUFFER, &fx, "t1", MergePublication::Commit).unwrap();
+    assert_eq!(outcome, MergeOutcome::Merged { commit: "abc123".into() });
+    assert!(fx.calls().contains(&"merge s-t1-1 commit".to_string()));
+    assert!(fx.calls().contains(&"remove s-t1-1".to_string()));
+    let record = load(&home(&app).unwrap()).unwrap().task("t1").cloned().unwrap();
+    assert!(record.merged && record.branch.is_none());
+    assert_eq!(record.merge_commit.as_deref(), Some("abc123"));
+    assert_eq!(status(&h, &fx, "t1"), ItemStatus::Merged);
+    assert_eq!(status(&h, &fx, "t2"), ItemStatus::Ready, "the wait is over");
+}
+
+// FOR-FR-OANR: a conflict keeps the item `awaiting_merge` and returns the
+// merge run; a refused write returns `main_branch_write_unconfirmed` and
+// changes nothing. A merge run that completes merges the item.
+#[test]
+fn a_conflict_or_a_refused_write_keeps_the_item_waiting() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into()], vec![]).unwrap();
+    fx.set_run("run-1", S::Completed);
+    *fx.merge.lock().unwrap() =
+        Some(Err(FactoryError::passed_on("main_branch_write_unconfirmed: main")));
+    let err = merge_impl(&app, &BUFFER, &fx, "t1", MergePublication::Uncommitted).unwrap_err();
+    assert_eq!(err.code, "main_branch_write_unconfirmed");
+    assert!(load(&home(&app).unwrap()).unwrap().task("t1").unwrap().merge_run.is_none());
+    *fx.merge.lock().unwrap() = Some(Ok(StreamMergeResult::Conflicted {
+        run_id: "merge-1".into(),
+        conflicted_paths: vec![],
+        archived: vec![],
+    }));
+    let outcome = merge_impl(&app, &BUFFER, &fx, "t1", MergePublication::Uncommitted).unwrap();
+    assert_eq!(outcome, MergeOutcome::Conflicted { merge_run_id: "merge-1".into() });
+    assert_eq!(status(&h, &fx, "t1"), ItemStatus::AwaitingMerge);
+    fx.set_run("merge-1", S::Completed);
+    recompute_impl(&app, &BUFFER, &fx);
+    let record = load(&home(&app).unwrap()).unwrap().task("t1").cloned().unwrap();
+    assert!(record.merged && record.stream_id.is_none());
+    assert_eq!(status(&h, &fx, "t1"), ItemStatus::Merged);
+}
+
+// FOR-FR-VCOV: after a restart, a run on the task branch that the record
+// did not get to list belongs to it again, and the item does not start twice.
+#[test]
+fn a_pass_adopts_the_runs_of_a_task_branch() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into()], vec![]).unwrap();
+    super::store::update(&home(&app).unwrap(), |s| {
+        s.task_mut("t1").runs.clear();
+        Ok(())
+    })
+    .unwrap();
+    recompute_impl(&app, &BUFFER, &fx);
+    assert_eq!(load(&home(&app).unwrap()).unwrap().task("t1").unwrap().runs, ["run-1"]);
+    assert_eq!(status(&h, &fx, "t1"), ItemStatus::Running);
+}
+
+// FOR-FR-DBTP, FOR-FR-NUES: a preview gives the new order and the overlaps
+// that the change adds and removes, resets no approval, and writes nothing.
+#[test]
+fn preview_shows_the_order_and_the_overlaps() {
+    let h = flow_harness();
+    let mut body = super::tests_fake::plan_body();
+    body["items"][2]["footprint"] = serde_json::json!(["src/"]);
+    body["items"][4]["footprint"] = serde_json::json!(["src/a.rs"]);
+    h.write(FLOW, &body.to_string());
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    let before = h.read(FLOW);
+    let change = vec![QueueStep::AddEdge { from: "d1".into(), to: "t1".into() }];
+    let preview = preview_impl(&app, &BUFFER, &fx, change).unwrap();
+    assert_eq!(preview.order, ["d1", "t1", "t2"]);
+    assert_eq!(preview.removed_overlaps.len(), 1, "d1 and t1 no longer run together");
+    assert!(preview.added_overlaps.is_empty());
+    assert!(preview.approvals_reset.is_empty());
+    assert_eq!(h.read(FLOW), before);
+}
+
+// FOR-FR-BBHQ, FOR-FR-DFYJ: a change whose plan is not valid is refused
+// whole with its report; a step that names no item is refused.
+#[test]
+fn an_invalid_change_is_refused_whole() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    let app = h.handle();
+    let cycle = vec![QueueStep::AddEdge { from: "t2".into(), to: "t1".into() }];
+    let err = preview_impl(&app, &BUFFER, &fx, cycle).unwrap_err();
+    assert_eq!(err.code, "flow_invalid");
+    assert!(err.report.is_some());
+    let unknown = vec![QueueStep::Move { item_id: "zz".into(), container_id: "m1".into() }];
+    assert_eq!(preview_impl(&app, &BUFFER, &fx, unknown).unwrap_err().code, "unknown_item");
+}
+
+// FOR-FR-TCQT: an apply writes all steps to the Flow file in one write, and
+// keeps each approval; a stale revision writes nothing.
+#[test]
+fn apply_writes_the_change_to_the_flow_file() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    let change = vec![
+        QueueStep::RemoveEdge { from: "t1".into(), to: "t2".into() },
+        QueueStep::SetPriority {
+            item_id: "t2".into(),
+            priority: crate::flow_validation::model::Priority::High,
+        },
+        QueueStep::SetRelease { item_id: "d1".into(), release: Some("2.0".into()) },
+    ];
+    let before = h.read(FLOW);
+    assert_eq!(
+        apply_impl(&app, &BUFFER, &fx, change.clone(), "old").unwrap_err().code,
+        "stale_plan"
+    );
+    assert_eq!(h.read(FLOW), before);
+    let state = apply_impl(&app, &BUFFER, &fx, change, &rev(&h, &fx)).unwrap();
+    assert_eq!(state.order, ["t2", "t1", "d1"]);
+    let doc = crate::flow_validation::model::parse_valid(&h.read(FLOW)).unwrap();
+    assert!(doc.edges.is_empty());
+    assert_eq!(doc.items[4].release.as_deref(), Some("2.0"));
+    assert!(state.items.iter().all(|i| i.approval == super::model::ApprovalState::Approved));
+}
+
+// FOR-FR-MDXF: a change of the plan's Flow file makes a pass; another file
+// does not.
+#[test]
+fn a_change_of_the_flow_file_makes_a_pass() {
+    let h = flow_harness();
+    let root = h.root();
+    assert!(touches_plan(&root, &[FLOW.to_string()]));
+    assert!(!touches_plan(&root, &["src/a.rs".to_string()]));
+    assert!(!touches_plan(&root, &[]));
+    let before = super::recompute::scheduled_for_test();
+    super::recompute::note_changed_paths(&h.handle(), &root, &[FLOW.to_string()]);
+    assert_eq!(super::recompute::scheduled_for_test(), before + 1);
+}
+
+// FOR-FR-MDXF: events that come while a pass runs make one more pass, not
+// one each.
+#[test]
+fn passes_fold_the_events_that_come_while_one_runs() {
+    let mut state = PassState::default();
+    assert!(request_pass(&mut state));
+    assert!(!request_pass(&mut state));
+    assert!(!request_pass(&mut state));
+    assert!(end_pass(&mut state), "one more pass");
+    assert!(!end_pass(&mut state), "then the passes end");
+    assert!(request_pass(&mut state), "a later event starts a pass");
+}
+
+// FOR-FR-EHHU, FOR-FR-BIPY: a start whose run is refused keeps the task
+// branch that it made, records no run, and leaves the item `ready`; the next
+// start uses the same branch.
+#[test]
+fn a_refused_run_keeps_the_task_branch_for_the_next_start() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    *fx.refuse_start.lock().unwrap() = Some("image_unavailable: x".into());
+    let result = start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into()], vec![]).unwrap();
+    assert_eq!(result.refused, [refused("t1", "image_unavailable")]);
+    let record = load(&home(&app).unwrap()).unwrap().task("t1").cloned().unwrap();
+    assert!(record.runs.is_empty() && record.stream_id.is_some());
+    assert_eq!(status(&h, &fx, "t1"), ItemStatus::Ready);
+    *fx.refuse_start.lock().unwrap() = None;
+    start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into()], vec![]).unwrap();
+    let branches = fx.calls().iter().filter(|c| c.starts_with("branch")).count();
+    assert_eq!(branches, 1);
+    assert_eq!(status(&h, &fx, "t1"), ItemStatus::Running);
+}
+
+// FOR-FR-XJBO, FOR-FR-VZGN: a draft change request starts the draft run; a
+// draft link that names no draft is no change request.
+#[test]
+fn a_draft_link_that_names_no_draft_is_no_change_request() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    let app = h.handle();
+    let draft = ChangeRequestRef::Draft { draft_id: "missing".into() };
+    let item = link_change_request_impl(&app, &BUFFER, &fx, "d1", draft).unwrap();
+    assert_eq!(item.change_request, None);
+    assert_eq!(
+        approve_impl(&app, &BUFFER, &fx, "d1", &rev(&h, &fx)).unwrap_err().code,
+        "no_change_request"
+    );
+}

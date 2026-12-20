@@ -1,0 +1,33 @@
+//! `FOR-factory-orchestrator.md`: the deterministic code that decides when
+//! approved work may start. It keeps the Factory state, computes the status
+//! of each item with a pure function, and gives the eligible change requests
+//! to the run queue of `GRD-graduation.md`. It is not an AI agent, and it
+//! never runs an agent itself.
+
+pub mod effects;
+pub mod events;
+pub mod facts;
+pub mod fingerprint;
+pub mod merge;
+pub mod model;
+pub mod oplog;
+pub mod ops_control;
+pub mod ops_items;
+pub mod plan;
+pub mod queue_change;
+pub mod recompute;
+pub mod roles;
+pub mod snapshot;
+pub mod start;
+pub mod status;
+pub mod store;
+pub mod waits;
+
+#[cfg(test)]
+pub(crate) mod tests_fake;
+#[cfg(test)]
+mod tests_ops;
+#[cfg(test)]
+mod tests_start;
+#[cfg(test)]
+mod tests_status;

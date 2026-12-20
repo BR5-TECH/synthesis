@@ -315,6 +315,8 @@ pub fn run() {
             // GHP-FR-JDMU: a change of the project token refreshes the
             // publication metadata cache.
             github_publication::metadata_refresh::listen_for_token_changes(app.handle());
+            // FOR-FR-MDXF: the Factory computes its statuses again on each change of a source.
+            factory::orchestrator::recompute::listen(app.handle());
             Ok(())
         })
         // SNV-FR-24 / SNV-FR-25 / SNV-FR-26: route menu activations. New folder,
@@ -574,6 +576,23 @@ pub fn run() {
             factory::commands::load_hld_index,
             factory::commands::load_hld_trace,
             factory::commands::load_hld_gaps,
+            factory::commands_orchestrator::get_factory_state,
+            factory::commands_orchestrator::approve_factory_item,
+            factory::commands_orchestrator::revoke_factory_approval,
+            factory::commands_orchestrator::link_change_request,
+            factory::commands_orchestrator::set_factory_autonomy,
+            factory::commands_orchestrator::start_factory_runs,
+            factory::commands_orchestrator::pause_factory,
+            factory::commands_orchestrator::resume_factory,
+            factory::commands_orchestrator::set_factory_item_profile,
+            factory::commands_orchestrator::load_feature_stories,
+            factory::commands_orchestrator::merge_factory_task,
+            factory::commands_orchestrator::preview_queue_change,
+            factory::commands_orchestrator::apply_queue_change,
+            factory::commands_orchestrator::decide_queue_proposal,
+            factory::commands_orchestrator::list_factory_inbox,
+            factory::commands_orchestrator::load_factory_spend,
+            factory::commands_orchestrator::set_factory_limit,
             delivery::github::open_tracker_link,
             project::close::close_project,
             menu::finish_exit,

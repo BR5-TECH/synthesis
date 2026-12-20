@@ -1,0 +1,63 @@
+//! FOR-FR-MDXF: `"factory changed"`, emitted where a status or the plan
+//! revision changed since the last emission of the project.
+
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
+use serde::Serialize;
+use tauri::{AppHandle, Runtime};
+
+use crate::project_scope::events::EmitToProject as _;
+
+use super::model::ItemStatus;
+use super::snapshot::Snapshot;
+
+/// FOR-FR-MDXF: `"factory changed"`, payload `{ revision }`.
+pub const FACTORY_CHANGED: &str = "factory-changed";
+
+#[derive(Clone, Serialize)]
+struct ChangedPayload {
+    revision: String,
+}
+
+/// What the last emission of a project said.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Emitted {
+    pub revision: String,
+    pub statuses: Vec<(String, ItemStatus)>,
+    pub paused: bool,
+}
+
+impl Emitted {
+    pub fn of(snapshot: &Snapshot) -> Self {
+        Emitted {
+            revision: snapshot.plan.revision.clone(),
+            statuses: snapshot.view.items.iter().map(|i| (i.item_id.clone(), i.status)).collect(),
+            paused: snapshot.store.pause.is_some(),
+        }
+    }
+}
+
+fn last() -> &'static Mutex<HashMap<String, Emitted>> {
+    static LAST: OnceLock<Mutex<HashMap<String, Emitted>>> = OnceLock::new();
+    LAST.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// FOR-FR-MDXF: emit `"factory changed"` where the statuses, the pause, or the
+/// revision differ from the last emission of the project. `force` emits
+/// also where they do not: an operation that changed the Factory state
+/// emits, so each surface reads it again. Answers whether it emitted.
+pub fn emit_if_changed<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot, force: bool) -> bool {
+    let now = Emitted::of(snapshot);
+    let changed = {
+        let mut map = last().lock().unwrap_or_else(|p| p.into_inner());
+        let key = snapshot.home.project_key.clone();
+        let changed = map.get(&key) != Some(&now);
+        map.insert(key, now.clone());
+        changed
+    };
+    if changed || force {
+        let _ = app.emit_project(FACTORY_CHANGED, ChangedPayload { revision: now.revision });
+    }
+    changed || force
+}

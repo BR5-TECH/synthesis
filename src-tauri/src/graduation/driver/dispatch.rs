@@ -162,6 +162,8 @@ pub(super) async fn execute<R: tauri::Runtime>(
     // GRD-FR-UTTX: the turn's execution time counts against the run's total.
     time_budget::charge(run, started, &outcome, bound);
     recorder.finish(app, run);
+    // GXD-FR-FIUG / GXD-FR-GXIA: the spend of the turn, for a run of a Factory item.
+    crate::factory::spend::turn::record_turn(app, run, part, &outcome);
     // OPU-FR-RFFH: a turn that may not give a plan update has one refused.
     if super::plan_turns::admits_plan_update(run, part) {
         return outcome;

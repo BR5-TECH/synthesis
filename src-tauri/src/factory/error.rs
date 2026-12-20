@@ -13,6 +13,35 @@ pub use crate::project_settings::factory_settings::ERR_FACTORY_SETTINGS_INVALID;
 pub const ERR_UNKNOWN_FEATURE: &str = "unknown_feature";
 /// The project settings store could not be read or written (PSS-FR-10).
 pub const ERR_SETTINGS_UNAVAILABLE: &str = "settings_unavailable";
+/// FOR-FR-UTFO.
+pub const ERR_STALE_PLAN: &str = "stale_plan";
+/// FOR-FR-QIHM, FOR-FR-SDXP, FOR-FR-KNKB.
+pub const ERR_NOT_APPROVABLE: &str = "not_approvable";
+/// FOR-FR-QIHM.
+pub const ERR_NO_CHANGE_REQUEST: &str = "no_change_request";
+/// The item is not in the plan.
+pub const ERR_UNKNOWN_ITEM: &str = "unknown_item";
+/// FOR-FR-OEMA.
+pub const ERR_PAUSED: &str = "paused";
+/// FOR-FR-OEMA, SPL-FR-VSIM.
+pub const ERR_COST_GATE: &str = "cost_gate";
+/// FOR-FR-BBHQ.
+pub const ERR_FLOW_INVALID: &str = "flow_invalid";
+/// FOR-FR-OANR.
+pub const ERR_MAIN_BRANCH_WRITE_UNCONFIRMED: &str = "main_branch_write_unconfirmed";
+/// FOR-FR-JNZO.
+pub const ERR_UNKNOWN_PROPOSAL: &str = "unknown_proposal";
+/// FOR-FR-EXVF.
+pub const ERR_NOT_A_FEATURE: &str = "not_a_feature";
+/// A refusal of another module whose reason holds no code.
+pub const ERR_REFUSED: &str = "refused";
+/// FOR-FR-NBWQ, SPL-FR-NCAH: the Factory state or the spend records could not
+/// be read or written.
+pub const ERR_STATE_UNAVAILABLE: &str = "factory_state_unavailable";
+/// SPL-FR-OPOU.
+pub use crate::project_settings::factory_settings::{
+    ERR_LIMIT_INVALID, ERR_LIMIT_SCOPE_UNSUPPORTED,
+};
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct FactoryError {
@@ -58,5 +87,40 @@ impl FactoryError {
     /// HLI-FR-YBBI.
     pub fn unknown_feature() -> Self {
         Self::new(ERR_UNKNOWN_FEATURE, "No HLD file holds this feature.")
+    }
+
+    /// The item is not in the plan.
+    pub fn unknown_item() -> Self {
+        Self::new(ERR_UNKNOWN_ITEM, "The plan holds no such item.")
+    }
+
+    /// FOR-FR-UTFO.
+    pub fn stale_plan() -> Self {
+        Self::new(ERR_STALE_PLAN, "The plan changed. Read it again.")
+    }
+
+    /// FOR-FR-NBWQ, SPL-FR-NCAH.
+    pub fn state_unavailable() -> Self {
+        Self::new(ERR_STATE_UNAVAILABLE, "The Factory state could not be read or written.")
+    }
+
+    /// FOR-FR-BBHQ: the plan that a queue change makes is not valid.
+    pub fn flow_invalid(report: crate::flow_validation::ValidationReport) -> Self {
+        Self {
+            report: Some(report),
+            ..Self::new(ERR_FLOW_INVALID, "The change makes a plan that is not valid.")
+        }
+    }
+
+    /// A refusal of another module, passed on with the code before its first
+    /// colon.
+    pub fn passed_on(reason: &str) -> Self {
+        // A reason with no code before its colon is free text, which can name
+        // a branch or a change. It is not used as a code.
+        let head = reason.split(':').next().unwrap_or_default().trim();
+        let is_code = !head.is_empty()
+            && head.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+        let code = if is_code { head } else { ERR_REFUSED };
+        Self::new(code, reason.to_string())
     }
 }

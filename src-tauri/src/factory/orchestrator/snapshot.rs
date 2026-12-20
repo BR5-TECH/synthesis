@@ -1,0 +1,159 @@
+//! The inputs of the status function, read once per operation: the plan, the
+//! Factory state, the settings, the run states, the fingerprints, and the
+//! spend. Then the pure function of `status` gives the statuses.
+
+use std::collections::{HashMap, HashSet};
+
+use tauri::{AppHandle, Runtime};
+
+use crate::factory::settings::{project_root, read_record};
+use crate::factory::spend::ledger::read_records;
+use crate::factory::spend::model::{gated_items, reached_scopes, SpendScope};
+use crate::factory::FactoryError;
+use crate::fs::RootFs;
+use crate::project_settings::factory_settings::FactorySettingsRecord;
+
+use super::effects::FactoryEffects;
+use super::fingerprint::fingerprints;
+use super::model::{AutonomyView, FactoryState, ResolvedRoles};
+use super::plan::{read_plan, Plan};
+use super::roles::{resolve_roles, roster};
+use super::status::{compute, RunFact, StatusInputs, StatusView};
+use super::store::{home, load, FactoryHome, StateFile};
+
+/// Everything one operation reads, and the statuses it gives.
+pub struct Snapshot {
+    pub root: RootFs,
+    pub home: FactoryHome,
+    pub plan: Plan,
+    pub store: StateFile,
+    pub settings: FactorySettingsRecord,
+    pub runs: HashMap<String, RunFact>,
+    pub fingerprints: HashMap<String, String>,
+    /// SPL-FR-HYLY: each scope with a limit that is reached.
+    pub reached: Vec<SpendScope>,
+    pub gated: HashSet<String>,
+    pub view: StatusView,
+}
+
+/// FOR-FR-BIPY, FOR-FR-VCOV: a run that belongs to a task record and that
+/// the record does not list yet: a run that `restart_graduation_run` made from
+/// a run of the record (GRD-FR-ZAMI), or a run on the task branch whose start
+/// the record did not get to write. A merge run is not a run of the item.
+fn belongs(record: &super::store::TaskRecord, id: &str, fact: &RunFact) -> bool {
+    if fact.is_merge || record.runs.iter().any(|r| r == id) {
+        return false;
+    }
+    let restarted = fact.restarted_from.as_ref().is_some_and(|from| record.runs.contains(from));
+    let on_branch =
+        record.stream_id.as_deref().is_some_and(|s| !s.is_empty() && s == fact.stream_id);
+    restarted || on_branch
+}
+
+/// FOR-FR-BIPY, FOR-FR-VCOV: add each run that belongs to a task record to
+/// it, in the order of the run instants. Answers whether a record changed.
+pub fn adopt_runs(store: &mut StateFile, runs: &HashMap<String, RunFact>) -> bool {
+    let mut changed = false;
+    for record in &mut store.tasks {
+        loop {
+            let mut found: Vec<(&String, &RunFact)> =
+                runs.iter().filter(|(id, fact)| belongs(record, id, fact)).collect();
+            found.sort_by(|a, b| a.1.updated_at.cmp(&b.1.updated_at).then(a.0.cmp(b.0)));
+            let Some((id, _)) = found.first() else { break };
+            record.runs.push((*id).clone());
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// The statuses of `plan` with `store`, the other inputs as read.
+pub fn view_of(
+    plan: &Plan,
+    store: &StateFile,
+    settings: &FactorySettingsRecord,
+    runs: &HashMap<String, RunFact>,
+    fingerprints: &HashMap<String, String>,
+    gated: &HashSet<String>,
+) -> StatusView {
+    compute(&StatusInputs {
+        document: &plan.document,
+        states: &plan.states,
+        store,
+        runs,
+        fingerprints,
+        project_level: settings.autonomy,
+        milestone_levels: &settings.milestone_autonomy,
+        paused: store.pause.is_some(),
+        gated,
+    })
+}
+
+impl Snapshot {
+    /// Read the inputs and compute the statuses.
+    pub fn take<R: Runtime>(
+        app: &AppHandle<R>,
+        effects: &dyn FactoryEffects<R>,
+    ) -> Result<Snapshot, FactoryError> {
+        let root = project_root(app)?;
+        let home = home(app)?;
+        let settings = read_record(&root)?;
+        let plan = read_plan(app)?;
+        let mut store = load(&home)?;
+        let runs = effects.runs(app);
+        adopt_runs(&mut store, &runs);
+        Ok(Self::of_parts(root, home, plan, store, settings, runs))
+    }
+
+    /// The snapshot of the inputs given.
+    pub fn of_parts(
+        root: RootFs,
+        home: FactoryHome,
+        plan: Plan,
+        store: StateFile,
+        settings: FactorySettingsRecord,
+        runs: HashMap<String, RunFact>,
+    ) -> Snapshot {
+        let fingerprints = fingerprints(&root, &plan, &store);
+        let reached = reached_scopes(&read_records(&home), &settings.limits);
+        let gated = gated_items(&plan.document, &reached);
+        let view = view_of(&plan, &store, &settings, &runs, &fingerprints, &gated);
+        Snapshot { root, home, plan, store, settings, runs, fingerprints, reached, gated, view }
+    }
+
+    /// Compute the statuses again after a change of the Factory state.
+    pub fn with_store(mut self, store: StateFile) -> Snapshot {
+        self.store = store;
+        self.fingerprints = fingerprints(&self.root, &self.plan, &self.store);
+        self.view = view_of(
+            &self.plan,
+            &self.store,
+            &self.settings,
+            &self.runs,
+            &self.fingerprints,
+            &self.gated,
+        );
+        self
+    }
+
+    /// FOR contract surface `FactoryState`.
+    pub fn state(&self, roles: ResolvedRoles) -> FactoryState {
+        FactoryState {
+            plan_revision: self.plan.revision.clone(),
+            autonomy: AutonomyView {
+                project: self.settings.autonomy,
+                milestones: self.settings.milestone_autonomy.clone(),
+            },
+            paused: self.store.pause.clone(),
+            items: self.view.items.clone(),
+            order: self.view.order.clone(),
+            queue_proposals: self.store.queue_proposals.clone(),
+            roles,
+        }
+    }
+
+    /// FOR-FR-NZVU: the role slots of the settings, resolved.
+    pub fn roles<R: Runtime>(&self, app: &AppHandle<R>) -> ResolvedRoles {
+        resolve_roles(&self.settings.roles, &roster(app, &self.root, &self.home.project_key))
+    }
+}

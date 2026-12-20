@@ -1,0 +1,187 @@
+//! What the orchestrator asks of the other modules: the run states of
+//! `GRD-graduation.md`, the task branches and their merge through
+//! `WKS-work-streams.md`, and the starts of `GRD-graduation.md` and
+//! `OCR-openspec-change-runs.md`.
+//!
+//! One seam, so a test drives the orchestrator with no Git repository and no
+//! agent. [`LiveEffects`] is the application's.
+
+use std::collections::HashMap;
+
+use tauri::{AppHandle, Runtime};
+
+use crate::factory::FactoryError;
+use crate::graduation::{GraduationRun, GraduationRunState, StandingWork};
+use crate::project_scope::ProjectKey;
+use crate::streams::{StreamMergePublication, StreamMergeResult};
+
+use super::status::RunFact;
+
+/// FOR-FR-EHHU: a task branch that a start made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TaskBranch {
+    pub stream_id: String,
+    pub branch: String,
+}
+
+/// The seam of the orchestrator.
+pub trait FactoryEffects<R: Runtime>: Send + Sync {
+    /// The run states of the project, by run id.
+    fn runs(&self, app: &AppHandle<R>) -> HashMap<String, RunFact>;
+
+    /// FOR-FR-EHHU: a temporary work stream for the item, made from the head
+    /// of the base branch.
+    fn create_task_branch(
+        &self,
+        app: &AppHandle<R>,
+        item_id: &str,
+    ) -> Result<TaskBranch, FactoryError>;
+
+    /// Whether the work stream still exists.
+    fn stream_exists(&self, app: &AppHandle<R>, stream_id: &str) -> bool;
+
+    /// FOR-FR-XJBO: `start_graduation` for a draft. Answers the run id.
+    fn start_draft_run(
+        &self,
+        app: &AppHandle<R>,
+        draft_id: &str,
+        stream_id: &str,
+    ) -> Result<String, FactoryError>;
+
+    /// FOR-FR-XJBO: the apply run of an OpenSpec change. Answers the run id.
+    fn start_change_run(
+        &self,
+        app: &AppHandle<R>,
+        stream_id: &str,
+        change: &str,
+    ) -> Result<String, FactoryError>;
+
+    /// FOR-FR-FASX: `merge_work_stream` with its main branch write check.
+    fn merge(
+        &self,
+        app: &AppHandle<R>,
+        stream_id: &str,
+        publication: StreamMergePublication,
+    ) -> Result<StreamMergeResult, FactoryError>;
+
+    /// FOR-FR-OANR: remove the task branch.
+    fn remove_task_branch(&self, app: &AppHandle<R>, stream_id: &str) -> Result<(), FactoryError>;
+}
+
+/// GRL-FR-XBUE: a run in `awaiting_author` that rests on a spent pass budget,
+/// on the terms of `continue_graduation_run`.
+fn rests_on_budget(run: &GraduationRun) -> bool {
+    run.state == GraduationRunState::AwaitingAuthor
+        && run.escalation.is_none()
+        && run.blocker.is_none()
+        && run.rest.is_none()
+        && run.pass_budget_spent(0)
+}
+
+/// The fact of one run record.
+pub fn fact_of(run: &GraduationRun) -> RunFact {
+    RunFact {
+        state: run.state,
+        budget_spent: rests_on_budget(run),
+        updated_at: run.updated_at.clone(),
+        restarted_from: run.restarted_from_run_id.clone(),
+        stream_id: run.stream_id.clone(),
+        is_merge: run.is_merge(),
+        asked_by: run.escalation.as_ref().and_then(|e| e.resume.as_ref()?.vendor.clone()),
+        asked_at: run.escalation.as_ref().map(|e| e.raised_at.clone()),
+    }
+}
+
+fn key() -> ProjectKey {
+    ProjectKey(crate::project_scope::context::current().unwrap_or_default())
+}
+
+/// The name of a task branch: unique, so a branch that outlived an earlier
+/// stream never refuses the start.
+fn branch_name(item_id: &str) -> String {
+    let token = format!("{:x}", crate::stamp::unique_nanos());
+    let tail = &token[token.len().saturating_sub(6)..];
+    format!("factory-{item_id}-{tail}")
+}
+
+fn refusal(reason: crate::openspec::Refusal) -> FactoryError {
+    FactoryError::passed_on(&reason.to_string())
+}
+
+/// The application's effects.
+pub struct LiveEffects;
+
+impl<R: Runtime> FactoryEffects<R> for LiveEffects {
+    fn runs(&self, app: &AppHandle<R>) -> HashMap<String, RunFact> {
+        crate::graduation::project_queue(app)
+            .map(|q| q.runs.iter().map(|r| (r.id.clone(), fact_of(r))).collect())
+            .unwrap_or_default()
+    }
+
+    fn create_task_branch(
+        &self,
+        app: &AppHandle<R>,
+        item_id: &str,
+    ) -> Result<TaskBranch, FactoryError> {
+        // FOR-FR-EHHU: no base branch is named, so the stream is made from
+        // the head of the branch of the active worktree.
+        let stream = crate::streams::create_work_stream(
+            app.clone(),
+            branch_name(item_id),
+            None,
+            Some(true),
+            key(),
+        )
+        .map_err(|e| FactoryError::passed_on(&e))?;
+        Ok(TaskBranch { stream_id: stream.id, branch: stream.branch })
+    }
+
+    fn stream_exists(&self, app: &AppHandle<R>, stream_id: &str) -> bool {
+        crate::streams::stream_by_id(app, stream_id).is_some()
+    }
+
+    fn start_draft_run(
+        &self,
+        app: &AppHandle<R>,
+        draft_id: &str,
+        stream_id: &str,
+    ) -> Result<String, FactoryError> {
+        // A new task branch holds no standing work, so the run keeps it as it is.
+        crate::graduation::start_graduation(
+            app.clone(),
+            draft_id.to_string(),
+            stream_id.to_string(),
+            StandingWork::Keep,
+            None,
+            None,
+            key(),
+        )
+        .map(|run| run.id)
+        .map_err(refusal)
+    }
+
+    fn start_change_run(
+        &self,
+        app: &AppHandle<R>,
+        stream_id: &str,
+        change: &str,
+    ) -> Result<String, FactoryError> {
+        crate::graduation::start_change_apply_in_process(app, stream_id, change)
+            .map(|run| run.id)
+            .map_err(refusal)
+    }
+
+    fn merge(
+        &self,
+        app: &AppHandle<R>,
+        stream_id: &str,
+        publication: StreamMergePublication,
+    ) -> Result<StreamMergeResult, FactoryError> {
+        crate::streams::merge_work_stream_blocking(app, stream_id, publication).map_err(refusal)
+    }
+
+    fn remove_task_branch(&self, app: &AppHandle<R>, stream_id: &str) -> Result<(), FactoryError> {
+        crate::streams::delete_work_stream(app.clone(), stream_id.to_string(), true, false, key())
+            .map_err(|e| FactoryError::passed_on(&e))
+    }
+}

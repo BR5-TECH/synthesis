@@ -3,9 +3,11 @@
 use super::*;
 
 mod ledger;
+mod proof;
 mod rest;
 mod review;
 pub use ledger::*;
+pub use proof::*;
 pub use rest::*;
 pub use review::*;
 
@@ -13,7 +15,7 @@ pub use review::*;
 // The state machine (GRD-FR-QJHM)
 // ---------------------------------------------------------------------------
 
-/// GRD-FR-QJHM: the nine states a run stands in.
+/// GRD-FR-QJHM: the ten states a run stands in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GraduationRunState {
@@ -24,6 +26,9 @@ pub enum GraduationRunState {
     Working,
     /// A review turn is judging what the work turn wrote.
     Reviewing,
+    /// GRD-FR-YTVE: the work is committed, and the proof turn writes the proof
+    /// of delivery (`POD-proof-of-delivery.md`).
+    Proving,
     /// An escalation, or a review that did not settle, waits on the author.
     AwaitingAuthor,
     /// A condition the author clears.
@@ -44,6 +49,7 @@ impl GraduationRunState {
             Self::Queued => "queued",
             Self::Working => "working",
             Self::Reviewing => "reviewing",
+            Self::Proving => "proving",
             Self::AwaitingAuthor => "awaiting_author",
             Self::Blocked => "blocked",
             Self::Interrupted => "interrupted",
@@ -69,6 +75,7 @@ impl GraduationRunState {
             self,
             Self::Working
                 | Self::Reviewing
+                | Self::Proving
                 | Self::Blocked
                 | Self::AwaitingAuthor
                 | Self::Interrupted
@@ -84,7 +91,7 @@ impl GraduationRunState {
 
     /// GRD-FR-QJHM: whether the state is one the run's own loop is driving.
     pub fn is_agent_work(self) -> bool {
-        matches!(self, Self::Working | Self::Reviewing)
+        matches!(self, Self::Working | Self::Reviewing | Self::Proving)
     }
 
     /// GRD-FR-DXWL: a draft a non-terminal run holds is locked.
@@ -655,6 +662,14 @@ pub struct GraduationRun {
     /// commit on the branch of the revert.
     #[serde(default)]
     pub reverts: Vec<Landing>,
+    /// POD contract surface: the proof of delivery. A record written before
+    /// POD reads as `off`.
+    #[serde(default)]
+    pub proof: ProofRecord,
+    /// FOR-FR-TFKN: the stage overrides of the Factory item, read when the run
+    /// is first dispatched and kept for the whole run. `None` until then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage_overrides: Option<std::collections::BTreeMap<String, String>>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -806,6 +821,8 @@ impl GraduationRun {
             run_summary: None,
             landings: Vec::new(),
             reverts: Vec::new(),
+            proof: ProofRecord::default(),
+            stage_overrides: None,
             created_at: updated_at.to_string(),
             updated_at: updated_at.to_string(),
         }

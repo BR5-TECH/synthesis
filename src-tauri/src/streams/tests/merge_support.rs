@@ -321,6 +321,8 @@ pub(super) fn save_plain_run(
         run_summary: None,
         landings: Vec::new(),
         reverts: Vec::new(),
+        proof: crate::graduation::ProofRecord::default(),
+        stage_overrides: None,
         created_at: "t0".into(),
         updated_at: "t0".into(),
     };

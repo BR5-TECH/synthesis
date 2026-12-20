@@ -363,6 +363,7 @@ pub(super) fn run_a2a(
 ) -> A2aRun {
     let activity = Arc::new(CollectedActivity::default());
     let mut request = AgentExecutionRequest {
+        stage_overrides: None,
         steering: None,
         permissions: None,
         exchange: Some(a2a_scope(f)),

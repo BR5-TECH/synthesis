@@ -276,8 +276,11 @@ pub fn list_work_streams<R: tauri::Runtime>(
     let merge_runs = crate::graduation::store_base(&app)
         .map(|base| crate::graduation::merge_runs_by_stream(&fs, &base, &key))
         .unwrap_or_default();
+    // FOR-FR-EHHU: a task branch of the Factory is not a stream of the author.
+    let task_branches = crate::factory::orchestrator::task_branches::task_branch_streams(&app);
     Ok(store::list_streams(&fs, &store, &key)
         .into_iter()
+        .filter(|stream| !task_branches.contains(&stream.id))
         .map(|stream| {
             let ahead_of_base = git::ahead_of_base(&main, &stream);
             // WKS-FR-RJPD / WKS-FR-UBGX: what Update is enabled by, and what the

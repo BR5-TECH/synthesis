@@ -89,6 +89,15 @@ pub fn fact_of(run: &GraduationRun) -> RunFact {
         is_merge: run.is_merge(),
         asked_by: run.escalation.as_ref().and_then(|e| e.resume.as_ref()?.vendor.clone()),
         asked_at: run.escalation.as_ref().map(|e| e.raised_at.clone()),
+        review_verdict: run.observability.passes.iter().rev().find_map(|pass| pass.verdict).map(
+            |verdict| match verdict {
+                crate::graduation::ReviewOutcome::Ready => "ready".to_string(),
+                crate::graduation::ReviewOutcome::Revise => "revise".to_string(),
+            },
+        ),
+        review_count: run.observability.passes.iter().filter(|p| p.verdict.is_some()).count()
+            as u32,
+        proof_saved: run.proof.state == crate::graduation::ProofState::Saved,
     }
 }
 

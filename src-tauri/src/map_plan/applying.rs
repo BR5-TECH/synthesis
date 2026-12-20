@@ -12,8 +12,10 @@ use crate::project::ProjectState;
 use super::errors::{error, ERR_DRAFT_CREATE_FAILED, ERR_ROW_INVALID, ERR_ROW_NOT_FOUND};
 use super::model::{
     CreateIssueFields, CreateMilestoneFields, MapPlanError, MapPlanProposal, ModifyIssueFields,
-    ModifyMilestoneFields, NewDraftFields, ParentRef, RowError, RowFields, RowProgress, RowResult,
+    ModifyMilestoneFields, NewDraftFields, ParentRef, PlanNumber, PlanSource, RowError, RowFields,
+    RowProgress, RowResult,
 };
+use crate::flow_validation::model::Priority;
 
 /// What the write of a row came to.
 pub(super) enum Applied {
@@ -26,7 +28,11 @@ pub(super) enum Applied {
     Refused(MapPlanError),
 }
 
-fn failed(code: &str, message: &str) -> Applied {
+fn row_invalid() -> Applied {
+    failed(ERR_ROW_INVALID, "The row names an item that is not a GitHub number.")
+}
+
+pub(super) fn failed(code: &str, message: &str) -> Applied {
     Applied::Failed(
         RowError { code: code.to_string(), message: message.to_string(), ..RowError::default() },
         None,
@@ -41,6 +47,24 @@ pub(super) fn apply_row_kind<R: tauri::Runtime>(
     proposal: &MapPlanProposal,
     at: usize,
 ) -> Applied {
+    if let RowFields::NewDraft(fields) = &proposal.rows[at].fields {
+        return create_draft(app, project, store, fields);
+    }
+    // MPR-FR-VMXC: the source that the proposal recorded is the source now.
+    match super::flow_apply::source_now(project) {
+        Err(refusal) => return Applied::Refused(refusal),
+        Ok(now) if now.kind() != proposal.source => {
+            return Applied::Refused(error(
+                super::errors::ERR_SOURCE_CHANGED,
+                "The delivery source changed after the proposal was made.",
+            ));
+        }
+        Ok(super::flow_apply::SourceNow::File(flow_id)) => {
+            return super::flow_apply::apply_flow_row(app, project, &flow_id, proposal, at);
+        }
+        Ok(super::flow_apply::SourceNow::Github) => {}
+    }
+    debug_assert_eq!(proposal.source, PlanSource::Github);
     match &proposal.rows[at].fields {
         RowFields::NewDraft(fields) => create_draft(app, project, store, fields),
         RowFields::CreateIssue(fields) => match create_write(proposal, at, fields) {
@@ -73,14 +97,14 @@ fn write_issue_row<R: tauri::Runtime>(app: &tauri::AppHandle<R>, write: RowWrite
         Ok(done) => Applied::Done(Box::new(match write {
             // MPR-FR-CMLR, MPR-FR-MMLS: a milestone row names its milestone.
             RowWrite::CreateMilestone(_) | RowWrite::ModifyMilestone(_) => RowResult {
-                milestone_number: Some(done.number),
+                milestone_number: Some(done.number.into()),
                 milestone_url: done.url,
                 applied_changes: matches!(write, RowWrite::ModifyMilestone(_))
                     .then_some(done.fields),
                 ..RowResult::default()
             },
             _ => RowResult {
-                issue_number: Some(done.number),
+                issue_number: Some(done.number.into()),
                 issue_url: done.url,
                 applied_changes: matches!(write, RowWrite::Modify(_)).then_some(done.fields),
                 ..RowResult::default()
@@ -105,7 +129,8 @@ fn parent_row_number(proposal: &MapPlanProposal, key: &str) -> Result<u64, Appli
         .iter()
         .find(|r| r.key == key)
         .and_then(|r| r.result.as_ref())
-        .and_then(|r| r.issue_number)
+        .and_then(|r| r.issue_number.as_ref())
+        .and_then(PlanNumber::as_u64)
         .ok_or_else(|| Applied::Refused(error(ERR_ROW_NOT_FOUND, "The parent row made no issue.")))
 }
 
@@ -117,7 +142,8 @@ fn milestone_row_number(proposal: &MapPlanProposal, key: &str) -> Result<u64, Ap
         .iter()
         .find(|r| r.key == key)
         .and_then(|r| r.result.as_ref())
-        .and_then(|r| r.milestone_number)
+        .and_then(|r| r.milestone_number.as_ref())
+        .and_then(PlanNumber::as_u64)
         .ok_or_else(|| {
             Applied::Refused(error(ERR_ROW_NOT_FOUND, "The milestone row made no milestone."))
         })
@@ -134,6 +160,7 @@ fn create_milestone_write(
         title: fields.title.clone(),
         description: fields.description.clone(),
         due: fields.due.clone(),
+        release: fields.release.clone(),
         resume: milestone_resume(proposal, at),
     })
 }
@@ -159,9 +186,9 @@ fn taken_milestones(proposal: &MapPlanProposal, at: usize) -> Vec<u64> {
     let mut taken = Vec::new();
     let others = proposal.rows.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, r)| r);
     for row in others {
-        taken.extend(row.result.as_ref().and_then(|r| r.milestone_number));
+        taken.extend(row.result.as_ref().and_then(|r| r.milestone_number.as_ref()?.as_u64()));
         if let RowFields::ModifyMilestone(fields) = &row.fields {
-            taken.push(fields.number);
+            taken.extend(fields.number.as_u64());
         }
     }
     taken
@@ -175,7 +202,7 @@ fn milestone_write(
 ) -> Result<RowWrite, Applied> {
     let invalid = || failed(ERR_ROW_INVALID, "The row holds a change that cannot be applied.");
     let mut row = MilestoneChangeRow {
-        number: fields.number,
+        number: fields.number.as_u64().ok_or_else(invalid)?,
         base_updated_at: fields.base_updated_at.clone(),
         ..MilestoneChangeRow::default()
     };
@@ -194,6 +221,8 @@ fn milestone_write(
             "title" => row.title = Some(text().ok_or_else(invalid)?),
             "description" => row.description = Some(text().ok_or_else(invalid)?),
             "due" => row.due = Some(if change.after.is_null() { None } else { text() }),
+            // MPR-FR-ZSCK: the release line of the milestone (GDP-FR-LXYJ).
+            "release" => row.release = Some(if change.after.is_null() { None } else { text() }),
             "state" => {
                 row.state = Some(match change.after.as_str() {
                     Some("open") => MilestoneState::Open,
@@ -216,7 +245,7 @@ fn create_write(
 ) -> Result<RowWrite, Applied> {
     let parent = match &fields.parent {
         None => None,
-        Some(ParentRef::Issue(number)) => Some(*number),
+        Some(ParentRef::Issue(number)) => Some(number.as_u64().ok_or_else(row_invalid)?),
         Some(ParentRef::Row(key)) => Some(parent_row_number(proposal, key)?),
     };
     Ok(RowWrite::Create(NewIssueRow {
@@ -225,10 +254,17 @@ fn create_write(
         issue_type: fields.issue_type.clone(),
         milestone: match &fields.milestone_row {
             Some(key) => Some(milestone_row_number(proposal, key)?),
-            None => fields.milestone.as_ref().map(|m| m.number),
+            None => fields
+                .milestone
+                .as_ref()
+                .map(|m| m.number.as_u64().ok_or_else(row_invalid))
+                .transpose()?,
         },
         parent,
         labels: fields.labels.clone(),
+        hld: fields.hld.clone().unwrap_or_default(),
+        release: fields.release.clone(),
+        priority: fields.priority,
         resume: create_resume(proposal, at),
         taken: taken_issues(proposal, at),
     }))
@@ -240,10 +276,10 @@ fn taken_issues(proposal: &MapPlanProposal, at: usize) -> Vec<u64> {
     let mut taken = Vec::new();
     let others = proposal.rows.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, r)| r);
     for row in others {
-        taken.extend(row.result.as_ref().and_then(|r| r.issue_number));
+        taken.extend(row.result.as_ref().and_then(|r| r.issue_number.as_ref()?.as_u64()));
         taken.extend(row.progress.as_ref().and_then(|p| p.issue.as_ref()).map(|i| i.number));
         if let RowFields::ModifyIssue(fields) = &row.fields {
-            taken.push(fields.number);
+            taken.extend(fields.number.as_u64());
         }
     }
     taken
@@ -308,7 +344,7 @@ fn modify_write(
 ) -> Result<RowWrite, Applied> {
     let invalid = || failed(ERR_ROW_INVALID, "The row holds a change that cannot be applied.");
     let mut row = IssueChangeRow {
-        number: fields.number,
+        number: fields.number.as_u64().ok_or_else(invalid)?,
         base_updated_at: fields.base_updated_at.clone(),
         ..IssueChangeRow::default()
     };
@@ -344,6 +380,18 @@ fn modify_write(
                 row.labels_remove = change.removed.clone().unwrap_or_default();
             }
             "status" => row.status = Some(text().ok_or_else(invalid)?),
+            // MPR-FR-ZSCK: the plan fields, through `set_release`,
+            // `set_priority`, and `set_hld` (GDP-FR-LXYJ, GDP-FR-JSPL,
+            // GDP-FR-XLST).
+            "release" => row.release = Some(if change.after.is_null() { None } else { text() }),
+            "priority" => {
+                let name = text().ok_or_else(invalid)?;
+                row.priority = Some(Priority::parse(&name).ok_or_else(invalid)?);
+            }
+            "hld" => {
+                let ids = change.after.as_array().ok_or_else(invalid)?;
+                row.hld = Some(ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect());
+            }
             "close" => {
                 row.close = Some(match change.reason.as_deref() {
                     Some("completed") => CloseReason::Completed,

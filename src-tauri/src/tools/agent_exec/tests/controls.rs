@@ -95,6 +95,7 @@ fn a_directory_outside_the_allowlist_is_refused_by_the_guard() {
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            stage_overrides: None,
             steering: None,
             permissions: None,
             exchange: None,
@@ -164,6 +165,7 @@ fn an_unmountable_directory_is_refused_through_the_executor() {
             devcontainer: None,
         },
         AgentExecutionRequest {
+            stage_overrides: None,
             steering: None,
             permissions: None,
             exchange: None,
@@ -245,6 +247,7 @@ fn an_a2a_backend_of_another_major_version_is_refused_before_launch() {
             devcontainer: None,
         },
         AgentExecutionRequest {
+            stage_overrides: None,
             steering: None,
             permissions: None,
             exchange: None,

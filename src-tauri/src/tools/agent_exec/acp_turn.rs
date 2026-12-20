@@ -107,12 +107,17 @@ pub(super) struct Route {
 /// EAC-FR-NBVE: the route of a turn whose stage resolves a protocol agent
 /// backend. `None` for every other resolution, a failed one included, which
 /// the CLI launch reports itself.
-pub(super) fn protocol_route(context: &LaunchContext<'_>, turn_kind: TurnKind) -> Option<Route> {
-    match agentic::resolve_agentic_invocation(
+pub(super) fn protocol_route(
+    context: &LaunchContext<'_>,
+    turn_kind: TurnKind,
+    overrides: Option<&std::collections::BTreeMap<String, String>>,
+) -> Option<Route> {
+    match agentic::resolve_agentic_invocation_with(
         context.store,
         context.integrations,
         context.project_key,
         Some(turn_kind.selection_key()),
+        overrides,
     ) {
         Ok(AgenticInvocation::Protocol { backend_id, protocol }) => {
             Some(Route { backend_id, protocol })

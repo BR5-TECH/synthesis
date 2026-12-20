@@ -17,10 +17,12 @@ pub mod plan;
 pub mod queue_change;
 pub mod recompute;
 pub mod roles;
+pub mod run_profiles;
 pub mod snapshot;
 pub mod start;
 pub mod status;
 pub mod store;
+pub mod task_branches;
 pub mod waits;
 
 #[cfg(test)]

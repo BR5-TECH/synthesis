@@ -374,6 +374,7 @@ fn launch_with(
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            stage_overrides: None,
             steering: None,
             permissions: None,
             exchange: None,

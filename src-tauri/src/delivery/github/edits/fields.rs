@@ -168,6 +168,17 @@ impl TrackerEdit<'_> {
             return Err(kind_unsupported());
         }
         self.check_fresh(PlanRef::Issue(n), updated_at)?;
+        self.write_priority(n, priority)
+    }
+
+    /// GDP-FR-JSPL: the write of `set_priority` for issue `n`, after its
+    /// checks. A new issue of a plan row takes its priority here
+    /// (MPR-FR-ZSCK), before the plan holds it as an item.
+    pub(crate) fn write_priority(
+        &mut self,
+        n: u64,
+        priority: Priority,
+    ) -> Result<(), DeliveryError> {
         let field =
             self.adapter.read_priority_field(self.project_id).map_err(|c| github_error(&c))?;
         // The cache takes the field as read, so the plan reads the option.

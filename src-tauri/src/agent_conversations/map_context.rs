@@ -109,7 +109,7 @@ pub(crate) fn proposal_rows_summary(roots: Roots<'_>, discussion_id: &str) -> Ve
             // turn can name the new issue as a parent.
             if row.state == RowState::Accepted {
                 let result = row.result.as_ref();
-                match (&row.fields, result.and_then(|r| r.issue_number)) {
+                match (&row.fields, result.and_then(|r| r.issue_number.clone())) {
                     (crate::map_plan::RowFields::NewDraft(_), _) => {
                         line.push_str(" (change created)")
                     }
@@ -118,7 +118,7 @@ pub(crate) fn proposal_rows_summary(roots: Roots<'_>, discussion_id: &str) -> Ve
                         | crate::map_plan::RowFields::ModifyMilestone(_),
                         _,
                     ) => {
-                        if let Some(number) = result.and_then(|r| r.milestone_number) {
+                        if let Some(number) = result.and_then(|r| r.milestone_number.clone()) {
                             line.push_str(&format!(" (milestone {number})"));
                         }
                     }

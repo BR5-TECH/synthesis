@@ -32,6 +32,12 @@ pub struct RunFact {
     pub asked_by: Option<String>,
     /// GXD-FR-HGSU: when the question was raised.
     pub asked_at: Option<String>,
+    /// DIB-FR-OVFP: the verdict of the last review, `ready` or `revise`.
+    pub review_verdict: Option<String>,
+    /// DIB-FR-OVFP: how many review verdicts the run recorded.
+    pub review_count: u32,
+    /// DIB-FR-OVFP / POD-FR-IRCO: whether the proof of delivery is saved.
+    pub proof_saved: bool,
 }
 
 /// The inputs of the status function.
@@ -161,7 +167,9 @@ pub fn merge_run_completed(record: &TaskRecord, runs: &HashMap<String, RunFact>)
 fn status_of_run(run: &RunFact) -> Option<ItemStatus> {
     use GraduationRunState as S;
     Some(match run.state {
-        S::Queued | S::Working | S::Reviewing | S::Blocked | S::Interrupted => ItemStatus::Running,
+        S::Queued | S::Working | S::Reviewing | S::Proving | S::Blocked | S::Interrupted => {
+            ItemStatus::Running
+        }
         S::AwaitingAuthor if run.budget_spent => ItemStatus::Failed,
         S::AwaitingAuthor => ItemStatus::AwaitingAuthor,
         S::Failed => ItemStatus::Failed,

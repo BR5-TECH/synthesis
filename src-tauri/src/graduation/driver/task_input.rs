@@ -220,6 +220,9 @@ pub struct GraduationTaskInput {
     /// delivery order. It counts in the input limit of EAC-FR-08.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub author_steering: Vec<AuthorSteeringEntry>,
+    /// POD-FR-AGCE: what the proof turn is told, on that turn alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proof: Option<super::proof_input::ProofTaskContext>,
 }
 
 impl GraduationTaskInput {
@@ -250,8 +253,14 @@ impl GraduationTaskInput {
                 | phases::PART_MERGE_WORK
                 | phases::PART_MERGE_REVIEW
                 | phases::PART_PR_SUMMARY
+                | phases::PART_PROOF
         ) {
             return Err(format!("unknown graduation part {:?}", self.part));
+        }
+        // POD-FR-AGCE: the proof context travels with the proof part and with
+        // no other.
+        if (self.part == phases::PART_PROOF) != self.proof.is_some() {
+            return Err(format!("the proof context does not match the part {:?}", self.part));
         }
         // GRL-FR-TXEB: the merge context travels with the merge parts and with
         // no other.
@@ -309,6 +318,8 @@ pub(crate) fn turn_kind_for(part: &str) -> crate::tools::agent_exec::TurnKind {
     match part {
         phases::PART_REVIEW => TurnKind::Review,
         phases::PART_SEMANTIC_MERGE => TurnKind::SemanticRebase,
+        // GXD-FR-KOEX: the proof turn has a kind of its own.
+        phases::PART_PROOF => TurnKind::Proof,
         // Every turn that does the work, and anything a later part forgets to
         // name. It is never the masked kind, so a part nobody named can neither
         // reach EAC-FR-41's masking by accident nor escape it.
@@ -450,6 +461,8 @@ pub fn compose_input(run: &GraduationRun, part: &str, purpose: &str) -> Graduati
         escalation_context: run.escalation.as_ref().map(|e| e.reason.clone()),
         escalation_answers: run.checkpoint.pending_escalation_answers.clone(),
         author_steering: author_steering_for(run),
+        // POD-FR-AGCE: set by the proof step alone.
+        proof: None,
     }
 }
 

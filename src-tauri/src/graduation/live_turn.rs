@@ -286,15 +286,17 @@ pub fn live_turn_for<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     project_key: &str,
     turn_kind: crate::tools::agent_exec::TurnKind,
+    overrides: Option<&std::collections::BTreeMap<String, String>>,
 ) -> Option<LiveTurn> {
     use tauri::Manager;
     let store = app.try_state::<crate::global_settings::GlobalSettingsStore>()?;
     let ai = app.try_state::<crate::agentic::AgenticIntegrations>()?;
-    let invocation = crate::agentic::resolve_agentic_invocation(
+    let invocation = crate::agentic::resolve_agentic_invocation_with(
         &store,
         &ai,
         project_key,
         Some(turn_kind.selection_key()),
+        overrides,
     )
     .ok()?;
     let backend = match invocation {

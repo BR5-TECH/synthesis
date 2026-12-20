@@ -143,14 +143,16 @@ fn has_ended(state: GraduationRunState, next: GraduationRunState) -> bool {
 
 /// GRD-FR-KSMB: whether a run stored in `state` may move to `next`, where
 /// `next` is agent work. A move that is not into agent work is not checked here.
+///
+/// A run moves into `working` or `reviewing` from `queued`, `working` or
+/// `reviewing`, and into `proving` from `reviewing` or `queued` alone.
 pub(super) fn enters_agent_work_from(state: GraduationRunState, next: GraduationRunState) -> bool {
-    !next.is_agent_work()
-        || matches!(
-            state,
-            GraduationRunState::Queued
-                | GraduationRunState::Working
-                | GraduationRunState::Reviewing
-        )
+    use GraduationRunState as S;
+    match next {
+        S::Proving => matches!(state, S::Queued | S::Reviewing | S::Proving),
+        _ if next.is_agent_work() => matches!(state, S::Queued | S::Working | S::Reviewing),
+        _ => true,
+    }
 }
 
 /// GRD-FR-KSMB / GRL-FR-WCZE: whether a write that puts the run stored in

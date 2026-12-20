@@ -321,7 +321,7 @@ fn a_bad_parent_is_refused() {
 fn a_parent_cycle_through_the_plan_issues_is_refused() {
     let plan = setup();
     let mut under_two = new_issue("Under two");
-    under_two.parent = Some(ParentRef::Issue(2));
+    under_two.parent = Some(ParentRef::Issue(2.into()));
     let mut under_that = new_issue("Under that");
     under_that.parent = Some(ParentRef::Row("a".into()));
     let proposal = record(
@@ -419,7 +419,7 @@ fn a_row_with_no_change_left_is_accepted_without_a_write() {
     assert_eq!(row.state, RowState::Accepted);
     let result = row.result.clone().unwrap();
     assert_eq!(result.applied_changes, Some(Vec::new()));
-    assert_eq!(result.issue_number, Some(2));
+    assert_eq!(result.issue_number, Some(2.into()));
     assert_eq!(result.edited_fields.as_deref().unwrap(), ["title"]);
     assert_eq!(plan.h.fake.calls().len(), before, "no request of any kind");
     let RowFields::ModifyIssue(stored) = &row.fields else { panic!("kind") };

@@ -84,6 +84,7 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
                 &Silent,
                 &claude_context,
                 AgentExecutionRequest {
+                    stage_overrides: None,
                     steering: None,
                     permissions: None,
                     exchange: None,
@@ -101,6 +102,7 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
                 &Silent,
                 &codex_context,
                 AgentExecutionRequest {
+                    stage_overrides: None,
                     steering: None,
                     permissions: None,
                     exchange: None,
@@ -165,6 +167,7 @@ fn concurrent_requests_cannot_cross_contaminate() {
                 &Silent,
                 &claude_context,
                 AgentExecutionRequest {
+                    stage_overrides: None,
                     steering: None,
                     permissions: None,
                     exchange: None,
@@ -182,6 +185,7 @@ fn concurrent_requests_cannot_cross_contaminate() {
                 &Silent,
                 &codex_context,
                 AgentExecutionRequest {
+                    stage_overrides: None,
                     steering: None,
                     permissions: None,
                     exchange: None,

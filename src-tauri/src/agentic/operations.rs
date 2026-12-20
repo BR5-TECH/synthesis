@@ -571,10 +571,23 @@ pub fn resolve_agentic_invocation(
     project_key: &str,
     turn_kind: Option<&str>,
 ) -> Result<AgenticInvocation, String> {
+    resolve_agentic_invocation_with(store, ai, project_key, turn_kind, None)
+}
+
+/// [`resolve_agentic_invocation`], where `overrides` are the stage overrides
+/// of a Factory item (FOR-FR-KNKB, FOR-FR-TFKN). A stage they name is read
+/// from them in place of the project stage override.
+pub fn resolve_agentic_invocation_with(
+    store: &GlobalSettingsStore,
+    ai: &AgenticIntegrations,
+    project_key: &str,
+    turn_kind: Option<&str>,
+    overrides: Option<&std::collections::BTreeMap<String, String>>,
+) -> Result<AgenticInvocation, String> {
     // AIC-FR-ZTTQ: a `work` or `review` turn asks its stage override first. A
     // stage that resolves no verified vendor falls to the project's own
     // resolution.
-    let stage_vendor = match stage_selection_for(store, ai, project_key, turn_kind)? {
+    let stage_vendor = match stage_selection_with(store, ai, project_key, turn_kind, overrides)? {
         Some(StageSelection::Backend { backend_id, protocol }) => {
             // AIC-FR-19: a backend resolves to its id and its protocol, with no
             // model and no effort.

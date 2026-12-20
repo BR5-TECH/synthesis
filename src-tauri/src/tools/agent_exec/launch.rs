@@ -34,15 +34,15 @@ impl AgentCliExecutor {
         //
         // EAC-FR-03: the executor calls AIC, never the caller. A caller cannot
         // pre-resolve and hand in a vendor, because there is no field for one.
-        let invocation = agentic::resolve_agentic_invocation(
+        let invocation = agentic::resolve_agentic_invocation_with(
             context.store,
             context.integrations,
             context.project_key,
-            // EAC-FR-IRRD: which of the author's own model and effort
-            // selections apply to this turn. The kind is the whole of what
-            // the caller says about either; both are read here from the
-            // resolved integration.
+            // EAC-FR-IRRD: the kind is the whole of what the caller says about
+            // the model and the effort; both are read from the resolved one.
             Some(request.turn_kind.selection_key()),
+            // FOR-FR-TFKN: the profiles of a Factory item, resolved here too.
+            request.stage_overrides.as_ref(),
         )
         .map_err(AgentExecutionError::IntegrationUnresolved)?;
 

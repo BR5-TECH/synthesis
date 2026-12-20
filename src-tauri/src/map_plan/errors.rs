@@ -38,6 +38,18 @@ pub const ERR_STATUS_UNKNOWN_CODE: &str = "status_unknown";
 pub const ERR_FIELD_INVALID: &str = "field_invalid";
 /// A stored row whose change cannot be read as a write.
 pub const ERR_ROW_INVALID: &str = "row_invalid";
+/// MPR-FR-VMXC: the source kind is not the one that the proposal recorded.
+pub const ERR_SOURCE_CHANGED: &str = "source_changed";
+/// MPR-FR-VMXC, DSR-FR-AECK: the source resolves to `none`.
+pub const ERR_NO_DELIVERY_SOURCE: &str = "no_delivery_source";
+/// MPR-FR-BUTS: the Flow after the row would not be valid.
+pub const ERR_FLOW_INVALID: &str = "flow_invalid";
+/// MPR-FR-MYEN: a changed field of the item is not the value before.
+pub const ERR_CHANGED_ON_TRACKER: &str = "changed_on_tracker";
+/// MPR-FR-MYEN: the item is gone.
+pub const ERR_TRACKER_ITEM_NOT_FOUND: &str = "tracker_item_not_found";
+/// MPR-FR-BUTS: the save path of PST-FR-10 refused the write of the Flow.
+pub const ERR_FLOW_WRITE_FAILED: &str = "write_failed";
 
 /// MPR-FR-SGYA: the Tauri event of a change of a proposal. Kebab-case, because
 /// Tauri refuses a space in an event name at `emit`.

@@ -65,6 +65,7 @@ pub mod openspec_start;
 mod permissions;
 pub mod plan_updates;
 mod pr_summary;
+pub mod proof;
 mod queue;
 mod read_failure;
 mod record;
@@ -161,15 +162,16 @@ pub fn interrupt_running<R: tauri::Runtime>(
     for run in queue.runs {
         // GRD-FR-TWMA: a stop reaches a running turn. A `blocked` run holds its
         // stream but runs no turn, so it rests as it stands (GRD-FR-XVUD).
-        if !matches!(run.state, GraduationRunState::Working | GraduationRunState::Reviewing) {
+        if !run.state.is_agent_work() {
             continue;
         }
         let Ok(mut run) = load_run(app, &run.id) else {
             continue;
         };
         // GXD-FR-TJRV: a run stopped in the review resumes at the review.
-        if run.state == GraduationRunState::Reviewing {
-            run.checkpoint.resume_part = Some(driver::phases::PART_REVIEW.to_string());
+        // POD-FR-HERX: a run stopped in `proving` resumes at the proof step.
+        if let Some(part) = driver::phases::resume_part_of(run.state) {
+            run.checkpoint.resume_part = Some(part.to_string());
         }
         // Nothing the turn wrote is undone: what it left in the stream is
         // committed as an abandoned turn when the run is next continued
@@ -239,7 +241,7 @@ fn sweep_abandoned_only<R: tauri::Runtime>(
         // rather than on a loop that has gone, so a relaunch leaves it blocked.
         // GRD-FR-XVUD / GRD-FR-QWLP: a run that a loop of this process is
         // still inside is not abandoned, also where a command released its claim.
-        if !matches!(summary.state, GraduationRunState::Working | GraduationRunState::Reviewing)
+        if !summary.state.is_agent_work()
             || state.is_driving(&summary.id)
             || state.is_looping(&summary.id)
         {
@@ -262,8 +264,9 @@ fn sweep_abandoned_only<R: tauri::Runtime>(
         // files hold what the stopped turn wrote after it.
         logs::reconcile_saved(app, &mut run);
         // GXD-FR-ELUF: a run abandoned in the review resumes at the review.
-        if run.state == GraduationRunState::Reviewing {
-            run.checkpoint.resume_part = Some(driver::phases::PART_REVIEW.to_string());
+        // GRD-FR-XVUD: a run abandoned in `proving` resumes at the proof step.
+        if let Some(part) = driver::phases::resume_part_of(run.state) {
+            run.checkpoint.resume_part = Some(part.to_string());
         }
         let _ = transitions::interrupt(
             app,

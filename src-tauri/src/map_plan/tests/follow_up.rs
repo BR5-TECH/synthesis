@@ -68,7 +68,15 @@ fn the_last_decision_starts_one_follow_up_turn() {
     assert_eq!(asked[0].trigger_comment_id, synthesis[0].id);
     assert_eq!(asked[0].discussion_id, plan.discussion);
     assert!(decided.follow_up_requested_at.is_some());
-    let number = row_of(&decided, "a").result.as_ref().unwrap().issue_number.unwrap();
+    let number = row_of(&decided, "a")
+        .result
+        .as_ref()
+        .unwrap()
+        .issue_number
+        .clone()
+        .unwrap()
+        .as_u64()
+        .unwrap();
     let body = &synthesis[0].body;
     assert!(body.contains(&format!("Accepted: #{number} \"Card capture\"")), "{body}");
     assert!(body.contains("the new change \"Relay\""), "{body}");
@@ -84,6 +92,7 @@ fn the_body_names_urls_and_error_codes() {
     let mut proposal = MapPlanProposal {
         id: "p".into(),
         discussion_id: "d".into(),
+        source: Default::default(),
         owner: None,
         comment_id: "c".into(),
         created_at: AT.into(),
@@ -93,7 +102,7 @@ fn the_body_names_urls_and_error_codes() {
     };
     proposal.rows[0].state = RowState::Accepted;
     proposal.rows[0].result = Some(RowResult {
-        issue_number: Some(57),
+        issue_number: Some(57.into()),
         issue_url: Some("https://github.com/acme/widgets/issues/57".into()),
         draft_id: None,
         applied_changes: None,
@@ -191,6 +200,7 @@ fn a_follow_up_wants_a_decided_proposal_with_an_accepted_row() {
     let mut proposal = MapPlanProposal {
         id: "p".into(),
         discussion_id: "d".into(),
+        source: Default::default(),
         owner: None,
         comment_id: "c".into(),
         created_at: AT.into(),

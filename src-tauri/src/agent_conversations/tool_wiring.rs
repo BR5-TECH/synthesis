@@ -48,9 +48,10 @@ pub(super) const LAST_CALL_LINE: &str = "This is your last model call in this tu
 /// anything that happened.
 pub(super) const MAX_COUNTED_NATIVE_REPORTS: u32 = 30;
 
-/// MPR-FR-ZCAM: whether a delivery source allows the plan tools. It is true
-/// only for a GitHub Project whose configuration is `valid`
-/// (`GPP-github-polling.md` GPP-FR-NLPG). Pure.
+/// MPR-FR-ZCAM: whether a GitHub delivery source allows the plan tools. It is
+/// true only for a GitHub Project whose configuration is `valid`
+/// (`GPP-github-polling.md` GPP-FR-NLPG). A `file` source is checked against
+/// its Flow file by [`map_plan_tools_enabled`]. Pure.
 pub(crate) fn plan_tools_allowed(source: &crate::delivery::source::DeliverySource) -> bool {
     matches!(
         source,
@@ -60,11 +61,20 @@ pub(crate) fn plan_tools_allowed(source: &crate::delivery::source::DeliverySourc
 }
 
 /// MPR-FR-ZCAM: whether the delivery source of the open project allows the plan
-/// tools. Checked at the start of a turn. It reads memory and the settings of
-/// the project and makes no request. A source that cannot be resolved allows
-/// nothing.
+/// tools. Checked at the start of a turn. It reads memory, the settings of the
+/// project, and the Flow file of a `file` source, and makes no request. A
+/// `file` source allows them where its Flow passes validation (FGV-FR-02). A
+/// source that cannot be resolved allows nothing.
 pub(crate) fn map_plan_tools_enabled<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
-    crate::delivery::source::resolve_source(app).is_ok_and(|source| plan_tools_allowed(&source))
+    match crate::delivery::source::resolve_source(app) {
+        Ok(crate::delivery::source::DeliverySource::File { flow_id, .. }) => {
+            crate::delivery::source::project_root(app).is_ok_and(|root| {
+                crate::delivery::source::publish::read_valid_flow(&root, &flow_id).is_ok()
+            })
+        }
+        Ok(source) => plan_tools_allowed(&source),
+        Err(_) => false,
+    }
 }
 
 /// CVL-FR-RWQB, MPR-FR-ZCAM: whether a turn is attached the plan tools. Every

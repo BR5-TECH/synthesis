@@ -97,6 +97,16 @@ pub struct InboxItem {
     pub asked_by: Option<String>,
     pub waiting_count: usize,
     pub since: String,
+    /// DIB-FR-OVFP: on a merge item alone, the verdict of the last review.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review_verdict: Option<String>,
+    /// DIB-FR-OVFP: on a merge item alone, the count of review verdicts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review_count: Option<u32>,
+    /// DIB-FR-OVFP / POD-FR-IRCO: on a merge item alone, whether the proof of
+    /// delivery is saved.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proof_attached: Option<bool>,
 }
 
 impl InboxItem {
@@ -114,6 +124,9 @@ impl InboxItem {
             asked_by: None,
             waiting_count: 0,
             since,
+            review_verdict: None,
+            review_count: None,
+            proof_attached: None,
         }
     }
 }
@@ -257,6 +270,12 @@ fn run_items(inputs: &InboxInputs<'_>, out: &mut Vec<InboxItem>) {
         entry.run_id = Some(run_id);
         if kind == InboxKind::RunQuestion {
             entry.asked_by = run.asked_by.clone();
+        }
+        // DIB-FR-OVFP: a merge names the review verdict and the proof.
+        if kind == InboxKind::Merge {
+            entry.review_verdict = run.review_verdict.clone();
+            entry.review_count = Some(run.review_count);
+            entry.proof_attached = Some(run.proof_saved);
         }
         if kind == InboxKind::FailedRun {
             entry.waiting_count =

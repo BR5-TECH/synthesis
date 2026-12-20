@@ -56,6 +56,8 @@ mod plan_turns;
 pub mod pr_summary_checkout;
 mod pr_summary_drive;
 pub mod prompts;
+pub mod proof_input;
+pub(crate) mod proof_step;
 pub mod review_checkout;
 mod rework_finish;
 pub mod rework_workspace;

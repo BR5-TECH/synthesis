@@ -100,11 +100,7 @@ pub fn list_graduation_queue<R: tauri::Runtime>(
     sweep_abandoned_runs(&app, &queue);
     // A sweep that moved a run changed the answer, so it is read again only
     // where something actually moved.
-    if queue
-        .runs
-        .iter()
-        .any(|run| matches!(run.state, GraduationRunState::Working | GraduationRunState::Reviewing))
-    {
+    if queue.runs.iter().any(|run| run.state.is_agent_work()) {
         return queue::project_queue(&app).ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string());
     }
     Ok(queue)
@@ -274,7 +270,8 @@ pub fn pause_graduation_run<R: tauri::Runtime>(
     let _write = state.as_ref().map(|state| state.write_guard());
 
     let mut run = runs::load_run(&app, &run_id)?;
-    if !matches!(run.state, GraduationRunState::Working | GraduationRunState::Reviewing) {
+    // GRD-FR-MDQZ: `working`, `reviewing`, or `proving`.
+    if !run.state.is_agent_work() {
         return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", run.state.as_str()));
     }
     // GRL-FR-ZDKP: the turn is stopped through the one cancellation path, and
@@ -297,8 +294,9 @@ pub fn pause_graduation_run<R: tauri::Runtime>(
         );
     }
     // GXD-FR-TJRV: a run paused in the review resumes at the review.
-    if run.state == GraduationRunState::Reviewing {
-        run.checkpoint.resume_part = Some(driver::phases::PART_REVIEW.to_string());
+    // POD-FR-HERX: a run paused in `proving` resumes at the proof step.
+    if let Some(part) = driver::phases::resume_part_of(run.state) {
+        run.checkpoint.resume_part = Some(part.to_string());
     }
     transitions::interrupt(
         &app,
@@ -840,6 +838,8 @@ pub(crate) fn build_run(
         run_summary: None,
         landings: Vec::new(),
         reverts: Vec::new(),
+        proof: ProofRecord::default(),
+        stage_overrides: None,
         created_at: now.clone(),
         updated_at: now,
     }

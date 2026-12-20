@@ -116,6 +116,9 @@ impl Fx {
                     updated_at: format!("2026-01-0{}T00:00:00Z", &run[1..]),
                     asked_by: Some("claude_code".into()),
                     asked_at: Some("2026-01-05T00:00:00Z".into()),
+                    review_verdict: Some("ready".into()),
+                    review_count: 2,
+                    proof_saved: true,
                     ..RunFact::default()
                 },
             );
@@ -160,6 +163,15 @@ fn runs_that_wait_make_items() {
     let merge = items.iter().find(|i| i.kind == InboxKind::Merge).unwrap();
     assert_eq!(merge.run_id.as_deref(), Some("r3"));
     assert_eq!(merge.group, InboxGroup::Merges);
+    // DIB-FR-OVFP: the merge names the review verdict and the proof.
+    assert_eq!(merge.review_verdict.as_deref(), Some("ready"));
+    assert_eq!(merge.review_count, Some(2));
+    assert_eq!(merge.proof_attached, Some(true));
+    let wire = serde_json::to_value(merge).unwrap();
+    assert_eq!(wire["reviewVerdict"], "ready");
+    assert_eq!(wire["reviewCount"], 2);
+    assert_eq!(wire["proofAttached"], true);
+    assert!(serde_json::to_value(question).unwrap().get("proofAttached").is_none());
 }
 
 // DIB-FR-NVLC: the cost gate names each scope whose limit is reached.

@@ -3,9 +3,9 @@
 use super::*;
 use crate::delivery::settings::{DeliverySettings, DeliverySourceChoice};
 
-/// MPR-FR-VMXC: an issue row is refused with `not_github_source` where the
-/// delivery source is not a GitHub Project. The row stays `waiting`, and no
-/// request is made. A draft row is not refused.
+/// MPR-FR-VMXC, MPR-FR-MNTY: an issue row of a GitHub proposal is refused with
+/// `source_changed` where the delivery source is a Flow file now. The row
+/// stays `waiting`, and no request is made. A draft row is not refused.
 #[test]
 fn another_source_refuses_an_issue_row() {
     let plan = setup();
@@ -23,7 +23,7 @@ fn another_source_refuses_an_issue_row() {
         ],
     );
     for key in ["a", "b"] {
-        assert_eq!(accept(&plan, &proposal, key).unwrap_err().code, "not_github_source");
+        assert_eq!(accept(&plan, &proposal, key).unwrap_err().code, "source_changed");
     }
     assert!(plan.h.fake.calls().is_empty());
     let now = &listed(&plan)[0];
@@ -33,7 +33,7 @@ fn another_source_refuses_an_issue_row() {
 }
 
 /// MPR-FR-VMXC: with no Project selected the source resolves to none (per
-/// DSR-FR-AECK), so an issue row is refused with `not_github_source`, and the
+/// DSR-FR-AECK), so an issue row is refused with `no_delivery_source`, and the
 /// row stays `waiting`.
 #[test]
 fn an_unselected_project_refuses_an_issue_row() {
@@ -41,7 +41,7 @@ fn an_unselected_project_refuses_an_issue_row() {
     plan.h.select_project(None);
     let proposal = record(&plan, vec![create_row("a", new_issue("One"))]);
     let refused = accept(&plan, &proposal, "a").unwrap_err();
-    assert_eq!(refused.code, "not_github_source");
+    assert_eq!(refused.code, "no_delivery_source");
     assert_eq!(state_of(&listed(&plan)[0], "a"), RowState::Waiting);
 }
 

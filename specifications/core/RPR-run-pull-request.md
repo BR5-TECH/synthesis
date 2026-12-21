@@ -8,7 +8,7 @@ A run of a work stream ends in a pull request. When the author starts the implem
 ## Functional requirements
 1. **RPR-FR-DKQQ** A draft run, an OpenSpec change run and a direct run that targets a stream's working copy record `target_branch` when they are enqueued: the branch that the project's active worktree has checked out at that moment. A stream that the enqueue creates takes the same branch as its `base_branch`.
 2. **RPR-FR-UDHT** A run that joins an existing stream records the `base_branch` of that stream as its `target_branch`, so all runs of one stream end in one pull request target.
-3. **RPR-FR-TRNZ** An enqueue with a detached active worktree and no existing stream returns the typed `target_branch_required` and creates no run.
+3. **RPR-FR-TRNZ** An enqueue returns the typed `target_branch_required` and creates no run where it names a stream whose `base_branch` is empty, or where the active head is detached and no stream records a base branch.
 4. **RPR-FR-SRXY** `target_branch` is recorded once. A later checkout, a change of the active worktree or a change of the project's default branch never changes it.
 5. **RPR-FR-YPYY** A run stays alive and stays listed whatever branch or worktree is active. No run refuses `activate_worktree` for a worktree, or a checkout of a branch, other than the working copy and the branch of its own stream. No run ends because the active branch changed.
 6. **RPR-FR-SOHA** A draft run, an OpenSpec change run and a direct stream run that reach `completed` start the **pull request end**. The end runs once for each completion, in this order: the archive step, the push, the pull request. A run with no stream, a pull run, a rework run and a PR summary run have no pull request end.

@@ -146,7 +146,6 @@ mod tests {
             stream_tip: "b".into(),
             merge_base: "c".into(),
             snapshot_commit: "d".into(),
-            publication: crate::streams::StreamMergePublication::Uncommitted,
             changed_paths: vec![],
             unresolved_paths: vec![],
             conflicts: vec![],

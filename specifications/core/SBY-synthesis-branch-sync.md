@@ -32,7 +32,7 @@ SynthesisStatus {
 - `"start synthesis migration"` → `start_synthesis_migration(project_id)` — defined by `SBM-synthesis-migration.md`.
 
 ### Events
-- `synthesis-status-changed` — emitted when the `SynthesisStatus` of a project changes. Payload: `{ projectId, status: SynthesisStatus }`.
+- `synthesis-status-changed` — emitted when the `SynthesisStatus` of a project changes. Payload: the `SynthesisStatus` with `projectId` at the top level: `{ projectId, migration, sync }`.
 
 ## Functional requirements
 1. **SBY-FR-ZNHC** A change under the moved set of the store root (`SBS-synthesis-branch-storage.md` SBS-FR-NDTZ) is committed to `synthesis` in the hidden worktree, whoever wrote it. The commit changes no index, no working tree, no `HEAD`, and no branch of the author's worktrees.
@@ -41,7 +41,7 @@ SynthesisStatus {
 4. **SBY-FR-CVJD** Commit, fetch, merge, and push run on a background thread of the application. No command waits for them, and none fails because of them. A failure never refuses or delays an author action, an agent turn, or a run.
 5. **SBY-FR-LRXU** A failed push is retried with a backoff. The first retry runs after 30 seconds, each next wait doubles, and the wait never exceeds 10 minutes. A success resets the wait. `retry_synthesis_sync` starts an attempt at once and resets the wait.
 6. **SBY-FR-GMPS** The push goes to the primary remote with the credential chain of `GTC-git.md` (GTC-FR-09). It never forces. It sends no ref other than `synthesis`.
-7. **SBY-FR-EAIK** When the remote rejects a push because it holds commits that `synthesis` does not hold, the application fetches `<remote>/synthesis` and merges it into the hidden worktree with libgit2. A clean merge is committed, and the push runs again.
+7. **SBY-FR-EAIK** When the remote rejects a push because it holds commits that `synthesis` does not hold, the application fetches `<remote>/synthesis` and merges it into the hidden worktree with libgit2. Before the merge, the application commits every change in the hidden worktree. A fast-forward uses a safe checkout and never overwrites a changed file: when a file is dirty and the remote changes it, the step fails and the next tick tries again. A clean merge is committed, and the push runs again.
 8. **SBY-FR-OBYW** When the merge of SBY-FR-EAIK has a conflict, the merge state stays in the hidden worktree and the sync state is `conflict`. The application picks no version, overwrites no file, and deletes no side. Commit and push stay off while the merge state stands.
 9. **SBY-FR-NDLS** Sync resumes at once when the merge state ends. A conflicted draft file is read and reported as `DRS-draft-storage.md` DRS-FR-GWNI says.
 10. **SBY-FR-HUFX** A project outside Git, a bare repository, and a repository with no commit mount no store. The sync state is `unavailable`, and no commit, no push, and no error happen.

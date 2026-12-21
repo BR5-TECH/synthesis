@@ -1,6 +1,6 @@
 /**
  * The typed refusals of a work stream operation, in words
- * (`../../../specifications/ui/WSS-work-stream-selector.md` WSS-FR-NPXC).
+ * (`../../../specifications/ui/WSS-work-stream-selector.md`).
  *
  * Every refusal the backend answers with is a code the author never sees. This
  * is the one place that turns one into a sentence, so a row, a window and a
@@ -25,7 +25,7 @@ export function refusalText(text: string): string {
   const [code, detail] = splitRefusal(text);
   const archive = archiveRefusalText(code, detail);
   if (archive !== null) return archive;
-  // GSU-FR-RQDS / WSS-FR-NPXC: the path is the refusal's detail, so the sentence
+  // GSU-FR-RQDS: the path is the refusal's detail, so the sentence
   // names it rather than appending it.
   if (code === STREAM_ERRORS.dockerSocketUnavailable) {
     const where = detail ? `at ${detail}` : "at the configured path";
@@ -56,7 +56,7 @@ export function refusalText(text: string): string {
     [STREAM_ERRORS.active]:
       "This stream is the active worktree. Open another worktree first.",
     [STREAM_ERRORS.mergeInProgress]:
-      "This repository is already updating a stream.",
+      "Another operation holds this repository's streams right now. Try again when it ends.",
     [STREAM_ERRORS.vendorImageUnconfigured]:
       "This project has no agent image configured for the active agent, so a conflicting update cannot be handed off. Nothing was written.",
     [STREAM_ERRORS.vendorImageInvalid]:

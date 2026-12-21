@@ -10,6 +10,19 @@ import { onSynthesisStatusChanged } from "../events";
 import { logWarn } from "../logging";
 import type { SynthesisStatus } from "../types";
 
+/** A status holds both parts. Anything else is no status, so the control stays silent. */
+function isStatus(value: unknown): value is SynthesisStatus {
+  const status = value as Partial<SynthesisStatus> | null | undefined;
+  return (
+    typeof status === "object" &&
+    status !== null &&
+    typeof status.migration === "object" &&
+    status.migration !== null &&
+    typeof status.sync === "object" &&
+    status.sync !== null
+  );
+}
+
 export function useSynthesisStatus(): {
   status: SynthesisStatus | null;
   /** Take a status an action answered with, unless an event is newer. */
@@ -17,20 +30,22 @@ export function useSynthesisStatus(): {
 } {
   const [status, setStatus] = useState<SynthesisStatus | null>(null);
 
-  const apply = useCallback((next: SynthesisStatus) => setStatus(next), []);
+  const apply = useCallback((next: SynthesisStatus) => {
+    if (isStatus(next)) setStatus(next);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     // An event that arrives before the read answers is newer than the read.
     let fromEvent = false;
     const unlisten = onSynthesisStatusChanged((next) => {
-      if (cancelled) return;
+      if (cancelled || !isStatus(next)) return;
       fromEvent = true;
       setStatus(next);
     });
     getSynthesisStatus()
       .then((first) => {
-        if (!cancelled && !fromEvent) setStatus(first);
+        if (!cancelled && !fromEvent && isStatus(first)) setStatus(first);
       })
       .catch(() => {
         // SSC-FR-XSEK: no text, and a record with no path and no content.

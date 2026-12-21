@@ -733,9 +733,7 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
 /// the creation refuses a detached worktree with `base_branch_required`. A
 /// stream record that holds no branch gives the typed `target_branch_required`,
 /// and the caller creates no run.
-pub(crate) fn require_target_branch(
-    stream: &crate::streams::WorkStream,
-) -> Result<String, String> {
+pub(crate) fn require_target_branch(stream: &crate::streams::WorkStream) -> Result<String, String> {
     let branch = stream.base_branch.trim();
     if branch.is_empty() {
         return Err(ERR_TARGET_BRANCH_REQUIRED.to_string());

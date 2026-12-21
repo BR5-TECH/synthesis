@@ -6,7 +6,6 @@
 //! has left. A run with no time left rests for the author, keeps its stream,
 //! its slot and its checkpoint, and Continue gives it its whole total again.
 
-use super::merge_arrange::{as_one_commit, conflicted_merge};
 use super::scenario::{Scenario, Setting, TurnScript as Script};
 use crate::graduation::{GraduationRunState, ReviewSeverity};
 
@@ -147,37 +146,6 @@ fn the_shared_timeout_and_retry_budget_reach_no_graduation_turn() {
         .expect_pass_window(1, 2)
         .expect_dispatch(0, |d| d.execution_timeout_ms(3 * HOUR))
         .expect_dispatch(3, |d| d.execution_timeout_ms(3 * HOUR));
-}
-
-// GTE-FR-ZTLC / GRB-FR-VTLQ, GRL-FR-CZBT, GRD-FR-DLWB: a merge run is bounded
-// by the total time too. It rests on `total_time_limit` with its stream, its
-// slot and its merge worktree kept, and writes no branch.
-#[test]
-fn a_merge_run_rests_on_its_total_time_limit() {
-    conflicted_merge("merge total time spent")
-        .with_setting(Setting::TotalTimeLimitMs, HALF_HOUR)
-        .with_merge(as_one_commit())
-        .merge_work_turn(Script::times_out().writes("README.md", "both sides\n"))
-        .run()
-        .expect_state(GraduationRunState::AwaitingAuthor)
-        .expect_total_time_rest(HALF_HOUR)
-        .expect_stream_held()
-        .expect_slots_in_use(1)
-        .expect_merge_workspace_standing()
-        .expect_branches_unchanged()
-        .expect_dispatch(0, |d| d.part("merge_work").execution_timeout_ms(HALF_HOUR))
-        // GRB-FR-VTLQ: Continue resets the used time alone, keeps the merge
-        // worktree and the pass window, and the run applies its merge.
-        .continued(vec![
-            Script::reports_success().writes("README.md", "both sides\n"),
-            Script::answers_ready("Both intents stand."),
-        ])
-        .expect_state(GraduationRunState::Completed)
-        .expect_no_rest()
-        .expect_pass(1)
-        .expect_pass_window(1, 2)
-        .expect_dispatch_order(&["merge_work", "merge_review"])
-        .expect_time_used(0, 60_000);
 }
 
 // GTE-FR-ZTLC / GRL-FR-SPRE, GRD-FR-SKLO: a run at the last pass of its window

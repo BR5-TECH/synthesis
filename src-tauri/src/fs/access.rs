@@ -589,7 +589,7 @@ impl FsAccess {
     /// the user already put there.
     ///
     /// Removing the drafts entry is the migration of `DRS-draft-storage.md`
-    /// DRS-FR-ISPI: draft storage is committed now, and this is the whole of
+    /// FSA-FR-08: draft storage is committed now, and this is the whole of
     /// what an existing project needs. No file outside
     /// `<synthesis_dir>/.gitignore` is read or written, so not one draft file is
     /// deleted, moved, rewritten, staged, or committed by it.

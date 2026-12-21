@@ -99,7 +99,8 @@ struct EditRedirectChangedPayload {
 
 fn announce<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let project_key = app.open_project_state().map(|state| state.slot_key()).unwrap_or_default();
-    if let Err(error) = app.emit_project(EDIT_REDIRECT_CHANGED, EditRedirectChangedPayload { project_key })
+    if let Err(error) =
+        app.emit_project(EDIT_REDIRECT_CHANGED, EditRedirectChangedPayload { project_key })
     {
         logging::log_warn(
             app,
@@ -258,18 +259,19 @@ pub(crate) fn save_in_stream<R: tauri::Runtime>(
         log_fields! { "stream_id" => stream_id.to_string() },
     );
     let (_stream, root) = redirected_target(app, "save_artifact_contents", stream_id, id)?;
-    let saved = crate::artifacts::save_validated_untracked(&root, id, body).inspect_err(|reason| {
-        logging::log_error(
-            app,
-            &logging::BUFFER,
-            &[Domain::Backend],
-            "redirected save refused",
-            log_fields! {
-                "stream_id" => stream_id.to_string(),
-                "reason" => reason.lines().next().unwrap_or("").to_string(),
-            },
-        );
-    })?;
+    let saved =
+        crate::artifacts::save_validated_untracked(&root, id, body).inspect_err(|reason| {
+            logging::log_error(
+                app,
+                &logging::BUFFER,
+                &[Domain::Backend],
+                "redirected save refused",
+                log_fields! {
+                    "stream_id" => stream_id.to_string(),
+                    "reason" => reason.lines().next().unwrap_or("").to_string(),
+                },
+            );
+        })?;
     commit_saved_path(app, &root, stream_id, id);
     logging::log_debug(
         app,
@@ -388,10 +390,12 @@ fn create_stream_on_active_branch<R: tauri::Runtime>(
         .require_root()?;
     let repository = git2::Repository::discover(&*root)
         .map_err(|_| refuse(app, "edit redirect refused", "", streams::ERR_NOT_A_GIT_REPOSITORY))?;
-    let base = crate::git::current_branch(&repository)
-        .ok_or_else(|| refuse(app, "edit redirect refused", "", streams::ERR_BASE_BRANCH_REQUIRED))?;
-    let key =
-        crate::project_scope::ProjectKey(crate::project_scope::context::current().unwrap_or_default());
+    let base = crate::git::current_branch(&repository).ok_or_else(|| {
+        refuse(app, "edit redirect refused", "", streams::ERR_BASE_BRANCH_REQUIRED)
+    })?;
+    let key = crate::project_scope::ProjectKey(
+        crate::project_scope::context::current().unwrap_or_default(),
+    );
     streams::create_work_stream(app.clone(), name, Some(base), None, key)
 }
 

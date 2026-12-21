@@ -117,11 +117,11 @@ pub const ERR_UPDATE_INTERRUPTED: &str = "update_interrupted";
 /// it to. An escalated update is answered or cleared, never retried.
 pub const ERR_UPDATE_STATE_NOT_PERMITTED: &str = "update_state_not_permitted";
 pub const ERR_NO_PROJECT_OPEN: &str = "no project open";
-/// WKS-FR-YTJY / OAR-FR-BEIK: carries `<change>: <kinds>` after a colon.
+/// OAR-FR-BEIK: carries `<change>: <kinds>` after a colon.
 pub const ERR_CHANGE_HAS_PENDING: &str = crate::openspec_archive::ERR_CHANGE_HAS_PENDING;
-/// WKS-FR-YTJY / OAR-FR-QTBK: carries `<change>: <reason>` after a colon.
+/// OAR-FR-QTBK: carries `<change>: <reason>` after a colon.
 pub const ERR_CHANGE_NOT_ARCHIVABLE: &str = crate::openspec_archive::ERR_CHANGE_NOT_ARCHIVABLE;
-/// WKS-FR-YTJY / OAR-FR-EUXZ: carries `<change>: <code>` after a colon.
+/// OAR-FR-EUXZ: carries `<change>: <code>` after a colon.
 pub const ERR_ARCHIVE_FAILED: &str = crate::openspec_archive::ERR_ARCHIVE_FAILED;
 
 /// WKS-FR-WULF: tell every reader of the project's streams to reload.
@@ -176,7 +176,7 @@ pub struct WorkStream {
     /// WKS-FR-AXRD: Git lists it but its directory has gone.
     #[serde(default, skip_deserializing)]
     pub is_missing: bool,
-    /// WKS-FR-KCTR: the stream is temporary. Set at creation, never changed,
+    /// the stream is temporary. Set at creation, never changed,
     /// and a record written before the flag existed reads as false.
     #[serde(default)]
     pub temporary: bool,
@@ -346,9 +346,7 @@ pub fn claim_stream<R: tauri::Runtime>(
     // copy from its request until its outcome is written, so no run takes the
     // stream in that time.
     if let Some(state) = app.try_project_store::<StreamState>() {
-        if state.has_update_job(stream_id)
-            || state.is_updating(stream_id)
-        {
+        if state.has_update_job(stream_id) || state.is_updating(stream_id) {
             return Err(ERR_STREAM_BUSY.to_string());
         }
     }
@@ -377,6 +375,45 @@ pub fn release_stream<R: tauri::Runtime>(
     store::write_stream(&fs, &store, &stream)
 }
 
+/// RPR-FR-LXUO, WKS-FR-IJNP: write the newest pull request of a stream's runs
+/// to the stream record, in one write, and tell every reader of the streams
+/// (WKS-FR-WULF). `None` clears it. A record that already holds the same value
+/// is not written again.
+pub fn record_stream_pull_request<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    stream_id: &str,
+    pull_request: Option<crate::graduation::RunPullRequest>,
+) -> Result<(), String> {
+    let store = store_for(app).ok_or_else(|| ERR_UNKNOWN_STREAM.to_string())?;
+    let fs = access_for(app).ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())?;
+    let held = app.try_project_store::<StreamState>();
+    let _write = held.as_ref().map(|state| state.write_guard());
+    let mut stream =
+        store::read_stream(&fs, &store, stream_id).ok_or_else(|| ERR_UNKNOWN_STREAM.to_string())?;
+    if stream.pull_request == pull_request {
+        return Ok(());
+    }
+    stream.pull_request = pull_request;
+    store::write_stream(&fs, &store, &stream)?;
+    commands::announce(app, &stream.project_key);
+    Ok(())
+}
+
+/// A test stands a stream whose record names no base branch, which no creation
+/// makes (RPR-FR-TRNZ).
+#[cfg(test)]
+pub(crate) fn set_base_branch_for_test<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    stream_id: &str,
+    base_branch: &str,
+) {
+    let store = store_for(app).expect("a store");
+    let fs = access_for(app).expect("an instance");
+    let mut stream = store::read_stream(&fs, &store, stream_id).expect("a stream");
+    stream.base_branch = base_branch.to_string();
+    store::write_stream(&fs, &store, &stream).expect("written");
+}
+
 /// WKS-FR-JGCA: the working copy a stream owns.
 pub fn worktree_of<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -399,7 +436,7 @@ pub fn stream_of<R: tauri::Runtime>(
     store::read_stream(&fs, &store, stream_id)
 }
 
-/// WKS-FR-UZHT: the complete set of uncommitted paths a worktree holds, for a
+/// WKS-FR-JVLM: the complete set of uncommitted paths a worktree holds, for a
 /// gate that does not check the worktree out. Per WKS-FR-JVLM no path of the
 /// application-owned storage is in it.
 pub fn uncommitted_paths_of(worktree: &Path) -> Vec<String> {

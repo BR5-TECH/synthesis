@@ -7,7 +7,6 @@
 //! correction, and the run then rests for the author with nothing reviewed and
 //! nothing committed.
 
-use super::merge_arrange::{as_one_commit, conflicted_merge};
 use super::scenario::{Scenario, Setting, TurnScript as Script};
 use super::script::{check_failed, check_passed, check_unfinished, check_waived};
 use crate::graduation::GraduationRunState;
@@ -354,36 +353,6 @@ fn a_check_correction_with_no_total_time_left_rests_and_keeps_the_gate() {
         // GRL-FR-SPRE: Continue reset the used time, so it holds the turns
         // after Continue alone.
         .expect_time_used(HOUR / 10, HOUR / 5);
-}
-
-// GTE-FR-QMVR / GRL-FR-XWNQ, GRL-FR-IJTT, GRL-FR-SUBP: a `merge_work` answer
-// passes the same gate, and an escalate correction that escalates rests the run
-// for the author's answers.
-#[test]
-fn a_merge_work_answer_passes_the_same_gate() {
-    conflicted_merge("merge work gated")
-        .with_merge(as_one_commit())
-        .merge_work_turn(
-            Script::reports_checks(vec![check_failed("tests", 1)])
-                .writes("README.md", "both sides\n")
-                .leaves_a_session(),
-        )
-        .merge_work_turn(Script::reports_checks(vec![check_failed("tests", 1)]).leaves_a_session())
-        .merge_work_turn(Script::escalates(&["May the tests fail for this merge?"]))
-        .run()
-        .expect_state(GraduationRunState::AwaitingAuthor)
-        .expect_escalation_questions(&["May the tests fail for this merge?"])
-        .expect_dispatch(1, |d| {
-            d.part("merge_work").field_contains("check_correction", "did not pass")
-        })
-        .expect_dispatch(2, |d| {
-            d.part("merge_work").field_contains("correction", "escalation_required")
-        })
-        .expect_records(
-            "work answer gated",
-            "stage_transition",
-            &[&[("part", json!("merge_work"))], &[("part", json!("merge_work"))]],
-        );
 }
 
 // GTE-FR-QMVR / GRL-FR-SMQK: a check correction whose resume the vendor does

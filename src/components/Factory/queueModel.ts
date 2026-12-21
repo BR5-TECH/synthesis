@@ -237,7 +237,7 @@ export function lanesOf(
     if (!c) continue;
     lanes.push({
       itemId: id,
-      kind: plan.byId.get(id)?.kind === "defect" ? "defect" : "task",
+      kind: c.item.kind === "adhoc" ? "task" : c.item.kind,
       name: c.name,
       hld: c.item.hld,
       offHld: c.item.offHld,

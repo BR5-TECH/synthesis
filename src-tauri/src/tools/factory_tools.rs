@@ -15,6 +15,8 @@ mod refusal;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_adhoc;
+#[cfg(test)]
 mod tests_facts;
 #[cfg(test)]
 mod tests_state;

@@ -4,7 +4,7 @@
  * WSS-FR-PMYA).
  *
  * The window opens for an update alone. A merge Git could not settle is a merge
- * run, which stands in the Runs panel and is answered there (WSS-FR-NRCQ), so no
+ * run, which stands in the Runs panel and is answered there, so no
  * merge record reaches this window.
  */
 

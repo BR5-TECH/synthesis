@@ -8,6 +8,10 @@
 //! the last step is done, the content root stays the storage root, so every
 //! draft stays readable.
 //!
+//! The journal records a step after the step completes. The next project open
+//! reads it, and resumes the migration, while the journal does not name `done`.
+//! The content root stays the storage root until the last step ends.
+//!
 //! The steps, in order:
 //!
 //! 1. `rename_refs`: the branches under `synthesis/` move under
@@ -44,6 +48,24 @@ pub const FAILED: &str = "failed";
 /// The record of the step a migration reached.
 const JOURNAL_STEP_KEY: &str = "step";
 
+/// The journal value of a migration that ended.
+const JOURNAL_DONE: &str = "done";
+
+/// The steps in order. The journal names the last one that completed.
+const STEPS: [&str; 8] = [
+    "rename_refs",
+    "create_branch",
+    "add_worktree",
+    "copy",
+    "commit_store",
+    "remove_from_author_branch",
+    "local_ignore",
+    "cleanup",
+];
+
+/// Told which branches moved, as `(old, new)` shorthand names.
+pub type RenamedFn<'a> = dyn Fn(&[(String, String)]) + 'a;
+
 /// What a migration needs to know about the project.
 pub struct Input<'a> {
     /// The content root of the project, with the instance that governs it.
@@ -63,12 +85,21 @@ pub struct Input<'a> {
     /// Names each step in words as it starts.
     pub progress: &'a dyn Fn(&str),
     /// Told which branches moved, as `(old, new)` shorthand names.
-    pub on_renamed: &'a dyn Fn(&[(String, String)]),
+    pub on_renamed: &'a RenamedFn<'a>,
 }
 
 /// A blocker with its sentences.
 fn blocker(code: &str, message: &str, action: &str) -> MigrationBlocker {
     MigrationBlocker { code: code.into(), message: message.into(), action: action.into() }
+}
+
+/// The blocker for a branch rename that a run or a stream update would meet.
+pub fn run_active_blocker() -> MigrationBlocker {
+    blocker(
+        RUN_ACTIVE,
+        "A run or a stream update is active.",
+        "Wait until runs and updates end, then try again.",
+    )
 }
 
 /// The blocker for a failure that no sentence of the author can fix.
@@ -137,13 +168,13 @@ pub fn preflight(input: &Input<'_>) -> Result<(), MigrationBlocker> {
         ));
     }
     if input.run_active {
-        return Err(blocker(
-            RUN_ACTIVE,
-            "A run or a stream update is active.",
-            "Wait until runs and updates end, then try again.",
-        ));
+        return Err(run_active_blocker());
     }
-    if has_uncommitted_changes(input) {
+    // After the commit on the author's branch, the moved files are untracked
+    // copies that the cleanup step removes. They are not a change to protect.
+    if !journal_reached(input.content, input.journal, "remove_from_author_branch")
+        && has_uncommitted_changes(input)
+    {
         return Err(blocker(
             UNCOMMITTED_CHANGES,
             "Drafts, notes or settings under .synthesis have uncommitted changes.",
@@ -165,9 +196,7 @@ fn has_uncommitted_changes(input: &Input<'_>) -> bool {
     let Ok(statuses) = input.author.statuses(Some(&mut options)) else {
         return true;
     };
-    statuses.iter().any(|entry| {
-        entry.path().is_ok_and(|path| is_moved_path(input.offset, path))
-    })
+    statuses.iter().any(|entry| entry.path().is_ok_and(|path| is_moved_path(input.offset, path)))
 }
 
 /// Whether the content root still holds a moved item.
@@ -183,37 +212,45 @@ pub fn migrate(input: &Input<'_>) -> Result<(), MigrationBlocker> {
     let store_root = super::store_root_in(input.store_dir, input.offset);
     let store = access.rerooted(store_root);
 
-    step(input, "rename_refs", "Renaming the stream branches");
+    begin(input, "Renaming the stream branches");
     rename_refs(input).map_err(|e| failed(&e))?;
+    complete(input, "rename_refs")?;
 
-    step(input, "create_branch", "Creating the synthesis branch");
+    begin(input, "Creating the synthesis branch");
     repo::create_orphan_branch(input.primary).map_err(|e| failed(&e))?;
+    complete(input, "create_branch")?;
 
-    step(input, "add_worktree", "Preparing the storage folder");
+    begin(input, "Preparing the storage folder");
     let fs = access.access();
     repo::ensure_worktree(fs, input.primary, input.store_dir).map_err(|e| failed(&e))?;
     repo::ensure_dir(fs, store.path()).map_err(|e| failed(&e))?;
+    complete(input, "add_worktree")?;
 
-    step(input, "copy", "Copying drafts, notes and settings");
+    begin(input, "Copying drafts, notes and settings");
     let copied = copy_moved_set(access, &store).map_err(|e| failed(&e))?;
+    complete(input, "copy")?;
 
-    step(input, "commit_store", "Saving the copy on the synthesis branch");
+    begin(input, "Saving the copy on the synthesis branch");
     let store_repo = repo::open_store(input.store_dir).map_err(|e| failed(&e))?;
     crate::drafts::git_storage::ensure_git_files(&store).map_err(|e| failed(&e))?;
-    super::sync::commit_all(&store_repo)
-        .map_err(|e| failed(&e))?;
+    super::sync::commit_all(&store_repo).map_err(|e| failed(&e))?;
+    complete(input, "commit_store")?;
 
-    step(input, "remove_from_author_branch", "Removing the moved files from your branch");
+    begin(input, "Removing the moved files from your branch");
     remove_from_author_branch(input).map_err(|e| failed(&e))?;
+    complete(input, "remove_from_author_branch")?;
 
-    step(input, "local_ignore", "Hiding the local storage folder");
+    begin(input, "Hiding the local storage folder");
     repo::ensure_local_ignore(access).map_err(|e| failed(&e))?;
     write_marker(access).map_err(|e| failed(&e))?;
+    complete(input, "local_ignore")?;
 
-    step(input, "cleanup", "Removing the copies from your checkout");
+    begin(input, "Removing the copies from your checkout");
     cleanup(access, &store, &copied);
+    complete(input, "cleanup")?;
 
-    clear_journal(input);
+    complete(input, JOURNAL_DONE)?;
+    clear_journal(input.content, input.journal);
     Ok(())
 }
 
@@ -223,19 +260,63 @@ pub const MARKER_FILE: &str = ".synthesis/store.toml";
 
 /// Write the marker of a project that stores on the branch.
 pub fn write_marker(content: &RootFs) -> Result<(), String> {
-    content
-        .write_text_atomic(MARKER_FILE, "branch = \"synthesis\"\n")
-        .map_err(|e| e.to_string())
+    content.write_text_atomic(MARKER_FILE, "branch = \"synthesis\"\n").map_err(|e| e.to_string())
 }
 
-fn step(input: &Input<'_>, key: &str, words: &str) {
+/// Name the step that starts, in words, for the author.
+fn begin(input: &Input<'_>, words: &str) {
     (input.progress)(words);
-    let line = format!("{JOURNAL_STEP_KEY} = \"{key}\"\n");
-    let _ = input.content.write_text_atomic(input.journal, &line);
 }
 
-fn clear_journal(input: &Input<'_>) {
-    let _ = input.content.access().delete_path(input.journal, false);
+/// Record a step that completed. A write that fails stops the migration: the
+/// next open then resumes from the step before it.
+fn complete(input: &Input<'_>, key: &str) -> Result<(), MigrationBlocker> {
+    write_journal(input.content, input.journal, key).map_err(|e| failed(&e))
+}
+
+fn write_journal(content: &RootFs, journal: &Path, key: &str) -> Result<(), String> {
+    if let Some(parent) = journal.parent() {
+        repo::ensure_dir(content.access(), parent)?;
+    }
+    let line = format!("{JOURNAL_STEP_KEY} = \"{key}\"\n");
+    content.write_text_atomic(journal, &line).map_err(|e| format!("journal: {e}"))
+}
+
+fn clear_journal(content: &RootFs, journal: &Path) {
+    let _ = content.access().delete_path(journal, false);
+}
+
+/// The step the journal names, when the journal exists.
+fn journal_step(content: &RootFs, journal: &Path) -> Option<String> {
+    let text = content.read_text(journal).ok()?;
+    let value: toml::Value = toml::from_str(&text).ok()?;
+    value.get(JOURNAL_STEP_KEY)?.as_str().map(str::to_string)
+}
+
+/// Whether the journal names `step` or a step after it.
+fn journal_reached(content: &RootFs, journal: &Path, step: &str) -> bool {
+    let Some(last) = journal_step(content, journal) else {
+        return false;
+    };
+    if last == JOURNAL_DONE {
+        return true;
+    }
+    let position = |key: &str| STEPS.iter().position(|candidate| *candidate == key);
+    matches!((position(&last), position(step)), (Some(done), Some(wanted)) if done >= wanted)
+}
+
+/// Whether an interrupted migration is recorded: the journal exists and does
+/// not name `done`. A journal that names `done` is a leftover and is removed.
+pub fn resumable(content: &RootFs, journal: &Path) -> bool {
+    match journal_step(content, journal) {
+        Some(step) if step == JOURNAL_DONE => {
+            clear_journal(content, journal);
+            false
+        }
+        Some(_) => true,
+        // A journal that cannot be read is still a record of a start.
+        None => content.exists(journal),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -245,25 +326,35 @@ fn clear_journal(input: &Input<'_>) {
 /// Move every branch under `synthesis/` to the same name under
 /// `synthesis-work/`, and drop the remote-tracking refs of the old names.
 fn rename_refs(input: &Input<'_>) -> Result<(), String> {
-    let repo = input.primary;
+    rename_legacy_refs(input.primary, input.on_renamed)
+}
+
+/// The same rename, for a caller that has no migration input. The adoption of a
+/// remote branch calls it before the fetch, because a ref under `synthesis/`
+/// blocks the ref `synthesis`.
+pub fn rename_legacy_refs(repo: &Repository, on_renamed: &RenamedFn<'_>) -> Result<(), String> {
     let legacy = repo.references_glob("refs/heads/synthesis/*").map_err(|e| e.to_string())?;
     let names: Vec<String> =
         legacy.filter_map(|reference| Some(reference.ok()?.name().ok()?.to_string())).collect();
     let mut renamed = Vec::new();
     for old_ref in names {
         let old = old_ref.trim_start_matches("refs/heads/").to_string();
-        let new = format!(
-            "{}{}",
-            super::WORK_PREFIX,
-            old.trim_start_matches(super::LEGACY_WORK_PREFIX)
-        );
+        let new =
+            format!("{}{}", super::WORK_PREFIX, old.trim_start_matches(super::LEGACY_WORK_PREFIX));
         rename_branch(repo, &old, &new)?;
         renamed.push((old, new));
     }
     if !renamed.is_empty() {
-        (input.on_renamed)(&renamed);
+        on_renamed(&renamed);
     }
     drop_legacy_remote_refs(repo)
+}
+
+/// Whether a local branch stands under `synthesis/`.
+pub fn has_legacy_refs(repo: &Repository) -> bool {
+    repo.references_glob("refs/heads/synthesis/*")
+        .map(|mut found| found.next().is_some())
+        .unwrap_or(false)
 }
 
 /// Remove the remote-tracking refs under `synthesis/`. They are a cache of the
@@ -333,7 +424,8 @@ fn repoint_heads(repo: &Repository, old_ref: &str, new_ref: &str) -> Result<(), 
     let linked = repo.worktrees().map_err(|e| e.to_string())?;
     for name in linked.iter().filter_map(|name| name.ok().flatten()) {
         let admin = repo.commondir().join("worktrees").join(name);
-        let access = fsa::FsAccess::builder().allow_root(&admin).build().map_err(|e| e.to_string())?;
+        let access =
+            fsa::FsAccess::builder().allow_root(&admin).build().map_err(|e| e.to_string())?;
         let head = admin.join("HEAD");
         let Ok(text) = access.read_text(&head) else {
             continue;
@@ -392,7 +484,13 @@ fn copy_entry(
         EntryKind::Dir => {
             repo::ensure_dir(store.access(), dest)?;
             for child in content.list_dir(source).map_err(|e| e.to_string())? {
-                copy_entry(content, store, &source.join(&child.name), &dest.join(&child.name), copied)?;
+                copy_entry(
+                    content,
+                    store,
+                    &source.join(&child.name),
+                    &dest.join(&child.name),
+                    copied,
+                )?;
             }
             Ok(())
         }
@@ -414,7 +512,9 @@ fn copy_entry(
 /// Make one commit on the author's branch that removes the moved paths, and
 /// drop their entries from the author's index. The author's other staged and
 /// unstaged changes stay as they are.
-fn remove_from_author_branch(input: &Input<'_>) -> Result<(), String> {
+pub(in crate::synthesis_store) fn remove_from_author_branch(
+    input: &Input<'_>,
+) -> Result<(), String> {
     let repo = input.author;
     let head = repo.head().map_err(|e| e.to_string())?;
     let commit = head.peel_to_commit().map_err(|e| e.to_string())?;
@@ -461,7 +561,11 @@ fn cleanup(content: &RootFs, store: &RootFs, copied: &[Copied]) {
     for entry in copied {
         // The two Git files of the drafts root are written again on the branch
         // by the application, so their bytes may differ from the source.
-        let regenerated = entry.source.parent().and_then(Path::file_name).is_some_and(|n| n == "drafts")
+        let regenerated = entry
+            .source
+            .parent()
+            .and_then(Path::file_name)
+            .is_some_and(|n| n == "drafts")
             && entry.source.file_name().is_some_and(|n| n == ".gitignore" || n == ".gitattributes");
         let same = regenerated
             || match (content.sha256_file(&entry.source), store.sha256_file(&entry.copy)) {
@@ -504,4 +608,4 @@ pub fn registration_name() -> &'static str {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

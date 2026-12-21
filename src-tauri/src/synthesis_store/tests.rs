@@ -90,6 +90,7 @@ pub(crate) fn add_bare_remote(repo: &Repository, dir: &Path) -> PathBuf {
     bare
 }
 
+// SBS-FR-DNXA, SBS-FR-CKMA:
 #[test]
 fn the_storage_branch_is_told_from_stream_branches() {
     assert!(is_store_branch_name("synthesis"));
@@ -101,6 +102,7 @@ fn the_storage_branch_is_told_from_stream_branches() {
     assert!(!is_store_worktree_name("w1a2b"));
 }
 
+// SBS-FR-TFAB:
 #[test]
 fn the_hidden_worktree_stands_under_the_short_data_root_by_repository() {
     let base = Path::new("/data/.synthesis");
@@ -113,6 +115,7 @@ fn the_hidden_worktree_stands_under_the_short_data_root_by_repository() {
     assert!(!is_store_worktree_path(Path::new("/work/one")));
 }
 
+// SBS-FR-LGYN, SBS-FR-PCHW:
 #[test]
 fn a_co_located_project_has_its_own_folder_inside_the_store() {
     let store = Path::new("/data/.synthesis/sy/abc");

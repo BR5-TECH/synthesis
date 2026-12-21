@@ -36,7 +36,12 @@ impl<'a> Throwaway<'a> {
     /// GRL-FR-YKRI: the review checkouts of a run, on the scratch branch
     /// `synthesis-work/review/<run-id>`.
     pub(super) fn review(base: StoreBase, run_id: &'a str) -> Self {
-        Self::new(base, run_id, crate::graduation::REVIEW_DIR, format!("synthesis-work/review/{run_id}"))
+        Self::new(
+            base,
+            run_id,
+            crate::graduation::REVIEW_DIR,
+            format!("synthesis-work/review/{run_id}"),
+        )
     }
 
     /// GRD-FR-XKGC: the PR summary checkouts of a run, on the scratch branch

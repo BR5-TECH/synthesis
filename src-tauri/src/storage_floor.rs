@@ -71,7 +71,7 @@ pub fn is_draft_event_path(rel: &str, draft_id: &str, deletion: bool) -> bool {
     }
 }
 
-/// `WKS-work-streams.md` WKS-FR-UZHT / `GRB-graduation-rebase.md` GRB-FR-QIHE:
+/// `WKS-work-streams.md` WKS-FR-JVLM / `GRB-graduation-rebase.md` GRB-FR-QIHE:
 /// whether a **repository-relative** path is application-owned storage.
 ///
 /// A working copy's status reports paths against the repository root, and a
@@ -264,7 +264,7 @@ mod tests {
         }
     }
 
-    // WKS-FR-UZHT / GRB-FR-QIHE: a repository-relative path reads as
+    // WKS-FR-JVLM / GRB-FR-QIHE: a repository-relative path reads as
     // application storage at the repository root and below a co-located
     // project's prefix alike.
     #[test]

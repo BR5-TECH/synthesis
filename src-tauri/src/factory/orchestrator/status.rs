@@ -14,7 +14,7 @@ use crate::project_settings::factory_settings::{AutonomyLevel, MilestoneAutonomy
 use super::model::{
     ApprovalState, FactoryItem, FactoryItemKind, ItemStatus, LatestRun, ProofMark, RunPhase,
 };
-use super::store::{AdhocRecord, StateFile, TaskRecord};
+use super::store::{AdhocRecord, StateFile};
 use super::waits::{queue_order_with, waits_on};
 
 /// What the status function reads of one run (`GRD-graduation.md`).
@@ -30,6 +30,8 @@ pub struct RunFact {
     pub stream_id: String,
     /// GRD-FR-MRNQ: a merge run.
     pub is_merge: bool,
+    /// RPR-FR-AWLL: the pull request this run ended in, as last read.
+    pub pull_request: Option<crate::graduation::RunPullRequest>,
     /// GXD-FR-HGSU: the agent that asked, where the run asks a question.
     pub asked_by: Option<String>,
     /// GXD-FR-HGSU: when the question was raised.
@@ -175,17 +177,15 @@ fn latest_run_of(inputs: &StatusInputs<'_>, item_id: &str) -> Option<LatestRun> 
         pass: run.pass.max(1),
         phase: run.phase,
         proof: run.proof,
+        pull_request: run.pull_request.as_ref().map(|pull_request| pull_request.state),
     })
 }
 
-/// FOR-FR-OANR: the merge run of a merge that Git could not settle has
-/// applied the merge.
-pub fn merge_run_completed(record: &TaskRecord, runs: &HashMap<String, RunFact>) -> bool {
-    record
-        .merge_run
-        .as_ref()
-        .and_then(|id| runs.get(id))
-        .is_some_and(|r| r.state == GraduationRunState::Completed)
+/// FOR-FR-FASX: the pull request of `run` reads `merged`.
+pub fn pull_request_merged(run: &RunFact) -> bool {
+    run.pull_request.as_ref().is_some_and(|pull_request| {
+        pull_request.state == crate::graduation::PullRequestState::Merged
+    })
 }
 
 /// FOR-FR-BMDX: the status a run gives its item.
@@ -198,6 +198,9 @@ fn status_of_run(run: &RunFact) -> Option<ItemStatus> {
         S::AwaitingAuthor if run.budget_spent => ItemStatus::Failed,
         S::AwaitingAuthor => ItemStatus::AwaitingAuthor,
         S::Failed => ItemStatus::Failed,
+        // FOR-FR-WXPU, FOR-FR-FASX: a completed run is `merged` where its pull
+        // request reads `merged`, and `awaiting_merge` in every other case.
+        S::Completed if pull_request_merged(run) => ItemStatus::Merged,
         S::Completed => ItemStatus::AwaitingMerge,
         S::Discarded => return None,
     })
@@ -237,7 +240,7 @@ fn base_status(
         return Some(ItemStatus::NoChangeRequest);
     }
     // FOR-FR-WXPU: a merged branch is merged.
-    if record.is_some_and(|r| r.merged || merge_run_completed(r, inputs.runs)) {
+    if record.is_some_and(|r| r.merged) {
         return Some(ItemStatus::Merged);
     }
     latest_run(inputs.store, &item.id, inputs.runs).and_then(|(_, run)| status_of_run(run))
@@ -256,7 +259,7 @@ fn adhoc_base_status(
         return Some(ItemStatus::NotApproved);
     }
     let record = inputs.store.task(&adhoc.id);
-    if record.is_some_and(|r| r.merged || merge_run_completed(r, inputs.runs)) {
+    if record.is_some_and(|r| r.merged) {
         return Some(ItemStatus::Merged);
     }
     latest_run(inputs.store, &adhoc.id, inputs.runs).and_then(|(_, run)| status_of_run(run))

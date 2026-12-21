@@ -276,7 +276,7 @@ fn a_stopped_apply_turn_commits_an_abandoned_turn() {
     assert!(message.contains(&format!("Apply {CHANGE}")), "{message}");
 }
 
-// OCR-FR-QMCG, GRD-FR-UXXF, WKS-FR-JXPV, GRD-FR-BHFP: when the stream merges,
+// OCR-FR-QMCG, GRD-FR-BHFP: when the stream merges,
 // a completed apply run records a landing, and the branch listing returns it
 // with the kind `change_apply` and its title.
 #[test]
@@ -293,9 +293,13 @@ fn a_completed_apply_run_lands_and_is_listed_as_a_change_apply() {
     let repo = fx.repo();
     let tip = git2::Oid::from_str(&run.commits[0]).unwrap();
     repo.reference(&format!("refs/heads/{base}"), tip, true, "test merge").unwrap();
-    let recorded =
-        crate::graduation::record_stream_landings(&fx.app, &stream.id, &base, &run.commits[0]);
-    assert_eq!(recorded, 1);
+    let mut landed = fx.reload(&run.id);
+    landed.landings.push(crate::graduation::Landing {
+        branch: base.clone(),
+        commit: run.commits[0].clone(),
+        at: crate::notes::now_rfc3339(),
+    });
+    crate::graduation::save_run(&fx.app, &mut landed).unwrap();
     let listed = crate::graduation::branch_completed_runs_blocking(&fx.app, &base).unwrap();
     let entry = listed.iter().find(|entry| entry.run_id == run.id).expect("the apply run");
     assert_eq!(entry.kind, crate::graduation::CompletedRunKind::ChangeApply);

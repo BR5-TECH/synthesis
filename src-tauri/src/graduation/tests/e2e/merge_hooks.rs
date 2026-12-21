@@ -10,6 +10,10 @@
 //! queues an event while another thread holds the listener table, so a listener
 //! can run after the apply, or not at all.
 
+// Reason: these helpers belong to the scenario language of the pull run journeys and the
+// pull request end. Several have no caller until those journeys are written.
+#![allow(dead_code)]
+
 use tauri::Manager;
 
 use super::hooks::{log_path, TurnContext};

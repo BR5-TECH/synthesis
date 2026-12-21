@@ -542,7 +542,10 @@ pub fn remount_content_root<R: tauri::Runtime>(
 ///
 /// The drafts root is in the `synthesis` branch worktree once the project has
 /// the branch, so the watch is mounted again when the storage root moves.
-pub fn remount_drafts_watcher<R: tauri::Runtime>(app: &tauri::AppHandle<R>, project: &ProjectState) {
+pub fn remount_drafts_watcher<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    project: &ProjectState,
+) {
     if let Some(drafts_watcher) = app.try_project_store::<crate::draft_watcher::DraftsWatcher>() {
         match project.require_synthesis_root() {
             Ok(rooted) => crate::draft_watcher::start_watching(app, &drafts_watcher, &rooted),
@@ -572,12 +575,12 @@ fn activate_project<R: tauri::Runtime>(
     // PST-FR-CDYM: opening a project runs `ensure_gitignored` against the active
     // worktree's `.synthesis/` folder (FSA-FR-08), which removes an existing
     // project's `drafts/` ignore entry — the whole of the migration draft
-    // storage becoming committed asks for (per `DRS-draft-storage.md`
-    // DRS-FR-ISPI). It writes `<synthesis_dir>/.gitignore` and no other file, so
+    // storage becoming committed asks for (per
+    // FSA-FR-08). It writes `<synthesis_dir>/.gitignore` and no other file, so
     // not one draft file is read, deleted, moved, rewritten, staged, or
     // committed by it; the existing drafts reach the repository through the next
-    // ordinary commit of DRS-FR-QHHY rather than through a migration commit
-    // (DRS-FR-NRQQ). An **open** and not a remount, because changing the active
+    // ordinary commit of DRS-FR-QHHY rather than through a migration
+    // commit. An **open** and not a remount, because changing the active
     // worktree modifies no file of the project (PST-FR-14). Best-effort: a
     // project whose ignore file cannot be written still opens, exactly as one
     // whose scaffold is incomplete does.

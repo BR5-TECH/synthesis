@@ -10,7 +10,6 @@
 
 use super::*;
 use crate::project_scope::context::JoinLogged;
-use crate::project_scope::ProjectStores;
 
 /// GRD-FR-PXQN: the work of a completed run is on a branch.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -4,7 +4,6 @@
 //! (`../../../../../specifications/infra/GTE-graduation-end-to-end-tests.md`
 //! GTE-FR-QMVR).
 
-use super::merge_arrange::{as_one_commit, conflicted_merge};
 use super::outcome::Outcome;
 use super::scenario::{Scenario, TurnScript as Script};
 use super::script::{check_failed, check_passed, check_waived};
@@ -84,60 +83,6 @@ fn no_log_names_a_check_or_its_command() {
         ])
         .expect_state(GraduationRunState::Completed);
     assert_no_check_text(&outcome);
-}
-
-// GTE-FR-QMVR / GRL-FR-XWNQ, GRL-FR-SUBP, GRL-FR-FGWT, GRD-FR-OERK: a merge
-// run passes the whole gate. Its `merge_work` answer rests the run on
-// `checks_not_passed`, the escalate correction resumes the session and carries
-// no check correction, and Continue sends the check correction to a
-// `merge_work` turn whose green answer goes to `merge_review` and is applied.
-#[test]
-fn a_merge_run_passes_the_whole_gate_and_is_applied_after_continue() {
-    conflicted_merge("merge run through the whole gate")
-        .with_merge(as_one_commit())
-        .merge_work_turn(red().writes("README.md", "both sides\n").leaves_a_session())
-        .merge_work_turn(red().leaves_a_session())
-        .merge_work_turn(red().leaves_a_session())
-        .run()
-        .expect_state(GraduationRunState::AwaitingAuthor)
-        .expect_checks_rest("checks_red", &[("tests", true, Some(1))])
-        .expect_check_gate(Some(("checks_red", "escalate")))
-        .expect_dispatch_order(&["merge_work", "merge_work", "merge_work"])
-        .expect_dispatch(1, |d| {
-            d.part("merge_work")
-                .resumes_session("s1")
-                .field_contains("check_correction", "did not pass")
-                .has_no_field("correction")
-        })
-        .expect_dispatch(2, |d| {
-            d.part("merge_work")
-                .resumes_session("s1")
-                .field_contains("correction", "You may not report success")
-                .has_no_field("check_correction")
-        })
-        .expect_records(
-            "work answer gated",
-            "stage_transition",
-            &[
-                &[("part", json!("merge_work")), ("next", json!("correct"))],
-                &[("part", json!("merge_work")), ("next", json!("escalate"))],
-                &[("part", json!("merge_work")), ("next", json!("rest"))],
-            ],
-        )
-        .continued(vec![
-            Script::reports_checks(vec![check_passed("tests")]).writes("README.md", "both sides\n"),
-            Script::answers_ready("Both intents stand."),
-        ])
-        .expect_state(GraduationRunState::Completed)
-        .expect_no_rest()
-        .expect_check_gate(None)
-        .expect_dispatch_order(&["merge_work", "merge_review"])
-        .expect_dispatch(0, |d| {
-            d.part("merge_work")
-                .resumes_no_session()
-                .field_contains("check_correction", "did not pass")
-        })
-        .expect_base_holds_the_merge_commit("Merge the feature stream");
 }
 
 // GTE-FR-QMVR / GRL-FR-BOHV, GRL-FR-IPNO, GRL-FR-QKDC, GRL-FR-SUBP: a check

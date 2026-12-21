@@ -256,7 +256,7 @@ export const STREAM_ERRORS = {
   mergeGuardHeld: "merge_guard_held",
   /** GRD-FR-JSBE: the application could not write the result. */
   mergeApplyFailed: "merge_apply_failed",
-  /** WKS-FR-BPGM: the image preflight refusals a conflicting merge answers with. */
+  /** the image preflight refusals a conflicting merge answers with. */
   vendorImageUnconfigured: "vendor_image_unconfigured",
   vendorImageInvalid: "vendor_image_invalid",
   vendorExecutionUnsupported: "vendor_execution_unsupported",
@@ -269,7 +269,7 @@ export const STREAM_ERRORS = {
   devcontainerCliMissing: "devcontainer_cli_missing",
   dockerCliRequired: "docker_cli_required",
   devcontainerAgentCliMissing: "devcontainer_agent_cli_missing",
-  /** WKS-FR-GKPX: a conflict a text turn cannot reconcile; nothing was written. */
+  /** a conflict a text turn cannot reconcile; nothing was written. */
   unsupportedConflict: "unsupported_conflict",
   /** GRB-FR-YPEX: the material an update turn reads could not be written. */
   artifactGenerationFailed: "artifact_generation_failed",

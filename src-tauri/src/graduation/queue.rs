@@ -298,6 +298,16 @@ pub fn require_unlocked_draft<R: tauri::Runtime>(
     Ok(())
 }
 
+/// Whether any run of the open project is at work or holds a queue.
+///
+/// The migration to the `synthesis` branch asks it, because a branch rename must
+/// not happen under a running agent.
+pub fn any_run_active<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    project_queue(app).is_some_and(|queue| {
+        queue.runs.iter().any(|run| run.state.is_agent_work() || run.state.holds_queue())
+    })
+}
+
 #[cfg(test)]
 mod agent_work_tests {
     use super::*;
@@ -336,13 +346,4 @@ mod agent_work_tests {
         assert_eq!(agent_work_run_in(&index, "s1").as_deref(), Some("r"));
         assert_eq!(agent_work_run_in(&index, "s2").as_deref(), Some("other"));
     }
-}
-
-/// Whether any run of the open project is at work or holds a queue.
-///
-/// The migration to the `synthesis` branch asks it, because a branch rename must
-/// not happen under a running agent.
-pub fn any_run_active<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
-    project_queue(app)
-        .is_some_and(|queue| queue.runs.iter().any(|run| run.state.is_agent_work() || run.state.holds_queue()))
 }

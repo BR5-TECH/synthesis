@@ -183,10 +183,10 @@ fn a_held_pull_guard_refuses_other_reconciliations_as_a_pull() {
     let hold = begin_pull(&fx.app, &fx.root(), &branch).unwrap();
     assert!(hold.is_some());
     let state = fx.app.state::<StreamState>();
-    let refused = state.begin_repository_update("stream", Reconciliation::Merge).err();
+    let refused = state.begin_repository_update("stream", Reconciliation::Update).err();
     assert_eq!(refused.as_deref(), Some(ERR_PULL_IN_PROGRESS));
     drop(hold);
-    assert!(state.begin_repository_update("stream", Reconciliation::Merge).is_ok());
+    assert!(state.begin_repository_update("stream", Reconciliation::Update).is_ok());
 }
 
 // GRD-FR-PLSB, GRD-FR-PQKY, GRD-FR-VCTH: a pull run is a merge run with a pull
@@ -220,14 +220,6 @@ fn a_pull_run_is_queued_for_its_worktree_and_is_no_streams_merge_run() {
     let entry = index.runs.iter().find(|e| e.run_id == run.id).unwrap();
     assert!(entry.merge);
     assert_eq!(entry.worktree_path, root);
-    // WKS-FR-KHJS: a pull run on a stream's copy names that stream, and is still
-    // not the stream's merge run.
-    let mut index = index.clone();
-    for entry in index.runs.iter_mut() {
-        entry.stream_id = "a-stream".to_string();
-    }
-    crate::graduation::write_queue_index(&fs, &base, &index).unwrap();
-    assert!(crate::graduation::merge_runs_by_stream(&fs, &base, &key).is_empty());
 }
 
 // GTC-FR-TRWC: a live pull run for the worktree refuses another pull of it.

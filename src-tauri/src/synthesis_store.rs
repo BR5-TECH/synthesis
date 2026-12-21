@@ -33,7 +33,7 @@ pub mod status;
 pub mod sync;
 pub mod watch;
 
-pub use status::{MigrationBlocker, MigrationState, SynthesisStatus, SyncState};
+pub use status::{MigrationBlocker, MigrationState, SyncState, SynthesisStatus};
 
 /// The name of the orphan branch that holds the moved storage.
 pub const BRANCH: &str = "synthesis";
@@ -114,3 +114,6 @@ pub fn store_root_in(store_dir: &Path, offset: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod routing_tests;

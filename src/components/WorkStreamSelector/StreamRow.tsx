@@ -87,7 +87,7 @@ export function StreamRow({
 }: StreamRowProps) {
   const { stream, aheadOfBase, behindBase, queuedRunCount } = summary;
   const rowRef = useRef<HTMLDivElement | null>(null);
-  // WSS-FR-NPXC: a refusal is said on this row, so the row comes back into view
+  // a refusal is said on this row, so the row comes back into view
   // when a refusal arrives. A refusal the row already showed when it mounted
   // moves nothing.
   const shownRefusal = useRef<unknown>(error);

@@ -122,7 +122,7 @@ export function WorkStreamSelector({
   const [resolvingStream, setResolvingStream] = useState<string | null>(null);
   /** True while a call the resolution window made is still out. */
   const [resolving, setResolving] = useState(false);
-  /** WSS-FR-NPXC: a refusal of a resolution action, in the window it was made from. */
+  /** a refusal of a resolution action, in the window it was made from. */
   const [resolveError, setResolveError] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);

@@ -59,23 +59,6 @@ impl Outcome {
         self
     }
 
-    /// GRB-FR-QIHE: an uncommitted file in the base branch's working copy.
-    pub(crate) fn dirtying_the_base(self, path: &str, content: &str) -> Self {
-        let root = self.fx.root();
-        guard(&root)
-            .write_text_atomic(root.join(path), content)
-            .unwrap_or_else(|_| panic!("[{}] the base file {path} is writable", self.name));
-        self
-    }
-
-    /// GRB-FR-QIHE: an uncommitted file in the stream's working copy.
-    pub(crate) fn dirtying_the_stream(self, path: &str, content: &str) -> Self {
-        guard(&self.worktree)
-            .write_text_atomic(self.worktree.join(path), content)
-            .unwrap_or_else(|_| panic!("[{}] the stream file {path} is writable", self.name));
-        self
-    }
-
     // -- updates ----------------------------------------------------------------
 
     /// WKS-FR-NRQT: the author updates the stream from its base branch, pinned
@@ -279,34 +262,10 @@ impl Outcome {
         self
     }
 
-    /// GRB-FR-ASWC: a merge moves the base branch and never the stream.
-    pub(crate) fn expect_stream_branch_unchanged(self) -> Self {
-        let before = self.tips_before.clone().expect("the tips before the request");
-        assert_eq!(self.branch_tip(), before.0, "[{}] the stream branch did not move", self.name);
-        self
-    }
-
     /// GRB-FR-HJZC: an update moves the stream branch and never the base.
     pub(crate) fn expect_base_branch_unchanged(self) -> Self {
         let before = self.tips_before.clone().expect("the tips before the request");
         assert_eq!(self.base_tip(), before.1, "[{}] the base branch did not move", self.name);
-        self
-    }
-
-    /// GRB-FR-ASWC: what the commit a merge made on the base branch says.
-    pub(crate) fn expect_base_head_message_contains(self, fragment: &str) -> Self {
-        let message = {
-            let repo = self.fx.repo();
-            let oid = git2::Oid::from_str(&self.base_tip()).expect("a revision");
-            let message =
-                repo.find_commit(oid).expect("a commit").message().unwrap_or_default().to_string();
-            message
-        };
-        assert!(
-            message.contains(fragment),
-            "[{}] the base head says {fragment:?}, but it says {message:?}",
-            self.name
-        );
         self
     }
 

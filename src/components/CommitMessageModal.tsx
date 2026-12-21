@@ -292,7 +292,7 @@ export function CommitMessageModal({
       }
       // CMW-FR-08: the window stays open with the message intact and the file
       // set unchanged, so the author fixes the cause and retries. A merge never
-      // reaches here — its refusal is the opening surface's (WSS-FR-NPXC).
+      // reaches here — its refusal is the opening surface's.
       if (String(e).includes("partial_commit")) {
         // GTC-FR-TJPJ: commits were made in some repositories and not in all.
         logWarn(["frontend"], "commit stopped after a partial commit", {

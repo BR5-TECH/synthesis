@@ -169,7 +169,7 @@ pub fn document_hits(
 
 /// SCC-FR-UDOH: draft hits. A draft that no longer exists gives no hit.
 pub fn draft_hits(hits: Vec<ChunkHit>, root: &crate::fs::RootFs, limit: usize) -> Vec<SearchHit> {
-    let drafts_root = root.path().join(crate::storage_floor::DRAFTS_REL);
+    let drafts_root = root.synthesis_root().path().join(crate::storage_floor::DRAFTS_REL);
     best_per_key(hits, |hit| hit.draft_id.clone())
         .into_iter()
         .filter_map(|(id, hit)| {

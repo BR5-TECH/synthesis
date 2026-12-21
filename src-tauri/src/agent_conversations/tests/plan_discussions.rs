@@ -103,7 +103,8 @@ fn the_state_of_a_file_discussion_holds_the_rows_of_its_proposals() {
     // runs no model.
     h.app.manage(crate::map_plan::DispatchSeam(Arc::new(|_| Ok(()))));
     let thread = file_discussion(&h);
-    let roots = Roots::new(&h.root(), &h.root());
+    let (worktree, store) = (h.root(), h.root());
+    let roots = Roots::new(&worktree, &store);
     let origin = ConversationOrigin::of(&thread);
     let trigger = thread.comments[0].id.clone();
     let before = state_of(&build_input(roots, &origin, &trigger));

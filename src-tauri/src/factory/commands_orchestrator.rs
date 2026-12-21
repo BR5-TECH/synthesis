@@ -12,10 +12,10 @@ use super::hld::ChangeRequestRef;
 use super::inbox::model::InboxItem;
 use super::orchestrator::effects::LiveEffects;
 use super::orchestrator::model::{
-    AutonomyScope, FactoryItem, FactoryState, FeatureStories, Hold, MergeOutcome, MergePublication,
-    PauseReason, ProfileRole, ProposalDecision, QueueChange, QueuePreview, StartResult,
+    AutonomyScope, FactoryItem, FactoryState, FeatureStories, Hold, PauseReason, ProfileRole,
+    ProposalDecision, QueueChange, QueuePreview, StartResult,
 };
-use super::orchestrator::{merge, ops_adhoc, ops_control, ops_items, start};
+use super::orchestrator::{ops_adhoc, ops_control, ops_items, start};
 use super::spend::model::{Spend, SpendLimit, SpendScope};
 use super::FactoryError;
 
@@ -129,17 +129,6 @@ pub fn load_feature_stories(
     item_id: String,
 ) -> Result<FeatureStories, FactoryError> {
     ops_items::load_stories_impl(&app, &BUFFER, &item_id)
-}
-
-/// FOR-FR-FASX: `"merge factory task (item_id, publication)"`.
-#[project_scope_macros::project_scoped]
-#[project_scope_macros::blocking_command]
-pub fn merge_factory_task(
-    app: AppHandle,
-    item_id: String,
-    publication: MergePublication,
-) -> Result<MergeOutcome, FactoryError> {
-    merge::merge_impl(&app, &BUFFER, &LiveEffects, &item_id, publication)
 }
 
 /// FOR-FR-DBTP: `"preview queue change (change)"`.

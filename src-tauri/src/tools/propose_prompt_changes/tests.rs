@@ -691,7 +691,10 @@ fn no_project_open_is_the_shared_refusal() {
     let dir = TempDir::new().expect("tempdir");
     let tool = ProposePromptChangesTool::new(
         app.handle().clone(),
-        crate::agent_conversations::OwnedRoots::new(crate::fs::RootFs::for_root(dir.path()), crate::fs::RootFs::for_root(dir.path())),
+        crate::agent_conversations::OwnedRoots::new(
+            crate::fs::RootFs::for_root(dir.path()),
+            crate::fs::RootFs::for_root(dir.path()),
+        ),
         ConversationOrigin::stub_artifact("t1", PROMPT, false),
         agent(),
         Arc::new(AtomicBool::new(false)),

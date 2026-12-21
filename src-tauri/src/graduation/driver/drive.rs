@@ -50,12 +50,9 @@ fn intercepted<R: tauri::Runtime>(
         let unmarked = crate::graduation::is_streamless_queue_key(stream_id)
             || crate::streams::stream_of(app, stream_id)
                 .is_some_and(|stream| stream.busy_run_id.is_none());
-        let unreconciled =
-            app.try_project_store::<crate::streams::StreamState>().is_none_or(|state| {
-                !(state.has_update_job(stream_id)
-                    || state.is_merging(stream_id)
-                    || state.is_updating(stream_id))
-            });
+        let unreconciled = app
+            .try_project_store::<crate::streams::StreamState>()
+            .is_none_or(|state| !(state.has_update_job(stream_id) || state.is_updating(stream_id)));
         tripwire.record(run_id, unclaimed && unmarked && unreconciled);
         // GRD-FR-QWLP: whether a loop still stood in the run or its queue.
         let loop_free = app

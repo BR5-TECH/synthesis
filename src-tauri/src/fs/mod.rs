@@ -379,13 +379,13 @@ const REQUIRED_GITIGNORE_ENTRIES: &[&str] = &["/cache/", "/local.toml", "/propos
 /// excludes more than the entry that supersedes it: `cache/` also excludes a
 /// drafts folder an author named `cache`, and `proposals/` excludes every
 /// draft's own `proposals/`. Removing them is part of the same migration the
-/// `drafts/` entry gets (per `DRS-draft-storage.md` DRS-FR-ISPI).
+/// `drafts/` entry gets (per `FSA-filesystem-access.md` FSA-FR-08).
 const SUPERSEDED_GITIGNORE_ENTRIES: &[&str] =
     &["cache/", "cache", "local.toml", "proposals/", "proposals"];
 
 /// FSA-FR-08: the entries that ignore `.synthesis/drafts/`, removed wherever an
 /// older project's ignore file still carries one (per `DRS-draft-storage.md`
-/// DRS-FR-ISPI).
+/// FSA-FR-08).
 ///
 /// These spellings all say the same thing to Git, and a project scaffolded by an
 /// earlier version of this application carries the first. A negation
@@ -421,7 +421,7 @@ fn is_superseded_entry(line: &str) -> bool {
 ///
 /// Every other line is returned **byte-for-byte**, in the order it was in and
 /// under the line ending it carried, so a migration touches the author's own
-/// entries and comments at no point (per `DRS-draft-storage.md` DRS-FR-ISPI). A
+/// entries and comments at no point (per `FSA-filesystem-access.md` FSA-FR-08). A
 /// CRLF file stays CRLF and a file with no trailing newline gains none, which a
 /// rebuild from `lines()` would silently undo. A file holding no such entry is
 /// returned unchanged, which is what keeps the ensure idempotent.

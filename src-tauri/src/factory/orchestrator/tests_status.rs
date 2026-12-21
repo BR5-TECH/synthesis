@@ -253,17 +253,29 @@ fn a_discarded_or_missing_latest_run_falls_back_to_the_run_before() {
     assert_eq!(fx.view().item("t1").unwrap().runs, ["r1", "r2", "gone", "r3"]);
 }
 
-// FOR-FR-WXPU, FOR-FR-OANR: a merged branch is `merged`; so is a branch whose
-// merge run completed; a completed run with no merge is `awaiting_merge`.
+// FOR-FR-WXPU, FOR-FR-FASX: a completed run whose pull request reads `merged`
+// is `merged`; with no pull request, or with one that is open or closed, it is
+// `awaiting_merge`; a task record that holds `merged` is `merged`.
 #[test]
-fn a_merged_branch_is_merged() {
+fn a_merged_pull_request_makes_the_item_merged() {
+    use crate::graduation::{PullRequestState, RunPullRequest};
+    let pull_request = |state| RunPullRequest {
+        number: 7,
+        url: "https://github.com/o/r/pull/7".into(),
+        state,
+        head: "synthesis-work/stream/factory-t1".into(),
+        base: "main".into(),
+        created_at: "2026-11-10T10:00:00Z".into(),
+        state_checked_at: "2026-11-10T11:00:00Z".into(),
+    };
     let mut fx = Fx::ready();
     fx.run("t1", "r1", S::Completed);
     assert_eq!(fx.status("t1"), ItemStatus::AwaitingMerge);
-    fx.store.task_mut("t1").merge_run = Some("m1run".into());
-    fx.runs.insert("m1run".into(), RunFact { state: S::Working, ..RunFact::default() });
-    assert_eq!(fx.status("t1"), ItemStatus::AwaitingMerge, "the merge run has not applied");
-    fx.runs.get_mut("m1run").unwrap().state = S::Completed;
+    for state in [PullRequestState::Open, PullRequestState::Closed] {
+        fx.runs.get_mut("r1").unwrap().pull_request = Some(pull_request(state));
+        assert_eq!(fx.status("t1"), ItemStatus::AwaitingMerge, "{state:?}");
+    }
+    fx.runs.get_mut("r1").unwrap().pull_request = Some(pull_request(PullRequestState::Merged));
     assert_eq!(fx.status("t1"), ItemStatus::Merged);
     let mut fx = Fx::ready();
     fx.run("t1", "r1", S::Completed);

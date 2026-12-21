@@ -1,9 +1,8 @@
-//! The changes a stream merge archives, read from the run records
+//! The changes the pull request end archives, read from the run records
 //! (`OAR-openspec-archive.md` OAR-FR-KGDP, OAR-FR-SURB).
 //!
 //! A change is a candidate where a completed apply run of the stream names it,
-//! and that run has no revert on the stream branch and no landing on the base
-//! branch. The caller checks that the change folder stands in the working
+//! and that run has no revert on the stream branch. The caller checks that the change folder stands in the working
 //! copy. The read opens the records of the stream's completed runs alone,
 //! found by the run order's index.
 
@@ -37,7 +36,6 @@ pub fn stream_archive_candidates<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     stream_id: &str,
     stream_branch: &str,
-    base_branch: &str,
 ) -> Vec<ArchiveCandidate> {
     let (Ok(fs), Ok(base)) = (store::store_fs(app), store::store_base(app)) else {
         return Vec::new();
@@ -60,9 +58,7 @@ pub fn stream_archive_candidates<R: tauri::Runtime>(
             );
             continue;
         };
-        if !run.is_change_apply()
-            || run.landing_on(base_branch).is_some()
-            || run.reverts.iter().any(|revert| revert.branch == stream_branch)
+        if !run.is_change_apply() || run.reverts.iter().any(|revert| revert.branch == stream_branch)
         {
             continue;
         }

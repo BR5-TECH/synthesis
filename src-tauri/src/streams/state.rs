@@ -39,7 +39,7 @@ pub struct StreamState {
     /// killed process stranded never removes a live one.
     attempts: Mutex<BTreeSet<String>>,
     /// WKS-FR-QFTH: the streams this process has an update **job** behind, on
-    /// the same terms as `jobs` (WKS-FR-DAKP).
+    /// the same terms as `jobs`.
     update_jobs: Mutex<BTreeSet<String>>,
     /// WKS-FR-YLBX: the notices of removed streams, with the project each
     /// belongs to, in removal order. In memory: a notice lasts for this process.

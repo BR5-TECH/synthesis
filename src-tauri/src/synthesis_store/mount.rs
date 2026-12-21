@@ -45,6 +45,12 @@ struct Mounted<'a, R: tauri::Runtime> {
 
 /// Decide, then act. Never fails: every failure ends in a status.
 pub fn mount_blocking<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    mount_with_base(app, crate::fs::short_data_dir().ok());
+}
+
+/// [`mount_blocking`] with the short data root named by the caller. A test
+/// names a temporary one.
+fn mount_with_base<R: tauri::Runtime>(app: &tauri::AppHandle<R>, base: Option<PathBuf>) {
     let Some(project) = app.open_project_state() else {
         return;
     };
@@ -56,14 +62,14 @@ pub fn mount_blocking<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let primary = match repo::open_primary(content.path()) {
         Ok(primary) => primary,
         Err(_) => {
-            mounted.unavailable(&state, &project);
+            mounted.unavailable(&state, &project, "not_git");
             return;
         }
     };
     let author = match git2::Repository::discover(content.path()) {
         Ok(author) => author,
         Err(_) => {
-            mounted.unavailable(&state, &project);
+            mounted.unavailable(&state, &project, "not_git");
             return;
         }
     };
@@ -74,16 +80,16 @@ pub fn mount_blocking<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
             return;
         }
         Readiness::Bare | Readiness::NotARepository => {
-            mounted.unavailable(&state, &project);
+            mounted.unavailable(&state, &project, "bare_repository");
             return;
         }
     }
     let Some(anchor) = crate::worktree::primary_worktree_root(&primary) else {
-        mounted.unavailable(&state, &project);
+        mounted.unavailable(&state, &project, "not_git");
         return;
     };
-    let Ok(base) = crate::fs::short_data_dir() else {
-        mounted.unavailable(&state, &project);
+    let Some(base) = base else {
+        mounted.unavailable(&state, &project, "not_git");
         return;
     };
     let store_dir = store_dir_in(&base, &anchor);
@@ -91,6 +97,17 @@ pub fn mount_blocking<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let remote = crate::changes::primary_remote_name(&primary);
     let project_key = project.slot_key();
 
+    // An interrupted migration comes first. The local branch may exist while
+    // the content is still in the content root, so the branch alone does not
+    // show that the move ended. The content root stays the storage root until
+    // the migration ends (SBM-FR-XHIC).
+    if migration::resumable(&content, &journal_path_in(&base, &anchor)) {
+        mounted.migrate(
+            &state, &project, &content, &primary, &author, &store_dir, &base, &anchor, &offset,
+            remote,
+        );
+        return;
+    }
     if repo::local_tip(&primary).is_some() {
         mounted.use_branch(&state, &project, &content, &primary, &store_dir, &offset, remote);
         return;
@@ -102,7 +119,14 @@ pub fn mount_blocking<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         match repo::remote_has_branch(&primary, remote_name, token.as_deref()) {
             Ok(true) => {
                 mounted.adopt(
-                    &state, &project, &content, &primary, &store_dir, &offset, remote_name, token,
+                    &state,
+                    &project,
+                    &content,
+                    &primary,
+                    &store_dir,
+                    &offset,
+                    remote_name,
+                    token,
                 );
                 return;
             }
@@ -156,14 +180,23 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
     }
 
     /// The project keeps its storage in the content root.
-    fn unavailable(&self, state: &SynthesisState, project: &crate::project::ProjectState) {
+    fn unavailable(
+        &self,
+        state: &SynthesisState,
+        project: &crate::project::ProjectState,
+        reason: &str,
+    ) {
         project.set_store_root(None);
         state.install_worker(None);
         state.install_watch(None);
         state.set(self.app, |status| {
             status.migration.state = MigrationPhase::None;
             status.migration.blocker = None;
-            status.sync = SyncState { state: SyncPhase::Unavailable, ..SyncState::default() };
+            status.sync = SyncState {
+                state: SyncPhase::Unavailable,
+                reason: Some(reason.to_string()),
+                ..SyncState::default()
+            };
         });
     }
 
@@ -185,7 +218,14 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
             status.migration.state = MigrationPhase::Blocked;
             status.migration.step = None;
             status.migration.blocker = Some(blocker);
-            status.sync = SyncState { state: SyncPhase::Unavailable, ..SyncState::default() };
+            status.sync = SyncState {
+                state: SyncPhase::Unavailable,
+                reason: Some(
+                    if code == migration::NO_COMMITS { "no_commits" } else { "migration_blocked" }
+                        .to_string(),
+                ),
+                ..SyncState::default()
+            };
         });
     }
 
@@ -207,7 +247,7 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
                 "the synthesis worktree could not be prepared",
                 log_fields! { "reason" => reason },
             );
-            self.unavailable(state, project);
+            self.unavailable(state, project, "other");
             return;
         }
         self.install(state, project, content, store_dir, offset, remote, false);
@@ -226,7 +266,17 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
         remote_name: &str,
         token: Option<String>,
     ) {
-        let adopted = repo::fetch_branch(primary, remote_name, token.as_deref())
+        // A stream branch under `synthesis/` blocks the ref `synthesis`, so the
+        // rename of migration step 1 runs before the fetch (SBM-FR-RPHN).
+        if migration::has_legacy_refs(primary) && self.run_active() {
+            self.blocked(state, project, migration::RUN_ACTIVE, migration::run_active_blocker());
+            return;
+        }
+        let on_renamed = |renamed: &[(String, String)]| {
+            crate::streams::on_branches_renamed(self.app, renamed);
+        };
+        let adopted = migration::rename_legacy_refs(primary, &on_renamed)
+            .and_then(|()| repo::fetch_branch(primary, remote_name, token.as_deref()))
             .and_then(|tip| tip.ok_or_else(|| "no_branch".to_string()))
             .and_then(|tip| repo::create_branch_at(primary, tip))
             .and_then(|()| repo::ensure_worktree(content.access(), primary, store_dir));
@@ -237,7 +287,15 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
                     "the synthesis branch was adopted from the remote",
                     log_fields! {},
                 );
-                self.install(state, project, content, store_dir, offset, Some(remote_name.into()), true);
+                self.install(
+                    state,
+                    project,
+                    content,
+                    store_dir,
+                    offset,
+                    Some(remote_name.into()),
+                    true,
+                );
             }
             Err(reason) => {
                 self.record(
@@ -271,6 +329,11 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
             status.migration.state = MigrationPhase::Running;
             status.migration.step = Some("Checking the repository".into());
             status.migration.blocker = None;
+            status.sync = SyncState {
+                state: SyncPhase::Unavailable,
+                reason: Some("migration_pending".to_string()),
+                ..SyncState::default()
+            };
         });
         let progress = |words: &str| {
             let words = words.to_string();
@@ -347,9 +410,17 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
         let store_root_for_watch = store_root.clone();
         project.set_store_root(Some(store_root));
         crate::project::remount_drafts_watcher(self.app, project);
-        let host = AppHost { app: self.app.clone(), project_key: project.slot_key(), remote: remote.clone() };
+        let host = AppHost {
+            app: self.app.clone(),
+            project_key: project.slot_key(),
+            remote: remote.clone(),
+        };
         let worker = sync::spawn(
-            WorkerConfig { store_dir: store_dir.to_path_buf(), remote_name: remote.clone(), timing: Timing::default() },
+            WorkerConfig {
+                store_dir: store_dir.to_path_buf(),
+                remote_name: remote.clone(),
+                timing: Timing::default(),
+            },
             host,
         );
         state.install_watch(super::watch::start(&store_root_for_watch, worker.clone()));
@@ -395,7 +466,14 @@ impl<R: tauri::Runtime> Host for AppHost<R> {
     }
 
     fn record(&self, level: logging::LogLevel, message: &str, fields: logging::Fields) {
-        logging::log(&self.app, &logging::BUFFER, level, &[Domain::Backend, Domain::Remote], message, fields);
+        logging::log(
+            &self.app,
+            &logging::BUFFER,
+            level,
+            &[Domain::Backend, Domain::Remote],
+            message,
+            fields,
+        );
     }
 }
 
@@ -408,3 +486,6 @@ pub fn open_store_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<Pa
     let dir = super::store_dir(&anchor).ok()?;
     repo::local_tip(&primary).map(|_| dir)
 }
+
+#[cfg(test)]
+mod tests;

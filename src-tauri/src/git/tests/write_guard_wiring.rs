@@ -1,5 +1,5 @@
 //! Each write command runs the main branch write check (GTC-FR-EMLM,
-//! DRS-FR-TMZX, PST-FR-ZHVE, WKS-FR-WUUH, GRD-FR-WJLO).
+//! DRS-FR-TMZX, PST-FR-ZHVE, GRD-FR-WJLO).
 //!
 //! The behaviour of the check is tested in `write_guard.rs`, and the refusal of
 //! one command of each family in the tests of that family. This file reads the
@@ -54,39 +54,31 @@ fn the_git_writes_run_the_check() {
     assert!(!fetch.contains("write_guard"), "a fetch runs no check");
 }
 
-// DRS-FR-TMZX: every draft command that writes into the active worktree runs
-// the check.
+// DRS-FR-TMZX, DCP-FR-WGBN: a write into the synthesis root runs no main branch
+// write check, in any command of the drafts or of the draft proposals.
 #[test]
-fn every_draft_write_runs_the_check() {
-    let drafts = include_str!("../../drafts/commands.rs");
-    for name in [
-        "create_draft",
-        "create_drafts_folder",
-        "rename_drafts_folder",
-        "delete_drafts_folder",
-        "move_draft_to_folder",
-        "move_drafts_folder",
-        "rename_draft",
-        "set_draft_status",
-        "delete_draft",
-        "save_draft_file_contents",
+fn no_draft_write_runs_the_check() {
+    for source in [
+        include_str!("../../drafts/commands.rs"),
+        include_str!("../../draft_proposals/commands.rs"),
+        include_str!("../../new_draft_proposals/commands.rs"),
     ] {
-        let call = format!("require_draft_write(&app, &root, \"{name}\")");
-        assert_checked_before(drafts, name, &call, "_impl(");
+        for check in
+            ["require_active_branch_write", "require_project_branch_write", "require_draft_write"]
+        {
+            assert!(!source.contains(check), "a draft command runs the write check");
+        }
     }
 }
 
-// PST-FR-ZHVE, WKS-FR-WUUH, GRD-FR-WJLO: the artifact save, the stream merge,
-// and the three graduation starts run the check.
+// PST-FR-ZHVE, GRD-FR-WJLO: the artifact save and the three graduation starts
+// run the check.
 #[test]
-fn the_save_the_merge_and_the_starts_run_the_check() {
+fn the_save_and_the_starts_run_the_check() {
     let artifacts = include_str!("../../artifacts.rs");
     let save = "save_validated_artifact(";
     let active = "require_active_branch_write";
     assert_checked_before(artifacts, "save_artifact_contents_blocking", active, save);
-    let merge = include_str!("../../streams/merge_handoff.rs");
-    let base = "Some(&stream.base_branch)";
-    assert_checked_before(merge, "merge_work_stream_pointed", base, "begin_repository_update");
     let commands = include_str!("../../graduation/commands.rs");
     assert_checked_before(commands, "start_graduation", "require_start_write", "save_run(");
     assert_checked_before(commands, "restart_graduation_run", "require_restart_write", "save_run(");
@@ -113,30 +105,15 @@ fn no_command_that_runs_the_check_runs_on_the_main_thread() {
         assert!(off_main_thread(git, name), "{name} runs on the main thread");
     }
     assert!(off_main_thread(include_str!("../../artifacts.rs"), "save_artifact_contents"));
-    let drafts = include_str!("../../drafts/commands.rs");
-    for name in [
-        "create_draft",
-        "create_drafts_folder",
-        "rename_drafts_folder",
-        "delete_drafts_folder",
-        "move_draft_to_folder",
-        "move_drafts_folder",
-        "rename_draft",
-        "set_draft_status",
-        "delete_draft",
-        "save_draft_file_contents",
-    ] {
-        assert!(off_main_thread(drafts, name), "{name} runs on the main thread");
-    }
     let commands = include_str!("../../graduation/commands.rs");
     assert!(off_main_thread(commands, "start_graduation"));
     assert!(off_main_thread(commands, "restart_graduation_run"));
     assert!(off_main_thread(include_str!("../../graduation/direct.rs"), "start_direct_graduation"));
 }
 
-// PST-FR-XLFK, DCP-FR-WGBN, PCP-FR-RDSM: the artifact creation, rename, and
-// deletion, and the accept of a change proposal, run the check before they
-// write, off the main thread.
+// PST-FR-XLFK, PCP-FR-RDSM: the artifact creation, rename, and deletion, and
+// the accept of a prompt change proposal, run the check before they write, off
+// the main thread. The accepts of a draft change run none (DCP-FR-WGBN).
 #[test]
 fn the_library_writes_and_the_accepts_run_the_check() {
     let library = include_str!("../../library.rs");
@@ -151,20 +128,12 @@ fn the_library_writes_and_the_accepts_run_the_check() {
         assert_checked_before(library, name, project, write);
         assert!(off_main_thread_sync(library, name), "{name} runs on the main thread");
     }
-    let drafts = include_str!("../../draft_proposals/commands.rs");
-    assert_checked_before(drafts, "accept_draft_change_hunk", project, "decide_hunk(");
-    assert!(off_main_thread(drafts, "accept_draft_change_hunk"));
     let prompts = include_str!("../../prompt_proposals/commands.rs");
     assert_checked_before(prompts, "accept_prompt_change_hunk", project, "decide_command(");
     assert!(off_main_thread(prompts, "accept_prompt_change_hunk"));
     // DCP-FR-DRYI, PCP-FR-ZIHB: the batch accepts write too.
-    assert_checked_before(drafts, "accept_draft_change_hunks", project, "accept_hunks_in_process(");
-    assert!(off_main_thread(drafts, "accept_draft_change_hunks"));
     assert_checked_before(prompts, "accept_prompt_change_hunks", project, "accept_batch(");
     assert!(off_main_thread(prompts, "accept_prompt_change_hunks"));
-    let new_drafts = include_str!("../../new_draft_proposals/commands.rs");
-    assert_checked_before(new_drafts, "accept_new_draft_proposal", project, "decide_command(");
-    assert!(off_main_thread(new_drafts, "accept_new_draft_proposal"));
 }
 
 /// Whether `source` declares `name` as a non-generic sync command that carries

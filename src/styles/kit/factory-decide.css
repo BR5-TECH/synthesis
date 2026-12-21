@@ -80,29 +80,19 @@
 }
 .fac-mgd__question { margin: 0; font-size: var(--fs-ui-md); font-weight: 600; color: var(--fg-1); }
 .fac-mgd__facts { margin: 0; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-2); overflow-wrap: anywhere; }
-.fac-mgd__choice { display: flex; gap: var(--sp-3); flex-wrap: wrap; }
-.fac-mgd__option { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-ui-sm); color: var(--fg-1); }
 .fac-mgd__actions, .fac-mgd__confirm { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; }
 .fac-mgd__confirm-line { margin: 0; flex: 1; min-width: 0; font-size: var(--fs-ui-sm); color: var(--fg-2); }
 
-/* MGD-FR-XSUG / MGD-FR-ZQXT / MGD-FR-YUGW: one row for each main branch. */
-.fac-mgd__writes { display: flex; flex-direction: column; gap: var(--sp-1); }
-/* After the merge the rows stay with the outcome, outside the bar: they keep the padding of the bar. */
-.fac-mgd__doc > .fac-mgd__writes { padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border-1); }
-.fac-mgd__write-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-1); }
-/* The number, the name over the branch line, and the state at the trailing end of each row. */
-.fac-mgd__write {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: "n name state" ". line state" ". reason reason";
-  column-gap: var(--sp-2); row-gap: 2px; align-items: center;
-  font-size: var(--fs-ui-sm);
+/* MGD-FR-IACG: the number of the pull request is a link. */
+.fac-mgd__number {
+  border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer;
+  text-decoration: underline; border-radius: var(--r-sm);
 }
-.fac-mgd__write-n { grid-area: n; font-family: var(--font-mono); color: var(--fg-3); }
-.fac-mgd__write-name { grid-area: name; min-width: 0; font-weight: 600; color: var(--fg-1); overflow-wrap: anywhere; }
-.fac-mgd__write-line { grid-area: line; min-width: 0; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-2); overflow-wrap: anywhere; }
-.fac-mgd__write > .badge { grid-area: state; justify-self: end; }
-.fac-mgd__write-reason { grid-area: reason; color: var(--danger); }
-.fac-mgd__atomic { margin: 0; font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-mgd__number:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+/* MGD-FR-EKHS / MGD-FR-EAYS / MGD-FR-MJJU: the words under the bar statement. */
+.fac-mgd__state { margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.fac-mgd__note { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; justify-content: space-between; }
+.fac-mgd__note > .fac-mgd__state { flex: 1; min-width: 0; }
 
 /* ---------- Reconcile ---------- */
 

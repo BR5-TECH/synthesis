@@ -359,7 +359,7 @@ fn a_creation_writes_nothing_into_the_project() {
     assert_eq!(statuses.len(), 0, "the project's worktree stayed clean");
 }
 
-// WKS-FR-KCTR, WKS-FR-ZMSE: a request that omits the flag makes a stream that
+// a request that omits the flag makes a stream that
 // is not temporary.
 #[test]
 fn a_stream_created_without_the_flag_is_not_temporary() {
@@ -370,7 +370,7 @@ fn a_stream_created_without_the_flag_is_not_temporary() {
     assert!(!read.temporary);
 }
 
-// WKS-FR-KCTR, WKS-FR-ZMSE, WKS-FR-VBDH: the flag is recorded, read back from
+// the flag is recorded, read back from
 // disk and reported by the listing.
 #[test]
 fn a_temporary_stream_records_the_flag_and_the_listing_reports_it() {
@@ -393,7 +393,7 @@ fn a_temporary_stream_records_the_flag_and_the_listing_reports_it() {
         .any(|summary| summary.stream.id == stream.id && summary.stream.temporary));
 }
 
-// WKS-FR-ZMSE: a record written before the flag existed reads as not temporary.
+// a record written before the flag existed reads as not temporary.
 #[test]
 fn a_record_without_the_flag_reads_as_not_temporary() {
     let json = r#"{"id":"s1","name":"old","branch":"b","worktreePath":"/w","baseBranch":"main","baseRevision":"abc","createdAt":"2025-01-01T00:00:00Z"}"#;

@@ -238,6 +238,6 @@ fn a_revert_after_a_relaunch_runs_no_check() {
 
     assert_eq!(reverted.reverts.len(), 1);
     assert_eq!(reverted.reverts[0].branch, main);
-    let tip = super::merge_handoff::tip(&fx.repo(), &main).to_string();
+    let tip = super::git_support::tip(&fx.repo(), &main).to_string();
     assert_eq!(reverted.reverts[0].commit, tip, "the revert commit is on {main}");
 }

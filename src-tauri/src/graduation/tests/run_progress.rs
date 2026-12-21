@@ -274,7 +274,6 @@ fn a_merge_runs_label_names_its_title_and_no_draft() {
         stream_tip: "c".repeat(40),
         merge_base: "a".repeat(40),
         snapshot_commit: "d".repeat(40),
-        publication: crate::streams::StreamMergePublication::Uncommitted,
         changed_paths: Vec::new(),
         unresolved_paths: Vec::new(),
         conflicts: Vec::new(),

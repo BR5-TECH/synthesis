@@ -105,7 +105,10 @@ fn definitions() -> Vec<rig::completion::ToolDefinition> {
         // which is what every test over this list checks.
         rig::tool::tool_definition(&ask_user_comment::AskUserCommentTool::new(
             handle,
-            crate::agent_conversations::OwnedRoots::new(crate::fs::RootFs::for_root(std::env::temp_dir()), crate::fs::RootFs::for_root(std::env::temp_dir())),
+            crate::agent_conversations::OwnedRoots::new(
+                crate::fs::RootFs::for_root(std::env::temp_dir()),
+                crate::fs::RootFs::for_root(std::env::temp_dir()),
+            ),
             crate::agent_conversations::ConversationOrigin::stub_artifact(
                 "definitions",
                 "a.md",
@@ -125,7 +128,10 @@ fn definitions() -> Vec<rig::completion::ToolDefinition> {
         // not reach the definition, which is what this list is about.
         rig::tool::tool_definition(&propose_draft_changes::ProposeDraftChangesTool::new(
             handle2,
-            crate::agent_conversations::OwnedRoots::new(crate::fs::RootFs::for_root(std::env::temp_dir()), crate::fs::RootFs::for_root(std::env::temp_dir())),
+            crate::agent_conversations::OwnedRoots::new(
+                crate::fs::RootFs::for_root(std::env::temp_dir()),
+                crate::fs::RootFs::for_root(std::env::temp_dir()),
+            ),
             crate::agent_conversations::ConversationOrigin::stub_draft(
                 "definitions",
                 "definitions",
@@ -143,7 +149,10 @@ fn definitions() -> Vec<rig::completion::ToolDefinition> {
         // definition fixed on the same terms.
         rig::tool::tool_definition(&crate::tools::propose_new_draft::ProposeNewDraftTool::new(
             handle3.clone(),
-            crate::agent_conversations::OwnedRoots::new(crate::fs::RootFs::for_root(std::env::temp_dir()), crate::fs::RootFs::for_root(std::env::temp_dir())),
+            crate::agent_conversations::OwnedRoots::new(
+                crate::fs::RootFs::for_root(std::env::temp_dir()),
+                crate::fs::RootFs::for_root(std::env::temp_dir()),
+            ),
             crate::agent_conversations::ConversationOrigin::stub_draft(
                 "definitions",
                 "definitions",
@@ -163,7 +172,10 @@ fn definitions() -> Vec<rig::completion::ToolDefinition> {
         // ADQ-FR-LFDX) — the binding does not reach the definition.
         rig::tool::tool_definition(&ask_discussion_questions::AskDiscussionQuestionsTool::new(
             handle3,
-            crate::agent_conversations::OwnedRoots::new(crate::fs::RootFs::for_root(std::env::temp_dir()), crate::fs::RootFs::for_root(std::env::temp_dir())),
+            crate::agent_conversations::OwnedRoots::new(
+                crate::fs::RootFs::for_root(std::env::temp_dir()),
+                crate::fs::RootFs::for_root(std::env::temp_dir()),
+            ),
             crate::agent_conversations::ConversationOrigin::stub_draft(
                 "definitions",
                 "definitions",

@@ -1,7 +1,7 @@
 use super::*;
-use git2::BranchType;
 use crate::synthesis_store::repo::{local_tip, open_store};
 use crate::synthesis_store::tests::World;
+use git2::BranchType;
 
 fn input<'a>(
     world: &'a World,
@@ -9,7 +9,7 @@ fn input<'a>(
     store_dir: &'a Path,
     journal: &'a Path,
     progress: &'a dyn Fn(&str),
-    on_renamed: &'a dyn Fn(&[(String, String)]),
+    on_renamed: &'a RenamedFn<'a>,
 ) -> Input<'a> {
     Input {
         content: &world.content,
@@ -27,7 +27,7 @@ fn input<'a>(
 /// A project that holds the old layout: tracked drafts, notes and settings, a
 /// private history file that Git ignores, and a stream branch under the old
 /// prefix.
-fn legacy_world() -> World {
+pub(crate) fn legacy_world() -> World {
     let world = World::new();
     world.write(".synthesis/.gitignore", "/cache/\n/local.toml\n");
     world.write(".synthesis/project.toml", "name = 'demo'\n");
@@ -40,10 +40,8 @@ fn legacy_world() -> World {
     );
     world.write(".synthesis/drafts/Core/1a0773af064-0000-5406e765/draft.toml", "id = 'd1'\n");
     world.write(".synthesis/drafts/Core/1a0773af064-0000-5406e765/files/Prompt.md", "prompt\n");
-    world.write(
-        ".synthesis/drafts/Core/1a0773af064-0000-5406e765/history/log.jsonl",
-        "{\"a\":1}\n",
-    );
+    world
+        .write(".synthesis/drafts/Core/1a0773af064-0000-5406e765/history/log.jsonl", "{\"a\":1}\n");
     world.write(".synthesis/proofs/run/proof.md", "proof\n");
     world.write(".synthesis/local.toml", "local = 1\n");
     world.write("src/main.rs", "fn main() {}\n");
@@ -63,7 +61,7 @@ fn run_migration(world: &World) -> Result<(), MigrationBlocker> {
     migrate(&input(world, &primary, &store_dir, &journal, &noop, &renamed))
 }
 
-fn tracked(repo: &Repository, prefix: &str) -> Vec<String> {
+pub(crate) fn tracked(repo: &Repository, prefix: &str) -> Vec<String> {
     let tree = repo.head().unwrap().peel_to_commit().unwrap().tree().unwrap();
     let mut found = Vec::new();
     tree.walk(git2::TreeWalkMode::PreOrder, |dir, entry| {
@@ -89,6 +87,7 @@ fn visible_changes(repo: &Repository) -> Vec<String> {
     statuses.iter().filter_map(|s| s.path().ok().map(String::from)).collect()
 }
 
+// SBM-FR-QTLE, SBM-FR-CSNE, SBM-FR-FMOA, SBM-FR-LOUD:
 #[test]
 fn the_migration_moves_everything_and_removes_it_from_the_authors_branch_in_one_commit() {
     let world = legacy_world();
@@ -126,6 +125,7 @@ fn the_migration_moves_everything_and_removes_it_from_the_authors_branch_in_one_
     assert!(visible_changes(&repo).is_empty());
 }
 
+// SBM-FR-PMZL:
 #[test]
 fn the_streams_branches_move_to_the_work_prefix_and_the_tool_is_told() {
     let world = legacy_world();
@@ -145,6 +145,7 @@ fn the_streams_branches_move_to_the_work_prefix_and_the_tool_is_told() {
     );
 }
 
+// SBM-FR-PMZL:
 #[test]
 fn a_worktree_that_stands_on_a_renamed_branch_follows_it() {
     let world = legacy_world();
@@ -166,6 +167,7 @@ fn a_worktree_that_stands_on_a_renamed_branch_follows_it() {
     );
 }
 
+// SBM-FR-GUBI, SBM-FR-XHIC:
 #[test]
 fn the_migration_can_run_again_after_it_ended_and_changes_nothing() {
     let world = legacy_world();
@@ -177,6 +179,7 @@ fn the_migration_can_run_again_after_it_ended_and_changes_nothing() {
     assert_eq!(world.repo().head().unwrap().peel_to_commit().unwrap().id(), tip);
 }
 
+// SBM-FR-XHIC, SBM-FR-UJEC:
 #[test]
 fn a_run_that_stopped_after_the_copy_continues_from_the_facts() {
     let world = legacy_world();
@@ -185,10 +188,14 @@ fn a_run_that_stopped_after_the_copy_continues_from_the_facts() {
     // The interruption: the branch, the worktree and the copy exist, nothing else.
     crate::synthesis_store::repo::create_orphan_branch(&primary).ok();
     run_migration(&world).expect("resumed");
-    assert_eq!(tracked(&world.repo(), ".synthesis/"), vec![".synthesis/proofs/run/proof.md".to_string()]);
+    assert_eq!(
+        tracked(&world.repo(), ".synthesis/"),
+        vec![".synthesis/proofs/run/proof.md".to_string()]
+    );
     assert!(tracked(&open_store(&store_dir).unwrap(), ".synthesis/").len() >= 7);
 }
 
+// SBM-FR-CSNE:
 #[test]
 fn a_change_under_the_moved_set_blocks_and_a_change_elsewhere_stays_untouched() {
     let world = legacy_world();
@@ -199,6 +206,7 @@ fn a_change_under_the_moved_set_blocks_and_a_change_elsewhere_stays_untouched() 
     assert_eq!(visible_changes(&repo), vec!["src/main.rs".to_string()]);
 }
 
+// SBM-FR-WEXC, SBM-FR-NYTA, SBM-FR-JOSV:
 #[test]
 fn an_uncommitted_draft_change_blocks_with_an_action_and_loses_nothing() {
     let world = legacy_world();
@@ -207,11 +215,17 @@ fn an_uncommitted_draft_change_blocks_with_an_action_and_loses_nothing() {
     assert_eq!(blocked.code, UNCOMMITTED_CHANGES);
     assert!(!blocked.action.is_empty());
     assert_eq!(
-        std::fs::read_to_string(world.repo_path.join(".synthesis/drafts/Core/1a0773af064-0000-5406e765/files/Prompt.md")).unwrap(),
+        std::fs::read_to_string(
+            world
+                .repo_path
+                .join(".synthesis/drafts/Core/1a0773af064-0000-5406e765/files/Prompt.md")
+        )
+        .unwrap(),
         "edited\n"
     );
 }
 
+// SBM-FR-WEXC, SBM-FR-NYTA:
 #[test]
 fn a_detached_head_a_merge_a_missing_commit_and_an_active_run_each_block_with_an_action() {
     let world = legacy_world();
@@ -231,15 +245,20 @@ fn a_detached_head_a_merge_a_missing_commit_and_an_active_run_each_block_with_an
     assert_eq!(preflight(&base).unwrap_err().code, DETACHED_HEAD);
     primary.set_head("refs/heads/master").or_else(|_| primary.set_head("refs/heads/main")).ok();
     // Nothing is lost by a refusal.
-    assert!(world.repo_path.join(".synthesis/drafts/Core/1a0773af064-0000-5406e765/draft.toml").exists());
+    assert!(world
+        .repo_path
+        .join(".synthesis/drafts/Core/1a0773af064-0000-5406e765/draft.toml")
+        .exists());
     assert!(local_tip(&primary).is_none());
 }
 
+// SBM-FR-WEXC:
 #[test]
 fn a_merge_in_progress_blocks() {
     let world = legacy_world();
     let primary = world.repo();
-    std::fs::write(primary.path().join("MERGE_HEAD"), "0000000000000000000000000000000000000000\n").unwrap();
+    std::fs::write(primary.path().join("MERGE_HEAD"), "0000000000000000000000000000000000000000\n")
+        .unwrap();
     let store_dir = world.store_dir();
     let journal = journal_path_in(&world.base, &world.repo_path);
     let noop = |_: &str| {};
@@ -247,4 +266,3 @@ fn a_merge_in_progress_blocks() {
     let base = input(&world, &primary, &store_dir, &journal, &noop, &renamed);
     assert_eq!(preflight(&base).unwrap_err().code, MERGE_IN_PROGRESS);
 }
-

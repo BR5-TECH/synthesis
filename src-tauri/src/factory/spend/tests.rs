@@ -370,12 +370,10 @@ fn a_run_belongs_to_its_task_record() {
         item_id: "t1".into(),
         stream_id: Some("s1".into()),
         runs: vec!["g-1".into()],
-        merge_run: Some("m-1".into()),
         ..TaskRecord::default()
     });
     let item = |run: &crate::graduation::GraduationRun| super::turn::item_of_run(&state, run);
     assert_eq!(item(&run("g-1")).as_deref(), Some("t1"));
-    assert_eq!(item(&run("m-1")).as_deref(), Some("t1"));
     let mut on_branch = run("g-2");
     on_branch.stream_id = "s1".into();
     assert_eq!(item(&on_branch).as_deref(), Some("t1"));

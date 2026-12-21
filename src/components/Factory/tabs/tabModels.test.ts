@@ -223,7 +223,7 @@ describe("the run tab model", () => {
     expect(railBadge(makeRun("r", "reviewing"), null)).toBe("reviewing");
     expect(railBadge(makeRun("r", "proving"), null)).toBe("proving");
     expect(railBadge(makeRun("r", "failed"), null)).toBe("failed");
-    expect(railBadge(makeRun("r", "working"), item("t", "task", { status: "awaiting_merge" }))).toBe("merge");
+    expect(railBadge(makeRun("r", "working"), item("t", "task", { status: "awaiting_merge" }))).toBe("pull request");
     expect(railBadge(makeRun("r", "working"), null)).toBe("working");
   });
 
@@ -247,12 +247,28 @@ describe("the run tab model", () => {
     ]);
   });
 
+  it("FRT-FR-AHWO: the rail lists the run of an ad-hoc item in the rail of each milestone", () => {
+    const state = factoryState({
+      items: [item("AH-1", "adhoc", { runs: ["r1"], status: "running", name: "Fix" }), item("t1", "task", { runs: ["r2"], status: "running" })],
+      order: ["AH-1", "t1"],
+    });
+    const runs = new Map([
+      ["r1", makeRun("r1", "working")],
+      ["r2", makeRun("r2", "working")],
+    ]);
+    expect(railRows(state, plan(), "m2", runs, null).map((r) => r.run.id)).toEqual(["r1"]);
+    expect(railRows(state, plan(), "m1", runs, null).map((r) => r.run.id)).toEqual(["r1", "r2"]);
+  });
+
   it("FRT-FR-KFTA: one step for each pass, then Review, Proof, Merge in words", () => {
     const run = makeRun("r", "awaiting_author", { observability: { observabilityVersion: 1, currentStage: "working", stageCondition: "waiting", stageHistory: [], passes }, checkpoint: { pass: 2 } });
     const steps = passStrip(run);
     expect(steps.map((s) => s.name)).toEqual(["Pass 1", "Pass 2 · work", "Review", "Proof", "Merge"]);
     expect(steps[1].words).toBe("awaiting author");
-    expect(steps[4].words).toBe("you decide");
+    expect(steps[4].words).toBe("no pull request yet");
+    const merge = (pullRequest: "open" | "merged" | "closed") =>
+      passStrip({ ...run, pullRequest: { number: 1, url: "u", state: pullRequest, head: "h", base: "b", createdAt: "x", stateCheckedAt: "x" } }).slice(-1)[0]?.words;
+    expect([merge("open"), merge("merged"), merge("closed")]).toEqual(["pull request open", "pull request merged", "pull request closed"]);
   });
 
   it("FRT-FR-VESF, FRT-FR-BJFY, FRT-FR-PZXM, FRT-FR-XAWL: failure, label, headline, and verdicts", () => {

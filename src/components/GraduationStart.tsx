@@ -2,22 +2,26 @@
  * The dialog a graduation starts from
  * (`../../specifications/ui/GSD-graduation-start-dialog.md`).
  *
- * It opens from a draft's own **Graduate** action, from the **Graduate…** entry
- * of a GitHub-shadow row in the Drafts panel, and from the Ready tasks section
- * of the Git panel, and from nowhere else (GSD-FR-QMTF). A GitHub-shadow draft
- * gets the same dialog with the same questions (GSD-FR-LXAF). It asks where the
- * run works (GSD-FR-BZHW): an existing work stream, a stream it creates, or the
- * worktree that is active when the author confirms. For a stream run that will
- * wait, it also asks what the run does with work standing uncommitted there
- * when its turn comes and under what message (GSD-FR-VKLD, GSD-FR-WQPD,
+ * It opens from a draft's own **Implement** action, from the **Implement**
+ * entry of a GitHub-shadow row in the Changes panel, and from the Ready tasks
+ * section of the Git panel, and from nowhere else (GSD-FR-QMTF). A GitHub-shadow
+ * draft gets the same dialog with the same questions (GSD-FR-LXAF). It asks
+ * where the run is assigned (GSD-FR-BZHW): a running stream, a queue that
+ * starts after current work (a stream it creates from the branch checked out
+ * now), the factory work queue, or the worktree that is active when the author
+ * confirms. A stream run starts from the branch checked out now, and its pull
+ * request targets that branch (GSD-FR-REPH, GSD-FR-JCLL). For a stream run that
+ * will wait, it also asks what the run does with work standing uncommitted
+ * there when its turn comes and under what message (GSD-FR-VKLD, GSD-FR-WQPD,
  * GSD-FR-MZTB). A stream run waits when the chosen stream is occupied, or when
  * the project-wide limit of graduation runs is full. A new stream is free, so
  * it asks only where the limit is full (GSD-FR-QGTC). The dialog reads the
  * capacity when it opens and on every queue change (GSD-FR-LHQY). It states
  * each reason for a wait (GSD-FR-KDBU), and it states a capacity it cannot read
- * and then treats the limit as not full (GSD-FR-NOID). Work directly asks
- * nothing. Every answer travels with the run, so a run that waits behind
- * another one asks the author nothing when it starts.
+ * and then treats the limit as not full (GSD-FR-NOID). The factory work queue
+ * and Work directly ask nothing of the kind. Every answer travels with the
+ * run, so a run that waits behind another one asks the author nothing when it
+ * starts.
  */
 
 import { isImeComposing } from "../imeComposition";
@@ -25,6 +29,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
 import { onWorktreeContextChanged } from "../events";
+import { showToast } from "../state/toasts";
 import { logError, logInfo, logWarn } from "../logging";
 import {
   DEFAULT_STANDING_WORK,
@@ -55,7 +60,7 @@ import {
 import { DirectChoice, directBlocker } from "./GraduationStart/direct";
 import { StageAgentLines } from "./GraduationStart/stageAgents";
 import { parseBackendStartRefusal, type BackendStartRefusal } from "./protocolBackendText";
-import { BRANCHES_FAILED_ID, NewStreamFields } from "./GraduationStart/newStream";
+import { BRANCHES_FAILED_ID, FactoryFields, NewStreamFields } from "./GraduationStart/newStream";
 import {
   CHANGE_NAME_REFUSALS,
   ChangeNameField,
@@ -99,12 +104,14 @@ export function GraduationStart({
   const [streamId, setStreamId] = useState<string>("");
   /** GSD-FR-BZHW: where the run works. */
   const [destination, setDestination] = useState<Destination>("stream");
-  /** GSD-FR-QGTC: the fields of New stream. */
+  /** GSD-FR-QGTC / GSD-FR-UQZH: the name of After current work and of Factory work queue. */
   const [newName, setNewName] = useState("");
-  const [newBranch, setNewBranch] = useState("");
-  /** GSD-FR-YCOM: the branches a new stream may be created from could not be read. */
+  /** GSD-FR-JCLL: the branch checked out in the active worktree, once read. */
+  const [activeBranch, setActiveBranch] = useState<string | null>(null);
+  /** GSD-FR-RRBM: the active worktree is detached. */
+  const [activeDetached, setActiveDetached] = useState(false);
+  /** GSD-FR-YCOM: the worktrees and branches could not be read. */
   const [branchesFailed, setBranchesFailed] = useState(false);
-  const [branches, setBranches] = useState<string[]>([]);
   const [nameError, setNameError] = useState<string | null>(null);
   /** GSD-FR-FQQP: what the active worktree says, read when Work directly is chosen. */
   const [preflight, setPreflight] = useState<DirectGraduationPreflight | null>(null);
@@ -127,8 +134,10 @@ export function GraduationStart({
   const [error, setError] = useState<string | OpenSpecFailure | null>(null);
   /** GSD-FR-RMIL: a protocol backend refusal, under the line of its stage. */
   const [backendRefusal, setBackendRefusal] = useState<BackendStartRefusal | null>(null);
-  /** GSD-FR-QGTC: both New stream and Temporary stream make a stream here. */
-  const makesStream = destination === "new" || destination === "temporary";
+  /** GSD-FR-QGTC: After current work makes a stream here. */
+  const makesStream = destination === "new";
+  /** GSD-FR-UQZH: the choices that ask a name. */
+  const asksName = destination === "new" || destination === "factory";
   /** GSD-FR-CXVA: whether the streams listing itself could not be read. */
   const [unreadable, setUnreadable] = useState(false);
   const pickerRef = useRef<HTMLSelectElement>(null);
@@ -191,9 +200,10 @@ export function GraduationStart({
         // no working copy to run in, so it is not one this window offers.
         const usable = found.filter(({ stream }) => !stream.isMissing);
         setStreams(usable);
-        setStreamId(usable[0]?.stream.id ?? "");
-        // GSD-FR-BZHW / GSD-FR-LDGM: the dialog rests on an existing stream
-        // where the project holds one, and on New stream where it holds none.
+        // GSD-FR-GYOY: the stream a run holds now, else the first live stream.
+        setStreamId((usable.find((s) => s.stream.busyRunId) ?? usable[0])?.stream.id ?? "");
+        // GSD-FR-BZHW / GSD-FR-LDGM: the dialog rests on a running stream where
+        // the project holds one, and on After current work where it holds none.
         setDestination(usable.length > 0 ? "stream" : "new");
       })
       .catch((reason) => {
@@ -252,43 +262,41 @@ export function GraduationStart({
     };
   }, [destination, readPreflight]);
 
-  // GSD-FR-QGTC: the branches a new stream may be created from, read when New
-  // stream is chosen. The branch checked out in the active worktree rests first.
+  // GSD-FR-JCLL / GSD-FR-RRBM / GSD-FR-YCOM: the branch checked out in the
+  // active worktree, read when the dialog opens. A detached worktree disables
+  // After current work, and a read that fails says so.
   useEffect(() => {
-    if (!makesStream) return;
-    if (nameTakesFocus.current) nameRef.current?.focus();
     let live = true;
     api
       .listWorktreesAndBranches()
       .then((listing) => {
         if (!live) return;
         const active = listing.worktrees.find((entry) => entry.isActive);
-        const names = [
-          active?.branch,
-          ...listing.worktrees
-            .filter((entry) => !entry.stream && !entry.isDetached)
-            .map((entry) => entry.branch),
-          ...listing.branches.map((entry) => entry.name),
-        ].filter((name): name is string => Boolean(name));
-        const unique = Array.from(new Set(names));
-        setBranches(unique);
-        setBranchesFailed(false);
-        setNewBranch((held) => held || unique[0] || "");
+        setActiveDetached(Boolean(active?.isDetached));
+        setActiveBranch(active && !active.isDetached ? (active.branch ?? null) : null);
+        // A listing with no active worktree names no branch to start from.
+        setBranchesFailed(!active);
       })
       .catch((reason: unknown) => {
-        // GSD-FR-YCOM: the failure is said under Created from, and a new
-        // stream cannot start while no base branch is known.
-        logWarn(["frontend"], "branches for a new stream could not be read", {
-          reason: String(reason),
+        // GSD-FR-YCOM: the failure is said under the branch line, and After
+        // current work cannot start while no branch is known.
+        logWarn(["frontend"], "the active branch could not be read for a graduation", {
+          draftId,
+          code: splitTyped(String(reason))[0],
         });
         if (!live) return;
-        setBranches([]);
+        setActiveBranch(null);
         setBranchesFailed(true);
       });
     return () => {
       live = false;
     };
-  }, [makesStream]);
+  }, [draftId]);
+
+  // GSD-FR-WMTD: the name field takes focus when a choice that asks it is made.
+  useEffect(() => {
+    if (asksName && nameTakesFocus.current) nameRef.current?.focus();
+  }, [asksName]);
 
   // GSD-FR-HVDN: the message of the first selected stream is prefilled once
   // the runs are read, unless the author typed before they arrived. New stream
@@ -324,7 +332,7 @@ export function GraduationStart({
   const selectDestination = (value: Destination, via: DestinationInput) => {
     setError(null);
     nameTakesFocus.current = via === "click";
-    const makes = value === "new" || value === "temporary";
+    const makes = value === "new";
     if (makes && !makesStream) {
       messageEdited.current = false;
       defaultedFor.current = null;
@@ -368,6 +376,15 @@ export function GraduationStart({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [proposing, destination, streams]);
 
+  // GSD-FR-RRBM: a detached active worktree disables After current work, so a
+  // dialog that rests on it moves to the next choice that is offered.
+  useEffect(() => {
+    if (activeDetached && destination === "new" && streams !== null) {
+      selectDestination(streams.length > 0 ? "stream" : "factory", "arrows");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeDetached, destination, streams]);
+
   const startRef = useRef<() => Promise<void>>(async () => {});
   const startInFlight = useRef(false);
   const start = async () => {
@@ -375,12 +392,9 @@ export function GraduationStart({
     // render has not shown yet.
     if (busy || startInFlight.current) return;
     if (destination === "stream" && !streamId) return;
-    // GSD-FR-WJHN: a temporary stream takes the draft's name where none is typed.
-    if (destination === "new" && !newName.trim()) return;
-    if (
-      destination === "direct" &&
-      (!preflight || directBlocker(preflight, temporaryStreamIds))
-    ) {
+    // GSD-FR-RRBM / GSD-FR-YCOM: no branch is known, so nothing is created.
+    if (destination === "new" && !activeBranch) return;
+    if (destination === "direct" && (!preflight || directBlocker(preflight))) {
       return;
     }
     // GSD-FR-DCBH / GSD-FR-AGPL: a propose start needs a valid name and a stream.
@@ -396,6 +410,22 @@ export function GraduationStart({
     let createdStream: string | null = null;
     try {
       let run: GraduationRun;
+      if (destination === "factory") {
+        // GSD-FR-UQZH: the change is added as ad-hoc work, and no run starts.
+        const name = newName.trim() || draftName;
+        await api.addFactoryAdhocItem(draftId, name, openspecChange);
+        logInfo(["frontend"], "a draft was added to the factory work queue", { draftId });
+        showToast({
+          key: `factory-adhoc-${draftId}`,
+          level: "Info",
+          title: "Added to the factory work queue.",
+          body: name,
+          address: null,
+        });
+        // GSD-FR-KLQD: an accepted confirm closes the dialog.
+        onClose();
+        return;
+      }
       if (destination === "direct" && preflight) {
         // GSD-FR-USOH: the start is bound to the worktree and branch the
         // author was shown; the backend refuses where either has moved.
@@ -405,13 +435,13 @@ export function GraduationStart({
           preflight.branch ?? "",
         );
       } else if (makesStream) {
-        // GSD-FR-QGTC: the stream is made first, free, and the run starts on it.
-        // GSD-FR-XNPD: a temporary stream is made with the flag set.
+        // GSD-FR-QGTC: the stream is made first, free, from the branch checked
+        // out now, and the run starts on it. GSD-FR-WJHN: an empty name takes
+        // the draft's name.
         try {
           const created = await api.createWorkStream(
-            newName.trim() || (destination === "temporary" ? draftName : ""),
-            newBranch || undefined,
-            destination === "temporary",
+            newName.trim() || draftName,
+            activeBranch ?? undefined,
           );
           createdStream = created.id;
         } catch (reason) {
@@ -451,9 +481,10 @@ export function GraduationStart({
     } catch (reason) {
       // GSD-FR-JYRP: the refusal is rendered here, every answer is left as the
       // author set it, and nothing about the draft changed.
-      // MBW-FR-YSMC: a refusal of the main branch write check shows the
-      // section with the guard it carries, and a confirm starts once more.
-      if (parseMainBranchRefusal(reason)) {
+      // GSD-FR-YSMC: a direct start's refusal of the main branch write check
+      // shows the section with the guard it carries, and a confirm starts once
+      // more. A stream start writes no main branch.
+      if (destination === "direct" && parseMainBranchRefusal(reason)) {
         // GSD-FR-TZGT: a stream the dialog made is kept, so the retry uses it.
         if (createdStream) await adoptStream(createdStream);
         writeGuard.adoptRefusal(reason, () => void startRef.current());
@@ -506,14 +537,12 @@ export function GraduationStart({
   // full. A new stream is free, so only the limit makes it wait (GSD-FR-QGTC).
   const streamWaits = occupied || limitFull;
   const newWaits = limitFull;
-  /** GSD-FR-RLFC: the temporary streams, which take no direct run. */
-  const temporaryStreamIds = new Set(
-    (streams ?? []).filter((s) => s.stream.temporary).map((s) => s.stream.id),
-  );
-  // GSD-FR-YSMC: every start commits draft storage on the active worktree's
-  // branch, so its guard is read when the dialog opens.
+  // GSD-FR-YSMC: a direct start runs the branch write check on the active
+  // worktree's branch, so its guard is read while Work directly is chosen. A
+  // stream run writes the stream's own branch and needs no confirmation.
   const writeGuard = useInlineWriteGuard({
-    write: destination === "direct" ? "start_direct_run" : "start_graduation",
+    write: "start_direct_run",
+    enabled: destination === "direct",
     onCancel: onClose,
   });
   const canStart =
@@ -525,10 +554,10 @@ export function GraduationStart({
     (destination === "stream"
       ? Boolean(streamId)
       : destination === "new"
-        ? newName.trim() !== "" && newBranch !== ""
-        : destination === "temporary"
-          ? newBranch !== ""
-          : Boolean(preflight) && !directBlocker(preflight, temporaryStreamIds));
+        ? Boolean(activeBranch) && !branchesFailed
+        : destination === "factory"
+          ? true
+          : Boolean(preflight) && !directBlocker(preflight));
 
   return (
     <div
@@ -587,7 +616,7 @@ export function GraduationStart({
               data-testid="graduation-start-unreadable"
             >
               The project's work streams could not be read, so there is no
-              existing stream to choose. What went wrong is below.
+              running stream to choose. What went wrong is below.
             </p>
           )}
 
@@ -598,8 +627,8 @@ export function GraduationStart({
               className="graduation-start__notice"
               data-testid="graduation-start-no-streams"
             >
-              This project has no work stream yet. Create one here, or work
-              directly in the active worktree.
+              This project has no running stream. Choose After current work or
+              the Factory work queue, or work directly in the active worktree.
             </p>
           )}
 
@@ -631,6 +660,11 @@ export function GraduationStart({
               disabled={busy}
               noStream={streams.length === 0}
               directDisabledReason={proposing ? DIRECT_PROPOSE_REASON : null}
+              newDisabledReason={
+                activeDetached
+                  ? "The active worktree is not on a branch, so the run has no branch to start from."
+                  : null
+              }
               onChange={selectDestination}
             />
           )}
@@ -655,7 +689,6 @@ export function GraduationStart({
                   {streams.map(({ stream, queuedRunCount }) => (
                     <option key={stream.id} value={stream.id}>
                       {stream.name}
-                      {stream.temporary ? " · temporary" : ""}
                       {queuedRunCount > 0 ? ` · ${queuedRunCount} queued` : ""}
                     </option>
                   ))}
@@ -671,6 +704,12 @@ export function GraduationStart({
                     A run holds “{chosen.stream.name}” now, working or at rest.
                     This one waits behind it until that run is completed or
                     discarded.
+                  </p>
+                )}
+                {/* GSD-FR-REPH: the pull request targets the base branch of the stream. */}
+                {chosen && (
+                  <p className="t-ui-xs graduation-start__note" data-testid="graduation-start-target">
+                    The pull request will target {chosen.stream.baseBranch}.
                   </p>
                 )}
                 {/* GSD-FR-LHQY / GSD-FR-KDBU: the limit is a reason of its own,
@@ -704,26 +743,22 @@ export function GraduationStart({
           {/* GSD-FR-NOID: a capacity that is not read is stated, for the two
               destinations that a project slot can make wait. */}
           {streams !== null &&
-            destination !== "direct" &&
+            (destination === "stream" || destination === "new") &&
             capacityRead.status === "unread" && (
               <CapacityUnread reason={capacityRead.reason} />
             )}
 
-          {/* GSD-FR-QGTC: a stream made here is free, so it asks the
-              standing-work choice only where the limit is full. */}
+          {/* GSD-FR-QGTC / GSD-FR-JCLL: After current work asks a name and names
+              the branch the run starts from. */}
           {streams !== null && makesStream && (
             <NewStreamFields
-              temporary={
-                destination === "temporary" ? { placeholder: draftName } : null
-              }
               name={newName}
               onName={(value) => {
                 setNewName(value);
                 setNameError(null);
               }}
-              branch={newBranch}
-              onBranch={setNewBranch}
-              branches={branches}
+              placeholder={draftName}
+              branch={activeBranch}
               branchesFailed={branchesFailed}
               nameError={nameError}
               disabled={busy}
@@ -731,6 +766,20 @@ export function GraduationStart({
             />
           )}
 
+          {/* GSD-FR-UQZH / GSD-FR-KLQD: the factory work queue asks a name alone. */}
+          {streams !== null && destination === "factory" && (
+            <FactoryFields
+              name={newName}
+              onName={setNewName}
+              placeholder={draftName}
+              nameError={null}
+              disabled={busy}
+              nameRef={nameRef}
+            />
+          )}
+
+          {/* GSD-FR-QGTC: a stream made here is free, so it asks the
+              standing-work choice only where the limit is full. */}
           {streams !== null && makesStream && newWaits && fullLimit !== null && (
             <>
               <SlotWait limit={fullLimit} target={{ kind: "new" }} />
@@ -749,11 +798,7 @@ export function GraduationStart({
           {/* GSD-FR-FQQP: the worktree the run will write in. It asks no
               standing-work choice and no commit message. */}
           {streams !== null && destination === "direct" && (
-            <DirectChoice
-              preflight={preflight}
-              unreadable={preflightError}
-              temporaryStreamIds={temporaryStreamIds}
-            />
+            <DirectChoice preflight={preflight} unreadable={preflightError} />
           )}
 
           {typeof error === "string" && (
@@ -812,15 +857,15 @@ export function GraduationStart({
           >
             {busy
               ? "Starting…"
-              : proposing
-                ? "Propose OpenSpec change"
-                : destination === "new"
-                ? "Create stream and implement"
-                : destination === "temporary"
-                  ? "Create temporary stream and implement"
-                  : destination === "direct"
-                  ? "Implement here"
-                  : "Implement"}
+              : destination === "factory"
+                ? "Add to the queue"
+                : proposing
+                  ? "Propose OpenSpec change"
+                  : destination === "new"
+                    ? "Create stream and implement"
+                    : destination === "direct"
+                      ? "Implement here"
+                      : "Implement"}
           </button>
         </div>
       </div>

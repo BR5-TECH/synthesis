@@ -23,7 +23,7 @@ pub fn list_new_draft_proposals(
     draft_id: String,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Vec<NewDraftProposal>, String> {
-    let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+    let root = project.require_synthesis_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
     list_impl(&root, &draft_id)
 }
 
@@ -34,7 +34,7 @@ pub fn load_new_draft_proposal_body(
     proposal_id: String,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<NewDraftBody, String> {
-    let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+    let root = project.require_synthesis_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
     Ok(NewDraftBody { body: load_body_impl(&root, &proposal_id)? })
 }
 
@@ -49,7 +49,7 @@ fn decide_command<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+    let root = project.require_synthesis_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
     let repo_store = project.require_store()?;
     let by = comments::acting_participant(&store, &project)?;
     decide_new_draft_in_process(
@@ -76,11 +76,6 @@ pub fn accept_new_draft_proposal<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    // DCP-FR-WGBN: the main branch write check, before the draft is created.
-    crate::git::write_guard::commands::require_project_branch_write(
-        &app,
-        "accept_new_draft_proposal",
-    )?;
     decide_command(app, proposal_id, NewDraftDecision::Accept, feedback, store, project)
 }
 
@@ -112,7 +107,7 @@ pub fn confirm_draft_decomposition<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+    let root = project.require_synthesis_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
     let repo_store = project.require_store()?;
     let by = comments::acting_participant(&store, &project)?;
     confirm_decomposition_impl(&app, &root, &repo_store, &draft_id, &by, None)

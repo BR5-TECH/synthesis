@@ -150,7 +150,7 @@ fn a_stream_whose_working_copy_went_while_resting_blocks_on_stream_missing() {
 fn a_review_checkout_that_cannot_be_made_blocks_and_continue_retries_the_review() {
     Scenario::named("review checkout refused")
         // A branch where the review's scratch branch needs a directory.
-        .with_branch("synthesis/review")
+        .with_branch("synthesis-work/review")
         .work_turn(Script::reports_success().writes("src/panel.ts", "1\n"))
         .run()
         .expect_state(GraduationRunState::Blocked)
@@ -158,7 +158,7 @@ fn a_review_checkout_that_cannot_be_made_blocks_and_continue_retries_the_review(
         .expect_dispatch_count(1)
         .expect_stream_held()
         .expect_commits(0)
-        .deleting_branch("synthesis/review")
+        .deleting_branch("synthesis-work/review")
         .continued(vec![Script::answers_ready("The work answers the prompt.")])
         .expect_state(GraduationRunState::Completed)
         .expect_dispatch_order(&["review"])

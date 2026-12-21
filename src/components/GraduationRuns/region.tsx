@@ -2,11 +2,11 @@
  * The body of the selected run's region
  * (`../../../specifications/ui/GRU-graduation-runs.md`).
  *
- * Everything the region says about one run, draft run or merge run: its title
+ * Everything the region says about one run, draft run or pull run: its title
  * and state, where it runs, the stage row, what blocks or stopped it, the
  * escalation it waits on, the paths it changed, the pass history, how it ended,
- * and the foot bar of actions. A merge run renders on the same terms as every
- * run, with its own title, provenance, publication, unresolved paths and
+ * and the foot bar of actions. A pull run renders on the same terms as every
+ * run, with its own title, provenance, strategy, unresolved paths and
  * result added (GRU-FR-CXLB). An apply run and a rework run render with the
  * words of their phase, their change, and, for an apply run, the task counts
  * and the check state (GRU-FR-SOFY, GRU-FR-PXCW, GRU-FR-HZLV).
@@ -80,6 +80,7 @@ import { MergePaths, MergePublication, MergeResult } from "./merge";
 import { MilestoneList } from "./milestones";
 import { ProgressLine } from "./progressLine";
 import { PrSummaryResult } from "./prSummary";
+import { RunPullRequestLines, useRunPullRequest } from "./pullRequest";
 import { ProofLine } from "./proofLine";
 import { RunSteering } from "./runSteering";
 
@@ -187,6 +188,8 @@ export function RunRegion({
   escalationAside,
 }: RunRegionProps) {
   const title = runTitle(run);
+  // GRU-FR-IMYZ: the target branch, pull request and note, read for a stream run.
+  const pullRequest = useRunPullRequest(run);
   const phase = changeRunPhase(run);
   // GRU-FR-PXCW: read when the run is selected and on each change of it. A
   // read that fails leaves the stage on its ordinary sentence, with the short
@@ -214,7 +217,7 @@ export function RunRegion({
   return (
     <>
       <div className="graduation__head">
-        {/* GRU-FR-HDPQ: a merge run's title stands where a draft run's draft
+        {/* GRU-FR-HDPQ: a pull run's title stands where a draft run's draft
             name does. */}
         <span className="graduation__name">{title}</span>
         {/* GRU-FR-YHFQ: a propose run names the change it writes, beside its
@@ -249,7 +252,10 @@ export function RunRegion({
           <span className="graduation__instruction-text">{run.openspec.instruction}</span>
         </p>
       )}
-      {/* GRU-FR-NWEC: the publication choice a merge run holds. */}
+      {/* GRU-FR-KWNI / GRU-FR-DLMZ / GRU-FR-RSNM / GRU-FR-UFPW: the target
+          branch, and the pull request or why none was made. */}
+      <RunPullRequestLines run={pullRequest.shown} unreadable={pullRequest.unreadable} />
+      {/* GRU-FR-PRNW: the strategy a pull run holds. */}
       <MergePublication run={run} />
       {/* GRU-FR-PFBY: a queued direct run whose pinned branch is not checked
           out says which branch it waits for. */}
@@ -491,7 +497,7 @@ export function RunRegion({
         </p>
       )}
 
-      {/* GRU-FR-JRMA: what a merge run landed. */}
+      {/* GRU-FR-JRMA: what a pull run landed. */}
       <MergeResult run={run} />
 
       {/* GRU-FR-DQSA: what a completed PR summary run wrote. */}
@@ -513,7 +519,8 @@ export function RunRegion({
           neither needs a scroll to reach. */}
       <div className="graduation__foot">
         <RunActionRow
-          run={run}
+          run={pullRequest.shown}
+          onPullRequestStatus={pullRequest.apply}
           queue={queue}
           busy={busy}
           act={act}

@@ -2,7 +2,6 @@
 //! the session of the turn that gave it
 //! (`../../../../../specifications/infra/GTE-graduation-end-to-end-tests.md`).
 
-use super::merge_arrange::{as_one_commit, conflicted_merge};
 use super::scenario::{Scenario, TurnScript as Script};
 use crate::graduation::{GraduationCheckpoint, GraduationRunState};
 use crate::tools::agent_exec::protocol::EnvelopeInvalid;
@@ -325,44 +324,6 @@ fn a_work_turn_drops_a_pending_review_correction() {
         .expect_dispatch(0, |d| d.part("work").has_no_field("correction"))
         .expect_dispatch(1, |d| d.part("review").resumes_no_session().has_no_field("correction"))
         .expect_no_pending_correction();
-}
-
-// GRL-FR-QKDC, GRL-FR-MRVK: a `merge_work` turn is corrected on the same terms.
-#[test]
-fn a_refused_merge_work_answer_is_corrected() {
-    conflicted_merge("merge work corrected")
-        .with_merge(as_one_commit())
-        .merge_work_turn(
-            Script::answers_refused(EnvelopeInvalid::Malformed).writes("README.md", "both sides\n"),
-        )
-        .merge_work_turn(Script::reports_success())
-        .merge_review_turn(Script::answers_ready("Both intents stand."))
-        .run()
-        .expect_state(GraduationRunState::Completed)
-        .expect_dispatch(1, |d| {
-            d.resumes_session("s1").field_contains("correction", "required shape")
-        });
-}
-
-// GRL-FR-QKDC, GRL-FR-MRVK: a `merge_review` turn is corrected in its own
-// session and checkout.
-#[test]
-fn a_refused_merge_review_answer_is_corrected() {
-    let outcome = conflicted_merge("merge review corrected")
-        .with_merge(as_one_commit())
-        .merge_work_turn(Script::reports_success().writes("README.md", "both sides\n"))
-        .merge_review_turn(Script::answers_refused(EnvelopeInvalid::NotFound))
-        .merge_review_turn(Script::answers_ready("Both intents stand."))
-        .run();
-    let checkout = outcome.dispatches()[1].directory.clone();
-    outcome.expect_state(GraduationRunState::Completed).expect_dispatch_count(3).expect_dispatch(
-        2,
-        |d| {
-            d.directory(&checkout)
-                .resumes_session("s1")
-                .field_contains("correction", "No answer was found")
-        },
-    );
 }
 
 // GRL-FR-QEUP, GRL-FR-HWLD, GRL-FR-BIQX: a review correction that is pending

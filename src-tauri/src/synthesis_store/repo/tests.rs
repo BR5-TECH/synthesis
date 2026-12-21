@@ -1,6 +1,7 @@
 use super::*;
 use crate::synthesis_store::tests::{add_bare_remote, World};
 
+// SBS-FR-KPQW:
 #[test]
 fn the_branch_starts_with_one_root_commit_that_holds_nothing() {
     let world = World::new();
@@ -15,6 +16,7 @@ fn the_branch_starts_with_one_root_commit_that_holds_nothing() {
     assert_ne!(repo.head().unwrap().peel_to_commit().unwrap().id(), tip);
 }
 
+// SBS-FR-TFAB, SBS-FR-ZEQL:
 #[test]
 fn the_hidden_worktree_is_made_once_and_made_again_when_its_folder_is_gone() {
     let world = World::new();
@@ -31,6 +33,7 @@ fn the_hidden_worktree_is_made_once_and_made_again_when_its_folder_is_gone() {
     assert!(open_store(&dir).is_ok());
 }
 
+// SBS-FR-WZPD, SBS-FR-BVKS, SBS-FR-RMVH:
 #[test]
 fn the_local_ignore_hides_the_folder_and_keeps_proofs_and_skills_visible() {
     let world = World::new();
@@ -48,6 +51,7 @@ fn the_local_ignore_hides_the_folder_and_keeps_proofs_and_skills_visible() {
     ensure_local_ignore(&world.content).unwrap();
 }
 
+// SBY-FR-HUFX:
 #[test]
 fn a_repository_with_no_commit_is_told_from_a_ready_one() {
     let dir = tempfile::tempdir().unwrap();
@@ -57,6 +61,7 @@ fn a_repository_with_no_commit_is_told_from_a_ready_one() {
     assert_eq!(readiness(&world.repo()), Readiness::Ready);
 }
 
+// SBM-FR-DKVA:
 #[test]
 fn the_remote_is_asked_for_the_branch_and_the_branch_is_fetched() {
     let world = World::new();
@@ -72,13 +77,17 @@ fn the_remote_is_asked_for_the_branch_and_the_branch_is_fetched() {
     assert!(bare.exists());
 }
 
+// SBM-FR-RPHN:
 #[test]
 fn an_adopted_branch_is_made_at_the_remote_tip() {
     let world = World::new();
     let repo = world.repo();
     add_bare_remote(&repo, world.dir.path());
     let tip = create_orphan_branch(&repo).unwrap();
-    repo.find_remote("origin").unwrap().push(&["refs/heads/synthesis:refs/heads/synthesis"], None).unwrap();
+    repo.find_remote("origin")
+        .unwrap()
+        .push(&["refs/heads/synthesis:refs/heads/synthesis"], None)
+        .unwrap();
     repo.find_branch("synthesis", BranchType::Local).unwrap().delete().unwrap();
     assert!(local_tip(&repo).is_none());
     create_branch_at(&repo, tip).unwrap();
@@ -103,7 +112,10 @@ fn the_store_is_absent_from_every_list_and_cannot_be_checked_out_or_deleted() {
 
     let context = crate::worktree::context_for(&world.repo_path).unwrap();
     assert_eq!(context.worktrees.len(), 1, "only the primary worktree is offered");
-    assert!(context.branches.iter().all(|b| !crate::synthesis_store::is_store_branch_name(&b.name)));
+    assert!(context
+        .branches
+        .iter()
+        .all(|b| !crate::synthesis_store::is_store_branch_name(&b.name)));
     let listed = crate::git::branches_for(&world.repo_path).unwrap();
     assert!(listed.iter().all(|b| !crate::synthesis_store::is_store_branch_name(&b.name)));
     assert!(!listed.is_empty());

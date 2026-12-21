@@ -1,5 +1,5 @@
 //! The in-memory comparison of two revisions that an update and a pull make
-//! (WKS-FR-RAOM, WKS-FR-PWZC).
+//! (WKS-FR-PWZC).
 //!
 //! **Git settles what Git can settle.** The merge is computed in memory first,
 //! so a conflict is known before any byte of either working copy is written and
@@ -13,9 +13,7 @@ use super::*;
 /// What a merge found, before anything is written.
 pub(super) struct Prepared {
     pub(super) index: git2::Index,
-    pub(super) merged_paths: Vec<String>,
     pub(super) conflicted_paths: Vec<String>,
-    pub(super) up_to_date: bool,
     pub(super) stream_oid: git2::Oid,
     pub(super) base_oid: git2::Oid,
 }
@@ -42,7 +40,8 @@ pub(super) fn prepare_between(
 ) -> Result<Prepared, String> {
     let stream_commit = main.find_commit(stream_oid).map_err(|e| e.to_string())?;
     let base_commit = main.find_commit(base_oid).map_err(|e| e.to_string())?;
-    let index = main.merge_commits(&base_commit, &stream_commit, None).map_err(|e| e.to_string())?;
+    let index =
+        main.merge_commits(&base_commit, &stream_commit, None).map_err(|e| e.to_string())?;
 
     let mut conflicted_paths: Vec<String> = Vec::new();
     if index.has_conflicts() {
@@ -62,44 +61,17 @@ pub(super) fn prepare_between(
         conflicted_paths.dedup();
     }
 
-    // The paths the merge would write: everything that differs between the base
-    // tree and the merged result.
-    let mut merged_paths: Vec<String> = Vec::new();
     if conflicted_paths.is_empty() {
-        let base_tree = base_commit.tree().map_err(|e| e.to_string())?;
+        // A clean merge is written to a tree once, so the index a caller reads
+        // holds the tree of the merge.
         let mut probe = index;
-        let merged_tree_oid = probe.write_tree_to(main).map_err(|e| e.to_string())?;
-        let merged_tree = main.find_tree(merged_tree_oid).map_err(|e| e.to_string())?;
-        let diff = main
-            .diff_tree_to_tree(Some(&base_tree), Some(&merged_tree), None)
-            .map_err(|e| e.to_string())?;
-        for delta in diff.deltas() {
-            let path = delta
-                .new_file()
-                .path()
-                .or_else(|| delta.old_file().path())
-                .map(|p| p.to_string_lossy().into_owned());
-            if let Some(path) = path {
-                merged_paths.push(path);
-            }
-        }
-        merged_paths.sort();
-        merged_paths.dedup();
-        return Ok(Prepared {
-            index: probe,
-            merged_paths,
-            conflicted_paths,
-            up_to_date: false,
-            stream_oid,
-            base_oid,
-        });
+        probe.write_tree_to(main).map_err(|e| e.to_string())?;
+        return Ok(Prepared { index: probe, conflicted_paths, stream_oid, base_oid });
     }
 
     Ok(Prepared {
         index: main.index().map_err(|e| e.to_string())?,
-        merged_paths,
         conflicted_paths,
-        up_to_date: false,
         stream_oid,
         base_oid,
     })

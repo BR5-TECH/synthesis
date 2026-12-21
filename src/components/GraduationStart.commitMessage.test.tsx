@@ -25,7 +25,7 @@ const occupied = (id: string): WorkStreamSummary => ({
     id,
     name: id,
     projectKey: "/Users/demo/dev/acme",
-    branch: `synthesis/stream/${id}`,
+    branch: `synthesis-work/stream/${id}`,
     baseBranch: "main",
     baseRevision: "a91bc04",
     worktreePath: `/tmp/${id}`,
@@ -74,7 +74,7 @@ beforeEach(() => {
     if (command === "list_graduation_queue") return queueRead();
     if (command === "get_graduation_capacity") return capacity;
     if (command === "list_worktrees_and_branches") {
-      return { worktrees: [], branches: [{ name: "main" }] };
+      return { worktrees: [{ path: "/r", name: "r", branch: "main", isDetached: false, isActive: true }], branches: [{ name: "main" }] };
     }
     if (command === "create_work_stream") return { id: "made" };
     if (command === "start_graduation") return { id: "g-1" };
@@ -205,12 +205,12 @@ describe("the commit message of a start on an existing stream", () => {
 });
 
 describe("the commit message when the destination changes", () => {
-  it("GSD-FR-HVDN: New stream under a full limit starts empty, and the start carries no message", async () => {
+  it("GSD-FR-HVDN: After current work under a full limit starts empty, and the start carries no message", async () => {
     capacity = { limit: 1, inUse: 1, waitingForSlot: [] };
     queue = makeQueue([runOf("r1", "alpha", "working", "alpha work")]);
     draw();
     await waitFor(() => expect(messageField()).toHaveValue("alpha work"));
-    await userEvent.click(screen.getByRole("radio", { name: "New stream" }));
+    await userEvent.click(screen.getByRole("radio", { name: "After current work" }));
     await waitFor(() => expect(messageField()).toHaveValue(""));
     await userEvent.type(await screen.findByRole("textbox", { name: "Name" }), "fresh");
     expect(messageField()).toHaveValue("");
@@ -222,15 +222,15 @@ describe("the commit message when the destination changes", () => {
     });
   });
 
-  it("GSD-FR-HVDN: a return to Existing stream applies the selected stream's default again", async () => {
+  it("GSD-FR-HVDN: a return to Running stream applies the selected stream's default again", async () => {
     capacity = { limit: 1, inUse: 1, waitingForSlot: [] };
     queue = makeQueue([runOf("r1", "alpha", "working", "alpha work")]);
     draw();
     await waitFor(() => expect(messageField()).toHaveValue("alpha work"));
-    await userEvent.click(screen.getByRole("radio", { name: "New stream" }));
+    await userEvent.click(screen.getByRole("radio", { name: "After current work" }));
     await waitFor(() => expect(messageField()).toHaveValue(""));
     await userEvent.type(messageField(), "typed under new");
-    await userEvent.click(screen.getByRole("radio", { name: "Existing stream" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Running stream" }));
     await waitFor(() => expect(messageField()).toHaveValue("alpha work"));
   });
 });

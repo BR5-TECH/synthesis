@@ -1,12 +1,11 @@
-//! The archive refusals of a stream merge (`OAR-openspec-archive.md`
+//! The archive refusals of the pull request end (`OAR-openspec-archive.md`
 //! OAR-FR-CCIN, OAR-FR-GJVM, OAR-FR-BEIK, OAR-FR-GTGQ, OAR-FR-QTBK,
-//! OAR-FR-EUXZ, OAR-FR-KBDD, OAR-FR-OQVF; `WKS-work-streams.md` WKS-FR-YTJY),
+//! OAR-FR-EUXZ, OAR-FR-KBDD, OAR-FR-OQVF),
 //! with the OpenSpec CLI faked.
 
 use super::archive_support::*;
 use super::*;
 use crate::openspec::ProcessOutput;
-use crate::streams::StreamMergeResult;
 
 type Snapshot = (String, String, Vec<String>);
 
@@ -16,9 +15,9 @@ fn snapshot(fx: &Fixture, stream: &crate::streams::WorkStream) -> Snapshot {
     snapshot_where(fx, stream, |_| true)
 }
 
-/// The same, with the merge notice left out.
+/// The same, with the notice left out.
 ///
-/// OAR-FR-CCIN, OFP-FR-YKGQ: the merge notice of `OFP-openspec-failure-policy.md`
+/// OAR-FR-CCIN, OFP-FR-YKGQ: the notice of `OFP-openspec-failure-policy.md`
 /// OFP-FR-ETEN is the one write of a refused check whose cause is of the class
 /// `content`, so its discussion and its record are not part of this snapshot.
 /// The notice tests read them.
@@ -52,8 +51,8 @@ fn discussions_of(
     crate::comments::list_discussions_in(&records_store(fx), &target)
 }
 
-// OAR-FR-BEIK, OAR-FR-GTGQ, OAR-FR-CCIN, OAR-FR-HQAI, WKS-FR-YTJY,
-// CEP-FR-KBZY, NCP-FR-CYQJ, CAR-FR-MKQC: a pending item refuses the merge
+// OAR-FR-BEIK, OAR-FR-GTGQ, OAR-FR-CCIN, OAR-FR-HQAI,
+// CEP-FR-KBZY, NCP-FR-CYQJ, CAR-FR-MKQC: a pending item refuses the end
 // with `change_has_pending: <change>: <kinds>`, the kinds in contract order,
 // nothing is archived, committed, or written, and a WARN record tells it.
 #[test]
@@ -84,7 +83,7 @@ fn a_pending_item_refuses_the_merge_and_writes_nothing() {
     );
     let before = snapshot(&fx, &stream);
 
-    let refusal = merge(&fx, &stream, commit_publication()).unwrap_err();
+    let refusal = archive(&fx, &stream).unwrap_err();
 
     assert_eq!(
         refusal,
@@ -172,11 +171,11 @@ fn the_first_refusal_in_archive_order_refuses_the_merge() {
     runner.inner.set("instructions", Ok(crate::openspec::tests::ok(READY)));
     let before = snapshot_but_notice(&fx, &stream);
 
-    let refusal = merge(&fx, &stream, commit_publication()).unwrap_err();
+    let refusal = archive(&fx, &stream).unwrap_err();
     assert_eq!(refusal, "change_not_archivable: early: tasks_incomplete");
 
     runner.inner.set("instructions", Ok(crate::openspec::tests::ok(ALL_DONE)));
-    let refusal = merge(&fx, &stream, commit_publication()).unwrap_err();
+    let refusal = archive(&fx, &stream).unwrap_err();
     assert_eq!(refusal, "change_has_pending: late: edit_proposal");
     assert_eq!(snapshot_but_notice(&fx, &stream), before);
     assert!(runner.archive_calls().is_empty());
@@ -250,8 +249,8 @@ fn a_change_that_cannot_be_archived_refuses_with_its_reason() {
     }
 }
 
-// OAR-FR-EUXZ, OAR-FR-KBDD, OAR-FR-HQAI, OAR-FR-NEEI, WKS-FR-YTJY: an
-// archive that the CLI refuses refuses the merge with the code of its first
+// OAR-FR-EUXZ, OAR-FR-KBDD, OAR-FR-HQAI, OAR-FR-NEEI: an
+// archive that the CLI refuses refuses the end with the code of its first
 // status entry, and every path it wrote below the three folders is restored,
 // so the stream is clean and its tip has not moved; the records hold the code
 // and not the message or the fix.
@@ -265,7 +264,7 @@ fn a_failed_archive_is_restored_and_refuses_with_its_code() {
     runner.set_archive("add-logout", Archive::FailWriting { status: 1, stdout: stdout.into() });
     let before = snapshot(&fx, &stream);
 
-    let refusal = merge(&fx, &stream, commit_publication()).unwrap_err();
+    let refusal = archive(&fx, &stream).unwrap_err();
 
     assert_eq!(refusal, "archive_failed: add-logout: spec_merge_conflict");
     assert!(dirty(&stream.worktree()).is_empty(), "{:?}", dirty(&stream.worktree()));
@@ -298,12 +297,12 @@ fn an_unreadable_archive_and_a_failed_commit_give_their_codes() {
         "add-logout",
         Archive::FailWriting { status: 1, stdout: "Error: something".into() },
     );
-    let refusal = merge(&fx, &stream, commit_publication()).unwrap_err();
+    let refusal = archive(&fx, &stream).unwrap_err();
     assert_eq!(refusal, "archive_failed: add-logout: cli_failed");
     assert!(dirty(&stream.worktree()).is_empty());
 
     runner.set_archive("add-logout", Archive::SucceedWritingNothing);
-    let refusal = merge(&fx, &stream, commit_publication()).unwrap_err();
+    let refusal = archive(&fx, &stream).unwrap_err();
     assert_eq!(refusal, "archive_failed: add-logout: commit_failed");
 }
 
@@ -321,7 +320,7 @@ fn an_earlier_archive_commit_stays_when_a_later_one_fails() {
     let stream_before = tip(&fx, &stream.branch);
     let base_before = tip(&fx, &stream.base_branch);
 
-    let refusal = merge(&fx, &stream, commit_publication()).unwrap_err();
+    let refusal = archive(&fx, &stream).unwrap_err();
 
     assert_eq!(refusal, "archive_failed: late: late_refused");
     assert_eq!(
@@ -332,22 +331,21 @@ fn an_earlier_archive_commit_stays_when_a_later_one_fails() {
     assert!(dirty(&stream.worktree()).is_empty());
 
     runner.set_archive("late", Archive::Succeed);
-    let result = merge(&fx, &stream, commit_publication()).expect("merged");
-    let StreamMergeResult::Merged { archived, .. } = result else { panic!("{result:?}") };
+    let archived = archive(&fx, &stream).expect("archived");
     let names: Vec<&str> = archived.iter().map(|a| a.change.as_str()).collect();
     assert_eq!(names, ["late"]);
     let archives: Vec<String> = runner.archive_calls().into_iter().map(|a| a[1].clone()).collect();
     assert_eq!(archives, ["early", "late", "late"]);
-    assert!(fx.root().join(format!("openspec/changes/archive/{DATE}-early")).is_dir());
+    assert!(stream.worktree().join(format!("openspec/changes/archive/{DATE}-early")).is_dir());
 }
 
-// OAR-FR-SEQU, WKS-FR-PXYH, WKS-FR-UZHT: the archive step runs after the clean
-// check of both sides, so a dirty stream and a dirty base refuse the merge
-// with their own codes, with a change ready to archive, before any CLI
-// process and with no tip moved.
+// OAR-FR-SEQU, WKS-FR-JVLM: the archive step starts only on a clean working
+// copy, so a dirty stream refuses the end with `stream_dirty`, with a change
+// ready to archive, before any CLI process and with no tip moved.
 #[test]
 fn a_dirty_side_refuses_before_the_archive_step() {
-    for (side, expected) in [("stream", "stream_dirty"), ("base", "base_dirty")] {
+    {
+        let (side, expected) = ("stream", "stream_dirty");
         let (fx, runner, _) = archive_fixture(ALL_DONE);
         let stream = stream_with_changes(&fx, "editor", &["add-logout"]);
         completed_apply(&fx, &stream, "add-logout", "2026-11-10T10:00:00Z");
@@ -355,7 +353,7 @@ fn a_dirty_side_refuses_before_the_archive_step() {
         std::fs::write(worktree.join("README.md"), "uncommitted\n").unwrap();
         let tips = (tip(&fx, &stream.branch), tip(&fx, &stream.base_branch));
 
-        let refusal = merge(&fx, &stream, commit_publication()).unwrap_err();
+        let refusal = archive(&fx, &stream).unwrap_err();
 
         assert_eq!(refusal, format!("{expected}: README.md"), "{side}");
         assert_eq!(runner.inner.calls_of("instructions"), 0, "{side}");
@@ -408,7 +406,7 @@ fn a_recorded_plan_proposal_is_a_pending_edit_proposal() {
     )
     .expect("a pending plan proposal");
 
-    let refusal = merge(&fx, &stream, commit_publication()).unwrap_err();
+    let refusal = archive(&fx, &stream).unwrap_err();
 
     assert_eq!(refusal, "change_has_pending: add-logout: edit_proposal");
     assert!(runner.archive_calls().is_empty());

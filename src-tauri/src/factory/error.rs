@@ -65,8 +65,8 @@ pub struct FactoryError {
     /// `flow_invalid`: the report of `FGV-flow-graph-validation.md`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub report: Option<crate::flow_validation::ValidationReport>,
-    /// FOR-FR-CIIC, FOR-FR-UXLQ: the parts of a merge refusal, as the
-    /// fields `writes` and `guard` of the error. Boxed, so the error stays
+    /// MBW-FR-YSMC: the parts of a refusal of a main branch write, as the
+    /// field `guard` of the error. Boxed, so the error stays
     /// small on every other path.
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub merge: Option<Box<MergeRefusal>>,
@@ -76,10 +76,7 @@ pub struct FactoryError {
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MergeRefusal {
-    /// FOR-FR-CIIC: the writes of the merge.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub writes: Option<Vec<crate::factory::orchestrator::model::MergeWrite>>,
-    /// FOR-FR-UXLQ, MBW-FR-YSMC: the guard of the branch that needs the
+    /// MBW-FR-YSMC: the guard of the branch that needs the
     /// confirmation, on `main_branch_write_unconfirmed`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guard: Option<crate::git::write_guard::BranchWriteGuard>,
@@ -96,19 +93,7 @@ impl FactoryError {
         }
     }
 
-    /// FOR-FR-CIIC: the refusal of a merge, with the writes of the merge.
-    pub fn with_writes(self, writes: Vec<crate::factory::orchestrator::model::MergeWrite>) -> Self {
-        let mut merge = self.merge.unwrap_or_default();
-        merge.writes = Some(writes);
-        Self { merge: Some(merge), ..self }
-    }
-
-    /// FOR-FR-CIIC: the writes of a merge refusal.
-    pub fn writes(&self) -> Option<&[crate::factory::orchestrator::model::MergeWrite]> {
-        self.merge.as_ref()?.writes.as_deref()
-    }
-
-    /// FOR-FR-UXLQ: the guard of a refused write.
+    /// MBW-FR-YSMC: the guard of a refused write.
     pub fn guard(&self) -> Option<&crate::git::write_guard::BranchWriteGuard> {
         self.merge.as_ref()?.guard.as_ref()
     }
@@ -174,13 +159,13 @@ impl FactoryError {
         let is_code = !head.is_empty()
             && head.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
         let code = if is_code { head } else { ERR_REFUSED };
-        // FOR-FR-UXLQ: the refusal of the write check carries its guard as
+        // MBW-FR-YSMC: the refusal of the write check carries its guard as
         // JSON after the code (GTC-FR-JWOL).
         let guard = (code == ERR_MAIN_BRANCH_WRITE_UNCONFIRMED)
             .then(|| reason.split_once(": "))
             .flatten()
             .and_then(|(_, json)| serde_json::from_str(json).ok());
-        let merge = guard.map(|guard| Box::new(MergeRefusal { writes: None, guard: Some(guard) }));
+        let merge = guard.map(|guard| Box::new(MergeRefusal { guard: Some(guard) }));
         Self { merge, ..Self::new(code, reason.to_string()) }
     }
 }

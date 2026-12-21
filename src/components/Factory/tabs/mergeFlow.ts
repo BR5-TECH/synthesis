@@ -24,7 +24,7 @@ export class FactoryWriteRefusal extends Error {
 }
 
 /**
- * FOR-FR-UXLQ: the refusal of a Factory operation is a typed object, and the
+ * MBW-FR-YSMC: the refusal of a Factory operation is a typed object, and the
  * refusal `main_branch_write_unconfirmed` carries the guard of the branch that
  * needs the confirmation in its `guard` field. The main branch write flow reads
  * a refusal as text, so that refusal is given to it as text with its guard.

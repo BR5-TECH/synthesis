@@ -890,7 +890,7 @@ describe("WorktreeSelector and work streams (WTS-FR-ROMD / WTS-FR-BQCI)", () => 
   const streamWorktree = (over: Partial<WorktreeEntry> = {}) =>
     wt({
       path: "/short/w/s1",
-      branch: "synthesis/stream/editor-work",
+      branch: "synthesis-work/stream/editor-work",
       stream: { streamId: "s1", streamName: "Editor work" },
       ...over,
     });
@@ -903,14 +903,14 @@ describe("WorktreeSelector and work streams (WTS-FR-ROMD / WTS-FR-BQCI)", () => 
     await openDropdown();
 
     const group = screen.getByTestId("worktree-group");
-    expect(within(group).queryByText("synthesis/stream/editor-work")).toBeNull();
+    expect(within(group).queryByText("synthesis-work/stream/editor-work")).toBeNull();
     expect(within(group).queryByText("/short/w/s1")).toBeNull();
     const listed = within(group).getAllByRole("menuitem").length;
     expect(listed).toBe(defaultWorktreeContext().worktrees.length);
 
     // The filter finds nothing of a stream's working copy either.
     await userEvent.type(screen.getByTestId("worktree-filter"), "editor-work");
-    expect(screen.queryByText("synthesis/stream/editor-work")).toBeNull();
+    expect(screen.queryByText("synthesis-work/stream/editor-work")).toBeNull();
     expect(screen.getByText("No worktrees.")).toBeInTheDocument();
   });
 
@@ -926,7 +926,7 @@ describe("WorktreeSelector and work streams (WTS-FR-ROMD / WTS-FR-BQCI)", () => 
     renderSelector(active);
     await openDropdown();
 
-    expect(trigger()).toHaveTextContent("synthesis/stream/editor-work");
+    expect(trigger()).toHaveTextContent("synthesis-work/stream/editor-work");
     const group = screen.getByTestId("worktree-group");
     expect(within(group).queryByText("current")).toBeNull();
     expect(within(group).queryByText("/short/w/s1")).toBeNull();

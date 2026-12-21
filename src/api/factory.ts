@@ -26,8 +26,6 @@ import type {
   HldIndex,
   HldTrace,
   InboxItem,
-  MergeOutcome,
-  MergePublication,
   QueueChange,
   QueuePreview,
   Spend,
@@ -76,10 +74,6 @@ export const setFactoryItemProfile = (
 /** FOR-FR-EXVF: `"load feature stories (item_id)"`. */
 export const loadFeatureStories = (itemId: string) =>
   invoke<FeatureStories>("load_feature_stories", { itemId });
-
-/** FOR-FR-FASX: `"merge factory task (item_id, publication)"`. */
-export const mergeFactoryTask = (itemId: string, publication: MergePublication) =>
-  invoke<MergeOutcome>("merge_factory_task", { itemId, publication });
 
 /** FOR-FR-DBTP: `"preview queue change (change)"`. */
 export const previewQueueChange = (change: QueueChange) =>

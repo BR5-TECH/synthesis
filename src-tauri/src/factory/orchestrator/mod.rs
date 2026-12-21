@@ -8,7 +8,6 @@ pub mod effects;
 pub mod events;
 pub mod facts;
 pub mod fingerprint;
-pub mod merge;
 pub mod model;
 pub mod oplog;
 pub mod ops_adhoc;
@@ -27,15 +26,14 @@ pub mod task_branches;
 pub mod waits;
 
 #[cfg(test)]
-pub(crate) mod tests_fake;
-#[cfg(test)]
 mod tests_adhoc;
+#[cfg(test)]
+pub(crate) mod tests_fake;
 #[cfg(test)]
 mod tests_fingerprint_ops;
 #[cfg(test)]
 mod tests_github;
 #[cfg(test)]
-mod tests_merge;
 #[cfg(test)]
 mod tests_ops;
 #[cfg(test)]

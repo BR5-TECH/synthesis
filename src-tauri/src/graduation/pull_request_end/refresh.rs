@@ -1,0 +1,215 @@
+//! The state of a run's pull request (`RPR-run-pull-request.md` RPR-FR-ONCM,
+//! RPR-FR-SRPD, RPR-FR-NQZY).
+//!
+//! A merged pull request removes the stream of the run. A closed one keeps it.
+//! The background read rides on the poll of `GPP-github-polling.md`, which
+//! calls `refresh_open_pull_requests_in_background` on each of its ticks, so
+//! this module has no timer.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use super::super::*;
+use super::gateway::{self, Site};
+use super::records;
+use crate::project::OpenProject as _;
+
+/// One read of the open pull requests at a time.
+static READING: AtomicBool = AtomicBool::new(false);
+
+/// RPR-FR-AWLL: the state a GitHub answer names, or `None` for a word that is
+/// no state of the three.
+pub(super) fn state_of(answer: &str) -> Option<PullRequestState> {
+    match answer {
+        "open" => Some(PullRequestState::Open),
+        "merged" => Some(PullRequestState::Merged),
+        "closed" => Some(PullRequestState::Closed),
+        _ => None,
+    }
+}
+
+/// The project's repository and the project key a read presents its token for.
+pub(super) fn site_of<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    project_key: &str,
+) -> Option<Site> {
+    let root = app.open_project_state().and_then(|state| state.root())?;
+    Some(Site { root, project_key: project_key.to_string() })
+}
+
+/// RPR-FR-ONCM: read the state of one pull request and record a change.
+///
+/// A read that fails keeps the last state and sets nothing else. `always`
+/// writes the time of the read also where the state did not change, which a
+/// read the author asked for does. Answers whether any record changed.
+pub(super) fn read_state<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    project_key: &str,
+    stream_id: &str,
+    held: &RunPullRequest,
+    always: bool,
+) -> bool {
+    let gateway = gateway::resolve(app);
+    let Some(site) = site_of(app, project_key) else {
+        return false;
+    };
+    let detail = match gateway.pull_request(app, &site, held.number) {
+        Ok(detail) => detail,
+        Err(reason) => {
+            logging::log_warn(
+                app,
+                &BUFFER,
+                &[Domain::Backend, Domain::Remote],
+                "pull request state read failed",
+                log_fields! {
+                    "stream_id" => stream_id.to_string(),
+                    "number" => held.number,
+                    "code" => crate::git::pull_requests::error_code(&reason).to_string(),
+                },
+            );
+            return false;
+        }
+    };
+    let Some(state) = state_of(&detail.state) else {
+        return false;
+    };
+    if state == held.state && !always {
+        return false;
+    }
+    let read =
+        RunPullRequest { state, state_checked_at: crate::notes::now_rfc3339(), ..held.clone() };
+    let changed = write_state(app, stream_id, &read);
+    if state != held.state {
+        logging::log_info(
+            app,
+            &BUFFER,
+            &[Domain::Backend, Domain::Remote],
+            "pull request state changed",
+            log_fields! {
+                "stream_id" => stream_id.to_string(),
+                "number" => held.number,
+                "from" => held.state.as_str().to_string(),
+                "to" => state.as_str().to_string(),
+            },
+        );
+    }
+    if state == PullRequestState::Merged {
+        remove_merged_stream(app, stream_id);
+    }
+    changed
+}
+
+/// RPR-FR-AWLL, RPR-FR-LXUO: write a read state to every run of the stream that
+/// holds the pull request, and to the stream record in the same step where the
+/// record holds that pull request. Answers whether any record changed.
+fn write_state<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    stream_id: &str,
+    read: &RunPullRequest,
+) -> bool {
+    let mut changed = false;
+    for run in records::stream_runs(app, stream_id) {
+        if run.pull_request.as_ref().is_none_or(|held| held.number != read.number) {
+            continue;
+        }
+        let written = records::patch_run(app, &run.id, |run| {
+            run.pull_request = Some(read.clone());
+            true
+        });
+        match written {
+            Ok(wrote) => changed |= wrote,
+            Err(reason) => logging::log_warn(
+                app,
+                &BUFFER,
+                &[Domain::Backend],
+                "pull request state could not be written to a run",
+                log_fields! { "run_id" => run.id.clone(), "reason" => reason },
+            ),
+        }
+    }
+    let on_stream = crate::streams::stream_by_id(app, stream_id)
+        .and_then(|stream| stream.pull_request)
+        .is_some_and(|held| held.number == read.number);
+    if on_stream {
+        match crate::streams::record_stream_pull_request(app, stream_id, Some(read.clone())) {
+            Ok(()) => changed = true,
+            Err(reason) => logging::log_warn(
+                app,
+                &BUFFER,
+                &[Domain::Backend],
+                "pull request state could not be written to a stream",
+                log_fields! { "stream_id" => stream_id.to_string(), "reason" => reason },
+            ),
+        }
+    }
+    changed
+}
+
+/// RPR-FR-SRPD: remove the stream of a merged pull request, with no check of
+/// unmerged commits. A refusal is logged, and the removal tries again at the
+/// next read.
+pub(super) fn remove_merged_stream<R: tauri::Runtime>(app: &tauri::AppHandle<R>, stream_id: &str) {
+    match crate::streams::delete_stream_now(app, stream_id, false, false) {
+        Ok(()) => logging::log_info(
+            app,
+            &BUFFER,
+            &[Domain::Backend],
+            "stream removed after its pull request merged",
+            log_fields! { "stream_id" => stream_id.to_string() },
+        ),
+        Err(reason) => logging::log_debug(
+            app,
+            &BUFFER,
+            &[Domain::Backend],
+            "stream kept after its pull request merged",
+            log_fields! {
+                "stream_id" => stream_id.to_string(),
+                "code" => crate::git::pull_requests::error_code(&reason).to_string(),
+            },
+        ),
+    }
+}
+
+/// RPR-FR-ONCM, RPR-FR-SRPD: read each open pull request of the project's
+/// streams, and try again the removal of each stream whose pull request merged
+/// and which a refusal kept.
+pub(crate) fn refresh_open_pull_requests<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let key = queue::project_key(app);
+    for stream in crate::streams::live_streams(app) {
+        let Some(held) = stream.pull_request.as_ref() else {
+            continue;
+        };
+        match held.state {
+            PullRequestState::Open => {
+                read_state(app, &key, &stream.id, held, false);
+            }
+            PullRequestState::Merged => remove_merged_stream(app, &stream.id),
+            PullRequestState::Closed => {}
+        }
+    }
+}
+
+/// Clears the flag of a read that is running, also when the read panics.
+struct ReadingGuard;
+
+impl Drop for ReadingGuard {
+    fn drop(&mut self) {
+        READING.store(false, Ordering::Release);
+    }
+}
+
+/// RPR-FR-ONCM: the hook of the poll of `GPP-github-polling.md`. It starts one
+/// background read and returns at once. A read that is still running makes the
+/// next call do nothing.
+pub fn refresh_open_pull_requests_in_background<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if READING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let handle = app.clone();
+    let started = super::background(app, move || {
+        let _reading = ReadingGuard;
+        refresh_open_pull_requests(&handle);
+    });
+    if !started {
+        READING.store(false, Ordering::Release);
+    }
+}

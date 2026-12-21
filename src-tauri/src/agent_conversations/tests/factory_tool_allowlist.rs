@@ -177,3 +177,51 @@ fn a_turn_on_a_file_is_offered_no_factory_tool() {
         assert!(tools.contains(name), "{name} not offered on a file turn: {tools:?}");
     }
 }
+
+/// The source files under `dir` that are no test file, with their text.
+fn sources_under(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+    for entry in std::fs::read_dir(dir).expect("a source folder").flatten() {
+        let path = entry.path();
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+        if path.is_dir() {
+            if name != "tests" {
+                sources_under(&path, out);
+            }
+        } else if name.ends_with(".rs") && !name.starts_with("tests") {
+            out.push((path.display().to_string(), std::fs::read_to_string(&path).expect("a file")));
+        }
+    }
+}
+
+// FOR-FR-XWNB, FTL-FR-JCGI, FTL-FR-JOWD: no agent tool creates or approves an
+// ad-hoc item. The sources of the tools and of the agent conversations name no
+// operation that creates an ad-hoc item, approves an item, or revokes an
+// approval, so no allowlist can reach one. The exact tool sets above hold no
+// tool of such a name.
+#[test]
+fn no_agent_tool_reaches_an_adhoc_or_an_approval_operation() {
+    const FORBIDDEN: [&str; 8] = [
+        "add_factory_adhoc_item",
+        "add_adhoc_impl",
+        "ops_adhoc",
+        "approve_factory_item",
+        "approve_impl",
+        "revoke_factory_approval",
+        "revoke_impl",
+        "ops_items",
+    ];
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    for folder in ["tools", "agent_conversations"] {
+        sources_under(&src.join(folder), &mut files);
+    }
+    assert!(files.len() > 20, "the scan found too few sources: {}", files.len());
+    for (path, text) in &files {
+        for word in FORBIDDEN {
+            assert!(!text.contains(word), "{path} names {word}");
+        }
+    }
+    for tool in FACTORY.into_iter().chain(PAUSE).chain(PLAN_WORK).chain(PLAN) {
+        assert!(!tool.contains("adhoc") && !tool.contains("approve"), "{tool}");
+    }
+}

@@ -58,6 +58,7 @@ pub fn start_one<R: Runtime>(
                 record.stream_id = Some(branch.stream_id.clone());
                 record.branch = Some(branch.branch.clone());
                 record.merged = false;
+                record.pull_request = None;
                 Ok(())
             })?;
             branch.stream_id

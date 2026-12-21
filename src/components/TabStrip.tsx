@@ -4,6 +4,7 @@ import { TabContextMenu, type TabMenuState } from "./TabContextMenu";
 import { TerminalLabelField } from "./Terminals/TerminalLabelField";
 import { TerminalTabMark } from "./Terminals/TerminalTabMark";
 import { findTerminal } from "../state/terminals";
+import { changeWhereEditsGo } from "../state/mainBranchWrite";
 import { setTerminalThemeOverride } from "../state/terminalActions";
 import { Icon } from "./icons";
 import type { Tab, TabCloseScope } from "../types";
@@ -723,6 +724,11 @@ export function TabStrip({
                   onRename: () => setRenamingTabId(menuTab.id),
                   onChooseTheme: (theme) => void setTerminalThemeOverride(menuTab.terminalId!, theme),
                 }
+              : undefined
+          }
+          onChangeEditTarget={
+            menuTab?.streamId && menuTab.artifactId
+              ? () => void changeWhereEditsGo(menuTab.artifactId!)
               : undefined
           }
           onDismiss={(restoreFocus) => {

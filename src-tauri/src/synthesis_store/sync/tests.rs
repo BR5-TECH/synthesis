@@ -18,6 +18,7 @@ fn write_in(dir: &std::path::Path, rel: &str, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
+// SBY-FR-ZNHC, SBY-FR-PXOZ:
 #[test]
 fn a_change_is_committed_once_and_a_clean_tree_makes_no_commit() {
     let (world, dir) = with_store();
@@ -31,6 +32,7 @@ fn a_change_is_committed_once_and_a_clean_tree_makes_no_commit() {
     drop(world);
 }
 
+// SBY-FR-ZNHC:
 #[test]
 fn a_commit_to_the_branch_leaves_the_authors_checkout_alone() {
     let (world, dir) = with_store();
@@ -42,11 +44,13 @@ fn a_commit_to_the_branch_leaves_the_authors_checkout_alone() {
     commit_all(&store).unwrap();
     assert_eq!(author.head().unwrap().peel_to_commit().unwrap().id(), before_head);
     let status = author.statuses(None).unwrap();
-    let paths: Vec<String> = status.iter().filter_map(|s| s.path().ok().map(String::from)).collect();
+    let paths: Vec<String> =
+        status.iter().filter_map(|s| s.path().ok().map(String::from)).collect();
     assert_eq!(paths, vec!["src/work.txt".to_string()]);
     assert!(author.index().unwrap().get_path(std::path::Path::new("src/work.txt"), 0).is_none());
 }
 
+// SBY-FR-GMPS, SBY-FR-FBSE:
 #[test]
 fn the_branch_is_pushed_and_the_pending_count_falls_to_zero() {
     let (world, dir) = with_store();
@@ -90,6 +94,7 @@ fn colleague_pushes(bare: &std::path::Path, base: &std::path::Path, rel: &str, t
         .unwrap();
 }
 
+// SBY-FR-EAIK, SBY-FR-GMPS:
 #[test]
 fn a_diverged_remote_is_joined_and_never_forced() {
     let (world, dir) = with_store();
@@ -113,6 +118,7 @@ fn a_diverged_remote_is_joined_and_never_forced() {
     assert!(dir.join(".synthesis/drafts/c/draft.toml").exists());
 }
 
+// SBY-FR-OBYW:
 #[test]
 fn a_conflict_stays_in_the_hidden_worktree_and_nothing_is_forced() {
     let (world, dir) = with_store();
@@ -134,6 +140,7 @@ fn a_conflict_stays_in_the_hidden_worktree_and_nothing_is_forced() {
     assert_eq!(tip.message().unwrap(), "colleague");
 }
 
+// SBY-FR-CVJD, SBY-FR-OQNH:
 #[test]
 fn a_push_to_a_remote_that_is_gone_fails_with_a_code() {
     let (world, dir) = with_store();
@@ -143,10 +150,84 @@ fn a_push_to_a_remote_that_is_gone_fails_with_a_code() {
     assert!(matches!(push_step(&dir, "origin", None), PushEnd::Failed(_)));
 }
 
+// SBY-FR-LRXU:
 #[test]
 fn the_wait_after_a_failure_doubles_and_stops_at_the_cap() {
     let timing = Timing::default();
     assert_eq!(timing.backoff(1), timing.retry_first);
     assert_eq!(timing.backoff(2), timing.retry_first * 2);
     assert_eq!(timing.backoff(30), timing.retry_max);
+}
+
+// SBY-FR-EAIK, SBY-FR-GMPS: a write that lands before the join is committed,
+// and the join does not overwrite it.
+#[test]
+fn a_write_before_the_join_is_committed_and_kept() {
+    let (world, dir) = with_store();
+    let repo = world.repo();
+    let bare = add_bare_remote(&repo, world.dir.path());
+    let store = open_store(&dir).unwrap();
+    write_in(&dir, ".synthesis/drafts/a/draft.toml", "id = 'a'\n");
+    commit_all(&store).unwrap();
+    assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
+    colleague_pushes(&bare, world.dir.path(), ".synthesis/drafts/c/draft.toml", "id = 'c'\n");
+    crate::synthesis_store::repo::fetch_branch(&store, "origin", None).unwrap();
+    // The write lands after the last commit and before the join.
+    write_in(&dir, ".synthesis/notes/late.md", "late\n");
+
+    join_remote(&store, "origin").unwrap();
+
+    assert_eq!(std::fs::read_to_string(dir.join(".synthesis/notes/late.md")).unwrap(), "late\n");
+    let tree = store.head().unwrap().peel_to_commit().unwrap().tree().unwrap();
+    assert!(tree.get_path(std::path::Path::new(".synthesis/notes/late.md")).is_ok());
+    assert!(dir.join(".synthesis/drafts/c/draft.toml").exists());
+}
+
+// SBY-FR-EAIK: the fast-forward never overwrites a file that has a change the
+// branch does not hold. It fails, the branch stays, and the file stays.
+#[test]
+fn a_fast_forward_does_not_overwrite_a_dirty_file() {
+    let (world, dir) = with_store();
+    let repo = world.repo();
+    let bare = add_bare_remote(&repo, world.dir.path());
+    let store = open_store(&dir).unwrap();
+    write_in(&dir, ".synthesis/notes/n.md", "base\n");
+    commit_all(&store).unwrap();
+    assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
+    let before = store.head().unwrap().peel_to_commit().unwrap().id();
+    colleague_pushes(&bare, world.dir.path(), ".synthesis/notes/n.md", "theirs\n");
+    crate::synthesis_store::repo::fetch_branch(&store, "origin", None).unwrap();
+    let theirs = store
+        .find_reference("refs/remotes/origin/synthesis")
+        .unwrap()
+        .peel_to_commit()
+        .unwrap()
+        .id();
+    write_in(&dir, ".synthesis/notes/n.md", "mine\n");
+
+    assert!(fast_forward_safely(&store, theirs).is_err());
+
+    assert_eq!(std::fs::read_to_string(dir.join(".synthesis/notes/n.md")).unwrap(), "mine\n");
+    assert_eq!(store.head().unwrap().peel_to_commit().unwrap().id(), before);
+    // The next tick commits the file, and the join then merges it.
+    assert_eq!(commit_all(&store).unwrap(), CommitOutcome::Committed);
+}
+
+// SBY-FR-EAIK: with a clean tree the fast-forward moves the files and the branch.
+#[test]
+fn a_fast_forward_of_a_clean_tree_moves_the_files_and_the_branch() {
+    let (world, dir) = with_store();
+    let repo = world.repo();
+    let bare = add_bare_remote(&repo, world.dir.path());
+    let store = open_store(&dir).unwrap();
+    write_in(&dir, ".synthesis/notes/n.md", "base\n");
+    commit_all(&store).unwrap();
+    assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
+    colleague_pushes(&bare, world.dir.path(), ".synthesis/notes/n.md", "theirs\n");
+    crate::synthesis_store::repo::fetch_branch(&store, "origin", None).unwrap();
+
+    assert_eq!(join_remote(&store, "origin").unwrap(), JoinOutcome::FastForwarded);
+
+    assert_eq!(std::fs::read_to_string(dir.join(".synthesis/notes/n.md")).unwrap(), "theirs\n");
+    assert_eq!(commit_all(&store).unwrap(), CommitOutcome::Nothing);
 }

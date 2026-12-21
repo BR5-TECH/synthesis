@@ -31,7 +31,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 const SOURCE: PullRequestSource = {
-  head: "synthesis/stream/editor-work",
+  head: "synthesis-work/stream/editor-work",
   base: "main",
   title: "editor-work",
 };

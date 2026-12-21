@@ -9,7 +9,7 @@ The backend of the protected-branch edit redirect. The author may edit a file of
 1. **ERS-FR-IABE** `get_edit_redirect()` returns the **edit redirect** of the open project: `{ kind: "stream", stream_id, stream_name, stream_branch }`, `{ kind: "direct" }`, or null when the author has not chosen. It reads memory alone and writes nothing.
 2. **ERS-FR-UTOZ** The edit redirect is kept in memory for the open project. It is not saved to disk. It is lost when the application quits or the project closes, and it holds for every later edit of the session until the author chooses again, clears it, or the chosen stream is removed.
 3. **ERS-FR-QPLG** `set_edit_redirect(choice)` takes `{ kind: "new_stream", name }`, `{ kind: "stream", streamId }` or `{ kind: "direct" }`. It replaces any earlier choice, emits `"edit redirect changed"`, and returns the new edit redirect.
-4. **ERS-FR-IWPO** A `new_stream` choice creates a stream through `create_work_stream` (per `WKS-work-streams.md` WKS-FR-KDXF) with the branch checked out in the active worktree as `base_branch`. The stream's own refusals return unchanged and record no choice. The new stream is the recorded redirect.
+4. **ERS-FR-IWPO** A `new_stream` choice creates a stream through `create_work_stream` (per `WKS-work-streams.md` WKS-FR-KDXF) with the branch checked out in the active worktree as `base_branch`. A detached active head returns the typed `base_branch_required` (per `WKS-work-streams.md` WKS-FR-PWNR). The stream's own refusals return unchanged and record no choice. The new stream is the recorded redirect.
 5. **ERS-FR-QYPZ** A `stream` choice names a live stream of the project. An unknown id returns `unknown_stream`. A stream whose working copy is gone returns `stream_missing`. A stream that a run holds is accepted.
 6. **ERS-FR-NRVB** `clear_edit_redirect()` removes the choice, emits `"edit redirect changed"`, and returns nothing. A project with no choice answers without error.
 7. **ERS-FR-JKOZ** When a stream that the redirect names is removed, the redirect is cleared and `"edit redirect changed"` is emitted. The removal is not refused because of the redirect.
@@ -49,7 +49,7 @@ EditRedirectChoice =
   | { kind: "direct" }
 ```
 
-Typed errors: `unknown_stream`, `stream_missing`, `edit_redirect_not_applicable`, and the typed errors of `create_work_stream`.
+Typed errors: `unknown_stream`, `stream_missing`, `edit_redirect_not_applicable`, `base_branch_required`, and the typed errors of `create_work_stream`.
 
 ## Non-functional requirements
 - The edit redirect is held per open project and is never shared with another window.

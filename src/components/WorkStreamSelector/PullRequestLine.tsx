@@ -55,8 +55,9 @@ export function PullRequestLine({
           role="status"
           data-testid={`stream-pr-state-${stream.id}`}
         >
-          {pullRequestRowLine(pullRequest, target)}.{" "}
-          {pullRequestAfterword(pullRequest.state)}
+          {[`${pullRequestRowLine(pullRequest, target)}.`, pullRequestAfterword(pullRequest.state)]
+            .filter(Boolean)
+            .join(" ")}
         </p>
       ) : note ? (
         <p

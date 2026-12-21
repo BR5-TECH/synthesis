@@ -38,7 +38,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 const SOURCE: PullRequestSource = {
-  head: "synthesis/stream/docker-in-docker",
+  head: "synthesis-work/stream/docker-in-docker",
   base: "main",
   title: "Docker-in-Docker",
 };

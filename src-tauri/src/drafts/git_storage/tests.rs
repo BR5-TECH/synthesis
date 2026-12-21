@@ -67,7 +67,7 @@ fn private_transient_and_authored_files_are_not_named() {
 
 // ---------------------------------------------------------------------------
 // What reaches the repository (DRS-FR-DGMI, DRS-FR-JDRY, DRS-FR-QHHY,
-// DRS-FR-VECL, DRS-FR-WYIN, DRS-FR-HRIB, DRS-FR-GWNI, DRS-FR-NRQQ)
+// DRS-FR-VECL, DRS-FR-WYIN, DRS-FR-HRIB, DRS-FR-GWNI)
 // ---------------------------------------------------------------------------
 
 use crate::fs::RootFs;
@@ -145,7 +145,6 @@ fn commit_everything(repo: &git2::Repository, message: &str) {
 fn ignored(f: &Fixture, rel: &str) -> bool {
     f.repo().status_should_ignore(std::path::Path::new(rel)).expect("an ignore answer")
 }
-
 
 // DRS-FR-DGMI / DRS-FR-JDRY / DRS-FR-BKFG: the attributes file and the ignore
 // file exist before the first draft is created, carry their entries, and

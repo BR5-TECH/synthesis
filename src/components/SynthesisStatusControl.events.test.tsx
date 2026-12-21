@@ -84,6 +84,15 @@ describe("SynthesisStatusControl events (SSC-FR-HYVR)", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Pushing drafts");
   });
 
+  it("SSC-FR-XSEK: an answer that is not a status leaves the control silent", async () => {
+    backend = createInvoke(QUIET);
+    backend.answer("get_synthesis_status", () => Promise.resolve(undefined));
+    render(<SynthesisStatusControl />);
+    await waitFor(() => expect(backend.calls("get_synthesis_status")).toBe(1));
+    await act(async () => {});
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("SSC-FR-HYVR: stops listening when it unmounts", async () => {
     backend = createInvoke(QUIET);
     const { unmount } = render(<SynthesisStatusControl />);

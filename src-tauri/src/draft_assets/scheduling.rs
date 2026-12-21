@@ -156,7 +156,7 @@ pub fn sweep_project_draft_assets<R: tauri::Runtime>(app: &tauri::AppHandle<R>) 
     let Some(project) = app.open_project_state() else {
         return;
     };
-    let Ok(root) = project.require_root() else {
+    let Ok(root) = project.require_synthesis_root() else {
         return;
     };
     let Some(sweeper) = app.try_project_store::<DraftAssetSweeper>() else {

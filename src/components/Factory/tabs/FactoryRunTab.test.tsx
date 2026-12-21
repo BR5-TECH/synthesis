@@ -233,7 +233,7 @@ describe("the main column", () => {
     const strip = await screen.findByTestId("frt-strip");
     const names = within(strip).getAllByRole("listitem").map((li) => li.firstChild?.textContent);
     expect(names.slice(-3)).toEqual(["Review", "Proof", "Merge"]);
-    expect(strip).toHaveTextContent("you decide");
+    expect(strip).toHaveTextContent("no pull request yet");
   });
 
   it("FRT-FR-LNLO, FRT-FR-HBBT, FRT-FR-ZYLZ: a question renders the answering surface with Ask @agent and the checkpoint line", async () => {

@@ -150,7 +150,10 @@ export function startEditRedirectSession(): () => void {
   };
   keep(onEditRedirectChanged(() => void readEditRedirect()));
   keep(onWorkStreamsChanged(() => void refreshRemoved()));
-  void readEditRedirect();
+  // The first read waits for the first need: the edit gate reads the choice
+  // when a file of a main branch opens, so a project that never edits on a main
+  // branch sends no call. A choice of another project is not kept.
+  publish({ known: false, redirect: null, removed: new Set() });
   return () => {
     stopped = true;
     watching = Math.max(0, watching - 1);
@@ -185,4 +188,9 @@ export function takeEditorFocus(key: string): boolean {
   if (focusKey !== key) return false;
   focusKey = null;
   return true;
+}
+
+/** For tests: the project no longer lists this stream. */
+export function setStreamRemovedForTest(streamId: string): void {
+  snapshot = { ...snapshot, removed: new Set([...snapshot.removed, streamId]) };
 }

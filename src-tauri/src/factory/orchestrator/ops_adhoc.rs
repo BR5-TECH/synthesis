@@ -13,8 +13,8 @@ use crate::logging::LogBuffer;
 use super::effects::FactoryEffects;
 use super::fingerprint::adhoc_fingerprint;
 use super::model::FactoryItem;
-use super::ops_items::{after_change, require_known};
 use super::oplog::Op;
+use super::ops_items::{after_change, require_known};
 use super::snapshot::Snapshot;
 use super::store::{update, AdhocRecord, Approval};
 

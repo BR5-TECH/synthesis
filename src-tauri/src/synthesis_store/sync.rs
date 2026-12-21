@@ -160,17 +160,15 @@ pub fn push_branch(
     options.remote_callbacks(callbacks);
     // No leading plus: the refspec never forces.
     let refspec = format!("refs/heads/{BRANCH}:refs/heads/{BRANCH}");
-    remote
-        .push(&[refspec.as_str()], Some(&mut options))
-        .map_err(|e| {
-            if e.code() == git2::ErrorCode::NotFastForward
-                || e.message().to_lowercase().contains("fast-forward")
-            {
-                PushError::Rejected
-            } else {
-                PushError::Failed(crate::git::classify_transfer_error(&e))
-            }
-        })?;
+    remote.push(&[refspec.as_str()], Some(&mut options)).map_err(|e| {
+        if e.code() == git2::ErrorCode::NotFastForward
+            || e.message().to_lowercase().contains("fast-forward")
+        {
+            PushError::Rejected
+        } else {
+            PushError::Failed(crate::git::classify_transfer_error(&e))
+        }
+    })?;
     drop(options);
     if rejection.borrow().is_some() {
         return Err(PushError::Rejected);
@@ -203,7 +201,14 @@ pub enum JoinOutcome {
 
 /// Join `refs/remotes/<remote>/synthesis` into the local branch, in the hidden
 /// worktree. The caller fetched the remote branch before.
+///
+/// A write can land in the worktree while the caller waited for the network.
+/// The join commits it first, so it is part of the branch and no checkout
+/// reaches it. The fast-forward then uses a safe checkout: where a file is
+/// dirty and the remote changes it, the join fails, and the next tick commits
+/// the file and tries again.
 pub fn join_remote(repo: &Repository, remote_name: &str) -> Result<JoinOutcome, String> {
+    commit_all(repo)?;
     let theirs = repo
         .find_reference(&format!("refs/remotes/{remote_name}/{BRANCH}"))
         .map_err(|e| format!("remote branch: {e}"))?;
@@ -214,13 +219,7 @@ pub fn join_remote(repo: &Repository, remote_name: &str) -> Result<JoinOutcome, 
         return Ok(JoinOutcome::UpToDate);
     }
     if analysis.is_fast_forward() {
-        let mut local = repo
-            .find_reference(&format!("refs/heads/{BRANCH}"))
-            .map_err(|e| format!("local branch: {e}"))?;
-        local.set_target(annotated.id(), "synthesis: fast-forward").map_err(|e| e.to_string())?;
-        let mut checkout = git2::build::CheckoutBuilder::new();
-        checkout.force();
-        repo.checkout_head(Some(&mut checkout)).map_err(|e| format!("checkout: {e}"))?;
+        fast_forward_safely(repo, annotated.id())?;
         return Ok(JoinOutcome::FastForwarded);
     }
     let mut merge_options = git2::MergeOptions::new();
@@ -253,6 +252,23 @@ pub fn join_remote(repo: &Repository, remote_name: &str) -> Result<JoinOutcome, 
     Ok(JoinOutcome::Merged)
 }
 
+/// Move the local branch and the worktree to `target`, which holds the local
+/// tip. A file that differs from the local tip and that the move would change
+/// stops it with an error, and nothing is overwritten. The files are updated
+/// before the branch moves, so a failed checkout leaves the branch where it was.
+fn fast_forward_safely(repo: &Repository, target: git2::Oid) -> Result<(), String> {
+    let commit = repo.find_commit(target).map_err(|e| format!("remote commit: {e}"))?;
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout.safe();
+    repo.checkout_tree(commit.as_object(), Some(&mut checkout))
+        .map_err(|e| format!("checkout: {e}"))?;
+    let mut local = repo
+        .find_reference(&format!("refs/heads/{BRANCH}"))
+        .map_err(|e| format!("local branch: {e}"))?;
+    local.set_target(target, "synthesis: fast-forward").map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// What one push step ended in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PushEnd {
@@ -273,7 +289,9 @@ pub fn push_step(store_dir: &Path, remote_name: &str, token: Option<&str>) -> Pu
             let ref_conflict = open_store(store_dir)
                 .map(|repo| super::repo::remote_has_legacy_refs(&repo, remote_name, token))
                 .unwrap_or(false);
-            PushEnd::Failed(if ref_conflict { "remote_ref_conflict" } else { reason.as_str() }.into())
+            PushEnd::Failed(
+                if ref_conflict { "remote_ref_conflict" } else { reason.as_str() }.into(),
+            )
         }
         other => other,
     }

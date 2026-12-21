@@ -488,7 +488,10 @@ fn no_open_project_reads_identically_from_every_tool() {
     let ask = block_on(
         ask_user_comment::AskUserCommentTool::new(
             handle2,
-            crate::agent_conversations::OwnedRoots::new(crate::fs::RootFs::for_root(std::env::temp_dir()), crate::fs::RootFs::for_root(std::env::temp_dir())),
+            crate::agent_conversations::OwnedRoots::new(
+                crate::fs::RootFs::for_root(std::env::temp_dir()),
+                crate::fs::RootFs::for_root(std::env::temp_dir()),
+            ),
             crate::agent_conversations::ConversationOrigin::stub_artifact(
                 "no-project",
                 "a.md",

@@ -258,7 +258,7 @@ describe("the Create a PR window at the App seam", () => {
         id: "w1",
         projectKey: "p",
         name: "editor work",
-        branch: "synthesis/stream/editor-work",
+        branch: "synthesis-work/stream/editor-work",
         worktreePath: "/data/w/w1",
         baseBranch: "main",
         baseRevision: "abc",
@@ -297,7 +297,7 @@ describe("the Create a PR window at the App seam", () => {
     await screen.findByTestId("create-pr-window");
     expect(screen.queryByTestId("stream-menu")).toBeNull();
     expect(screen.getByLabelText("Title")).toHaveValue("editor work");
-    expect(screen.getByTestId("create-pr-head")).toHaveTextContent("synthesis/stream/editor-work");
+    expect(screen.getByTestId("create-pr-head")).toHaveTextContent("synthesis-work/stream/editor-work");
     expect(screen.getByLabelText("Base branch")).toHaveValue("main");
   });
 

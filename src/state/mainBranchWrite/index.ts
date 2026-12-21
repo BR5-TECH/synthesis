@@ -6,7 +6,7 @@ export * from "./requests";
 export * from "./flow";
 export * from "./wording";
 export * from "./editGate";
-export { changeWhereEditsGo, setRedirectApplier, type EditTarget, type RedirectApplier } from "./redirectChoice";
+export { applyRedirect, changeWhereEditsGo, setRedirectApplier, type EditTarget, type RedirectApplier } from "./redirectChoice";
 
 import { notMainReads, setBranchWriteGuardReadsForTest } from "./reads";
 import { resetMainBranchWriteRequestsForTest } from "./requests";

@@ -398,5 +398,3 @@ fn the_event_carries_an_entry_when_one_becomes_visible_and_null_when_one_is_with
     assert_eq!(events.len(), 1);
     assert_eq!(events[0]["entry"]["seq"], 3);
 }
-
-

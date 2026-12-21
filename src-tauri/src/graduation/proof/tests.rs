@@ -158,7 +158,6 @@ fn merge_data(pull: Option<PullMergeSubject>) -> GraduationMergeData {
         stream_tip: "c".repeat(40),
         merge_base: "a".repeat(40),
         snapshot_commit: "d".repeat(40),
-        publication: crate::streams::StreamMergePublication::Uncommitted,
         changed_paths: Vec::new(),
         unresolved_paths: Vec::new(),
         conflicts: Vec::new(),

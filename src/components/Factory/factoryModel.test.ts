@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import type { FactoryItem } from "../../types";
+import type { FactoryItem, InboxItem } from "../../types";
 import type { ReconcileFinding, ReconcileFindingKind } from "../../types/reconcile";
 import { factoryState, gaps, hldIndex, inboxItem, item, plan, spend } from "../../test/factoryFixtures";
 import {
@@ -19,8 +19,10 @@ import {
   spendAmount,
   spendTooltip,
 } from "./factoryModel";
-import { inboxRoute, keepSelection, sections, KIND_LOOK } from "./inboxModel";
-import { chipRoute, lanesOf, movedPriority, queueMilestone, statusWord, toneOf } from "./queueModel";
+import { inboxRoute, keepSelection, mergeFacts, sections, KIND_LOOK } from "./inboxModel";
+import { tabLabel } from "./tabs/frtModel";
+import { citation, isAdhoc, itemName, taskLabels } from "./tabs/tabModel";
+import { adhocRoute, adhocRows, chipRoute, lanesOf, movedPriority, queueMilestone, statusWord, toneOf } from "./queueModel";
 
 const NO_GAPS = { unplanned: [], changedSincePlanned: [], offHld: [], unknownCitations: [] };
 
@@ -290,6 +292,43 @@ describe("inboxModel", () => {
   });
 });
 
+describe("ad-hoc items and pull requests", () => {
+  it("INB-FR-OYWQ: a merge row names PR open, PR closed, or no PR; a row whose answer has no field names none", () => {
+    const words = (extra: Partial<InboxItem>) => mergeFacts(inboxItem("m", "merge", extra));
+    expect(words({ pullRequestState: "open" })).toContain("PR open");
+    expect(words({ pullRequestState: "closed" })).toContain("PR closed");
+    expect(words({ pullRequestState: null })).toContain("no PR");
+    expect(words({})).toEqual([]);
+    expect(mergeFacts(inboxItem("q", "failed_run", { pullRequestState: "open" }))).toEqual([]);
+  });
+
+  it("WQU-FR-TSFA: adhocRows lists the ad-hoc items in queue order and leaves plan items out", () => {
+    const state = factoryState({
+      items: [item("t1", "task"), item("AH-1", "adhoc", { name: "A" }), item("AH-2", "adhoc", { name: "B" })],
+      order: ["t1", "AH-2", "AH-1"],
+    });
+    expect(adhocRows(state).map((r) => [r.itemId, r.name])).toEqual([["AH-2", "B"], ["AH-1", "A"]]);
+    expect(adhocRows(state, (i) => i.itemId !== "AH-2").map((r) => r.itemId)).toEqual(["AH-1"]);
+  });
+
+  it("WQU-FR-IURY, WQU-FR-OPQG: the route of an ad-hoc chip is none for to approve and for an item with no run", () => {
+    const row = (extra: Partial<FactoryItem>) => adhocRows(factoryState({ items: [item("AH-1", "adhoc", extra)], order: ["AH-1"] }))[0];
+    expect(adhocRoute(row({ status: "not_approved", approval: "scope_changed", runs: ["r"] }).chip)).toBeNull();
+    expect(adhocRoute(row({ status: "ready" }).chip)).toBeNull();
+    expect(row({ approval: "scope_changed", status: "not_approved" }).scopeChanged).toBe(true);
+    expect(adhocRoute(row({ status: "awaiting_author", runs: ["r"] }).chip)).toEqual({ kind: "run", runId: "r", view: "question" });
+  });
+
+  it("FRT-FR-AHWO, MGD-FR-CPMO: an ad-hoc item is labelled with its id and has the mark off-HLD", () => {
+    const state = factoryState({ items: [item("AH-4", "adhoc", { name: "Fix" })], order: ["AH-4"] });
+    const labels = taskLabels(state, plan());
+    expect(citation(state.items[0], labels.get("AH-4") ?? "")).toBe("AH-4");
+    expect(isAdhoc(state.items[0])).toBe(true);
+    expect(itemName(plan(), state, "AH-4")).toBe("Fix");
+    expect(tabLabel("AH-4", null, true)).toBe("Run AH-4 · off-HLD");
+  });
+});
+
 describe("queueModel", () => {
   it("WQU-FR-PEJC: the selected milestone, else the current one", () => {
     expect(queueMilestone("m2", "m1")).toBe("m2");
@@ -308,16 +347,29 @@ describe("queueModel", () => {
     expect(word({ status: "held" })).toBe("held");
     expect(word({ status: "awaiting_author" })).toBe("asks");
     expect(word({ status: "failed" })).toBe("failed");
-    expect(word({ status: "awaiting_merge" })).toBe("merge");
+    expect(word({ status: "awaiting_merge" })).toBe("no PR");
+    const pullRequest = (state: "open" | "merged" | "closed" | null) => ({
+      runId: "r",
+      state: "completed",
+      pass: 1,
+      phase: "work" as const,
+      proof: null,
+      pullRequest: state,
+    });
+    expect(word({ status: "awaiting_merge", latestRun: pullRequest("open") })).toBe("PR open");
+    expect(word({ status: "awaiting_merge", latestRun: pullRequest("closed") })).toBe("PR closed");
+    expect(word({ status: "awaiting_merge", latestRun: pullRequest(null) })).toBe("no PR");
     expect(word({ status: "merged" })).toBe("merged");
     expect(word({ status: "dropped" })).toBe("dropped");
     const run = (phase: "work" | "review" | "proof") => ({ runId: "r", state: "running", pass: 3, phase, proof: null });
     expect(word({ status: "running", latestRun: run("work") })).toBe("pass 3");
     expect(word({ status: "running", latestRun: run("review") })).toBe("review");
     expect(word({ status: "running", latestRun: run("proof") })).toBe("review");
-    expect([toneOf("asks"), toneOf("failed"), toneOf("merge"), toneOf("merged"), toneOf("ready")]).toEqual([
+    expect([toneOf("asks"), toneOf("failed"), toneOf("PR open"), toneOf("PR closed"), toneOf("no PR"), toneOf("merged"), toneOf("ready")]).toEqual([
       "danger",
       "danger",
+      "accent",
+      "accent",
       "accent",
       "ok",
       null,
@@ -328,7 +380,7 @@ describe("queueModel", () => {
     const lanes = lanesOf(factoryState(), plan(), "m1");
     expect(lanes.map((l) => l.itemId)).toEqual(["f1", "f2", "x1", "x2"]);
     const [f1, f2, x1, x2] = lanes;
-    expect(f1.chips.map((c) => `${c.label} ${c.word}`)).toEqual(["T1 merge", "T2 waits T1"]);
+    expect(f1.chips.map((c) => `${c.label} ${c.word}`)).toEqual(["T1 no PR", "T2 waits T1"]);
     expect(f2).toMatchObject({ toApprove: true, tasksToApprove: 0 });
     expect(x1).toMatchObject({ kind: "defect", offHld: true });
     expect(x1.chips[0]).toMatchObject({ word: "failed", tone: "danger", label: "Decline text" });

@@ -10,7 +10,8 @@ use std::sync::Arc;
 use super::*;
 use crate::openspec::tests::{ok, FakeProbe, FakeRunner, CLI};
 use crate::openspec::{OpenSpecRunner, ProcessError, ProcessOutput};
-use crate::streams::{StreamMergePublication, StreamMergeResult, WorkStream};
+use crate::openspec_archive::ArchivedChange;
+use crate::streams::WorkStream;
 
 /// The date the fake CLI archives under.
 pub(super) const DATE: &str = "2026-11-11";
@@ -243,30 +244,44 @@ pub(super) fn ended_run(
     run
 }
 
-/// A merge of the stream, with the queue not offered a start.
-pub(super) fn merge(
+/// The archive step of the pull request end of the stream, with the queue not
+/// offered a start. It answers the changes it archived, or the line form of
+/// its refusal.
+pub(super) fn archive(fx: &Fixture, stream: &WorkStream) -> Result<Vec<ArchivedChange>, String> {
+    archive_raw(fx, stream).map_err(String::from)
+}
+
+/// The same, with the refusal as the pull request end gives it: a content
+/// refusal carries the notice of OFP-FR-ETEN, given after the step has released
+/// every guard (OFP-FR-QLQJ, OFP-FR-MQGG).
+pub(super) fn archive_raw(
     fx: &Fixture,
     stream: &WorkStream,
-    publication: StreamMergePublication,
-) -> Result<StreamMergeResult, String> {
-    fx.app.state::<GraduationState>().set_loop_enabled(false);
-    let result = crate::streams::merge_work_stream_blocking(&fx.app, &stream.id, publication);
-    fx.app.state::<GraduationState>().set_loop_enabled(true);
-    result.map_err(String::from)
-}
-
-/// A merge of the stream that is refused, with the refusal as the command
-/// rejects it, so a test can read its form (OFP-FR-QLQJ).
-pub(super) fn merge_refusal(fx: &Fixture, stream: &WorkStream) -> crate::openspec::Refusal {
+) -> Result<Vec<ArchivedChange>, crate::openspec::Refusal> {
     fx.app.state::<GraduationState>().set_loop_enabled(false);
     let result =
-        crate::streams::merge_work_stream_blocking(&fx.app, &stream.id, commit_publication());
+        crate::openspec_archive::archive_stream_changes(&fx.app, stream).map_err(|refusal| {
+            match refusal {
+                crate::openspec::Refusal::OpenSpec(mut failure) => {
+                    if let Some(change) = failure.change.clone() {
+                        crate::openspec_archive::give_merge_notice(
+                            &fx.app, &stream.id, &change, &failure,
+                        )
+                        .apply_to(&mut failure);
+                    }
+                    crate::openspec::Refusal::OpenSpec(failure)
+                }
+                other => other,
+            }
+        });
     fx.app.state::<GraduationState>().set_loop_enabled(true);
-    result.expect_err("the merge is refused")
+    result
 }
 
-pub(super) fn commit_publication() -> StreamMergePublication {
-    StreamMergePublication::Commit { message: "Land the stream".into() }
+/// An archive that is refused, with the refusal as the pull request end gives
+/// it, so a test can read its form (OFP-FR-QLQJ).
+pub(super) fn merge_refusal(fx: &Fixture, stream: &WorkStream) -> crate::openspec::Refusal {
+    archive_raw(fx, stream).expect_err("the archive is refused")
 }
 
 /// The tip of a branch of the project's repository.

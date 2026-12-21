@@ -180,7 +180,7 @@ pub fn create_work_stream<R: tauri::Runtime>(
         created_at: crate::notes::now_rfc3339(),
         busy_run_id: None,
         is_missing: false,
-        // WKS-FR-KCTR: an omitted flag makes a stream that is not temporary.
+        // an omitted flag makes a stream that is not temporary.
         temporary: temporary.unwrap_or(false),
         pull_request: None,
     };
@@ -370,10 +370,9 @@ pub fn delete_work_stream<R: tauri::Runtime>(
 /// Read from the stream record, which holds the newest pull request of the
 /// stream's runs (RPR-FR-LXUO), and opens no run record.
 pub fn pull_request_merged(stream: &WorkStream) -> bool {
-    stream
-        .pull_request
-        .as_ref()
-        .is_some_and(|pull_request| pull_request.state == crate::graduation::PullRequestState::Merged)
+    stream.pull_request.as_ref().is_some_and(|pull_request| {
+        pull_request.state == crate::graduation::PullRequestState::Merged
+    })
 }
 
 /// WKS-FR-EIBC: the removal itself, on the calling thread.

@@ -121,7 +121,7 @@
 }
 .fac-lane:hover { background: var(--bg-hover); }
 .fac-lane:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
-.fac-lane[data-kind="defect"] { border: 1px dashed var(--border-2); }
+.fac-lane[data-kind="defect"], .fac-lane[data-kind="adhoc"] { border: 1px dashed var(--border-2); }
 .fac-lane[data-moved="true"] { background: var(--accent-soft); }
 /* WQU-FR-BQRD: a feature delivered outside the Factory reads as finished, not as work. */
 .fac-lane[data-delivered="true"] .fac-lane__name { color: var(--fg-3); }

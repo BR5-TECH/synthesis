@@ -13,6 +13,7 @@
 import { useEffect, useRef, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 
 import { logInfo, logWarn } from "../../logging";
+import { startEditRedirectSession } from "../../state/editRedirect";
 import type { EditSessionStore } from "../../state/editSessions";
 import {
   editRedirectSnapshot,
@@ -38,6 +39,9 @@ export interface EditRedirectTabsDeps {
   activateTab: (id: string) => void;
   setPinnedTabs: Dispatch<SetStateAction<ReadonlySet<string>>>;
   sessions: EditSessionStore;
+  /** Whether the project window shows the IDE. */
+  active?: boolean;
+  projectPath?: string | null;
 }
 
 const isEditorTab = (t: Tab) => (t.kind === undefined || t.kind === "editor") && !!t.artifactId;
@@ -65,6 +69,12 @@ export function redirectedTab(tab: Tab, path: string, redirect: EditRedirect, br
 export function useEditRedirectTabs(deps: EditRedirectTabsDeps): void {
   const live = useRef(deps);
   live.current = deps;
+
+  // EDR-FR-JZVG / EDR-FR-SIZE: follow the edit redirect of the open project.
+  useEffect(() => {
+    if (!deps.active) return;
+    return startEditRedirectSession();
+  }, [deps.active, deps.projectPath]);
 
   useEffect(() => {
     setRedirectApplier((redirect, key, branch) => {

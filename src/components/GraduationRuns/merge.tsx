@@ -1,12 +1,12 @@
 /**
- * What a merge run's region says that a draft run's does not
- * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-NWEC,
+ * What a pull run's region says that a draft run's does not
+ * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-PRNW,
  * GRU-FR-AJGM, GRU-FR-JRMA, and
  * `../../../specifications/ui/GEA-graduation-escalation-answering.md`
  * GEA-FR-WQZH).
  *
- * Three small parts: the publication choice the run holds, the paths the merge
- * changes with the ones Git could not settle named, and — once the run is
+ * Three small parts: the strategy the run holds, the paths the pull changes
+ * with the ones Git could not settle named, and — once the run is
  * `completed` — the result that landed. Every text here is read text: a path
  * opens nothing, and the author's commit message renders as escaped text
  * (GRU-FR-MRPE).
@@ -15,14 +15,13 @@
 import {
   fateByPath,
   mergeResultSentence,
-  publicationSentence,
   pullStrategySentence,
   shortCommit,
 } from "../../state/graduation";
 import type { GraduationRun } from "../../types";
 import { PathListSection } from "./changeSet";
 
-/** GRU-FR-NWEC: the publication choice the run holds. */
+/** GRU-FR-PRNW: the strategy a pull run holds. */
 export function MergePublication({
   run,
   testId = "graduation-merge-publication",
@@ -41,21 +40,7 @@ export function MergePublication({
       </p>
     );
   }
-  const publication = merge.publication;
-  return (
-    <p
-      className="t-meta graduation__merge-publication"
-      data-testid={testId}
-    >
-      Publication: {publicationSentence(publication)}
-      {publication.kind === "commit" && (
-        <>
-          {" "}
-          Message: <q>{publication.message}</q>
-        </>
-      )}
-    </p>
-  );
+  return null;
 }
 
 /**

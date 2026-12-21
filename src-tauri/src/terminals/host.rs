@@ -108,7 +108,10 @@ mod tests {
         assert_eq!(command.cwd, "/repo/wt");
         assert!(command.env.iter().any(|(k, v)| k == "TERM" && v == "xterm-256color"));
         assert!(command.env.iter().any(|(k, v)| k == "COLORTERM" && v == "truecolor"));
-        assert_eq!(command.env.len(), 2);
+        // A host with a UTF-8 locale adds `LANG` (TRS-FR-KMWO); a test must not
+        // depend on which locales the machine has.
+        let lang = usize::from(crate::terminals::locale::terminal_lang().is_some());
+        assert_eq!(command.env.len(), 2 + lang);
     }
 
     // TRS-FR-ASKO, TRS-FR-QDGW: an agent CLI runs with no argument.

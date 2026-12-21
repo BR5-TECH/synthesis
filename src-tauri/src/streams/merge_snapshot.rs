@@ -142,7 +142,7 @@ pub(super) fn capture(
     Ok(Snapshot { commit, merge_base, changed_paths, unresolved_paths, conflicts })
 }
 
-/// WKS-FR-GKPX: the conflicts a text turn cannot reconcile are refused at the
+/// the conflicts a text turn cannot reconcile are refused at the
 /// check, so no run is made for them and nothing is written.
 ///
 /// A conflict that involves a symbolic link or a submodule has no text to mark.

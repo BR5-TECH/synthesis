@@ -580,7 +580,10 @@ fn with_no_project_open_it_gives_the_shared_refusal() {
     let elsewhere = TempDir::new().expect("tempdir");
     let tool = ProposeDraftChangesTool::new(
         closed.handle().clone(),
-        crate::agent_conversations::OwnedRoots::new(crate::fs::RootFs::for_root(elsewhere.path()), crate::fs::RootFs::for_root(elsewhere.path())),
+        crate::agent_conversations::OwnedRoots::new(
+            crate::fs::RootFs::for_root(elsewhere.path()),
+            crate::fs::RootFs::for_root(elsewhere.path()),
+        ),
         ConversationOrigin::stub_draft("t", "d", false),
         agent(),
         Arc::new(AtomicBool::new(false)),

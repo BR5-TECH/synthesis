@@ -67,6 +67,7 @@ mod permissions;
 pub mod plan_updates;
 mod pr_summary;
 pub mod proof;
+mod pull_request_end;
 mod queue;
 mod read_failure;
 mod record;
@@ -97,7 +98,7 @@ pub use landings::*;
 pub use live_turn::{LiveBackend, LiveTurn, PendingPermission, SteeringEntry};
 pub use logs::{GraduationLogIndexes, GraduationLogStream};
 pub use merge_run::{
-    enqueue_merge_run, pull_title, reclaim_ended_merge_run, GraduationMergeData,
+    enqueue_merge_run, pull_title, reclaim_ended_merge_run, update_title, GraduationMergeData,
     GraduationMergeResult, MergePublished, MergeRunRequest, PullMergeSubject, PullSource,
     MERGE_PASS_BUDGET,
 };
@@ -108,10 +109,10 @@ pub use observability::{
 };
 pub use permissions::*;
 pub use pr_summary::*;
+pub use pull_request_end::*;
 pub use queue::{
-    any_run_active,
-    agent_work_run_on_stream, draft_graduation, draft_graduation_stands, holder_of_queue,
-    latest_run_for, live_run_on_worktree, load_queue, next_eligible,
+    agent_work_run_on_stream, any_run_active, draft_graduation, draft_graduation_stands,
+    holder_of_queue, latest_run_for, live_run_on_worktree, load_queue, next_eligible,
     position_in_queue, project_queue, queue_of, queued_counts_by_stream,
     require_no_running_graduation, require_unlocked_draft, slot_holders, streams_with_runs,
 };

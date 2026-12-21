@@ -388,6 +388,7 @@ mod merge_snapshot_tests;
 mod merge_support;
 mod pull_apply_tests;
 mod pull_reconcile;
+mod pull_request_removal;
 mod pull_support;
 mod push_checkout;
 mod removal;

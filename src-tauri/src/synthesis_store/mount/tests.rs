@@ -1,0 +1,216 @@
+//! The open-time decision, run through [`mount_with_base`] against a temporary
+//! repository and a mock application.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use tauri::Manager;
+
+use super::*;
+use crate::project::ProjectState;
+use crate::synthesis_store::migration::tests::{legacy_world, tracked};
+use crate::synthesis_store::repo::{create_orphan_branch, ensure_worktree, local_tip};
+use crate::synthesis_store::tests::{add_bare_remote, init_repo, World};
+use crate::synthesis_store::{journal_path_in, MigrationBlocker};
+
+const DRAFT: &str = ".synthesis/drafts/Core/1a0773af064-0000-5406e765/draft.toml";
+
+/// A mock application with the project of `world` open.
+struct Opened {
+    app: tauri::App<tauri::test::MockRuntime>,
+}
+
+fn open(world: &World) -> Opened {
+    let app = tauri::test::mock_app();
+    let access = crate::fs::FsAccess::builder()
+        .allow_root(&world.repo_path)
+        .allow_root(&world.base)
+        .build()
+        .map(Arc::new)
+        .expect("file instance");
+    let project = ProjectState::default();
+    project.set_root_with_access(world.repo_path.clone(), Some(access));
+    app.manage(project);
+    app.manage(SynthesisState::default());
+    Opened { app }
+}
+
+impl Opened {
+    fn project(&self) -> tauri::State<'_, ProjectState> {
+        self.app.state::<ProjectState>()
+    }
+
+    fn mount(&self, world: &World) {
+        mount_with_base(self.app.handle(), Some(world.base.clone()));
+    }
+
+    fn status(&self) -> super::super::status::SynthesisStatus {
+        self.app.state::<SynthesisState>().status()
+    }
+
+    fn stop(&self) {
+        self.app.state::<SynthesisState>().install_worker(None);
+    }
+}
+
+/// The state after migration steps 1 and 2: the stream branches renamed and the
+/// orphan branch made.
+fn stop_after_the_branch(world: &World) {
+    let repo = world.repo();
+    migration::rename_legacy_refs(&repo, &|_| {}).unwrap();
+    create_orphan_branch(&repo).unwrap();
+    write_journal(world, "create_branch");
+}
+
+fn write_journal(world: &World, step: &str) {
+    let journal = journal_path_in(&world.base, &world.repo_path);
+    std::fs::create_dir_all(journal.parent().unwrap()).unwrap();
+    std::fs::write(journal, format!("step = \"{step}\"\n")).unwrap();
+}
+
+fn journal_exists(world: &World) -> bool {
+    journal_path_in(&world.base, &world.repo_path).exists()
+}
+
+// SBM-FR-XHIC, SBM-FR-UJEC: the branch exists and the copy did not start. The
+// open resumes the migration and does not mount the empty worktree.
+#[test]
+fn a_journal_after_the_branch_resumes_and_moves_the_drafts() {
+    let world = legacy_world();
+    stop_after_the_branch(&world);
+    let opened = open(&world);
+
+    opened.mount(&world);
+    opened.stop();
+
+    assert_eq!(
+        tracked(&world.repo(), ".synthesis/"),
+        vec![".synthesis/proofs/run/proof.md".to_string()],
+        "the moved paths left the author's branch"
+    );
+    let store_root = opened.project().store_root().expect("the storage root is the worktree");
+    assert!(store_root.join(DRAFT).exists(), "the drafts are readable in the storage root");
+    assert!(!world.repo_path.join(DRAFT).exists());
+    assert!(!journal_exists(&world));
+    assert_eq!(opened.status().migration.state, MigrationPhase::Done);
+}
+
+// SBM-FR-XHIC, SBM-FR-UJEC: a resume that cannot run leaves the content root
+// as the storage root, and every draft stays where it can be read.
+#[test]
+fn a_blocked_resume_keeps_the_content_root_as_the_storage_root() {
+    let world = legacy_world();
+    stop_after_the_branch(&world);
+    let head = world.repo().head().unwrap().peel_to_commit().unwrap().id();
+    world.repo().set_head_detached(head).unwrap();
+    let opened = open(&world);
+
+    opened.mount(&world);
+
+    assert_eq!(opened.project().store_root(), None);
+    let synthesis = opened.project().require_synthesis_root().unwrap();
+    assert_eq!(synthesis.path(), world.repo_path.as_path());
+    assert!(world.repo_path.join(DRAFT).exists(), "the draft is still in the content root");
+    assert_eq!(opened.status().migration.state, MigrationPhase::Blocked);
+    assert!(journal_exists(&world), "the journal stays for the next open");
+}
+
+// SBM-FR-XHIC: the interruption came after the commit on the author's branch.
+// The moved files are untracked copies, and the resume removes them.
+#[test]
+fn a_journal_after_the_removal_commit_resumes_and_cleans_up() {
+    let world = legacy_world();
+    stop_after_the_branch(&world);
+    let primary = world.repo();
+    let store_dir = world.store_dir();
+    ensure_worktree(world.content.access(), &primary, &store_dir).unwrap();
+    let store = world.content.rerooted(store_dir.clone());
+    migration::copy_moved_set(&world.content, &store).unwrap();
+    crate::drafts::git_storage::ensure_git_files(&store).unwrap();
+    crate::synthesis_store::sync::commit_all(&repo::open_store(&store_dir).unwrap()).unwrap();
+    let journal = journal_path_in(&world.base, &world.repo_path);
+    let noop = |_: &str| {};
+    let renamed = |_: &[(String, String)]| {};
+    let input = Input {
+        content: &world.content,
+        offset: std::path::Path::new(""),
+        primary: &primary,
+        author: &primary,
+        store_dir: &store_dir,
+        journal: &journal,
+        run_active: false,
+        progress: &noop,
+        on_renamed: &renamed,
+    };
+    migration::remove_from_author_branch(&input).unwrap();
+    write_journal(&world, "remove_from_author_branch");
+    assert!(world.repo_path.join(DRAFT).exists(), "the copy is still in the checkout");
+    let opened = open(&world);
+
+    opened.mount(&world);
+    opened.stop();
+
+    assert!(!world.repo_path.join(DRAFT).exists(), "the cleanup ran");
+    assert!(opened.project().store_root().is_some());
+    assert!(!journal_exists(&world));
+    assert_eq!(opened.status().migration.state, MigrationPhase::Done);
+}
+
+// SBM-FR-XHIC: a journal that names `done` is a leftover. It is removed and the
+// branch is mounted as it is.
+#[test]
+fn a_finished_journal_is_removed_and_the_branch_is_mounted() {
+    let world = legacy_world();
+    let opened = open(&world);
+    opened.mount(&world);
+    opened.stop();
+    write_journal(&world, "done");
+
+    opened.mount(&world);
+    opened.stop();
+
+    assert!(!journal_exists(&world));
+    assert!(opened.project().store_root().is_some());
+}
+
+// SBM-FR-RPHN: adoption renames the local refs under `synthesis/` before the
+// fetch, and drops the remote-tracking refs that would block the branch.
+#[test]
+fn adoption_renames_the_legacy_refs_before_it_fetches() {
+    let world = World::new();
+    let repo = world.repo();
+    let bare = add_bare_remote(&repo, world.dir.path());
+    let colleague_dir: PathBuf = world.dir.path().join("colleague-repo");
+    std::fs::create_dir_all(&colleague_dir).unwrap();
+    let colleague = init_repo(&colleague_dir);
+    create_orphan_branch(&colleague).unwrap();
+    colleague.remote("origin", bare.to_str().unwrap()).unwrap();
+    colleague
+        .find_remote("origin")
+        .unwrap()
+        .push(&["refs/heads/synthesis:refs/heads/synthesis"], None)
+        .unwrap();
+    let head = repo.head().unwrap().peel_to_commit().unwrap();
+    repo.branch("synthesis/stream/x", &head, false).unwrap();
+    repo.reference("refs/remotes/origin/synthesis/stream/x", head.id(), false, "test").unwrap();
+    let opened = open(&world);
+
+    opened.mount(&world);
+    opened.stop();
+
+    let repo = world.repo();
+    assert!(repo.find_reference("refs/heads/synthesis-work/stream/x").is_ok());
+    assert!(repo.find_reference("refs/heads/synthesis/stream/x").is_err());
+    assert!(repo.find_reference("refs/remotes/origin/synthesis/stream/x").is_err());
+    assert!(local_tip(&repo).is_some(), "the remote branch is adopted");
+    assert_eq!(opened.status().migration.state, MigrationPhase::Adopted);
+    assert!(opened.project().store_root().is_some());
+}
+
+// SBM-FR-RPHN, SBM-FR-WEXC: a run that is active blocks the rename.
+#[test]
+fn a_blocker_names_what_the_author_must_do() {
+    let blocker: MigrationBlocker = migration::run_active_blocker();
+    assert_eq!(blocker.code, migration::RUN_ACTIVE);
+    assert!(!blocker.message.is_empty() && !blocker.action.is_empty());
+}

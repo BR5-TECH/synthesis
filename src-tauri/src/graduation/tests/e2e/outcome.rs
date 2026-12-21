@@ -50,11 +50,6 @@ pub(crate) struct Outcome {
     /// GTE-FR-YAEB: the runs the production queue was offered a dispatch for
     /// during the last act, each with whether its stream was free.
     pub(super) offered: Vec<(String, bool)>,
-    /// GTE-FR-TNZF: what the last request of a merge answered.
-    pub(super) merge_answer: Option<Result<crate::streams::StreamMergeResult, String>>,
-    /// OFP-FR-MQGG: the `OpenSpecFailure` of the last merge refusal, where it
-    /// was one.
-    pub(super) merge_failure: Option<crate::openspec::OpenSpecFailure>,
 }
 
 impl Outcome {

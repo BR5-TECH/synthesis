@@ -229,7 +229,10 @@ mod tests {
             fetched_summary(&t, &applied),
             "The agent pushed 3 commits to synthesis-work/exchange/r1 (0123456..fedcba9)"
         );
-        assert_eq!(applied_summary(&t, &applied), "Applied 5 files from synthesis-work/exchange/r1");
+        assert_eq!(
+            applied_summary(&t, &applied),
+            "Applied 5 files from synthesis-work/exchange/r1"
+        );
         let none = ExchangeApplied { commits: 0, files: 0, tip: t.base_commit.clone() };
         assert_eq!(
             fetched_summary(&t, &none),

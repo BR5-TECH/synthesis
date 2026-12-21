@@ -8,9 +8,6 @@
  */
 
 import type {
-  GraduationRunState,
-  StreamMergeResult,
-  StreamMergeRunLink,
   StreamUpdateCommit,
   StreamUpdateRecord,
   StreamUpdateState,
@@ -23,14 +20,13 @@ export function stream(over: Partial<WorkStreamSummary["stream"]> = {}) {
     id: "w1",
     projectKey: "p",
     name: "editor work",
-    branch: "synthesis/stream/editor-work",
+    branch: "synthesis-work/stream/editor-work",
     worktreePath: "/data/w/w1",
     baseBranch: "main",
     baseRevision: "abc",
     createdAt: "2026-05-01T00:00:00Z",
     busyRunId: null,
     isMissing: false,
-    temporary: false,
     ...over,
   };
 }
@@ -43,7 +39,6 @@ export function summary(
     baseTipRevision?: string;
     missingCommits?: StreamUpdateCommit[];
     queuedRunCount?: number;
-    mergeRun?: StreamMergeRunLink | null;
     update?: StreamUpdateRecord | null;
     branchMissing?: boolean;
   } = {},
@@ -62,9 +57,6 @@ export function summary(
       counts.missingCommits ??
       Array.from({ length: behindBase }, (_, index) => missingCommit(index)),
     queuedRunCount: counts.queuedRunCount ?? 0,
-    // WKS-FR-KHJS: the listing carries `mergeRun` as null where the stream has
-    // none; a fixture omits the key, which a reader treats the same way.
-    ...(counts.mergeRun ? { mergeRun: counts.mergeRun } : {}),
     ...(counts.update ? { update: counts.update } : {}),
     branchMissing: counts.branchMissing ?? false,
   };
@@ -139,43 +131,4 @@ export function updateAskedOnce(): StreamUpdateRecord {
       ],
     },
   });
-}
-
-/** WKS-FR-KHJS: a stream's merge run, as the listing links it. */
-export function mergeRunLink(
-  state: GraduationRunState,
-  over: Partial<StreamMergeRunLink> = {},
-): StreamMergeRunLink {
-  return {
-    runId: "run-merge-1",
-    name: "Merge editor work",
-    state,
-    ...over,
-  };
-}
-
-/** WKS-FR-QNHF: what a merge call answers when Git settled it with no run. */
-export function mergedResult(
-  over: Partial<Extract<StreamMergeResult, { kind: "merged" }>> = {},
-): StreamMergeResult {
-  return {
-    kind: "merged",
-    mergedPaths: ["README.md", "src/a.ts"],
-    commit: null,
-    archived: [],
-    ...over,
-  };
-}
-
-/** WKS-FR-ZLWT: what a merge call answers when a path conflicts. */
-export function conflictedResult(
-  over: Partial<Extract<StreamMergeResult, { kind: "conflicted" }>> = {},
-): StreamMergeResult {
-  return {
-    kind: "conflicted",
-    runId: "run-merge-1",
-    conflictedPaths: ["README.md", "docs/a.md"],
-    archived: [],
-    ...over,
-  };
 }

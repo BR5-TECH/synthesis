@@ -689,7 +689,7 @@ fn a_checkout_that_cannot_be_made_fails_the_run() {
     // `synthesis-work/pr-summary/<run-id>` impossible to create.
     let repo = fx.repo();
     let head = repo.head().unwrap().peel_to_commit().unwrap();
-    repo.branch("synthesis/pr-summary", &head, true).unwrap();
+    repo.branch("synthesis-work/pr-summary", &head, true).unwrap();
 
     let dispatch = ScriptedDispatch::new(Vec::new());
     let done = fx.drive(&run, dispatch.clone());

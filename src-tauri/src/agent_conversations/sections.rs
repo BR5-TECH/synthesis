@@ -487,7 +487,8 @@ fn attachment_reads(
     for draft_id in drafts {
         // A draft that will not read contributes nothing: its references keep the
         // bare line rather than costing the turn its history.
-        let Ok(proposals) = crate::draft_proposals::read_proposal_changes(roots.synthesis, draft_id)
+        let Ok(proposals) =
+            crate::draft_proposals::read_proposal_changes(roots.synthesis, draft_id)
         else {
             continue;
         };

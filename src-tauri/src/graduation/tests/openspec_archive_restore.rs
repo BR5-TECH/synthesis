@@ -1,4 +1,4 @@
-//! The restore of a stream merge whose archive did not complete, and the
+//! The restore of an archive step whose archive did not complete, and the
 //! writes of the CLI outside the folders of an archive
 //! (`OAR-openspec-archive.md` OAR-FR-EUXZ, OAR-FR-KBDD, OAR-FR-BLBJ,
 //! OAR-FR-MSOM), with the OpenSpec CLI faked.
@@ -34,7 +34,7 @@ fn a_half_archive_is_restored_with_every_tracked_file_of_the_change() {
     let before = files(&stream);
     let tip_before = tip(&fx, &stream.branch);
 
-    let refusal = merge(&fx, &stream, commit_publication()).unwrap_err();
+    let refusal = archive(&fx, &stream).unwrap_err();
 
     assert_eq!(refusal, "archive_failed: add-logout: spec_merge_failed");
     assert!(dirty(&stream.worktree()).is_empty(), "{:?}", dirty(&stream.worktree()));
@@ -71,7 +71,7 @@ fn a_commit_that_fails_after_a_real_archive_is_restored() {
     let before = files(&stream);
     let tip_before = tip(&fx, &stream.branch);
 
-    let refusal = merge(&fx, &stream, commit_publication()).unwrap_err();
+    let refusal = archive(&fx, &stream).unwrap_err();
     std::fs::remove_file(&lock).unwrap();
 
     assert_eq!(refusal, "archive_failed: add-logout: commit_failed");
@@ -91,7 +91,7 @@ fn a_commit_that_fails_after_a_real_archive_is_restored() {
     assert_eq!(record.fields["indexWritten"], false, "the lock held the index");
 }
 
-// OAR-FR-BLBJ, OAR-FR-OQVF, WKS-FR-UZHT: a CLI that also writes a tracked
+// OAR-FR-BLBJ, OAR-FR-OQVF, WKS-FR-JVLM: a CLI that also writes a tracked
 // file and an untracked file outside the three folders gets an archive commit
 // that holds neither; the stream is then dirty, so the merge is refused with
 // `stream_dirty`, the commit stays, the two writes stay, a WARN record tells
@@ -105,7 +105,7 @@ fn a_write_outside_the_archive_folders_refuses_the_merge() {
     let stream_before = tip(&fx, &stream.branch);
     let base_before = tip(&fx, &stream.base_branch);
 
-    let refusal = merge(&fx, &stream, commit_publication()).unwrap_err();
+    let refusal = archive(&fx, &stream).unwrap_err();
 
     let other = "openspec/changes/archive/2020-01-01-other/x.md";
     assert_eq!(refusal, format!("stream_dirty: {other}, src.txt"));
@@ -133,7 +133,7 @@ fn an_archive_that_times_out_refuses_with_cli_timed_out() {
     runner.set_archive("add-logout", Archive::Answer(Err(ProcessError::timed_out())));
     let tip_before = tip(&fx, &stream.branch);
 
-    let refusal = merge(&fx, &stream, commit_publication()).unwrap_err();
+    let refusal = archive(&fx, &stream).unwrap_err();
 
     assert_eq!(refusal, "archive_failed: add-logout: cli_timed_out");
     assert_eq!(tip(&fx, &stream.branch), tip_before);
@@ -155,7 +155,7 @@ fn a_mode_that_goes_off_after_the_check_refuses_the_archive() {
     }));
     let tip_before = tip(&fx, &stream.branch);
 
-    let refusal = merge(&fx, &stream, commit_publication()).unwrap_err();
+    let refusal = archive(&fx, &stream).unwrap_err();
 
     assert_eq!(refusal, "archive_failed: add-logout: openspec_mode_inactive");
     assert!(runner.archive_calls().is_empty());
@@ -181,14 +181,14 @@ fn a_transient_archive_runs_again_only_after_a_real_restore() {
         ),
     );
 
-    let merged = merge(&fx, &stream, commit_publication()).expect("the merge goes on");
+    let archived = archive(&fx, &stream).expect("the end goes on");
 
-    assert!(matches!(merged, crate::streams::StreamMergeResult::Merged { .. }), "{merged:?}");
+    assert_eq!(archived.len(), 1);
     assert_eq!(runner.archive_calls().len(), 2, "one archive, run once more");
     assert_eq!(super::change_runs::waits(&fx), vec![2_000], "one wait of 2 seconds");
     let repo = fx.repo();
     let mut walk = repo.revwalk().unwrap();
-    walk.push(tip(&fx, &stream.base_branch)).unwrap();
+    walk.push(tip(&fx, &stream.branch)).unwrap();
     let archive_commit = walk
         .flatten()
         .find(|oid| {
@@ -219,7 +219,7 @@ fn a_restore_that_fails_ends_the_archive_with_its_first_outcome() {
     );
     let tip_before = tip(&fx, &stream.branch);
 
-    let refusal = merge(&fx, &stream, commit_publication()).unwrap_err();
+    let refusal = archive(&fx, &stream).unwrap_err();
 
     assert_eq!(refusal, "archive_failed: add-logout: cli_failed");
     assert_eq!(runner.archive_calls().len(), 1, "no second archive after a failed restore");

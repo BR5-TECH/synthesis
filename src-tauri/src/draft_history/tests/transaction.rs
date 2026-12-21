@@ -196,5 +196,3 @@ fn a_failed_prompt_write_rolls_the_whole_acceptance_back() {
     assert!(outcome.entry.is_some());
     assert_eq!(f.prompt(), PROPOSED);
 }
-
-

@@ -21,7 +21,7 @@ const stream = (
     id,
     name: id,
     projectKey: "/Users/demo/dev/acme",
-    branch: `synthesis/stream/${id}`,
+    branch: `synthesis-work/stream/${id}`,
     baseBranch: "main",
     baseRevision: "a91bc04",
     worktreePath: `/tmp/${id}`,
@@ -116,6 +116,8 @@ const windowCommands = () =>
       c !== "get_openspec_status" &&
       // GSD-FR-YDJG: the stage agents read is one of the reads of an open.
       c !== "get_project_agentic_stage_integrations" &&
+      // GSD-FR-JCLL: the active branch is read when the dialog opens.
+      c !== "list_worktrees_and_branches" &&
       c !== "append_log_records",
   );
 
@@ -185,7 +187,7 @@ describe("the window a graduation starts in", () => {
     await waitFor(() => expect(picker()).toHaveFocus());
   });
 
-  it("GSD-FR-WMTD, GSD-FR-LDGM: a window that rests on New stream puts the keyboard in its name field", async () => {
+  it("GSD-FR-WMTD, GSD-FR-LDGM: a window that rests on After current work puts the keyboard in its name field", async () => {
     streams = [];
     draw();
     await screen.findByTestId("graduation-start-no-streams");
@@ -224,12 +226,12 @@ describe("the window a graduation starts in", () => {
       // GSD-FR-BZHW: the destination is asked first, and it is the only other
       // question.
       "direct",
+      "factory",
       "graduation-stream",
       "keep",
       "new",
       "standing-work-message-graduation-start",
       "stream",
-      "temporary",
     ]);
   });
 
@@ -242,7 +244,7 @@ describe("the window a graduation starts in", () => {
     expect(answered).toEqual([
       "stream",
       "new",
-      "temporary",
+      "factory",
       "direct",
       "graduation-stream",
     ]);
@@ -313,6 +315,10 @@ describe("what the run does with work standing in the stream", () => {
     streams = [stream("editor-work"), busy("registry-work")];
     draw();
     await waitFor(() => expect(picker()).toBeInTheDocument());
+    // GSD-FR-GYOY: the stream a run holds is the one preselected, so the
+    // question stands at once. Choosing the free stream puts it away.
+    expect(picker()).toHaveValue("registry-work");
+    await userEvent.selectOptions(picker(), "editor-work");
     expect(screen.queryByTestId("standing-work-choice")).toBeNull();
     // Choosing a stream the run must wait for asks the question.
     await userEvent.selectOptions(picker(), "registry-work");
@@ -515,11 +521,11 @@ describe("a project with no work stream", () => {
     draw();
     expect(
       await screen.findByTestId("graduation-start-no-streams"),
-    ).toHaveTextContent(/no work stream yet/);
+    ).toHaveTextContent(/no running stream/);
     // The existing-stream destination has nothing to choose from; the other
-    // two stay offered, and the dialog rests on New stream.
-    expect(screen.getByRole("radio", { name: "Existing stream" })).toBeDisabled();
-    expect(screen.getByRole("radio", { name: "New stream" })).toBeChecked();
+    // two stay offered, and the dialog rests on After current work.
+    expect(screen.getByRole("radio", { name: "Running stream" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "After current work" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Work directly" })).toBeEnabled();
     expect(screen.queryByRole("combobox", { name: "Work stream" })).toBeNull();
     // Nothing to wait for is nothing to decide about either.
@@ -549,7 +555,7 @@ describe("a project with no work stream", () => {
     ).toHaveTextContent(/could not be read/);
     expect(screen.queryByTestId("graduation-start-no-streams")).toBeNull();
     // GSD-FR-CXVA: no existing stream is offered until the listing is read.
-    expect(screen.getByRole("radio", { name: "Existing stream" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "Running stream" })).toBeDisabled();
     // The refusal stands beside it, in words rather than as its code.
     const alert = screen.getByTestId("graduation-start-error");
     expect(alert).toHaveTextContent(graduationErrorMessage("no_project_open"));

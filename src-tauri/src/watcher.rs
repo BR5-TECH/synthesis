@@ -337,7 +337,8 @@ pub fn start_watching<R: tauri::Runtime>(
                 // "always external" — one redundant pass, never staleness.
                 let state = app_handle.try_project_store::<scanning::AttributionBaseline>();
                 let baseline = state.as_ref().and_then(|s| s.current());
-                let current = root_owned.synthesis_root().sha256_file(scanning::LIBRARY_TOML_REL).ok();
+                let current =
+                    root_owned.synthesis_root().sha256_file(scanning::LIBRARY_TOML_REL).ok();
                 let is_self = attribution_is_self_write(baseline.as_deref(), current.as_deref());
                 // Adopt what we just observed, exactly as the content channel
                 // adopts a checksum below: the baseline names what consumers

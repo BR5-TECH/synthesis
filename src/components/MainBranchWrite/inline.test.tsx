@@ -1,8 +1,8 @@
 /**
  * The inline section of an overlay that is already open (MBW-FR-URIL,
  * MBW-FR-IOGF, MBW-FR-WCBQ), in each overlay that holds one: the commit message
- * window (CMW-FR-RMCO), the merge confirmation of the work stream selector
- * (WSS-FR-DBGA), and the graduation start dialog (GSD-FR-YSMC). The pull
+ * window (CMW-FR-RMCO) and the graduation start dialog for a direct run
+ * (GSD-FR-YSMC). The pull
  * reconcile dialog holds none (MBW-FR-HXTE).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +10,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 
 import { CommitMessageModal } from "../CommitMessageModal";
-import { MergeConfirm } from "../WorkStreamSelector/MergeConfirm";
 import { GraduationStart } from "../GraduationStart";
 import { PullReconcileDialog } from "../PullReconcileDialog";
 import { resetLogBufferForTest } from "../../logging";
@@ -53,7 +52,7 @@ const summary: WorkStreamSummary = {
     id: "s-1",
     name: "editor-work",
     projectKey: "/p",
-    branch: "synthesis/stream/s-1",
+    branch: "synthesis-work/stream/s-1",
     baseBranch: "main",
     baseRevision: "a91bc04",
     worktreePath: "/tmp/s-1",
@@ -248,89 +247,78 @@ describe("the commit message window (CMW-FR-RMCO)", () => {
   });
 });
 
-describe("the merge confirmation (WSS-FR-DBGA)", () => {
-  function confirmation() {
-    const onStart = vi.fn();
-    const onStartWithMessage = vi.fn();
-    const onCreatePullRequest = vi.fn();
-    render(
-      <MergeConfirm
-        summary={summary}
-        dirty={null}
-        onCancel={vi.fn()}
-        onStart={onStart}
-        onStartWithMessage={onStartWithMessage}
-        onOpenChanges={vi.fn()}
-        onCreatePullRequest={onCreatePullRequest}
-      />,
-    );
-    return { onStart, onStartWithMessage, onCreatePullRequest };
-  }
-
-  it("WSS-FR-DBGA, MBW-FR-URIL: the guard of the base branch is read when it opens, and Merge stays unavailable until the author confirms", async () => {
-    const reads = scriptedReads(mainGuard());
-    const { onStart } = confirmation();
-    await screen.findByTestId("main-branch-write-section");
-    expect(reads.reads[0]).toEqual({ branch: "main", refresh: false });
-    const leave = screen.getByRole("button", { name: "Leave uncommitted" });
-    expect(leave).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Commit…" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Confirm write to main" }));
-    await waitFor(() => expect(leave).toBeEnabled());
-    fireEvent.click(leave);
-    expect(onStart).toHaveBeenCalledWith(summary, { kind: "uncommitted" });
-  });
-
-  it("WSS-FR-DBGA, MBW-FR-JZME: a protected base branch shows the GitHub line, waits for the confirm, and points to Create a PR of the same row", async () => {
-    const reads = scriptedReads(mainGuard({ protection: "protected" }));
-    const { onCreatePullRequest } = confirmation();
-    const section = await screen.findByTestId("main-branch-write-section");
-    expect(section).toHaveTextContent("GitHub protects main and may refuse a push.");
-    const leave = screen.getByRole("button", { name: "Leave uncommitted" });
-    expect(leave).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Create a PR" }));
-    expect(onCreatePullRequest).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Confirm write to main" }));
-    await waitFor(() => expect(leave).toBeEnabled());
-    expect(reads.confirms).toEqual(["main"]);
-  });
-});
-
 describe("the graduation start dialog (GSD-FR-YSMC)", () => {
-  it("GSD-FR-YSMC, MBW-FR-URIL: the dialog reads the guard of the active worktree's branch when it opens, and the confirm stays unavailable until the author confirms", async () => {
+  /** The answers of a direct start on the branch `branch`. */
+  const direct = (branch: string) => {
+    answers.preflight_direct_graduation = async () => ({
+      worktreePath: "/repo",
+      worktreeName: "repo",
+      branch,
+      isDetached: false,
+      dirtyPaths: [],
+    });
+    answers.start_direct_graduation = async () => ({ id: "g-3" });
+  };
+  const chooseDirectly = async () => {
+    await screen.findByTestId("graduation-destination");
+    fireEvent.click(screen.getByRole("radio", { name: "Work directly" }));
+  };
+
+  it("GSD-FR-YSMC: a stream run reads no guard, shows no section, and its confirm is available", async () => {
     const reads = scriptedReads(mainGuard());
     const onStarted = vi.fn();
     render(
       <GraduationStart draftId="d-1" draftName="artifact" onClose={vi.fn()} onStarted={onStarted} />,
     );
-    const section = await screen.findByTestId("main-branch-write-section");
-    expect(section).toHaveTextContent("You asked to start an implementation.");
-    expect(reads.reads[0]).toEqual({ branch: null, refresh: false });
     const graduate = screen.getByTestId("graduation-start-confirm");
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Work stream" })).toBeInTheDocument());
+    await waitFor(() => expect(graduate).toBeEnabled());
+    expect(screen.queryByTestId("main-branch-write-section")).not.toBeInTheDocument();
+    fireEvent.click(graduate);
+    await waitFor(() => expect(onStarted).toHaveBeenCalled());
+    expect(calls("start_graduation")).toHaveLength(1);
+    expect(reads.reads).toEqual([]);
+  });
+
+  it("GSD-FR-YSMC, MBW-FR-URIL: Work directly reads the guard of the active worktree's branch, and the confirm stays unavailable until the author confirms", async () => {
+    const reads = scriptedReads(mainGuard());
+    direct("main");
+    const onStarted = vi.fn();
+    render(
+      <GraduationStart draftId="d-1" draftName="artifact" onClose={vi.fn()} onStarted={onStarted} />,
+    );
+    await chooseDirectly();
+    const section = await screen.findByTestId("main-branch-write-section");
+    expect(section).toHaveTextContent("You asked to start a direct run.");
+    expect(reads.reads[0]).toEqual({ branch: null, refresh: false });
+    const graduate = screen.getByTestId("graduation-start-confirm");
+    await screen.findByTestId("graduation-direct-target");
     expect(graduate).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Confirm write to main" }));
     await waitFor(() => expect(graduate).toBeEnabled());
     fireEvent.click(graduate);
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
-    expect(calls("start_graduation")).toHaveLength(1);
+    expect(calls("start_direct_graduation")).toHaveLength(1);
   });
 
-  it("GSD-FR-YSMC: the control of the case above: on a branch that is not a main branch, the confirm is available at the same point", async () => {
+  it("GSD-FR-YSMC: the control of the case above: on a branch that is not a main branch, the confirm of a direct start is available at the same point", async () => {
     scriptedReads(mainGuard({ isMain: false, isDefault: false, branch: "feature" }));
+    direct("feature");
     render(
       <GraduationStart draftId="d-1" draftName="artifact" onClose={vi.fn()} onStarted={vi.fn()} />,
     );
+    await chooseDirectly();
     const graduate = screen.getByTestId("graduation-start-confirm");
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Work stream" })).toBeInTheDocument());
+    await screen.findByTestId("graduation-direct-target");
     await waitFor(() => expect(graduate).toBeEnabled());
     expect(screen.queryByTestId("main-branch-write-section")).not.toBeInTheDocument();
   });
 
-  it("MBW-FR-YSMC: a start the backend refuses for the check shows the section, and a confirm starts once more", async () => {
+  it("MBW-FR-YSMC: a direct start the backend refuses for the check shows the section, and a confirm starts once more", async () => {
     scriptedReads(mainGuard({ isMain: false, isDefault: false, branch: "feature" }));
+    direct("feature");
     let refused = false;
-    answers.start_graduation = async () => {
+    answers.start_direct_graduation = async () => {
       if (!refused) {
         refused = true;
         throw unconfirmedRefusal();
@@ -341,14 +329,16 @@ describe("the graduation start dialog (GSD-FR-YSMC)", () => {
     render(
       <GraduationStart draftId="d-1" draftName="artifact" onClose={vi.fn()} onStarted={onStarted} />,
     );
+    await chooseDirectly();
     const graduate = screen.getByTestId("graduation-start-confirm");
+    await screen.findByTestId("graduation-direct-target");
     await waitFor(() => expect(graduate).toBeEnabled());
     fireEvent.click(graduate);
     await screen.findByTestId("main-branch-write-section");
     expect(screen.queryByTestId("graduation-start-error")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confirm write to main" }));
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
-    expect(calls("start_graduation")).toHaveLength(2);
+    expect(calls("start_direct_graduation")).toHaveLength(2);
   });
 });
 

@@ -1,5 +1,5 @@
-//! A fake seam of the orchestrator for the tests: runs, task branches, and
-//! merges in memory, with each call recorded.
+//! A fake seam of the orchestrator for the tests: runs and task branches in
+//! memory, with each call recorded.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -13,37 +13,13 @@ use crate::delivery::github::tests::fake::Harness;
 use crate::delivery::settings::{DeliverySettings, DeliverySourceChoice};
 use crate::factory::FactoryError;
 use crate::graduation::GraduationRunState;
-use crate::streams::{MemberPointer, MemberWrite, StreamMergePublication, StreamMergeResult};
 
 #[derive(Default)]
 pub struct FakeEffects {
     pub runs: Mutex<HashMap<String, RunFact>>,
     pub calls: Mutex<Vec<String>>,
     pub streams: Mutex<Vec<String>>,
-    pub merge: Mutex<Option<Result<StreamMergeResult, FactoryError>>>,
     pub refuse_start: Mutex<Option<String>>,
-    /// FOR-FR-CIIC: the planned writes; one main write `main` where unset.
-    pub plan: Mutex<Option<Vec<MemberWrite>>>,
-    /// GSM-FR-CVLN: the refusal of the write check, where set.
-    pub check: Mutex<Option<FactoryError>>,
-    /// GSM-FR-ANVO: the refusal of a member merge, by repository.
-    pub member_refusals: Mutex<HashMap<String, FactoryError>>,
-    /// FOR-FR-CIIC: for each member write and main merge, whether the merge
-    /// lock of the project was held when it ran.
-    pub merge_locked: Mutex<Vec<bool>>,
-}
-
-/// One planned write of the fake.
-pub fn write(repository: &str, parent: Option<&str>, merged: Option<&str>) -> MemberWrite {
-    MemberWrite {
-        repository: repository.to_string(),
-        parent: parent.map(str::to_string),
-        branch: "main".to_string(),
-        files: Some(1),
-        target: format!("target-{repository}"),
-        merged: merged.map(str::to_string),
-        depth: repository.split('/').filter(|s| !s.is_empty()).count(),
-    }
 }
 
 impl FakeEffects {
@@ -53,13 +29,6 @@ impl FakeEffects {
 
     fn call(&self, text: String) {
         self.calls.lock().unwrap().push(text);
-    }
-
-    /// Record whether the merge lock of the project is held now.
-    fn note_merge_lock<R: Runtime>(&self, app: &AppHandle<R>) {
-        let key = super::store::home(app).map(|h| h.project_key).unwrap_or_default();
-        let held = super::store::merge_lock_for(&key).try_lock().is_err();
-        self.merge_locked.lock().unwrap().push(held);
     }
 
     pub fn set_run(&self, run_id: &str, state: GraduationRunState) {
@@ -129,70 +98,6 @@ impl<R: Runtime> FactoryEffects<R> for FakeEffects {
     ) -> Result<String, FactoryError> {
         self.call(format!("change {change} on {stream_id}"));
         self.new_run(stream_id)
-    }
-
-    fn plan_merge(
-        &self,
-        _app: &AppHandle<R>,
-        _stream_id: &str,
-    ) -> Result<Vec<MemberWrite>, FactoryError> {
-        Ok(self.plan.lock().unwrap().clone().unwrap_or_else(|| vec![write("", None, None)]))
-    }
-
-    fn check_merge_writes(
-        &self,
-        _app: &AppHandle<R>,
-        _stream_id: &str,
-        writes: &[MemberWrite],
-    ) -> Result<(), FactoryError> {
-        let pending: Vec<&str> =
-            writes.iter().filter(|w| w.merged.is_none()).map(|w| w.repository.as_str()).collect();
-        self.call(format!("check [{}]", pending.join(",")));
-        self.check.lock().unwrap().clone().map_or(Ok(()), Err)
-    }
-
-    fn merge_member(
-        &self,
-        _app: &AppHandle<R>,
-        _stream_id: &str,
-        write: &MemberWrite,
-        pointers: &[MemberPointer],
-    ) -> Result<String, FactoryError> {
-        let inner: Vec<String> = pointers
-            .iter()
-            .filter(|p| p.parent == write.repository)
-            .map(|p| format!("{}={}", p.repository, p.commit))
-            .collect();
-        self.call(format!("member {} [{}]", write.repository, inner.join(",")));
-        self.note_merge_lock(_app);
-        match self.member_refusals.lock().unwrap().get(&write.repository) {
-            Some(e) => Err(e.clone()),
-            None => Ok(format!("merged-{}", write.repository)),
-        }
-    }
-
-    fn merge(
-        &self,
-        _app: &AppHandle<R>,
-        stream_id: &str,
-        publication: StreamMergePublication,
-        pointers: &[MemberPointer],
-    ) -> Result<StreamMergeResult, FactoryError> {
-        let kind = match publication {
-            StreamMergePublication::Commit { .. } => "commit",
-            StreamMergePublication::Uncommitted => "uncommitted",
-        };
-        let direct: Vec<String> = pointers
-            .iter()
-            .filter(|p| p.parent.is_empty())
-            .map(|p| format!("{}={}", p.repository, p.commit))
-            .collect();
-        if !direct.is_empty() {
-            self.call(format!("pointers [{}]", direct.join(",")));
-        }
-        self.call(format!("merge {stream_id} {kind}"));
-        self.note_merge_lock(_app);
-        self.merge.lock().unwrap().clone().unwrap_or(Ok(StreamMergeResult::NothingToMerge))
     }
 
     fn remove_task_branch(&self, _app: &AppHandle<R>, stream_id: &str) -> Result<(), FactoryError> {

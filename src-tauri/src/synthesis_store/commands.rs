@@ -6,7 +6,7 @@ use crate::project_scope::ProjectStores as _;
 
 /// The status of the branch store: the migration and the push.
 #[project_scope_macros::project_scoped]
-#[tauri::command]
+#[project_scope_macros::blocking_command]
 pub fn get_synthesis_status<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<SynthesisStatus, String> {
@@ -16,7 +16,7 @@ pub fn get_synthesis_status<R: tauri::Runtime>(
 /// Try the push of the branch now, and tell the background thread to look for
 /// changes. Returns the status as it stands.
 #[project_scope_macros::project_scoped]
-#[tauri::command]
+#[project_scope_macros::blocking_command]
 pub fn retry_synthesis_sync<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<SynthesisStatus, String> {
@@ -32,7 +32,7 @@ pub fn retry_synthesis_sync<R: tauri::Runtime>(
 /// has no branch, or the mount of one that has it. The author uses it after
 /// the step that a blocker named.
 #[project_scope_macros::project_scoped]
-#[tauri::command]
+#[project_scope_macros::blocking_command]
 pub fn start_synthesis_migration<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<SynthesisStatus, String> {

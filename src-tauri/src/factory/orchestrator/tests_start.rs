@@ -1,9 +1,8 @@
-//! The tests of the starts, the holds, the merge, the pass, and the queue
+//! The tests of the starts, the holds, the pull request merge, the pass, and the queue
 //! changes of the orchestrator (`FOR-factory-orchestrator.md`), with a fake
 //! seam.
 
-use super::merge::merge_impl;
-use super::model::{Hold, ItemStatus, MergeOutcome, MergePublication, QueueStep, Refused};
+use super::model::{Hold, ItemStatus, QueueStep, Refused};
 use super::ops_control::{apply_impl, get_state_impl, pause_impl, preview_impl, set_autonomy_impl};
 use super::ops_items::{approve_impl, link_change_request_impl};
 use super::recompute::{end_pass, recompute_impl, request_pass, touches_plan, PassState};
@@ -13,11 +12,9 @@ use super::tests_fake::{flow_harness, FakeEffects, FLOW};
 use crate::delivery::github::tests::fake::Harness;
 use crate::factory::hld::ChangeRequestRef;
 use crate::factory::orchestrator::model::{AutonomyScope, PauseReason};
-use crate::factory::FactoryError;
 use crate::graduation::GraduationRunState as S;
 use crate::logging::BUFFER;
 use crate::project_settings::factory_settings::AutonomyLevel;
-use crate::streams::StreamMergeResult;
 
 fn rev(h: &Harness, fx: &FakeEffects) -> String {
     get_state_impl(&h.handle(), &BUFFER, fx).unwrap().plan_revision
@@ -199,67 +196,69 @@ fn next_gate_starts_ready_items_by_itself() {
     assert!(start_due(&app, &BUFFER, &fx).unwrap().is_empty(), "no item starts twice");
 }
 
-// FOR-FR-FASX, FOR-FR-OANR: a merge of an item that does not wait for one
-// is refused with its status; a merged merge records the commit and removes
-// the task branch.
+/// The pull request of a run, in `state`, as the run store holds it.
+pub(super) fn pull_request_in(
+    state: crate::graduation::PullRequestState,
+) -> crate::graduation::RunPullRequest {
+    crate::graduation::RunPullRequest {
+        number: 12,
+        url: "https://github.com/o/r/pull/12".into(),
+        state,
+        head: "synthesis-work/stream/factory-t1".into(),
+        base: "main".into(),
+        created_at: "2026-11-10T10:00:00Z".into(),
+        state_checked_at: "2026-11-10T11:00:00Z".into(),
+    }
+}
+
+// FOR-FR-FASX, FOR-FR-OANR, FOR-FR-BIPY: a completed item is `awaiting_merge`
+// while its pull request is open or closed. When the pull request reads
+// `merged`, the pass records the item as merged with the pull request in its
+// task record, removes the task branch, and unblocks the item that waits.
 #[test]
-fn merge_records_the_commit_and_removes_the_branch() {
+fn a_merged_pull_request_merges_the_item_and_removes_the_branch() {
+    use crate::graduation::PullRequestState as P;
     let h = flow_harness();
     let fx = FakeEffects::default();
     ready(&h, &fx);
     let app = h.handle();
-    let err = merge_impl(&app, &BUFFER, &fx, "t1", MergePublication::Commit).unwrap_err();
-    assert_eq!(err.code, "ready");
     start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into()], vec![]).unwrap();
     fx.set_run("run-1", S::Completed);
-    *fx.merge.lock().unwrap() = Some(Ok(StreamMergeResult::Merged {
-        merged_paths: vec![],
-        commit: Some("abc123".into()),
-        archived: vec![],
-    }));
-    let outcome = merge_impl(&app, &BUFFER, &fx, "t1", MergePublication::Commit).unwrap();
-    let MergeOutcome::Merged { commit, writes } = outcome else { panic!("merged") };
-    assert_eq!(commit, "abc123");
-    assert_eq!(writes.len(), 1);
-    assert!(fx.calls().contains(&"merge s-t1-1 commit".to_string()));
-    assert!(fx.calls().contains(&"remove s-t1-1".to_string()));
+    for state in [P::Open, P::Closed] {
+        fx.runs.lock().unwrap().get_mut("run-1").unwrap().pull_request =
+            Some(pull_request_in(state));
+        recompute_impl(&app, &BUFFER, &fx);
+        assert_eq!(status(&h, &fx, "t1"), ItemStatus::AwaitingMerge, "{state:?}");
+        let record = load(&home(&app).unwrap()).unwrap().task("t1").cloned().unwrap();
+        assert!(!record.merged && record.branch.is_some(), "{state:?}");
+    }
+    fx.runs.lock().unwrap().get_mut("run-1").unwrap().pull_request =
+        Some(pull_request_in(P::Merged));
+    recompute_impl(&app, &BUFFER, &fx);
+
+    assert!(fx.calls().contains(&"remove s-t1-1".to_string()), "{:?}", fx.calls());
     let record = load(&home(&app).unwrap()).unwrap().task("t1").cloned().unwrap();
-    assert!(record.merged && record.branch.is_none());
-    assert_eq!(record.merge_commit.as_deref(), Some("abc123"));
+    assert!(record.merged && record.branch.is_none() && record.stream_id.is_none());
+    assert_eq!(record.pull_request.map(|p| p.state), Some(P::Merged));
     assert_eq!(status(&h, &fx, "t1"), ItemStatus::Merged);
     assert_eq!(status(&h, &fx, "t2"), ItemStatus::Ready, "the wait is over");
 }
 
-// FOR-FR-OANR: a conflict keeps the item `awaiting_merge` and returns the
-// merge run; a refused write returns `main_branch_write_unconfirmed` and
-// changes nothing. A merge run that completes merges the item.
+// FOR-FR-OANR: a run with a `pr_note` and no pull request keeps the item
+// `awaiting_merge` and its task branch.
 #[test]
-fn a_conflict_or_a_refused_write_keeps_the_item_waiting() {
+fn a_completed_run_with_no_pull_request_keeps_the_item_waiting() {
     let h = flow_harness();
     let fx = FakeEffects::default();
     ready(&h, &fx);
     let app = h.handle();
     start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into()], vec![]).unwrap();
     fx.set_run("run-1", S::Completed);
-    *fx.merge.lock().unwrap() =
-        Some(Err(FactoryError::passed_on("main_branch_write_unconfirmed: main")));
-    let err = merge_impl(&app, &BUFFER, &fx, "t1", MergePublication::Uncommitted).unwrap_err();
-    assert_eq!(err.code, "main_branch_write_unconfirmed");
-    assert!(load(&home(&app).unwrap()).unwrap().task("t1").unwrap().merge_run.is_none());
-    *fx.merge.lock().unwrap() = Some(Ok(StreamMergeResult::Conflicted {
-        run_id: "merge-1".into(),
-        conflicted_paths: vec![],
-        archived: vec![],
-    }));
-    let outcome = merge_impl(&app, &BUFFER, &fx, "t1", MergePublication::Uncommitted).unwrap();
-    let MergeOutcome::Conflicted { merge_run_id, .. } = outcome else { panic!("conflicted") };
-    assert_eq!(merge_run_id, "merge-1");
-    assert_eq!(status(&h, &fx, "t1"), ItemStatus::AwaitingMerge);
-    fx.set_run("merge-1", S::Completed);
     recompute_impl(&app, &BUFFER, &fx);
+    assert_eq!(status(&h, &fx, "t1"), ItemStatus::AwaitingMerge);
     let record = load(&home(&app).unwrap()).unwrap().task("t1").cloned().unwrap();
-    assert!(record.merged && record.stream_id.is_none());
-    assert_eq!(status(&h, &fx, "t1"), ItemStatus::Merged);
+    assert!(!record.merged && record.branch.is_some());
+    assert!(!fx.calls().iter().any(|c| c.starts_with("remove ")));
 }
 
 // FOR-FR-VCOV: after a restart, a run on the task branch that the record

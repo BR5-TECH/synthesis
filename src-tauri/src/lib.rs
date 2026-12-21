@@ -130,7 +130,7 @@ pub fn tmux_server_main() -> Option<i32> {
     terminals::tmux::agent::server_main_from_args()
 }
 
-/// GTC-FR-YWRZ / DRS-FR-MIYJ: the managed write guard, with its session
+/// GTC-FR-YWRZ / GTC-FR-TTSV: the managed write guard, with its session
 /// installed for the background writers.
 fn main_branch_write_guard() -> git::write_guard::commands::WriteGuardState {
     let state = git::write_guard::commands::WriteGuardState::default();
@@ -159,7 +159,7 @@ pub fn run() {
         .manage(github_tokens::GithubTokens::default())
         // GTC-FR-TTSV / GTC-FR-YWRZ: the session memory of the main branch
         // write guard. The background draft-event committer reads the same
-        // memory (DRS-FR-MIYJ).
+        // memory (GTC-FR-TTSV).
         .manage(main_branch_write_guard())
         // AIC-FR-03 / AIC-FR-04: the filesystem probe detection and
         // verification use, and the bounded child-process runner that asks a
@@ -477,7 +477,6 @@ pub fn run() {
             streams::list_removed_work_streams,
             streams::dismiss_removed_work_stream,
             streams::get_work_stream,
-            streams::merge_work_stream,
             streams::update_work_stream,
             streams::get_work_stream_update,
             streams::answer_work_stream_update_escalation,
@@ -501,6 +500,9 @@ pub fn run() {
             graduation::preflight_direct_graduation,
             graduation::list_graduation_queue,
             graduation::get_graduation_run,
+            graduation::get_run_pull_request,
+            graduation::refresh_run_pull_request,
+            graduation::create_run_pull_request,
             graduation::get_graduation_capacity,
             graduation::read_graduation_logs,
             graduation::get_draft_graduation,
@@ -598,7 +600,6 @@ pub fn run() {
             factory::commands_orchestrator::resume_factory,
             factory::commands_orchestrator::set_factory_item_profile,
             factory::commands_orchestrator::load_feature_stories,
-            factory::commands_orchestrator::merge_factory_task,
             factory::commands_orchestrator::preview_queue_change,
             factory::commands_orchestrator::apply_queue_change,
             factory::commands_orchestrator::decide_queue_proposal,

@@ -51,9 +51,7 @@ pub(crate) fn project_root<R: tauri::Runtime>(
 pub(crate) fn synthesis_root<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
 ) -> Result<crate::fs::RootFs, String> {
-    app.open_project_state()
-        .ok_or_else(|| "no project open".to_string())?
-        .require_synthesis_root()
+    app.open_project_state().ok_or_else(|| "no project open".to_string())?.require_synthesis_root()
 }
 
 /// The machine store of the project of `app`, or the typed error.

@@ -163,28 +163,6 @@ export interface QueuePreview {
   approvalsReset: string[];
 }
 
-/**
- * FOR-FR-CIIC / MGD-FR-XSUG: one main branch write of a merge, in the order of
- * the merge. A merge of no submodule has one entry.
- */
-export interface MergeWrite {
-  /** The project-relative root of the repository. `""` is the main repository. */
-  repository: string;
-  branch: string;
-  /** The count of changed files, where known. */
-  files: number | null;
-  state: "pending" | "merged" | "failed";
-  /** Why the write failed, in words. */
-  reason: string | null;
-}
-
-export type MergeOutcome =
-  | { result: "merged"; commit: string; writes: MergeWrite[] }
-  | { result: "conflicted"; mergeRunId: string; writes: MergeWrite[] }
-  | { result: "nothing_to_merge"; writes: MergeWrite[] };
-
-export type MergePublication = "commit" | "uncommitted";
-
 /** FOR-FR-EXVF. */
 export interface FeatureStories {
   text: string;
@@ -318,9 +296,7 @@ export interface FactoryError {
   message: string;
   key?: string;
   report?: FlowValidationReport;
-  /** FOR-FR-CIIC: the writes of a merge refusal. */
-  writes?: MergeWrite[];
-  /** FOR-FR-UXLQ: on `main_branch_write_unconfirmed`, the guard of the branch that needs the confirmation. */
+  /** MBW-FR-YSMC: on `main_branch_write_unconfirmed`, the guard of the branch that needs the confirmation. */
   guard?: BranchWriteGuard | null;
 }
 

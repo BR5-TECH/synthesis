@@ -92,21 +92,22 @@ fn a_save_on_an_unconfirmed_main_branch_keeps_the_bytes() {
     assert_eq!(std::fs::read_to_string(dir.path().join("spec.md")).unwrap(), "# Spec\n");
 }
 
-// DRS-FR-TMZX: a draft deletion on an unconfirmed main branch is refused, and
-// the draft stays on disk.
+// DRS-FR-TMZX: drafts live on the `synthesis` branch, so a draft deletion asks no
+// main branch confirmation, and the draft is removed.
 #[test]
-fn a_draft_deletion_on_an_unconfirmed_main_branch_keeps_the_draft() {
+fn a_draft_deletion_asks_no_main_branch_confirmation() {
     let (dir, app) = guarded_app();
     let root = app.state::<ProjectState>().require_root().unwrap();
     let created = crate::drafts::create_draft_impl(&root, Some("spec"), None).unwrap();
     let draft = dir.path().join(crate::storage_floor::DRAFTS_REL).join(&created.draft.id);
     assert!(draft.is_dir());
 
-    assert_unconfirmed(tauri::async_runtime::block_on(crate::drafts::delete_draft(
+    tauri::async_runtime::block_on(crate::drafts::delete_draft(
         created.draft.id.clone(),
         app.handle().clone(),
         Default::default(),
-    )));
+    ))
+    .expect("the deletion needs no confirmation");
 
-    assert!(draft.is_dir(), "the refused deletion removed the draft");
+    assert!(!draft.exists(), "the draft was removed");
 }

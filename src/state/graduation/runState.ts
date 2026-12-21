@@ -195,7 +195,7 @@ export function targetName(run: GraduationRun): string {
 
 /** GRU-FR-UKNC: what this run is writing against, in one line. */
 export function provenanceLine(run: GraduationRun, streamExists: boolean): string {
-  // GRU-FR-NWEC: a merge run names the stream, its branch and the base branch.
+  // a merge run names the stream, its branch and the base branch.
   if (run.merge) return mergeProvenanceLine(run);
   // GRU-FR-WEBM: a PR summary run names the head, the base and the mode.
   if (run.prSummary) return prSummaryProvenanceLine(run);

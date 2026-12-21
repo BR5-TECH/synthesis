@@ -1,7 +1,7 @@
 /**
  * A merge run in the graduation section
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-HDPQ,
- * GRU-FR-NWEC, GRU-FR-ZKYU, GRU-FR-YSTV, GRU-FR-CXLB, GRU-FR-AJGM,
+ * GRU-FR-ZKYU, GRU-FR-YSTV, GRU-FR-CXLB, GRU-FR-AJGM,
  * GRU-FR-JRMA, GRU-FR-ELFZ, GRU-FR-TOKG, GRU-FR-DBUS, GRU-FR-QMWX,
  * GRU-FR-EMNV, GRU-FR-PAHN; `../../../specifications/ui/GEA-graduation-escalation-answering.md`
  * GEA-FR-MRDK, GEA-FR-WQZH, GEA-FR-HBCF; `../../../specifications/ui/RUN-runs.md`
@@ -109,7 +109,15 @@ async function serve(run: GraduationRun, all = false) {
   await screen.findByTestId("graduation-provenance");
 }
 
-describe("the title, the provenance and the publication (GRU-FR-HDPQ, GRU-FR-NWEC, GRU-FR-ZKYU)", () => {
+/** GRU-FR-PRNW: the subject of a pull run. */
+const PULL = {
+  branch: "main",
+  upstream: "origin/main",
+  worktreePath: "/work/acme",
+  strategy: "merge" as const,
+};
+
+describe("the title, the provenance and the strategy (GRU-FR-HDPQ, GRU-FR-PRNW, GRU-FR-ZKYU)", () => {
   it("GRU-FR-HDPQ: the rail row and the region carry `Merge <stream>` where a draft run carries its draft's name", async () => {
     await serve(makeMergeRun("m1", "working"));
 
@@ -139,38 +147,14 @@ describe("the title, the provenance and the publication (GRU-FR-HDPQ, GRU-FR-NWE
     );
   });
 
-  it("GRU-FR-NWEC: the provenance names the stream, the stream's branch and the base branch", async () => {
-    await serve(makeMergeRun("m1", "working"));
+  it("GRU-FR-PRNW: a pull run's provenance names the local branch, its source and the worktree, and its region states the strategy", async () => {
+    await serve(makeMergeRun("m1", "working", { merge: { pull: PULL } }));
 
     const line = screen.getByTestId("graduation-provenance").textContent ?? "";
-    expect(line).toContain("editor-work");
-    expect(line).toContain("synthesis/stream/editor-work");
-    expect(line).toContain("main");
-    expect(line).toMatch(/into the base branch/);
-  });
-
-  it("GRU-FR-NWEC: an uncommitted publication says the result is left uncommitted in the base worktree", async () => {
-    await serve(makeMergeRun("m1", "working"));
-
+    expect(line).toBe("Pulls “origin/main” into the local branch “main” in the worktree “/work/acme”.");
     expect(screen.getByTestId("graduation-merge-publication")).toHaveTextContent(
-      /left uncommitted in the base worktree/,
+      /Strategy: The result is one merge commit of “origin\/main” into “main”\./,
     );
-  });
-
-  it("GRU-FR-NWEC, GRU-FR-MRPE: a commit publication states the author's message as escaped text", async () => {
-    await serve(
-      makeMergeRun("m1", "working", {
-        merge: {
-          publication: { kind: "commit", message: "<b>bold</b> merge the specs" },
-        },
-      }),
-    );
-
-    const line = screen.getByTestId("graduation-merge-publication");
-    expect(line).toHaveTextContent(/committed under the author's message/);
-    // Escaped: the markup is text, and no element was made from it.
-    expect(line).toHaveTextContent("<b>bold</b> merge the specs");
-    expect(line.querySelector("b")).toBeNull();
   });
 
   it("GRU-FR-ZKYU, PVC-FR-HMJD, PVC-FR-ZQRE: no text, label or accessible name of a merge run calls it a graduation of a draft, in the old words or the new", async () => {
@@ -376,8 +360,8 @@ describe("the paths a merge changes (GRU-FR-AJGM)", () => {
       .getAllByTestId("graduation-path-fate")
       .map((el) => el.textContent);
     expect(fates).toEqual([
-      "main: updated · stream: deleted",
-      "main: created · stream: created",
+      "main: updated · source: deleted",
+      "main: created · source: created",
     ]);
   });
 
@@ -463,7 +447,7 @@ describe("the result (GRU-FR-JRMA)", () => {
     expect(screen.getByTestId("graduation-merged").textContent).toMatch(/Merged · 3 paths/);
   });
 
-  it("GRU-FR-JRMA: a merge published uncommitted says it was left as an uncommitted change in the base worktree", async () => {
+  it("GRU-FR-JRMA: a pull published uncommitted says it was left as an uncommitted change in the worktree", async () => {
     await serve(
       completed({
         result: { published: "uncommitted", commit: null, mergedPaths: ["docs/a.md"] },
@@ -472,7 +456,7 @@ describe("the result (GRU-FR-JRMA)", () => {
     );
 
     const result = screen.getByTestId("graduation-merge-result");
-    expect(result.textContent).toMatch(/uncommitted change in the base worktree/);
+    expect(result.textContent).toMatch(/uncommitted change in the worktree/);
     expect(within(result).queryByTestId("graduation-merge-commit")).toBeNull();
   });
 
@@ -622,9 +606,9 @@ describe("the controls every run has (GRU-FR-TOKG)", () => {
 
 describe("a blocked apply (GRU-FR-DBUS)", () => {
   it.each([
-    ["merge_dirty_side", /working copy of the stream or of the base branch holds uncommitted changes/],
-    ["merge_guard_held", /Another merge or update of the repository holds the repository/],
-    ["merge_apply_failed", /could not write the merge result/],
+    ["merge_dirty_side", /working copy holds uncommitted changes, so the pull could not be applied/],
+    ["merge_guard_held", /Another update or pull holds the repository/],
+    ["merge_apply_failed", /could not write the pull result/],
   ])("GRU-FR-DBUS: %s says which side blocks, that nothing was written, that no pass is spent and that Continue retries", async (code, side) => {
     await serve(
       makeMergeRun("m1", "blocked", {
@@ -649,9 +633,10 @@ describe("a blocked apply (GRU-FR-DBUS)", () => {
 });
 
 describe("a branch that moved (GRU-FR-QMWX, GRU-FR-EMNV)", () => {
-  it("GRU-FR-QMWX: a run failed on merge_branch_moved says a branch moved, that nothing was written, and to start again from the selector", async () => {
+  it("GRU-FR-QMWX: a pull run failed on merge_branch_moved says the local branch moved, that nothing was written, and to pull again", async () => {
     await serve(
       makeMergeRun("m1", "failed", {
+        merge: { pull: PULL },
         failure: {
           code: "merge_branch_moved",
           message: "internal text about tips abc and def",
@@ -662,9 +647,9 @@ describe("a branch that moved (GRU-FR-QMWX, GRU-FR-EMNV)", () => {
     );
 
     const failure = screen.getByTestId("graduation-failure");
-    expect(failure.textContent).toMatch(/stream branch or the base branch moved/);
-    expect(failure.textContent).toMatch(/Nothing was written to either branch/);
-    expect(failure.textContent).toMatch(/work stream selector/);
+    expect(failure.textContent).toMatch(/local branch moved after the pull was handed off/);
+    expect(failure.textContent).toMatch(/Nothing was written/);
+    expect(failure.textContent).toMatch(/Pull again/);
     expect(failure.textContent).not.toMatch(/internal text/);
     // GRU-FR-QYEE: Discard run alone.
     const buttons = [
@@ -679,7 +664,7 @@ describe("a branch that moved (GRU-FR-QMWX, GRU-FR-EMNV)", () => {
     await userEvent.click(within(region()).getByRole("button", { name: /Continue|Resume/ }));
 
     const refusal = await screen.findByTestId("graduation-action-refusal");
-    expect(refusal.textContent).toMatch(/stream branch or the base branch moved/);
+    expect(refusal.textContent).toMatch(/local branch moved after the pull was handed off/);
     expect(refusal.textContent).toMatch(/Nothing was written/);
     // The run keeps the state it had.
     expect(screen.getByTestId("graduation-state")).toHaveTextContent("Interrupted");
@@ -691,7 +676,7 @@ describe("the escalation of a merge run (GEA-FR-MRDK, GEA-FR-WQZH, GEA-FR-HBCF)"
   const asking = () =>
     makeMergeRun("m1", "awaiting_author", {
       merge: {
-        publication: { kind: "commit", message: "<i>merge</i> the specs" },
+        pull: PULL,
         unresolvedPaths: ["specifications/core/GRD-graduation.md", "src/a.ts"],
         conflicts: [
           {
@@ -713,7 +698,7 @@ describe("the escalation of a merge run (GEA-FR-MRDK, GEA-FR-WQZH, GEA-FR-HBCF)"
     expect(within(form).getByText(/Which unit should paging move by\?/)).toBeInTheDocument();
   });
 
-  it("GEA-FR-WQZH, GEA-FR-UIEA, DQA-FR-RTWE: it names the unresolved paths as read text and the publication, between the head and the question, with the message escaped", async () => {
+  it("GEA-FR-WQZH, GEA-FR-UIEA, DQA-FR-RTWE: it names the unresolved paths as read text and the strategy, between the head and the question", async () => {
     await serve(asking());
 
     const form = screen.getByTestId("graduation-escalation");
@@ -729,19 +714,8 @@ describe("the escalation of a merge run (GEA-FR-MRDK, GEA-FR-WQZH, GEA-FR-HBCF)"
     // Read text: a path opens nothing.
     expect(within(paths).getByText("a.ts").closest("button")).toBeNull();
 
-    const publication = within(form).getByTestId("graduation-escalation-publication");
-    expect(publication).toHaveTextContent(/committed under the author's message/);
-    expect(publication).toHaveTextContent("<i>merge</i> the specs");
-    expect(publication.querySelector("i")).toBeNull();
-  });
-
-  it("GEA-FR-WQZH: an uncommitted publication is named too", async () => {
-    await serve(
-      makeMergeRun("m1", "awaiting_author", { escalation: makeEscalation() }),
-    );
-    expect(screen.getByTestId("graduation-escalation-publication")).toHaveTextContent(
-      /left uncommitted in the base worktree/,
-    );
+    const strategy = within(form).getByTestId("graduation-escalation-publication");
+    expect(strategy).toHaveTextContent(/Strategy: The result is one merge commit of “origin\/main” into “main”\./);
   });
 
   it("GEA-FR-MRDK, GEA-FR-VWQH: Submit invokes answer_graduation_escalation once with the whole ordered set, against the run", async () => {
@@ -783,7 +757,7 @@ describe("the escalation of a merge run (GEA-FR-MRDK, GEA-FR-WQZH, GEA-FR-HBCF)"
 
     // GEA-FR-TEMG: the refusal stands inline at the foot of the question block.
     const alert = await within(screen.getByTestId("graduation-escalation")).findByRole("alert");
-    expect(alert.textContent).toMatch(/stream branch or the base branch moved/);
+    expect(alert.textContent).toMatch(/local branch moved after the pull was handed off/);
     expect(alert.textContent).toMatch(/Nothing was written/);
     // Every entered answer stays, every question stays reachable, and the run
     // still waits on the author with Discard run on offer.

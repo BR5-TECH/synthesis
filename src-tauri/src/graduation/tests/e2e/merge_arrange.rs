@@ -6,6 +6,10 @@
 //! copies held before it started. This file holds that record and the commits
 //! an arrangement makes on each branch as another author does.
 
+// Reason: these helpers belong to the scenario language of the pull run journeys and the
+// pull request end. Several have no caller until those journeys are written.
+#![allow(dead_code)]
+
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -13,7 +17,6 @@ use super::outcome::Outcome;
 use super::scenario::Scenario;
 use super::settings::guard;
 use crate::graduation::GraduationRun;
-use crate::streams::StreamMergePublication;
 
 /// One file written and everything committed in a repository's working copy, as
 /// an author outside the application does it.
@@ -46,11 +49,6 @@ pub(super) fn commit_everything(repo: &git2::Repository, message: &str) {
     let signature = repo.signature().expect("a signature");
     repo.commit(Some("HEAD"), &signature, &signature, message, &tree, &[&head])
         .expect("the change is committed");
-}
-
-/// A merge that makes one commit under a message of the author's.
-pub(super) fn as_one_commit() -> StreamMergePublication {
-    StreamMergePublication::Commit { message: "Merge the feature stream".to_string() }
 }
 
 /// A stream named `feature` whose branch and whose base branch both changed

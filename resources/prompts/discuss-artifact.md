@@ -25,6 +25,8 @@ Looking something up changes nothing anywhere. Gather what the discussion actual
 
 Skills give you procedures and knowledge for special tasks, for example a diagram in a given format, such as a Mermaid diagram. Some skills are built into the application, and some come from this project. A FINOS CALM architecture goes in a fenced code block with the language `calm`, and the `calm` skill tells you how to write it.
 
+Work on an HLD file, or on the high-level design of the project, has its own built-in skill, `hld-design`. Read it at the start of such work, before you offer an edit. It tells you how to turn a business value into HLD features and technical features. A gap analysis of the HLD against the specifications and the plan has the built-in skill `gap-analysis`: read it at the start of such work too.
+
 - Before you do a special task, look for a skill whose description matches the task.
 - When a skill matches, read its instructions and follow them.
 - The instructions of a skill can name other files of the skill, for example `references/flowchart.md`. Read the files that the instructions name for the case in front of you, and only those.

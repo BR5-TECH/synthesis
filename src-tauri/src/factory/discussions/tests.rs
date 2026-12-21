@@ -252,6 +252,32 @@ fn the_planning_prompt_says_how_a_change_request_is_written() {
     }
 }
 
+// FDS-FR-QHYG, FDS-FR-PSNM, FDS-FR-OZIK: each slot prompt names the built-in
+// skills of its work and tells the agent to read them before it proposes.
+#[test]
+fn the_slot_prompts_name_the_factory_skills() {
+    let planning = prompt_template(FactorySlot::Planning);
+    for needle in [
+        "Read `feature-decomposition` before you propose",
+        "Read `change-requests` before you propose",
+        "Read `gap-analysis` when the author asks",
+    ] {
+        assert!(planning.contains(needle), "the planning prompt lacks {needle}");
+    }
+    let floor = prompt_template(FactorySlot::Floor);
+    for needle in [
+        "`hld-design` for a new HLD feature",
+        "`feature-decomposition` for a new feature",
+        "`change-requests` for a new task",
+        "use `gap-analysis`",
+        "Read the skill before you propose",
+    ] {
+        assert!(floor.contains(needle), "the floor prompt lacks {needle}");
+    }
+    let reconcile = prompt_template(FactorySlot::Reconcile);
+    assert!(reconcile.contains("read the built-in skill `gap-analysis` first"));
+}
+
 // FDS-FR-IWBN: a comment addresses an agent by `@nickname` or `@all`.
 #[test]
 fn a_comment_addresses_an_agent_by_nickname() {

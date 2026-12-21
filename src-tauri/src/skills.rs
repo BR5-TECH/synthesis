@@ -772,6 +772,8 @@ pub mod test_support {
 }
 
 #[cfg(test)]
+mod builtin_factory_tests;
+#[cfg(test)]
 mod builtin_tests;
 #[cfg(test)]
 mod dedupe_tests;

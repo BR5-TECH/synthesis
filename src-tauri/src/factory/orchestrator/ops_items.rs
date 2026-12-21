@@ -19,7 +19,7 @@ use crate::logging::LogBuffer;
 
 use super::effects::FactoryEffects;
 use super::events::emit_if_changed;
-use super::fingerprint::{fingerprint_of, stories_of};
+use super::fingerprint::{adhoc_fingerprint, fingerprint_of, stories_of};
 use super::model::{FactoryItem, FeatureStories, ProfileRole};
 use super::oplog::Op;
 use super::plan::PlanSource;
@@ -32,7 +32,7 @@ fn not_approvable() -> FactoryError {
 }
 
 /// The item of the snapshot, or `unknown_item`.
-fn item_of(snapshot: &Snapshot, item_id: &str) -> Result<FactoryItem, FactoryError> {
+pub(super) fn item_of(snapshot: &Snapshot, item_id: &str) -> Result<FactoryItem, FactoryError> {
     snapshot.view.item(item_id).cloned().ok_or_else(FactoryError::unknown_item)
 }
 
@@ -56,7 +56,7 @@ fn hld_hashes(snapshot: &Snapshot, index: &HldIndex, item_id: &str) -> BTreeMap<
 
 /// Write a change, read the statuses again, emit, and ask the orchestrator to
 /// start what is due.
-fn after_change<R: Runtime>(
+pub(super) fn after_change<R: Runtime>(
     app: &AppHandle<R>,
     snapshot: Snapshot,
     item_id: &str,
@@ -80,28 +80,44 @@ pub fn approve_impl<R: Runtime>(
     let run = || {
         let snapshot = Snapshot::take(app, effects)?;
         snapshot.plan.require_revision(plan_revision)?;
-        let item = snapshot.plan.item(item_id).ok_or_else(FactoryError::unknown_item)?;
-        if item.kind.is_container() && item.kind != Kind::Feature {
-            return Err(not_approvable());
-        }
-        // FOR-FR-RBYU: work delivered outside the Factory takes no approval.
-        if snapshot.view.item(item_id).is_some_and(|i| i.delivered_outside) {
-            return Err(FactoryError::new(
-                ERR_DELIVERED_OUTSIDE,
-                "GitHub reports this item as done, so it takes no approval.",
-            ));
-        }
-        let leaf = matches!(item.kind, Kind::Task | Kind::Defect);
-        if leaf && change_request_of(item, snapshot.plan.state(item_id), &snapshot.store).is_none()
-        {
-            return Err(FactoryError::new(
-                ERR_NO_CHANGE_REQUEST,
-                "The item has no change request.",
-            ));
-        }
-        let fingerprint = fingerprint_of(&snapshot.root, &snapshot.plan, &snapshot.store, item)
-            .ok_or_else(not_approvable)?;
-        let hashes = hld_hashes(&snapshot, &index_of(&snapshot), item_id);
+        let (fingerprint, hashes) = match snapshot.store.adhoc_item(item_id) {
+            // FOR-FR-HYDQ: an ad-hoc item has a draft, no feature, and no HLD
+            // citation. A deleted draft is `unknown_draft`.
+            Some(adhoc) => {
+                require_known(
+                    &snapshot,
+                    &ChangeRequestRef::Draft { draft_id: adhoc.draft_id.clone() },
+                )?;
+                (adhoc_fingerprint(&snapshot.root, adhoc), BTreeMap::new())
+            }
+            None => {
+                let item = snapshot.plan.item(item_id).ok_or_else(FactoryError::unknown_item)?;
+                if item.kind.is_container() && item.kind != Kind::Feature {
+                    return Err(not_approvable());
+                }
+                // FOR-FR-RBYU: work delivered outside the Factory takes no approval.
+                if snapshot.view.item(item_id).is_some_and(|i| i.delivered_outside) {
+                    return Err(FactoryError::new(
+                        ERR_DELIVERED_OUTSIDE,
+                        "GitHub reports this item as done, so it takes no approval.",
+                    ));
+                }
+                let leaf = matches!(item.kind, Kind::Task | Kind::Defect);
+                if leaf
+                    && change_request_of(item, snapshot.plan.state(item_id), &snapshot.store)
+                        .is_none()
+                {
+                    return Err(FactoryError::new(
+                        ERR_NO_CHANGE_REQUEST,
+                        "The item has no change request.",
+                    ));
+                }
+                let fingerprint =
+                    fingerprint_of(&snapshot.root, &snapshot.plan, &snapshot.store, item)
+                        .ok_or_else(not_approvable)?;
+                (fingerprint, hld_hashes(&snapshot, &index_of(&snapshot), item_id))
+            }
+        };
         update(&snapshot.home, |state| {
             // FOR-FR-QIHM: an approval of a changed scope replaces the old one.
             // FOR-FR-ZNDW: its HLD hashes are the latest, so the earlier
@@ -181,7 +197,7 @@ fn link_draft<R: Runtime>(
 /// FOR-FR-HUXS: refuse a change request that is not in the project. An
 /// OpenSpec change is a folder in `openspec/changes/`, and a draft is a draft
 /// of the active worktree.
-fn require_known(
+pub(super) fn require_known(
     snapshot: &Snapshot,
     change_request: &ChangeRequestRef,
 ) -> Result<(), FactoryError> {
@@ -226,6 +242,10 @@ pub fn link_change_request_impl<R: Runtime>(
     };
     let run = || {
         let snapshot = Snapshot::take(app, effects)?;
+        // FOR-FR-SDXP: the draft of an ad-hoc item is fixed at its creation.
+        if snapshot.store.adhoc_item(item_id).is_some() {
+            return Err(not_approvable());
+        }
         let item = snapshot.plan.item(item_id).ok_or_else(FactoryError::unknown_item)?;
         if item.kind.is_container() {
             return Err(not_approvable());
@@ -276,9 +296,12 @@ pub fn set_profile_impl<R: Runtime>(
     let op = Op::start(app, buffer, "set_factory_item_profile");
     let run = || {
         let snapshot = Snapshot::take(app, effects)?;
-        let item = snapshot.plan.item(item_id).ok_or_else(FactoryError::unknown_item)?;
-        if item.kind.is_container() {
-            return Err(not_approvable());
+        // FOR-FR-KNKB: an ad-hoc item takes a profile as a task does.
+        if snapshot.store.adhoc_item(item_id).is_none() {
+            let item = snapshot.plan.item(item_id).ok_or_else(FactoryError::unknown_item)?;
+            if item.kind.is_container() {
+                return Err(not_approvable());
+            }
         }
         let profile = profile.clone().map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
         update(&snapshot.home, |state| {

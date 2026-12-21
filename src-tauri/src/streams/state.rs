@@ -26,9 +26,9 @@ pub struct StreamState {
     /// running right now, with the stream it belongs to and the cancellation
     /// that stops it (GRB-FR-MWTC, GRB-FR-TXVL).
     ///
-    /// One entry at most. A merge writes the base branch and an update stands on
-    /// a pinned revision of it, so two of them at once in one repository would
-    /// write one worktree from two directions (GRB-FR-JIRD). The token is held
+    /// One entry at most. The apply of a pull run writes a local branch and an
+    /// update stands on a pinned revision of its base, so two of them at once in
+    /// one repository would write one worktree from two directions (GRB-FR-JIRD). The token is held
     /// beside the hold rather than by the work alone, because the request that
     /// cancels it is a different call from the one running it.
     ///
@@ -212,11 +212,6 @@ impl StreamState {
         }
     }
 
-    /// Whether a merge of this stream is running.
-    pub fn is_merging(&self, stream_id: &str) -> bool {
-        self.is_reconciling(stream_id, Reconciliation::Merge)
-    }
-
     /// Whether an update of this stream is running.
     pub fn is_updating(&self, stream_id: &str) -> bool {
         self.is_reconciling(stream_id, Reconciliation::Update)
@@ -278,8 +273,6 @@ impl StreamState {
 /// WKS-FR-TSOA: which reconciliation holds the repository update guard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reconciliation {
-    /// The stream branch into its base branch.
-    Merge,
     /// A pinned revision of the base branch into the stream branch.
     Update,
     /// `GTC-git.md` GTC-FR-TRWC: an upstream into the active worktree's branch.
@@ -290,7 +283,6 @@ impl Reconciliation {
     /// The typed refusal a request made while this one holds the guard answers with.
     fn in_progress_error(self) -> &'static str {
         match self {
-            Self::Merge => super::ERR_MERGE_IN_PROGRESS,
             Self::Update => super::ERR_UPDATE_IN_PROGRESS,
             Self::Pull => super::ERR_PULL_IN_PROGRESS,
         }

@@ -64,6 +64,8 @@ pub enum FactoryItemKind {
     Feature,
     Task,
     Defect,
+    /// FOR-FR-VSBY: an item with no plan item.
+    Adhoc,
 }
 
 /// FOR-FR-KNKB: the agent profile override of each role, or `None`.
@@ -121,6 +123,8 @@ pub struct LatestRun {
 pub struct FactoryItem {
     pub item_id: String,
     pub kind: FactoryItemKind,
+    /// FOR-FR-VSBY: the name of an ad-hoc item; `None` for a plan item.
+    pub name: Option<String>,
     pub approval: ApprovalState,
     pub approved_at: Option<String>,
     pub change_request: Option<ChangeRequestRef>,

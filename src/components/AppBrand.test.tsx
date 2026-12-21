@@ -68,7 +68,6 @@ function renderTopChrome() {
       onSwitchProject={() => {}}
       onBeforeSwitchProject={async () => true}
       onOpenAnother={() => {}}
-      onRequestMergeCommit={async () => null}
       onOpenChanges={() => {}}
       onOpenRun={() => {}}
       onOverlayOpening={() => {}}

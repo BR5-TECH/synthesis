@@ -31,8 +31,8 @@ struct OpenHunk {
 fn open_hunks(roots: Roots<'_>, target: &DiscussionTarget) -> Option<(String, Vec<OpenHunk>)> {
     match target {
         DiscussionTarget::Draft { draft_id } => {
-            let open = crate::draft_proposals::pending_for(roots.worktree, draft_id)?;
-            let proposal = crate::draft_proposals::read_proposal_changes(roots.worktree, draft_id)
+            let open = crate::draft_proposals::pending_for(roots.synthesis, draft_id)?;
+            let proposal = crate::draft_proposals::read_proposal_changes(roots.synthesis, draft_id)
                 .ok()?
                 .into_iter()
                 .find(|proposal| proposal.id == open.id)?;

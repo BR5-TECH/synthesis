@@ -4,10 +4,12 @@ use super::*;
 
 mod ledger;
 mod proof;
+mod pull_request;
 mod rest;
 mod review;
 pub use ledger::*;
 pub use proof::*;
+pub use pull_request::*;
 pub use rest::*;
 pub use review::*;
 
@@ -568,6 +570,18 @@ pub struct GraduationRun {
     /// stream when it is dispatched. Chosen when the run was enqueued.
     #[serde(default)]
     pub standing_work: StandingWork,
+    /// RPR-FR-DKQQ: the branch this run's pull request targets. Recorded once
+    /// when the run is enqueued and never changed (RPR-FR-SRXY). `None` for a
+    /// run that ends in no pull request and for a record written before the
+    /// field existed.
+    #[serde(default)]
+    pub target_branch: Option<String>,
+    /// RPR-FR-AWLL: the pull request this run ended in.
+    #[serde(default)]
+    pub pull_request: Option<RunPullRequest>,
+    /// RPR-FR-WWSJ: why this completed run holds no pull request.
+    #[serde(default)]
+    pub pr_note: Option<PullRequestNote>,
     /// GRD-FR-RJFC: the message a commit the choice makes takes. A run that
     /// carries none commits under its own name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -785,6 +799,9 @@ impl GraduationRun {
             project_key: "p".to_string(),
             state: GraduationRunState::Queued,
             standing_work: StandingWork::default(),
+            target_branch: None,
+            pull_request: None,
+            pr_note: None,
             standing_work_message: None,
             standing_work_outcome: None,
             input: CapturedGraduationInput {

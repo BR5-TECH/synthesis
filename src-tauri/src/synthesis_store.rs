@@ -31,6 +31,7 @@ pub mod repo;
 pub mod state;
 pub mod status;
 pub mod sync;
+pub mod watch;
 
 pub use status::{MigrationBlocker, MigrationState, SynthesisStatus, SyncState};
 

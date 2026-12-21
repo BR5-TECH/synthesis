@@ -136,7 +136,7 @@ pub fn normalise_origin(roots: Roots<'_>, origin: ConversationOrigin) -> Convers
 pub(super) fn note_section(roots: Roots<'_>, note_id: &str) -> Option<InputSection> {
     // AGC-FR-12: a note the project no longer holds is omitted and the history
     // is still assembled, exactly as an unreadable file is.
-    let note = crate::notes::load_note(roots.worktree, note_id)?;
+    let note = crate::notes::load_note(roots.synthesis, note_id)?;
     let mut attributes = vec![("note_id".to_string(), note_id.to_string())];
     match &note.scope {
         crate::notes::NoteScope::Entity { entity_id, entity_path } => {

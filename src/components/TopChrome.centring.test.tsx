@@ -73,7 +73,6 @@ function renderChrome() {
       onOpenAnother={() => {}}
       activeWorktree={null}
       onSwitchWorktree={async () => ({ ok: true })}
-      onRequestMergeCommit={async () => null}
       onOpenChanges={() => {}}
       onOpenRun={() => {}}
       themePref="system"

@@ -30,7 +30,7 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
     let h = flow_harness();
     let app = h.handle();
     let roots =
-        crate::agent_conversations::OwnedRoots { worktree: h.root(), store: h.machine_store() };
+        crate::agent_conversations::OwnedRoots::new(h.root(), h.machine_store());
     let origin = crate::agent_conversations::ConversationOrigin::stub_artifact("d", "a.md", false);
     let agent = crate::comments::Participant::Agent {
         agent_id: "a1".into(),

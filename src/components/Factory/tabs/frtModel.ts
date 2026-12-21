@@ -15,10 +15,10 @@ import type { FactoryItem, FactoryState, GraduationRun, Spend } from "../../../t
 import { pausedBy, formatMoney, formatTokens } from "../factoryModel";
 
 /** FRT-FR-RXBH: the badge of a rail row. */
-export type RailBadge = "asks you" | "working" | "reviewing" | "proving" | "failed" | "merge";
+export type RailBadge = "asks you" | "working" | "reviewing" | "proving" | "failed" | "pull request";
 
 export function railBadge(run: GraduationRun, item: FactoryItem | null): RailBadge {
-  if (item?.status === "awaiting_merge" || run.state === "completed") return "merge";
+  if (item?.status === "awaiting_merge" || run.state === "completed") return "pull request";
   switch (run.state) {
     case "awaiting_author":
     case "blocked":
@@ -41,7 +41,7 @@ export function railBadgeClass(badge: RailBadge): string {
     case "asks you":
     case "failed":
       return "badge badge--danger";
-    case "merge":
+    case "pull request":
       return "badge badge--accent";
     default:
       return "badge badge--live";
@@ -90,9 +90,13 @@ export interface RailRow {
   run: GraduationRun;
 }
 
-/** Whether an item is in the milestone of the rail. A null milestone holds the items of no milestone. */
-const inMilestone = (plan: FactoryPlan | null, itemId: string, milestone: string | null) =>
-  (plan ? milestoneOf(plan, itemId) : null) === milestone;
+/**
+ * Whether an item is in the milestone of the rail. A null milestone holds the
+ * items of no milestone. An ad-hoc item has no milestone, so it is in each rail
+ * (FRT-FR-AHWO).
+ */
+const inMilestone = (plan: FactoryPlan | null, item: FactoryItem, milestone: string | null) =>
+  item.kind === "adhoc" || (plan ? milestoneOf(plan, item.itemId) : null) === milestone;
 
 /**
  * FRT-FR-VPNQ: the Factory runs of one milestone, the latest run of each item,
@@ -110,7 +114,7 @@ export function railRows(
   const rows: RailRow[] = [];
   for (const id of state.order) {
     const item = byId.get(id);
-    if (!item || item.runs.length === 0 || !inMilestone(plan, id, milestone)) continue;
+    if (!item || item.runs.length === 0 || !inMilestone(plan, item, milestone)) continue;
     const run = runs.get(item.runs[item.runs.length - 1]);
     if (!run) continue;
     const ended = run.state === "discarded" || (run.state === "completed" && item.status !== "awaiting_merge");
@@ -138,7 +142,7 @@ export function waitingRows(
   const rows: WaitingRow[] = [];
   for (const id of state.order) {
     const item = byId.get(id);
-    if (!item || !inMilestone(plan, id, milestone)) continue;
+    if (!item || !inMilestone(plan, item, milestone)) continue;
     if (item.status === "held") {
       const until = item.heldFor[0] ?? item.waitsOn[0];
       rows.push({ item, badge: "held", reason: until ? `starts after ${label(until)} merges` : "held" });
@@ -169,9 +173,9 @@ export function budgetSpent(run: GraduationRun): boolean {
 /** FRT-FR-VESF: whether the failure view shows in place of the live output. */
 export const showsFailure = (run: GraduationRun): boolean => run.state === "failed" || budgetSpent(run);
 
-/** FRT-FR-BJFY: the label of the tab. */
-export function tabLabel(cite: string, run: GraduationRun | null): string {
-  const base = `Run ${cite}`.trim();
+/** FRT-FR-BJFY / FRT-FR-AHWO: the label of the tab. An ad-hoc item adds the mark `off-HLD`. */
+export function tabLabel(cite: string, run: GraduationRun | null, offHld = false): string {
+  const base = `Run ${cite}${offHld ? " · off-HLD" : ""}`.trim();
   return run && showsFailure(run) ? `${base} · failed` : base;
 }
 
@@ -185,6 +189,7 @@ export interface StripStep {
 
 /** FRT-FR-KFTA: one step for each pass, then Review, Proof, and Merge. */
 export function passStrip(run: GraduationRun): StripStep[] {
+  const pullRequest = run.pullRequest?.state ?? null;
   const passes = run.observability?.passes ?? [];
   const current = Math.max(1, run.checkpoint?.pass ?? 1);
   const steps: StripStep[] = passes.map((p) => {
@@ -230,8 +235,27 @@ export function passStrip(run: GraduationRun): StripStep[] {
     words: proofWords,
     state: run.state === "proving" ? "current" : proof === "saved" ? "done" : proof === "missing" ? "failed" : "later",
   });
-  steps.push({ key: "merge", name: "Merge", words: "you decide", state: run.state === "completed" ? "waiting" : "later" });
+  steps.push({
+    key: "merge",
+    name: "Merge",
+    words: mergeWords(pullRequest),
+    state: pullRequest === "merged" ? "done" : run.state === "completed" ? "waiting" : "later",
+  });
   return steps;
+}
+
+/** FRT-FR-KFTA: the words of the Merge step, from the state of the pull request of the run. */
+export function mergeWords(pullRequest: "open" | "merged" | "closed" | null): string {
+  switch (pullRequest) {
+    case "open":
+      return "pull request open";
+    case "merged":
+      return "pull request merged";
+    case "closed":
+      return "pull request closed";
+    case null:
+      return "no pull request yet";
+  }
 }
 
 /** FRT-FR-PZXM: the headline of the failure view. */

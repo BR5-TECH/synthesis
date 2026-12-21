@@ -93,6 +93,28 @@ pub struct TaskRecord {
     pub merged: bool,
 }
 
+/// FOR-FR-JZSS: one ad-hoc item. It has no plan item. Its change request is
+/// the draft `draft_id`; `openspec_change` is the change name that its run
+/// takes (FOR-FR-AIUJ).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdhocRecord {
+    pub id: String,
+    pub name: String,
+    pub draft_id: String,
+    #[serde(default)]
+    pub openspec_change: Option<String>,
+    pub created_at: String,
+}
+
+/// FOR-FR-VSBY: the prefix of the id of an ad-hoc item.
+pub const ADHOC_PREFIX: &str = "AH-";
+
+/// FOR-FR-VSBY: whether the id has the form of the id of an ad-hoc item.
+pub fn is_adhoc_id(id: &str) -> bool {
+    id.strip_prefix(ADHOC_PREFIX).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// FOR-FR-KXZU: the whole Factory state of one project.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -115,9 +137,29 @@ pub struct StateFile {
     pub holds: Vec<Hold>,
     #[serde(default)]
     pub queue_proposals: Vec<QueueProposal>,
+    /// FOR-FR-JZSS: the ad-hoc items, in creation order.
+    #[serde(default)]
+    pub adhoc: Vec<AdhocRecord>,
 }
 
 impl StateFile {
+    /// FOR-FR-JZSS: the ad-hoc item with this id.
+    pub fn adhoc_item(&self, item_id: &str) -> Option<&AdhocRecord> {
+        self.adhoc.iter().find(|a| a.id == item_id)
+    }
+
+    /// FOR-FR-JZSS: the id `AH-<n>` with the next number that no ad-hoc item
+    /// holds.
+    pub fn next_adhoc_id(&self) -> String {
+        let next = self
+            .adhoc
+            .iter()
+            .filter_map(|a| a.id.strip_prefix(ADHOC_PREFIX)?.parse::<u64>().ok())
+            .max()
+            .map_or(1, |n| n + 1);
+        format!("{ADHOC_PREFIX}{next}")
+    }
+
     pub fn approval(&self, item_id: &str) -> Option<&Approval> {
         self.approvals.iter().find(|a| a.item_id == item_id)
     }

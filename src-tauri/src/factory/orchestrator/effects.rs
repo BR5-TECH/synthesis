@@ -41,12 +41,14 @@ pub trait FactoryEffects<R: Runtime>: Send + Sync {
     /// Whether the work stream still exists.
     fn stream_exists(&self, app: &AppHandle<R>, stream_id: &str) -> bool;
 
-    /// FOR-FR-XJBO: `start_graduation` for a draft. Answers the run id.
+    /// FOR-FR-XJBO: `start_graduation` for a draft. `openspec_change` is the
+    /// change name of an ad-hoc item (FOR-FR-AIUJ). Answers the run id.
     fn start_draft_run(
         &self,
         app: &AppHandle<R>,
         draft_id: &str,
         stream_id: &str,
+        openspec_change: Option<&str>,
     ) -> Result<String, FactoryError>;
 
     /// FOR-FR-XJBO: the apply run of an OpenSpec change. Answers the run id.
@@ -221,6 +223,7 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
         app: &AppHandle<R>,
         draft_id: &str,
         stream_id: &str,
+        openspec_change: Option<&str>,
     ) -> Result<String, FactoryError> {
         // A new task branch holds no standing work, so the run keeps it as it is.
         crate::graduation::start_graduation(
@@ -229,7 +232,7 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
             stream_id.to_string(),
             StandingWork::Keep,
             None,
-            None,
+            openspec_change.map(str::to_string),
             key(),
         )
         .map(|run| run.id)

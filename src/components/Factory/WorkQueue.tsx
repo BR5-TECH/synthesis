@@ -15,7 +15,8 @@ import { showFactoryRefusal } from "../../state/factoryToasts";
 import type { FactoryItem, FactoryLevel, FactoryState, Spend } from "../../types";
 import { WidgetNotice, type WidgetState } from "../dashboardWidget";
 import { LEVELS, levelLabel, spendAmount, spendTooltip } from "./factoryModel";
-import { chipRoute, deliveredFeatures, lanesOf, movedPriority, type QueueChip, type QueueLane } from "./queueModel";
+import { adhocRows, chipRoute, deliveredFeatures, lanesOf, movedPriority, type QueueChip, type QueueLane } from "./queueModel";
+import { AdhocRow } from "./AdhocRow";
 import { DeliveredLane } from "./DeliveredLane";
 import { QueuePreviewPanel, useQueueMove } from "./QueueMove";
 
@@ -64,9 +65,14 @@ export function WorkQueue({
     () => (data && planData && milestoneId ? deliveredFeatures(data, planData, milestoneId, keep).length : 0),
     [data, planData, milestoneId, keep],
   );
+  // WQU-FR-TSFA: the ad-hoc rows, whatever milestone is selected.
+  const adhoc = useMemo(() => (data ? adhocRows(data, keep) : []), [data, keep]);
   const move = useQueueMove({ state: data, onState, onReload });
-  // WQU-FR-QVED / BTD-FR-ZBAB: the ready items of the milestone, which Start… offers to the batch decision.
-  const ready = lanes.flatMap((lane) => lane.chips.filter((c) => c.item.status === "ready").map((c) => c.itemId));
+  // WQU-FR-QVED / BTD-FR-ZBAB: the ready items of the milestone and the ready ad-hoc items, which Start… offers to the batch decision.
+  const ready = [
+    ...lanes.flatMap((lane) => lane.chips.filter((c) => c.item.status === "ready").map((c) => c.itemId)),
+    ...adhoc.filter((row) => row.chip.item.status === "ready").map((row) => row.itemId),
+  ];
   const [dragged, setDragged] = useState<string | null>(null);
 
   const ownLevel = data?.autonomy.milestones.find((m) => m.itemId === milestoneId)?.level ?? null;
@@ -255,12 +261,13 @@ export function WorkQueue({
           </WidgetNotice>
         ) : state.loading || plan.loading ? (
           <WidgetNotice kind="loading">Loading…</WidgetNotice>
-        ) : !milestoneId ? (
+        ) : !milestoneId && adhoc.length === 0 ? (
           <WidgetNotice kind="empty">No milestone is selected.</WidgetNotice>
-        ) : lanes.length === 0 ? (
+        ) : lanes.length === 0 && adhoc.length === 0 ? (
           <WidgetNotice kind="empty">This milestone holds no work.</WidgetNotice>
         ) : (
-          lanes.map((lane) =>
+          <>
+          {lanes.map((lane) =>
             lane.deliveredOutside ? (
               <DeliveredLane key={lane.itemId} lane={lane} onRoute={onRoute} />
             ) : (
@@ -315,7 +322,20 @@ export function WorkQueue({
               </span>
             </div>
             ),
-          )
+          )}
+          {/* WQU-FR-TSFA: each ad-hoc item is one row after the defects, in queue order. */}
+          {data &&
+            adhoc.map((row) => (
+              <AdhocRow
+                key={row.itemId}
+                row={row}
+                planRevision={data.planRevision}
+                onRoute={onRoute}
+                onStart={(itemId) => onRoute({ kind: "batch_decision", itemId: milestoneId, itemIds: [itemId] })}
+                onReload={onReload}
+              />
+            ))}
+          </>
         )}
         <QueuePreviewPanel move={move} plan={planData} />
         {/* WQU-FR-LMUC: the muted count of the features that GitHub reports as done. */}

@@ -189,6 +189,10 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "set_terminal_label",
     "set_terminal_theme",
     "close_terminal",
+    // ERS-edit-redirect-session.md.
+    "get_edit_redirect",
+    "set_edit_redirect",
+    "clear_edit_redirect",
     "list_removed_work_streams",
     "dismiss_removed_work_stream",
     "get_work_stream",
@@ -315,6 +319,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "approve_factory_item",
     "revoke_factory_approval",
     "link_change_request",
+    "add_factory_adhoc_item",
     "set_factory_autonomy",
     "start_factory_runs",
     "pause_factory",

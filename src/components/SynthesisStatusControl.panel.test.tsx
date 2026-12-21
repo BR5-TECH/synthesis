@@ -1,0 +1,216 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { resetLogBufferForTest } from "../logging";
+import { resetToasts, visibleToasts } from "../state/toasts";
+import {
+  QUIET,
+  createBus,
+  createInvoke,
+  withMigration,
+  withSync,
+} from "../test/synthesisStatusHarness";
+import type { SynthesisStatus } from "../types";
+
+const bus = createBus();
+let backend = createInvoke(QUIET);
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (cmd: string, args?: unknown) => backend.mock(cmd, args),
+}));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: (name: string, handler: (e: { payload: unknown }) => void) =>
+    bus.listen(name, handler),
+  emit: () => Promise.resolve(),
+}));
+
+import { SynthesisStatusControl } from "./SynthesisStatusControl";
+
+beforeEach(() => {
+  resetLogBufferForTest();
+  resetToasts();
+  bus.reset();
+});
+afterEach(cleanup);
+
+async function renderOpen(status: SynthesisStatus) {
+  backend = createInvoke(status);
+  render(<SynthesisStatusControl />);
+  const button = await screen.findByRole("button");
+  await userEvent.click(button);
+  return { button, panel: await screen.findByRole("dialog") };
+}
+
+const BLOCKED = withMigration({
+  state: "blocked",
+  step: "Checking the repository",
+  blocker: {
+    code: "uncommitted_changes",
+    message: "The project has changes that are not committed",
+    action: "Commit or stash the changes, then try again.",
+  },
+});
+
+describe("SynthesisStatusControl keyboard (SSC-FR-KDZY)", () => {
+  it("SSC-FR-KDZY: one button opens the panel with Enter and Space, and Escape closes it with focus on the button", async () => {
+    backend = createInvoke(withSync({ state: "failed" }));
+    render(<SynthesisStatusControl />);
+    const button = await screen.findByRole("button");
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+
+    button.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(button).toHaveAttribute("aria-expanded", "true");
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(button);
+
+    await userEvent.keyboard(" ");
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("SSC-FR-KDZY: the panel is a floating overlay and an outside pointer-down closes it", async () => {
+    const { panel } = await renderOpen(withSync({ state: "failed" }));
+    expect(panel).toHaveAttribute("data-floating-overlay");
+    await userEvent.click(document.body);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("SSC-FR-KDZY: opening the panel calls onOverlayOpening first", async () => {
+    backend = createInvoke(withSync({ state: "failed" }));
+    const opening = vi.fn();
+    render(<SynthesisStatusControl onOverlayOpening={opening} />);
+    await userEvent.click(await screen.findByRole("button"));
+    expect(opening).toHaveBeenCalledTimes(1);
+  });
+
+  it("SSC-FR-KDZY: the panel closes when the text becomes empty", async () => {
+    const { panel } = await renderOpen(withSync({ state: "failed" }));
+    expect(panel).toBeInTheDocument();
+    bus.emit("synthesis-status-changed", { ...QUIET, projectId: "p1" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+});
+
+describe("SynthesisStatusControl details (SSC-FR-WQAN, SSC-FR-PGLB)", () => {
+  it("SSC-FR-WQAN: the panel shows the sync state, reason, count, and last attempt", async () => {
+    const { panel } = await renderOpen(
+      withSync({
+        state: "failed",
+        pendingCommits: 3,
+        reason: "network",
+        lastAttemptAt: "2026-12-21T10:42:00Z",
+      }),
+    );
+    expect(within(panel).getByText("Drafts are not pushed")).toBeInTheDocument();
+    expect(within(panel).getByText("The remote cannot be reached")).toBeInTheDocument();
+    expect(within(panel).getByText(/3 changes not pushed\./)).toBeInTheDocument();
+    expect(within(panel).getByText(/Last attempt \d{2}:\d{2}/)).toBeInTheDocument();
+  });
+
+  it("SSC-FR-WQAN: the panel shows the migration state, the step, the blocker message, and its action", async () => {
+    const { panel } = await renderOpen(BLOCKED);
+    expect(
+      within(panel).getByText(
+        "The move to the synthesis branch is blocked: Checking the repository",
+      ),
+    ).toBeInTheDocument();
+    const message = within(panel).getAllByText(
+      "The project has changes that are not committed",
+    );
+    expect(message.length).toBeGreaterThan(0);
+    expect(
+      within(panel).getByText("Commit or stash the changes, then try again."),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["no_identity", "Git has no author name or email"],
+    ["auth", "The remote refused the sign-in"],
+    ["network", "The remote cannot be reached"],
+    ["remote_rejected", "The remote rejected the push"],
+    ["remote_ref_conflict", "The remote holds a branch under synthesis/"],
+    ["something_new", "The push failed"],
+  ])("SSC-FR-PGLB: reason %s reads %s", async (reason, words) => {
+    const { panel } = await renderOpen(withSync({ state: "failed", reason }));
+    expect(within(panel).getByText(words, { selector: "p" })).toBeInTheDocument();
+  });
+});
+
+describe("SynthesisStatusControl actions (SSC-FR-TUEC, SSC-FR-BOHS, SSC-FR-NMZV)", () => {
+  it("SSC-FR-TUEC: blocked shows the message, then the action, then Try again, which starts the migration", async () => {
+    backend = createInvoke(BLOCKED);
+    backend.answer("start_synthesis_migration", () =>
+      Promise.resolve(withMigration({ state: "running", step: "Copying drafts" })),
+    );
+    render(<SynthesisStatusControl />);
+    await userEvent.click(await screen.findByRole("button"));
+    const panel = await screen.findByRole("dialog");
+
+    const lines = within(panel)
+      .getAllByText(/./, { selector: "p, button" })
+      .map((el) => el.textContent);
+    const message = lines.lastIndexOf("The project has changes that are not committed");
+    const action = lines.indexOf("Commit or stash the changes, then try again.");
+    const retry = lines.indexOf("Try again");
+    expect(message).toBeGreaterThanOrEqual(0);
+    expect(action).toBeGreaterThan(message);
+    expect(retry).toBeGreaterThan(action);
+
+    await userEvent.click(within(panel).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(backend.calls("start_synthesis_migration")).toBe(1));
+    expect(await screen.findByRole("status")).toHaveTextContent("Moving drafts to the synthesis branch: Copying drafts");
+  });
+
+  it("SSC-FR-TUEC: a failed Try again shows an Error toast and logs", async () => {
+    backend = createInvoke(BLOCKED);
+    backend.answer("start_synthesis_migration", () => Promise.reject(new Error("boom")));
+    render(<SynthesisStatusControl />);
+    await userEvent.click(await screen.findByRole("button"));
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(visibleToasts()).toHaveLength(1));
+    expect(visibleToasts()[0].level).toBe("Error");
+    expect(visibleToasts()[0].body).not.toContain("boom");
+  });
+
+  it.each(["failed", "pending"] as const)(
+    "SSC-FR-BOHS: sync %s shows Retry now, which retries the sync",
+    async (state) => {
+      backend = createInvoke(withSync({ state, pendingCommits: 2 }));
+      backend.answer("retry_synthesis_sync", () =>
+        Promise.resolve(withSync({ state: "pushing", pendingCommits: 2 })),
+      );
+      render(<SynthesisStatusControl />);
+      await userEvent.click(await screen.findByRole("button"));
+      const retry = await screen.findByRole("button", { name: "Retry now" });
+      expect(retry).toBeEnabled();
+      await userEvent.click(retry);
+      await waitFor(() => expect(backend.calls("retry_synthesis_sync")).toBe(1));
+      expect(await screen.findByRole("status")).toHaveTextContent("Pushing drafts");
+    },
+  );
+
+  it("SSC-FR-BOHS: Retry now is disabled while sync is pushing", async () => {
+    const { panel } = await renderOpen(withSync({ state: "pushing", pendingCommits: 2 }));
+    expect(within(panel).getByRole("button", { name: "Retry now" })).toBeDisabled();
+  });
+
+  it("SSC-FR-BOHS: no Retry now while sync is conflict, and Try again only while blocked", async () => {
+    const { panel } = await renderOpen(withSync({ state: "conflict" }));
+    expect(within(panel).queryByRole("button", { name: "Retry now" })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+
+  it("SSC-FR-NMZV: conflict says how to resolve it and offers no button", async () => {
+    const { panel } = await renderOpen(withSync({ state: "conflict" }));
+    expect(
+      within(panel).getByText(
+        "Resolve the merge in the worktree named synthesis-store with Git. Sync resumes when the merge ends.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(panel).queryByRole("button")).not.toBeInTheDocument();
+  });
+});

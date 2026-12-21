@@ -163,15 +163,15 @@ pub(crate) fn target_text(
             let file = match fragment {
                 Some(fragment) => fragment.path.clone(),
                 None => {
-                    crate::drafts::read_draft_record(roots.worktree, draft_id).ok()?.prompt_path?
+                    crate::drafts::read_draft_record(roots.synthesis, draft_id).ok()?.prompt_path?
                 }
             };
-            crate::drafts::load_draft_file_impl(roots.worktree, draft_id, &file)
+            crate::drafts::load_draft_file_impl(roots.synthesis, draft_id, &file)
                 .ok()
                 .map(|contents| contents.body)
         }
         DiscussionTarget::Note { note_id } => {
-            crate::notes::load_note(roots.worktree, note_id).map(|note| note.body)
+            crate::notes::load_note(roots.synthesis, note_id).map(|note| note.body)
         }
         // AGC-FR-TKXH: `proposal.md`, or the file of the fragment.
         DiscussionTarget::Change { stream_id, change } => {

@@ -355,6 +355,8 @@ fn load_all(root: &crate::fs::RootFs) -> Vec<Note> {
 /// (`BMI-bm25-indexing.md` BMI-FR-28). Every other caller here reads through
 /// [`load_all`] and drops it, a damaged note costing them nothing.
 fn load_all_reporting(root: &crate::fs::RootFs) -> (Vec<Note>, Vec<NoteSkip>) {
+    // SBS-FR-NDTZ: the notes are in the synthesis root.
+    let root = &root.synthesis_root();
     let dir = notes_dir(root);
     let entries = match root.list_dir(&dir) {
         Ok(entries) => entries,
@@ -397,6 +399,7 @@ fn load_all_reporting(root: &crate::fs::RootFs) -> (Vec<Note>, Vec<NoteSkip>) {
 }
 
 fn load_one(root: &crate::fs::RootFs, id: &str) -> Result<Note, String> {
+    let root = &root.synthesis_root();
     let path = note_path(root, id)?;
     let stored = root.read_toml::<StoredNote>(&path).map_err(|_| ERR_NOTE_NOT_FOUND.to_string())?;
     stored.into_note().ok_or_else(|| ERR_NOTE_NOT_FOUND.to_string())
@@ -405,6 +408,7 @@ fn load_one(root: &crate::fs::RootFs, id: &str) -> Result<Note, String> {
 /// NTC-FR-13: the single write path. Nothing in this module writes a note file
 /// any other way.
 fn store(root: &crate::fs::RootFs, note: &Note) -> Result<(), String> {
+    let root = &root.synthesis_root();
     let path = note_path(root, &note.id)?;
     root.write_toml_atomic(path, &StoredNote::from_note(note)).map_err(|e| e.to_string())
 }
@@ -726,6 +730,7 @@ pub fn delete_note_in(
     id: &str,
 ) -> Result<(), String> {
     let rel = note_rel(id)?;
+    let root = &root.synthesis_root();
     // NTC-FR-22: **both** steps under one critical section, so an opening cannot
     // slip between them and leave a conversation for a note this call is about
     // to remove. Held for the whole transaction rather than for the cleanup

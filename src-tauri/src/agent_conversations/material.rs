@@ -251,20 +251,20 @@ fn draft_fragment_material(
     budget: &DocumentBudget,
 ) -> Material {
     // AGC-FR-12: a file that does not decode as UTF-8 is omitted.
-    let Ok(contents) = crate::drafts::load_draft_file_impl(roots.worktree, draft_id, file_rel)
+    let Ok(contents) = crate::drafts::load_draft_file_impl(roots.synthesis, draft_id, file_rel)
     else {
         return Material::default();
     };
     let mut attributes = Vec::new();
-    if let Ok(record) = crate::drafts::read_draft_record(roots.worktree, draft_id) {
+    if let Ok(record) = crate::drafts::read_draft_record(roots.synthesis, draft_id) {
         attributes.push(("draft".to_string(), record.name.clone()));
     }
     attributes.push(("path".to_string(), file_rel.to_string()));
     // AGC-FR-07: the type this file will carry once the draft graduates.
-    attributes.extend(type_attribute(draft_file_type(roots.worktree, draft_id, file_rel)));
+    attributes.extend(type_attribute(draft_file_type(roots.synthesis, draft_id, file_rel)));
     // AGC-FR-35: the prompt's text interleaved with the images it embeds.
     let parts = |text: &str, prefix: &str, suffix: &str| {
-        prompt_parts(roots.worktree, draft_id, text, prefix, suffix)
+        prompt_parts(roots.synthesis, draft_id, text, prefix, suffix)
     };
     fitted(&contents.body, span, budget, attributes, &parts, ("", ""))
 }
@@ -273,12 +273,12 @@ fn draft_fragment_material(
 fn draft_material(roots: Roots<'_>, draft_id: &str, budget: &DocumentBudget) -> Material {
     let mut attributes = Vec::new();
     let mut prompt_path = None;
-    if let Ok(record) = crate::drafts::read_draft_record(roots.worktree, draft_id) {
+    if let Ok(record) = crate::drafts::read_draft_record(roots.synthesis, draft_id) {
         attributes.push(("draft".to_string(), record.name.clone()));
         // AGC-FR-07: the type the draft's one prompt would classify as. A draft
         // is one prompt (DRS-FR-11), so one type describes it.
         if let Some(prompt) = record.prompt_path.as_deref() {
-            attributes.extend(type_attribute(draft_file_type(roots.worktree, draft_id, prompt)));
+            attributes.extend(type_attribute(draft_file_type(roots.synthesis, draft_id, prompt)));
             prompt_path = Some(prompt.to_string());
         }
     }
@@ -287,7 +287,7 @@ fn draft_material(roots: Roots<'_>, draft_id: &str, budget: &DocumentBudget) -> 
     let Some(path) = prompt_path else {
         return Material::default();
     };
-    let Ok(contents) = crate::drafts::load_draft_file_impl(roots.worktree, draft_id, &path) else {
+    let Ok(contents) = crate::drafts::load_draft_file_impl(roots.synthesis, draft_id, &path) else {
         return Material::default();
     };
     let fits = fit(&contents.body, None, budget.bound_chars()) == Fit::Whole;
@@ -296,7 +296,7 @@ fn draft_material(roots: Roots<'_>, draft_id: &str, budget: &DocumentBudget) -> 
         attributes.push(("path".to_string(), path.clone()));
     }
     let parts = |text: &str, prefix: &str, suffix: &str| {
-        prompt_parts(roots.worktree, draft_id, text, prefix, suffix)
+        prompt_parts(roots.synthesis, draft_id, text, prefix, suffix)
     };
     // Named by its own draft-relative path, so an agent asked to change it can
     // say which file it means in a `propose_draft_changes` call.

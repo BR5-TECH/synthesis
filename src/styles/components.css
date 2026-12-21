@@ -5,6 +5,7 @@
 @import "./components/diagnostics-panel.css";
 @import "./components/project-tabs.css";
 @import "./components/main-branch-write.css";
+@import "./components/edit-redirect.css";
 @import "./components/header.css";
 @import "./components/changes-panel.css";
 @import "./components/spec-map.css";

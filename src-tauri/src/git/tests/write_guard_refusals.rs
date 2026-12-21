@@ -85,6 +85,7 @@ fn a_save_on_an_unconfirmed_main_branch_keeps_the_bytes() {
         app.handle().clone(),
         "spec.md".to_string(),
         "# Changed\n".to_string(),
+        None,
         Default::default(),
     )));
 

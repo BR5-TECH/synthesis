@@ -140,7 +140,7 @@ pub fn dispatch_group_impl<R: tauri::Runtime>(
         return dispatch_regular(app, roots, project_key, &nicknames, origin, trigger_comment_id);
     }
     let roster =
-        agents::list_project_agents_impl(&store, project_key, roots.worktree).unwrap_or_default();
+        agents::list_project_agents_impl(&store, project_key, roots.synthesis).unwrap_or_default();
     let ready = ready_nicknames(&roster);
     let addressed_ready: Vec<String> =
         nicknames.iter().filter(|n| ready.iter().any(|r| same(r, n))).cloned().collect();
@@ -254,7 +254,7 @@ pub(super) fn speech_meta_setup<R: tauri::Runtime>(
         return None;
     }
     let roster =
-        agents::list_project_agents_impl(&store, project_key, roots.worktree).unwrap_or_default();
+        agents::list_project_agents_impl(&store, project_key, roots.synthesis).unwrap_or_default();
     let ready = ready_nicknames(&roster);
     let addressed_ready = usize::from(ready.iter().any(|r| same(r, nickname)));
     let other_ready = ready.iter().filter(|r| !same(r, nickname)).count();
@@ -963,12 +963,13 @@ pub async fn dispatch_agent_group<R: tauri::Runtime>(
 ) -> Result<AgentGroup, String> {
     let key = project.anchor().ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())?;
     let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+    let synthesis = project.require_synthesis_root()?;
     let store = project.require_store()?;
     // The classifier is a model call, so the command runs off the main thread
     // and returns once the turns are registered.
     let log_sink = app.clone();
     crate::project_scope::context::spawn_blocking(move || {
-        let roots = Roots { worktree: &root, store: &store };
+        let roots = Roots::new(&root, &store).with_synthesis(&synthesis);
         dispatch_group_impl(&app, roots, &key, &nicknames, origin, &trigger_comment_id)
     })
     .await

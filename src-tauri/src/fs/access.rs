@@ -596,6 +596,11 @@ impl FsAccess {
     pub fn ensure_gitignored(&self, synthesis_dir: impl AsRef<Path>) -> FsResult<()> {
         self.deny_write_at("ensure_gitignored", synthesis_dir.as_ref())?;
         let dir = self.validate(synthesis_dir.as_ref())?;
+        // SBS-FR-RMVH: where the store marker exists, the ignore file holds the
+        // rules of the `synthesis` branch store (`LOCAL_IGNORE`) and stays as is.
+        if dir.join("store.toml").is_file() {
+            return Ok(());
+        }
         let target = dir.join(".gitignore");
         // The join stays inside the validated directory, so it needs no second
         // containment pass — but it does need the symlink policy applied, since

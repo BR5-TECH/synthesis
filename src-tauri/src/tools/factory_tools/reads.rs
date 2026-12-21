@@ -14,7 +14,7 @@ use crate::factory::hld::analysis::{FeatureItems, HldTrace};
 use crate::factory::inbox::model::InboxItem;
 use crate::factory::orchestrator::effects::LiveEffects;
 use crate::factory::orchestrator::facts::OrchestratorFacts;
-use crate::factory::orchestrator::model::FactoryState;
+use crate::factory::orchestrator::model::{FactoryItemKind, FactoryState};
 use crate::factory::orchestrator::snapshot::Snapshot;
 use crate::factory::run_facts::RunFacts;
 use crate::factory::spend::model::{scopes_of, Spend, SpendScope};
@@ -120,8 +120,15 @@ fn read_state<R: Runtime>(
         }
         let doc = &snapshot.plan.document;
         let within = |id: &str| scopes_of(doc, id).0.as_deref() == Some(milestone);
-        state.items.retain(|i| within(&i.item_id));
-        state.order.retain(|id| within(id));
+        // FTL-FR-ZVSR: the ad-hoc items stay in the answer.
+        let adhoc: Vec<String> = state
+            .items
+            .iter()
+            .filter(|i| i.kind == FactoryItemKind::Adhoc)
+            .map(|i| i.item_id.clone())
+            .collect();
+        state.items.retain(|i| i.kind == FactoryItemKind::Adhoc || within(&i.item_id));
+        state.order.retain(|id| adhoc.contains(id) || within(id));
     }
     Ok(state)
 }

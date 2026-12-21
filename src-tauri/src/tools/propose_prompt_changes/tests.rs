@@ -99,7 +99,7 @@ impl Fixture {
     /// The pair a conversation-bound tool holds: one temporary directory
     /// serving as both the worktree and the repository machine store.
     fn roots(&self) -> crate::agent_conversations::OwnedRoots {
-        crate::agent_conversations::OwnedRoots { worktree: self.root(), store: self.root() }
+        crate::agent_conversations::OwnedRoots::new(self.root(), self.root())
     }
 
     fn origin(&self) -> ConversationOrigin {
@@ -511,7 +511,7 @@ fn a_pending_proposal_refuses_the_next_call_retryably() {
     // the artifact's rather than the instance's.
     let other = ProposePromptChangesTool::new(
         f.handle(),
-        crate::agent_conversations::OwnedRoots { worktree: f.root(), store: f.root() },
+        crate::agent_conversations::OwnedRoots::new(f.root(), f.root()),
         f.origin(),
         Participant::Agent {
             agent_id: "agent-2".into(),
@@ -607,10 +607,7 @@ fn two_turns_racing_one_artifact_record_exactly_one_proposal() {
                 .map(|nickname| {
                     let tool = ProposePromptChangesTool::new(
                         f.handle(),
-                        crate::agent_conversations::OwnedRoots {
-                            worktree: f.root(),
-                            store: f.root(),
-                        },
+                        crate::agent_conversations::OwnedRoots::new(f.root(), f.root()),
                         f.origin(),
                         Participant::Agent {
                             agent_id: format!("agent-{nickname}"),
@@ -694,10 +691,7 @@ fn no_project_open_is_the_shared_refusal() {
     let dir = TempDir::new().expect("tempdir");
     let tool = ProposePromptChangesTool::new(
         app.handle().clone(),
-        crate::agent_conversations::OwnedRoots {
-            worktree: crate::fs::RootFs::for_root(dir.path()),
-            store: crate::fs::RootFs::for_root(dir.path()),
-        },
+        crate::agent_conversations::OwnedRoots::new(crate::fs::RootFs::for_root(dir.path()), crate::fs::RootFs::for_root(dir.path())),
         ConversationOrigin::stub_artifact("t1", PROMPT, false),
         agent(),
         Arc::new(AtomicBool::new(false)),

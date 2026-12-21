@@ -1,11 +1,16 @@
 /**
  * The pure parts of the merge decision tab (`MGD-merge-decision.md`): the tab
- * label, the question and the fact line of the decision bar, the publication
- * choice, the words of an outcome, and the words of the write rows of a merge
- * that reaches a submodule (MGD-FR-XSUG, MGD-FR-ZQXT, MGD-FR-YUGW,
- * `MBW-main-branch-write.md` MBW-FR-OMDO).
+ * label, the words of the pull request bar, the fact line, the words of a
+ * `pr_note`, and what a pull request that merged unblocks. The tab merges
+ * nothing: the pull request merges on GitHub.
  */
-import type { FactoryItem, GraduationRun, MergeOutcome, MergePublication, MergeWrite } from "../../../types";
+import type {
+  FactoryItem,
+  GraduationRun,
+  PullRequestNote,
+  RunPullRequest,
+  RunPullRequestStatus,
+} from "../../../types";
 import { verdictRows } from "./frtModel";
 
 /** MGD-FR-CPMO: the label of the tab. */
@@ -13,9 +18,17 @@ export function mergeTabLabel(cite: string): string {
   return cite ? `Proof · ${cite}` : "Proof";
 }
 
-/** MGD-FR-EYSK: the question of the decision bar. */
-export function mergeQuestion(title: string, base: string): string {
-  return `Merge ${title} into ${base}?`;
+/** MGD-FR-EYSK: the words of the pull request bar. */
+export function barStatement(pr: RunPullRequest | null): string {
+  if (!pr) return "No pull request yet";
+  switch (pr.state) {
+    case "open":
+      return `Pull request #${pr.number} is open`;
+    case "merged":
+      return `Pull request #${pr.number} is merged`;
+    case "closed":
+      return `Pull request #${pr.number} is closed`;
+  }
 }
 
 /** MGD-FR-EYSK: the review verdicts as `review N of M ready`. */
@@ -35,112 +48,86 @@ export function checksWords(run: GraduationRun | null): string {
   return run.state === "completed" ? "checks pass" : "checks not finished";
 }
 
-/** MGD-FR-EYSK: the one fact line of the decision bar. */
+/**
+ * MGD-FR-EYSK: the one fact line of the bar: the task branch, the target
+ * branch, the commits, the verdicts, and the checks. A part that is not known
+ * is left out.
+ */
 export function factLine(input: {
-  taskBranch: string;
-  base: string;
+  taskBranch: string | null;
+  base: string | null;
   commits: number | null;
   run: GraduationRun | null;
 }): string {
   const commits =
     input.commits === null ? "commits not read" : `${input.commits} ${input.commits === 1 ? "commit" : "commits"}`;
-  return [`${input.taskBranch} → ${input.base}`, commits, reviewWords(input.run), checksWords(input.run)].join(" · ");
-}
-
-/** MGD-FR-BDLI: the publication choice, the merge commit first. */
-export function publicationOptions(base: string): { value: MergePublication; label: string }[] {
-  return [
-    { value: "commit", label: `Merge commit on ${base}` },
-    { value: "uncommitted", label: "Changes in base worktree" },
-  ];
+  const branches =
+    input.taskBranch && input.base
+      ? `${input.taskBranch} → ${input.base}`
+      : (input.taskBranch ?? (input.base ? `→ ${input.base}` : null));
+  return [branches, commits, reviewWords(input.run), checksWords(input.run)].filter(Boolean).join(" · ");
 }
 
 /** The item ids that wait on `itemId` and so unblock when it merges. */
 export function unblocked(items: readonly FactoryItem[], itemId: string): string[] {
-  return items.filter((i) => i.waitsOn.includes(itemId) && i.status === "waiting").map((i) => i.itemId);
+  return items
+    .filter((i) => i.waitsOn.includes(itemId) && i.status !== "merged" && i.status !== "dropped")
+    .map((i) => i.itemId);
 }
 
-/** MGD-FR-EAYS / MGD-FR-MJJU: the words of an outcome. */
-export function outcomeLine(outcome: MergeOutcome, base: string, unblocks: readonly string[]): string {
-  switch (outcome.result) {
-    case "merged": {
-      const next =
-        unblocks.length === 0 ? "No task waits on it." : `It unblocks ${unblocks.join(", ")}.`;
-      return `Merged into ${base}. ${next}`;
-    }
-    case "conflicted":
-      return "The merge has a conflict. A merge run resolves it in its own worktree, and the decision comes back to your inbox after its review.";
-    case "nothing_to_merge":
-      return `The task branch holds nothing that ${base} does not hold. Nothing was written.`;
+/** MGD-FR-EAYS: what a pull request that merged says: its target branch and the items it unblocks. */
+export function mergedLine(base: string | null, unblocks: readonly string[]): string {
+  const into = base ? `It merged into ${base}.` : "It merged.";
+  const next = unblocks.length === 0 ? "No task waits on it." : `It unblocks ${unblocks.join(", ")}.`;
+  return `${into} ${next}`;
+}
+
+/** MGD-FR-EKHS: what a pull request that closed says. */
+export const CLOSED_LINE = "It closed with no merge. The task branch stays.";
+
+/** MGD-FR-MJJU: the reason of a run that has a `pr_note`, in words. */
+export function noteWords(note: PullRequestNote): string {
+  switch (note) {
+    case "no_remote":
+      return "The project has no remote. The branch is not pushed. Open the pull request by hand.";
+    case "not_github":
+      return "The remote is not on GitHub. The branch is pushed. Open the pull request by hand.";
+    case "no_token":
+      return "No GitHub token is set for this project. The branch is pushed. Add a token, then create the pull request.";
+    case "push_failed":
+      return "The push of the task branch failed. No pull request was made.";
+    case "create_failed":
+      return "GitHub did not create the pull request. The branch is pushed.";
+    case "archive_refused":
+      return "The archive step was refused. The work stays on the task branch.";
   }
 }
 
-/** MGD-FR-LVQK: what happened in another surface, in words. */
+/** MGD-FR-DQNE: why **Open pull request** is disabled. */
+export const NO_PULL_REQUEST_REASON = "The task has no pull request yet.";
+
+/** MGD-FR-ANGW: the line of a read that failed. The last state stays. */
+export const READ_FAILED_LINE = "The state could not be read. The last state stays.";
+
+/** MGD-FR-LVQK: what happened in another surface, in words. Null while the task waits for its pull request. */
 export function closedElsewhere(item: FactoryItem | null): string | null {
   if (!item) return "The task is no longer in the plan.";
   switch (item.status) {
     case "awaiting_merge":
-      return null;
     case "merged":
-      return "The task was merged in another surface.";
+      return null;
     case "running":
     case "waiting":
     case "ready":
     case "held":
       return "The task was sent back. A new run of the task starts on its task branch.";
     default:
-      return "The task no longer waits for a merge.";
+      return "The task no longer waits for a pull request.";
   }
 }
 
 /** MGD-FR-MWJB: the confirmation of Send back. */
 export const SEND_BACK_LINE = "The task branch stays, and a new run of the task starts. Nothing is written to a main branch.";
 
-/** MGD-FR-ZQXT: the line under several write rows. */
-export const NOT_ATOMIC_LINE = "The writes are not one atomic step. If a later write fails, an earlier write stays merged.";
-
-/** MGD-FR-XSUG: the name of a repository in a write row. */
-export function repositoryName(write: MergeWrite): string {
-  return write.repository === "" ? "this repository" : write.repository;
-}
-
-/** MGD-FR-XSUG: the words of one write row. */
-export function writeRowLine(write: MergeWrite, taskBranch: string): string {
-  const where = write.repository === "" ? write.branch : `${write.repository}/${write.branch}`;
-  const files = write.files === null ? "" : ` · ${write.files} ${write.files === 1 ? "file" : "files"}`;
-  return `${taskBranch} → ${where}${files}`;
-}
-
-/** MGD-FR-YUGW / MBW-FR-OMDO: a merge that wrote some main branches and then failed. */
-export function partialFailure(writes: readonly MergeWrite[]): boolean {
-  return writes.some((w) => w.state === "merged") && writes.some((w) => w.state === "failed");
-}
-
-/**
- * MGD-FR-YUGW / MBW-FR-OMDO: which main branches the merge wrote and which it
- * did not. A partial failure is a refusal of the backend, and it adds no merge
- * run (a conflict in a submodule is the author's to settle, GSM intent), so
- * the line does not say that a merge run was added. A merge again writes only
- * the branches that are not merged (GSM-FR-PQHS).
- */
-export function partialLine(writes: readonly MergeWrite[]): string {
-  const wrote = writes.filter((w) => w.state === "merged").map((w) => `${repositoryName(w)} ${w.branch}`);
-  const not = writes.filter((w) => w.state !== "merged").map((w) => `${repositoryName(w)} ${w.branch}`);
-  return `The merge wrote ${wrote.join(", ")} and did not write ${not.join(", ")}. Nothing was reverted. A new merge writes only what is not merged.`;
-}
-
-/** The words of the refusal codes that a submodule write gives as `<code>: <path>`. */
-const REASON_WORDS: Record<string, (path: string) => string> = {
-  member_conflict: (path) => `The merge into ${path} has a conflict. Settle it in ${path}, then merge again.`,
-  member_commits_missing: (path) => `No checkout holds the commits of the task branch in ${path}.`,
-  member_not_checked_out: (path) => `${path} has no checkout in the worktree of the base branch.`,
-  detached_head: (path) => `The checkout of ${path} is on no branch.`,
-  base_dirty: (paths) => `Changes that are not committed stop the merge: ${paths}.`,
-};
-
-/** MGD-FR-YUGW: the reason of a failed write row, in words. An unknown reason shows as it is. */
-export function reasonWords(reason: string): string {
-  const match = /^([a-z_]+): (.+)$/.exec(reason);
-  const words = match ? REASON_WORDS[match[1]] : undefined;
-  return match && words ? words(match[2]) : reason;
-}
+/** The pull request that the bar shows, from the answer of the read. */
+export const pullRequestOf = (status: RunPullRequestStatus | null): RunPullRequest | null => status?.pullRequest ?? null;

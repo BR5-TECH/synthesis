@@ -18,7 +18,6 @@
 //! and returns.
 
 use crate::fs as fsa;
-use crate::storage_floor::commit::DraftEvent;
 
 use super::{
     ASSETS_DIR, CONVERSATION_FILE, DRAFTS_REL, FILES_DIR, HISTORY_DIR, PROPOSALS_DIR,
@@ -56,14 +55,22 @@ fn draft_id_glob() -> String {
 fn gitignore_entries() -> Vec<String> {
     let id = draft_id_glob();
     [
-        format!("{HISTORY_DIR}/"),
         format!("{PROPOSALS_DIR}/"),
+        format!("{HISTORY_DIR}/journal.toml"),
+        format!("{HISTORY_DIR}/journal.prior"),
         PUBLICATION_FILE.to_string(),
         CONVERSATION_FILE.to_string(),
     ]
     .into_iter()
     .map(|item| format!("**/{id}/{item}"))
     .collect()
+}
+
+/// The ignore entry that an earlier version wrote for the history folder of a
+/// draft. History is committed with the draft on the `synthesis` branch, so the
+/// entry is removed wherever it stands.
+pub(crate) fn legacy_history_entry() -> String {
+    format!("**/{}/{HISTORY_DIR}/", draft_id_glob())
 }
 
 /// DRS-FR-DGMI / DRS-FR-JDRY: guarantee the drafts root's `.gitattributes` and
@@ -75,8 +82,8 @@ fn gitignore_entries() -> Vec<String> {
 /// a `git clean` removes it, and every later write takes the remembered fast
 /// path.
 pub fn ensure_git_files(root: &fsa::RootFs) -> Result<(), String> {
-    ensure_entries(root, GITATTRIBUTES_REL, &[GITATTRIBUTES_ENTRY.to_string()])?;
-    ensure_entries(root, GITIGNORE_REL, &gitignore_entries())
+    ensure_entries(root, GITATTRIBUTES_REL, &[GITATTRIBUTES_ENTRY.to_string()], &[])?;
+    ensure_entries(root, GITIGNORE_REL, &gitignore_entries(), &[legacy_history_entry()])
 }
 
 /// DRS-FR-JDRY / DRS-FR-WYIN: [`ensure_git_files`] for a writer of private
@@ -90,8 +97,10 @@ pub fn ensure_private_ignored(root: &fsa::RootFs) {
     if ensure_git_files(root).is_err() {
         // A fixed message and no error text: the error names the file it
         // could not write, and a record carries no path (PST-FR-KGRW).
-        crate::storage_floor::commit::record(
-            crate::logging::LogLevel::Warn,
+        crate::logging::log_warn(
+            &crate::logging::Unpublished,
+            &crate::logging::BUFFER,
+            &[crate::logging::Domain::Backend],
             "draft ignore rules not written",
             crate::log_fields! { "reason" => "ensure_failed" },
         );
@@ -100,7 +109,13 @@ pub fn ensure_private_ignored(root: &fsa::RootFs) {
 
 /// Append each missing entry to one file beneath the drafts root, leaving the
 /// rest of it exactly as it was.
-fn ensure_entries(root: &fsa::RootFs, rel: &str, entries: &[String]) -> Result<(), String> {
+fn ensure_entries(
+    root: &fsa::RootFs,
+    rel: &str,
+    entries: &[String],
+    retired: &[String],
+) -> Result<(), String> {
+    let root = &root.synthesis_root();
     let path =
         fsa::resolve_under(root, format!("{DRAFTS_REL}/{rel}")).map_err(|e| e.to_string())?;
     let existing = match root.read_text(&path) {
@@ -112,10 +127,19 @@ fn ensure_entries(root: &fsa::RootFs, rel: &str, entries: &[String]) -> Result<(
         .iter()
         .filter(|entry| !existing.lines().any(|line| line.trim() == entry.as_str()))
         .collect();
-    if missing.is_empty() {
+    let has_retired = existing.lines().any(|line| retired.iter().any(|r| line.trim() == r));
+    if missing.is_empty() && !has_retired {
         return Ok(());
     }
-    let mut updated = existing;
+    let mut updated: String = if has_retired {
+        existing
+            .lines()
+            .filter(|line| !retired.iter().any(|r| line.trim() == r))
+            .map(|line| format!("{line}\n"))
+            .collect()
+    } else {
+        existing
+    };
     if !updated.is_empty() && !updated.ends_with('\n') {
         updated.push('\n');
     }
@@ -124,17 +148,6 @@ fn ensure_entries(root: &fsa::RootFs, rel: &str, entries: &[String]) -> Result<(
         updated.push('\n');
     }
     root.write_text_atomic(&path, &updated).map_err(|e| e.to_string())
-}
-
-/// DRS-FR-QHHY: hand one draft event to the committer of
-/// `PST-project-storage.md` PST-FR-DQZT.
-///
-/// This module chooses no moment and writes no message: the caller names the
-/// event, and the committer composes the message (PST-FR-YWXF). The call
-/// returns at once and cannot fail (DRS-FR-HRIB). It is taken against the
-/// **active worktree's** root, which may be a linked worktree (DRS-FR-AFSU).
-pub fn commit_event(root: &fsa::RootFs, draft_id: &str, draft_name: &str, event: DraftEvent) {
-    crate::storage_floor::commit::draft_event(root, draft_id, draft_name, event);
 }
 
 /// DRS-FR-ZIVL / DRS-FR-VECL: whether a path beneath the drafts root is one a

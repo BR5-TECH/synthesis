@@ -637,7 +637,6 @@ pub(crate) fn finish_poll<R: Runtime>(
 /// (PST-FR-DQZT), so the claim offers the committer its sink and nothing more.
 fn settle_claim<R: Runtime>(app: &AppHandle<R>, _root: &RootFs, outcome: &claims::ClaimOutcome) {
     if outcome.created {
-        crate::storage_floor::commit::offer_sink(app);
         crate::drafts::announce_drafts_changed(app, &outcome.result.draft_id);
     }
 }

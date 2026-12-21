@@ -13,7 +13,9 @@
  */
 import { logInfo, logWarn } from "../../logging";
 import type { BranchWriteGuard } from "../../types";
+import { isEditRedirectKnown, readEditRedirect } from "../editRedirect";
 import { needsConfirmation, parseMainBranchRefusal } from "./flow";
+import { redirectWanted, settleRedirect, type EditTarget } from "./redirectChoice";
 import { guardReads } from "./reads";
 import { requestMainBranchWrite } from "./requests";
 
@@ -32,6 +34,11 @@ let reading = false;
 let heldWhileReading = false;
 /** The worktree and branch the last read was for (`noteEditContext`). */
 let context: string | null = null;
+/**
+ * The file the gate serves (EDR-FR-JZVG). A read of the guard that names no
+ * file keeps it. `null` is a surface whose changes are never redirected.
+ */
+let target: EditTarget | null = null;
 /** The callers that wait for the gate to decide (`waitEditGate`). */
 let waiters: Array<(open: boolean) => void> = [];
 
@@ -58,11 +65,30 @@ export function waitEditGate(): Promise<boolean> {
   });
 }
 
-/** EDT-FR-QXEK: read the guard when a file opens. Never awaited by a render. */
-export function primeEditGate(): void {
+/** Whether the redirect must be read before the gate decides. */
+function needsRedirectRead(read: BranchWriteGuard): boolean {
+  return Boolean(target?.redirectable && !target.streamId && read.isMain && !isEditRedirectKnown());
+}
+
+/**
+ * EDT-FR-QXEK: read the guard when a file opens. Never awaited by a render.
+ * `file` names the file of the surface (EDR-FR-JZVG); `null` says that its
+ * changes are never redirected, and no argument keeps the file of the last
+ * call. A file that a stream holds needs no guard (EDR-FR-DNJO).
+ */
+export function primeEditGate(file?: EditTarget | null): void {
+  if (file !== undefined) target = file;
   const mine = ++generation;
+  if (target?.streamId) {
+    guard = null;
+    readError = null;
+    reading = false;
+    heldWhileReading = false;
+    settleWaiters();
+    return;
+  }
   const known = guardReads().known?.(null) ?? null;
-  if (known) {
+  if (known && !needsRedirectRead(known)) {
     guard = known;
     readError = null;
     reading = false;
@@ -71,12 +97,13 @@ export function primeEditGate(): void {
     return;
   }
   reading = true;
-  guardReads()
-    .read(null, false)
-    .then((next) => {
+  (known ? Promise.resolve(known) : guardReads().read(null, false))
+    .then(async (next) => {
       if (mine !== generation) return;
       guard = next;
       readError = null;
+      // EDR-FR-JZVG: on a main branch the gate needs the choice of the author.
+      if (needsRedirectRead(next)) await readEditRedirect();
     })
     .catch((e) => {
       if (mine !== generation) return;
@@ -127,7 +154,11 @@ export function isEditGateReading(): boolean {
 
 /** Whether the next change of the author is held. */
 export function isEditHeld(): boolean {
-  return reading || readError !== null || (guard !== null && needsConfirmation(guard));
+  return (
+    reading ||
+    readError !== null ||
+    (guard !== null && (needsConfirmation(guard) || redirectWanted(target, guard)))
+  );
 }
 
 /**
@@ -138,6 +169,19 @@ export function holdEdit(): boolean {
   if (!isEditHeld()) return false;
   if (reading) {
     heldWhileReading = true;
+    return true;
+  }
+  if (guard && redirectWanted(target, guard)) {
+    // EDR-FR-JZVG: the choice of the author comes before the confirmation.
+    if (!asking && target) {
+      asking = true;
+      void settleRedirect(target, guard)
+        .catch((e) => logWarn(["frontend"], "edit redirect failed", { error: String(e) }))
+        .finally(() => {
+          asking = false;
+          settleWaiters();
+        });
+    }
     return true;
   }
   if (!asking) {
@@ -184,6 +228,7 @@ export function resetEditGateForTest(): void {
   reading = false;
   heldWhileReading = false;
   context = null;
+  target = null;
   generation++;
   const left = waiters;
   waiters = [];

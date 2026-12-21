@@ -42,7 +42,9 @@ export interface QueueLane {
 const TONE: Readonly<Record<string, ChipTone>> = {
   asks: "danger",
   failed: "danger",
-  merge: "accent",
+  "PR open": "accent",
+  "PR closed": "accent",
+  "no PR": "accent",
   merged: "ok",
 };
 
@@ -70,11 +72,28 @@ export function statusWord(item: FactoryItem, labelOf: (itemId: string) => strin
     case "failed":
       return "failed";
     case "awaiting_merge":
-      return "merge";
+      return pullRequestWord(item);
     case "merged":
       return "merged";
     case "dropped":
       return "dropped";
+  }
+}
+
+/**
+ * WQU-FR-AOPS: the word of an item that waits for its pull request to merge,
+ * from the state of the pull request of its latest run (FOR-FR-YIZH).
+ */
+function pullRequestWord(item: FactoryItem): string {
+  switch (item.latestRun?.pullRequest ?? null) {
+    case "open":
+      return "PR open";
+    case "closed":
+      return "PR closed";
+    case "merged":
+      return "merged";
+    case null:
+      return "no PR";
   }
 }
 
@@ -218,7 +237,7 @@ export function lanesOf(
     if (!c) continue;
     lanes.push({
       itemId: id,
-      kind: c.item.kind,
+      kind: plan.byId.get(id)?.kind === "defect" ? "defect" : "task",
       name: c.name,
       hld: c.item.hld,
       offHld: c.item.offHld,
@@ -232,9 +251,56 @@ export function lanesOf(
   return lanes;
 }
 
+/** WQU-FR-TSFA: one ad-hoc row. It has no plan item, so it carries the name of the Factory item. */
+export interface AdhocRow {
+  itemId: string;
+  name: string;
+  /** WQU-FR-OPQG: the approval state is `scope_changed`, so the row offers **Approve again**. */
+  scopeChanged: boolean;
+  chip: QueueChip;
+}
+
+/**
+ * WQU-FR-TSFA: the ad-hoc rows, in queue order, whatever milestone is selected.
+ * An item of the queue order that is no ad-hoc item is no row. An ad-hoc item
+ * that the order does not name follows the others, in the order of the state.
+ */
+export function adhocRows(state: FactoryState, keep: (item: FactoryItem) => boolean = () => true): AdhocRow[] {
+  const adhoc = state.items.filter((item) => item.kind === "adhoc" && keep(item));
+  const orderAt = new Map(state.order.map((id, i) => [id, i]));
+  const rank = (id: string) => orderAt.get(id) ?? Number.MAX_SAFE_INTEGER;
+  return adhoc
+    .map((item, at) => ({ item, at }))
+    .sort((a, b) => rank(a.item.itemId) - rank(b.item.itemId) || a.at - b.at)
+    .map(({ item }) => {
+      const word = statusWord(item, (id) => id);
+      const name = item.name ?? item.itemId;
+      return {
+        itemId: item.itemId,
+        name,
+        scopeChanged: item.approval === "scope_changed",
+        chip: { itemId: item.itemId, label: item.itemId, name, word, tone: toneOf(word), item },
+      };
+    });
+}
+
+/** The latest run id of an item, or null. */
+const latestRunOf = (item: FactoryItem): string | null => item.runs[item.runs.length - 1] ?? null;
+
+/**
+ * WQU-FR-IURY: the surface that the chip of an ad-hoc row opens, on the terms
+ * of WQU-FR-KKBS. `to approve` opens nothing (WQU-FR-OPQG). An ad-hoc item has
+ * no change request tab, so a row with no run opens nothing.
+ */
+export function adhocRoute(chip: QueueChip): FactoryRoute | null {
+  if (chip.word === "to approve") return null;
+  if (latestRunOf(chip.item) === null) return null;
+  return chipRoute(chip);
+}
+
 /** WQU-FR-KKBS: the surface that a chip opens. */
 export function chipRoute(chip: QueueChip): FactoryRoute {
-  const latestRun = chip.item.runs[chip.item.runs.length - 1] ?? null;
+  const latestRun = latestRunOf(chip.item);
   switch (chip.word) {
     case "to approve":
       return { kind: "change_request", itemId: chip.itemId };
@@ -242,7 +308,9 @@ export function chipRoute(chip: QueueChip): FactoryRoute {
       return { kind: "run", runId: latestRun, view: "question" };
     case "failed":
       return { kind: "run", runId: latestRun, view: "failure" };
-    case "merge":
+    case "PR open":
+    case "PR closed":
+    case "no PR":
       return { kind: "merge", itemId: chip.itemId, runId: latestRun };
     default:
       return latestRun

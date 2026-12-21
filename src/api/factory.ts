@@ -133,3 +133,14 @@ export const getFactoryDiscussionContext = (
   target: FactoryDiscussionTarget,
   selection: FactorySelection,
 ) => invoke<FactorySees>("get_factory_discussion_context", { target, selection });
+
+/**
+ * GSD-FR-UQZH: `"add factory adhoc item (draft id, name, openspec change)"`. The
+ * draft start dialog adds the change as ad-hoc work for the factory and starts
+ * no run. `openspecChange` is the change name of a propose choice, or null.
+ */
+export const addFactoryAdhocItem = (
+  draftId: string,
+  name: string,
+  openspecChange: string | null = null,
+) => invoke<FactoryItem>("add_factory_adhoc_item", { draftId, name, openspecChange });

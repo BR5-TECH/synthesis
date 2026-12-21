@@ -4,8 +4,10 @@
 //! A work stream is a named branch and linked worktree the application owns and
 //! that lives longer than one run. Runs execute in the stream's working copy and
 //! commit onto its branch, so each run starts from the commit the run before it
-//! made. This module creates streams, enumerates them, merges one back into the
-//! branch it came from, and removes it.
+//! made. This module creates streams, enumerates them, updates them from their
+//! base branch, and removes them. A stream's work reaches its target branch
+//! through a pull request (`RPR-run-pull-request.md`), never through a local
+//! merge.
 
 use crate::project::OpenProject as _;
 use crate::project_scope::ProjectStores;
@@ -22,11 +24,8 @@ mod conflict_types;
 mod default_update;
 mod git;
 mod lookup;
-mod member_merge;
 mod merge;
 mod merge_apply;
-mod merge_handoff;
-mod merge_progress;
 mod merge_snapshot;
 mod pull_apply;
 mod pull_reconcile;
@@ -48,11 +47,7 @@ pub use commands::*;
 pub use conflict_types::{StreamMergeConflict, StreamMergeDecision, SEMANTIC_REBASE_TURN};
 pub use default_update::{read_default_branch_update, update_from_default_branch_blocking};
 pub use lookup::{live_streams, stream_at_path, stream_by_id, stream_on_branch};
-pub use member_merge::{
-    check_stream_merge_writes, merge_stream_member, plan_stream_merge, MemberPointer, MemberWrite,
-};
-pub use merge_apply::{apply_merge_run, merge_tips_moved, MergeApplied, MergeApplyFailure};
-pub use merge_handoff::*;
+pub use merge_apply::{merge_tips_moved, MergeApplied, MergeApplyFailure};
 pub(crate) use merge_snapshot::{has_ref as has_snapshot_ref, release_ref as release_snapshot_ref};
 pub use pull_apply::apply_pull_run;
 pub use pull_reconcile::{begin_pull, reconcile_pull_blocking};
@@ -131,8 +126,8 @@ pub const ERR_ARCHIVE_FAILED: &str = crate::openspec_archive::ERR_ARCHIVE_FAILED
 
 /// WKS-FR-WULF: tell every reader of the project's streams to reload.
 ///
-/// Called by the graduation module when a merge run changes state, because a
-/// stream's row names its merge run.
+/// Called by the graduation module when the busy state of a stream changes, and
+/// when the pull request of a stream's run changes.
 pub fn announce_changed<R: tauri::Runtime>(app: &tauri::AppHandle<R>, project_key: &str) {
     commands::announce(app, project_key);
 }
@@ -169,7 +164,8 @@ pub struct WorkStream {
     pub branch: String,
     /// Absolute, under `short_data_dir()/w/<id>/`.
     pub worktree_path: String,
-    /// The branch the stream was created from and merges back into.
+    /// The branch the stream was created from and the target of its pull
+    /// request.
     pub base_branch: String,
     /// That branch's revision when the stream was created.
     pub base_revision: String,
@@ -184,6 +180,11 @@ pub struct WorkStream {
     /// and a record written before the flag existed reads as false.
     #[serde(default)]
     pub temporary: bool,
+    /// WKS-FR-IJNP / RPR-FR-LXUO: the newest pull request of the stream's
+    /// runs, or `None`. A record written before the field existed reads as
+    /// `None`.
+    #[serde(default)]
+    pub pull_request: Option<crate::graduation::RunPullRequest>,
 }
 
 /// WKS-FR-SGCM: one stream as a listing reports it.
@@ -205,70 +206,11 @@ pub struct WorkStreamSummary {
     /// WKS-FR-UBGX: the first of the commits counted by `behind_base`, newest
     /// first, cut to the bound a listing carries.
     pub missing_commits: Vec<StreamUpdateCommit>,
-    /// WKS-FR-KHJS: the stream's newest merge run that is neither discarded nor
-    /// archived, or nothing.
-    ///
-    /// Read from the project's run order index alone, so a listing opens no run
-    /// record (WKS-FR-YBST).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub merge_run: Option<StreamMergeRunLink>,
     /// WKS-FR-SGCM: what this stream's last update did, or nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub update: Option<StreamUpdateRecord>,
     /// WKS-FR-AIWE: the branch is gone and the working copy directory is not.
     pub branch_missing: bool,
-}
-
-/// WKS-FR-KHJS: what a stream's row knows of its merge run.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StreamMergeRunLink {
-    pub run_id: String,
-    /// `Merge <stream name>`.
-    pub name: String,
-    pub state: crate::graduation::GraduationRunState,
-}
-
-/// WKS-FR-GKPX: how a merge lands on the base branch.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum StreamMergePublication {
-    /// Apply into the base worktree and stop.
-    Uncommitted,
-    /// Apply and create one commit holding it.
-    Commit { message: String },
-}
-
-/// WKS-FR-GKPX: what the request of a merge settled.
-///
-/// A clean merge and a stream that holds nothing its base does not finish in the
-/// request and leave no record. A merge Git cannot settle names the run it was
-/// handed to, which is the merge's only durable record (WKS-FR-VQDE).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum StreamMergeResult {
-    /// The stream holds nothing the base branch does not. Nothing was written.
-    NothingToMerge,
-    /// Git settled every path and the base branch holds the stream's work.
-    Merged {
-        /// Project-relative paths the merge wrote.
-        #[serde(rename = "mergedPaths")]
-        merged_paths: Vec<String>,
-        /// The merge commit, where the publication made one.
-        commit: Option<String>,
-        /// OAR-FR-SOFQ: the changes the merge archived, in archive order.
-        archived: Vec<crate::openspec_archive::ArchivedChange>,
-    },
-    /// Git could not settle these paths. Both branches and both working copies
-    /// are as they were, and a merge run carries the merge on.
-    Conflicted {
-        #[serde(rename = "runId")]
-        run_id: String,
-        #[serde(rename = "conflictedPaths")]
-        conflicted_paths: Vec<String>,
-        /// OAR-FR-SOFQ: the changes the merge archived, in archive order.
-        archived: Vec<crate::openspec_archive::ArchivedChange>,
-    },
 }
 
 /// GRB-FR-YRHM: how many semantic turns one stream update request may spend.
@@ -400,13 +342,11 @@ pub fn claim_stream<R: tauri::Runtime>(
     if stream.busy_run_id.as_deref().is_some_and(|held| held != run_id) {
         return Err(ERR_STREAM_BUSY.to_string());
     }
-    // WKS-FR-RQVM: a merge or an update of this stream writes its branch and
-    // its working copy from its request until its outcome is written, so no
-    // run takes the stream in that time.
-
+    // WKS-FR-RQVM: an update of this stream writes its branch and its working
+    // copy from its request until its outcome is written, so no run takes the
+    // stream in that time.
     if let Some(state) = app.try_project_store::<StreamState>() {
         if state.has_update_job(stream_id)
-            || state.is_merging(stream_id)
             || state.is_updating(stream_id)
         {
             return Err(ERR_STREAM_BUSY.to_string());

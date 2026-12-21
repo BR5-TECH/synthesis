@@ -63,7 +63,6 @@ use crate::fs;
 use crate::notes::now_rfc3339;
 use crate::project::ProjectState;
 use crate::project_settings;
-use crate::storage_floor::commit::DraftEvent;
 
 mod draft_lock;
 pub(crate) use draft_lock::with_draft_lock;
@@ -300,10 +299,6 @@ pub(crate) fn scaffold_draft(
         let _ = root.delete_under(parent, &record.id, true);
         return Err(e);
     }
-    // PST-FR-DQZT: a creation is a draft event. Raised here, after the record
-    // landed, so every route that creates a draft — the Drafts panel and a
-    // claim of a GitHub Task alike — commits the draft it created.
-    git_storage::commit_event(root, &record.id, &record.name, DraftEvent::Created);
     Ok(())
 }
 
@@ -444,9 +439,6 @@ pub fn delete_draft_impl(root: &fs::RootFs, store: &fs::RootFs, id: &str) -> Res
     if let Some(record) = record.as_ref() {
         refuse_shadow_record(record)?;
     }
-    // PST-FR-YWXF: the deletion commit names the draft by the name it held. A
-    // damaged record has no name to read, so its id stands in for one.
-    let name = record.map(|record| record.name).unwrap_or_else(|| id.to_string());
     // DRS-FR-ZLBK: the draft's statistics log goes first, which is what makes
     // the operation retryable — the log is removed, then the folder, and a
     // failure at either step returns a typed error with the draft's record
@@ -484,10 +476,6 @@ pub fn delete_draft_impl(root: &fs::RootFs, store: &fs::RootFs, id: &str) -> Res
     // because it is the author's structure and outlives what was in it.
     root.delete_under(drafts_dir(root), folder_join(&at.folder, id), true)
         .map_err(|e| e.to_string())?;
-    // DRS-FR-21 / PST-FR-DQZT: a deletion is a draft event. The commit names
-    // every path Git tracks under that draft's folder and no other path
-    // (DRS-FR-VECL).
-    git_storage::commit_event(root, id, &name, DraftEvent::Deleted);
     // The log again, now that the draft's record is gone. Statistics recording
     // is asynchronous (per `DSS-draft-statistics-storage.md` DSS-FR-TUMX), so an
     // event queued before this call can reach the writer between the two

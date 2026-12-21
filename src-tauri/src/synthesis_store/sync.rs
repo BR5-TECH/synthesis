@@ -162,7 +162,15 @@ pub fn push_branch(
     let refspec = format!("refs/heads/{BRANCH}:refs/heads/{BRANCH}");
     remote
         .push(&[refspec.as_str()], Some(&mut options))
-        .map_err(|e| PushError::Failed(crate::git::classify_transfer_error(&e)))?;
+        .map_err(|e| {
+            if e.code() == git2::ErrorCode::NotFastForward
+                || e.message().to_lowercase().contains("fast-forward")
+            {
+                PushError::Rejected
+            } else {
+                PushError::Failed(crate::git::classify_transfer_error(&e))
+            }
+        })?;
     drop(options);
     if rejection.borrow().is_some() {
         return Err(PushError::Rejected);

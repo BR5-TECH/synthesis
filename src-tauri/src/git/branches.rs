@@ -57,6 +57,10 @@ pub fn branches_for(root: &Path) -> Result<Vec<GitBranch>, String> {
             if branch_type == BranchType::Remote && name.ends_with("/HEAD") {
                 continue;
             }
+            // The `synthesis` branch is storage, not a line of work (SBS-FR-DNXA).
+            if crate::synthesis_store::is_store_branch_name(name) {
+                continue;
+            }
             // GTC-FR-07: a graduation run's temporary branch is the
             // application's own scratch ref rather than a line of the author's
             // work (per `../core/GRD-graduation.md` WKS-FR-MFDW). It exists only
@@ -148,7 +152,8 @@ pub fn checkout_branch_at<S: LogSink + Clone + Send + 'static>(
 pub(crate) fn checkout_at(root: &Path, name: &str) -> Result<CheckoutTarget, String> {
     let repo = changes::open_repo(root)?;
     let name = name.trim();
-    if name.is_empty() {
+    // The `synthesis` branch is storage: no checkout names it (SBS-FR-GSIT).
+    if name.is_empty() || crate::synthesis_store::is_store_branch_name(name) {
         return Err(ERR_UNKNOWN_BRANCH.to_string());
     }
 

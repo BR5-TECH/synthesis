@@ -34,10 +34,16 @@ fn legacy_world() -> World {
     world.write(".synthesis/library.toml", "x = 1\n");
     world.write(".synthesis/agents/a.toml", "id = 'a'\n");
     world.write(".synthesis/notes/n.md", "note\n");
-    world.write(".synthesis/drafts/.gitignore", "**/*/history/\n");
-    world.write(".synthesis/drafts/Core/d1/draft.toml", "id = 'd1'\n");
-    world.write(".synthesis/drafts/Core/d1/files/Prompt.md", "prompt\n");
-    world.write(".synthesis/drafts/Core/d1/history/log.jsonl", "{\"a\":1}\n");
+    world.write(
+        ".synthesis/drafts/.gitignore",
+        &format!("{}\n", crate::drafts::git_storage::legacy_history_entry()),
+    );
+    world.write(".synthesis/drafts/Core/1a0773af064-0000-5406e765/draft.toml", "id = 'd1'\n");
+    world.write(".synthesis/drafts/Core/1a0773af064-0000-5406e765/files/Prompt.md", "prompt\n");
+    world.write(
+        ".synthesis/drafts/Core/1a0773af064-0000-5406e765/history/log.jsonl",
+        "{\"a\":1}\n",
+    );
     world.write(".synthesis/proofs/run/proof.md", "proof\n");
     world.write(".synthesis/local.toml", "local = 1\n");
     world.write("src/main.rs", "fn main() {}\n");
@@ -75,6 +81,14 @@ fn tracked(repo: &Repository, prefix: &str) -> Vec<String> {
 
 use super::super::journal_path_in;
 
+/// The paths Git shows as changed, with ignored paths left out.
+fn visible_changes(repo: &Repository) -> Vec<String> {
+    let mut options = git2::StatusOptions::new();
+    options.include_untracked(true).recurse_untracked_dirs(true).include_ignored(false);
+    let statuses = repo.statuses(Some(&mut options)).unwrap();
+    statuses.iter().filter_map(|s| s.path().ok().map(String::from)).collect()
+}
+
 #[test]
 fn the_migration_moves_everything_and_removes_it_from_the_authors_branch_in_one_commit() {
     let world = legacy_world();
@@ -96,9 +110,9 @@ fn the_migration_moves_everything_and_removes_it_from_the_authors_branch_in_one_
         ".synthesis/library.toml",
         ".synthesis/agents/a.toml",
         ".synthesis/notes/n.md",
-        ".synthesis/drafts/Core/d1/draft.toml",
-        ".synthesis/drafts/Core/d1/files/Prompt.md",
-        ".synthesis/drafts/Core/d1/history/log.jsonl",
+        ".synthesis/drafts/Core/1a0773af064-0000-5406e765/draft.toml",
+        ".synthesis/drafts/Core/1a0773af064-0000-5406e765/files/Prompt.md",
+        ".synthesis/drafts/Core/1a0773af064-0000-5406e765/history/log.jsonl",
     ] {
         assert!(on_branch.contains(&expected.to_string()), "{expected} is on the branch");
     }
@@ -109,7 +123,7 @@ fn the_migration_moves_everything_and_removes_it_from_the_authors_branch_in_one_
     assert!(!world.repo_path.join(".synthesis/drafts").exists());
     assert!(!world.repo_path.join(".synthesis/project.toml").exists());
     assert!(world.repo_path.join(".synthesis/store.toml").exists());
-    assert!(repo.statuses(None).unwrap().is_empty());
+    assert!(visible_changes(&repo).is_empty());
 }
 
 #[test]
@@ -182,20 +196,18 @@ fn a_change_under_the_moved_set_blocks_and_a_change_elsewhere_stays_untouched() 
     // A change outside the moved set does not block, and it stays unstaged.
     run_migration(&world).expect("migration");
     let repo = world.repo();
-    let status = repo.statuses(None).unwrap();
-    let paths: Vec<String> = status.iter().filter_map(|s| s.path().ok().map(String::from)).collect();
-    assert_eq!(paths, vec!["src/main.rs".to_string()]);
+    assert_eq!(visible_changes(&repo), vec!["src/main.rs".to_string()]);
 }
 
 #[test]
 fn an_uncommitted_draft_change_blocks_with_an_action_and_loses_nothing() {
     let world = legacy_world();
-    world.write(".synthesis/drafts/Core/d1/files/Prompt.md", "edited\n");
+    world.write(".synthesis/drafts/Core/1a0773af064-0000-5406e765/files/Prompt.md", "edited\n");
     let blocked = run_migration(&world).unwrap_err();
     assert_eq!(blocked.code, UNCOMMITTED_CHANGES);
     assert!(!blocked.action.is_empty());
     assert_eq!(
-        std::fs::read_to_string(world.repo_path.join(".synthesis/drafts/Core/d1/files/Prompt.md")).unwrap(),
+        std::fs::read_to_string(world.repo_path.join(".synthesis/drafts/Core/1a0773af064-0000-5406e765/files/Prompt.md")).unwrap(),
         "edited\n"
     );
 }
@@ -219,7 +231,7 @@ fn a_detached_head_a_merge_a_missing_commit_and_an_active_run_each_block_with_an
     assert_eq!(preflight(&base).unwrap_err().code, DETACHED_HEAD);
     primary.set_head("refs/heads/master").or_else(|_| primary.set_head("refs/heads/main")).ok();
     // Nothing is lost by a refusal.
-    assert!(world.repo_path.join(".synthesis/drafts/Core/d1/draft.toml").exists());
+    assert!(world.repo_path.join(".synthesis/drafts/Core/1a0773af064-0000-5406e765/draft.toml").exists());
     assert!(local_tip(&primary).is_none());
 }
 
@@ -235,3 +247,4 @@ fn a_merge_in_progress_blocks() {
     let base = input(&world, &primary, &store_dir, &journal, &noop, &renamed);
     assert_eq!(preflight(&base).unwrap_err().code, MERGE_IN_PROGRESS);
 }
+

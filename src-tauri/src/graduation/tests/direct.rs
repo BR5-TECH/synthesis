@@ -177,25 +177,12 @@ fn a_direct_start_reads_past_the_application_owned_storage() {
 
     // GSU-FR-SZTZ: the start uses the same reading, so only the author's own
     // work refuses it, and a refused start asks for no commit (GSU-FR-RNOM).
-    let root = crate::fs::RootFs::for_root(fx.root());
-    let graduation_events = || {
-        crate::storage_floor::commit::pending_events(&root)
-            .into_iter()
-            .filter(|(id, event, _)| {
-                id == &draft
-                    && *event == crate::storage_floor::commit::DraftEvent::GraduationStarted
-            })
-            .map(|(_, _, message)| message)
-            .collect::<Vec<_>>()
-    };
     let refused = fx.start_direct(&draft).unwrap_err();
     assert_eq!(refused, format!("{ERR_DIRECT_WORKTREE_DIRTY}: a.txt"));
-    assert!(graduation_events().is_empty(), "a refused start commits nothing");
 
     // GSU-FR-RNOM / PST-FR-YWXF: an enqueued start asks for one commit.
     std::fs::remove_file(fx.root().join("a.txt")).unwrap();
     fx.start_direct(&draft).expect("the draft storage does not refuse it");
-    assert_eq!(graduation_events(), vec!["change: implement \"direct\"".to_string()]);
 }
 
 /// GSU-FR-MZGD: a worktree that is a stream's working copy says which stream.

@@ -15,7 +15,7 @@ use super::orchestrator::model::{
     AutonomyScope, FactoryItem, FactoryState, FeatureStories, Hold, MergeOutcome, MergePublication,
     PauseReason, ProfileRole, ProposalDecision, QueueChange, QueuePreview, StartResult,
 };
-use super::orchestrator::{merge, ops_control, ops_items, start};
+use super::orchestrator::{merge, ops_adhoc, ops_control, ops_items, start};
 use super::spend::model::{Spend, SpendLimit, SpendScope};
 use super::FactoryError;
 
@@ -56,6 +56,19 @@ pub fn link_change_request(
     change_request: ChangeRequestRef,
 ) -> Result<FactoryItem, FactoryError> {
     ops_items::link_change_request_impl(&app, &BUFFER, &LiveEffects, &item_id, change_request)
+}
+
+/// FOR-FR-DQKL: `"add factory adhoc item (draft id, name, openspec change)"`.
+/// Only the author's surface calls it (FOR-FR-XWNB): no agent tool reaches it.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn add_factory_adhoc_item(
+    app: AppHandle,
+    draft_id: String,
+    name: String,
+    openspec_change: Option<String>,
+) -> Result<FactoryItem, FactoryError> {
+    ops_adhoc::add_adhoc_impl(&app, &BUFFER, &LiveEffects, &draft_id, &name, openspec_change)
 }
 
 /// FOR-FR-MSQP: `"set factory autonomy (scope, level)"`.

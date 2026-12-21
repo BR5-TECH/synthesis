@@ -101,7 +101,7 @@ impl Fixture {
     }
 
     pub(super) fn roots(&self) -> OwnedRoots {
-        OwnedRoots { worktree: self.store(), store: self.store() }
+        OwnedRoots::new(self.store(), self.store())
     }
 
     pub(super) fn sites(&self) -> Box<FixedSites> {

@@ -11,6 +11,7 @@ pub mod fingerprint;
 pub mod merge;
 pub mod model;
 pub mod oplog;
+pub mod ops_adhoc;
 pub mod ops_control;
 pub mod ops_items;
 pub mod plan;
@@ -27,6 +28,8 @@ pub mod waits;
 
 #[cfg(test)]
 pub(crate) mod tests_fake;
+#[cfg(test)]
+mod tests_adhoc;
 #[cfg(test)]
 mod tests_fingerprint_ops;
 #[cfg(test)]

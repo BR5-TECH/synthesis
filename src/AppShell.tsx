@@ -63,6 +63,7 @@ import { CreatePullRequestWindow } from "./components/CreatePullRequestWindow";
 import { PullReconcileDialog } from "./components/PullReconcileDialog";
 import { UpdateFromMainWindow } from "./components/UpdateFromMainWindow";
 import { MainBranchWriteHost } from "./components/MainBranchWrite";
+import { EditRedirectHost } from "./components/EditRedirect";
 import { WorktreeGoneGate } from "./components/WorktreeGoneDialog";
 import { leaveGoneWorktree } from "./api";
 import { rootIsGoneNow } from "./state/activeRootHealth";
@@ -143,6 +144,8 @@ export function AppShell(props: AppShellProps) {
     setAgentsRosterOpen,
     themeMenuOpen,
     setThemeMenuOpen,
+    synthesisStatusOpen,
+    setSynthesisStatusOpen,
     closeChromeDropdowns,
     tabMenu,
     setTabMenu,
@@ -151,9 +154,6 @@ export function AppShell(props: AppShellProps) {
     openTokenPicker,
     dismissTokenPicker,
     commitWindow,
-    streamMergeWindow,
-    settleStreamMergeWindow,
-    requestMergeCommit,
     selectGraduationRun,
     selectGitBranch,
     setSelectGitBranch,
@@ -276,7 +276,6 @@ export function AppShell(props: AppShellProps) {
           onSwitchWorktree={s.switchWorktree}
           // WSS-FR-JVUF: the work-stream selector follows the worktree
           // selector, a stream being a checkout of the same repository.
-          onRequestMergeCommit={requestMergeCommit}
           // WSS-FR-KHGP: a stream row's Create a PR opens the shared window.
           onCreatePullRequest={openPullRequestWindow}
           onOpenChanges={() => s.setPanelSurface("changes")}
@@ -373,6 +372,8 @@ export function AppShell(props: AppShellProps) {
           setAgentsRosterOpen={setAgentsRosterOpen}
           themeMenuOpen={themeMenuOpen}
           setThemeMenuOpen={setThemeMenuOpen}
+          synthesisStatusOpen={synthesisStatusOpen}
+          setSynthesisStatusOpen={setSynthesisStatusOpen}
         />
 
         <ActivityBar
@@ -789,6 +790,9 @@ export function AppShell(props: AppShellProps) {
           the confirmation shows above it (PCR-FR-TNQA). */}
       <DiagramComparisonHost />
       <MainBranchWriteHost />
+      {/* EDR-FR-BNWF: the choice of where the first change of a file goes. One
+          of the floating overlays of SNV-FR-56. */}
+      <EditRedirectHost />
 
       {/* EDT-FR-SJGJ / EDT-FR-TOVY: the diagram editor overlay, mounted only
           while open. One of the floating overlays of SNV-FR-56. */}
@@ -847,23 +851,6 @@ export function AppShell(props: AppShellProps) {
           onCommittingChange={(committing) => {
             committingRef.current = committing;
           }}
-        />
-      )}
-
-      {/* CMW-FR-KRVP / CMW-FR-ZDMT: the merge's own commit message. The window
-          supplies the message alone and carries no file set — the stream, its
-          paths and its target branch are all the merge's (per WKS-FR-GKPX). */}
-      {streamMergeWindow && (
-        <CommitMessageModal
-          files={[]}
-          streamMerge={{
-            streamId: streamMergeWindow.streamId,
-            streamName: streamMergeWindow.streamName,
-            defaultMessage: streamMergeWindow.defaultMessage,
-          }}
-          onClose={() => settleStreamMergeWindow(null)}
-          onCommitted={() => settleStreamMergeWindow(null)}
-          onMergeMessage={(message) => settleStreamMergeWindow(message)}
         />
       )}
 

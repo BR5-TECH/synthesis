@@ -443,19 +443,6 @@ pub fn background_refusal(session: &WriteGuardSession, root: &Path) -> Option<&'
     None
 }
 
-/// Record that GitHub protects `branch` in the repository of `root`, for a test
-/// that has no GitHub to read.
-#[cfg(test)]
-pub(crate) fn protect_for_test(session: &WriteGuardSession, root: &Path, branch: &str) {
-    let key = repository_key(root).expect("a repository");
-    session.with(&key, |memory| {
-        memory.protection.insert(
-            branch.to_string(),
-            ProtectionRead { protection: PROTECTION_PROTECTED, error: None },
-        )
-    });
-}
-
 /// Record a confirmation of `branch` in the repository of `root`, for a test
 /// that has no GitHub to read.
 #[cfg(test)]

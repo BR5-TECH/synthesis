@@ -134,26 +134,6 @@ fn no_command_that_runs_the_check_runs_on_the_main_thread() {
     assert!(off_main_thread(include_str!("../../graduation/direct.rs"), "start_direct_graduation"));
 }
 
-// DRS-FR-MIYJ: the production committer of the draft events checks each commit
-// against the session the application installed, and the application installs
-// the session of the guard it manages, so a confirmation of the author reaches
-// the background writes.
-#[test]
-fn the_draft_event_committer_reads_the_installed_session() {
-    let commit = include_str!("../../storage_floor/commit.rs");
-    let run = body_of(commit, "run");
-    assert!(
-        run.contains(
-            "commit_now(&job, last_reason, crate::git::write_guard::installed().as_deref())"
-        ),
-        "the committer thread does not pass the installed session"
-    );
-    let lib = include_str!("../../lib.rs");
-    let guard = body_of(lib, "main_branch_write_guard");
-    assert!(guard.contains("git::write_guard::install(state.session());"));
-    assert!(lib.contains(".manage(main_branch_write_guard())"), "the installed guard is managed");
-}
-
 // PST-FR-XLFK, DCP-FR-WGBN, PCP-FR-RDSM: the artifact creation, rename, and
 // deletion, and the accept of a change proposal, run the check before they
 // write, off the main thread.

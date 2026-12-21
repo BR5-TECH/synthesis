@@ -52,14 +52,26 @@ fn priority_rank(priority: Priority) -> u8 {
 /// validator accepts has no cycle; where one stands all the same, the items
 /// on it follow the others in priority and document order.
 pub fn queue_order(doc: &FlowDocument) -> Vec<String> {
+    queue_order_with(doc, &[])
+}
+
+/// FOR-FR-TXHL, FOR-FR-SJGA: [`queue_order`] with the ad-hoc items `adhoc`,
+/// in creation order. An ad-hoc item waits on nothing and has the priority
+/// `normal`, so it follows the plan items of that priority.
+pub fn queue_order_with(doc: &FlowDocument, adhoc: &[String]) -> Vec<String> {
     let hierarchy = Hierarchy::new(&doc.items);
     let leaves: Vec<&crate::flow_validation::model::Item> =
         doc.items.iter().filter(|i| matches!(i.kind, Kind::Task | Kind::Defect)).collect();
-    let rank: HashMap<&str, (u8, usize)> = leaves
+    let mut rank: HashMap<&str, (u8, usize)> = leaves
         .iter()
         .enumerate()
         .map(|(at, i)| (i.id.as_str(), (priority_rank(i.priority.unwrap_or_default()), at)))
         .collect();
+    for (at, id) in adhoc.iter().enumerate() {
+        rank.insert(id.as_str(), (priority_rank(Priority::Normal), leaves.len() + at));
+    }
+    let ids: Vec<&str> =
+        leaves.iter().map(|l| l.id.as_str()).chain(adhoc.iter().map(String::as_str)).collect();
     // The leaves that each leaf must come after.
     let mut before: HashMap<&str, HashSet<String>> = HashMap::new();
     for leaf in &leaves {
@@ -73,24 +85,22 @@ pub fn queue_order(doc: &FlowDocument) -> Vec<String> {
         }
         before.insert(leaf.id.as_str(), set);
     }
+    for id in adhoc {
+        before.insert(id.as_str(), HashSet::new());
+    }
     let mut placed: HashSet<String> = HashSet::new();
-    let mut out: Vec<String> = Vec::with_capacity(leaves.len());
-    while out.len() < leaves.len() {
-        let next = leaves
+    let mut out: Vec<String> = Vec::with_capacity(ids.len());
+    while out.len() < ids.len() {
+        let next = ids
             .iter()
-            .filter(|l| !placed.contains(&l.id))
-            .filter(|l| before[l.id.as_str()].iter().all(|b| placed.contains(b)))
-            .min_by_key(|l| rank[l.id.as_str()])
+            .filter(|id| !placed.contains(**id))
+            .filter(|id| before[**id].iter().all(|b| placed.contains(b)))
+            .min_by_key(|id| rank[**id])
             // A cycle: the rest come in priority and document order.
-            .or_else(|| {
-                leaves
-                    .iter()
-                    .filter(|l| !placed.contains(&l.id))
-                    .min_by_key(|l| rank[l.id.as_str()])
-            })
+            .or_else(|| ids.iter().filter(|id| !placed.contains(**id)).min_by_key(|id| rank[**id]))
             .expect("an item is left to place");
-        placed.insert(next.id.clone());
-        out.push(next.id.clone());
+        placed.insert((*next).to_string());
+        out.push((*next).to_string());
     }
     out
 }

@@ -455,6 +455,11 @@ fn worktree_entries(repo: &Repository) -> Result<Vec<WorktreeEntry>, String> {
     let mut linked: Vec<WorktreeEntry> = Vec::new();
     let names = repo.worktrees().map_err(|e| format!("failed to list worktrees: {e}"))?;
     for name in names.iter().filter_map(|r| r.ok().flatten()) {
+        // The hidden worktree of the `synthesis` branch is the application's own
+        // (SBS-FR-DNXA): it is never offered, whatever its folder holds.
+        if crate::synthesis_store::is_store_worktree_name(name) {
+            continue;
+        }
         let Ok(worktree) = repo.find_worktree(name) else {
             continue;
         };
@@ -498,6 +503,10 @@ fn branch_entries(
             continue;
         };
         let name = name.to_string();
+        // The `synthesis` branch is storage, not a line of work (SBS-FR-DNXA).
+        if crate::synthesis_store::is_store_branch_name(&name) {
+            continue;
+        }
         local_names.insert(name.clone());
         if checked_out.contains(name.as_str()) {
             continue;
@@ -526,7 +535,7 @@ fn branch_entries(
         };
         // `origin/HEAD` is a symbolic pointer at the remote's default branch,
         // not a branch the user can check out under that name.
-        if name.ends_with("/HEAD") {
+        if name.ends_with("/HEAD") || crate::synthesis_store::is_store_branch_name(name) {
             continue;
         }
         // "no local counterpart" — the short name after the remote prefix.

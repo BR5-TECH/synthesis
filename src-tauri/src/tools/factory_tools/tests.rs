@@ -38,7 +38,7 @@ fn agent() -> Participant {
 }
 
 fn roots(h: &Harness) -> OwnedRoots {
-    OwnedRoots { worktree: h.root(), store: h.machine_store() }
+    OwnedRoots::new(h.root(), h.machine_store())
 }
 
 /// The origin of a Factory discussion of `surface`.

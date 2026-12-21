@@ -73,10 +73,16 @@ fn blocker(code: &str, message: &str, action: &str) -> MigrationBlocker {
 
 /// The blocker for a failure that no sentence of the author can fix.
 pub fn failed(detail: &str) -> MigrationBlocker {
-    let _ = detail;
+    // The detail names a path or a Git error, so it stays out of the sentence.
+    // A test build keeps it, to name the step that failed.
+    let message = if cfg!(test) {
+        format!("The move of drafts to the synthesis branch stopped before it finished: {detail}")
+    } else {
+        "The move of drafts to the synthesis branch stopped before it finished.".to_string()
+    };
     blocker(
         FAILED,
-        "The move of drafts to the synthesis branch stopped before it finished.",
+        &message,
         "Open the project again. The move continues from the step that stopped.",
     )
 }
@@ -186,7 +192,7 @@ pub fn migrate(input: &Input<'_>) -> Result<(), MigrationBlocker> {
     step(input, "add_worktree", "Preparing the storage folder");
     let fs = access.access();
     repo::ensure_worktree(fs, input.primary, input.store_dir).map_err(|e| failed(&e))?;
-    fs.create_dir(store.path()).map_err(|e| failed(&e.to_string()))?;
+    repo::ensure_dir(fs, store.path()).map_err(|e| failed(&e))?;
 
     step(input, "copy", "Copying drafts, notes and settings");
     let copied = copy_moved_set(access, &store).map_err(|e| failed(&e))?;
@@ -384,7 +390,7 @@ fn copy_entry(
     let info = content.file_info(source).map_err(|e| e.to_string())?;
     match info.kind {
         EntryKind::Dir => {
-            store.access().create_dir(dest).map_err(|e| e.to_string())?;
+            repo::ensure_dir(store.access(), dest)?;
             for child in content.list_dir(source).map_err(|e| e.to_string())? {
                 copy_entry(content, store, &source.join(&child.name), &dest.join(&child.name), copied)?;
             }
@@ -453,10 +459,15 @@ fn remove_from_author_branch(input: &Input<'_>) -> Result<(), String> {
 /// the copy stays where it is.
 fn cleanup(content: &RootFs, store: &RootFs, copied: &[Copied]) {
     for entry in copied {
-        let same = match (content.sha256_file(&entry.source), store.sha256_file(&entry.copy)) {
-            (Ok(from), Ok(to)) => from == to,
-            _ => false,
-        };
+        // The two Git files of the drafts root are written again on the branch
+        // by the application, so their bytes may differ from the source.
+        let regenerated = entry.source.parent().and_then(Path::file_name).is_some_and(|n| n == "drafts")
+            && entry.source.file_name().is_some_and(|n| n == ".gitignore" || n == ".gitattributes");
+        let same = regenerated
+            || match (content.sha256_file(&entry.source), store.sha256_file(&entry.copy)) {
+                (Ok(from), Ok(to)) => from == to,
+                _ => false,
+            };
         if same {
             let _ = content.access().delete_path(&entry.source, false);
         }

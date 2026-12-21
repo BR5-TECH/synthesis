@@ -31,7 +31,11 @@ use super::{
 /// would make every existing project unreadable rather than surfacing a real
 /// defect. The malformed case — the one that actually signals damage — keeps its
 /// typed error.
+///
+/// `project.toml` is in the synthesis root (SBS-FR-NDTZ): a content root that
+/// names a store root is read through that store root.
 pub(crate) fn load_public(root: &crate::fs::RootFs) -> Result<toml::Table, String> {
+    let root = &root.synthesis_root();
     let path = project_toml_path(root);
     match root.read_toml::<toml::Table>(&path) {
         Ok(table) => Ok(table),
@@ -63,6 +67,7 @@ pub(crate) fn load_public(root: &crate::fs::RootFs) -> Result<toml::Table, Strin
 /// this file is *committed*, so no ignore rule is written alongside it.
 pub(crate) fn save_public(root: &crate::fs::RootFs, value: &toml::Table) -> Result<(), String> {
     // Parents are created by the write itself (FSA-FR-05).
+    let root = &root.synthesis_root();
     root.write_toml_atomic(project_toml_path(root), value).map_err(|e| e.to_string())
 }
 
@@ -184,7 +189,7 @@ pub fn line_endings_for(root: &crate::fs::RootFs) -> LineEndings {
 pub fn load_project_config(
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<ProjectConfig, String> {
-    let root = project.require_root()?;
+    let root = project.require_synthesis_root()?;
     load_project_config_from(&root)
 }
 
@@ -195,7 +200,7 @@ pub fn save_project_config<R: tauri::Runtime>(
     project: crate::project_scope::Scoped<'_, ProjectState>,
     app: tauri::AppHandle<R>,
 ) -> Result<(), String> {
-    let root = project.require_root()?;
+    let root = project.require_synthesis_root()?;
     let before =
         load_project_config_from(&root).ok().and_then(|stored| stored.graduation_concurrency_limit);
     let named = config.graduation_concurrency_limit;

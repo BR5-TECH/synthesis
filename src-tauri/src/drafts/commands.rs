@@ -2,7 +2,7 @@
 //! (`DRS-draft-storage.md`).
 
 use super::*;
-use crate::git::write_guard::off_main::{in_sequence, project_root, project_store, run_write};
+use crate::git::write_guard::off_main::{in_sequence, project_store, run_write, synthesis_root};
 use crate::project_scope::events::EmitToProject;
 use crate::project_scope::ProjectStores;
 
@@ -12,7 +12,7 @@ pub fn list_drafts(
     app: tauri::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<DraftHierarchy, String> {
-    let root = project.require_root()?;
+    let root = project.require_synthesis_root()?;
     let (mut hierarchy, repaired) = list_drafts_reporting(&root);
     attach_graduation(&app, &mut hierarchy.drafts);
     // DRS-FR-PXHW: the publication stores are in the repository machine store
@@ -73,17 +73,9 @@ where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
     run_write(app, "create_draft", move |app| {
-        let root = project_root(&app)?;
-        // DRS-FR-TMZX: the main branch write check, before anything is written.
-        require_draft_write(&app, &root, "create_draft")?;
+        let root = synthesis_root(&app)?;
         let _sequence = in_sequence();
         let created = create_draft_impl(&root, name.as_deref(), folder.as_deref())?;
-        // PST-FR-KGRW: the committer records what it did through the application's
-        // one sink, and the creation event is raised from a path that holds none.
-        // Offered here, from a command that does hold one, so a session spent
-        // entirely in the New Artifact tab still reports why a commit was skipped
-        // or dropped.
-        crate::storage_floor::commit::offer_sink(&app);
         announce(&app, DraftChange::to(&created.draft.id, vec![created.file.clone()]));
         // DHS-FR-22 is deliberately silent here: creating a draft settles no version
         // (DHS-FR-07), so there is no entry for a surface to hear about and an event
@@ -122,9 +114,7 @@ where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
     run_write(app, "create_drafts_folder", move |app| {
-        let root = project_root(&app)?;
-        // DRS-FR-TMZX: the main branch write check, before anything is written.
-        require_draft_write(&app, &root, "create_drafts_folder")?;
+        let root = synthesis_root(&app)?;
         let _sequence = in_sequence();
         let folder = create_drafts_folder_impl(&root, &parent, &name)?;
         crate::logging::log_info(
@@ -151,9 +141,7 @@ where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
     run_write(app, "rename_drafts_folder", move |app| {
-        let root = project_root(&app)?;
-        // DRS-FR-TMZX: the main branch write check, before anything is written.
-        require_draft_write(&app, &root, "rename_drafts_folder")?;
+        let root = synthesis_root(&app)?;
         let _sequence = in_sequence();
         let folder = rename_drafts_folder_impl(&root, &path, &name)?;
         crate::logging::log_info(
@@ -179,9 +167,7 @@ where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
     run_write(app, "delete_drafts_folder", move |app| {
-        let root = project_root(&app)?;
-        // DRS-FR-TMZX: the main branch write check, before anything is written.
-        require_draft_write(&app, &root, "delete_drafts_folder")?;
+        let root = synthesis_root(&app)?;
         let _sequence = in_sequence();
         // DRS-FR-22: a command that fails emits nothing, so the event never
         // announces a change that did not land. The partial result DRS-FR-31 leaves
@@ -227,9 +213,7 @@ where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
     run_write(app, "move_draft_to_folder", move |app| {
-        let root = project_root(&app)?;
-        // DRS-FR-TMZX: the main branch write check, before anything is written.
-        require_draft_write(&app, &root, "move_draft_to_folder")?;
+        let root = synthesis_root(&app)?;
         let _sequence = in_sequence();
         // DRS-FR-QPSC: a GitHub-shadow draft refuses every write with its own
         // reason, whatever its status — so this guard runs before the lock.
@@ -263,9 +247,7 @@ where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
     run_write(app, "move_drafts_folder", move |app| {
-        let root = project_root(&app)?;
-        // DRS-FR-TMZX: the main branch write check, before anything is written.
-        require_draft_write(&app, &root, "move_drafts_folder")?;
+        let root = synthesis_root(&app)?;
         let _sequence = in_sequence();
         let folder = move_drafts_folder_impl(&root, &path, &destination)?;
         crate::logging::log_info(
@@ -289,7 +271,7 @@ pub fn search_drafts(
     text: String,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Vec<DraftMatch>, String> {
-    let root = project.require_root()?;
+    let root = project.require_synthesis_root()?;
     Ok(search_drafts_impl(&root, &text))
 }
 
@@ -300,7 +282,7 @@ pub fn open_draft(
     app: tauri::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<DraftRecord, String> {
-    let root = project.require_root()?;
+    let root = project.require_synthesis_root()?;
     let mut record = open_draft_impl(&root, &id)?;
     resolve_graduated_status(&app, &mut record);
     Ok(record)
@@ -537,9 +519,7 @@ where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
     run_write(app, "rename_draft", move |app| {
-        let root = project_root(&app)?;
-        // DRS-FR-TMZX: the main branch write check, before anything is written.
-        require_draft_write(&app, &root, "rename_draft")?;
+        let root = synthesis_root(&app)?;
         let _sequence = in_sequence();
         // DRS-FR-QPSC: a GitHub-shadow draft refuses every write with its own
         // reason, whatever its status — so this guard runs before the lock.
@@ -568,9 +548,7 @@ where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
     run_write(app, "set_draft_status", move |app| {
-        let root = project_root(&app)?;
-        // DRS-FR-TMZX: the main branch write check, before anything is written.
-        require_draft_write(&app, &root, "set_draft_status")?;
+        let root = synthesis_root(&app)?;
         let _sequence = in_sequence();
         // DRS-FR-QPSC: a GitHub-shadow draft refuses every write with its own
         // reason, whatever its status — so this guard runs before the lock.
@@ -598,9 +576,7 @@ where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
     run_write(app, "delete_draft", move |app| {
-        let root = project_root(&app)?;
-        // DRS-FR-TMZX: the main branch write check, before anything is written.
-        require_draft_write(&app, &root, "delete_draft")?;
+        let root = synthesis_root(&app)?;
         let _sequence = in_sequence();
         // DRS-FR-QPSC: a GitHub-shadow draft refuses every write with its own
         // reason, whatever its status — so this guard runs before the lock.
@@ -611,12 +587,6 @@ where
         crate::graduation::require_unlocked_draft(&app, &id)?;
         let store = project_store(&app)?;
         delete_draft_impl(&root, &store, &id)?;
-        // PST-FR-KGRW: `delete_draft_impl` raised the deletion event, and is reached
-        // by callers that hold no sink, so the sink is offered here. The statistics
-        // log and the conversations went too, and neither is in a commit: both
-        // stand outside every worktree (`RMS-repository-machine-storage.md`
-        // RMS-FR-HDNZ).
-        crate::storage_floor::commit::offer_sink(&app);
         // The whole draft went, files and all, so there is no surviving path to
         // name.
         announce(&app, DraftChange::record_of(&id));
@@ -632,7 +602,7 @@ pub fn load_draft_file_contents(
     path: String,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<DraftContents, String> {
-    let root = project.require_root()?;
+    let root = project.require_synthesis_root()?;
     load_draft_file_impl(&root, &id, &path)
 }
 
@@ -648,9 +618,7 @@ where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
     run_write(app, "save_draft_file_contents", move |app| {
-        let root = project_root(&app)?;
-        // DRS-FR-TMZX: the main branch write check, before anything is written.
-        require_draft_write(&app, &root, "save_draft_file_contents")?;
+        let root = synthesis_root(&app)?;
         let _sequence = in_sequence();
         // DRS-FR-QPSC: a GitHub-shadow draft refuses every write with its own
         // reason, whatever its status — so this guard runs before the lock.
@@ -675,17 +643,4 @@ where
         Ok(saved)
     })
     .await
-}
-
-/// DRS-FR-TMZX: the main branch write check of a draft write, on the branch of
-/// the active worktree.
-fn require_draft_write<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    root: &std::path::Path,
-    operation: &str,
-) -> Result<(), String>
-where
-    tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
-{
-    crate::git::write_guard::commands::require_active_branch_write(app, root, operation)
 }

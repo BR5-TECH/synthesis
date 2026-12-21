@@ -197,22 +197,4 @@ fn a_failed_prompt_write_rolls_the_whole_acceptance_back() {
     assert_eq!(f.prompt(), PROPOSED);
 }
 
-/// Every draft event queued for one draft of a fixture.
-fn draft_events(f: &Fixture) -> usize {
-    crate::storage_floor::commit::pending_events(&f.root)
-        .into_iter()
-        .filter(|(id, _, _)| id == &f.draft_id)
-        .count()
-}
 
-// PST-FR-DQZT / DHS-FR-02 / DHS-FR-14: an acceptance raises no draft event, so
-// the accepted prompt stays uncommitted on disk until the next draft event.
-#[test]
-fn an_acceptance_raises_no_draft_event() {
-    let f = Fixture::new();
-    let before = draft_events(&f);
-    f.accept_new("rewritten\n");
-    f.accept_new("rewritten again\n");
-    assert_eq!(draft_events(&f), before, "no event for an acceptance");
-    assert_eq!(f.prompt(), "rewritten again\n", "the accepted prompt is on disk");
-}

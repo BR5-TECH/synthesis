@@ -31,7 +31,8 @@ export type FactoryItemStatus =
   | "merged"
   | "dropped";
 
-export type FactoryItemKind = "feature" | "task" | "defect";
+/** FOR-FR-VSBY: `adhoc` is an item that the author adds with no plan item. Its id is `AH-<n>`. */
+export type FactoryItemKind = "feature" | "task" | "defect" | "adhoc";
 
 /** FOR-FR-VZGN: the change request of a task or a defect. */
 export type ChangeRequestRef =
@@ -45,6 +46,8 @@ export type FactoryProfileRole = "implementation" | "review";
 export interface FactoryItem {
   itemId: string;
   kind: FactoryItemKind;
+  /** FOR-FR-VSBY: the name of an ad-hoc item. Null for a plan item. Absent from an older backend's answer. */
+  name?: string | null;
   approval: FactoryApproval;
   approvedAt: string | null;
   changeRequest: ChangeRequestRef | null;
@@ -78,6 +81,8 @@ export interface FactoryLatestRun {
   pass: number;
   phase: FactoryRunPhase;
   proof: "attached" | "missing" | null;
+  /** FOR-FR-YIZH: the state of the pull request of the run (RPR-FR-AWLL), or null where it has none. */
+  pullRequest?: "open" | "merged" | "closed" | null;
 }
 
 /** FOR-FR-QJMR: who paused new runs. */
@@ -240,6 +245,8 @@ export interface InboxItem {
   reviewCount?: number | null;
   /** DIB-FR-OVFP / POD-FR-IRCO: on a merge item alone, whether the proof of delivery is saved. */
   proofAttached?: boolean | null;
+  /** DIB-FR-OVFP: on a merge item alone, the state of the pull request of the latest run. Null where it has none. */
+  pullRequestState?: "open" | "closed" | null;
 }
 
 /** SPL contract surface: the scope of a spend or a limit. */

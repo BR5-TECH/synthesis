@@ -48,6 +48,7 @@ fn item(
     FactoryItem {
         item_id: id.into(),
         kind,
+        name: None,
         approval,
         approved_at: None,
         change_request: (kind != FactoryItemKind::Feature)

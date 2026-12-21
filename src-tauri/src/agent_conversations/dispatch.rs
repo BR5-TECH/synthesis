@@ -130,7 +130,7 @@ pub(super) fn progress_label_of(
 ) -> String {
     let subject = match &origin.target {
         DiscussionTarget::Draft { draft_id } => Some(
-            crate::drafts::read_draft_record(roots.worktree, draft_id)
+            crate::drafts::read_draft_record(roots.synthesis, draft_id)
                 .map(|record| record.name)
                 .unwrap_or_else(|_| draft_id.clone()),
         ),
@@ -238,7 +238,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     let origin = normalise_origin(roots, origin);
 
     // AGC-FR-04: a turn names exactly one agent.
-    let agent = agents::resolve_project_agent(&store, project_key, roots.worktree, nickname)
+    let agent = agents::resolve_project_agent(&store, project_key, roots.synthesis, nickname)
         .map_err(|e| {
             let failure = match e.as_str() {
                 agents::ERR_AGENT_UNAVAILABLE => FAIL_AGENT_UNAVAILABLE,

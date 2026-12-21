@@ -66,7 +66,7 @@ impl Fixture {
     ) -> ProposeNewDraftTool<tauri::test::MockRuntime> {
         ProposeNewDraftTool::new(
             self.open.handle(),
-            crate::agent_conversations::OwnedRoots { worktree: self.root(), store: self.root() },
+            crate::agent_conversations::OwnedRoots::new(self.root(), self.root()),
             origin,
             agent(),
             Arc::clone(&self.proposed),
@@ -188,7 +188,7 @@ fn a_turn_not_on_a_draft_and_no_open_project_refuse() {
     let closed = closed_project();
     let tool = ProposeNewDraftTool::new(
         closed.handle().clone(),
-        crate::agent_conversations::OwnedRoots { worktree: f.root(), store: f.root() },
+        crate::agent_conversations::OwnedRoots::new(f.root(), f.root()),
         ConversationOrigin::stub_draft("t", "d", false),
         agent(),
         Arc::new(AtomicBool::new(false)),

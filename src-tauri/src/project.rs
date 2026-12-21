@@ -260,11 +260,7 @@ impl ProjectState {
     /// The returned root has a `.synthesis/` folder with the same layout as the
     /// content root has, so a module joins its paths on it as before.
     pub fn require_synthesis_root(&self) -> Result<crate::fs::RootFs, String> {
-        let content = self.require_root()?;
-        Ok(match self.store_root() {
-            Some(store) => content.rerooted(store),
-            None => content,
-        })
+        Ok(self.require_root()?.synthesis_root())
     }
 
     /// The current root, or a typed "no project open" error string for the
@@ -287,7 +283,7 @@ impl ProjectState {
                 // one thing FSA-FR-19 exists to make impossible.
                 "no filesystem access for the open project".to_string()
             })?;
-        Ok(crate::fs::RootFs::new(root, access))
+        Ok(crate::fs::RootFs::new(root, access).with_synthesis(self.store_root()))
     }
 }
 
@@ -555,20 +551,6 @@ pub fn remount_drafts_watcher<R: tauri::Runtime>(app: &tauri::AppHandle<R>, proj
     }
 }
 
-/// DRS-FR-04: whether Git still excludes the active worktree's drafts root.
-///
-/// Asked of Git rather than of the ignore file this module writes, because the
-/// rule that excludes it may be anywhere Git reads one from. A content root in
-/// no repository excludes nothing, and is not a state to report.
-fn drafts_are_ignored(root: &crate::fs::RootFs) -> bool {
-    crate::changes::open_repo(root.path())
-        .ok()
-        .and_then(|repo| {
-            repo.status_should_ignore(Path::new(crate::storage_floor::DRAFTS_REL)).ok()
-        })
-        .unwrap_or(false)
-}
-
 /// Mark `path` as the open project and (re)start the filesystem watcher on it.
 /// Shared by every open/create command (PST-FR-06 records recents; this seam
 /// activates the Library scan/watch surface).
@@ -608,26 +590,6 @@ fn activate_project<R: tauri::Runtime>(
                 &[crate::logging::Domain::Backend],
                 "the project ignore file could not be brought up to date",
                 crate::log_fields! { "reason" => e.to_string() },
-            );
-        }
-        // DRS-FR-04: no ignore rule covers the drafts root. The entry this
-        // module owns has just gone, but an ignore rule the author wrote — in
-        // the project's own `.gitignore`, in `.git/info/exclude`, or in their
-        // global excludes file — is theirs to remove and is not read or
-        // rewritten here. An ignored path is invisible to a working-tree status,
-        // so a draft-event commit of PST-FR-DQZT would silently carry no draft;
-        // this is what makes that state visible in the Logs panel instead of
-        // being reported as nothing to commit. The fact alone, and no pattern
-        // and no path of the author's.
-        if drafts_are_ignored(&rooted) {
-            crate::logging::log(
-                app,
-                &crate::logging::BUFFER,
-                crate::logging::LogLevel::Warn,
-                &[crate::logging::Domain::Backend],
-                "draft storage is still covered by an ignore rule, so no draft \
-                 will be committed",
-                crate::log_fields! { "folder" => crate::storage_floor::DRAFTS_REL },
             );
         }
     }

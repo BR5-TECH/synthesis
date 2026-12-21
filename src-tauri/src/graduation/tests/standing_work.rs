@@ -596,21 +596,6 @@ fn a_restart_asks_for_a_commit_under_the_drafts_current_name() {
         Default::default(),
     )
     .expect("a new run");
-
-    let messages: Vec<String> = crate::storage_floor::commit::pending_events(&root)
-        .into_iter()
-        .filter(|(id, event, _)| {
-            id == &draft && *event == crate::storage_floor::commit::DraftEvent::GraduationStarted
-        })
-        .map(|(_, _, message)| message)
-        .collect();
-    assert_eq!(
-        messages,
-        vec![
-            "change: implement \"editor scroll\"".to_string(),
-            "change: implement \"editor scrolling\"".to_string(),
-        ],
-    );
 }
 
 /// GRD-FR-KDWA, GRD-FR-HQPD: the shape both processes read the record by.

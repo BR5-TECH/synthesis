@@ -9,6 +9,7 @@
  */
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { listenProject } from "./projectEvents";
+import type { EditRedirectChangedPayload } from "./types/editRedirect";
 import type {
   DevcontainerBuildFinished,
   DevcontainerBuildProgress,
@@ -59,6 +60,8 @@ import type {
   TreeChangedPayload,
   WorktreeContextChangedPayload,
   ProjectWindowsSnapshot,
+  SynthesisStatus,
+  SynthesisStatusChangedPayload,
 } from "./types";
 
 // The native menu channels live in `menuEvents.ts`.
@@ -996,3 +999,26 @@ export const TERMINALS_CHANGED = "terminals-changed";
 /** TRM-FR-LAZH: the panel reads the list again on each notice. */
 export const onTerminalsChanged = (handler: () => void): Promise<UnlistenFn> =>
   listenProject<{ projectId?: string }>(TERMINALS_CHANGED, () => handler());
+
+/**
+ * SSC-FR-HYVR: the status of the `synthesis` branch store changed. The payload
+ * is the whole status with the `projectId` of its project; another project's
+ * event is dropped by `listenProject`.
+ */
+export const SYNTHESIS_STATUS_CHANGED = "synthesis-status-changed";
+export const onSynthesisStatusChanged = (
+  handler: (status: SynthesisStatus) => void,
+): Promise<UnlistenFn> =>
+  listenProject<SynthesisStatusChangedPayload>(SYNTHESIS_STATUS_CHANGED, (event) => {
+    const { projectId: _projectId, ...status } = event.payload;
+    handler(status);
+  });
+
+/** ERS-FR-UTOZ: the edit redirect of the project was set, cleared, or lost its stream. */
+export const EDIT_REDIRECT_CHANGED = "edit-redirect-changed";
+export const onEditRedirectChanged = (
+  handler: (payload: EditRedirectChangedPayload) => void,
+): Promise<UnlistenFn> =>
+  listenProject<EditRedirectChangedPayload>(EDIT_REDIRECT_CHANGED, (event) =>
+    handler(event.payload),
+  );

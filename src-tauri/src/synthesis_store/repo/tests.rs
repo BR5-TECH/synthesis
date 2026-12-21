@@ -84,3 +84,36 @@ fn an_adopted_branch_is_made_at_the_remote_tip() {
     create_branch_at(&repo, tip).unwrap();
     assert_eq!(local_tip(&repo), Some(tip));
 }
+
+// SBS-FR-DNXA, SBS-FR-GSIT: the hidden worktree and the storage branch appear in
+// no list of worktrees or branches, and no checkout or deletion names them.
+#[test]
+fn the_store_is_absent_from_every_list_and_cannot_be_checked_out_or_deleted() {
+    let world = World::new();
+    let repo = world.repo();
+    create_orphan_branch(&repo).unwrap();
+    let dir = world.store_dir();
+    ensure_worktree(world.content.access(), &repo, &dir).unwrap();
+    add_bare_remote(&repo, world.dir.path());
+    repo.find_remote("origin")
+        .unwrap()
+        .push(&["refs/heads/synthesis:refs/heads/synthesis"], None)
+        .unwrap();
+    fetch_branch(&repo, "origin", None).unwrap();
+
+    let context = crate::worktree::context_for(&world.repo_path).unwrap();
+    assert_eq!(context.worktrees.len(), 1, "only the primary worktree is offered");
+    assert!(context.branches.iter().all(|b| !crate::synthesis_store::is_store_branch_name(&b.name)));
+    let listed = crate::git::branches_for(&world.repo_path).unwrap();
+    assert!(listed.iter().all(|b| !crate::synthesis_store::is_store_branch_name(&b.name)));
+    assert!(!listed.is_empty());
+
+    assert_eq!(
+        crate::worktree::validate_activation_target(&world.repo_path, dir.to_str().unwrap()),
+        Err(crate::worktree::ERR_NOT_A_WORKTREE.to_string()),
+    );
+    assert_eq!(
+        crate::git::checkout_at(&world.repo_path, "synthesis").err(),
+        Some(crate::changes::ERR_UNKNOWN_BRANCH.to_string()),
+    );
+}

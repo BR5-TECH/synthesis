@@ -196,6 +196,9 @@ impl Drop for FileHandle<'_> {
 pub struct RootFs {
     root: PathBuf,
     access: std::sync::Arc<FsAccess>,
+    /// The store root that goes with this content root, when the project has the
+    /// `synthesis` branch (SBS-FR-HQEU). Only [`RootFs::synthesis_root`] reads it.
+    synthesis: Option<PathBuf>,
 }
 
 impl std::ops::Deref for RootFs {
@@ -214,7 +217,24 @@ impl AsRef<Path> for RootFs {
 impl RootFs {
     /// Pair a content root with the instance that governs it.
     pub fn new(root: PathBuf, access: std::sync::Arc<FsAccess>) -> RootFs {
-        RootFs { root, access }
+        RootFs { root, access, synthesis: None }
+    }
+
+    /// The same content root, naming the store root that holds its drafts, notes,
+    /// agents and project configuration (SBS-FR-HQEU).
+    pub fn with_synthesis(mut self, store_root: Option<PathBuf>) -> RootFs {
+        self.synthesis = store_root;
+        self
+    }
+
+    /// The synthesis root that goes with this root: the store root when this
+    /// content root names one, else this root itself (SBS-FR-HQEU). For a module
+    /// that is handed a content root and must reach a draft or a note.
+    pub fn synthesis_root(&self) -> RootFs {
+        match &self.synthesis {
+            Some(store) => self.rerooted(store.clone()),
+            None => self.clone(),
+        }
     }
 
     /// A standalone root governed by an instance that allows exactly it.
@@ -239,7 +259,7 @@ impl RootFs {
             .allow_root(&raw)
             .build()
             .expect("a test root must be a real directory");
-        RootFs { root: raw, access: std::sync::Arc::new(access) }
+        RootFs { root: raw, access: std::sync::Arc::new(access), synthesis: None }
     }
 
     /// The root itself, for the callers that want it named rather than deref'd.
@@ -250,7 +270,7 @@ impl RootFs {
     /// Another root governed by the same instance. The instance still judges
     /// every path, so a root the instance does not allow stays unreachable.
     pub fn rerooted(&self, root: PathBuf) -> RootFs {
-        RootFs { root, access: self.access.clone() }
+        RootFs { root, access: self.access.clone(), synthesis: None }
     }
 
     /// The instance governing this root.

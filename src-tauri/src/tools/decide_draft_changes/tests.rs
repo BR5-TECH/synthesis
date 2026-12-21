@@ -127,7 +127,7 @@ impl Fixture {
             crate::tools::tests::authorized_turn_for(&self.open.handle(), &self.root(), &origin);
         DecideDraftChangesTool::new(
             self.open.handle(),
-            OwnedRoots { worktree: self.root(), store: self.root() },
+            OwnedRoots::new(self.root(), self.root()),
             origin,
             agent(),
             &turn,
@@ -311,7 +311,7 @@ fn with_no_project_open_the_call_is_the_shared_refusal() {
     let root = crate::fs::RootFs::for_root(dir.path());
     let tool = DecideDraftChangesTool::new(
         app.handle().clone(),
-        OwnedRoots { worktree: root.clone(), store: root },
+        OwnedRoots::new(root.clone(), root),
         ConversationOrigin::stub_draft("t", "d1", false),
         agent(),
         "turn-closed",
@@ -775,7 +775,7 @@ fn the_instruction_ends_the_decision_comment_and_reaches_no_log_record() {
     crate::agent_conversations::note_author_comment(&handle, &comment);
     let tool = DecideDraftChangesTool::new(
         handle,
-        OwnedRoots { worktree: f.root(), store: f.root() },
+        OwnedRoots::new(f.root(), f.root()),
         f.origin(),
         agent(),
         &turn,

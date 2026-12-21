@@ -159,6 +159,7 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
     fn unavailable(&self, state: &SynthesisState, project: &crate::project::ProjectState) {
         project.set_store_root(None);
         state.install_worker(None);
+        state.install_watch(None);
         state.set(self.app, |status| {
             status.migration.state = MigrationPhase::None;
             status.migration.blocker = None;
@@ -343,6 +344,7 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
                 log_fields! { "reason" => reason },
             );
         }
+        let store_root_for_watch = store_root.clone();
         project.set_store_root(Some(store_root));
         crate::project::remount_drafts_watcher(self.app, project);
         let host = AppHost { app: self.app.clone(), project_key: project.slot_key(), remote: remote.clone() };
@@ -350,6 +352,7 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
             WorkerConfig { store_dir: store_dir.to_path_buf(), remote_name: remote.clone(), timing: Timing::default() },
             host,
         );
+        state.install_watch(super::watch::start(&store_root_for_watch, worker.clone()));
         state.install_worker(Some(worker));
         state.set(self.app, |status| {
             if adopted {

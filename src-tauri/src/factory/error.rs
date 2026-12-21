@@ -37,8 +37,14 @@ pub const ERR_UNKNOWN_PROPOSAL: &str = "unknown_proposal";
 pub const ERR_NOT_A_FEATURE: &str = "not_a_feature";
 /// FOR-FR-HUXS: the OpenSpec change of a link is not in the project.
 pub const ERR_UNKNOWN_CHANGE: &str = "unknown_change";
-/// FOR-FR-HUXS: the draft of a link is not in the project.
+/// FOR-FR-HUXS, FOR-FR-YOFQ: the draft of a link is not in the project.
 pub const ERR_UNKNOWN_DRAFT: &str = "unknown_draft";
+/// FOR-FR-YOFQ: the name of an ad-hoc item is blank.
+pub const ERR_BLANK_NAME: &str = "blank_name";
+/// FOR-FR-YOFQ: the OpenSpec change name of an ad-hoc item is not valid.
+pub const ERR_INVALID_CHANGE_NAME: &str = "invalid_change_name";
+/// FOR-FR-VSBY: the draft is already the change request of an ad-hoc item.
+pub const ERR_DRAFT_ALREADY_ADHOC: &str = "draft_already_adhoc";
 /// A refusal of another module whose reason holds no code.
 pub const ERR_REFUSED: &str = "refused";
 /// FOR-FR-NBWQ, SPL-FR-NCAH: the Factory state or the spend records could not

@@ -190,6 +190,8 @@ fn checked<R: tauri::Runtime>(
     }
     let stream =
         crate::streams::stream_of(app, stream_id).ok_or_else(|| ERR_UNKNOWN_STREAM.to_string())?;
+    // RPR-FR-TRNZ: a stream with no branch to target creates no run.
+    commands::require_target_branch(&stream)?;
     openspec_start::require_mode_and_cli(app)?;
     if !crate::openspec::change::valid_change_name(change) {
         return Err(openspec_start::ERR_INVALID_CHANGE_NAME.into());

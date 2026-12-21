@@ -123,7 +123,7 @@ pub fn ensure_worktree(fs: &fsa::FsAccess, repo: &Repository, dir: &Path) -> Res
         existing.prune(Some(&mut options)).map_err(|e| format!("prune worktree: {e}"))?;
     }
     if let Some(parent) = dir.parent() {
-        fs.create_dir(parent).map_err(|e| e.to_string())?;
+        ensure_dir(fs, parent)?;
     }
     let reference = repo
         .find_branch(BRANCH, BranchType::Local)
@@ -136,6 +136,14 @@ pub fn ensure_worktree(fs: &fsa::FsAccess, repo: &Repository, dir: &Path) -> Res
     // Git directory, so a container that mounts the store elsewhere still
     // finds it.
     crate::worktree::normalize_worktree_commondir(repo, WORKTREE_NAME)
+}
+
+/// Make a directory when it is not there.
+pub fn ensure_dir(fs: &fsa::FsAccess, dir: &Path) -> Result<(), String> {
+    if fs.is_dir(dir) {
+        return Ok(());
+    }
+    fs.create_dir(dir).map_err(|e| e.to_string())
 }
 
 /// Open the hidden worktree as a repository.

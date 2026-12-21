@@ -422,6 +422,39 @@ export interface DirectGraduationPreflight {
   dirtyPaths: string[];
 }
 
+/** RPR-FR-AWLL: the state of a run's pull request. `closed` is closed with no merge. */
+export type RunPullRequestState = "open" | "merged" | "closed";
+
+/** RPR-FR-AWLL: the pull request a run ended in. */
+export interface RunPullRequest {
+  number: number;
+  url: string;
+  state: RunPullRequestState;
+  head: string;
+  base: string;
+  /** RFC 3339 UTC. */
+  createdAt: string;
+  /** RFC 3339 UTC: when the state was last read. */
+  stateCheckedAt: string;
+}
+
+/** RPR contract: why a completed run made no pull request. A typed code, never free text. */
+export type PullRequestNote =
+  | "no_remote"
+  | "not_github"
+  | "no_token"
+  | "push_failed"
+  | "create_failed"
+  | "archive_refused";
+
+/** RPR-FR-INSP: what `get_run_pull_request`, `refresh_run_pull_request` and `create_run_pull_request` answer. */
+export interface RunPullRequestStatus {
+  /** RPR-FR-SRXY: recorded once, when the run was enqueued. */
+  targetBranch: string;
+  pullRequest: RunPullRequest | null;
+  prNote: PullRequestNote | null;
+}
+
 /** GRD-FR-KZPT: how a merge run's result reaches the base branch. */
 export type GraduationMergePublication =
   | { kind: "uncommitted" }
@@ -645,7 +678,13 @@ export interface GraduationRun {
   /** GRD-FR-JOFE: where the author filed it. Independent of `state`. */
   archived: boolean;
   archivedAt?: string | null;
-  /** GRD-FR-MRNQ: present on a merge run alone. */
+  /** RPR-FR-DKQQ: the branch the pull request of a stream run targets. Absent where the run has no pull request end. */
+  targetBranch?: string | null;
+  /** RPR-FR-AWLL: the pull request the run ended in. */
+  pullRequest?: RunPullRequest | null;
+  /** RPR-FR-WWSJ: why the run ended with a push only. */
+  prNote?: PullRequestNote | null;
+  /** GRD-FR-MRNQ: present on a pull run alone. */
   merge?: GraduationMergeData | null;
   /** GRD-FR-KAKU: present on a PR summary run alone. */
   prSummary?: PrSummaryData | null;

@@ -27,8 +27,9 @@
 //! (`../tools/EAC-execute-agent-cli.md`), which this module supplies no vendor,
 //! model, effort, credential, or container argument to (GXD-FR-KXXB). It owns
 //! no branch and no working copy — those are `crate::streams`'
-//! (`WKS-work-streams.md`) — and it merges nothing into a base branch, which is
-//! `GRB-graduation-rebase.md`'s and happens at the author's request alone.
+//! (`WKS-work-streams.md`) — and it merges nothing into a base branch: the work of
+//! a stream reaches its target branch through a pull request
+//! (`RPR-run-pull-request.md`).
 
 use crate::project_scope::ProjectStores;
 use std::path::{Path, PathBuf};
@@ -96,7 +97,7 @@ pub use landings::*;
 pub use live_turn::{LiveBackend, LiveTurn, PendingPermission, SteeringEntry};
 pub use logs::{GraduationLogIndexes, GraduationLogStream};
 pub use merge_run::{
-    enqueue_merge_run, merge_title, pull_title, reclaim_ended_merge_run, GraduationMergeData,
+    enqueue_merge_run, pull_title, reclaim_ended_merge_run, GraduationMergeData,
     GraduationMergeResult, MergePublished, MergeRunRequest, PullMergeSubject, PullSource,
     MERGE_PASS_BUDGET,
 };
@@ -110,7 +111,7 @@ pub use pr_summary::*;
 pub use queue::{
     any_run_active,
     agent_work_run_on_stream, draft_graduation, draft_graduation_stands, holder_of_queue,
-    latest_run_for, live_run_on_worktree, load_queue, merge_runs_by_stream, next_eligible,
+    latest_run_for, live_run_on_worktree, load_queue, next_eligible,
     position_in_queue, project_queue, queue_of, queued_counts_by_stream,
     require_no_running_graduation, require_unlocked_draft, slot_holders, streams_with_runs,
 };

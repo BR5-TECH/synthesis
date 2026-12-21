@@ -1,49 +1,19 @@
 /**
  * The shapes the selector and its row share
- * (`../../../specifications/ui/WSS-work-stream-selector.md` WSS-FR-HGWL,
- * WSS-FR-BDMU).
+ * (`../../../specifications/ui/WSS-work-stream-selector.md` WSS-FR-BDMU).
  *
- * A merge call and an update each outlive the confirmation that started them,
- * so what the row shows while one runs is held by the selector rather than by
- * the surface that opened it: the author closes and reopens the dropdown while
- * they run.
+ * An update outlives the confirmation that started it, so what the row shows
+ * while one runs is held by the selector rather than by the surface that opened
+ * it: the author closes and reopens the dropdown while it runs.
  */
 
-import type { OpenSpecFailure, StreamMergeResult, WorkStreamUpdateProgress } from "../../types";
-
-/**
- * WSS-FR-NTGC: a merge refused by its archive step with an OpenSpec failure.
- * The row renders its failure notice. `retry` merges again with the same
- * publication (OFN-FR-CBLG).
- */
-export interface RowFailure {
-  failure: OpenSpecFailure;
-  retry: (() => void) | null;
-}
+import type { WorkStreamUpdateProgress } from "../../types";
 
 /** WSS-FR-CRJD / WSS-FR-YCAL: a refusal rendered on the row it is about. */
 export interface RowError {
   id: string;
   text: string;
-  failure?: RowFailure | null;
 }
-
-/**
- * WSS-FR-HGWL: a merge call this surface started and is waiting on.
- *
- * Held for the length of the call alone. It ends when the call settles,
- * whatever the call returns.
- */
-export interface RunningMerge {
-  streamName: string;
-}
-
-/**
- * WSS-FR-KMHD / WSS-FR-PLVE: what a settled merge call answered, kept on the
- * row until the dropdown closes or the author starts another act on the stream.
- * It is the answer to a finished call and is no record.
- */
-export type MergeOutcome = StreamMergeResult;
 
 /** WSS-FR-BDMU: an update this surface started and is showing. */
 export interface RunningUpdate {
@@ -55,7 +25,6 @@ export interface RunningUpdate {
 /** What confirmation or window a row has open, if any. */
 export type RowSurface =
   | { kind: "none" }
-  | { kind: "merge"; streamId: string }
   | { kind: "update"; streamId: string }
   | { kind: "delete"; streamId: string };
 

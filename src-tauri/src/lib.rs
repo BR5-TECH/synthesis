@@ -44,6 +44,7 @@ pub mod draft_history;
 pub mod draft_proposals;
 pub mod draft_watcher;
 pub mod drafts;
+pub mod edit_redirect;
 pub mod embeddings;
 pub mod factory;
 pub mod flow_delivery;
@@ -470,6 +471,9 @@ pub fn run() {
             terminals::commands::set_terminal_label,
             terminals::commands::set_terminal_theme,
             terminals::commands::close_terminal,
+            edit_redirect::get_edit_redirect,
+            edit_redirect::set_edit_redirect,
+            edit_redirect::clear_edit_redirect,
             streams::list_removed_work_streams,
             streams::dismiss_removed_work_stream,
             streams::get_work_stream,
@@ -587,6 +591,7 @@ pub fn run() {
             factory::commands_orchestrator::approve_factory_item,
             factory::commands_orchestrator::revoke_factory_approval,
             factory::commands_orchestrator::link_change_request,
+            factory::commands_orchestrator::add_factory_adhoc_item,
             factory::commands_orchestrator::set_factory_autonomy,
             factory::commands_orchestrator::start_factory_runs,
             factory::commands_orchestrator::pause_factory,

@@ -1,103 +1,110 @@
 /**
- * The decision bar of the merge decision tab (`MGD-merge-decision.md`
- * MGD-FR-EYSK, MGD-FR-BDLI, MGD-FR-DQNE, MGD-FR-MWJB, MGD-FR-XSUG,
- * MGD-FR-ZQXT, MGD-FR-YUGW): the question, the fact line, the write rows of a
- * merge that reaches a submodule, the publication choice, and the actions.
+ * The pull request bar of the merge decision tab (`MGD-merge-decision.md`
+ * MGD-FR-EYSK, MGD-FR-IACG, MGD-FR-DQNE, MGD-FR-ANGW, MGD-FR-MJJU,
+ * MGD-FR-EKHS, MGD-FR-EAYS, MGD-FR-MWJB): the state of the pull request in
+ * words, the fact line, and the actions. No control of the bar merges a branch.
  */
 import { useState } from "react";
 
-import type { MergePublication, MergeWrite } from "../../../types";
-import {
-  NOT_ATOMIC_LINE,
-  partialFailure,
-  partialLine,
-  publicationOptions,
-  reasonWords,
-  repositoryName,
-  SEND_BACK_LINE,
-  writeRowLine,
-} from "./mgdModel";
-
-/** MGD-FR-XSUG / MGD-FR-YUGW: one row for each main branch that the merge writes. */
-export function MergeWriteRows({ writes, taskBranch }: { writes: readonly MergeWrite[]; taskBranch: string }) {
-  if (writes.length < 2) return null;
-  return (
-    <div className="fac-mgd__writes" role="group" aria-label="Writes to main branches" data-testid="mgd-writes">
-      <ol className="fac-mgd__write-list">
-        {writes.map((w, i) => (
-          <li key={`${w.repository}|${w.branch}`} className="fac-mgd__write" data-state={w.state} data-testid={`mgd-write-${i + 1}`}>
-            <span className="fac-mgd__write-n">{i + 1}</span>
-            <span className="fac-mgd__write-name">
-              Merge into {repositoryName(w)} {w.branch}
-            </span>
-            <span className="fac-mgd__write-line">{writeRowLine(w, taskBranch)}</span>
-            {/* MGD-FR-XSUG: each row names its state: pending, merged, or failed. */}
-            <span className={`badge${w.state === "merged" ? " badge--ok" : w.state === "failed" ? " badge--danger" : ""}`}>
-              {w.state}
-            </span>
-            {w.state === "failed" && w.reason && <span className="fac-mgd__write-reason">{reasonWords(w.reason)}</span>}
-          </li>
-        ))}
-      </ol>
-      <p className="fac-mgd__atomic">{partialFailure(writes) ? partialLine(writes) : NOT_ATOMIC_LINE}</p>
-    </div>
-  );
-}
+import type { PullRequestNote, RunPullRequest } from "../../../types";
+import { barStatement, CLOSED_LINE, noteWords, NO_PULL_REQUEST_REASON, SEND_BACK_LINE } from "./mgdModel";
 
 export interface MergeDecisionBarProps {
-  question: string;
+  pullRequest: RunPullRequest | null;
+  note: PullRequestNote | null;
   facts: string;
-  base: string;
-  taskBranch: string;
-  writes: readonly MergeWrite[];
-  publication: MergePublication;
-  onPublication: (next: MergePublication) => void;
+  /** MGD-FR-EAYS: the words of a pull request that merged, or null. */
+  mergedLine: string | null;
+  /** MGD-FR-ANGW: the read of the state failed, so the last state stays. */
+  readFailed: string | null;
   busy: boolean;
   /** POD-FR-PVYT: the proof is saved, so it can be published. */
   canPublish: boolean;
-  /** MGD-FR-EZCM: the base branch is known, so the merge can name it. */
-  canMerge: boolean;
-  onMerge: () => void;
+  /** MGD-FR-MWJB: the task can be sent back. Not where its pull request merged. */
+  canSendBack: boolean;
+  onOpenPullRequest: (url: string) => void;
+  onCreate: () => void;
+  onRefresh: () => void;
   onSendBack: () => void;
   onPublish: () => void;
 }
 
 export function MergeDecisionBar({
-  question,
+  pullRequest,
+  note,
   facts,
-  base,
-  taskBranch,
-  writes,
-  publication,
-  onPublication,
+  mergedLine,
+  readFailed,
   busy,
   canPublish,
-  canMerge,
-  onMerge,
+  canSendBack,
+  onOpenPullRequest,
+  onCreate,
+  onRefresh,
   onSendBack,
   onPublish,
 }: MergeDecisionBarProps) {
   const [confirmSendBack, setConfirmSendBack] = useState(false);
+  const state = pullRequest?.state ?? null;
+  // MGD-FR-EKHS: a pull request that closed offers Create pull request as its primary action.
+  const createPrimary = state === "closed";
+  // MGD-FR-DQNE: Open pull request is disabled with its reason while the task has no pull request.
+  const noPullRequest = pullRequest === null;
   return (
-    <footer className="fac-mgd__bar" aria-label="Merge decision" data-testid="mgd-decision-bar">
-      <p className="fac-mgd__question">{question}</p>
+    <footer className="fac-mgd__bar" aria-label="Pull request" data-testid="mgd-decision-bar">
+      <p className="fac-mgd__question" data-testid="mgd-statement">
+        {pullRequest ? (
+          <>
+            Pull request{" "}
+            {/* MGD-FR-IACG: the number is a link that opens the pull request in the system browser. */}
+            <button
+              type="button"
+              className="fac-mgd__number"
+              data-testid="mgd-pr-link"
+              onClick={() => onOpenPullRequest(pullRequest.url)}
+            >
+              #{pullRequest.number}
+            </button>{" "}
+            is {state}
+          </>
+        ) : (
+          barStatement(null)
+        )}
+      </p>
       <p className="fac-mgd__facts" data-testid="mgd-facts">
         {facts}
       </p>
-      <MergeWriteRows writes={writes} taskBranch={taskBranch} />
-      <div className="fac-mgd__choice" role="radiogroup" aria-label="How the merge lands">
-        {publicationOptions(base).map((o) => (
-          <label key={o.value} className="fac-mgd__option">
-            <input
-              type="radio"
-              name="mgd-publication"
-              checked={publication === o.value}
-              onChange={() => onPublication(o.value)}
-            />
-            {o.label}
-          </label>
-        ))}
-      </div>
+      {state === "merged" && mergedLine && (
+        <p className="fac-mgd__state" role="status" data-testid="mgd-merged">
+          {mergedLine}
+        </p>
+      )}
+      {state === "closed" && (
+        <p className="fac-mgd__state" role="status" data-testid="mgd-closed">
+          {CLOSED_LINE}
+        </p>
+      )}
+      {/* MGD-FR-MJJU: the reason of a run that made no pull request. */}
+      {note && (
+        <div className="fac-mgd__note" data-testid="mgd-note">
+          <p className="fac-mgd__state">{noteWords(note)}</p>
+          {state === null && (
+            <button type="button" className="btn btn--sm" disabled={busy} onClick={onCreate} data-testid="mgd-create">
+              Create pull request
+            </button>
+          )}
+        </div>
+      )}
+      {readFailed && (
+        <p className="fac-mgd__state" role="status" data-testid="mgd-read-failed">
+          {readFailed}
+        </p>
+      )}
+      {noPullRequest && !note && (
+        <p className="fac-mgd__state" id="mgd-no-pr-reason" data-testid="mgd-no-pr">
+          {NO_PULL_REQUEST_REASON}
+        </p>
+      )}
       {confirmSendBack ? (
         <div className="fac-mgd__confirm" role="group" aria-label="Send back" data-testid="mgd-send-back-confirm">
           <p className="fac-mgd__confirm-line">{SEND_BACK_LINE}</p>
@@ -121,12 +128,40 @@ export function MergeDecisionBar({
           <button type="button" className="btn btn--ghost btn--sm" disabled={busy || !canPublish} onClick={onPublish}>
             Publish proof to Pages
           </button>
-          <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setConfirmSendBack(true)}>
-            Send back
-          </button>
-          <button type="button" className="btn btn--primary btn--sm" data-action="merge" disabled={busy || !canMerge} onClick={onMerge}>
-            Merge into {base}
-          </button>
+          {/* MGD-FR-EAYS: a merged pull request leaves Open pull request and Publish proof alone. */}
+          {state !== "merged" && canSendBack && (
+            <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setConfirmSendBack(true)}>
+              Send back
+            </button>
+          )}
+          {state !== "merged" && (
+            <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={onRefresh}>
+              Read state now
+            </button>
+          )}
+          {createPrimary ? (
+            <button
+              type="button"
+              className="btn btn--primary btn--sm"
+              data-action="primary"
+              disabled={busy}
+              onClick={onCreate}
+            >
+              Create pull request
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn--primary btn--sm"
+              data-action="primary"
+              disabled={busy || noPullRequest}
+              aria-describedby={noPullRequest && !note ? "mgd-no-pr-reason" : undefined}
+              title={noPullRequest ? NO_PULL_REQUEST_REASON : undefined}
+              onClick={() => pullRequest && onOpenPullRequest(pullRequest.url)}
+            >
+              Open pull request
+            </button>
+          )}
         </div>
       )}
     </footer>

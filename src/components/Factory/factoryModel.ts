@@ -84,7 +84,7 @@ export interface HldStep {
   warn: boolean;
 }
 
-const LEAF_KINDS = new Set(["task", "defect"]);
+const LEAF_KINDS = new Set(["task", "defect", "adhoc"]);
 
 const countOf = (items: FactoryItem[], test: (item: FactoryItem) => boolean) =>
   items.reduce((n, item) => (test(item) ? n + 1 : n), 0);

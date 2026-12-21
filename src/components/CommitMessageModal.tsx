@@ -135,24 +135,6 @@ export function commitErrorMessage(
   return raw;
 }
 
-/**
- * CMW-FR-03: the work stream whose merge this message is being written for.
- *
- * Present means the window carries no file set at all (CMW-FR-ZDMT) and holds
- * no in-flight state (CMW-FR-KRVP): the confirm hands the message to the
- * surface that opened the window and closes, and that surface starts the merge,
- * shows it and reports what it settles. It carries no inclusion step either —
- * there is no set for a filter to have hidden anything from (CMW-FR-WKDP).
- */
-export interface StreamMergeCommit {
-  /** The stream whose merge this commit message is for. */
-  streamId: string;
-  /** Its name, for the window's own heading. */
-  streamName: string;
-  /** CMW-FR-KQLV: the message the window opens with. Empty where none is handed. */
-  defaultMessage?: string;
-}
-
 /** The three answers the inclusion step offers (CMW-FR-13). */
 export type InclusionAnswer = "no" | "revisioned" | "all";
 
@@ -204,11 +186,6 @@ interface CommitMessageModalProps {
    */
   onCommitted: (outcome: CommitOutcome) => void;
   /**
-   * CMW-FR-03: the third surface this window opens from — a work stream's
-   * merge, which wants a message and nothing else.
-   */
-  streamMerge?: StreamMergeCommit;
-  /**
    * CMW-FR-03 / CMW-FR-07: the **worktree identity** a graduation's start
    * preflight handed this window, which it submits unread so the commit lands in
    * the checkout the author was shown or in none at all (GTC-FR-31).
@@ -217,15 +194,6 @@ interface CommitMessageModalProps {
    * rendering at that moment and is served exactly as before.
    */
   expectedWorktree?: string;
-  /**
-   * CMW-FR-KRVP: the merge route's confirm. The message is handed over and this
-   * window closes at once; the merge itself is the opening surface's to start,
-   * to show while it runs, and to report (per WSS-FR-HGWL).
-   *
-   * A merge may spend three agent turns, so a window that awaited one would hold
-   * the whole application for as long as that took.
-   */
-  onMergeMessage?: (message: string) => void;
   /**
    * CMW-FR-09: whether a commit is in flight right now.
    *
@@ -244,9 +212,7 @@ export function CommitMessageModal({
   hidden = [],
   onClose,
   onCommitted,
-  streamMerge,
   expectedWorktree,
-  onMergeMessage,
   onCommittingChange,
 }: CommitMessageModalProps) {
   /**
@@ -255,18 +221,16 @@ export function CommitMessageModal({
    * step not exist at all in the ordinary case.
    */
   const [answer, setAnswer] = useState<InclusionAnswer | null>(
-    // CMW-FR-WKDP: neither graduation route ever has the step. A merge carries
-    // no file set to add to, and a start preflight already carries every
-    // uncommitted path in the worktree — the one it handed over its identity
-    // for. Neither has a filter over it, so nothing is hidden from either.
-    hidden.length > 0 && !streamMerge && !expectedWorktree ? null : "no",
+    // CMW-FR-WKDP: a start preflight already carries every uncommitted path in
+    // the worktree it handed over its identity for. It has no filter over it,
+    // so nothing is hidden from it.
+    hidden.length > 0 && !expectedWorktree ? null : "no",
   );
   // The set the commit will carry. Settled by the answer and not revisited:
   // a set that changed under a message already written would leave the message
   // describing something else.
   const committing_set = resolveInclusion(files, hidden, answer ?? "no");
-  // CMW-FR-KQLV: a merge may hand the window a default message.
-  const [message, setMessage] = useState(streamMerge?.defaultMessage ?? "");
+  const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
   // CMW-FR-07: the window stays mounted with its inputs and actions inert while
   // the commit runs, so nothing can be submitted twice and nothing can dismiss
@@ -294,10 +258,9 @@ export function CommitMessageModal({
   // CMW-FR-05: the window's only client-side validation. Whether the commit can
   // actually be created is the backend's decision (GTC-FR-20).
   // CMW-FR-RMCO: the guard of the active worktree's branch is read when the
-  // window opens. A merge message writes nothing here, so it reads none.
+  // window opens.
   const writeGuard = useInlineWriteGuard({
     write: "commit",
-    enabled: !streamMerge,
     onCancel: onClose,
     // MBW-FR-WCBQ: the confirm button goes with the section, so the field the
     // author writes in takes focus.
@@ -308,13 +271,6 @@ export function CommitMessageModal({
 
   const submit = async () => {
     if (message.trim() === "" || committing) return;
-    if (streamMerge) {
-      // CMW-FR-KRVP: the message is the whole of what this window owes the
-      // merge. Nothing is awaited here and no in-flight state is taken, so the
-      // window can always be dismissed (CMW-FR-BZHM).
-      onMergeMessage?.(message);
-      return;
-    }
     setCommitting(true);
     setError(null);
     try {
@@ -395,14 +351,10 @@ export function CommitMessageModal({
         <div className="modal__head">
           <Icon.Commit size={14} />
           <div className="modal__title" id="commit-message-title">
-            {/* CMW-FR-06 / CMW-FR-ZDMT: the title states how many files the
-                commit carries — except on the merge route, which carries none
-                and names its stream instead of counting to zero. */}
+            {/* CMW-FR-06: the title states how many files the commit carries. */}
             {answer === null
               ? "Include hidden changes?"
-              : streamMerge
-                ? `Merge message · ${streamMerge.streamName}`
-                : `Commit ${committing_set.length} ${committing_set.length === 1 ? "file" : "files"}`}
+              : `Commit ${committing_set.length} ${committing_set.length === 1 ? "file" : "files"}`}
           </div>
           <button
             className="btn btn--ghost btn--icon btn--sm"
@@ -471,10 +423,6 @@ export function CommitMessageModal({
             />
           </div>
 
-          {/* CMW-FR-ZDMT: rendered only where the window was given a set. A
-              merge lists nothing, because what it writes is settled while it
-              runs (GRB-FR-ASWC). */}
-          {!streamMerge && (
           <div className="picker-field">
             <div className="picker-field__label" id="cmw-files-label">
               Files
@@ -529,7 +477,6 @@ export function CommitMessageModal({
                 : committing_set.map(fileRow)}
             </ul>
           </div>
-          )}
 
           {/* CMW-FR-08: the failure attaches directly above the action row. */}
           {error && (
@@ -582,7 +529,7 @@ export function CommitMessageModal({
             onClick={() => void submit()}
           >
             <Icon.Commit size={12} />{" "}
-            {streamMerge ? "Merge" : committing ? "Committing…" : "Commit"}
+            {committing ? "Committing…" : "Commit"}
           </button>
         </div>
         </>

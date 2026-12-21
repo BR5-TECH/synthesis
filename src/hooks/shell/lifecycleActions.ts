@@ -20,6 +20,7 @@ import { resetPanelReveals } from "../../state/panelReveal";
 import { clearAllComposers } from "../../state/discussionComposers";
 import { clearAllPullRequestSessions } from "../../state/pullRequestSessions";
 import { dismissMainBranchWrite } from "../../state/mainBranchWrite";
+import { dismissEditRedirectRequest } from "../../state/editRedirectRequests";
 import { clearAllDiscussionSessions } from "../../state/discussionSession";
 import { resetDiscussionFocus } from "../../state/discussionFocus";
 import { resetOwnerAvailability } from "../../state/ownerAvailability";
@@ -204,6 +205,8 @@ export function createLifecycleActions(deps: LifecycleDeps): LifecycleActions {
     // MBW-FR-GYVD: a confirmation that waits names a branch of the outgoing
     // content root, so it is answered as cancelled and its write never runs.
     dismissMainBranchWrite();
+    // EDR-FR-JZVG: a choice that waits names a file of the outgoing content root.
+    dismissEditRedirectRequest();
     setTabs([DASHBOARD_TAB]);
     /**
      * TAB-FR-35: nothing about a pinned tab survives a project switch or the

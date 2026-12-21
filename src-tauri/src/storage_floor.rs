@@ -21,8 +21,6 @@
 //! A draft-event commit names a narrower set than the gates read past: the
 //! committed draft storage of one draft (`DRS-draft-storage.md` DRS-FR-VECL).
 
-pub mod commit;
-
 /// `DRS-draft-storage.md` DRS-FR-04: the drafts and everything they hold.
 pub const DRAFTS_REL: &str = ".synthesis/drafts";
 

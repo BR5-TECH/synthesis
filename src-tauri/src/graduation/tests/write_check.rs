@@ -55,12 +55,6 @@ fn a_start_on_an_unconfirmed_main_branch_enqueues_nothing() {
         "{refused}"
     );
     assert_eq!(fx.queued_runs(), 0, "a refused start made no run");
-    let root = crate::fs::RootFs::for_root(fx.root());
-    let started =
-        crate::storage_floor::commit::pending_events(&root).into_iter().any(|(id, e, _)| {
-            id == draft && e == crate::storage_floor::commit::DraftEvent::GraduationStarted
-        });
-    assert!(!started, "a refused start asks for no commit");
 
     fx.confirm_main_write();
     assert!(start().is_ok(), "the confirmed branch takes the start");

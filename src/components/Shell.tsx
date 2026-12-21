@@ -11,6 +11,7 @@ import { useLibraryPanelState } from "../hooks/useLibraryPanelState";
 import { useNotesPanelState } from "../hooks/useNotesPanelState";
 import { useCommentsPanelState } from "../hooks/useCommentsPanelState";
 import { AgentsChromeControl } from "./Agents";
+import { SynthesisStatusControl } from "./SynthesisStatusControl";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { WorktreeSelector, type SwitchOutcome } from "./WorktreeSelector";
 import { WorkStreamSelector } from "./WorkStreamSelector";
@@ -79,16 +80,9 @@ interface TopChromeProps {
   onSwitchWorktree: (
     operation: () => Promise<WorktreeContext>,
   ) => Promise<SwitchOutcome>;
-  // WSS-FR-YPDA / CMW-FR-07: a work stream's merge was asked to be committed,
-  // so the commit-message window opens for it. The shell owns that window.
-  onRequestMergeCommit: (
-    streamId: string,
-    streamName: string,
-    defaultMessage?: string,
-  ) => Promise<string | null>;
   // WSS-FR-KHGP: open the Create a PR window for a work stream.
   onCreatePullRequest?: (source: PullRequestSource) => void;
-  // WSS-FR-OMAP: a merge refused for uncommitted work routes to the Changes
+  // WSS-FR-QSAF: an update refused for uncommitted work routes to the Changes
   // panel, which is where that work is settled.
   onOpenChanges: () => void;
   // WSS-FR-AWRS: open a stream's merge run in the Runs panel, the result a
@@ -132,6 +126,10 @@ interface TopChromeProps {
   // SNV-FR-QXTH / SNV-FR-56: the theme selector's dropdown, held by the shell.
   themeMenuOpen: boolean;
   setThemeMenuOpen: (open: boolean) => void;
+  // SSC-FR-KDZY / SNV-FR-56: the synthesis status panel's open state, held by
+  // the shell. Absent, the control holds it itself.
+  synthesisStatusOpen?: boolean;
+  setSynthesisStatusOpen?: (open: boolean) => void;
 }
 
 export function TopChrome({
@@ -144,7 +142,6 @@ export function TopChrome({
   projectTabs,
   activeWorktree,
   onSwitchWorktree,
-  onRequestMergeCommit,
   onCreatePullRequest,
   onOpenChanges,
   onOpenRun,
@@ -165,6 +162,8 @@ export function TopChrome({
   setAgentsRosterOpen,
   themeMenuOpen,
   setThemeMenuOpen,
+  synthesisStatusOpen,
+  setSynthesisStatusOpen,
 }: TopChromeProps) {
   // WTS-FR-BYBD: each selector keeps its own overlays to itself, so a remount is
   // what closes them when the worktree gone dialog opens.
@@ -257,7 +256,6 @@ export function TopChrome({
             if (outcome.ok) return { ok: true as const };
             return { ok: false as const, error: outcome.cancelled ? undefined : outcome.error };
           }}
-          onRequestMergeCommit={onRequestMergeCommit}
           onCreatePullRequest={onCreatePullRequest}
           onOpenChanges={onOpenChanges}
           onOpenRun={onOpenRun}
@@ -274,6 +272,17 @@ export function TopChrome({
 
       <div className="top-chrome__right" ref={clusters.rightRef}>
         {projectTabs}
+        {/* SNV-FR-59 / SSC-FR-AXMD: the synthesis status control comes first in
+            the trailing cluster, immediately before the agents control, and is
+            in the page only while it has text. */}
+        <SynthesisStatusControl
+          open={synthesisStatusOpen}
+          onOpenChange={setSynthesisStatusOpen}
+          onOverlayOpening={() => {
+            setSearchOpen(false);
+            onOverlayOpening();
+          }}
+        />
         {/* SNV-FR-59: the trailing cluster holds the agents control and then the
             theme selector, in that fixed order — the two things that belong to
             the author rather than to the repository. The control is present

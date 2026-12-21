@@ -8,6 +8,7 @@ import { holdsQueue, isAgentWork, isTerminalRun } from "../../types/graduation";
 import { isMergeRun, mergeProvenanceLine } from "./merge";
 import { isPrSummaryRun, prSummaryProvenanceLine } from "./prSummary";
 import { isChangeRun } from "./openspecRuns";
+import { hasPullRequestEnd } from "./pullRequest";
 
 export { holdsQueue, isAgentWork, isTerminalRun };
 
@@ -66,6 +67,8 @@ export type RunAction =
   | "pause"
   | "continue"
   | "answer"
+  | "create-pr"
+  | "refresh-pr"
   | "revert"
   | "restart"
   | "discard";
@@ -76,6 +79,8 @@ const ACTION_ORDER: RunAction[] = [
   "pause",
   "continue",
   "answer",
+  "create-pr",
+  "refresh-pr",
   "revert",
   "restart",
   "discard",
@@ -124,6 +129,18 @@ export function actionsFor(run: GraduationRun): RunAction[] {
       offered.add("continue").add("discard");
       break;
     case "completed":
+      // GRU-FR-QHZO / GRU-FR-DSAJ: a run that holds a pull request offers a
+      // refresh, and one that holds none, or whose pull request closed with no
+      // merge, offers to create one. A run with no pull request and no note
+      // offers neither (GRU-FR-UFPW).
+      if (hasPullRequestEnd(run)) {
+        if (run.pullRequest) {
+          offered.add("refresh-pr");
+          if (run.pullRequest.state === "closed") offered.add("create-pr");
+        } else if (run.prNote) {
+          offered.add("create-pr");
+        }
+      }
       break;
     case "discarded":
       // GRU-FR-WDWB / GRU-FR-LJUY: a discarded merge run or PR summary run

@@ -262,9 +262,6 @@ fn every_operation_refuses_a_project_that_is_not_a_repository() {
             .expect_err("refused"),
         ERR_NOT_A_GIT_REPOSITORY
     );
-    let refused = merge_work_stream_blocking(&handle, "w1", StreamMergePublication::Uncommitted)
-        .expect_err("refused");
-    assert_eq!(refused, ERR_NOT_A_GIT_REPOSITORY);
     assert!(!canonical(store.path()).join("w").exists());
 }
 

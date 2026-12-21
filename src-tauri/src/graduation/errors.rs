@@ -9,6 +9,9 @@ pub const ERR_DRAFT_NOT_SINGLE_FILE: &str = "draft_not_single_file";
 pub const ERR_DRAFT_LOCKED: &str = "draft_locked_by_graduation";
 /// GSU-FR-JBKZ: the request names no live stream of the project.
 pub const ERR_UNKNOWN_STREAM: &str = "unknown_stream";
+/// RPR-FR-TRNZ: the run has no branch to target with a pull request, because the
+/// stream it joins records none.
+pub const ERR_TARGET_BRANCH_REQUIRED: &str = "target_branch_required";
 /// GRD-FR-QJHM: the run is not in a state this operation is accepted from.
 pub const ERR_RUN_STATE_NOT_PERMITTED: &str = "run_state_not_permitted";
 /// GRD-FR-LGDV: no run of that id.

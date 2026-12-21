@@ -14,8 +14,8 @@ use crate::project_settings::factory_settings::{AutonomyLevel, MilestoneAutonomy
 use super::model::{
     ApprovalState, FactoryItem, FactoryItemKind, ItemStatus, LatestRun, ProofMark, RunPhase,
 };
-use super::store::{StateFile, TaskRecord};
-use super::waits::{queue_order, waits_on};
+use super::store::{AdhocRecord, StateFile, TaskRecord};
+use super::waits::{queue_order_with, waits_on};
 
 /// What the status function reads of one run (`GRD-graduation.md`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -165,13 +165,10 @@ pub fn latest_run<'a>(
     })
 }
 
-/// FOR-FR-YIZH: the latest run of a task or a defect, on the terms of
-/// FOR-FR-BMDX. A feature, and an item with no run that counts, has none.
-fn latest_run_of(inputs: &StatusInputs<'_>, item: &Item) -> Option<LatestRun> {
-    if !matches!(item.kind, Kind::Task | Kind::Defect) {
-        return None;
-    }
-    let (run_id, run) = latest_run(inputs.store, &item.id, inputs.runs)?;
+/// FOR-FR-YIZH: the latest run of a task, a defect, or an ad-hoc item, on the
+/// terms of FOR-FR-BMDX. An item with no run that counts has none.
+fn latest_run_of(inputs: &StatusInputs<'_>, item_id: &str) -> Option<LatestRun> {
+    let (run_id, run) = latest_run(inputs.store, item_id, inputs.runs)?;
     Some(LatestRun {
         run_id,
         state: run.state,
@@ -246,8 +243,59 @@ fn base_status(
     latest_run(inputs.store, &item.id, inputs.runs).and_then(|(_, run)| status_of_run(run))
 }
 
+/// FOR-FR-HYDQ, FOR-FR-WXPU: the status of an ad-hoc item before its hold is
+/// read. It has no delivery state, no feature, and no outside delivery, and
+/// its change request is its draft, so only its approval, its merge, and its
+/// run decide.
+fn adhoc_base_status(
+    inputs: &StatusInputs<'_>,
+    adhoc: &AdhocRecord,
+    approvals: &HashMap<&str, ApprovalState>,
+) -> Option<ItemStatus> {
+    if approvals.get(adhoc.id.as_str()) != Some(&ApprovalState::Approved) {
+        return Some(ItemStatus::NotApproved);
+    }
+    let record = inputs.store.task(&adhoc.id);
+    if record.is_some_and(|r| r.merged || merge_run_completed(r, inputs.runs)) {
+        return Some(ItemStatus::Merged);
+    }
+    latest_run(inputs.store, &adhoc.id, inputs.runs).and_then(|(_, run)| status_of_run(run))
+}
+
+/// FOR-FR-VSBY: the ad-hoc item as a Factory item. It cites no HLD feature,
+/// so it is `off_hld`, and it is never delivered outside the Factory.
+fn adhoc_item(
+    inputs: &StatusInputs<'_>,
+    adhoc: &AdhocRecord,
+    approval: ApprovalState,
+    status: ItemStatus,
+    held_for: Vec<String>,
+) -> FactoryItem {
+    let record = inputs.store.task(&adhoc.id);
+    FactoryItem {
+        item_id: adhoc.id.clone(),
+        kind: FactoryItemKind::Adhoc,
+        name: Some(adhoc.name.clone()),
+        approval,
+        approved_at: inputs.store.approval(&adhoc.id).map(|a| a.at.clone()),
+        change_request: Some(ChangeRequestRef::Draft { draft_id: adhoc.draft_id.clone() }),
+        task_branch: record.and_then(|r| r.branch.clone()),
+        runs: record.map(|r| r.runs.clone()).unwrap_or_default(),
+        status,
+        waits_on: Vec::new(),
+        held_for,
+        hld: Vec::new(),
+        off_hld: true,
+        delivered_outside: false,
+        // FOR-FR-HYDQ: the level of an ad-hoc item is the project level.
+        level: inputs.project_level,
+        profiles: inputs.store.profiles_of(&adhoc.id),
+        latest_run: latest_run_of(inputs, &adhoc.id),
+    }
+}
+
 /// FOR-FR-BUXI to FOR-FR-RGWB, FOR-FR-SPOQ, FOR-FR-KOML: the statuses of the
-/// plan.
+/// plan and of the ad-hoc items.
 pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
     let doc = inputs.document;
     let hierarchy = Hierarchy::new(&doc.items);
@@ -281,6 +329,10 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
             let fp = inputs.fingerprints.get(&i.id).map(String::as_str);
             (i.id.as_str(), approval_state(inputs.store, &i.id, fp))
         })
+        .chain(inputs.store.adhoc.iter().map(|a| {
+            let fp = inputs.fingerprints.get(&a.id).map(String::as_str);
+            (a.id.as_str(), approval_state(inputs.store, &a.id, fp))
+        }))
         .collect();
 
     // Phase one: the status of each task and defect that its waits and its
@@ -293,6 +345,13 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
             let state = states.get(i.id.as_str()).copied();
             (i.id.as_str(), base_status(inputs, i, state, &approvals, feature_of(&i.id), &outside))
         })
+        .chain(
+            inputs
+                .store
+                .adhoc
+                .iter()
+                .map(|a| (a.id.as_str(), adhoc_base_status(inputs, a, &approvals))),
+        )
         .collect();
 
     // FOR-FR-WXPU, FOR-FR-RGWB: whether an item that is waited on or held for
@@ -305,7 +364,9 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
             return true;
         }
         match hierarchy.kind(id) {
-            None => true,
+            // An ad-hoc item is finished where it is merged; an id that the
+            // plan and the ad-hoc items do not hold ends the wait.
+            None => base.get(id).is_none_or(|b| b.is_some_and(ItemStatus::is_finished)),
             Some(Kind::Task | Kind::Defect) => {
                 base.get(id).copied().flatten().is_some_and(ItemStatus::is_finished)
             }
@@ -327,9 +388,14 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
     let mut held_for: HashMap<&str, Vec<String>> = HashMap::new();
     let mut holds_ended: HashSet<&str> = HashSet::new();
     let mut waits: HashMap<&str, Vec<String>> = HashMap::new();
-    for leaf in &leaves {
-        let id = leaf.id.as_str();
-        let waited = waits_on(doc, &hierarchy, id);
+    // FOR-FR-SJGA: an ad-hoc item waits on nothing.
+    let queued: Vec<(&str, bool)> = leaves
+        .iter()
+        .map(|l| (l.id.as_str(), false))
+        .chain(inputs.store.adhoc.iter().map(|a| (a.id.as_str(), true)))
+        .collect();
+    for (id, is_adhoc) in queued {
+        let waited = if is_adhoc { Vec::new() } else { waits_on(doc, &hierarchy, id) };
         let status = match base[id] {
             Some(s) => s,
             None => {
@@ -378,7 +444,7 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
         waits.insert(id, waits_on(doc, &hierarchy, id));
     }
 
-    let items: Vec<FactoryItem> = doc
+    let mut items: Vec<FactoryItem> = doc
         .items
         .iter()
         .filter_map(|item| {
@@ -391,6 +457,7 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
             Some(FactoryItem {
                 item_id: item.id.clone(),
                 kind,
+                name: None,
                 approval,
                 approved_at: inputs.store.approval(id).map(|a| a.at.clone()),
                 change_request: change_request_of(item, state, inputs.store),
@@ -404,12 +471,27 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
                 hld,
                 level: level_of(&hierarchy, id, inputs.project_level, inputs.milestone_levels),
                 profiles: inputs.store.profiles_of(id),
-                latest_run: latest_run_of(inputs, item),
+                latest_run: matches!(item.kind, Kind::Task | Kind::Defect)
+                    .then(|| latest_run_of(inputs, id))
+                    .flatten(),
             })
         })
         .collect();
+    // FOR-FR-VSBY: the ad-hoc items follow the plan items, in creation order.
+    for adhoc in &inputs.store.adhoc {
+        let id = adhoc.id.as_str();
+        items.push(adhoc_item(
+            inputs,
+            adhoc,
+            approvals[id],
+            statuses[id],
+            held_for.remove(id).unwrap_or_default(),
+        ));
+    }
 
-    let order = queue_order(doc);
+    // FOR-FR-TXHL, FOR-FR-SJGA: the queue order holds the ad-hoc items.
+    let adhoc_ids: Vec<String> = inputs.store.adhoc.iter().map(|a| a.id.clone()).collect();
+    let order = queue_order_with(doc, &adhoc_ids);
     let ready_at_gate = |id: &String| {
         items.iter().any(|i| {
             i.item_id == *id && i.status == ItemStatus::Ready && i.level == AutonomyLevel::NextGate

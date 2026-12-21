@@ -350,7 +350,11 @@ pub fn derive(inputs: &InboxInputs<'_>) -> Vec<InboxItem> {
     let requests = inputs
         .items
         .iter()
-        .filter(|i| i.kind != FactoryItemKind::Feature && i.change_request.is_some())
+        // DIB-FR-UJNE: an ad-hoc item makes no change request item.
+        .filter(|i| {
+            !matches!(i.kind, FactoryItemKind::Feature | FactoryItemKind::Adhoc)
+                && i.change_request.is_some()
+        })
         .filter(waiting_approval);
     for (key, members) in grouped(requests, |i| ancestor_of(&hierarchy, &i.item_id, Kind::Feature))
     {

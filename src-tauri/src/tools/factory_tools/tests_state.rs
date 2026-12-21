@@ -30,7 +30,7 @@ fn agent() -> Participant {
 }
 
 fn roots(h: &Harness) -> OwnedRoots {
-    OwnedRoots { worktree: h.root(), store: h.machine_store() }
+    OwnedRoots::new(h.root(), h.machine_store())
 }
 
 fn floor_origin(h: &Harness) -> ConversationOrigin {

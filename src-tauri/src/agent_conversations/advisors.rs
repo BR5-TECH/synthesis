@@ -241,7 +241,7 @@ pub(super) fn meta_panel_section<R: tauri::Runtime>(
 ) -> Result<Option<InputSection>, String> {
     use tauri::Manager;
     let store = app.state::<GlobalSettingsStore>();
-    let roster = agents::list_project_agents_impl(&store, project_key, roots.worktree)?;
+    let roster = agents::list_project_agents_impl(&store, project_key, roots.synthesis)?;
     Ok(advisor_panel_section(&roster, &[meta_nickname], true))
 }
 
@@ -286,7 +286,7 @@ fn run_call<R: tauri::Runtime>(
         };
     let store = context.app.state::<GlobalSettingsStore>();
     let roots = context.roots.borrowed();
-    let roster = agents::list_project_agents_impl(&store, &context.project_key, roots.worktree)
+    let roster = agents::list_project_agents_impl(&store, &context.project_key, roots.synthesis)
         .unwrap_or_default();
     let advisors: Vec<String> = ready_nicknames(&roster)
         .into_iter()

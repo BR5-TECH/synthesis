@@ -5,12 +5,14 @@ use std::sync::Mutex;
 
 use super::status::{self, StatusCell, SynthesisStatus};
 use super::sync::Worker;
+use super::watch::StoreWatch;
 
 /// One per open project, kept in the project scope.
 #[derive(Default)]
 pub struct SynthesisState {
     status: StatusCell,
     worker: Mutex<Option<Worker>>,
+    watch: Mutex<Option<StoreWatch>>,
 }
 
 impl SynthesisState {
@@ -44,6 +46,15 @@ impl SynthesisState {
             old.stop();
         }
         *guard = worker;
+    }
+}
+
+impl SynthesisState {
+    /// Replace the watch on the storage root. The old one ends.
+    pub fn install_watch(&self, watch: Option<StoreWatch>) {
+        if let Ok(mut guard) = self.watch.lock() {
+            *guard = watch;
+        }
     }
 }
 

@@ -21,6 +21,7 @@ fn lingering(stdout: &str, remove_fails: bool) -> Arc<RecordingRuntime> {
         socket_group: StdMutex::new(None),
         socket_probes: StdMutex::new(Vec::new()),
         socket_cancels_seen: StdMutex::new(Vec::new()),
+        volumes: Default::default(),
     })
 }
 

@@ -50,6 +50,7 @@ mod acp_sandbox;
 mod acp_turns;
 mod acp_turns_tools;
 mod bash_timeouts;
+mod build_folder_volumes;
 mod capture;
 mod codex_grammar;
 mod codex_launch;
@@ -208,6 +209,7 @@ struct RecordingRuntime {
     socket_group: StdMutex<Option<Result<u32, String>>>,
     socket_probes: StdMutex<Vec<SocketGroupProbe>>,
     socket_cancels_seen: StdMutex<Vec<bool>>,
+    volumes: build_folder_volumes::VolumeScript,
 }
 
 impl RecordingRuntime {
@@ -234,6 +236,7 @@ impl RecordingRuntime {
             socket_group: StdMutex::new(None),
             socket_probes: StdMutex::new(Vec::new()),
             socket_cancels_seen: StdMutex::new(Vec::new()),
+            volumes: Default::default(),
         })
     }
 
@@ -256,6 +259,7 @@ impl RecordingRuntime {
             socket_group: StdMutex::new(None),
             socket_probes: StdMutex::new(Vec::new()),
             socket_cancels_seen: StdMutex::new(Vec::new()),
+            volumes: Default::default(),
         })
     }
 
@@ -277,6 +281,7 @@ impl RecordingRuntime {
             socket_group: StdMutex::new(None),
             socket_probes: StdMutex::new(Vec::new()),
             socket_cancels_seen: StdMutex::new(Vec::new()),
+            volumes: Default::default(),
         })
     }
 
@@ -293,6 +298,7 @@ impl RecordingRuntime {
             socket_group: StdMutex::new(None),
             socket_probes: StdMutex::new(Vec::new()),
             socket_cancels_seen: StdMutex::new(Vec::new()),
+            volumes: Default::default(),
         })
     }
 
@@ -356,6 +362,10 @@ impl DockerRuntime for RecordingRuntime {
         request: RunRequest<'a>,
     ) -> BoxFuture<'a, Result<RuntimeOutcome, RuntimeError>> {
         Box::pin(async move {
+            if let Some(answer) = self.volumes.helper(&request) {
+                return answer;
+            }
+            self.volumes.agent_started();
             self.runs.lock().unwrap().push(Recorded {
                 argv: request.argv.to_vec(),
                 container: request.container.cloned(),
@@ -512,6 +522,21 @@ impl DockerRuntime for RecordingRuntime {
             Ok(())
         })
     }
+
+    fn build_volumes(&self) -> BoxFuture<'_, Result<Vec<BuildVolume>, RuntimeError>> {
+        Box::pin(async move { self.volumes.list() })
+    }
+
+    fn create_build_volume<'a>(
+        &'a self,
+        volume: &'a BuildVolume,
+    ) -> BoxFuture<'a, Result<(), RuntimeError>> {
+        Box::pin(async move { self.volumes.create(volume) })
+    }
+
+    fn remove_build_volume<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
+        Box::pin(async move { self.volumes.remove(name) })
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -532,6 +557,8 @@ struct Harness {
     /// EAC-FR-DKRS: what the project's Docker-in-Docker settings hand the
     /// launch. Disabled unless a test sets it.
     docker_in_docker: DockerInDockerLaunch,
+    /// EAC-FR-BRBW: the project's build folders. None unless a test sets them.
+    build_folders: Vec<String>,
 }
 
 impl Harness {
@@ -543,6 +570,7 @@ impl Harness {
             fs: &self.fs,
             images: &TEST_IMAGES,
             docker_in_docker: self.docker_in_docker.clone(),
+            build_folders: &self.build_folders,
             devcontainer: None,
         }
     }
@@ -636,7 +664,16 @@ fn harness_verified_with(vendor: &str, config: Option<VerifyConfig>) -> Harness 
         .build()
         .expect("fs");
 
-    Harness { store, ai, fs, workspace, home, sessions, docker_in_docker: Default::default() }
+    Harness {
+        store,
+        ai,
+        fs,
+        workspace,
+        home,
+        sessions,
+        docker_in_docker: Default::default(),
+        build_folders: Vec::new(),
+    }
 }
 
 /// A harness with nothing configured at all.
@@ -663,6 +700,7 @@ fn empty_harness() -> Harness {
         home,
         sessions,
         docker_in_docker: Default::default(),
+        build_folders: Vec::new(),
     }
 }
 

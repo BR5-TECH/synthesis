@@ -248,6 +248,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ExecutorDispatch
                 fs: &fs,
                 images: &images,
                 docker_in_docker: Default::default(),
+                build_folders: &[],
                 devcontainer: None,
             };
             self.executor.execute_agent_cli(app, &context, request).await

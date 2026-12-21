@@ -70,7 +70,7 @@ impl AgentCliExecutor {
             None => None,
         };
         let session_root = super::session_root()?;
-        let composed = self.compose_interactive(
+        let mut composed = self.compose_interactive(
             fs,
             directory,
             &request.program,
@@ -81,6 +81,17 @@ impl AgentCliExecutor {
                 docker_in_docker: Some(&docker_in_docker),
             },
         )?;
+        // EAC-FR-XIPO: the terminal shows the build output that a turn sees.
+        let folders = crate::project_settings::read_build_folders(&parts.project_root);
+        if let Ok(runtime) = self.runtime_for(&parts.store) {
+            composed.volumes = build_folders::existing_volumes(
+                runtime.as_ref(),
+                directory,
+                &composed.workspace,
+                &folders,
+            )
+            .await;
+        }
         let name = descriptor::unique_container_name();
         let spec = compose::container_spec(name.clone(), image, &composed, &request.program);
         let backend = crate::docker::resolve_docker_backend(&parts.store)

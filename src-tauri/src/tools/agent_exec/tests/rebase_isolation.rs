@@ -21,6 +21,7 @@ fn eac_ts51_both_backends_render_one_specification() {
             target: "/host/worktree".to_string(),
             read_only: false,
         }],
+        volumes: Vec::new(),
         groups: vec![],
         extra_hosts: vec![],
         env_names: vec![],

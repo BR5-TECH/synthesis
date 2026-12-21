@@ -554,3 +554,14 @@ pub(super) fn docker_served_tools_config() -> String {
     descriptor::claude_code::served_tools_args(&format!("http://host.docker.internal:{port}/mcp"))
         .remove(1)
 }
+
+/// EAC-FR-GPVY: the host mappings a Docker launch with the served tools gets on
+/// this platform: the host gateway on Linux, none where Docker Desktop resolves
+/// the alias by itself.
+pub(super) fn served_host_mapping() -> Vec<String> {
+    if cfg!(target_os = "linux") {
+        vec![descriptor::DOCKER_HOST_GATEWAY_MAPPING.to_string()]
+    } else {
+        Vec::new()
+    }
+}

@@ -91,59 +91,64 @@ fn claude_codes_generated_invocation_is_exactly_the_descriptor() {
     assert!(vendor_files
         .ends_with(&descriptor::launch_files_digest(&descriptor::CLAUDE_CODE.launch_files())));
 
-    assert_eq!(
-        recorded.argv,
-        vec![
-            "run".to_string(),
-            "--rm".into(),
-            "--interactive".into(),
-            "--name".into(),
-            name,
-            "--network".into(),
-            "bridge".into(),
-            "--user".into(),
-            format!("{uid}:{gid}"),
-            "--workdir".into(),
-            harness.workspace_target(),
-            "--cap-drop".into(),
-            "ALL".into(),
-            "--security-opt".into(),
-            "no-new-privileges".into(),
-            "--mount".into(),
-            format!("type=bind,source={source},target={source}"),
-            "--mount".into(),
-            format!("type=bind,source={sessions},target=/home/agent/.claude"),
-            // EAC-FR-BOXF / EAC-FR-AXJP: the reminder script, read-only.
-            "--mount".into(),
-            format!("type=bind,source={vendor_files},target=/opt/synthesis/vendor,readonly"),
-            "--env".into(),
-            "CLAUDE_CODE_OAUTH_TOKEN".into(),
-            // EAC-FR-AOOJ: the token of the served tools, by name.
-            "--env".into(),
-            "SYNTHESIS_MCP_TOKEN".into(),
-            "--env".into(),
-            "CLAUDE_CONFIG_DIR=/home/agent/.claude".into(),
-            // EAC-FR-WQNH: the CLI's two Bash timeouts.
-            "--env".into(),
-            "BASH_DEFAULT_TIMEOUT_MS=900000".into(),
-            "--env".into(),
-            "BASH_MAX_TIMEOUT_MS=900000".into(),
-            image,
-            "-p".into(),
-            "--output-format".into(),
-            "stream-json".into(),
-            "--verbose".into(),
-            "--json-schema".into(),
-            descriptor::claude_code::ENVELOPE_SCHEMA.into(),
-            "--permission-mode".into(),
-            "bypassPermissions".into(),
-            "--session-id".into(),
-            session_id,
-            // CCP-FR-GIKN: the served tools.
-            "--mcp-config".into(),
-            docker_served_tools_config(),
-        ]
-    );
+    let mut expected: Vec<String> = vec![
+        "run".to_string(),
+        "--rm".into(),
+        "--interactive".into(),
+        "--name".into(),
+        name,
+        "--network".into(),
+        "bridge".into(),
+        "--user".into(),
+        format!("{uid}:{gid}"),
+        "--workdir".into(),
+        harness.workspace_target(),
+        "--cap-drop".into(),
+        "ALL".into(),
+        "--security-opt".into(),
+        "no-new-privileges".into(),
+        "--mount".into(),
+        format!("type=bind,source={source},target={source}"),
+        "--mount".into(),
+        format!("type=bind,source={sessions},target=/home/agent/.claude"),
+        // EAC-FR-BOXF / EAC-FR-AXJP: the reminder script, read-only.
+        "--mount".into(),
+        format!("type=bind,source={vendor_files},target=/opt/synthesis/vendor,readonly"),
+        "--env".into(),
+        "CLAUDE_CODE_OAUTH_TOKEN".into(),
+        // EAC-FR-AOOJ: the token of the served tools, by name.
+        "--env".into(),
+        "SYNTHESIS_MCP_TOKEN".into(),
+        "--env".into(),
+        "CLAUDE_CONFIG_DIR=/home/agent/.claude".into(),
+        // EAC-FR-WQNH: the CLI's two Bash timeouts.
+        "--env".into(),
+        "BASH_DEFAULT_TIMEOUT_MS=900000".into(),
+        "--env".into(),
+        "BASH_MAX_TIMEOUT_MS=900000".into(),
+        image,
+        "-p".into(),
+        "--output-format".into(),
+        "stream-json".into(),
+        "--verbose".into(),
+        "--json-schema".into(),
+        descriptor::claude_code::ENVELOPE_SCHEMA.into(),
+        "--permission-mode".into(),
+        "bypassPermissions".into(),
+        "--session-id".into(),
+        session_id,
+        // CCP-FR-GIKN: the served tools.
+        "--mcp-config".into(),
+        docker_served_tools_config(),
+    ];
+    // EAC-FR-GPVY: on Linux, the host mapping of the served tools follows the
+    // mounts.
+    let after_mounts = expected.iter().position(|a| a == "--env").expect("an --env");
+    for mapping in served_host_mapping().into_iter().rev() {
+        expected.insert(after_mounts, mapping);
+        expected.insert(after_mounts, "--add-host".into());
+    }
+    assert_eq!(recorded.argv, expected);
 
     // EAC-FR-09: the serialized task, on stdin and nowhere else — carrying the
     // executor's response contract beside it (EAC-FR-35).

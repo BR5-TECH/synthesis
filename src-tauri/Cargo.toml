@@ -382,6 +382,9 @@ libz-sys = { version = "1", features = ["static"] }
 # `permission-request` signal, and `wry` has no handler for it.
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "2"
+# AME-FR-UQMD: the address of `docker0`, read through a safe wrapper of
+# `getifaddrs` rather than raw pointers. Pure Rust over libc.
+if-addrs = "0.13"
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 # `=4.17.0`, not `4.17`: a bare version string is a CARET requirement, so

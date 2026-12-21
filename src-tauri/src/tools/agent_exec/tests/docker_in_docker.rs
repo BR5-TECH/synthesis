@@ -28,8 +28,9 @@ fn flag_values(argv: &[String], flag: &str) -> Vec<String> {
     argv.windows(2).filter(|pair| pair[0] == flag).map(|pair| pair[1].clone()).collect()
 }
 
-/// EAC-FR-DKRS, EAC-FR-13: a project that leaves Docker-in-Docker off launches
-/// the container it always launched — no socket, no group, no host mapping.
+/// EAC-FR-DKRS, EAC-FR-13, EAC-FR-GPVY: a project that leaves Docker-in-Docker
+/// off launches the container it always launched — no socket, no group, and no
+/// host mapping but the one of the served tools on Linux.
 #[test]
 fn a_launch_without_docker_in_docker_adds_nothing() {
     let harness = harness_for("claude_code");
@@ -38,7 +39,8 @@ fn a_launch_without_docker_in_docker_adds_nothing() {
     let recorded = runtime.only_run();
 
     assert!(flag_values(&recorded.argv, "--group-add").is_empty());
-    assert!(flag_values(&recorded.argv, "--add-host").is_empty());
+    // EAC-FR-GPVY: only the mapping of the served tools, on Linux.
+    assert_eq!(flag_values(&recorded.argv, "--add-host"), served_host_mapping());
     assert!(!recorded.argv.iter().any(|a| a.contains("docker.sock")));
     assert!(!recorded.argv.iter().any(|a| a.contains("TESTCONTAINERS_HOST_OVERRIDE")));
     let container = recorded.container.expect("the specification");
@@ -69,7 +71,8 @@ fn an_enabled_launch_adds_the_socket_and_its_group_only() {
     assert_eq!(mounts.len(), 4, "{mounts:?}");
 
     assert_eq!(flag_values(&recorded.argv, "--group-add"), vec!["0".to_string()]);
-    assert!(flag_values(&recorded.argv, "--add-host").is_empty());
+    // EAC-FR-GPVY: only the mapping of the served tools, on Linux.
+    assert_eq!(flag_values(&recorded.argv, "--add-host"), served_host_mapping());
     assert!(!recorded.argv.iter().any(|a| a.contains("TESTCONTAINERS_HOST_OVERRIDE")));
 
     let (uid, host_gid) = descriptor::host_ids();
@@ -138,7 +141,8 @@ fn both_backends_produce_the_same_container() {
     let spec = runtime.only_run().container.expect("the specification");
     let host = super::super::runtime::engine_config(&spec, vec![]).host_config.unwrap();
     assert_eq!(host.group_add, None);
-    assert_eq!(host.extra_hosts, None);
+    let served = served_host_mapping();
+    assert_eq!(host.extra_hosts, (!served.is_empty()).then_some(served));
 }
 
 /// EAC-FR-HWQN: a socket that is not there fails the launch naming the path,
@@ -247,7 +251,10 @@ fn a_masked_turn_gets_none_of_the_additions() {
     let recorded = runtime.only_run();
 
     assert!(flag_values(&recorded.argv, "--group-add").is_empty());
-    assert!(flag_values(&recorded.argv, "--add-host").is_empty());
+    assert!(
+        flag_values(&recorded.argv, "--add-host").is_empty(),
+        "a masked turn attaches no served tools"
+    );
     assert!(!recorded.argv.iter().any(|a| a.contains("docker.sock")));
     assert!(!recorded.argv.iter().any(|a| a.contains("TESTCONTAINERS_HOST_OVERRIDE")));
 }

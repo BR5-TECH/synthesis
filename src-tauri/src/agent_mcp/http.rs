@@ -192,31 +192,10 @@ async fn respond(shared: &Shared, request: Request<Incoming>) -> Response<Full<B
 /// AME-FR-UQMD: the IPv4 address of `docker0`, where this machine has one.
 #[cfg(target_os = "linux")]
 fn docker_bridge_address() -> Option<Ipv4Addr> {
-    let mut first: *mut libc::ifaddrs = std::ptr::null_mut();
-    // SAFETY: `getifaddrs` fills `first` with a list that `freeifaddrs` frees;
-    // each entry is read only while the list is alive.
-    unsafe {
-        if libc::getifaddrs(&mut first) != 0 {
-            return None;
-        }
-        let mut found = None;
-        let mut entry = first;
-        while !entry.is_null() {
-            let item = &*entry;
-            let name = std::ffi::CStr::from_ptr(item.ifa_name).to_string_lossy();
-            if name == "docker0"
-                && !item.ifa_addr.is_null()
-                && i32::from((*item.ifa_addr).sa_family) == libc::AF_INET
-            {
-                let address = &*(item.ifa_addr as *const libc::sockaddr_in);
-                found = Some(Ipv4Addr::from(u32::from_be(address.sin_addr.s_addr)));
-                break;
-            }
-            entry = item.ifa_next;
-        }
-        libc::freeifaddrs(first);
-        found
-    }
+    if_addrs::get_if_addrs().ok()?.into_iter().find_map(|interface| match interface.addr {
+        if_addrs::IfAddr::V4(v4) if interface.name == "docker0" => Some(v4.ip),
+        _ => None,
+    })
 }
 
 #[cfg(not(target_os = "linux"))]

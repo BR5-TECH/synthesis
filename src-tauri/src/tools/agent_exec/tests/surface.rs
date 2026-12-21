@@ -355,6 +355,7 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .unwrap_err();
@@ -412,6 +413,7 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .unwrap_err();
@@ -451,6 +453,7 @@ fn an_unusable_execution_directory_is_refused_before_launch() {
                 durable_output: None,
                 supplementary_mount: None,
                 milestone_seed: None,
+                addressable_ids: Vec::new(),
             },
         ))
         .unwrap_err();

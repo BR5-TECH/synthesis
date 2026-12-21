@@ -77,7 +77,7 @@ fn proceed<R: tauri::Runtime>(
     // Step 1: the plan thread, as the Synthesis participant.
     if recording.thread_id.is_none() {
         let body =
-            if update { recording.reason.clone() } else { findings_body(&change, &recording) };
+            if update { recording.reason.clone() } else { findings_body(run, &change, &recording) };
         match open_thread(app, &store, run, &change, body) {
             Ok(id) => recording.thread_id = Some(id),
             Err(code) => return block(app, run, &code),
@@ -231,8 +231,10 @@ fn open_thread<R: tauri::Runtime>(
 }
 
 /// OPU-FR-MCSG: the fixed text, then the description and the correction of
-/// each `plan` finding, in order.
-fn findings_body(change: &str, recording: &PlanRecording) -> String {
+/// each `plan` finding, in order, with the note of the latest review that
+/// found it unresolved.
+fn findings_body(run: &GraduationRun, change: &str, recording: &PlanRecording) -> String {
+    let open = run.checkpoint.open_findings();
     let mut body = plan::plan_findings_comment(change);
     for (index, finding) in recording.findings.iter().filter(|f| f.is_plan()).enumerate() {
         body.push_str(&format!(
@@ -241,6 +243,10 @@ fn findings_body(change: &str, recording: &PlanRecording) -> String {
             finding.description,
             finding.correction
         ));
+        let record = open.iter().find(|record| record.finding.id == finding.id);
+        if let Some(note) = record.and_then(|record| record.note.as_deref()) {
+            body.push_str(&format!("\n   Still wrong: {note}"));
+        }
     }
     body
 }

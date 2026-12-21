@@ -37,6 +37,7 @@ fn pr_summary_input_fields() -> Vec<String> {
 /// optional field of a work turn is present.
 fn earlier_findings() -> Vec<ReviewHistoryEntry> {
     let finding = |description: &str| ReviewFinding {
+        id: None,
         kind: None,
         severity: ReviewSeverity::Major,
         description: description.into(),
@@ -91,6 +92,8 @@ fn merge_input_fields(part: &str) -> Vec<String> {
     // GRL-FR-FESZ: the review sets `checks` once its checkout stands, as it
     // sets `correction`, so the review part is given it here.
     if part == driver::PART_REVIEW {
+        // GRL-FR-OFRC: the correction of a re-check sets it on a review alone.
+        input.prior_findings_refusal = Some(Default::default());
         input.checks = Some(driver::checks_folder::REPORT_PATH.into());
         input.reported_checks = Some(Default::default());
         // GRL-FR-ZDNL: the review sets the specs validation in OpenSpec mode.
@@ -179,6 +182,8 @@ fn graduation_input_fields(part: &str) -> Vec<String> {
     // GRL-FR-FESZ: the review sets `checks` once its checkout stands, as it
     // sets `correction`, so the review part is given it here.
     if part == driver::PART_REVIEW {
+        // GRL-FR-OFRC: the correction of a re-check sets it on a review alone.
+        input.prior_findings_refusal = Some(Default::default());
         input.checks = Some(driver::checks_folder::REPORT_PATH.into());
         input.reported_checks = Some(Default::default());
     }
@@ -200,6 +205,8 @@ fn every_input_field_a_prompt_names_exists() {
     let merge_work = merge_input_fields(driver::PART_WORK);
     let merge_review = merge_input_fields(driver::PART_REVIEW);
     let pr_summary = pr_summary_input_fields();
+    // Its sections correct a work turn or a review turn.
+    let refusals = [work.clone(), review.clone()].concat();
 
     for (name, source) in prompt_sources() {
         // The semantic merge turn carries its own input, composed by the merge
@@ -207,6 +214,7 @@ fn every_input_field_a_prompt_names_exists() {
         let carried: &[String] = match name {
             "rebase.md" => &merge,
             "review.md" => &review,
+            "refusals.md" => &refusals,
             // GRL-FR-SLQF, GRL-FR-MRVK, GRL-FR-TXEB: a merge run's two turns are
             // given the merge context and are held to their own input.
             "merge-work.md" => &merge_work,

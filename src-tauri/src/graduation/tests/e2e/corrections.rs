@@ -308,6 +308,7 @@ fn a_work_turn_drops_a_pending_review_correction() {
         .expect_interruption("author_pause")
         .rewriting_checkpoint(|checkpoint: &mut GraduationCheckpoint| {
             checkpoint.answer_correction = Some(crate::graduation::GraduationAnswerCorrection {
+                prior_findings: None,
                 part: "review".to_string(),
                 reason: "malformed".to_string(),
                 resume: crate::graduation::GraduationResumeRef {

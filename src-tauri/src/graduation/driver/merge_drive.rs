@@ -329,11 +329,20 @@ pub(super) fn finish_merge<R: tauri::Runtime>(
         // The verdict is replaced by one that asks for the paths to be settled,
         // and the loop treats it as any revision of a merge review.
         Err(MergeApplyFailure::MarkersRemaining(paths)) => {
-            let verdict = ReviewVerdict {
+            // GRL-FR-YRJE: the re-check of the review that said `ready` stands.
+            let prior_findings = run
+                .observability
+                .passes
+                .last()
+                .map(|record| record.prior_findings.clone())
+                .unwrap_or_default();
+            let mut verdict = ReviewVerdict {
+                prior_findings,
                 verdict: ReviewOutcome::Revise,
                 rationale: "A conflict marker still stands in a path Git could not merge, so the merge was not applied."
                     .to_string(),
                 findings: vec![ReviewFinding {
+                    id: None,
                     kind: None,
                     severity: ReviewSeverity::Critical,
                     description: format!(
@@ -352,6 +361,8 @@ pub(super) fn finish_merge<R: tauri::Runtime>(
                     .at_level(logs::GraduationLogLevel::Warn)
                     .with("findings", 1u64),
             );
+            let pass = run.pass();
+            run.checkpoint.record_findings(pass, &mut verdict, false);
             super::drive::revise_or_rest(app, run, &verdict)
         }
         Err(MergeApplyFailure::GuardHeld(reason)) => {

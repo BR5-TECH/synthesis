@@ -39,6 +39,7 @@ pub(super) async fn execute<R: tauri::Runtime>(
         return Ok(not_dispatched());
     }
     let TurnRequest { execution_directory, part, input, bound, resume } = turn;
+    let addressable_ids = task_input::addressable_ids(run, &input);
     let task = AgentTaskRequest {
         protocol_version: PROTOCOL_VERSION,
         // GRL-FR-LCSB: a correction turn announces no milestones.
@@ -123,6 +124,8 @@ pub(super) async fn execute<R: tauri::Runtime>(
             .announces_milestones()
             .then(|| logs::milestone_seed::milestone_seed(app, run, source_producer(part)))
             .flatten(),
+        // GXD-FR-HAQW: what the turn's milestone items may name.
+        addressable_ids,
     };
     // GXD-FR-CYIW / GRD-FR-NHRY: the interval is the turn's own execution, from
     // the moment it is dispatched to the moment it returns. Held on this stack,

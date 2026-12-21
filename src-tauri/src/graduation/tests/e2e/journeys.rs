@@ -6,6 +6,7 @@
 //! `budget.rs`, both because they need a collaborator these do not.
 
 use super::scenario::{finding, Scenario, Setting, TurnScript as Script};
+use crate::graduation::tests::scripted_turn::unresolved;
 use crate::graduation::{GraduationRunState, ReviewSeverity};
 use crate::tools::agent_exec::{AgentExecutionError, DirectoryProblem, TurnKind};
 
@@ -189,10 +190,10 @@ fn two_revise_reviews_rest_the_run_for_the_author_with_no_third_pass() {
         .work_turn(Script::reports_success().writes("src/panel.ts", "1\n"))
         .review_turn(Script::answers_revise(ReviewSeverity::Major, "The empty state is not there."))
         .work_turn(Script::reports_success().writes("src/panel.ts", "2\n"))
-        .review_turn(Script::answers_revise(
-            ReviewSeverity::Critical,
-            "The empty state is still not there.",
-        ))
+        .review_turn(
+            Script::answers_revise(ReviewSeverity::Critical, "The panel does not open.")
+                .rechecks(vec![unresolved("R1.1", "The empty state is still not there.")]),
+        )
         .run()
         .expect_state(GraduationRunState::AwaitingAuthor)
         .expect_pass(2)

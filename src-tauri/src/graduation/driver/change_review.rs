@@ -118,12 +118,15 @@ pub fn gate_change_verdict(
         return verdict;
     }
     ReviewVerdict {
+        // GRL-FR-YRJE: the re-check of the agent's verdict stands.
+        prior_findings: verdict.prior_findings,
         verdict: ReviewOutcome::Revise,
         rationale: format!(
             "The work on the OpenSpec change {} cannot be accepted as it stands.",
             data.change
         ),
         findings: vec![ReviewFinding {
+            id: None,
             kind: None,
             severity: ReviewSeverity::Critical,
             description: causes.join(" "),
@@ -244,7 +247,12 @@ mod tests {
     }
 
     fn ready() -> ReviewVerdict {
-        ReviewVerdict { verdict: ReviewOutcome::Ready, rationale: "Fine.".into(), findings: vec![] }
+        ReviewVerdict {
+            verdict: ReviewOutcome::Ready,
+            rationale: "Fine.".into(),
+            findings: vec![],
+            prior_findings: vec![],
+        }
     }
 
     fn progress(done: &[bool]) -> ApplyInstructions {

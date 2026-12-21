@@ -280,6 +280,9 @@ pub struct AgentExecutionRequest {
     /// the served tools starts from. Not an exception to EAC-FR-02: it is the
     /// caller's own record of its turn, shown back to the agent.
     pub milestone_seed: Option<crate::tools::milestone_tool::MilestoneState>,
+    /// EAC-FR-SJWU / GXD-FR-HAQW: the IDs an item of the milestone tool may
+    /// name in `addresses`. The executor reads no meaning into them.
+    pub addressable_ids: Vec<String>,
 }
 
 /// EAC-FR-IRRD: the closed set of turn kinds a caller may name.

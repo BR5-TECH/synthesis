@@ -1,6 +1,8 @@
 <!--
   Written from `specifications/ai/GRL-graduation-loop.md` GRL-FR-GADT, GRL-FR-TVXI,
   GRL-FR-MZHT and GRL-FR-XSFA.
+  GRL-FR-AKGT, GRL-FR-VLZG and GRL-FR-OFRC: `answer_prior_findings` and
+  `answer_prior_unresolved` correct the re-check of a review.
   GRL-FR-CHDT, GRL-FR-SUBP and GRL-FR-XSFA: the check corrections `checks_not_passing`,
   `checks_record_missing` and `work_failed` let the turn change files, and the escalate
   correction `checks_escalate` does not. None names a failed value or holds agent text.
@@ -23,7 +25,7 @@ There is no tool by that name available here. Use one of the tools you were give
 
 ## review_result
 
-The review you returned last time could not be read, so nothing was recorded from it and the implementation has not moved. Return a single JSON object as `result` holding exactly these fields and no others: `verdict`, which is `"ready"` or `"revise"`; `rationale`, a short non-empty explanation addressed to the person who started this run; and `findings`, a list which is empty for `ready` and holds at least one entry for `revise`. Each finding holds `severity`, which is `"critical"`, `"major"`, or `"minor"`; `description`, one problem stated once and never blank; `affected_files`, a list of project-relative paths inside the working copy you are standing in — the change set's own and any other, whether or not it exists yet — never an absolute path and never a path outside that copy, and empty only where the finding is about the repository as a whole; and `correction`, never blank, saying what the next implementation turn is to do about it. Return the findings ordered by severity from highest to lowest, then by their first affected path in ascending order with a finding that has none before those that do, then by description; a set in any other order is refused whole rather than tidied up. Where a decision turns on something only the author knows, return an `escalate_to_user` request in place of the verdict instead of guessing, with a `reason` and between one and eight `questions`, and give no verdict beside it.
+The review you returned last time could not be read, so nothing was recorded from it and the implementation has not moved. Return a single JSON object as `result` holding exactly these fields and no others: `verdict`, which is `"ready"` or `"revise"`; `rationale`, a short non-empty explanation addressed to the person who started this run; `prior_findings`, a list with one entry for each finding of `input.open_findings`, in that order, each with its `id`, its `status`, which is `"resolved"` or `"unresolved"`, and for an unresolved one a `note` that says what is still wrong; and `findings`, a list of new findings. A `ready` verdict holds no new finding and no unresolved entry. A `revise` verdict holds at least one new finding or at least one unresolved entry. Each new finding holds `severity`, which is `"critical"`, `"major"`, or `"minor"`; `description`, one problem stated once and never blank; `affected_files`, a list of project-relative paths inside the working copy you are standing in — the change set's own and any other, whether or not it exists yet — never an absolute path and never a path outside that copy, and empty only where the finding is about the repository as a whole; and `correction`, never blank, saying what the next implementation turn is to do about it. Return the findings ordered by severity from highest to lowest, then by their first affected path in ascending order with a finding that has none before those that do, then by description; a set in any other order is refused whole rather than tidied up. Where a decision turns on something only the author knows, return an `escalate_to_user` request in place of the verdict instead of guessing, with a `reason` and between one and eight `questions`, and give no verdict beside it.
 
 ## pr_summary_result
 
@@ -56,6 +58,14 @@ Your answer last time could not be read. The work you did stands, so change no f
 ## answer_too_large
 
 Your answer last time could not be read. The work you did stands, so change no file and do not repeat the work. Send your answer again, as exactly one JSON document in the shape of the response contract. A value in it was longer than its limit. Keep each text inside the limit the contract states for it.
+
+## answer_prior_findings
+
+Your answer last time could not be read. The work you did stands, so change no file and do not repeat the work. Send your answer again, as exactly one JSON document in the shape of the response contract. Its `prior_findings` did not answer the open findings. Give exactly one entry for each finding of `input.open_findings`, in the order of that list, and no other entry. Each entry holds the `id` of that finding and a `status`, `"resolved"` or `"unresolved"`. An unresolved entry also holds a `note` that is not blank, says what is still wrong, and has at most 1000 characters. `input.prior_findings_refusal` says what was wrong: `missing` names the findings with no entry, `repeated` those with more than one, and `without_note` the unresolved ones with no valid note. `unknown_count` counts the entries that name no open finding, and `out_of_order` says that the order was not that of the list. A new problem belongs in `findings`, with no ID.
+
+## answer_prior_unresolved
+
+Your answer last time could not be read. The work you did stands, so change no file and do not repeat the work. Send your answer again, as exactly one JSON document in the shape of the response contract. It said `ready` and marked an open finding `unresolved`, and both cannot be true. Decide each finding from the working copy. Where one still stands, the verdict is `revise`. Say `ready` only where every open finding is resolved. Do not call a finding resolved only to keep the verdict.
 
 ## checks_not_passing
 

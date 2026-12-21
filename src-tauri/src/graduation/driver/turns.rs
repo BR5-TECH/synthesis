@@ -824,69 +824,6 @@ pub(super) fn resume_for(run: &GraduationRun, part: &str) -> Option<SessionRef> 
     })
 }
 
-/// GRL-FR-VIAT: the verdict a review turn answered with.
-pub(super) fn read_verdict(execution: &AgentExecution) -> Option<ReviewVerdict> {
-    let result = execution.response.as_ref()?.result.as_ref()?;
-    let verdict: ReviewVerdict =
-        serde_json::from_value(serde_json::Value::Object(result.clone())).ok()?;
-    if verdict.rationale.trim().is_empty() {
-        return None;
-    }
-    match verdict.verdict {
-        // GRL-FR-VIAT: `ready` carries no finding; `revise` carries at least one.
-        ReviewOutcome::Ready if !verdict.findings.is_empty() => None,
-        ReviewOutcome::Revise if verdict.findings.is_empty() => None,
-        _ => Some(verdict),
-    }
-}
-
-/// GRL-FR-FRNJ / GRL-FR-ECES: the run summary a `ready` verdict carries, read
-/// on its own after the verdict.
-///
-/// A summary that is absent, blank in a field, or of another shape is dropped.
-/// The verdict, its correction count and the run's next step do not change. A
-/// `revise` verdict carries no summary.
-pub(super) fn read_run_summary<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    run: &GraduationRun,
-    verdict: &ReviewVerdict,
-    execution: &AgentExecution,
-) -> Option<crate::graduation::RunSummary> {
-    if verdict.verdict != ReviewOutcome::Ready {
-        return None;
-    }
-    let raw = execution.response.as_ref()?.result.as_ref()?.get("summary")?;
-    let summary = crate::graduation::RunSummary::read(raw);
-    if summary.is_none() {
-        logging::log_info(
-            app,
-            &crate::logging::BUFFER,
-            &[Domain::Ai, Domain::Backend],
-            "graduation dropped a run summary it could not read",
-            log_fields! { "run_id" => run.id.clone() },
-        );
-    }
-    summary
-}
-
-/// GRL-FR-GQAB: the findings, in the order the review returned them.
-pub(crate) fn compose_instruction(verdict: &ReviewVerdict) -> String {
-    let mut out = String::from("The review asked for these changes.\n");
-    for (index, finding) in verdict.findings.iter().enumerate() {
-        out.push_str(&format!(
-            "\n{}. [{}] {}\n   Correction: {}\n",
-            index + 1,
-            finding.severity.as_str(),
-            finding.description,
-            finding.correction
-        ));
-        if !finding.affected_files.is_empty() {
-            out.push_str(&format!("   Files: {}\n", finding.affected_files.join(", ")));
-        }
-    }
-    out
-}
-
 /// GRD-FR-PQMX: the message of the commit a `ready` verdict makes, and the
 /// message an abandoned-turn commit is rewritten to (GRD-FR-WQTN).
 ///

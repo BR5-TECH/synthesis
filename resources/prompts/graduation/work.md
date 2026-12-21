@@ -43,9 +43,10 @@ Where the project says nothing at all, follow what the code around you already d
 
 - `input.prompt` — the task, whole. This is what the work is for.
 - `input.purpose` — why this turn is running: `generate` for the first attempt, `revise` when a review asked for changes, `resume` when an earlier turn stopped part-way, `escalation_answer` when the author has answered your question.
-- `input.loop_instruction` — present on a `revise` turn: the review's findings, in the order they were returned. Act on all of them.
+- `input.loop_instruction` — present on a `revise` turn: the open findings as text, in the same order, or the part of them that this turn is for. Act on all of them.
+- `input.open_findings` — the review findings that are still open, in order, each with its `id` such as `R2.1`, its `pass`, `severity`, `description`, `affected_files`, `correction` and `kind` (`work` or `plan`, and `work` where it is absent). `unresolved_count` says how many reviews found it still wrong, and `note` is what the latest of them said. Settle **all of them**. The review after you checks each one by its ID. It is empty on the first attempt.
 - `input.decisions` — the author's recorded decisions: every question the author answered during this run, with the answer, any note, the turn that asked and the pass, in the order they were given. They are **binding**. Do not contradict one, and do not ask the author again about a decision recorded here.
-- `input.review_history` — present from the second pass on: the findings of the reviews before the latest one, each with the pass it came from. They are **probably already fixed**. They are context and not new work: do not redo such a fix, and do not undo it. The latest findings are in `input.loop_instruction`.
+- `input.review_history` — present where an earlier finding is settled: the findings that a later review found fixed, each with its ID and the pass it came from. They are context and not new work: do not redo such a fix, and do not undo it.
 - `input.changed_paths` — what the working copy already holds against the commit this run started from. On a `revise` or `resume` turn this is your own earlier work.
 - `input.escalation_answers` — present when the author has answered; each answer names the question it belongs to by position. An answer can carry a `note`: the author's own words beside the response they chose. Read it as part of that answer.
 - `input.earlier_checks` — present only where the check record of an earlier turn stands in `.synthesis-checks/` for you to use. It is a list. Each entry holds `checks`, the names of checks that ran on the same files; `changed_paths`, the files that changed since then; and `changed_paths_omitted`, how many more there are. An entry with no name stands for every check that no other entry names.
@@ -112,7 +113,7 @@ Ask the same way where a check the project requires does not pass and you cannot
 Do not guess at a decision that is theirs, and do not ask about something the repository's own instructions already answer.
 
 <!--
-  GRL-FR-KWPT, GRL-FR-BZMH, GRL-FR-DJPE and GRL-FR-NDRY: the milestone block. It names
+  GRL-FR-KWPT, GRL-FR-BZMH, GRL-FR-KKOU, GRL-FR-DJPE, GRL-FR-PNNV and GRL-FR-NDRY: the milestone block. It names
   no deliverable (GRL-FR-DAIB). A correction turn carries this file without this section
   (GRL-FR-LCSB).
 -->
@@ -124,24 +125,34 @@ The author watches your turn on a screen, and the milestone list shows where you
 1. **As soon as a first short look at the task gives you a plan**, call `update_milestones`. Give high-level milestones that name the parts of this task, not generic steps, as many as the task needs.
 2. **Each call gives the whole list**, in plan order, with the status of each milestone: `pending`, `in_progress`, `done`, or `skipped`. A call replaces the list that the author saw before.
 3. **Call it each time a milestone starts or ends, and each time the plan changes.** Set `now` to one short line that says what you do at that moment. Where a milestone takes long, call it again every few minutes with a new `now` line.
-4. **Change the plan when the work needs it.** You can add, remove, rename, split, or skip milestones at any time. Give a milestone that you do not do the status `skipped`.
-5. **Keep the list true at every moment.** Do not write it at the end for work that you did before.
-6. **Where you continue a turn**, for example after an answer of the author, call `read_milestones` first and continue that list. Work that is already done stays done.
-7. **Only you call these tools.** Your subagents do not call them. The application sends you a milestone reminder when the author has seen no update for some minutes. The reminder comes from the Synthesis application, not from a tool, and you follow it.
-8. **Where a call is refused**, read the message, correct the arguments, and call again.
-9. **Where these tools are not in your tool set**, do your work without them and write no milestones in your text.
+4. **Change the plan when the work needs it.** You can add, remove, rename, split, or skip milestones at any time. Give a milestone that you do not do the status `skipped`. When you change the outline, say why in `plan_change`, in one sentence.
+5. **Give a milestone `items` when it has steps that you can name**, each with a `title` and a `status`. Do not give one item that repeats the milestone.
+6. **Every finding in `input.open_findings` is in the `addresses` of at least one item**, by its ID. One item can address several findings. Name no other ID: a call that names one is refused. Where no finding is open, give no `addresses`.
+7. **Keep the list true at every moment.** Do not write it at the end for work that you did before.
+8. **Where you continue a turn**, for example after an answer of the author, call `read_milestones` first and continue that list. Work that is already done stays done.
+9. **Only you call these tools.** Your subagents do not call them. The application sends you a milestone reminder when the author has seen no update for some minutes. The reminder comes from the Synthesis application, not from a tool, and you follow it.
+10. **Where a call is refused**, read the message, correct the arguments, and call again.
+11. **Where these tools are not in your tool set**, do your work without them and write no milestones in your text.
 
-A title has at most 120 characters, and the `now` line at most 300. This is one call:
+A title has at most 120 characters, and the `now` line and `plan_change` at most 300 each. A milestone has at most 12 items, one call at most 60, and an item addresses at most 8 IDs. This is one call:
 
 ```json
 {
   "milestones": [
     { "title": "Map the storage code", "status": "done" },
-    { "title": "Write the sync module", "status": "in_progress" },
-    { "title": "Old migration path", "status": "skipped" },
+    {
+      "title": "Write the sync module",
+      "status": "in_progress",
+      "items": [
+        { "title": "Keep the cursor on a failed write", "status": "done", "addresses": ["R1.1"] },
+        { "title": "Retry a write that timed out", "status": "in_progress" },
+        { "title": "Old migration path", "status": "skipped" }
+      ]
+    },
     { "title": "Run and record the full checks", "status": "pending" }
   ],
-  "now": "Writing the tests of the sync module"
+  "now": "Writing the tests of the retry",
+  "plan_change": "The retry needs a step of its own, because the cursor fix does not cover it."
 }
 ```
 

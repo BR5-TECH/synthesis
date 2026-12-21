@@ -98,6 +98,7 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
                     durable_output: None,
                     supplementary_mount: None,
                     milestone_seed: None,
+                    addressable_ids: Vec::new(),
                 },
             ),
             executor.execute_agent_cli(
@@ -117,6 +118,7 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
                     durable_output: None,
                     supplementary_mount: None,
                     milestone_seed: None,
+                    addressable_ids: Vec::new(),
                 },
             )
         )
@@ -183,6 +185,7 @@ fn concurrent_requests_cannot_cross_contaminate() {
                     durable_output: None,
                     supplementary_mount: None,
                     milestone_seed: None,
+                    addressable_ids: Vec::new(),
                 },
             ),
             codex_executor.execute_agent_cli(
@@ -202,6 +205,7 @@ fn concurrent_requests_cannot_cross_contaminate() {
                     durable_output: None,
                     supplementary_mount: None,
                     milestone_seed: None,
+                    addressable_ids: Vec::new(),
                 },
             )
         )

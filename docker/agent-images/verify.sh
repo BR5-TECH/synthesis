@@ -9,9 +9,9 @@
 # for the native libraries that floor also states, builds
 # with the toolchains AVI-FR-17 states at the versions their Dockerfile pins,
 # gives the launching user the writable home AVI-FR-18 states, and starts the
-# browser AVI-FR-16 states, and reports the OpenSpec CLI version its
-# Dockerfile pins (AVI-FR-BTPR) — the last four under the launch conditions the
-# executor imposes. A manifest that has drifted
+# browser AVI-FR-16 states, reports the OpenSpec CLI version its
+# Dockerfile pins (AVI-FR-BTPR), and carries tmux 3.2 or later (AVI-FR-JQZE) —
+# the last five under the launch conditions the executor imposes. A manifest that has drifted
 # from what is in the registry fails here rather than failing a launch.
 #
 # Fails on the unpublished sentinel by design: an image that has never been
@@ -262,6 +262,27 @@ for vendor in claude_code codex; do
         status=1
     fi
 
+    # AVI-FR-JQZE / AVI-FR-HKWD, EAC-FR-13, EAC-FR-14: `tmux -V` exits with
+    # status zero and reports 3.2 or later, under the launch conditions of the
+    # executor. That is the version TRS-FR-OMYR calls usable.
+    if tmux_out="$(docker run --rm \
+        --user "$foreign_uid" \
+        --cap-drop ALL \
+        --security-opt no-new-privileges \
+        --network none \
+        --entrypoint tmux "$pinned" -V 2>/dev/null)"; then
+        got="$(printf '%s' "$tmux_out" | tr -d "\r" | grep -oE "[0-9]+\.[0-9]+" | head -1 || true)"
+        major="${got%%.*}"
+        minor="${got##*.}"
+        if [[ -z "$got" ]] || (( major < 3 || (major == 3 && minor < 2) )); then
+            echo "FAIL $vendor: AVI-FR-HKWD needs tmux 3.2 or later, \`tmux -V\` reports '${tmux_out:-nothing}'" >&2
+            status=1
+        fi
+    else
+        echo "FAIL $vendor: \`tmux -V\` does not exit with status zero as the executor launches the image; AVI-FR-JQZE" >&2
+        status=1
+    fi
+
     # AVI-FR-16 / AVI-FR-13: the browser starts and draws a page — probed under
     # the conditions a real launch imposes rather than under a convenient
     # subset of them. The executor drops every capability, refuses new
@@ -293,7 +314,7 @@ for vendor in claude_code codex; do
         status=1
     fi
 
-    [[ $status -eq 0 ]] && echo "ok   $vendor: $version at $digest, running as $uid:$gid, home at $home, toolchains build, mold links, openspec answers, browser renders"
+    [[ $status -eq 0 ]] && echo "ok   $vendor: $version at $digest, running as $uid:$gid, home at $home, toolchains build, mold links, openspec answers, tmux answers, browser renders"
 done
 
 exit "$status"

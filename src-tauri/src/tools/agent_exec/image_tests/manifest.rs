@@ -520,6 +520,39 @@ fn verify_confirms_the_pinned_openspec_cli_of_each_image() {
     }
 }
 
+/// AVI-FR-JQZE, AVI-FR-HKWD — `verify.sh` runs `tmux -V` in each image under
+/// the launch conditions of EAC-FR-13 and EAC-FR-14, fails on a version below
+/// 3.2, and fails on a status other than zero. Read from the code lines only,
+/// so a check the comments name and the script does not make cannot pass.
+#[test]
+fn verify_confirms_a_usable_tmux_in_each_image() {
+    let code: Vec<&str> =
+        VERIFY_SH.lines().map(str::trim).filter(|line| !line.starts_with('#')).collect();
+    let start = code
+        .iter()
+        .position(|line| line.contains("--entrypoint tmux"))
+        .expect("verify.sh does not run tmux in the image");
+    let window = code[start.saturating_sub(6)..start + 1].join("\n");
+    for condition in ["--user \"$foreign_uid\"", "--cap-drop ALL", "no-new-privileges"] {
+        assert!(window.contains(condition), "the tmux check does not run with {condition}");
+    }
+    assert!(code[start].contains("-V"));
+    assert!(
+        code.iter().any(|line| line.contains("major < 3") && line.contains("minor < 2")),
+        "verify.sh does not compare the tmux version with 3.2"
+    );
+    let failures: Vec<usize> = code
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.contains("tmux -V") && line.contains("FAIL"))
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(failures.len(), 2, "an old version and a failed start each fail verify.sh");
+    for at in failures {
+        assert_eq!(code[at + 1], "status=1");
+    }
+}
+
 /// AVI-FR-GSSF — the README states what a project's own image must hold for
 /// OpenSpec runs.
 #[test]

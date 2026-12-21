@@ -56,6 +56,19 @@ fn a_shell_runs_with_a_terminal_and_a_login_shell() {
     assert!(args.iter().any(|a| a == "TERM=xterm-256color"));
 }
 
+// EAC-FR-XIPO: the container of a terminal mounts the volumes it was given.
+#[test]
+fn a_terminal_mounts_its_build_folder_volumes() {
+    let mut composed = composed("/repo/wt");
+    composed.volumes = vec![super::super::descriptor::VolumeMount {
+        name: "synthesis-build-1".into(),
+        target: "/repo/wt/target".into(),
+    }];
+    let args = interactive_run_args(&spec_for(&InteractiveProgram::Shell, &composed));
+    let volume = "type=volume,source=synthesis-build-1,target=/repo/wt/target";
+    assert!(args.windows(2).any(|w| w == ["--mount", volume]), "{args:?}");
+}
+
 // EAC-FR-DQZP: a shell gets no credential and no session-state mount.
 #[test]
 fn a_shell_gets_no_credential_and_no_session_state() {

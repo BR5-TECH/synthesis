@@ -543,6 +543,7 @@ fn eac_ts_tuaa_a_turn_reaches_its_repository_read_only() {
         })
         .chain(fallback.iter().cloned())
         .collect(),
+        volumes: Vec::new(),
         groups: vec![],
         extra_hosts: vec![],
         env_names: vec![],

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use super::super::descriptor::{self, BindMount, ContainerSpec};
+use super::super::descriptor::{self, BindMount, ContainerSpec, VolumeMount};
 use super::super::devcontainer_pool::RunningDevcontainer;
 use super::super::*;
 use super::InteractiveProgram;
@@ -91,6 +91,8 @@ pub struct Composed {
     pub aligned: bool,
     /// The checkout first, then the other mounts.
     pub mounts: Vec<BindMount>,
+    /// EAC-FR-XIPO: the build folder volumes of the checkout.
+    pub volumes: Vec<VolumeMount>,
     pub env_names: Vec<String>,
     pub env: BTreeMap<String, SecretString>,
     pub env_literals: Vec<(String, String)>,
@@ -117,6 +119,7 @@ pub fn container_spec(
         host_gid,
         workdir: composed.workspace.clone(),
         mounts: composed.mounts.clone(),
+        volumes: composed.volumes.clone(),
         groups: composed.groups.clone(),
         extra_hosts: composed.extra_hosts.clone(),
         env_names: composed.env_names.clone(),

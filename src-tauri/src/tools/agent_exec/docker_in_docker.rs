@@ -88,6 +88,7 @@ pub(super) fn socket_group_spec(probe: &SocketGroupProbe) -> ContainerSpec {
             target: DOCKER_SOCKET_TARGET.to_string(),
             read_only: false,
         }],
+        volumes: Vec::new(),
         groups: Vec::new(),
         extra_hosts: Vec::new(),
         env_names: Vec::new(),

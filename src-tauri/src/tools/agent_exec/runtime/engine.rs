@@ -8,8 +8,8 @@ use std::time::Duration;
 use super::RunEnd;
 #[cfg(not(test))]
 use super::{
-    observer_of, pull, CancellationToken, FinalEventWatch, PullEnd, SocketGroupProbe,
-    StreamCapture, StreamChannel, CONTROL_TIMEOUT, PULL_TIMEOUT,
+    observer_of, pull, volumes, BuildVolume, CancellationToken, FinalEventWatch, PullEnd,
+    SocketGroupProbe, StreamCapture, StreamChannel, CONTROL_TIMEOUT, PULL_TIMEOUT,
 };
 use super::{BoxFuture, DockerRuntime, RunRequest, RuntimeError, RuntimeOutcome};
 use crate::agentic::SecretString;
@@ -69,6 +69,14 @@ pub(crate) fn engine_config(
             read_only: Some(mount.read_only),
             ..Default::default()
         })
+        // EAC-FR-BRBW: the same volumes the CLI vector names.
+        .chain(spec.volumes.iter().map(|volume| bollard::models::Mount {
+            typ: Some(bollard::models::MountType::VOLUME),
+            source: Some(volume.name.clone()),
+            target: Some(volume.target.clone()),
+            read_only: Some(false),
+            ..Default::default()
+        }))
         .collect();
 
     let host_config = bollard::models::HostConfig {
@@ -391,6 +399,60 @@ impl DockerRuntime for BollardDocker {
                 Err(e) => Err(RuntimeError::LaunchFailed(e.to_string())),
             }
         })
+    }
+
+    /// EAC-FR-HYHG: the volumes that carry the label of a build folder.
+    fn build_volumes(&self) -> BoxFuture<'_, Result<Vec<BuildVolume>, RuntimeError>> {
+        Box::pin(async move {
+            let docker = self.connect()?;
+            let filters = std::collections::HashMap::from([(
+                "label".to_string(),
+                vec![volumes::CHECKOUT_LABEL.to_string()],
+            )]);
+            let options = bollard::query_parameters::ListVolumesOptionsBuilder::default()
+                .filters(&filters)
+                .build();
+            let listed = control(docker.list_volumes(Some(options))).await?;
+            Ok(volumes::of_engine(listed.volumes.unwrap_or_default()))
+        })
+    }
+
+    fn create_build_volume<'a>(
+        &'a self,
+        volume: &'a BuildVolume,
+    ) -> BoxFuture<'a, Result<(), RuntimeError>> {
+        Box::pin(async move {
+            let docker = self.connect()?;
+            let request = bollard::models::VolumeCreateRequest {
+                name: Some(volume.name.clone()),
+                labels: Some(std::collections::HashMap::from([(
+                    volumes::CHECKOUT_LABEL.to_string(),
+                    volume.checkout.clone(),
+                )])),
+                ..Default::default()
+            };
+            control(docker.create_volume(request)).await.map(|_| ())
+        })
+    }
+
+    fn remove_build_volume<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
+        Box::pin(async move {
+            let docker = self.connect()?;
+            let options = None::<bollard::query_parameters::RemoveVolumeOptions>;
+            control(docker.remove_volume(name, options)).await
+        })
+    }
+}
+
+/// One volume call, bounded so an unresponsive daemon cannot wedge a launch.
+#[cfg(not(test))]
+async fn control<T>(
+    call: impl std::future::Future<Output = Result<T, bollard::errors::Error>>,
+) -> Result<T, RuntimeError> {
+    match tokio::time::timeout(CONTROL_TIMEOUT, call).await {
+        Ok(Ok(answer)) => Ok(answer),
+        Ok(Err(error)) => Err(RuntimeError::LaunchFailed(error.to_string())),
+        Err(_) => Err(RuntimeError::Unavailable),
     }
 }
 

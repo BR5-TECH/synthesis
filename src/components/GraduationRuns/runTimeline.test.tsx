@@ -22,6 +22,7 @@ import {
   answerWith,
   append,
   invoked,
+  listened,
   pageOf,
   put,
   resetTimelineBackend,
@@ -41,8 +42,10 @@ const scrollBefore = Element.prototype.scrollIntoView;
 beforeEach(() => {
   resetTimelineBackend();
   scrolled.mockReset();
-  Element.prototype.scrollIntoView = function (this: Element) {
-    scrolled(this.getAttribute("data-reveal"));
+  Element.prototype.scrollIntoView = function (this: Element, options) {
+    const { block } = options as ScrollIntoViewOptions;
+    // RTL-FR-NVFD: a pass that closes moves by the least that shows its header.
+    scrolled(`${this.getAttribute("data-reveal")}${block === "nearest" ? " nearest" : ""}`);
   };
 });
 afterEach(() => {
@@ -160,6 +163,29 @@ describe("the reads of the current pass", () => {
     expect(phases().filter((phase) => phase === "working")).toHaveLength(1);
   });
 
+  it("RTL-FR-OWMG: a new pass whose snapshot has the same number and the same text still shows its steps", async () => {
+    for (const pass of [1, 2]) put("r1", "working", pass, one("Same step"));
+    const { change } = await show(runAt("r1", "working"));
+    await change(runAt("r1", "working", [revised(1), second]));
+    expect(screen.getByRole("list", { name: "Steps of pass 2" })).toHaveTextContent("Same step");
+  });
+
+  it("RTL-FR-OWMG, RTL-FR-QAMA, RTL-FR-MQEN: a run that stops ends its steps, its listener and its time", async () => {
+    const off = vi.fn();
+    listened.mockImplementation(async () => off);
+    put("r1", "working", 1, one("Held"));
+    const { change } = await show(runAt("r1", "working"));
+    const subscribed = listened.mock.calls.length;
+    await change(runAt("r1", "interrupted"));
+    expect(screen.getByText("Held").closest("li")).toHaveTextContent("not finished");
+    expect(screen.getByTestId("run-timeline-work")).not.toHaveTextContent("updated");
+    expect(off).toHaveBeenCalledTimes(subscribed);
+    expect(listened.mock.calls.length).toBe(subscribed);
+    const reads = stepReads().length;
+    await append("r1");
+    expect(stepReads()).toHaveLength(reads);
+  });
+
   it("RTL-FR-OWMG: a new pass starts with no step of the pass before", async () => {
     put("r1", "working", 1, one("First pass step"));
     const { change } = await show(runAt("r1", "working"));
@@ -205,6 +231,14 @@ describe("a read that gives nothing new", () => {
     expect(commits.mock.calls.length - before).toBeLessThanOrEqual(2);
   });
 
+  it("RTL-FR-BJWX: the now line and the reason of a revision are plain text", async () => {
+    put("r1", "working", 1, one("A", { revision: 2, planChange: "<b>why</b>", now: "<i>now</i>" }));
+    const { container } = await show(runAt("r1", "working"));
+    expect(screen.getByText("<i>now</i>")).toBeInTheDocument();
+    expect(screen.getByTestId("run-timeline-revision")).toHaveTextContent("<b>why</b>");
+    expect(container.querySelector("b, i")).toBeNull();
+  });
+
   it("RTL-FR-COWN, GRU-FR-NPQY: the now line keeps its text when the active step moves", async () => {
     const held = (first: "in_progress" | "done", next: "pending" | "in_progress") =>
       steps([milestone("One", first), milestone("Two", next)]);
@@ -248,6 +282,9 @@ describe("the revision of the steps", () => {
     put("r1", "working", 1, queue({ revision: 3 }));
     await append("r1");
     expect(wide()).toHaveLength(2);
+    // The marks compare with the newest earlier revision, not with the first.
+    expect(screen.queryByText("Lock")).toBeNull();
+    expect(screen.queryByText(/new in revision/)).toBeNull();
   });
 
   it("RTL-FR-WLNG: the first revision needs no such read", async () => {
@@ -311,6 +348,14 @@ describe("an earlier pass", () => {
     await userEvent.click(screen.getByTestId("run-finding-R1.1"));
     expect(screen.getByText("Fix it")).toBeInTheDocument();
     expect(scrolled).toHaveBeenLastCalledWith("step-2-0-0");
+
+    // The author folds it, and asks for it again.
+    await userEvent.click(screen.getByRole("button", { name: /Settle/ }));
+    expect(screen.queryByText("Fix it")).toBeNull();
+    scrolled.mockClear();
+    await userEvent.click(screen.getByTestId("run-finding-R1.1"));
+    expect(screen.getByText("Fix it")).toBeInTheDocument();
+    expect(scrolled).toHaveBeenCalledWith("step-2-0-0");
 
     // No item addresses this one, so its row goes to the review that raised it.
     await userEvent.click(screen.getByTestId("run-finding-R1.2"));
@@ -417,6 +462,12 @@ describe("the times", () => {
   });
 });
 
+interface LogLine {
+  level: string;
+  message: string;
+  fields: Record<string, unknown>;
+}
+
 describe("the log", () => {
   it("RTL-FR-STKO: an opened pass and a failed read are debug records with no text of the run", async () => {
     put("r1", "working", 2, one("Secret title"));
@@ -431,7 +482,7 @@ describe("the log", () => {
     flushLogs();
     const held = invoked.mock.calls
       .filter(([command]) => command === "append_log_records")
-      .flatMap(([, args]) => (args as { records: Array<{ level: string; message: string }> }).records);
+      .flatMap(([, args]) => (args as { records: LogLine[] }).records);
     expect(held.map((record) => record.message)).toEqual(
       expect.arrayContaining([
         "a pass was opened",
@@ -440,6 +491,19 @@ describe("the log", () => {
       ]),
     );
     expect(held.every((record) => record.level === "DEBUG")).toBe(true);
+    const fields = (message: string) => held.find((record) => record.message === message)?.fields;
+    expect(fields("a pass was opened")).toEqual({ runId: "r1", phaseId: "working", pass: 1 });
+    expect(fields("the steps of an earlier pass could not be read")).toEqual({
+      runId: "r1",
+      phaseId: "working",
+      pass: 1,
+    });
+    expect(fields("a run's steps could not be read")).toEqual({
+      runId: "r1",
+      phaseId: "working",
+      pass: 2,
+      cause: "read_failed",
+    });
     expect(JSON.stringify(held)).not.toMatch(/secret|R1\.1|Finding/i);
   });
 });

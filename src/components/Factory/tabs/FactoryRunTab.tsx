@@ -67,7 +67,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
   const [focus, setFocus] = useState(0);
   const [gateKey, setGateKey] = useState(0);
   const [, setTransfers] = useState(0);
-  const [openLog, setOpenLog] = useState<{ stageId: string; opener: HTMLElement | null } | null>(null);
+  const [openLog, setOpenLog] = useState<{ stageId: string; pass: number | null; opener: HTMLElement | null } | null>(null);
   const pressedRef = useRef<PressedAction | null>(null);
   const regionRef = useRef<HTMLDivElement>(null);
   const now = useMemo(() => new Date(), [data.runs]);
@@ -318,10 +318,10 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                   capacity={data.capacity}
                   busy={busy}
                   act={act}
-                  onActivateStage={(stageId) => {
+                  onActivateStage={(stageId, pass = null) => {
                     // GLW-FR-ALZI / SNV-FR-56: the log window is a floating overlay.
                     announceModalOpening();
-                    setOpenLog({ stageId, opener: document.activeElement as HTMLElement | null });
+                    setOpenLog({ stageId, pass, opener: document.activeElement as HTMLElement | null });
                   }}
                   onAnswered={() => void data.reloadRuns()}
                   onRestarted={(created: GraduationRun) => setSelectedRunId(created.id)}
@@ -405,6 +405,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
           key={`${run.id}-${logStage.id}`}
           run={run}
           stage={logStage}
+          pass={openLog?.pass ?? null}
           returnFocus={openLog?.opener ?? null}
           onClose={() => setOpenLog(null)}
         />

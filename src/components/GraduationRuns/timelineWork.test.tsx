@@ -85,7 +85,8 @@ describe("the steps of a turn", () => {
     expect(row("A")).toHaveAttribute("data-state", "not_finished");
     expect(row("A")).toHaveTextContent("not finished");
     expect(row("A")).not.toHaveTextContent("min");
-    expect(row("B")).toHaveTextContent("not started: B");
+    // A step that did not start looks as one that waits, so its word shows too.
+    expect(row("B")).toHaveTextContent("not started: Bnot started");
     expect(document.querySelector(".dot--live")).toBeNull();
   });
 

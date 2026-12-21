@@ -144,9 +144,11 @@ export function pullStrategySentence(run: GraduationRun): string | null {
  */
 export function fateByPath(merge: GraduationMergeData): Record<string, string> {
   const fates: Record<string, string> = {};
+  // RTL-FR-BOGV: a pull run has no stream, so it names its upstream.
+  const other = merge.pull?.upstream ?? "stream";
   for (const conflict of merge.conflicts) {
     fates[conflict.path] =
-      `${merge.baseBranch}: ${conflict.baseChange || "unknown"} · stream: ${conflict.streamChange || "unknown"}`;
+      `${merge.baseBranch}: ${conflict.baseChange || "unknown"} · ${other}: ${conflict.streamChange || "unknown"}`;
   }
   return fates;
 }

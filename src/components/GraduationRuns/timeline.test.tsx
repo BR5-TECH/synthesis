@@ -31,8 +31,10 @@ const scrollBefore = Element.prototype.scrollIntoView;
 beforeEach(() => {
   resetTimelineBackend();
   scrolled.mockReset();
-  Element.prototype.scrollIntoView = function (this: Element) {
-    scrolled(this.getAttribute("data-reveal"));
+  Element.prototype.scrollIntoView = function (this: Element, options) {
+    const { block } = options as ScrollIntoViewOptions;
+    // RTL-FR-NVFD: a pass that closes moves by the least that shows its header.
+    scrolled(`${this.getAttribute("data-reveal")}${block === "nearest" ? " nearest" : ""}`);
   };
 });
 afterEach(() => {
@@ -107,6 +109,11 @@ describe("the order of the timeline", () => {
       "Done",
     ]);
     expect(screen.getByTestId("run-timeline-end")).toHaveTextContent("Made 2 commits.");
+  });
+
+  it("RTL-FR-LPTR, RTL-FR-GJAC: a ready run whose result was not written is blocked at its end", async () => {
+    await show(runAt("blocked", [makePass({ status: "passed", verdict: "ready" })]));
+    expect(entries().slice(-1)[0]).toBe("Done: blocked");
   });
 
   it("RTL-FR-LPTR, RTL-FR-AALI: a run that failed or was discarded says so at its end", async () => {
@@ -239,11 +246,35 @@ describe("an earlier pass", () => {
     expect(within(pass).getAllByTestId("graduation-finding")).toHaveLength(2);
     expect(scrolled).toHaveBeenLastCalledWith("entry-1");
 
+    scrolled.mockClear();
     await userEvent.click(control);
     expect(list).not.toBeVisible();
+    // A long pass that closes can leave its header above the visible part.
+    expect(scrolled).toHaveBeenCalledWith("entry-1 nearest");
     await userEvent.click(control);
     expect(list).toBeVisible();
     expect(stepReads().filter((read) => read.pass.pass === 1)).toHaveLength(1);
+  });
+
+  it("RTL-FR-NVFD: the first drawing and a new pass scroll nothing, and an open pass stays open", async () => {
+    const { change } = await show(run());
+    expect(scrolled).not.toHaveBeenCalled();
+    await userEvent.click(toggle());
+    scrolled.mockClear();
+    await change(runAt("working", [revised(1, ["R1.1"]), revised(2, ["R2.1"]), makePass({ pass: 3 })]));
+    expect(screen.getByTestId("run-timeline-pass-2")).toBeInTheDocument();
+    expect(toggle()).toHaveAttribute("aria-expanded", "true");
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it("RTL-FR-HGAS, RTL-FR-MHOG: an open earlier pass has its own Log controls and names the review profile", async () => {
+    const onActivateStage = vi.fn();
+    const logs = makeLogs({ activity: [{ phaseId: "review", pass: 1 }] });
+    await show({ ...run(), logs }, { onActivateStage, reviewProfile: "Claude Code" });
+    await userEvent.click(toggle());
+    await userEvent.click(screen.getByRole("button", { name: "Log of pass 1 review" }));
+    expect(onActivateStage).toHaveBeenCalledWith("review", 1);
+    expect(screen.getAllByTestId("run-timeline-review-profile")).toHaveLength(2);
   });
 
   it("RTL-FR-NVFD: a pass whose agent reported no steps says so, and the current pass has no fold", async () => {
@@ -266,7 +297,7 @@ describe("the parts of a pass", () => {
       { onActivateStage },
     );
     await userEvent.click(screen.getByRole("button", { name: "Log of pass 1 work" }));
-    expect(onActivateStage).toHaveBeenCalledWith("working");
+    expect(onActivateStage).toHaveBeenCalledWith("working", 1);
     const review = screen.getByRole("button", { name: /^Log of pass 1 review\. .*no log yet/i });
     expect(review).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(review);

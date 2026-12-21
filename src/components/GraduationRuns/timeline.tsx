@@ -60,7 +60,7 @@ export interface TimelineProps {
   onTogglePass: (pass: number) => void;
   /** RTL-FR-LILR: the step to keep in view. */
   reveal: StepPlace | null;
-  onActivateStage: (stageId: string) => void;
+  onActivateStage: (stageId: string, pass?: number | null) => void;
   /** RTL-FR-BEPU: the progress line of the current turn, or null. */
   nowLine: ReactNode;
   /** RTL-FR-DARU: the task sentence and the check state of an apply run. */
@@ -70,6 +70,9 @@ export interface TimelineProps {
   proof: ReactNode;
   end: ReactNode;
 }
+
+/** RTL-FR-HGAS: the Log control of one phase, and of one pass where it has one. */
+type LogOf = (stageId: string, name: string, pass?: number) => ReactNode;
 
 /** One entry: its mark, its header, and what stands under it. */
 function Entry({
@@ -182,8 +185,14 @@ export function Timeline(props: TimelineProps) {
   const spent = restsOnSpentBudget(run, views);
   // A run with no findings ledger counts what its last review gave.
   const standing = openFindings(run).length || (current ? reviewFindingCount(current) : 0);
-  const log = (stageId: string, name: string) => (
-    <LogControl run={run} stageId={stageId} name={name} onActivateStage={onActivateStage} />
+  const log: LogOf = (stageId, name, pass) => (
+    <LogControl
+      run={run}
+      stageId={stageId}
+      name={name}
+      pass={pass}
+      onActivateStage={onActivateStage}
+    />
   );
   return (
     <section className="run-tl" aria-label="Passes and steps" data-testid="run-timeline">
@@ -210,13 +219,13 @@ export function Timeline(props: TimelineProps) {
             meta={
               <>
                 {causeOf(current, "work")}
-                {current.work === "working" && props.work?.atMs != null
-                  ? freshness(props.work.atMs, nowMs)
-                  : passDurationFor(run, current, nowMs, "work")}
+                {current.work === "working" &&
+                  props.work?.atMs != null &&
+                  freshness(props.work.atMs, nowMs)}
               </>
             }
             reveal={entryKey(current.pass, "work")}
-            log={log(PHASE_STAGE.work, `pass ${current.pass} ${words.work}`)}
+            log={log(PHASE_STAGE.work, `pass ${current.pass} ${words.work}`, current.pass)}
             testId="run-timeline-work"
           >
             <CarriedIn run={run} view={current} />
@@ -236,7 +245,7 @@ export function Timeline(props: TimelineProps) {
             words={reviewStateWords(current)}
             meta={causeOf(current, "review")}
             reveal={entryKey(current.pass, "review")}
-            log={log(PHASE_STAGE.review, `pass ${current.pass} ${words.review}`)}
+            log={log(PHASE_STAGE.review, `pass ${current.pass} ${words.review}`, current.pass)}
             testId="run-timeline-review"
           >
             <ReviewBody
@@ -322,16 +331,6 @@ function causeOf(view: PassView, phase: PhaseKind): string | null {
   return view[phase] === "stopped" ? view.cause : null;
 }
 
-/** RTL-FR-CSZH: the time of the pass, at its work once the turn has ended. */
-function passDurationFor(
-  run: GraduationRun,
-  view: PassView,
-  nowMs: number,
-  phase: PhaseKind,
-): string | null {
-  return view[phase] === "done" ? passDuration(run, view, nowMs) : null;
-}
-
 /** RTL-FR-NTFC, RTL-FR-EUKG: the steps of the current pass. */
 function CurrentSteps({
   run,
@@ -386,7 +385,7 @@ function EarlierPass({
 }: TimelineProps & {
   view: PassView;
   words: Record<PhaseKind, string>;
-  log: (stageId: string, name: string) => ReactNode;
+  log: LogOf;
 }) {
   const open = openPasses.has(view.pass);
   // RTL-FR-UHIU: a pass that was opened keeps its folds when it closes, so its
@@ -414,7 +413,7 @@ function EarlierPass({
         <div className="run-tl__opened" hidden={!open}>
           <div className="run-tl__phase">
             <span className="run-tl__phase-name">{words.work}</span>
-            {log(PHASE_STAGE.work, `pass ${view.pass} ${words.work}`)}
+            {log(PHASE_STAGE.work, `pass ${view.pass} ${words.work}`, view.pass)}
           </div>
           <CarriedIn run={run} view={view} />
           <RecordText summary="What this pass was asked to do" text={view.record?.task} />
@@ -431,7 +430,7 @@ function EarlierPass({
           ) : null}
           <div className="run-tl__phase" data-reveal={entryKey(view.pass, "review")}>
             <span className="run-tl__phase-name">{words.review}</span>
-            {log(PHASE_STAGE.review, `pass ${view.pass} ${words.review}`)}
+            {log(PHASE_STAGE.review, `pass ${view.pass} ${words.review}`, view.pass)}
           </div>
           <ReviewBody run={run} view={view} steps={null} nowMs={nowMs} profile={reviewProfile} />
           <RecordText summary="What the next turn was told" text={view.record?.nextInstruction} />

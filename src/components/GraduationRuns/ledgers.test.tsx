@@ -82,7 +82,7 @@ describe("the findings ledger", () => {
       onReveal,
     );
     const row = screen.getByRole("button", {
-      name: `R1.1. ${long}. open. still open after 1 review`,
+      name: `R1.1. ${long} open. still open after 1 review`,
     });
     await userEvent.click(row);
     expect(onReveal).toHaveBeenCalledWith(expect.objectContaining({ id: "R1.1", pass: 1 }));
@@ -130,13 +130,26 @@ describe("the conflicts ledger", () => {
       { live: true, steps: steps([milestone("M", "in_progress", item("Join", "in_progress", "C1"))]) },
     );
     const region = screen.getByRole("region", { name: "Conflicts" });
-    expect(region).toHaveTextContent("2 · 3 paths changed in all");
+    expect(region).toHaveTextContent("2 conflicts · 3 paths changed in all");
     expect(within(region).getAllByRole("listitem")).toHaveLength(2);
     expect(screen.getByTestId("run-conflict-C1")).toHaveTextContent(
       "C1a.tssettlingmain: deleted · stream: updated",
     );
     expect(screen.getByTestId("run-conflict-C2")).toHaveTextContent("unresolved");
     expect(region).toHaveTextContent("The agent reports these states until a review is ready.");
+  });
+
+  it("RTL-FR-BOGV: a pull run names its upstream as the other side", () => {
+    show(
+      makeMergeRun("m1", "working", {
+        merge: {
+          conflicts: [conflict("a.ts")],
+          pull: { branch: "main", upstream: "origin/main", worktreePath: "/w", strategy: "merge" },
+        },
+      }),
+    );
+    expect(screen.getByTestId("run-conflict-C1")).toHaveTextContent("main: updated · origin/main: updated");
+    expect(screen.getByTestId("run-conflicts-ledger")).toHaveTextContent("1 conflict ·");
   });
 
   it("RTL-FR-XUCR: after a ready review the states are the review's", () => {

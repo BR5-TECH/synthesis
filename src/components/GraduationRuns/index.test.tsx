@@ -152,11 +152,12 @@ describe("the run region", () => {
       }),
     ]);
     await open();
+    // Everything else about the run still renders.
+    expect(await screen.findByTestId("graduation-provenance")).toBeInTheDocument();
     expect(screen.queryByTestId("run-pass-strip")).toBeNull();
     expect(screen.queryByTestId("run-timeline")).toBeNull();
     expect(screen.queryByTestId("run-progress")).toBeNull();
-    // Everything else about the run still renders.
-    expect(await screen.findByTestId("graduation-provenance")).toBeInTheDocument();
+    expect(screen.queryByTestId("run-findings-ledger")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Changed · 1 path" }));
     expect(leafPaths(screen.getByTestId("graduation-changes"))).toEqual(["src/a.ts"]);
     expect(screen.getByTestId("graduation-condition")).toHaveTextContent(

@@ -102,7 +102,7 @@ function LedgerRow({
       <button
         type="button"
         className="run-ledger__row"
-        aria-label={[`${held.id}. ${held.finding.description}`, words, still]
+        aria-label={[`${held.id}. ${held.finding.description.trim().replace(/\.$/, "")}`, words, still]
           .filter(Boolean)
           .join(". ")}
         data-testid={`run-finding-${held.id}`}

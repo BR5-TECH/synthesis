@@ -93,13 +93,16 @@ export function LogControl({
   run,
   stageId,
   name,
+  pass = null,
   onActivateStage,
 }: {
   run: GraduationRun;
   stageId: string;
   /** What the log is of, for the accessible name: `pass 2 review`. */
   name: string;
-  onActivateStage: (stageId: string) => void;
+  /** The pass whose log it opens, or null for the queue and the end. */
+  pass?: number | null;
+  onActivateStage: (stageId: string, pass?: number | null) => void;
 }) {
   const stage = stagesWithLogAccess(stageDescriptorsFor(run), run.logs).find(
     (held) => held.id === stageId,
@@ -115,7 +118,7 @@ export function LogControl({
       title={reason ?? undefined}
       data-testid={`run-timeline-log-${stageId}`}
       onClick={() => {
-        if (!reason) onActivateStage(stageId);
+        if (!reason) onActivateStage(stageId, pass);
       }}
     >
       Log

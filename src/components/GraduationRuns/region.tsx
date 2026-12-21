@@ -118,7 +118,7 @@ export interface RunRegionProps {
   /** GRU-FR-QLRQ: opens a project settings section. */
   onOpenSettings?: (address: string) => void;
   /** GLW-FR-ALZI: the author activated a stage that holds a log. */
-  onActivateStage: (stageId: string) => void;
+  onActivateStage: (stageId: string, pass?: number | null) => void;
   /** GEA-FR-VIPR: the backend accepted an answer set. */
   onAnswered: () => void;
   /** GRT-FR-XHLN: the run an accepted restart created. */

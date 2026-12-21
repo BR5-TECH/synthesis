@@ -132,8 +132,9 @@ export function PassStrip({
   const passes = stripPasses(run, views);
   const proof = proofEntryState(run);
   const end = endEntryState(run, views);
-  // RTL-FR-FDNN: a merge run ends with its own merge, whatever the host is.
-  const merge = run.merge ? undefined : mergeStep;
+  // RTL-FR-FDNN: a merge run ends with its own merge, whatever the host is, and
+  // a run that failed or was discarded leaves nothing to merge.
+  const merge = run.merge || end === "failed" || end === "stopped" ? undefined : mergeStep;
   return (
     <ol className="run-strip" aria-label="Passes" data-testid="run-pass-strip">
       {passes.map(({ pass, view, last }) => {
@@ -248,6 +249,8 @@ function proofWords(state: EntryState): string {
       return "saved";
     case "failed":
       return "missing";
+    case "stopped":
+      return "stopped";
     default:
       return "after the review";
   }

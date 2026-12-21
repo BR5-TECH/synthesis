@@ -16,8 +16,10 @@ import {
   minutesLabel,
   revisionMarks,
   stepState,
+  stepStateLabel,
   type RevisionMarks,
   type StepPlace,
+  type StepState,
   type TurnItem,
   type TurnMilestone,
   type TurnSteps,
@@ -70,6 +72,19 @@ function DroppedRow({ title, steps }: { title: string; steps: TurnSteps }) {
   );
 }
 
+/**
+ * RTL-FR-UEBR: the word of a state whose mark does not tell it apart. `StepMark`
+ * says every state to assistive technology.
+ */
+function StepWord({ state }: { state: StepState }) {
+  if (state === "waiting" || state === "active" || state === "done") return null;
+  return (
+    <span className="run-tl__step-meta" aria-hidden="true">
+      {stepStateLabel(state)}
+    </span>
+  );
+}
+
 function ActiveTime({ sinceMs, nowMs }: { sinceMs: number | null; nowMs: number }) {
   if (sinceMs === null) return null;
   return <span className="run-tl__step-meta">{minutesLabel(sinceMs, nowMs)}</span>;
@@ -103,11 +118,7 @@ function ItemRow({
         {marks?.isNew(item.title) && <NewMark steps={props.steps} />}
         {/* RTL-FR-QHCK: how long an active item has been active. */}
         {state === "active" && <ActiveTime sinceMs={item.sinceMs} nowMs={props.nowMs} />}
-        {(state === "skipped" || state === "not_finished") && (
-          <span className="run-tl__step-meta" aria-hidden="true">
-            {state === "skipped" ? "skipped" : "not finished"}
-          </span>
-        )}
+        <StepWord state={state} />
       </span>
       {active && props.nowLine}
     </li>
@@ -167,11 +178,7 @@ export function StepList(props: StepListProps) {
               {state === "active" && !items.some((item) => item.status === "in_progress") && (
                 <ActiveTime sinceMs={milestone.sinceMs} nowMs={nowMs} />
               )}
-              {(state === "skipped" || state === "not_finished") && (
-                <span className="run-tl__step-meta" aria-hidden="true">
-                  {state === "skipped" ? "skipped" : "not finished"}
-                </span>
-              )}
+              <StepWord state={state} />
               {counts.total > 0 && (
                 <span className="run-tl__step-count">
                   {counts.done}/{counts.total}

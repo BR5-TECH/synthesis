@@ -238,7 +238,9 @@ export function stripPasses(run: GraduationRun, views: readonly PassView[]): Str
   const limit = Math.max(floor, run.checkpoint?.passLimit ?? 0);
   const now = views[views.length - 1]?.pass ?? floor;
   const first = Math.min(floor, now);
-  const end = Math.max(limit, now);
+  // A run that ended makes no other pass.
+  const ended = ["completed", "failed", "discarded"].includes(run.state);
+  const end = ended ? now : Math.max(limit, now);
   return Array.from({ length: end - first + 1 }, (_, at) => first + at).map((pass) => ({
     pass,
     view: views.find((view) => view.pass === pass) ?? null,

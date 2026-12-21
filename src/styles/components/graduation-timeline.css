@@ -63,7 +63,7 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
 .run-strip__top,
 .run-strip__line { display: flex; justify-content: space-between; gap: var(--sp-2); min-width: 0; }
 .run-strip__name { font-weight: var(--fw-semi); }
-.run-strip__time { color: var(--fg-3); white-space: nowrap; }
+.run-strip__time { color: var(--fg-2); white-space: nowrap; }
 .run-strip__words { color: var(--fg-2); }
 .run-strip__line { flex-wrap: wrap; color: var(--fg-2); font-size: var(--fs-ui-xs); }
 .run-strip__phase { display: inline-flex; align-items: center; gap: var(--sp-1); }
@@ -134,7 +134,7 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
 .run-tl__mark[data-state="revise"] { background: var(--warn-soft); color: var(--log-warn); }
 .run-tl__mark[data-state="question"] { color: var(--warn); }
 .run-tl__mark[data-state="stopped"],
-.run-tl__mark[data-state="blocked"] { color: var(--fg-3); }
+.run-tl__mark[data-state="blocked"] { color: var(--fg-2); }
 .run-tl__mark[data-state="failed"] { color: var(--danger); }
 
 .run-tl__head,
@@ -151,7 +151,7 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
 .run-tl__words[data-state="revise"],
 .run-tl__words[data-state="question"] { color: var(--log-warn); }
 .run-tl__words[data-state="failed"] { color: var(--danger); }
-.run-tl__meta { margin-left: auto; color: var(--fg-3); }
+.run-tl__meta { margin-left: auto; color: var(--fg-2); }
 .run-tl__toggle {
   display: inline-flex;
   align-items: center;
@@ -252,7 +252,7 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
   gap: var(--sp-1-5);
   min-height: 24px;
   padding: 2px var(--sp-1);
-  color: var(--fg-3);
+  color: var(--fg-2);
 }
 /* The title takes the width that is left, so what follows it stays at the end
    of the row and a long title wraps in its own column. */
@@ -261,7 +261,7 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
 .run-tl__milestone[data-state="active"] > .run-tl__step-row .run-tl__step-title { font-weight: var(--fw-semi); }
 .run-tl__step[data-state="active"] { border-radius: var(--r-sm); background: var(--bg-active); }
 .run-tl__step[data-state="active"] .run-tl__step-title { color: var(--fg-1); }
-[data-state="skipped"] > .run-tl__step-row .run-tl__step-title { color: var(--fg-3); text-decoration: line-through; }
+[data-state="skipped"] > .run-tl__step-row .run-tl__step-title { color: var(--fg-2); text-decoration: line-through; }
 .run-tl__step-mark {
   flex: none;
   width: 14px;
@@ -270,7 +270,7 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--fg-3);
+  color: var(--fg-2);
 }
 .run-tl__step-mark[data-state="done"] { color: var(--ok); }
 .run-tl__step-mark[data-state="unresolved"] { color: var(--log-warn); }
@@ -284,14 +284,14 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
   border-radius: 50%;
 }
 .run-tl__step-meta,
-.run-tl__step-count { flex: none; color: var(--fg-3); }
+.run-tl__step-count { flex: none; color: var(--fg-2); }
 .run-tl__step-count { font-variant-numeric: tabular-nums; }
 .run-tl__new {
   flex: none;
   padding: 0 var(--sp-1);
   border-radius: var(--r-xs);
   background: var(--accent-soft);
-  color: var(--accent-press);
+  color: var(--fg-1);
   font-size: var(--fs-ui-xs);
 }
 .run-tl__fold {
@@ -310,6 +310,8 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
 }
 .run-tl__fold:hover { background: var(--bg-hover); }
 /* RTL-FR-BEPU: the progress line under the step that is active. */
+/* The active row has a tone of its own, on which the third text tone is too weak. */
+.run-tl .graduation__progress-label { color: var(--fg-2); }
 .run-tl__recheck .graduation__progress { flex-basis: 100%; }
 .run-tl .graduation__progress { padding: 0 var(--sp-1) var(--sp-1) calc(14px + var(--sp-2-5)); }
 
@@ -361,15 +363,15 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
 }
 .run-tl__severity[data-severity="critical"],
 .run-tl__severity[data-severity="major"] { background: var(--warn-soft); }
-.run-tl__card-path { max-width: 100%; color: var(--fg-3); overflow-wrap: anywhere; }
+.run-tl__card-path { max-width: 100%; color: var(--fg-2); overflow-wrap: anywhere; }
 .run-tl p.run-tl__correction { margin-top: var(--sp-1); white-space: pre-wrap; overflow-wrap: anywhere; }
-.run-tl__correction-label { color: var(--fg-3); }
+.run-tl__correction-label { color: var(--fg-2); }
 
 /* ---------- Ledgers (RTL-FR-KNAT through RTL-FR-XUCR) ---------- */
 .run-ledger { display: flex; flex-direction: column; gap: var(--sp-2); }
 .run-ledger__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
 .run-ledger__head h4 { margin: 0; }
-.run-ledger__meta { color: var(--fg-3); }
+.run-ledger__meta { color: var(--fg-2); }
 .run-ledger__bar { display: flex; gap: 2px; height: 6px; }
 .run-ledger__bar > span { flex: 1 1 0; border-radius: var(--r-full); background: var(--border-3); }
 .run-ledger__bar > [data-state="verified"] { background: var(--ok); }
@@ -378,7 +380,7 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
 .run-ledger__bar > [data-state="open"] { background: var(--warn); }
 .run-ledger__bar > [data-state="advisory"] { background: var(--fg-4); }
 .run-ledger p.run-ledger__counts { color: var(--fg-1); }
-.run-ledger p.run-ledger__foot { color: var(--fg-3); }
+.run-ledger p.run-ledger__foot { color: var(--fg-2); }
 .run-ledger__group { display: flex; flex-direction: column; }
 .run-ledger__row,
 .run-ledger__conflict {
@@ -417,7 +419,7 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
 .run-ledger__still,
 .run-ledger__fate { flex-basis: 100%; padding-left: 4.5ch; }
 .run-ledger__still { color: var(--log-warn); }
-.run-ledger__fate { color: var(--fg-3); overflow-wrap: anywhere; }
+.run-ledger__fate { color: var(--fg-2); overflow-wrap: anywhere; }
 .run-ledger__dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--border-3); }
 .run-ledger__dot[data-state="verified"],
 .run-ledger__dot[data-state="reviewed"] { background: var(--ok); }

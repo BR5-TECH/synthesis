@@ -303,6 +303,15 @@ describe("the passes in order", () => {
     ).toEqual(["4*", "5", "6 last"]);
   });
 
+  it("RTL-FR-OREM: a run that ended shows no pass after the last one it made", () => {
+    const passes = [makePass({ status: "passed", verdict: "ready" })];
+    for (const state of ["completed", "failed", "discarded"] as const) {
+      expect(strip(at(state, "done", passes))).toEqual(["1*"]);
+    }
+    // One that rests can still make another.
+    expect(strip(at("awaiting_author", "review", [revised(1)]))).toHaveLength(4);
+  });
+
   it("RTL-FR-OREM: a window of one pass names no last pass, and the pass of the run always shows", () => {
     const one = { checkpoint: { passFloor: 1, passLimit: 1 } };
     expect(strip(at("working", "working", [makePass()], one))).toEqual(["1*"]);

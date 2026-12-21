@@ -169,7 +169,8 @@
 
 /* FRT-FR-GMSZ: the main column. */
 .fac-run__main { background: var(--bg-canvas); }
-.fac-run__scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-4) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); }
+/* The run region keeps its foot bar at the bottom edge here too (GRU-FR-OZAR). */
+.fac-run__scroll { flex: 1; min-height: 0; overflow: auto; scroll-padding-bottom: 56px; padding: var(--sp-4) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); }
 .fac-run__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .fac-run__title { margin: 0; font-size: var(--fs-ui-title); font-weight: 600; color: var(--fg-1); }
 .fac-run__meta { font-family: var(--font-mono); font-size: var(--fs-ui-sm); color: var(--fg-3); }

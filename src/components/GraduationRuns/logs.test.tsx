@@ -16,6 +16,7 @@ import userEvent from "@testing-library/user-event";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
+import { resetLogBufferForTest } from "../../logging";
 import { resetAppPreferencesCache } from "../../state/appPreferences";
 import { forgetEveryDraft } from "../../state/escalationDrafts";
 import { forgetEverything } from "../../state/graduationSelection";
@@ -94,6 +95,7 @@ beforeEach(() => {
   listened.mockReset();
   listened.mockImplementation(async () => () => {});
   resetAppPreferencesCache();
+  resetLogBufferForTest();
   forgetEverything();
   forgetEveryDraft();
 });

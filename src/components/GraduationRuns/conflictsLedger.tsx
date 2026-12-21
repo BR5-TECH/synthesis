@@ -32,7 +32,7 @@ export function ConflictsLedger({
       <div className="run-ledger__head">
         <h4 className="t-eyebrow">Conflicts</h4>
         <span className="run-ledger__meta">
-          {conflicts.length} · {inAll}
+          {conflicts.length === 1 ? "1 conflict" : `${conflicts.length} conflicts`} · {inAll}
         </span>
       </div>
       <ul className="run-ledger__group">

@@ -179,7 +179,7 @@ describe("a review with a verdict", () => {
     const pass = revised(2, ["R2.1"], {
       rationale: "The lock is <b>slow</b>.",
       priorFindings: [
-        { id: "R1.1", status: "unresolved", note: "It still sleeps." },
+        { id: "R1.1", status: "unresolved", note: "It <i>still</i> sleeps." },
         { id: "R1.2", status: "resolved", note: "Not shown." },
       ],
     });
@@ -191,12 +191,12 @@ describe("a review with a verdict", () => {
     const reason = screen.getByTestId("run-timeline-rationale") as HTMLDetailsElement;
     expect(reason.open).toBe(false);
     expect(reason).toHaveTextContent("Why the review asked for a revisionThe lock is <b>slow</b>.");
-    expect(container.querySelector("b")).toBeNull();
+    expect(container.querySelector("b, i")).toBeNull();
     expect(rows()).toEqual([
       ["R1.1", "still open"],
       ["R1.2", "resolved"],
     ]);
-    expect(container).toHaveTextContent("It still sleeps.");
+    expect(container).toHaveTextContent("It <i>still</i> sleeps.");
     expect(container).not.toHaveTextContent("Not shown.");
     expect(screen.getAllByTestId("graduation-finding")).toHaveLength(1);
   });
@@ -219,7 +219,7 @@ describe("a review with a verdict", () => {
           kind: "plan",
           description: "The plan names <i>no</i> lock.",
           affectedFiles: ["src/a.ts", "src/b.ts", "src/c.ts"],
-          correction: "Add it.\nThen test.",
+          correction: "Add <i>it</i>.\nThen test.",
         }),
         finding("R1.2", { affectedFiles: [] }),
       ],
@@ -227,7 +227,7 @@ describe("a review with a verdict", () => {
     const { container } = review(runAt("awaiting_author", pass));
     const [first, second] = screen.getAllByTestId("graduation-finding");
     expect(first).toHaveTextContent("R1.1The plan names <i>no</i> lock.Criticalabout the plansrc/a.ts +2");
-    expect(first).toHaveTextContent("Correction: Add it. Then test.");
+    expect(first).toHaveTextContent("Correction: Add <i>it</i>. Then test.");
     const path = first.querySelector(".run-tl__card-path")!;
     expect(path.querySelector(".sr-only")).toHaveTextContent("src/a.ts, src/b.ts, src/c.ts");
     expect(container.querySelector("i")).toBeNull();

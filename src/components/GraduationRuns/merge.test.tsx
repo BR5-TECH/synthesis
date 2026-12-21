@@ -371,7 +371,7 @@ describe("the paths a merge changes (RTL-FR-BOGV)", () => {
     );
 
     const list = screen.getByTestId("run-conflicts-ledger");
-    expect(list.textContent).toMatch(/2 · 4 paths changed in all/);
+    expect(list.textContent).toMatch(/2 conflicts · 4 paths changed in all/);
     const first = within(list).getByTestId("run-conflict-C1");
     expect(first).toHaveTextContent("a/x.md");
     expect(first).toHaveTextContent("main: updated · stream: deleted");

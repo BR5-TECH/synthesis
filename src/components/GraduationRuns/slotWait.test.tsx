@@ -5,10 +5,11 @@ import userEvent from "@testing-library/user-event";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
+import { resetLogBufferForTest } from "../../logging";
 import { resetAppPreferencesCache } from "../../state/appPreferences";
 import { forgetEveryDraft } from "../../state/escalationDrafts";
 import { forgetEverything } from "../../state/graduationSelection";
-import { makeQueue, makeRun } from "../../test/graduationFixtures";
+import { makeLogPage, makeQueue, makeRun } from "../../test/graduationFixtures";
 import type { GraduationCapacity, GraduationQueue } from "../../types";
 import { GraduationRuns } from ".";
 
@@ -45,6 +46,8 @@ beforeEach(() => {
         return { graduationRailWidthFraction: 0.2 };
       case "list_work_streams":
         return [];
+      case "read_graduation_logs":
+        return makeLogPage();
       default:
         return undefined;
     }
@@ -52,6 +55,7 @@ beforeEach(() => {
   listened.mockReset();
   listened.mockImplementation(async () => () => {});
   resetAppPreferencesCache();
+  resetLogBufferForTest();
   forgetEverything();
   forgetEveryDraft();
 });

@@ -27,6 +27,7 @@ import {
   type StepPlace,
 } from "../../state/graduation";
 import type { GraduationRun } from "../../types";
+import { bringIntoView } from "./bringIntoView";
 import { ConflictsLedger } from "./conflictsLedger";
 import { FindingsLedger } from "./findingsLedger";
 import { PassStrip, type MergeStep } from "./passStrip";
@@ -38,7 +39,7 @@ import { useMinuteTick, usePastSteps, useRevision, useSteps } from "./useSteps";
 
 export interface RunTimelineProps {
   run: GraduationRun;
-  onActivateStage: (stageId: string) => void;
+  onActivateStage: (stageId: string, pass?: number | null) => void;
   /** What stands between the strip and the timeline: the steering, a question. */
   between?: ReactNode;
   /** RTL-FR-GIHW: the path lists and the Escalations log, after the ledgers. */
@@ -48,6 +49,15 @@ export interface RunTimelineProps {
   end: ReactNode;
   mergeStep?: MergeStep;
   reviewProfile?: string | null;
+}
+
+/** RTL-FR-PEZC, RTL-FR-LILR: what to bring into view, and how often asked. */
+interface Target {
+  key: string;
+  place: StepPlace | null;
+  /** RTL-FR-NVFD: a pass that closed, whose header is all there is to see. */
+  closed: boolean;
+  seq: number;
 }
 
 export function RunTimeline({
@@ -83,21 +93,16 @@ export function RunTimeline({
   const nowMs = useMinuteTick(!turnHasEnded(run));
 
   const [openPasses, setOpenPasses] = useState<ReadonlySet<number>>(() => new Set());
-  /** RTL-FR-PEZC, RTL-FR-LILR: what to bring into view, and how often asked. */
-  const [target, setTarget] = useState<{ key: string; place: StepPlace | null; seq: number } | null>(
-    null,
-  );
+  const [target, setTarget] = useState<Target | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const bring = useCallback((key: string, place: StepPlace | null = null) => {
-    setTarget((held) => ({ key, place, seq: (held?.seq ?? 0) + 1 }));
+  const bring = useCallback((key: string, place: StepPlace | null = null, closed = false) => {
+    setTarget((held) => ({ key, place, closed, seq: (held?.seq ?? 0) + 1 }));
   }, []);
-  // The parts that open for the target change the layout first. "nearest" moves
-  // nothing while the target is already in view.
+  // The parts that open for the target change the layout first.
   useLayoutEffect(() => {
     if (target === null) return;
-    rootRef.current
-      ?.querySelector(`[data-reveal="${target.key}"]`)
-      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    const node = rootRef.current?.querySelector(`[data-reveal="${target.key}"]`);
+    if (node) bringIntoView(node, target.closed);
   }, [target]);
 
   // RTL-FR-LILR: a step of the pass before means nothing in this one.
@@ -120,12 +125,17 @@ export function RunTimeline({
       return next;
     });
   };
+  /** Opens a pass. One that is open already is read again if its read failed. */
+  const unfold = (which: number) => {
+    if (openPasses.has(which)) load(which);
+    else setOpen(which, true);
+  };
   const openPass = (which: number) => {
     if (which === pass) {
       bring(entryKey(which, current?.review === "waiting" ? "work" : "review"));
       return;
     }
-    if (!openPasses.has(which)) setOpen(which, true);
+    unfold(which);
     bring(entryKey(which));
   };
 
@@ -137,7 +147,7 @@ export function RunTimeline({
       bring(stepKey(pass, place), place);
       return;
     }
-    if (finding.pass !== pass && !openPasses.has(finding.pass)) setOpen(finding.pass, true);
+    if (finding.pass !== pass) unfold(finding.pass);
     bring(entryKey(finding.pass, "review"));
   };
 
@@ -186,10 +196,11 @@ export function RunTimeline({
           past={past}
           openPasses={openPasses}
           onTogglePass={(which) => {
-            setOpen(which, !openPasses.has(which));
+            const closes = openPasses.has(which);
+            setOpen(which, !closes);
             // RTL-FR-NVFD: a long pass that closes can leave its header above
             // the visible part.
-            bring(entryKey(which));
+            bring(entryKey(which), null, closes);
           }}
           reveal={revealed}
           onActivateStage={onActivateStage}

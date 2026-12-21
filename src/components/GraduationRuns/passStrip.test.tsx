@@ -108,6 +108,14 @@ describe("the boxes of the strip", () => {
     pending.unmount();
 
     const ready = makePass({ status: "passed", verdict: "ready" });
+    const stopped = strip(
+      runAt("interrupted", [ready], {
+        proof: { state: "pending" } as never,
+        checkpoint: { resumePart: "proof" },
+      }),
+    );
+    expect(box("proof")).toHaveTextContent("Proofstopped");
+    stopped.unmount();
     const done = strip(runAt("completed", [ready], { proof: { state: "saved" } as never }));
     expect(box("proof")).toHaveTextContent("Proofsaved");
     expect(box("end")).toHaveTextContent("Donethe run is complete");
@@ -124,6 +132,12 @@ describe("the boxes of the strip", () => {
     expect(box("merge")).toHaveTextContent("Mergeyou decide");
     expect(box("merge").tagName).toBe("DIV");
     waiting.unmount();
+
+    // A run that failed leaves nothing to merge.
+    const failed = strip(runAt("failed", [makePass()]), { mergeStep: { onOpen: null } });
+    expect(screen.queryByTestId("run-strip-merge")).toBeNull();
+    expect(box("end")).toHaveTextContent("the run failed");
+    failed.unmount();
 
     strip(runAt("completed", [makePass({ verdict: "ready" })]), { mergeStep: { onOpen } });
     await userEvent.click(screen.getByRole("button", { name: /Merge/ }));
@@ -176,6 +190,9 @@ describe("the bar and the line of a pass", () => {
     expect(part(ended({ status: "passed", verdict: "ready" }))).toEqual(["done", "done"]);
     expect(part(ended({ status: "passed", verdict: "revise", advisory: true }))).toEqual(["done", "done"]);
     expect(part(runAt("awaiting_author", [revised(1)]))).toEqual(["done", "revise"]);
+    const stopped = runAt("interrupted", [makePass()]);
+    stopped.observability!.currentStage = "review";
+    expect(part(stopped)).toEqual(["done", "stopped"]);
   });
 
   it("RTL-FR-LNPK: the review says next, how much it re-checked, its findings, or ready", () => {

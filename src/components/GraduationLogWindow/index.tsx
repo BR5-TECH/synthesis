@@ -41,6 +41,8 @@ export interface GraduationLogWindowProps {
   run: GraduationRun;
   /** GLW-FR-BWOS: the stage descriptor the row passed. It is not changed here. */
   stage: ProgressStage;
+  /** GLW-FR-ELJO: the pass that the opener names, or null for the newest one. */
+  pass?: number | null;
   onClose: () => void;
   /** GLW-FR-OOYK: where focus returns when the window closes. */
   returnFocus?: HTMLElement | null;
@@ -49,6 +51,7 @@ export interface GraduationLogWindowProps {
 export function GraduationLogWindow({
   run,
   stage,
+  pass = null,
   onClose,
   returnFocus,
 }: GraduationLogWindowProps) {
@@ -57,7 +60,7 @@ export function GraduationLogWindow({
   // GLW-FR-XZQM: the opening selection is settled once, from the activity
   // index the run record already carries, and no later growth of it moves it.
   const [selectedKey, setSelectedKey] = useState<string | null>(
-    () => openingEntry(run, stage.id)?.key ?? null,
+    () => openingEntry(run, stage.id, pass)?.key ?? null,
   );
   const selected =
     entries.find((entry) => entry.key === selectedKey) ?? entries[0] ?? null;

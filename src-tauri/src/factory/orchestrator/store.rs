@@ -59,6 +59,15 @@ pub struct ChangeLink {
     pub change: String,
 }
 
+/// FOR-FR-KZHC: a draft that the Factory state records for one feature, and
+/// that no plan item links yet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnpublishedChangeRequest {
+    pub feature_id: String,
+    pub draft_id: String,
+}
+
 /// FOR-FR-KNKB: the profile overrides of one item.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -105,6 +114,9 @@ pub struct StateFile {
     pub reviews: Vec<HldReview>,
     #[serde(default)]
     pub change_links: Vec<ChangeLink>,
+    /// FOR-FR-KZHC.
+    #[serde(default)]
+    pub unpublished: Vec<UnpublishedChangeRequest>,
     #[serde(default)]
     pub profiles: Vec<ProfileOverride>,
     #[serde(default)]
@@ -259,6 +271,13 @@ pub fn lock_for(project_key: &str) -> Arc<Mutex<()>> {
 /// start can read and write the state while it holds it (FOR-FR-VCOV).
 pub fn start_lock_for(project_key: &str) -> Arc<Mutex<()>> {
     lock_for(&format!("start:{project_key}"))
+}
+
+/// FOR-FR-JWAH: the lock that each publication of a change request of the
+/// project holds from its check to the removal of its record, so two calls
+/// never create two tasks for one draft.
+pub fn publish_lock_for(project_key: &str) -> Arc<Mutex<()>> {
+    lock_for(&format!("publish:{project_key}"))
 }
 
 /// FOR-FR-CIIC: the lock that each Factory merge of the project holds around

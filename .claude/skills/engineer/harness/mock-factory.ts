@@ -16,10 +16,17 @@
  * code (`unknown_draft`, `unknown_change`, `not_approvable`), and
  * `?factoryStoriesFlow` serves the stories of a feature from a Flow
  * description (RMP-FR-WOTA). `set_factory_limit` keeps the limits it is given
- * (FRG-FR-DEIV) and refuses as SPL-FR-OPOU says.
+ * (FRG-FR-DEIV) and refuses as SPL-FR-OPOU says. `publish_change_request`
+ * refuses with `publish_unsupported` unless the plan is on GitHub
+ * (`?deliveryGithub`); there it creates the task under the feature.
  */
 
+import { deliveryIsGithub } from "./mock-delivery";
 import { NOT_HANDLED } from "./mock-github-polling";
+import { createGithubTask } from "./mock-github-plan";
+
+/** The names of the drafts of `mock-core.ts` that a change request can publish. */
+const DRAFT_NAMES: Record<string, string> = { "d-2": "Comments export" };
 
 const flag = (name: string) => new URLSearchParams(location.search).has(name);
 
@@ -116,6 +123,8 @@ let state: Item = {
   queueProposals: [
     { id: "qp-1", change: [{ kind: "add_edge", from: "t2", to: "t3" }], agentId: "planner", commentRef: "c-1", planRevision: "rev-1", at: minutesAgo(20) },
   ],
+  // FOR-FR-OBVS: one draft of Card capture that is not a task yet.
+  unpublished: [{ featureId: "f1", draftId: "d-2" }],
   roles: { planning: null, floor: null, reconcile: null, architecture: null },
 };
 
@@ -448,6 +457,28 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       const done = setItem(a.itemId, { changeRequest: a.changeRequest });
       changed();
       return done;
+    }
+    case "publish_change_request": {
+      // FOR-FR-NVRM / FOR-FR-EWIO: the draft becomes a new task of the feature, linked to it.
+      const known = state.unpublished.some((u: Item) => u.featureId === a.featureId && u.draftId === a.draftId);
+      if (!known) return Promise.reject({ code: "unknown_draft", message: "Not a change request of this feature." });
+      // FOR-FR-NVRM: only a plan on GitHub takes a published change request; run with `?deliveryGithub`.
+      if (!deliveryIsGithub()) {
+        return Promise.reject({ code: "publish_unsupported", message: "Only a plan on GitHub takes a published change request." });
+      }
+      // FOR-FR-EWIO: the task is created in the feature, so the plan shows it under the feature.
+      const feature = state.items.find((i: Item) => i.itemId === a.featureId);
+      const taskId = createGithubTask(DRAFT_NAMES[a.draftId] ?? a.draftId, a.featureId, "", a.draftId);
+      const task = item(taskId, "task", "not_approved", {
+        approval: "proposed",
+        hld: feature?.hld ?? [],
+        changeRequest: draft(a.draftId),
+      });
+      state.unpublished = state.unpublished.filter((u: Item) => u.draftId !== a.draftId);
+      state.items.push(task);
+      state.order.push(task.itemId);
+      changed();
+      return task;
     }
     case "set_factory_item_profile": {
       // FOR-FR-TFKN: a profile change keeps the approval and adds no marker.

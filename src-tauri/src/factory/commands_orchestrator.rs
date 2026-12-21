@@ -58,6 +58,23 @@ pub fn link_change_request(
     ops_items::link_change_request_impl(&app, &BUFFER, &LiveEffects, &item_id, change_request)
 }
 
+/// FOR-FR-NVRM, FOR-FR-EWIO: `"publish change request (feature_id, draft_id)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn publish_change_request(
+    app: AppHandle,
+    feature_id: String,
+    draft_id: String,
+) -> Result<FactoryItem, FactoryError> {
+    super::orchestrator::ops_publish::publish_change_request_impl(
+        &app,
+        &BUFFER,
+        &LiveEffects,
+        &feature_id,
+        &draft_id,
+    )
+}
+
 /// FOR-FR-MSQP: `"set factory autonomy (scope, level)"`.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]

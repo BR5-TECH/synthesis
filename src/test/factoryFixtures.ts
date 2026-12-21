@@ -85,6 +85,7 @@ export function factoryState(extra: Partial<FactoryState> = {}): FactoryState {
     ],
     order: ["t1", "x1", "t2", "t3", "t4", "x2"],
     queueProposals: [],
+    unpublished: [],
     roles: { planning: null, floor: null, reconcile: null, architecture: null },
     ...extra,
   };

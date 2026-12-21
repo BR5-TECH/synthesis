@@ -13,6 +13,7 @@ pub mod model;
 pub mod oplog;
 pub mod ops_control;
 pub mod ops_items;
+pub mod ops_publish;
 pub mod plan;
 pub mod queue_change;
 pub mod recompute;
@@ -35,6 +36,8 @@ mod tests_github;
 mod tests_merge;
 #[cfg(test)]
 mod tests_ops;
+#[cfg(test)]
+mod tests_publish;
 #[cfg(test)]
 mod tests_start;
 #[cfg(test)]

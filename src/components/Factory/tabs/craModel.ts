@@ -30,10 +30,32 @@ export function badgeClass(badge: CrBadge): string {
   }
 }
 
-/** CRA-FR-DICC: `N change requests · N approved`. */
-export function countLine(items: readonly FactoryItem[]): string {
+/** CRA-FR-DICC: `N change requests · N approved`, then `· N not published` where any. */
+export function countLine(items: readonly FactoryItem[], unpublished = 0): string {
   const approved = items.filter((i) => crBadge(i) === "approved").length;
-  return `${items.length} ${items.length === 1 ? "change request" : "change requests"} · ${approved} approved`;
+  const line = `${items.length} ${items.length === 1 ? "change request" : "change requests"} · ${approved} approved`;
+  return unpublished > 0 ? `${line} · ${unpublished} not published` : line;
+}
+
+/** CRA-FR-RCBB: the row id of an unpublished change request, apart from each item id. */
+export const unpublishedRowId = (draftId: string): string => `draft:${draftId}`;
+
+/** CRA-FR-RCBB: the draft id of an unpublished row id, or null for a task row. */
+export const draftOfRowId = (rowId: string | null): string | null =>
+  rowId?.startsWith("draft:") ? rowId.slice("draft:".length) : null;
+
+/** CRA-FR-KQLN: a refusal of a publication, in words. */
+export function publishRefusal(reason: unknown): string {
+  switch (factoryErrorCode(reason)) {
+    case "publish_unsupported":
+      return "This plan is not on GitHub.";
+    case "unknown_draft":
+      return "This draft is no longer a change request of this feature.";
+    case "link_failed":
+      return "The task is created, and its draft link failed. Link the draft with Link change request….";
+    default:
+      return "The publication was refused.";
+  }
 }
 
 /** Whether a row waits for an approval of the author. */

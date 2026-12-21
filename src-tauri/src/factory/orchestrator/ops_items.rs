@@ -32,7 +32,7 @@ fn not_approvable() -> FactoryError {
 }
 
 /// The item of the snapshot, or `unknown_item`.
-fn item_of(snapshot: &Snapshot, item_id: &str) -> Result<FactoryItem, FactoryError> {
+pub(super) fn item_of(snapshot: &Snapshot, item_id: &str) -> Result<FactoryItem, FactoryError> {
     snapshot.view.item(item_id).cloned().ok_or_else(FactoryError::unknown_item)
 }
 
@@ -141,7 +141,7 @@ pub fn revoke_impl<R: Runtime>(
 
 /// FOR-FR-SDXP: the plan's own draft link: a `draftId` in the Flow file, or
 /// the `link_draft` edit of a GitHub plan.
-fn link_draft<R: Runtime>(
+pub(super) fn link_draft<R: Runtime>(
     app: &AppHandle<R>,
     snapshot: &Snapshot,
     item_id: &str,

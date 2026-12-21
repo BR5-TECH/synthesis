@@ -306,6 +306,17 @@ export function applyGithubEdit(edit: any): { code: string; message: string } | 
   return null;
 }
 
+/**
+ * FOR-FR-EWIO: create a task in a container of the plan, with its draft
+ * linked, as `publish_change_request` does. Answers the id of the task.
+ */
+export function createGithubTask(name: string, containerId: string, description: string, draftId: string): string {
+  applyGithubEdit({ kind: "create_item", itemKind: "task", name, containerId, description });
+  const id = doc.items[doc.items.length - 1].id;
+  applyGithubEdit({ kind: "link_draft", itemId: id, draftId });
+  return id;
+}
+
 /** DSR-FR-JWYO: the plan as a Flow file body, for Export to file. */
 export function githubPlanBody(): string {
   return `${JSON.stringify({ ...doc }, null, 2)}\n`;

@@ -407,9 +407,13 @@ fn apply_at<R: tauri::Runtime>(
                 result.edited_fields = Some(names);
             }
             row.state = RowState::Accepted;
+            let draft = result.draft_id.clone();
             row.result = Some(*result);
             row.error = None;
             row.progress = None;
+            if let Some(draft_id) = draft {
+                record_feature_draft(app, proposal.owner.as_ref(), &draft_id);
+            }
         }
         Applied::Failed(failure, partial) => {
             let row = &mut proposal.rows[at];
@@ -420,4 +424,31 @@ fn apply_at<R: tauri::Runtime>(
         }
     }
     Ok(())
+}
+
+/// MPR-FR-HNNV: the draft of an accepted `new_draft` row of a discussion of
+/// the Factory surface `feature` or `change_request` is an unpublished change
+/// request of the subject. A refusal of the record keeps the draft, and the
+/// Factory logs it.
+fn record_feature_draft<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    owner: Option<&super::owner::ProposalOwner>,
+    draft_id: &str,
+) {
+    use crate::comments::{DiscussionTarget, FactorySurface};
+    let Some(DiscussionTarget::Factory { surface, subject: Some(subject) }) =
+        owner.map(|o| &o.target)
+    else {
+        return;
+    };
+    if !matches!(surface, FactorySurface::Feature | FactorySurface::ChangeRequest) {
+        return;
+    }
+    let _ = crate::factory::orchestrator::ops_publish::record_unpublished_change_request(
+        app,
+        &crate::logging::BUFFER,
+        &crate::factory::orchestrator::effects::LiveEffects,
+        subject,
+        draft_id,
+    );
 }

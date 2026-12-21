@@ -51,6 +51,10 @@ export const revokeFactoryApproval = (itemId: string) =>
 export const linkChangeRequest = (itemId: string, changeRequest: ChangeRequestRef) =>
   invoke<FactoryItem>("link_change_request", { itemId, changeRequest });
 
+/** FOR-FR-NVRM / FOR-FR-EWIO: `"publish change request (feature_id, draft_id)"`. */
+export const publishChangeRequest = (featureId: string, draftId: string) =>
+  invoke<FactoryItem>("publish_change_request", { featureId, draftId });
+
 /** FOR-FR-MSQP: `"set factory autonomy (scope, level)"`. A null level removes a milestone's own level. */
 export const setFactoryAutonomy = (scope: FactoryAutonomyScope, level: FactoryLevel | null) =>
   invoke<FactoryState>("set_factory_autonomy", { scope, level });

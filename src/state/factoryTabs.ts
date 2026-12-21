@@ -181,6 +181,16 @@ export async function openChangeRequestTab(itemId: string): Promise<void> {
   openFactoryTab(target);
 }
 
+/**
+ * RMP-FR-NTCR / RMP-FR-YVXU: open the change request tab of a feature, or
+ * focus the open one, with the row `rowId` selected where one is named.
+ */
+export function openFeatureChangeRequests(featureId: string, rowId: string | null = null): void {
+  const target: FactoryTabTarget = { kind: "change_request", itemId: featureId };
+  if (rowId) requestTabView(factoryTabId(target), rowId);
+  openFactoryTab(target);
+}
+
 /** FRT-FR-RMCU: open the run tab of one run, or focus the open one, on one view. */
 export function openRunTab(runId: string, view: "question" | "failure" | "cost_gate" | "run" = "run"): void {
   const target: FactoryTabTarget = { kind: "run", runId };

@@ -255,13 +255,6 @@ export interface AppPreferences {
    */
   graduationRailWidthFraction?: number;
   /**
-   * GSS-FR-QDNV / GRU-FR-KWRB: the width of the graduation run region's paths
-   * column, as a fraction of the width of its two columns. Stored unbounded and
-   * clamped where it is read. Optional so a record from a backend that
-   * predates the field still types.
-   */
-  graduationPathsWidthFraction?: number;
-  /**
    * GSS-FR-MSPQ / GIT-FR-FATV: the width of the Git panel's files column, as a
    * fraction of the width of its large view. Stored unbounded and clamped where
    * it is read. Optional so a record from a backend that predates the field

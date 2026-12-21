@@ -6,7 +6,7 @@
  * delays or decides a transition.
  */
 
-import type { ReviewFinding, ReviewOutcome } from "./graduation";
+import type { PriorCheck, ReviewFinding, ReviewOutcome } from "./graduation";
 
 /** GOB-FR-JAJU: the four stages, in order. */
 export type GraduationVisualStage = "queued" | "working" | "review" | "done";
@@ -56,6 +56,10 @@ export interface PassRecord {
   /** The review's own words. */
   rationale?: string | null;
   findings: ReviewFinding[];
+  /** GOB-FR-BWWN: the re-check of the findings that were open. */
+  priorFindings?: PriorCheck[];
+  /** GOB-FR-BWWN: the verdict was `revise` and ended the loop as `ready`. */
+  advisory?: boolean;
   /** What the following turn was told, whole. */
   nextInstruction?: string | null;
   startedAt: string;

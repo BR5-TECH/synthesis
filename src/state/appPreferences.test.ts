@@ -97,41 +97,12 @@ describe("patchAppPreferences — GSS-FR-20 whole-record write", () => {
     expect(payloads[0].mainWindowFullscreen).toBe(true);
   });
 
-  it("GSS-FR-20, GSS-FR-QDNV: a paths-width patch carries every other field through, and another patch carries it through", async () => {
-    invokeMock.mockImplementation(async (cmd: string) => {
-      if (cmd === "load_app_preferences")
-        return {
-          theme: "dark",
-          selectionFollowsTab: false,
-          graduationRailWidthFraction: 0.25,
-          graduationPathsWidthFraction: 0.42,
-        };
-      return undefined;
-    });
-
-    await patchAppPreferences({ graduationPathsWidthFraction: 0.5 });
-    await patchAppPreferences({ graduationRailWidthFraction: 0.26 });
-
-    const [paths, rail] = savedPayloads();
-    expect(paths).toMatchObject({
-      theme: "dark",
-      selectionFollowsTab: false,
-      graduationRailWidthFraction: 0.25,
-      graduationPathsWidthFraction: 0.5,
-    });
-    expect(rail).toMatchObject({
-      theme: "dark",
-      graduationRailWidthFraction: 0.26,
-      graduationPathsWidthFraction: 0.5,
-    });
-  });
-
   it("GSS-FR-20, GSS-FR-MSPQ: a git files-width patch carries every other field through", async () => {
     invokeMock.mockImplementation(async (cmd: string) => {
       if (cmd === "load_app_preferences")
         return {
           theme: "dark",
-          graduationPathsWidthFraction: 0.42,
+          graduationRailWidthFraction: 0.12,
           gitFilesWidthFraction: 0.25,
         };
       return undefined;
@@ -142,7 +113,7 @@ describe("patchAppPreferences — GSS-FR-20 whole-record write", () => {
     const [saved] = savedPayloads();
     expect(saved).toMatchObject({
       theme: "dark",
-      graduationPathsWidthFraction: 0.42,
+      graduationRailWidthFraction: 0.12,
       gitFilesWidthFraction: 0.55,
     });
   });
@@ -260,7 +231,6 @@ describe("patchAppPreferences — GSS-FR-20 whole-record write", () => {
       notificationsEnabled: true,
       selectionFollowsTab: true,
       graduationRailWidthFraction: 0.2,
-      graduationPathsWidthFraction: 0.3,
       gitFilesWidthFraction: 0.3,
       editorZoomPercent: 100,
       editorPageWidthPx: 820,
@@ -296,7 +266,6 @@ describe("patchAppPreferences — GSS-FR-20 whole-record write", () => {
       notificationsEnabled: true,
       selectionFollowsTab: true,
       graduationRailWidthFraction: 0.2,
-      graduationPathsWidthFraction: 0.3,
       gitFilesWidthFraction: 0.3,
       editorZoomPercent: 100,
       editorPageWidthPx: 820,
@@ -325,7 +294,6 @@ describe("patchAppPreferences — GSS-FR-20 whole-record write", () => {
       notificationsEnabled: true,
       selectionFollowsTab: true,
       graduationRailWidthFraction: 0.2,
-      graduationPathsWidthFraction: 0.3,
       gitFilesWidthFraction: 0.3,
       editorZoomPercent: 100,
       editorPageWidthPx: 820,
@@ -367,7 +335,6 @@ describe("patchAppPreferences — GSS-FR-20 whole-record write", () => {
       notificationsEnabled: true,
       selectionFollowsTab: true,
       graduationRailWidthFraction: 0.2,
-      graduationPathsWidthFraction: 0.3,
       gitFilesWidthFraction: 0.3,
       editorZoomPercent: 100,
       editorPageWidthPx: 820,

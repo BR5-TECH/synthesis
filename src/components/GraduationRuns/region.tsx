@@ -3,11 +3,12 @@
  * (`../../../specifications/ui/GRU-graduation-runs.md`).
  *
  * Everything the region says about one run, draft run or merge run: its title
- * and state, where it runs, the stage row, what blocks or stopped it, the
- * escalation it waits on, the paths it changed, the pass history, how it ended,
- * and the foot bar of actions. A merge run renders on the same terms as every
+ * and state, where it runs, its condition in one line, what blocks or stopped
+ * it, its run timeline (`../../../specifications/ui/RTL-run-timeline.md`) with
+ * the escalation it waits on, how it ended, and the foot bar of actions. A merge run renders on the same terms as every
  * run, with its own title, provenance, publication, unresolved paths and
- * result added (GRU-FR-CXLB). An apply run and a rework run render with the
+ * result added (GRU-FR-CXLB). A PR summary run has a stage row and no timeline
+ * (GRU-FR-IZKI). An apply run and a rework run render with the
  * words of their phase, their change, and, for an apply run, the task counts
  * and the check state (GRU-FR-SOFY, GRU-FR-PXCW, GRU-FR-HZLV).
  */
@@ -62,7 +63,6 @@ import {
 import { useApplyProgress } from "../../state/openspec/applyProgress";
 import { stagesWithLogAccess } from "../../state/graduation/logScopes";
 import type {
-  ApplyProgress,
   GraduationCapacity,
   GraduationQueue,
   GraduationRun,
@@ -75,23 +75,23 @@ import { ChecksNotPassedRest } from "./checksRest";
 import { PlanRestNotice } from "./planRest";
 import { RunEscalationForm } from "./escalation";
 import { EscalationsLog } from "./escalationsLog";
-import { RunColumns } from "./columns";
-import { MergePaths, MergePublication, MergeResult } from "./merge";
-import { MilestoneList } from "./milestones";
+import { MergePublication, MergeResult } from "./merge";
+import { RunPathLists } from "./changeSet";
+import type { MergeStep } from "./passStrip";
 import { ProgressLine } from "./progressLine";
 import { PrSummaryResult } from "./prSummary";
 import { ProofLine } from "./proofLine";
 import { RunSteering } from "./runSteering";
+import { RunTimeline } from "./runTimeline";
 
 /**
- * GRU-FR-CKOB: the states whose own paragraph already says what the run is
- * doing, so the condition line that stands in for a missing stage row does not
- * say it twice.
+ * GRU-FR-BRJS: the states whose own paragraph already says what the run is
+ * doing, so the condition line does not say it twice.
  */
 const SAYS_ITSELF = ["blocked", "interrupted", "failed", "discarded"];
 
 /**
- * GRU-FR-CKOB / GRU-FR-WKTL / GRU-FR-WVDV / GRU-FR-TCSM: whether the run's
+ * GRU-FR-BRJS / GRU-FR-WKTL / GRU-FR-WVDV / GRU-FR-TCSM: whether the run's
  * own paragraph says what it is doing. A run at rest on the total time limit,
  * on checks that did not pass, or on a plan rest has one too.
  */
@@ -130,41 +130,31 @@ export interface RunRegionProps {
   onRestartOpened: () => void;
   /** FRT-FR-HBBT / FRT-FR-ZYLZ: what a host adds under the answering surface. */
   escalationAside?: ReactNode;
+  /** RTL-FR-FDNN / FRT-FR-KFTA: the Merge box a host puts at the end of the strip. */
+  mergeStep?: MergeStep;
+  /** RTL-FR-MHOG: the review profile of the run, where a host names one. */
+  reviewProfile?: string | null;
 }
 
 /**
- * GRU-FR-PXCW: the sentence of the current stage. The Tasks stage of an apply
- * run that works states the task counts and the next open task, where the
- * last read of its apply progress answered.
+ * GRU-FR-BRJS: the condition of the run in one line, and the outcome of a run
+ * that ended. Null where a paragraph of the region says it.
  */
-function stageSentence(
+function conditionLine(
   run: GraduationRun,
-  progress: ApplyProgress | null,
   queue: GraduationQueue | null,
   capacity: GraduationCapacity | null,
-): string {
-  const tasksStage = run.state === "working" && changeRunPhase(run) === "apply";
-  if (progress && tasksStage) {
-    return tasksSentence(progress);
-  }
-  // GRU-FR-LBPR / OFN-FR-PFYW: the notice below states an OpenSpec blocker,
-  // so the stage row states no sentence of its own for it.
-  if (openSpecBlockerFailure(run)) return "Blocked";
+): string | null {
+  // GRU-FR-QYEE: the failure of a failed run is a paragraph of its own.
+  if (run.state === "failed") return null;
+  const outcome = outcomeStatement(run);
+  if (outcome) return outcome;
+  if (saysItself(run)) return null;
   return conditionSentence(
     run,
     queue ? aheadOf(queue, run.id) : null,
     waitsForSlot(run, capacity),
   );
-}
-
-/**
- * GRU-FR-PXCW: a failed read adds the short form of its notice
- * (OFN-FR-QZEC) to the ordinary sentence of the Tasks stage. It is read after
- * the sentence and shows as one line under the stage row.
- */
-function stageNote(run: GraduationRun, progressFailure: string | null): string | null {
-  const tasksStage = run.state === "working" && changeRunPhase(run) === "apply";
-  return tasksStage ? progressFailure : null;
 }
 
 export function RunRegion({
@@ -185,12 +175,13 @@ export function RunRegion({
   openRestart,
   onRestartOpened,
   escalationAside,
+  mergeStep,
+  reviewProfile,
 }: RunRegionProps) {
   const title = runTitle(run);
   const phase = changeRunPhase(run);
   // GRU-FR-PXCW: read when the run is selected and on each change of it. A
-  // read that fails leaves the stage on its ordinary sentence, with the short
-  // form of its notice.
+  // read that fails shows the short form of its notice.
   const { progress, failure: progressFailure } = useApplyProgress({
     streamId: run.streamId,
     change: run.openspec?.change ?? "",
@@ -210,6 +201,41 @@ export function RunRegion({
     // The key holds everything the failure is read from.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [blockerKey, run.openspec?.change],
+  );
+  // GRU-FR-CKOB, GRU-FR-IZKI: a record this build does not recognise has no
+  // timeline, and a PR summary run has a stage row.
+  const summaryRun = isPrSummaryRun(run);
+  const timeline = !summaryRun && hasReadableProgress(run.observability);
+  const condition = conditionLine(run, queue, capacity);
+  const steering = (
+    // GRU-FR-UEYS: keyed by run and by name. A sibling keyed by the run id alone
+    // would share the key, and React then keeps one run's part in another's.
+    <RunSteering key={`steering:${run.id}`} run={run} onAnswered={onAnswered} />
+  );
+  // GRU-FR-DRXO / GRU-FR-UZRE / GRU-FR-GEAT / GRU-FR-IHCV.
+  const proof = <ProofLine run={run} onChanged={onAnswered} />;
+  // GRU-FR-FZCN: an escalation, and the answers it is waiting for. The questions
+  // and the fields are one surface: questions the author cannot answer are a run
+  // nothing can release. GRU-FR-XKCB: only while the run waits on the author, so
+  // a record that still names questions while a turn runs offers no answer.
+  const escalation = run.escalation && run.state === "awaiting_author" && (
+    <>
+      <RunEscalationForm run={run} busy={busy} onAnswered={onAnswered} />
+      {escalationAside}
+    </>
+  );
+  // GRU-FR-NQLG: keyed by run, so another run starts collapsed.
+  const decisions = <EscalationsLog key={`escalations:${run.id}`} run={run} />;
+  const end = (
+    <>
+      {run.state === "completed" && commitSummary(run) && (
+        <p className="graduation__outcome" data-testid="graduation-commits">
+          {commitSummary(run)}
+        </p>
+      )}
+      {/* GRU-FR-JRMA: what a merge run landed. */}
+      <MergeResult run={run} />
+    </>
   );
   return (
     <>
@@ -272,79 +298,50 @@ export function RunRegion({
         </p>
       )}
 
-      {/* GRU-FR-IZKI / GRU-FR-CKOB: a record at a version this build does not
-          recognise renders without a stage row rather than a guessed one.
-          Everything else about the run still renders. */}
-      {hasReadableProgress(run.observability) ? (
+      {/* GRU-FR-IZKI, GRU-FR-AQKZ: the three stages of a PR summary run. */}
+      {summaryRun && hasReadableProgress(run.observability) && (
         <div className="graduation__stage-row">
           <RunProgress
-            // GRU-FR-ZBMU / GRU-FR-TQJW / GRU-FR-YSTV: the ordered stages of
-            // this kind of run, each carrying whether the run's log indexes
-            // hold a segment for it.
+            // GRU-FR-ZBMU / GRU-FR-TQJW: each stage carries whether the run's
+            // log indexes hold a segment for it.
             stages={stagesWithLogAccess(stageDescriptorsFor(run), run.logs)}
             onActivateStage={onActivateStage}
             currentStage={stageOf(run) ?? "queued"}
             condition={conditionOf(run)}
-            conditionSentence={stageSentence(run, progress, queue, capacity)}
-            conditionNote={stageNote(run, progressFailure)}
-            iterationLabel={iterationLabel(run)}
-            history={stageHistory(run)}
-            // RPV-FR-10: the host renders the moves itself — the review's
-            // revisions in the pass history beneath, and the author's retries
-            // in the line under this row — so the component draws none and
-            // they are read once.
-            showLoops={false}
-            outcome={outcomeStatement(run)}
-            label={`Progress of ${title}`}
-            // GRU-FR-HZLV: the check state of an apply run, in words.
-            detail={
-              checkState ? (
-                <p className="t-meta graduation__check-state" data-testid="graduation-check-state">
-                  {checkState}
-                </p>
-              ) : undefined
-            }
-          />
-          {/* GRU-FR-LBPR: an author repeating a Continue can otherwise see
-              nothing that says they are repeating it. */}
-          {retryStatement(run) && (
-            <p className="t-meta" data-testid="graduation-retries">
-              {retryStatement(run)}
-            </p>
-          )}
-        </div>
-      ) : (
-        // GRU-FR-CKOB: a record this build does not recognise costs the run
-        // its stage row and nothing else. What the run is doing is said in the
-        // region's own words rather than lost with the row that used to carry
-        // it. A state that states itself below says nothing twice.
-        !saysItself(run) && (
-          <p className="graduation__provenance" data-testid="graduation-condition">
-            {conditionSentence(
+            conditionSentence={conditionSentence(
               run,
               queue ? aheadOf(queue, run.id) : null,
               waitsForSlot(run, capacity),
             )}
-          </p>
-        )
+            iterationLabel={iterationLabel(run)}
+            history={stageHistory(run)}
+            showLoops={false}
+            outcome={outcomeStatement(run)}
+            label={`Progress of ${title}`}
+          />
+        </div>
       )}
-
-      {/* GRU-FR-WQHM: the milestones of the run's current turn, under the stage
-          row and above everything that follows it. Keyed by run, so another run
-          starts with an empty list. GRU-FR-AFSW: the key names the list too,
-          because a sibling keyed by the run id alone would share it, and React
-          then keeps one run's list in another run's region. */}
-      <MilestoneList key={`milestones:${run.id}`} run={run} />
-      {/* GRU-FR-NPQY: the agent's newest progress sentence, under the list.
-          GRU-FR-SOIJ: keyed by run and by name, as the list is (GRU-FR-AFSW). */}
-      <ProgressLine key={`progress:${run.id}`} run={run} />
-      {/* GRU-FR-UEYS: the run steering part, between the progress line and
-          the path lists. Keyed by run and by name, as the list is
-          (GRU-FR-AFSW). */}
-      <RunSteering key={`steering:${run.id}`} run={run} onAnswered={onAnswered} />
-      {/* GRU-FR-DRXO / GRU-FR-UZRE / GRU-FR-GEAT / GRU-FR-IHCV: the proof of
-          delivery, under the stage row. */}
-      <ProofLine run={run} onChanged={onAnswered} />
+      {/* GRU-FR-NPQY: the progress line of a PR summary run. */}
+      {summaryRun && <ProgressLine key={`progress:${run.id}`} run={run} />}
+      {/* GRU-FR-BRJS: what the run does or waits for, or how it ended. The stage
+          row of a PR summary run says it. */}
+      {condition && !(summaryRun && hasReadableProgress(run.observability)) && (
+        <p
+          className="graduation__provenance"
+          role="status"
+          aria-live="polite"
+          data-testid="graduation-condition"
+        >
+          {condition}
+        </p>
+      )}
+      {/* GRU-FR-LBPR: an author repeating a Continue can otherwise see nothing
+          that says they are repeating it. */}
+      {retryStatement(run) && (
+        <p className="t-meta" data-testid="graduation-retries">
+          {retryStatement(run)}
+        </p>
+      )}
 
       {/* GRU-FR-LBPR / GRU-FR-FZCN / GRU-FR-DBUS: a run resting on a blocker
           states it in either state that carries one. */}
@@ -441,34 +438,6 @@ export function RunRegion({
         </p>
       )}
 
-      {/* GRU-FR-AJGM: the paths a merge changes, with the ones Git could not
-          settle named. A draft run renders none. */}
-      <MergePaths run={run} />
-
-      {/* GRU-FR-FZCN: an escalation, and the answers it is waiting for. The
-          questions and the fields are one surface: questions the author cannot
-          answer are a run nothing can release. GRU-FR-XKCB: only while the
-          run waits on the author, so a record that still names questions
-          while a turn runs offers no answer to them. */}
-      {run.escalation && run.state === "awaiting_author" && (
-        <RunEscalationForm
-          run={run}
-          busy={busy}
-          onAnswered={onAnswered}
-        />
-      )}
-      {run.escalation && run.state === "awaiting_author" && escalationAside}
-
-      {/* GRU-FR-NQLG: the decisions the author made during this run, once,
-          read-only and collapsed. It is keyed by run, so another run starts
-          collapsed. */}
-      <EscalationsLog key={`escalations:${run.id}`} run={run} />
-
-      {/* GRU-FR-MCYF: what the run changed and how it got there, side by side
-          where the region is wide enough and stacked where not.
-          GRU-FR-AQKZ: a PR summary run shows no change set and no pass. */}
-      {!isPrSummaryRun(run) && <RunColumns run={run} />}
-
       {/* GRU-FR-QYEE / GRU-FR-QMWX: a failed run states the typed failure. It
           is read from the run rather than from the stage row, so a record this
           build cannot render never takes it away. */}
@@ -485,14 +454,50 @@ export function RunRegion({
         </p>
       )}
 
-      {run.state === "completed" && commitSummary(run) && (
-        <p className="graduation__outcome" data-testid="graduation-commits">
-          {commitSummary(run)}
-        </p>
+      {timeline ? (
+        <RunTimeline
+          // RTL-FR-DMRK: another run starts with nothing of this one.
+          key={`timeline:${run.id}`}
+          run={run}
+          onActivateStage={onActivateStage}
+          mergeStep={mergeStep}
+          reviewProfile={reviewProfile}
+          between={
+            <>
+              {steering}
+              {escalation}
+            </>
+          }
+          side={
+            <>
+              <RunPathLists run={run} />
+              {decisions}
+            </>
+          }
+          // GRU-FR-PXCW / GRU-FR-HZLV: the tasks and the checks of an apply run.
+          workDetail={
+            phase === "apply" ? (
+              <ApplyWork
+                tasks={run.state === "working" && progress ? tasksSentence(progress) : null}
+                failure={run.state === "working" ? progressFailure : null}
+                checks={checkState}
+              />
+            ) : undefined
+          }
+          proof={proof}
+          end={end}
+        />
+      ) : (
+        <>
+          {steering}
+          {proof}
+          {escalation}
+          {/* GRU-FR-AQKZ: a PR summary run shows no change set. */}
+          {!summaryRun && <RunPathLists run={run} />}
+          {decisions}
+          {end}
+        </>
       )}
-
-      {/* GRU-FR-JRMA: what a merge run landed. */}
-      <MergeResult run={run} />
 
       {/* GRU-FR-DQSA: what a completed PR summary run wrote. */}
       <PrSummaryResult run={run} />
@@ -527,6 +532,26 @@ export function RunRegion({
         />
       </div>
     </>
+  );
+}
+
+/** GRU-FR-PXCW, GRU-FR-HZLV: the task sentence and the check state of an apply run. */
+function ApplyWork({
+  tasks,
+  failure,
+  checks,
+}: {
+  tasks: string | null;
+  failure: string | null;
+  checks: string | null;
+}) {
+  if (!tasks && !failure && !checks) return null;
+  return (
+    <div className="run-tl__note">
+      {tasks && <p data-testid="graduation-tasks">{tasks}</p>}
+      {failure && <p data-testid="graduation-tasks-failure">{failure}</p>}
+      {checks && <p data-testid="graduation-check-state">{checks}</p>}
+    </div>
   );
 }
 

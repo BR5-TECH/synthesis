@@ -178,25 +178,10 @@
 .fac-run__note { margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .fac-run__transfer { display: inline-flex; gap: var(--sp-1); flex-wrap: wrap; }
 
-/* FRT-FR-KFTA: the pass strip, each step named in words. */
-.fac-run__strip { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-2); }
-.fac-run__step { display: flex; flex-direction: column; gap: 2px; padding-top: var(--sp-2); border-top: 2px solid var(--border-1); }
-.fac-run__step[data-state="done"] { border-top-color: var(--ok); }
-.fac-run__step[data-state="current"] { border-top-color: var(--live); }
-.fac-run__step[data-state="waiting"], .fac-run__step[data-state="failed"] { border-top-color: var(--danger); }
-.fac-run__step-name { font-size: var(--fs-ui-xs); font-weight: 600; color: var(--fg-3); text-transform: uppercase; letter-spacing: var(--ls-caps); }
-.fac-run__step-words { font-size: var(--fs-ui-sm); color: var(--fg-1); }
 
 /* FRT-FR-PZXM: the failure view. */
 .fac-run__failure { display: flex; flex-direction: column; gap: var(--sp-2); }
 .fac-run__headline { margin: 0; font-size: var(--fs-ui-md); color: var(--fg-1); }
-.fac-run__verdicts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
-.fac-run__verdict {
-  display: flex; align-items: center; gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-1); border-radius: var(--r-md);
-}
-.fac-run__verdict-text { flex: 1; min-width: 0; font-size: var(--fs-ui-sm); color: var(--fg-1); }
-.fac-run__verdict-profile { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
 .fac-run__next { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--sp-2); }
 .fac-run__way {
   display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2);

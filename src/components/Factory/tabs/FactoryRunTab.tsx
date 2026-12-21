@@ -3,7 +3,8 @@
  * selected run. The main column wraps the run region of the Runs panel
  * (`../../GraduationRuns/region.tsx`), so a run reads and is answered here as
  * it is there, and adds the Factory context around it: the header with Pause,
- * Restart and Discard, the pass strip, the failure view or the live output,
+ * Restart and Discard, the Merge box of the pass strip, the failure view or the
+ * live output,
  * and the cost gate. The docked Factory discussion of the surface `run`, or
  * `failure`, stands at the trailing side.
  */
@@ -41,7 +42,7 @@ import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
 import { budgetSpent, failureHeadline, railRows, showsFailure, tabLabel, waitersOf, waitingRows } from "./frtModel";
 import { namedOptions, newestAgentMessage, openQuestion, putOption } from "./optionTransfer";
 import { RunRail } from "./RunRail";
-import { FailureView, LiveOutput, PassStrip } from "./RunParts";
+import { FailureView, LiveOutput } from "./RunParts";
 import { citation, profileOf, taskLabels } from "./tabModel";
 import { useRunTabData } from "./useRunTabData";
 
@@ -297,12 +298,9 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                   </div>
                 </div>
               )}
-              <PassStrip run={run} onMerge={item?.status === "awaiting_merge" ? () => openFactoryTab({ kind: "merge", itemId: item.itemId }) : undefined} />
               {failure && (
                 <FailureView
-                  run={run}
                   headline={failureHeadline(run, waitersOf(state, item?.itemId ?? "").map((id) => citation(state.items.find((i) => i.itemId === id)!, label(id))))}
-                  reviewProfile={reviewWords}
                   actions={{
                     onAnswer: budgetSpent(run) ? answer : null,
                     answerReason: run.state === "failed" ? "A failed run cannot continue. Restart it, or re-plan the task." : null,
@@ -328,6 +326,15 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                   onAnswered={() => void data.reloadRuns()}
                   onRestarted={(created: GraduationRun) => setSelectedRunId(created.id)}
                   refusal={refusal?.runId === selectedRunId ? refusal.message : null}
+                  // FRT-FR-KFTA / MGD-FR-WNWC: the Merge box opens the merge
+                  // decision where the task waits for its merge.
+                  mergeStep={{
+                    onOpen:
+                      item?.status === "awaiting_merge"
+                        ? () => openFactoryTab({ kind: "merge", itemId: item.itemId })
+                        : null,
+                  }}
+                  reviewProfile={reviewWords || null}
                   pressedRef={pressedRef}
                   openRestart={false}
                   onRestartOpened={() => {}}

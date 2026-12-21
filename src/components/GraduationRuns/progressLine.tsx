@@ -7,7 +7,9 @@
  * While the run's current turn works, the line shows what the agent does now:
  * the `now` line of its newest milestone snapshot, or its newest `message`
  * summary where that is newer, so the author sees the work also where the
- * agent keeps no milestone list. A step of the git branch exchange that is
+ * agent keeps no steps. It stands in the run timeline, at the step that is
+ * active (`../../../specifications/ui/RTL-run-timeline.md` RTL-FR-BEPU), and
+ * under the stage row of a PR summary run. A step of the git branch exchange that is
  * newer than every `message` shows in its place. It adds no control.
  */
 

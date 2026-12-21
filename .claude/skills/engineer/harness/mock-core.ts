@@ -47,6 +47,7 @@ import { FLOW_PLAN_BODY, flowPlanInvoke, validateFlowPlan } from "./mock-flow-pl
 import { deliveryInvoke } from "./mock-delivery";
 import { factoryInvoke } from "./mock-factory";
 import { factoryRunInvoke, factoryRunSeeds } from "./mock-factory-runs";
+import { timelineActivitySeeds, timelineRunSeeds } from "./mock-run-timeline";
 import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke } from "./mock-factory-surfaces";
 import { factoryDecideInvoke } from "./mock-factory-decide";
 import { arrivingPlanProposal, mapDiscussionsInvoke, planProposalComments } from "./mock-map-discussions";
@@ -8498,6 +8499,13 @@ graduationActivity["g-21"] = [
   },
 ];
 syncGraduationLogIndex("g-21");
+
+// RTL-run-timeline.md: one run for each state of the timeline. See mock-run-timeline.ts.
+graduationRuns.push(...timelineRunSeeds(makeStreamRun));
+for (const [runId, seeds] of Object.entries(timelineActivitySeeds())) {
+  graduationActivity[runId] = seeds;
+  syncGraduationLogIndex(runId);
+}
 
 (globalThis as Record<string, unknown>).__appendGraduationActivity = (
   runId: string,

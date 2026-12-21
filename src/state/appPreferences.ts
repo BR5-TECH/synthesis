@@ -82,9 +82,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   // GSS-FR-34 / GRH-FR-MCHQ: a rail the author has never sized takes a fifth of
   // the Runs panel's usable content width.
   graduationRailWidthFraction: 0.2,
-  // GSS-FR-QDNV / GRU-FR-KWRB: a paths column the author has never sized takes
-  // 30 % of the run region's two columns.
-  graduationPathsWidthFraction: 0.3,
   // GSS-FR-MSPQ / GIT-FR-FATV: a files column the author has never sized takes
   // 30 % of the Git panel's large view.
   gitFilesWidthFraction: 0.3,

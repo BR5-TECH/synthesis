@@ -19,7 +19,7 @@ The part of the run region that shows how one pass of an implementation run lead
 
 ### The words of a run
 8. **RTL-FR-GZJJ** The two phases of a pass have the words of the kind of run, from the stage labels of `../core/GOB-graduation-observability.md`: **work** and **review** for a draft run, **reconciling** and **reviewing** for a merge run, **tasks** and **verify** for an apply run, and **reworking** and **reviewing** for a rework run.
-9. **RTL-FR-AALI** The end of a run has the `done` label of the same stage labels. A merge run that is a pull run ends as **Pulled**, or as **Updated** where its source is the default branch. A run that ended without its result reads **Not pulled** or **Not updated** there.
+9. **RTL-FR-AALI** The end of a run has the `done` label of the same stage labels. A merge run that is a pull run ends as **Pulled**, or as **Updated** where its source is the default branch. A merge run that ended without its result reads **Not merged**, **Not pulled**, or **Not updated** there, and any other run that failed or was discarded reads **Ended**.
 
 ### Pass strip
 10. **RTL-FR-OREM** The pass strip shows one box for each pass of the run's budget window, from its floor to its limit, and always the pass the run is on. Before the first dispatch it shows one box for pass 1. The last pass of a window of two or more says that it is the last.
@@ -32,7 +32,7 @@ The part of the run region that shows how one pass of an implementation run lead
 17. **RTL-FR-PEZC** The box of the current pass has the accent edge. Each box of a pass that has started is a control that opens that pass in the timeline and brings it into view. Its accessible name states the pass, its state, and its counts in words.
 
 ### Timeline
-18. **RTL-FR-LPTR** The timeline is one ordered list: the queue, each earlier pass, the work and the review of the current pass, what comes next, the proof, and the end. One line joins the marks. Each entry has one state in words: waiting, working, done, asked for a revision, waiting for you, stopped, blocked, or failed.
+18. **RTL-FR-LPTR** The timeline is one ordered list: the queue, each earlier pass, the work and the review of the current pass, what comes next, the proof, and the end. One line joins the marks. Each entry has one state in words: waiting, working, done, asked for a revision, waiting for you, stopped, blocked, or failed. The queue reads **started** once the run left it. An end that is reached reads as its label alone, for example **Done** or **Merged**, and the end of a run that the author discarded reads **discarded**.
 19. **RTL-FR-JMEL** The phase a run stands in is the current stage of its observability record, or, for a run that failed or was discarded, the stage it left last. A run that is not working shows no phase and no step as working.
 20. **RTL-FR-YXWK** A phase that the run stopped in names the short cause of the stop. While the run is `interrupted`, that is the cause its interruption reason names.
 21. **RTL-FR-CSZH** An earlier pass is folded to its number, its verdict in words, one sentence that counts its new findings by severity and those of them that are still open, the ID of each new finding, and its duration. A resolved ID has the resolved style. The sentence is made from counts alone.
@@ -55,7 +55,7 @@ The part of the run region that shows how one pass of an implementation run lead
 36. **RTL-FR-DARU** The work of the current pass of an apply run also shows the task sentence and the check state of `GRU-graduation-runs.md` GRU-FR-PXCW and GRU-FR-HZLV.
 
 ### The review of a pass
-37. **RTL-FR-UUFI** A review that has not started states how many open findings it re-checks and that it then reads the rest of the change.
+37. **RTL-FR-UUFI** A review that has not started states how many open findings it re-checks and that it then reads the rest of the work.
 38. **RTL-FR-OSCH** A review that works shows one row for each finding that was open when it started: its ID, its description on one line, and **waiting**, **checking**, or **checked**, from the item of the review turn that addresses it. No row says that a finding is resolved.
     - *Why:* The verdict is one answer at the end of the turn, so nothing is known of a result before it.
 39. **RTL-FR-HPTU** Under those rows, a review that works shows the other steps of its turn as RTL-FR-GJOL does, and a box that says that the verdict is pending and what each verdict leads to. It shows no new finding.

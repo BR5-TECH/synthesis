@@ -1,7 +1,7 @@
 //! The app-preferences record and the enums and font settings it holds
 //! (`specifications/core/GSS-global-settings-storage.md` GSS-FR-04,
 //! GSS-FR-19, GSS-FR-21, GSS-FR-24, GSS-FR-25, GSS-FR-29, GSS-FR-32,
-//! GSS-FR-33, GSS-FR-34, GSS-FR-QDNV).
+//! GSS-FR-33, GSS-FR-34).
 //!
 //! One part of `global_settings.rs`, which re-exports every item here, so a
 //! caller names them through that module as before.
@@ -593,16 +593,6 @@ pub struct AppPreferences {
     /// width at all.
     #[serde(default = "graduation_rail_width_default")]
     pub graduation_rail_width_fraction: f64,
-    /// GSS-FR-QDNV: the width of the graduation run region's paths column as a
-    /// fraction of the width of its two columns, `0.30` when unset.
-    ///
-    /// User-global, and persisted without interpretation: its bounds and its
-    /// use are `../ui/GRU-graduation-runs.md` GRU-FR-KWRB's. The serde default
-    /// is the field's own for the reason the rail width carries one: `f64`'s
-    /// default is `0.0`, and a record written before the field existed must
-    /// read back as the default width.
-    #[serde(default = "graduation_paths_width_default")]
-    pub graduation_paths_width_fraction: f64,
     /// GSS-FR-MSPQ: the width of the Git panel's files column as a fraction of
     /// the width of its large view, `0.30` when unset.
     ///
@@ -706,12 +696,6 @@ fn graduation_rail_width_default() -> f64 {
     0.20
 }
 
-/// GSS-FR-QDNV: a paths column the author has never sized takes 30 % of the
-/// run region's two columns.
-fn graduation_paths_width_default() -> f64 {
-    0.30
-}
-
 /// GSS-FR-MSPQ: a files column the author has never sized takes 30 % of the
 /// Git panel's large view.
 fn git_files_width_default() -> f64 {
@@ -736,7 +720,6 @@ impl Default for AppPreferences {
             docx_landscape_threshold_percent: DOCX_LANDSCAPE_THRESHOLD_DEFAULT,
             docx_margins_mm: DocxMarginsMm::default(),
             graduation_rail_width_fraction: graduation_rail_width_default(),
-            graduation_paths_width_fraction: graduation_paths_width_default(),
             git_files_width_fraction: git_files_width_default(),
             editor_zoom_percent: editor_zoom_default(),
             editor_page_width_px: EDITOR_PAGE_WIDTH_DEFAULT,

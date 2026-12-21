@@ -77,6 +77,8 @@ pub(super) fn route_plan_findings<R: tauri::Runtime>(
             .iter()
             .map(|finding| ReviewHistoryEntry { pass, finding: finding.clone() }),
     );
+    // GRL-FR-PUSL: the pass stays open, and its record holds the verdict.
+    run.observability.note_verdict(verdict);
     // The open finding set after the verdict: the unresolved ones and the new.
     let findings: Vec<ReviewFinding> =
         run.checkpoint.open_findings().iter().map(|r| r.finding.clone()).collect();

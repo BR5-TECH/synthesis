@@ -245,6 +245,20 @@ impl GraduationObservability {
         });
     }
 
+    /// OPU-FR-FDCW: record what a review said about a pass that stays open,
+    /// because the verdict starts no other. A later review of the same pass
+    /// writes over it, and the findings ledger keeps every finding.
+    pub fn note_verdict(&mut self, verdict: &ReviewVerdict) {
+        let Some(record) = self.passes.last_mut() else {
+            return;
+        };
+        record.verdict = Some(verdict.verdict);
+        record.rationale = Some(verdict.rationale.clone());
+        record.findings = verdict.findings.clone();
+        record.prior_findings = verdict.prior_findings.clone();
+        record.advisory = false;
+    }
+
     /// GOB-FR-ABRE / GOB-FR-DKCJ: record what the review decided about the pass
     /// that is open, findings whole.
     pub fn settle_pass(
@@ -254,6 +268,7 @@ impl GraduationObservability {
         next_instruction: Option<String>,
         at: String,
     ) {
+        self.note_verdict(verdict);
         let Some(record) = self.passes.last_mut() else {
             return;
         };
@@ -261,10 +276,6 @@ impl GraduationObservability {
             ReviewOutcome::Ready => PassStatus::Passed,
             ReviewOutcome::Revise => PassStatus::Failed,
         };
-        record.verdict = Some(verdict.verdict);
-        record.rationale = Some(verdict.rationale.clone());
-        record.findings = verdict.findings.clone();
-        record.prior_findings = verdict.prior_findings.clone();
         record.advisory = advisory;
         record.next_instruction = next_instruction;
         record.ended_at = Some(at);

@@ -171,9 +171,74 @@ fn a_missing_recheck_is_corrected_in_the_review_session() {
             "stage_transition",
             &[&[("part", json!("review")), ("refusal", json!("prior_findings_mismatch"))]],
         );
-    // GRL-FR-OFRC: no text of the agent goes into the correction or the log.
+    // GRL-FR-OFRC: no text of the agent goes into the correction or a log record.
     let correction = serde_json::to_string(&outcome.dispatches()[4].input).unwrap();
     assert!(!correction.contains("the-agent-made-this-up"));
+    let filter = crate::logging::LogFilter {
+        min_level: crate::logging::LogLevel::Debug,
+        ..crate::logging::LogFilter::default()
+    };
+    let page = crate::logging::BUFFER.query(&filter, None, 20_000).expect("the records");
+    let records = serde_json::to_string(&page.records).unwrap();
+    assert!(records.contains("prior_findings_mismatch"), "the refusal is logged");
+    for text in ["the-agent-made-this-up", "Lost with the refused verdict."] {
+        assert!(!records.contains(text), "a record holds agent text: {text}");
+    }
+}
+
+// GRL-FR-AXSN, GRL-FR-AKGT: a verdict that leaves the field out, or gives an
+// empty list, answers no open finding, so it is corrected with every ID.
+#[test]
+fn a_verdict_without_a_recheck_is_corrected() {
+    let ready = || Script::answers_ready("Fine.");
+    for wrong in [ready().leaving_out_the_recheck(), ready().rechecks(Vec::new())] {
+        second_review("no re-check at all", 2)
+            .review_turn(wrong.leaves_a_session())
+            .review_turn(Script::answers_ready("The work answers the prompt."))
+            .run()
+            .expect_state(GraduationRunState::Completed)
+            .expect_dispatch(4, |d| {
+                d.resumes_session("s1").json_field(
+                    "prior_findings_refusal",
+                    &json!({ "missing": ["R1.1", "R1.2"], "repeated": [], "without_note": [],
+                             "unknown_count": 0, "out_of_order": false }),
+                )
+            });
+    }
+}
+
+// GRL-FR-UQNV: one unresolved minor finding alone, with no new finding beside
+// it, ends the run as advisory.
+#[test]
+fn an_unresolved_minor_finding_alone_ends_as_advisory() {
+    Scenario::named("one minor left")
+        .work_turn(Script::reports_success().writes("src/panel.ts", "1\n"))
+        .review_turn(Script::answers_revise_with(vec![
+            finding(ReviewSeverity::Major, "The list is not escaped."),
+            finding(ReviewSeverity::Minor, "The label is long."),
+        ]))
+        .work_turn(Script::reports_success())
+        .review_turn(
+            Script::answers_revise_with(Vec::new())
+                .rechecks(vec![resolved("R1.1"), unresolved("R1.2", NOTE)]),
+        )
+        .run()
+        .expect_state(GraduationRunState::Completed)
+        .expect_findings(&[("R1.1", "resolved", 0), ("R1.2", "advisory", 1)]);
+}
+
+// GRL-FR-AXSN, GRL-FR-VBCL: a review that asks the author answers no finding.
+// The fresh review after the answer gets the same open findings.
+#[test]
+fn a_review_that_escalates_changes_no_open_finding() {
+    second_review("review escalates", 2)
+        .review_turn(Script::escalates(&["Which title is meant?"]))
+        .run()
+        .expect_state(GraduationRunState::AwaitingAuthor)
+        .expect_findings(&[("R1.1", "open", 0), ("R1.2", "open", 0)])
+        .answered(&["The panel's."], vec![Script::answers_ready("The work answers the prompt.")])
+        .expect_state(GraduationRunState::Completed)
+        .expect_dispatch(0, |d| d.part("review").open_findings(&["R1.1", "R1.2"]));
 }
 
 // GRL-FR-VLZG, GRL-FR-MZHT: `ready` over an unresolved finding is corrected, and
@@ -241,6 +306,11 @@ fn a_recheck_that_cannot_be_corrected_gets_a_fresh_review() {
         .run()
         .expect_state(GraduationRunState::Completed)
         .expect_dispatch(4, |d| d.part("review").resumes_no_session())
+        .expect_records(
+            "review verdict refused",
+            "review_turn",
+            &[&[("refusal", json!("prior_findings_mismatch")), ("refusals", json!(1))]],
+        )
         .expect_no_pending_correction();
     second_review("not resumed", 2)
         .review_turn(
@@ -297,7 +367,16 @@ fn a_recheck_refused_under_a_pause_is_corrected_after_continue() {
         .expect_findings(&[("R1.1", "open", 0), ("R1.2", "open", 0)])
         .continued(vec![Script::answers_ready("The work answers the prompt.")])
         .expect_state(GraduationRunState::Completed)
-        .expect_dispatch(0, |d| d.part("review").resumes_session("s1"));
+        .expect_dispatch(0, |d| {
+            d.part("review")
+                .resumes_session("s1")
+                .field_contains("correction", "exactly one entry for each finding")
+                .json_field(
+                    "prior_findings_refusal",
+                    &json!({ "missing": ["R1.2"], "repeated": [], "without_note": [],
+                             "unknown_count": 0, "out_of_order": false }),
+                )
+        });
 }
 
 // GRL-FR-JVNB, GRL-FR-HXQP: a turn is corrected once. A malformed answer whose
@@ -412,6 +491,31 @@ fn a_merge_run_tracks_its_findings_and_its_conflicts() {
         .expect_dispatch(2, |d| d.part("merge_work").addressable(&["R1.1", "C1"]))
         .expect_dispatch(3, |d| d.part("merge_review").addressable(&["R1.1"]))
         .expect_findings(&[("R1.1", "open", 1)]);
+}
+
+// GRL-FR-HXQP, GRL-FR-MRVK: a merge review is corrected on the same terms, in
+// its session and checkout, and still carries the merge.
+#[test]
+fn a_wrong_recheck_of_a_merge_review_is_corrected() {
+    let outcome = conflicted_merge("merge re-check corrected")
+        .with_merge(as_one_commit())
+        .merge_work_turn(Script::reports_success().writes("README.md", "both sides\n"))
+        .merge_review_turn(Script::answers_revise(ReviewSeverity::Major, "The limit is lost."))
+        .merge_work_turn(Script::reports_success())
+        .merge_review_turn(Script::answers_ready("Fine.").rechecks(Vec::new()).leaves_a_session())
+        .merge_review_turn(Script::answers_ready("Both intents stand."))
+        .run();
+    let checkout = outcome.dispatches()[3].directory.clone();
+    outcome
+        .expect_state(GraduationRunState::Completed)
+        .expect_dispatch(4, |d| {
+            d.part("merge_review")
+                .directory(&checkout)
+                .resumes_session("s1")
+                .open_findings(&["R1.1"])
+                .merge_conflict("README.md", "updated", "updated")
+        })
+        .expect_findings(&[("R1.1", "resolved", 0)]);
 }
 
 // GRL-FR-NDHW, GRL-FR-YRJE: a `ready` merge review over a conflict marker that

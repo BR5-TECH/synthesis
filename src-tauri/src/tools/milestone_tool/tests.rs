@@ -270,6 +270,10 @@ fn a_snapshot_reads_back_and_nothing_else_does() {
         }],
         now: Some("n".into()),
     };
+    assert_eq!(
+        snapshot_of(&state),
+        r#"{"event":"milestones","schema":2,"revision":3,"plan_change":"Why.","milestones":[{"title":"A","status":"done","since":"2026-12-21T10:00:00Z","items":[{"title":"a","status":"skipped","since":"2026-12-21T09:00:00Z","addresses":["R1.1"]}]}],"now":"n"}"#
+    );
     assert_eq!(state_of_snapshot(&snapshot_of(&state)), Some(state));
     let first = r#"{"event":"milestones","milestones":[{"title":"A","status":"done","since":"2026-12-21T10:00:00Z"}],"now":null}"#;
     let old = state_of_snapshot(first).expect("schema 1 reads");
@@ -506,6 +510,7 @@ fn a_call_logs_counts_and_no_text() {
         page.records.iter().filter(|r| r.message == "milestone tool call").collect();
     assert!(
         calls.iter().any(|r| r.fields.get("milestones") == Some(&json!(2))
+            && r.fields.get("tool") == Some(&json!(UPDATE_TOOL))
             && r.fields.get("items") == Some(&json!(1))
             && r.fields.get("revision") == Some(&json!(1))
             && r.fields.get("accepted") == Some(&json!(true))),

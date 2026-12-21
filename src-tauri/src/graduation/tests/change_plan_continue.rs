@@ -681,6 +681,13 @@ fn a_second_review_of_the_pass_goes_on_with_its_findings() {
     assert_eq!(ledger(&rested), [("R1.1", Open), ("R1.2", Open)]);
     let ids: Vec<_> = rested.rest.as_ref().unwrap().findings.iter().flatten().collect();
     assert_eq!(ids[0].id.as_deref(), Some("R1.1"), "the rest names the finding");
+    // GRL-FR-PUSL, OPU-FR-FDCW: the stored pass record holds the same verdict,
+    // and the pass is still open.
+    let record = fx.reload(&rested.id).observability.passes.last().unwrap().clone();
+    assert_eq!(record.verdict, Some(ReviewOutcome::Revise));
+    assert_eq!(record.status, PassStatus::Working);
+    let recorded: Vec<_> = record.findings.iter().filter_map(|f| f.id.as_deref()).collect();
+    assert_eq!(recorded, ["R1.1", "R1.2"]);
     let continued = continue_of(&fx, &rested).expect("continued");
     let new = finding(FindingKind::Work, ReviewSeverity::Major, "The label");
     let review = recheck(vec![resolved("R1.1"), unresolved("R1.2", "Half done.")], vec![new]);
@@ -696,10 +703,12 @@ fn a_second_review_of_the_pass_goes_on_with_its_findings() {
     assert_eq!(ledger(&done), [("R1.1", Resolved), ("R1.2", Resolved), ("R1.3", Resolved)]);
 }
 
-// OPU-FR-FDCW, OPU-FR-DTYE, OPU-FR-QKLX, GRL-FR-UQNV: an open `plan` finding
-// that a later review leaves unresolved, also a minor one, is routed as a new
-// one: no pass starts and the run does not end. The correction turn gets the plan
-// finding alone, with the note, and the rest holds the whole open set.
+// OPU-FR-FDCW, OPU-FR-DTYE, OPU-FR-QKLX, OPU-FR-SKTV, GRL-FR-UQNV: an open
+// `plan` finding that a later review leaves unresolved, also a minor one, is
+// routed as a new one: no pass starts and the run does not end. The correction
+// turn gets the open plan findings alone, with the note, and the rest holds the
+// whole open set. Continue with an accepted proposal carries the open `work`
+// finding alone.
 #[test]
 fn an_unresolved_plan_finding_is_routed_again() {
     let (fx, _, _) = change_fixture(ALL_DONE);
@@ -715,18 +724,35 @@ fn an_unresolved_plan_finding_is_routed_again() {
     let rested = fx.drive(&run, ScriptedDispatch::new(vec![finishing(), first, Turn::work()]));
     let continued = continue_of(&fx, &rested).expect("continued");
     let still = recheck(
-        vec![unresolved("R1.1", "The table is still missing."), resolved("R1.2")],
-        Vec::new(),
+        vec![
+            unresolved("R1.1", "The table is still missing."),
+            unresolved("R1.2", "The label is wrong."),
+        ],
+        vec![finding(FindingKind::Plan, ReviewSeverity::Minor, "The schema")],
     );
     let dispatch = ScriptedDispatch::new(vec![finishing(), still, Turn::work()]);
     let rested = fx.drive(&continued, dispatch.clone());
     assert_eq!(rested.rest.as_ref().map(|r| r.reason.as_str()), Some(plan::REST_PLAN_FINDINGS));
     assert_eq!(rested.pass(), 1);
     assert_eq!(rested.checkpoint.open_findings()[0].unresolved_count, 1);
-    assert_eq!(rested.rest.unwrap().findings.unwrap().len(), 1);
+    let rest = rested.rest.clone().unwrap();
+    let held: Vec<_> = rest.findings.iter().flatten().filter_map(|f| f.id.clone()).collect();
+    assert_eq!(held, ["R1.1", "R1.2", "R1.3"]);
     let correction = &dispatch.of_part("work")[1];
     let instruction = correction.instruction_field("loop_instruction").unwrap_or_default();
     assert!(instruction.contains("R1.1 [minor]"), "{instruction}");
     assert!(instruction.contains("The table is still missing."), "{instruction}");
+    assert!(instruction.contains("R1.3 [minor]"), "{instruction}");
     assert!(!instruction.contains("The button"), "{instruction}");
+
+    let admitted = record_into(&fx, &stream.id, &rest.thread_id.unwrap()).expect("admitted");
+    accept(&fx, &admitted.id, &hunk_id(&fx, &admitted.id, "design.md"), None).expect("accepted");
+    let continued = continue_of(&fx, &rested).expect("continued");
+    let dispatch = ScriptedDispatch::new(vec![finishing(), Turn::ready()]);
+    fx.drive(&continued, dispatch.clone());
+    let work = &dispatch.of_part("work")[0];
+    let instruction = work.instruction_field("loop_instruction").unwrap_or_default();
+    assert!(instruction.contains("R1.2 [minor]"), "{instruction}");
+    assert!(instruction.contains("The label is wrong."), "{instruction}");
+    assert!(!instruction.contains("R1.1") && !instruction.contains("R1.3"), "{instruction}");
 }

@@ -83,6 +83,8 @@ fn a_ready_run_proves_its_work_and_commits_the_page_alone() {
     assert_eq!(std::fs::read_to_string(worktree.join("src/panel.ts")).unwrap(), "1\n");
 
     let proofs = dispatch.of_part("proof");
+    // GXD-FR-HAQW, GRL-FR-AXSN: no finding and no conflict is a proof turn's.
+    assert!(proofs.iter().all(|turn| turn.addressable_ids.is_empty()));
     assert_eq!(proofs.len(), 1);
     let turn = &proofs[0];
     assert_eq!(turn.turn_kind, TurnKind::Proof);

@@ -266,7 +266,7 @@ fn seed_run(h: &Harness) -> (String, String) {
             "changedPaths": ["src/a.rs", "src/b.rs"],
             "agentAccount": format!("I wrote {MARKER} into the files."),
             "decisions": [{ "question": "Which store?", "answer": "The keychain.", "turn": "work", "pass": 1 }],
-            "findings": [{ "pass": 1, "status": "resolved", "unresolvedCount": 1,
+            "findings": [{ "pass": 1, "status": "open", "unresolvedCount": 1,
                            "note": "The refresh path has no test.",
                            "finding": { "id": "R1.1", "severity": "major",
                                         "description": "Expiry is not tested.",
@@ -330,7 +330,7 @@ fn read_run_facts_returns_the_facts_and_no_text() {
         findings: vec![FindingFact {
             id: Some("R1.1".into()),
             pass: 1,
-            status: Some("resolved".into()),
+            status: Some("open".into()),
             note: Some("The refresh path has no test.".into()),
             severity: "major".into(),
             description: "Expiry is not tested.".into(),
@@ -358,15 +358,23 @@ fn read_run_facts_returns_the_facts_and_no_text() {
     assert!(!wire.contains("fn b()") && !wire.contains("@@"), "{wire}");
     let text = crate::factory::run_facts::facts_text(&out);
     assert!(!text.contains(MARKER), "{text}");
-    assert!(text.contains("Finding R1.1 (resolved) [major] Expiry is not tested."), "{text}");
+    assert!(text.contains("Still wrong after a later review: The refresh path"), "{text}");
+    assert!(text.contains("Finding R1.1 (open) [major] Expiry is not tested."), "{text}");
 
     // GXD-FR-HAAE: a run recorded with no ledger gives the findings of its pass
     // records, with no ID and no status.
     let app = h.handle();
     let mut run = crate::graduation::load_run(&app, &run_id).unwrap();
+    // The note of a finding that a later review resolved is not shown as true.
+    run.checkpoint.findings[0].status = crate::graduation::FindingStatus::Resolved;
+    let facts = crate::factory::run_facts::facts_of(&run, Vec::new());
+    let settled = crate::factory::run_facts::facts_text(&facts);
+    assert!(settled.contains("R1.1 (resolved)") && !settled.contains("Still wrong"), "{settled}");
     run.checkpoint.findings.clear();
     let facts = crate::factory::run_facts::facts_of(&run, Vec::new());
     assert_eq!(facts.findings.len(), 1);
     assert_eq!((&facts.findings[0].id, &facts.findings[0].status), (&None, &None));
     assert_eq!(facts.findings[0].pass, 1);
+    let old = crate::factory::run_facts::facts_text(&facts);
+    assert!(old.contains("Finding of pass 1 [major] Expiry is not tested."), "{old}");
 }

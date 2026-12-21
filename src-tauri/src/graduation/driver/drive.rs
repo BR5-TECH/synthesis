@@ -685,13 +685,17 @@ async fn review_turn<R: tauri::Runtime>(
             let summary = read_run_summary(app, run, &verdict, &execution);
             break (verdict, summary);
         }
+        // GRL-FR-HXQP: a wrong re-check of the open findings has a name of its
+        // own, also where no correction turn ran for it.
+        let refusal = prior_refusal(run, &execution).map_or("unreadable", |r| r.as_str());
         run.checkpoint.verdict_refusals += 1;
         if !logs::emit(
             app,
             run,
             StructuredEvent::new(GraduationLogProducer::ReviewTurn, "review verdict refused")
                 .at_level(GraduationLogLevel::Warn)
-                .with("refusals", run.checkpoint.verdict_refusals),
+                .with("refusals", run.checkpoint.verdict_refusals)
+                .with("refusal", refusal),
         ) {
             return Step::Stop;
         }
@@ -703,6 +707,7 @@ async fn review_turn<R: tauri::Runtime>(
             log_fields! {
                 "run_id" => run.id.clone(),
                 "refusals" => run.checkpoint.verdict_refusals as i64,
+                "refusal" => refusal,
             },
         );
         let _ = crate::graduation::save_run_logged(app, run, "drive::review_turn");
@@ -785,22 +790,25 @@ async fn review_turn<R: tauri::Runtime>(
         gated
     };
     let replaced = gated != verdict;
+    // The record is written before the verdict changes the run, so a log that
+    // cannot be written leaves nothing of the verdict behind (GRL-FR-PUSL).
+    if replaced
+        && !logs::emit(
+            app,
+            run,
+            StructuredEvent::new(GraduationLogProducer::ReviewTurn, "openspec review replaced")
+                .at_level(GraduationLogLevel::Warn)
+                .with("findings", 1u64),
+        )
+    {
+        return Step::Stop;
+    }
     let mut verdict = gated;
     let advisory = advisory && !replaced;
     // GRL-FR-PUSL: the statuses and the new IDs join the run here, and the
     // write that records the verdict below saves them with it.
     let pass = run.pass();
     run.checkpoint.record_findings(pass, &mut verdict, advisory);
-    if replaced {
-        let _ = logs::emit(
-            app,
-            run,
-            StructuredEvent::new(GraduationLogProducer::ReviewTurn, "openspec review replaced")
-                .at_level(GraduationLogLevel::Warn)
-                .with("findings", 1u64),
-        );
-    }
-
     // OPU-FR-FDCW: plan findings start no pass, and get a plan correction turn.
     if plans {
         return super::plan_turns::route_plan_findings(app, run, &verdict);

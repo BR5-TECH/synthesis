@@ -76,6 +76,9 @@ pub(super) struct Turn {
     /// GRD-FR-UTTX: the execution time the executor reports for a turn that
     /// completed, so a scenario can spend the run's total time.
     pub(super) duration_ms: u64,
+    /// GRL-FR-AXSN: the test says what the verdict answers of the open
+    /// findings, nothing included.
+    pub(super) scripts_recheck: bool,
 }
 
 impl Turn {
@@ -95,6 +98,7 @@ impl Turn {
             ignores_cancellation: false,
             leaves_container: false,
             duration_ms: 0,
+            scripts_recheck: false,
         }
     }
 
@@ -109,14 +113,13 @@ impl Turn {
     }
 
     /// GRL-FR-AXSN: a scripted verdict that says nothing of the open findings
-    /// answers `resolved` for each one. A test of a re-check scripts its own,
-    /// and a test of an absent one answers a raw result.
+    /// answers `resolved` for each one. A test of a re-check scripts its own.
     pub(super) fn answer_open_findings(
         &mut self,
         input: &serde_json::Map<String, serde_json::Value>,
     ) {
         let Answer::Verdict(verdict) = &mut self.answer else { return };
-        if verdict.prior_findings.is_empty() {
+        if verdict.prior_findings.is_empty() && !self.scripts_recheck {
             let open = input.get("open_findings").and_then(|v| v.as_array());
             verdict.prior_findings = open
                 .into_iter()

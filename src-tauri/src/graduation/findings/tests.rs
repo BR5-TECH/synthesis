@@ -111,14 +111,17 @@ fn a_recheck_resolves_or_keeps_a_finding() {
         let prior = checkpoint
             .open_findings()
             .iter()
-            .map(|r| if r.id() == "R1.1" { resolved("R1.1") } else { unresolved(r.id()) })
+            .map(|r| match r.id() {
+                "R1.1" => resolved("R1.1"),
+                id => check(id, PriorStatus::Unresolved, Some(&format!("Wrong in pass {pass}."))),
+            })
             .collect();
         checkpoint.record_findings(pass, &mut verdict(ReviewOutcome::Revise, prior, vec![]), false);
     }
     assert_eq!(checkpoint.findings[0].status, FindingStatus::Resolved);
     assert_eq!(open_ids(&checkpoint), ["R1.2"]);
     assert_eq!(checkpoint.findings[1].unresolved_count, 2);
-    assert_eq!(checkpoint.findings[1].note.as_deref(), Some("Still wrong."));
+    assert_eq!(checkpoint.findings[1].note.as_deref(), Some("Wrong in pass 3."), "the latest");
 }
 
 // GRL-FR-ADGD, GRL-FR-UQNV: an advisory end makes the new and the unresolved

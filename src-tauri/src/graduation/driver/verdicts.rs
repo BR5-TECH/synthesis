@@ -15,9 +15,8 @@ fn parsed(execution: &AgentExecution) -> Option<ReviewVerdict> {
 /// findings is wrong. An answer that is no verdict has none here.
 pub(super) fn prior_refusal(
     run: &GraduationRun,
-    outcome: &Result<AgentExecution, AgentExecutionError>,
+    execution: &AgentExecution,
 ) -> Option<PriorRefusal> {
-    let execution = outcome.as_ref().ok()?;
     if execution.process_outcome != ProcessOutcome::Completed {
         return None;
     }

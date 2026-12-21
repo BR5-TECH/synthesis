@@ -465,6 +465,7 @@ impl DockerRuntime for CallingRuntime {
 fn launch_calling(
     runtime: Arc<CallingRuntime>,
     seed: Option<crate::tools::milestone_tool::MilestoneState>,
+    addressable_ids: &[&str],
 ) -> (Arc<CollectedActivity>, Arc<KeptActivity>) {
     let harness = harness_for("claude_code");
     let collected = Arc::new(CollectedActivity::default());
@@ -489,7 +490,7 @@ fn launch_calling(
             durable_output: Some(durable),
             supplementary_mount: None,
             milestone_seed: seed,
-            addressable_ids: Vec::new(),
+            addressable_ids: addressable_ids.iter().map(|id| id.to_string()).collect(),
         },
     ))
     .expect("the launch runs");
@@ -507,7 +508,7 @@ fn update_call(title: &str) -> (&'static str, serde_json::Value) {
 #[test]
 fn a_call_during_the_launch_is_a_milestone_and_the_grant_ends_with_it() {
     let runtime = CallingRuntime::new(vec![update_call("Use $TOKEN")], false);
-    let (collected, kept) = launch_calling(runtime.clone(), None);
+    let (collected, kept) = launch_calling(runtime.clone(), None, &[]);
 
     let kinds = collected.kinds();
     let milestone = kinds.iter().position(|k| k == "milestone").expect("a milestone");
@@ -532,12 +533,29 @@ fn a_call_during_the_launch_is_a_milestone_and_the_grant_ends_with_it() {
 #[test]
 fn a_call_after_the_last_line_is_delivered_before_finished() {
     let runtime = CallingRuntime::new(vec![update_call("Late step")], true);
-    let (collected, kept) = launch_calling(runtime, None);
+    let (collected, kept) = launch_calling(runtime, None, &[]);
     let kinds = collected.kinds();
     let milestone = kinds.iter().position(|k| k == "milestone").expect("a milestone");
     assert_eq!(kinds.last().map(String::as_str), Some("finished"), "{kinds:?}");
     assert!(milestone < kinds.len() - 1);
     assert!(kept.kept().iter().any(|a| a.kind == "milestone"));
+}
+
+/// EAC-FR-SJWU, MLT-FR-VUBS — the tools of a launch are bound to the IDs of its request: a call
+/// that names one is recorded, and a call that names another ID is refused and records nothing.
+#[test]
+fn a_launch_accepts_the_ids_of_its_request_alone() {
+    let call = |id: &str| {
+        let item = json!({ "title": "Fix it", "status": "in_progress", "addresses": [id] });
+        let milestone = json!({ "title": id, "status": "in_progress", "items": [item] });
+        ("update_milestones", json!({ "milestones": [milestone] }))
+    };
+    let runtime = CallingRuntime::new(vec![call("R9.9"), call("R1.1")], false);
+    let (_, kept) = launch_calling(runtime, None, &["R1.1"]);
+    let kept = kept.kept();
+    let snapshots: Vec<_> = kept.iter().filter(|a| a.kind == "milestone").collect();
+    assert_eq!(snapshots.len(), 1, "the refused call records nothing");
+    assert!(snapshots[0].summary.contains(r#""addresses":["R1.1"]"#), "{}", snapshots[0].summary);
 }
 
 /// EAC-FR-MGZO, MLT-FR-FTBN — a launch starts from its request's seed: `read_milestones` answers
@@ -549,7 +567,7 @@ fn a_launch_starts_from_its_seed() {
     )
     .expect("a snapshot");
     let runtime = CallingRuntime::new(vec![("read_milestones", json!({}))], false);
-    let (collected, _) = launch_calling(runtime.clone(), Some(seed));
+    let (collected, _) = launch_calling(runtime.clone(), Some(seed), &[]);
     let replies = runtime.replies.lock().unwrap().clone();
     assert_eq!(replies[0]["milestones"][0]["title"], "Map the code");
     assert_eq!(replies[0]["now"], "Done mapping");

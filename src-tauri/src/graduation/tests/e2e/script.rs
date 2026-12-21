@@ -3,6 +3,7 @@
 
 use std::sync::Mutex;
 
+use super::super::scripted_turn::agent_form;
 use super::super::{Answer, Turn};
 use super::hooks::TurnContext;
 use super::settings::Setting;
@@ -125,6 +126,19 @@ impl TurnScript {
             panic!("only a verdict re-checks a finding");
         };
         verdict.prior_findings = checks;
+        self.inner.scripts_recheck = true;
+        self
+    }
+
+    /// GRL-FR-AXSN: this verdict has no `prior_findings` at all, as the answer
+    /// of an agent that overlooked the field.
+    pub(crate) fn leaving_out_the_recheck(mut self) -> Self {
+        let Answer::Verdict(verdict) = &self.inner.answer else {
+            panic!("only a verdict re-checks a finding");
+        };
+        let mut raw = agent_form(verdict);
+        raw.as_object_mut().expect("an object").remove("prior_findings");
+        self.inner.answer = Answer::RawResult(raw);
         self
     }
 

@@ -238,7 +238,9 @@ pub fn facts_text(facts: &RunFacts) -> String {
             "Finding {name} [{}] {} Correction: {}\n",
             f.severity, f.description, f.correction
         ));
-        if let Some(note) = &f.note {
+        // The note of a resolved finding is no longer true.
+        let stands = f.status.as_deref() != Some("resolved");
+        if let Some(note) = f.note.as_ref().filter(|_| stands) {
             out.push_str(&format!("  Still wrong after a later review: {note}\n"));
         }
     }

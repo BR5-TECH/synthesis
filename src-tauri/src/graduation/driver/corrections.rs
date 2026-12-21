@@ -202,7 +202,7 @@ fn correctable(
 ) -> Option<GraduationAnswerCorrection> {
     let execution = outcome.as_ref().ok()?;
     // GRL-FR-HXQP: a review whose answer is a verdict with a wrong re-check.
-    let prior = (part == phases::PART_REVIEW).then(|| prior_refusal(run, outcome)).flatten();
+    let prior = (part == phases::PART_REVIEW).then(|| prior_refusal(run, execution)).flatten();
     if prior.is_none() && execution.process_outcome != ProcessOutcome::InvalidStructuredOutput {
         return None;
     }

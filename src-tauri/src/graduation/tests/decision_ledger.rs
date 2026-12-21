@@ -201,3 +201,31 @@ fn the_instructions_state_the_binding_decisions_and_the_review_rules() {
     }
     assert!(!review.contains("definition of done"));
 }
+
+// GOB-FR-BWWN: a pass record written before findings had an ID reads at version
+// 1, with no ID, no re-check, and not advisory.
+#[test]
+fn an_old_pass_record_reads_without_the_new_fields() {
+    let text = r#"
+observabilityVersion = 1
+currentStage = "review"
+stageCondition = "active"
+[[passes]]
+pass = 1
+status = "failed"
+task = "Do it."
+verdict = "revise"
+rationale = "Not yet."
+startedAt = "2026-09-06T09:00:00Z"
+[[passes.findings]]
+severity = "major"
+description = "One."
+affectedFiles = ["src/panel.ts"]
+correction = "Fix it."
+"#;
+    let read: GraduationObservability = toml::from_str(text).expect("the record reads");
+    assert_eq!(read.observability_version, 1);
+    let pass = &read.passes[0];
+    assert_eq!(pass.findings, [finding("One.")], "a finding with no ID");
+    assert!(pass.prior_findings.is_empty() && !pass.advisory);
+}

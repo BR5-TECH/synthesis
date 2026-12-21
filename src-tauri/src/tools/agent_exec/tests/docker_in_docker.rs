@@ -45,7 +45,7 @@ fn a_launch_without_docker_in_docker_adds_nothing() {
     assert!(!recorded.argv.iter().any(|a| a.contains("TESTCONTAINERS_HOST_OVERRIDE")));
     let container = recorded.container.expect("the specification");
     assert!(container.groups.is_empty());
-    assert!(container.extra_hosts.is_empty());
+    assert_eq!(container.extra_hosts, served_host_mapping());
 }
 
 /// EAC-FR-DKRS, EAC-FR-13, EAC-FR-14, EAC-FR-GKSW: the enabled launch mounts the

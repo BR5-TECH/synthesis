@@ -371,6 +371,7 @@ fn unparseable_output_is_invalid_and_the_bytes_are_preserved() {
         socket_group: StdMutex::new(None),
         socket_probes: StdMutex::new(Vec::new()),
         socket_cancels_seen: StdMutex::new(Vec::new()),
+        volumes: Default::default(),
     });
     assert_eq!(
         run(&harness, raw, task("go")).expect("ran").process_outcome,

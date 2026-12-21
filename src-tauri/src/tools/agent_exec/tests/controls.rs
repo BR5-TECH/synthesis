@@ -163,6 +163,7 @@ fn an_unmountable_directory_is_refused_through_the_executor() {
             fs: &fs,
             images: &TEST_IMAGES,
             docker_in_docker: Default::default(),
+            build_folders: &[],
             devcontainer: None,
         },
         AgentExecutionRequest {
@@ -246,6 +247,7 @@ fn an_a2a_backend_of_another_major_version_is_refused_before_launch() {
             fs: &harness.fs,
             images: &TEST_IMAGES,
             docker_in_docker: Default::default(),
+            build_folders: &[],
             devcontainer: None,
         },
         AgentExecutionRequest {
@@ -605,6 +607,7 @@ fn the_mock_docker_scenario_matches_what_production_generates() {
                 read_only: false,
             },
         ],
+        volumes: Vec::new(),
         groups: vec![],
         extra_hosts: vec![],
         env_names: vec![descriptor::CLAUDE_TOKEN_ENV.to_string()],

@@ -244,6 +244,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ProtocolDispatch
                 fs: &fs,
                 images: &NoImages,
                 docker_in_docker: Default::default(),
+                build_folders: &[],
                 devcontainer: None,
             };
             let collaborators = ProtocolCollaborators {

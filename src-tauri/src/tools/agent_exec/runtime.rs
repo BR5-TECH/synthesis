@@ -56,12 +56,14 @@ mod capture;
 mod engine;
 pub(super) mod export;
 mod pull;
+mod volumes;
 
 pub use cancel::CancellationToken;
 use capture::read_bounded;
 pub(in crate::tools::agent_exec) use capture::StreamCapture;
 pub use engine::BollardDocker;
 pub(crate) use engine::{engine_config, engine_env};
+pub use volumes::BuildVolume;
 
 /// Which of the child's two streams a line arrived on (EAC-FR-32).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -272,6 +274,32 @@ pub trait DockerRuntime: Send + Sync {
         let _ = (probe, cancel);
         Box::pin(async move { Err("this runtime runs no helper container".to_string()) })
     }
+
+    /// EAC-FR-HYHG: every volume that holds a build folder, whatever its
+    /// execution directory is. A seam that has no volumes says so, and the
+    /// launch then goes on without them (EAC-FR-JILL).
+    fn build_volumes(&self) -> BoxFuture<'_, Result<Vec<BuildVolume>, RuntimeError>> {
+        Box::pin(async move { Err(no_volumes()) })
+    }
+
+    /// EAC-FR-HYHG: create the volume with its label.
+    fn create_build_volume<'a>(
+        &'a self,
+        volume: &'a BuildVolume,
+    ) -> BoxFuture<'a, Result<(), RuntimeError>> {
+        let _ = volume;
+        Box::pin(async move { Err(no_volumes()) })
+    }
+
+    /// EAC-FR-WVBY: remove the volume, where no container uses it.
+    fn remove_build_volume<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
+        let _ = name;
+        Box::pin(async move { Err(no_volumes()) })
+    }
+}
+
+fn no_volumes() -> RuntimeError {
+    RuntimeError::LaunchFailed("this runtime has no volumes".to_string())
 }
 
 /// EAC-FR-GKSW: what the helper container that reads the socket group needs.
@@ -432,6 +460,14 @@ impl HostDockerCli {
             Ok(Err(_)) => Err(RuntimeError::Unavailable),
             Err(_) => Err(RuntimeError::Unavailable),
         }
+    }
+
+    /// EAC-FR-HYHG: one `docker volume` command that must succeed.
+    async fn volume_command(&self, args: &[String]) -> Result<std::process::Output, RuntimeError> {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let output = self.control(&args).await?;
+        volumes::answered(&output)?;
+        Ok(output)
     }
 }
 
@@ -606,6 +642,29 @@ impl DockerRuntime for HostDockerCli {
             let output = self.control(&["rm", "--force", name]).await?;
             removal_outcome(output.status.success(), &output.stderr)
                 .map_err(RuntimeError::LaunchFailed)
+        })
+    }
+
+    fn build_volumes(&self) -> BoxFuture<'_, Result<Vec<BuildVolume>, RuntimeError>> {
+        Box::pin(async move {
+            let output = self.volume_command(&volumes::list_args()).await?;
+            Ok(volumes::parse_list(&output.stdout))
+        })
+    }
+
+    fn create_build_volume<'a>(
+        &'a self,
+        volume: &'a BuildVolume,
+    ) -> BoxFuture<'a, Result<(), RuntimeError>> {
+        Box::pin(
+            async move { self.volume_command(&volumes::create_args(volume)).await.map(|_| ()) },
+        )
+    }
+
+    fn remove_build_volume<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
+        Box::pin(async move {
+            let args = ["volume".to_string(), "rm".to_string(), name.to_string()];
+            self.volume_command(&args).await.map(|_| ())
         })
     }
 }

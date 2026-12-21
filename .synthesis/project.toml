@@ -12,6 +12,12 @@ draftTemplate = """
 ## Expected deliverables
 
 - """
+buildFolders = [
+    "node_modules",
+    "src-tauri/target",
+    "tools/agentic-cli-mock/target",
+    "server/target",
+]
 graduationConcurrencyLimit = 2
 graduationPassBudget = 4
 lineEndings = "lf"

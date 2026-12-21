@@ -11,7 +11,6 @@
 import { useState, type ReactNode } from "react";
 
 import {
-  activePlace,
   carriedInto,
   endEntryState,
   endLabel,
@@ -38,7 +37,7 @@ import { Icon } from "../icons";
 import { passDuration } from "./passStrip";
 import { ReviewBody } from "./timelineReview";
 import { EntryMark, IdTags, LogControl } from "./timelineParts";
-import { StepList } from "./timelineWork";
+import { StepList, type TurnQuestion } from "./timelineWork";
 import type { ReadSteps, Revision } from "./useSteps";
 
 /** RTL-FR-PEZC, RTL-FR-LILR: names the header of a pass, or of one of its phases. */
@@ -68,7 +67,7 @@ export interface TimelineProps {
   workDetail?: ReactNode;
   reviewProfile?: string | null;
   /** RTL-FR-HJEI: the question of the run, at the phase whose turn asked. */
-  question?: { phase: PhaseKind; card: ReactNode; atMs: number | null } | null;
+  question?: (TurnQuestion & { phase: PhaseKind }) | null;
   /** RTL-FR-GJAC: the proof line, and what the end of the run holds. */
   proof: ReactNode;
   end: ReactNode;
@@ -191,9 +190,7 @@ export function Timeline(props: TimelineProps) {
   // RTL-FR-NXED: the time of a question that stands at no step.
   const askedAt = (phase: PhaseKind) => {
     const { question } = props;
-    if (question?.phase !== phase || question.atMs === null) return null;
-    const read = phase === "work" ? props.work : props.review;
-    if (read && activePlace(read.steps)) return null;
+    if (question?.phase !== phase || question.atMs === null || question.place) return null;
     return `asked ${minutesLabel(question.atMs, nowMs)} ago`;
   };
   const log: LogOf = (stageId, name, pass) => (
@@ -360,7 +357,7 @@ function CurrentSteps({
   const placed =
     live && work?.steps.milestones.some((m) => m.status === "in_progress" || m.items.some((i) => i.status === "in_progress"));
   const asked = question?.phase === "work" ? question : null;
-  const place = work ? activePlace(work.steps) : null;
+  const place = asked?.place ?? null;
   const reason = work?.steps.planChange ?? revision?.planChange ?? null;
   return (
     <>

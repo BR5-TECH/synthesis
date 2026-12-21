@@ -255,6 +255,10 @@ describe("the main column", () => {
     renderTab();
     expect(await screen.findByTestId("graduation-escalation")).toHaveTextContent("Where does the state live?");
     const aside = screen.getByTestId("frt-answer-aside");
+    // RTL-FR-HJEI, RTL-FR-WUSB: both stand in the card of the timeline.
+    const card = within(screen.getByTestId("run-timeline")).getByTestId("run-timeline-question");
+    expect(card).toContainElement(screen.getByTestId("graduation-escalation"));
+    expect(card.lastElementChild).toBe(aside);
     expect(aside).toHaveTextContent("The run continues from its checkpoint. Your answer is saved in the run record.");
     await userEvent.click(within(aside).getByRole("button", { name: /^Ask @/ }));
     expect(screen.getByTestId("frt-discussion")).toBeVisible();

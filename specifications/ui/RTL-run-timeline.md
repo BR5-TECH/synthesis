@@ -88,7 +88,7 @@ The part of the run region that shows how one pass of an implementation run lead
 58. **RTL-FR-HJEI** A run that waits for an answer shows the answering surface of `GEA-graduation-escalation-answering.md` in the timeline, in one card at the **anchor** of the question, and at no other place of the region. The anchor is the first active item of the newest snapshot of the turn that asked, else its first active milestone, else the phase of that turn.
     - *Why:* The step that the agent worked on is most of the context of its question.
 59. **RTL-FR-NXED** The step at the anchor has the question mark in the place of its own mark, and reads "asked here" with the time since the question. With no such step, the phase states that time. Every other step reads as in a turn that has ended.
-60. **RTL-FR-WUSB** The milestone that holds the anchor stays open, so no fold hides the card. What a host adds to the answering surface stands in the card, under it.
+60. **RTL-FR-WUSB** The milestone that holds the anchor stays open, so no fold hides the card. What a host adds to the answering surface stands in the card, under it. From the moment the author enters the card, it stays where it is until the question goes, so no read takes the focus or a sent answer from it.
 61. **RTL-FR-NKIR** While a question waits, one line above the Escalations log shows the first question and the count of the others. It is a control that brings the card into view. The box of the strip whose phase asked does the same.
 62. **RTL-FR-THRT** After an accepted answer, the card and the line go, and the answer is in the Escalations log.
 

@@ -37,22 +37,20 @@ import type { PassRecord } from "../../types/graduationObservability";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 
-const scrolled = vi.fn();
-const scrollBefore = Element.prototype.scrollIntoView;
+const scrolled = vi.hoisted(() => vi.fn());
+// Its rules are covered in `bringIntoView.test.ts`. jsdom has no layout.
+vi.mock("./bringIntoView", () => ({
+  bringIntoView: (node: Element, headerAlone: boolean) =>
+    scrolled(`${node.getAttribute("data-reveal")}${headerAlone ? " alone" : ""}`),
+}));
 
 beforeEach(() => {
   resetTimelineBackend();
   scrolled.mockReset();
-  Element.prototype.scrollIntoView = function (this: Element, options) {
-    const { block } = options as ScrollIntoViewOptions;
-    // RTL-FR-NVFD: a pass that closes moves by the least that shows its header.
-    scrolled(`${this.getAttribute("data-reveal")}${block === "nearest" ? " nearest" : ""}`);
-  };
 });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
-  Element.prototype.scrollIntoView = scrollBefore;
 });
 
 function runAt(
@@ -481,10 +479,55 @@ describe("the question of a run", () => {
 
   it("RTL-FR-WUSB: the milestone that holds the question cannot be folded over it", async () => {
     put("r1", "working", 2, steps([milestone("Settle", "in_progress", item("Gate", "in_progress"))]));
-    await show(asks("work"), { question });
+    const { change } = await show(asks("work"), { question });
     const head = screen.getByRole("button", { name: /Settle/ });
     await userEvent.click(head);
     expect(head).toHaveAttribute("aria-expanded", "true");
+    expect(card()).toBeInTheDocument();
+    // The press has no effect later either: the step that goes on stays in view.
+    await change(runAt("r1", "working", [revised(1), second]), { question: null });
+    expect(screen.getByText("Gate")).toBeInTheDocument();
+  });
+
+  it("RTL-FR-WUSB: a long list shows the milestone that holds the question, also where it is marked done", async () => {
+    put(
+      "r1",
+      "working",
+      2,
+      steps([
+        milestone("First", "done"),
+        milestone("Settle", "done", item("Gate", "in_progress")),
+        ...Array.from({ length: 7 }, (_, at) => milestone(`Later ${at}`, "pending")),
+      ]),
+    );
+    await show(asks("work"), { question });
+    expect(screen.getByText("Gate").closest("li")).toContainElement(card());
+    expect(screen.queryByText("First")).toBeNull();
+  });
+
+  it("RTL-FR-WUSB: a card that the author entered before the steps were read keeps its place, its focus and its text", async () => {
+    const out = deferred();
+    answerWith((read) => (read.phaseId === "working" && read.limit === 1 ? out.page : undefined));
+    put("r1", "working", 2, steps([milestone("Settle", "in_progress")]));
+    await show(asks("work"), { question: <input aria-label="Answer" /> });
+    const field = screen.getByRole("textbox", { name: "Answer" });
+    await userEvent.type(field, "Keep it");
+    await out.settle(pageOf(stepReads()[0]));
+    expect(screen.getByText("Settle")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Answer" })).toBe(field);
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue("Keep it");
+  });
+
+  it("RTL-FR-HJEI, RTL-FR-COWN: a failed read of the steps leaves the question at its phase", async () => {
+    answerWith((read) => (read.kinds.length === 1 ? Promise.reject(new Error("x")) : undefined));
+    await show(asks("work"), { question });
+    expect(screen.getByTestId("run-timeline-work")).toContainElement(card());
+  });
+
+  it("RTL-FR-NXED: a question with no readable time states none", async () => {
+    await show(asks("work", { escalation: makeEscalation({ raisedAt: "" }) }), { question });
+    expect(screen.getByTestId("run-timeline-work")).not.toHaveTextContent("ago");
     expect(card()).toBeInTheDocument();
   });
 
@@ -496,11 +539,11 @@ describe("the question of a run", () => {
       side: <p>Paths</p>,
       escalations: <p>Escalations</p>,
     });
-    const line = screen.getByRole("button", { name: /Which unit should paging move by\?.*1 other/ });
+    const line = screen.getByRole("button", { name: "Question open. Which unit should paging move by?. and 1 other" });
     const side = [...container.querySelector(".run-timeline__side")!.children];
     expect(side.map((part) => part.textContent)).toEqual([
       "Paths",
-      "Question open: Which unit should paging move by?and 1 other",
+      "Which unit should paging move by?and 1 other",
       "Escalations",
     ]);
     await userEvent.click(line);
@@ -520,6 +563,7 @@ describe("the question of a run", () => {
   it("RTL-FR-HJEI: a run that waits for another reason has no card", async () => {
     await show(runAt("r1", "awaiting_author", [revised(1)]), { question });
     expect(screen.queryByTestId("run-timeline-question")).toBeNull();
+    expect(screen.queryByTestId("run-open-question")).toBeNull();
   });
 });
 

@@ -24,7 +24,7 @@ import {
 } from "../../state/graduation";
 import type { GraduationRun } from "../../types";
 import { Icon } from "../icons";
-import { StepList } from "./timelineWork";
+import { StepList, type TurnQuestion } from "./timelineWork";
 
 /** RTL-FR-OSCH: what the review of a turn that works says of one finding. */
 export type RecheckState = "waiting" | "checking" | "checked";
@@ -79,7 +79,7 @@ export interface ReviewBodyProps {
   /** RTL-FR-BEPU: the line that stands under the active step. */
   nowLine?: ReactNode;
   /** RTL-FR-HJEI: the question that this review asked. */
-  question?: { card: ReactNode; atMs: number | null } | null;
+  question?: TurnQuestion | null;
 }
 
 export function ReviewBody({
@@ -98,14 +98,14 @@ export function ReviewBody({
           Review profile: {profile}
         </p>
       )}
-      {view.verdict !== null ? (
+      {view.review === "question" ? (
+        <AskedReview view={view} steps={steps} nowMs={nowMs} question={question ?? null} />
+      ) : view.verdict !== null ? (
         <Verdict run={run} view={view} />
       ) : view.review === "working" ? (
         <LiveReview run={run} view={view} steps={steps} nowMs={nowMs} nowLine={nowLine} />
       ) : view.review === "waiting" ? (
         <NotStarted run={run} />
-      ) : view.review === "question" ? (
-        <AskedReview view={view} steps={steps} nowMs={nowMs} question={question ?? null} />
       ) : (
         <p className="run-tl__note">The review gave no verdict.</p>
       )}
@@ -137,7 +137,7 @@ function AskedReview({
   nowMs: number;
   question: ReviewBodyProps["question"] | null;
 }) {
-  const place = steps ? activePlace(steps) : null;
+  const place = question?.place ?? null;
   return (
     <>
       {steps && (

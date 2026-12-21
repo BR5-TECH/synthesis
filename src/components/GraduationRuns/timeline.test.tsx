@@ -25,21 +25,19 @@ import type { PassRecord, StageTransition } from "../../types/graduationObservab
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 
-const scrolled = vi.fn();
-const scrollBefore = Element.prototype.scrollIntoView;
+const scrolled = vi.hoisted(() => vi.fn());
+// Its rules are covered in `bringIntoView.test.ts`. jsdom has no layout.
+vi.mock("./bringIntoView", () => ({
+  bringIntoView: (node: Element, headerAlone: boolean) =>
+    scrolled(`${node.getAttribute("data-reveal")}${headerAlone ? " alone" : ""}`),
+}));
 
 beforeEach(() => {
   resetTimelineBackend();
   scrolled.mockReset();
-  Element.prototype.scrollIntoView = function (this: Element, options) {
-    const { block } = options as ScrollIntoViewOptions;
-    // RTL-FR-NVFD: a pass that closes moves by the least that shows its header.
-    scrolled(`${this.getAttribute("data-reveal")}${block === "nearest" ? " nearest" : ""}`);
-  };
 });
 afterEach(() => {
   cleanup();
-  Element.prototype.scrollIntoView = scrollBefore;
 });
 
 const started: StageTransition[] = [
@@ -250,7 +248,7 @@ describe("an earlier pass", () => {
     await userEvent.click(control);
     expect(list).not.toBeVisible();
     // A long pass that closes can leave its header above the visible part.
-    expect(scrolled).toHaveBeenCalledWith("entry-1 nearest");
+    expect(scrolled).toHaveBeenCalledWith("entry-1 alone");
     await userEvent.click(control);
     expect(list).toBeVisible();
     expect(stepReads().filter((read) => read.pass.pass === 1)).toHaveLength(1);

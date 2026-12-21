@@ -53,6 +53,9 @@ export interface StepQuestion {
   atMs: number | null;
 }
 
+/** RTL-FR-HJEI: a question that can stand at no step, but at the phase itself. */
+export type TurnQuestion = Omit<StepQuestion, "place"> & { place: StepPlace | null };
+
 /** RTL-FR-LILR: names one step in the document, so a ledger row can find it. */
 export function stepKey(pass: number, place: StepPlace): string {
   return `step-${pass}-${place.milestone}-${place.item ?? "m"}`;
@@ -176,9 +179,9 @@ export function StepList(props: StepListProps) {
       )}
       <ol className="run-tl__steps" aria-label={label}>
         {steps.milestones.map((milestone, at) => {
-          if (at < folded && !expanded) return null;
           // RTL-FR-WUSB: the milestone that holds the question stays open.
           const holds = question?.place.milestone === at;
+          if (at < folded && !expanded && !holds) return null;
           const asked = holds && question.place.item === null;
           const state = asked ? "asked" : stepState(milestone.status, live);
           const items = milestone.items;
@@ -219,9 +222,11 @@ export function StepList(props: StepListProps) {
                   type="button"
                   className="run-tl__step-row run-tl__step-row--control"
                   aria-expanded={open}
-                  onClick={() =>
-                    setToggled((held) => new Map(held).set(milestone.title, !open))
-                  }
+                  aria-disabled={holds || undefined}
+                  onClick={() => {
+                    // A press that shows nothing now must not fold it later.
+                    if (!holds) setToggled((held) => new Map(held).set(milestone.title, !open));
+                  }}
                 >
                   {title}
                 </button>

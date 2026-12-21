@@ -13,6 +13,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 
 import { logDebug } from "../../logging";
 import {
+  activePlace,
   askingPhase,
   conflictSteps,
   countSteps,
@@ -65,21 +66,19 @@ function OpenQuestion({ run, onReveal }: { run: GraduationRun; onReveal: () => v
   const questions = run.escalation?.questions ?? [];
   if (questions.length === 0) return null;
   const others = questions.length - 1;
-  const more = others === 0 ? "" : others === 1 ? ", and 1 other" : `, and ${others} others`;
+  const more = others === 0 ? null : others === 1 ? "and 1 other" : `and ${others} others`;
   return (
     <button
       type="button"
       className="run-ledger__open"
       title={questions[0].question}
+      aria-label={["Question open", questions[0].question, more].filter(Boolean).join(". ")}
       data-testid="run-open-question"
       onClick={onReveal}
     >
       <Icon.Diamond size={12} />
-      <span className="run-ledger__text">
-        <span className="sr-only">Question open: </span>
-        {questions[0].question}
-      </span>
-      {more && <span className="run-ledger__meta">{more.slice(2)}</span>}
+      <span className="run-ledger__text">{questions[0].question}</span>
+      {more && <span className="run-ledger__meta">{more}</span>}
     </button>
   );
 }
@@ -215,18 +214,35 @@ export function RunTimeline({
     current?.verdict === "ready" || run.state === "completed",
   );
 
-  const raised = Date.parse(run.escalation?.raisedAt ?? "");
+  const raisedAt = run.escalation?.raisedAt ?? "";
+  const raised = Date.parse(raisedAt);
+  // RTL-FR-WUSB: the anchor is known once the steps are read. A card that the
+  // author has entered does not go there: it would lose the focus.
+  const [entered, setEntered] = useState<{ raisedAt: string; place: StepPlace | null } | null>(null);
+  const turnSteps = asking === "review" ? review : work;
+  const place =
+    entered?.raisedAt === raisedAt
+      ? entered.place
+      : turnSteps
+        ? activePlace(turnSteps.steps)
+        : null;
+  const enter = () => {
+    if (entered?.raisedAt !== raisedAt) setEntered({ raisedAt, place });
+  };
   const asked =
     asking === null
       ? null
       : {
           phase: asking,
+          place,
           atMs: Number.isNaN(raised) ? null : raised,
           card: (
             <div
               className="run-tl__question"
               data-reveal={QUESTION_KEY}
               data-testid="run-timeline-question"
+              onFocusCapture={enter}
+              onPointerDownCapture={enter}
             >
               {question}
             </div>

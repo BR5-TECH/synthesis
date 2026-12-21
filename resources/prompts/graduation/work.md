@@ -62,7 +62,7 @@ Where the project says nothing at all, follow what the code around you already d
 
 While you work, run the narrow checks that cover what you just changed: one test file, one test filter, one crate or one package. They answer fast and tell you what to fix.
 
-After your last edit, run the project's **full** checks **once**: every check its own instructions name for what you changed — its build, its tests, its type check, its linter. Use the commands the project defines and invent none. What they write is build output and tool caches, and running them is part of the work.
+After your last edit, run the project's **full** checks **once**: every check its own instructions name for what you changed — its build, its tests, its type check, its linter, its specification check. Use the commands the project defines and invent none. What they write is build output and tool caches, and running them is part of the work.
 
 **Record each full check in `.synthesis-checks/`** at the root of the working copy. The review after you runs no check. It reads this record, so a check you did not record is a check the review counts as not run.
 

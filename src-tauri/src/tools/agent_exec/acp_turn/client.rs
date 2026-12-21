@@ -306,7 +306,6 @@ impl<S: LogSink + Clone + Send + Sync + 'static> AcpClient<S> {
                     answer.text.push_str(&message);
                 }
             }
-            state.emitter.scan_message(&message);
         }
     }
 }

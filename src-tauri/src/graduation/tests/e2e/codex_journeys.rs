@@ -8,8 +8,8 @@
 //! a double that answers in the Codex 0.172.0 event stream
 //! (`../../../../../specifications/infra/CDX-codex-cli-protocol.md`). So the
 //! vendor argument vector, the launch files, the credential, the session and
-//! the milestone markers are all the production ones, and the loop reads back
-//! what the production extractor made of the stream.
+//! the served milestone tools are all the production ones, and the loop reads
+//! back what the production extractor made of the stream.
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -37,11 +37,25 @@ use crate::tools::agent_exec::{
 /// name it.
 const THREAD: &str = "019a0c3e-codex-thread-0001";
 
-/// The milestone markers a turn writes in one agent message (GRL-FR-KWPT).
-const MILESTONES: &str =
-    "SYNTHESIS_MILESTONE {\"event\":\"plan\",\"milestones\":[\"Write the panel\",\"Check it\"]}\n\
-SYNTHESIS_MILESTONE {\"event\":\"start\",\"index\":1}\n\
-SYNTHESIS_MILESTONE {\"event\":\"done\",\"index\":1}";
+/// An earlier list of the same turn, which the later call replaces (MLT-FR-OGQX).
+fn first_call() -> (&'static str, serde_json::Value) {
+    (
+        "update_milestones",
+        serde_json::json!({ "milestones": [{ "title": "Look around", "status": "in_progress" }] }),
+    )
+}
+
+/// The milestone list a work turn gives through `update_milestones`
+/// (GRL-FR-KWPT, MLT-FR-OGQX).
+fn milestones_call() -> (&'static str, serde_json::Value) {
+    (
+        "update_milestones",
+        serde_json::json!({ "milestones": [
+            { "title": "Write the panel", "status": "in_progress" },
+            { "title": "Check it", "status": "pending" }
+        ], "now": "Reading the panel" }),
+    )
+}
 
 // ---------------------------------------------------------------------------
 // The runtime double: the container is the only thing that is not production
@@ -52,6 +66,41 @@ SYNTHESIS_MILESTONE {\"event\":\"done\",\"index\":1}";
 struct CodexTurn {
     writes: Vec<(&'static str, &'static str)>,
     lines: Vec<String>,
+    /// MLT-FR-VEYF: the served tool calls the turn makes, before its lines.
+    calls: Vec<(&'static str, serde_json::Value)>,
+}
+
+/// One served tool call of a Codex turn, sent to the endpoint the vector
+/// names, with the token the environment holds. The answer's
+/// `structuredContent`.
+fn call_served_tool(
+    request: &RunRequest<'_>,
+    tool: &str,
+    arguments: serde_json::Value,
+) -> serde_json::Value {
+    let url = request
+        .argv
+        .iter()
+        .find_map(|a| a.strip_prefix("mcp_servers.synthesis.url="))
+        .expect("the launch attaches the served tools")
+        .trim_matches('"')
+        .to_string();
+    let port: u16 = url
+        .rsplit_once(':')
+        .and_then(|(_, rest)| rest.split('/').next())
+        .and_then(|p| p.parse().ok())
+        .expect("a port");
+    let token = request.env.get("SYNTHESIS_MCP_TOKEN").expect("the token").expose().to_string();
+    let body = serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": { "name": tool, "arguments": arguments } });
+    let (status, text) = crate::agent_mcp::tests::post(
+        port,
+        Some(&format!("Bearer {token}")),
+        body.to_string().as_bytes(),
+    );
+    assert_eq!(status, 200, "{text}");
+    let reply: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    reply["result"]["structuredContent"].clone()
 }
 
 /// What one launch handed the runtime.
@@ -69,6 +118,8 @@ struct CodexRuntime {
     turns: Mutex<VecDeque<CodexTurn>>,
     directory: Mutex<Option<PathBuf>>,
     launched: Mutex<Vec<Launched>>,
+    /// AME-FR-RQPI: the `structuredContent` of each served tool call, in order.
+    replies: Mutex<Vec<serde_json::Value>>,
 }
 
 impl DockerRuntime for CodexRuntime {
@@ -109,6 +160,13 @@ impl DockerRuntime for CodexRuntime {
                 access
                     .write_bytes_atomic(directory.join(path), content.as_ref())
                     .expect("the turn's file is writable");
+            }
+            // CDX-FR-VKSF / AME-FR-HYVI: the turn calls the served tools as the
+            // CLI does, at the URL of its vector and with the token of its
+            // environment.
+            for (tool, arguments) in &turn.calls {
+                let reply = call_served_tool(&request, tool, arguments.clone());
+                self.replies.lock().unwrap().push(reply);
             }
             // EAC-FR-32: the executor watches the stream as the CLI writes it.
             if let Some(observer) = request.observer {
@@ -255,9 +313,8 @@ fn event(value: serde_json::Value) -> String {
     value.to_string()
 }
 
-/// One turn's stdout: the thread, optional milestone markers in a first agent
-/// message, the envelope as the last agent message, and the final event.
-fn codex_stream(milestones: bool, envelope: serde_json::Value) -> Vec<String> {
+/// One turn's stdout: the thread, the envelope as the last agent message, and the final event.
+fn codex_stream(envelope: serde_json::Value) -> Vec<String> {
     let mut lines = vec![
         event(serde_json::json!({"type": "thread.started", "thread_id": THREAD})),
         event(serde_json::json!({"type": "turn.started"})),
@@ -265,10 +322,6 @@ fn codex_stream(milestones: bool, envelope: serde_json::Value) -> Vec<String> {
         event(serde_json::json!({"type": "item.completed", "item": {"id": "item_0",
             "type": "error", "message": "`--dangerously-bypass-hook-trust` is enabled."}})),
     ];
-    if milestones {
-        lines.push(event(serde_json::json!({"type": "item.completed", "item": {"id": "item_1",
-            "type": "agent_message", "text": MILESTONES}})));
-    }
     lines.push(event(serde_json::json!({"type": "item.completed", "item": {"id": "item_2",
         "type": "agent_message", "text": envelope.to_string()}})));
     lines.push(event(serde_json::json!({"type": "turn.completed", "usage": {
@@ -392,7 +445,7 @@ fn assert_codex_grammar(launched: &Launched, asked: &Dispatched, resumes: Option
     assert_eq!(schema, expected_schema, "the contract's own strict schema file");
 
     let reminder =
-        asked.turn_kind.announces_milestones() && asked.instruction.contains("SYNTHESIS_MILESTONE");
+        asked.turn_kind.announces_milestones() && asked.instruction.contains("## Milestones");
     assert_eq!(
         argv.iter().any(|a| a == "--dangerously-bypass-hook-trust"),
         reminder,
@@ -428,7 +481,8 @@ fn a_codex_run_escalates_resumes_its_thread_on_the_answer_and_graduates() {
         &fx,
         vec![CodexTurn {
             writes: Vec::new(),
-            lines: codex_stream(true, escalation("Which panel is meant?")),
+            lines: codex_stream(escalation("Which panel is meant?")),
+            calls: vec![first_call(), milestones_call()],
         }],
     );
     let rested = drive(&fx, &run, &dispatch);
@@ -445,7 +499,7 @@ fn a_codex_run_escalates_resumes_its_thread_on_the_answer_and_graduates() {
     assert_eq!(seen[0].result_contract, Some(ResultContract::WorkResult));
     assert_codex_grammar(&launched[0], &seen[0], None);
     assert!(
-        seen[0].instruction.contains("SYNTHESIS_MILESTONE"),
+        seen[0].instruction.contains("## Milestones"),
         "GRL-FR-KWPT: a work turn's instruction holds the milestone block"
     );
 
@@ -469,7 +523,8 @@ fn a_codex_run_escalates_resumes_its_thread_on_the_answer_and_graduates() {
         .expect("the launch files are mounted");
     assert!(vendor.read_only);
 
-    // GXD-FR-IOZU / EAC-FR-HRTK: the markers reached the run as milestones.
+    // GXD-FR-IOZU / EAC-FR-HRTK / EAC-FR-ZNBD: the served tool call reached
+    // the run as one milestone snapshot.
     let activity = fx.app.state::<Arc<crate::agent_activity::ActivityStore>>();
     let milestones: Vec<String> = activity
         .read(&run.id, None, None)
@@ -478,14 +533,15 @@ fn a_codex_run_escalates_resumes_its_thread_on_the_answer_and_graduates() {
         .filter(|r| r.kind == "milestone")
         .map(|r| r.summary)
         .collect();
-    assert_eq!(
-        milestones,
-        [
-            r#"{"event":"plan","milestones":["Write the panel","Check it"]}"#,
-            r#"{"event":"start","index":1}"#,
-            r#"{"event":"done","index":1}"#,
-        ]
-    );
+    assert_eq!(milestones.len(), 2, "{milestones:?}");
+    let snapshot: serde_json::Value = serde_json::from_str(&milestones[1]).expect("a snapshot");
+    assert_eq!(snapshot["event"], "milestones");
+    assert_eq!(snapshot["milestones"][0]["title"], "Write the panel");
+    assert_eq!(snapshot["milestones"][0]["status"], "in_progress");
+    assert_eq!(snapshot["now"], "Reading the panel");
+    // EAC-FR-PSOV / CDX-FR-VKSF: the token reached the CLI by name alone.
+    assert!(first.env_names.iter().any(|n| n == "SYNTHESIS_MCP_TOKEN"));
+    assert!(first.container.env_names.iter().any(|n| n == "SYNTHESIS_MCP_TOKEN"));
 
     // The answer resumes the same thread, and the review graduates the run.
     let answered = answer(&fx, &rested, "The editor's.");
@@ -494,12 +550,25 @@ fn a_codex_run_escalates_resumes_its_thread_on_the_answer_and_graduates() {
         vec![
             CodexTurn {
                 writes: vec![("src/panel.ts", "export const panel = 1;\n")],
-                lines: codex_stream(false, work_success()),
+                lines: codex_stream(work_success()),
+                calls: vec![("read_milestones", serde_json::json!({}))],
             },
-            CodexTurn { writes: Vec::new(), lines: codex_stream(false, review_ready()) },
+            CodexTurn {
+                writes: Vec::new(),
+                lines: codex_stream(review_ready()),
+                calls: vec![("read_milestones", serde_json::json!({}))],
+            },
         ],
     );
     let finished = drive(&fx, &answered, &dispatch);
+    // GXD-FR-XEFV / EAC-FR-MGZO / MLT-FR-FTBN: the turn that takes the answer
+    // continues the newest list of its phase and pass, and the review turn,
+    // another phase, starts with none.
+    let replies = dispatch.runtime.replies.lock().unwrap().clone();
+    assert_eq!(replies.len(), 2);
+    assert_eq!(replies[1], serde_json::json!({ "milestones": [], "now": null }));
+    assert_eq!(replies[0]["milestones"][0]["title"], "Write the panel");
+    assert_eq!(replies[0]["now"], "Reading the panel");
 
     assert_eq!(finished.state, GraduationRunState::Completed, "the run graduated");
     assert_eq!(dispatch.turns_left(), 0, "every scripted turn ran");
@@ -569,7 +638,8 @@ fn a_codex_auth_mode_switch_between_turns_starts_a_fresh_thread() {
         &fx,
         vec![CodexTurn {
             writes: Vec::new(),
-            lines: codex_stream(false, escalation("Which panel is meant?")),
+            lines: codex_stream(escalation("Which panel is meant?")),
+            calls: Vec::new(),
         }],
     );
     let rested = drive(&fx, &run, &dispatch);
@@ -598,9 +668,14 @@ fn a_codex_auth_mode_switch_between_turns_starts_a_fresh_thread() {
         vec![
             CodexTurn {
                 writes: vec![("src/panel.ts", "export const panel = 1;\n")],
-                lines: codex_stream(false, work_success()),
+                lines: codex_stream(work_success()),
+                calls: Vec::new(),
             },
-            CodexTurn { writes: Vec::new(), lines: codex_stream(false, review_ready()) },
+            CodexTurn {
+                writes: Vec::new(),
+                lines: codex_stream(review_ready()),
+                calls: Vec::new(),
+            },
         ],
     );
     let finished = drive(&fx, &answered, &dispatch);

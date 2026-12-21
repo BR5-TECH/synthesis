@@ -375,6 +375,7 @@ pub(super) fn run_a2a(
         activity: Some(activity.clone()),
         durable_output: None,
         supplementary_mount: None,
+        milestone_seed: None,
     };
     adjust(&mut request);
     let executor = AgentCliExecutor::new(RecordingRuntime::replying(""))

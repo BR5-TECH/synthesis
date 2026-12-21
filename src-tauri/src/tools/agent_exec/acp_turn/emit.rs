@@ -8,7 +8,6 @@
 use std::sync::{Arc, Mutex};
 
 use super::super::descriptor::{self, ActivityKind};
-use super::super::milestone::{Marker, MilestoneState};
 use super::super::observer::bounded_payload;
 use super::super::{
     is_safe_kind, protocol, AgentActivityEvent, AgentActivitySink, DurableActivity,
@@ -38,9 +37,6 @@ pub(in crate::tools::agent_exec) struct TurnEmitter<S: LogSink + Clone + Send + 
     pub(in crate::tools::agent_exec) transport: &'static str,
     durable_failure: Mutex<Option<DurableOutputFailure>>,
     stop: Stop,
-    /// EAC-FR-HRTK: the milestone state and the open line of the agent's text,
-    /// for the four kinds of turn that announce milestones.
-    milestones: Option<Mutex<(MilestoneState, String)>>,
     /// EAA-FR-GVTB: the fields every record of the turn also names, such as
     /// the A2A task id and its state. Ids and states alone.
     context: Mutex<Fields>,
@@ -49,7 +45,6 @@ pub(in crate::tools::agent_exec) struct TurnEmitter<S: LogSink + Clone + Send + 
 }
 
 impl<S: LogSink + Clone + Send + Sync + 'static> TurnEmitter<S> {
-    #[allow(clippy::too_many_arguments)] // Each is one part of the turn the emitter reports on.
     pub(in crate::tools::agent_exec) fn new(
         log: S,
         activity: Option<Arc<dyn AgentActivitySink>>,
@@ -58,7 +53,6 @@ impl<S: LogSink + Clone + Send + Sync + 'static> TurnEmitter<S> {
         backend_id: String,
         transport: &'static str,
         stop: Stop,
-        announces_milestones: bool,
     ) -> Self {
         TurnEmitter {
             log,
@@ -69,8 +63,6 @@ impl<S: LogSink + Clone + Send + Sync + 'static> TurnEmitter<S> {
             transport,
             durable_failure: Mutex::new(None),
             stop,
-            milestones: announces_milestones
-                .then(|| Mutex::new((MilestoneState::default(), String::new()))),
             context: Mutex::new(Fields::new()),
             activity_method: "session/update",
         }
@@ -178,49 +170,6 @@ impl<S: LogSink + Clone + Send + Sync + 'static> TurnEmitter<S> {
         &self,
     ) -> Option<DurableOutputFailure> {
         self.durable_failure.lock().unwrap_or_else(|e| e.into_inner()).take()
-    }
-
-    /// EAC-FR-HRTK: the text of one agent message chunk. Each whole line is
-    /// scanned for a milestone marker, and a valid marker becomes a
-    /// `milestone` activity.
-    pub(in crate::tools::agent_exec) fn scan_message(&self, text: &str) {
-        let Some(state) = &self.milestones else { return };
-        let markers = {
-            let mut held = state.lock().unwrap_or_else(|e| e.into_inner());
-            let (milestones, open) = &mut *held;
-            open.push_str(text);
-            let mut markers = Vec::new();
-            while let Some(end) = open.find('\n') {
-                let line: String = open.drain(..=end).collect();
-                markers.extend(milestones.scan(&line).0);
-            }
-            markers
-        };
-        self.emit_markers(markers);
-    }
-
-    /// EAC-FR-HRTK: the open line at the end of a prompt is scanned as a whole
-    /// line.
-    pub(in crate::tools::agent_exec) fn flush_message(&self) {
-        let Some(state) = &self.milestones else { return };
-        let markers = {
-            let mut held = state.lock().unwrap_or_else(|e| e.into_inner());
-            let (milestones, open) = &mut *held;
-            let line = std::mem::take(open);
-            if line.is_empty() {
-                Vec::new()
-            } else {
-                milestones.scan(&line).0
-            }
-        };
-        self.emit_markers(markers);
-    }
-
-    fn emit_markers(&self, markers: Vec<Marker>) {
-        for marker in markers {
-            let summary = marker.summary();
-            self.emit(CHANNEL_AGENT, ActivityKind::Milestone, &summary, &summary);
-        }
     }
 
     /// EAP-FR-QWOG: one log record of the executor. It names the backend id,

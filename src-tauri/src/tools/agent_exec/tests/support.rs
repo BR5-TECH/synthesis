@@ -273,6 +273,7 @@ pub(super) fn run_with_cancel(
             activity: None,
             durable_output: None,
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ))
 }
@@ -326,6 +327,7 @@ pub(super) fn run_in(
             activity: None,
             durable_output: None,
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ))
 }
@@ -365,6 +367,7 @@ pub(super) fn run_as(
             activity,
             durable_output: None,
             supplementary_mount: mount,
+            milestone_seed: None,
         },
     ))
 }
@@ -515,6 +518,50 @@ pub(super) fn run_watching(
             activity: Some(sink),
             durable_output: None,
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ))
+}
+
+/// EAC-FR-HRTK: the served-tool elements of a vector (`--mcp-config` and its
+/// value, and each `-c mcp_servers.*` override), taken out, for a test about
+/// something else that compares a whole vector.
+pub(super) fn without_served_tools(argv: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < argv.len() {
+        let next = argv.get(at + 1).map(String::as_str).unwrap_or_default();
+        if argv[at] == "--mcp-config" || (argv[at] == "-c" && next.starts_with("mcp_servers.")) {
+            at += 2;
+            continue;
+        }
+        out.push(argv[at].clone());
+        at += 1;
+    }
+    out
+}
+
+/// EAC-FR-AOOJ: the variables of a recorded environment other than the token
+/// of the served tools.
+pub(super) fn env_without_token(env: &BTreeMap<String, String>) -> usize {
+    env.keys().filter(|name| *name != crate::agent_mcp::TOKEN_ENV).count()
+}
+
+/// EAC-FR-PSOV / CCP-FR-GIKN: the `--mcp-config` value a Docker launch of this
+/// process carries.
+pub(super) fn docker_served_tools_config() -> String {
+    let port = crate::agent_mcp::agent_mcp_endpoint().expect("the endpoint").port();
+    descriptor::claude_code::served_tools_args(&format!("http://host.docker.internal:{port}/mcp"))
+        .remove(1)
+}
+
+/// EAC-FR-GPVY: the host mappings a Docker launch with the served tools gets on
+/// this platform: the host gateway on Linux, none where Docker Desktop resolves
+/// the alias by itself.
+pub(super) fn served_host_mapping() -> Vec<String> {
+    if cfg!(target_os = "linux") {
+        vec![descriptor::DOCKER_HOST_GATEWAY_MAPPING.to_string()]
+    } else {
+        Vec::new()
+    }
 }

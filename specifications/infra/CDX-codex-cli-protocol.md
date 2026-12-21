@@ -17,9 +17,9 @@ The wire contract for driving the Codex CLI non-interactively: the exact argumen
 6. **CDX-FR-06** `--model` is generated only when a model resolved, carrying the resolved identifier unaltered.
 7. **CDX-FR-07** A resolved reasoning effort reaches the CLI as the configuration override `-c model_reasoning_effort="<effort_id>"` and never as a dedicated flag. The value is quoted.
    - *Why:* This CLI has no reasoning-effort flag, and a `-c` override's value is parsed as TOML, where an unquoted identifier would not parse as a string.
-8. **CDX-FR-08** The trailing `-` positional argument is always present and is always the last element, also when the schema option or the milestone reminder is present. No other positional prompt is generated. The `-` directs the CLI to take the instructions from stdin.
+8. **CDX-FR-08** The trailing `-` positional argument is always present and is always the last element, also when the schema option, the milestone reminder, or the MCP attachment is present. No other positional prompt is generated. The `-` directs the CLI to take the instructions from stdin.
 9. **CDX-FR-09** The resumed-turn argument vector is a distinct grammar rather than the fresh vector with `resume` inserted, and the two are specified and generated separately. `resume` follows `exec` as its subcommand, and the session id and the `-` prompt follow the options as positional arguments in that order.
-10. **CDX-FR-10** A resumed turn carries the same conditional elements as a fresh turn, under the same conditions: the schema option, the milestone reminder, the model, and the effort. They stand after `--skip-git-repo-check` and before the session id, in the order of the contract surface.
+10. **CDX-FR-10** A resumed turn carries the same conditional elements as a fresh turn, under the same conditions: the schema option, the milestone reminder, the MCP attachment, the model, and the effort. They stand after `--skip-git-repo-check` and before the session id, in the order of the contract surface.
 11. **CDX-FR-11** No flag absent from `exec resume`'s option set is generated on a resumed turn. At the observed version, `-s/--sandbox`, `-C/--cd`, `--add-dir`, `--approve-for-me`, `-p/--profile`, `--oss`, `--local-provider`, and `--color` are absent from that subcommand. The CLI rejects a resumed vector that carries one before the run starts.
 12. **CDX-FR-12** The envelope is extracted from the last `item.completed` event whose `item.type` is `agent_message`, by parsing its `item.text` as a JSON document. There is exactly one extraction position, and no other event, item type, or field is ever read for an envelope or for any part of one.
 13. **CDX-FR-13** A stream carrying no `item.completed` event of type `agent_message`, or one whose `item.text` does not parse as a well-formed envelope, is a protocol failure. Neither is ever reported as an agent-reported outcome.
@@ -53,7 +53,10 @@ The wire contract for driving the Codex CLI non-interactively: the exact argumen
 33. **CDX-FR-27** No flag outside this protocol's grammar is generated. `--trust`, `--ephemeral`, `-s/--sandbox`, `--approve-for-me`, `-o/--output-last-message`, `-i/--image`, `--enable`, `--disable`, `--strict-config`, `--worktree`, `--remote`, `--last`, `--all`, and every other argument the CLI accepts are absent. The generated vector is derivable from this spec alone.
 34. **CDX-FR-OQVA** A launch that carries the milestone reminder (`../tools/EAC-execute-agent-cli.md` EAC-FR-WBIF) carries `--dangerously-bypass-hook-trust` and the `hooks.PreToolUse` override of the contract surface, in a fresh turn and in a resumed turn. A launch without the reminder carries neither element.
     - *Why:* Observed: a `PreToolUse` hook's `additionalContext` reaches the model in `exec`, a `PostToolUse` hook's does not, and an override hook without stored trust runs only with the bypass flag.
-35. **CDX-FR-WJZY** The reminder hook's command prints `/opt/synthesis/vendor/milestone-reminder.json`. That file holds one fixed object, `{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"<reminder>"}}`, where `<reminder>` is the fixed reminder text of the contract surface. The file holds nothing that the task supplies.
+35. **CDX-FR-WJZY** The reminder hook's command runs `/opt/synthesis/vendor/milestone-reminder.sh` with the event `PreToolUse` (per `../tools/EAC-execute-agent-cli.md` EAC-FR-AXJP). The script holds nothing that the task supplies.
+35. **CDX-FR-VKSF** A launch that attaches the served tools (`../tools/EAC-execute-agent-cli.md` EAC-FR-HRTK) carries the two `mcp_servers.synthesis` overrides of the contract surface, in a fresh turn and in a resumed turn. A launch without them carries neither. The CLI reads the token from `SYNTHESIS_MCP_TOKEN` in its environment.
+35. **CDX-FR-ACFG** At `0.179.0`, a call of a served tool is an `mcp_tool_call` item with `server` `synthesis`, the tool name, and its `arguments` (observed).
+35. **CDX-FR-BZEO** At `0.179.0`, a `PreToolUse` hook fires for a call of a served tool, and its input's `tool_name` is `mcp__synthesis__<tool>` (observed).
 36. **CDX-FR-RJPF** The descriptor's final event is a stdout line whose `type` is `turn.completed` or `turn.failed`. At the observed version, that line is the last line that a turn writes (observed).
 37. **CDX-FR-SDOV** The CLI accepts six reasoning-effort identifiers: `low`, `medium`, `high`, `xhigh`, `max`, and `ultra`. They are the levels of the contract surface's effort table, in that order.
 38. **CDX-FR-OOCJ** Each model declares its own ladder of effort levels, which is a subset of the six of CDX-FR-SDOV. The CLI accepts a level that the model does not declare and reports no error (observed: `gpt-6-luna` with `ultra`). So the CLI never refuses an unsupported level, and a caller that needs the ladder enforces it.
@@ -111,6 +114,8 @@ exec
 --output-schema /opt/synthesis/vendor/output-schema-<contract>.json      # only when the task names a result contract
 --dangerously-bypass-hook-trust                                # only when the launch carries the milestone reminder
 -c hooks.PreToolUse=<reminder-hook>                            # only when the launch carries the milestone reminder
+-c mcp_servers.synthesis.url="<endpoint-url>"                  # only when the launch attaches the served tools
+-c mcp_servers.synthesis.bearer_token_env_var="SYNTHESIS_MCP_TOKEN"   # only when the launch attaches the served tools
 --model <model_id>                                             # only when a model resolved
 -c model_reasoning_effort="<effort_id>"                        # only when an effort resolved
 -
@@ -119,8 +124,10 @@ exec
 `<reminder-hook>` is this one TOML value:
 
 ```
-[{matcher="*",hooks=[{type="command",command="cat /opt/synthesis/vendor/milestone-reminder.json"}]}]
+[{matcher="*",hooks=[{type="command",command="sh /opt/synthesis/vendor/milestone-reminder.sh PreToolUse"}]}]
 ```
+
+`<endpoint-url>` is the URL of `../tools/EAC-execute-agent-cli.md` EAC-FR-PSOV.
 
 The trailing `-` is the positional `PROMPT` argument, and it is what directs the CLI to read the instructions from stdin.
 
@@ -137,6 +144,8 @@ resume
 --output-schema /opt/synthesis/vendor/output-schema-<contract>.json      # only when the task names a result contract
 --dangerously-bypass-hook-trust                                # only when the launch carries the milestone reminder
 -c hooks.PreToolUse=<reminder-hook>                            # only when the launch carries the milestone reminder
+-c mcp_servers.synthesis.url="<endpoint-url>"                  # only when the launch attaches the served tools
+-c mcp_servers.synthesis.bearer_token_env_var="SYNTHESIS_MCP_TOKEN"   # only when the launch attaches the served tools
 --model <model_id>                                             # only when a model resolved
 -c model_reasoning_effort="<effort_id>"                        # only when an effort resolved
 <session_id>
@@ -153,9 +162,9 @@ resume
 | `/opt/synthesis/vendor/output-schema-graduation_verdict.json` | the strict schema of CDX-FR-XIGW for `graduation_verdict` | every launch |
 | `/opt/synthesis/vendor/output-schema-pull_request_summary.json` | the strict schema of CDX-FR-XIGW for `pull_request_summary` | every launch |
 | `/opt/synthesis/vendor/output-schema-work_result.json` | the strict schema of CDX-FR-XIGW for `work_result` | every launch |
-| `/opt/synthesis/vendor/milestone-reminder.json` | the fixed hook output of CDX-FR-WJZY | every launch |
+| `/opt/synthesis/vendor/milestone-reminder.sh` | the reminder script of `../tools/EAC-execute-agent-cli.md` EAC-FR-AXJP | every launch |
 
-The directory holds the same files for every Codex launch of one build. A turn names only the files it uses: the schema of its own contract, and the reminder file only when it carries the milestone reminder. The directory is read-only in the container. Writing and mounting it is `../tools/EAC-execute-agent-cli.md`'s.
+The directory holds the same files for every Codex launch of one build. A turn names only the files it uses: the schema of its own contract, and the reminder script only when it carries the milestone reminder. The directory is read-only in the container. Writing and mounting it is `../tools/EAC-execute-agent-cli.md`'s.
 
 ### The strict dialect
 
@@ -173,12 +182,6 @@ The strict schema of CDX-FR-XIGW applies these rules to every schema object of t
 | `result` holds the contract | `result` is `{"anyOf":[{"type":"null"}, <contract>]}` |
 
 The rule that a question escalation asks at least one question, and the rule that `metadata` holds no key, leave the strict schema. The executor's own validation still applies them after the turn.
-
-### The fixed reminder text
-
-```
-Milestone reminder: if you are now in a different milestone, write its start marker in your next text message. A start marker marks every earlier milestone done.
-```
 
 ### The stdin payload
 

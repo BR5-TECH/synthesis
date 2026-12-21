@@ -161,7 +161,7 @@ describe("the progress line", () => {
       stream: "activity",
       cursor: null,
       limit: 1,
-      kinds: ["message", "exchange"],
+      kinds: ["message", "exchange", "milestone"],
     });
   });
 
@@ -227,7 +227,7 @@ describe("the progress line", () => {
     const line = await screen.findByTestId("graduation-progress");
     expect(line).toHaveTextContent(pushed);
     expect(within(line).getByText(pushed)).toHaveAttribute("title", pushed);
-    expect(lastMessageRead()?.kinds).toEqual(["message", "exchange"]);
+    expect(lastMessageRead()?.kinds).toEqual(["message", "exchange", "milestone"]);
 
     messages = { r1: "Reading the applied files" };
     await append("r1");
@@ -237,6 +237,55 @@ describe("the progress line", () => {
       ),
     );
     expect(screen.queryByText(pushed)).toBeNull();
+  });
+
+  it("GRU-FR-NPQY: the `now` of a newer milestone snapshot is the line, and a newer message replaces it", async () => {
+    const snapshot = (now: string | null) =>
+      JSON.stringify({
+        event: "milestones",
+        milestones: [{ title: "Write it", status: "in_progress", since: "2026-09-06T09:00:00Z" }],
+        now,
+      });
+    next = () =>
+      Promise.resolve(
+        makeLogPage({
+          status: "available",
+          entries: [makeActivityEntry(9, snapshot("Writing the sync module"), { kind: "milestone" })],
+        }),
+      );
+    render(<ProgressLine run={working()} />);
+    const line = await screen.findByTestId("graduation-progress");
+    expect(line).toHaveTextContent("Writing the sync module");
+
+    messages = { r1: "Tests pass" };
+    await append("r1");
+    await waitFor(() =>
+      expect(screen.getByTestId("graduation-progress")).toHaveTextContent("Tests pass"),
+    );
+  });
+
+  it("GRU-FR-NPQY: a newer snapshot with no `now` leaves the newest message as the line", async () => {
+    messages = { r1: "Reading the code" };
+    next = () =>
+      Promise.resolve(
+        makeLogPage({
+          status: "available",
+          entries: [
+            makeActivityEntry(
+              9,
+              JSON.stringify({
+                event: "milestones",
+                milestones: [{ title: "Read", status: "in_progress", since: "x" }],
+                now: null,
+              }),
+              { kind: "milestone" },
+            ),
+          ],
+        }),
+      );
+    render(<ProgressLine run={working()} />);
+    expect(await screen.findByTestId("graduation-progress")).toHaveTextContent("Reading the code");
+    expect(lastMessageRead()?.kinds).toEqual(["message", "exchange"]);
   });
 
   it("GRU-FR-NPQY: a turn with no message record shows no line until one comes", async () => {
@@ -428,7 +477,11 @@ describe("the progress line", () => {
 });
 
 describe("the progress line in the run region", () => {
-  const plan = JSON.stringify({ event: "plan", milestones: ["Read the instructions"] });
+  const plan = JSON.stringify({
+    event: "milestones",
+    milestones: [{ title: "Read the instructions", status: "in_progress", since: "2026-09-06T09:00:00Z" }],
+    now: null,
+  });
   const turn = { logs: makeLogs({ activity: [{ phaseId: "working", pass: 1 }] }), checkpoint: { pass: 1 } as never };
 
   function mount(runs: GraduationRun[]) {

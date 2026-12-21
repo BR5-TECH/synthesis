@@ -1,7 +1,8 @@
 //! The helpers of a launch that read no launch state: the check of the
 //! execution directory (EAC-FR-06), the reading of a run's outcome, the
-//! removal of its container (EAC-FR-26), and the result of a resume that
-//! cannot continue its session (EAC-FR-30).
+//! removal of its container (EAC-FR-26), the result of a resume that cannot
+//! continue its session (EAC-FR-30), and the checks that refuse such a resume
+//! before anything is spent (EAC-FR-WLOC).
 //!
 //! Split out of `launch.rs` for size alone.
 
@@ -220,4 +221,54 @@ pub(super) fn cancelled_before_launch(started: Instant) -> AgentExecution {
         vendor_failure: None,
         container_removed: true,
     }
+}
+
+/// EAC-FR-WLOC / EAC-FR-30: the result of a resume that cannot continue its
+/// session, decided before anything is spent on the turn, or `None` where the
+/// launch goes on.
+pub(super) fn resume_refusal<S>(
+    sink: &S,
+    request: &AgentExecutionRequest,
+    vendor: &str,
+    descriptor: &descriptor::VendorExecutionDescriptor,
+    resume_session: Option<&str>,
+    started: Instant,
+) -> Option<AgentExecution>
+where
+    S: LogSink + Clone + Send + Sync + 'static,
+{
+    // EAC-FR-WLOC: a session of another vendor cannot be continued by the
+    // resolved one, for example after the author moved a stage from one
+    // CLI to another. Nothing runs, so the caller issues a fresh turn.
+    let resume_vendor =
+        request.task.resume.as_ref().and_then(|r| r.vendor.as_deref()).filter(|v| !v.is_empty());
+    if let (Some(_), Some(recorded)) = (resume_session, resume_vendor) {
+        if recorded != vendor {
+            logging::log_warn(
+                sink,
+                &BUFFER,
+                &[Domain::Ai, Domain::Backend],
+                "agent session resumption unavailable after a vendor change",
+                log_fields! {
+                    "vendor" => vendor,
+                    "recorded_vendor" => recorded,
+                },
+            );
+            return Some(resume_unavailable(started));
+        }
+    }
+    if resume_session.is_some() && !descriptor.supports_resume() {
+        // EAC-FR-30: told, not silently started fresh. A caller that meant
+        // to continue a session would otherwise get a turn with no memory
+        // of the one before it and no way to know.
+        logging::log_warn(
+            sink,
+            &BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "agent session resumption unavailable",
+            log_fields! { "vendor" => vendor },
+        );
+        return Some(resume_unavailable(started));
+    }
+    None
 }

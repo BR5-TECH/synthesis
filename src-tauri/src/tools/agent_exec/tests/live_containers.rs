@@ -70,6 +70,7 @@ fn a_container_is_live_while_its_run_is_in_flight() {
             activity: None,
             durable_output: None,
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ))
     .expect("runs");
@@ -140,6 +141,7 @@ fn a_launch_after_the_exit_removal_starts_no_container() {
             activity: None,
             durable_output: None,
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ));
 

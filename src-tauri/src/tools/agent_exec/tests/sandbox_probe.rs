@@ -186,6 +186,7 @@ async fn probe(
                 activity: None,
                 durable_output: None,
                 supplementary_mount: None,
+                milestone_seed: None,
             },
         )
         .await
@@ -422,6 +423,7 @@ fn sandbox_real_a_turn_that_outlives_its_answer_is_stopped_and_completes() {
                     activity: None,
                     durable_output: None,
                     supplementary_mount: None,
+                    milestone_seed: None,
                 },
             )
             .await

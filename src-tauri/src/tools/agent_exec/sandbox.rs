@@ -97,6 +97,10 @@ pub struct SandboxNetwork {
     /// an address rule. Sorted, without repeats, and empty with the block
     /// switch off. Compared by EAC-FR-LYGN rather than by equality.
     pub gateway_addresses: Vec<std::net::IpAddr>,
+    /// EAC-FR-RIUD: the port of the agent MCP endpoint on this machine, allowed
+    /// through the sandbox gateway. `None` where the launch attaches no served
+    /// tools.
+    pub served_port: Option<u16>,
 }
 
 /// Everything a VM boots with (EAC-FR-UEFI). Two launches whose specs are
@@ -139,6 +143,7 @@ impl SandboxSpec {
                 block_local_network: settings.block_local_network,
                 allowed: settings.allowed.clone(),
                 gateway_addresses: Vec::new(),
+                served_port: None,
             },
             docker_daemon: false,
         }

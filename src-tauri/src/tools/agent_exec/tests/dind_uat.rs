@@ -427,6 +427,7 @@ fn launch_shape(shape: &Shape) -> Verdict {
             activity: None,
             durable_output: None,
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ));
     let execution = match launched {

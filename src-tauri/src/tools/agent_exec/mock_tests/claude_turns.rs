@@ -43,7 +43,7 @@ fn claude_code_runs_end_to_end_against_the_mock() {
     // and the process reported back — asserted across a real pipe, not only in
     // the in-process double (CCP-FR-16, EAC-FR-21).
     let image = test_image_reference("claude_code");
-    let tail = runtime.only_vendor_tail(&image);
+    let tail = without_served_tools(&runtime.only_vendor_tail(&image));
     let assigned = assigned_session_id(&tail).expect("--session-id");
     assert_eq!(outcome.session.and_then(|s| s.session_id).as_deref(), Some(assigned.as_str()));
 

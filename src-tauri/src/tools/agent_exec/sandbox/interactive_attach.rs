@@ -73,6 +73,7 @@ impl SandboxPool {
                 block_local_network: false,
                 allowed: Vec::new(),
                 gateway_addresses: Vec::new(),
+                served_port: None,
             },
             docker_daemon: false,
         };

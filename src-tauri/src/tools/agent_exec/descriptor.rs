@@ -275,7 +275,7 @@ pub enum ActivityKind {
     Reasoning,
     /// Prose the agent wrote.
     Message,
-    /// One valid milestone marker the agent wrote in its prose (EAC-FR-ZNBD).
+    /// One milestone snapshot of the served milestone tools (EAC-FR-ZNBD).
     /// The executor makes it from a message line. A vendor reader never does.
     Milestone,
     /// The agent asked for a tool.
@@ -361,6 +361,15 @@ pub fn summary_line(text: &str) -> String {
     }
     let kept: String = flat.chars().take(LIMIT_SUMMARY_LINE).collect();
     format!("{kept}…")
+}
+
+/// EAC-FR-ZNBD: the longest summary of a `milestone` activity.
+pub const LIMIT_MILESTONE_SUMMARY: usize = 16384;
+
+/// EAC-FR-ZNBD: a milestone snapshot as a summary. The snapshot is one line of
+/// JSON already, so it is only bounded.
+pub fn milestone_summary(text: &str) -> String {
+    text.chars().take(LIMIT_MILESTONE_SUMMARY).collect()
 }
 
 /// One observed line, read (EAC-FR-33).
@@ -465,6 +474,9 @@ pub struct ArgvRequest<'a> {
     pub result_contract: Option<ResultContract>,
     /// EAC-FR-WBIF: whether this launch carries the vendor's milestone reminder.
     pub milestone_reminder: bool,
+    /// EAC-FR-PSOV: the endpoint URL of the served tools, where the launch
+    /// attaches them.
+    pub served_tools_url: Option<&'a str>,
 }
 
 /// EAC-FR-BOXF / EAC-FR-VTLG: one fixed file a vendor's argument vector names.
@@ -510,7 +522,7 @@ type EffortSupported = fn(&str) -> bool;
 type ActivityReader = fn(&str, TextFilter<'_>) -> VendorActivity;
 
 /// What a reader does to each agent text block before it composes a summary
-/// from it. The identity filter reads the line as it came (EAC-FR-HTSN).
+/// from it. The identity filter reads the line as it came (EAC-FR-33).
 pub type TextFilter<'a> = &'a dyn Fn(&str) -> String;
 
 /// Everything one vendor's invocation needs, as immutable application data
@@ -590,8 +602,9 @@ pub static CLAUDE_CODE: VendorExecutionDescriptor = VendorExecutionDescriptor {
     effort_supported: Some(claude_code::effort_supported),
     // CCP-FR-WZJS: a `PostToolUse` hook through `--settings`.
     milestone_reminder: true,
-    // CCP-FR-07: the schema rides on the vector, so no file is needed.
-    launch_files: Vec::new,
+    // CCP-FR-07: the schema rides on the vector. EAC-FR-AXJP: the reminder
+    // script is the one file.
+    launch_files: claude_code::launch_files,
     extractor: claude_code::extract,
     session_reader: claude_code::reported_session,
     failure_reader: claude_code::reported_failure,
@@ -624,7 +637,7 @@ pub static CODEX: VendorExecutionDescriptor = VendorExecutionDescriptor {
     effort_supported: Some(codex::effort_supported),
     // CDX-FR-OQVA: a `PreToolUse` hook through an inline override.
     milestone_reminder: true,
-    // CDX-FR-14 / CDX-FR-WJZY: the strict schema and the reminder output.
+    // CDX-FR-14 / CDX-FR-WJZY: the strict schemas and the reminder script.
     launch_files: codex::launch_files,
     extractor: codex::extract,
     session_reader: codex::reported_session,
@@ -652,8 +665,12 @@ pub static CODEX: VendorExecutionDescriptor = VendorExecutionDescriptor {
     final_event: Some(codex::is_final_event),
 };
 
-/// CCP-FR-WZJS: Claude Code's reminder stands at the end of its vector.
+/// CCP-FR-GIKN / CCP-FR-WZJS: Claude Code's MCP attachment and reminder stand
+/// at the end of its vector, in that order.
 fn with_claude_reminder(mut args: Vec<String>, request: &ArgvRequest<'_>) -> Vec<String> {
+    if let Some(url) = request.served_tools_url {
+        args.extend(claude_code::served_tools_args(url));
+    }
     if request.milestone_reminder {
         args.extend(claude_code::milestone_reminder_args());
     }
@@ -670,7 +687,7 @@ pub fn descriptor_for(vendor: &str) -> Option<&'static VendorExecutionDescriptor
 
 impl VendorExecutionDescriptor {
     /// The complete vendor argument vector for one turn, with no milestone
-    /// reminder.
+    /// reminder and no served tools.
     pub fn vendor_args(
         &self,
         model_id: Option<&str>,
@@ -686,6 +703,7 @@ impl VendorExecutionDescriptor {
             resume_session,
             result_contract,
             milestone_reminder: false,
+            served_tools_url: None,
         })
     }
 
@@ -781,7 +799,7 @@ impl VendorExecutionDescriptor {
         (self.activity)(line, &|text| text.to_string())
     }
 
-    /// EAC-FR-HTSN: the same reading, with each agent text block passed through
+    /// EAC-FR-33: the same reading, with each agent text block passed through
     /// `filter` before it reaches the summary. The filter is called once for
     /// each text block, in the order the vendor wrote them.
     pub fn activity_filtered(&self, line: &str, filter: TextFilter<'_>) -> VendorActivity {

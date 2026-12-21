@@ -8397,16 +8397,32 @@ graduationRuns.push(
  * records, and counts the milestone lists in the region:
  *
  *   window.__appendGraduationActivity("g-40", "working", 2, "milestone",
- *     JSON.stringify({ event: "done", index: 2 }))
+ *     JSON.stringify({ event: "milestones", milestones: [{ title: "Keep the position per tab", status: "done", since: "2026-09-06T09:20:00Z" }], now: null }))
  */
 (function seedGraduationMilestones() {
   const records = graduationActivity["g-40"];
   const base = Date.parse("2026-09-06T09:09:00Z");
+  // MLT-FR-QXAY: each record is the whole list the agent gave at that moment.
+  const since = (seconds: number) => new Date(base + seconds * 1000).toISOString().slice(0, 19) + "Z";
   for (const marker of [
-    { event: "plan", milestones: ["Read the editor's scroll code", "Keep the position per tab", "Test a reopened tab"] },
-    { event: "start", index: 1 },
-    { event: "done", index: 1 },
-    { event: "start", index: 2 },
+    {
+      event: "milestones",
+      milestones: [
+        { title: "Read the editor's scroll code", status: "in_progress", since: since(1) },
+        { title: "Keep the position per tab", status: "pending", since: since(1) },
+        { title: "Test a reopened tab", status: "pending", since: since(1) },
+      ],
+      now: "Reading the scroll code",
+    },
+    {
+      event: "milestones",
+      milestones: [
+        { title: "Read the editor's scroll code", status: "done", since: since(2) },
+        { title: "Keep the position per tab", status: "in_progress", since: since(2) },
+        { title: "Test a reopened tab", status: "pending", since: since(1) },
+      ],
+      now: "Storing the position per tab",
+    },
   ]) {
     const sequence = records.length + 1;
     records.push({

@@ -25,11 +25,35 @@ fn request<'a>(
         resume_session,
         result_contract,
         milestone_reminder,
+        served_tools_url: None,
     }
 }
 
 const HOOK: &str = "hooks.PreToolUse=[{matcher=\"*\",hooks=[{type=\"command\",\
-command=\"cat /opt/synthesis/vendor/milestone-reminder.json\"}]}]";
+command=\"sh /opt/synthesis/vendor/milestone-reminder.sh PreToolUse\"}]}]";
+
+/// CDX-FR-VKSF, CDX-FR-10, CDX-FR-08 — the two served-tool overrides stand after the reminder and
+/// before the model, in a fresh and in a resumed vector, and name the token variable alone.
+#[test]
+fn the_served_tools_stand_after_the_reminder() {
+    let url = "http://host.docker.internal:40123/mcp";
+    for resume in [None, Some("thr")] {
+        let argv = descriptor::CODEX
+            .argv(&ArgvRequest { served_tools_url: Some(url), ..request(resume, None, true) });
+        let hook = argv.iter().position(|a| a == HOOK).expect("the reminder");
+        assert_eq!(argv[hook + 1], "-c");
+        assert_eq!(argv[hook + 2], format!("mcp_servers.synthesis.url=\"{url}\""));
+        assert_eq!(argv[hook + 3], "-c");
+        assert_eq!(
+            argv[hook + 4],
+            "mcp_servers.synthesis.bearer_token_env_var=\"SYNTHESIS_MCP_TOKEN\""
+        );
+        assert_eq!(argv[hook + 5], "--model");
+        assert_eq!(argv.last().map(String::as_str), Some("-"));
+    }
+    let plain = descriptor::CODEX.argv(&request(None, None, false));
+    assert!(!plain.iter().any(|a| a.starts_with("mcp_servers.")), "{plain:?}");
+}
 
 /// CDX-FR-02, CDX-FR-08, CDX-FR-14, CDX-FR-OQVA — every conditional part of a fresh
 /// vector, in the order of the contract surface, with `-` last.
@@ -117,8 +141,9 @@ fn codex_supports_its_six_effort_levels_alone() {
     }
 }
 
-/// CCP-FR-WZJS, EAC-FR-WBIF — Claude Code's vector with the reminder is the vector without it,
-/// byte for byte, with the reminder appended.
+/// CCP-FR-WZJS, CCP-FR-GIKN, EAC-FR-WBIF, EAC-FR-PSOV — Claude Code's vector with the served
+/// tools and the reminder is the vector without them, byte for byte, with `--mcp-config` and then
+/// the reminder appended.
 #[test]
 fn claude_s_vector_with_the_reminder_is_unchanged_but_for_the_reminder() {
     for resume in [None, Some("prior")] {
@@ -129,6 +154,7 @@ fn claude_s_vector_with_the_reminder_is_unchanged_but_for_the_reminder() {
             resume_session: resume,
             result_contract: Some(ResultContract::ReviewVerdict),
             milestone_reminder: true,
+            served_tools_url: Some("http://host.docker.internal:40123/mcp"),
         };
         let mut expected = descriptor::CLAUDE_CODE.vendor_args(
             Some("opus"),
@@ -137,15 +163,20 @@ fn claude_s_vector_with_the_reminder_is_unchanged_but_for_the_reminder() {
             resume,
             Some(ResultContract::ReviewVerdict),
         );
+        expected.extend(descriptor::claude_code::served_tools_args(
+            "http://host.docker.internal:40123/mcp",
+        ));
         expected.extend(descriptor::claude_code::milestone_reminder_args());
         assert_eq!(descriptor::CLAUDE_CODE.argv(&request), expected);
-        // CCP-FR-07: its schema rides on the vector, so it names no file.
-        assert!(descriptor::CLAUDE_CODE.launch_files().is_empty());
+        // CCP-FR-07 / EAC-FR-AXJP: its schema rides on the vector, and its one
+        // launch file is the reminder script.
+        let files = descriptor::CLAUDE_CODE.launch_files();
+        assert_eq!(files.iter().map(|f| f.name).collect::<Vec<_>>(), ["milestone-reminder.sh"]);
     }
 }
 
-/// EAC-FR-BOXF, EAC-FR-VTLG, CDX-FR-14, CDX-FR-WJZY — Codex declares one fixed set of launch
-/// files: a strict schema for each result contract and the fixed reminder output. Every vector
+/// EAC-FR-BOXF, EAC-FR-VTLG, EAC-FR-AXJP, CDX-FR-14, CDX-FR-WJZY — Codex declares one fixed set
+/// of launch files: a strict schema for each result contract and the reminder script. Every vector
 /// names a file of that set only, and the set does not depend on the turn.
 #[test]
 fn codex_launch_files_are_one_fixed_set_for_every_turn() {
@@ -158,7 +189,7 @@ fn codex_launch_files_are_one_fixed_set_for_every_turn() {
             "output-schema-graduation_verdict.json",
             "output-schema-pull_request_summary.json",
             "output-schema-work_result.json",
-            "milestone-reminder.json",
+            "milestone-reminder.sh",
         ]
     );
     for (file, contract) in files.iter().zip(codex::RESULT_CONTRACTS) {
@@ -166,13 +197,7 @@ fn codex_launch_files_are_one_fixed_set_for_every_turn() {
         assert_eq!(file.contents, codex::output_schema(contract).into_bytes());
     }
 
-    let reminder: Value = serde_json::from_slice(&files[4].contents).expect("the reminder is JSON");
-    assert_eq!(
-        reminder,
-        json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext":
-            "Milestone reminder: if you are now in a different milestone, write its start marker \
-             in your next text message. A start marker marks every earlier milestone done."}})
-    );
+    assert_eq!(files[4].contents, super::super::milestone::reminder_script().into_bytes());
     assert_eq!(files, descriptor::CODEX.launch_files());
 
     // Every file a vector names is in the set.
@@ -483,4 +508,19 @@ fn a_collaboration_tool_call_reads_as_a_tool_call() {
     let started = json!({"type": "item.started", "item": {"id": "i", "type": "collab_tool_call",
         "tool": "wait", "receiver_thread_ids": []}});
     assert_eq!(descriptor::CODEX.activity(&started.to_string()).summary, "wait · 0 agents…");
+}
+
+/// CDX-FR-ACFG — a call of a served tool, as `codex exec --json` writes it at `0.179.0`, reads as
+/// one tool call that names the server and the tool.
+#[test]
+fn a_served_tool_call_reads_as_a_tool_call() {
+    let line = json!({"type": "item.completed", "item": {"id": "item_3", "type": "mcp_tool_call",
+        "server": "synthesis", "tool": "update_milestones",
+        "arguments": {"milestones": [{"title": "Look", "status": "in_progress"}]},
+        "result": {"content": [{"type": "text", "text": "{}"}]}, "error": null,
+        "status": "completed"}})
+    .to_string();
+    let read = descriptor::CODEX.activity(&line);
+    assert_eq!(read.kind, descriptor::ActivityKind::ToolCall);
+    assert!(read.summary.contains("synthesis.update_milestones"), "{}", read.summary);
 }

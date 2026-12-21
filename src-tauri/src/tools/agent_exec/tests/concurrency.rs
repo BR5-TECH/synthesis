@@ -96,6 +96,7 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
                     activity: None,
                     durable_output: None,
                     supplementary_mount: None,
+                    milestone_seed: None,
                 },
             ),
             executor.execute_agent_cli(
@@ -114,6 +115,7 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
                     activity: None,
                     durable_output: None,
                     supplementary_mount: None,
+                    milestone_seed: None,
                 },
             )
         )
@@ -179,6 +181,7 @@ fn concurrent_requests_cannot_cross_contaminate() {
                     activity: None,
                     durable_output: None,
                     supplementary_mount: None,
+                    milestone_seed: None,
                 },
             ),
             codex_executor.execute_agent_cli(
@@ -197,6 +200,7 @@ fn concurrent_requests_cannot_cross_contaminate() {
                     activity: None,
                     durable_output: None,
                     supplementary_mount: None,
+                    milestone_seed: None,
                 },
             )
         )
@@ -218,7 +222,9 @@ fn concurrent_requests_cannot_cross_contaminate() {
     // Claude's token is in Claude's environment alone; Codex's mount is in
     // Codex's argv alone.
     assert!(a.env.contains_key("CLAUDE_CODE_OAUTH_TOKEN"));
-    assert!(b.env.is_empty());
+    // EAC-FR-AOOJ: the token of Codex's own served tools is the only variable.
+    assert_eq!(env_without_token(&b.env), 0);
+    assert_ne!(a.env.get(crate::agent_mcp::TOKEN_ENV), b.env.get(crate::agent_mcp::TOKEN_ENV));
     assert!(!a.argv.join(" ").contains("/.codex"));
     assert!(b.argv.join(" ").contains("/.codex"));
     // Neither mounted the other's worktree.
@@ -464,7 +470,7 @@ fn a_resumed_turn_carries_the_session_and_an_unsupported_one_says_so() {
     resumed.resume =
         Some(SessionRef { session_id: Some("abc".into()), continuation_token: None, vendor: None });
     run(&codex, runtime.clone(), resumed).expect("ran");
-    let argv = runtime.only_run().argv;
+    let argv = without_served_tools(&runtime.only_run().argv);
     let image = test_image_reference("codex");
     let tail = &argv[argv.iter().position(|a| *a == image).unwrap() + 1..];
     assert_eq!(
@@ -743,6 +749,7 @@ fn codexs_two_vectors_are_the_ordered_sequences_cdx_defines() {
         resume_session: Some("thr"),
         result_contract: Some(ResultContract::WorkResult),
         milestone_reminder: true,
+        served_tools_url: None,
     });
     for forbidden in [
         "--sandbox",

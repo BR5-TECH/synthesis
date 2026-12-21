@@ -359,12 +359,15 @@ describe("CIP-FR-10 toolchain resolution", () => {
   // Checked against what the workflow executes rather than its raw text: a
   // channel of `stable` or `nightly` would otherwise match any comment
   // containing the word, and fire on prose that changes nothing.
+  // CIP-FR-10: the comparison uses the major and minor parts of the channel, so
+  // a step that names `1.95` is found while the pin is `1.95.0`.
   it("never names the pinned channel in anything it executes", () => {
+    const release = channel!.split(".").slice(0, 2).join(".");
     for (const job of ALL_JOBS) {
-      expect(runScripts(job)).not.toContain(channel!);
+      expect(runScripts(job)).not.toContain(release);
       for (const step of stepsOf(job)) {
-        expect(JSON.stringify(step.with ?? {})).not.toContain(channel!);
-        expect(JSON.stringify(step.env ?? {})).not.toContain(channel!);
+        expect(JSON.stringify(step.with ?? {})).not.toContain(release);
+        expect(JSON.stringify(step.env ?? {})).not.toContain(release);
       }
     }
   });

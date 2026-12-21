@@ -752,3 +752,30 @@ fn each_image_links_rust_through_mold() {
         }
     }
 }
+
+/// AVI-FR-WZHS — The repository pins the exact Rust version that both images
+/// install, so a turn in a new container downloads no toolchain. rustup reads
+/// `1.95` and `1.95.0` as two toolchains, so the text must be the same.
+#[test]
+fn the_repository_pins_the_rust_version_of_the_images() {
+    let pin: toml::Value = toml::from_str(include_str!("../../../../rust-toolchain.toml")).unwrap();
+    let channel = pin["toolchain"]["channel"].as_str().unwrap();
+    assert_eq!(channel.split('.').count(), 3, "{channel} is not an exact version");
+    let components = pin["toolchain"]["components"].as_array().unwrap();
+    for (vendor, dockerfile) in dockerfiles() {
+        let installed = directives(dockerfile)
+            .into_iter()
+            .find_map(|line| line.trim().strip_prefix("ARG RUST_VERSION="))
+            .unwrap_or_else(|| panic!("{vendor} names no Rust version"));
+        assert_eq!(channel, installed.trim(), "{vendor} installs another toolchain");
+        let block = run_block(dockerfile, "--default-toolchain");
+        assert!(
+            block.contains(r#"--default-toolchain "${RUST_VERSION}""#),
+            "{vendor} does not install the version it names: {block}"
+        );
+        for component in components {
+            let flag = format!("--component {}", component.as_str().unwrap());
+            assert!(block.contains(&flag), "{vendor} does not install with {flag:?}");
+        }
+    }
+}

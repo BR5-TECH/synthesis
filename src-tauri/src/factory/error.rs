@@ -37,6 +37,11 @@ pub const ERR_NOT_A_FEATURE: &str = "not_a_feature";
 pub const ERR_UNKNOWN_CHANGE: &str = "unknown_change";
 /// FOR-FR-HUXS: the draft of a link is not in the project.
 pub const ERR_UNKNOWN_DRAFT: &str = "unknown_draft";
+/// FOR-FR-NVRM: the plan is not on GitHub, so a change request has no task
+/// to be published as.
+pub const ERR_PUBLISH_UNSUPPORTED: &str = "publish_unsupported";
+/// FOR-FR-JWAH: the task is created and its draft link failed.
+pub const ERR_LINK_FAILED: &str = "link_failed";
 /// A refusal of another module whose reason holds no code.
 pub const ERR_REFUSED: &str = "refused";
 /// FOR-FR-NBWQ, SPL-FR-NCAH: the Factory state or the spend records could not
@@ -64,10 +69,14 @@ pub struct FactoryError {
     pub merge: Option<Box<MergeRefusal>>,
 }
 
-/// The parts of a merge refusal.
+/// The parts of a refusal beside its code: those of a merge refusal, and the
+/// item of `link_failed`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MergeRefusal {
+    /// FOR-FR-JWAH: the item id of the new task, on `link_failed`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
     /// FOR-FR-CIIC: the writes of the merge.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub writes: Option<Vec<crate::factory::orchestrator::model::MergeWrite>>,
@@ -93,6 +102,18 @@ impl FactoryError {
         let mut merge = self.merge.unwrap_or_default();
         merge.writes = Some(writes);
         Self { merge: Some(merge), ..self }
+    }
+
+    /// FOR-FR-JWAH: the refusal names the item id of a new task.
+    pub fn with_item_id(self, item_id: &str) -> Self {
+        let mut merge = self.merge.unwrap_or_default();
+        merge.item_id = Some(item_id.to_string());
+        Self { merge: Some(merge), ..self }
+    }
+
+    /// FOR-FR-JWAH: the item id of a `link_failed` refusal.
+    pub fn item_id(&self) -> Option<&str> {
+        self.merge.as_ref()?.item_id.as_deref()
     }
 
     /// FOR-FR-CIIC: the writes of a merge refusal.
@@ -172,7 +193,8 @@ impl FactoryError {
             .then(|| reason.split_once(": "))
             .flatten()
             .and_then(|(_, json)| serde_json::from_str(json).ok());
-        let merge = guard.map(|guard| Box::new(MergeRefusal { writes: None, guard: Some(guard) }));
+        let merge = guard
+            .map(|guard| Box::new(MergeRefusal { guard: Some(guard), ..MergeRefusal::default() }));
         Self { merge, ..Self::new(code, reason.to_string()) }
     }
 }

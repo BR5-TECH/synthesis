@@ -242,6 +242,8 @@ pub struct FactoryState {
     pub items: Vec<FactoryItem>,
     pub order: Vec<String>,
     pub queue_proposals: Vec<QueueProposal>,
+    /// FOR-FR-OBVS.
+    pub unpublished: Vec<super::store::UnpublishedChangeRequest>,
     pub roles: ResolvedRoles,
 }
 

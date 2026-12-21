@@ -9,12 +9,18 @@ const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invokeMock(...args) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 const logInfo = vi.fn();
+const logWarn = vi.fn();
 vi.mock("../../../logging", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../logging")>();
-  return { ...actual, logInfo: (...args: Parameters<typeof actual.logInfo>) => (logInfo(...args), actual.logInfo(...args)) };
+  return {
+    ...actual,
+    logInfo: (...args: Parameters<typeof actual.logInfo>) => (logInfo(...args), actual.logInfo(...args)),
+    logWarn: (...args: Parameters<typeof actual.logWarn>) => (logWarn(...args), actual.logWarn(...args)),
+  };
 });
 
 import { factoryTabRecord } from "../../../hooks/shell/factoryTabActions";
+import { InPlaceReviewScope, resetMapPlanFallbackForTest } from "../../MapPlanProposal";
 import { resetLogBufferForTest } from "../../../logging";
 import { resetAgentRegistry } from "../../../state/agentRegistry";
 import { resetDiscussionColumns } from "../../../state/discussionColumn";
@@ -39,6 +45,8 @@ const DOC = {
   items: [
     ...PLAN_DOC.items.map((i) => (i.id === "t2" ? { ...i, footprint: ["src/form.ts"] } : i)),
     { id: "t5", kind: "task" as const, name: "Card scan", parentId: "f1" },
+    // CRA-FR-KQLN: the task that a publication creates. It shows once the state holds it.
+    { id: "t9", kind: "task" as const, name: "Coverage", parentId: "f1" },
   ],
   edges: [{ id: "e1", from: "t1", to: "t2", type: "blocks" as const }],
 };
@@ -64,6 +72,7 @@ beforeEach(() => {
   resetDiscussionColumns();
   resetAgentRegistry();
   logInfo.mockClear();
+  logWarn.mockClear();
   approveError = null;
   applyError = null;
   linkError = null;
@@ -475,5 +484,160 @@ describe("the discussion and the keys", () => {
     await waitFor(() => expect(screen.getByTestId("cra-row-t5").getAttribute("aria-selected")).toBe("true"));
     requestTabView(factoryTabId(TARGET), "t1");
     await waitFor(() => expect(screen.getByTestId("cra-row-t1").getAttribute("aria-selected")).toBe("true"));
+  });
+});
+
+describe("unpublished change requests", () => {
+  let publishError: unknown;
+  beforeEach(() => {
+    resetMapPlanFallbackForTest();
+    publishError = null;
+    state.unpublished = [
+      { featureId: "f1", draftId: "d-new" },
+      { featureId: "f2", draftId: "d-x" },
+    ];
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
+      if (cmd !== "publish_change_request") return base(cmd, args);
+      if (publishError) return Promise.reject(publishError);
+      // FOR-FR-EWIO: the draft becomes the change request of a new task of the feature.
+      const task = item("t9", "task", { hld: ["FA-1"], approval: "proposed", status: "not_approved", changeRequest: { kind: "draft", draftId: String(args.draftId) } });
+      state.unpublished = state.unpublished.filter((u) => u.draftId !== args.draftId);
+      state.items.push(task);
+      state.order.push("t9");
+      return Promise.resolve(task);
+    });
+  });
+
+  it("CRA-FR-RCBB, CRA-FR-DICC: the list shows each unpublished change request of the feature after the tasks, and the count line names them", async () => {
+    renderTab();
+    const draftRow = await row("draft:d-new");
+    expect(within(draftRow).getByText("not published")).toHaveClass("badge--warn");
+    await waitFor(() => expect(draftRow).toHaveTextContent("Draft d-new"));
+    expect(screen.queryByTestId("cra-row-draft:d-x")).toBeNull();
+    const rows = screen.getAllByRole("option").map((o) => o.getAttribute("data-testid"));
+    expect(rows.indexOf("cra-row-draft:d-new")).toBe(rows.length - 1);
+    expect(screen.getByTestId("cra-count")).toHaveTextContent("3 change requests · 1 approved · 1 not published");
+  });
+
+  it("CRA-FR-DBOX: a selected unpublished change request shows its draft with Edit, and its bar offers Publish as task and no Reject or Approve", async () => {
+    renderTab();
+    await userEvent.click(await row("draft:d-new"));
+    const doc = await screen.findByTestId("cra-document");
+    expect(await within(doc).findByText("Text of d-new")).toBeInTheDocument();
+    expect(within(doc).getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    const bar = screen.getByTestId("cra-decision-bar");
+    expect(within(bar).getByRole("button", { name: "Publish as task" })).toBeInTheDocument();
+    expect(within(bar).getByRole("button", { name: /^Discuss with @/ })).toBeInTheDocument();
+    expect(within(bar).queryByRole("button", { name: "Reject" })).toBeNull();
+    expect(within(bar).queryByRole("button", { name: "Approve change request" })).toBeNull();
+    expect(screen.queryByTestId("cra-profile")).toBeNull();
+  });
+
+  it("CRA-FR-KQLN, CRA-FR-TKQW: Publish as task publishes the draft, and the new task row is selected and waits for approval", async () => {
+    renderTab();
+    await userEvent.click(await row("draft:d-new"));
+    await userEvent.click(screen.getByTestId("cra-publish"));
+    expect(calls("publish_change_request")).toEqual([{ featureId: "f1", draftId: "d-new" }]);
+    const task = await row("t9");
+    await waitFor(() => expect(task).toHaveAttribute("aria-selected", "true"));
+    expect(within(task).getByText("to approve")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId("cra-row-draft:d-new")).toBeNull());
+    expect(logInfo).toHaveBeenCalledWith(["frontend"], "change request published", { itemId: "t9", outcome: "published" });
+  });
+
+  it("CRA-FR-KQLN: the new task stays selected while the state read after the publication is still on its way", async () => {
+    renderTab();
+    await userEvent.click(await row("draft:d-new"));
+    const base = invokeMock.getMockImplementation()!;
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
+      if (cmd !== "get_factory_state") return base(cmd, args);
+      // The state as it was before the publication, until the test releases the new one.
+      const before = structuredClone(state);
+      return held.then(() => structuredClone(state)).then((after) => (after.items.length > before.items.length ? after : before));
+    });
+    await userEvent.click(screen.getByTestId("cra-publish"));
+    await waitFor(() => expect(calls("publish_change_request")).toHaveLength(1));
+    await waitFor(() => expect(logInfo).toHaveBeenCalledWith(["frontend"], "change request published", { itemId: "t9", outcome: "published" }));
+    expect(screen.getByTestId("cra-row-t2")).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByTestId("cra-row-t1")).toHaveAttribute("aria-selected", "false");
+    release();
+    await waitFor(() => expect(screen.getByTestId("cra-row-t9")).toHaveAttribute("aria-selected", "true"));
+  });
+
+  it("CRA-FR-KQLN: an unknown_draft refusal stays in the bar after the refused row leaves the list", async () => {
+    renderTab();
+    await userEvent.click(await row("draft:d-new"));
+    publishError = { code: "unknown_draft", message: "x" };
+    state.unpublished = state.unpublished.filter((u) => u.draftId !== "d-new");
+    await userEvent.click(screen.getByTestId("cra-publish"));
+    await waitFor(() => expect(screen.queryByTestId("cra-row-draft:d-new")).toBeNull());
+    expect(screen.getByTestId("cra-refusal")).toHaveTextContent("This draft is no longer a change request of this feature.");
+    await userEvent.click(await row("t1"));
+    expect(screen.queryByTestId("cra-refusal")).toBeNull();
+  });
+
+  it("CRA-FR-KQLN: a refused publication says why in the decision bar, and the row stays", async () => {
+    renderTab();
+    await userEvent.click(await row("draft:d-new"));
+    for (const [code, words] of [
+      ["publish_unsupported", "This plan is not on GitHub."],
+      ["unknown_draft", "This draft is no longer a change request of this feature."],
+    ]) {
+      publishError = { code, message: code };
+      await userEvent.click(screen.getByTestId("cra-publish"));
+      expect(await screen.findByTestId("cra-refusal")).toHaveTextContent(words);
+    }
+    expect(screen.getByTestId("cra-row-draft:d-new")).toHaveAttribute("aria-selected", "true");
+    const records = logWarn.mock.calls.filter((c) => c[1] === "change request publication refused");
+    expect(records.map((c) => c[2])).toEqual([
+      { featureId: "f1", outcome: "publish_unsupported" },
+      { featureId: "f1", outcome: "unknown_draft" },
+    ]);
+  });
+
+  it("CRA-FR-TSGD: an open that names a task keeps it selected while the plan is still read after the state", async () => {
+    const base = invokeMock.getMockImplementation()!;
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) =>
+      cmd === "load_artifact_contents_by_id" ? held.then(() => base(cmd, args)) : base(cmd, args),
+    );
+    requestTabView(factoryTabId(TARGET), "t1");
+    renderTab();
+    const draftRow = await row("draft:d-new");
+    expect(draftRow).toHaveAttribute("aria-selected", "false");
+    release();
+    await waitFor(() => expect(screen.getByTestId("cra-row-t1")).toHaveAttribute("aria-selected", "true"));
+    expect(draftRow).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("CRA-FR-TSGD: an open that names an unpublished change request selects it", async () => {
+    requestTabView(factoryTabId(TARGET), "draft:d-new");
+    renderTab();
+    const draftRow = await row("draft:d-new");
+    await waitFor(() => expect(draftRow).toHaveAttribute("aria-selected", "true"));
+  });
+
+  it("CRA-FR-WMAS: J and K move the selection between the task rows and the unpublished rows", async () => {
+    renderTab();
+    await userEvent.click(await row("t5"));
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "j" });
+    expect(await row("draft:d-new")).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "k" });
+    expect(await row("t5")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("CRA-FR-ZDRY: the review sheet of a plan proposal of the discussion shows over the document column", async () => {
+    render(
+      <InPlaceReviewScope>
+        <FactoryTabView target={TARGET} />
+      </InPlaceReviewScope>,
+    );
+    await row("t1");
+    const column = document.querySelector(".fac-cr__column") as HTMLElement;
+    expect(within(column).getByTestId("map-plan-announcement")).toBeInTheDocument();
   });
 });

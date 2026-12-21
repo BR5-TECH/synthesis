@@ -9,7 +9,7 @@ The Factory orchestrator is the deterministic code in the core that decides when
 1. **FOR-FR-SREF** The orchestrator reads the project's delivery plan through `DSR-delivery-source.md`: a Flow file, or a GitHub Project through `GDP-github-delivery-plan.md`. It keeps no copy of the plan. Items, edges, priorities, releases, and HLD citations come from the plan alone.
 2. **FOR-FR-UTFO** The **plan revision** is the sha256 of the plan's Flow document as the orchestrator read it. `get_factory_state` returns it. Each operation that names a `plan_revision` compares it with the current revision first, and refuses with `stale_plan` where they differ. A refused operation writes nothing.
 3. **FOR-FR-NBWQ** The **Factory state** of a project is one file in the folder of the project in `~/.synthesis`, beside the run store of `GRS-graduation-run-log-storage.md`. Each write replaces the whole file atomically through `FSA-filesystem-access.md`. The state survives a restart of the application.
-4. **FOR-FR-KXZU** The Factory state holds the approvals, the recorded HLD hashes, the change request links of OpenSpec changes, the agent profile overrides, the task records, the pause, the holds, and the queue proposals. It holds no plan item, no edge, no priority, and no setting.
+4. **FOR-FR-KXZU** The Factory state holds the approvals, the recorded HLD hashes, the change request links of OpenSpec changes, the unpublished change requests, the agent profile overrides, the task records, the pause, the holds, and the queue proposals. It holds no plan item, no edge, no priority, and no setting.
 5. **FOR-FR-NYEM** An **approval** records the item id, the **scope fingerprint** of the item at the time of approval, the text hash of each HLD feature the item cites (per `HLI-hld-index.md`), and the instant. Only `approve_factory_item` writes an approval.
 6. **FOR-FR-MKHV** The scope fingerprint of a feature is the sha256 of its name, its description, its stories, and its HLD citation. The stories of a Flow feature are the text of its first Markdown artifact, or its description where it has none. The stories of a GitHub feature are its issue body, which is its description.
 7. **FOR-FR-PGML** The scope fingerprint of a task or a defect is the sha256 of its name and the text of its change request: the prompt checksum of its draft, or the sha256 of the files of its OpenSpec change.
@@ -19,6 +19,11 @@ The Factory orchestrator is the deterministic code in the core that decides when
 11. **FOR-FR-WGVT** `revoke_factory_approval(item_id)` removes the approval of the item. A run of the item that already started continues. A task or a defect of a feature whose approval is revoked cannot start a new run.
 12. **FOR-FR-VZGN** The **change request** of a task or a defect is its draft, by the draft link of `FDL-flow-delivery.md` FDL-FR-TTZZ, or the OpenSpec change that the Factory state links to it. An OpenSpec change link takes the place of a draft link.
 13. **FOR-FR-SDXP** `link_change_request(item_id, change_request)` links a draft by the plan's own draft link: a `draftId` written to the Flow file through `PST-project-storage.md`, or the `link_draft` edit of `GDP-github-delivery-plan.md` GDP-FR-YBHD. It links an OpenSpec change in the Factory state. It refuses a container item with `not_approvable`.
+13. **FOR-FR-KZHC** An **unpublished change request** is a draft that the Factory state records for one feature and that no plan item links yet. `record_unpublished_change_request(feature_id, draft_id)` records one, and records a pair only once.
+13. **FOR-FR-OBVS** `get_factory_state` returns the unpublished change requests as `unpublished`. It leaves out a record whose draft does not exist or is not `active`, and a record whose draft a plan item links as its change request.
+13. **FOR-FR-NVRM** `publish_change_request(feature_id, draft_id)` refuses with `unknown_item` where the plan has no such item, with `not_a_feature` where the item is not a feature, and with `unknown_draft` where the draft is not an unpublished change request of that feature. On a plan in a Flow file it refuses with `publish_unsupported`. A refusal writes nothing.
+13. **FOR-FR-EWIO** On a GitHub plan, `publish_change_request` creates a task through `create_item` of `GDP-github-delivery-plan.md` GDP-FR-UDOL: the draft name as the title, the prompt as the body, the feature as the parent, and the HLD ids that the feature cites. It then links the draft to the new task on the terms of FOR-FR-SDXP, removes the record, and returns the new `FactoryItem`.
+13. **FOR-FR-JWAH** Where the task is created and its draft link fails, `publish_change_request` removes the record and refuses with `link_failed`, which names the item id of the new task.
 13. **FOR-FR-HUXS** `link_change_request` refuses an OpenSpec change whose name names no change in `openspec/changes/` of the project with `unknown_change`, and a draft id that names no draft with `unknown_draft`. A refused link writes nothing.
 13. **FOR-FR-KNKB** `set_factory_item_profile(item_id, role, profile)` stores the agent profile of one role, `implementation` or `review`, for one task or defect. A `null` profile removes the override, and the item then uses the project stage integration of `AIC-agentic-integrations.md`. It refuses a feature or a container item with `not_approvable`.
 13. **FOR-FR-TFKN** A profile change keeps the approval of the item and adds no marker and no gate. The next run of the item uses the profile that is stored when the run starts.
@@ -73,6 +78,7 @@ The Factory orchestrator is the deterministic code in the core that decides when
 - `"approve factory item (item_id, plan_revision)"` → `approve_factory_item(item_id, plan_revision)` → `FactoryItem`. Invoked by `../ui/RMP-roadmap-proposal.md` and `../ui/CRA-change-request-approval.md`.
 - `"revoke factory approval (item_id)"` → `revoke_factory_approval(item_id)` → `FactoryItem`. Invoked by `../ui/RMP-roadmap-proposal.md` and `../ui/CRA-change-request-approval.md`.
 - `"link change request (item_id, change_request)"` → `link_change_request(item_id, change_request)` → `FactoryItem`. Invoked by `../ui/CRA-change-request-approval.md`.
+- `"publish change request (feature_id, draft_id)"` → `publish_change_request(feature_id, draft_id)` → `FactoryItem`. Invoked by `../ui/CRA-change-request-approval.md`.
 - `"set factory autonomy (scope, level)"` → `set_factory_autonomy(scope, level)` → `FactoryState`. Invoked by `../ui/FRG-factory-region.md` and `../ui/SET-project-settings.md`.
 - `"start factory runs (item_ids, hold)"` → `start_factory_runs(item_ids, hold)` → `StartResult`. Invoked by `../ui/WQU-work-queue.md` and `../ui/BTD-batch-decision.md`.
 - `"pause factory (reason)"` → `pause_factory(reason)` → `FactoryState`. Invoked by `../ui/FRG-factory-region.md`, in-process by `SPL-spend-and-limits.md`, and by `../tools/FTL-factory-tools.md` with the reason `agent`.
@@ -89,6 +95,7 @@ The Factory orchestrator is the deterministic code in the core that decides when
 ### In-process
 - `record_queue_proposal(proposal)` → `proposal_id`: FOR-FR-STSU. Called by `../tools/FTL-factory-tools.md` only.
 - `record_hld_review(item_ids)` → `()`: FOR-FR-ZNDW. Called by `RCN-reconcile.md`.
+- `record_unpublished_change_request(feature_id, draft_id)` → `()`: FOR-FR-KZHC. Called by `MPR-map-plan-proposals.md` only.
 
 ### Events
 - `"factory changed"` — payload `{ revision }` (FOR-FR-MDXF).
@@ -101,6 +108,7 @@ FactoryState {
   items: FactoryItem[],
   order,              // task and defect ids in queue order (FOR-FR-TXHL)
   queue_proposals: { id, change: QueueChange, agent_id, comment_ref, plan_revision, at }[],
+  unpublished: { feature_id, draft_id }[],   // FOR-FR-OBVS
   roles               // { planning, floor, reconcile, architecture }: agent id | null (FOR-FR-NZVU)
 }
 Level = "step" | "batch" | "next_gate"
@@ -156,7 +164,7 @@ FactorySettings {
 }
 ```
 
-Errors are typed: `no_project_open`, `stale_plan`, `not_approvable`, `no_change_request`, `unknown_item`, `unknown_change`, `unknown_draft`, `paused`, `cost_gate`, `flow_invalid` with the report of `FGV-flow-graph-validation.md`, `main_branch_write_unconfirmed`, `member_conflict`, `member_not_checked_out`, `member_commits_missing`, `detached_head`, `base_not_checked_out`, `unknown_proposal`, `not_a_feature`, `factory_settings_invalid`, and every error of `GDP-github-delivery-plan.md` and `WKS-work-streams.md` that an operation passes on. A merge refusal also carries `writes` (FOR-FR-CIIC).
+Errors are typed: `no_project_open`, `stale_plan`, `not_approvable`, `no_change_request`, `unknown_item`, `unknown_change`, `unknown_draft`, `paused`, `cost_gate`, `flow_invalid` with the report of `FGV-flow-graph-validation.md`, `main_branch_write_unconfirmed`, `member_conflict`, `member_not_checked_out`, `member_commits_missing`, `detached_head`, `base_not_checked_out`, `unknown_proposal`, `not_a_feature`, `publish_unsupported`, `link_failed` with the item id of the new task, `factory_settings_invalid`, and every error of `GDP-github-delivery-plan.md` and `WKS-work-streams.md` that an operation passes on. A merge refusal also carries `writes` (FOR-FR-CIIC).
 
 This module reads the plan through `DSR-delivery-source.md`, `GDP-github-delivery-plan.md`, and `FDL-flow-delivery.md`; starts runs through `GRD-graduation.md` and `OCR-openspec-change-runs.md`; makes and merges task branches through `WKS-work-streams.md`; reads and writes its settings through `PSS-project-settings-storage.md`; and writes its state through `FSA-filesystem-access.md`.
 

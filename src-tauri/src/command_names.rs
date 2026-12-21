@@ -312,6 +312,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "approve_factory_item",
     "revoke_factory_approval",
     "link_change_request",
+    "publish_change_request",
     "set_factory_autonomy",
     "start_factory_runs",
     "pause_factory",

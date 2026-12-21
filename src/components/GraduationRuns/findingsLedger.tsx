@@ -4,6 +4,8 @@
  * RTL-FR-GHQZ).
  */
 
+import { useId } from "react";
+
 import {
   countFindingStates,
   findingState,
@@ -29,6 +31,7 @@ function persistence(finding: RunFinding): string | null {
 }
 
 export function FindingsLedger({ findings, speaking, onReveal }: FindingsLedgerProps) {
+  const id = useId();
   if (findings.length === 0) return null;
   const states = new Map(findings.map((held) => [held, findingState(held, speaking)]));
   const counts = countFindingStates([...states.values()]);
@@ -57,10 +60,10 @@ export function FindingsLedger({ findings, speaking, onReveal }: FindingsLedgerP
       )}
       {passes.map((pass) => (
         <div key={pass} className="run-ledger__group">
-          <p className="t-eyebrow" id={`run-ledger-pass-${pass}`}>
+          <p className="t-eyebrow" id={`${id}-pass-${pass}`}>
             Pass {pass} review
           </p>
-          <ul aria-labelledby={`run-ledger-pass-${pass}`}>
+          <ul aria-labelledby={`${id}-pass-${pass}`}>
             {findings
               .filter((held) => held.pass === pass)
               .map((held) => (

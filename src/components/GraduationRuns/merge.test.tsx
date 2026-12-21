@@ -1,9 +1,10 @@
 /**
  * A merge run in the graduation section
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-HDPQ,
- * GRU-FR-NWEC, GRU-FR-ZKYU, GRU-FR-YSTV, GRU-FR-CXLB, GRU-FR-AJGM,
+ * GRU-FR-NWEC, GRU-FR-ZKYU, GRU-FR-YSTV, GRU-FR-CXLB,
  * GRU-FR-JRMA, GRU-FR-ELFZ, GRU-FR-TOKG, GRU-FR-DBUS, GRU-FR-QMWX,
- * GRU-FR-EMNV, GRU-FR-PAHN; `../../../specifications/ui/GEA-graduation-escalation-answering.md`
+ * GRU-FR-EMNV, GRU-FR-PAHN; `../../../specifications/ui/RTL-run-timeline.md`
+ * RTL-FR-BOGV; `../../../specifications/ui/GEA-graduation-escalation-answering.md`
  * GEA-FR-MRDK, GEA-FR-WQZH, GEA-FR-HBCF; `../../../specifications/ui/RUN-runs.md`
  * RUN-FR-BWNK).
  *
@@ -187,45 +188,42 @@ describe("the title, the provenance and the publication (GRU-FR-HDPQ, GRU-FR-NWE
     for (const labelled of region().querySelectorAll("[aria-label]")) {
       expect(labelled.getAttribute("aria-label")).not.toMatch(ofADraft);
     }
-    // The stage row names itself for the run by its title.
-    expect(screen.getByTestId("run-progress").textContent).toContain(
-      "Progress of Merge editor-work",
-    );
+    // The timeline is part of the region that was read, not left out of it.
+    expect(within(region()).getByTestId("run-timeline")).toBeInTheDocument();
   });
 });
 
-describe("the stage row (GRU-FR-YSTV)", () => {
-  const labels = () =>
-    [...screen.getByTestId("run-progress").querySelectorAll("[data-stage]")].map(
-      (el) => el.getAttribute("data-stage"),
+describe("the stage labels (GRU-FR-YSTV)", () => {
+  /** What the timeline names, in order: the queue, the two phases, the end. */
+  const titles = () =>
+    [...screen.getByTestId("run-timeline").querySelectorAll(".run-tl__title")].map(
+      (el) => el.textContent,
     );
-  const stageText = (id: string) =>
-    screen.getByTestId("run-progress").querySelector(`[data-stage="${id}"]`)
-      ?.textContent ?? "";
 
-  it("GRU-FR-YSTV: the same four stages in the same order, labelled Queued, Reconciling, Reviewing and Merged", async () => {
-    await serve(makeMergeRun("m1", "working"));
+  it("GRU-FR-YSTV, RTL-FR-GZJJ: the timeline names Queued, reconciling, reviewing and Merged, in this order", async () => {
+    await serve(
+      makeMergeRun("m1", "working", { checkpoint: { pass: 1, passLimit: 1 } }),
+    );
 
-    expect(labels()).toEqual(["queued", "working", "review", "done"]);
-    expect(stageText("queued")).toContain("Queued");
-    expect(stageText("working")).toContain("Reconciling");
-    expect(stageText("review")).toContain("Reviewing");
-    expect(stageText("done")).toContain("Merged");
+    expect(titles()).toEqual([
+      "Queued",
+      "Pass 1 · reconciling",
+      "Pass 1 · reviewing",
+      "Merged",
+    ]);
+    expect(screen.getByTestId("run-strip-end")).toHaveTextContent("Merged");
   });
 
-  it("GRU-FR-YSTV: a draft run's stages keep their own labels", async () => {
-    await serve(makeRun("r1", "working"));
+  it("GRU-FR-YSTV, RTL-FR-GZJJ: a draft run keeps its own words", async () => {
+    await serve(makeRun("r1", "working", { checkpoint: { pass: 1, passLimit: 1 } }));
 
-    expect(stageText("working")).toContain("Working");
-    expect(stageText("review")).toContain("Review");
-    expect(stageText("done")).toContain("Done");
-    expect(stageText("working")).not.toContain("Reconciling");
+    expect(titles()).toEqual(["Queued", "Pass 1 · work", "Pass 1 · review", "Done"]);
   });
 
   it("GRU-FR-YSTV: a run working shows Reconciling with its pass, and a run reviewing shows Reviewing with its pass", async () => {
     await serve(makeMergeRun("m1", "working", { checkpoint: { pass: 1, passLimit: 2 } }));
     expect(screen.getByTestId("graduation-state")).toHaveTextContent("Reconciling");
-    expect(screen.getByTestId("run-progress").textContent).toMatch(
+    expect(screen.getByTestId("graduation-condition").textContent).toMatch(
       /Reconciling · pass 1 of 2/,
     );
 
@@ -237,7 +235,7 @@ describe("the stage row (GRU-FR-YSTV)", () => {
       }),
     );
     expect(screen.getByTestId("graduation-state")).toHaveTextContent("Reviewing");
-    expect(screen.getByTestId("run-progress").textContent).toMatch(
+    expect(screen.getByTestId("graduation-condition").textContent).toMatch(
       /Reviewing · pass 2 of 2/,
     );
   });
@@ -260,7 +258,7 @@ describe("the stage row (GRU-FR-YSTV)", () => {
 });
 
 describe("what a merge run renders on the terms every run has (GRU-FR-CXLB)", () => {
-  it("GRU-FR-CXLB: the pass history and its findings render", async () => {
+  it("GRU-FR-CXLB, RTL-FR-NVFD: the earlier passes and their findings render", async () => {
     await serve(
       makeMergeRun("m1", "working", {
         checkpoint: { pass: 2, passLimit: 2 },
@@ -286,10 +284,12 @@ describe("what a merge run renders on the terms every run has (GRU-FR-CXLB)", ()
       }),
     );
 
-    expect(screen.getByText("First pass")).toBeInTheDocument();
-    expect(screen.getByText("Pass 2")).toBeInTheDocument();
-    await userEvent.click(screen.getByText("First pass"));
-    expect(await screen.findByText("GRD-FR-AQNW no longer stands.")).toBeInTheDocument();
+    const first = screen.getByTestId("run-timeline-pass-1");
+    expect(screen.getByTestId("run-timeline-work")).toHaveTextContent("Pass 2");
+    await userEvent.click(within(first).getByRole("button", { expanded: false }));
+    expect(
+      await within(first).findByText("GRD-FR-AQNW no longer stands."),
+    ).toBeInTheDocument();
   });
 
   it("GRU-FR-CXLB: a queued merge run states its place in its stream's queue", async () => {
@@ -302,7 +302,7 @@ describe("what a merge run renders on the terms every run has (GRU-FR-CXLB)", ()
       }),
     );
 
-    expect(screen.getByTestId("run-progress").textContent).toMatch(
+    expect(screen.getByTestId("graduation-condition").textContent).toMatch(
       /Next in the stream/,
     );
     expect(screen.getByTestId("graduation-row").textContent).toMatch(/Next/);
@@ -355,8 +355,8 @@ describe("what a merge run renders on the terms every run has (GRU-FR-CXLB)", ()
   });
 });
 
-describe("the paths a merge changes (GRU-FR-AJGM)", () => {
-  it("GRU-FR-AJGM: unresolved paths show what each side did to them, and how many paths changed in all", async () => {
+describe("the paths a merge changes (RTL-FR-BOGV)", () => {
+  it("RTL-FR-BOGV: the conflicts show what each side did to each path, and how many paths change in all", async () => {
     await serve(
       makeMergeRun("m1", "working", {
         merge: {
@@ -370,28 +370,17 @@ describe("the paths a merge changes (GRU-FR-AJGM)", () => {
       }),
     );
 
-    const list = screen.getByTestId("graduation-unresolved");
-    expect(list.textContent).toMatch(/Unresolved · 2 paths · 4 paths changed in all/);
-    const fates = within(list)
-      .getAllByTestId("graduation-path-fate")
-      .map((el) => el.textContent);
-    expect(fates).toEqual([
-      "main: updated · stream: deleted",
-      "main: created · stream: created",
-    ]);
+    const list = screen.getByTestId("run-conflicts-ledger");
+    expect(list.textContent).toMatch(/2 · 4 paths changed in all/);
+    const first = within(list).getByTestId("run-conflict-C1");
+    expect(first).toHaveTextContent("a/x.md");
+    expect(first).toHaveTextContent("main: updated · stream: deleted");
+    const second = within(list).getByTestId("run-conflict-C2");
+    expect(second).toHaveTextContent("b/z.ts");
+    expect(second).toHaveTextContent("main: created · stream: created");
   });
 
-  it("GRU-FR-AJGM: the paths render as a folder tree whose folders open and close", async () => {
-    await serve(makeMergeRun("m1", "working"));
-
-    const list = screen.getByTestId("graduation-unresolved");
-    const folder = within(list).getAllByRole("button", { expanded: true })[1];
-    expect(folder).toHaveAttribute("aria-expanded", "true");
-    await userEvent.click(folder);
-    expect(folder).toHaveAttribute("aria-expanded", "false");
-  });
-
-  it("GRU-FR-AJGM: a path is read text and opens nothing", async () => {
+  it("RTL-FR-BOGV: the path of a conflict is read text and opens nothing", async () => {
     await serve(makeMergeRun("m1", "working"));
     const acts = () =>
       commands().filter(
@@ -407,8 +396,8 @@ describe("the paths a merge changes (GRU-FR-AJGM)", () => {
       ).length;
     const before = acts();
 
-    const file = within(screen.getByTestId("graduation-unresolved")).getByText(
-      "GRD-graduation.md",
+    const file = within(screen.getByTestId("run-conflict-C1")).getByText(
+      /GRD-graduation\.md$/,
     );
     await userEvent.click(file);
 
@@ -417,13 +406,13 @@ describe("the paths a merge changes (GRU-FR-AJGM)", () => {
     expect(acts()).toBe(before);
   });
 
-  it("GRU-FR-AJGM: a merge Git settled alone says how many paths it changed", async () => {
+  it("RTL-FR-BOGV: a merge Git settled alone says how many paths it changed", async () => {
     await serve(
       makeMergeRun("m1", "working", {
         merge: { unresolvedPaths: [], conflicts: [], changedPaths: ["a.md", "b.md"] },
       }),
     );
-    expect(screen.queryByTestId("graduation-unresolved")).toBeNull();
+    expect(screen.queryByTestId("run-conflicts-ledger")).toBeNull();
     expect(screen.getByTestId("graduation-merge-changed")).toHaveTextContent(
       /2 paths changed in all/,
     );

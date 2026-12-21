@@ -131,7 +131,7 @@ describe("a direct run in its queue", () => {
     ]);
     await open();
     await userEvent.click(await screen.findByRole("button", { name: "Run r2" }));
-    const row = await screen.findByTestId("run-progress");
+    const row = await screen.findByTestId("graduation-condition");
     expect(row).toHaveTextContent("1 ahead of it in the worktree's queue");
   });
 

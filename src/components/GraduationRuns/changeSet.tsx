@@ -30,6 +30,8 @@ export interface PathListSectionProps {
    * of a merge did to it. Read text, so a path carrying one opens nothing.
    */
   annotations?: Readonly<Record<string, string>>;
+  /** GEA-FR-WQZH: a list that a question is about names its paths at once. */
+  startsOpen?: boolean;
 }
 
 export function PathListSection({
@@ -38,10 +40,11 @@ export function PathListSection({
   omitted,
   testId,
   annotations,
+  startsOpen = false,
 }: PathListSectionProps) {
   // GRU-FR-NUCJ: a list is closed when its run is first selected. The parent
   // keys this section by run, so another run starts closed again.
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startsOpen);
   const tree = useMemo(() => buildPathTree(paths), [paths]);
   // Counted from the tree, so the heading and every folder agree on a list
   // that names one path twice.

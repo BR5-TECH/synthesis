@@ -10,6 +10,7 @@ import userEvent from "@testing-library/user-event";
 import { forgetEverything } from "../../state/graduationSelection";
 import {
   makeEscalation,
+  makeMergeRun,
   makeObservability,
   makePass,
   makeQueue,
@@ -70,7 +71,7 @@ describe("the run region", () => {
     );
   });
 
-  it("GRU-FR-IZKI: the stage row renders what the persisted record holds", async () => {
+  it("GRU-FR-IZKI, GRU-FR-BRJS: the condition line and the timeline render what the persisted record holds", async () => {
     backend.queue = makeQueue([
       makeRun("r1", "reviewing", {
         checkpoint: { pass: 2 },
@@ -82,9 +83,12 @@ describe("the run region", () => {
       }),
     ]);
     await open();
-    const row = await screen.findByTestId("run-progress");
     // GRU-FR-LBPR: the stage the record stands at, and the pass it is on.
-    expect(row).toHaveTextContent("Review · pass 2 of 2");
+    expect(await screen.findByTestId("graduation-condition")).toHaveTextContent(
+      "Review · pass 2 of 2",
+    );
+    expect(screen.getByTestId("run-timeline-review")).toHaveTextContent("Pass 2 · review");
+    expect(screen.queryByTestId("run-progress")).toBeNull();
   });
 
   it("GRU-FR-HKBD: a queued run renders its place in its own stream's queue", async () => {
@@ -94,7 +98,7 @@ describe("the run region", () => {
     ]);
     await open();
     await userEvent.click(await screen.findByRole("button", { name: "Run r2" }));
-    const row = await screen.findByTestId("run-progress");
+    const row = await screen.findByTestId("graduation-condition");
     // One run stands ahead of it in that stream's queue, and it says so as
     // well as saying that it will not start on its own.
     expect(row).toHaveTextContent("1 ahead of it in the stream");
@@ -109,7 +113,37 @@ describe("the run region", () => {
     );
   });
 
-  it("GRU-FR-CKOB: a record this build does not recognise loses the stage row and nothing else", async () => {
+  it.each([
+    ["blocked", { blocker: { code: "docker_unavailable", message: "m" } }, "graduation-blocker"],
+    [
+      "interrupted",
+      { interruption: { reason: "author_pause", at: "2026-09-06T09:08:00Z", detail: "" } },
+      "graduation-interruption",
+    ],
+    ["failed", { failure: { code: "container_unavailable" } }, "graduation-failure"],
+  ] as const)(
+    "GRU-FR-BRJS: a %s run has a paragraph of its own, so the condition line says nothing",
+    async (state, over, paragraph) => {
+      backend.queue = makeQueue([makeRun("r1", state, over as never)]);
+      await openAll();
+      expect(await screen.findByTestId(paragraph)).toBeInTheDocument();
+      expect(screen.queryByTestId("graduation-condition")).toBeNull();
+    },
+  );
+
+  it("RTL-FR-JGVW, RTL-FR-BOGV: a merge run at a version this build does not recognise keeps its conflicts, with no state", async () => {
+    backend.queue = makeQueue([
+      makeMergeRun("m1", "working", {
+        observability: makeObservability({ observabilityVersion: 2 as 1 }),
+      }),
+    ]);
+    await open();
+    expect(await screen.findByTestId("run-conflict-C1")).toHaveTextContent("GRD-graduation.md");
+    expect(screen.getByTestId("run-conflict-C1")).not.toHaveTextContent("unresolved");
+    expect(screen.queryByTestId("run-timeline")).toBeNull();
+  });
+
+  it("GRU-FR-CKOB: a record this build does not recognise loses the timeline and nothing else", async () => {
     backend.queue = makeQueue([
       makeRun("r1", "queued", {
         autoStart: false,
@@ -118,10 +152,12 @@ describe("the run region", () => {
       }),
     ]);
     await open();
+    expect(screen.queryByTestId("run-pass-strip")).toBeNull();
+    expect(screen.queryByTestId("run-timeline")).toBeNull();
     expect(screen.queryByTestId("run-progress")).toBeNull();
-    // Everything else about the run still renders, including what the stage
-    // row used to be the only carrier of.
+    // Everything else about the run still renders.
     expect(await screen.findByTestId("graduation-provenance")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Changed · 1 path" }));
     expect(leafPaths(screen.getByTestId("graduation-changes"))).toEqual(["src/a.ts"]);
     expect(screen.getByTestId("graduation-condition")).toHaveTextContent(
       /auto-start off/,
@@ -194,7 +230,7 @@ describe("the run region", () => {
     expect(within(region).getByRole("button", { name: "Continue" })).toBeInTheDocument();
   });
 
-  it("GRU-FR-BHJO, GRU-FR-QLRQ, GRU-FR-JAEY: a run stopped at its time limit names it and routes to the setting", async () => {
+  it("GRU-FR-BHJO, GRU-FR-QLRQ, RTL-FR-YXWK: a run stopped at its time limit names it and routes to the setting", async () => {
     backend.queue = makeQueue([
       makeRun("r1", "interrupted", {
         observability: makeObservability({ stageCondition: "stopped", passes: [makePass()] }),
@@ -210,10 +246,11 @@ describe("the run region", () => {
     const notice = await screen.findByTestId("graduation-interruption");
     expect(notice).toHaveTextContent("Stopped — the turn reached its time limit");
     expect(notice).toHaveTextContent("reached the execution time limit of 2 h");
-    // GRU-FR-JAEY: the pass the turn stopped in reads as stopped, not working.
-    expect(screen.getByTestId("graduation-pass")).toHaveTextContent(
-      "Stopped — the turn reached its time limit",
-    );
+    // RTL-FR-YXWK: the phase the turn stopped in reads as stopped, not working.
+    const work = screen.getByTestId("run-timeline-work");
+    expect(work).toHaveTextContent("stopped");
+    expect(work).toHaveTextContent("the turn reached its time limit");
+    expect(work).not.toHaveTextContent("working");
     await userEvent.click(within(notice).getByRole("button", { name: "Change the time limit" }));
     // GRU-FR-QLRQ: the route names the Time per turn slider.
     expect(onOpenSettings).toHaveBeenCalledWith("project/graduation:stage-time-limit");
@@ -320,7 +357,7 @@ describe("the run region", () => {
       }),
     ]);
     await openAll();
-    // Read from the run rather than from the stage row, so a record this build
+    // Read from the run rather than from its progress record, so a record this build
     // cannot render never takes it away.
     expect(await screen.findByTestId("graduation-failure")).toHaveTextContent(
       "No container was available.",
@@ -338,7 +375,7 @@ describe("the run region", () => {
     backend.queue = makeQueue([makeRun("r1", "working", { checkpoint: { changedPaths: paths } })]);
     await open();
     const changes = await screen.findByTestId("graduation-changes");
-    expect(changes).toHaveTextContent("Changed · 3 paths");
+    await userEvent.click(within(changes).getByRole("button", { name: "Changed · 3 paths" }));
     // A list this short opens every folder (GRU-FR-HEQB), so every path is a
     // row, in tree order: folders first, then names.
     expect(leafPaths(changes)).toEqual([
@@ -374,49 +411,22 @@ describe("the run region", () => {
     ]);
     await open();
     const hidden = await screen.findByTestId("graduation-hidden");
-    expect(hidden).toHaveTextContent("Hidden by ignore rules · 1 path");
+    await userEvent.click(
+      within(hidden).getByRole("button", { name: "Hidden by ignore rules · 1 path" }),
+    );
     expect(leafPaths(hidden)).toEqual([".synthesis/drafts/a.md"]);
     expect(hidden).toHaveTextContent("5 more are not listed.");
   });
-
-  it.each([
-    { name: "paths and passes", paths: ["src/a.ts"], passes: 1, split: "true" },
-    { name: "paths alone", paths: ["src/a.ts"], passes: 0, split: undefined },
-    { name: "passes alone", paths: [], passes: 1, split: undefined },
-    { name: "hidden paths and passes", paths: [], hidden: ["a/"], passes: 1, split: "true" },
-  ])(
-    "GRU-FR-MCYF: a run with $name sets two columns only where both sides hold something",
-    async ({ paths, hidden, passes, split }) => {
-      backend.queue = makeQueue([
-        makeRun("r1", "working", {
-          checkpoint: { changedPaths: paths, hiddenPaths: hidden ?? [] },
-          observability: makeObservability({
-            passes: Array.from({ length: passes }, (_, i) => makePass({ pass: i + 1 })),
-          }),
-        }),
-      ]);
-      await open();
-      const region = await screen.findByRole("region", { name: "The selected run" });
-      const columns = region.querySelector<HTMLElement>(".graduation__columns");
-      expect(columns).not.toBeNull();
-      // A direct child of the region, so the region is the container the
-      // two-column query reads.
-      expect(columns!.parentElement).toBe(region);
-      expect(columns!.dataset.split).toBe(split);
-      // A side with nothing in it takes no column.
-      expect(region.querySelector(".graduation__columns-paths") !== null).toBe(
-        paths.length + (hidden?.length ?? 0) > 0,
-      );
-    },
-  );
 
   it("GRU-FR-NUCJ, GRU-FR-HEQB: a reload of the same run keeps what the author closed", async () => {
     const run = (paths: string[]) =>
       makeRun("r1", "working", { checkpoint: { changedPaths: paths } });
     backend.queue = makeQueue([run(["src/a/x.ts", "src/b/y.ts"])]);
     await open();
-    await userEvent.click(await screen.findByRole("button", { name: "a, 1 path" }));
-    await userEvent.click(screen.getByRole("button", { name: "Changed · 2 paths" }));
+    const list = await screen.findByRole("button", { name: "Changed · 2 paths" });
+    await userEvent.click(list);
+    await userEvent.click(screen.getByRole("button", { name: "a, 1 path" }));
+    await userEvent.click(list);
 
     backend.queue = makeQueue([run(["src/a/x.ts", "src/b/y.ts", "src/c/z.ts"])]);
     await fire("graduation-run-changed");
@@ -433,7 +443,7 @@ describe("the run region", () => {
     );
   });
 
-  it("GRU-FR-NUCJ: another run's list opens by its own rule", async () => {
+  it("GRU-FR-NUCJ: another run's list is closed, whatever the author opened before", async () => {
     backend.queue = makeQueue([
       makeRun("r1", "working", { checkpoint: { changedPaths: ["src/a.ts"] } }),
       makeRun("r2", "working", { checkpoint: { changedPaths: ["src/b.ts"] } }),
@@ -446,7 +456,7 @@ describe("the run region", () => {
     );
     expect(
       within(region).getByRole("button", { name: "Changed · 1 path" }),
-    ).toHaveAttribute("aria-expanded", "false");
+    ).toHaveAttribute("aria-expanded", "true");
 
     const other = screen
       .getAllByTestId("graduation-row")
@@ -456,19 +466,7 @@ describe("the run region", () => {
     await waitFor(() => expect(region.dataset.run).not.toBe(selectedRun));
     expect(
       within(region).getByRole("button", { name: "Changed · 1 path" }),
-    ).toHaveAttribute("aria-expanded", "true");
-  });
-
-  it("GRU-FR-MCYF: a run with no paths and no passes renders no columns", async () => {
-    backend.queue = makeQueue([
-      makeRun("r1", "working", {
-        observability: makeObservability({ passes: [] }),
-      }),
-    ]);
-    await open();
-    const region = await screen.findByRole("region", { name: "The selected run" });
-    await screen.findByTestId("graduation-provenance");
-    expect(region.querySelector(".graduation__columns")).toBeNull();
+    ).toHaveAttribute("aria-expanded", "false");
   });
 
   it("GRU-FR-OZAR: the action row stands in the foot bar, the last thing in the region", async () => {
@@ -601,10 +599,11 @@ describe("the run region", () => {
     expect(region.getAttribute("data-awaiting")).toBe("true");
   });
 
-  it("GRU-FR-YYXN: the pass history follows the run the author selects", async () => {
+  it("RTL-FR-DMRK: the timeline follows the run the author selects", async () => {
     backend.queue = makeQueue([
       makeRun("r1", "working"),
       makeRun("r2", "completed", {
+        checkpoint: { pass: 2 },
         observability: makeObservability({
           passes: [
             makePass({ pass: 1, status: "failed", verdict: "revise" }),
@@ -615,13 +614,10 @@ describe("the run region", () => {
     ]);
     await openAll();
     await userEvent.click(await screen.findByRole("button", { name: "Run r2" }));
-    await waitFor(() =>
-      expect(screen.getAllByTestId("graduation-pass")).toHaveLength(2),
-    );
-    // The open row belongs to the run it was opened on: the newest pass of the
-    // run now selected, rather than the row left open on the run before it.
-    const open_ = screen.getAllByRole("button", { expanded: true });
-    expect(open_).toHaveLength(1);
-    expect(open_[0]).toHaveTextContent("Pass 2");
+    // The timeline is the one of the run now selected: its two passes, and
+    // nothing of the run before it.
+    expect(await screen.findByTestId("run-timeline-pass-1")).toBeInTheDocument();
+    expect(screen.getByTestId("run-timeline-review")).toHaveTextContent("Pass 2 · review");
+    expect(screen.getAllByTestId("run-timeline-end")).toHaveLength(1);
   });
 });

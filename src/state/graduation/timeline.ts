@@ -62,8 +62,9 @@ export function phaseWords(run: GraduationRun): Record<PhaseKind, string> {
 export function endLabel(run: GraduationRun): string {
   const label = stageDescriptorsFor(run).find((stage) => stage.id === "done")?.label ?? "Done";
   const pull = run.merge?.pull;
-  // "Done, failed" says two things. A merge run has its own label for this.
-  if (!run.merge && (run.state === "failed" || run.state === "discarded")) return "Ended";
+  // "Done, failed" says two things. The other kinds of run have a label of
+  // their own for an end without a result (GOB-FR-CAXV).
+  if (label === "Done" && (run.state === "failed" || run.state === "discarded")) return "Ended";
   if (!pull) return label;
   const done = pull.source === "default_branch" ? "updated" : "pulled";
   return label === "Merged" ? done[0].toUpperCase() + done.slice(1) : `Not ${done}`;

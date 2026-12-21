@@ -140,7 +140,7 @@ function LiveReview({
     <>
       {checking === undefined && !inSteps && nowLine}
       {open.length > 0 && (
-        <ul className="run-tl__rechecks" aria-label="Re-check of the open findings">
+        <ul aria-label="Re-check of the open findings">
           {open.map((held) => {
             const state = silent ? null : recheckState(steps, held.id);
             return (
@@ -208,7 +208,7 @@ function Verdict({ run, view }: { run: GraduationRun; view: PassView }) {
         </details>
       )}
       {view.rechecks.length > 0 && (
-        <ul className="run-tl__rechecks" aria-label="Re-check of the open findings">
+        <ul aria-label="Re-check of the open findings">
           {view.rechecks.map((check) => {
             const resolved = check.status === "resolved";
             return (

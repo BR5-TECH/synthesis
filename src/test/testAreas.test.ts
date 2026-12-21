@@ -82,7 +82,7 @@ describe("CIP-FR-RDCY: the areas of the frontend suite", () => {
     ["src/components/CommentAttachments.test.ts", "editor and documents"],
     ["src/components/notesGrouping.test.ts", "editor and documents"],
     ["src/components/TopChrome.test.tsx", "components"],
-    ["src/components/GraduationRuns/columns.test.tsx", "components"],
+    ["src/components/GraduationRuns/merge.test.tsx", "components"],
     ["src/App.test.tsx", "app and state"],
     ["src/state/editSessions.test.ts", "app and state"],
   ])("CIP-FR-RDCY: puts %s in %s", (file, name) => {

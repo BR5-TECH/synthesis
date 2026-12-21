@@ -115,6 +115,7 @@ export function MergeEscalationContext({ run }: { run: GraduationRun }) {
           label="Paths the merge asks about"
           paths={unresolved}
           annotations={fateByPath(merge)}
+          startsOpen
           testId="graduation-escalation-paths"
         />
       )}

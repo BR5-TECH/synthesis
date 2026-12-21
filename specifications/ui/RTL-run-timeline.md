@@ -19,7 +19,7 @@ The part of the run region that shows how one pass of an implementation run lead
 
 ### The words of a run
 8. **RTL-FR-GZJJ** The two phases of a pass have the words of the kind of run, from the stage labels of `../core/GOB-graduation-observability.md`: **work** and **review** for a draft run, **reconciling** and **reviewing** for a merge run, **tasks** and **verify** for an apply run, and **reworking** and **reviewing** for a rework run.
-9. **RTL-FR-AALI** The end of a run has the `done` label of the same stage labels. A merge run that is a pull run ends as **Pulled**, or as **Updated** where its source is the default branch. A merge run that ended without its result reads **Not merged**, **Not pulled**, or **Not updated** there, and any other run that failed or was discarded reads **Ended**.
+9. **RTL-FR-AALI** The end of a run has the `done` label of the same stage labels. A merge run that is a pull run ends as **Pulled**, or as **Updated** where its source is the default branch. A run that ended without its result reads the label of those stage labels for it, for example **Not merged**, and a pull run **Not pulled** or **Not updated**. Where the label is **Done**, a run that failed or was discarded reads **Ended**.
 
 ### Pass strip
 10. **RTL-FR-OREM** The pass strip shows one box for each pass of the run's budget window, from its floor to its limit, and always the pass the run is on. Before the first dispatch it shows one box for pass 1. The last pass of a window of two or more says that it is the last.

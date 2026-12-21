@@ -1,3 +1,4 @@
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -13,6 +14,16 @@ function leafPaths(): string[] {
   ).map((row) => row.dataset.path ?? "");
 }
 
+/**
+ * GRU-FR-NUCJ: a list is closed when its run is first selected, so a test about
+ * its rows opens it first.
+ */
+async function renderOpen(list: ReactElement) {
+  const view = render(list);
+  await userEvent.click(screen.getByRole("button", { name: / · \d+ paths?$/ }));
+  return view;
+}
+
 /** Thirty paths in two root folders, each with folders under it. */
 const many = Array.from({ length: 30 }, (_, i) =>
   i < 20 ? `src/components/c${i}.tsx` : `src-tauri/src/m${i}.rs`,
@@ -23,23 +34,23 @@ describe("PathListSection", () => {
     const user = userEvent.setup();
     render(<PathListSection label="Changed" paths={["a.ts", "b.ts"]} testId="list" />);
     const head = screen.getByRole("button", { name: "Changed · 2 paths" });
-    // Open when the run is first selected.
-    expect(head).toHaveAttribute("aria-expanded", "true");
-    expect(leafPaths()).toEqual(["a.ts", "b.ts"]);
-
-    await user.click(head);
+    // Closed when the run is first selected.
     expect(head).toHaveAttribute("aria-expanded", "false");
     expect(leafPaths()).toEqual([]);
+
+    await user.click(head);
+    expect(head).toHaveAttribute("aria-expanded", "true");
+    expect(leafPaths()).toEqual(["a.ts", "b.ts"]);
 
     // By keyboard as well.
     head.focus();
     await user.keyboard("{Enter}");
-    expect(head).toHaveAttribute("aria-expanded", "true");
-    expect(leafPaths()).toEqual(["a.ts", "b.ts"]);
+    expect(head).toHaveAttribute("aria-expanded", "false");
+    expect(leafPaths()).toEqual([]);
   });
 
-  it("GRU-FR-HEQB: a long list opens its root folders and keeps deeper ones closed", () => {
-    render(<PathListSection label="Changed" paths={many} testId="list" />);
+  it("GRU-FR-HEQB: a long list opens its root folders and keeps deeper ones closed", async () => {
+    await renderOpen(<PathListSection label="Changed" paths={many} testId="list" />);
     const list = screen.getByTestId("list");
     expect(
       within(list).getByRole("button", { name: "src, 21 paths" }),
@@ -56,7 +67,7 @@ describe("PathListSection", () => {
 
   it("GRU-FR-HEQB: a folder row opens and closes its folder by pointer and by keyboard", async () => {
     const user = userEvent.setup();
-    render(<PathListSection label="Changed" paths={many} testId="list" />);
+    await renderOpen(<PathListSection label="Changed" paths={many} testId="list" />);
     const folder = screen.getByRole("button", { name: "components, 20 paths" });
 
     await user.click(folder);
@@ -71,7 +82,7 @@ describe("PathListSection", () => {
 
   it("GRU-FR-HEQB: closing a root folder hides every row under it and keeps the folder's own state", async () => {
     const user = userEvent.setup();
-    render(<PathListSection label="Changed" paths={many} testId="list" />);
+    await renderOpen(<PathListSection label="Changed" paths={many} testId="list" />);
     await user.click(screen.getByRole("button", { name: "components, 20 paths" }));
     const root = screen.getByRole("button", { name: "src, 21 paths" });
 
@@ -84,8 +95,8 @@ describe("PathListSection", () => {
     ).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("GRU-FR-HEQB: a list that grows keeps the default rule for the folders nobody toggled", () => {
-    const { rerender } = render(
+  it("GRU-FR-HEQB: a list that grows keeps the default rule for the folders nobody toggled", async () => {
+    const { rerender } = await renderOpen(
       <PathListSection label="Changed" paths={["src/a/x.ts"]} testId="list" />,
     );
     expect(leafPaths()).toEqual(["src/a/x.ts"]);
@@ -100,8 +111,8 @@ describe("PathListSection", () => {
     expect(leafPaths()).toEqual(["src/a/x.ts", "src/b/y.ts"]);
   });
 
-  it("GRU-FR-TXLW: a path row shows its name and carries its full path", () => {
-    render(
+  it("GRU-FR-TXLW: a path row shows its name and carries its full path", async () => {
+    await renderOpen(
       <PathListSection
         label="Changed"
         paths={["src-tauri/src/agent/tests/a.rs", "src-tauri/src/agent/tests/b.rs"]}
@@ -119,8 +130,8 @@ describe("PathListSection", () => {
     expect(row).toHaveAttribute("title", "src-tauri/src/agent/tests/a.rs");
   });
 
-  it("GRU-FR-WJHV: the hidden list counts and names its paths and says how many are not listed", () => {
-    render(
+  it("GRU-FR-WJHV: the hidden list counts and names its paths and says how many are not listed", async () => {
+    await renderOpen(
       <PathListSection
         label="Hidden by ignore rules"
         paths={["node_modules/"]}
@@ -145,20 +156,23 @@ describe("PathListSection", () => {
         testId="list"
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Hidden by ignore rules · 1 path" }));
+    const head = screen.getByRole("button", { name: "Hidden by ignore rules · 1 path" });
+    expect(head).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("list")).toHaveTextContent("2 more are not listed.");
+    await user.click(head);
     expect(screen.getByTestId("list")).toHaveTextContent("2 more are not listed.");
   });
 
-  it("GRU-FR-MRPE: a path is rendered as text and never as markup", () => {
+  it("GRU-FR-MRPE: a path is rendered as text and never as markup", async () => {
     const path = "src/<img src=x onerror=alert(1)>.ts";
-    render(<PathListSection label="Changed" paths={[path]} testId="list" />);
+    await renderOpen(<PathListSection label="Changed" paths={[path]} testId="list" />);
     const list = screen.getByTestId("list");
     expect(list.querySelector("img")).toBeNull();
     expect(leafPaths()).toEqual([path]);
   });
 
-  it("GRU-FR-TXLW: the rows stand in the bounded box, and each folder shows its count", () => {
-    render(<PathListSection label="Changed" paths={many} testId="list" />);
+  it("GRU-FR-TXLW: the rows stand in the bounded box, and each folder shows its count", async () => {
+    await renderOpen(<PathListSection label="Changed" paths={many} testId="list" />);
     const list = screen.getByTestId("list");
     const box = list.querySelector(".graduation__paths");
     expect(box).not.toBeNull();
@@ -168,8 +182,8 @@ describe("PathListSection", () => {
     expect(src.querySelector(".graduation__path-count")).toHaveTextContent(/^21$/);
   });
 
-  it("GRU-FR-WJHV: a hidden folder shows its own name with its slash", () => {
-    render(
+  it("GRU-FR-WJHV: a hidden folder shows its own name with its slash", async () => {
+    await renderOpen(
       <PathListSection label="Hidden by ignore rules" paths={["node_modules/"]} testId="list" />,
     );
     const row = screen.getByTestId("list").querySelector("[data-path]");
@@ -184,18 +198,18 @@ describe("PathListSection", () => {
     expect(screen.getByTestId("list").querySelector("p")).toBeNull();
   });
 
-  it("GRU-FR-TXLW: a path listed twice counts once in the heading and in its folder", () => {
-    render(
+  it("GRU-FR-TXLW: a path listed twice counts once in the heading and in its folder", async () => {
+    await renderOpen(
       <PathListSection label="Changed" paths={["src/a.ts", "src/a.ts"]} testId="list" />,
     );
     expect(screen.getByRole("button", { name: "Changed · 1 path" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "src, 1 path" })).toBeInTheDocument();
   });
 
-  it("GRU-FR-HEQB: 24 paths open every folder, and 25 open only the roots", () => {
+  it("GRU-FR-HEQB: 24 paths open every folder, and 25 open only the roots", async () => {
     const paths = (count: number) =>
       Array.from({ length: count }, (_, i) => `src/deep/f${i}.ts`).concat("src/top.ts");
-    const { rerender } = render(
+    const { rerender } = await renderOpen(
       <PathListSection label="Changed" paths={paths(23)} testId="list" />,
     );
     expect(screen.getByRole("button", { name: "deep, 23 paths" })).toHaveAttribute(
@@ -213,7 +227,7 @@ describe("PathListSection", () => {
 
   it("GRU-FR-HEQB: a folder the author toggled keeps its state while the list grows", async () => {
     const user = userEvent.setup();
-    const { rerender } = render(
+    const { rerender } = await renderOpen(
       <PathListSection label="Changed" paths={many} testId="list" />,
     );
     await user.click(screen.getByRole("button", { name: "components, 20 paths" }));
@@ -229,8 +243,8 @@ describe("PathListSection", () => {
     ).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("GRU-FR-MRPE: a folder name is rendered as text and never as markup", () => {
-    render(<PathListSection label="Changed" paths={["<b>x</b>/y.ts"]} testId="list" />);
+  it("GRU-FR-MRPE: a folder name is rendered as text and never as markup", async () => {
+    await renderOpen(<PathListSection label="Changed" paths={["<b>x</b>/y.ts"]} testId="list" />);
     const list = screen.getByTestId("list");
     expect(list.querySelector("b")).toBeNull();
     expect(list.querySelector("[data-folder]")).toHaveAttribute("data-folder", "<b>x</b>");

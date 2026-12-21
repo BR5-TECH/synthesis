@@ -188,7 +188,7 @@ export function Timeline(props: TimelineProps) {
   return (
     <section className="run-tl" aria-label="Passes and steps" data-testid="run-timeline">
       <h4 className="t-eyebrow run-tl__heading">Passes and steps</h4>
-      <ol className="run-tl__entries">
+      <ol>
         <Entry
           state={queueState(run)}
           title="Queued"

@@ -1,12 +1,13 @@
 /**
- * The stage row's route into the run log window
+ * The timeline's route into the run log window
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-ZBMU,
- * GRU-FR-TQJW, GRU-FR-VKPD, GRU-FR-HXNC).
+ * GRU-FR-TQJW, GRU-FR-VKPD, GRU-FR-HXNC;
+ * `../../../specifications/ui/RTL-run-timeline.md` RTL-FR-HGAS).
  *
  * What the window itself does is covered in
- * `../GraduationLogWindow/index.test.tsx`; what is asserted here is which stage
- * may be opened, what a stage that holds nothing says, and that opening one
- * run's stage shares nothing with another's.
+ * `../GraduationLogWindow/index.test.tsx`; what is asserted here is which log
+ * may be opened, what a phase that holds none says, and that opening one
+ * run's log shares nothing with another's.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -28,7 +29,6 @@ import {
   pageForRead,
 } from "../../test/graduationFixtures";
 import type { GraduationQueue } from "../../types";
-import { GRADUATION_STAGES } from "../../state/graduation/stages";
 import { GRADUATION_LOG_RECORDS_APPENDED } from "../../events";
 import { GraduationRuns } from ".";
 
@@ -71,7 +71,7 @@ beforeEach(() => {
         return [];
       case "read_graduation_logs": {
         const request = (args ?? {}) as Record<string, unknown>;
-        // The milestone list and the progress line read by kind. This file
+        // The steps and the progress line read by kind. This file
         // tests the log window, so a read by kind finds nothing.
         if (request.kinds !== undefined) return makeLogPage({ status: "empty", entries: [] });
         return pageForRead(
@@ -113,8 +113,8 @@ async function open() {
 
 /**
  * Every `read_graduation_logs` of the log window this test provoked. The reads
- * of the milestone list name `kinds` and are not the window's
- * (GRU-FR-JHVX).
+ * of the steps and of the progress line name `kinds` and are not the window's
+ * (RTL-FR-OWMG).
  */
 function reads(): Array<Record<string, unknown>> {
   return invoked.mock.calls
@@ -123,19 +123,19 @@ function reads(): Array<Record<string, unknown>> {
     .filter((args) => args.kinds === undefined);
 }
 
-describe("the stage row's route into the log window", () => {
-  it("GRU-FR-TQJW: a stage a segment names is activatable, whether the segment is a pass or run-level", async () => {
+describe("the timeline's route into the log window", () => {
+  it("GRU-FR-TQJW, RTL-FR-HGAS: the log of a phase that a segment names opens, whether the segment is a pass or run-level", async () => {
     await open();
-    const working = await screen.findByTestId("run-progress-stage-working");
-    const queued = screen.getByTestId("run-progress-stage-queued");
+    const working = await screen.findByTestId("run-timeline-log-working");
+    const queued = screen.getByTestId("run-timeline-log-queued");
     expect(working).not.toHaveAttribute("aria-disabled");
     // The queued stage's only segment names `pass = null`, and that is enough.
     expect(queued).not.toHaveAttribute("aria-disabled");
   });
 
-  it("GRU-FR-VKPD: a stage no segment names is disabled, says why, and reads no log", async () => {
+  it("GRU-FR-VKPD, RTL-FR-HGAS: the log of a phase that no segment names is disabled, says why, and reads no log", async () => {
     await open();
-    const review = await screen.findByTestId("run-progress-stage-review");
+    const review = await screen.findByTestId("run-timeline-log-review");
     expect(review).toHaveAttribute("aria-disabled", "true");
     expect(review).toHaveAccessibleName(/no log yet/);
     await userEvent.click(review);
@@ -143,9 +143,9 @@ describe("the stage row's route into the log window", () => {
     expect(reads()).toHaveLength(0);
   });
 
-  it("GRU-FR-HXNC: activating an eligible stage opens the window bound to that run and stage", async () => {
+  it("GRU-FR-HXNC: activating an openable log opens the window bound to that run and that phase", async () => {
     await open();
-    await userEvent.click(await screen.findByTestId("run-progress-stage-working"));
+    await userEvent.click(await screen.findByTestId("run-timeline-log-working"));
     const window = await screen.findByTestId("graduation-log-window");
     expect(window).toHaveAttribute("data-run", "r1");
     expect(window).toHaveAttribute("data-phase", "working");
@@ -160,12 +160,12 @@ describe("the stage row's route into the log window", () => {
     await waitFor(() =>
       expect(invoked.mock.calls.map(([c]) => c)).toContain("list_graduation_queue"),
     );
-    const review = await screen.findByTestId("run-progress-stage-review");
+    const review = await screen.findByTestId("run-timeline-log-review");
     await userEvent.click(review);
-    // A stage that opens nothing takes nothing else down.
+    // A control that opens nothing takes nothing else down.
     expect(onOverlayOpening).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByTestId("run-progress-stage-working"));
+    await userEvent.click(screen.getByTestId("run-timeline-log-working"));
     await screen.findByTestId("graduation-log-window");
     // SNV-FR-56: opening it closes whatever else the window had open.
     expect(onOverlayOpening).toHaveBeenCalledTimes(1);
@@ -192,7 +192,7 @@ describe("the stage row's route into the log window", () => {
       }),
     ]);
     await open();
-    const review = await screen.findByTestId("run-progress-stage-review");
+    const review = await screen.findByTestId("run-timeline-log-review");
     expect(review).not.toHaveAttribute("aria-disabled");
     await userEvent.click(review);
     const opened = await screen.findByTestId("graduation-log-window");
@@ -208,9 +208,9 @@ describe("the stage row's route into the log window", () => {
     ]);
   });
 
-  it("GRU-FR-HXNC, GLW-FR-OOYK: closing returns focus to the stage that opened it", async () => {
+  it("GRU-FR-HXNC, GLW-FR-OOYK: closing returns focus to the control that opened it", async () => {
     await open();
-    const working = await screen.findByTestId("run-progress-stage-working");
+    const working = await screen.findByTestId("run-timeline-log-working");
     await userEvent.click(working);
     await screen.findByTestId("graduation-log-window");
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
@@ -229,18 +229,18 @@ describe("the stage row's route into the log window", () => {
     ]);
     await open();
 
-    await userEvent.click(await screen.findByTestId("run-progress-stage-working"));
+    await userEvent.click(await screen.findByTestId("run-timeline-log-working"));
     await screen.findByTestId("graduation-log-window");
     // Search inside the first run's window.
     await userEvent.type(screen.getByTestId("glw-search"), "escalate");
     await waitFor(() => expect(reads().some((read) => read.query)).toBe(true));
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
 
-    // The second run's own stage row opens a window bound to that run.
+    // The second run's own timeline opens a window bound to that run.
     const rows = screen.getAllByTestId("graduation-row");
     const second = rows.find((row) => row.textContent?.includes("Run r2"));
     await userEvent.click(within(second!).getByText("Run r2"));
-    await userEvent.click(await screen.findByTestId("run-progress-stage-working"));
+    await userEvent.click(await screen.findByTestId("run-timeline-log-working"));
     const opened = await screen.findByTestId("graduation-log-window");
     expect(opened).toHaveAttribute("data-run", "r2");
     // GLW-FR-BVYN: not its search text, not its pass, not a single record.
@@ -254,7 +254,7 @@ describe("the stage row's route into the log window", () => {
 
   it("GRU-FR-ZVTC, GLW-FR-NFLN: a reload of the listing does not re-read the open window's page", async () => {
     await open();
-    await userEvent.click(await screen.findByTestId("run-progress-stage-working"));
+    await userEvent.click(await screen.findByTestId("run-timeline-log-working"));
     await screen.findByTestId("graduation-log-window");
     await waitFor(() => expect(reads()).toHaveLength(1));
 
@@ -277,27 +277,25 @@ describe("the stage row's route into the log window", () => {
     expect(screen.getByText("output of r1")).toBeInTheDocument();
   });
 
-  it("GRU-FR-ZBMU: the row renders exactly the configured descriptors, and eligibility follows them", async () => {
+  it("GRU-FR-ZBMU, RTL-FR-HGAS: each phase offers its log, and which one opens follows the log index", async () => {
     await open();
-    await screen.findByTestId("run-progress");
-    const entries = [
-      ...screen.getByTestId("run-progress").querySelectorAll("[data-stage]"),
-    ].map((entry) => entry.getAttribute("data-stage"));
-    // The section adds and drops no stage: the row is exactly the descriptor
-    // list, in its own order.
-    expect(entries).toEqual(GRADUATION_STAGES.map((stage) => stage.id));
-    // And every rule about a stage reads that list rather than a stage id: the
-    // two the index names are openable and the two it does not are not, whether
-    // the segment named a pass or `pass = null`.
-    for (const stage of GRADUATION_STAGES) {
-      const eligible = stage.id === "queued" || stage.id === "working";
-      const entry = screen.queryByTestId(`run-progress-stage-${stage.id}`);
-      expect(entry).not.toBeNull();
-      expect(entry?.hasAttribute("aria-disabled")).toBe(!eligible);
-    }
+    await screen.findByTestId("run-timeline");
+    const controls = screen
+      .getAllByTestId(/^run-timeline-log-/)
+      .map((control) => [
+        control.getAttribute("data-testid"),
+        !control.hasAttribute("aria-disabled"),
+      ]);
+    // The two phases that the index names open, whether the segment named a
+    // pass or `pass = null`. The run has not ended, so the end offers none.
+    expect(controls).toEqual([
+      ["run-timeline-log-queued", true],
+      ["run-timeline-log-working", true],
+      ["run-timeline-log-review", false],
+    ]);
   });
 
-  it("GRS-FR-MBED: a storage version this build does not know makes no stage openable", async () => {
+  it("GRS-FR-MBED: a storage version this build does not know makes no log openable", async () => {
     queue = makeQueue([
       run("r1", {
         logs: makeLogs({
@@ -307,12 +305,14 @@ describe("the stage row's route into the log window", () => {
       }),
     ]);
     await open();
-    await screen.findByTestId("run-progress");
-    // RPV-FR-JSQW: with no stage activatable the row adds no control at all,
-    // so there is nothing to open and no focus stop that promises one.
-    expect(
-      within(screen.getByTestId("run-progress")).queryAllByRole("button"),
-    ).toHaveLength(0);
+    await screen.findByTestId("run-timeline");
+    const controls = screen.getAllByTestId(/^run-timeline-log-/);
+    expect(controls.length).toBeGreaterThan(0);
+    for (const control of controls) {
+      expect(control).toHaveAttribute("aria-disabled", "true");
+      await userEvent.click(control);
+    }
+    expect(screen.queryByTestId("graduation-log-window")).not.toBeInTheDocument();
     expect(reads()).toHaveLength(0);
   });
 });
@@ -362,10 +362,10 @@ describe("a log append that can open a stage", () => {
     vi.useRealTimers();
   });
 
-  it("GRU-FR-QKSY, GRU-FR-TQJW: the first append of a stage reloads the listing and the stage becomes activatable", async () => {
+  it("GRU-FR-QKSY, GRU-FR-TQJW: the first append of a stage reloads the listing and the log becomes openable", async () => {
     queue = makeQueue([firstTurn("r1")]);
     await open();
-    const working = await screen.findByTestId("run-progress-stage-working");
+    const working = await screen.findByTestId("run-timeline-log-working");
     expect(working).toHaveAttribute("aria-disabled", "true");
     const before = listings();
 
@@ -374,7 +374,7 @@ describe("a log append that can open a stage", () => {
     await append("r1");
 
     await waitFor(() =>
-      expect(screen.getByTestId("run-progress-stage-working")).not.toHaveAttribute(
+      expect(screen.getByTestId("run-timeline-log-working")).not.toHaveAttribute(
         "aria-disabled",
       ),
     );
@@ -397,7 +397,7 @@ describe("a log append that can open a stage", () => {
     await append("r1");
     await vi.advanceTimersByTimeAsync(500);
     await vi.waitFor(() =>
-      expect(screen.getByTestId("run-progress-stage-working")).not.toHaveAttribute(
+      expect(screen.getByTestId("run-timeline-log-working")).not.toHaveAttribute(
         "aria-disabled",
       ),
     );
@@ -482,7 +482,7 @@ describe("a log append that can open a stage", () => {
     // r1 stands in its working stage, which its indexes already name.
     queue = makeQueue([run("r1")]);
     await open();
-    await screen.findByTestId("run-progress-stage-working");
+    await screen.findByTestId("run-timeline-log-working");
 
     let release: (value: GraduationQueue) => void = () => {};
     let held = false;
@@ -533,7 +533,7 @@ describe("a log append that can open a stage", () => {
     // and the listing is read once more.
     await waitFor(() => expect(listings()).toBe(before + 2));
     await waitFor(() =>
-      expect(screen.getByTestId("run-progress-stage-review")).not.toHaveAttribute(
+      expect(screen.getByTestId("run-timeline-log-review")).not.toHaveAttribute(
         "aria-disabled",
       ),
     );

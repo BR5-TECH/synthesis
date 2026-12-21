@@ -88,7 +88,7 @@ async function fire(event: string) {
 }
 
 describe("a queued run that waits for a project slot", () => {
-  it("GRU-FR-KMNF: a run the capacity lists states the project slot, the limit and the slots held", async () => {
+  it("GRU-FR-KMNF, GRU-FR-BRJS: a run the capacity lists states the project slot, the limit and the slots held", async () => {
     capacity = { limit: 2, inUse: 2, waitingForSlot: ["r3"] };
     await open();
     await select("r3");
@@ -97,9 +97,10 @@ describe("a queued run that waits for a project slot", () => {
       "Waiting for a project slot — the project works 2 of 2 implementation runs.",
     );
     // The two sentences are never mixed.
-    expect(screen.getByTestId("run-progress")).not.toHaveTextContent(
-      "in the stream",
-    );
+    // GRU-FR-BRJS: the slot has its own sentence, so the condition line states
+    // nothing twice.
+    expect(screen.queryByTestId("graduation-condition")).toBeNull();
+    expect(screen.queryByText(/in the stream/)).toBeNull();
   });
 
   it("GRU-FR-KMNF: a limit of one is said in the singular", async () => {
@@ -121,7 +122,7 @@ describe("a queued run that waits for a project slot", () => {
     capacity = { limit: 2, inUse: 2, waitingForSlot: ["r3"] };
     await open();
     await select("r2");
-    const row = await screen.findByTestId("run-progress");
+    const row = await screen.findByTestId("graduation-condition");
     expect(row).toHaveTextContent("Next in the stream");
     expect(row).not.toHaveTextContent("project slot");
     expect(screen.queryByTestId("graduation-run-slot-wait")).toBeNull();
@@ -139,7 +140,7 @@ describe("a queued run that waits for a project slot", () => {
     await waitFor(() =>
       expect(screen.queryByTestId("graduation-run-slot-wait")).toBeNull(),
     );
-    expect(screen.getByTestId("run-progress")).toHaveTextContent(
+    expect(screen.getByTestId("graduation-condition")).toHaveTextContent(
       "Next in the stream",
     );
   });
@@ -148,7 +149,7 @@ describe("a queued run that waits for a project slot", () => {
     capacity = undefined;
     await open();
     await select("r3");
-    const row = await screen.findByTestId("run-progress");
+    const row = await screen.findByTestId("graduation-condition");
     expect(row).toHaveTextContent("Next in the stream");
     expect(screen.queryByTestId("graduation-run-slot-wait")).toBeNull();
     expect(screen.queryByText(/project slot/i)).toBeNull();
@@ -158,7 +159,7 @@ describe("a queued run that waits for a project slot", () => {
     capacityRefusal = "project_not_open";
     await open();
     await select("r3");
-    expect(await screen.findByTestId("run-progress")).toHaveTextContent(
+    expect(await screen.findByTestId("graduation-condition")).toHaveTextContent(
       "Next in the stream",
     );
     expect(screen.queryByTestId("graduation-run-slot-wait")).toBeNull();
@@ -186,7 +187,7 @@ describe("a queued run that waits for a project slot", () => {
     ]);
     await open();
     await select("r2");
-    expect(await screen.findByTestId("run-progress")).toHaveTextContent(
+    expect(await screen.findByTestId("graduation-condition")).toHaveTextContent(
       "auto-start off, so it will not start on its own",
     );
     expect(screen.queryByTestId("graduation-run-slot-wait")).toBeNull();

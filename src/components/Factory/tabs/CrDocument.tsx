@@ -177,13 +177,16 @@ export function ProfileBlock({
   );
 }
 
-/** CRA-FR-BMKK / CRA-FR-KRXA / CRA-FR-TQQS / CRA-FR-WOSI: the head and the text. */
+/**
+ * CRA-FR-BMKK / CRA-FR-KRXA / CRA-FR-TQQS / CRA-FR-WOSI: the head and the
+ * text. CRA-FR-DBOX: an unpublished change request shows the same way.
+ */
 export function CrDocument({
   item,
   fallbackTitle,
   emptyActions,
 }: {
-  item: FactoryItem;
+  item: Pick<FactoryItem, "changeRequest" | "hld" | "approval">;
   fallbackTitle: string;
   /** CRA-FR-WOSI: **Link change request…** and **Discuss with @agent** of a task with no change request. */
   emptyActions?: ReactNode;

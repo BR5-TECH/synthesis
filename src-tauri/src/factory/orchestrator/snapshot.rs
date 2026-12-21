@@ -152,8 +152,28 @@ impl Snapshot {
             items: self.view.items.clone(),
             order: self.view.order.clone(),
             queue_proposals: self.store.queue_proposals.clone(),
+            unpublished: self.unpublished(),
             roles,
         }
+    }
+
+    /// FOR-FR-OBVS: the unpublished change requests whose draft exists, is
+    /// `active`, and is the change request of no plan item.
+    pub fn unpublished(&self) -> Vec<super::store::UnpublishedChangeRequest> {
+        self.store
+            .unpublished
+            .iter()
+            .filter(|u| {
+                let active = crate::drafts::draft_record(&self.root, &u.draft_id)
+                    .is_ok_and(|d| d.status == crate::drafts::DraftStatus::Active);
+                let linked = self.view.items.iter().any(|i| {
+                    matches!(&i.change_request,
+                        Some(crate::factory::hld::ChangeRequestRef::Draft { draft_id }) if *draft_id == u.draft_id)
+                });
+                active && !linked
+            })
+            .cloned()
+            .collect()
     }
 
     /// FOR-FR-NZVU: the role slots of the settings, resolved.

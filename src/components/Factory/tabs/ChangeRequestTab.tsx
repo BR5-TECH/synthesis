@@ -3,7 +3,9 @@
  * requests of one feature in one list, the edges and the overlaps between them,
  * the text of the selected change request with its agents, and the decision
  * bar where the author approves it. The docked Factory discussion of the
- * surface `change_request` stands at the trailing side.
+ * surface `change_request` stands at the trailing side. An unpublished change
+ * request of the feature has a row of its own and is published as a task
+ * (CRA-FR-RCBB, CRA-FR-DBOX, CRA-FR-KQLN).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
@@ -20,14 +22,24 @@ import type { FactoryDiscussionTarget, FactoryTabTarget } from "../../../types";
 import { Splitter, useDiscussionSplit } from "../../DraftDiscussion";
 import { SplitControls } from "../../DraftDiscussion/SplitControls";
 import { gridTemplate } from "../../DraftDiscussion/ratio";
+import { MapPlanReviewLayer } from "../../MapPlanProposal";
 import { nicknameOf } from "../../Editor/hld/useHldEditor";
 import { useFactoryLoad } from "../useFactoryLoad";
-import { approvalRefusal, nextToApprove, SCOPE_LINE, STALE_PLAN, waitsForApproval } from "./craModel";
+import {
+  approvalRefusal,
+  draftOfRowId,
+  nextToApprove,
+  publishRefusal,
+  SCOPE_LINE,
+  STALE_PLAN,
+  unpublishedRowId,
+  waitsForApproval,
+} from "./craModel";
 import { CrDocument, ProfileBlock } from "./CrDocument";
 import { CrList } from "./CrList";
 import { LinkChangeRequestDialog } from "./LinkChangeRequestDialog";
 import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
-import { useCrTitles } from "./useCrTitles";
+import { useCrTitles, useDraftNames } from "./useCrTitles";
 import { citation, edgesAmong, overlapsAmong, proposedAmong, taskLabels, tasksOf, type Edge } from "./tabModel";
 
 type CrTarget = Extract<FactoryTabTarget, { kind: "change_request" }>;
@@ -56,6 +68,13 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
   const [busy, setBusy] = useState(false);
   const [edgeNotice, setEdgeNotice] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
+  // CRA-FR-BMYQ / CRA-FR-KQLN: a selection of the author clears the refusal. A
+  // selection that moves because the refused row went keeps it, so the author
+  // reads why.
+  const choose = useCallback((id: string) => {
+    setRefusal(null);
+    setSelectedId(id);
+  }, []);
   const [focus, setFocus] = useState(0);
   const [seed, setSeed] = useState<{ text: string; nonce: number } | null>(null);
   // CRA-FR-HCKK: the task whose link dialog is open, or null.
@@ -68,6 +87,17 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
   );
   const labels = useMemo(() => (state.data ? taskLabels(state.data, plan.data) : new Map<string, string>()), [state.data, plan.data]);
   const titles = useCrTitles(tasks);
+  // CRA-FR-RCBB: the unpublished change requests of the feature.
+  const unpublishedIds = useMemo(
+    () => (state.data?.unpublished ?? []).filter((u) => u.featureId === subject).map((u) => u.draftId),
+    [state.data, subject],
+  );
+  const draftNames = useDraftNames(unpublishedIds);
+  const unpublished = unpublishedIds.map((draftId) => ({ draftId, title: draftNames.get(draftId) ?? draftId }));
+  const rowIds = useMemo(
+    () => [...tasks.map((t) => t.itemId), ...unpublishedIds.map(unpublishedRowId)],
+    [tasks, unpublishedIds],
+  );
   const rowTitle = (id: string) => titles.get(id) ?? plan.data?.byId.get(id)?.name ?? id;
   const ids = useMemo(() => tasks.map((t) => t.itemId), [tasks]);
   const edges = useMemo(() => edgesAmong(plan.data, ids), [plan.data, ids]);
@@ -81,14 +111,25 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
   const version = useTabViewVersion();
   useEffect(() => {
     const wanted = takeTabView(tabId);
-    if (wanted) setSelectedId(wanted);
+    if (wanted) choose(wanted);
   }, [tabId, version]);
+  // CRA-FR-KQLN: the task that a publication made, until the state holds it.
+  const published = useRef<string | null>(null);
   useEffect(() => {
-    if (tasks.length === 0) return;
-    if (selectedId && tasks.some((t) => t.itemId === selectedId)) return;
-    setSelectedId(tasks.find(waitsForApproval)?.itemId ?? tasks[0].itemId);
-  }, [tasks, selectedId]);
-  useEffect(() => setRefusal(null), [selectedId]);
+    // The task rows come from the plan, so no default is chosen before it is read:
+    // a default from the unpublished rows alone would replace the row an open named.
+    if (!plan.data || rowIds.length === 0) return;
+    if (selectedId && rowIds.includes(selectedId)) {
+      if (selectedId === published.current) {
+        published.current = null;
+        // The button that had the focus is gone, so the focus goes to the new task row.
+        document.querySelector<HTMLElement>(`[data-testid="cra-row-${selectedId}"]`)?.focus();
+      }
+      return;
+    }
+    if (selectedId && selectedId === published.current) return;
+    setSelectedId(tasks.find(waitsForApproval)?.itemId ?? rowIds[0]);
+  }, [plan.data, tasks, rowIds, selectedId]);
 
   // CRA-FR-QZWS: the label is the feature's citation and name.
   const subjectItem = state.data?.items.find((i) => i.itemId === subject) ?? null;
@@ -99,6 +140,8 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
   }, [target, label, plan.data]);
 
   const selected = tasks.find((t) => t.itemId === selectedId) ?? null;
+  // CRA-FR-DBOX: the draft of the selected unpublished change request.
+  const selectedDraft = draftOfRowId(selectedId);
   const planner = nicknameOf(agents, state.data?.roles.planning ?? null) ?? "planner";
   const discussionTarget = useMemo<FactoryDiscussionTarget>(
     () => ({ kind: "factory", surface: "change_request", subject }),
@@ -178,13 +221,34 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
     showDiscussion();
   };
 
+  // CRA-FR-KQLN.
+  const publish = async () => {
+    if (!selectedDraft || busy) return;
+    setBusy(true);
+    setRefusal(null);
+    try {
+      const task = await api.publishChangeRequest(subject, selectedDraft);
+      logInfo(["frontend"], "change request published", { itemId: task.itemId, outcome: "published" });
+      showFactoryDone("Change request published", "It is a task of the feature now. Approve it to start the work.");
+      published.current = task.itemId;
+      setSelectedId(task.itemId);
+    } catch (e) {
+      logWarn(["frontend"], "change request publication refused", { featureId: subject, outcome: factoryErrorCode(e) });
+      setRefusal(publishRefusal(e));
+    } finally {
+      setBusy(false);
+      state.refresh();
+      plan.refresh();
+    }
+  };
+
   // CRA-FR-WMAS.
   const onKeyDown = (e: KeyboardEvent) => {
     if (inTextField(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
-    const at = tasks.findIndex((t) => t.itemId === selectedId);
+    const at = selectedId === null ? -1 : rowIds.indexOf(selectedId);
     const key = e.key.toLowerCase();
-    if (key === "j" && at < tasks.length - 1) setSelectedId(tasks[at + 1].itemId);
-    else if (key === "k" && at > 0) setSelectedId(tasks[at - 1].itemId);
+    if (key === "j" && at < rowIds.length - 1) choose(rowIds[at + 1]);
+    else if (key === "k" && at > 0) choose(rowIds[at - 1]);
     else if (key === "a" && selected && waitsForApproval(selected)) void approve();
     else return;
     e.preventDefault();
@@ -219,6 +283,7 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
           tasks={tasks}
           labels={labels}
           titles={new Map(tasks.map((t) => [t.itemId, rowTitle(t.itemId)]))}
+          unpublished={unpublished}
           selectedId={selectedId}
           edges={edges}
           proposed={proposed}
@@ -226,7 +291,7 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
           busy={busy}
           planRevision={revision}
           notice={edgeNotice}
-          onSelect={setSelectedId}
+          onSelect={choose}
           onApply={(list, what, at) => void applyEdges(list, what, at)}
           onKeyDown={onKeyDown}
         />
@@ -238,7 +303,12 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
         >
           <div className="rmp-tab__doc fac-cr__column" onKeyDown={onKeyDown} tabIndex={-1}>
             <div className="fac-cr__scroll">
-              {selected ? (
+              {selectedDraft ? (
+                <CrDocument
+                  item={{ changeRequest: { kind: "draft", draftId: selectedDraft }, hld: subjectItem?.hld ?? [], approval: "proposed" }}
+                  fallbackTitle={draftNames.get(selectedDraft) ?? selectedDraft}
+                />
+              ) : selected ? (
                 <>
                   <CrDocument
                     item={selected}
@@ -280,9 +350,21 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
               <button type="button" className="btn btn--ghost btn--sm" onClick={showDiscussion}>
                 Discuss with @{planner}
               </button>
-              <button type="button" className="btn btn--ghost btn--sm" disabled={!selected || busy} onClick={() => void reject()}>
-                Reject
-              </button>
+              {selectedDraft ? (
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  disabled={busy}
+                  onClick={() => void publish()}
+                  data-testid="cra-publish"
+                >
+                  Publish as task
+                </button>
+              ) : (
+                <button type="button" className="btn btn--ghost btn--sm" disabled={!selected || busy} onClick={() => void reject()}>
+                  Reject
+                </button>
+              )}
               {selected?.changeRequest && (
                 <button
                   type="button"
@@ -294,6 +376,8 @@ export function ChangeRequestTab({ target }: { target: CrTarget }) {
                 </button>
               )}
             </footer>
+            {/* CRA-FR-ZDRY: the review sheet of a plan proposal shows over the document column. */}
+            <MapPlanReviewLayer placement="tab" />
           </div>
           <Splitter ratio={split.view.ratio} onChange={split.setRatio} boundsRef={split.splitRef} hidden={split.view.hidden} />
           <FactoryFloorColumn

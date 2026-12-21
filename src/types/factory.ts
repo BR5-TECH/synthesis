@@ -128,7 +128,15 @@ export interface FactoryState {
   /** FOR-FR-TXHL: task and defect ids in queue order. */
   order: string[];
   queueProposals: QueueProposal[];
+  /** FOR-FR-OBVS: the drafts of features that no task links yet. */
+  unpublished: UnpublishedChangeRequest[];
   roles: FactoryRoles;
+}
+
+/** FOR-FR-KZHC: a draft that is a change request of a feature and is not a task yet. */
+export interface UnpublishedChangeRequest {
+  featureId: string;
+  draftId: string;
 }
 
 /** FOR-FR-MSQP: the scope of an autonomy level. */

@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from "react";
 
+import * as api from "../../../api";
 import { logWarn } from "../../../logging";
 import type { FactoryItem } from "../../../types";
 import { readChangeRequest } from "./CrDocument";
@@ -35,4 +36,30 @@ export function useCrTitles(tasks: readonly FactoryItem[]): Map<string, string> 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return titles;
+}
+
+/**
+ * CRA-FR-RCBB / RMP-FR-NTCR: the names of some drafts, by draft id. Each is
+ * read once for each draft id.
+ */
+export function useDraftNames(draftIds: readonly string[]): Map<string, string> {
+  const [names, setNames] = useState(new Map<string, string>());
+  const key = draftIds.join("|");
+  useEffect(() => {
+    let live = true;
+    for (const id of draftIds) {
+      void Promise.resolve()
+        .then(() => api.openDraft(id))
+        .then(
+          (record) => live && setNames((m) => new Map(m).set(id, record.name)),
+          () => logWarn(["frontend"], "draft name read failed", { draftId: id }),
+        );
+    }
+    return () => {
+      live = false;
+    };
+    // The key names the drafts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return names;
 }

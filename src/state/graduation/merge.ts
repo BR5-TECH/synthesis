@@ -1,7 +1,7 @@
 /**
  * What a merge run says about itself
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-HDPQ,
- * GRU-FR-NWEC, GRU-FR-AJGM, GRU-FR-JRMA, GRU-FR-QMWX, GRU-FR-PRNW,
+ * GRU-FR-NWEC, GRU-FR-JRMA, GRU-FR-QMWX, GRU-FR-PRNW,
  * GRU-FR-PLFW).
  *
  * A merge run is a graduation run that carries `merge` data. It has no draft,
@@ -136,7 +136,7 @@ export function pullStrategySentence(run: GraduationRun): string | null {
 }
 
 /**
- * GRU-FR-AJGM: what either side did to each path Git could not settle.
+ * RTL-FR-BOGV: what either side did to each path Git could not settle.
  *
  * Keyed by path. The change words are the backend's four (`created`,
  * `updated`, `deleted`, `unchanged`); a value it does not send reads as

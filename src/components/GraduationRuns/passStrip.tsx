@@ -13,6 +13,7 @@ import {
   endLabel,
   entryStateLabel,
   findingsWord,
+  hasBegun,
   minutesLabel,
   phaseWords,
   proofEntryState,
@@ -56,7 +57,11 @@ export function passDuration(run: GraduationRun, view: PassView, nowMs: number):
 function workWords(run: GraduationRun, view: PassView, counts: StepCounts | undefined): string {
   if (view.work === "question") return "question open";
   const word = phaseWords(run).work;
-  if (counts && counts.total > 0) return `${word} ${counts.done}/${counts.total}`;
+  if (counts && counts.total > 0) {
+    const rests = view.work !== "working" && view.work !== "done" && view.work !== "waiting";
+    const state = rests ? `, ${entryStateLabel(view.work)}` : "";
+    return `${word} ${counts.done}/${counts.total}${state}`;
+  }
   return `${word} ${entryStateLabel(view.work)}`;
 }
 
@@ -83,6 +88,12 @@ function reviewWords(
   return view.review === "waiting" ? `${word} next` : `${word} ${entryStateLabel(view.review)}`;
 }
 
+/** RTL-FR-PEZC: the state of a pass, in words, for the name of its box. */
+function passStateWords(view: PassView): string {
+  if (view.verdict === "ready" || view.verdict === "advisory") return "ready";
+  return entryStateLabel(view.work === "done" ? view.review : view.work);
+}
+
 /** RTL-FR-FWCT, RTL-FR-IXYY: one part of the bar. */
 function Segment({ state, grow }: { state: EntryState; grow?: number }) {
   return (
@@ -102,7 +113,8 @@ function WorkBar({ view, counts }: { view: PassView; counts: StepCounts | undefi
   return (
     <span className="run-strip__part" data-part="work">
       {counts.done > 0 && <Segment state="done" grow={counts.done} />}
-      {counts.active > 0 && <Segment state={view.work} grow={counts.active} />}
+      {/* The turn works, or stopped, also between two steps. */}
+      <Segment state={view.work} grow={Math.max(1, counts.active)} />
       {counts.waiting > 0 && <Segment state="waiting" grow={counts.waiting} />}
     </span>
   );
@@ -126,9 +138,10 @@ export function PassStrip({
     <ol className="run-strip" aria-label="Passes" data-testid="run-pass-strip">
       {passes.map(({ pass, view, last }) => {
         const name = `Pass ${pass}${last ? " · last" : ""}`;
-        if (!view) {
+        // A pass that waits in the queue again has no record yet.
+        if (!view || !hasBegun(view)) {
           const words =
-            views.length === 0 ? "not started" : last ? "only if the review asks again" : "if the review asks again";
+            view || views.length === 0 ? "not started" : last ? "only if the review asks again" : "if the review asks again";
           return (
             <li key={`pass-${pass}`} className="run-strip__item">
               <div className="run-strip__box" data-started="false" data-testid={`run-strip-pass-${pass}`}>
@@ -150,7 +163,7 @@ export function PassStrip({
               data-started="true"
               data-current={view.current ? "true" : undefined}
               aria-current={view.current ? "step" : undefined}
-              aria-label={[`${name}`, duration, work, review].filter(Boolean).join(", ")}
+              aria-label={[name, passStateWords(view), duration, work, review].filter(Boolean).join(", ")}
               data-testid={`run-strip-pass-${pass}`}
               onClick={() => onOpenPass(pass)}
             >

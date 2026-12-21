@@ -341,7 +341,7 @@ export interface GraduationCheckpoint {
   findings?: FindingRecord[];
   verdictRefusals: number;
   /** GXD-FR-TJRV: the phase the run resumes at. */
-  resumePart?: "work" | "review" | null;
+  resumePart?: "work" | "review" | "proof" | null;
   /** GRL-FR-QZFB: the code of the blocker last raised. */
   blockedCode?: string | null;
   /** GRL-FR-QZFB: how many times in a row that code was raised. */

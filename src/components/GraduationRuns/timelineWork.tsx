@@ -164,7 +164,7 @@ export function StepList(props: StepListProps) {
               <span className="run-tl__step-title">{milestone.title}</span>
               <IdTags ids={addressed(milestone)} />
               {marks?.isNew(milestone.title) && <NewMark steps={steps} />}
-              {state === "active" && !(here && active?.item !== null) && (
+              {state === "active" && !items.some((item) => item.status === "in_progress") && (
                 <ActiveTime sinceMs={milestone.sinceMs} nowMs={nowMs} />
               )}
               {(state === "skipped" || state === "not_finished") && (

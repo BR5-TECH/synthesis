@@ -13,6 +13,7 @@ import { hasReadableProgress } from "../../types/graduationObservability";
 import { runFindings, severityCounts, type RunFinding, type SpeakingSteps } from "./findings";
 import type { TurnSteps } from "./snapshot";
 import { interruptionCause, passOf, stageDescriptorsFor } from "./stages";
+import { isPlanRestRecord } from "./planRest";
 
 /** RTL-FR-LPTR: what one entry of the timeline shows. */
 export type EntryState =
@@ -86,6 +87,30 @@ export interface PassView {
   rechecks: PriorCheck[];
 }
 
+/**
+ * RTL-FR-LPTR: whether the run has left the queue. One that the author discarded
+ * in the queue made no pass.
+ */
+export function hasStarted(run: GraduationRun): boolean {
+  if (run.state === "working" || run.state === "reviewing") return true;
+  const record = run.observability;
+  return (
+    (record?.passes ?? []).length > 0 ||
+    (record?.stageHistory ?? []).some((move) => move.from !== "queued" || move.to === "working")
+  );
+}
+
+/** RTL-FR-YXWK: the short cause of a stop, or null where the run names none. */
+function stopCause(run: GraduationRun): string | null {
+  if (run.state === "interrupted") {
+    return run.interruption ? interruptionCause(run.interruption.reason) : null;
+  }
+  if (run.state !== "awaiting_author" || !run.rest) return null;
+  if (run.rest.reason === "total_time_limit") return "the run reached its total time limit";
+  if (run.rest.reason === "checks_not_passed") return "the required checks did not pass";
+  return isPlanRestRecord(run.rest) ? "the plan needs your decision" : null;
+}
+
 /** RTL-FR-JMEL: the phase the run stands in, or null where it stands in none. */
 function phaseStoodIn(run: GraduationRun): PhaseKind | null {
   const record = run.observability;
@@ -121,12 +146,11 @@ function restState(run: GraduationRun): EntryState {
 }
 
 /** The verdict that a pass record holds, where it still speaks for the pass. */
-function verdictOf(run: GraduationRun, record: PassRecord | null, current: boolean) {
+function verdictOf(record: PassRecord | null, current: boolean) {
   if (!record?.verdict) return null;
   // OPU-FR-FDCW: a review that finds the plan wrong leaves its pass open. The
-  // turn that works on it now has no verdict yet.
-  const works = run.state === "working" || run.state === "reviewing" || run.state === "queued";
-  if (record.status === "working" && current && works) return null;
+  // run is then in the work of the same pass again, which has no verdict yet.
+  if (record.status === "working" && current) return null;
   if (record.verdict === "ready") return "ready" as const;
   return record.advisory ? ("advisory" as const) : ("revise" as const);
 }
@@ -166,7 +190,7 @@ export function passViews(run: GraduationRun): PassView[] {
   const records = new Map<number, PassRecord>();
   // A pass that has two records shows the later one.
   for (const record of run.observability?.passes ?? []) records.set(record.pass, record);
-  if (records.size === 0 && run.state === "queued") return [];
+  if (!hasStarted(run)) return [];
   const now = passOf(run);
   const findings = runFindings(run);
   const numbers = [...new Set([...records.keys(), now])].filter((pass) => pass <= now);
@@ -175,7 +199,7 @@ export function passViews(run: GraduationRun): PassView[] {
     .map((pass) => {
       const record = records.get(pass) ?? null;
       const current = pass === now;
-      const verdict = verdictOf(run, record, current);
+      const verdict = verdictOf(record, current);
       const states = current
         ? currentStates(run, verdict)
         : { work: "done" as const, review: verdict ? verdictState(verdict) : ("stopped" as const) };
@@ -186,14 +210,16 @@ export function passViews(run: GraduationRun): PassView[] {
         current,
         ...states,
         verdict,
-        cause:
-          current && stopped && run.state === "interrupted" && run.interruption
-            ? interruptionCause(run.interruption.reason)
-            : null,
+        cause: current && stopped ? stopCause(run) : null,
         raised: findings.filter((finding) => finding.pass === pass),
         rechecks: verdict === null ? [] : (record?.priorFindings ?? []),
       };
     });
+}
+
+/** RTL-FR-FZHV: whether a turn of this pass was ever dispatched. */
+export function hasBegun(view: PassView): boolean {
+  return view.record !== null || view.work !== "waiting" || view.review !== "waiting";
 }
 
 /** RTL-FR-OREM: one place of the budget window. */
@@ -248,15 +274,32 @@ export function openFindings(run: GraduationRun): RunFinding[] {
 }
 
 /**
- * RTL-FR-FZZP: the steps that speak for the open findings. After a verdict the
- * steps of its pass are older than the findings, so none speak.
+ * RTL-FR-FZZP: the steps that speak for the open findings. Steps that are older
+ * than the latest verdict say nothing of the findings it left open. Such steps
+ * stand in a pass with a verdict, and in one that a review sent back to its own
+ * work (OPU-FR-FDCW).
  */
 export function speakingSteps(
   run: GraduationRun,
   view: PassView | null,
-  steps: TurnSteps | null,
+  read: { steps: TurnSteps; atMs: number | null } | null,
 ): SpeakingSteps {
-  return { steps: view && view.verdict === null ? steps : null, live: run.state === "working" };
+  const live = run.state === "working";
+  if (!read || !view || view.verdict !== null) return { steps: null, live };
+  const sentBack = (run.observability?.stageHistory ?? [])
+    .filter((move) => move.from === "review" && move.pass === view.pass)
+    .map((move) => Date.parse(move.at))
+    .filter((at) => !Number.isNaN(at));
+  const older = read.atMs !== null && sentBack.some((at) => (read.atMs as number) < at);
+  return { steps: older ? null : read.steps, live };
+}
+
+/**
+ * RTL-FR-XUCR: the steps that speak for the conflicts, which no verdict
+ * changes: those of the work turn of the current pass.
+ */
+export function conflictSteps(run: GraduationRun, steps: TurnSteps | null): SpeakingSteps {
+  return { steps, live: run.state === "working" };
 }
 
 /** RTL-FR-CSZH: the sentence under an earlier pass, from counts alone. */
@@ -282,6 +325,8 @@ export function findingsWord(count: number): string {
 export function proofEntryState(run: GraduationRun): EntryState | null {
   const state = run.proof?.state ?? "off";
   if (run.state === "proving") return "working";
+  // POD-FR-HERX: a stop in the proof turn rests the run at the proof step.
+  if (run.state === "interrupted" && run.checkpoint?.resumePart === "proof") return "stopped";
   switch (state) {
     case "running":
       return "working";

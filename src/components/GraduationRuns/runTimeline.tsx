@@ -13,6 +13,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 
 import { logDebug } from "../../logging";
 import {
+  conflictSteps,
   countSteps,
   openFindings,
   passViews,
@@ -29,7 +30,7 @@ import type { GraduationRun } from "../../types";
 import { ConflictsLedger } from "./conflictsLedger";
 import { FindingsLedger } from "./findingsLedger";
 import { PassStrip, type MergeStep } from "./passStrip";
-import { ProgressLine } from "./progressLine";
+import { ProgressText, useProgressText } from "./progressLine";
 import { Timeline, entryKey } from "./timeline";
 import { recheckState, reportsNoSteps } from "./timelineReview";
 import { stepKey } from "./timelineWork";
@@ -77,6 +78,8 @@ export function RunTimeline({
   const review = useSteps(run, reviewTurn);
   const revision = useRevision(run.id, workTurn, work?.steps ?? null);
   const { past, load } = usePastSteps(run.id);
+  // Read here, so the line keeps its text when the active step moves.
+  const progress = useProgressText(run);
   const nowMs = useMinuteTick(!turnHasEnded(run));
 
   const [openPasses, setOpenPasses] = useState<ReadonlySet<number>>(() => new Set());
@@ -96,6 +99,12 @@ export function RunTimeline({
       ?.querySelector(`[data-reveal="${target.key}"]`)
       ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [target]);
+
+  // RTL-FR-LILR: a step of the pass before means nothing in this one.
+  const revealed =
+    target?.place && pass !== null && target.key === stepKey(pass, target.place)
+      ? target.place
+      : null;
 
   const setOpen = (which: number, open: boolean) => {
     if (open) load(which);
@@ -121,14 +130,15 @@ export function RunTimeline({
   };
 
   const findings = useMemo(() => runFindings(run), [run]);
-  const speaking = speakingSteps(run, current, work?.steps ?? null);
+  const speaking = speakingSteps(run, current, work);
   const reveal = (finding: RunFinding) => {
-    const place = speaking.steps ? placeAddressing(speaking.steps, finding.id) : null;
-    if (place && pass !== null && finding.status === "open") {
+    const place = work ? placeAddressing(work.steps, finding.id) : null;
+    if (place && pass !== null) {
       bring(stepKey(pass, place), place);
-    } else {
-      openPass(finding.pass);
+      return;
     }
+    if (finding.pass !== pass && !openPasses.has(finding.pass)) setOpen(finding.pass, true);
+    bring(entryKey(finding.pass, "review"));
   };
 
   const counts = useMemo(() => {
@@ -149,7 +159,7 @@ export function RunTimeline({
   const conflicts = runConflicts(
     run,
     pass ?? 1,
-    speaking,
+    conflictSteps(run, work?.steps ?? null),
     current?.verdict === "ready" || run.state === "completed",
   );
 
@@ -181,10 +191,10 @@ export function RunTimeline({
             // the visible part.
             bring(entryKey(which));
           }}
-          reveal={target?.place ?? null}
+          reveal={revealed}
           onActivateStage={onActivateStage}
           // GRU-FR-SOIJ: one progress line at most, of the selected run.
-          nowLine={<ProgressLine run={run} />}
+          nowLine={<ProgressText text={progress} />}
           workDetail={workDetail}
           reviewProfile={reviewProfile}
           proof={proof}

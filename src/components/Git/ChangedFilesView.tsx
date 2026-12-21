@@ -79,9 +79,8 @@ export function DiffBody({
  * GIT-FR-FATV: the files column's width, shared by the Commits and the
  * Branches sections through one app preference (GSS-FR-MSPQ).
  *
- * It holds the bounds and the default of the graduation run region's paths
- * column (GRU-FR-KWRB), so the helpers of that column serve it as they are.
- * It is read once and written only when a gesture ends.
+ * Its bounds and its default are those of the shared split helpers
+ * (`pathsWidth.ts`). It is read once and written only when a gesture ends.
  */
 function useFilesWidth() {
   const [fraction, setFraction] = useState(() =>

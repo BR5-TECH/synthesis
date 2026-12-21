@@ -73,7 +73,12 @@ export function IdTags({
           data-resolved={resolved?.has(id) ? "true" : undefined}
         >
           {id}
-          {resolved?.has(id) ? <span className="sr-only"> resolved</span> : null}
+          {resolved?.has(id) ? (
+            <>
+              <Icon.Check size={10} />
+              <span className="sr-only"> resolved</span>
+            </>
+          ) : null}
         </span>
       ))}
     </span>

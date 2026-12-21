@@ -8,14 +8,16 @@
  * end stand after them.
  */
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   carriedInto,
   endEntryState,
   endLabel,
+  hasStarted,
   entryStateLabel,
   findingsWord,
+  interruptionCause,
   isLastPass,
   minutesLabel,
   openFindings,
@@ -24,6 +26,7 @@ import {
   phaseWords,
   proofEntryState,
   restsOnSpentBudget,
+  reviewFindingCount,
   type EntryState,
   type PassView,
   type PhaseKind,
@@ -177,6 +180,8 @@ export function Timeline(props: TimelineProps) {
   const end = endEntryState(run, views);
   const ended = end === "done" || end === "failed" || run.state === "discarded";
   const spent = restsOnSpentBudget(run, views);
+  // A run with no findings ledger counts what its last review gave.
+  const standing = openFindings(run).length || (current ? reviewFindingCount(current) : 0);
   const log = (stageId: string, name: string) => (
     <LogControl run={run} stageId={stageId} name={name} onActivateStage={onActivateStage} />
   );
@@ -185,9 +190,9 @@ export function Timeline(props: TimelineProps) {
       <h4 className="t-eyebrow run-tl__heading">Passes and steps</h4>
       <ol className="run-tl__entries">
         <Entry
-          state={run.state === "queued" ? "waiting" : "done"}
+          state={queueState(run)}
           title="Queued"
-          words={run.state === "queued" ? undefined : "started"}
+          words={queueState(run) === "done" ? "started" : undefined}
           log={log("queued", "the queue")}
           testId="run-timeline-queued"
         />
@@ -198,6 +203,8 @@ export function Timeline(props: TimelineProps) {
         )}
         {current && (
           <Entry
+            // A disclosure and a fold that the author opened stay with their pass.
+            key={`work-${current.pass}`}
             state={current.work}
             title={`Pass ${current.pass} · ${words.work}`}
             meta={
@@ -223,6 +230,7 @@ export function Timeline(props: TimelineProps) {
         )}
         {current && (
           <Entry
+            key={`review-${current.pass}`}
             state={current.review}
             title={`Pass ${current.pass} · ${words.review}`}
             words={reviewStateWords(current)}
@@ -237,6 +245,7 @@ export function Timeline(props: TimelineProps) {
               steps={props.review?.steps ?? null}
               nowMs={nowMs}
               profile={props.reviewProfile}
+              nowLine={props.nowLine}
             />
             <RecordText
               summary="What the next turn was told"
@@ -267,13 +276,22 @@ export function Timeline(props: TimelineProps) {
             testId="run-timeline-spent"
           >
             <p className="run-tl__note">
-              {findingsWord(openFindings(run).length)} {openFindings(run).length === 1 ? "stands" : "stand"}.
-              Continue gives the run its passes again.
+              {findingsWord(standing)} {standing === 1 ? "stands" : "stand"}. Continue gives the run
+              its passes again.
             </p>
           </Entry>
         )}
         {proof && proof !== "waiting" && (
-          <Entry state={proof} title="Proof of delivery" testId="run-timeline-proof">
+          <Entry
+            state={proof}
+            title="Proof of delivery"
+            meta={
+              proof === "stopped" && run.interruption
+                ? interruptionCause(run.interruption.reason)
+                : undefined
+            }
+            testId="run-timeline-proof"
+          >
             {props.proof}
           </Entry>
         )}
@@ -291,6 +309,12 @@ export function Timeline(props: TimelineProps) {
       </ol>
     </section>
   );
+}
+
+/** RTL-FR-LPTR: the queue, which a run that ended in it never left. */
+function queueState(run: GraduationRun): EntryState {
+  if (run.state === "queued") return "waiting";
+  return hasStarted(run) ? "done" : "stopped";
 }
 
 /** RTL-FR-YXWK: the cause of a stop, at the phase that stopped. */
@@ -365,6 +389,10 @@ function EarlierPass({
   log: (stageId: string, name: string) => ReactNode;
 }) {
   const open = openPasses.has(view.pass);
+  // RTL-FR-UHIU: a pass that was opened keeps its folds when it closes, so its
+  // parts stay in the document.
+  const [opened, setOpened] = useState(open);
+  if (open && !opened) setOpened(true);
   const read = past.get(view.pass);
   const sentence = passSentence(view);
   const resolved = new Set(
@@ -382,8 +410,8 @@ function EarlierPass({
     >
       {sentence && <p className="run-tl__note">{sentence}</p>}
       <IdTags ids={view.raised.map((held) => held.id)} resolved={resolved} />
-      {open && (
-        <div className="run-tl__opened">
+      {opened && (
+        <div className="run-tl__opened" hidden={!open}>
           <div className="run-tl__phase">
             <span className="run-tl__phase-name">{words.work}</span>
             {log(PHASE_STAGE.work, `pass ${view.pass} ${words.work}`)}
@@ -401,7 +429,7 @@ function EarlierPass({
           ) : read === null ? (
             <p className="run-tl__note">The agent reported no steps in this pass.</p>
           ) : null}
-          <div className="run-tl__phase">
+          <div className="run-tl__phase" data-reveal={entryKey(view.pass, "review")}>
             <span className="run-tl__phase-name">{words.review}</span>
             {log(PHASE_STAGE.review, `pass ${view.pass} ${words.review}`)}
           </div>

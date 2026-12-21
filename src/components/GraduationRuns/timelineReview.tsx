@@ -9,9 +9,13 @@
  * plain text (RTL-FR-BJWX).
  */
 
+import type { ReactNode } from "react";
+
 import {
+  activePlace,
   isLastPass,
   openFindings,
+  proofEntryState,
   runFindings,
   severityLabel,
   type PassView,
@@ -39,23 +43,29 @@ export function reportsNoSteps(run: GraduationRun): boolean {
   return run.liveTurn?.backend.kind === "protocol";
 }
 
-/** RTL-FR-HPTU: the steps of a review that re-check no finding. */
-function otherSteps(steps: TurnSteps): TurnSteps {
+/** RTL-FR-HPTU: the steps of a review that re-check none of the `open` findings. */
+function otherSteps(steps: TurnSteps, open: readonly RunFinding[]): TurnSteps {
+  const rows = new Set(open.map((held) => held.id));
   return {
     ...steps,
-    milestones: steps.milestones.filter(
-      (milestone) =>
-        milestone.items.length === 0 ||
-        milestone.items.some((item) => item.addresses.length === 0),
-    ),
+    milestones: steps.milestones
+      .map((milestone) => ({
+        ...milestone,
+        items: milestone.items.filter((item) => !item.addresses.some((id) => rows.has(id))),
+      }))
+      .filter((milestone, at) => milestone.items.length > 0 || steps.milestones[at].items.length === 0),
   };
 }
 
 /** RTL-FR-HPTU: what each verdict leads to. */
 export function verdictLeadsTo(run: GraduationRun, pass: number): string {
+  const proof = proofEntryState(run) === "waiting";
+  const ready = proof
+    ? "If the review finds the work ready, the proof of delivery is next."
+    : "If the review finds the work ready, the run ends.";
   return isLastPass(run, pass)
-    ? "If the review asks again, the run comes to you."
-    : `If the review asks for a revision, the open findings go to pass ${pass + 1}.`;
+    ? `${ready} If it asks again, the run comes to you.`
+    : `${ready} If it asks for a revision, the open findings go to pass ${pass + 1}.`;
 }
 
 export interface ReviewBodyProps {
@@ -66,9 +76,11 @@ export interface ReviewBodyProps {
   nowMs: number;
   /** RTL-FR-MHOG: the review profile, where the host names one. */
   profile?: string | null;
+  /** RTL-FR-BEPU: the line that stands under the active step. */
+  nowLine?: ReactNode;
 }
 
-export function ReviewBody({ run, view, steps, nowMs, profile }: ReviewBodyProps) {
+export function ReviewBody({ run, view, steps, nowMs, profile, nowLine }: ReviewBodyProps) {
   return (
     <>
       {profile && (
@@ -79,9 +91,11 @@ export function ReviewBody({ run, view, steps, nowMs, profile }: ReviewBodyProps
       {view.verdict !== null ? (
         <Verdict run={run} view={view} />
       ) : view.review === "working" ? (
-        <LiveReview run={run} view={view} steps={steps} nowMs={nowMs} />
-      ) : (
+        <LiveReview run={run} view={view} steps={steps} nowMs={nowMs} nowLine={nowLine} />
+      ) : view.review === "waiting" ? (
         <NotStarted run={run} />
+      ) : view.review === "question" ? null : (
+        <p className="run-tl__note">The review gave no verdict.</p>
       )}
     </>
   );
@@ -105,17 +119,26 @@ function LiveReview({
   view,
   steps,
   nowMs,
+  nowLine,
 }: {
   run: GraduationRun;
   view: PassView;
   steps: TurnSteps | null;
   nowMs: number;
+  nowLine?: ReactNode;
 }) {
   const open = openFindings(run);
   const silent = reportsNoSteps(run);
-  const others = steps ? otherSteps(steps) : null;
+  const others = steps ? otherSteps(steps, open) : null;
+  // RTL-FR-BEPU: the line stands at one place: the finding that is re-checked,
+  // else the active step, else the phase.
+  const checking = silent
+    ? undefined
+    : open.find((held) => recheckState(steps, held.id) === "checking")?.id;
+  const inSteps = checking === undefined && others !== null && activePlace(others) !== null;
   return (
     <>
+      {checking === undefined && !inSteps && nowLine}
       {open.length > 0 && (
         <ul className="run-tl__rechecks" aria-label="Re-check of the open findings">
           {open.map((held) => {
@@ -136,6 +159,7 @@ function LiveReview({
                   {held.finding.description}
                 </span>
                 {state && <span className="run-tl__step-meta">{state}</span>}
+                {held.id === checking && nowLine}
               </li>
             );
           })}
@@ -148,6 +172,7 @@ function LiveReview({
           live
           nowMs={nowMs}
           pass={-view.pass}
+          nowLine={inSteps ? nowLine : null}
           label={`Steps of the review of pass ${view.pass}`}
         />
       )}

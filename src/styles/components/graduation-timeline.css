@@ -185,6 +185,7 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
   padding-top: var(--sp-1-5);
   border-top: 1px solid var(--border-1);
 }
+.run-tl__opened[hidden] { display: none; }
 .run-tl__phase { display: flex; align-items: center; justify-content: space-between; }
 .run-tl__phase-name { color: var(--fg-1); font-weight: var(--fw-medium); }
 .run-tl__phase-name::first-letter { text-transform: uppercase; }
@@ -220,6 +221,7 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
   white-space: nowrap;
 }
 .run-tl__carried .run-tl__tag { background: var(--bg-canvas); }
+.run-tl__tag svg { margin-left: 2px; vertical-align: -1px; }
 .run-tl__tag[data-resolved="true"] { background: var(--ok-soft); color: var(--diff-add-fg); }
 
 /* ---------- Steps (RTL-FR-GJOL through RTL-FR-MMTM) ---------- */
@@ -308,6 +310,7 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
 }
 .run-tl__fold:hover { background: var(--bg-hover); }
 /* RTL-FR-BEPU: the progress line under the step that is active. */
+.run-tl__recheck .graduation__progress { flex-basis: 100%; }
 .run-tl .graduation__progress { padding: 0 var(--sp-1) var(--sp-1) calc(14px + var(--sp-2-5)); }
 
 /* ---------- Review (RTL-FR-UUFI through RTL-FR-MHOG) ---------- */

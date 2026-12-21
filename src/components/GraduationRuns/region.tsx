@@ -34,6 +34,7 @@ import {
   conditionSentence,
   failureStatement,
   FAILED_HOLD_STATEMENT,
+  runConflicts,
   runsRemovedByDiscard,
   hasReadableProgress,
   isPrSummaryRun,
@@ -77,6 +78,7 @@ import { RunEscalationForm } from "./escalation";
 import { EscalationsLog } from "./escalationsLog";
 import { MergePublication, MergeResult } from "./merge";
 import { RunPathLists } from "./changeSet";
+import { ConflictsLedger } from "./conflictsLedger";
 import type { MergeStep } from "./passStrip";
 import { ProgressLine } from "./progressLine";
 import { PrSummaryResult } from "./prSummary";
@@ -149,7 +151,8 @@ function conditionLine(
   if (run.state === "failed") return null;
   const outcome = outcomeStatement(run);
   if (outcome) return outcome;
-  if (saysItself(run)) return null;
+  // GRU-FR-KMNF: a run that waits for a project slot has a sentence of its own.
+  if (saysItself(run) || waitsForSlot(run, capacity)) return null;
   return conditionSentence(
     run,
     queue ? aheadOf(queue, run.id) : null,
@@ -492,6 +495,12 @@ export function RunRegion({
           {steering}
           {proof}
           {escalation}
+          {/* RTL-FR-JGVW: the conflicts are the merge's own, and no part of the
+              record that this build cannot read. */}
+          <ConflictsLedger
+            run={run}
+            conflicts={runConflicts(run, null, { steps: null, live: false }, false)}
+          />
           {/* GRU-FR-AQKZ: a PR summary run shows no change set. */}
           {!summaryRun && <RunPathLists run={run} />}
           {decisions}

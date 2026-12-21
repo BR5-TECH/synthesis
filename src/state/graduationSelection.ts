@@ -1,6 +1,7 @@
 /**
  * What the graduation section remembers between renders of itself
- * (`../../specifications/ui/GRH-graduation-history.md` GRH-FR-ODLT, GRU-FR-YYXN).
+ * (`../../specifications/ui/GRH-graduation-history.md` GRH-FR-ODLT,
+ * GRH-FR-QVEX).
  *
  * The section is unmounted every time the author looks at the agent output and
  * mounted again when they come back, so anything held in its own state is a
@@ -12,7 +13,7 @@
  * to a backend operation and nothing survives a relaunch: an unread selection
  * is worth remembering for an afternoon rather than for good, and a run's own
  * state is the backend's in any case (GRU-FR-ZVTC). One project's selection is
- * never read for another, and one run's iteration is never read for another.
+ * never read for another.
  *
  * This is the same footing the unsent answer draft of GEA-FR-IHIZ is held on.
  */
@@ -62,51 +63,6 @@ export function rememberRoute(nonce: number | undefined): void {
   if (nonce !== undefined) answeredRoute = nonce;
 }
 
-/**
- * GRU-FR-YYXN: what the author chose on a run, **per project**.
- *
- * Keyed by project first because pruning is per project: the section lists one
- * project's queue at a time, so what it can conclude from a listing is only
- * about that project's runs. Keyed by run id alone, opening a second project
- * would prune every run of the first — the runs are absent from the listing
- * because the author changed project, not because they left the queue.
- */
-const chosenByProject = new Map<string, Map<string, Choice>>();
-
-/**
- * GRU-FR-YYXN: an author's choice of iteration, and what was already accounted
- * for when they made it.
- *
- * `knownAccounted` is what lets a row be marked **new**: an account that was
- * already on the record when the author pinned is not news to them, and marking
- * it would light up half the list the moment they chose a row. Only an account
- * that arrived afterwards is new.
- */
-export interface Choice {
-  /**
-   * The pass whose account is open, or **null** while none is: an account the
-   * author opened is one they can close again, and a history with every row
-   * shut is a position worth returning them to as much as any other.
-   *
-   * GRU-FR-YYXN: identified by the row's own key rather than by its iteration
-   * number, because the two parts count their passes separately and an
-   * iteration number alone names two rows the moment a run has made a pass of
-   * each.
-   */
-  row: string | null;
-  /**
-   * GRU-FR-YYXN: whether the choice **follows the newest pass**, which is what
-   * opening the newest row means — the author asked to be on the latest, so a
-   * later one arriving is where they want to be.
-   *
-   * Expressed as a property of the choice rather than as the absence of one,
-   * because the two are different positions: a history the author has closed
-   * altogether is a choice too, and "no choice" would read as one of them.
-   */
-  follows: boolean;
-  knownAccounted: string[];
-}
-
 /** GRH-FR-ODLT: the run this project was left reading, if it is still known. */
 export function recallRun(projectKey: string): string | null {
   return runByProject.get(projectKey) ?? null;
@@ -128,44 +84,9 @@ export function rememberFilters(
   filtersByProject.set(projectKey, filters);
 }
 
-/** GRU-FR-YYXN: what the author chose on this run, if anything. */
-export function recallChoice(projectKey: string, runId: string): Choice | null {
-  return chosenByProject.get(projectKey)?.get(runId) ?? null;
-}
-
-export function chooseIteration(
-  projectKey: string,
-  runId: string,
-  choice: Choice,
-): void {
-  const held = chosenByProject.get(projectKey) ?? new Map<string, Choice>();
-  held.set(runId, choice);
-  chosenByProject.set(projectKey, held);
-}
-
-/**
- * GRU-FR-YYXN: a run that has left the queue takes its choice with it.
- *
- * Scoped to the project the listing is of, so a project switch — which lists
- * another project's runs and none of this one's — drops nothing. What the
- * listing evidences is which of **its own** project's runs are still queued.
- */
-export function forgetRunsExcept(
-  projectKey: string,
-  listed: Iterable<string>,
-): void {
-  const held = chosenByProject.get(projectKey);
-  if (!held) return;
-  const alive = new Set(listed);
-  for (const runId of [...held.keys()]) {
-    if (!alive.has(runId)) held.delete(runId);
-  }
-}
-
 /** Test seam: the whole of what is remembered, dropped. */
 export function forgetEverything(): void {
   runByProject.clear();
-  chosenByProject.clear();
   filtersByProject.clear();
   answeredRoute = null;
 }

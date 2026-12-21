@@ -38,7 +38,9 @@ export function runFindings(run: GraduationRun): RunFinding[] {
     }));
   }
   if (!hasReadableProgress(run.observability)) return [];
-  return (run.observability?.passes ?? []).flatMap((record) =>
+  // A pass that has two records shows the later one, as the timeline does.
+  const records = new Map((run.observability?.passes ?? []).map((held) => [held.pass, held]));
+  return [...records.values()].flatMap((record) =>
     record.findings.map((finding, at) => ({
       id: finding.id ?? `R${record.pass}.${at + 1}`,
       pass: record.pass,
@@ -142,11 +144,11 @@ export function conflictStateLabel(state: ConflictState): string {
 
 /**
  * RTL-FR-BOGV, RTL-FR-XUCR: the conflicts of a merge run. `reviewed` is whether
- * a review found the merge ready.
+ * a review found the merge ready. A null `pass` is one that is not known.
  */
 export function runConflicts(
   run: GraduationRun,
-  pass: number,
+  pass: number | null,
   speaking: SpeakingSteps,
   reviewed: boolean,
 ): RunConflict[] {
@@ -159,7 +161,7 @@ export function runConflicts(
         ? "settling"
         : planned === "fixed"
           ? "settled"
-          : (planned ?? (pass <= 1 ? "unresolved" : null));
+          : (planned ?? (pass === 1 ? "unresolved" : null));
     return { id, path: conflict.path, state };
   });
 }

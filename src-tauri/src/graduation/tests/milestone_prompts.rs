@@ -56,7 +56,10 @@ fn each_of_the_four_instructions_carries_the_milestone_block() {
             "120 characters",
             "300",
             r#""status": "in_progress""#,
-            r#""status": "skipped""#,
+            "`items`",
+            "Do not give one item that repeats the milestone",
+            "say why in `plan_change`",
+            "at most 12 items, one call at most 60",
         ] {
             assert!(block.contains(needed), "{name} block lacks `{needed}`");
         }
@@ -72,31 +75,49 @@ fn each_of_the_four_instructions_carries_the_milestone_block() {
     }
 }
 
-/// GRL-FR-DJPE, MLT-FR-WCYX — the example call of each block is a call the milestone tool
-/// accepts: four milestones, one of each status, and a `now` line.
+/// GRL-FR-PNNV, GRL-FR-UNRG, GRL-FR-VVOS — the work blocks ask for every open finding in an item,
+/// the merge work block for every conflict too, and the review blocks for a first milestone that
+/// re-checks the open findings.
+#[test]
+fn each_block_says_what_its_items_address() {
+    let block = |at: usize| {
+        let text = instruction(sources()[at].1);
+        driver::prompts::prompt_section(&text, "Milestones").expect("the block")
+    };
+    let (work, review, merge_work, merge_review) = (block(0), block(1), block(2), block(3));
+    assert!(work.contains("Every finding in `input.open_findings` is in the `addresses`"));
+    assert!(!work.contains("input.merge"), "a work turn has no conflict");
+    assert!(merge_work.contains("Every conflict in `input.merge.conflicts` and every finding"));
+    for text in [review, merge_review] {
+        assert!(text.contains("your first milestone is `Re-check the open findings`"));
+        assert!(text.contains("one item for each open finding, in the order of the input"));
+    }
+}
+
+/// GRL-FR-DJPE, MLT-FR-WCYX, MLT-FR-MHVS — the example call of each block is a call the milestone
+/// tool accepts where the IDs it names are open: three milestones, one of them with three items, a
+/// `now` line, and a `plan_change`.
 #[test]
 fn the_example_of_each_block_is_an_accepted_call() {
     use crate::agent_mcp::{ServedTools, ToolAnswer};
-    use crate::tools::milestone_tool::{MilestoneStatus, MilestoneTools};
+    use crate::tools::milestone_tool::MilestoneTools;
     for (name, source) in sources() {
         let text = instruction(source);
         let block = driver::prompts::prompt_section(&text, "Milestones").expect("the block");
         let example = block.split("```json").nth(1).and_then(|rest| rest.split("```").next());
         let arguments: serde_json::Value =
             serde_json::from_str(example.expect("an example")).expect("the example is JSON");
-        let tools = MilestoneTools::new(None);
+        assert!(arguments["plan_change"].is_string(), "{name}");
+        let ids = ["R1.1", "R1.2", "R1.3", "C1", "C2"].map(String::from).to_vec();
+        let tools = MilestoneTools::new(None, ids);
         let answer = tools.call("update_milestones", arguments).expect("a tool");
         assert!(matches!(answer, ToolAnswer::Data(_)), "{name}: {answer:?}");
         let state = tools.state();
-        assert_eq!(state.milestones.len(), 4, "{name}");
-        for status in [
-            MilestoneStatus::Pending,
-            MilestoneStatus::InProgress,
-            MilestoneStatus::Done,
-            MilestoneStatus::Skipped,
-        ] {
-            assert_eq!(state.milestones.iter().filter(|m| m.status == status).count(), 1, "{name}");
-        }
+        assert_eq!(state.milestones.len(), 3, "{name}");
+        let with_items: Vec<_> = state.milestones.iter().filter(|m| !m.items.is_empty()).collect();
+        assert_eq!(with_items.len(), 1, "{name}");
+        assert_eq!(with_items[0].items.len(), 3, "{name}");
+        assert!(with_items[0].items.iter().any(|i| !i.addresses.is_empty()), "{name}");
         assert!(state.now.is_some(), "{name}");
     }
 }

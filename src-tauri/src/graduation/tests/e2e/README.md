@@ -310,7 +310,7 @@ assertions after it read the turns of that act alone.
 
 The record: `expect_state`, `expect_pass`, `expect_turns`,
 `expect_pass_window`, `expect_loop_instruction_contains`,
-`expect_escalation_questions`, `expect_no_escalation`,
+`expect_escalation_questions`, `expect_findings`, `expect_no_escalation`,
 `expect_escalation_origin`, `expect_blocker`, `expect_blocker_attempt`,
 `expect_blocker_absent`, `expect_interruption`, `expect_no_interruption`,
 `expect_interruption_detail_contains`, `expect_resume_phase`,
@@ -470,6 +470,7 @@ control is the thing to add.
 | 54 | A stopped turn whose container the executor could not confirm removed rests the run blocked on the agent container code, also after a Resume, and commits nothing | `a_container_left_running_after_pause_and_resume_blocks_the_run`, `a_container_left_running_after_a_pause_blocks_the_run`, `a_container_left_running_after_a_discard_keeps_the_run_discarded`, `a_refused_answer_with_its_container_left_running_is_not_corrected`, `a_log_failure_with_its_container_left_running_blocks_the_run` |
 | 55 | A Codex run through the production executor: the 0.172 vector, milestones, an escalation that resumes its thread under the same auth mode, and graduation; a mode switch between turns starts a fresh thread | `a_codex_run_escalates_resumes_its_thread_on_the_answer_and_graduates`, `a_codex_auth_mode_switch_between_turns_starts_a_fresh_thread` |
 | 56 | A run on each protocol agent backend through the production executors and the mock's server modes: an ACP run answers a permission and takes a steering message, an A2A run exchanges code through a served repository and takes a steering message | `an_acp_run_takes_a_permission_answer_and_a_steering_message`, `an_a2a_run_exchanges_code_and_takes_a_steering_message` |
+| 57 | Each review finding keeps one ID, a later review answers each open one, a wrong re-check is corrected once in its session and then asked afresh, and the findings that stand reach the next pass and the rest | `a_recheck_carries_the_open_findings_from_pass_to_pass`, `an_unresolved_finding_alone_starts_the_next_pass`, `the_advisory_rule_counts_unresolved_and_new_findings`, `a_missing_recheck_is_corrected_in_the_review_session`, `ready_over_an_unresolved_finding_is_corrected`, `a_recheck_refused_twice_is_an_unreadable_verdict`, `a_recheck_that_cannot_be_corrected_gets_a_fresh_review`, `a_recheck_correction_survives_a_pause`, `a_recheck_refused_under_a_pause_is_corrected_after_continue`, `a_review_turn_is_corrected_once_for_either_cause`, `a_revise_with_nothing_to_correct_is_asked_again`, `a_spent_budget_keeps_the_open_finding_set`, `a_run_recorded_without_a_findings_ledger_goes_on`, `a_merge_run_tracks_its_findings_and_its_conflicts`, `a_replaced_merge_review_keeps_its_recheck` |
 
 The settings journeys stand beside 11 in `budget.rs`, because they are the same
 contract read from the other end: `a_setting_changed_between_two_turns_reaches_the_second_of_them`,

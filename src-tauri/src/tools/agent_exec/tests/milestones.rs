@@ -69,7 +69,7 @@ fn a_state_change_becomes_a_milestone_activity_before_the_next_line() {
     let sink: Arc<dyn AgentActivitySink> = collected.clone();
     let kept = Arc::new(KeptActivity::default());
     let durable: Arc<dyn DurableOutputSink> = kept.clone();
-    let tools = Arc::new(MilestoneTools::with_clock(None, fixed_clock));
+    let tools = Arc::new(MilestoneTools::with_clock(None, Vec::new(), fixed_clock));
     let observer = observer_for(&sink, &durable, Some(tools.clone()));
 
     update(&tools, &[("Read the spec", "in_progress"), ("Write the code", "pending")], "Reading");
@@ -98,7 +98,7 @@ fn a_long_snapshot_keeps_its_own_bound() {
     let sink: Arc<dyn AgentActivitySink> = collected.clone();
     let kept = Arc::new(KeptActivity::default());
     let durable: Arc<dyn DurableOutputSink> = kept.clone();
-    let tools = Arc::new(MilestoneTools::with_clock(None, fixed_clock));
+    let tools = Arc::new(MilestoneTools::with_clock(None, Vec::new(), fixed_clock));
     let observer = observer_for(&sink, &durable, Some(tools.clone()));
     let title = "t".repeat(crate::tools::milestone_tool::MAX_TITLE_CHARS);
     let titles: Vec<(&str, &str)> = (0..10).map(|_| (title.as_str(), "pending")).collect();
@@ -118,7 +118,7 @@ fn a_credential_in_a_now_line_is_masked_for_both_sinks() {
     let sink: Arc<dyn AgentActivitySink> = collected.clone();
     let kept = Arc::new(KeptActivity::default());
     let durable: Arc<dyn DurableOutputSink> = kept.clone();
-    let tools = Arc::new(MilestoneTools::with_clock(None, fixed_clock));
+    let tools = Arc::new(MilestoneTools::with_clock(None, Vec::new(), fixed_clock));
     let observer = observer_for(&sink, &durable, Some(tools.clone()));
     update(&tools, &[("Plan", "pending")], &format!("Testing with {SAMPLE_TOKEN}"));
     observer.deliver_milestones();
@@ -178,6 +178,7 @@ fn launch_of(vendor: &str, kind: TurnKind, instruction: &str) -> Recorded {
             durable_output: None,
             supplementary_mount: mount,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .expect("the launch runs");
@@ -488,6 +489,7 @@ fn launch_calling(
             durable_output: Some(durable),
             supplementary_mount: None,
             milestone_seed: seed,
+            addressable_ids: Vec::new(),
         },
     ))
     .expect("the launch runs");
@@ -591,7 +593,7 @@ fn a_resumed_turn_carries_the_tools_and_the_reminder_and_no_task_input() {
 fn real_claude_code_calls_the_served_tool() {
     use std::io::Write;
     let endpoint = crate::agent_mcp::agent_mcp_endpoint().expect("the endpoint starts");
-    let tools = Arc::new(MilestoneTools::new(None));
+    let tools = Arc::new(MilestoneTools::new(None, Vec::new()));
     let grant = endpoint.grant(tools.clone()).expect("a grant");
     let url = format!("http://127.0.0.1:{}/mcp", endpoint.port());
     let workdir = tempfile::tempdir().expect("a directory");
@@ -633,7 +635,7 @@ milestones 'Look' in_progress and 'Answer' pending, and now 'Looking'. Then repl
 fn real_codex_calls_the_served_tool() {
     use std::io::Write;
     let endpoint = crate::agent_mcp::agent_mcp_endpoint().expect("the endpoint starts");
-    let tools = Arc::new(MilestoneTools::new(None));
+    let tools = Arc::new(MilestoneTools::new(None, Vec::new()));
     let grant = endpoint.grant(tools.clone()).expect("a grant");
     let url = format!("http://127.0.0.1:{}/mcp", endpoint.port());
     let argv = descriptor::CODEX.argv(&descriptor::ArgvRequest {

@@ -57,6 +57,7 @@ mod direct;
 mod errors;
 mod events;
 mod exchange_cleanup;
+mod findings;
 mod idle_sandbox;
 mod landings;
 pub mod live_turn;
@@ -92,6 +93,7 @@ pub use errors::*;
 pub use events::{
     GRADUATION_LOG_RECORDS_APPENDED, GRADUATION_QUEUE_CHANGED, GRADUATION_RUN_CHANGED,
 };
+pub use findings::*;
 pub use landings::*;
 pub use live_turn::{LiveBackend, LiveTurn, PendingPermission, SteeringEntry};
 pub use logs::{GraduationLogIndexes, GraduationLogStream};

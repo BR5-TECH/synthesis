@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use super::scripted_turn::{resolved, unresolved};
 use super::*;
 use crate::openspec::tests::{env, ok, FakeProbe, FakeRunner, CLI};
 use crate::openspec::{OpenSpec, ProcessOutput};
@@ -338,6 +339,51 @@ fn an_advisory_revise_on_an_invalid_change_does_not_complete() {
     assert_eq!(run.state, GraduationRunState::AwaitingAuthor);
     assert!(run.commits.is_empty());
     assert_eq!(dispatch.of_part("review").len(), 2);
+}
+
+// GRL-FR-YRJE, GRL-FR-ADGD: the gate replaces the finding of an advisory
+// verdict and keeps its re-check. An unresolved finding stays open and is not
+// advisory, a resolved one is resolved, and the replaced finding has no entry.
+#[test]
+fn a_replaced_verdict_keeps_the_recheck_of_the_review() {
+    use FindingStatus::{Open, Resolved};
+    let (fx, _) = openspec_fixture(invalid());
+    let stream = fx.stream("editor");
+    let run = propose_run(&fx, &stream);
+    let verdict = |prior_findings, texts: &[&str]| {
+        Turn::answering(Answer::Verdict(ReviewVerdict {
+            prior_findings,
+            verdict: ReviewOutcome::Revise,
+            rationale: "Small things.".into(),
+            findings: texts
+                .iter()
+                .map(|text| ReviewFinding {
+                    id: None,
+                    kind: None,
+                    severity: ReviewSeverity::Minor,
+                    description: text.to_string(),
+                    affected_files: vec![],
+                    correction: "Correct it.".into(),
+                })
+                .collect(),
+        }))
+    };
+    let first = verdict(vec![], &["First.", "Second.", "Third."]);
+    let second = verdict(
+        vec![resolved("R1.1"), unresolved("R1.2", "Still long."), resolved("R1.3")],
+        &["Replaced."],
+    );
+    let dispatch = ScriptedDispatch::new(vec![Turn::work(), first, Turn::work(), second]);
+    let run = fx.drive(&run, dispatch);
+    assert_eq!(run.state, GraduationRunState::AwaitingAuthor);
+    let held: Vec<_> = run.checkpoint.findings.iter().map(|r| (r.id(), r.status)).collect();
+    let expected = [("R1.1", Resolved), ("R1.2", Open), ("R1.3", Resolved), ("R2.1", Open)];
+    assert_eq!(held, expected);
+    let last = &run.checkpoint.findings[3].finding;
+    assert_eq!(last.severity, ReviewSeverity::Critical, "the finding of the gate");
+    let record = run.observability.passes.last().unwrap();
+    assert!(!record.advisory);
+    assert_eq!(record.prior_findings.len(), 3);
 }
 
 // GRL-FR-KDYL, GRD-FR-UJII, OFP-FR-TBHX, OFP-FR-NQPY: OpenSpec mode that is

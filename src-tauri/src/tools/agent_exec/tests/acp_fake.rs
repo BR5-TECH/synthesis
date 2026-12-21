@@ -543,6 +543,7 @@ fn run_turn_on(
         durable_output: None,
         supplementary_mount: None,
         milestone_seed: None,
+        addressable_ids: Vec::new(),
     };
     adjust(&mut request);
     let executor = AgentCliExecutor::new(RecordingRuntime::replying(""))

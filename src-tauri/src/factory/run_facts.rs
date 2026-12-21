@@ -6,19 +6,26 @@
 use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
-use crate::graduation::{GraduationRun, ProofState, ReviewOutcome};
+use crate::graduation::{GraduationRun, ProofState, ReviewFinding, ReviewOutcome};
 
-/// One finding of a review.
+/// One finding of the findings ledger. A run recorded before findings had an
+/// ID gives those of its pass records, with no ID and no status.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FindingFact {
+    pub id: Option<String>,
+    pub pass: u32,
+    /// `open`, `resolved`, or `advisory`.
+    pub status: Option<String>,
+    /// What the latest review that found it unresolved said.
+    pub note: Option<String>,
     pub severity: String,
     pub description: String,
     pub affected_files: Vec<String>,
     pub correction: String,
 }
 
-/// One pass of the run, with the verdict and the findings of its review.
+/// One pass of the run, with the verdict of its review.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PassFact {
@@ -26,7 +33,6 @@ pub struct PassFact {
     pub status: String,
     pub verdict: Option<String>,
     pub rationale: Option<String>,
-    pub findings: Vec<FindingFact>,
 }
 
 /// One question and its answer of the decision ledger.
@@ -56,6 +62,7 @@ pub struct RunFacts {
     pub is_merge: bool,
     pub summary: Option<String>,
     pub passes: Vec<PassFact>,
+    pub findings: Vec<FindingFact>,
     pub answers: Vec<AnswerFact>,
     pub failure: Option<String>,
     pub rest: Option<String>,
@@ -92,16 +99,6 @@ pub fn facts_of(run: &GraduationRun, changed: Vec<ChangedPath>) -> RunFacts {
             status: word(&p.status),
             verdict: p.verdict.map(verdict_word),
             rationale: p.rationale.clone(),
-            findings: p
-                .findings
-                .iter()
-                .map(|f| FindingFact {
-                    severity: word(&f.severity),
-                    description: f.description.clone(),
-                    affected_files: f.affected_files.clone(),
-                    correction: f.correction.clone(),
-                })
-                .collect(),
         })
         .collect();
     RunFacts {
@@ -110,6 +107,7 @@ pub fn facts_of(run: &GraduationRun, changed: Vec<ChangedPath>) -> RunFacts {
         is_merge: run.is_merge(),
         summary: run.run_summary.as_ref().map(|s| s.title.clone()),
         passes,
+        findings: findings_of(run),
         answers: answers_of(run),
         failure: run.failure.as_ref().map(|f| f.code.clone()),
         rest: run.rest.as_ref().map(|r| r.reason.clone()),
@@ -118,6 +116,33 @@ pub fn facts_of(run: &GraduationRun, changed: Vec<ChangedPath>) -> RunFacts {
         proof: word(&run.proof.state),
         proof_path: run.proof.path.clone().filter(|_| run.proof.state == ProofState::Saved),
     }
+}
+
+/// FTL-FR-AUQL: the findings ledger of the run.
+fn findings_of(run: &GraduationRun) -> Vec<FindingFact> {
+    let fact = |pass: u32, f: &ReviewFinding| FindingFact {
+        id: f.id.clone(),
+        pass,
+        status: None,
+        note: None,
+        severity: word(&f.severity),
+        description: f.description.clone(),
+        affected_files: f.affected_files.clone(),
+        correction: f.correction.clone(),
+    };
+    let ledger = &run.checkpoint.findings;
+    if ledger.is_empty() {
+        let passes = &run.observability.passes;
+        return passes.iter().flat_map(|p| p.findings.iter().map(|f| fact(p.pass, f))).collect();
+    }
+    ledger
+        .iter()
+        .map(|r| FindingFact {
+            status: Some(word(&r.status)),
+            note: r.note.clone(),
+            ..fact(r.pass, &r.finding)
+        })
+        .collect()
 }
 
 /// RCN-FR-UJVB, FTL-FR-AUQL: the questions and answers of the decision ledger.
@@ -203,11 +228,18 @@ pub fn facts_text(facts: &RunFacts) -> String {
         if let Some(r) = &p.rationale {
             out.push_str(&format!("  Review: {r}\n"));
         }
-        for f in &p.findings {
-            out.push_str(&format!(
-                "  - [{}] {} Correction: {}\n",
-                f.severity, f.description, f.correction
-            ));
+    }
+    for f in &facts.findings {
+        let name = match (&f.id, &f.status) {
+            (Some(id), Some(status)) => format!("{id} ({status})"),
+            _ => format!("of pass {}", f.pass),
+        };
+        out.push_str(&format!(
+            "Finding {name} [{}] {} Correction: {}\n",
+            f.severity, f.description, f.correction
+        ));
+        if let Some(note) = &f.note {
+            out.push_str(&format!("  Still wrong after a later review: {note}\n"));
         }
     }
     for a in &facts.answers {

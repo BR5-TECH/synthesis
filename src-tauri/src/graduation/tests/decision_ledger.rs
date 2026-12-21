@@ -6,6 +6,7 @@ use super::*;
 
 fn finding(description: &str) -> ReviewFinding {
     ReviewFinding {
+        id: None,
         kind: None,
         severity: ReviewSeverity::Major,
         description: description.into(),
@@ -120,24 +121,56 @@ fn the_checkpoint_stores_both_and_an_old_record_reads_as_empty() {
     run.checkpoint.review_history = vec![ReviewHistoryEntry { pass: 1, finding: finding("One.") }];
     run.checkpoint.verdict_refusals = 1;
     run.checkpoint.pass_limit = 2;
+    // GXD-FR-MCKO, GRL-FR-OFRC: the findings ledger and a pending refusal too.
+    let record = |status, note: Option<&str>| FindingRecord {
+        pass: 1,
+        finding: ReviewFinding { id: Some("R1.1".into()), ..finding("One.") },
+        status,
+        unresolved_count: 1,
+        note: note.map(str::to_string),
+    };
+    run.checkpoint.findings = vec![
+        record(FindingStatus::Open, Some("Still wrong.")),
+        record(FindingStatus::Resolved, None),
+        record(FindingStatus::Advisory, None),
+    ];
+    run.checkpoint.answer_correction = Some(GraduationAnswerCorrection {
+        part: "review".into(),
+        reason: PriorRefusal::MISMATCH.into(),
+        resume: GraduationResumeRef {
+            session_id: Some("s1".into()),
+            continuation_token: None,
+            vendor: None,
+        },
+        prior_findings: Some(PriorFindingsRefusal {
+            missing: vec!["R1.1".into()],
+            unknown_count: 1,
+            ..Default::default()
+        }),
+    });
     let text = toml::to_string(&run).expect("the record serializes");
     let read: GraduationRun = toml::from_str(&text).expect("the record reads back");
     assert_eq!(read.checkpoint.decisions, run.checkpoint.decisions);
     assert_eq!(read.checkpoint.review_history, run.checkpoint.review_history);
     assert_eq!(read.checkpoint.verdict_refusals, 1);
+    assert_eq!(read.checkpoint.findings, run.checkpoint.findings);
+    assert_eq!(read.checkpoint.answer_correction, run.checkpoint.answer_correction);
 
     let bare = GraduationCheckpoint::default();
     let text = toml::to_string(&bare).expect("serializes");
     let stripped: String = text
         .lines()
-        .filter(|line| !line.starts_with("decisions") && !line.starts_with("reviewHistory"))
+        .filter(|line| {
+            !["decisions", "reviewHistory", "findings"].iter().any(|k| line.starts_with(k))
+        })
         .collect::<Vec<_>>()
         .join("\n");
     let old: GraduationCheckpoint = toml::from_str(&stripped).expect("an old record reads");
     assert!(old.decisions.is_empty() && old.review_history.is_empty());
+    assert!(old.findings.is_empty(), "GXD-FR-HAAE");
 }
 
-// GRL-FR-BNDD, GRL-FR-VHIS, GRL-FR-RTNC: the instructions say what the spec
+// GRL-FR-BNDD, GRL-FR-VHIS, GRL-FR-OXDW, GRL-FR-RTNC: the instructions say what the spec
 // asks of each turn kind.
 #[test]
 fn the_instructions_state_the_binding_decisions_and_the_review_rules() {
@@ -150,11 +183,16 @@ fn the_instructions_state_the_binding_decisions_and_the_review_rules() {
     for (name, text) in [("work", work), ("merge-work", merge_work)] {
         assert!(text.contains("`input.decisions`") && text.contains("binding"), "{name}");
         assert!(text.contains("`input.review_history`"), "{name}");
-        assert!(text.contains("probably already fixed"), "{name}");
+        assert!(text.contains("the findings that a later review found fixed"), "{name}");
+        assert!(text.contains("`input.open_findings`"), "{name}");
     }
     for (name, text) in [("review", review), ("merge-review", merge_review)] {
         assert!(text.contains("`input.decisions`") && text.contains("binding"), "{name}");
         assert!(!text.contains("input.review_history"), "{name} names no review history");
+        // GRL-FR-OXDW: it answers each open finding, and repeats none as new.
+        assert!(text.contains("answer it in `prior_findings` of your verdict"), "{name}");
+        assert!(text.contains("is never a new finding"), "{name}");
+        assert!(text.contains("A new finding carries no ID"), "{name}");
     }
     assert!(rebase.contains("binding"));
     // GRL-FR-RTNC: no review runs a check.

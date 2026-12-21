@@ -123,6 +123,7 @@ fn run_vm_turn(
         durable_output: None,
         supplementary_mount: None,
         milestone_seed: None,
+        addressable_ids: Vec::new(),
     };
     let executor = AgentCliExecutor::new(RecordingRuntime::replying(""))
         .with_session_state_root(harness.sessions_root())
@@ -252,6 +253,7 @@ fn a_scoped_remote_turn_runs_its_commands_in_the_scope_vm() {
         durable_output: None,
         supplementary_mount: None,
         milestone_seed: None,
+        addressable_ids: Vec::new(),
     };
     let executor = AgentCliExecutor::new(RecordingRuntime::replying(""))
         .with_session_state_root(harness.sessions_root())

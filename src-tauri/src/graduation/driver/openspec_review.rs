@@ -102,12 +102,15 @@ pub fn gate_verdict(
     }
     let folder = format!("openspec/changes/{}/", data.change);
     ReviewVerdict {
+        // GRL-FR-YRJE: the re-check of the agent's verdict stands.
+        prior_findings: verdict.prior_findings,
         verdict: ReviewOutcome::Revise,
         rationale: format!(
             "The OpenSpec change {} does not pass `openspec validate --strict`, so it cannot be accepted.",
             data.change
         ),
         findings: vec![ReviewFinding {
+            id: None,
             kind: None,
             severity: ReviewSeverity::Critical,
             description: format!(
@@ -136,7 +139,12 @@ mod tests {
     }
 
     fn ready() -> ReviewVerdict {
-        ReviewVerdict { verdict: ReviewOutcome::Ready, rationale: "Fine.".into(), findings: vec![] }
+        ReviewVerdict {
+            verdict: ReviewOutcome::Ready,
+            rationale: "Fine.".into(),
+            findings: vec![],
+            prior_findings: vec![],
+        }
     }
 
     fn invalid() -> ChangeValidation {
@@ -167,9 +175,11 @@ mod tests {
     #[test]
     fn an_advisory_end_is_gated_and_a_real_revise_is_kept() {
         let advisory = ReviewVerdict {
+            prior_findings: Vec::new(),
             verdict: ReviewOutcome::Revise,
             rationale: "Small things.".into(),
             findings: vec![ReviewFinding {
+                id: None,
                 kind: None,
                 severity: ReviewSeverity::Minor,
                 description: "Typo.".into(),

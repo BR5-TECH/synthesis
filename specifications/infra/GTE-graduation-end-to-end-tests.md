@@ -103,6 +103,8 @@ Script
          | answers_revise(severity, description) | answers_revise_with(findings)
          | answers_revise_without_findings | answers_with_blank_rationale
          | answers_unreadably                       // GRL-FR-TVXI
+         | rechecks(checks)                         // on a verdict: its prior_findings (GRL-FR-AXSN);
+                                                    //   without it a verdict resolves each open finding
          | answers_refused(reason)                  // GRL-FR-QKDC
          | escalates(questions) | escalates_because(reason, questions)
          | claims_paths(paths)                      // GXD-FR-LBYG
@@ -206,6 +208,9 @@ The same `Script` answers, effects and hooks serve a merge run. Two chain stages
 54  container left running    a stopped turn whose container removal is unconfirmed rests blocked, also after a Resume, and commits nothing
 55  codex run                 the production executor drives a Codex run: the 0.172 vector, milestones, an escalation that resumes
                               its thread under the same auth mode, graduation; an auth mode switch between turns starts a fresh thread
+56  protocol agent runs       an ACP run answers a permission and takes steering, an A2A run exchanges code through a served repository
+57  open finding re-check     each finding keeps one ID, a later review answers each open one, a wrong re-check is corrected once
+                              and then asked afresh, the findings that stand reach the next pass and the rest
 ```
 
 ## Non-functional requirements

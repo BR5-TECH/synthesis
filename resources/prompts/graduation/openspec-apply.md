@@ -55,5 +55,6 @@ This run implements the OpenSpec change `openspec/changes/{{ change-name }}/`. V
 - **Coherence**: the code follows the design of the OpenSpec change, where it has one.
 - A file of the folder of the OpenSpec change that the work changed, other than `tasks.md`, is a finding.
 - Give each issue you find a severity: a CRITICAL issue is a finding of severity `critical`, a WARNING is `major`, and a SUGGESTION is `minor`.
-- Give each finding a `kind`. Where the proposal, a delta, the design, or the tasks are wrong, or cannot be built as they are written, the finding is `kind: "plan"`, and its correction says how the plan must change. Every other finding is `kind: "work"`.
+- Answer each finding of `input.open_findings` in `prior_findings`, as the standing instruction says. An open finding about the plan is `resolved` where the plan now says what its correction asked for.
+- Give each new finding a `kind`. Where the proposal, a delta, the design, or the tasks are wrong, or cannot be built as they are written, the finding is `kind: "plan"`, and its correction says how the plan must change. Every other finding is `kind: "work"`.
 - `input.openspec_apply_progress` is the task progress that `openspec instructions apply --change {{ change-name }} --json` gives on the tree you judge, and `input.openspec_validation` is the result of `openspec validate {{ change-name }} --strict` on it. Do not run either yourself, and run no check. A task that is not done, and an OpenSpec change that does not validate, each mean the work is not ready.

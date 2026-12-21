@@ -187,6 +187,7 @@ async fn probe(
                 durable_output: None,
                 supplementary_mount: None,
                 milestone_seed: None,
+                addressable_ids: Vec::new(),
             },
         )
         .await
@@ -424,6 +425,7 @@ fn sandbox_real_a_turn_that_outlives_its_answer_is_stopped_and_completes() {
                     durable_output: None,
                     supplementary_mount: None,
                     milestone_seed: None,
+                    addressable_ids: Vec::new(),
                 },
             )
             .await

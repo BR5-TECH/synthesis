@@ -419,6 +419,10 @@ pub struct GraduationCheckpoint {
     /// revision, in order, each with its pass. Append-only.
     #[serde(default)]
     pub review_history: Vec<ReviewHistoryEntry>,
+    /// GXD-FR-MCKO: the findings ledger. A record without it has none open
+    /// (GXD-FR-HAAE).
+    #[serde(default)]
+    pub findings: Vec<FindingRecord>,
     /// GRL-FR-TVXI: consecutive unreadable verdicts.
     #[serde(default)]
     pub verdict_refusals: u32,
@@ -490,6 +494,9 @@ pub struct GraduationAnswerCorrection {
     pub reason: String,
     /// The session the refused turn ran in.
     pub resume: GraduationResumeRef,
+    /// GRL-FR-OFRC: what was wrong with the `prior_findings` of the answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prior_findings: Option<PriorFindingsRefusal>,
 }
 
 // ---------------------------------------------------------------------------

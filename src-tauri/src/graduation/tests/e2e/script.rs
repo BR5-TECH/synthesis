@@ -7,7 +7,7 @@ use super::super::{Answer, Turn};
 use super::hooks::TurnContext;
 use super::settings::Setting;
 use crate::graduation::{
-    GraduationInterruptionReason, GraduationLogStream, ReviewFinding, ReviewOutcome,
+    GraduationInterruptionReason, GraduationLogStream, PriorCheck, ReviewFinding, ReviewOutcome,
     ReviewSeverity, ReviewVerdict,
 };
 use crate::tools::agent_exec::protocol::{
@@ -111,10 +111,21 @@ impl TurnScript {
         findings: Vec<ReviewFinding>,
     ) -> Self {
         Self::of(Answer::Verdict(ReviewVerdict {
+            prior_findings: Vec::new(),
             verdict,
             rationale: rationale.to_string(),
             findings,
         }))
+    }
+
+    /// GRL-FR-AXSN: what this verdict says of each open finding, in place of the
+    /// `resolved` that a verdict gives where the script says nothing.
+    pub(crate) fn rechecks(mut self, checks: Vec<PriorCheck>) -> Self {
+        let Answer::Verdict(verdict) = &mut self.inner.answer else {
+            panic!("only a verdict re-checks a finding");
+        };
+        verdict.prior_findings = checks;
+        self
     }
 
     /// GRL-FR-TVXI: a `result` object of a shape the loop cannot read.
@@ -350,6 +361,7 @@ impl TurnScript {
 /// A review finding at the named severity.
 pub(crate) fn finding(severity: ReviewSeverity, description: &str) -> ReviewFinding {
     ReviewFinding {
+        id: None,
         kind: None,
         severity,
         description: description.to_string(),

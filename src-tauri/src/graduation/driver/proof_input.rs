@@ -113,6 +113,8 @@ mod tests {
             description: "Adds it.".into(),
         });
         run.observability.passes.push(crate::graduation::observability::PassRecord {
+            prior_findings: Vec::new(),
+            advisory: false,
             pass: 1,
             status: crate::graduation::observability::PassStatus::Passed,
             task: "Add the empty state.".into(),

@@ -560,6 +560,7 @@ fn the_container_is_created_from_the_image_the_project_commits() {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ));
 
@@ -619,6 +620,7 @@ fn a_project_that_configures_no_image_launches_nothing() {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .expect_err("a project that configures no image launches nothing");
@@ -656,6 +658,7 @@ fn a_configured_image_that_cannot_be_pulled_is_image_unavailable() {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .expect_err("an image nothing can supply refuses the launch");
@@ -691,6 +694,7 @@ fn the_seam_receives_the_specification_the_cli_vector_is_rendered_from() {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .expect("runs");
@@ -738,6 +742,7 @@ fn an_unverified_docker_backend_refuses_before_any_container() {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .expect_err("an unverified backend launches nothing");

@@ -60,6 +60,7 @@ mod outcome;
 mod protocol_runs;
 mod pull_journeys;
 mod queue;
+mod rechecks;
 mod reconcile;
 mod reconciliation;
 mod repository_assert;

@@ -179,6 +179,7 @@ fn run_dev_with(
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ));
     let calls = recording.calls.lock().unwrap().clone();

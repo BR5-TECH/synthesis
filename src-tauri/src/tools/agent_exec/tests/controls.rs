@@ -108,6 +108,7 @@ fn a_directory_outside_the_allowlist_is_refused_by_the_guard() {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .unwrap_err();
@@ -179,6 +180,7 @@ fn an_unmountable_directory_is_refused_through_the_executor() {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .unwrap_err();
@@ -262,6 +264,7 @@ fn an_a2a_backend_of_another_major_version_is_refused_before_launch() {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .unwrap_err();

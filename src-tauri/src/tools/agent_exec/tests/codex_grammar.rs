@@ -331,7 +331,8 @@ fn every_contract_s_strict_schema_accepts_a_good_answer_and_refuses_a_bad_one() 
             .expect("the strict schema compiles");
         let result = match contract {
             ResultContract::ReviewVerdict => {
-                json!({"verdict": "ready", "rationale": "fine", "findings": [], "summary": null})
+                json!({"verdict": "ready", "rationale": "fine", "findings": [], "summary": null,
+                    "prior_findings": [{"id": "R1.1", "status": "resolved", "note": null}]})
             }
             ResultContract::GraduationVerdict => {
                 json!({"verdict": "ready", "rationale": "fine", "findings": []})

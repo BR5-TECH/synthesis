@@ -566,7 +566,12 @@ fn a_codex_run_escalates_resumes_its_thread_on_the_answer_and_graduates() {
     // another phase, starts with none.
     let replies = dispatch.runtime.replies.lock().unwrap().clone();
     assert_eq!(replies.len(), 2);
-    assert_eq!(replies[1], serde_json::json!({ "milestones": [], "now": null }));
+    assert_eq!(
+        replies[1],
+        serde_json::json!({
+            "revision": 0, "plan_change": null, "milestones": [], "now": null
+        })
+    );
     assert_eq!(replies[0]["milestones"][0]["title"], "Write the panel");
     assert_eq!(replies[0]["now"], "Reading the panel");
 

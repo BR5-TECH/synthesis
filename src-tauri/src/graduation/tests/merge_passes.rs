@@ -331,8 +331,9 @@ fn a_note_is_stored_trimmed_and_reaches_the_turn_with_its_answer() {
 }
 
 // GRL-FR-FESZ, GRL-FR-AMQE, GRL-FR-KYYW, GRL-FR-DCKG: a merge run hands the
-// record of each merge work turn to its own merge review, a later pass starts
-// with no record, and the applied merge holds none of the folder.
+// record of each merge work turn to its own merge review, a later pass that
+// writes no record leaves its review none (GRL-FR-XWOU), and the applied merge
+// holds none of the folder.
 #[test]
 fn each_merge_review_reads_the_record_of_its_own_merge_work_turn() {
     use crate::graduation::driver::checks_folder::{DIR, MISSING, REPORT_PATH};
@@ -353,7 +354,7 @@ fn each_merge_review_reads_the_record_of_its_own_merge_work_turn() {
     assert_eq!(seen[1].input.get("checks").and_then(|v| v.as_str()), Some(REPORT_PATH));
     assert_eq!(seen[1].tree.get(REPORT_PATH).map(String::as_str), Some("| check | 0 |\n"));
     assert_eq!(seen[1].diff_paths, vec!["README.md".to_string()], "the folder is no change");
-    assert!(!seen[2].tree.keys().any(|p| p.starts_with(DIR)), "pass 2 starts with no record");
+    assert_eq!(seen[2].tree.get(REPORT_PATH).map(String::as_str), Some("| check | 0 |\n"));
     assert_eq!(seen[3].input.get("checks").and_then(|v| v.as_str()), Some(MISSING));
     assert!(!fx.root().join(DIR).exists(), "the applied merge holds none of the folder");
 }

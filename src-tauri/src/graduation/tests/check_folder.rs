@@ -99,8 +99,9 @@ fn a_stale_record_is_removed_before_the_work_turn() {
     assert_eq!(review.input.get("checks").and_then(|v| v.as_str()), Some(MISSING));
 }
 
-// GRL-FR-KYYW, GRL-FR-AMQE: each pass's review reads the record of its own work
-// turn, and never the record of the pass before.
+// GRL-FR-KYYW, GRL-FR-XWOU, GRL-FR-AMQE: each pass's review reads the record of
+// its own work turn. A second work turn gets the record of the first one. Where
+// it says that it ran a check and writes no record, its review gets none.
 #[test]
 fn each_review_reads_the_record_of_its_own_pass() {
     let fx = Fixture::new();
@@ -116,10 +117,7 @@ fn each_review_reads_the_record_of_its_own_pass() {
     fx.drive(&run, dispatch.clone());
 
     let works = dispatch.of_part("work");
-    assert!(
-        !works[1].tree.keys().any(|path| path.starts_with(DIR)),
-        "the second work turn starts with no record"
-    );
+    assert_eq!(works[1].tree.get(REPORT_PATH).map(String::as_str), Some("first\n"));
     let reviews = dispatch.of_part("review");
     assert_eq!(reviews.len(), 2);
     assert_eq!(reviews[0].tree.get(REPORT_PATH).map(String::as_str), Some("first\n"));

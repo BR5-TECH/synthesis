@@ -101,11 +101,25 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
             let _ = crate::graduation::save_run_logged(app, run, "work_turn::work_turn");
         }
         let Some(execution) = settled else {
+            // GRL-FR-ICGH: an escalation completes the turn too.
+            if escalated {
+                super::check_tree::after_answer(app, run, worktree, None);
+                let _ = crate::graduation::save_run_logged(app, run, "work_turn::check_tree");
+            }
             return Step::Stop;
         };
         // OPU-FR-DTYE: a plan correction turn resumes the last work session.
         if let Some(session) = session_of(&execution).filter(|_| run.is_change_apply()) {
             run.checkpoint.plan.last_work_session = Some(session);
+        }
+        // GRL-FR-XWNQ: every completed answer passes the gate, on every vendor.
+        let kept = run.checkpoint.check_trees.is_some();
+        let reading = check_gate::judge(&execution, run.checkpoint.decisions.len(), kept);
+        // GRL-FR-ICGH: saved with the end of the turn.
+        // A failure, an answer with no record, and the answer of a plan turn,
+        // which never reaches the gate, move no tree.
+        if reading.recorded && !matches!(kind, TurnKind::Plan(_)) {
+            super::check_tree::after_answer(app, run, worktree, Some(&reading.names));
         }
         record_turn_end(app, run, worktree);
         // OPU-FR-MBIY: a plan update is read in place of the check gate.
@@ -114,8 +128,6 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
             super::plan_turns::PlanNext::Stop => return Step::Stop,
             super::plan_turns::PlanNext::Correct => continue,
         }
-        // GRL-FR-XWNQ: every completed answer passes the gate, on every vendor.
-        let reading = check_gate::judge(&execution, run.checkpoint.decisions.len());
         let escalate_step = match kind {
             TurnKind::Gate(GraduationCheckGateStep::Escalate, saved) => Some(saved),
             _ => None,
@@ -125,7 +137,13 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
         let cause = match (reading.cause, escalate_step) {
             (Some(cause), _) => cause,
             (None, Some(saved)) => saved,
-            (None, None) => return accept(app, run, &execution),
+            (None, None) => {
+                if super::check_tree::left_report_unwritten(worktree, run, &reading.names) {
+                    clear_check_folder(app, run, worktree);
+                }
+                run.checkpoint.reported_checks = Some(reading.names);
+                return accept(app, run, &execution);
+            }
         };
         let step = match kind {
             TurnKind::Gate(GraduationCheckGateStep::Correct, _) => {
@@ -257,7 +275,19 @@ fn prepare<'a, R: tauri::Runtime>(
         return None;
     }
     // GRL-FR-KYYW: a turn that corrects keeps the record of the turn before it.
-    let keeps_record = kind != TurnKind::Episode;
+    let continues = kind != TurnKind::Episode || corrections::will_correct(run, phases::PART_WORK);
+    // GRL-FR-DWRG: an escalate correction and a plan turn run no check.
+    let runs_checks =
+        !matches!(kind, TurnKind::Gate(GraduationCheckGateStep::Escalate, _) | TurnKind::Plan(_));
+    if runs_checks {
+        // GRL-FR-XWOU: a saved answer correction ends the turn that wrote the
+        // report, so it starts no episode.
+        let starts_episode = matches!(kind, TurnKind::Episode | TurnKind::Continued(_))
+            && !corrections::will_correct(run, phases::PART_WORK);
+        input.earlier_checks =
+            super::check_tree::for_turn(app, run, worktree, !continues, starts_episode);
+    }
+    let keeps_record = continues || !input.earlier_checks.is_empty();
     prepare_check_folder(app, run, worktree, keeps_record);
     super::plan_turns::prepare_scratch(app, run, worktree);
     // GRL-FR-EFTM / GRL-FR-SMQK: the bound is read before each dispatch.
@@ -375,6 +405,7 @@ fn note_gated<R: tauri::Runtime>(
             "unfinished" => reading.unfinished as i64,
             "red" => reading.red as i64,
             "waived" => reading.waived as i64,
+            "carried" => reading.names.carried.len() as i64,
         },
     );
     let part = if run.is_merge() { phases::PART_MERGE_WORK } else { phases::PART_WORK };
@@ -386,7 +417,8 @@ fn note_gated<R: tauri::Runtime>(
         .with("checks", reading.checks as u64)
         .with("unfinished", reading.unfinished as u64)
         .with("red", reading.red as u64)
-        .with("waived", reading.waived as u64);
+        .with("waived", reading.waived as u64)
+        .with("carried", reading.names.carried.len() as u64);
     logs::emit(app, run, gated)
 }
 
@@ -451,10 +483,12 @@ fn account_of(execution: &AgentExecution) -> Option<String> {
 }
 
 /// GRL-FR-LXWU / GRL-FR-KYYW: before a `work` or `merge_work` turn, the
-/// repository hides the check folder and the folder holds no earlier result.
+/// repository hides the check folder, and the folder holds no result of an
+/// unknown state.
 ///
-/// A turn that carries `correction` or `check_correction` continues the record
-/// of the turn before it, so the folder is kept for it. A step that fails is
+/// `keeps_record` is a turn that carries `correction` or `check_correction` and
+/// continues the record of the turn before it, or a turn whose check tree says
+/// what changed since the record. A step that fails is
 /// reported and the turn runs all the same: the review then finds the report
 /// wrong or missing, which is a finding (GRL-FR-NTFD) rather than a stop.
 fn prepare_check_folder<R: tauri::Runtime>(
@@ -480,9 +514,17 @@ fn prepare_check_folder<R: tauri::Runtime>(
             log_fields! { "run_id" => run.id.clone(), "reason" => reason },
         ),
     }
-    if keeps_record || corrections::will_correct(run, phases::PART_WORK) {
-        return;
+    if !keeps_record {
+        clear_check_folder(app, run, worktree);
     }
+}
+
+/// GRL-FR-KYYW, GRL-FR-XWOU: remove the check folder of the working copy.
+fn clear_check_folder<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &GraduationRun,
+    worktree: &std::path::Path,
+) {
     match checks_folder::clear(worktree) {
         Ok(removed) => logging::log_debug(
             app,

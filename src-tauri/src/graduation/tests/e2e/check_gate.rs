@@ -240,9 +240,9 @@ fn a_red_check_waived_by_a_recorded_decision_passes_the_gate() {
         .expect_dispatch(0, |d| {
             d.has_no_field("check_correction")
                 .has_no_field("correction")
-                // GRL-FR-KYYW: the turn that takes the answers starts a new
-                // episode, so the folder holds no result of an earlier turn.
-                .directory_lacks(".synthesis-checks/report.md")
+                // GRL-FR-KYYW, GRL-FR-ICGH: the turn that asked completed, so
+                // its record stands for the turn that takes the answers.
+                .directory_held(".synthesis-checks/report.md", "lint: 1\n")
         })
         .expect_check_gate(None)
         .expect_turns(4, 1)

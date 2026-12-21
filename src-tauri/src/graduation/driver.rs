@@ -36,6 +36,7 @@ use super::{
 
 pub mod change_review;
 pub mod check_gate;
+pub mod check_tree;
 pub mod checks_folder;
 mod claim;
 #[cfg(test)]

@@ -256,6 +256,13 @@ pub struct GraduationTaskInput {
     /// report the work turn wrote, or `missing`. No other turn carries it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks: Option<String>,
+    /// GRL-FR-DWRG: what changed since each check of the record that stands in
+    /// the check folder, on a work turn whose folder is kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier_checks: Vec<crate::graduation::EarlierChecks>,
+    /// GRL-FR-ZTQI: the checks the work turn reported, on its review alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reported_checks: Option<crate::graduation::ReportedChecks>,
     /// GRL-FR-DNKA: the work turn's own account of what it did and did not do,
     /// carried to the review that judges what it wrote.
     ///
@@ -327,6 +334,15 @@ impl GraduationTaskInput {
             matches!(self.part.as_str(), phases::PART_REVIEW | phases::PART_MERGE_REVIEW);
         if self.checks.is_some() && !review_part {
             return Err(format!("the check report does not match the part {:?}", self.part));
+        }
+        // GRL-FR-ZTQI, GRL-FR-DWRG: and only a review part carries the reported
+        // checks, and only a work part the paths since the earlier checks.
+        if self.reported_checks.is_some() && !review_part {
+            return Err(format!("the reported checks do not match the part {:?}", self.part));
+        }
+        let work_part = matches!(self.part.as_str(), phases::PART_WORK | phases::PART_MERGE_WORK);
+        if !self.earlier_checks.is_empty() && !work_part {
+            return Err(format!("the earlier checks do not match the part {:?}", self.part));
         }
         // GRL-FR-IPNO: `check_correction` travels with a work part alone, and
         // never beside `correction`.
@@ -517,6 +533,10 @@ pub fn compose_input(run: &GraduationRun, part: &str, purpose: &str) -> Graduati
         check_correction: None,
         // GRL-FR-FESZ: set by the review alone, once its checkout stands.
         checks: None,
+        // GRL-FR-DWRG: set by a work turn whose check folder is kept.
+        earlier_checks: Vec::new(),
+        // GRL-FR-ZTQI: set by the review alone, once its checkout stands.
+        reported_checks: None,
         // GRL-FR-DNKA: carried to **the review that judges what it wrote**, and
         // to no other turn. A work turn is never given it: `work.md` names no
         // such field, so an account reaching one would be an input nothing

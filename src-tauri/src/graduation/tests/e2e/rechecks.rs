@@ -1,4 +1,4 @@
-//! Journey 57 of the coverage matrix: each finding keeps one ID, and a later
+//! Journey 58 of the coverage matrix: each finding keeps one ID, and a later
 //! review answers every finding that is open
 //! (`../../../../../specifications/infra/GTE-graduation-end-to-end-tests.md`).
 

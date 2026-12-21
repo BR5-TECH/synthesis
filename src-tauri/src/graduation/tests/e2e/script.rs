@@ -406,6 +406,12 @@ pub(crate) fn check_waived(name: &str, status: i64, position: u64) -> serde_json
     record
 }
 
+/// GRL-FR-NWIV: `record` as a check that an earlier turn ran.
+pub(crate) fn check_carried(mut record: serde_json::Value) -> serde_json::Value {
+    record["carried"] = serde_json::json!(true);
+    record
+}
+
 fn check_record(name: &str, finished: bool, exit_status: serde_json::Value) -> serde_json::Value {
     serde_json::json!({
         "name": name,

@@ -94,7 +94,51 @@ fn the_work_instructions_act_on_a_check_correction() {
         for needed in [
             "`input.check_correction`",
             "You may change files to do it.",
-            "It keeps the folder for a turn that carries `input.correction` or `input.check_correction`",
+            "It also keeps the folder for a turn that carries `input.correction` or `input.check_correction`",
+        ] {
+            assert!(text.contains(needed), "{name} does not say `{needed}`");
+        }
+    }
+}
+
+// GRL-FR-NWIV, GRL-FR-SQWB, GRL-FR-KYYW: both work instructions say when a
+// check of an earlier turn counts, how it is marked, and that an edit after a
+// check removes its entry. The project's own instructions decide which check a
+// changed file needs.
+#[test]
+fn the_work_instructions_say_when_an_earlier_check_counts() {
+    for (name, text) in work_instructions() {
+        for needed in [
+            "Where `input.earlier_checks` is present, the folder holds the record of an earlier turn.",
+            "The check finished with exit status 0, or a decision in `input.decisions` lets it fail.",
+            "or the project's own instructions do not require this check for the files that changed",
+            "that `input.earlier_checks` gives for the check, and every file you edit in your turn",
+            "the list is not complete and the entry does not count",
+            "This holds also for a turn that carries `input.check_correction` and `input.earlier_checks`",
+            "An entry with no name stands for every check that no other entry names.",
+            "Run every other required check.",
+            "set `carried` to `true` on it in `result.checks`",
+            "Never set `carried` on a check that you ran in this turn.",
+            "run that check again or remove its entry, also before you escalate",
+        ] {
+            assert!(text.contains(needed), "{name} does not say `{needed}`");
+        }
+    }
+}
+
+// GRL-FR-SMZQ: both review instructions take a carried check on unchanged files
+// as a check that ran, and find one that a changed file needs.
+#[test]
+fn the_review_instructions_judge_a_carried_check_by_what_changed() {
+    for (name, text) in review_instructions() {
+        for needed in [
+            "**A carried check is a check that an earlier turn of this run ran.**",
+            "Where its `changed_paths` is empty, that check ran on the very files you judge",
+            "never ask for it to run again",
+            "where the project requires the check for one of them, that is a finding",
+            "**An entry of an earlier turn that was not carried does not count.**",
+            "judge the record as one that lacks that check",
+            "- `input.reported_checks` — the checks the work turn reported.",
         ] {
             assert!(text.contains(needed), "{name} does not say `{needed}`");
         }
@@ -352,4 +396,46 @@ fn the_check_correction_forbids_a_workaround_of_the_environment() {
     assert!(text.contains(
         "Where you cannot make every required check pass in your environment as it is, answer `escalation_required`"
     ));
+}
+
+// GRL-FR-DWRG, GRL-FR-ZTQI: only a work part carries `earlier_checks`, and only
+// a review part carries `reported_checks`.
+#[test]
+fn each_part_carries_its_own_side_of_the_check_record() {
+    let mut run = GraduationRun::new_for_test("run-1", "", "2026-12-21T00:00:00Z");
+    run.input.prompt = "Do it.".to_string();
+    let compose = |part| driver::task_input::compose_input(&run, part, "generate");
+    for (part, takes_earlier) in [("work", true), ("review", false)] {
+        let mut earlier = compose(part);
+        assert!(earlier.earlier_checks.is_empty() && earlier.reported_checks.is_none());
+        earlier.earlier_checks = vec![Default::default()];
+        assert_eq!(earlier.validate(0).is_ok(), takes_earlier, "{part}");
+        let mut reported = compose(part);
+        reported.reported_checks = Some(Default::default());
+        assert_eq!(reported.validate(0).is_ok(), !takes_earlier, "{part}");
+    }
+}
+
+// GXD-FR-KUHG: a checkpoint written before the check trees existed reads as one
+// with no record to keep, and the three fields are read back as written.
+#[test]
+fn the_checkpoint_keeps_the_check_trees_and_the_reported_checks() {
+    let mut run = GraduationRun::new_for_test("run-1", "", "2026-12-21T00:00:00Z");
+    let old = toml::to_string(&run).unwrap();
+    for field in ["checkTrees", "keptReport", "reportedChecks"] {
+        assert!(!old.contains(field), "{field}");
+    }
+    assert_eq!(toml::from_str::<GraduationRun>(&old).unwrap().checkpoint, run.checkpoint);
+    run.checkpoint.check_trees = Some(crate::graduation::CheckTrees {
+        unnamed: Some("0123".to_string()),
+        // The name is the agent's own text.
+        named: [("cargo test --all \"x.y\"".to_string(), "4567".to_string())].into(),
+    });
+    run.checkpoint.kept_report = Some("sha256:89".to_string());
+    run.checkpoint.reported_checks = Some(crate::graduation::CheckNames {
+        ran: vec!["lint".to_string()],
+        carried: vec!["tests".to_string()],
+    });
+    let read: GraduationRun = toml::from_str(&toml::to_string(&run).unwrap()).unwrap();
+    assert_eq!(read.checkpoint, run.checkpoint);
 }

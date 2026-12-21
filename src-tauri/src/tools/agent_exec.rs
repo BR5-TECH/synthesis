@@ -662,6 +662,13 @@ pub trait VendorImageSource: Send + Sync {
     /// The reference to create the container from, or the typed refusal the
     /// project's own store returned.
     fn image_for(&self, vendor: &str) -> Result<String, String>;
+
+    /// EAC-FR-FNMI: whether the project builds `reference` from a Dockerfile
+    /// of its own. A sandbox launch of such an image never boots from a
+    /// registry when the Docker backend does not answer.
+    fn built_locally(&self, _reference: &str) -> bool {
+        false
+    }
 }
 
 /// Production image source: the open project's committed Docker image
@@ -680,6 +687,10 @@ impl ProjectVendorImages {
 impl VendorImageSource for ProjectVendorImages {
     fn image_for(&self, vendor: &str) -> Result<String, String> {
         crate::project_settings::resolve_project_vendor_image(&self.root, vendor)
+    }
+
+    fn built_locally(&self, reference: &str) -> bool {
+        crate::project_settings::project_image_is_built_locally(&self.root, reference)
     }
 }
 

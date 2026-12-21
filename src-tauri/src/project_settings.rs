@@ -470,6 +470,19 @@ pub fn resolve_project_vendor_image(
         .ok_or_else(|| images::ERR_VENDOR_IMAGE_UNCONFIGURED.to_string())
 }
 
+/// EAC-FR-FNMI: whether an entry of the open project that resolves to
+/// `reference` names a Dockerfile, so that the image is built on this machine.
+/// A project whose configuration cannot be read gives `false`. Not a Tauri
+/// command.
+pub fn project_image_is_built_locally(root: &crate::fs::RootFs, reference: &str) -> bool {
+    let Ok(table) = load_public(root) else {
+        return false;
+    };
+    images::read_entries(&table).values().any(|entry| {
+        entry.dockerfile.is_some() && entry.image_reference().as_deref() == Some(reference)
+    })
+}
+
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn load_project_docker_images(

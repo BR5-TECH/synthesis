@@ -60,6 +60,7 @@ fn hold(vm: &Arc<ScriptedVm>, image: &str) -> Held {
             turn_kind: TurnKind::Work,
             settings: &s,
             exporter: None,
+            built_locally: false,
             fs: &fs,
             export_root: root.join("exports"),
             gateway: None,

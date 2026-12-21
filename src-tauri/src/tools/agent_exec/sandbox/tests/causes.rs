@@ -93,7 +93,7 @@ fn export_failures_are_typed() {
     ));
 
     let missing: Arc<dyn ImageExporter> = Arc::new(StubExporter {
-        id: Err("no such image".into()),
+        id: Err(ImageIdError::Absent("no such image".into())),
         exports: StdMutex::new(0),
         exported: StdMutex::new(Vec::new()),
         fail_export: false,
@@ -407,6 +407,7 @@ fn every_cause() -> Vec<SandboxFailureCause> {
         RuntimeCatalogFailed,
         GatewayUnresolved,
         DockerDaemonUnavailable,
+        DockerBackendUnavailable,
         InsufficientMemory,
         BootFailed,
     ];
@@ -420,6 +421,7 @@ fn every_cause() -> Vec<SandboxFailureCause> {
             | RuntimeCatalogFailed
             | GatewayUnresolved
             | DockerDaemonUnavailable
+            | DockerBackendUnavailable
             | InsufficientMemory
             | BootFailed => {}
         }
@@ -440,6 +442,8 @@ fn each_cause_has_its_own_name_and_sentence() {
     assert_eq!(sentences.len(), all.len());
     assert_eq!(ImageLoadFailed.as_str(), "image_load_failed");
     assert_eq!(RuntimeCatalogFailed.as_str(), "runtime_catalog_failed");
+    // EAC-FR-FNMI: the wire name of a Docker backend that did not answer.
+    assert_eq!(DockerBackendUnavailable.as_str(), "docker_backend_unavailable");
     for cause in &all {
         assert!(!cause.sentence().contains('.'), "{}", cause.sentence());
     }

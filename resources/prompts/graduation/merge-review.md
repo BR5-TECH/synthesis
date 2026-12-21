@@ -7,7 +7,7 @@
   different from `review.md`: the standard is the two pinned branch versions and the
   repository's specifications, not a prompt.
 
-  GRL-FR-RTNC, GRL-FR-NTFD, GRL-FR-PNLQ, GRL-FR-QEOT and GRL-FR-LKLE: the turn runs no
+  GRL-FR-RTNC, GRL-FR-NTFD, GRL-FR-PNLQ, GRL-FR-QEOT, GRL-FR-OAXY and GRL-FR-LKLE: the turn runs no
   check, and a correction asks for a foreground run. It reads the
   check record of the merge work turn, and it names no command of one project.
 
@@ -35,6 +35,7 @@ The working copy you are standing in is a checkout of the merge as reconciled, m
 - **A record that is missing is a finding.** Where `input.checks` is `missing`, return `revise` with a finding that tells the next work turn to run the project's full checks and record them.
 - **A required check that the record does not hold is a finding.** Name the check. A check the project defines as one task can be recorded as that task or as the commands the task runs: either one is the check.
 - **A check that failed, timed out, did not run or is recorded as not finished is a finding.** Report the command and what its log says, exactly as recorded. Do not mask or downgrade it.
+- **A check run on a changed environment is a check that did not run.** Where the record or its log shows that a check ran with a change to the environment that the project does not define, such as an added compiler or linker flag, an added library path or a library from outside the image, the record does not hold that check. Name the check and the change.
 - **A failed check that names an author decision is judged against that decision.** An entry of the record can name a decision of `input.decisions` by its 1-based position. Where the author's answer in that decision lets that check fail, the failure is not a finding. Where the decision does not exist or does not let that check fail, the failure is a finding.
 - **A record that does not agree with its logs is a finding**: an exit status or a summary line that the log does not bear out, or a log that is absent.
 

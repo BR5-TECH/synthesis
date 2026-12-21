@@ -292,8 +292,12 @@ impl SandboxPool {
     }
 
     /// EAC-FR-QULL / EAC-FR-ASNS / EAC-FR-IGBY: boot from the export of the
-    /// image the verified Docker backend holds, and from a registry where no
-    /// backend holds it.
+    /// image the verified Docker backend holds, and from a registry where the
+    /// backend answers that it does not hold it, or where no backend is
+    /// verified. EAC-FR-FNMI: an image that the project builds from its own
+    /// Dockerfile never boots from a registry when the backend does not
+    /// answer, because the sandbox runtime can hold an old image under the
+    /// same reference.
     async fn boot<S>(&self, sink: &S, launch: &SandboxLaunch<'_>) -> Result<(), SandboxLaunchError>
     where
         S: LogSink + Clone + Send + Sync + 'static,
@@ -302,16 +306,32 @@ impl SandboxPool {
         let local = match launch.exporter.as_ref() {
             Some(exporter) => match exporter.image_id(image).await {
                 Ok(id) => Some((exporter, id)),
-                Err(message) => {
+                Err(ImageIdError::Unavailable(message)) if launch.built_locally => {
+                    return Err(self.failed(
+                        sink,
+                        launch.vm,
+                        image,
+                        SandboxFailureCause::DockerBackendUnavailable,
+                        message,
+                    ));
+                }
+                Err(error) => {
                     logging::log_info(
                         sink,
                         &BUFFER,
                         &DOMAINS,
-                        "sandbox image is not in the Docker backend, booting from a registry",
+                        match error {
+                            ImageIdError::Absent(_) => {
+                                "sandbox image is not in the Docker backend, booting from a registry"
+                            }
+                            ImageIdError::Unavailable(_) => {
+                                "Docker backend did not answer for a registry image, booting from a registry"
+                            }
+                        },
                         log_fields! {
                             "vm" => launch.vm,
                             "image" => image,
-                            "message" => message.as_str(),
+                            "message" => error.message(),
                         },
                     );
                     None

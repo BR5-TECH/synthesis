@@ -14,6 +14,9 @@ pub enum SandboxFailureCause {
     GatewayUnresolved,
     /// EAC-FR-ZPTA: the Docker daemon of EAC-FR-QMRW is not available.
     DockerDaemonUnavailable,
+    /// EAC-FR-FNMI: the Docker backend that holds the project's image did not
+    /// answer.
+    DockerBackendUnavailable,
     InsufficientMemory,
     BootFailed,
 }
@@ -29,6 +32,7 @@ impl SandboxFailureCause {
             SandboxFailureCause::RuntimeCatalogFailed => "runtime_catalog_failed",
             SandboxFailureCause::GatewayUnresolved => "gateway_unresolved",
             SandboxFailureCause::DockerDaemonUnavailable => "docker_daemon_unavailable",
+            SandboxFailureCause::DockerBackendUnavailable => "docker_backend_unavailable",
             SandboxFailureCause::InsufficientMemory => "insufficient_memory",
             SandboxFailureCause::BootFailed => "boot_failed",
         }
@@ -60,6 +64,9 @@ impl SandboxFailureCause {
             }
             SandboxFailureCause::DockerDaemonUnavailable => {
                 "the Docker daemon in the VM is not available"
+            }
+            SandboxFailureCause::DockerBackendUnavailable => {
+                "Docker did not answer, so the project's image could not be read"
             }
             SandboxFailureCause::InsufficientMemory => {
                 "there is not enough memory for the configured RAM"

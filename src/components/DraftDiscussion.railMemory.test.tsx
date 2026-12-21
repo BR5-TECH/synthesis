@@ -78,6 +78,70 @@ describe("the rail of a column survives a tab switch (DDS-FR-WTNQ)", () => {
     expect(screen.getAllByRole("tab")).toHaveLength(2);
   });
 
+  it("DDS-FR-WTNQ, CMT-FR-17: resolving the selected discussion clears the kept selection, so the tab comes back on the empty panel", async () => {
+    act(() => patchDiscussionRail(draftColumn(DRAFT), { selectedThreadId: "disc-1" }));
+    const open = [discussionSaying("disc-1", ["open"])];
+    const onSetResolved = vi.fn(async () => {});
+    const view = render(
+      columnElement({ discussions: open, selectedThreadId: "disc-1", onSetResolved }),
+    );
+    await userEvent.click(
+      await within(await screen.findByTestId("discussion-header-actions")).findByRole("button", {
+        name: "Discussion actions",
+      }),
+    );
+    await userEvent.click(screen.getByRole("menuitem", { name: "Mark resolved" }));
+    expect(onSetResolved).toHaveBeenCalledWith("disc-1", true);
+    await waitFor(() =>
+      expect(discussionRailState(draftColumn(DRAFT)).selectedThreadId).toBeNull(),
+    );
+    view.unmount();
+
+    const settled = [{ ...open[0]!, resolved: true }];
+    render(columnElement({ discussions: settled, selectedThreadId: null }));
+    expect(await screen.findByRole("button", { name: /1 resolved/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.queryByTestId("comment-thread-disc-1")).toBeNull();
+    expect(discussionRailState(draftColumn(DRAFT)).showResolved).toBe(false);
+  });
+
+  it("DDS-FR-WTNQ, CMT-FR-17: resolving the selected discussion keeps the selection while the resolved disclosure is expanded", async () => {
+    act(() =>
+      patchDiscussionRail(draftColumn(DRAFT), { selectedThreadId: "disc-1", showResolved: true }),
+    );
+    const discussions = [
+      discussionSaying("disc-1", ["one"]),
+      { ...discussionSaying("disc-2", ["settled"]), resolved: true },
+    ];
+    const onSetResolved = vi.fn(async () => {});
+    render(columnElement({ discussions, selectedThreadId: "disc-1", onSetResolved }));
+    await userEvent.click(
+      await within(await screen.findByTestId("discussion-header-actions")).findByRole("button", {
+        name: "Discussion actions",
+      }),
+    );
+    await userEvent.click(screen.getByRole("menuitem", { name: "Mark resolved" }));
+    await waitFor(() => expect(onSetResolved).toHaveBeenCalledWith("disc-1", true));
+    // Let the wrapper finish after the host call, so the check below is not
+    // taken before the point where it would clear the selection.
+    await act(async () => {});
+    expect(discussionRailState(draftColumn(DRAFT)).selectedThreadId).toBe("disc-1");
+  });
+
+  it("DDS-FR-WTNQ, DDS-FR-QMBC: a selection that changes to a resolved discussion still opens the disclosure", async () => {
+    const discussions = [
+      discussionSaying("disc-1", ["open"]),
+      { ...discussionSaying("disc-2", ["settled"]), resolved: true },
+    ];
+    const view = render(columnElement({ discussions, selectedThreadId: "disc-1" }));
+    await screen.findByTestId("comment-thread-disc-1");
+    view.rerender(columnElement({ discussions, selectedThreadId: "disc-2" }));
+    expect(await screen.findByTestId("comment-thread-disc-2")).toBeInTheDocument();
+    expect(disclosure()).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("DDS-FR-WTNQ: a composer cancelled before the switch stays closed after it", async () => {
     const onCancelOpening = vi.fn();
     const view = render(columnElement({ onCancelOpening }));

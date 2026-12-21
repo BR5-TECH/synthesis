@@ -9,7 +9,7 @@
 //! the author (`gate_flow`).
 
 use super::*;
-use crate::graduation::{GraduationCheckCause, GraduationRestCheck};
+use crate::graduation::{CheckNames, GraduationCheckCause, GraduationRestCheck};
 use crate::tools::agent_exec::protocol::AgentOutcome;
 
 /// GRL-FR-IJTT: at most this many check records.
@@ -43,6 +43,15 @@ pub struct CheckRecord {
     /// GRL-FR-HLNB: the 1-based position of an entry of `input.decisions`.
     #[serde(default)]
     pub waived_by: Option<u64>,
+    /// GRL-FR-NWIV: true where an earlier turn ran the check.
+    #[serde(default)]
+    pub carried: Option<bool>,
+}
+
+impl CheckRecord {
+    fn is_carried(&self) -> bool {
+        self.carried == Some(true)
+    }
 }
 
 /// A field that must be present, and may be null. A deserializer named with
@@ -86,6 +95,11 @@ pub struct GateReading {
     pub unfinished: usize,
     pub red: usize,
     pub waived: usize,
+    /// GRL-FR-ICGH, GRL-FR-NWIV: the finished checks the turn ran, and the
+    /// checks it carried.
+    pub names: CheckNames,
+    /// Whether the answer is a success with a valid record.
+    pub recorded: bool,
     /// GRD-FR-PYJN: each check of the record that did not pass.
     pub failing: Vec<GraduationRestCheck>,
 }
@@ -94,8 +108,10 @@ pub struct GateReading {
 /// answer of a completed `work` or `merge_work` turn.
 ///
 /// `decisions` is the number of entries the turn's input `decisions` held, so
-/// a `waived_by` is valid only where it names one of them.
-pub fn judge(execution: &AgentExecution, decisions: usize) -> GateReading {
+/// a `waived_by` is valid only where it names one of them. `kept` is whether the
+/// checkpoint holds check trees, so a carried check has a turn that ran it
+/// (GRL-FR-MBQB).
+pub fn judge(execution: &AgentExecution, decisions: usize, kept: bool) -> GateReading {
     let Some(response) = execution.response.as_ref() else {
         return GateReading {
             cause: Some(GraduationCheckCause::RecordMissing),
@@ -103,7 +119,8 @@ pub fn judge(execution: &AgentExecution, decisions: usize) -> GateReading {
         };
     };
     let record = response.result.as_ref().and_then(WorkResult::read);
-    let mut reading = record.as_ref().map(|r| read_record(r, decisions)).unwrap_or_default();
+    let mut reading = record.as_ref().map(|r| read_record(r, decisions, kept)).unwrap_or_default();
+    reading.recorded = response.outcome == AgentOutcome::Success && record.is_some();
     reading.cause = match response.outcome {
         // GRL-FR-XWNQ: a recorded escalation never reaches the gate, so an
         // escalation answer here is one whose escalation was not recorded. It
@@ -128,12 +145,19 @@ pub fn judge(execution: &AgentExecution, decisions: usize) -> GateReading {
 }
 
 /// The counts of one record, and the checks of it that did not pass.
-fn read_record(record: &WorkResult, decisions: usize) -> GateReading {
+fn read_record(record: &WorkResult, decisions: usize, kept: bool) -> GateReading {
     let mut reading = GateReading { checks: record.checks.len(), ..GateReading::default() };
     for check in &record.checks {
         let waived =
             check.waived_by.is_some_and(|position| position >= 1 && position as usize <= decisions);
-        let failed = if !check.finished {
+        if check.is_carried() {
+            reading.names.carried.push(check.name.clone());
+        } else if check.finished {
+            reading.names.ran.push(check.name.clone());
+        }
+        // GRL-FR-MBQB: no earlier turn left a record, so nothing ran it.
+        let finished = check.finished && (kept || !check.is_carried());
+        let failed = if !finished {
             reading.unfinished += 1;
             true
         } else if check.exit_status != Some(0) {
@@ -150,7 +174,7 @@ fn read_record(record: &WorkResult, decisions: usize) -> GateReading {
         if failed {
             reading.failing.push(GraduationRestCheck {
                 name: check.name.clone(),
-                finished: check.finished,
+                finished,
                 exit_status: check.exit_status,
             });
         }

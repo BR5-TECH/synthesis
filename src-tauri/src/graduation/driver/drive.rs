@@ -611,6 +611,8 @@ async fn review_turn<R: tauri::Runtime>(
             );
         }
         input.checks = Some(checks);
+        // GRL-FR-ZTQI: read here, so an edit made while the run rested counts.
+        input.reported_checks = super::check_tree::reported(worktree, run);
         // GRL-FR-CDNI, GRL-FR-KDYL: a propose run's change is validated in this
         // checkout before the review turn, which reads the result as evidence.
         match openspec_review::validation(app, run, &checkout).await {

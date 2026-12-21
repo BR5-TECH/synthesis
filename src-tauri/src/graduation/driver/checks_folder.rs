@@ -132,6 +132,15 @@ pub fn copy_into(worktree: &Path, checkout: &Path) -> Result<Copied, String> {
     Ok(copied)
 }
 
+/// GRL-FR-XWOU: the digest of the report, or `None` where there is no report
+/// that can be read.
+pub fn report_digest(worktree: &Path) -> Option<String> {
+    let fs = FsAccess::builder().allow_root(worktree).build().ok()?;
+    let report = worktree.join(REPORT_PATH);
+    let is_file = fs.file_info(&report).is_ok_and(|info| info.kind == EntryKind::File);
+    is_file.then(|| fs.sha256_file(&report).ok()).flatten()
+}
+
 /// Copy the regular files and directories below `source` into `target`.
 fn copy_dir(
     fs: &FsAccess,

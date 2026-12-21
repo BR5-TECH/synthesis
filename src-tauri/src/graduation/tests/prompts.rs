@@ -88,11 +88,13 @@ fn merge_input_fields(part: &str) -> Vec<String> {
     // GRL-FR-CHDT: the gate sets `check_correction` on a work part alone.
     if part == driver::PART_WORK {
         input.check_correction = Some("fix the checks".into());
+        input.earlier_checks = vec![Default::default()];
     }
     // GRL-FR-FESZ: the review sets `checks` once its checkout stands, as it
     // sets `correction`, so the review part is given it here.
     if part == driver::PART_REVIEW {
         input.checks = Some(driver::checks_folder::REPORT_PATH.into());
+        input.reported_checks = Some(Default::default());
         // GRL-FR-ZDNL: the review sets the specs validation in OpenSpec mode.
         input.openspec_specs_validation =
             Some(crate::openspec::ProjectValidation { valid: true, items: Vec::new() });
@@ -176,11 +178,13 @@ fn graduation_input_fields(part: &str) -> Vec<String> {
     // GRL-FR-CHDT: the gate sets `check_correction` on a work part alone.
     if part == driver::PART_WORK {
         input.check_correction = Some("fix the checks".into());
+        input.earlier_checks = vec![Default::default()];
     }
     // GRL-FR-FESZ: the review sets `checks` once its checkout stands, as it
     // sets `correction`, so the review part is given it here.
     if part == driver::PART_REVIEW {
         input.checks = Some(driver::checks_folder::REPORT_PATH.into());
+        input.reported_checks = Some(Default::default());
     }
     input.to_map().keys().cloned().collect()
 }

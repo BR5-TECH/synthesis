@@ -178,7 +178,7 @@ pub fn retitle_head_commit(
 }
 
 /// The paths two trees of one repository differ at, sorted and unique.
-fn paths_between(
+pub(super) fn paths_between(
     repo: &git2::Repository,
     from: git2::Oid,
     to: git2::Oid,

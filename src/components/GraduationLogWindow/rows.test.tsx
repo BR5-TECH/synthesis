@@ -68,7 +68,8 @@ describe("a row of the graduation log window", () => {
   });
 
   it("GLW-FR-KHGP, RUN-FR-YQAE: a milestone row has its own label and shows its summary as written", async () => {
-    const marker = '{"event":"plan","milestones":["Read","Write"]}';
+    const marker =
+      '{"event":"milestones","milestones":[{"title":"Read","status":"done","since":"2026-09-06T09:00:00Z"}],"now":null}';
     backend.answer = () =>
       makeLogPage({
         status: "available",

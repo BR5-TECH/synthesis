@@ -9609,6 +9609,7 @@ dependencies = [
  "fastembed",
  "fontdb 0.24.0",
  "futures-util",
+ "getrandom 0.3.4",
  "git2",
  "hf-hub",
  "http",

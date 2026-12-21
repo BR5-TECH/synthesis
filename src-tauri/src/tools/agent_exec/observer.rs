@@ -49,9 +49,9 @@ pub(super) struct LaunchObserver<'a, S: LogSink + Clone + Send + Sync + 'static>
     /// **sink is unaffected**: the turn stays watchable in the run's own
     /// activity stream.
     pub(super) logs_activity: bool,
-    /// EAC-FR-HRTK, EAC-FR-QLMD: the milestone state of this call, present for
-    /// the four kinds of turn that announce milestones.
-    pub(super) milestones: Option<std::sync::Mutex<milestone::MilestoneState>>,
+    /// EAC-FR-HRTK / EAC-FR-ZNBD: the served milestone tools of this launch,
+    /// whose snapshots become `milestone` activities.
+    pub(super) milestones: Option<Arc<crate::tools::milestone_tool::MilestoneTools>>,
     pub(super) vendor: String,
     pub(super) container: String,
     /// One per channel, holding the tail of an unterminated piece.
@@ -117,7 +117,12 @@ impl<'a, S: LogSink + Clone + Send + Sync + 'static> LaunchObserver<'a, S> {
             at: event.at.clone(),
             channel: event.channel,
             kind: event.kind,
-            summary: descriptor::summary_line(&event.summary),
+            // EAC-FR-ZNBD: a milestone snapshot keeps its own, larger bound.
+            summary: if event.kind == descriptor::ActivityKind::Milestone.as_str() {
+                descriptor::milestone_summary(&event.summary)
+            } else {
+                descriptor::summary_line(&event.summary)
+            },
         };
         if let Err(failure) = durable.record(activity) {
             logging::log_error(
@@ -161,11 +166,7 @@ impl<'a, S: LogSink + Clone + Send + Sync + 'static> LaunchObserver<'a, S> {
                 kind: descriptor::ActivityKind::Diagnostic,
                 summary: descriptor::summary_line(&masked),
             },
-            runtime::StreamChannel::Stdout => match self.read_stdout(&masked) {
-                Some(read) => read,
-                // EAC-FR-HTSN: every line of the message became a milestone.
-                None => return,
-            },
+            runtime::StreamChannel::Stdout => self.descriptor.activity(&masked),
         };
         let (payload, payload_truncated) = bounded_payload(&masked);
         self.emit(AgentActivityEvent {
@@ -178,34 +179,14 @@ impl<'a, S: LogSink + Clone + Send + Sync + 'static> LaunchObserver<'a, S> {
         });
     }
 
-    /// EAC-FR-HRTK / EAC-FR-HTSN: one masked stdout line read as an activity,
-    /// after the milestone markers in its agent text became activities of
-    /// their own. `None` where nothing of the message is left to report.
-    fn read_stdout(&self, masked: &str) -> Option<descriptor::VendorActivity> {
-        let Some(state) = self.milestones.as_ref() else {
-            return Some(self.descriptor.activity(masked));
-        };
-        let texts = std::cell::RefCell::new(Vec::<String>::new());
-        let read = self.descriptor.activity_filtered(masked, &|text| {
-            texts.borrow_mut().push(text.to_string());
-            text.to_string()
-        });
-        let texts = texts.into_inner();
-        if !texts.iter().any(|text| text.contains("SYNTHESIS_MILESTONE")) {
-            return Some(read);
-        }
-        let scanned: Vec<(Vec<milestone::Marker>, String)> = {
-            let mut held = match state.lock() {
-                Ok(held) => held,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            texts.iter().map(|text| held.scan(text)).collect()
-        };
-        if scanned.iter().all(|(markers, _)| markers.is_empty()) {
-            return Some(read);
-        }
-        for marker in scanned.iter().flat_map(|(markers, _)| markers) {
-            let summary = marker.summary();
+    /// EAC-FR-ZNBD / EAC-FR-RGWY: each milestone snapshot the served tools
+    /// queued becomes one `milestone` activity, in the order of the calls.
+    /// Called before each observed line, so a snapshot stands next to the tool
+    /// call that gave it.
+    pub(super) fn deliver_milestones(&self) {
+        let Some(tools) = self.milestones.as_ref() else { return };
+        for snapshot in tools.take_snapshots() {
+            let summary = descriptor::milestone_summary(&self.mask(&snapshot));
             self.emit(AgentActivityEvent {
                 at: crate::notes::now_rfc3339(),
                 channel: runtime::StreamChannel::Stdout.as_str(),
@@ -215,19 +196,6 @@ impl<'a, S: LogSink + Clone + Send + Sync + 'static> LaunchObserver<'a, S> {
                 payload_truncated: false,
             });
         }
-        let rests: Vec<String> = scanned.into_iter().map(|(_, rest)| rest).collect();
-        let next = std::cell::Cell::new(0usize);
-        let stripped = self.descriptor.activity_filtered(masked, &|_| {
-            let at = next.get();
-            next.set(at + 1);
-            rests.get(at).cloned().unwrap_or_default()
-        });
-        if stripped.kind == descriptor::ActivityKind::Message
-            && rests.iter().all(|rest| rest.trim().is_empty())
-        {
-            return None;
-        }
-        Some(stripped)
     }
 
     pub(super) fn secret_refs(&self) -> Vec<&str> {
@@ -245,6 +213,7 @@ impl<'a, S: LogSink + Clone + Send + Sync + 'static> runtime::StreamObserver
     for LaunchObserver<'a, S>
 {
     fn line(&self, channel: runtime::StreamChannel, bytes: &[u8], whole: bool) {
+        self.deliver_milestones();
         let mut held = match self.carry.lock() {
             Ok(held) => held,
             // A poisoned lock means a previous call panicked mid-observation.

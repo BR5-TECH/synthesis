@@ -61,7 +61,6 @@ pub(super) async fn prompts<S: LogSink + Clone + Send + Sync + 'static>(
     loop {
         state.begin_prompt();
         let prompted = prompt(connection, &state.stop, session_id, blocks, grace, inbox).await;
-        state.emitter.flush_message();
         let message = match prompted {
             // RST-FR-HQZO: the interrupted prompt returned, so the message
             // goes next. A prompt that did not return ends the turn.

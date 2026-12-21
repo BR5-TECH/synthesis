@@ -51,9 +51,6 @@ fn is_agent(message: &Value) -> bool {
 pub(super) struct Observed {
     pub kind: ActivityKind,
     pub summary: String,
-    /// The text that is scanned for milestone markers, where the event held
-    /// agent text.
-    pub text: Option<String>,
 }
 
 /// The task as the stream told it.
@@ -130,7 +127,6 @@ impl TaskView {
             return Observed {
                 kind: ActivityKind::Started,
                 summary: format!("The agent works on task {task}"),
-                text: text_option,
             };
         }
         if changed && is_terminal(&state) {
@@ -138,16 +134,13 @@ impl TaskView {
                 Some(text) => format!("Task {task} ended: {}: {text}", readable(&state)),
                 None => format!("Task {task} ended: {}", readable(&state)),
             };
-            return Observed { kind: ActivityKind::Finished, summary, text: text_option };
+            return Observed { kind: ActivityKind::Finished, summary };
         }
         match text_option {
-            Some(text) => {
-                Observed { kind: ActivityKind::Message, summary: text.clone(), text: Some(text) }
-            }
+            Some(text) => Observed { kind: ActivityKind::Message, summary: text },
             None => Observed {
                 kind: ActivityKind::Unrecognized,
                 summary: format!("Task {task} is {}", readable(&state)),
-                text: None,
             },
         }
     }
@@ -171,7 +164,7 @@ impl TaskView {
             Some((_, held)) => *held = artifact.clone(),
             None => self.artifacts.push((id, artifact.clone())),
         }
-        Observed { kind: ActivityKind::ToolResult, summary: format!("Artifact {name}"), text: None }
+        Observed { kind: ActivityKind::ToolResult, summary: format!("Artifact {name}") }
     }
 
     /// EAA-FR-HUVA, EAA-FR-RFKO: take one `StreamResponse`. It holds exactly
@@ -181,7 +174,6 @@ impl TaskView {
         let unrecognized = || Observed {
             kind: ActivityKind::Unrecognized,
             summary: "An event that this build does not read".to_string(),
-            text: None,
         };
         let present: Vec<&str> = ["task", "message", "statusUpdate", "artifactUpdate"]
             .into_iter()
@@ -237,7 +229,7 @@ impl TaskView {
                 if text.is_empty() {
                     return unrecognized();
                 }
-                Observed { kind: ActivityKind::Message, summary: text.clone(), text: Some(text) }
+                Observed { kind: ActivityKind::Message, summary: text }
             }
         }
     }
@@ -283,7 +275,6 @@ mod tests {
         let said = view.observe(&status("t1", WORKING, Some("Reading the code.")));
         assert_eq!(said.kind, ActivityKind::Message);
         assert_eq!(said.summary, "Reading the code.");
-        assert_eq!(said.text.as_deref(), Some("Reading the code."));
         let artifact = view.observe(&json!({ "artifactUpdate": {
             "taskId": "t1", "contextId": "ctx",
             "artifact": { "artifactId": "a1", "name": "result", "parts": [{ "data": {} }] }

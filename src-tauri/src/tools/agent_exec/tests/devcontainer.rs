@@ -178,6 +178,7 @@ fn run_dev_with(
             activity: None,
             durable_output: None,
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ));
     let calls = recording.calls.lock().unwrap().clone();

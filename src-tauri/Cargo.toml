@@ -102,6 +102,14 @@ async-trait = "0.1"
 # `ApiErrorContext.status` is an `http::StatusCode`, which the probe maps onto
 # the shared refused-versus-unreachable distinction.
 http = "1"
+# AME-agent-mcp-endpoint.md: the HTTP server of the agent MCP endpoint, which
+# an agentic CLI in a container or a VM calls back into during its turn. The
+# tests of MCS and MCT serve a test MCP server with the same crates.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+# AME-FR-XLJK: the 32 random bytes of a launch grant's token.
+getrandom = "0.3"
 # CVL-FR-TQRD: the body type of the HTTP client `rig` is given, which the
 # Custom gateway repair wraps.
 bytes = "1"
@@ -286,9 +294,6 @@ tokio = { version = "1", features = ["test-util"] }
 # MCS-FR-BYBA, MCT-FR-OSXG: the tests connect to a real MCP server that runs
 # in the test process, over an in-memory pipe and over Streamable HTTP.
 rmcp = { version = "3.10", default-features = false, features = ["client", "server", "macros", "transport-streamable-http-server"] }
-hyper-util = { version = "0.1", features = ["tokio"] }
-hyper = { version = "1", features = ["server", "http1"] }
-http-body-util = "0.1"
 tower-service = "0.3"
 
 # NTD-notification-delivery.md: the OS notification centre this module posts

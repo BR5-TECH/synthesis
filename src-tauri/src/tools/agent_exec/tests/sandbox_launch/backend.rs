@@ -71,6 +71,7 @@ fn launch_with(
             activity: None,
             durable_output: None,
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ))
 }

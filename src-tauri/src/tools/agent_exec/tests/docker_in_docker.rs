@@ -65,8 +65,8 @@ fn an_enabled_launch_adds_the_socket_and_its_group_only() {
         mounts.contains(&format!("type=bind,source={socket},target=/var/run/docker.sock")),
         "{mounts:?}"
     );
-    // The workspace, the session directory and the socket.
-    assert_eq!(mounts.len(), 3, "{mounts:?}");
+    // The workspace, the session directory, the launch files, and the socket.
+    assert_eq!(mounts.len(), 4, "{mounts:?}");
 
     assert_eq!(flag_values(&recorded.argv, "--group-add"), vec!["0".to_string()]);
     assert!(flag_values(&recorded.argv, "--add-host").is_empty());

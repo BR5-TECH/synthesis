@@ -1,23 +1,33 @@
 /**
  * The milestone list of a run's current turn
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-WQHM,
- * GRU-FR-TBNE, GRU-FR-CYDK, GRU-FR-JDZX, GRU-FR-PZGA).
+ * GRU-FR-TBNE, GRU-FR-CYDK, GRU-FR-PZGA, GRU-FR-PCRJ, GRU-FR-VZTD).
  *
- * Pure functions of a run and of the `summary` of its `milestone` records. The
- * executor wrote each summary as one marker
- * (`../../../specifications/tools/EAC-execute-agent-cli.md` EAC-FR-ZNBD). A
+ * Pure functions of a run and of the newest `milestone` record of its turn.
+ * The executor wrote that record's summary as one milestone snapshot: the
+ * whole list the agent last gave through the milestone tool
+ * (`../../../specifications/tools/MLT-milestone-tool.md` MLT-FR-QXAY). A
  * milestone is a description for the author and decides nothing about a run.
  */
 
 import type { GraduationRun } from "../../types";
 
-/** GRU-FR-CYDK: the four states one milestone shows. */
-export type MilestoneState = "pending" | "active" | "done" | "unknown";
+/** GRU-FR-CYDK: the five states one milestone shows. */
+export type MilestoneState = "pending" | "active" | "done" | "skipped" | "unknown";
 
-/** One milestone of the plan, with the state its markers give it. */
+/** One milestone of the snapshot, with the state it shows. */
 export interface Milestone {
   title: string;
   state: MilestoneState;
+  /** MLT-FR-WKVE: when the milestone got its status, in epoch milliseconds. */
+  sinceMs: number | null;
+}
+
+/** GRU-FR-PZGA: the list one snapshot gives. */
+export interface MilestoneView {
+  milestones: Milestone[];
+  /** GRU-FR-NPQY: what the agent said it does, or null. */
+  now: string | null;
 }
 
 /** GRU-FR-TBNE: the phase and the pass of the turn a run's list shows. */
@@ -37,9 +47,6 @@ export const MESSAGE_KIND = "message";
  * line reads it with `message`, so the newer of the two is the line.
  */
 export const EXCHANGE_KIND = "exchange";
-
-/** GRU-FR-WQHM: the largest plan the executor delivers (EAC-FR-VCBJ). */
-const MAX_TITLES = 5;
 
 /**
  * GRU-FR-TBNE: the turn whose milestones a run shows, or null where the run has
@@ -74,13 +81,16 @@ export function turnHasEnded(run: GraduationRun): boolean {
   return run.state !== "working" && run.state !== "reviewing";
 }
 
-type Marker =
-  | { event: "plan"; titles: string[] }
-  | { event: "start"; index: number }
-  | { event: "done"; index: number };
+const STATUSES = ["pending", "in_progress", "done", "skipped"] as const;
+type Status = (typeof STATUSES)[number];
 
-/** GRU-FR-ELDK: one summary read as a marker, or null where it is not one. */
-function readMarker(summary: string): Marker | null {
+/**
+ * GRU-FR-PZGA, GRU-FR-ELDK, GRU-FR-CYDK, GRU-FR-FHLE, GRU-FR-NKDU: the list one
+ * snapshot gives, or null where the summary is no snapshot or holds no
+ * milestone. When `ended` is true, each milestone that is neither done nor
+ * skipped is unknown.
+ */
+export function milestonesFromSnapshot(summary: string, ended: boolean): MilestoneView | null {
   let value: unknown;
   try {
     value = JSON.parse(summary);
@@ -89,63 +99,68 @@ function readMarker(summary: string): Marker | null {
   }
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
-  if (record.event === "plan") {
-    const titles = record.milestones;
-    if (
-      !Array.isArray(titles) ||
-      titles.length < 1 ||
-      titles.length > MAX_TITLES ||
-      !titles.every((title) => typeof title === "string" && title.trim() !== "")
-    ) {
-      return null;
-    }
-    return { event: "plan", titles: titles as string[] };
+  if (record.event !== "milestones" || !Array.isArray(record.milestones)) return null;
+  const milestones: Milestone[] = [];
+  for (const item of record.milestones as unknown[]) {
+    if (typeof item !== "object" || item === null) return null;
+    const { title, status, since } = item as Record<string, unknown>;
+    if (typeof title !== "string" || title.trim() === "") return null;
+    if (!(STATUSES as readonly unknown[]).includes(status)) return null;
+    const parsed = typeof since === "string" ? Date.parse(since) : Number.NaN;
+    milestones.push({
+      title,
+      state: stateOf(status as Status, ended),
+      sinceMs: Number.isNaN(parsed) ? null : parsed,
+    });
   }
-  if (record.event === "start" || record.event === "done") {
-    const index = record.index;
-    if (typeof index !== "number" || !Number.isInteger(index) || index < 1) return null;
-    return { event: record.event, index };
-  }
-  return null;
+  if (milestones.length === 0) return null;
+  const now = typeof record.now === "string" && record.now.trim() !== "" ? record.now : null;
+  return { milestones, now };
+}
+
+function stateOf(status: Status, ended: boolean): MilestoneState {
+  if (status === "done") return "done";
+  if (status === "skipped") return "skipped";
+  if (ended) return "unknown";
+  return status === "in_progress" ? "active" : "pending";
+}
+
+/** GRU-FR-NPQY: the `now` line of a snapshot, or null. */
+export function nowOfSnapshot(summary: string): string | null {
+  return milestonesFromSnapshot(summary, false)?.now ?? null;
 }
 
 /**
- * GRU-FR-PZGA, GRU-FR-CYDK, GRU-FR-FHLE: the milestones the summaries give, in
- * plan order, or null where no valid plan stands.
- *
- * `summaries` are in the order of the records' `sequence`. When `ended` is true,
- * each milestone that is not done is unknown.
+ * GRU-FR-PCRJ, GRU-FR-VZTD: a span of time in words, in whole minutes, with
+ * "under 1 min" below one minute.
  */
-export function milestonesFrom(summaries: string[], ended: boolean): Milestone[] | null {
-  let titles: string[] | null = null;
-  let started: boolean[] = [];
-  let done: boolean[] = [];
-  for (const summary of summaries) {
-    const marker = readMarker(summary);
-    if (marker === null) continue;
-    if (marker.event === "plan") {
-      // GRU-FR-PZGA: a plan after the first comes from a later call of the same
-      // phase and pass, so it replaces the plan and starts every milestone over.
-      titles = marker.titles;
-      started = titles.map(() => false);
-      done = titles.map(() => false);
-      continue;
-    }
-    if (titles === null || marker.index > titles.length || done[marker.index - 1]) continue;
-    if (marker.event === "start") {
-      started[marker.index - 1] = true;
-      // GRU-FR-JDZX: a start marker makes each earlier milestone done.
-      for (let earlier = 0; earlier < marker.index - 1; earlier += 1) done[earlier] = true;
-    } else done[marker.index - 1] = true;
+export function minutesLabel(fromMs: number, toMs: number): string {
+  const minutes = Math.floor(Math.max(0, toMs - fromMs) / 60_000);
+  if (minutes < 1) return "under 1 min";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+/** GRU-FR-PAQZ: the longest list that shows every milestone without a fold. */
+export const FOLD_ABOVE = 8;
+
+/**
+ * GRU-FR-PAQZ: how many milestones at the start of a long list fold into one
+ * row: the done and skipped ones before the first that is neither. Zero for a
+ * list of 8 or fewer.
+ */
+export function foldedCount(milestones: readonly Milestone[]): number {
+  if (milestones.length <= FOLD_ABOVE) return 0;
+  let at = 0;
+  while (
+    at < milestones.length &&
+    (milestones[at].state === "done" || milestones[at].state === "skipped")
+  ) {
+    at += 1;
   }
-  if (titles === null) return null;
-  return titles.map((title, at) => {
-    let state: MilestoneState;
-    if (done[at]) state = "done";
-    else if (ended) state = "unknown";
-    else state = started[at] ? "active" : "pending";
-    return { title, state };
-  });
+  return at;
 }
 
 /** GRU-FR-CYDK: the state in words, for the row and its accessible name. */
@@ -157,6 +172,8 @@ export function milestoneStateLabel(state: MilestoneState): string {
       return "Active";
     case "done":
       return "Done";
+    case "skipped":
+      return "Skipped";
     case "unknown":
       return "Unknown";
   }

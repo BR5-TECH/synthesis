@@ -12,6 +12,7 @@ use tauri::Manager;
 pub mod agent_activity;
 pub mod agent_conversations;
 pub mod agent_groups;
+pub mod agent_mcp;
 pub mod agent_protocols;
 pub mod agent_surfaces;
 pub mod agentic;

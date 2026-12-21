@@ -642,7 +642,7 @@ fn the_oauth_token_reaches_one_container_environment_only() {
     let recorded = runtime.only_run();
 
     assert_eq!(recorded.env.get("CLAUDE_CODE_OAUTH_TOKEN").map(String::as_str), Some(SAMPLE_TOKEN));
-    assert_eq!(recorded.env.len(), 1, "no other variable carries it");
+    assert_eq!(env_without_token(&recorded.env), 1, "no other variable carries it");
 
     // Not in the argv: the vector names the *variable*, which is not a secret.
     assert!(!recorded.argv.iter().any(|a| a.contains(SAMPLE_TOKEN)));
@@ -655,7 +655,7 @@ fn the_oauth_token_reaches_one_container_environment_only() {
     let codex = harness_for("codex");
     let codex_runtime = RecordingRuntime::replying(&codex_stdout(&envelope_json("success")));
     run(&codex, codex_runtime.clone(), task("go")).expect("runs");
-    assert!(codex_runtime.only_run().env.is_empty());
+    assert_eq!(env_without_token(&codex_runtime.only_run().env), 0);
 }
 
 /// EAC-FR-ZKMR, EAC-FR-40, EAC-FR-13, EAC-FR-16, EAC-FR-31 — the Codex mount is read/write and addressed by `CODEX_HOME`, and

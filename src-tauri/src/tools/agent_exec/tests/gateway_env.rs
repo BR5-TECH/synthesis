@@ -46,7 +46,7 @@ fn a_gateway_launch_passes_every_variable_by_name() {
         !recorded.env.contains_key("CLAUDE_CODE_OAUTH_TOKEN"),
         "the subscription token is not used in this mode"
     );
-    assert_eq!(recorded.env.len(), 5);
+    assert_eq!(env_without_token(&recorded.env), 5);
 
     let argv = recorded.argv.join(" ");
     for name in ["ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_API_KEY", "HTTPS_PROXY"] {
@@ -66,6 +66,8 @@ fn a_gateway_launch_passes_every_variable_by_name() {
         .windows(2)
         .filter(|pair| pair[0] == "--env" && !pair[1].contains('='))
         .map(|pair| pair[1].as_str())
+        // EAC-FR-AOOJ: the token of the served tools is named too.
+        .filter(|name| *name != crate::agent_mcp::TOKEN_ENV)
         .collect();
     assert_eq!(
         named,
@@ -77,7 +79,8 @@ fn a_gateway_launch_passes_every_variable_by_name() {
             "HTTPS_PROXY",
         ]
     );
-    assert_eq!(recorded.argv.iter().filter(|a| *a == "--mount").count(), 2);
+    // The workspace, the session directory, and the launch files (EAC-FR-AXJP).
+    assert_eq!(recorded.argv.iter().filter(|a| *a == "--mount").count(), 3);
 
     // EAC-FR-15, EAC-FR-29: nothing the launch logged carries a value.
     let page = super::super::log_buffer()
@@ -221,7 +224,7 @@ fn a_gateway_only_configuration_launches_and_logs_the_variable_names() {
     assert_eq!(value("ANTHROPIC_BEDROCK_BASE_URL"), Some(GATEWAY_URL));
     assert_eq!(value("ANTHROPIC_AUTH_TOKEN"), Some(GATEWAY_TOKEN));
     assert!(!recorded.env.contains_key("ANTHROPIC_BASE_URL"));
-    assert_eq!(recorded.env.len(), 4);
+    assert_eq!(env_without_token(&recorded.env), 4);
 
     // The launch record of this container names the variables and nothing more.
     let container = recorded
@@ -244,7 +247,7 @@ fn a_gateway_only_configuration_launches_and_logs_the_variable_names() {
         .expect("the launch record of this container");
     assert_eq!(
         start.fields.get("variables").and_then(|v| v.as_str()),
-        Some("CLAUDE_CODE_USE_BEDROCK,CLAUDE_CODE_SKIP_BEDROCK_AUTH,ANTHROPIC_BEDROCK_BASE_URL,ANTHROPIC_AUTH_TOKEN")
+        Some("CLAUDE_CODE_USE_BEDROCK,CLAUDE_CODE_SKIP_BEDROCK_AUTH,ANTHROPIC_BEDROCK_BASE_URL,ANTHROPIC_AUTH_TOKEN,SYNTHESIS_MCP_TOKEN")
     );
     let rendered = serde_json::to_string(&start).expect("serialise");
     for value in [GATEWAY_TOKEN, GATEWAY_URL] {

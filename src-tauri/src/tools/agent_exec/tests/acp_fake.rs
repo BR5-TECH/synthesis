@@ -542,6 +542,7 @@ fn run_turn_on(
         activity: Some(activity.clone()),
         durable_output: None,
         supplementary_mount: None,
+        milestone_seed: None,
     };
     adjust(&mut request);
     let executor = AgentCliExecutor::new(RecordingRuntime::replying(""))

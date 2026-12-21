@@ -117,6 +117,12 @@ pub(super) async fn execute<R: tauri::Runtime>(
         // GXD-FR-IOZU / GLG-FR-QKVI: the record of what the agent did, which
         // the executor must deliver durably and acknowledged.
         durable_output: Some(durable_sink(app, run, part)),
+        // GXD-FR-XEFV: the turn continues the milestones its phase and pass
+        // already show. A turn that attaches no served tools ignores it.
+        milestone_seed: turn_kind
+            .announces_milestones()
+            .then(|| logs::milestone_seed::milestone_seed(app, run, source_producer(part)))
+            .flatten(),
     };
     // GXD-FR-CYIW / GRD-FR-NHRY: the interval is the turn's own execution, from
     // the moment it is dispatched to the moment it returns. Held on this stack,

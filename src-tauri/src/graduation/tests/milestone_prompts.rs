@@ -20,9 +20,10 @@ fn instruction(source: &str) -> String {
     crate::prompts::instruction_text(source)
 }
 
-/// GRL-FR-KWPT, GRL-FR-LCBJ, GRL-FR-PCRD, GRL-FR-BZMH, GRL-FR-DJPE, GRL-FR-NDRY — each of the four
-/// instructions carries the block: the first message, the move to the next milestone, the last
-/// done marker, the format with its full example, the display-only statement, and no deliverable.
+/// GRL-FR-KWPT, GRL-FR-LCBJ, GRL-FR-PCRD, GRL-FR-BZMH, GRL-FR-DJPE, GRL-FR-NDRY, GRL-FR-MRYO,
+/// GRL-FR-KRTI — each of the four instructions carries the block: the two tools, the whole list in
+/// each call, the moments of a call, plan changes, the continued turn, the subagents and the
+/// reminder, a refused call, a missing tool, the limits, the example, and no deliverable.
 #[test]
 fn each_of_the_four_instructions_carries_the_milestone_block() {
     for (name, source) in sources() {
@@ -30,35 +31,36 @@ fn each_of_the_four_instructions_carries_the_milestone_block() {
         let block = driver::prompts::prompt_section(&text, "Milestones")
             .unwrap_or_else(|| panic!("{name} has no milestone block"));
         for needed in [
-            "SYNTHESIS_MILESTONE",
-            r#"{"event":"plan","milestones":["#,
-            r#"{"event":"start","index":1}"#,
-            r#"{"event":"done","index":1}"#,
-            r#"{"event":"start","index":2}"#,
-            r#"{"event":"done","index":3}"#,
-            "3 to 5",
-            "Before any other work",
-            "first text message",
-            "the start marker of milestone 1",
-            "move to the next milestone",
-            "the done marker of the milestone you finished and the start marker of the next one",
-            "before you start the work of the next milestone",
-            "before you report",
-            "Before each progress message",
-            "A start marker marks every earlier milestone done",
-            "an earlier call of this pass",
-            "write the start marker of the milestone you are in",
-            "on its own line",
-            "final result document",
+            "`update_milestones`",
+            "`read_milestones`",
+            "`synthesis` MCP server",
+            "first short look at the task",
+            "name the parts of this task, not generic steps",
+            "as many as the task needs",
+            "the whole list",
+            "`pending`, `in_progress`, `done`, or `skipped`",
+            "each time a milestone starts or ends, and each time the plan changes",
+            "`now`",
+            "every few minutes",
+            "add, remove, rename, split, or skip",
+            "true at every moment",
+            "Do not write it at the end",
+            "call `read_milestones` first and continue that list",
+            "Your subagents do not call them",
+            "comes from the Synthesis application",
+            "correct the arguments, and call again",
+            "not in your tool set",
+            "depends on it to see your progress",
             "for display only",
-            "ignores a marker it cannot read",
-            "depends on them",
-            "write every marker",
             "changes no state, no stage, and no verdict",
-            "50 characters",
+            "120 characters",
+            "300",
+            r#""status": "in_progress""#,
+            r#""status": "skipped""#,
         ] {
             assert!(block.contains(needed), "{name} block lacks `{needed}`");
         }
+        assert!(!block.contains("SYNTHESIS_MILESTONE"), "{name} block holds a text marker");
         for deliverable in ["specification", "write a test", "implementation"] {
             assert!(!block.contains(deliverable), "{name} block names a deliverable");
         }
@@ -70,6 +72,35 @@ fn each_of_the_four_instructions_carries_the_milestone_block() {
     }
 }
 
+/// GRL-FR-DJPE, MLT-FR-WCYX — the example call of each block is a call the milestone tool
+/// accepts: four milestones, one of each status, and a `now` line.
+#[test]
+fn the_example_of_each_block_is_an_accepted_call() {
+    use crate::agent_mcp::{ServedTools, ToolAnswer};
+    use crate::tools::milestone_tool::{MilestoneStatus, MilestoneTools};
+    for (name, source) in sources() {
+        let text = instruction(source);
+        let block = driver::prompts::prompt_section(&text, "Milestones").expect("the block");
+        let example = block.split("```json").nth(1).and_then(|rest| rest.split("```").next());
+        let arguments: serde_json::Value =
+            serde_json::from_str(example.expect("an example")).expect("the example is JSON");
+        let tools = MilestoneTools::new(None);
+        let answer = tools.call("update_milestones", arguments).expect("a tool");
+        assert!(matches!(answer, ToolAnswer::Data(_)), "{name}: {answer:?}");
+        let state = tools.state();
+        assert_eq!(state.milestones.len(), 4, "{name}");
+        for status in [
+            MilestoneStatus::Pending,
+            MilestoneStatus::InProgress,
+            MilestoneStatus::Done,
+            MilestoneStatus::Skipped,
+        ] {
+            assert_eq!(state.milestones.iter().filter(|m| m.status == status).count(), 1, "{name}");
+        }
+        assert!(state.now.is_some(), "{name}");
+    }
+}
+
 /// GRL-FR-LCSB — the other instructions and `refusals.md` carry no block.
 #[test]
 fn the_other_instructions_carry_no_milestone_block() {
@@ -78,7 +109,8 @@ fn the_other_instructions_carry_no_milestone_block() {
         include_str!("../../../../resources/prompts/graduation/pr-summary.md"),
         include_str!("../../../../resources/prompts/graduation/refusals.md"),
     ] {
-        assert!(!instruction(source).contains("SYNTHESIS_MILESTONE"));
+        assert!(!instruction(source).contains("## Milestones"));
+        assert!(!instruction(source).contains("update_milestones"));
     }
 }
 
@@ -88,7 +120,7 @@ fn an_instruction_without_its_block_keeps_every_other_section() {
     for (name, source) in sources() {
         let text = instruction(source);
         let stripped = driver::prompts::without_milestones(&text);
-        assert!(!stripped.contains("SYNTHESIS_MILESTONE"), "{name}");
+        assert!(!stripped.contains("update_milestones"), "{name}");
         assert!(!stripped.contains("## Milestones"), "{name}");
         let headings = |t: &str| -> Vec<String> {
             t.lines().filter(|l| l.starts_with("## ")).map(str::to_string).collect()
@@ -120,10 +152,10 @@ fn a_correction_turn_carries_no_milestone_block() {
     assert_eq!(run.state, GraduationRunState::Completed);
 
     let work = dispatch.of_part("work");
-    assert!(work[0].instruction.contains("SYNTHESIS_MILESTONE"));
+    assert!(work[0].instruction.contains("## Milestones"));
     let review = dispatch.of_part("review");
     assert_eq!(review.len(), 2);
-    assert!(review[0].instruction.contains("SYNTHESIS_MILESTONE"));
-    assert!(!review[1].instruction.contains("SYNTHESIS_MILESTONE"));
+    assert!(review[0].instruction.contains("## Milestones"));
+    assert!(!review[1].instruction.contains("## Milestones"));
     assert!(review[1].instruction.contains("## What you have been given"));
 }

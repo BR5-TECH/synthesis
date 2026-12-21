@@ -82,6 +82,14 @@ fn claude_codes_generated_invocation_is_exactly_the_descriptor() {
 
     // EAC-FR-31: the session-state mount and the variable that addresses it.
     let sessions = harness.session_state_dir("claude_code");
+    let vendor_files = recorded
+        .container
+        .as_ref()
+        .and_then(|c| c.mounts.iter().find(|m| m.target == "/opt/synthesis/vendor"))
+        .map(|m| m.source.clone())
+        .expect("the launch files");
+    assert!(vendor_files
+        .ends_with(&descriptor::launch_files_digest(&descriptor::CLAUDE_CODE.launch_files())));
 
     assert_eq!(
         recorded.argv,
@@ -105,8 +113,14 @@ fn claude_codes_generated_invocation_is_exactly_the_descriptor() {
             format!("type=bind,source={source},target={source}"),
             "--mount".into(),
             format!("type=bind,source={sessions},target=/home/agent/.claude"),
+            // EAC-FR-BOXF / EAC-FR-AXJP: the reminder script, read-only.
+            "--mount".into(),
+            format!("type=bind,source={vendor_files},target=/opt/synthesis/vendor,readonly"),
             "--env".into(),
             "CLAUDE_CODE_OAUTH_TOKEN".into(),
+            // EAC-FR-AOOJ: the token of the served tools, by name.
+            "--env".into(),
+            "SYNTHESIS_MCP_TOKEN".into(),
             "--env".into(),
             "CLAUDE_CONFIG_DIR=/home/agent/.claude".into(),
             // EAC-FR-WQNH: the CLI's two Bash timeouts.
@@ -125,6 +139,9 @@ fn claude_codes_generated_invocation_is_exactly_the_descriptor() {
             "bypassPermissions".into(),
             "--session-id".into(),
             session_id,
+            // CCP-FR-GIKN: the served tools.
+            "--mcp-config".into(),
+            docker_served_tools_config(),
         ]
     );
 
@@ -156,7 +173,8 @@ fn codexs_generated_invocation_carries_its_own_contract() {
 
     let recorded = runtime.only_run();
     let image = test_image_reference("codex");
-    let vendor_tail = &recorded.argv[recorded.argv.iter().position(|a| *a == image).unwrap() + 1..];
+    let argv = without_served_tools(&recorded.argv);
+    let vendor_tail = &argv[argv.iter().position(|a| *a == image).unwrap() + 1..];
 
     assert_eq!(
         vendor_tail,
@@ -176,7 +194,7 @@ fn codexs_generated_invocation_carries_its_own_contract() {
     // Codex authenticates through a mounted login directory, never an
     // environment variable carrying a secret — the Claude token variable is
     // absent entirely, and the only variable set names the mount itself.
-    assert!(recorded.env.is_empty());
+    assert_eq!(env_without_token(&recorded.env), 0);
     assert!(!recorded.argv.contains(&"CLAUDE_CODE_OAUTH_TOKEN".to_string()));
     assert!(recorded.argv.iter().any(|a| a.starts_with("CODEX_HOME=")));
     // CDX-FR-23 / EAC-FR-16: the login directory is also the session directory,
@@ -330,6 +348,7 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
             activity: None,
             durable_output: None,
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ))
     .unwrap_err();
@@ -385,6 +404,7 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
             activity: None,
             durable_output: None,
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ))
     .unwrap_err();
@@ -423,6 +443,7 @@ fn an_unusable_execution_directory_is_refused_before_launch() {
                 activity: None,
                 durable_output: None,
                 supplementary_mount: None,
+                milestone_seed: None,
             },
         ))
         .unwrap_err();

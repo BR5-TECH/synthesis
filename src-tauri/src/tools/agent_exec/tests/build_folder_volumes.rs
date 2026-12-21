@@ -152,6 +152,7 @@ fn launch_with(
             durable_output: None,
             supplementary_mount,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .expect("runs");

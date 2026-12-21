@@ -229,3 +229,13 @@ correction = "Fix it."
     assert_eq!(pass.findings, [finding("One.")], "a finding with no ID");
     assert!(pass.prior_findings.is_empty() && !pass.advisory);
 }
+
+// GRL-FR-MRZL: the apply blocks say when an open plan finding is settled, a
+// rejected edit included, and that a decided one gets no second plan update.
+#[test]
+fn the_apply_blocks_say_what_a_decided_plan_finding_is() {
+    let apply = include_str!("../../../../resources/prompts/graduation/openspec-apply.md");
+    assert!(apply.contains("`resolved` where the plan now says what its correction asked for"));
+    assert!(apply.contains("with the answer `rejected` keeps the plan as it is"));
+    assert!(apply.contains("give no second plan update for it"));
+}

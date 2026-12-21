@@ -65,10 +65,28 @@ fn last_review(run: &GraduationRun) -> Vec<ProofReview> {
                     _ => "ready".to_string(),
                 },
                 rationale: pass.rationale.clone().unwrap_or_default(),
-                findings: pass.findings.clone(),
+                findings: standing_findings(run, pass),
             }]
         })
         .unwrap_or_default()
+}
+
+/// POD-FR-AGCE: what stands after the last review: the advisory remarks of the
+/// run, also one that an earlier review raised. A run recorded with no findings
+/// ledger has those of its last pass (GXD-FR-HAAE).
+fn standing_findings(
+    run: &GraduationRun,
+    pass: &crate::graduation::observability::PassRecord,
+) -> Vec<crate::graduation::ReviewFinding> {
+    let ledger = &run.checkpoint.findings;
+    if ledger.is_empty() {
+        return pass.findings.clone();
+    }
+    ledger
+        .iter()
+        .filter(|record| record.status != crate::graduation::FindingStatus::Resolved)
+        .map(|record| record.finding.clone())
+        .collect()
 }
 
 /// POD-FR-AGCE: the whole input of a proof turn of `run`, whose work stands
@@ -147,6 +165,38 @@ mod tests {
             task_input::turn_kind_for_run(&run, phases::PART_PROOF),
             crate::tools::agent_exec::TurnKind::Proof
         );
+    }
+
+    // POD-FR-AGCE, GRL-FR-ADGD: the proof turn reads the remarks that stand after
+    // the last review, an earlier one that is still not settled included, and no
+    // resolved finding.
+    #[test]
+    fn the_proof_input_holds_the_findings_that_stand() {
+        use crate::graduation::{FindingRecord, FindingStatus, ReviewFinding};
+        let mut run = GraduationRun::new_for_test("g9", "d1", "2026-12-01T09:00:00Z");
+        run.observability.open_pass(2, "Fix it.".into(), "2026-12-01T09:00:00Z".into());
+        run.observability.passes[0].verdict = Some(ReviewOutcome::Revise);
+        let record = |id: &str, status| FindingRecord {
+            pass: 1,
+            finding: ReviewFinding {
+                id: Some(id.into()),
+                severity: ReviewSeverity::Minor,
+                description: "The label is long.".into(),
+                affected_files: Vec::new(),
+                correction: "Cut it.".into(),
+                kind: None,
+            },
+            status,
+            unresolved_count: 0,
+            note: None,
+        };
+        run.checkpoint.findings =
+            vec![record("R1.1", FindingStatus::Resolved), record("R1.2", FindingStatus::Advisory)];
+        let input = compose_proof_input(&run, "c");
+        assert!(input.open_findings.is_empty(), "GRL-FR-AXSN: a work or review turn alone");
+        let findings = &input.proof.unwrap().review[0].findings;
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].id.as_deref(), Some("R1.2"));
     }
 
     // POD-FR-AGCE: the proof context travels with the proof part alone.

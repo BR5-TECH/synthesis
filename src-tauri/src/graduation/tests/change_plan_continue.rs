@@ -738,6 +738,11 @@ fn an_unresolved_plan_finding_is_routed_again() {
     let rest = rested.rest.clone().unwrap();
     let held: Vec<_> = rest.findings.iter().flatten().filter_map(|f| f.id.clone()).collect();
     assert_eq!(held, ["R1.1", "R1.2", "R1.3"]);
+    // OPU-FR-MCSG: the author reads why the finding is there again.
+    let opened = thread(&fx, &stream.id, rest.thread_id.as_deref().unwrap());
+    let body = &opened.comments[0].body;
+    assert!(body.contains("Still wrong: The table is still missing."), "{body}");
+    assert!(!body.contains("The label is wrong."), "a work finding is not listed: {body}");
     let correction = &dispatch.of_part("work")[1];
     let instruction = correction.instruction_field("loop_instruction").unwrap_or_default();
     assert!(instruction.contains("R1.1 [minor]"), "{instruction}");

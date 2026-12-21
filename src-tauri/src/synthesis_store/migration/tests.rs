@@ -266,3 +266,42 @@ fn a_merge_in_progress_blocks() {
     let base = input(&world, &primary, &store_dir, &journal, &noop, &renamed);
     assert_eq!(preflight(&base).unwrap_err().code, MERGE_IN_PROGRESS);
 }
+
+/// Make Git report no author, whatever the global configuration holds: libgit2
+/// refuses an empty name or email.
+pub(crate) fn remove_identity(world: &World) {
+    let mut config = world.repo().config().unwrap();
+    config.set_str("user.name", "").unwrap();
+    config.set_str("user.email", "").unwrap();
+    assert!(world.repo().signature().is_err(), "the fixture has no identity");
+}
+
+// SBM-FR-RHKT: a repository with no author cannot commit the copy. The blocker
+// names the cause and the action, the journal stays, and no draft is lost.
+#[test]
+fn a_missing_git_identity_blocks_the_commit_step_with_an_action_and_loses_nothing() {
+    let world = legacy_world();
+    remove_identity(&world);
+
+    let blocked = run_migration(&world).unwrap_err();
+
+    assert_eq!(blocked.code, NO_IDENTITY);
+    assert_eq!(blocked.message, "Git has no author name or email.");
+    assert_eq!(blocked.action, "Set user.name and user.email in Git, then try again.");
+    let journal = journal_path_in(&world.base, &world.repo_path);
+    assert_eq!(journal_step(&world.content, &journal).as_deref(), Some("copy"));
+    for path in [
+        ".synthesis/drafts/Core/1a0773af064-0000-5406e765/draft.toml",
+        ".synthesis/drafts/Core/1a0773af064-0000-5406e765/files/Prompt.md",
+        ".synthesis/drafts/Core/1a0773af064-0000-5406e765/history/log.jsonl",
+        ".synthesis/notes/n.md",
+        ".synthesis/project.toml",
+    ] {
+        assert!(world.repo_path.join(path).exists(), "{path} is readable in the content root");
+    }
+    let tracked_now = tracked(&world.repo(), ".synthesis/");
+    assert!(
+        tracked_now.contains(&".synthesis/project.toml".to_string()),
+        "the author's branch is not changed"
+    );
+}

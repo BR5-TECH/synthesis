@@ -50,7 +50,41 @@ pub fn mount_blocking<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 
 /// [`mount_blocking`] with the short data root named by the caller. A test
 /// names a temporary one.
+///
+/// One mount runs at a time for one project (SBM-FR-WQNB). A request that comes
+/// while a mount runs is kept, and the running mount runs once more when it
+/// ends, with the content root of that time.
 fn mount_with_base<R: tauri::Runtime>(app: &tauri::AppHandle<R>, base: Option<PathBuf>) {
+    let state = app.project_store::<SynthesisState>();
+    if !state.begin_mount() {
+        return;
+    }
+    let mut turn = MountTurn { state: &state, ended: false };
+    loop {
+        mount_once(app, base.clone());
+        if !state.finish_mount() {
+            turn.ended = true;
+            break;
+        }
+    }
+}
+
+/// Frees the gate of a mount that stopped before it ended.
+struct MountTurn<'a> {
+    state: &'a SynthesisState,
+    ended: bool,
+}
+
+impl Drop for MountTurn<'_> {
+    fn drop(&mut self) {
+        if !self.ended {
+            self.state.abandon_mount();
+        }
+    }
+}
+
+/// One decision of the mount, read from the content root of this moment.
+fn mount_once<R: tauri::Runtime>(app: &tauri::AppHandle<R>, base: Option<PathBuf>) {
     let Some(project) = app.open_project_state() else {
         return;
     };
@@ -179,6 +213,16 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
             .flatten()
     }
 
+    /// Clear the store root. A store root that was set takes the modules that
+    /// kept a root back to the content root (SBM-FR-DPJE).
+    fn clear_store_root(&self, project: &crate::project::ProjectState) {
+        let had_store = project.store_root().is_some();
+        project.set_store_root(None);
+        if had_store {
+            super::consumers::remount(self.app, project);
+        }
+    }
+
     /// The project keeps its storage in the content root.
     fn unavailable(
         &self,
@@ -186,7 +230,7 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
         project: &crate::project::ProjectState,
         reason: &str,
     ) {
-        project.set_store_root(None);
+        self.clear_store_root(project);
         state.install_worker(None);
         state.install_watch(None);
         state.set(self.app, |status| {
@@ -207,7 +251,7 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
         code: &str,
         blocker: MigrationBlocker,
     ) {
-        project.set_store_root(None);
+        self.clear_store_root(project);
         state.install_worker(None);
         self.record(
             logging::LogLevel::Warn,
@@ -408,8 +452,15 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
             );
         }
         let store_root_for_watch = store_root.clone();
+        let moved = project.store_root().as_deref() != Some(store_root.as_path());
         project.set_store_root(Some(store_root));
-        crate::project::remount_drafts_watcher(self.app, project);
+        if moved {
+            // The modules that took a root before this point hold the content
+            // root, so they take the new one (SBM-FR-DPJE).
+            super::consumers::remount(self.app, project);
+        } else {
+            crate::project::remount_drafts_watcher(self.app, project);
+        }
         let host = AppHost {
             app: self.app.clone(),
             project_key: project.slot_key(),

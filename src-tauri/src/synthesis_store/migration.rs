@@ -42,6 +42,7 @@ pub const DETACHED_HEAD: &str = "detached_head";
 pub const MERGE_IN_PROGRESS: &str = "merge_in_progress";
 pub const UNCOMMITTED_CHANGES: &str = "uncommitted_changes";
 pub const RUN_ACTIVE: &str = "run_active";
+pub const NO_IDENTITY: &str = "no_identity";
 pub const REMOTE_UNREACHABLE: &str = "remote_unreachable";
 pub const FAILED: &str = "failed";
 
@@ -99,6 +100,16 @@ pub fn run_active_blocker() -> MigrationBlocker {
         RUN_ACTIVE,
         "A run or a stream update is active.",
         "Wait until runs and updates end, then try again.",
+    )
+}
+
+/// The blocker for a repository that has no author name or email, so the commit
+/// of the copy cannot be made (SBM-FR-RHKT).
+pub fn no_identity_blocker() -> MigrationBlocker {
+    blocker(
+        NO_IDENTITY,
+        "Git has no author name or email.",
+        "Set user.name and user.email in Git, then try again.",
     )
 }
 
@@ -233,7 +244,13 @@ pub fn migrate(input: &Input<'_>) -> Result<(), MigrationBlocker> {
     begin(input, "Saving the copy on the synthesis branch");
     let store_repo = repo::open_store(input.store_dir).map_err(|e| failed(&e))?;
     crate::drafts::git_storage::ensure_git_files(&store).map_err(|e| failed(&e))?;
-    super::sync::commit_all(&store_repo).map_err(|e| failed(&e))?;
+    super::sync::commit_all(&store_repo).map_err(|reason| {
+        if reason == super::sync::REASON_NO_IDENTITY {
+            no_identity_blocker()
+        } else {
+            failed(&reason)
+        }
+    })?;
     complete(input, "commit_store")?;
 
     begin(input, "Removing the moved files from your branch");

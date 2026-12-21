@@ -118,8 +118,11 @@ pub fn ensure_worktree(fs: &fsa::FsAccess, repo: &Repository, dir: &Path) -> Res
         if fs.exists(dir) && existing.path() == dir {
             return Ok(());
         }
+        // The old directory goes with its registration only when every file of
+        // it is on the branch. Else the directory stays on disk (SBS-FR-GMXC).
+        let delete_directory = fs.exists(existing.path()) && commit_leaves_clean(existing.path());
         let mut options = git2::WorktreePruneOptions::new();
-        options.valid(true).working_tree(true).locked(true);
+        options.valid(true).working_tree(delete_directory).locked(true);
         existing.prune(Some(&mut options)).map_err(|e| format!("prune worktree: {e}"))?;
     }
     if let Some(parent) = dir.parent() {
@@ -136,6 +139,21 @@ pub fn ensure_worktree(fs: &fsa::FsAccess, repo: &Repository, dir: &Path) -> Res
     // Git directory, so a container that mounts the store elsewhere still
     // finds it.
     crate::worktree::normalize_worktree_commondir(repo, WORKTREE_NAME)
+}
+
+/// Commit what the worktree at `dir` holds, and tell whether nothing is left
+/// that the branch does not hold. A worktree that cannot be opened or committed
+/// (no identity, a broken link) gives `false`, and the caller keeps its files.
+fn commit_leaves_clean(dir: &Path) -> bool {
+    let Ok(old) = open_store(dir) else {
+        return false;
+    };
+    if super::sync::commit_all(&old).is_err() {
+        return false;
+    }
+    let mut options = git2::StatusOptions::new();
+    options.include_untracked(true).recurse_untracked_dirs(true).include_ignored(false);
+    old.statuses(Some(&mut options)).map(|found| found.is_empty()).unwrap_or(false)
 }
 
 /// Make a directory when it is not there.

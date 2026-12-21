@@ -22,10 +22,16 @@ fn canonical(path: &Path) -> PathBuf {
 
 impl Fixture {
     fn new() -> Self {
+        Self::build("")
+    }
+
+    /// A project whose content root is the folder `offset` inside its repository.
+    fn build(offset: &str) -> Self {
         let project = TempDir::new().expect("project dir");
         let store = TempDir::new().expect("store dir");
-        let root = canonical(project.path());
-        init_repo(&root);
+        let repo_root = canonical(project.path());
+        init_repo(&repo_root, offset);
+        let root = if offset.is_empty() { repo_root.clone() } else { repo_root.join(offset) };
 
         let app = tauri::test::mock_app();
         let handle = app.handle().clone();
@@ -51,6 +57,7 @@ impl Fixture {
         let state = handle.state::<crate::project::ProjectState>();
         state.set_root_with_access(root.clone(), Some(access));
         state.set_anchor(root.to_string_lossy().into_owned());
+        state.set_root_offset(PathBuf::from(offset));
         state.set_store(root);
 
         Fixture { app, project, store }
@@ -101,7 +108,7 @@ impl Fixture {
     }
 }
 
-fn init_repo(root: &Path) {
+fn init_repo(root: &Path, offset: &str) {
     let repo = git2::Repository::init(root).expect("init");
     {
         let mut config = repo.config().expect("config");
@@ -110,8 +117,9 @@ fn init_repo(root: &Path) {
         config.set_str("core.autocrlf", "false").unwrap();
     }
     std::fs::write(root.join("README.md"), "seed\n").unwrap();
-    std::fs::create_dir_all(root.join("specs")).unwrap();
-    std::fs::write(root.join("specs/a.md"), "# A\n").unwrap();
+    let content = root.join(offset);
+    std::fs::create_dir_all(content.join("specs")).unwrap();
+    std::fs::write(content.join("specs/a.md"), "# A\n").unwrap();
     let mut index = repo.index().expect("index");
     index.add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None).expect("add");
     index.write().expect("write");
@@ -277,6 +285,47 @@ fn a_redirected_save_makes_one_commit_of_one_path_on_the_stream_branch() {
         .collect();
     assert_eq!(paths, vec!["specs/a.md".to_string()]);
     assert_eq!(read(&stream.worktree().join("README.md")), "other edit\n");
+}
+
+// ERS-FR-DOWW, ERS-FR-FNXP: an id is relative to the content root. In a
+// co-located project the load, the write and the commit stay under the root
+// offset of the working copy of the stream.
+#[test]
+fn a_redirected_edit_of_a_co_located_project_stays_under_the_root_offset() {
+    let fx = Fixture::build("app");
+    let stream = fx.stream("docs");
+
+    let loaded = load_in_stream(&fx.handle(), &stream.id, "specs/a.md").expect("loaded");
+    assert_eq!(loaded.body, "# A\n");
+    save_in_stream(&fx.handle(), &stream.id, "specs/a.md", "# Changed\n").expect("saved");
+
+    assert_eq!(read(&stream.worktree().join("app/specs/a.md")), "# Changed\n");
+    assert!(!stream.worktree().join("specs/a.md").exists(), "nothing at the repository root");
+    assert_eq!(
+        read(&fx.root().join("app/specs/a.md")),
+        "# A\n",
+        "the active worktree is as it was"
+    );
+    assert_eq!(fx.commits_ahead(&stream), 1);
+    let repo = fx.repo();
+    let tip = repo
+        .find_branch(&stream.branch, git2::BranchType::Local)
+        .unwrap()
+        .get()
+        .peel_to_commit()
+        .unwrap();
+    let diff = repo
+        .diff_tree_to_tree(
+            Some(&tip.parent(0).unwrap().tree().unwrap()),
+            Some(&tip.tree().unwrap()),
+            None,
+        )
+        .unwrap();
+    let paths: Vec<String> = diff
+        .deltas()
+        .filter_map(|delta| delta.new_file().path().map(|p| p.to_string_lossy().into_owned()))
+        .collect();
+    assert_eq!(paths, vec!["app/specs/a.md".to_string()]);
 }
 
 // ERS-FR-FNXP: a save that changes nothing succeeds and adds no commit, and a

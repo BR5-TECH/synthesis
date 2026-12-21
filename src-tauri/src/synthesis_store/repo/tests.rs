@@ -129,3 +129,48 @@ fn the_store_is_absent_from_every_list_and_cannot_be_checked_out_or_deleted() {
         Some(crate::changes::ERR_UNKNOWN_BRANCH.to_string()),
     );
 }
+
+/// Register the hidden worktree at `old` and leave one uncommitted note in it.
+fn world_with_an_old_store(world: &World) -> std::path::PathBuf {
+    let repo = world.repo();
+    create_orphan_branch(&repo).unwrap();
+    let old = world.base.join("old-store");
+    ensure_worktree(world.content.access(), &repo, &old).unwrap();
+    let note = old.join(".synthesis/notes/late.md");
+    std::fs::create_dir_all(note.parent().unwrap()).unwrap();
+    std::fs::write(&note, "late\n").unwrap();
+    old
+}
+
+// SBS-FR-GMXC: a repository that moved on disk gets a new store directory. The
+// old directory is committed before its registration is pruned.
+#[test]
+fn an_old_store_directory_is_committed_before_its_registration_is_pruned() {
+    let world = World::new();
+    let old = world_with_an_old_store(&world);
+    let repo = world.repo();
+    let new_dir = world.base.join("new-store");
+
+    ensure_worktree(world.content.access(), &repo, &new_dir).unwrap();
+
+    let saved = std::fs::read_to_string(new_dir.join(".synthesis/notes/late.md"));
+    assert_eq!(saved.as_deref().ok(), Some("late\n"), "the note is on the branch");
+    assert!(!old.exists(), "a committed directory is deleted with its registration");
+}
+
+// SBS-FR-GMXC: a commit that cannot be made keeps the old directory on disk.
+#[test]
+fn an_old_store_directory_that_cannot_be_committed_stays_on_disk() {
+    let world = World::new();
+    let old = world_with_an_old_store(&world);
+    crate::synthesis_store::migration::tests::remove_identity(&world);
+    let repo = world.repo();
+    let new_dir = world.base.join("new-store");
+
+    ensure_worktree(world.content.access(), &repo, &new_dir).unwrap();
+
+    let kept = std::fs::read_to_string(old.join(".synthesis/notes/late.md"));
+    assert_eq!(kept.as_deref().ok(), Some("late\n"), "the uncommitted note is not lost");
+    assert!(open_store(&new_dir).is_ok());
+    assert_eq!(repo.find_worktree(WORKTREE_NAME).unwrap().path(), new_dir.as_path());
+}

@@ -25,6 +25,7 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 pub mod commands;
+pub mod consumers;
 pub mod migration;
 pub mod mount;
 pub mod repo;

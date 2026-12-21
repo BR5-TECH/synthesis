@@ -138,7 +138,8 @@ fn summary_of(stream: &WorkStream) -> EditRedirect {
     }
 }
 
-/// ERS-FR-QYPZ, ERS-FR-CAOS: the live stream with this id and its working copy.
+/// ERS-FR-QYPZ, ERS-FR-CAOS: the live stream with this id and the content root of
+/// its working copy.
 ///
 /// A stream that a run holds is accepted (ERS-FR-LDGX). The working copy is a
 /// directory that stands on the disk, or the stream is missing.
@@ -154,7 +155,12 @@ fn live_stream_root<R: tauri::Runtime>(
     if !access.is_dir(stream.worktree()) {
         return Err(refuse(app, message, stream_id, streams::ERR_STREAM_MISSING));
     }
-    let root = fs::RootFs::new(stream.worktree(), access);
+    // An id is relative to the content root, so a co-located project reads and
+    // writes under the root offset of the working copy, as an activation does
+    // (ERS-FR-DOWW).
+    let offset = app.open_project_state().map(|project| project.root_offset()).unwrap_or_default();
+    let root =
+        fs::RootFs::new(crate::worktree::content_root_in(&stream.worktree(), &offset), access);
     Ok((stream, root))
 }
 

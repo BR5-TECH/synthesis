@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tauri::Manager;
+use tauri::{Listener, Manager};
 
 use super::*;
 use crate::project::ProjectState;
@@ -213,4 +213,142 @@ fn a_blocker_names_what_the_author_must_do() {
     let blocker: MigrationBlocker = migration::run_active_blocker();
     assert_eq!(blocker.code, migration::RUN_ACTIVE);
     assert!(!blocker.message.is_empty() && !blocker.action.is_empty());
+}
+
+// SBM-FR-WQNB: a request that comes while a mount runs is kept, and the running
+// mount runs once more when it ends. Many requests make one more mount.
+#[test]
+fn a_request_during_a_mount_is_kept_and_runs_once_after_it() {
+    let state = SynthesisState::default();
+    assert!(state.begin_mount());
+    assert!(!state.begin_mount());
+    assert!(!state.begin_mount());
+    assert!(state.finish_mount(), "one more mount is due");
+    assert!(!state.finish_mount(), "and only one");
+    assert!(state.begin_mount(), "the gate is free again");
+    state.abandon_mount();
+    assert!(state.begin_mount(), "an abandoned mount frees the gate");
+}
+
+// SBM-FR-WQNB, SBM-FR-OTGP, SBM-FR-FMOA: two mounts that start together on a
+// legacy repository move the content once. The author's branch gets one removal
+// commit, the store root is set, and no blocker shows.
+#[test]
+fn two_mounts_at_once_move_the_drafts_once_and_show_no_blocker() {
+    let world = legacy_world();
+    let before = world.repo().head().unwrap().peel_to_commit().unwrap().id();
+    let opened = open(&world);
+    let barrier = std::sync::Barrier::new(2);
+
+    std::thread::scope(|scope| {
+        for _ in 0..2 {
+            let handle = opened.app.handle().clone();
+            let base = world.base.clone();
+            let barrier = &barrier;
+            scope.spawn(move || {
+                barrier.wait();
+                mount_with_base(&handle, Some(base));
+            });
+        }
+    });
+    opened.stop();
+
+    let repo = world.repo();
+    let head = repo.head().unwrap().peel_to_commit().unwrap();
+    assert_eq!(head.parent(0).unwrap().id(), before, "one removal commit");
+    assert!(head.message().unwrap_or("").starts_with("synthesis: move"));
+    let store_root = opened.project().store_root().expect("the store root is set");
+    assert!(store_root.join(DRAFT).exists(), "the drafts are in the store root");
+    assert!(!world.repo_path.join(DRAFT).exists());
+    let status = opened.status();
+    assert_eq!(status.migration.state, MigrationPhase::Done);
+    assert!(status.migration.blocker.is_none());
+    assert!(!journal_exists(&world));
+}
+
+// SBM-FR-DPJE: the indexes took the content root before the mount set the store
+// root. After the mount they read the store root, and the panels read again.
+#[test]
+fn the_mount_gives_the_indexes_the_store_root_and_tells_the_panels() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let world = legacy_world();
+    let opened = open(&world);
+    opened.app.manage(crate::bm25_index::Bm25Indexer::default());
+    let indexer = opened.app.state::<crate::bm25_index::Bm25Indexer>();
+    indexer.mount(&opened.project().require_root().unwrap());
+    assert_eq!(
+        indexer.root_fs().unwrap().synthesis_root().path(),
+        world.repo_path.as_path(),
+        "before the mount the indexes read the content root"
+    );
+    let changed = Arc::new(AtomicUsize::new(0));
+    let sink = changed.clone();
+    opened.app.listen(crate::drafts::DRAFTS_CHANGED, move |_| {
+        sink.fetch_add(1, Ordering::SeqCst);
+    });
+
+    opened.mount(&world);
+    opened.stop();
+
+    let store_root = opened.project().store_root().expect("the store root is set");
+    assert_eq!(indexer.root_fs().unwrap().synthesis_root().path(), store_root.as_path());
+    assert!(changed.load(Ordering::SeqCst) >= 1, "a 'drafts changed' event was emitted");
+}
+
+// SBM-FR-DPJE: the library index, the attribution baseline, and the MCP servers
+// took the content root before the mount set the store root. After the mount
+// they read `library.toml` and `project.toml` of the store root.
+#[test]
+fn the_mount_gives_the_library_and_the_mcp_servers_the_store_root() {
+    let world = legacy_world();
+    world.write(
+        ".synthesis/library.toml",
+        "[assignments.\"src/main.rs\"]\ntype = \"spec\"\nscope = \"file\"\n",
+    );
+    crate::mcp::config::save_record(
+        &crate::fs::RootFs::for_root(&world.repo_path),
+        &crate::mcp::tests::stdio_record("docs"),
+    )
+    .unwrap();
+    world.commit_all("override and server");
+    let opened = open(&world);
+    let global = tempfile::TempDir::new().unwrap();
+    opened.app.manage(crate::global_settings::GlobalSettingsStore::with_path(
+        global.path().join("synthesis.toml"),
+    ));
+    let (manager, ..) = crate::mcp::tests::test_manager();
+    opened.app.manage(manager);
+    opened.app.manage(crate::scanning::CandidateStore::default());
+    opened.app.manage(crate::scanning::AttributionBaseline::default());
+    let candidates = opened.app.state::<crate::scanning::CandidateStore>();
+    let baseline = opened.app.state::<crate::scanning::AttributionBaseline>();
+    let before = opened.project().require_root().unwrap();
+    // The index that the open built before the store root was set: it holds no
+    // override, because `library.toml` was not readable through that root.
+    candidates.index(&before);
+    candidates.update(&before, |index| index.assignments = Default::default()).unwrap();
+    assert!(candidates.index(&before).assignments.assignments.is_empty());
+    assert_eq!(baseline.current(), None);
+    assert!(opened.app.state::<crate::mcp::McpManager>().snapshot("docs").is_none());
+
+    opened.mount(&world);
+    opened.stop();
+
+    let after = opened.project().require_root().unwrap();
+    assert!(!world.repo_path.join(".synthesis/library.toml").exists(), "the file moved");
+    assert!(
+        candidates.index(&after).assignments.assignments.contains_key("src/main.rs"),
+        "the index of the fresh root resolves the override"
+    );
+    assert_eq!(
+        baseline.current(),
+        after.synthesis_root().sha256_file(crate::scanning::LIBRARY_TOML_REL).ok(),
+        "the baseline names the file of the store root"
+    );
+    assert!(baseline.current().is_some());
+    let manager = opened.app.state::<crate::mcp::McpManager>();
+    assert!(
+        manager.snapshot("docs").is_some(),
+        "the reconcile read the team record of the store root"
+    );
 }

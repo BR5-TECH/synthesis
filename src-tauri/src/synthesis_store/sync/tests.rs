@@ -231,3 +231,27 @@ fn a_fast_forward_of_a_clean_tree_moves_the_files_and_the_branch() {
     assert_eq!(std::fs::read_to_string(dir.join(".synthesis/notes/n.md")).unwrap(), "theirs\n");
     assert_eq!(commit_all(&store).unwrap(), CommitOutcome::Nothing);
 }
+
+// SBY-FR-EAIK: a note that was written after the last commit, and that the
+// remote also changes, is committed by the join and is not lost.
+#[test]
+fn a_join_keeps_an_uncommitted_note_that_the_remote_also_changes() {
+    let (world, dir) = with_store();
+    let repo = world.repo();
+    let bare = add_bare_remote(&repo, world.dir.path());
+    let store = open_store(&dir).unwrap();
+    write_in(&dir, ".synthesis/notes/n.md", "base\n");
+    commit_all(&store).unwrap();
+    assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
+    colleague_pushes(&bare, world.dir.path(), ".synthesis/notes/n.md", "theirs\n");
+    crate::synthesis_store::repo::fetch_branch(&store, "origin", None).unwrap();
+    write_in(&dir, ".synthesis/notes/late.md", "late\n");
+    write_in(&dir, ".synthesis/notes/n.md", "mine\n");
+
+    let outcome = join_remote(&store, "origin").unwrap();
+
+    assert!(matches!(outcome, JoinOutcome::Merged | JoinOutcome::Conflict), "{outcome:?}");
+    assert_eq!(std::fs::read_to_string(dir.join(".synthesis/notes/late.md")).unwrap(), "late\n");
+    let tree = store.head().unwrap().peel_to_commit().unwrap().tree().unwrap();
+    assert!(tree.get_path(std::path::Path::new(".synthesis/notes/late.md")).is_ok());
+}

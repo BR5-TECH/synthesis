@@ -93,11 +93,13 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
   color: var(--fg-2);
 }
 .run-tl__heading { margin: 0 0 var(--sp-2); }
-.run-tl p,
-.run-ledger p { margin: 0; }
-.run-tl ol,
-.run-tl ul,
-.run-ledger ul { list-style: none; margin: 0; padding: 0; }
+/* With no weight of their own, so a class of a part that stands in the timeline,
+   such as the merge result, keeps its margins. */
+:where(.run-tl) p,
+:where(.run-ledger) p { margin: 0; }
+:where(.run-tl) ol,
+:where(.run-tl) ul,
+:where(.run-ledger) ul { list-style: none; margin: 0; padding: 0; }
 
 .run-tl__entry {
   position: relative;

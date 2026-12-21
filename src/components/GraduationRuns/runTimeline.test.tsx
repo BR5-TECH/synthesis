@@ -36,22 +36,20 @@ import type { PassRecord } from "../../types/graduationObservability";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 
-const scrolled = vi.fn();
-const scrollBefore = Element.prototype.scrollIntoView;
+const scrolled = vi.hoisted(() => vi.fn());
+// Its rules are covered in `bringIntoView.test.ts`. jsdom has no layout.
+vi.mock("./bringIntoView", () => ({
+  bringIntoView: (node: Element, headerAlone: boolean) =>
+    scrolled(`${node.getAttribute("data-reveal")}${headerAlone ? " alone" : ""}`),
+}));
 
 beforeEach(() => {
   resetTimelineBackend();
   scrolled.mockReset();
-  Element.prototype.scrollIntoView = function (this: Element, options) {
-    const { block } = options as ScrollIntoViewOptions;
-    // RTL-FR-NVFD: a pass that closes moves by the least that shows its header.
-    scrolled(`${this.getAttribute("data-reveal")}${block === "nearest" ? " nearest" : ""}`);
-  };
 });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
-  Element.prototype.scrollIntoView = scrollBefore;
 });
 
 function runAt(

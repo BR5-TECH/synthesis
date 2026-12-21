@@ -2,6 +2,11 @@
  * Brings an entry of the run timeline into view
  * (`../../../specifications/ui/RTL-run-timeline.md` RTL-FR-PEZC, RTL-FR-NVFD,
  * RTL-FR-LILR).
+ *
+ * It moves the scroller of the region alone. `scrollIntoView` moves each
+ * ancestor that holds more than it shows, one that hides its overflow included,
+ * and the panel around the region then stands shifted with no scrollbar to bring
+ * it back.
  */
 
 /** The nearest ancestor that scrolls, or null. */
@@ -13,6 +18,8 @@ function scrollerOf(node: Element): Element | null {
   return null;
 }
 
+const px = (value: string) => Number.parseFloat(value) || 0;
+
 /**
  * Scrolls `node` into view. A header whose part is open goes to the top, because
  * the part stands under it, unless it stands in the upper half already. A header
@@ -21,12 +28,17 @@ function scrollerOf(node: Element): Element | null {
  * The hosts keep their foot bar clear with `scroll-padding-bottom`.
  */
 export function bringIntoView(node: Element, headerAlone: boolean): void {
-  if (!headerAlone) {
-    const scroller = scrollerOf(node);
-    const view = scroller?.getBoundingClientRect();
-    const at = node.getBoundingClientRect();
-    const upperHalf = view && at.top >= view.top && at.bottom <= view.top + view.height / 2;
-    if (upperHalf) return;
+  const scroller = scrollerOf(node);
+  if (!scroller) return;
+  const top = scroller.getBoundingClientRect().top + scroller.clientTop;
+  const height = scroller.clientHeight;
+  const at = node.getBoundingClientRect();
+  if (headerAlone) {
+    const bottom = top + height - px(getComputedStyle(scroller).scrollPaddingBottom);
+    if (at.top < top) scroller.scrollTop += at.top - top;
+    else if (at.bottom > bottom) scroller.scrollTop += at.bottom - bottom;
+    return;
   }
-  node.scrollIntoView?.({ block: headerAlone ? "nearest" : "start", inline: "nearest" });
+  if (at.top >= top && at.bottom <= top + height / 2) return;
+  scroller.scrollTop += at.top - top - px(getComputedStyle(node).scrollMarginTop);
 }

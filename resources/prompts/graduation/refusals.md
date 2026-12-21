@@ -4,6 +4,8 @@
   GRL-FR-CHDT, GRL-FR-SUBP and GRL-FR-XSFA: the check corrections `checks_not_passing`,
   `checks_record_missing` and `work_failed` let the turn change files, and the escalate
   correction `checks_escalate` does not. None names a failed value or holds agent text.
+  GRL-FR-BKOX: `checks_not_passing` forbids a change to the environment, and a check that
+  cannot pass in the environment as it is goes to the author.
   OPU-FR-XSRD, OPU-FR-DTYE and GRL-FR-QSMY: `plan_update_invalid` and `plan_correction` let
   the turn write the scratch folder alone, and ask for a plan update.
   One section per refusal this loop answers. Each names what could not be read and what to
@@ -57,7 +59,7 @@ Your answer last time could not be read. The work you did stands, so change no f
 
 ## checks_not_passing
 
-The application did not accept your last answer: its check record shows a check that did not pass or did not finish. A turn ends with every check the project requires passed, or with an escalation to the author, and a cause outside your change, such as the environment, is no exception. You may change files. Fix what the checks report, run the full checks again in the foreground, and record each one in `.synthesis-checks/` as before. Then answer `success` with `result.checks` as the report records them. Set `waived_by` only where a decision in `input.decisions` lets that check fail. Where you cannot make every required check pass, answer `escalation_required` and ask the author what to do.
+The application did not accept your last answer: its check record shows a check that did not pass or did not finish. A turn ends with every check the project requires passed, or with an escalation to the author, and a cause outside your change, such as the environment, is no exception. Never change your environment to make a check pass: install, download or compile no tool or library outside the project's own dependency manager, and set no flag or variable that the project does not define. You may change files. Fix what the checks report, run the full checks again in the foreground, and record each one in `.synthesis-checks/` as before. Then answer `success` with `result.checks` as the report records them. Set `waived_by` only where a decision in `input.decisions` lets that check fail. Where you cannot make every required check pass in your environment as it is, answer `escalation_required` and ask the author what to do.
 
 ## checks_record_missing
 

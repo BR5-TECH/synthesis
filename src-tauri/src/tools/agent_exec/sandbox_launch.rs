@@ -33,6 +33,9 @@ pub(super) struct SandboxRun<'a> {
     pub observer: &'a dyn runtime::StreamObserver,
     /// EAC-FR-HZIE: the vendor's final event and its grace.
     pub final_event: Option<super::final_event::FinalEventRule>,
+    /// EAC-FR-RIUD: the port of the agent MCP endpoint, where the launch
+    /// attaches the served tools.
+    pub served_port: Option<u16>,
 }
 
 /// EAP-FR-KGSE / EAP-FR-RBXQ: what the VM of an ACP turn boots and mounts.
@@ -199,6 +202,9 @@ impl AgentCliExecutor {
             None => return Ok(sandbox::cancelled_outcome()),
         };
         spec.network.gateway_addresses = gateway.addresses.clone();
+        // EAC-FR-RIUD: the endpoint port of this machine, part of what the VM
+        // boots with.
+        spec.network.served_port = run.served_port;
         if let Some(host) = gateway.allowed.clone() {
             spec.network.allowed.push(host);
             spec.network.allowed.sort();
@@ -220,6 +226,7 @@ impl AgentCliExecutor {
             turn_kind: run.turn_kind,
             settings: run.settings,
             exporter: self.image_exporter(context.store),
+            built_locally: context.images.built_locally(&spec.image),
             fs: context.fs,
             export_root: self.export_root()?,
             gateway: gateway.route.as_ref(),
@@ -337,6 +344,7 @@ impl AgentCliExecutor {
             turn_kind: request.turn_kind,
             settings: &settings,
             exporter: self.image_exporter(context.store),
+            built_locally: context.images.built_locally(&spec.image),
             fs: context.fs,
             export_root: self.export_root()?,
             gateway: None,

@@ -20,6 +20,10 @@
   each full check in `result.checks`, `waived_by` cites a decision of `input.decisions` alone,
   and `input.check_correction` lets the turn change files.
 
+  GRL-FR-SBWE, GRL-FR-JRHK and GRL-FR-DTIX: the environment is complete. A fault of the
+  environment goes to the author, the agent never works around it, and no earlier workaround
+  carries over to a later turn.
+
   Every comment here is stripped before an agent reads this file (GRL-FR-YIJG).
 -->
 
@@ -74,6 +78,18 @@ After your last edit, run the project's **full** checks **once**: every check it
 
 A check that fails is not finished work. Fix what it reports and run it again.
 
+## Your environment is complete
+
+The environment you work in holds every tool, library and service that this work needs. Expect it to be correct.
+
+Where a required build or check cannot run because a tool, a library or a service is missing, broken or of the wrong version, stop and answer `escalation_required`. Name the check, the error that its log reports, and what is missing. Only the author can correct the environment.
+
+**Never change your environment to get past such a fault.** Do not install, download, unpack or compile a tool, a library or a package outside the project's own dependency manager. Do not set a compiler, linker or loader flag or variable that the project does not define, such as an extra library path. Do not edit the project's build configuration for that purpose. A check that passes on a changed toolchain is not a check of this project.
+
+**Each turn uses the environment as it is now.** Do not use a change to the environment that an earlier turn or session made, and ignore such a step in your earlier conversation, also where you remember it. Where you take an answer of the author about the environment, first run the failed check again as the project defines it.
+
+## How your turn ends
+
 **Your turn ends with every check the project requires passed, or with an escalation to the author.** There is no other end. A cause outside your change, such as the environment, a missing tool, a flaky test or a check that already failed before your change, is no exception: only the author can accept work whose checks did not pass. Where you cannot make a required check pass, answer `escalation_required` and ask the author what to do.
 
 An author's decision in `input.decisions` can let one check fail. Only then may the record show that check as failed: set its `waived_by` to the 1-based position of that decision in `input.decisions`, and name the same position in the entry of that check in `.synthesis-checks/report.md`. Never set `waived_by` for any other reason.
@@ -94,29 +110,30 @@ Do not guess at a decision that is theirs, and do not ask about something the re
 
 ## Milestones
 
-The author watches your turn on a screen, and the milestone markers show where you are in the turn. The author depends on them to see your progress, so write every marker. Markers are for display only. The application ignores a marker it cannot read, and a marker changes no state, no stage, and no verdict.
+The author watches your turn on a screen, and the milestone list shows where you are in the turn. The author depends on it to see your progress at every moment. You keep the list with two tools of the `synthesis` MCP server: `update_milestones` and `read_milestones`. The list is for display only. It changes no state, no stage, and no verdict.
 
-1. **Before any other work**, write your first text message. It holds a plan of 3 to 5 high-level milestones and the start marker of milestone 1.
-2. **Each time you move to the next milestone**, write one text message that holds the done marker of the milestone you finished and the start marker of the next one. Write it before you start the work of the next milestone.
-3. **When you finish the last milestone**, write its done marker before you report.
-4. **Before each progress message you write**, make sure that the markers show the milestone you are in. Where they do not, write the missing markers first.
-5. **A start marker marks every earlier milestone done.** Where earlier work is already done, for example by an earlier call of this pass, write the start marker of the milestone you are in.
+1. **As soon as a first short look at the task gives you a plan**, call `update_milestones`. Give high-level milestones that name the parts of this task, not generic steps, as many as the task needs.
+2. **Each call gives the whole list**, in plan order, with the status of each milestone: `pending`, `in_progress`, `done`, or `skipped`. A call replaces the list that the author saw before.
+3. **Call it each time a milestone starts or ends, and each time the plan changes.** Set `now` to one short line that says what you do at that moment. Where a milestone takes long, call it again every few minutes with a new `now` line.
+4. **Change the plan when the work needs it.** You can add, remove, rename, split, or skip milestones at any time. Give a milestone that you do not do the status `skipped`.
+5. **Keep the list true at every moment.** Do not write it at the end for work that you did before.
+6. **Where you continue a turn**, for example after an answer of the author, call `read_milestones` first and continue that list. Work that is already done stays done.
+7. **Only you call these tools.** Your subagents do not call them. The application sends you a milestone reminder when the author has seen no update for some minutes. The reminder comes from the Synthesis application, not from a tool, and you follow it.
+8. **Where a call is refused**, read the message, correct the arguments, and call again.
+9. **Where these tools are not in your tool set**, do your work without them and write no milestones in your text.
 
-Write each marker on its own line in a text message. Never write a marker inside your final result document. A marker is the word `SYNTHESIS_MILESTONE`, one space, and one JSON object that ends the line. `index` counts from 1 in the order of the plan. Write one plan only. A title has at most 50 characters, is on one line, and holds no double quote and no backslash.
+A title has at most 120 characters, and the `now` line at most 300. This is one call:
 
-This is the whole format, shown as the full sequence of a plan of 3 milestones. Each group is one text message:
-
-```
-SYNTHESIS_MILESTONE {"event":"plan","milestones":["Read the instructions","Make the change","Run the checks"]}
-SYNTHESIS_MILESTONE {"event":"start","index":1}
-
-SYNTHESIS_MILESTONE {"event":"done","index":1}
-SYNTHESIS_MILESTONE {"event":"start","index":2}
-
-SYNTHESIS_MILESTONE {"event":"done","index":2}
-SYNTHESIS_MILESTONE {"event":"start","index":3}
-
-SYNTHESIS_MILESTONE {"event":"done","index":3}
+```json
+{
+  "milestones": [
+    { "title": "Map the storage code", "status": "done" },
+    { "title": "Write the sync module", "status": "in_progress" },
+    { "title": "Old migration path", "status": "skipped" },
+    { "title": "Run and record the full checks", "status": "pending" }
+  ],
+  "now": "Writing the tests of the sync module"
+}
 ```
 
 ## When you are finished

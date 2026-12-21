@@ -77,6 +77,7 @@ mod observer;
 mod repository;
 mod sandbox_launch;
 mod sandbox_store;
+mod served;
 
 use observer::{bounded_payload, directory_problem, merge_session, LaunchObserver};
 pub(crate) use repository::{repository_access, RepositoryAccess};
@@ -273,6 +274,10 @@ pub struct AgentExecutionRequest {
     /// The executor resolves and verifies each reference through AIC, as it
     /// does a stored override.
     pub stage_overrides: Option<std::collections::BTreeMap<String, String>>,
+    /// EAC-FR-MGZO / GXD-FR-XEFV: the milestone state a launch that attaches
+    /// the served tools starts from. Not an exception to EAC-FR-02: it is the
+    /// caller's own record of its turn, shown back to the agent.
+    pub milestone_seed: Option<crate::tools::milestone_tool::MilestoneState>,
 }
 
 /// EAC-FR-IRRD: the closed set of turn kinds a caller may name.
@@ -302,8 +307,8 @@ pub enum TurnKind {
 }
 
 impl TurnKind {
-    /// EAC-FR-HRTK: whether the agent text of this kind of turn is scanned for
-    /// milestone markers.
+    /// EAC-FR-HRTK: whether a CLI launch of this kind of turn attaches the
+    /// served milestone tools.
     pub fn announces_milestones(self) -> bool {
         matches!(self, Self::Work | Self::Review | Self::MergeWork | Self::MergeReview)
     }
@@ -662,6 +667,13 @@ pub trait VendorImageSource: Send + Sync {
     /// The reference to create the container from, or the typed refusal the
     /// project's own store returned.
     fn image_for(&self, vendor: &str) -> Result<String, String>;
+
+    /// EAC-FR-FNMI: whether the project builds `reference` from a Dockerfile
+    /// of its own. A sandbox launch of such an image never boots from a
+    /// registry when the Docker backend does not answer.
+    fn built_locally(&self, _reference: &str) -> bool {
+        false
+    }
 }
 
 /// Production image source: the open project's committed Docker image
@@ -680,6 +692,10 @@ impl ProjectVendorImages {
 impl VendorImageSource for ProjectVendorImages {
     fn image_for(&self, vendor: &str) -> Result<String, String> {
         crate::project_settings::resolve_project_vendor_image(&self.root, vendor)
+    }
+
+    fn built_locally(&self, reference: &str) -> bool {
+        crate::project_settings::project_image_is_built_locally(&self.root, reference)
     }
 }
 

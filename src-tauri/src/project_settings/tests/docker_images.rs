@@ -206,6 +206,37 @@ fn an_execution_resolves_only_what_the_project_commits() {
     );
 }
 
+// EAC-FR-FNMI, PSS-FR-24: a reference is built on this machine only where an
+// entry that resolves to it names a Dockerfile. A registry entry, a reference
+// that no entry holds, and a damaged store each give `false`.
+#[test]
+fn only_an_entry_with_a_dockerfile_is_built_locally() {
+    let (dir, root) = docker_root();
+    assert!(!project_image_is_built_locally(&root, "claude-code:latest"));
+    for (vendor, name, dockerfile) in [
+        ("claude_code", "claude-code", Some("docker/agent.Dockerfile")),
+        ("codex", "registry.example/agent", None),
+    ] {
+        save_project_vendor_image_to(
+            &root,
+            vendor,
+            &images::ProjectVendorImage {
+                image_name: name.into(),
+                tag: Some("latest".into()),
+                dockerfile: dockerfile.map(String::from),
+                build_context: None,
+            },
+        )
+        .unwrap();
+    }
+    assert!(project_image_is_built_locally(&root, "claude-code:latest"));
+    assert!(!project_image_is_built_locally(&root, "registry.example/agent:latest"));
+    assert!(!project_image_is_built_locally(&root, "claude-code:other"));
+
+    std::fs::write(dir.path().join(".synthesis/project.toml"), "not = = toml").unwrap();
+    assert!(!project_image_is_built_locally(&root, "claude-code:latest"));
+}
+
 /// PSS-FR-22 (PSS-FR-22, PSS-FR-16, PSS-FR-10): the entries resolve against
 /// the active worktree, and a damaged store is a typed error rather than
 /// three unset entries.

@@ -216,6 +216,7 @@ fn launch(
             activity: None,
             durable_output: None,
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ))
 }
@@ -299,11 +300,14 @@ fn the_vm_mounts_the_execution_directory_and_session_state_only() {
     )
     .expect("runs");
     let spec = sandbox.only_boot();
-    assert_eq!(spec.mounts.len(), 2, "{:?}", spec.mounts);
+    // The execution directory, the session state, and the launch files of the
+    // reminder script (EAC-FR-AXJP).
+    assert_eq!(spec.mounts.len(), 3, "{:?}", spec.mounts);
+    assert!(spec.mounts.iter().any(|m| m.target == "/opt/synthesis/vendor" && m.read_only));
     let workspace = crate::changes::canonicalize_lenient(&harness.workspace());
     let workspace = workspace.to_string_lossy();
     assert!(spec.mounts.iter().any(|m| m.target == workspace && !m.read_only));
-    assert!(spec.mounts.iter().all(|m| !m.read_only));
+    assert!(spec.mounts.iter().all(|m| !m.read_only || m.target == "/opt/synthesis/vendor"));
     assert!(spec.mounts.iter().all(|m| !m.target.contains("docker.sock")));
     let process = sandbox.only_process();
     assert!(!process.env.is_empty(), "the launch environment reaches the process");
@@ -543,6 +547,7 @@ fn a_turn_cancelled_before_its_vm_is_there_ends_cancelled() {
             activity: None,
             durable_output: None,
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ))
     .expect("a cancelled turn is an execution, not an error");
@@ -586,6 +591,7 @@ fn a_link_left_in_the_generated_store_is_never_followed() {
                 activity: None,
                 durable_output: None,
                 supplementary_mount: None,
+                milestone_seed: None,
             },
         ))
         .expect("runs")
@@ -744,6 +750,7 @@ fn gateway_launch(
             activity: None,
             durable_output: None,
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ))
 }
@@ -967,3 +974,6 @@ fn a_codex_vm_mounts_the_launch_files_read_only() {
         files.source
     );
 }
+
+mod backend;
+mod served;

@@ -62,12 +62,10 @@ pub fn output_schema_file(contract: ResultContract) -> &'static str {
         ResultContract::WorkResult => "output-schema-work_result.json",
     }
 }
-/// CDX-FR-WJZY: the fixed output of the milestone reminder hook.
-pub const MILESTONE_REMINDER_FILE: &str = "milestone-reminder.json";
 
-// The contract surface's fixed reminder text (CDX-FR-WJZY). One text for both
-// vendors.
-use super::super::milestone::REMINDER as MILESTONE_REMINDER;
+/// CDX-FR-VKSF: the two overrides of the served tools.
+const SERVED_URL_KEY: &str = "mcp_servers.synthesis.url";
+const SERVED_TOKEN_KEY: &str = "mcp_servers.synthesis.bearer_token_env_var";
 
 /// CDX-FR-OQVA: an override hook runs without stored trust only with this.
 const HOOK_TRUST_BYPASS_FLAG: &str = "--dangerously-bypass-hook-trust";
@@ -102,10 +100,10 @@ fn launch_file_path(name: &str) -> String {
     format!("{LAUNCH_FILES_TARGET}/{name}")
 }
 
-/// CDX-FR-OQVA: the `hooks.PreToolUse` override. One hook for every tool, whose
-/// command prints the fixed reminder file.
+/// CDX-FR-OQVA / CDX-FR-WJZY: the `hooks.PreToolUse` override. One hook for
+/// every tool, whose command runs the reminder script (EAC-FR-AXJP).
 pub fn reminder_hook_override() -> String {
-    let command = format!("cat {}", launch_file_path(MILESTONE_REMINDER_FILE));
+    let command = super::super::milestone::reminder_command("PreToolUse");
     format!(
         "hooks.PreToolUse=[{{matcher=\"*\",hooks=[{{type=\"command\",command=\"{command}\"}}]}}]"
     )
@@ -125,6 +123,12 @@ fn conditional_elements(request: &ArgvRequest<'_>) -> Vec<String> {
         args.push(HOOK_TRUST_BYPASS_FLAG.into());
         args.push("-c".into());
         args.push(reminder_hook_override());
+    }
+    // CDX-FR-VKSF: the served tools, with the token read from the CLI's own
+    // environment.
+    if let Some(url) = request.served_tools_url.filter(|url| is_safe_override_value(url)) {
+        args.extend(config_override(SERVED_URL_KEY, url));
+        args.extend(config_override(SERVED_TOKEN_KEY, crate::agent_mcp::TOKEN_ENV));
     }
     // CDX-FR-06 / CDX-FR-07.
     if let Some(model) = request.model_id.filter(|m| !m.is_empty()) {
@@ -186,17 +190,6 @@ pub fn resume_argv(request: &ArgvRequest<'_>, resume_session_id: &str) -> Vec<St
     args
 }
 
-/// CDX-FR-WJZY: the fixed object the reminder hook prints.
-pub fn milestone_reminder_output() -> String {
-    let output = serde_json::json!({
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "additionalContext": MILESTONE_REMINDER,
-        }
-    });
-    format!("{output}\n")
-}
-
 /// EAC-FR-BOXF / EAC-FR-VTLG: the full fixed set of files the vectors can
 /// name. It does not depend on the turn, so every Codex launch of one build
 /// mounts the same directory and a reused container keeps its mount set.
@@ -208,10 +201,7 @@ pub fn launch_files() -> Vec<LaunchFile> {
             contents: output_schema(*contract).into_bytes(),
         })
         .collect();
-    files.push(LaunchFile {
-        name: MILESTONE_REMINDER_FILE,
-        contents: milestone_reminder_output().into_bytes(),
-    });
+    files.push(super::super::milestone::reminder_launch_file());
     files
 }
 
@@ -372,7 +362,7 @@ pub fn activity(line: &str) -> VendorActivity {
 }
 
 /// CDX-FR-28: the same reading, with the text of a completed agent message
-/// passed through `filter` first (EAC-FR-HTSN).
+/// passed through `filter` first (EAC-FR-33).
 pub fn activity_filtered(line: &str, filter: TextFilter<'_>) -> VendorActivity {
     let Ok(Value::Object(event)) = serde_json::from_str::<Value>(line.trim()) else {
         return unrecognized(line);

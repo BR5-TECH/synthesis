@@ -157,12 +157,13 @@ fn installed_packages(dockerfile: &str) -> Vec<String> {
     packages
 }
 
-/// AVI-FR-16 — each image installs exactly the packages AVI-FR-02 names —
+/// AVI-FR-16, AVI-FR-HKWD — each image installs exactly the packages AVI-FR-02 names —
 /// including Python with `pip` and `venv`, which repository work asks for
 /// directly, `build-essential` for the linker the Rust toolchain of AVI-FR-17
 /// calls, `mold` for the faster linker of AVI-FR-NFFO, `pkg-config` with the GTK, WebKit, and OpenSSL headers that
 /// toolchain's `-sys` build scripts ask it for, and the shared libraries and
-/// font the browser of AVI-FR-16 links against — and Git is not among them.
+/// font the browser of AVI-FR-16 links against, and `tmux` for the
+/// persistent-session tests of AVI-FR-HKWD — and Git is not among them.
 ///
 /// The browser's libraries are named one by one rather than left to
 /// `playwright install-deps`, which brings a display server and the fonts of
@@ -216,7 +217,8 @@ fn each_image_installs_exactly_the_packages_avi_names() {
                 "pkg-config",
                 "python3",
                 "python3-pip",
-                "python3-venv"
+                "python3-venv",
+                "tmux"
             ],
             "{vendor} does not install exactly what AVI-FR-02 names"
         );

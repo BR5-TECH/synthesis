@@ -221,7 +221,7 @@ impl SandboxRuntime for RecordingSandbox {
 
 /// A Docker backend that answers one image ID and writes a stand-in archive.
 struct StubExporter {
-    id: Result<String, String>,
+    id: Result<String, ImageIdError>,
     exports: StdMutex<u32>,
     /// What every export was asked to save (EAC-FR-ASNS).
     exported: StdMutex<Vec<String>>,
@@ -240,7 +240,7 @@ impl StubExporter {
 }
 
 impl ImageExporter for StubExporter {
-    fn image_id<'a>(&'a self, _reference: &'a str) -> BoxFuture<'a, Result<String, String>> {
+    fn image_id<'a>(&'a self, _reference: &'a str) -> BoxFuture<'a, Result<String, ImageIdError>> {
         Box::pin(async move { self.id.clone() })
     }
 
@@ -352,6 +352,7 @@ fn launch<'a>(
         turn_kind: TurnKind::Work,
         settings,
         exporter,
+        built_locally: false,
         fs: &fx.fs,
         export_root: fx.root.join(EXPORT_CACHE_DIRNAME),
         gateway: None,
@@ -788,6 +789,7 @@ fn lifecycle(runtime: &RecordingSandbox) -> Vec<&'static str> {
 mod catalog_lock;
 mod causes;
 mod daemon;
+mod docker_backend;
 mod exit_stop;
 mod gateway;
 mod idle;

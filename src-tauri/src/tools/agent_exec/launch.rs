@@ -10,7 +10,8 @@ use std::time::Instant;
 
 use super::final_event::FinalEventRule;
 use super::launch_outcome::{
-    cancelled_before_launch, docker_cli_launch_failure, remove_confirmed, resume_unavailable,
+    cancelled_before_launch, docker_cli_launch_failure, remove_confirmed, resume_refusal,
+    resume_unavailable,
 };
 use super::*;
 
@@ -122,42 +123,10 @@ impl AgentCliExecutor {
             .as_ref()
             .and_then(|r| r.session_id.as_deref())
             .filter(|id| !id.is_empty());
-        // EAC-FR-WLOC: a session of another vendor cannot be continued by the
-        // resolved one, for example after the author moved a stage from one
-        // CLI to another. Nothing runs, so the caller issues a fresh turn.
-        let resume_vendor = request
-            .task
-            .resume
-            .as_ref()
-            .and_then(|r| r.vendor.as_deref())
-            .filter(|v| !v.is_empty());
-        if let (Some(_), Some(recorded)) = (resume_session, resume_vendor) {
-            if recorded != vendor {
-                logging::log_warn(
-                    sink,
-                    &BUFFER,
-                    &[Domain::Ai, Domain::Backend],
-                    "agent session resumption unavailable after a vendor change",
-                    log_fields! {
-                        "vendor" => vendor.as_str(),
-                        "recorded_vendor" => recorded,
-                    },
-                );
-                return Ok(resume_unavailable(started));
-            }
-        }
-        if resume_session.is_some() && !descriptor.supports_resume() {
-            // EAC-FR-30: told, not silently started fresh. A caller that meant
-            // to continue a session would otherwise get a turn with no memory
-            // of the one before it and no way to know.
-            logging::log_warn(
-                sink,
-                &BUFFER,
-                &[Domain::Ai, Domain::Backend],
-                "agent session resumption unavailable",
-                log_fields! { "vendor" => vendor.as_str() },
-            );
-            return Ok(resume_unavailable(started));
+        if let Some(refused) =
+            resume_refusal(sink, &request, &vendor, descriptor, resume_session, started)
+        {
+            return Ok(refused);
         }
 
         // --- 4. The execution directory -------------------------------------
@@ -249,12 +218,16 @@ impl AgentCliExecutor {
             session_state_dir = Some(host_dir);
         }
 
-        // --- 5a. EAC-FR-BOXF: the vendor's launch files ----------------------
+        // --- 5a. EAC-FR-HRTK: the served tools; EAC-FR-BOXF: launch files --
         //
-        // EAC-FR-WBIF: a scanned turn whose instruction holds the milestone
-        // block carries the vendor's reminder.
+        // EAC-FR-QOWE: the grant comes before any container or process. It
+        // ends when `served` is dropped at the end of the call (EAC-FR-ZCNC).
+        let served =
+            super::served::attach(sink, &request, &mut env_names, &mut env, &mut masked_env);
+        // EAC-FR-WBIF: a launch with the served tools whose instruction holds
+        // the milestone block carries the vendor's reminder.
         let milestone_reminder = descriptor.milestone_reminder
-            && request.turn_kind.announces_milestones()
+            && served.is_some()
             && milestone::instruction_holds_block(&request.task.instruction);
         let argv_files = descriptor.launch_files();
         let mut launch_files_dir: Option<PathBuf> = None;
@@ -300,17 +273,10 @@ impl AgentCliExecutor {
 
         // --- 5c. EAC-FR-41: repository metadata, masked ----------------------
         //
-        // Stated as a launch rule rather than left to follow from the mount
-        // set, because the mount set alone does not carry it: a linked
-        // worktree's `.git` file happens to name a gitdir outside every mount,
-        // a repository whose metadata sits inside the mounted tree does not,
-        // and a nested checkout the caller's own work created does not either.
-        // A guarantee that holds only while three unrelated things stay true is
-        // one nobody can rely on.
-        // EAC-FR-41: keyed on **either** condition and not on one alone, so a
-        // turn that reached here under the wrong name still cannot read a
-        // repository. Masking and the read-only access below are exclusive, and
-        // masking wins wherever both would apply.
+        // A launch rule, because the mount set alone does not hide a repository
+        // (a linked worktree, metadata inside the tree, a nested checkout). It is
+        // keyed on either condition, and masking wins over the read-only access
+        // below wherever both would apply.
         let masked =
             request.supplementary_mount.is_some() || request.turn_kind == TurnKind::SemanticRebase;
         if masked {
@@ -545,6 +511,11 @@ impl AgentCliExecutor {
         // and the value below is never placed in its vector.
         let assigned_session_id = descriptor::new_session_id();
 
+        // EAC-FR-PSOV / EAC-FR-GPVY: the endpoint URL of the runtime, and the
+        // host mapping a Docker launch on Linux needs for it.
+        let served_url = served.as_ref().map(|served| {
+            served.wire(sandboxed.is_some(), devcontainer.is_some(), &mut dind.extra_hosts)
+        });
         let vendor_args = descriptor.argv(&descriptor::ArgvRequest {
             model_id: model_id.as_deref(),
             effort_id: effort_id.as_deref(),
@@ -556,6 +527,7 @@ impl AgentCliExecutor {
             // EAC-FR-WBIF: where the reminder stands is the vendor's protocol
             // (CCP-FR-WZJS, CDX-FR-OQVA).
             milestone_reminder,
+            served_tools_url: served_url.as_deref(),
         });
         // EAC-FR-OWPP: a variable the executor sets itself is not overridden by
         // one of the launch environment. The name is logged and the value is not.
@@ -682,10 +654,7 @@ impl AgentCliExecutor {
             durable_failure: std::sync::Mutex::new(None),
             log: sink.clone(),
             logs_activity: request.supplementary_mount.is_none(),
-            milestones: request
-                .turn_kind
-                .announces_milestones()
-                .then(|| std::sync::Mutex::new(milestone::MilestoneState::default())),
+            milestones: served.as_ref().map(|served| served.tools.clone()),
             vendor: vendor.clone(),
             container: container_name.clone(),
             carry: std::sync::Mutex::new((Vec::new(), Vec::new())),
@@ -773,6 +742,7 @@ impl AgentCliExecutor {
                             cancel: run_cancel.clone(),
                             observer: &observer,
                             final_event,
+                            served_port: served.as_ref().map(|served| served.port),
                         },
                     )
                     .await?;
@@ -989,6 +959,8 @@ impl AgentCliExecutor {
         // EAC-FR-THUT: the run's own channel says how the run ended, so a
         // watched turn that was stopped does not just end mid-command. The
         // line holds counts and codes alone, so it needs no mask.
+        // EAC-FR-RGWY: every milestone of the launch goes before `finished`.
+        observer.deliver_milestones();
         let finished = super::finish::finished_line_of(
             &execution,
             request.task.execution.timeout_ms,

@@ -156,30 +156,46 @@ pub fn resume_argv(
     args
 }
 
-// CCP-FR-WZJS: the text the milestone reminder hook gives the agent after
-// each tool call. One text for both vendors.
-use super::super::milestone::REMINDER as MILESTONE_REMINDER;
-
 /// CCP-FR-WZJS / EAC-FR-WBIF: `--settings` with one `PostToolUse` hook for every
-/// tool, whose command prints the fixed `additionalContext` object.
+/// tool, whose command runs the reminder script (EAC-FR-AXJP).
 pub fn milestone_reminder_args() -> Vec<String> {
-    let output = serde_json::json!({
-        "hookSpecificOutput": {
-            "hookEventName": "PostToolUse",
-            "additionalContext": MILESTONE_REMINDER,
-        }
-    })
-    .to_string();
     let settings = serde_json::json!({
         "hooks": {
             "PostToolUse": [{
                 "matcher": "*",
-                "hooks": [{ "type": "command", "command": format!("printf '%s\\n' '{output}'") }],
+                "hooks": [{
+                    "type": "command",
+                    "command": super::super::milestone::reminder_command("PostToolUse"),
+                }],
             }]
         }
     })
     .to_string();
     vec!["--settings".into(), settings]
+}
+
+/// CCP-FR-GIKN: `--mcp-config` naming the served tools at `url`. The token
+/// stands as `${SYNTHESIS_MCP_TOKEN}`, which the CLI expands from its own
+/// environment, so the vector carries no secret (AME-FR-TPCE).
+pub fn served_tools_args(url: &str) -> Vec<String> {
+    let config = serde_json::json!({
+        "mcpServers": {
+            crate::agent_mcp::SERVER_NAME: {
+                "type": "http",
+                "url": url,
+                "headers": {
+                    "Authorization": format!("Bearer ${{{}}}", crate::agent_mcp::TOKEN_ENV),
+                },
+            }
+        }
+    })
+    .to_string();
+    vec!["--mcp-config".into(), config]
+}
+
+/// EAC-FR-BOXF / EAC-FR-AXJP: the one launch file, the reminder script.
+pub fn launch_files() -> Vec<super::LaunchFile> {
+    vec![super::super::milestone::reminder_launch_file()]
 }
 
 /// CCP-FR-05: an effort the pinned CLI would reject, refused before launch.
@@ -354,7 +370,7 @@ pub fn activity(line: &str) -> VendorActivity {
 }
 
 /// CCP-FR-27: the same reading, with every text block of an assistant event
-/// passed through `filter` first (EAC-FR-HTSN).
+/// passed through `filter` first (EAC-FR-33).
 pub fn activity_filtered(line: &str, filter: TextFilter<'_>) -> VendorActivity {
     let Ok(Value::Object(event)) = serde_json::from_str::<Value>(line.trim()) else {
         return unrecognized(line);
@@ -439,7 +455,7 @@ fn message_activity(
                 if let Some(text) = block.get("text").and_then(Value::as_str) {
                     let filtered = filter(text);
                     let line = one_line(&filtered);
-                    // EAC-FR-HTSN: a block the filter emptied leaves no part. A
+                    // EAC-FR-33: a block the filter emptied leaves no part. A
                     // block that was empty to begin with is read as it always was.
                     if !(line.is_empty() && filtered != text) {
                         parts.push(line);

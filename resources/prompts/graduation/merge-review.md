@@ -7,7 +7,7 @@
   different from `review.md`: the standard is the two pinned branch versions and the
   repository's specifications, not a prompt.
 
-  GRL-FR-RTNC, GRL-FR-NTFD, GRL-FR-PNLQ, GRL-FR-QEOT and GRL-FR-LKLE: the turn runs no
+  GRL-FR-RTNC, GRL-FR-NTFD, GRL-FR-PNLQ, GRL-FR-QEOT, GRL-FR-OAXY and GRL-FR-LKLE: the turn runs no
   check, and a correction asks for a foreground run. It reads the
   check record of the merge work turn, and it names no command of one project.
 
@@ -35,6 +35,7 @@ The working copy you are standing in is a checkout of the merge as reconciled, m
 - **A record that is missing is a finding.** Where `input.checks` is `missing`, return `revise` with a finding that tells the next work turn to run the project's full checks and record them.
 - **A required check that the record does not hold is a finding.** Name the check. A check the project defines as one task can be recorded as that task or as the commands the task runs: either one is the check.
 - **A check that failed, timed out, did not run or is recorded as not finished is a finding.** Report the command and what its log says, exactly as recorded. Do not mask or downgrade it.
+- **A check run on a changed environment is a check that did not run.** Where the record or its log shows that a check ran with a change to the environment that the project does not define, such as an added compiler or linker flag, an added library path or a library from outside the image, the record does not hold that check. Name the check and the change.
 - **A failed check that names an author decision is judged against that decision.** An entry of the record can name a decision of `input.decisions` by its 1-based position. Where the author's answer in that decision lets that check fail, the failure is not a finding. Where the decision does not exist or does not let that check fail, the failure is a finding.
 - **A record that does not agree with its logs is a finding**: an exit status or a summary line that the log does not bear out, or a log that is absent.
 
@@ -135,29 +136,30 @@ Return the findings ordered by severity from highest to lowest — `critical`, t
 
 ## Milestones
 
-The author watches your turn on a screen, and the milestone markers show where you are in the turn. The author depends on them to see your progress, so write every marker. Markers are for display only. The application ignores a marker it cannot read, and a marker changes no state, no stage, and no verdict.
+The author watches your turn on a screen, and the milestone list shows where you are in the turn. The author depends on it to see your progress at every moment. You keep the list with two tools of the `synthesis` MCP server: `update_milestones` and `read_milestones`. The list is for display only. It changes no state, no stage, and no verdict.
 
-1. **Before any other work**, write your first text message. It holds a plan of 3 to 5 high-level milestones and the start marker of milestone 1.
-2. **Each time you move to the next milestone**, write one text message that holds the done marker of the milestone you finished and the start marker of the next one. Write it before you start the work of the next milestone.
-3. **When you finish the last milestone**, write its done marker before you report.
-4. **Before each progress message you write**, make sure that the markers show the milestone you are in. Where they do not, write the missing markers first.
-5. **A start marker marks every earlier milestone done.** Where earlier work is already done, for example by an earlier call of this pass, write the start marker of the milestone you are in.
+1. **As soon as a first short look at the task gives you a plan**, call `update_milestones`. Give high-level milestones that name the parts of this task, not generic steps, as many as the task needs.
+2. **Each call gives the whole list**, in plan order, with the status of each milestone: `pending`, `in_progress`, `done`, or `skipped`. A call replaces the list that the author saw before.
+3. **Call it each time a milestone starts or ends, and each time the plan changes.** Set `now` to one short line that says what you do at that moment. Where a milestone takes long, call it again every few minutes with a new `now` line.
+4. **Change the plan when the work needs it.** You can add, remove, rename, split, or skip milestones at any time. Give a milestone that you do not do the status `skipped`.
+5. **Keep the list true at every moment.** Do not write it at the end for work that you did before.
+6. **Where you continue a turn**, for example after an answer of the author, call `read_milestones` first and continue that list. Work that is already done stays done.
+7. **Only you call these tools.** Your subagents do not call them. The application sends you a milestone reminder when the author has seen no update for some minutes. The reminder comes from the Synthesis application, not from a tool, and you follow it.
+8. **Where a call is refused**, read the message, correct the arguments, and call again.
+9. **Where these tools are not in your tool set**, do your work without them and write no milestones in your text.
 
-Write each marker on its own line in a text message. Never write a marker inside your final result document. A marker is the word `SYNTHESIS_MILESTONE`, one space, and one JSON object that ends the line. `index` counts from 1 in the order of the plan. Write one plan only. A title has at most 50 characters, is on one line, and holds no double quote and no backslash.
+A title has at most 120 characters, and the `now` line at most 300. This is one call:
 
-This is the whole format, shown as the full sequence of a plan of 3 milestones. Each group is one text message:
-
-```
-SYNTHESIS_MILESTONE {"event":"plan","milestones":["Read the instructions","Make the change","Run the checks"]}
-SYNTHESIS_MILESTONE {"event":"start","index":1}
-
-SYNTHESIS_MILESTONE {"event":"done","index":1}
-SYNTHESIS_MILESTONE {"event":"start","index":2}
-
-SYNTHESIS_MILESTONE {"event":"done","index":2}
-SYNTHESIS_MILESTONE {"event":"start","index":3}
-
-SYNTHESIS_MILESTONE {"event":"done","index":3}
+```json
+{
+  "milestones": [
+    { "title": "Map the storage code", "status": "done" },
+    { "title": "Write the sync module", "status": "in_progress" },
+    { "title": "Old migration path", "status": "skipped" },
+    { "title": "Run and record the full checks", "status": "pending" }
+  ],
+  "now": "Writing the tests of the sync module"
+}
 ```
 
 ## Where only the author can decide

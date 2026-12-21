@@ -345,10 +345,13 @@ fn skills_rank_by_relevance_and_honour_the_limit() {
         );
     }
 
-    // Two same-named skills are separate entries told apart by path.
+    // Two same-named skills are separate entries told apart by path. Their
+    // order depends on the statistics of the whole index, built-in skills
+    // included, so the check does not rest on it.
     let both = search_skills(&indexer, "specification bread", 10);
-    let named: Vec<&str> =
+    let mut named: Vec<&str> =
         both.iter().filter(|r| r.skill.name == "specs").map(|r| r.skill.path.as_str()).collect();
+    named.sort_unstable();
     assert_eq!(
         named,
         vec![".claude/skills/specs/SKILL.md", ".synthesis/skills/specs/SKILL.md"],

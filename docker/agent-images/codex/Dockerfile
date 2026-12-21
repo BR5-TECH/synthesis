@@ -40,6 +40,11 @@ FROM node:22-trixie-slim@sha256:8eb619e402eaede1748a3c8173bffab391592812e8513645
 # `pkg-config` and then measures the code against libraries that are not
 # installed, which is a pass that means nothing. These three are the smallest
 # set that makes `cargo test` compile, link, and run.
+#
+# `tmux` is the terminal multiplexer of AVI-FR-HKWD. The persistent-session
+# tests of the application start a real tmux server, and a turn runs as a UID
+# that cannot install a package. No version is named: the pinned base carries
+# tmux 3.5a, and the application needs 3.2 or later.
 RUN apt-get update \
     && apt-get install --no-install-recommends --yes \
         build-essential \
@@ -75,6 +80,7 @@ RUN apt-get update \
         python3 \
         python3-pip \
         python3-venv \
+        tmux \
     && rm -rf /var/lib/apt/lists/*
 
 # AVI-FR-17: the language toolchains the work is written in — Rust, and the

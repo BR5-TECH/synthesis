@@ -4,14 +4,21 @@
  * GRU-FR-YMMF, GRU-FR-SOIJ; `../../../specifications/ui/RSG-run-steering.md`
  * RSG-FR-WBCO).
  *
- * While the run's current turn works, the line shows the newest `message`
- * summary of that turn, so the author sees what the agent does also where the
- * agent writes no milestone marker. A step of the git branch exchange that is
+ * While the run's current turn works, the line shows what the agent does now:
+ * the `now` line of its newest milestone snapshot, or its newest `message`
+ * summary where that is newer, so the author sees the work also where the
+ * agent keeps no milestone list. A step of the git branch exchange that is
  * newer than every `message` shows in its place. It adds no control.
  */
 
 import { readGraduationLogs } from "../../api/streams";
-import { EXCHANGE_KIND, MESSAGE_KIND, turnHasEnded } from "../../state/graduation";
+import {
+  EXCHANGE_KIND,
+  MESSAGE_KIND,
+  MILESTONE_KIND,
+  nowOfSnapshot,
+  turnHasEnded,
+} from "../../state/graduation";
 import type { GraduationRun } from "../../types";
 import { TurnReadUnavailable, useTurnRead } from "./useTurnRead";
 
@@ -20,7 +27,12 @@ import { TurnReadUnavailable, useTurnRead } from "./useTurnRead";
  * record of one turn, or "" where the turn holds neither yet. One read of both
  * kinds with a limit of one gives the newer of the two.
  */
-async function readNewestMessage(runId: string, phaseId: string, pass: number): Promise<string> {
+async function readNewestText(
+  runId: string,
+  phaseId: string,
+  pass: number,
+  kinds: string[],
+): Promise<{ kind: string; summary: string } | null> {
   const page = await readGraduationLogs({
     runId,
     phaseId,
@@ -28,16 +40,38 @@ async function readNewestMessage(runId: string, phaseId: string, pass: number): 
     stream: "activity",
     cursor: null,
     limit: 1,
-    kinds: [MESSAGE_KIND, EXCHANGE_KIND],
+    kinds,
   });
   // GRU-FR-YMMF: a page that says the stream could not be read is a failed
   // read, so the line stays as it was rather than going away.
   if (page.status === "unavailable" || page.status === "persistence_failed") {
     throw new TurnReadUnavailable(page.status);
   }
-  const newest = page.entries[page.entries.length - 1];
-  const summary = (newest?.record as { summary?: unknown } | undefined)?.summary;
-  return typeof summary === "string" ? summary.trim() : "";
+  const newest = page.entries[page.entries.length - 1]?.record as
+    | { kind?: unknown; summary?: unknown }
+    | undefined;
+  if (typeof newest?.summary !== "string") return null;
+  return { kind: typeof newest.kind === "string" ? newest.kind : "", summary: newest.summary };
+}
+
+/**
+ * GRU-FR-NPQY, GRU-FR-YMMF: the newer by `sequence` of the `now` of the newest
+ * milestone snapshot and the newest `message` or `exchange` summary. Where the
+ * newest of the three kinds is a snapshot with no `now`, the newest message
+ * is the line.
+ */
+async function readNewestMessage(runId: string, phaseId: string, pass: number): Promise<string> {
+  const newest = await readNewestText(runId, phaseId, pass, [
+    MESSAGE_KIND,
+    EXCHANGE_KIND,
+    MILESTONE_KIND,
+  ]);
+  if (newest === null) return "";
+  if (newest.kind !== MILESTONE_KIND) return newest.summary.trim();
+  const now = nowOfSnapshot(newest.summary);
+  if (now !== null) return now.trim();
+  const message = await readNewestText(runId, phaseId, pass, [MESSAGE_KIND, EXCHANGE_KIND]);
+  return message?.summary.trim() ?? "";
 }
 
 function sameText(a: string, b: string): boolean {
@@ -47,7 +81,7 @@ function sameText(a: string, b: string): boolean {
 /** The line of a turn that works, which reads and follows the stream. */
 function LiveProgressLine({ run }: { run: GraduationRun }) {
   const summary = useTurnRead(run, readNewestMessage, sameText, "progress line");
-  // GRU-FR-NPQY: a turn with no `message` record shows no line.
+  // GRU-FR-NPQY: a turn with neither text shows no line.
   if (!summary) return null;
   return (
     <p

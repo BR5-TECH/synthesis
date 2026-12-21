@@ -406,7 +406,6 @@ where
         plan.backend_id.clone(),
         plan.transport,
         stop.clone(),
-        request.turn_kind.announces_milestones(),
     ));
     let limit = Duration::from_millis(request.task.execution.timeout_ms);
     let watch = stop.watch(request.cancellation.clone(), limit, done.clone());

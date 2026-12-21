@@ -24,6 +24,20 @@ fn the_map_prompt_names_the_roadmap_skill() {
     assert!(section.contains("Read it at the start of planning work"), "{section}");
 }
 
+// CVL-FR-VYNF: the artifact prompt names the built-in `hld-design` skill for
+// work on an HLD file, and `gap-analysis` for a gap analysis, in its skills
+// section.
+#[test]
+fn the_artifact_prompt_names_the_hld_design_and_gap_analysis_skills() {
+    let section = skills_section(DISCUSS_ARTIFACT_PROMPT_TEMPLATE);
+    assert!(section.contains("built-in skill, `hld-design`"), "{section}");
+    assert!(section.contains("Read it at the start of such work"), "{section}");
+    assert!(
+        section.contains("built-in skill `gap-analysis`: read it at the start of such work"),
+        "{section}"
+    );
+}
+
 /// The `## Skills` section of a template, up to the next section.
 fn skills_section(template: &str) -> &str {
     let start = template.find("## Skills").expect("a `## Skills` section");

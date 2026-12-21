@@ -12,6 +12,8 @@ For each merged item in `factory_context`, read the run summary, the review verd
 
 When the HLD still states what was built, say so in one or two sentences. Do not propose a change that only rewords the HLD.
 
+When the author asks for a gap analysis of the HLD against the specifications and the plan, read the built-in skill `gap-analysis` first and follow it. For an HLD change that it leads to, read the built-in skill `hld-design`.
+
 ## What you are given
 
 - `<factory_context>` — what you see on this surface. Each part starts with a `##` heading that names it and its kind, for example `plan`, `inbox`, `runs`, `spend`, `item`, `feature`, `hld`, `coverage`, `change_request`, `edges`, `overlap`, `run`, `proof`, or `finding`. The last part, `isolation`, reminds you that you see no source code. When the author selected something on the surface, a part for it follows the others.

@@ -128,18 +128,15 @@ pub(crate) fn definition_texts(definition: &rig::completion::ToolDefinition) -> 
     texts
 }
 
-/// The built-in skill files that state how an agent works. The reference files
-/// of `a2ui` tell an agent how to write a panel, so the check reads them too.
-/// The reference files of `calm` and `mermaid` hold example content, not
-/// product words.
+/// The built-in skill files that state how an agent works: every file of every
+/// built-in skill, except the reference files of `calm` and `mermaid`, which
+/// hold example content, not product words.
 fn skill_files() -> Vec<(&'static str, &'static str)> {
     crate::skills::builtin::files()
         .iter()
         .copied()
         .filter(|(path, _)| {
-            path.ends_with("/SKILL.md")
-                || path.starts_with("roadmap/")
-                || path.starts_with("a2ui/references/")
+            !path.starts_with("calm/references/") && !path.starts_with("mermaid/references/")
         })
         .collect()
 }
@@ -150,7 +147,14 @@ fn skill_files() -> Vec<(&'static str, &'static str)> {
 #[test]
 fn no_prompt_and_no_skill_uses_an_internal_name_of_the_vocabulary() {
     let skills = skill_files();
-    for checked in ["roadmap/SKILL.md", "a2ui/references/cards.md"] {
+    for checked in [
+        "roadmap/SKILL.md",
+        "a2ui/references/cards.md",
+        "hld-design/references/feature-format.md",
+        "feature-decomposition/references/feature-body.md",
+        "change-requests/references/lifecycle.md",
+        "gap-analysis/references/classification.md",
+    ] {
         assert!(
             skills.iter().any(|(path, _)| *path == checked),
             "{checked} is checked: {:?}",

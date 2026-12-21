@@ -1,0 +1,382 @@
+//! Tests for the built-in skills of the Factory work: `hld-design`,
+//! `feature-decomposition`, `change-requests`, and `gap-analysis`
+//! (`DSL-dynamic-skills-loading.md` DSL-FR-QQUB, DSL-FR-ZAXS, DSL-FR-YEDR,
+//! DSL-FR-ZVAS, DSL-FR-HUEN).
+
+use std::collections::BTreeSet;
+
+use tauri::Manager;
+
+use super::*;
+use crate::factory::orchestrator::model::ItemStatus;
+use crate::tools::propose_plan_changes::rows::{self, OP_CREATE, OP_DRAFT, OP_DRAFT_ALIAS};
+use crate::tools::{
+    ask_discussion_questions, factory_tools, propose_plan_changes, propose_prompt_changes,
+};
+
+/// Each Factory skill and the reference files that its `SKILL.md` names.
+const SKILLS: [(&str, &[&str]); 4] = [
+    (
+        "hld-design",
+        &[
+            "references/feature-format.md",
+            "references/hld-review.md",
+            "references/technical-features.md",
+            "references/value-mapping.md",
+        ],
+    ),
+    (
+        "feature-decomposition",
+        &[
+            "references/feature-body.md",
+            "references/slicing.md",
+            "references/stories-and-scenarios.md",
+        ],
+    ),
+    (
+        "change-requests",
+        &[
+            "references/change-request-writing.md",
+            "references/lifecycle.md",
+            "references/splitting.md",
+        ],
+    ),
+    (
+        "gap-analysis",
+        &["references/classification.md", "references/follow-up.md", "references/report-format.md"],
+    ),
+];
+
+fn skill(name: &str) -> &'static str {
+    builtin_skill_file(name, "SKILL.md").unwrap_or_else(|| panic!("{name}/SKILL.md is embedded"))
+}
+
+fn reference(name: &str, file: &str) -> &'static str {
+    builtin_skill_file(name, file).unwrap_or_else(|| panic!("{name}/{file} is embedded"))
+}
+
+/// Every embedded file of a skill: its `SKILL.md` and its reference files.
+fn skill_texts(name: &str) -> Vec<(&'static str, &'static str)> {
+    let prefix = format!("{name}/");
+    builtin::files().iter().copied().filter(|(path, _)| path.starts_with(&prefix)).collect()
+}
+
+/// The text between `open` and the next `close` in `text`.
+fn block<'a>(text: &'a str, open: &str, close: &str) -> &'a str {
+    let start =
+        text.find(open).unwrap_or_else(|| panic!("a block that opens with {open:?}")) + open.len();
+    let end = text[start..].find(close).expect("a closed block");
+    &text[start..start + end]
+}
+
+// DSL-FR-QQUB, DSL-FR-ZAXS, DSL-FR-YEDR, DSL-FR-ZVAS: each skill is a
+// built-in descriptor whose name is its folder name, so the name that the
+// prompts give resolves, and every agent has it (DSL-FR-VJZD).
+#[test]
+fn each_factory_skill_is_a_builtin_skill_named_like_its_folder() {
+    let (skills, _) = enumerate_builtin();
+    let empty = crate::tools::tests::empty_project();
+    let listed = list_skills(&empty.app.state::<Bm25Indexer>(), &SkillFilter::empty());
+    for (name, _) in SKILLS {
+        let found =
+            skills.iter().find(|s| s.folder_name == name).unwrap_or_else(|| panic!("{name}"));
+        assert_eq!(found.name, name);
+        assert_eq!(found.ecosystem, Ecosystem::Builtin);
+        assert_eq!(found.path, format!("builtin:{name}/SKILL.md"));
+        assert!(!found.description.trim().is_empty(), "{name}");
+        assert!(listed.iter().any(|s| s.path == found.path), "{name} is listed for every agent");
+    }
+}
+
+// DSL-FR-QQUB, DSL-FR-ZAXS, DSL-FR-YEDR, DSL-FR-ZVAS: the `SKILL.md` of each
+// skill names exactly its reference files, each one is embedded, and no
+// embedded reference file goes unnamed.
+#[test]
+fn each_factory_skill_names_its_references_and_each_is_embedded() {
+    for (name, expected) in SKILLS {
+        let text = skill(name);
+        let named: BTreeSet<&str> = text
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .filter(|token| token.starts_with("references/") && token.ends_with(".md"))
+            .collect();
+        assert_eq!(named, expected.iter().copied().collect::<BTreeSet<_>>(), "{name}");
+        for file in expected {
+            reference(name, file);
+        }
+        for (path, _) in skill_texts(name) {
+            let file = path.strip_prefix(&format!("{name}/")).unwrap();
+            assert!(file == "SKILL.md" || named.contains(file), "{name}: {file} is not named");
+        }
+    }
+}
+
+// DSL-FR-QQUB: the example of the HLD feature format is read by the HLD
+// index as two features of one capability, and its nested items are not
+// features (per `HLI-hld-index.md` HLI-FR-MJIS, HLI-FR-DHRD).
+#[test]
+fn the_hld_feature_format_example_parses_as_hld_features() {
+    let format = reference("hld-design", "references/feature-format.md");
+    assert!(format.contains("`**<ID> <title>.**`"));
+    assert!(format.contains("level 3 to 6"));
+    let example = block(format, "```markdown\n", "\n```");
+    let features = crate::factory::hld::parse::parse_features(example);
+    let found: Vec<(&str, &str, Option<&str>)> = features
+        .iter()
+        .map(|f| (f.id.as_str(), f.title.as_str(), f.capability.as_deref()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("PAY-3", "Self-service refunds", Some("Payments")),
+            ("PAY-4", "Refund status", Some("Payments")),
+        ]
+    );
+    let text = skill("hld-design");
+    assert!(text.contains("`**Value:**`"));
+    assert!(text.contains(&format!("`{}`", propose_prompt_changes::NAME)));
+}
+
+// DSL-FR-ZAXS: the example feature body follows the form of
+// `../ui/RMP-roadmap-proposal.md` RMP-FR-KILY: level 3 story headings,
+// `Scenario:` lines in Gherkin fences, the fact lines, and the sections.
+#[test]
+fn the_feature_body_example_follows_the_feature_form() {
+    let body_file = reference("feature-decomposition", "references/feature-body.md");
+    // The example holds Gherkin fences, so it sits in a fence of four backticks.
+    let example = block(body_file, "````markdown\n", "\n````");
+    let lines: Vec<&str> = example.lines().collect();
+    let stories: Vec<&str> = lines.iter().copied().filter(|l| l.starts_with("#")).collect();
+    assert_eq!(
+        stories,
+        [
+            "### S1 Ask for a refund",
+            "### S2 Decide a large refund",
+            "## Qualities",
+            "## Out of scope",
+            "## Open questions",
+        ]
+    );
+    let mut in_gherkin = false;
+    let mut scenarios = 0;
+    for line in &lines {
+        if line.starts_with("```") {
+            in_gherkin = line.trim() == "```gherkin";
+            continue;
+        }
+        if line.trim_start().starts_with("Scenario:") {
+            assert!(in_gherkin, "a scenario outside a Gherkin fence: {line}");
+            scenarios += 1;
+        }
+        assert!(!line.trim_start().starts_with("Scenario Outline:"), "{line}");
+    }
+    assert_eq!(scenarios, 4);
+    for fact in ["Value: ", "After: ", "Open HLD decision: "] {
+        assert!(lines.iter().any(|l| l.starts_with(fact)), "{fact}");
+    }
+    let text = skill("feature-decomposition");
+    assert!(text.contains("`### S<n>`") && text.contains("`Value:`"));
+    assert!(text.contains(&format!("`{OP_CREATE}` row of `{}`", propose_plan_changes::NAME)));
+}
+
+// DSL-FR-YEDR: a change request is one `new_change` row with a name and a
+// body, never a `create_issue` row for its task, because the publication
+// creates the task (per `FOR-factory-orchestrator.md` FOR-FR-EWIO).
+#[test]
+fn the_change_requests_skill_writes_a_change_request_as_a_new_change_row() {
+    let text = skill("change-requests");
+    assert!(text.contains(&format!("one `{OP_DRAFT}` row of `{}`", propose_plan_changes::NAME)));
+    assert!(text.contains("the `name`, and the full prompt as the `body`"));
+    assert!(text.contains(&format!("Do not propose a `{OP_CREATE}` row for the task")));
+    assert!(reference("change-requests", "references/lifecycle.md")
+        .contains("the feature as its parent"));
+    for (name, _) in SKILLS {
+        for (path, body) in skill_texts(name) {
+            assert!(!body.contains(OP_DRAFT_ALIAS), "{path} names the internal row kind");
+        }
+    }
+}
+
+// DSL-FR-YEDR: each status that the lifecycle reference names is a status
+// of the orchestrator (per `FOR-factory-orchestrator.md` FOR-FR-BUXI).
+#[test]
+fn the_lifecycle_reference_names_real_item_statuses() {
+    let lifecycle = reference("change-requests", "references/lifecycle.md");
+    let start = lifecycle.find("## Why a task does not start").expect("the status list");
+    let list = &lifecycle[start..];
+    let mut statuses = 0;
+    for line in list.lines().filter(|l| l.starts_with("- `")) {
+        let status = block(line, "- `", "`");
+        serde_json::from_value::<ItemStatus>(serde_json::json!(status))
+            .unwrap_or_else(|e| panic!("{status}: {e}"));
+        statuses += 1;
+    }
+    assert_eq!(statuses, 6);
+}
+
+// DSL-FR-QQUB, DSL-FR-ZAXS, DSL-FR-YEDR, DSL-FR-ZVAS: each identifier in
+// backticks that the skills write with an underscore is a real tool, a real
+// row kind, a real item status, or a gap kind, and the main tools are named.
+#[test]
+fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
+    let tools = [
+        propose_plan_changes::NAME,
+        propose_prompt_changes::NAME,
+        ask_discussion_questions::NAME,
+        factory_tools::READ_HLD_FEATURE,
+        factory_tools::PROPOSE_QUEUE_CHANGE,
+    ];
+    // The gap kinds of the HLD index (per `HLI-hld-index.md` HLI-FR-KMWT,
+    // HLI-FR-XBRW).
+    let gap_kinds = ["changed_since_planned", "off_hld", "unknown_citations"];
+    let all: String =
+        SKILLS.iter().flat_map(|(name, _)| skill_texts(name)).map(|(_, t)| t).collect();
+    for tool in tools {
+        assert!(all.contains(&format!("`{tool}`")), "{tool}");
+    }
+    let mut seen = 0;
+    for token in all.split('`').skip(1).step_by(2) {
+        let identifier = token.contains('_')
+            && token.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+            && !token.starts_with('_')
+            && !token.ends_with('_');
+        if !identifier {
+            continue;
+        }
+        seen += 1;
+        let known = tools.contains(&token)
+            || rows::OPS.contains(&token)
+            || gap_kinds.contains(&token)
+            || serde_json::from_value::<ItemStatus>(serde_json::json!(token)).is_ok();
+        assert!(known, "`{token}` is no tool, row kind, status, or gap kind");
+    }
+    assert!(seen > 10, "the scan reads the identifiers: {seen}");
+}
+
+// DSL-FR-ZVAS: the example report gives each feature a status that the skill
+// defines, its plan state, and its evidence.
+#[test]
+fn the_gap_report_example_gives_each_feature_a_status_and_evidence() {
+    let statuses = ["covered", "partial", "missing", "conflict", "unknown"];
+    let classification = reference("gap-analysis", "references/classification.md");
+    for status in statuses {
+        assert!(classification.contains(&format!("- **{status}.**")), "{status}");
+        assert!(skill("gap-analysis").contains(&format!("`{status}`")), "{status}");
+    }
+    let report = reference("gap-analysis", "references/report-format.md");
+    let table = block(report, "```markdown\n", "\n```");
+    let rows: Vec<Vec<&str>> = table
+        .lines()
+        .filter(|l| l.starts_with("| ") && !l.starts_with("| ---"))
+        .map(|l| l.trim().trim_matches('|').split(" | ").map(str::trim).collect())
+        .collect();
+    assert_eq!(rows[0], ["Feature", "Status", "Plan", "Evidence", "Gap"]);
+    assert!(rows.len() > 2, "the example holds features");
+    for row in &rows[1..] {
+        assert!(statuses.contains(&row[1]), "{row:?}");
+        assert!(!row[2].is_empty() && !row[3].is_empty(), "{row:?}");
+    }
+}
+
+// FDS-FR-QHYG, FDS-FR-PSNM, FDS-FR-OZIK, CVL-FR-VYNF, CVL-FR-PDXW: each
+// skill that a prompt or a skill names is a built-in skill, so a rename of a
+// skill folder fails here and not in a model turn.
+#[test]
+fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
+    let (skills, _) = enumerate_builtin();
+    let names: BTreeSet<&str> = skills.iter().map(|s| s.name.as_str()).collect();
+    let texts: [(&str, &str, &[&str]); 9] = [
+        (
+            "discuss-artifact.md",
+            include_str!("../../../resources/prompts/discuss-artifact.md"),
+            &["hld-design", "gap-analysis", "calm"],
+        ),
+        (
+            "factory-planning.md",
+            include_str!("../../../resources/prompts/factory-planning.md"),
+            &["feature-decomposition", "change-requests", "gap-analysis"],
+        ),
+        (
+            "factory-floor.md",
+            include_str!("../../../resources/prompts/factory-floor.md"),
+            &["hld-design", "feature-decomposition", "change-requests", "gap-analysis"],
+        ),
+        (
+            "factory-reconcile.md",
+            include_str!("../../../resources/prompts/factory-reconcile.md"),
+            &["gap-analysis", "hld-design"],
+        ),
+        ("discuss-map.md", include_str!("../../../resources/prompts/discuss-map.md"), &["roadmap"]),
+        (
+            "feature-decomposition/SKILL.md",
+            skill("feature-decomposition"),
+            &["roadmap", "change-requests"],
+        ),
+        (
+            "hld-design/references/hld-review.md",
+            reference("hld-design", "references/hld-review.md"),
+            &["feature-decomposition"],
+        ),
+        (
+            "change-requests/references/splitting.md",
+            reference("change-requests", "references/splitting.md"),
+            &["feature-decomposition"],
+        ),
+        (
+            "gap-analysis/references/follow-up.md",
+            reference("gap-analysis", "references/follow-up.md"),
+            &["feature-decomposition", "change-requests", "hld-design"],
+        ),
+    ];
+    for (file, text, named) in texts {
+        for name in named {
+            assert!(text.contains(&format!("`{name}`")), "{file} does not name {name}");
+            assert!(names.contains(name), "{file} names {name}, which is no built-in skill");
+        }
+    }
+}
+
+// DSL-FR-HUEN: the description of each skill names the words of its work.
+#[test]
+fn each_factory_skill_description_names_its_work() {
+    let (skills, _) = enumerate_builtin();
+    for (name, words) in [
+        ("hld-design", &["hld", "business value"][..]),
+        ("feature-decomposition", &["features", "stories", "gherkin"][..]),
+        ("change-requests", &["change request", "tasks"][..]),
+        ("gap-analysis", &["gap analysis", "specifications"][..]),
+    ] {
+        let found = skills.iter().find(|s| s.name == name).expect(name);
+        let description = found.description.to_lowercase();
+        for word in words {
+            assert!(description.contains(word), "{name}: {word}");
+        }
+    }
+}
+
+// DSL-FR-HUEN: a query for the work of each skill ranks that skill first.
+// The queries of DSL-FR-NXRB, DSL-FR-KBME, and DSL-FR-UOFO keep their first
+// skill in `builtin_tests.rs`, against the same index.
+#[test]
+fn a_query_for_the_work_of_each_factory_skill_ranks_it_first() {
+    let empty = crate::tools::tests::empty_project();
+    let indexer = empty.app.state::<Bm25Indexer>();
+    for (query, first) in [
+        ("turn the business value of faster refunds into HLD features", "hld-design"),
+        ("map this business goal to technical features and components", "hld-design"),
+        (
+            "decompose the HLD into features with user stories and Gherkin scenarios",
+            "feature-decomposition",
+        ),
+        ("write the user stories of this feature", "feature-decomposition"),
+        ("split the approved feature into change requests", "change-requests"),
+        ("write the change request prompt for this task", "change-requests"),
+        ("make a gap analysis of the HLD against the specifications", "gap-analysis"),
+        ("what is missing from the implementation compared to the design", "gap-analysis"),
+    ] {
+        let ranked = search_skills(&indexer, query, 5, &SkillFilter::empty());
+        let names: Vec<&str> = ranked.iter().map(|r| r.skill.name.as_str()).collect();
+        assert_eq!(names.first(), Some(&first), "{query:?} ranks {names:?}");
+    }
+}

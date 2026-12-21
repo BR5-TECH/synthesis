@@ -11,13 +11,13 @@ Write the prompt in Markdown, with these parts in this order:
 1. **Context.** Two or three sentences: the feature, the user, and why this change exists. Cite the feature, the HLD IDs, and the story, for example `Feature F-14, HLD PAY-3, story S1`.
 2. **What the system must do.** A list of behaviors, each one a sentence that is true when the work is done. Use the domain words of the HLD and the specifications.
 3. **Qualities.** The quality attributes that apply: security, privacy, performance, durability, accessibility, logging. Give a number where one exists.
-4. **Acceptance checks.** The Gherkin scenarios of the feature that this change request delivers, copied in full in a fenced block with the language `gherkin`. Add a scenario only for a case that the feature does not show and that this change request must handle, and say that it is new.
+4. **Acceptance checks.** The Gherkin scenarios of the feature that this change request delivers, copied in full in a fenced block with the language `gherkin`. The fence can be three backticks or three tildes, as in the example below. Add a scenario only for a case that the feature does not show and that this change request must handle, and say that it is new.
 5. **Out of scope.** What this change request does not do, and which change request does it, where one exists.
 6. **References.** The specifications, the HLD sections, and the documents that the run must respect, by their path or their requirement ID.
 
 ## Example
 
-````markdown
+```markdown
 ## Context
 
 Feature F-14 (HLD PAY-3, story S1) lets a customer ask for a refund of a card payment. This change delivers the refund of a payment below the refund limit. A later change sends a refund above the limit to support.
@@ -37,7 +37,7 @@ Feature F-14 (HLD PAY-3, story S1) lets a customer ask for a refund of a card pa
 
 ## Acceptance checks
 
-```gherkin
+~~~gherkin
 Scenario: a refund below the limit completes at once
   Given a paid order of 40 EUR
   And the refund limit is 100 EUR
@@ -50,7 +50,7 @@ Scenario: a second request does not refund again (new)
   When the customer asks for a refund of the order
   Then no payment is refunded
   And the customer sees that the order is already refunded
-```
+~~~
 
 ## Out of scope
 
@@ -60,7 +60,7 @@ Scenario: a second request does not refund again (new)
 ## References
 
 - docs/HLD.md, PAY-3 Self-service refunds
-````
+```
 
 ## Checks before you propose
 

@@ -144,8 +144,9 @@ fn the_hld_feature_format_example_parses_as_hld_features() {
 #[test]
 fn the_feature_body_example_follows_the_feature_form() {
     let body_file = reference("feature-decomposition", "references/feature-body.md");
-    // The example holds Gherkin fences, so it sits in a fence of four backticks.
-    let example = block(body_file, "````markdown\n", "\n````");
+    // The example sits in a fence of backticks, so its Gherkin fences use
+    // tildes, which the feature parser also reads.
+    let example = block(body_file, "```markdown\n", "\n```");
     let lines: Vec<&str> = example.lines().collect();
     let stories: Vec<&str> = lines.iter().copied().filter(|l| l.starts_with("#")).collect();
     assert_eq!(
@@ -161,8 +162,8 @@ fn the_feature_body_example_follows_the_feature_form() {
     let mut in_gherkin = false;
     let mut scenarios = 0;
     for line in &lines {
-        if line.starts_with("```") {
-            in_gherkin = line.trim() == "```gherkin";
+        if line.starts_with("```") || line.starts_with("~~~") {
+            in_gherkin = line.trim() == "~~~gherkin";
             continue;
         }
         if line.trim_start().starts_with("Scenario:") {

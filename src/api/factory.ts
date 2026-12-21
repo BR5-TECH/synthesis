@@ -1,0 +1,135 @@
+/**
+ * The Factory operations: the orchestrator (`FOR-factory-orchestrator.md`),
+ * the decision inbox (`DIB-decision-inbox.md`), spend and limits
+ * (`SPL-spend-and-limits.md`), and the HLD index (`HLI-hld-index.md`).
+ *
+ * One part of the typed wrappers over the backend's `#[tauri::command]` set;
+ * `./index.ts` carries the whole rule these files are written under.
+ */
+import { invoke } from "./invoke";
+import type { Discussion } from "../types/comments";
+import type {
+  ChangeRequestRef,
+  FactoryAutonomyScope,
+  FactoryDiscussionTarget,
+  FactorySees,
+  FactorySelection,
+  FactoryHold,
+  FactoryItem,
+  FactoryLevel,
+  FactoryPauseReason,
+  FactoryProfileRole,
+  FactorySettings,
+  FactoryState,
+  FeatureStories,
+  HldGaps,
+  HldIndex,
+  HldTrace,
+  InboxItem,
+  MergeOutcome,
+  MergePublication,
+  QueueChange,
+  QueuePreview,
+  Spend,
+  SpendLimit,
+  SpendScope,
+  StartResult,
+} from "../types/factory";
+
+/** FOR: `"get factory state"`. */
+export const getFactoryState = () => invoke<FactoryState>("get_factory_state");
+
+/** FOR-FR-QIHM: `"approve factory item (item_id, plan_revision)"`. */
+export const approveFactoryItem = (itemId: string, planRevision: string) =>
+  invoke<FactoryItem>("approve_factory_item", { itemId, planRevision });
+
+/** FOR-FR-WGVT: `"revoke factory approval (item_id)"`. */
+export const revokeFactoryApproval = (itemId: string) =>
+  invoke<FactoryItem>("revoke_factory_approval", { itemId });
+
+/** FOR-FR-SDXP: `"link change request (item_id, change_request)"`. */
+export const linkChangeRequest = (itemId: string, changeRequest: ChangeRequestRef) =>
+  invoke<FactoryItem>("link_change_request", { itemId, changeRequest });
+
+/** FOR-FR-MSQP: `"set factory autonomy (scope, level)"`. A null level removes a milestone's own level. */
+export const setFactoryAutonomy = (scope: FactoryAutonomyScope, level: FactoryLevel | null) =>
+  invoke<FactoryState>("set_factory_autonomy", { scope, level });
+
+/** FOR-FR-OEMA: `"start factory runs (item_ids, hold)"`. */
+export const startFactoryRuns = (itemIds: string[], hold: FactoryHold[]) =>
+  invoke<StartResult>("start_factory_runs", { itemIds, hold });
+
+/** FOR-FR-QJMR: `"pause factory (reason)"`. */
+export const pauseFactory = (reason: FactoryPauseReason) =>
+  invoke<FactoryState>("pause_factory", { reason });
+
+/** FOR-FR-CEUR: `"resume factory"`. */
+export const resumeFactory = () => invoke<FactoryState>("resume_factory");
+
+/** FOR-FR-KNKB: `"set factory item profile (item_id, role, profile)"`. */
+export const setFactoryItemProfile = (
+  itemId: string,
+  role: FactoryProfileRole,
+  profile: string | null,
+) => invoke<FactoryItem>("set_factory_item_profile", { itemId, role, profile });
+
+/** FOR-FR-EXVF: `"load feature stories (item_id)"`. */
+export const loadFeatureStories = (itemId: string) =>
+  invoke<FeatureStories>("load_feature_stories", { itemId });
+
+/** FOR-FR-FASX: `"merge factory task (item_id, publication)"`. */
+export const mergeFactoryTask = (itemId: string, publication: MergePublication) =>
+  invoke<MergeOutcome>("merge_factory_task", { itemId, publication });
+
+/** FOR-FR-DBTP: `"preview queue change (change)"`. */
+export const previewQueueChange = (change: QueueChange) =>
+  invoke<QueuePreview>("preview_queue_change", { change });
+
+/** FOR-FR-TCQT: `"apply queue change (change, plan_revision)"`. */
+export const applyQueueChange = (change: QueueChange, planRevision: string) =>
+  invoke<FactoryState>("apply_queue_change", { change, planRevision });
+
+/** FOR-FR-JNZO: `"decide queue proposal (proposal_id, decision, plan_revision)"`. */
+export const decideQueueProposal = (
+  proposalId: string,
+  decision: "accept" | "reject",
+  planRevision: string,
+) => invoke<FactoryState>("decide_queue_proposal", { proposalId, decision, planRevision });
+
+/** FOR-FR-KQRA: `"get factory settings"`. */
+export const getFactorySettings = () => invoke<FactorySettings>("get_factory_settings");
+
+/** FOR-FR-KQRA: `"set factory settings (settings)"`. */
+export const setFactorySettings = (settings: FactorySettings) =>
+  invoke<FactorySettings>("set_factory_settings", { settings });
+
+/** DIB-FR-RPGJ: `"list factory inbox"`. */
+export const listFactoryInbox = () => invoke<InboxItem[]>("list_factory_inbox");
+
+/** SPL-FR-TNGS: `"load factory spend (scope)"`. */
+export const loadFactorySpend = (scope: SpendScope) =>
+  invoke<Spend>("load_factory_spend", { scope });
+
+/** SPL-FR-OPOU: `"set factory limit (scope, limit)"`. */
+export const setFactoryLimit = (scope: SpendScope, limit: SpendLimit | null) =>
+  invoke<Spend>("set_factory_limit", { scope, limit });
+
+/** HLI-FR-WQSZ: `"load hld index"`. */
+export const loadHldIndex = () => invoke<HldIndex>("load_hld_index");
+
+/** HLI-FR-YBBI: `"load hld trace (feature_id)"`. */
+export const loadHldTrace = (featureId: string) =>
+  invoke<HldTrace>("load_hld_trace", { featureId });
+
+/** HLI-FR-KMWT: `"load hld gaps"`. */
+export const loadHldGaps = () => invoke<HldGaps>("load_hld_gaps");
+
+/** FDS-FR-CNWP: `"open factory discussion (target)"`. */
+export const openFactoryDiscussion = (target: FactoryDiscussionTarget) =>
+  invoke<Discussion>("open_factory_discussion", { target });
+
+/** FDS-FR-NGPJ: `"get factory discussion context (target, selection)"`. */
+export const getFactoryDiscussionContext = (
+  target: FactoryDiscussionTarget,
+  selection: FactorySelection,
+) => invoke<FactorySees>("get_factory_discussion_context", { target, selection });

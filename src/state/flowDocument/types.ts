@@ -75,7 +75,16 @@ export interface FlowItem {
   footprint?: string[];
   /** FLO-FR-XAPK: a calendar date `YYYY-MM-DD`. Milestones only. */
   due?: string;
+  /** FGV-FR-ZUMC: the release of a milestone, or of a defect directly. */
+  release?: string;
+  /** FGV-FR-HBTA: absent means `normal`. Not on a milestone or an epic. */
+  priority?: FlowPriority;
+  /** FGV-FR-PHDV: the IDs of the HLD features the item delivers. Not on a milestone. */
+  hld?: string[];
 }
+
+/** FGV-FR-HBTA: the priority of an item. */
+export type FlowPriority = "high" | "normal" | "low";
 
 /** FLO-FR-15: `blocks` runs from the blocking item to the blocked one. */
 export type FlowEdgeType = "blocks" | "relates";

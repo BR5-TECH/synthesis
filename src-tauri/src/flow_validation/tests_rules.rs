@@ -254,6 +254,11 @@ fn parse_valid_reads_the_typed_model() {
     assert_eq!(doc.items[2].footprint.as_ref().unwrap().len(), 2);
     assert_eq!(doc.edges[0].edge_type, EdgeType::Blocks);
     assert_eq!(doc.items[4].parent_id, None, "a defect at the top level");
+    // FGV-FR-ZUMC, FGV-FR-HBTA, FGV-FR-PHDV: the typed fields.
+    assert_eq!(doc.items[0].release.as_deref(), Some("R1"));
+    assert_eq!(doc.items[1].hld.as_deref(), Some(&["PAY-3".to_string()][..]));
+    assert_eq!(doc.items[2].priority, Some(crate::flow_validation::model::Priority::High));
+    assert_eq!(doc.items[3].priority, None, "absent means normal, and stays absent");
 
     // The typed form writes back the plan alone: no canvas field, no tracker
     // section.
@@ -266,6 +271,8 @@ fn parse_valid_reads_the_typed_model() {
         }
     }
     assert!(validate(&written.to_string()).valid);
+    assert_eq!(written["items"][2]["priority"], json!("high"));
+    assert!(written["items"][3].get("priority").is_none(), "an unset field is absent");
 
     let empty = parse_valid("").unwrap();
     assert!(empty.items.is_empty());

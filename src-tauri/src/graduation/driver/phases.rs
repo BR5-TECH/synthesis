@@ -19,6 +19,20 @@ pub const PART_APPLY: &str = "apply";
 pub const PART_RECORD: &str = "record";
 /// GRL-FR-UNKD: the one turn of a PR summary run.
 pub const PART_PR_SUMMARY: &str = "pr_summary";
+/// GXD-FR-KOEX / POD-FR-KCGG: the proof turn after the commit of a `ready`
+/// review. GXD-FR-GMDI: also the phase a run resumes at when it stopped in
+/// `proving` (POD-FR-HERX).
+pub const PART_PROOF: &str = "proof";
+
+/// GXD-FR-TJRV, GRD-FR-XVUD, POD-FR-HERX: the phase a run that stopped in
+/// `state` resumes at, where it is not the work turn.
+pub fn resume_part_of(state: crate::graduation::GraduationRunState) -> Option<&'static str> {
+    match state {
+        crate::graduation::GraduationRunState::Reviewing => Some(PART_REVIEW),
+        crate::graduation::GraduationRunState::Proving => Some(PART_PROOF),
+        _ => None,
+    }
+}
 
 /// GRL-FR-ARPX: how many passes a run takes where the project configures no
 /// budget of its own (`PSS-project-settings-storage.md` PSS-FR-QBNE).

@@ -146,6 +146,8 @@ fn graduation_input_fields(part: &str) -> Vec<String> {
         run_summary: None,
         landings: Vec::new(),
         reverts: Vec::new(),
+        proof: ProofRecord::default(),
+        stage_overrides: None,
         created_at: "t0".into(),
         updated_at: "t0".into(),
     };

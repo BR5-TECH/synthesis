@@ -23,7 +23,9 @@ use crate::delivery::github::plan_reads::{
 };
 use crate::delivery::DeliveryError;
 use crate::logging::{LogBuffer, LogSink, BUFFER};
+use crate::map_plan::{ItemArg, PlanNumber};
 
+pub mod flow;
 pub mod milestones;
 
 #[cfg(test)]
@@ -40,12 +42,12 @@ pub const SEARCH_DESCRIPTION: &str = "Search the issues of the delivery plan by 
 pub const READ_DESCRIPTION: &str = "Read one issue of the delivery plan in full by its number: body, labels, milestone, parent, sub-issues, Status, and relations. It reads no issue that is not part of the plan.";
 
 /// PIR contract surface, "Refusals".
-pub const PLAN_UNAVAILABLE: &str = "The project has no GitHub Project selected for its plan, or its configuration is not valid. Tell the author; asking again will not succeed.";
+pub const PLAN_UNAVAILABLE: &str = "The project has no valid GitHub Project or valid Flow file for its plan. Tell the author; asking again will not succeed.";
 pub const BLANK_QUERY: &str = "Give words to search for in `query`.";
 pub const COULD_NOT_READ: &str = "The plan could not be read.";
 
 /// PIR contract surface: "Issue number N is not part of the delivery plan."
-pub fn not_a_plan_issue(number: i64) -> String {
+pub fn not_a_plan_issue(number: impl std::fmt::Display) -> String {
     format!(
         "Issue number {number} is not part of the delivery plan. List the plan issues to find the right number."
     )
@@ -84,27 +86,28 @@ pub(super) fn read_refusal(error: &DeliveryError) -> PlanRefusal {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanIssueRowOut {
-    pub number: u64,
+    /// PIR-FR-RBCZ: a GitHub number, or a Flow item id.
+    pub number: PlanNumber,
     pub title: String,
     #[serde(rename = "type")]
     pub issue_type: Option<String>,
     pub state: String,
     pub close_reason: Option<String>,
     pub milestone: Option<String>,
-    pub parent: Option<u64>,
+    pub parent: Option<PlanNumber>,
     pub status: Option<String>,
 }
 
 impl From<PlanIssueRow> for PlanIssueRowOut {
     fn from(row: PlanIssueRow) -> Self {
         PlanIssueRowOut {
-            number: row.number,
+            number: row.number.into(),
             title: row.title,
             issue_type: row.issue_type,
             state: row.state,
             close_reason: row.close_reason,
             milestone: row.milestone,
-            parent: row.parent,
+            parent: row.parent.map(PlanNumber::from),
             status: row.status,
         }
     }
@@ -112,7 +115,7 @@ impl From<PlanIssueRow> for PlanIssueRowOut {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CatalogMilestoneOut {
-    pub number: u64,
+    pub number: PlanNumber,
     pub title: String,
     pub state: String,
 }
@@ -133,7 +136,11 @@ impl From<PlanCatalog> for CatalogOut {
             milestones: catalog
                 .milestones
                 .into_iter()
-                .map(|m| CatalogMilestoneOut { number: m.number, title: m.title, state: m.state })
+                .map(|m| CatalogMilestoneOut {
+                    number: m.number.into(),
+                    title: m.title,
+                    state: m.state,
+                })
                 .collect(),
             types: catalog.types,
             statuses: catalog.statuses,
@@ -181,7 +188,7 @@ pub struct SearchPlanIssuesOutput {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReadPlanIssueOutput {
-    pub number: u64,
+    pub number: PlanNumber,
     pub title: String,
     pub body: String,
     pub body_cut: bool,
@@ -190,11 +197,11 @@ pub struct ReadPlanIssueOutput {
     pub state: String,
     pub close_reason: Option<String>,
     pub milestone: Option<String>,
-    pub parent: Option<u64>,
-    pub sub_issues: Vec<u64>,
+    pub parent: Option<PlanNumber>,
+    pub sub_issues: Vec<PlanNumber>,
     pub labels: Vec<String>,
     pub status: Option<String>,
-    pub blocked_by: Vec<u64>,
+    pub blocked_by: Vec<PlanNumber>,
     pub updated_at: String,
     pub url: String,
     pub stale: bool,
@@ -220,8 +227,9 @@ pub struct ListPlanIssuesArgs {
     pub status: Option<String>,
     #[serde(default)]
     pub label: Option<String>,
+    /// PIR-FR-RBCZ: a GitHub number, or a Flow item id.
     #[serde(default)]
-    pub parent: Option<i64>,
+    pub parent: Option<ItemArg>,
     #[serde(default)]
     pub limit: Option<i64>,
     #[serde(default)]
@@ -238,7 +246,8 @@ pub struct SearchPlanIssuesArgs {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ReadPlanIssueArgs {
-    pub number: i64,
+    /// PIR-FR-RBCZ: a GitHub number, or a Flow item id.
+    pub number: ItemArg,
 }
 
 /// PIR-FR-VMSF, TLC-FR-06.
@@ -251,7 +260,7 @@ pub fn list_parameters() -> serde_json::Value {
             "milestone": { "type": "string", "description": "Only issues in the milestone with this exact title." },
             "status": { "type": "string", "description": "Only issues with this Status option of the Project." },
             "label": { "type": "string", "description": "Only issues that carry this label. At most 50 issues are checked for it." },
-            "parent": { "type": "integer", "description": "Only the sub-issues of this plan issue, by number." },
+            "parent": { "type": ["integer", "string"], "description": "Only the sub-issues of this plan issue, by number, or by item id where the plan is a Flow file." },
             "limit": { "type": "integer", "description": "The most issues to return. 50 by default, 100 at most." },
             "offset": { "type": "integer", "description": "The number of matching issues to skip. 0 by default. The catalog is on the first page only." },
         },
@@ -275,7 +284,7 @@ pub fn read_parameters() -> serde_json::Value {
     serde_json::json!({
         "type": "object",
         "properties": {
-            "number": { "type": "integer", "description": "The number of a plan issue." },
+            "number": { "type": ["integer", "string"], "description": "The number of a plan issue, or its item id where the plan is a Flow file." },
         },
         "required": ["number"],
     })
@@ -377,13 +386,18 @@ where
         gate(&app, &WORDS)?;
         let limit = size_of(args.limit, LIST_DEFAULT, LIST_MAX);
         let offset = args.offset.map_or(0, |o| usize::try_from(o).unwrap_or(0));
+        // PIR-FR-RBCZ: a Flow plan is read from its file.
+        if let Some(plan) = flow::read(&app).await? {
+            return Ok(flow::list(&plan, &args, limit, offset));
+        }
+        let parent = args.parent.as_ref().and_then(ItemArg::as_i64);
         let filter = PlanIssueFilter {
             state: text_of(&args.state).map(|s| s.to_lowercase()),
             issue_type: text_of(&args.issue_type),
             milestone: text_of(&args.milestone),
             status: text_of(&args.status),
             label: text_of(&args.label),
-            parent: args.parent.and_then(|p| u64::try_from(p).ok()),
+            parent: parent.and_then(|p| u64::try_from(p).ok()),
             limit: Some(limit),
             offset,
         };
@@ -431,6 +445,9 @@ where
             return Err(PlanRefusal::invalid("blank_query", BLANK_QUERY));
         }
         let limit = size_of(args.limit, SEARCH_DEFAULT, SEARCH_MAX);
+        if let Some(plan) = flow::read(&app).await? {
+            return Ok(flow::search(&plan, &query, limit));
+        }
         let worker = app.clone();
         let found = crate::delivery::source::off_thread(move || {
             plan_reads::search_plan_issues(&worker, &query, limit)
@@ -461,10 +478,18 @@ where
                 ToolErrorKind::NotFound,
                 "not_a_plan_issue",
                 true,
-                not_a_plan_issue(args.number),
+                not_a_plan_issue(&args.number),
             )
         };
-        let number = u64::try_from(args.number).map_err(|_| not_a_plan_issue())?;
+        if let Some(plan) = flow::read(&app).await? {
+            return flow::read_issue(&plan, &args.number.as_id(), BODY_MAX_CHARS)
+                .ok_or_else(not_a_plan_issue);
+        }
+        let number = args
+            .number
+            .as_i64()
+            .and_then(|n| u64::try_from(n).ok())
+            .ok_or_else(not_a_plan_issue)?;
         let read = plan_reads::read_plan_issue_detail(app, number).await.map_err(|e| {
             if e.code == crate::delivery::github::ERR_TRACKER_ITEM_NOT_FOUND {
                 not_a_plan_issue()
@@ -477,7 +502,7 @@ where
         let body =
             if body_cut { issue.body.chars().take(BODY_MAX_CHARS).collect() } else { issue.body };
         Ok(ReadPlanIssueOutput {
-            number: issue.number,
+            number: issue.number.into(),
             title: issue.title,
             body,
             body_cut,
@@ -485,11 +510,11 @@ where
             state: issue.state,
             close_reason: issue.close_reason,
             milestone: issue.milestone_title,
-            parent: issue.parent,
-            sub_issues: issue.sub_issues,
+            parent: issue.parent.map(PlanNumber::from),
+            sub_issues: issue.sub_issues.into_iter().map(PlanNumber::from).collect(),
             labels: issue.labels,
             status: issue.status,
-            blocked_by: issue.blocked_by,
+            blocked_by: issue.blocked_by.into_iter().map(PlanNumber::from).collect(),
             updated_at: issue.updated_at,
             url: issue.url,
             stale: read.stale,

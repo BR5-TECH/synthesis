@@ -83,7 +83,7 @@ fn subject(row: &MapPlanRow) -> String {
     match (&row.fields, row.state) {
         (RowFields::NewDraft(_), _) => format!("the new change \"{title}\""),
         (RowFields::CreateMilestone(_) | RowFields::ModifyMilestone(_), RowState::Accepted) => {
-            let number = result.and_then(|r| r.milestone_number);
+            let number = result.and_then(|r| r.milestone_number.clone());
             let url = result.and_then(|r| r.milestone_url.clone());
             match (number, url) {
                 (Some(n), Some(url)) => format!("milestone {n} \"{title}\" ({url})"),
@@ -92,7 +92,7 @@ fn subject(row: &MapPlanRow) -> String {
             }
         }
         (_, RowState::Accepted) => {
-            let number = result.and_then(|r| r.issue_number);
+            let number = result.and_then(|r| r.issue_number.clone());
             let url = result.and_then(|r| r.issue_url.clone());
             match (number, url) {
                 (Some(n), Some(url)) => format!("#{n} \"{title}\" ({url})"),

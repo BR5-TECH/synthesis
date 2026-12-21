@@ -557,6 +557,10 @@ pub struct Comment {
     /// (AGC-FR-YBJC).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tool_calls: Vec<SavedToolCall>,
+    /// CMS-FR-JDDO, FDS-FR-ZAOO: what the author selected on the Factory
+    /// surface when the comment was posted. `None` on every other comment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selection: Option<FactorySelection>,
     pub created_at: String,
 }
 
@@ -811,6 +815,13 @@ pub enum EventBody {
         /// delivered agent answer. A line without it folds to an empty list.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         tool_calls: Vec<SavedToolCall>,
+    },
+    /// CMS-FR-JDDO: the selection of one comment of a `factory` discussion,
+    /// appended in the same write as the comment.
+    #[serde(rename_all = "camelCase")]
+    SelectionRecorded {
+        comment_id: String,
+        selection: FactorySelection,
     },
     /// Legacy. Read as a resolution (CMS-FR-WKZR). This build never writes it.
     ThreadLocked,

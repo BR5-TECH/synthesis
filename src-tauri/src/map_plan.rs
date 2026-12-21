@@ -8,14 +8,18 @@
 //! change, add, and withdraw rows.
 
 mod applying;
+pub mod catalog;
 mod commands;
 mod deciding;
 mod edits;
 mod errors;
 mod fingerprints;
+mod flow_apply;
+pub mod flow_rows;
 pub mod follow_up;
 mod model;
 pub mod owner;
+mod plan_number;
 mod recording;
 mod reprepare;
 mod rules;
@@ -34,6 +38,7 @@ pub use errors::MAP_PLAN_PROPOSALS_CHANGED;
 pub use fingerprints::{
     fingerprint_of, read_fingerprints, write_fingerprints, FingerprintRecord, ReferenceFingerprint,
 };
+pub use flow_rows::{field_value, kind_of_type, mapped_types, type_of_kind};
 pub use model::*;
 pub use owner::{ProposalDiscussion, ProposalOwner};
 pub use recording::*;

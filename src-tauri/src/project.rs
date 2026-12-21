@@ -506,6 +506,8 @@ pub fn remount_content_root<R: tauri::Runtime>(
     crate::documents::lifecycle::on_content_root_mounted(app, &project.slot_key());
     // MCS-FR-RYIK: the MCP servers of the incoming worktree connect.
     crate::mcp::on_content_root_mounted(app);
+    // FOR-FR-MDXF / FOR-FR-VCOV: the Factory reads its state and the runs again.
+    crate::factory::orchestrator::recompute::on_project_opened(app);
 }
 
 /// DRS-FR-04: whether Git still excludes the active worktree's drafts root.

@@ -1,0 +1,152 @@
+/**
+ * The HLD outline of an HLD file (`HLE-hld-editor.md` HLE-FR-WXMB through
+ * HLE-FR-MJHZ, HLE-FR-ESMW, HLE-FR-UTAO, HLE-FR-MKCV, HLE-FR-NKEA): the
+ * capabilities and features of the file, or the HLD tree where the project has
+ * several HLD files, with the state dots, the gap and hunk badges, the Gaps
+ * filter, and the Decompose action.
+ */
+import { useState } from "react";
+
+import type { HldFeature, HldFile } from "../../../types";
+import { Icon } from "../../icons";
+import { duplicatesOf, featureDot, fileName, gapBadges, outlineOf, unplannedCount } from "./hldModel";
+import type { HldEditor } from "./useHldEditor";
+
+function FeatureRow({ hld, file, feature }: { hld: HldEditor; file: HldFile; feature: HldFeature }) {
+  const here = file.path === hld.path;
+  const dot = featureDot(hld.state.data, feature.id);
+  const badges = gapBadges(hld.gaps.data, feature.id);
+  const hunks = here ? (hld.hunks.get(feature.id) ?? []) : [];
+  const others = duplicatesOf(hld.index, feature.id, file.path, feature.line);
+  const selected = here && hld.selected === feature.id;
+  return (
+    <li className="hld-feature" data-selected={selected ? "true" : undefined}>
+      <button
+        type="button"
+        className="hld-feature__main"
+        aria-current={selected ? "true" : undefined}
+        data-testid={`hld-feature-${feature.id}`}
+        onClick={() => hld.activate(file.path, feature.id)}
+      >
+        <span className="hld-feature__id">{feature.id}</span>
+        <span className="hld-feature__title">{feature.title}</span>
+        {dot && (
+          <span
+            className={`dot ${dot === "live" ? "dot--live" : "dot--active"}`}
+            role="img"
+            aria-label={dot === "live" ? "in runs" : "planned"}
+            data-dot={dot}
+          />
+        )}
+        {badges.map((b) => (
+          <span key={b} className="badge badge--warn">
+            {b}
+          </span>
+        ))}
+        {others.length > 0 && (
+          <span className="badge badge--danger" title={`Also at ${others.join(", ")}`}>
+            duplicate ID
+          </span>
+        )}
+      </button>
+      {hunks.length > 0 && (
+        <button
+          type="button"
+          className="badge badge--accent hld-feature__hunks"
+          title="Show the first hunk"
+          onClick={() => hld.revealHunk(hunks[0])}
+        >
+          {hunks.length} {hunks.length === 1 ? "hunk" : "hunks"}
+        </button>
+      )}
+    </li>
+  );
+}
+
+function FileFeatures({ hld, file }: { hld: HldEditor; file: HldFile }) {
+  const capabilities = outlineOf(file, hld.gaps.data, hld.gapsOnly);
+  if (capabilities.length === 0) {
+    return <p className="hld-outline__empty">{hld.gapsOnly ? "No feature has a gap." : "No feature."}</p>;
+  }
+  return (
+    <>
+      {capabilities.map((cap, i) => (
+        <section key={`${cap.name ?? ""}:${i}`} className="hld-outline__capability">
+          {cap.name && <h4 className="hld-outline__cap-name">{cap.name}</h4>}
+          <ul className="hld-outline__features">
+            {cap.features.map((f) => (
+              <FeatureRow key={`${f.id}:${f.line}`} hld={hld} file={file} feature={f} />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
+/** HLE-FR-UTAO: one node of the HLD tree. The node of the open file is expanded. */
+function TreeNode({ hld, file }: { hld: HldEditor; file: HldFile }) {
+  const [open, setOpen] = useState(file.path === hld.path);
+  return (
+    <li className="hld-tree__node">
+      <button
+        type="button"
+        className="hld-tree__head"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className="hld-tree__caret" aria-hidden="true">
+          {open ? "▾" : "▸"}
+        </span>
+        <span className="hld-tree__name">{fileName(file.path)}</span>
+        {file.component && <span className="hld-tree__component">{file.component}</span>}
+        <span className="hld-tree__count">{file.features.length}</span>
+      </button>
+      {open && <FileFeatures hld={hld} file={file} />}
+    </li>
+  );
+}
+
+export function HldOutline({ hld }: { hld: HldEditor }) {
+  const files = hld.index.files;
+  const unplanned = unplannedCount(hld.gaps.data);
+  return (
+    <aside className="hld-outline" aria-label="HLD outline" data-testid="hld-outline">
+      <div className="hld-outline__head">
+        <span className="hld-outline__title">HLD outline</span>
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          aria-pressed={hld.gapsOnly}
+          onClick={() => hld.setGapsOnly(!hld.gapsOnly)}
+        >
+          Gaps
+        </button>
+      </div>
+      <div className="hld-outline__body">
+        {files.length > 1 ? (
+          <ul className="hld-tree" aria-label="HLD files">
+            {files.map((f) => (
+              <TreeNode key={f.path} hld={hld} file={f} />
+            ))}
+          </ul>
+        ) : (
+          <FileFeatures hld={hld} file={hld.file} />
+        )}
+      </div>
+      <div className="hld-outline__foot">
+        <p className="hld-outline__legend">
+          <span className="dot dot--active" aria-hidden="true" /> planned
+          <span className="dot hld-outline__legend-live" aria-hidden="true" /> in runs
+          <span className="hld-outline__unplanned">
+            {unplanned} {unplanned === 1 ? "feature has" : "features have"} no plan item
+          </span>
+        </p>
+        <button type="button" className="btn btn--primary btn--sm hld-outline__decompose" onClick={hld.decompose}>
+          <Icon.Boxes size={12} />
+          Decompose with @{hld.planner ?? "planner"}…
+        </button>
+      </div>
+    </aside>
+  );
+}

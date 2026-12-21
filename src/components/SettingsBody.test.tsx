@@ -19,19 +19,21 @@ import {
  */
 
 describe("the section vocabulary", () => {
-  it("SWN-FR-QXTV, GLS-FR-03: the Global group lists 16 sections, the Project group 13, in the keys a route names", () => {
+  it("SWN-FR-QXTV, GLS-FR-03: the Global group lists 16 sections, the Project group 14, in the keys a route names", () => {
     expect(GLOBAL_SECTIONS.map(([key]) => key)).toEqual([...GLOBAL_SECTION_KEYS]);
     expect(PROJECT_SECTIONS.map(([key]) => key)).toEqual([...PROJECT_SECTION_KEYS]);
     expect(GLOBAL_SECTIONS).toHaveLength(16);
-    expect(PROJECT_SECTIONS).toHaveLength(13);
+    expect(PROJECT_SECTIONS).toHaveLength(14);
   });
 
-  it("SET-FR-03: Delivery follows GitHub Project settings and comes before Agent adapters", () => {
+  it("SET-FR-03: Delivery follows GitHub Project settings, then Factory, then Agent adapters", () => {
     const keys = PROJECT_SECTIONS.map(([key]) => key);
     const github = keys.indexOf("github-polling");
     expect(keys[github + 1]).toBe("delivery");
-    expect(keys[github + 2]).toBe("adapters");
+    expect(keys[github + 2]).toBe("factory");
+    expect(keys[github + 3]).toBe("adapters");
     expect(PROJECT_SECTIONS[github + 1][1]).toBe("Delivery");
+    expect(PROJECT_SECTIONS[github + 2][1]).toBe("Factory");
   });
 
   it("GLS-FR-03: Isolation sits directly after Docker and before Remote connectivity", () => {

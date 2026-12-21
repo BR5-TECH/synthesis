@@ -4,7 +4,7 @@
 //! (DSR-FR-ULON) writes an entry before its next request, reads the journal
 //! to resume a failed publish, and removes it when the publish completes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -67,6 +67,10 @@ pub struct PublishJournal {
     pub items: BTreeMap<String, CreatedItem>,
     #[serde(default)]
     pub edges: BTreeMap<String, CreatedRelation>,
+    /// DSR-FR-TDKJ: the plan items whose HLD citation, release, and priority
+    /// the publish wrote. A resumed publish writes only the others.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub fields: BTreeSet<String>,
 }
 
 /// The record file. It also holds the artifact id, so a reader can see which

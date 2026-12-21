@@ -48,6 +48,7 @@ import { useBottomPanel } from "./hooks/useBottomPanel";
 import { useProjectFolders } from "./hooks/useProjectFolders";
 import { useInFlightOperations } from "./hooks/useInFlightOperations";
 import { createOperationActions } from "./hooks/shell/operationActions";
+import { useFactoryShell } from "./hooks/useFactoryShell";
 import { noteOwnerDeleted } from "./voice/voiceController";
 import { useDiffTotals } from "./hooks/useDiffTotals";
 import { useLineEndings } from "./hooks/useLineEndings";
@@ -184,6 +185,9 @@ export function AppShell(props: AppShellProps) {
     updateFromMain,
     openUpdateFromMain,
   } = overlays;
+
+  // TAB-FR-RHHY / HLE-FR-MKCV / RMP-FR-HRGM: the routes of the Factory surfaces.
+  useFactoryShell(s, openGraduationRun);
 
   // STB-FR-RWPD: a status bar row with a destination opens the surface that owns
   // its target, by that surface's own route.

@@ -195,6 +195,9 @@ export function conditionSentence(
         run,
         `${changeRunStageWord(run, "review") ?? (isMergeRun(run) ? "Reviewing" : "Review")} · pass ${passOf(run)} of ${passBoundOf(run)}`,
       );
+    case "proving":
+      // GRU-FR-DRXO: the work is committed, and the proof turn runs.
+      return withPermissionWait(run, PROVING_SENTENCE);
     case "awaiting_author":
       // GRU-FR-FZCN / GRU-FR-WKTL / GRU-FR-WVDV: five shapes rest a run for
       // the author — an escalation it asked, a review that did not settle, a
@@ -239,6 +242,9 @@ export function conditionSentence(
       return "Failed";
   }
 }
+
+/** GRU-FR-DRXO / GRU-FR-IHCV: the words of a proof step that runs. */
+export const PROVING_SENTENCE = "Making the proof of delivery";
 
 /** GRU-FR-FZCN: the decision line, with the spend where there is one. */
 function spentSentence(budget: number | null): string {
@@ -430,7 +436,8 @@ export function railOrder(runs: GraduationRun[]): GraduationRun[] {
 
 /** Whether this state is one the section renders as working. */
 export function isWorking(state: GraduationRunState): boolean {
-  return state === "working" || state === "reviewing";
+  // GRU-FR-DRXO: the proof step renders as working too.
+  return state === "working" || state === "reviewing" || state === "proving";
 }
 
 /** The observability record a surface may render, or null. */

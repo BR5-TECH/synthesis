@@ -318,6 +318,7 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
         &Silent,
         &context,
         AgentExecutionRequest {
+            stage_overrides: None,
             steering: None,
             permissions: None,
             exchange: None,
@@ -372,6 +373,7 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
         &Silent,
         &context,
         AgentExecutionRequest {
+            stage_overrides: None,
             steering: None,
             permissions: None,
             exchange: None,
@@ -409,6 +411,7 @@ fn an_unusable_execution_directory_is_refused_before_launch() {
             &Silent,
             &harness.context(),
             AgentExecutionRequest {
+                stage_overrides: None,
                 steering: None,
                 permissions: None,
                 exchange: None,

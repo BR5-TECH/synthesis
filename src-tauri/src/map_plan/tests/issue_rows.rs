@@ -21,17 +21,20 @@ fn accepting_a_new_issue_creates_it() {
         title: "Build the thing".into(),
         body: Some("Details".into()),
         issue_type: Some("Task".into()),
-        milestone: Some(MilestoneRef { number: 1, title: "Milestone 1".into() }),
+        milestone: Some(MilestoneRef { number: 1.into(), title: "Milestone 1".into() }),
         milestone_row: None,
-        parent: Some(ParentRef::Issue(1)),
+        parent: Some(ParentRef::Issue(1.into())),
         labels: vec!["BUG".into()],
+        release: None,
+        priority: None,
+        hld: None,
     };
     let proposal = record(&plan, vec![create_row("a", fields)]);
     let decided = accept(&plan, &proposal, "a").unwrap();
     let row = row_of(&decided, "a");
     assert_eq!(row.state, RowState::Accepted);
     let result = row.result.clone().unwrap();
-    assert_eq!(result.issue_number, Some(101));
+    assert_eq!(result.issue_number, Some(101.into()));
     assert_eq!(result.issue_url.as_deref(), Some("https://github.com/acme/widgets/issues/101"));
     let writes = plan.h.fake.writes();
     assert_eq!(
@@ -63,10 +66,26 @@ fn a_child_row_takes_the_number_of_its_parent() {
     assert!(plan.h.fake.writes().is_empty(), "a refusal writes nothing");
     assert_eq!(state_of(&listed(&plan)[0], "child"), RowState::Waiting);
     let parent = accept(&plan, &proposal, "parent").unwrap();
-    let parent_number = row_of(&parent, "parent").result.as_ref().unwrap().issue_number.unwrap();
+    let parent_number = row_of(&parent, "parent")
+        .result
+        .as_ref()
+        .unwrap()
+        .issue_number
+        .clone()
+        .unwrap()
+        .as_u64()
+        .unwrap();
     assert_eq!(row_of(&parent, "child").blocked_by, None, "the child is free");
     let done = accept(&plan, &proposal, "child").unwrap();
-    let child_number = row_of(&done, "child").result.as_ref().unwrap().issue_number.unwrap();
+    let child_number = row_of(&done, "child")
+        .result
+        .as_ref()
+        .unwrap()
+        .issue_number
+        .clone()
+        .unwrap()
+        .as_u64()
+        .unwrap();
     let writes = plan.h.fake.writes();
     assert!(writes.contains(&format!("set_parent {child_number} Some({parent_number})")));
 }
@@ -172,7 +191,7 @@ fn a_change_writes_each_field_in_order() {
     let row = row_of(&decided, "m");
     assert_eq!(row.state, RowState::Accepted, "{:?}", row.error);
     let result = row.result.clone().unwrap();
-    assert_eq!(result.issue_number, Some(2));
+    assert_eq!(result.issue_number, Some(2.into()));
     assert_eq!(
         result.applied_changes.unwrap(),
         ["title", "body", "type", "milestone", "parent", "labels", "status", "close"]

@@ -1,0 +1,161 @@
+//! What the proof turn is told (`POD-proof-of-delivery.md` POD-FR-AGCE).
+
+use super::*;
+
+/// POD-FR-OEND: the folder of the built-in skill the proof turn follows.
+pub const PROOF_SKILL: &str = "proof-of-delivery";
+
+/// POD-FR-AGCE: the run summary a proof turn reads, where one is recorded.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ProofSummary {
+    pub title: String,
+    pub description: String,
+}
+
+/// POD-FR-AGCE: one review verdict of the last pass.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ProofReview {
+    pub verdict: String,
+    pub rationale: String,
+    #[serde(default)]
+    pub findings: Vec<crate::graduation::ReviewFinding>,
+}
+
+/// POD-FR-AGCE: the part of the input that the proof turn alone carries. The
+/// captured prompt, the change set and the decision ledger travel in the
+/// fields every turn carries.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ProofTaskContext {
+    /// POD-FR-NJGC: relative to the root of the working copy.
+    pub output_path: String,
+    /// The commit the change set is measured from.
+    pub base_commit: String,
+    /// The branch head that holds the committed work.
+    pub work_commit: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_summary: Option<ProofSummary>,
+    /// The verdicts of the last pass, in order.
+    #[serde(default)]
+    pub review: Vec<ProofReview>,
+    /// POD-FR-AGCE / POD-FR-OEND: the text of the built-in skill.
+    pub skill: String,
+}
+
+/// POD-FR-OEND: the text of the built-in skill `proof-of-delivery`.
+pub fn proof_skill_text() -> String {
+    crate::skills::builtin_skill_file(PROOF_SKILL, crate::skills::SKILL_FILE)
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// POD-FR-AGCE: the verdicts of the last pass that has one.
+fn last_review(run: &GraduationRun) -> Vec<ProofReview> {
+    run.observability
+        .passes
+        .iter()
+        .rev()
+        .find(|pass| pass.verdict.is_some())
+        .map(|pass| {
+            vec![ProofReview {
+                verdict: match pass.verdict {
+                    Some(ReviewOutcome::Revise) => "revise".to_string(),
+                    _ => "ready".to_string(),
+                },
+                rationale: pass.rationale.clone().unwrap_or_default(),
+                findings: pass.findings.clone(),
+            }]
+        })
+        .unwrap_or_default()
+}
+
+/// POD-FR-AGCE: the whole input of a proof turn of `run`, whose work stands
+/// at `work_commit`.
+pub fn compose_proof_input(run: &GraduationRun, work_commit: &str) -> GraduationTaskInput {
+    let mut input = task_input::compose_input(run, phases::PART_PROOF, PURPOSE_GENERATE);
+    // The proof turn reads the change set; no loop instruction and no
+    // escalation of the work reach it.
+    input.loop_instruction = None;
+    input.escalation_context = None;
+    input.escalation_answers = Vec::new();
+    input.proof = Some(ProofTaskContext {
+        output_path: crate::graduation::proof_path(&run.id),
+        base_commit: run.base_commit.clone().unwrap_or_default(),
+        work_commit: work_commit.to_string(),
+        run_summary: run.run_summary.as_ref().map(|summary| ProofSummary {
+            title: summary.title.clone(),
+            description: summary.description.clone(),
+        }),
+        review: last_review(run),
+        skill: proof_skill_text(),
+    });
+    input
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // POD-FR-AGCE, POD-FR-OEND, POD-FR-NJGC: the proof input holds the prompt,
+    // the change set, the summary, the last verdict, the ledger, the output
+    // path, and the text of the built-in skill.
+    #[test]
+    fn the_proof_input_holds_what_the_page_is_made_from() {
+        let mut run = GraduationRun::new_for_test("g7", "d1", "2026-12-01T09:00:00Z");
+        run.input.prompt = "Add the empty state.".into();
+        run.base_commit = Some("a".repeat(40));
+        run.checkpoint.changed_paths = vec!["src/panel.rs".into()];
+        run.checkpoint.loop_instruction = Some("Fix the finding.".into());
+        run.run_summary = Some(crate::graduation::RunSummary {
+            title: "Empty state".into(),
+            description: "Adds it.".into(),
+        });
+        run.observability.passes.push(crate::graduation::observability::PassRecord {
+            pass: 1,
+            status: crate::graduation::observability::PassStatus::Passed,
+            task: "Add the empty state.".into(),
+            verdict: Some(ReviewOutcome::Ready),
+            rationale: Some("It works.".into()),
+            findings: Vec::new(),
+            next_instruction: None,
+            started_at: "2026-12-01T09:00:00Z".into(),
+            ended_at: None,
+        });
+
+        let input = compose_proof_input(&run, &"b".repeat(40));
+
+        assert_eq!(input.part, phases::PART_PROOF);
+        assert_eq!(input.prompt, "Add the empty state.");
+        assert_eq!(input.changed_paths, vec!["src/panel.rs".to_string()]);
+        assert_eq!(input.loop_instruction, None);
+        let proof = input.proof.as_ref().expect("a proof context");
+        assert_eq!(proof.output_path, ".synthesis/proofs/g7.html");
+        assert_eq!(proof.base_commit, "a".repeat(40));
+        assert_eq!(proof.work_commit, "b".repeat(40));
+        assert_eq!(proof.run_summary.as_ref().map(|s| s.title.as_str()), Some("Empty state"));
+        assert_eq!(proof.review.len(), 1);
+        assert_eq!(proof.review[0].verdict, "ready");
+        assert_eq!(proof.review[0].rationale, "It works.");
+        assert!(proof.skill.contains("name: proof-of-delivery"));
+        assert!(proof.skill.contains("<!DOCTYPE html>"));
+        assert!(input.validate(run.checkpoint.pass_limit).is_ok());
+        assert_eq!(
+            task_input::turn_kind_for_run(&run, phases::PART_PROOF),
+            crate::tools::agent_exec::TurnKind::Proof
+        );
+    }
+
+    // POD-FR-AGCE: the proof context travels with the proof part alone.
+    #[test]
+    fn a_proof_context_on_another_part_is_refused() {
+        let run = GraduationRun::new_for_test("g8", "d1", "2026-12-01T09:00:00Z");
+        let mut input = compose_proof_input(&run, "c");
+        input.part = phases::PART_WORK.to_string();
+        assert!(input.validate(0).is_err());
+        let mut bare = task_input::compose_input(&run, phases::PART_PROOF, PURPOSE_GENERATE);
+        bare.proof = None;
+        assert!(bare.validate(0).is_err());
+    }
+}

@@ -530,6 +530,7 @@ fn run_turn_on(
 ) -> TurnRun {
     let activity = Arc::new(CollectedActivity::default());
     let mut request = AgentExecutionRequest {
+        stage_overrides: None,
         steering: None,
         permissions: None,
         exchange: None,

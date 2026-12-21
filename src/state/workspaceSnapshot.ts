@@ -99,6 +99,9 @@ function hasItsFields(tab: Tab): boolean {
       return isString(tab.terminalId);
     case "map":
       return tab.id === SPEC_MAP_TAB.id;
+    // TAB-FR-RHHY: a Factory tab names its subject.
+    case "factory":
+      return isRecord(tab.factory) && isString(tab.factory.kind);
     default:
       return false;
   }

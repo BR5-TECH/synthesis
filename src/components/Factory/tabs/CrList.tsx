@@ -1,0 +1,246 @@
+/**
+ * The list column of the change request tab (`CRA-change-request-approval.md`
+ * CRA-FR-OHWR through CRA-FR-XXEZ): one row for each task of the feature,
+ * the edge diagram with its proposed edges, **Accept edges**, and **Add edge…**
+ * with the preview of its effect before the author confirms it.
+ */
+import { useState, type KeyboardEvent } from "react";
+
+import * as api from "../../../api";
+import { logInfo, logWarn } from "../../../logging";
+import { factoryErrorCode } from "../../../state/factoryErrors";
+import type { FactoryItem, QueuePreview } from "../../../types";
+import { badgeClass, countLine, crBadge } from "./craModel";
+import { EdgeDiagram } from "./EdgeDiagram";
+import type { Edge, Overlap, ProposedEdge } from "./tabModel";
+
+export interface CrListProps {
+  head: { cite: string; name: string };
+  tasks: readonly FactoryItem[];
+  labels: ReadonlyMap<string, string>;
+  titles: ReadonlyMap<string, string>;
+  selectedId: string | null;
+  edges: readonly Edge[];
+  proposed: readonly ProposedEdge[];
+  overlaps: readonly Overlap[];
+  busy: boolean;
+  /** FOR-FR-UTFO: the plan revision of now. */
+  planRevision: string;
+  /** CRA-FR-XXEZ: the stale plan line of the last edge decision, if any. */
+  notice: string | null;
+  onSelect: (id: string) => void;
+  /** CRA-FR-WGYA / CRA-FR-NZCT / CRA-FR-TENW: apply edges to the plan. */
+  onApply: (edges: Edge[], what: "accept" | "accept_all" | "add", revision?: string) => void;
+  onKeyDown: (e: KeyboardEvent) => void;
+}
+
+/** CRA-FR-TENW: the Add edge… form, with its preview. */
+function AddEdge({
+  tasks,
+  labels,
+  busy,
+  planRevision,
+  onApply,
+  onClose,
+}: {
+  tasks: readonly FactoryItem[];
+  labels: ReadonlyMap<string, string>;
+  busy: boolean;
+  planRevision: string;
+  onApply: (edge: Edge, revision: string) => void;
+  onClose: () => void;
+}) {
+  const [from, setFrom] = useState(tasks[0]?.itemId ?? "");
+  const [to, setTo] = useState(tasks[1]?.itemId ?? "");
+  const [preview, setPreview] = useState<QueuePreview | null>(null);
+  // FOR-FR-UTFO: the revision that the preview was made against. Confirm sends it.
+  const [previewRevision, setPreviewRevision] = useState(planRevision);
+  const [error, setError] = useState<string | null>(null);
+  // CRA-FR-TENW: a preview of an older plan does not show the effect of Confirm, so it goes.
+  const [seenRevision, setSeenRevision] = useState(planRevision);
+  if (seenRevision !== planRevision) {
+    setSeenRevision(planRevision);
+    if (preview && previewRevision !== planRevision) setPreview(null);
+  }
+  const ids = new Set(tasks.map((t) => t.itemId));
+  const label = (id: string) => labels.get(id) ?? id;
+  const ask = async () => {
+    const revision = planRevision;
+    setError(null);
+    try {
+      const answer = await api.previewQueueChange([{ kind: "add_edge", from, to }]);
+      setPreview(answer);
+      setPreviewRevision(revision);
+    } catch (e) {
+      logWarn(["frontend"], "edge preview refused", { from, to, code: factoryErrorCode(e) });
+      setError("The plan refused this edge. It can make a cycle.");
+    }
+  };
+  const remaining = (preview?.overlaps ?? []).filter(
+    (o) => ids.has(o.items[0]) && ids.has(o.items[1]) && !(o.items.includes(from) && o.items.includes(to)),
+  );
+  return (
+    <div className="fac-cr__add" data-testid="cra-add-edge">
+      <div className="fac-cr__add-row">
+        <select className="input input--sm" aria-label="Blocking task" value={from} onChange={(e) => (setFrom(e.target.value), setPreview(null))}>
+          {tasks.map((t) => (
+            <option key={t.itemId} value={t.itemId}>
+              {label(t.itemId)}
+            </option>
+          ))}
+        </select>
+        <span aria-hidden="true">→</span>
+        <select className="input input--sm" aria-label="Blocked task" value={to} onChange={(e) => (setTo(e.target.value), setPreview(null))}>
+          {tasks.map((t) => (
+            <option key={t.itemId} value={t.itemId}>
+              {label(t.itemId)}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="btn btn--sm" disabled={busy || from === to} onClick={() => void ask()}>
+          Preview
+        </button>
+      </div>
+      {error && <p className="fac-cr__notice" role="alert">{error}</p>}
+      {preview && (
+        <div className="fac-cr__preview" data-testid="cra-edge-preview">
+          <p className="fac-cr__preview-line">
+            New order: {preview.order.filter((id) => ids.has(id)).map(label).join(", ")}
+          </p>
+          {remaining.length === 0 ? (
+            <p className="fac-cr__preview-line">No overlap remains.</p>
+          ) : (
+            remaining.map((o) => (
+              <p key={`${o.items[0]}:${o.items[1]}`} className="fac-cr__preview-line fac-cr__preview-line--warn">
+                Overlap remains: {label(o.items[0])} and {label(o.items[1])} both change {o.paths.join(", ")}.
+              </p>
+            ))
+          )}
+        </div>
+      )}
+      <div className="fac-cr__add-row">
+        <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="btn btn--primary btn--sm" disabled={busy || !preview} onClick={() => onApply({ from, to }, previewRevision)}>
+          Confirm
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function CrList({
+  head,
+  tasks,
+  labels,
+  titles,
+  selectedId,
+  edges,
+  proposed,
+  overlaps,
+  busy,
+  planRevision,
+  notice,
+  onSelect,
+  onApply,
+  onKeyDown,
+}: CrListProps) {
+  const [adding, setAdding] = useState(false);
+  const label = (id: string) => labels.get(id) ?? id;
+  const overlapOf = (id: string) => overlaps.filter((o) => o.a === id || o.b === id).map((o) => (o.a === id ? o.b : o.a));
+  return (
+    <aside className="fac-cr__list" aria-label="Change requests" onKeyDown={onKeyDown}>
+      <div className="fac-cr__list-head">
+        <p className="t-eyebrow fac-cr__feature">
+          {head.cite} {head.name}
+        </p>
+        <p className="fac-cr__count" data-testid="cra-count">
+          {countLine(tasks)}
+        </p>
+      </div>
+      <ul className="fac-cr__rows" role="listbox" aria-label="Change requests of the feature">
+        {tasks.map((task) => {
+          const badge = crBadge(task);
+          const others = overlapOf(task.itemId);
+          return (
+            <li key={task.itemId}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={task.itemId === selectedId}
+                className="fac-cr__row"
+                data-testid={`cra-row-${task.itemId}`}
+                onClick={() => onSelect(task.itemId)}
+              >
+                <span className="fac-cr__row-head">
+                  <span className={badgeClass(badge)}>{badge}</span>
+                  <span className="fac-cr__task">{label(task.itemId)}</span>
+                  {others.map((o) => (
+                    <span key={o} className="badge badge--warn">
+                      overlap {label(o)}
+                    </span>
+                  ))}
+                </span>
+                <span className="fac-cr__row-title">{titles.get(task.itemId) ?? task.itemId}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <section className="fac-cr__edges" aria-label="Dependency edges">
+        <p className="t-eyebrow">Dependency edges{proposed.length > 0 ? " · proposed" : ""}</p>
+        <EdgeDiagram
+          nodes={tasks.map((t) => ({ id: t.itemId, label: label(t.itemId) }))}
+          edges={edges}
+          proposed={proposed}
+          overlaps={overlaps}
+          selectedId={selectedId}
+          busy={busy}
+          onSelect={onSelect}
+          onAccept={(edge) => onApply([edge], "accept")}
+        />
+        {notice && (
+          <p className="fac-cr__notice" role="status" data-testid="cra-edge-notice">
+            {notice}
+          </p>
+        )}
+        <div className="fac-cr__edge-actions">
+          <button
+            type="button"
+            className="btn btn--sm"
+            disabled={busy || proposed.length === 0}
+            onClick={() => onApply(proposed.map((e) => ({ from: e.from, to: e.to })), "accept_all")}
+          >
+            Accept edges
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            disabled={tasks.length < 2}
+            aria-expanded={adding}
+            onClick={() => {
+              logInfo(["frontend"], "add edge form opened", {});
+              setAdding((v) => !v);
+            }}
+          >
+            Add edge…
+          </button>
+        </div>
+        {adding && (
+          <AddEdge
+            tasks={tasks}
+            labels={labels}
+            busy={busy}
+            planRevision={planRevision}
+            onApply={(edge, revision) => {
+              setAdding(false);
+              onApply([edge], "add", revision);
+            }}
+            onClose={() => setAdding(false)}
+          />
+        )}
+      </section>
+    </aside>
+  );
+}

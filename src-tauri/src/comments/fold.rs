@@ -79,6 +79,8 @@ pub enum FoldTarget<'a> {
     DocumentFragment { document_id: &'a str },
     /// CMS-FR-RJWN: a document's whole-document discussion log.
     DocumentDiscussion { document_id: &'a str },
+    /// FDS-FR-GVRK: the log of one Factory target.
+    FactoryDiscussion { surface: FactorySurface, subject: Option<&'a str> },
 }
 
 impl<'a> FoldTarget<'a> {
@@ -104,6 +106,9 @@ impl<'a> FoldTarget<'a> {
             FoldTarget::DocumentFragment { document_id }
             | FoldTarget::DocumentDiscussion { document_id } => {
                 DiscussionTarget::Document { document_id: document_id.to_string() }
+            }
+            FoldTarget::FactoryDiscussion { surface, subject } => {
+                DiscussionTarget::Factory { surface, subject: subject.map(str::to_string) }
             }
         }
     }
@@ -268,8 +273,21 @@ pub fn fold_events_for(target: FoldTarget<'_>, events: Vec<Event>) -> Vec<Discus
                             option_descriptions,
                             spoken_original,
                             tool_calls,
+                            selection: None,
                             created_at: event.at.clone(),
                         });
+                    }
+                    // CMS-FR-JDDO: the selection of a comment of a `factory`
+                    // discussion. Any other log holds none, and a selection
+                    // for an unknown comment is dropped.
+                    EventBody::SelectionRecorded { comment_id, selection } => {
+                        if !matches!(target, FoldTarget::FactoryDiscussion { .. }) {
+                            continue;
+                        }
+                        if let Some(c) = discussion.comments.iter_mut().find(|c| c.id == comment_id)
+                        {
+                            c.selection.get_or_insert(selection);
+                        }
                     }
                     // CMS-FR-WKZR: a legacy lock reads as a resolution. The
                     // discussion is resolved while a resolution or a lock

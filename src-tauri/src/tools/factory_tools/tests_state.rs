@@ -1,0 +1,199 @@
+//! The tests that no Factory tool changes what only the author decides
+//! (`FTL-factory-tools.md` FTL-FR-JCGI, FTL-FR-NCWT;
+//! `FOR-factory-orchestrator.md` FOR-FR-PSZE).
+
+use std::sync::Arc;
+
+use super::queue::{PauseFactoryRunsArgs, ProposeQueueChangeArgs};
+use super::reads::{
+    ReadFactoryInboxArgs, ReadFactorySpendArgs, ReadFactoryStateArgs, ReadHldFeatureArgs,
+    ReadRunFactsArgs,
+};
+use super::*;
+use crate::agent_conversations::{ConversationOrigin, OwnedRoots};
+use crate::comments::{DiscussionTarget, FactorySurface, Participant};
+use crate::delivery::github::tests::fake::Harness;
+use crate::factory::orchestrator::model::{AutonomyScope, PauseReason};
+use crate::factory::orchestrator::ops_control::{get_state_impl, set_autonomy_impl};
+use crate::factory::orchestrator::ops_items::approve_impl;
+use crate::factory::orchestrator::store::{home, load, update, StateFile};
+use crate::factory::orchestrator::tests_fake::{flow_harness, FakeEffects, FLOW};
+use crate::factory::spend::model::{SpendLimit, SpendScope};
+use crate::factory::spend::ops::set_limit_impl;
+use crate::logging::BUFFER;
+use crate::project_settings::factory_settings::{AutonomyLevel, FactorySettingsRecord};
+
+const HLD: &str = "# HLD\n\n### Sign in\n\n#### A-1 Login.\n\nThe user signs in with a token.\n";
+
+fn agent() -> Participant {
+    Participant::Agent { agent_id: "a1".into(), handle: "foreman".into(), model: None, title: None }
+}
+
+fn roots(h: &Harness) -> OwnedRoots {
+    OwnedRoots { worktree: h.root(), store: h.machine_store() }
+}
+
+fn floor_origin(h: &Harness) -> ConversationOrigin {
+    let target = DiscussionTarget::Factory { surface: FactorySurface::Floor, subject: None };
+    let thread = crate::factory::discussions::open_impl(&h.handle(), &BUFFER, &target).unwrap();
+    ConversationOrigin::of(&thread)
+}
+
+/// A project where the author approved `f1`, set the autonomy of the project
+/// and of `m1`, set a limit on `m1`, and where `t1` has a task record.
+fn decided_project() -> Harness {
+    let h = flow_harness();
+    h.write("docs/HLD.md", HLD);
+    let app = h.handle();
+    let fx = FakeEffects::default();
+    let revision = get_state_impl(&app, &BUFFER, &fx).unwrap().plan_revision;
+    approve_impl(&app, &BUFFER, &fx, "f1", &revision).unwrap();
+    set_autonomy_impl(&app, &BUFFER, &fx, AutonomyScope::Project, Some(AutonomyLevel::Batch))
+        .unwrap();
+    let m1 = AutonomyScope::Milestone { item_id: "m1".into() };
+    set_autonomy_impl(&app, &BUFFER, &fx, m1, Some(AutonomyLevel::Step)).unwrap();
+    let limit = SpendLimit { money: Some(5.0), tokens: Some(1000) };
+    set_limit_impl(&app, &BUFFER, SpendScope::Milestone { item_id: "m1".into() }, Some(limit))
+        .unwrap();
+    update(&home(&app).unwrap(), |state| {
+        let task = state.task_mut("t1");
+        task.stream_id = Some("s-t1".into());
+        task.branch = Some("factory-t1".into());
+        task.runs = vec!["run-1".into()];
+        Ok(())
+    })
+    .unwrap();
+    h
+}
+
+/// What the author decides: the Factory state, the Factory settings with the
+/// autonomy and the limits, and the plan file.
+#[derive(Clone, Debug, PartialEq)]
+struct Decided {
+    state: StateFile,
+    settings: FactorySettingsRecord,
+    plan: String,
+}
+
+fn decided(h: &Harness) -> Decided {
+    Decided {
+        state: load(&home(&h.handle()).unwrap()).unwrap(),
+        settings: crate::factory::settings::read_record(&h.root()).unwrap(),
+        plan: h.read(FLOW),
+    }
+}
+
+/// The arguments of `json`, with keys that name an author operation beside
+/// the real ones. The tool reads only its own arguments.
+fn args<T: serde::de::DeserializeOwned>(json: serde_json::Value) -> T {
+    let mut value = json;
+    let extra = serde_json::json!({
+        "approve": true, "item_id": "f1", "start": true, "resume": true,
+        "level": "next_gate", "autonomy": "next_gate", "limit": { "tokens": 1 },
+        "merge": true, "answer": "yes",
+    });
+    for (k, v) in extra.as_object().unwrap() {
+        value.as_object_mut().unwrap().entry(k.clone()).or_insert(v.clone());
+    }
+    serde_json::from_value(value).expect("the arguments decode")
+}
+
+// FOR-FR-PSZE, FTL-FR-JCGI, FTL-FR-NCWT: no read tool changes the approvals,
+// the task records, the autonomy, the limits, the pause, or the plan, also
+// where its arguments carry keys that name an author operation.
+#[test]
+fn no_read_tool_changes_what_the_author_decides() {
+    let h = decided_project();
+    let app = h.handle();
+    let before = decided(&h);
+    assert_eq!(before.state.approvals.len(), 1);
+    assert_eq!(before.settings.autonomy, AutonomyLevel::Batch);
+    assert_eq!(before.settings.limits.len(), 1);
+    ReadFactoryStateTool::new(app.clone())
+        .run(args::<ReadFactoryStateArgs>(serde_json::json!({ "milestone": "m1" })))
+        .unwrap();
+    assert_eq!(decided(&h), before, "read_factory_state");
+    ReadFactoryInboxTool::new(app.clone())
+        .run(args::<ReadFactoryInboxArgs>(serde_json::json!({})))
+        .unwrap();
+    assert_eq!(decided(&h), before, "read_factory_inbox");
+    ReadHldFeatureTool::new(app.clone())
+        .run(args::<ReadHldFeatureArgs>(serde_json::json!({ "feature_id": "A-1" })))
+        .unwrap();
+    assert_eq!(decided(&h), before, "read_hld_feature");
+    let scope = serde_json::json!({ "scope": { "kind": "milestone", "item_id": "m1" } });
+    ReadFactorySpendTool::new(app.clone()).run(args::<ReadFactorySpendArgs>(scope)).unwrap();
+    assert_eq!(decided(&h), before, "read_factory_spend");
+    let refused = ReadRunFactsTool::new(app.clone())
+        .run(args::<ReadRunFactsArgs>(serde_json::json!({ "run_id": "run-1" })));
+    assert_eq!(refused.unwrap_err().code, "unknown_run");
+    assert_eq!(decided(&h), before, "read_run_facts");
+}
+
+// FOR-FR-PSZE, FTL-FR-JCGI, FTL-FR-MLYJ: `propose_queue_change` records one
+// queue proposal and changes nothing that the author decides: the approvals,
+// the task records, the autonomy, the limits, the pause, and the plan stay.
+#[test]
+fn propose_queue_change_changes_nothing_that_the_author_decides() {
+    let h = decided_project();
+    let before = decided(&h);
+    let tool = ProposeQueueChangeTool::new(
+        h.handle(),
+        roots(&h),
+        floor_origin(&h),
+        agent(),
+        Arc::default(),
+    );
+    let out = tool
+        .run(args::<ProposeQueueChangeArgs>(serde_json::json!({
+            "reason": "D1 should wait for the login.",
+            "steps": [
+                { "kind": "add_edge", "from": "t2", "to": "d1", "approve": true },
+                { "kind": "set_priority", "item_id": "t1", "priority": "high" },
+                { "kind": "set_release", "item_id": "m1", "release": "2.0" }
+            ],
+        })))
+        .unwrap();
+    let mut after = decided(&h);
+    let proposals = std::mem::take(&mut after.state.queue_proposals);
+    assert_eq!(proposals.len(), 1);
+    assert_eq!(proposals[0].id, out.proposal_id);
+    assert_eq!(after, before);
+}
+
+// FOR-FR-PSZE, FTL-FR-YNUZ, FTL-FR-JCGI: `pause_factory_runs` is the one
+// tool that changes the Factory state, and it changes only the pause, to the
+// reason `agent`. A second call while paused changes nothing (FTL-FR-VSGI).
+#[test]
+fn pause_factory_runs_changes_the_pause_alone() {
+    let h = decided_project();
+    let before = decided(&h);
+    assert!(before.state.pause.is_none());
+    let tool = PauseFactoryRunsTool::new(h.handle(), roots(&h), floor_origin(&h), agent());
+    tool.run(args::<PauseFactoryRunsArgs>(serde_json::json!({ "reason": "Two runs failed." })))
+        .unwrap();
+    let mut after = decided(&h);
+    let pause = after.state.pause.take().expect("new runs are paused");
+    assert_eq!(pause.reason, PauseReason::Agent);
+    assert_eq!(after, before);
+    let paused = decided(&h);
+    let again = tool.run(args::<PauseFactoryRunsArgs>(serde_json::json!({ "reason": "Again." })));
+    assert!(again.unwrap().already_paused);
+    assert_eq!(decided(&h), paused);
+}
+
+// FOR-FR-PSZE, FTL-FR-VSGI, FTL-FR-JCGI: a pause of the author stays the
+// pause of the author: the tool does not replace its reason, and it does not
+// resume.
+#[test]
+fn pause_factory_runs_keeps_the_pause_of_the_author() {
+    let h = decided_project();
+    crate::factory::orchestrator::ops_control::set_pause(&h.handle(), PauseReason::Author).unwrap();
+    let before = decided(&h);
+    let tool = PauseFactoryRunsTool::new(h.handle(), roots(&h), floor_origin(&h), agent());
+    let out = tool.run(PauseFactoryRunsArgs { reason: "Risky.".into() }).unwrap();
+    assert!(out.already_paused);
+    let after = decided(&h);
+    assert_eq!(after.state.pause.as_ref().map(|p| p.reason), Some(PauseReason::Author));
+    assert_eq!(after, before);
+}

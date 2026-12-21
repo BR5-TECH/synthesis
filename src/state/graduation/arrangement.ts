@@ -13,7 +13,8 @@ import { runQueueKey, targetName } from "./runState";
 
 /** GRD-FR-MDQZ: pause is accepted only while the run is doing agent work. */
 export function canPause(run: GraduationRun): boolean {
-  return run.state === "working" || run.state === "reviewing";
+  // GRD-FR-MDQZ: the proof step is agent work too.
+  return run.state === "working" || run.state === "reviewing" || run.state === "proving";
 }
 
 /** GRD-FR-CYIB: Continue and Resume are one operation. */

@@ -63,6 +63,9 @@ pub enum OriginKind {
     DocumentComment,
     /// AGC-FR-05: a whole-document discussion.
     DocumentDiscussion,
+    /// AGC-FR-05, CVL-FR-HIBK: a discussion of a Factory surface, with the
+    /// role slot of its surface (FDS-FR-LRPH). It has no fragment.
+    FactoryDiscussion(comments::FactorySlot),
 }
 
 impl ConversationOrigin {
@@ -91,6 +94,23 @@ impl ConversationOrigin {
             (DiscussionTarget::Change { .. }, false) => OriginKind::ChangeDiscussion,
             (DiscussionTarget::Document { .. }, true) => OriginKind::DocumentComment,
             (DiscussionTarget::Document { .. }, false) => OriginKind::DocumentDiscussion,
+            (DiscussionTarget::Factory { surface, .. }, _) => {
+                OriginKind::FactoryDiscussion(surface.slot())
+            }
+        }
+    }
+
+    /// CVL-FR-HIBK, CVL-FR-ETSC: whether this conversation is about a Factory
+    /// surface, which decides the prompt, the builder, and the tool set.
+    pub fn is_factory(&self) -> bool {
+        matches!(self.target, DiscussionTarget::Factory { .. })
+    }
+
+    /// FDS-FR-WLNJ: the surface and the subject of a Factory conversation.
+    pub fn factory_target(&self) -> Option<(comments::FactorySurface, Option<&str>)> {
+        match &self.target {
+            DiscussionTarget::Factory { surface, subject } => Some((*surface, subject.as_deref())),
+            _ => None,
         }
     }
 
@@ -241,6 +261,7 @@ impl OriginKind {
             OriginKind::ChangeDiscussion => "change_discussion",
             OriginKind::DocumentComment => "document_comment",
             OriginKind::DocumentDiscussion => "document_discussion",
+            OriginKind::FactoryDiscussion(_) => "factory_discussion",
         }
     }
 }
@@ -574,6 +595,7 @@ fn input_tags_of(kind: OriginKind) -> &'static [&'static str] {
         OriginKind::MapDiscussion => &MAP_INPUT_TAGS,
         OriginKind::ChangeComment | OriginKind::ChangeDiscussion => &CHANGE_INPUT_TAGS,
         OriginKind::DocumentComment | OriginKind::DocumentDiscussion => &DOCUMENT_INPUT_TAGS,
+        OriginKind::FactoryDiscussion(_) => &super::factory_context::FACTORY_INPUT_TAGS,
         _ => &INPUT_TAGS,
     }
 }

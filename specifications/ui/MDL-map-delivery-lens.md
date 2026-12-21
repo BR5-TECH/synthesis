@@ -53,6 +53,7 @@ The Delivery lens is the first lens of the Map tab (`SMP-specification-map.md`).
 32. **MDL-FR-QELI** **Discuss** hands the node reference of the item or milestone (`lens` `delivery`, `kind` `item` or `milestone`, and the item id) to the Discussion column of `SMP-specification-map.md` (SMP-FR-IHFM). The column shows the latest open discussion of that node, or the opening composer of a new one, and creates none. The menu closes, and the focus moves to the composer of the column.
 33. **MDL-FR-JBEL** The menu opens at the item, takes the arrow keys, **Enter**, and **Escape**, and returns the focus to the item when it closes. A right-click does not change the selection of the canvas, and it opens no menu where the canvas holds an edit in progress.
 34. **MDL-FR-WTTQ** In a `github` plan, a card of the Discussion column that names a plan item (per `MPV-map-proposal-review.md` MPV-FR-NMYT) selects that item on the canvas and centres it, on the terms of MDL-FR-JIKK.
+34. **MDL-FR-RPXW** On a request of the work queue (per `WQU-work-queue.md` WQU-FR-HFMJ), the lens adds one item of the named kind, `feature`, `task`, or `defect`, under the named milestone, with the default name of its kind, and selects it.
 
 ## User stories
 - As an architect, I want the delivery plan of my GitHub Project to appear on the map without building it by hand, so that the plan the team works from is the plan I read.

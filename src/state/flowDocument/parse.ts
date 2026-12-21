@@ -18,6 +18,7 @@ import {
   type FlowEdge,
   type FlowItem,
   type FlowItemKind,
+  type FlowPriority,
 } from "./types";
 
 export type FlowParseResult =
@@ -57,6 +58,17 @@ function optStrings(v: unknown, what: string): string[] | undefined {
   return v.length > 0 ? [...(v as string[])] : undefined;
 }
 
+const PRIORITIES: readonly FlowPriority[] = ["high", "normal", "low"];
+
+/** FGV-FR-HBTA: an optional priority. */
+function optPriority(v: unknown, what: string): FlowPriority | undefined {
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== "string" || !PRIORITIES.includes(v as FlowPriority)) {
+    fail(`${what} must be high, normal, or low`);
+  }
+  return v as FlowPriority;
+}
+
 function readItem(entry: unknown, i: number): FlowItem {
   if (!isObject(entry)) fail(`item ${i} is not an object`);
   const id = entry.id;
@@ -73,6 +85,10 @@ function readItem(entry: unknown, i: number): FlowItem {
   const draftId = optString(entry.draftId, `${place} draftId`);
   const footprint = optStrings(entry.footprint, `${place} footprint`);
   const due = optString(entry.due, `${place} due`);
+  // FGV-FR-ZUMC / FGV-FR-HBTA / FGV-FR-PHDV: the Factory fields of the item.
+  const release = optString(entry.release, `${place} release`);
+  const priority = optPriority(entry.priority, `${place} priority`);
+  const hld = optStrings(entry.hld, `${place} hld`);
   return {
     id,
     kind: kind as FlowItemKind,
@@ -83,6 +99,9 @@ function readItem(entry: unknown, i: number): FlowItem {
     ...(draftId !== undefined ? { draftId } : {}),
     ...(footprint !== undefined ? { footprint } : {}),
     ...(due !== undefined ? { due } : {}),
+    ...(release !== undefined ? { release } : {}),
+    ...(priority !== undefined ? { priority } : {}),
+    ...(hld !== undefined ? { hld } : {}),
   };
 }
 

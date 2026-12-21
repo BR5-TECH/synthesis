@@ -11,12 +11,12 @@ use std::collections::HashSet;
 
 use serde::Deserialize;
 
+use super::basis::Basis;
 use super::rows::{
     self, bad_rows, invalid, Earlier, Needs, Refused, OPS, OP_CREATE, OP_CREATE_MILESTONE,
     OP_DRAFT, OP_MODIFY, OP_MODIFY_MILESTONE,
 };
 use super::{PlanRowArg, MAX_ROWS};
-use crate::delivery::github::plan_reads::PlanFacts;
 use crate::map_plan::{MapPlanError, MapPlanProposal, MapPlanUpdate, RowFields, RowState};
 use crate::tools::plan_refusals::PlanRefusal;
 
@@ -254,7 +254,9 @@ fn check_rows_left(
     }
     let mut needs = Needs::default();
     let mut refused = Refused::new();
-    let mut earlier = Earlier::default();
+    // PPT-FR-DNJA: the rows of a Flow proposal are Flow rows.
+    let flow = open.source == crate::map_plan::PlanSource::File;
+    let mut earlier = Earlier { flow, ..Earlier::default() };
     for (key, update, op) in &left {
         match update.and_then(|u| u.row.as_ref().map(|row| (u.at, row))) {
             Some((at, row)) => {
@@ -342,7 +344,7 @@ pub fn closing_after(checked: &[CheckedUpdate], open: &MapPlanProposal) -> HashS
         }
         if let RowFields::ModifyIssue(fields) = &row.fields {
             if fields.changes.iter().any(|c| c.field == "close") {
-                closing.insert(fields.number);
+                closing.extend(fields.number.as_u64());
             }
         }
     }
@@ -356,7 +358,7 @@ pub fn closing_after(checked: &[CheckedUpdate], open: &MapPlanProposal) -> HashS
 pub fn build_updates(
     checked: &[CheckedUpdate],
     of: usize,
-    facts: &PlanFacts,
+    basis: &Basis,
     closing: &HashSet<u64>,
     refused: &mut Refused,
 ) -> Vec<MapPlanUpdate> {
@@ -364,7 +366,7 @@ pub fn build_updates(
     let mut built = Vec::with_capacity(checked.len());
     for update in checked.iter().filter(|u| !skipped.contains(&u.at)) {
         let row = |row: &PlanRowArg| {
-            rows::build_row(row, update.at, facts, closing).map_err(|r| at_place(r, update.at, of))
+            rows::build_row(row, update.at, basis, closing).map_err(|r| at_place(r, update.at, of))
         };
         let result = match (update.action, &update.row) {
             (ACTION_CHANGE, Some(r)) => row(r).map(MapPlanUpdate::Change),

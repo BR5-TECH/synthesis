@@ -84,6 +84,7 @@ mod permission_lifecycle;
 mod pr_summary;
 mod pr_summary_turn;
 mod prompts;
+mod proof_of_delivery;
 mod propose_run;
 mod revert_commits;
 mod revert_refusals;
@@ -806,20 +807,20 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
             let (outcome, result, escalation) = match turn.answer {
                 Answer::Unlaunchable(error) => return Err(error),
                 Answer::Process(process_outcome) => {
-                    return Ok(execution(process_outcome, None, turn.session))
+                    return Ok(execution(process_outcome, None, turn.session));
                 }
                 Answer::Refused(reason) => {
                     return Ok(AgentExecution {
                         refusal: Some(reason),
                         container_removed: !turn.leaves_container,
                         ..execution(ProcessOutcome::InvalidStructuredOutput, None, turn.session)
-                    })
+                    });
                 }
                 Answer::ResumeUnavailable => {
                     return Ok(AgentExecution {
                         resume_unavailable: true,
                         ..execution(ProcessOutcome::Terminated, None, None)
-                    })
+                    });
                 }
                 Answer::FromAFreshSession => {
                     return Ok(AgentExecution {

@@ -10,6 +10,7 @@ import type {
   QuestionAnswerInput,
   QuestionAnswersSubmitted,
   DiscussionTarget,
+  FactorySelection,
   BrowseResult,
   AttachmentContent,
   AttachmentInput,
@@ -156,6 +157,8 @@ export const openDiscussion = (args: {
   attachments: AttachmentInput[];
   /** CMS-FR-UYVK: the transcript of a translated voice comment. */
   spokenOriginal?: string | null;
+  /** CMS-FR-JDDO: the selection of the host surface, for a `factory` discussion alone. */
+  selection?: FactorySelection;
 }) => invoke<Discussion>("open_discussion", args);
 
 /**
@@ -190,6 +193,8 @@ export const addComment = (
     attachments: AttachmentInput[];
     /** CMS-FR-UYVK. */
     spokenOriginal?: string | null;
+    /** CMS-FR-JDDO: the selection of the host surface, for a `factory` discussion alone. */
+    selection?: FactorySelection;
   },
 ) => invoke<Discussion>("add_comment", args);
 

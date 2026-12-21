@@ -472,3 +472,43 @@ fn the_project_query_asks_for_the_url() {
     assert!(queries.borrow()[0].contains("number url owner"));
     assert_eq!(project.url, "https://github.com/orgs/acme/projects/7");
 }
+
+/// GDP-FR-AWXU, GDP-FR-PHUU, GDP-FR-UPXR: the Project query asks for the
+/// `Priority` field and the `Priority` value of each item under aliases, and
+/// the issue query asks for the labels under an alias. A Project with no
+/// `Priority` field reads as none.
+#[test]
+fn the_project_read_takes_the_priority_and_the_labels() {
+    let t = tracker("github.com");
+    let queries = RefCell::new(Vec::new());
+    let mut answer = page(&[1, 2], None);
+    let node = &mut answer["data"]["node"];
+    node["priorityField"] = json!({ "id": "PF", "options": [ { "id": "P1", "name": "High" } ] });
+    node["items"]["nodes"][0]["priority"] = json!({ "name": "High" });
+    node["items"]["nodes"][0]["content"]["planLabels"] =
+        json!({ "nodes": [ { "name": "release:R1" }, { "name": "bug" } ] });
+    let project = t
+        .read_project_with("PVT_1", |query, _| {
+            queries.borrow_mut().push(query.to_string());
+            Ok(answer.clone())
+        })
+        .unwrap();
+    let query = queries.borrow()[0].clone();
+    assert!(query.contains("priorityField: field(name: \"Priority\")"), "{query}");
+    assert!(query.contains("priority: fieldValueByName(name: \"Priority\")"), "{query}");
+    assert!(query.contains("planLabels: labels(first: 50)"), "{query}");
+    let field = project.priority_field.clone().unwrap();
+    assert_eq!((field.field_id.as_str(), field.options[0].name.as_str()), ("PF", "High"));
+    assert_eq!(project.items[0].priority.as_deref(), Some("High"));
+    assert_eq!(project.items[1].priority, None);
+    let ItemContent::Issue(first) = &project.items[0].content else { panic!("an issue") };
+    assert_eq!(first.labels, vec!["release:R1", "bug"]);
+
+    let plain = t.read_project_with("PVT_1", |_, _| Ok(page(&[1], None))).unwrap();
+    assert_eq!(plain.priority_field, None);
+    // The detail query asks for `labels` with other arguments, so the plan
+    // labels keep their alias and the two do not conflict.
+    let fields = issue_fields();
+    assert_eq!(fields.matches("labels(").count(), 1, "{fields}");
+    assert!(fields.contains("planLabels: labels("), "{fields}");
+}

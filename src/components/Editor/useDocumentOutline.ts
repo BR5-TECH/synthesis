@@ -111,7 +111,7 @@ export function useDocumentOutline({
  * EDT-FR-YSJX: put the caret at the start of the source line at `offset` and
  * scroll that line to the top of the textarea.
  */
-function revealSource(el: HTMLTextAreaElement, offset: number): boolean {
+export function revealSource(el: HTMLTextAreaElement, offset: number): boolean {
   const at = Math.min(offset, el.value.length);
   el.focus({ preventScroll: true });
   el.setSelectionRange(at, at);

@@ -1,0 +1,131 @@
+//! A turn on a `factory` target (AGC-FR-05, AGC-FR-HFLM, AGC-FR-NNBD,
+//! CVL-FR-HIBK, CVL-FR-ETSC, CVL-FR-PWEK, CVL-FR-TJZI, CVL-FR-06;
+//! `FDS-factory-discussions.md` FDS-FR-FEAD, FDS-FR-BCFZ, FDS-FR-VZME;
+//! `FTL-factory-tools.md` FTL-FR-OOUJ).
+
+use super::*;
+use crate::comments::{FactorySlot, FactorySurface};
+
+fn factory(surface: FactorySurface) -> DiscussionTarget {
+    DiscussionTarget::Factory { surface, subject: None }
+}
+
+fn thread_on(h: &Harness, surface: FactorySurface, body: &str) -> Discussion {
+    crate::comments::open_discussion_unchecked(
+        &h.root(),
+        &factory(surface),
+        None,
+        body.into(),
+        Vec::new(),
+        &human("ada"),
+        "2026-03-01T10:00:00Z",
+    )
+    .expect("a discussion")
+}
+
+fn first_request(h: &Harness, thread: &Discussion) -> AgentRequest {
+    h.mount();
+    h.create_agent("arch", "");
+    let turn = h
+        .dispatch("arch", ConversationOrigin::of(thread), &thread.comments[0].id)
+        .expect("dispatch");
+    wait_for_terminal(h, &turn.id);
+    h.seam.requests().into_iter().next().expect("one request").0
+}
+
+fn names(request: &AgentRequest) -> Vec<String> {
+    request.tools.iter().map(|t| t.name.to_string()).collect()
+}
+
+// AGC-FR-05, CVL-FR-HIBK, FDS-FR-FEAD: a floor turn works under the floor
+// prompt. CVL-FR-ETSC, FDS-FR-BCFZ, FTL-FR-OOUJ, CVL-FR-TJZI: it has the
+// gathering tools but `read_file`, `ask_discussion_questions`, and the seven
+// Factory tools, and no proposal, decision, panel, export, or MCP tool.
+// AGC-FR-HFLM, FDS-FR-VZME, CVL-FR-06: its material is the Sees list in
+// `factory_context`, and the prompt describes the tags it gets.
+#[test]
+fn a_floor_turn_uses_the_floor_prompt_tools_and_context() {
+    let h = Harness::new(vec![Ok("ok".into())]);
+    let thread = thread_on(&h, FactorySurface::Floor, "@arch what waits?");
+    let kind = ConversationOrigin::of(&thread).kind();
+    assert_eq!(kind, OriginKind::FactoryDiscussion(FactorySlot::Floor));
+    assert_eq!(kind.as_str(), "factory_discussion");
+    let request = first_request(&h, &thread);
+    assert!(request.instructions.contains("You are the agent of the **Factory Floor**"));
+    let tools = names(&request);
+    for name in crate::tools::factory_tools::NAMES.into_iter().chain([
+        crate::tools::ask_discussion_questions::NAME,
+        crate::tools::ask_user_comment::NAME,
+        crate::tools::spec_search::NAME,
+        crate::tools::draft_read::NAME,
+        crate::tools::measure_document::NAME,
+    ]) {
+        assert!(tools.iter().any(|t| t == name), "{name} missing from {tools:?}");
+    }
+    for name in [
+        crate::tools::file_read::NAME,
+        crate::tools::request_document_export::NAME,
+        crate::tools::show_surface::NAME,
+        crate::tools::propose_prompt_changes::NAME,
+        crate::tools::propose_draft_changes::NAME,
+        crate::tools::propose_diagram_changes::NAME,
+        crate::tools::decide_prompt_changes::NAME,
+        crate::tools::decide_draft_changes::NAME,
+    ] {
+        assert!(!tools.iter().any(|t| t == name), "{name} offered on a factory turn: {tools:?}");
+    }
+    let emitted: Vec<String> = request.input.iter().map(|s| s.tag.clone()).collect();
+    assert_eq!(emitted[..3], ["factory_context", "discussion_history", "current_comment"]);
+    assert!(request.input[0].body.contains("no source code"), "{}", request.input[0].body);
+    let described = super::request_shape::tags_described_by(
+        crate::factory::discussions::FACTORY_FLOOR_PROMPT_TEMPLATE,
+    );
+    for tag in emitted {
+        assert!(described.contains(&tag), "{tag} is not described");
+    }
+}
+
+// CVL-FR-PWEK, RCN-FR-HQEB: a reconcile turn also has
+// `propose_prompt_changes`, under the reconcile prompt.
+#[test]
+fn a_reconcile_turn_can_propose_hld_changes() {
+    let h = Harness::new(vec![Ok("ok".into())]);
+    let thread = thread_on(&h, FactorySurface::Reconcile, "@arch compare");
+    let request = first_request(&h, &thread);
+    assert!(request.instructions.contains("You are the **reconcile** agent"));
+    assert!(names(&request).iter().any(|t| t == crate::tools::propose_prompt_changes::NAME));
+}
+
+// AGC-FR-NNBD, FDS-FR-IWBN: a factory comment that addresses no agent starts
+// one turn of the agent of the slot, which is the default agent while the
+// slot is unset (FDS-FR-DIKX).
+#[test]
+fn a_comment_that_addresses_no_agent_starts_the_slot_turn() {
+    let h = Harness::new(vec![Ok("ok".into())]);
+    h.mount();
+    h.create_agent("arch", "");
+    let thread = thread_on(&h, FactorySurface::Batch, "What should start first?");
+    let app = h.app.handle().clone();
+    // The routing reads the open project, as the command does.
+    let root = h.root().path().to_path_buf();
+    let access = app.state::<crate::fs::FsAccessState>().get().expect("access");
+    let project = app.state::<ProjectState>();
+    project.set_root_with_access(root.clone(), Some(access));
+    project.set_anchor(root.to_string_lossy().into_owned());
+    project.set_store(root);
+    assert_eq!(
+        crate::factory::discussions::slot_agent(&app, FactorySlot::Floor).map(|a| a.nickname),
+        Some("arch".to_string())
+    );
+    crate::factory::discussions::routing::route_comment(&app, &thread, &thread.comments[0].id);
+    // A comment that names the agent starts nothing here: the surface
+    // dispatches it.
+    let named = thread_on(&h, FactorySurface::Floor, "@arch and now?");
+    crate::factory::discussions::routing::route_comment(&app, &named, &named.comments[0].id);
+    deliver_queued_events(&h);
+    let ended = h.terminal.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let of = |id: &str| ended.iter().filter(|t| t.origin.discussion_id() == id).count();
+    assert_eq!(of(&thread.id), 1, "{ended:?}");
+    assert_eq!(of(&named.id), 0, "{ended:?}");
+    assert!(ended.iter().all(|t| t.nickname == "arch"));
+}

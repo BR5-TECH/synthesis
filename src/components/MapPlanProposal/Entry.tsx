@@ -16,6 +16,7 @@ import {
 } from "../../state/mapPlan/derive";
 import type { ProposalUpdateCounts } from "../../types";
 import { useMapPlan } from "./host";
+import { openFactoryTab } from "../../state/factoryTabs";
 import { StatusWord } from "./parts";
 
 export function MapPlanEntry({
@@ -69,6 +70,10 @@ export function MapPlanEntry({
   const label = shown ? "Hide review" : status === "pending" || status === "applying" ? "Review" : "Show review";
   const summary = update ? updateSummaryOf(update) : summaryOf(proposal);
 
+  const ownerTarget = proposal.owner?.target;
+  const roadmapOwner =
+    ownerTarget?.kind === "factory" && ownerTarget.surface === "roadmap" ? ownerTarget : null;
+
   const toggle = () => {
     if (shown) {
       store.closeReview();
@@ -96,6 +101,17 @@ export function MapPlanEntry({
         {summary}
       </span>
       <StatusWord status={status} note={note} />
+      {/* RMP-FR-HRGM: a proposal of the roadmap discussion opens in the roadmap proposal tab. */}
+      {roadmapOwner && (
+        <button
+          type="button"
+          className="btn btn--default btn--sm"
+          onClick={() => openFactoryTab({ kind: "roadmap", discussionId, subject: roadmapOwner.subject })}
+          data-testid="map-plan-entry-roadmap"
+        >
+          Open roadmap
+        </button>
+      )}
       {host && (
         <button
           ref={buttonRef}

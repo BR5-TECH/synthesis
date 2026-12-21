@@ -81,7 +81,8 @@ describe("a plan with no dated milestone (DSH-FR-NZXN, DSH-FR-HVOQ)", () => {
     renderWidget(DATELESS);
     const track = screen.getByTestId("delivery-no-date");
     expect(within(track).queryByText("No date")).toBeNull();
-    const steps = within(track).getAllByRole("listitem");
+    // DSH-FR-DNIU: the steps sit in runs of one release, so the steps are read by class.
+    const steps = [...track.querySelectorAll<HTMLElement>(".dash-delivery__step")];
     expect(steps.map((s) => within(s).getByRole("button").dataset.testid)).toEqual([
       "delivery-milestone-m0",
       "delivery-milestone-m1",

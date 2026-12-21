@@ -1,0 +1,358 @@
+//! The shapes of the orchestrator contract surface (`FOR-factory-orchestrator.md`
+//! "Contract surface"). They serialize in the shapes of `src/types/factory.ts`.
+
+use serde::{Deserialize, Serialize};
+
+use crate::factory::hld::ChangeRequestRef;
+use crate::flow_overlap::Overlap;
+use crate::flow_validation::model::Priority;
+use crate::project_settings::factory_settings::{AutonomyLevel, MilestoneAutonomy};
+
+/// FOR-FR-LPTX: the approval state of an item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalState {
+    Proposed,
+    Approved,
+    ScopeChanged,
+}
+
+/// FOR-FR-BUXI: the status of an item that is not a milestone or an epic.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ItemStatus {
+    NotApproved,
+    NoChangeRequest,
+    Waiting,
+    Ready,
+    Held,
+    Running,
+    AwaitingAuthor,
+    Failed,
+    AwaitingMerge,
+    Merged,
+    Dropped,
+}
+
+impl ItemStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotApproved => "not_approved",
+            Self::NoChangeRequest => "no_change_request",
+            Self::Waiting => "waiting",
+            Self::Ready => "ready",
+            Self::Held => "held",
+            Self::Running => "running",
+            Self::AwaitingAuthor => "awaiting_author",
+            Self::Failed => "failed",
+            Self::AwaitingMerge => "awaiting_merge",
+            Self::Merged => "merged",
+            Self::Dropped => "dropped",
+        }
+    }
+
+    /// FOR-FR-WXPU, FOR-FR-RGWB: a status that ends a wait or a hold.
+    pub fn is_finished(self) -> bool {
+        matches!(self, Self::Merged | Self::Dropped)
+    }
+}
+
+/// The kind of an item that has a status.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FactoryItemKind {
+    Feature,
+    Task,
+    Defect,
+}
+
+/// FOR-FR-KNKB: the agent profile override of each role, or `None`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemProfiles {
+    #[serde(default)]
+    pub implementation: Option<String>,
+    #[serde(default)]
+    pub review: Option<String>,
+}
+
+/// FOR-FR-KNKB: the two roles whose profile an item overrides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProfileRole {
+    Implementation,
+    Review,
+}
+
+/// FOR-FR-YIZH: the phase of a run: its work turn, its review, or its proof
+/// of delivery.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunPhase {
+    #[default]
+    Work,
+    Review,
+    Proof,
+}
+
+/// FOR-FR-YIZH: the proof state of `POD-proof-of-delivery.md` that the item
+/// shows: the page is saved, or the step ended with no page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProofMark {
+    Attached,
+    Missing,
+}
+
+/// FOR-FR-YIZH: the latest run of a task or a defect.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LatestRun {
+    pub run_id: String,
+    pub state: crate::graduation::GraduationRunState,
+    pub pass: u32,
+    pub phase: RunPhase,
+    pub proof: Option<ProofMark>,
+}
+
+/// FOR contract surface `FactoryItem`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FactoryItem {
+    pub item_id: String,
+    pub kind: FactoryItemKind,
+    pub approval: ApprovalState,
+    pub approved_at: Option<String>,
+    pub change_request: Option<ChangeRequestRef>,
+    pub task_branch: Option<String>,
+    pub runs: Vec<String>,
+    pub status: ItemStatus,
+    pub waits_on: Vec<String>,
+    pub held_for: Vec<String>,
+    pub hld: Vec<String>,
+    pub off_hld: bool,
+    pub level: AutonomyLevel,
+    pub profiles: ItemProfiles,
+    /// FOR-FR-YIZH: `None` for a feature and for an item with no run.
+    pub latest_run: Option<LatestRun>,
+}
+
+/// FOR-FR-QJMR: who paused new runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PauseReason {
+    Author,
+    Agent,
+    CostGate,
+    Failure,
+}
+
+impl PauseReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Author => "author",
+            Self::Agent => "agent",
+            Self::CostGate => "cost_gate",
+            Self::Failure => "failure",
+        }
+    }
+}
+
+/// FOR-FR-QJMR: the pause, with its reason and its instant.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FactoryPause {
+    pub reason: PauseReason,
+    pub at: String,
+}
+
+/// FOR-FR-NZVU: the role slots, each resolved to an agent id or `None`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedRoles {
+    pub planning: Option<String>,
+    pub floor: Option<String>,
+    pub reconcile: Option<String>,
+    pub architecture: Option<String>,
+}
+
+/// FOR-FR-BBHQ: one step of a queue change.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
+pub enum QueueStep {
+    AddEdge { from: String, to: String },
+    RemoveEdge { from: String, to: String },
+    SetPriority { item_id: String, priority: Priority },
+    SetRelease { item_id: String, release: Option<String> },
+    Move { item_id: String, container_id: String },
+}
+
+impl QueueStep {
+    /// The name of the step for a log record.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::AddEdge { .. } => "add_edge",
+            Self::RemoveEdge { .. } => "remove_edge",
+            Self::SetPriority { .. } => "set_priority",
+            Self::SetRelease { .. } => "set_release",
+            Self::Move { .. } => "move",
+        }
+    }
+
+    /// The plan items that the step names.
+    pub fn item_ids(&self) -> Vec<&str> {
+        match self {
+            Self::AddEdge { from, to } | Self::RemoveEdge { from, to } => vec![from, to],
+            Self::SetPriority { item_id, .. } | Self::SetRelease { item_id, .. } => vec![item_id],
+            Self::Move { item_id, container_id } => vec![item_id, container_id],
+        }
+    }
+}
+
+/// FOR-FR-BBHQ: the steps of a queue change, applied in list order.
+pub type QueueChange = Vec<QueueStep>;
+
+/// FOR-FR-STSU: a queue proposal of an agent that waits for a decision.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueProposal {
+    pub id: String,
+    pub change: QueueChange,
+    pub agent_id: String,
+    pub comment_ref: String,
+    pub plan_revision: String,
+    pub at: String,
+}
+
+/// FOR contract surface: the autonomy part of `FactoryState`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutonomyView {
+    pub project: AutonomyLevel,
+    pub milestones: Vec<MilestoneAutonomy>,
+}
+
+/// FOR contract surface `FactoryState`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FactoryState {
+    pub plan_revision: String,
+    pub autonomy: AutonomyView,
+    pub paused: Option<FactoryPause>,
+    pub items: Vec<FactoryItem>,
+    pub order: Vec<String>,
+    pub queue_proposals: Vec<QueueProposal>,
+    pub roles: ResolvedRoles,
+}
+
+/// FOR-FR-MSQP: the scope of an autonomy level.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
+pub enum AutonomyScope {
+    Project,
+    Milestone { item_id: String },
+}
+
+/// FOR-FR-RGWB: one hold of a batch decision.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Hold {
+    pub item_id: String,
+    pub until: Vec<String>,
+}
+
+/// One refused item of a start, with its reason.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Refused {
+    pub item_id: String,
+    pub reason: String,
+}
+
+/// FOR contract surface `StartResult`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartResult {
+    pub started: Vec<String>,
+    pub held: Vec<String>,
+    pub refused: Vec<Refused>,
+}
+
+/// FOR contract surface `QueuePreview`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueuePreview {
+    pub order: Vec<String>,
+    /// FOR-FR-TNQM: every overlap of the plan after the change.
+    pub overlaps: Vec<Overlap>,
+    pub added_overlaps: Vec<Overlap>,
+    pub removed_overlaps: Vec<Overlap>,
+    pub approvals_reset: Vec<String>,
+}
+
+/// FOR contract surface `MergeOutcome`. FOR-FR-CIIC: each answer carries
+/// its writes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "result", rename_all = "snake_case", rename_all_fields = "camelCase")]
+pub enum MergeOutcome {
+    Merged { commit: String, writes: Vec<MergeWrite> },
+    Conflicted { merge_run_id: String, writes: Vec<MergeWrite> },
+    NothingToMerge { writes: Vec<MergeWrite> },
+}
+
+/// FOR-FR-CIIC: the state of one main branch write of a merge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MergeWriteState {
+    Pending,
+    Merged,
+    Failed,
+}
+
+/// FOR-FR-CIIC: one main branch that a merge writes, in merge order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeWrite {
+    /// GSM-FR-SFEI: the project-relative root of the member; `""` for the
+    /// main repository.
+    pub repository: String,
+    pub branch: String,
+    /// The count of changed files, where known.
+    pub files: Option<u32>,
+    pub state: MergeWriteState,
+    /// Why the write failed, in words.
+    pub reason: Option<String>,
+}
+
+/// FOR-FR-FASX: how a merge lands on the base branch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MergePublication {
+    Commit,
+    Uncommitted,
+}
+
+/// FOR-FR-JNZO: the decision on a queue proposal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProposalDecision {
+    Accept,
+    Reject,
+}
+
+/// FOR-FR-EXVF: where the stories of a feature live.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StoriesSource {
+    File,
+    Issue,
+}
+
+/// FOR contract surface `FeatureStories`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeatureStories {
+    pub text: String,
+    pub source: StoriesSource,
+    pub path: Option<String>,
+}

@@ -13,9 +13,12 @@ use std::collections::HashSet;
 use rig::tool::ToolErrorKind;
 use serde_json::{json, Value};
 
-use super::milestones;
+use super::basis::{Basis, Plan};
+use super::{milestones, plan_fields};
 use super::{PlanRowArg, MAX_ROWS};
+use crate::delivery::github::plan_fields::{issue_priority, label_release, split_hld};
 use crate::delivery::github::plan_reads::{PlanFacts, PlanIssueDetail};
+use crate::delivery::settings::{IssueKind, TypeMapping};
 use crate::map_plan::{
     CreateIssueFields, MapPlanRow, MilestoneRef, ModifyIssueFields, NewDraftFields, ParentRef,
     RowChange, RowFields, RowState,
@@ -60,7 +63,7 @@ pub fn bad_rows() -> PlanRefusal {
     invalid("bad_rows", BAD_ROWS)
 }
 
-fn not_a_plan_issue(number: i64) -> PlanRefusal {
+pub(super) fn not_a_plan_issue(number: impl std::fmt::Display) -> PlanRefusal {
     PlanRefusal::new(
         ToolErrorKind::NotFound,
         "not_a_plan_issue",
@@ -69,7 +72,7 @@ fn not_a_plan_issue(number: i64) -> PlanRefusal {
     )
 }
 
-fn no_change(at: usize, number: u64) -> PlanRefusal {
+pub(super) fn no_change(at: usize, number: impl std::fmt::Display) -> PlanRefusal {
     invalid("no_change", format!("Row {at} changes nothing in issue {number} as it stands."))
 }
 
@@ -149,6 +152,8 @@ pub struct Needs {
     pub numbers: Vec<u64>,
     /// A milestone row needs every milestone of the repository (PPT-NFR).
     pub milestones: bool,
+    /// PPT-FR-CKTB: a row names an HLD feature, so the HLD is read.
+    pub hld: bool,
 }
 
 /// What the rows before a row hold: the keys of the `create_issue` rows, which
@@ -160,9 +165,11 @@ pub struct Earlier<'a> {
     pub creates: HashSet<&'a str>,
     pub milestones: HashSet<&'a str>,
     pub titles: HashSet<String>,
+    /// PPT-FR-DNJA: the source is a Flow file.
+    pub flow: bool,
 }
 
-fn names(list: &Option<Vec<String>>) -> &[String] {
+pub(super) fn names(list: &Option<Vec<String>>) -> &[String] {
     list.as_deref().unwrap_or(&[])
 }
 
@@ -180,6 +187,8 @@ fn has_stray_field(op: &str, row: &PlanRowArg) -> bool {
     let draft_only = row.name.is_some();
     let milestone_only = row.description.is_some() || row.due.is_some() || row.state.is_some();
     let issue_only = row.body.is_some()
+        || row.priority.is_some()
+        || row.hld.is_some()
         || row.type_name.is_some()
         || row.milestone.is_some()
         || row.milestone_row.is_some()
@@ -193,7 +202,14 @@ fn has_stray_field(op: &str, row: &PlanRowArg) -> bool {
             issue_only || create_only || modify_only || number || draft_only || row.state.is_some()
         }
         OP_MODIFY_MILESTONE => issue_only || create_only || modify_only || draft_only,
-        _ => create_only || modify_only || number || milestone_only,
+        _ => {
+            create_only
+                || modify_only
+                || number
+                || milestone_only
+                || row.priority.is_some()
+                || row.hld.is_some()
+        }
     }
 }
 
@@ -202,6 +218,11 @@ fn has_stray_field(op: &str, row: &PlanRowArg) -> bool {
 /// The rules of one row are checked for every row, and the rows that break
 /// one come back with their refusals (PPT-FR-ELJI).
 pub fn check_shape(rows: &[PlanRowArg]) -> Result<(Needs, Refused), PlanRefusal> {
+    check_shape_for(rows, false)
+}
+
+/// The same, for a Flow source where `flow` is true (PPT-FR-DNJA).
+pub fn check_shape_for(rows: &[PlanRowArg], flow: bool) -> Result<(Needs, Refused), PlanRefusal> {
     if rows.is_empty() || rows.len() > MAX_ROWS {
         return Err(bad_rows());
     }
@@ -214,7 +235,7 @@ pub fn check_shape(rows: &[PlanRowArg]) -> Result<(Needs, Refused), PlanRefusal>
     }
     let mut needs = Needs::default();
     let mut refused = Refused::new();
-    let mut earlier = Earlier::default();
+    let mut earlier = Earlier { flow, ..Earlier::default() };
     for (index, row) in rows.iter().enumerate() {
         let at = index + 1;
         if let Err(refusal) = check_row(row, at, &mut earlier, &mut needs) {
@@ -248,7 +269,12 @@ pub fn check_row(
     needs: &mut Needs,
 ) -> Result<(), PlanRefusal> {
     let op = row.op.as_str();
-    if !OPS.contains(&op) || has_stray_field(op, row) {
+    if !OPS.contains(&op) {
+        return Err(bad_rows());
+    }
+    // PPT-FR-DNJA, PPT-FR-CKTB.
+    plan_fields::check_shape(row, at, earlier.flow, &mut needs.hld)?;
+    if has_stray_field(op, row) {
         return Err(bad_rows());
     }
     if op == OP_CREATE_MILESTONE || op == OP_MODIFY_MILESTONE {
@@ -311,7 +337,11 @@ fn check_issue_row(
     if op == OP_CREATE {
         return Ok(());
     }
-    let Some(number) = row.number else {
+    // PPT-FR-DNJA: a Flow row names an item id, read from the Flow file.
+    if earlier.flow {
+        return if row.number.is_some() { Ok(()) } else { Err(bad_rows()) };
+    }
+    let Some(number) = row.number_i64() else {
         return Err(bad_rows());
     };
     if let Some(reason) = &row.close_reason {
@@ -344,7 +374,7 @@ fn canonical<'a>(list: &'a [String], name: &str) -> Option<&'a str> {
         .map(String::as_str)
 }
 
-fn unknown_type(name: &str) -> PlanRefusal {
+pub(super) fn unknown_type(name: &str) -> PlanRefusal {
     invalid("unknown_type", format!("The Type {} is not offered by the repository.", echo(name)))
 }
 
@@ -358,7 +388,7 @@ fn unknown_label(name: &str) -> PlanRefusal {
     )
 }
 
-fn unknown_milestone(title: &str) -> PlanRefusal {
+pub(super) fn unknown_milestone(title: &str) -> PlanRefusal {
     invalid("unknown_milestone", format!("No milestone of the plan has the title {}.", echo(title)))
 }
 
@@ -377,7 +407,7 @@ fn milestone_of(facts: &PlanFacts, title: &str) -> Result<MilestoneRef, PlanRefu
         .milestones
         .iter()
         .find(|m| m.title == title || m.title == title.trim())
-        .map(|m| MilestoneRef { number: m.number, title: m.title.clone() })
+        .map(|m| MilestoneRef { number: m.number.into(), title: m.title.clone() })
         .ok_or_else(|| unknown_milestone(title))
 }
 
@@ -395,11 +425,18 @@ fn labels_of(facts: &PlanFacts, wanted: &[String]) -> Result<Vec<String>, PlanRe
 }
 
 /// PPT-FR-DPQP: a plan issue named as a parent.
-fn plan_parent(facts: &PlanFacts, number: i64) -> Result<u64, PlanRefusal> {
-    u64::try_from(number)
-        .ok()
+fn plan_parent(facts: &PlanFacts, number: &crate::map_plan::ItemArg) -> Result<u64, PlanRefusal> {
+    number
+        .as_i64()
+        .and_then(|n| u64::try_from(n).ok())
         .filter(|n| facts.plan_numbers.contains(n))
         .ok_or_else(|| not_a_plan_issue(number))
+}
+
+/// PPT-FR-CKTB: whether the Type `issue_type` maps to a defect (DSR-FR-MKIG).
+pub(super) fn is_defect(basis: &Basis, issue_type: Option<&str>) -> bool {
+    issue_type
+        .is_some_and(|t| basis.settings.map_type(Some(t)) == TypeMapping::Kind(IssueKind::Defect))
 }
 
 pub(super) fn waiting(key: &str, fields: RowFields) -> MapPlanRow {
@@ -417,11 +454,7 @@ pub(super) fn waiting(key: &str, fields: RowFields) -> MapPlanRow {
 /// PPT-FR-UZEK: the rows of the proposal, every one `waiting`. The rows at the
 /// places of `refused` are not built again. Each row that the facts refuse is
 /// added to `refused` (PPT-FR-ELJI).
-pub fn build_rows(
-    rows: &[PlanRowArg],
-    facts: &PlanFacts,
-    refused: &mut Refused,
-) -> Vec<MapPlanRow> {
+pub fn build_rows(rows: &[PlanRowArg], basis: &Basis, refused: &mut Refused) -> Vec<MapPlanRow> {
     let skipped: HashSet<usize> = refused.iter().map(|(at, _)| *at).collect();
     let closing = closing_of(rows);
     let mut built = Vec::with_capacity(rows.len());
@@ -430,7 +463,7 @@ pub fn build_rows(
         if skipped.contains(&at) {
             continue;
         }
-        match build_row(row, at, facts, &closing) {
+        match build_row(row, at, basis, &closing) {
             Ok(row) => built.push(row),
             Err(refusal) => refused.push((at, refusal)),
         }
@@ -442,7 +475,7 @@ pub fn build_rows(
 pub fn closing_of(rows: &[PlanRowArg]) -> HashSet<u64> {
     rows.iter()
         .filter(|r| r.op == OP_MODIFY && given(&r.close_reason).is_some())
-        .filter_map(|r| r.number.and_then(|n| u64::try_from(n).ok()))
+        .filter_map(|r| r.number_i64().and_then(|n| u64::try_from(n).ok()))
         .collect()
 }
 
@@ -452,13 +485,18 @@ pub fn closing_of(rows: &[PlanRowArg]) -> HashSet<u64> {
 pub fn build_row(
     row: &PlanRowArg,
     at: usize,
-    facts: &PlanFacts,
+    basis: &Basis,
     closing: &HashSet<u64>,
 ) -> Result<MapPlanRow, PlanRefusal> {
+    let facts = match &basis.plan {
+        Plan::Github(facts) => facts,
+        // PPT-FR-UYZS: a Flow row is checked against the Flow file.
+        Plan::Flow(doc) => return super::flow_rows::build_flow_row(row, at, basis, doc),
+    };
     let fields = match row.op.as_str() {
-        OP_CREATE => RowFields::CreateIssue(create_fields(row, facts)?),
-        OP_MODIFY => RowFields::ModifyIssue(modify_fields(row, at, facts)?),
-        OP_CREATE_MILESTONE => return milestones::build_create_milestone(row, facts),
+        OP_CREATE => RowFields::CreateIssue(create_fields(row, at, basis, facts)?),
+        OP_MODIFY => RowFields::ModifyIssue(modify_fields(row, at, basis, facts)?),
+        OP_CREATE_MILESTONE => return milestones::build_create_milestone(row, at, facts),
         OP_MODIFY_MILESTONE => {
             return milestones::build_modify_milestone(row, at, facts, closing);
         }
@@ -471,18 +509,31 @@ pub fn build_row(
 }
 
 /// PPT-FR-OVKT.
-fn create_fields(row: &PlanRowArg, facts: &PlanFacts) -> Result<CreateIssueFields, PlanRefusal> {
+fn create_fields(
+    row: &PlanRowArg,
+    at: usize,
+    basis: &Basis,
+    facts: &PlanFacts,
+) -> Result<CreateIssueFields, PlanRefusal> {
     let issue_type = given(&row.type_name).map(|t| type_of(facts, t)).transpose()?;
+    // PPT-FR-CKTB: only a defect takes a release.
+    let defect = is_defect(basis, issue_type.as_deref());
+    let release = plan_fields::release_of(row, at, defect)?.flatten();
+    let priority = plan_fields::priority_of(row)?;
+    let hld = plan_fields::hld_of(row, at, &basis.hld_ids)?.filter(|h| !h.is_empty());
     let milestone = match &row.milestone {
         Some(Some(title)) => Some(milestone_of(facts, title)?),
         _ => None,
     };
     let parent = match (&row.parent_issue, &row.parent_row) {
-        (Some(Some(number)), _) => Some(ParentRef::Issue(plan_parent(facts, *number)?)),
+        (Some(Some(number)), _) => Some(ParentRef::Issue(plan_parent(facts, number)?.into())),
         (_, Some(key)) => Some(ParentRef::Row(key.trim().to_string())),
         _ => None,
     };
     Ok(CreateIssueFields {
+        release,
+        priority,
+        hld,
         title: given(&row.title).unwrap_or_default().to_string(),
         body: row.body.clone().filter(|b| !b.trim().is_empty()),
         issue_type,
@@ -510,13 +561,14 @@ fn change(field: &str, before: Value, after: Value) -> RowChange {
 fn modify_fields(
     row: &PlanRowArg,
     at: usize,
+    basis: &Basis,
     facts: &PlanFacts,
 ) -> Result<ModifyIssueFields, PlanRefusal> {
-    let wanted = row.number.unwrap_or_default();
-    let issue = plan_parent(facts, wanted)
+    let wanted = row.number.clone().unwrap_or(crate::map_plan::ItemArg::Int(0));
+    let issue = plan_parent(facts, &wanted)
         .ok()
         .and_then(|n| facts.issues.get(&n))
-        .ok_or_else(|| not_a_plan_issue(wanted))?;
+        .ok_or_else(|| not_a_plan_issue(&wanted))?;
     let mut changes: Vec<RowChange> = Vec::new();
     if let Some(title) = given(&row.title).filter(|t| *t != issue.title) {
         changes.push(change("title", json!(issue.title), json!(title)));
@@ -546,6 +598,22 @@ fn modify_fields(
             changes.push(change("status", json!(issue.status), json!(status)));
         }
     }
+    // PPT-FR-CKTB, MPR-FR-ZSCK: the plan fields. A release is for a defect,
+    // as the issue is after the row.
+    let type_after = changes
+        .iter()
+        .find(|c| c.field == "type")
+        .and_then(|c| c.after.as_str().map(str::to_string))
+        .or_else(|| issue.issue_type.clone());
+    let release = plan_fields::release_of(row, at, is_defect(basis, type_after.as_deref()))?;
+    let priority = plan_fields::priority_of(row)?;
+    let hld = plan_fields::hld_of(row, at, &basis.hld_ids)?;
+    changes.extend(plan_fields::field_changes(release, priority, hld, |field| match field {
+        "release" => json!(label_release(&issue.labels)),
+        "priority" => json!(issue_priority(false, None, &issue.labels).map(|p| p.as_str())),
+        "hld" => json!(split_hld(&issue.body).1.unwrap_or_default()),
+        _ => Value::Null,
+    }));
     if let Some(reason) = given(&row.close_reason) {
         // PPT-FR-JPFE: a close of an issue that is closed already.
         if issue.state != "open" {
@@ -559,7 +627,7 @@ fn modify_fields(
         return Err(no_change(at, issue.number));
     }
     Ok(ModifyIssueFields {
-        number: issue.number,
+        number: issue.number.into(),
         title: issue.title.clone(),
         base_updated_at: issue.updated_at.clone(),
         changes,
@@ -581,10 +649,10 @@ fn milestone_change(
         Some(None) => None,
         Some(Some(title)) => Some(milestone_of(facts, title)?),
     };
-    if after.as_ref().map(|m| m.number) == issue.milestone {
+    if after.as_ref().and_then(|m| m.number.as_u64()) == issue.milestone {
         return Ok(None);
     }
-    let after = after.map_or(Value::Null, |m| milestone_json(Some(&m.title), Some(m.number)));
+    let after = after.map_or(Value::Null, |m| milestone_json(Some(&m.title), m.number.as_u64()));
     Ok(Some(change("milestone", before, after)))
 }
 
@@ -596,7 +664,7 @@ fn parent_change(
     let before = issue.parent.map_or(Value::Null, |p| json!({ "issue": p }));
     let after = match (&row.parent_issue, &row.parent_row) {
         (Some(Some(number)), _) => {
-            let parent = plan_parent(facts, *number)?;
+            let parent = plan_parent(facts, number)?;
             // A plan issue is never its own parent.
             if parent == issue.number {
                 return Err(bad_rows());

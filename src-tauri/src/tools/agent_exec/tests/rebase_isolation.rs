@@ -609,6 +609,7 @@ fn eac_ts56_a_semantic_rebase_execution_writes_no_content_into_the_log() {
         &Silent,
         &harness.context(),
         AgentExecutionRequest {
+            stage_overrides: None,
             steering: None,
             permissions: None,
             exchange: None,
@@ -672,17 +673,18 @@ fn records_for_container(container: &str) -> Vec<crate::logging::LogRecord> {
         .collect()
 }
 
-/// EAC-FR-02, EAC-FR-IRRD: the turn kind is a closed set of six names, each the
-/// identifier its log records carry, and each resolves to the selection key of
-/// the author's own selections. `pr_maintenance` is resolved with its own
-/// selections, and the two merge kinds with the work and review selections.
+/// EAC-FR-02, EAC-FR-IRRD, GXD-FR-KOEX: the turn kind is a closed set of seven
+/// names, each the identifier its log records carry, and each resolves to the
+/// selection key of the author's own selections. `pr_maintenance` is resolved
+/// with its own selections, the two merge kinds with the work and review
+/// selections, and the proof kind with the work selections.
 #[test]
-fn the_turn_kind_is_a_closed_set_of_six_with_their_selection_keys() {
+fn the_turn_kind_is_a_closed_set_of_seven_with_their_selection_keys() {
     use super::super::TurnKind;
-    // An exhaustive match, so a seventh kind cannot be added without a
+    // An exhaustive match, so an eighth kind cannot be added without a
     // decision here.
     let key_of = |kind: TurnKind| match kind {
-        TurnKind::Work | TurnKind::MergeWork => "work",
+        TurnKind::Work | TurnKind::MergeWork | TurnKind::Proof => "work",
         TurnKind::Review | TurnKind::MergeReview => "review",
         TurnKind::SemanticRebase => "semantic_rebase",
         TurnKind::PrMaintenance => "pr_maintenance",
@@ -694,6 +696,7 @@ fn the_turn_kind_is_a_closed_set_of_six_with_their_selection_keys() {
         (TurnKind::MergeWork, "merge_work"),
         (TurnKind::MergeReview, "merge_review"),
         (TurnKind::PrMaintenance, "pr_maintenance"),
+        (TurnKind::Proof, "proof"),
     ];
     for (kind, name) in all {
         assert_eq!(kind.as_str(), name);

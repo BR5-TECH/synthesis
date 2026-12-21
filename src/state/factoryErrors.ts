@@ -1,0 +1,54 @@
+/**
+ * The displayable text and the log code of a refusal of a Factory operation
+ * (`FOR-factory-orchestrator.md`, `DIB-decision-inbox.md`,
+ * `SPL-spend-and-limits.md`, `HLI-hld-index.md`). The backend refuses with a
+ * typed error (`{ code, message, key? }`); an older or a mocked backend can
+ * refuse with the bare code as a string.
+ */
+
+/** Text for the codes that a bare string refusal can carry. */
+const CODE_TEXT: Record<string, string> = {
+  no_project_open: "No project is open.",
+  stale_plan: "The plan changed.",
+  not_approvable: "This item cannot be approved.",
+  no_change_request: "The item has no change request.",
+  unknown_item: "The item is not in the plan.",
+  paused: "New runs are paused.",
+  cost_gate: "A cost limit is reached.",
+  flow_invalid: "The change makes the plan not valid.",
+  factory_settings_invalid: "The Factory setting is not valid.",
+  limit_invalid: "The limit is not valid.",
+  limit_scope_unsupported: "The project has no limit. Set the limit of a milestone or of a release.",
+};
+
+/** The code of a refusal. A code holds no name and no description, so a log can carry it. */
+export function factoryErrorCode(reason: unknown): string {
+  if (reason && typeof reason === "object" && "code" in reason) {
+    const code = (reason as { code: unknown }).code;
+    if (typeof code === "string" && code !== "") return code;
+  }
+  if (typeof reason === "string" && /^[a-z_]+$/.test(reason)) return reason;
+  // The text of a thrown Error is free text, so the log does not carry it.
+  return "unknown";
+}
+
+/** The displayable text of a refusal. */
+export function factoryErrorMessage(reason: unknown): string {
+  if (reason && typeof reason === "object" && "message" in reason) {
+    const message = (reason as { message: unknown }).message;
+    if (typeof message === "string" && message !== "") return CODE_TEXT[message] ?? message;
+  }
+  const code = factoryErrorCode(reason);
+  if (CODE_TEXT[code]) return CODE_TEXT[code];
+  if (typeof reason === "string" && reason !== "") return reason;
+  return `The Factory operation failed (${code}).`;
+}
+
+/** PSS-FR-YIKN: the settings key that a refusal names, or null. */
+export function factoryErrorKey(reason: unknown): string | null {
+  if (reason && typeof reason === "object" && "key" in reason) {
+    const key = (reason as { key: unknown }).key;
+    if (typeof key === "string" && key !== "") return key;
+  }
+  return null;
+}

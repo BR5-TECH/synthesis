@@ -213,6 +213,12 @@ pub fn read_discussion_by_id(
     {
         return Some(discussion);
     }
+    // FDS-FR-GVRK: a Factory thread is found by its id in the log of its target.
+    for target in stored_factory_targets(root) {
+        if let Some(discussion) = locate_discussion_of(root, &target, discussion_id) {
+            return Some(discussion);
+        }
+    }
     for draft in crate::drafts::list_drafts_impl(worktree).drafts {
         let target = DiscussionTarget::Draft { draft_id: draft.id };
         if let Some(discussion) = locate_discussion_of(root, &target, discussion_id) {

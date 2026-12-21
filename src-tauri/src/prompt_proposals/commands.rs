@@ -61,6 +61,8 @@ pub fn announce<R: tauri::Runtime>(
 ) where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
+    // RCN-FR-MYZI: a decision can close an `hld_hunk` finding.
+    crate::factory::reconcile::on_proposal_changed(app, &proposal.id);
     let _ = app.emit_project(
         PROMPT_PROPOSALS_CHANGED,
         PromptProposalsChanged {

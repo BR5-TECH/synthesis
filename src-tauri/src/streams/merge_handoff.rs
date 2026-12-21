@@ -75,6 +75,18 @@ pub(crate) fn merge_work_stream_blocking<R: tauri::Runtime>(
     stream_id: &str,
     publication: StreamMergePublication,
 ) -> Result<StreamMergeResult, Refusal> {
+    merge_work_stream_pointed(app, stream_id, publication, &[])
+}
+
+/// GSM-FR-ANVO: the request, where the merge records `pointers` (a
+/// project-relative submodule path and a commit) for the submodules that a
+/// Factory merge merged first.
+pub(crate) fn merge_work_stream_pointed<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    stream_id: &str,
+    publication: StreamMergePublication,
+    pointers: &[(String, git2::Oid)],
+) -> Result<StreamMergeResult, Refusal> {
     let stream = stream_of(app, stream_id)?;
     // WKS-FR-GKPX: refused while a run of the stream has not ended, a merge run
     // included.
@@ -138,7 +150,7 @@ pub(crate) fn merge_work_stream_blocking<R: tauri::Runtime>(
         },
     );
 
-    let settled = check(app, &stream, &publication);
+    let settled = check(app, &stream, &publication, pointers);
 
     // The guard is released before the queue is offered a dispatch: the claim of
     // a run is refused while a merge or an update of its stream holds the guard
@@ -187,6 +199,7 @@ fn check<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     stream: &WorkStream,
     publication: &StreamMergePublication,
+    pointers: &[(String, git2::Oid)],
 ) -> Result<StreamMergeResult, Refusal> {
     let buffer = &crate::logging::BUFFER;
     let root = project_root(app)?;
@@ -197,9 +210,10 @@ fn check<R: tauri::Runtime>(
     let base_repo = git::worktree_holding(&main, &stream.base_branch);
     let base_worktree =
         base_repo.as_ref().and_then(|repo| repo.workdir().map(std::path::PathBuf::from));
-    merge::refuse_dirty(&stream.worktree(), base_worktree.as_deref())?;
+    let members: Vec<String> = pointers.iter().map(|(path, _)| path.clone()).collect();
+    merge::refuse_dirty_except(&stream.worktree(), base_worktree.as_deref(), &members)?;
 
-    let mut prepared = merge::prepare(&main, stream)?;
+    let mut prepared = merge::prepare_pointed(&main, stream, pointers)?;
     if prepared.up_to_date {
         logging::log_info(
             app,
@@ -219,7 +233,7 @@ fn check<R: tauri::Runtime>(
     if !archived.is_empty() {
         // The stream branch holds the archive commits now, so the merge is
         // prepared from its new tip.
-        prepared = merge::prepare(&main, stream)?;
+        prepared = merge::prepare_pointed(&main, stream, pointers)?;
     }
 
     if prepared.conflicted_paths.is_empty() {

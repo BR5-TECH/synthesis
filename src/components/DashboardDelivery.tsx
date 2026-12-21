@@ -13,10 +13,11 @@ import * as api from "../api";
 import * as events from "../events";
 import { logDebug } from "../logging";
 import { deliveryErrorCode, deliveryErrorMessage } from "../state/deliveryErrors";
-import type { DeliveryMilestone, DeliveryMilestones, FlowItemState } from "../types";
+import type { DeliveryMilestone, DeliveryMilestones, FlowItemState, ReleasedMilestone } from "../types";
 import { WidgetNotice, type WidgetErrorText, type WidgetState } from "./dashboardWidget";
 import {
   MILESTONE_MIN_WIDTH,
+  type PlacedMilestone,
   initialScrollLeft,
   isDated,
   isPastDue,
@@ -110,6 +111,40 @@ function readTime(readAt: string | null): string | null {
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }
 
+/** DSR-FR-RRDA: the release of a milestone, or null. */
+export const releaseOf = (milestone: DeliveryMilestone): string | null =>
+  (milestone as ReleasedMilestone).release ?? null;
+
+/**
+ * DSH-FR-DNIU: the label of a release. The release of the current milestone
+ * adds `· this release`.
+ */
+export function releaseLabel(release: string, milestones: DeliveryMilestone[]): string {
+  const current = milestones.find((m) => m.current);
+  return current && releaseOf(current) === release ? `${release} · this release` : release;
+}
+
+/** The height of the row of release labels above the axis labels. */
+const RELEASE_ROW = 26;
+
+/** DSH-FR-DNIU: each release on the axis, from its first to its last milestone label. */
+function releaseSpans(placed: PlacedMilestone[]): { release: string; left: number; right: number }[] {
+  const spans = new Map<string, { release: string; left: number; right: number }>();
+  for (const p of placed) {
+    const release = releaseOf(p.milestone);
+    if (release === null) continue;
+    const right = p.labelLeft + MILESTONE_MIN_WIDTH - 8;
+    const span = spans.get(release);
+    if (span) {
+      span.left = Math.min(span.left, p.labelLeft);
+      span.right = Math.max(span.right, right);
+    } else {
+      spans.set(release, { release, left: p.labelLeft, right });
+    }
+  }
+  return [...spans.values()];
+}
+
 /** DSH-FR-NNWM: the 6px bar of the leaf states, and `done/total`. */
 function LeafBar({ milestone }: { milestone: DeliveryMilestone }) {
   const counts = milestone.leafCounts;
@@ -142,11 +177,14 @@ function MilestoneCard({
   milestone,
   today,
   onShow,
+  selected,
   style,
 }: {
   milestone: DeliveryMilestone;
   today: string;
   onShow: (itemId: string) => void;
+  /** DSH-FR-DFDW: the milestone is the selected one. */
+  selected: boolean;
   style?: CSSProperties;
 }) {
   const look = STATE_LOOK[milestone.state] ?? STATE_LOOK.not_started;
@@ -156,6 +194,8 @@ function MilestoneCard({
       type="button"
       className="dash-delivery__milestone"
       data-current={milestone.current ? "true" : undefined}
+      data-selected={selected ? "true" : undefined}
+      aria-pressed={selected}
       data-testid={`delivery-milestone-${milestone.itemId}`}
       style={style}
       onClick={() => onShow(milestone.itemId)}
@@ -204,6 +244,7 @@ function MilestoneTrack({
   today,
   labelled,
   onShow,
+  selected,
 }: {
   answer: DeliveryMilestones;
   milestones: DeliveryMilestone[];
@@ -211,6 +252,7 @@ function MilestoneTrack({
   /** Whether the track sits under an axis and so carries the No date label. */
   labelled: boolean;
   onShow: (itemId: string) => void;
+  selected: string | null;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -230,9 +272,25 @@ function MilestoneTrack({
       {labelled && <span className="dash-delivery__nodate-title">No date</span>}
       <div className="dash-delivery__track-scroller" ref={scroller} data-testid="delivery-no-date-scroller">
         <ol className="dash-delivery__steps">
-          {milestones.map((m) => (
-            <li key={m.itemId} className="dash-delivery__step">
-              <MilestoneCard milestone={m} today={today} onShow={onShow} />
+          {trackGroups(milestones).map((group, i) => (
+            <li
+              key={`${group.release ?? ""}-${i}`}
+              className="dash-delivery__release-group"
+              data-release={group.release !== null ? "true" : undefined}
+            >
+              {/* DSH-FR-DNIU: the release label above its milestone labels. */}
+              {group.release !== null && (
+                <span className="dash-delivery__release" data-testid="delivery-release">
+                  {releaseLabel(group.release, answer.milestones)}
+                </span>
+              )}
+              <ol className="dash-delivery__steps">
+                {group.milestones.map((m) => (
+                  <li key={m.itemId} className="dash-delivery__step">
+                    <MilestoneCard milestone={m} today={today} onShow={onShow} selected={m.itemId === selected} />
+                  </li>
+                ))}
+              </ol>
             </li>
           ))}
         </ol>
@@ -241,18 +299,32 @@ function MilestoneTrack({
   );
 }
 
+/** DSH-FR-DNIU: the milestones of the track in runs of one release, in plan order. */
+function trackGroups(milestones: DeliveryMilestone[]) {
+  const groups: { release: string | null; milestones: DeliveryMilestone[] }[] = [];
+  for (const m of milestones) {
+    const release = releaseOf(m);
+    const last = groups[groups.length - 1];
+    if (last && last.release === release) last.milestones.push(m);
+    else groups.push({ release, milestones: [m] });
+  }
+  return groups;
+}
+
 /** DSH-FR-PLRL / DSH-FR-NZXN / DSH-FR-EWPI: the scrolling time axis. */
 function Timeline({
   answer,
   milestones,
   today,
   onShow,
+  selected,
 }: {
   /** The answer the milestones come from. Each new answer scrolls again. */
   answer: DeliveryMilestones;
   milestones: DeliveryMilestone[];
   today: string;
   onShow: (itemId: string) => void;
+  selected: string | null;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState(0);
@@ -278,9 +350,25 @@ function Timeline({
   }, [layout, answer]);
 
   const labelsHeight = layout.rows * ROW_HEIGHT;
+  const releases = releaseSpans(layout.placed);
   return (
     <div className="dash-delivery__scroller" ref={scroller} data-testid="delivery-scroller">
       <div className="dash-delivery__track" style={{ width: layout.width }}>
+        {/* DSH-FR-DNIU: one label above the milestone labels of each release. */}
+        {releases.length > 0 && (
+          <div className="dash-delivery__releases" style={{ height: RELEASE_ROW }}>
+            {releases.map((r) => (
+              <span
+                key={r.release}
+                className="dash-delivery__release dash-delivery__release--axis"
+                data-testid="delivery-release"
+                style={{ left: r.left, width: r.right - r.left }}
+              >
+                {releaseLabel(r.release, answer.milestones)}
+              </span>
+            ))}
+          </div>
+        )}
         <div className="dash-delivery__labels" style={{ height: labelsHeight }}>
           {layout.placed.map((p) => (
             <MilestoneCard
@@ -288,6 +376,7 @@ function Timeline({
               milestone={p.milestone}
               today={today}
               onShow={onShow}
+              selected={p.milestone.itemId === selected}
               style={{
                 left: p.labelLeft,
                 top: p.row * ROW_HEIGHT,
@@ -329,12 +418,16 @@ interface DeliveryWidgetProps {
   state: WidgetState<DeliveryMilestones>;
   /** Today's calendar date, `YYYY-MM-DD`. */
   today: string;
-  /** DSH-FR-DFDW: show one milestone in the Delivery lens, or the lens alone for null. */
+  /** DSH-FR-YNTI: open the Delivery lens with one milestone selected, or the lens alone for null. */
   onShow: (itemId: string | null) => void;
+  /** DSH-FR-DFDW: the selected milestone, or null. */
+  selected?: string | null;
+  /** DSH-FR-DFDW: select one milestone. */
+  onSelect?: (itemId: string) => void;
 }
 
-/** DSH-FR-AHRJ: the full-width last row of the Dashboard. */
-export function DeliveryWidget({ state, today, onShow }: DeliveryWidgetProps) {
+/** DSH-FR-AHRJ: the full-width row of the Factory region, under the HLD line. */
+export function DeliveryWidget({ state, today, onShow, selected = null, onSelect }: DeliveryWidgetProps) {
   const data = isAnswer(state.data) ? state.data : null;
   const milestones = useMemo(() => data?.milestones ?? [], [data]);
   // DSH-FR-HVOQ: one array per answer, so the track scrolls again only on a new answer.
@@ -343,10 +436,18 @@ export function DeliveryWidget({ state, today, onShow }: DeliveryWidgetProps) {
   const answerStale = data?.stale === true;
   const readAt = answerStale ? readTime(data?.readAt ?? null) : null;
 
+  // DSH-FR-YNTI: Open in Map, with the selected milestone where one is selected.
   const show = (itemId: string | null) => {
-    logDebug(["frontend"], "dashboard delivery item activated", { milestone: itemId !== null });
+    logDebug(["frontend"], "dashboard delivery opened in map", { milestone: itemId !== null });
     onShow(itemId);
   };
+  // DSH-FR-DFDW: activating a milestone selects it.
+  const select = (itemId: string) => {
+    logDebug(["frontend"], "dashboard delivery milestone selected", {});
+    if (onSelect) onSelect(itemId);
+    else onShow(itemId);
+  };
+  const shownSelection = selected !== null && milestones.some((m) => m.itemId === selected) ? selected : null;
 
   return (
     <section
@@ -356,10 +457,10 @@ export function DeliveryWidget({ state, today, onShow }: DeliveryWidgetProps) {
       aria-label="Delivery"
     >
       <div className="dash-widget__head">
-        <button type="button" className="dash-delivery__head" onClick={() => show(null)}>
+        <span className="dash-delivery__head">
           <span className="dash-widget__title dash-delivery__title">Delivery</span>
           {data?.planName && <span className="dash-delivery__plan">· {data.planName}</span>}
-        </button>
+        </span>
         {state.stale ? (
           <span className="dash-widget__stale" title="Refreshing…">
             Refreshing…
@@ -374,6 +475,9 @@ export function DeliveryWidget({ state, today, onShow }: DeliveryWidgetProps) {
         {milestones.length > 0 && (
           <span className="dash-widget__count dash-delivery__count">{milestoneCountLine(milestones)}</span>
         )}
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => show(shownSelection)}>
+          Open in Map
+        </button>
       </div>
       <div className="dash-widget__body dash-delivery__body">
         {state.error !== null ? (
@@ -384,7 +488,13 @@ export function DeliveryWidget({ state, today, onShow }: DeliveryWidgetProps) {
           <div className="dash-delivery__content">
             {/* DSH-FR-NZXN: no axis and no Today line where no milestone is dated. */}
             {dated && (
-              <Timeline answer={data} milestones={milestones} today={today} onShow={(id) => show(id)} />
+              <Timeline
+                answer={data}
+                milestones={milestones}
+                today={today}
+                onShow={select}
+                selected={shownSelection}
+              />
             )}
             {undated.length > 0 && (
               <MilestoneTrack
@@ -392,7 +502,8 @@ export function DeliveryWidget({ state, today, onShow }: DeliveryWidgetProps) {
                 milestones={undated}
                 today={today}
                 labelled={dated}
-                onShow={(id) => show(id)}
+                onShow={select}
+                selected={shownSelection}
               />
             )}
           </div>

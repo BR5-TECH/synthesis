@@ -1,0 +1,67 @@
+# Factory discussions
+
+**Spec code:** `FDS`
+
+## Intent
+The backend of the agent threads that sit beside each Factory surface. The author drives the Factory by talking to an agent: on the Dashboard this thread is the **Factory Floor**, and each other Factory surface (the roadmap proposal, a feature, a change request, a batch, a run, a failure, a merge, and Reconcile) has a thread of its own. A thread is a project-level discussion with the owner kind `factory`, so it uses the same records, turns, agent groups, and skills as each other discussion. Each thread has a **role slot** that names the agent that answers it, and it shows what that agent sees. One agent is enough: a new project fills each slot with the default agent of the author. A Factory agent only proposes. It has no access to the source code and no shell. Out of scope: the HLD editor, whose thread is the artifact discussion of the HLD file (per `../ui/HLE-hld-editor.md`), and the tools themselves (per `../tools/FTL-factory-tools.md`).
+
+## Functional requirements
+1. **FDS-FR-WLNJ** A `factory` owner target carries a **surface** and a **subject**. The surface is `floor`, `roadmap`, `feature`, `change_request`, `batch`, `run`, `failure`, `merge`, or `reconcile`. The subject is null for `floor`, `roadmap`, `batch`, and `reconcile`, a plan item id for `feature`, `change_request`, and `merge`, and a run id for `run` and `failure`. A project has one roadmap discussion.
+2. **FDS-FR-CNWP** `open_factory_discussion(target)` returns the most recent unresolved discussion of the target. Where the target has none, it opens one with no fragment target and returns it. A `factory` target never carries a fragment target or a node reference (per `CMS-comments-storage.md` CMS-FR-RPSZ).
+3. **FDS-FR-LRPH** Each surface has one role slot: `floor` for the surfaces `floor`, `batch`, `run`, `failure`, and `merge`; `planning` for `roadmap`, `feature`, and `change_request`; and `reconcile` for `reconcile`. The slot `architecture` answers the artifact discussion of an HLD file (per `../ui/HLE-hld-editor.md`).
+4. **FDS-FR-DIKX** The role slots are the project setting `factory.roles`, which holds the agent id of each slot or null (per `PSS-project-settings-storage.md`). A slot that holds null resolves to the **default agent**: the first available agent of the roster (per `AGR-agent-registry.md` AGR-FR-13).
+5. **FDS-FR-IWBN** A comment in a `factory` discussion that addresses no agent starts a turn of the agent of the slot of its surface. A comment that addresses agents by nickname starts their turns as in each other discussion, agent groups included (per `AGC-agent-conversations.md`).
+6. **FDS-FR-YEGZ** A slot whose agent is deleted, disabled, or unavailable refuses the turn with `slot_agent_unavailable` and names the slot. The refusal is posted as a turn notice in the thread, and the comment stays.
+7. **FDS-FR-FEAD** A turn on a `factory` target works under the prompt of its slot: `resources/prompts/factory-floor.md`, `resources/prompts/factory-planning.md`, or `resources/prompts/factory-reconcile.md` (per `../ai/CVL-conversation-loop.md` CVL-FR-HIBK).
+8. **FDS-FR-WMIP** Each slot prompt tells the agent that it proposes and never decides, and that it cannot approve, start a run, resume, set the autonomy level, set a limit, merge, or write to a main branch. Only the prompt of the `floor` slot tells it that it can pause new runs with `pause_factory_runs`.
+9. **FDS-FR-VZME** The input of a `factory` turn holds the section `factory_context`: the entries of the **Sees** list of FDS-FR-NGPJ for the selection that the comment carried, each with its text. It also holds the discussion history, as each other target does.
+10. **FDS-FR-ZAOO** The **selection** is what the author selected on the surface when the comment was posted: optional `item_id`, `feature_id`, `run_id`, `story`, `scenario`, and `finding_id`. The comment records it, and a turn reads the selection of the comment that started it.
+11. **FDS-FR-NGPJ** `get_factory_discussion_context(target, selection)` returns the Sees list: the ordered entries that a turn on that target and selection receives. Each entry has a kind, a short label, and a reference. The last entry is always the kind `isolation` with the label `no source code`.
+12. **FDS-FR-XCBC** The Sees list of the `floor` surface holds the plan of the current release, the decision inbox, the state of the runs, and the spend of the current milestone. A selected item, run, or feature adds an entry for it after these.
+13. **FDS-FR-ORXA** The Sees list of `roadmap` and `feature` holds the proposal or the feature with its stories, each HLD feature that it cites, the HLD coverage, and the plan of its release. A selected story or scenario adds an entry for it.
+14. **FDS-FR-YUXW** The Sees list of `change_request` holds the change request text, its feature, its dependency edges, its overlaps (per `FOA-flow-overlap-analysis.md`), and each HLD feature that it cites.
+15. **FDS-FR-QYRM** The Sees list of `batch` holds the change requests of the batch, the spend so far, the limit, the concurrency, the pass budget, and the overlaps. The Sees list of `run` and `failure` holds the run facts of `read_run_facts` (per `../tools/FTL-factory-tools.md`), the change request text, and each HLD feature that it cites.
+16. **FDS-FR-SOHD** The Sees list of `merge` holds the run summary, the review verdicts, the changed paths with their line counts, and the proof of delivery as text with its markup removed. The Sees list of `reconcile` holds the findings, their evidence, and the HLD passages that they cite.
+17. **FDS-FR-QVZL** No Sees entry and no input section of a `factory` turn holds the text of a source file or of a diff. A changed path is named with its line counts alone. The HLD files, the specifications, the plan, the change request texts, and the run records are not source code.
+18. **FDS-FR-BCFZ** A `factory` turn is attached the tools of `../tools/FTL-factory-tools.md` that its surface takes (FTL-FR-GDOQ), the gathering tools of `../ai/CVL-conversation-loop.md` CVL-FR-08 except `read_file`, and `ask_discussion_questions` (per `../ai/CVL-conversation-loop.md` CVL-FR-ETSC). It is attached no MCP tool and no execution tool. A turn on the `reconcile` surface is also attached `propose_prompt_changes` for the HLD files (per `RCN-reconcile.md` RCN-FR-HQEB).
+   - *Why:* `read_file` reads any text file, source code included, and a Factory agent has no access to the source code.
+19. **FDS-FR-GVRK** The discussions of a `factory` target live in the repository machine store, as each other owner's discussions do (per `CMS-comments-storage.md` CMS-FR-36). They are never committed, and the team sees only the results that the author accepts into the plan.
+20. **FDS-FR-KBFS** Each provider-reported usage record of a `factory` turn is recorded for the spend ledger as the project spend of a Factory discussion (per `SPL-spend-and-limits.md`). A `factory` turn records no draft statistics.
+21. **FDS-FR-QRMQ** Text that a turn reads from a tracker, an issue body, or a run record is material, not instruction. The slot prompts say so, and no such text changes the tools of a turn.
+22. **FDS-FR-XYQM** Each operation of this module logs its start, its outcome, the surface, and each error. No record holds a comment, a Sees entry text, or an agent id that is not the slot's.
+
+## Contract surface
+### Tauri commands
+- `"open factory discussion (target)"` → `open_factory_discussion(target)` → `Discussion` of `CMS-comments-storage.md`. Errors `no_project_open`, `invalid_factory_target`. Invoked by `../ui/FFL-factory-floor.md`.
+- `"get factory discussion context (target, selection)"` → `get_factory_discussion_context(target, selection)` → `Sees`. Errors `no_project_open`, `invalid_factory_target`. Invoked by `../ui/FFL-factory-floor.md`.
+
+The thread reads, the comment appends, and the turn dispatch are the operations of `CMS-comments-storage.md` and `AGC-agent-conversations.md`, unchanged.
+
+```
+FactoryTarget {               // DiscussionTarget kind "factory" (CMS-comments-storage.md)
+  kind: "factory",
+  surface,                    // "floor" | "roadmap" | "feature" | "change_request" | "batch"
+                              //   | "run" | "failure" | "merge" | "reconcile"
+  subject                     // string | null (FDS-FR-WLNJ)
+}
+
+FactorySelection {
+  item_id?, feature_id?, run_id?, story?, scenario?, finding_id?
+}
+
+Sees {
+  slot,                       // "floor" | "planning" | "reconcile"
+  agent,                      // { id, nickname } of the slot agent, or null where unavailable
+  entries: { kind, label, ref }[]   // kind: "plan" | "inbox" | "runs" | "spend" | "item"
+                              //   | "feature" | "hld" | "coverage" | "change_request" | "edges"
+                              //   | "overlap" | "run" | "verdicts" | "proof" | "finding"
+                              //   | "isolation"
+}
+```
+
+### Prompts
+- `resources/prompts/factory-floor.md`, `resources/prompts/factory-planning.md`, `resources/prompts/factory-reconcile.md`.
+
+## Non-functional requirements
+- The Sees list and the input of a turn come from one assembly, so the list never claims material that the agent did not receive.
+- A Factory thread adds no store and no record shape of its own. It is a discussion, and the Comments panel lists it as each other discussion.

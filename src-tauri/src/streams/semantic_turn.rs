@@ -191,6 +191,7 @@ async fn execute<R: tauri::Runtime>(
         _ => serde_json::Map::new(),
     };
     let request = AgentExecutionRequest {
+        stage_overrides: None,
         steering: None,
         permissions: None,
         exchange: None,

@@ -10,6 +10,7 @@ import * as api from "../api";
 import { logDebug, logInfo, logWarn } from "../logging";
 import type { Tab } from "../types";
 import { parseStrip, type ParsedTab } from "./workspaceSnapshot";
+import { factoryGone } from "./factoryRestore";
 
 /** What the strip restores, or null when nothing comes back. */
 export interface RestoredStrip {
@@ -56,6 +57,8 @@ const checks: Record<string, Check> = {
     const listed = new Set((await api.listTerminals()).map((s) => s.id));
     return new Set(tabs.filter((t) => !listed.has(t.terminalId ?? "")).map((t) => t.id));
   },
+  // TAB-FR-LQME: a Factory tab whose subject no longer exists is dropped.
+  factory: factoryGone,
   note: async (tabs) => {
     const listed = new Set((await api.listAllNotes()).map((n) => n.note.id));
     return new Set(tabs.filter((t) => !listed.has(t.noteId ?? "")).map((t) => t.id));
@@ -77,6 +80,8 @@ function checkOf(tab: Tab): keyof typeof checks | null {
       return "terminal";
     case "conversation":
       return tab.noteId ? "note" : null;
+    case "factory":
+      return tab.factory?.kind === "reconcile" ? null : "factory";
     default:
       return null;
   }

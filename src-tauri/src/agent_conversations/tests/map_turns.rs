@@ -200,6 +200,9 @@ fn rows() -> Vec<MapPlanRow> {
             milestone_row: None,
             parent,
             labels: Vec::new(),
+            release: None,
+            priority: None,
+            hld: None,
         })
     };
     vec![
@@ -211,7 +214,7 @@ fn rows() -> Vec<MapPlanRow> {
         row(
             "c",
             RowFields::ModifyIssue(ModifyIssueFields {
-                number: 2,
+                number: 2.into(),
                 title: "Issue 2".into(),
                 base_updated_at: "2000-01-01T00:00:00Z".into(),
                 changes: vec![RowChange {
@@ -347,6 +350,9 @@ fn an_accepted_issue_row_names_its_number() {
             milestone_row: None,
             parent: None,
             labels: Vec::new(),
+            release: None,
+            priority: None,
+            hld: None,
         }),
         state: RowState::Waiting,
         blocked_by: None,
@@ -359,7 +365,8 @@ fn an_accepted_issue_row_names_its_number() {
             .unwrap();
     let decided =
         crate::map_plan::accept_row(&f.app(), &f.discussion_id, &proposal.id, "n").unwrap();
-    let number = decided.rows[0].result.as_ref().unwrap().issue_number.unwrap();
+    let number =
+        decided.rows[0].result.as_ref().unwrap().issue_number.clone().unwrap().as_u64().unwrap();
     let state = map_state_text(roots, &thread_of(roots.store, &f.discussion_id), "");
     let line =
         format!("- proposal 1 row \"n\": new issue \"Relay auth\": accepted (issue #{number})");
@@ -465,12 +472,13 @@ fn the_plan_tools_need_a_valid_github_source_and_reach_every_discussion() {
     }
 }
 
-// MPR-FR-ZCAM: a source that is a Flow file, and a project with no GitHub
-// Project selected, attach no plan tool.
+// MPR-FR-ZCAM: a Flow file that does not pass validation, and a project with
+// no GitHub Project selected, attach no plan tool. A valid Flow file attaches
+// them.
 #[test]
 fn another_source_attaches_no_plan_tool() {
     let f = PlanFixture::new();
-    f.h.write("plans/a.flow", "");
+    f.h.write("plans/a.flow", "{ \"version\": 3, \"items\": [{ \"id\": \"t1\" }] }");
     f.h.save_delivery_settings(&crate::delivery::settings::DeliverySettings {
         source: crate::delivery::settings::DeliverySourceChoice::File {
             flow_id: "plans/a.flow".into(),
@@ -479,6 +487,9 @@ fn another_source_attaches_no_plan_tool() {
     });
     assert!(!crate::agent_conversations::tool_wiring::map_plan_tools_enabled(&f.app()));
     assert!(plan_tool_names(&f, &f.origin()).is_empty());
+    f.h.write("plans/a.flow", "");
+    assert!(crate::agent_conversations::tool_wiring::map_plan_tools_enabled(&f.app()));
+    assert_eq!(plan_tool_names(&f, &f.origin()).len(), 5);
 
     let g = PlanFixture::new();
     g.h.select_project(None);

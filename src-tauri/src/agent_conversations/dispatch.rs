@@ -137,7 +137,7 @@ pub(super) fn progress_label_of(
         DiscussionTarget::Artifact { artifact_id } => Some(artifact_id.clone()),
         DiscussionTarget::Note { .. } | DiscussionTarget::Map => None,
         DiscussionTarget::Change { change, .. } => Some(change.clone()),
-        DiscussionTarget::Document { .. } => None,
+        DiscussionTarget::Document { .. } | DiscussionTarget::Factory { .. } => None,
     };
     match subject {
         Some(subject) => format!("@{nickname} is thinking about {subject}…"),
@@ -419,6 +419,14 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     // AGC-FR-KQNF: a Flow's material also carries its delivery state and its
     // overlaps, which need the run queue only the application holds.
     flow_context::extend_flow_material(app, roots, &document_budget, &mut input);
+    // AGC-FR-HFLM: a Factory turn's material is its Sees list.
+    super::factory_context::extend_factory_material(
+        app,
+        roots,
+        &origin,
+        trigger.comment_id(),
+        &mut input,
+    );
     // AGC-FR-UOPJ: a Map thread's material also carries the short summary of the
     // delivery plan, read from the cache of the GitHub plan with no request.
     // AGC-FR-UOPJ, MPR-FR-HRUK: and the plan references, read from disk now.

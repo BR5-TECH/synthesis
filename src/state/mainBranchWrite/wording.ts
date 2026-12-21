@@ -35,6 +35,10 @@ export function writeSentence(write: MainBranchWriteKind, branch: string): strin
       return `You asked to start an implementation. Its change storage is committed to ${branch}.`;
     case "start_direct_run":
       return `You asked to start a direct run. The run commits to ${branch}.`;
+    case "merge_factory_task":
+      return `You asked to merge a Factory task. The merge writes to ${branch}.`;
+    case "publish_proof":
+      return `You asked to publish a proof of delivery. The page is committed to ${branch}.`;
   }
 }
 

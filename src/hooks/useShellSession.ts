@@ -63,6 +63,7 @@ import {
   useDocumentRoutes,
 } from "./shell/documentActions";
 import { createDraftPreviewActions } from "./shell/draftPreviewActions";
+import { createFactoryTabActions } from "./shell/factoryTabActions";
 import {
   createOpenSpecChangeActions,
   useOpenSpecChangeTabs,
@@ -881,6 +882,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     closeDraftPreview,
     // OCW-FR-DMGL: the change workspace tab.
     openChange,
+    factoryTabs: createFactoryTabActions({ tabsRef, setTabs, setActiveTab, activateTab }),
     // TAB-FR-22: the strip closes exactly the Diff tabs a commit has finished
     // with, from the paths the commit recorded.
     closeDiffTabsForCommittedPaths,

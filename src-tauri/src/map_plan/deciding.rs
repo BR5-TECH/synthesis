@@ -310,7 +310,7 @@ fn decide_in<R: tauri::Runtime>(
                 // MPR-FR-EDNC: a row with no change left makes no request.
                 RowFields::ModifyIssue(fields) if fields.changes.is_empty() => {
                     let result = RowResult {
-                        issue_number: Some(fields.number),
+                        issue_number: Some(fields.number.clone()),
                         applied_changes: Some(Vec::new()),
                         edited_fields: names,
                         ..RowResult::default()
@@ -343,12 +343,14 @@ fn issue_now<R: tauri::Runtime>(
     let RowFields::ModifyIssue(fields) = fields else {
         return Ok(None);
     };
-    let (issue, labels_known) = crate::delivery::github::plan_reads::plan_issue_now(
-        app,
-        fields.number,
-        edits.touches_labels(),
-    )
-    .map_err(|e| error(&e.code, &e.message))?;
+    // MPR-FR-MNTY: the edits of the author read a GitHub issue. A row of a Flow
+    // names an item id, which GitHub does not hold.
+    let number = fields.number.as_u64().ok_or_else(|| {
+        error(crate::delivery::source::ERR_NOT_GITHUB_SOURCE, "The row names a Flow item.")
+    })?;
+    let (issue, labels_known) =
+        crate::delivery::github::plan_reads::plan_issue_now(app, number, edits.touches_labels())
+            .map_err(|e| error(&e.code, &e.message))?;
     Ok(Some(IssueNow { issue, labels_known }))
 }
 
@@ -369,7 +371,10 @@ fn apply_at<R: tauri::Runtime>(
     // A failed row with no instant keeps the fallback of MPR-FR-CKKE (the
     // creation of the proposal): a later instant can miss the issue that the
     // first attempt made.
+    // MPR-FR-BUTS: a row of a `file` source records no progress.
+    let flow = proposal.source == super::model::PlanSource::File;
     if matches!(proposal.rows[at].fields, RowFields::CreateIssue(_) | RowFields::CreateMilestone(_))
+        && !flow
         && proposal.rows[at].state == RowState::Waiting
         && before.as_ref().and_then(|p| p.first_attempt_at.as_ref()).is_none()
     {
@@ -410,7 +415,8 @@ fn apply_at<R: tauri::Runtime>(
             let row = &mut proposal.rows[at];
             row.state = RowState::Failed;
             row.error = Some(failure);
-            row.progress = super::applying::merged_progress(before, partial);
+            row.progress =
+                if flow { None } else { super::applying::merged_progress(before, partial) };
         }
     }
     Ok(())

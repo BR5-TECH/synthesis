@@ -84,6 +84,7 @@ fn concurrent_launches_over_real_processes_stay_separate() {
                 &Silent,
                 &context,
                 AgentExecutionRequest {
+                    stage_overrides: None,
                     steering: None,
                     permissions: None,
                     exchange: None,
@@ -101,6 +102,7 @@ fn concurrent_launches_over_real_processes_stay_separate() {
                 &Silent,
                 &context,
                 AgentExecutionRequest {
+                    stage_overrides: None,
                     steering: None,
                     permissions: None,
                     exchange: None,

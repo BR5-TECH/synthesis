@@ -18,7 +18,7 @@ export function pendingPermissionsOf(run: GraduationRun): PendingPermission[] {
  */
 export function waitsForPermission(run: GraduationRun): boolean {
   return (
-    (run.state === "working" || run.state === "reviewing") &&
+    (run.state === "working" || run.state === "reviewing" || run.state === "proving") &&
     pendingPermissionsOf(run).length > 0
   );
 }

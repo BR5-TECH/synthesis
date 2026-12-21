@@ -70,13 +70,19 @@ const FULL_BODY = `{
       "artifactIds": [
         "specifications/core/PAY-payments.md"
       ],
-      "due": "2027-03-31"
+      "due": "2027-03-31",
+      "release": "2027.1"
     },
     {
       "id": "f1",
       "kind": "feature",
       "name": "Card capture",
-      "parentId": "m1"
+      "parentId": "m1",
+      "priority": "high",
+      "hld": [
+        "FA-1",
+        "FA-2"
+      ]
     },
     {
       "id": "t1",
@@ -87,12 +93,17 @@ const FULL_BODY = `{
       "footprint": [
         "src-tauri/src/payments/",
         "specifications/core/PAY-payments.md"
-      ]
+      ],
+      "priority": "low"
     },
     {
       "id": "x1",
       "kind": "defect",
-      "name": ""
+      "name": "",
+      "release": "2027.1",
+      "hld": [
+        "FA-3"
+      ]
     }
   ],
   "edges": [
@@ -223,6 +234,25 @@ describe("deserialization (FLO-FR-03 / FLO-FR-04 / FLO-FR-05)", () => {
     expect(doc.edges.map((e) => e.type)).toEqual(["blocks", "relates"]);
     expect("parentId" in doc.items[3]).toBe(false);
   });
+
+  it("FGV-FR-ZUMC, FGV-FR-HBTA, FGV-FR-PHDV: the release, the priority, and the HLD citations are read", () => {
+    const doc = parsed(FULL_BODY);
+    expect(doc.items[0]).toMatchObject({ release: "2027.1" });
+    expect(doc.items[1]).toMatchObject({ priority: "high", hld: ["FA-1", "FA-2"] });
+    expect(doc.items[2]).toMatchObject({ priority: "low" });
+    expect(doc.items[3]).toMatchObject({ release: "2027.1", hld: ["FA-3"] });
+    expect("priority" in doc.items[0]).toBe(false);
+    expect("hld" in doc.items[0]).toBe(false);
+  });
+
+  it("FGV-FR-HBTA, FGV-FR-PHDV: a priority out of the three, or HLD citations that are not strings, is an error", () => {
+    const body = (fields: Record<string, unknown>) =>
+      JSON.stringify({ version: 3, items: [{ id: "t1", kind: "task", name: "T", ...fields }] });
+    expect(parseError(body({ priority: "urgent" }))).toContain('item "t1" priority');
+    expect(parseError(body({ hld: [1] }))).toContain('item "t1" hld');
+    expect(parseError(body({ release: 7 }))).toContain('item "t1" release');
+    expect(parsed(body({ hld: [], release: null, priority: null })).items[0]).toEqual({ id: "t1", kind: "task", name: "T" });
+  });
 });
 
 describe("serialization (FLO-FR-03, FLO NFR on round-trips)", () => {
@@ -264,6 +294,23 @@ describe("serialization (FLO-FR-03, FLO NFR on round-trips)", () => {
   it("FLO-FR-25, FLO-FR-YDWT: the name, items and edges are always written; empty references are not", () => {
     const body = serializeFlowDocument(emptyFlow());
     expect(body).toBe('{\n  "version": 3,\n  "name": "",\n  "items": [],\n  "edges": []\n}\n');
+  });
+
+  it("FGV-FR-ZUMC, FGV-FR-HBTA, FGV-FR-PHDV: a save keeps the release, the priority, and the HLD citations, after the due date", () => {
+    const doc = plan(
+      [
+        item("m1", "milestone", { release: "R1", due: "2027-01-01" }),
+        item("t1", "task", { hld: ["FA-1"], priority: "high" }),
+        item("t2", "task", { hld: [] }),
+      ],
+      [],
+    );
+    const out = JSON.parse(serializeFlowDocument(doc));
+    expect(Object.keys(out.items[0])).toEqual(["id", "kind", "name", "due", "release"]);
+    expect(out.items[0].release).toBe("R1");
+    expect(Object.keys(out.items[1])).toEqual(["id", "kind", "name", "priority", "hld"]);
+    expect(out.items[1]).toMatchObject({ priority: "high", hld: ["FA-1"] });
+    expect(Object.keys(out.items[2])).toEqual(["id", "kind", "name"]);
   });
 
   it("FLO-FR-25: an empty description and empty lists are left out", () => {

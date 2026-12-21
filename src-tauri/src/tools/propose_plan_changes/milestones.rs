@@ -76,6 +76,16 @@ pub fn not_a_milestone(number: i64) -> PlanRefusal {
     )
 }
 
+/// PPT-FR-DNJA: the **not a milestone** refusal for a Flow item id.
+pub fn not_a_milestone_id(id: &str) -> PlanRefusal {
+    PlanRefusal::new(
+        ToolErrorKind::NotFound,
+        "not_a_milestone",
+        true,
+        format!("Milestone {} is not a milestone of the plan.", echo(id)),
+    )
+}
+
 fn no_change(at: usize, number: u64) -> PlanRefusal {
     invalid("no_change", format!("Row {at} changes nothing in milestone {number} as it stands."))
 }
@@ -115,7 +125,7 @@ pub fn check_milestone_row(
         }
     }
     if !create {
-        if row.number.is_none() {
+        if row.number.is_none() || (!earlier.flow && row.number_i64().is_none()) {
             return Err(bad_rows());
         }
         if let Some(state) = &row.state {
@@ -125,8 +135,9 @@ pub fn check_milestone_row(
         }
     }
     needs.milestones = true;
-    // PPT-FR-MCRT: a title that another row of the call has.
-    if let Some(title) = given(&row.title) {
+    // PPT-FR-MCRT, PPT-FR-UYZS: a title that another row of the call has. The
+    // rule is of a GitHub source alone.
+    if let Some(title) = given(&row.title).filter(|_| !earlier.flow) {
         if !earlier.titles.insert(normal(title)) {
             return Err(title_taken(title));
         }
@@ -138,6 +149,7 @@ pub fn check_milestone_row(
 /// repository.
 pub fn build_create_milestone(
     row: &PlanRowArg,
+    at: usize,
     facts: &PlanFacts,
 ) -> Result<MapPlanRow, PlanRefusal> {
     let title = given(&row.title).unwrap_or_default().to_string();
@@ -151,6 +163,8 @@ pub fn build_create_milestone(
             title,
             description: row.description.clone().filter(|d| !d.trim().is_empty()),
             due: row.due.clone().flatten().map(|d| d.trim().to_string()),
+            // PPT-FR-CKTB: a milestone takes a release.
+            release: super::plan_fields::release_of(row, at, true)?.flatten(),
         }),
     ))
 }
@@ -169,7 +183,7 @@ pub fn build_modify_milestone(
     facts: &PlanFacts,
     closing: &HashSet<u64>,
 ) -> Result<MapPlanRow, PlanRefusal> {
-    let wanted = row.number.unwrap_or_default();
+    let wanted = row.number_i64().unwrap_or_default();
     let all = facts.repo_milestones.as_deref().unwrap_or(&[]);
     let m: &MilestoneFact = u64::try_from(wanted)
         .ok()
@@ -201,6 +215,10 @@ pub fn build_modify_milestone(
         }
         changes.push(change("state", json!(m.state), json!(state)));
     }
+    // MPR-FR-ZSCK, GDP-FR-PHUU: the release line of the milestone.
+    let release = super::plan_fields::release_of(row, at, true)?;
+    let (_, release_now) = crate::delivery::github::plan_fields::split_release(&m.description);
+    changes.extend(super::plan_fields::field_changes(release, None, None, |_| json!(release_now)));
     if changes.is_empty() {
         return Err(no_change(at, m.number));
     }
@@ -208,7 +226,7 @@ pub fn build_modify_milestone(
     Ok(waiting(
         &row.key,
         RowFields::ModifyMilestone(ModifyMilestoneFields {
-            number: m.number,
+            number: m.number.into(),
             title: m.title.clone(),
             base_updated_at: m.updated_at.clone(),
             open_issues: still_open.len() as u64,

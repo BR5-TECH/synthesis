@@ -1,0 +1,233 @@
+/* ---------- Factory tabs: change request, batch decision, run tab, proof ----------
+   CRA-change-request-approval.md, BTD-batch-decision.md, FRT-factory-run-tab.md,
+   GRU-graduation-runs.md GRU-FR-GEAT, on the Synthesis design system. Tokens
+   only: no literal colour, 1px borders, no shadow at rest. A state is said in
+   words as well as in colour.
+   Prefixes: fac-cr (change request), fac-edges (edge diagram), fac-profile
+   (profile block), fac-btd (batch decision), fac-run (run tab), fac-gate (cost
+   gate), proof-viewer (restricted proof viewer). */
+
+/* The change request tab and the run tab: a column of the tab's height. */
+.fac-cr, .fac-run { min-width: 0; }
+
+/* The three columns of a Factory tab: a fixed rail, then the split. */
+.fac-cr__body { flex: 1; min-height: 0; display: flex; }
+.fac-cr__body > .dds-split { flex: 1; min-width: 0; }
+
+/* ---------- Change request tab ---------- */
+
+/* CRA-FR-OHWR: the list column at the rail width. */
+.fac-cr__list {
+  flex: none; width: 300px; min-height: 0; overflow: auto;
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  padding: var(--sp-3); background: var(--bg-panel); border-right: 1px solid var(--border-1);
+}
+.fac-cr__list-head { display: flex; flex-direction: column; gap: 2px; }
+.fac-cr__feature { margin: 0; }
+.fac-cr__count { margin: 0; font-size: var(--fs-ui-xs); color: var(--fg-3); font-family: var(--font-mono); }
+.fac-cr__rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.fac-cr__row {
+  box-sizing: border-box;
+  width: 100%; text-align: left; display: flex; flex-direction: column; gap: 4px;
+  padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-1); border-radius: var(--r-md);
+  background: var(--bg-canvas); color: var(--fg-1); cursor: pointer;
+}
+.fac-cr__row:hover { border-color: var(--border-2); }
+.fac-cr__row[aria-selected="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.fac-cr__row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fac-cr__task { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-cr__row-title { font-size: var(--fs-ui-md); }
+.fac-cr__edges { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--border-1); }
+.fac-cr__edge-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.fac-cr__notice { margin: 0; font-size: var(--fs-ui-sm); color: var(--warn); }
+.fac-cr__add { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2); border: 1px solid var(--border-1); border-radius: var(--r-md); }
+.fac-cr__add-row { display: flex; align-items: center; gap: var(--sp-2); justify-content: flex-end; }
+.fac-cr__preview { display: flex; flex-direction: column; gap: 2px; }
+.fac-cr__preview-line { margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.fac-cr__preview-line--warn { color: var(--warn); }
+
+/* CRA-FR-BMKK: the document column, its page, and its decision bar. */
+.fac-cr__column { background: var(--doc-field-bg); }
+.fac-cr__scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-5) var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-4); }
+.fac-cr__doc { display: flex; flex-direction: column; gap: var(--sp-2); }
+.fac-cr__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.fac-cr__path { font-family: var(--font-mono); font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.fac-cr__spacer { flex: 1; }
+.fac-cr__title { margin: 0; font-size: var(--fs-ui-title); font-weight: 600; color: var(--fg-1); }
+.fac-cr__scope { margin: 0; font-size: var(--fs-ui-sm); color: var(--warn); }
+.fac-cr__page {
+  max-width: var(--doc-page-width); padding: var(--doc-page-padding, var(--sp-6));
+  background: var(--doc-page-bg); border: 1px solid var(--border-1); border-radius: var(--doc-page-radius, var(--r-md));
+}
+.fac-cr__note { margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.fac-cr__empty { display: flex; flex-direction: column; gap: var(--sp-1); }
+.fac-cr__empty-line { margin: 0; font-size: var(--fs-ui-lg); color: var(--fg-1); }
+.fac-cr__empty-actions { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
+/* CRA-FR-HCKK: the link dialog. */
+.fac-link__body { display: flex; flex-direction: column; gap: var(--sp-2); }
+.fac-link__choices { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; border: 0; max-height: 240px; overflow-y: auto; }
+.fac-link__choice { display: flex; align-items: baseline; gap: var(--sp-2); font-size: var(--fs-ui-sm); color: var(--fg-1); }
+.fac-link__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fac-link__id { margin-left: auto; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-link__note { margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.fac-link__error { margin: 0; font-size: var(--fs-ui-sm); color: var(--danger); }
+.fac-cr__bar { flex: none; flex-wrap: wrap; align-items: center; }
+.fac-cr__bar-line { margin: 0 auto 0 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.fac-cr__refusal { margin: 0; flex-basis: 100%; text-align: right; font-size: var(--fs-ui-sm); color: var(--danger); }
+
+/* CRA-FR-VPAG: the edge diagram. */
+.fac-edges { display: flex; flex-direction: column; gap: var(--sp-1); overflow-x: auto; }
+.fac-edges__canvas { position: relative; flex: none; }
+.fac-edges__lines { position: absolute; inset: 0; pointer-events: none; }
+.fac-edges__edge { stroke: var(--fg-3); stroke-width: 1; }
+.fac-edges__head { fill: var(--fg-3); }
+.fac-edges__proposed { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 2 2; }
+.fac-edges__overlap { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 4 3; }
+.fac-edges__node {
+  position: absolute; display: grid; place-items: center;
+  font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-1);
+  background: var(--bg-canvas); border: 1px solid var(--border-2); border-radius: var(--r-xs); cursor: pointer;
+}
+.fac-edges__node[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* CRA-FR-WGYA: Accept sits centred on its edge, in the gap between the two columns. */
+.fac-edges__accept {
+  position: absolute; transform: translate(-50%, -50%); white-space: nowrap;
+  padding: 0 6px; background: var(--bg-canvas); border: 1px solid var(--accent); color: var(--accent);
+}
+.fac-edges__legend { margin: 0; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--warn); }
+
+/* CRA-FR-WIVJ: the profile block. */
+.fac-profile {
+  display: flex; flex-direction: column; gap: var(--sp-2); max-width: var(--doc-page-width);
+  padding: var(--sp-3); border: 1px solid var(--border-1); border-radius: var(--r-md); background: var(--bg-canvas);
+}
+.fac-profile__line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--fs-ui-sm); }
+.fac-profile__role { width: 110px; font-size: var(--fs-ui-xs); font-weight: 600; color: var(--fg-3); text-transform: uppercase; letter-spacing: var(--ls-caps); }
+.fac-profile__value { color: var(--fg-1); }
+.fac-profile__default, .fac-profile__budget { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-profile__areas { flex: 1; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-2); overflow-wrap: anywhere; }
+.fac-profile__warn { margin: 0; font-size: var(--fs-ui-sm); color: var(--warn); }
+
+/* ---------- Batch decision ---------- */
+
+/* BTD-FR-FXAZ: with the discussion shown, the modal widens. */
+.modal.fac-btd { max-width: 1040px; }
+.modal.fac-btd.fac-btd--discussion { width: 96vw; max-width: 1440px; }
+.fac-btd__frame { flex: 1; min-height: 0; display: flex; }
+.fac-btd__main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.fac-btd--discussion .fac-btd__frame > .rmp-column { width: 380px; flex: none; }
+.fac-btd__body { flex: 1; min-height: 0; overflow: auto; }
+.fac-btd__autonomy { margin: 0; font-size: var(--fs-ui-md); color: var(--fg-2); }
+.fac-btd__facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
+.fac-btd__fact { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3); }
+.fac-btd__value { font-size: var(--fs-ui-lg); font-weight: 600; color: var(--fg-1); }
+.fac-btd__sub { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-btd__table { width: 100%; border-collapse: collapse; font-size: var(--fs-ui-sm); }
+.fac-btd__table th {
+  text-align: left; padding: var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--border-1);
+  font-size: var(--fs-ui-xs); font-weight: 600; color: var(--fg-3); text-transform: uppercase; letter-spacing: var(--ls-caps);
+}
+.fac-btd__table td { padding: var(--sp-2); border-bottom: 1px solid var(--border-1); vertical-align: top; color: var(--fg-1); }
+.fac-btd__cite { display: block; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-btd__title { display: block; }
+.fac-btd__refused { display: block; margin-top: 2px; color: var(--danger); font-size: var(--fs-ui-xs); }
+.fac-btd__areas { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-2); }
+.fac-btd__overlaps { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--warn); border-radius: var(--r-md); background: var(--warn-soft); }
+.fac-btd__overlap-head { margin: 0; font-weight: 600; color: var(--fg-1); }
+.fac-btd__overlap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
+.fac-btd__overlap-line { margin: 0; flex-basis: 100%; color: var(--fg-1); }
+.fac-btd__choice { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-ui-sm); color: var(--fg-1); }
+.fac-btd__stop { margin: 0; font-size: var(--fs-ui-sm); color: var(--warn); }
+.fac-btd__actions { align-items: center; }
+.fac-btd__foot { margin: 0 auto 0 0; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
+
+/* ---------- Run tab ---------- */
+
+/* FRT-FR-VPNQ: the runs rail at the rail width. */
+.fac-run__rail {
+  flex: none; width: 300px; min-height: 0; overflow: auto;
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  padding: var(--sp-3); background: var(--bg-panel); border-right: 1px solid var(--border-1);
+}
+.fac-run__rail-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+.fac-run__slots { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-run__rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.fac-run__row, .fac-run__wait {
+  box-sizing: border-box;
+  width: 100%; text-align: left; display: flex; flex-direction: column; gap: 3px;
+  padding: var(--sp-2) var(--sp-3); border: 1px solid transparent; border-radius: var(--r-md);
+  background: transparent; color: var(--fg-1);
+}
+.fac-run__row { cursor: pointer; }
+.fac-run__row:hover { background: var(--bg-hover); }
+.fac-run__row[aria-selected="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.fac-run__row-head { display: flex; align-items: center; gap: 6px; }
+.fac-run__cite { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-run__row-title { font-size: var(--fs-ui-md); }
+.fac-run__row-line { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-run__waiting { display: flex; flex-direction: column; gap: var(--sp-1); padding-top: var(--sp-2); border-top: 1px solid var(--border-1); }
+
+/* FRT-FR-GMSZ: the main column. */
+.fac-run__main { background: var(--bg-canvas); }
+.fac-run__scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-4) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); }
+.fac-run__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.fac-run__title { margin: 0; font-size: var(--fs-ui-title); font-weight: 600; color: var(--fg-1); }
+.fac-run__meta { font-family: var(--font-mono); font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.fac-run__region.graduation__run { flex: none; overflow: visible; padding: 0; }
+.fac-run__aside { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.fac-run__note { margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.fac-run__transfer { display: inline-flex; gap: var(--sp-1); flex-wrap: wrap; }
+
+/* FRT-FR-KFTA: the pass strip, each step named in words. */
+.fac-run__strip { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-2); }
+.fac-run__step { display: flex; flex-direction: column; gap: 2px; padding-top: var(--sp-2); border-top: 2px solid var(--border-1); }
+.fac-run__step[data-state="done"] { border-top-color: var(--ok); }
+.fac-run__step[data-state="current"] { border-top-color: var(--live); }
+.fac-run__step[data-state="waiting"], .fac-run__step[data-state="failed"] { border-top-color: var(--danger); }
+.fac-run__step-name { font-size: var(--fs-ui-xs); font-weight: 600; color: var(--fg-3); text-transform: uppercase; letter-spacing: var(--ls-caps); }
+.fac-run__step-words { font-size: var(--fs-ui-sm); color: var(--fg-1); }
+
+/* FRT-FR-PZXM: the failure view. */
+.fac-run__failure { display: flex; flex-direction: column; gap: var(--sp-2); }
+.fac-run__headline { margin: 0; font-size: var(--fs-ui-md); color: var(--fg-1); }
+.fac-run__verdicts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.fac-run__verdict {
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-1); border-radius: var(--r-md);
+}
+.fac-run__verdict-text { flex: 1; min-width: 0; font-size: var(--fs-ui-sm); color: var(--fg-1); }
+.fac-run__verdict-profile { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-run__next { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--sp-2); }
+.fac-run__way {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2);
+  padding: var(--sp-3); border: 1px solid var(--border-1); border-radius: var(--r-md);
+}
+.fac-run__way-name { font-weight: 600; color: var(--fg-1); }
+.fac-run__way-line { flex: 1; font-size: var(--fs-ui-sm); color: var(--fg-2); }
+
+/* FRT-FR-QSTC: the live output. */
+.fac-run__live { display: flex; flex-direction: column; min-height: 200px; border: 1px solid var(--border-1); border-radius: var(--r-md); }
+.fac-run__live-head { display: flex; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border-1); }
+.fac-run__live-meta { font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.fac-run__live-body { flex: 1; max-height: 360px; overflow: auto; padding: var(--sp-2) var(--sp-3); background: var(--bg-panel); }
+
+/* FRT-FR-HQHM: the cost-gate banner across the full width. */
+.fac-gate {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-4); background: var(--warn-soft); border-bottom: 1px solid var(--warn);
+}
+.fac-gate__line { flex: 1; min-width: 280px; margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-1); }
+.fac-gate__actions, .fac-gate__form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.fac-gate__field { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.fac-gate__error { font-size: var(--fs-ui-sm); color: var(--danger); }
+
+/* ---------- Proof of delivery (GRU-FR-DRXO through GRU-FR-IHCV) ---------- */
+.graduation__proof { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--fs-ui-sm); }
+.graduation__proof-text { font-weight: 600; color: var(--fg-1); }
+.graduation__proof-refusal { flex-basis: 100%; color: var(--danger); font-size: var(--fs-ui-sm); }
+.graduation__proof-block { display: flex; flex-direction: column; gap: var(--sp-2); }
+
+/* MGD-FR-FCUO: the restricted proof viewer. */
+.proof-viewer { display: flex; flex-direction: column; gap: var(--sp-1); }
+.proof-viewer__note { margin: 0; font-size: var(--fs-ui-xs); color: var(--fg-3); }
+.proof-viewer__frame { box-sizing: border-box; width: 100%; height: 480px; border: 1px solid var(--border-1); border-radius: var(--r-md); background: var(--doc-page-bg); }

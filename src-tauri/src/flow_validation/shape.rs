@@ -7,8 +7,8 @@ use std::collections::HashSet;
 
 use serde_json::{Map, Value};
 
-use super::field_rules::footprint_entry_ok;
-use super::model::{EdgeType, Kind};
+use super::field_rules::{check_hld_citation, check_release, footprint_entry_ok};
+use super::model::{EdgeType, Kind, Priority};
 use super::FlowViolation;
 
 pub const DOC_FIELDS: &[&str] = &["version", "name", "description", "references", "items", "edges"];
@@ -22,6 +22,9 @@ const ITEM_FIELDS: &[&str] = &[
     "draftId",
     "footprint",
     "due",
+    "release",
+    "priority",
+    "hld",
 ];
 const EDGE_FIELDS: &[&str] = &["id", "from", "to", "type"];
 
@@ -156,6 +159,23 @@ fn footprint(value: &Value, place: &str, at: At, out: &mut Vec<FlowViolation>) {
     }
 }
 
+/// FGV-FR-PHDV: an `hld` list. An entry that is not a string is `shape`; the
+/// rules on the strings are `check_hld_citation`'s.
+fn hld_list(value: &Value, id: &str, place: &str, at: At, out: &mut Vec<FlowViolation>) {
+    let Some(entries) = value.as_array() else {
+        out.push(shape(at, place, "has an `hld` that is not an array"));
+        return;
+    };
+    let mut ids = Vec::with_capacity(entries.len());
+    for v in entries {
+        match v.as_str() {
+            Some(s) => ids.push(s.to_string()),
+            None => out.push(shape(at, place, "has an `hld` entry that is not a string")),
+        }
+    }
+    check_hld_citation(id, &ids, out);
+}
+
 /// FGV-FR-RRND: a calendar date in the form `YYYY-MM-DD`.
 pub fn is_calendar_date(s: &str) -> bool {
     let b = s.as_bytes();
@@ -233,6 +253,19 @@ pub fn read_item(value: &Value, index: usize, out: &mut Vec<FlowViolation>) -> O
         }
     }
 
+    if let Some(release) = optional_string(obj, "release", &place, at, out) {
+        check_release(&id, &release, out);
+    }
+    match obj.get("priority") {
+        None => {}
+        // FGV-FR-HBTA: a value outside the enumeration is `shape`.
+        Some(Value::String(p)) if Priority::parse(p).is_some() => {}
+        Some(_) => out.push(shape(at, &place, "has a `priority` that is not high, normal, or low")),
+    }
+    if let Some(hld) = obj.get("hld") {
+        hld_list(hld, &id, &place, at, out);
+    }
+
     if let Some(k) = kind {
         let not_allowed = |field: &str, out: &mut Vec<FlowViolation>| {
             out.push(at.violation(
@@ -249,6 +282,17 @@ pub fn read_item(value: &Value, index: usize, out: &mut Vec<FlowViolation>) -> O
         }
         if k != Kind::Milestone && obj.contains_key("due") {
             not_allowed("due", out);
+        }
+        // FGV-FR-MZIA: `release` on a milestone and a defect alone,
+        // `priority` not on a milestone or an epic, `hld` not on a milestone.
+        if !matches!(k, Kind::Milestone | Kind::Defect) && obj.contains_key("release") {
+            not_allowed("release", out);
+        }
+        if matches!(k, Kind::Milestone | Kind::Epic) && obj.contains_key("priority") {
+            not_allowed("priority", out);
+        }
+        if k == Kind::Milestone && obj.contains_key("hld") {
+            not_allowed("hld", out);
         }
     }
 

@@ -250,3 +250,18 @@ describe("the first scroll (DSH-FR-EWPI)", () => {
     expect(initialScrollLeft(layout, layout.width + 100)).toBe(0);
   });
 });
+
+describe("month labels on a narrow axis", () => {
+  it("DSH-FR-PLRL: a label that would overlap the label before it is left out, and the year moves to the next label that shows", () => {
+    const layout = layoutTimeline([milestone("ga", "2027-06-30")], TODAY, 200);
+    const months = layout.months;
+    expect(months.length).toBeGreaterThan(1);
+    expect(months.length).toBeLessThan(9);
+    for (let i = 1; i < months.length; i += 1) {
+      expect(months[i].x).toBeGreaterThanOrEqual(months[i - 1].x + months[i - 1].label.length * 7 + 6);
+    }
+    expect(months[0].label).toMatch(/2026$/);
+    expect(months.some((m) => /2027$/.test(m.label))).toBe(true);
+  });
+});
+

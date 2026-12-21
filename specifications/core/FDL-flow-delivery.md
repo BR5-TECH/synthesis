@@ -22,6 +22,9 @@ The backend that tells the architect how far along a delivery plan is. It reads 
 8. **FDL-FR-UEPM** An item of a GitHub plan that is not `done` or `dropped` is also blocked where it has an open external blocker (per `GDP-github-delivery-plan.md` GDP-FR-URZL). An external blocker is not listed in `blocked_by`.
 8. **FDL-FR-SBLQ** An item of a GitHub plan that is open and not `done` or `dropped` is also blocked where its `Status` is the option that the Blocked status resolves to (per `GPP-github-polling.md` GPP-FR-BLVX). Such an item lists nothing in `blocked_by` for its Status.
 9. **FDL-FR-PRED** A `relates` edge changes no item's state and blocks nothing.
+9. **FDL-FR-GYWL** Each item reports its **release**: the `release` of its nearest milestone, which is the item itself for a milestone, or the item's own `release` for a defect that names one (per `FGV-flow-graph-validation.md` FGV-FR-ZUMC). An item with neither has no release.
+9. **FDL-FR-SWOI** Each item reports its **priority**, which is its own `priority`, and `normal` where it has none (per `FGV-flow-graph-validation.md` FGV-FR-HBTA). A priority changes no state and blocks nothing.
+9. **FDL-FR-LKBF** Each item reports its **HLD citation**: its own `hld` list, or, for a task or a defect with none, the list of its nearest feature ancestor (per `FGV-flow-graph-validation.md` FGV-FR-PHDV). Each item also reports `hld_inherited`, true where the list comes from an ancestor.
 10. **FDL-FR-PBSD** A call reads the draft list and the run states once, writes nothing, emits no event, and contacts no network. Two calls on the same body with the same drafts and runs return the same answer.
 11. **FDL-FR-BDOD** `find_flow_items_for_draft(draft_id)` reads every `flow`-typed artifact of the active worktree from disk and returns each item whose draft (FDL-FR-TTZZ) is that draft. A Flow that fails validation is skipped. Results are in the Flows' path order, then in document order.
 11. **FDL-FR-JLUJ** Where the delivery source is `github` (per `DSR-delivery-source.md` DSR-FR-AECK), `find_flow_items_for_draft` also searches the plan of the read cache of `GDP-github-delivery-plan.md` (GDP-FR-YOSF) and makes no network request. Its results come after those of the Flow files.
@@ -43,8 +46,12 @@ ItemDeliveryState {
   run,              // { run_id, state } | null — the draft's most recent run
   blocked,          // FDL-FR-PXHL
   blocked_by,       // item ids, in edge document order
-  leaf_counts       // { not_started, drafting, in_progress, done, dropped } | null —
+  leaf_counts,      // { not_started, drafting, in_progress, done, dropped } | null —
                     //   container items alone, counts of work items (FDL-FR-IJXW)
+  release,          // release name, or null (FDL-FR-GYWL)
+  priority,         // "high" | "normal" | "low" (FDL-FR-SWOI)
+  hld,              // HLD feature ids (FDL-FR-LKBF)
+  hld_inherited     // true where hld comes from a feature ancestor
 }
 
 FlowItemMatch {

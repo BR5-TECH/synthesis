@@ -7,10 +7,17 @@ import {
   findItem,
   renameItem,
   type FlowDocument,
+  type FlowItemKind,
 } from "../../state/flowDocument";
 import type { FlushResult } from "../../state/editSessions";
 import { isEditHeld, waitEditGate } from "../../state/mainBranchWrite";
 import type { FlowCanvasState } from "./useFlowCanvas";
+
+/** WQU-FR-HFMJ: an item of one kind to add under a container, or at the top level. */
+export interface FlowItemRequest {
+  kind: FlowItemKind;
+  parentId: string | null;
+}
 
 /** MDL-FR-EEDO: a task to add at the top level. */
 export interface FlowTaskRequest {
@@ -43,6 +50,12 @@ export interface FlowCanvasHandle {
    * `set_references` edit once the first answer names the item.
    */
   addTask(request: FlowTaskRequest): Promise<string | null>;
+  /**
+   * WQU-FR-HFMJ: add an item of `kind` with its default name under
+   * `parentId`, or at the top level, and select it. Resolves the new item's
+   * id, or null when nothing was added.
+   */
+  addItem(request: FlowItemRequest): Promise<string | null>;
   /** MDL-FR-QAJN: store the empty layout; the canvas lays the plan out again. */
   resetLayout(): void;
 }
@@ -52,6 +65,12 @@ function withTask(doc: FlowDocument, name: string): { doc: FlowDocument; id: str
   const added = addItem(doc, "task");
   if (!added.ok) return null;
   return { doc: renameItem(added.doc, added.itemId, name), id: added.itemId };
+}
+
+/** The document with a new item of `kind` under `parentId`, and its id. */
+function withItem(doc: FlowDocument, request: FlowItemRequest): { doc: FlowDocument; id: string } | null {
+  const added = addItem(doc, request.kind, request.parentId ?? undefined);
+  return added.ok ? { doc: added.doc, id: added.itemId } : null;
 }
 
 function withReferences(doc: FlowDocument, id: string, references: readonly string[]): FlowDocument {
@@ -127,6 +146,60 @@ export function useCanvasHandle(c: FlowCanvasState, ref: Ref<FlowCanvasHandle> |
     return id;
   };
 
+  // WQU-FR-HFMJ: the add flow of the work queue.
+  const addKind = async (request: FlowItemRequest): Promise<string | null> => {
+    const doc = c.doc;
+    if (!doc || c.inert) return null;
+    const fields = { mode: source.mode, kind: request.kind, nested: request.parentId !== null };
+    if (source.mode === "file") {
+      let first: { id: string } | null = null;
+      const add = () =>
+        c.edit((d) => {
+          const t = withItem(d, request);
+          first = t;
+          return t ? t.doc : d;
+        });
+      let changed = add();
+      // EDT-FR-UPNU: as for addTask, the item waits for the edit gate.
+      if (!changed && isEditHeld()) {
+        if (!(await waitEditGate())) {
+          logWarn(["frontend"], "plan item not added: the write was not confirmed", fields);
+          return null;
+        }
+        changed = add();
+      }
+      const added = first as { id: string } | null;
+      if (!changed || !added) {
+        logWarn(["frontend"], "plan item not added", fields);
+        return null;
+      }
+      c.setSelection([added.id]);
+      c.setSelectedEdge(null);
+      logInfo(["frontend"], "plan item added", fields);
+      return added.id;
+    }
+    const answer = source.editAndWait((d) => withItem(d, request)?.doc ?? d);
+    const created = answer ? await answer : null;
+    if (!created?.ok) {
+      logWarn(["frontend"], "plan item not added", fields);
+      return null;
+    }
+    const known = new Set(doc.items.map((i) => i.id));
+    const parent = request.parentId ?? undefined;
+    const fresh = created.document.items.filter(
+      (i) => !known.has(i.id) && i.kind === request.kind && i.parentId === parent,
+    );
+    const id = fresh[fresh.length - 1]?.id;
+    if (!id) {
+      logWarn(["frontend"], "plan item answer names no new item", fields);
+      return null;
+    }
+    c.setSelection([id]);
+    c.setSelectedEdge(null);
+    logInfo(["frontend"], "plan item added", fields);
+    return id;
+  };
+
   useImperativeHandle(ref, (): FlowCanvasHandle => ({
     flush: async () => {
       const binding = c.binding;
@@ -137,6 +210,7 @@ export function useCanvasHandle(c: FlowCanvasState, ref: Ref<FlowCanvasHandle> |
     },
     reveal: (itemId: string) => setRevealing(itemId),
     addTask,
+    addItem: addKind,
     resetLayout: c.resetLayout,
   }));
 }

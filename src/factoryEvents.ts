@@ -1,0 +1,49 @@
+/**
+ * The Factory events (`FOR-factory-orchestrator.md`, `DIB-decision-inbox.md`,
+ * `SPL-spend-and-limits.md`, `HLI-hld-index.md`). Each listener is scoped to
+ * the project of this window (PWN-FR-AINZ).
+ *
+ * A file of its own, beside `./events.ts`, which holds the other channels.
+ */
+import type { UnlistenFn } from "@tauri-apps/api/event";
+import { listenProject } from "./projectEvents";
+import type {
+  FactoryChangedPayload,
+  FactoryInboxChangedPayload,
+  FactorySpendChangedPayload,
+} from "./types/factory";
+import type { ReconcileFindingsChangedPayload } from "./types/reconcile";
+
+/** FOR-FR-MDXF: a status or the plan revision changed. */
+export const FACTORY_CHANGED = "factory-changed";
+/** HLI-FR-LDDU: an HLD file or the HLD files of the settings changed. */
+export const HLD_INDEX_CHANGED = "hld-index-changed";
+/** DIB-FR-YWOK: the derived inbox differs from the last emission. */
+export const FACTORY_INBOX_CHANGED = "factory-inbox-changed";
+/** SPL-FR-FAEL: a spend record or a limit was stored. */
+export const FACTORY_SPEND_CHANGED = "factory-spend-changed";
+/** RCN-FR-YMXX: a Reconcile finding changed. */
+export const RECONCILE_FINDINGS_CHANGED = "reconcile-findings-changed";
+
+export const onFactoryChanged = (
+  handler: (payload: FactoryChangedPayload) => void,
+): Promise<UnlistenFn> =>
+  listenProject<FactoryChangedPayload>(FACTORY_CHANGED, (e) => handler(e.payload));
+
+export const onHldIndexChanged = (handler: () => void): Promise<UnlistenFn> =>
+  listenProject(HLD_INDEX_CHANGED, () => handler());
+
+export const onFactoryInboxChanged = (
+  handler: (payload: FactoryInboxChangedPayload) => void,
+): Promise<UnlistenFn> =>
+  listenProject<FactoryInboxChangedPayload>(FACTORY_INBOX_CHANGED, (e) => handler(e.payload));
+
+export const onFactorySpendChanged = (
+  handler: (payload: FactorySpendChangedPayload) => void,
+): Promise<UnlistenFn> =>
+  listenProject<FactorySpendChangedPayload>(FACTORY_SPEND_CHANGED, (e) => handler(e.payload));
+
+export const onReconcileFindingsChanged = (
+  handler: (payload: ReconcileFindingsChangedPayload) => void,
+): Promise<UnlistenFn> =>
+  listenProject<ReconcileFindingsChangedPayload>(RECONCILE_FINDINGS_CHANGED, (e) => handler(e.payload));

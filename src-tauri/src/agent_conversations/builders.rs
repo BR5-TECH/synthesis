@@ -68,6 +68,11 @@ pub fn build_input_within(
             sections.push(map_context::map_context_section(&discussion));
             None
         }
+        // AGC-FR-HFLM: the Sees list of the target, filled at dispatch.
+        DiscussionTarget::Factory { .. } => {
+            sections.push(super::factory_context::factory_context_section(&discussion));
+            None
+        }
         target => {
             let material = material_of(roots, target, discussion.fragment_target.as_ref(), budget);
             sections.extend(material.section);

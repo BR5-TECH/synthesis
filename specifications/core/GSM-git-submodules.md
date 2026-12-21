@@ -3,7 +3,7 @@
 **Spec code:** `GSM`
 
 ## Intent
-Backend rules that let the author use a git submodule as a folder of the project. A project can hold submodules, and the author edits, reviews, commits and pushes the files inside them in the same way as all other files. This spec defines the **repository set**: the main repository and the submodules that it holds. It also defines how a project-relative path finds its repository, and how one operation of `GTC-git.md` or `CHC-changes.md` acts over more than one repository. Out of scope: the initialisation, update, addition and removal of a submodule; a nested repository that no `.gitmodules` file lists; and graduation runs and work streams inside a submodule.
+Backend rules that let the author use a git submodule as a folder of the project. A project can hold submodules, and the author edits, reviews, commits and pushes the files inside them in the same way as all other files. This spec defines the **repository set**: the main repository and the submodules that it holds. It also defines how a project-relative path finds its repository, and how one operation of `GTC-git.md` or `CHC-changes.md` acts over more than one repository. Out of scope: the initialisation, update, addition and removal of a submodule; a nested repository that no `.gitmodules` file lists; and graduation runs and work streams inside a submodule, apart from the merge of a Factory task branch that holds commits in a member (GSM-FR-CVLN).
 
 ## Functional requirements
 1. **GSM-FR-VPAS** The **repository set** of the active worktree holds the main repository (per `GTC-git.md` GTC-FR-02) and every initialised submodule at any depth whose root is inside the project content root. A submodule of a submodule is a member when its own parent is a member.
@@ -25,6 +25,9 @@ Backend rules that let the author use a git submodule as a folder of the project
 15. **GSM-FR-KGOP** The main branch of a submodule is its own default branch or a branch that GitHub protects for its own remote. A confirmation holds for one member and one branch (per `GTC-git.md` GTC-FR-YWRZ).
 16. **GSM-FR-VFJO** The module computes the repository set again for each operation. A submodule that is initialised or removed while the project is open joins or leaves the set at the next operation.
 17. **GSM-FR-WPKJ** The module logs each commit and each push that it makes in a member, and each member that it skips, with the member path.
+18. **GSM-FR-CVLN** The merge of a Factory task (per `FOR-factory-orchestrator.md`) whose task branch holds commits in a member merges into the main branch of each such member and of the main repository. It runs the main branch write check on each branch that it writes before its first write in any member, as GSM-FR-GHFY does.
+19. **GSM-FR-ANVO** That merge writes the deepest member first and the main repository last, in the order of GSM-FR-REIT. The merge in the main repository records the new commit of each merged submodule.
+20. **GSM-FR-PQHS** A failure after the first write of that merge stops the merge. A member that it merged stays merged, and nothing is reverted. The outcome names each member as merged or not merged, and a new merge of the same task writes only the members that are not merged.
 
 ## Contract surface
 This spec adds no Tauri command. `CHC-changes.md` and `GTC-git.md` compose these internal Rust primitives:

@@ -37,6 +37,7 @@ use crate::github_polling::records::{
 };
 
 use super::adapter::*;
+use detail::{PLAN_LABELS, PRIORITY_FIELD, PRIORITY_VALUE};
 
 mod detail;
 mod found;
@@ -332,8 +333,10 @@ impl GithubTracker {
             "query($id: ID!, $cursor: String) {{ node(id: $id) {{ ... on ProjectV2 {{ \
              id title shortDescription number url owner {{ ... on User {{ login }} ... on Organization {{ login }} }} \
              field(name: \"Status\") {{ ... on ProjectV2SingleSelectField {{ id options {{ id name }} }} }} \
+             {PRIORITY_FIELD} \
              items(first: {ITEM_PAGE}, after: $cursor) {{ {PAGE_INFO} nodes {{ id \
              fieldValueByName(name: \"Status\") {{ ... on ProjectV2ItemFieldSingleSelectValue {{ name }} }} \
+             {PRIORITY_VALUE} \
              content {{ __typename ... on Issue {{ {fields} }} }} }} }} }} }} }}"
         );
         read_project_pages(
@@ -367,6 +370,7 @@ fn issue_fields() -> String {
         "id number url state stateReason title body updatedAt \
          repository {{ name owner {{ login }} }} issueType {{ name }} milestone {{ number }} \
          assignees(first: {ASSIGNEE_PAGE}) {{ nodes {{ login }} }} \
+         {PLAN_LABELS} \
          parent {{ {LINK_FIELDS} }} \
          blockedBy(first: {CONNECTION_SIZE}) {{ nodes {{ {LINK_FIELDS} }} {PAGE_INFO} }}"
     )
@@ -481,6 +485,7 @@ pub fn issue_of(value: &Value) -> Option<TrackerIssue> {
             .map(|nodes| nodes.iter().filter_map(link_of).collect())
             .unwrap_or_default(),
         assignees: assignees_of(value),
+        labels: detail::plan_labels_of(value),
         updated_at: str_of(value, "updatedAt"),
     })
 }
@@ -537,6 +542,7 @@ pub fn project_of(response: &Value) -> Result<ProjectPage, String> {
             number: node.get("number").and_then(Value::as_u64).unwrap_or_default(),
             url: str_of(node, "url"),
             status_field,
+            priority_field: detail::priority_field_of(node),
             items: Vec::new(),
         },
         items,
@@ -571,6 +577,7 @@ fn items_of(connection: Option<&Value>) -> Result<(RawItems, Option<String>), St
                     .and_then(|v| v.get("name"))
                     .and_then(Value::as_str)
                     .map(str::to_string),
+                priority: detail::priority_value_of(&node),
                 content: parsed,
             },
             content,
@@ -907,6 +914,10 @@ impl TrackerAdapter for GithubTracker {
         project_id: &str,
     ) -> Result<Option<IssueDetail>, String> {
         self.issue_detail(number, project_id)
+    }
+
+    fn read_priority_field(&self, project_id: &str) -> Result<Option<StatusFieldRead>, String> {
+        self.priority_field(project_id)
     }
 
     fn add_labels(&self, number: u64, labels: &[String]) -> Result<(), String> {

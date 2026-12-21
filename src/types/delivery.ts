@@ -81,6 +81,11 @@ export interface DeliveryMilestone {
   leafCounts: FlowLeafCounts;
   blockedLeaves: number;
   current: boolean;
+  /**
+   * DSR-FR-RRDA: the release of the milestone, or null. The backend always
+   * sends it; it is optional here so that existing fixtures stay valid.
+   */
+  release?: string | null;
 }
 
 /** DSR contract surface: `"load delivery milestones (refresh)"`. */
@@ -88,6 +93,11 @@ export interface DeliveryMilestones {
   source: DeliverySource;
   planName: string | null;
   milestones: DeliveryMilestone[];
+  /**
+   * DSR-FR-RRDA: each release once, in the order of its first milestone. The
+   * backend always sends it; it is optional here so that existing fixtures stay valid.
+   */
+  releases?: string[];
   readAt: string | null;
   stale: boolean;
 }
@@ -178,7 +188,13 @@ export type GithubDeliveryEdit =
   /** FLO-FR-OGPF / GDP-FR-YBHD: the milestone order, first to last. */
   | { kind: "set_milestone_order"; milestoneIds: string[] }
   /** GDP-FR-SMOP: close or reopen a milestone of the repository by number. */
-  | { kind: "set_milestone_state"; number: number; state: "open" | "closed"; updatedAt: string };
+  | { kind: "set_milestone_state"; number: number; state: "open" | "closed"; updatedAt: string }
+  /** GDP-FR-XLST: write the HLD line of an issue; an empty list removes it. */
+  | { kind: "set_hld"; itemId: string; hld: string[]; updatedAt: string }
+  /** GDP-FR-LXYJ: the release line of a milestone, or the `release:` label of a defect. */
+  | { kind: "set_release"; itemId: string; release: string | null; updatedAt: string }
+  /** GDP-FR-JSPL: the `Priority` option, or the `priority:` label. */
+  | { kind: "set_priority"; itemId: string; priority: "high" | "normal" | "low"; updatedAt: string };
 
 /**
  * The typed error of the delivery operations (DSR, GDP, DMS). `code` is one of

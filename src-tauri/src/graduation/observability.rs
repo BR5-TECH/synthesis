@@ -178,6 +178,8 @@ impl GraduationObservability {
             S::Queued => (V::Queued, C::Waiting),
             S::Working => (V::Working, C::Active),
             S::Reviewing => (V::Review, C::Active),
+            // GOB contract surface: the proof step stands at the review stage.
+            S::Proving => (V::Review, C::Active),
             // These three keep the stage the run stood at and change only how
             // it stands there.
             S::AwaitingAuthor => (self.current_stage, C::Waiting),

@@ -107,6 +107,7 @@ export function raiseLevel(run: GraduationRun): NotificationLevel {
     // NTF-FR-ACLX: a turn that waits for the author's permission.
     case "working":
     case "reviewing":
+    case "proving":
       return waitsForPermission(run) ? "Warn" : "Info";
     case "failed":
     case "interrupted":

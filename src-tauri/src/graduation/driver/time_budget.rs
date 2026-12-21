@@ -86,8 +86,8 @@ pub(super) fn rest_on_total_time<R: tauri::Runtime>(
     execution: &AgentExecution,
     bound: TurnBound,
 ) {
-    if run.state == GraduationRunState::Reviewing {
-        run.checkpoint.resume_part = Some(phases::PART_REVIEW.to_string());
+    if let Some(part) = phases::resume_part_of(run.state) {
+        run.checkpoint.resume_part = Some(part.to_string());
     }
     let committed = turns::commit_stopped_turn(app, run, worktree);
     logging::log_info(

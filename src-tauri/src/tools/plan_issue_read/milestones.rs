@@ -24,7 +24,7 @@ pub const NAME: &str = "list_plan_milestones";
 pub const DESCRIPTION: &str = "List the milestones of the repository of the delivery plan, open and closed: number, title, description, due date, state, and the count of open and closed plan issues of each. It reads milestones only. The issues of a milestone come from `list_plan_issues`. Use it before you propose to create, change, close, or reopen a milestone.";
 
 /// PIR-FR-TWKD: a description is cut at this many characters.
-const DESCRIPTION_MAX_CHARS: usize = 2000;
+pub(super) const DESCRIPTION_MAX_CHARS: usize = 2000;
 
 /// The arguments, as the model composed them. Unknown fields are ignored
 /// (TLC-FR-07).
@@ -42,7 +42,8 @@ pub struct ListPlanMilestonesArgs {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanMilestoneRowOut {
-    pub number: u64,
+    /// PIR-FR-ERTZ: a GitHub number, or a Flow item id.
+    pub number: crate::map_plan::PlanNumber,
     pub title: String,
     pub description: String,
     pub description_cut: bool,
@@ -62,7 +63,7 @@ impl From<PlanMilestoneRow> for PlanMilestoneRowOut {
             row.description
         };
         PlanMilestoneRowOut {
-            number: row.number,
+            number: row.number.into(),
             title: row.title,
             description,
             description_cut,
@@ -130,6 +131,10 @@ where
         let limit = size_of(args.limit, LIST_DEFAULT, LIST_MAX);
         let offset = args.offset.map_or(0, |o| usize::try_from(o).unwrap_or(0));
         let state = text_of(&args.state).map(|s| s.to_lowercase());
+        // PIR-FR-ERTZ: the milestone items of a Flow plan.
+        if let Some(plan) = super::flow::read(&app).await? {
+            return Ok(super::flow::milestones(&plan, state.as_deref(), limit, offset));
+        }
         let read =
             plan_milestones::read_plan_milestones(app).await.map_err(|e| read_refusal(&e))?;
         let matching: Vec<PlanMilestoneRow> = read

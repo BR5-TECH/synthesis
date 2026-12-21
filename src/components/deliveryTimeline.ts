@@ -131,6 +131,11 @@ export interface TimelineLayout {
  * narrower than MILESTONE_MIN_WIDTH for each dated milestone. A label that
  * would overlap the label before it in the first row goes to the second row.
  */
+/** The space between two month labels, in pixels. */
+const MONTH_LABEL_GAP = 6;
+/** An estimate of the width of a month label at the extra small UI size, in pixels. */
+const labelWidth = (label: string) => label.length * 7;
+
 export function layoutTimeline(
   milestones: DeliveryMilestone[],
   today: string,
@@ -175,6 +180,7 @@ export function layoutTimeline(
   let year = first.getUTCFullYear();
   // The first label is the first 1st of a month on the axis, the start included.
   let month = first.getUTCMonth() + (first.getUTCDate() === 1 ? 0 : 1);
+  let yearOwed = false;
   for (;;) {
     if (month > 11) {
       month = 0;
@@ -182,8 +188,17 @@ export function layoutTimeline(
     }
     const day = Math.round(Date.UTC(year, month, 1) / DAY_MS);
     if (day > end) break;
-    const label = months.length === 0 || month === 0 ? `${MONTHS[month]} ${year}` : MONTHS[month];
-    months.push({ label, x: xOf(day) });
+    const x = xOf(day);
+    // DSH-FR-PLRL: a label that would overlap the label before it is left out.
+    // The year then goes on the next label that shows.
+    const last = months[months.length - 1];
+    const fits = !last || x >= last.x + labelWidth(last.label) + MONTH_LABEL_GAP;
+    if (month === 0) yearOwed = true;
+    if (fits) {
+      const label = months.length === 0 || yearOwed ? `${MONTHS[month]} ${year}` : MONTHS[month];
+      months.push({ label, x });
+      yearOwed = false;
+    }
     month += 1;
   }
 

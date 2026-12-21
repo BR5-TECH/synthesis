@@ -48,9 +48,10 @@ pub(super) const LAST_CALL_LINE: &str = "This is your last model call in this tu
 /// anything that happened.
 pub(super) const MAX_COUNTED_NATIVE_REPORTS: u32 = 30;
 
-/// MPR-FR-ZCAM: whether a delivery source allows the plan tools. It is true
-/// only for a GitHub Project whose configuration is `valid`
-/// (`GPP-github-polling.md` GPP-FR-NLPG). Pure.
+/// MPR-FR-ZCAM: whether a GitHub delivery source allows the plan tools. It is
+/// true only for a GitHub Project whose configuration is `valid`
+/// (`GPP-github-polling.md` GPP-FR-NLPG). A `file` source is checked against
+/// its Flow file by [`map_plan_tools_enabled`]. Pure.
 pub(crate) fn plan_tools_allowed(source: &crate::delivery::source::DeliverySource) -> bool {
     matches!(
         source,
@@ -60,11 +61,20 @@ pub(crate) fn plan_tools_allowed(source: &crate::delivery::source::DeliverySourc
 }
 
 /// MPR-FR-ZCAM: whether the delivery source of the open project allows the plan
-/// tools. Checked at the start of a turn. It reads memory and the settings of
-/// the project and makes no request. A source that cannot be resolved allows
-/// nothing.
+/// tools. Checked at the start of a turn. It reads memory, the settings of the
+/// project, and the Flow file of a `file` source, and makes no request. A
+/// `file` source allows them where its Flow passes validation (FGV-FR-02). A
+/// source that cannot be resolved allows nothing.
 pub(crate) fn map_plan_tools_enabled<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
-    crate::delivery::source::resolve_source(app).is_ok_and(|source| plan_tools_allowed(&source))
+    match crate::delivery::source::resolve_source(app) {
+        Ok(crate::delivery::source::DeliverySource::File { flow_id, .. }) => {
+            crate::delivery::source::project_root(app).is_ok_and(|root| {
+                crate::delivery::source::publish::read_valid_flow(&root, &flow_id).is_ok()
+            })
+        }
+        Ok(source) => plan_tools_allowed(&source),
+        Err(_) => false,
+    }
 }
 
 /// CVL-FR-RWQB, MPR-FR-ZCAM: whether a turn is attached the plan tools. Every
@@ -117,6 +127,110 @@ pub(super) fn plan_tools_for_turn<R: tauri::Runtime>(
             Arc::clone(plan_card),
         )),
     ]
+}
+
+/// The three signals that the turn-ending tools set when a contribution goes
+/// out (CVL-FR-15): a question, a set of discussion questions, or a proposal.
+/// [`conversation_tools`] gives each one to the tool that sets it.
+#[derive(Clone, Copy)]
+pub(super) struct ContributionFlags<'a> {
+    pub(super) asked: &'a Arc<AtomicBool>,
+    pub(super) asked_questions: &'a Arc<AtomicBool>,
+    pub(super) proposed: &'a Arc<AtomicBool>,
+    /// PPT-FR-ZMBA: the plan card of the turn, for `propose_plan_changes`.
+    pub(super) plan_card: &'a Arc<crate::tools::propose_plan_changes::PlanTurnCard>,
+}
+
+/// CVL-FR-ETSC, CVL-FR-VLIN, CVL-FR-PWEK, FDS-FR-BCFZ: the tools of a turn on
+/// a `factory` target. The gathering tools of CVL-FR-08 except `read_file`,
+/// `ask_discussion_questions`, the Factory tools that the surface takes
+/// (FTL-FR-GDOQ), and the plan tools while the delivery source allows them.
+/// A turn of the `reconcile` surface also gets `propose_prompt_changes`, bound
+/// to the HLD files of the project. No proposal tool or decision tool of
+/// CVL-FR-08, no execution tool, and no MCP tool.
+// Each argument binds a different tool to this one turn, as in
+// `conversation_tools`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn factory_turn_tools<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    session: &str,
+    roots: Roots<'_>,
+    origin: &ConversationOrigin,
+    author: &Participant,
+    flags: ContributionFlags<'_>,
+    budget: DocumentBudget,
+    skills: &crate::skills::SkillFilter,
+) -> Vec<rig::tool::DynamicTool> {
+    use crate::tools::factory_tools as ftl;
+    let ContributionFlags { asked, asked_questions, proposed, plan_card } = flags;
+    let mut tools = vec![
+        erase_tool(crate::tools::spec_search::SpecSearchTool::new(app.clone())),
+        erase_tool(crate::tools::draft_search::DraftSearchTool::new(app.clone(), session)),
+        erase_tool(crate::tools::draft_read::DraftReadTool::new(app.clone(), session)),
+        erase_tool(crate::tools::note_search::NoteSearchTool::new(app.clone(), session)),
+        erase_tool(crate::tools::document_search::SearchDocumentsTool::new(app.clone())),
+        erase_tool(crate::tools::document_get::GetDocumentTool::new(app.clone())),
+        erase_tool(crate::tools::skill_search::SkillSearchTool::new(app.clone(), skills.clone())),
+        erase_tool(crate::tools::skill_list::SkillListTool::new(app.clone(), skills.clone())),
+        erase_tool(crate::tools::skill_load::SkillLoadTool::new(app.clone(), skills.clone())),
+        erase_tool(crate::tools::measure_document::MeasureDocumentTool::new(
+            app.clone(),
+            session,
+            budget,
+        )),
+        erase_tool(crate::tools::ask_user_comment::AskUserCommentTool::new(
+            app.clone(),
+            roots.owned(),
+            origin.clone(),
+            author.clone(),
+            Arc::clone(asked),
+        )),
+        erase_tool(crate::tools::ask_discussion_questions::AskDiscussionQuestionsTool::new(
+            app.clone(),
+            roots.owned(),
+            origin.clone(),
+            author.clone(),
+            Arc::clone(asked_questions),
+        )),
+        // FTL-FR-OOUJ: the six Factory tools that each surface gets.
+        erase_tool(ftl::ReadFactoryStateTool::new(app.clone())),
+        erase_tool(ftl::ReadFactoryInboxTool::new(app.clone())),
+        erase_tool(ftl::ReadHldFeatureTool::new(app.clone())),
+        erase_tool(ftl::ReadFactorySpendTool::new(app.clone())),
+        erase_tool(ftl::ReadRunFactsTool::new(app.clone())),
+        erase_tool(ftl::ProposeQueueChangeTool::new(
+            app.clone(),
+            roots.owned(),
+            origin.clone(),
+            author.clone(),
+            Arc::clone(proposed),
+        )),
+    ];
+    // FTL-FR-GDOQ: only a surface of the `floor` slot gets the pause tool.
+    let surface = origin.factory_target().map(|(s, _)| s);
+    if surface.is_some_and(|s| s.slot() == comments::FactorySlot::Floor) {
+        tools.push(erase_tool(ftl::PauseFactoryRunsTool::new(
+            app.clone(),
+            roots.owned(),
+            origin.clone(),
+            author.clone(),
+        )));
+    }
+    // CVL-FR-PWEK, RCN-FR-HQEB: the reconcile turn proposes HLD hunks.
+    if surface == Some(comments::FactorySurface::Reconcile) {
+        tools.push(erase_tool(
+            crate::tools::propose_prompt_changes::ProposePromptChangesTool::new(
+                app.clone(),
+                roots.owned(),
+                origin.clone(),
+                author.clone(),
+                Arc::clone(proposed),
+            ),
+        ));
+    }
+    // CVL-FR-VLIN, CVL-FR-RWQB: the plan tools, while the source allows them.
+    tools.extend(plan_tools_for_turn(app, roots, origin, author, plan_card));
+    tools
 }
 
 /// Erase a `PortableTool` into the form the loop can dispatch by name.

@@ -82,6 +82,10 @@ pub struct TrackerIssue {
     /// cache from before this field reads as no assignee.
     #[serde(default)]
     pub assignees: Vec<String>,
+    /// GDP-FR-PHUU, GDP-FR-AWXU: the label names of the issue. A read cache
+    /// from before this field reads as no label.
+    #[serde(default)]
+    pub labels: Vec<String>,
     pub updated_at: String,
 }
 
@@ -125,6 +129,9 @@ pub struct ProjectItemRead {
     pub item_id: String,
     #[serde(default)]
     pub status: Option<String>,
+    /// GDP-FR-AWXU: the option name of the item's `Priority` field, or `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<String>,
     pub content: ItemContent,
 }
 
@@ -181,6 +188,10 @@ pub struct ProjectRead {
     /// where the Project has no single-select field named `Status`.
     #[serde(default)]
     pub status_field: Option<StatusFieldRead>,
+    /// GDP-FR-AWXU: the options of the single-select field named `Priority`,
+    /// or `None` where the Project has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority_field: Option<StatusFieldRead>,
     /// Every item, in Project order.
     pub items: Vec<ProjectItemRead>,
 }
@@ -349,8 +360,13 @@ pub trait TrackerAdapter: Send + Sync {
     /// GDP-FR-ICDW: remove one label from an issue.
     fn remove_label(&self, number: u64, label: &str) -> Result<(), String>;
 
-    /// GDP-FR-KOWL: set the `Status` of a Project item to the option
-    /// `option_id` of the field `field_id`.
+    /// GDP-FR-UPXR, GDP-FR-JSPL: the single-select `Priority` field of the
+    /// Project with its options, or `None` where the Project has none.
+    fn read_priority_field(&self, project_id: &str) -> Result<Option<StatusFieldRead>, String>;
+
+    /// GDP-FR-KOWL, GDP-FR-JSPL: set a single-select field of a Project item
+    /// (`Status` or `Priority`) to the option `option_id` of the field
+    /// `field_id`.
     fn set_project_status(
         &self,
         project_id: &str,

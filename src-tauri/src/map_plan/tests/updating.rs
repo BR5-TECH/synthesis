@@ -286,6 +286,7 @@ fn changed_and_added_rows_come_in_waiting() {
     let proposal = MapPlanProposal {
         id: "p".into(),
         discussion_id: "d".into(),
+        source: Default::default(),
         owner: None,
         comment_id: "c".into(),
         created_at: AT.into(),

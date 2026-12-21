@@ -299,6 +299,15 @@ pub fn start_watching<R: tauri::Runtime>(
             // checkout, a pull, a ref write — so the root branch tip, the
             // branch, or the HEAD may have moved. The count holds the
             // working-tree paths plus the Git-directory paths.
+            // HLI-FR-LDDU: a change of an HLD file, by this application or by
+            // another process.
+            crate::factory::hld::watch::note_changed_paths(&app_handle, &root_owned, &changed);
+            // FOR-FR-MDXF: a change of the plan's Flow file.
+            crate::factory::orchestrator::recompute::note_changed_paths(
+                &app_handle,
+                &root_owned,
+                &changed,
+            );
             if changes_count > changed.len() {
                 crate::embeddings::note_root_tip_check(&app_handle);
             }

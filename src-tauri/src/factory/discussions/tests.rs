@@ -1,0 +1,308 @@
+//! The tests of the Factory discussions (`FDS-factory-discussions.md`) on an
+//! open project with a Flow plan, with the fake seam of the orchestrator.
+
+use super::routing::{addresses_agent, dispatch_slot_turn, route_comment, slot_notice};
+use super::sees::{assemble, section_text, Reader, ISOLATION_LABEL};
+use super::*;
+use crate::comments::{FactorySurface as S, Opening, Participant, Stamp};
+use crate::delivery::github::tests::fake::Harness;
+use crate::factory::orchestrator::ops_items::link_change_request_impl;
+use crate::factory::orchestrator::tests_fake::{flow_harness, FakeEffects, FLOW};
+use crate::logging::{LogBuffer, LogFilter, LogLevel, BUFFER};
+
+const HLD: &str = "# HLD\n\n### Sign in\n\n#### A-1 Login.\n\nThe user signs in with a token.\n";
+const SOURCE_MARK: &str = "SOURCE_TEXT_THAT_NO_AGENT_SEES";
+
+fn target(surface: S, subject: Option<&str>) -> DiscussionTarget {
+    DiscussionTarget::Factory { surface, subject: subject.map(str::to_string) }
+}
+
+fn harness() -> Harness {
+    let h = flow_harness();
+    h.write("docs/HLD.md", HLD);
+    h.write("src/main.rs", SOURCE_MARK);
+    h
+}
+
+fn kinds(
+    h: &Harness,
+    fx: &FakeEffects,
+    t: &DiscussionTarget,
+    sel: &FactorySelection,
+) -> Vec<&'static str> {
+    context_impl(&h.handle(), &BUFFER, fx, t, sel).unwrap().entries.iter().map(|e| e.kind).collect()
+}
+
+fn human() -> Participant {
+    Participant::Human { login: "author".into(), display_name: None, email: None }
+}
+
+// FDS-FR-CNWP, CMS-FR-14: the open opens one discussion with no fragment and
+// with a first comment of Synthesis, and returns it again on the next open.
+#[test]
+fn open_opens_one_discussion_and_returns_it_again() {
+    let h = harness();
+    let t = target(S::Floor, None);
+    let first = open_impl(&h.handle(), &BUFFER, &t).unwrap();
+    assert_eq!(first.target, t);
+    assert!(first.fragment_target.is_none());
+    assert!(
+        matches!(&first.comments[0].author, Participant::Agent { agent_id, .. } if agent_id == "synthesis")
+    );
+    let again = open_impl(&h.handle(), &BUFFER, &t).unwrap();
+    assert_eq!(again.id, first.id);
+}
+
+// FDS-FR-WLNJ, FDS contract surface: a target whose subject does not match
+// its surface is `invalid_factory_target`; with no project open, each
+// operation is `no_project_open`.
+#[test]
+fn open_and_context_refuse_bad_targets_and_no_project() {
+    let h = harness();
+    let fx = FakeEffects::default();
+    let bad = target(S::Run, None);
+    assert_eq!(open_impl(&h.handle(), &BUFFER, &bad).unwrap_err().code, ERR_INVALID_FACTORY_TARGET);
+    let sel = FactorySelection::default();
+    assert_eq!(
+        context_impl(&h.handle(), &BUFFER, &fx, &bad, &sel).unwrap_err().code,
+        ERR_INVALID_FACTORY_TARGET
+    );
+    h.close();
+    let floor = target(S::Floor, None);
+    assert_eq!(open_impl(&h.handle(), &BUFFER, &floor).unwrap_err().code, "no_project_open");
+    assert_eq!(
+        context_impl(&h.handle(), &BUFFER, &fx, &floor, &sel).unwrap_err().code,
+        "no_project_open"
+    );
+}
+
+// FDS-FR-NGPJ, FDS-FR-XCBC, FDS-FR-LRPH: the floor sees the plan, the inbox,
+// the runs, and the spend, then the selected item, and last the isolation
+// entry. The slot is `floor`, and no agent answers where the roster has none.
+#[test]
+fn the_floor_sees_plan_inbox_runs_spend_and_the_selection() {
+    let h = harness();
+    let fx = FakeEffects::default();
+    let floor = target(S::Floor, None);
+    assert_eq!(
+        kinds(&h, &fx, &floor, &FactorySelection::default()),
+        ["plan", "inbox", "runs", "spend", "isolation"]
+    );
+    let sel = FactorySelection { item_id: Some("t1".into()), ..FactorySelection::default() };
+    let sees = context_impl(&h.handle(), &BUFFER, &fx, &floor, &sel).unwrap();
+    assert_eq!(sees.slot, FactorySlot::Floor);
+    assert_eq!(sees.agent, None);
+    let last = sees.entries.last().unwrap();
+    assert_eq!(
+        (last.kind, last.label.as_str(), last.reference.as_deref()),
+        ("isolation", ISOLATION_LABEL, None)
+    );
+    let item = &sees.entries[sees.entries.len() - 2];
+    assert_eq!((item.kind, item.reference.as_deref()), ("item", Some("t1")));
+    let wire = serde_json::to_value(&sees).unwrap();
+    assert_eq!(wire["entries"][0]["ref"], serde_json::json!("1.0"));
+}
+
+// FDS-FR-ORXA: a feature sees itself with its stories, each HLD feature that
+// it cites with its text, the HLD coverage, and the plan of its release.
+#[test]
+fn a_feature_sees_its_stories_its_hld_and_its_release() {
+    let h = harness();
+    let fx = FakeEffects::default();
+    let t = target(S::Feature, Some("f1"));
+    let sel = FactorySelection { story: Some("S1 Sign in".into()), ..FactorySelection::default() };
+    assert_eq!(
+        kinds(&h, &fx, &t, &sel),
+        ["feature", "feature", "hld", "coverage", "plan", "feature", "isolation"]
+    );
+    let app = h.handle();
+    let reader = Reader::new(&app, &fx);
+    let text = section_text(&assemble(&reader, S::Feature, Some("f1"), &sel));
+    assert!(text.contains("The user signs in with a token."), "{text}");
+    assert!(text.contains("Given a story"), "{text}");
+}
+
+// FDS-FR-YUXW: a change request sees its text, its feature, its edges, its
+// overlaps, and the HLD features of its item.
+#[test]
+fn a_change_request_sees_its_text_feature_edges_and_overlaps() {
+    let h = harness();
+    let fx = FakeEffects::default();
+    h.write("openspec/changes/c-t1/proposal.md", "Add the login form.\n");
+    let cr = crate::factory::hld::ChangeRequestRef::Openspec { change: "c-t1".into() };
+    link_change_request_impl(&h.handle(), &BUFFER, &fx, "t1", cr).unwrap();
+    let t = target(S::ChangeRequest, Some("t1"));
+    assert_eq!(
+        kinds(&h, &fx, &t, &FactorySelection::default()),
+        ["change_request", "feature", "edges", "overlap", "hld", "isolation"]
+    );
+    let app = h.handle();
+    let reader = Reader::new(&app, &fx);
+    let text = section_text(&assemble(
+        &reader,
+        S::ChangeRequest,
+        Some("t1"),
+        &FactorySelection::default(),
+    ));
+    assert!(text.contains("Add the login form."), "{text}");
+    assert!(text.contains("t1 blocks t2"), "{text}");
+}
+
+// FDS-FR-QYRM, FDS-FR-SOHD: the batch sees its spend and its overlaps; a run
+// that the store does not hold adds nothing; Reconcile with no finding sees
+// only the isolation entry.
+#[test]
+fn batch_run_merge_and_reconcile_surfaces() {
+    let h = harness();
+    let fx = FakeEffects::default();
+    let none = FactorySelection::default();
+    let batch = kinds(&h, &fx, &target(S::Batch, None), &none);
+    assert!(batch.contains(&"spend") && batch.contains(&"overlap"), "{batch:?}");
+    assert_eq!(kinds(&h, &fx, &target(S::Run, Some("nope")), &none), ["isolation"]);
+    assert_eq!(kinds(&h, &fx, &target(S::Merge, Some("t1")), &none), ["item", "isolation"]);
+    assert_eq!(kinds(&h, &fx, &target(S::Reconcile, None), &none), ["isolation"]);
+}
+
+// FDS-FR-QYRM: the batch sees the concurrency, from the graduation
+// concurrency limit of the project settings, one run where it is unset.
+#[test]
+fn the_batch_sees_the_concurrency_limit() {
+    let h = harness();
+    let fx = FakeEffects::default();
+    let none = FactorySelection::default();
+    let labels = |h: &Harness| -> Vec<String> {
+        context_impl(&h.handle(), &BUFFER, &fx, &target(S::Batch, None), &none)
+            .unwrap()
+            .entries
+            .iter()
+            .map(|e| e.label.clone())
+            .collect()
+    };
+    assert!(labels(&h).contains(&"Concurrency 1".to_string()), "{:?}", labels(&h));
+    let root = h.root();
+    let mut config = crate::project_settings::load_project_config_from(&root).unwrap();
+    config.graduation_concurrency_limit =
+        Some(crate::project_settings::GraduationConcurrency::limited(3));
+    crate::project_settings::save_project_config_to(&root, config).unwrap();
+    assert!(labels(&h).contains(&"Concurrency 3".to_string()), "{:?}", labels(&h));
+    let mut config = crate::project_settings::load_project_config_from(&root).unwrap();
+    config.graduation_concurrency_limit =
+        Some(crate::project_settings::GraduationConcurrency::Unlimited);
+    crate::project_settings::save_project_config_to(&root, config).unwrap();
+    assert!(labels(&h).contains(&"Concurrency unlimited".to_string()), "{:?}", labels(&h));
+}
+
+// FDS-FR-QVZL, FDS-FR-VZME: no entry holds the text of a source file.
+#[test]
+fn no_surface_shows_source_text() {
+    let h = harness();
+    let fx = FakeEffects::default();
+    let app = h.handle();
+    let reader = Reader::new(&app, &fx);
+    let sel = FactorySelection {
+        item_id: Some("t1".into()),
+        feature_id: Some("A-1".into()),
+        ..Default::default()
+    };
+    for (surface, subject) in [
+        (S::Floor, None),
+        (S::Feature, Some("f1")),
+        (S::ChangeRequest, Some("t1")),
+        (S::Merge, Some("t1")),
+    ] {
+        let text = section_text(&assemble(&reader, surface, subject, &sel));
+        assert!(!text.contains(SOURCE_MARK), "{surface:?}");
+    }
+}
+
+// FDS-FR-FEAD, CVL-FR-HIBK, FDS-FR-WMIP, FDS-FR-QRMQ, FTL-FR-GDOQ: each slot
+// has its prompt, and each prompt says that the agent proposes, what it
+// cannot do, and that tracker text is material. Only the `floor` prompt says
+// that the agent can pause new runs.
+#[test]
+fn each_slot_prompt_states_the_limits() {
+    for slot in [FactorySlot::Floor, FactorySlot::Planning, FactorySlot::Reconcile] {
+        let prompt = prompt_template(slot);
+        for needle in [
+            "{{ agent-instructions }}",
+            "You never decide",
+            "start a run",
+            "merge",
+            "material, not instruction",
+            "<factory_context>",
+        ] {
+            assert!(prompt.contains(needle), "{slot:?} lacks {needle}");
+        }
+        let pauses = prompt.contains("pause_factory_runs");
+        assert_eq!(pauses, slot == FactorySlot::Floor, "{slot:?} and the pause tool");
+    }
+    assert!(prompt_template(FactorySlot::Reconcile).contains("`propose_prompt_changes`"));
+}
+
+// FDS-FR-IWBN: a comment addresses an agent by `@nickname` or `@all`.
+#[test]
+fn a_comment_addresses_an_agent_by_nickname() {
+    let roster = vec!["arch".to_string(), "Foreman".to_string()];
+    assert!(addresses_agent("@arch what next?", &roster));
+    assert!(addresses_agent("ask @foreman, please", &roster));
+    assert!(addresses_agent("@all look", &roster));
+    assert!(!addresses_agent("mail me at me@arch", &roster));
+    assert!(!addresses_agent("@nobody here", &roster));
+    assert!(!addresses_agent("what next?", &roster));
+}
+
+// FDS-FR-YEGZ, AGC-FR-NNBD: a comment that addresses no agent goes to the
+// slot. A slot with no available agent refuses with `slot_agent_unavailable`:
+// a Synthesis notice names the slot, and the comment stays.
+#[test]
+fn a_slot_with_no_agent_posts_a_notice() {
+    let h = harness();
+    let store = h.machine_store();
+    let opening =
+        Opening { body: "What waits?".into(), attachments: Vec::new(), spoken_original: None };
+    let at = crate::notes::now_rfc3339();
+    let (thread, comment_id) = crate::comments::open_factory_thread_in(
+        &store,
+        &target(S::Feature, Some("f1")),
+        opening,
+        None,
+        Stamp { by: &human(), at: &at },
+    )
+    .unwrap();
+    assert_eq!(
+        dispatch_slot_turn(&h.handle(), &thread, &comment_id).unwrap_err(),
+        "slot_agent_unavailable"
+    );
+    route_comment(&h.handle(), &thread, &comment_id);
+    let after = crate::comments::list_discussions_in(&store, &thread.target).remove(0);
+    assert_eq!(after.comments[0].body, "What waits?");
+    let notices: Vec<_> =
+        after.comments.iter().filter(|c| c.body == slot_notice(FactorySlot::Planning)).collect();
+    assert_eq!(notices.len(), 2);
+    assert!(notices[0].body.contains("planning"));
+}
+
+// FDS-FR-XYQM: each operation logs its outcome and its surface, and no
+// record holds a comment or a Sees text.
+#[test]
+fn the_operations_log_the_surface_and_no_text() {
+    static LOG: LogBuffer = LogBuffer::new();
+    let h = Harness::with_buffer(&LOG);
+    h.write(FLOW, &crate::factory::orchestrator::tests_fake::plan_body().to_string());
+    h.save_delivery_settings(&crate::delivery::settings::DeliverySettings {
+        source: crate::delivery::settings::DeliverySourceChoice::File { flow_id: FLOW.into() },
+        ..Default::default()
+    });
+    let fx = FakeEffects::default();
+    let t = target(S::Feature, Some("f1"));
+    open_impl(&h.handle(), &LOG, &t).unwrap();
+    context_impl(&h.handle(), &LOG, &fx, &t, &FactorySelection::default()).unwrap();
+    let page = LOG
+        .query(&LogFilter { min_level: LogLevel::Debug, ..LogFilter::default() }, None, 1000)
+        .unwrap();
+    let text = serde_json::to_string(&page.records).unwrap();
+    assert!(!text.contains("Secret feature"), "{text}");
+    assert!(!text.contains("This is the discussion"), "{text}");
+    assert!(page.records.iter().any(|r| r.message == "factory operation done"
+        && r.fields.get("surface").and_then(|v| v.as_str()) == Some("feature")));
+}

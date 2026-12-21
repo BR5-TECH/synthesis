@@ -156,7 +156,8 @@ fn blocking_failed<S: LogSink + Clone + Send + Sync + 'static>(
 /// other kind reads the branch and changes nothing.
 pub fn exchange_turn(turn_kind: TurnKind) -> ExchangeTurn {
     match turn_kind {
-        TurnKind::Work | TurnKind::MergeWork => ExchangeTurn::Work,
+        // GXD-FR-KOEX: the proof turn writes a file, as a work turn does.
+        TurnKind::Work | TurnKind::MergeWork | TurnKind::Proof => ExchangeTurn::Work,
         _ => ExchangeTurn::Review,
     }
 }

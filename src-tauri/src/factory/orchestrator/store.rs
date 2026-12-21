@@ -1,0 +1,286 @@
+//! The Factory state of a project (FOR-FR-NBWQ, FOR-FR-KXZU): one file in the
+//! folder of the project in `~/.synthesis`, beside the run store of
+//! `GRS-graduation-run-log-storage.md`. Each write replaces the whole file
+//! atomically through `FSA-filesystem-access.md`.
+//!
+//! The file holds ids, hashes, instants, and the reasons of the author's
+//! decisions. It holds no item name, description, prompt, agent message, plan
+//! item, edge, priority, or setting.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Runtime};
+
+use crate::factory::FactoryError;
+use crate::fs::RootFs;
+use crate::project::OpenProject as _;
+
+use super::model::{FactoryPause, Hold, ItemProfiles, QueueProposal};
+
+/// The folder of the Factory under the store root, beside `q/` and `g/` of the
+/// run store.
+const FACTORY_DIR: &str = "fy";
+const STATE_FILE: &str = "state.json";
+/// SPL-FR-NCAH: the spend records, beside the Factory state.
+pub const SPEND_FILE: &str = "spend.jsonl";
+const STATE_VERSION: u32 = 1;
+
+/// FOR-FR-NYEM: an approval.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Approval {
+    pub item_id: String,
+    /// FOR-FR-MKHV, FOR-FR-PGML: the scope fingerprint at the approval.
+    pub fingerprint: String,
+    /// The text hash of each HLD feature the item cited, by feature id.
+    #[serde(default)]
+    pub hld_hashes: BTreeMap<String, String>,
+    pub at: String,
+}
+
+/// FOR-FR-ZNDW: the HLD hashes that a review recorded for an item.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HldReview {
+    pub item_id: String,
+    #[serde(default)]
+    pub hld_hashes: BTreeMap<String, String>,
+    pub at: String,
+}
+
+/// FOR-FR-VZGN: the OpenSpec change that is the change request of an item.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeLink {
+    pub item_id: String,
+    pub change: String,
+}
+
+/// FOR-FR-KNKB: the profile overrides of one item.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileOverride {
+    pub item_id: String,
+    #[serde(flatten)]
+    pub profiles: ItemProfiles,
+}
+
+/// FOR-FR-BIPY: the task record of an item.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskRecord {
+    pub item_id: String,
+    /// FOR-FR-EHHU: the work stream of the task branch, while it exists.
+    #[serde(default)]
+    pub stream_id: Option<String>,
+    /// FOR-FR-EHHU: the name of the task branch, while it exists.
+    #[serde(default)]
+    pub branch: Option<String>,
+    /// Each run id of the item, in start order.
+    #[serde(default)]
+    pub runs: Vec<String>,
+    /// FOR-FR-OANR: the merge run of a merge that Git could not settle.
+    #[serde(default)]
+    pub merge_run: Option<String>,
+    /// FOR-FR-OANR: the merge commit. Empty where the merge made no commit.
+    #[serde(default)]
+    pub merge_commit: Option<String>,
+    /// FOR-FR-OANR: the task branch is merged.
+    #[serde(default)]
+    pub merged: bool,
+}
+
+/// FOR-FR-KXZU: the whole Factory state of one project.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StateFile {
+    #[serde(default)]
+    pub version: u32,
+    #[serde(default)]
+    pub approvals: Vec<Approval>,
+    #[serde(default)]
+    pub reviews: Vec<HldReview>,
+    #[serde(default)]
+    pub change_links: Vec<ChangeLink>,
+    #[serde(default)]
+    pub profiles: Vec<ProfileOverride>,
+    #[serde(default)]
+    pub tasks: Vec<TaskRecord>,
+    #[serde(default)]
+    pub pause: Option<FactoryPause>,
+    #[serde(default)]
+    pub holds: Vec<Hold>,
+    #[serde(default)]
+    pub queue_proposals: Vec<QueueProposal>,
+}
+
+impl StateFile {
+    pub fn approval(&self, item_id: &str) -> Option<&Approval> {
+        self.approvals.iter().find(|a| a.item_id == item_id)
+    }
+
+    pub fn change_link(&self, item_id: &str) -> Option<&str> {
+        self.change_links.iter().find(|c| c.item_id == item_id).map(|c| c.change.as_str())
+    }
+
+    pub fn profiles_of(&self, item_id: &str) -> ItemProfiles {
+        self.profiles
+            .iter()
+            .find(|p| p.item_id == item_id)
+            .map(|p| p.profiles.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn task(&self, item_id: &str) -> Option<&TaskRecord> {
+        self.tasks.iter().find(|t| t.item_id == item_id)
+    }
+
+    /// The task record of the item, made where it has none.
+    pub fn task_mut(&mut self, item_id: &str) -> &mut TaskRecord {
+        if let Some(at) = self.tasks.iter().position(|t| t.item_id == item_id) {
+            return &mut self.tasks[at];
+        }
+        self.tasks.push(TaskRecord { item_id: item_id.to_string(), ..TaskRecord::default() });
+        self.tasks.last_mut().expect("a record was just pushed")
+    }
+
+    pub fn hold(&self, item_id: &str) -> Option<&Hold> {
+        self.holds.iter().find(|h| h.item_id == item_id)
+    }
+
+    /// The item whose task record holds the run, as a work run or a merge run.
+    pub fn item_of_run(&self, run_id: &str) -> Option<&str> {
+        self.tasks
+            .iter()
+            .find(|t| t.runs.iter().any(|r| r == run_id) || t.merge_run.as_deref() == Some(run_id))
+            .map(|t| t.item_id.as_str())
+    }
+
+    /// HLI-FR-KMWT, FOR-FR-ZNDW: the latest text hash recorded for the HLD
+    /// feature `feature_id` by the approval or a review of the item.
+    pub fn recorded_hash(&self, item_id: &str, feature_id: &str) -> Option<String> {
+        let approval = self
+            .approval(item_id)
+            .and_then(|a| a.hld_hashes.get(feature_id).map(|h| (a.at.as_str(), h)));
+        let review = self
+            .reviews
+            .iter()
+            .filter(|r| r.item_id == item_id)
+            .filter_map(|r| r.hld_hashes.get(feature_id).map(|h| (r.at.as_str(), h)))
+            .max_by(|a, b| a.0.cmp(b.0));
+        match (approval, review) {
+            (Some(a), Some(r)) => Some(if r.0 >= a.0 { r.1 } else { a.1 }.clone()),
+            (Some((_, h)), None) | (None, Some((_, h))) => Some(h.clone()),
+            (None, None) => None,
+        }
+    }
+}
+
+/// The folder of the Factory files of the open project.
+pub struct FactoryHome {
+    pub dir: RootFs,
+    pub project_key: String,
+}
+
+impl FactoryHome {
+    pub fn state_path(&self) -> PathBuf {
+        self.dir.path().join(STATE_FILE)
+    }
+
+    pub fn spend_path(&self) -> PathBuf {
+        self.dir.path().join(SPEND_FILE)
+    }
+}
+
+/// A project key reduced to one path-safe segment.
+pub fn key_segment(key: &str) -> String {
+    let mut out: String =
+        key.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    while out.contains("--") {
+        out = out.replace("--", "-");
+    }
+    let out = out.trim_matches('-').to_string();
+    if out.is_empty() {
+        "project".to_string()
+    } else {
+        out
+    }
+}
+
+/// FOR-FR-NBWQ: the Factory folder of the open project, or `no_project_open`.
+pub fn home<R: Runtime>(app: &AppHandle<R>) -> Result<FactoryHome, FactoryError> {
+    crate::factory::settings::project_root(app)?;
+    let key = app.open_project_state().map(|p| p.slot_key()).unwrap_or_default();
+    if key.is_empty() {
+        return Err(FactoryError::no_project());
+    }
+    let fs = crate::graduation::store_fs(app).map_err(|_| FactoryError::no_project())?;
+    let base = crate::graduation::store_base(app).map_err(|_| FactoryError::state_unavailable())?;
+    let dir = base.root.join(FACTORY_DIR).join(key_segment(&key));
+    Ok(FactoryHome { dir: RootFs::new(dir, fs), project_key: key })
+}
+
+/// FOR-FR-NBWQ: the stored state. A project with no file has the empty state.
+/// A file that cannot be read is an error, so no write replaces it with less.
+pub fn load(home: &FactoryHome) -> Result<StateFile, FactoryError> {
+    let path = home.state_path();
+    if !home.dir.is_file(&path) {
+        return Ok(StateFile::default());
+    }
+    let text = home.dir.read_text(&path).map_err(|_| FactoryError::state_unavailable())?;
+    serde_json::from_str(&text).map_err(|_| FactoryError::state_unavailable())
+}
+
+/// FOR-FR-NBWQ: replace the whole state atomically.
+pub fn save(home: &FactoryHome, state: &StateFile) -> Result<(), FactoryError> {
+    let mut stored = state.clone();
+    stored.version = STATE_VERSION;
+    let text =
+        serde_json::to_string_pretty(&stored).map_err(|_| FactoryError::state_unavailable())?;
+    home.dir
+        .write_text_atomic(home.state_path(), &text)
+        .map_err(|_| FactoryError::state_unavailable())
+}
+
+/// The lock of one project's Factory state. Each read-change-write of the
+/// state, and each start, holds it, so two callers never write over each
+/// other and an item never starts twice (FOR-FR-VCOV).
+pub fn lock_for(project_key: &str) -> Arc<Mutex<()>> {
+    static LOCKS: OnceLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> = OnceLock::new();
+    let locks = LOCKS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut map = locks.lock().unwrap_or_else(|p| p.into_inner());
+    map.entry(project_key.to_string()).or_insert_with(|| Arc::new(Mutex::new(()))).clone()
+}
+
+/// The lock that each start of a run holds, apart from the state lock, so a
+/// start can read and write the state while it holds it (FOR-FR-VCOV).
+pub fn start_lock_for(project_key: &str) -> Arc<Mutex<()>> {
+    lock_for(&format!("start:{project_key}"))
+}
+
+/// FOR-FR-CIIC: the lock that each Factory merge of the project holds around
+/// its member writes and its main merge, so two merges never write the same
+/// repositories at the same time.
+pub fn merge_lock_for(project_key: &str) -> Arc<Mutex<()>> {
+    lock_for(&format!("merge:{project_key}"))
+}
+
+/// Read, change, and write the state under the project lock. A change that
+/// returns an error writes nothing (FOR-FR-UTFO).
+pub fn update<T>(
+    home: &FactoryHome,
+    change: impl FnOnce(&mut StateFile) -> Result<T, FactoryError>,
+) -> Result<T, FactoryError> {
+    let lock = lock_for(&home.project_key);
+    let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
+    let mut state = load(home)?;
+    let before = state.clone();
+    let out = change(&mut state)?;
+    if state != before {
+        save(home, &state)?;
+    }
+    Ok(out)
+}

@@ -37,7 +37,7 @@ pub(super) fn label_of(run: &GraduationRun) -> String {
 
 /// GRD-FR-ZHNV: whether a state is one the run is executing in.
 fn is_executing(state: GraduationRunState) -> bool {
-    matches!(state, GraduationRunState::Working | GraduationRunState::Reviewing)
+    state.is_agent_work()
 }
 
 /// GRD-FR-ZHNV: how an operation ends for the state the run entered.

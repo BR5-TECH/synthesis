@@ -44,7 +44,7 @@ fn issues_titled(plan: &Plan, title: &str) -> usize {
 fn a_retry_finishes_the_issue_that_the_failed_create_made() {
     let plan = setup();
     let mut fields = new_issue("Scheduler");
-    fields.parent = Some(ParentRef::Issue(1));
+    fields.parent = Some(ParentRef::Issue(1.into()));
     let proposal = record(&plan, vec![create_row("a", fields)]);
     fail_writes(&plan, 1, ERR_UNAVAILABLE);
     let failed = accept(&plan, &proposal, "a").unwrap();
@@ -67,7 +67,7 @@ fn a_retry_finishes_the_issue_that_the_failed_create_made() {
     let row = row_of(&done, "a");
     assert_eq!(row.state, RowState::Accepted);
     assert_eq!((row.error.clone(), row.progress.clone()), (None, None));
-    assert_eq!(row.result.as_ref().unwrap().issue_number, Some(101));
+    assert_eq!(row.result.as_ref().unwrap().issue_number, Some(101.into()));
     assert_eq!(creates(&plan), 1, "one create for the row: {:?}", plan.h.fake.writes());
     let writes = plan.h.fake.writes();
     assert_eq!(writes.iter().filter(|w| w.starts_with("add_project_item")).count(), 2);
@@ -280,17 +280,19 @@ fn a_reprepare_names_the_issue_that_a_failed_create_made() {
 fn a_retry_never_takes_the_issue_of_another_row() {
     let plan = setup();
     let mut second = new_issue("Write tests");
-    second.parent = Some(ParentRef::Issue(2));
+    second.parent = Some(ParentRef::Issue(2.into()));
     let mut first = new_issue("Write tests");
-    first.parent = Some(ParentRef::Issue(1));
+    first.parent = Some(ParentRef::Issue(1.into()));
     let proposal = record(&plan, vec![create_row("a", first), create_row("b", second)]);
     let done = accept(&plan, &proposal, "a").unwrap();
-    let first_number = row_of(&done, "a").result.as_ref().unwrap().issue_number.unwrap();
+    let first_number =
+        row_of(&done, "a").result.as_ref().unwrap().issue_number.clone().unwrap().as_u64().unwrap();
     fail_writes(&plan, 0, ERR_OUTCOME_UNKNOWN);
     accept(&plan, &proposal, "b").unwrap();
     heal(&plan);
     let done = retry(&plan, &proposal, "b").unwrap();
-    let second_number = row_of(&done, "b").result.as_ref().unwrap().issue_number.unwrap();
+    let second_number =
+        row_of(&done, "b").result.as_ref().unwrap().issue_number.clone().unwrap().as_u64().unwrap();
     assert_ne!(first_number, second_number);
     assert_eq!(issues_titled(&plan, "Write tests"), 2);
     assert!(!plan.h.fake.writes().contains(&format!("set_parent {first_number} Some(2)")));

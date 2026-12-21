@@ -13,6 +13,7 @@ fn new_milestone_row(key: &str, title: &str) -> MapPlanRow {
             title: title.into(),
             description: Some("Ship it".into()),
             due: Some("2027-02-03".into()),
+            release: None,
         }),
     )
 }
@@ -30,7 +31,7 @@ fn milestone_row(key: &str, number: u64, changes: Vec<RowChange>) -> MapPlanRow 
     row(
         key,
         RowFields::ModifyMilestone(ModifyMilestoneFields {
-            number,
+            number: number.into(),
             title: format!("Milestone {number}"),
             base_updated_at: milestone_base(number),
             open_issues: 1,
@@ -59,7 +60,7 @@ fn accepting_a_new_milestone_creates_it() {
     let row = row_of(&decided, "m");
     assert_eq!(row.state, RowState::Accepted);
     let result = row.result.clone().unwrap();
-    assert_eq!(result.milestone_number, Some(2));
+    assert_eq!(result.milestone_number, Some(2.into()));
     assert!(result.milestone_url.unwrap().ends_with("/milestone/2"));
     assert_eq!(result.issue_number, None);
     assert_eq!(plan.h.fake.writes(), ["create_milestone"]);
@@ -108,7 +109,7 @@ fn accepting_a_milestone_change_writes_its_fields() {
     let row = row_of(&decided, "m");
     assert_eq!(row.state, RowState::Accepted, "{:?}", row.error);
     let result = row.result.clone().unwrap();
-    assert_eq!(result.milestone_number, Some(1));
+    assert_eq!(result.milestone_number, Some(1.into()));
     assert_eq!(
         result.applied_changes,
         Some(vec!["title".into(), "description".into(), "due".into()])
@@ -266,7 +267,15 @@ fn an_issue_waits_for_its_milestone_row_and_uses_the_real_milestone() {
     let made = accept(&plan, &proposal, "m1").unwrap();
     assert_eq!(row_of(&made, "i1").blocked_by, None, "the issue is free");
     let created = accept(&plan, &proposal, "i1").unwrap();
-    let number = row_of(&created, "i1").result.as_ref().unwrap().issue_number.unwrap();
+    let number = row_of(&created, "i1")
+        .result
+        .as_ref()
+        .unwrap()
+        .issue_number
+        .clone()
+        .unwrap()
+        .as_u64()
+        .unwrap();
     let issues = plan.h.fake.lock().issues.clone();
     assert_eq!(issues.iter().find(|i| i.number == number).unwrap().milestone, Some(2));
     let changed = accept(&plan, &proposal, "i2").unwrap();

@@ -312,11 +312,22 @@ async fn drive<R: tauri::Runtime>(
     // whose plan update recording was blocked.
     let resume_at_record =
         run.is_change_run() && run.checkpoint.resume_part.as_deref() == Some(phases::PART_RECORD);
+    // POD-FR-HERX / GRD-FR-XVUD: a run that stopped in `proving` resumes at the
+    // proof step. Its work is committed, so no work turn and no review runs.
+    let resume_at_proof = run.checkpoint.resume_part.as_deref() == Some(phases::PART_PROOF);
     // The pointer is spent the moment it is read. Leaving it set would make a
     // later interruption of this same run skip a work turn it never stopped in.
     if run.checkpoint.resume_part.is_some() {
         run.checkpoint.resume_part = None;
         let _ = crate::graduation::save_run_logged(app, &mut run, "drive::drive");
+    }
+    if resume_at_proof {
+        if transitions::transition(app, &mut run, GraduationRunState::Proving).is_ok() {
+            let driver = super::proof_step::ProofDriver::Loop;
+            super::proof_step::prove(app, &mut run, &worktree, &cancellation, dispatch, driver)
+                .await;
+        }
+        return;
     }
     loop {
         if let Some(reason) = cancellation_reason(app, run_id, &cancellation) {
@@ -801,7 +812,12 @@ async fn review_turn<R: tauri::Runtime>(
         // summary of its `ready` review. An advisory end is a `revise` verdict,
         // which carries none.
         let summary = summary.filter(|_| !run.is_direct() && !run.is_pr_summary());
-        finish(app, run, worktree, summary);
+        // GRD-FR-YTVE / GXD-FR-KOEX: a run that moved to `proving` makes its
+        // proof turn now.
+        if finish(app, run, worktree, summary) {
+            let driver = super::proof_step::ProofDriver::Loop;
+            super::proof_step::prove(app, run, worktree, cancellation, dispatch, driver).await;
+        }
         return Step::Stop;
     }
     revise_or_rest(app, run, &verdict)

@@ -1,6 +1,7 @@
 @import "./kit/header.css";
 @import "./kit/dashboard-widgets.css";
 @import "./kit/dashboard-delivery.css";
+@import "./kit/factory.css";
 @import "./kit/flow.css";
 @import "./kit/flow-board.css";
 @import "./kit/delivery-map.css";
@@ -17,3 +18,6 @@
 @import "./kit/agent-turn-activity.css";
 @import "./kit/voice.css";
 @import "./kit/agent-surface.css";
+@import "./kit/factory-surfaces.css";
+@import "./kit/factory-tabs.css";
+@import "./kit/factory-decide.css";

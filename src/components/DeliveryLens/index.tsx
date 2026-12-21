@@ -183,6 +183,16 @@ function ActiveLens({
       });
   }, [planWork, canvasMounted, hasPlan, store]);
 
+  // WQU-FR-HFMJ: add the item that **Add…** of the work queue asks for.
+  const planAdd = state.planAdd;
+  useEffect(() => {
+    if (!planAdd || !canvasMounted || !canvas.current || !hasPlan) return;
+    store.consumePlanAdd(planAdd.nonce);
+    void canvas.current.addItem({ kind: planAdd.kind, parentId: planAdd.parentId }).then((id) => {
+      if (id !== null) canvas.current?.reveal(id);
+    });
+  }, [planAdd, canvasMounted, hasPlan, store]);
+
   // SMP-FR-RNLH: the view and the selection outlive each mount of the canvas.
   // The canvas reads it only when it mounts.
   const keptView = state.delivery.view as View | null;

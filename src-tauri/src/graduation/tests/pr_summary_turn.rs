@@ -172,7 +172,7 @@ fn a_pr_summary_run_is_one_turn_in_a_disposable_checkout_of_the_head_tip() {
     let repo = fx.repo();
     assert!(checkout_paths::registrations_left(&repo, &run.id, "ps").is_empty(), "no registration");
     assert!(
-        repo.find_branch(&format!("synthesis/pr-summary/{}", run.id), git2::BranchType::Local)
+        repo.find_branch(&format!("synthesis-work/pr-summary/{}", run.id), git2::BranchType::Local)
             .is_err(),
         "no scratch branch",
     );
@@ -528,7 +528,7 @@ fn the_checkout_goes_when_the_run_is_terminal() {
     let repo = fx.repo();
     assert!(checkout_paths::registrations_left(&repo, &run.id, "ps").is_empty());
     assert!(repo
-        .find_branch(&format!("synthesis/pr-summary/{}", run.id), git2::BranchType::Local)
+        .find_branch(&format!("synthesis-work/pr-summary/{}", run.id), git2::BranchType::Local)
         .is_err());
     assert!(fx.reload(&run.id).commits.is_empty());
     // Idempotent: a second reclaim finds nothing and changes nothing.
@@ -686,7 +686,7 @@ fn a_checkout_that_cannot_be_made_fails_the_run() {
     let fx = Fixture::new();
     let (run, _, _) = summary_run(&fx, PrSummaryMode::Diff);
     // A branch `synthesis/pr-summary` makes the scratch branch
-    // `synthesis/pr-summary/<run-id>` impossible to create.
+    // `synthesis-work/pr-summary/<run-id>` impossible to create.
     let repo = fx.repo();
     let head = repo.head().unwrap().peel_to_commit().unwrap();
     repo.branch("synthesis/pr-summary", &head, true).unwrap();
@@ -712,7 +712,7 @@ fn a_checkout_of_the_earlier_name_goes_when_the_run_is_terminal() {
     assert_eq!(done.state, GraduationRunState::Completed);
     let repo = fx.repo();
     let home = store_base(&fx.app).unwrap().home(&run.id);
-    let branch = format!("synthesis/pr-summary/{}", run.id);
+    let branch = format!("synthesis-work/pr-summary/{}", run.id);
     repo.branch(&branch, &repo.find_commit(tip).unwrap(), true).unwrap();
     let reference = repo.find_branch(&branch, git2::BranchType::Local).unwrap().into_reference();
     let mut opts = git2::WorktreeAddOptions::new();

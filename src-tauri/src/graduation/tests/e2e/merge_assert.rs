@@ -158,7 +158,7 @@ impl Outcome {
             .expect("the branches")
             .flatten()
             .filter_map(|(branch, _)| branch.name().ok().flatten().map(str::to_string))
-            .filter(|name| name.starts_with("synthesis/merge-run/"))
+            .filter(|name| name.starts_with("synthesis-work/merge-run/"))
             .collect();
         assert!(scratch.is_empty(), "[{}] no scratch branch is left: {scratch:?}", self.name);
         let refs: Vec<String> = repo
@@ -186,7 +186,7 @@ impl Outcome {
             self.name
         );
         assert!(
-            repo.find_branch(&format!("synthesis/merge-run/{run}"), git2::BranchType::Local)
+            repo.find_branch(&format!("synthesis-work/merge-run/{run}"), git2::BranchType::Local)
                 .is_err(),
             "[{}] the scratch branch is gone",
             self.name
@@ -215,7 +215,7 @@ impl Outcome {
             self.name
         );
         assert!(
-            repo.find_branch(&format!("synthesis/merge-run/{run}"), git2::BranchType::Local)
+            repo.find_branch(&format!("synthesis-work/merge-run/{run}"), git2::BranchType::Local)
                 .is_ok(),
             "[{}] the scratch branch stands",
             self.name

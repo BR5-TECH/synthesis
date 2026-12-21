@@ -16,7 +16,7 @@ fn a_created_stream_records_its_branch_its_base_and_its_working_copy() {
 
     assert!(!stream.id.is_empty());
     assert_eq!(stream.name, "Editor work");
-    assert_eq!(stream.branch, "synthesis/stream/editor-work");
+    assert_eq!(stream.branch, "synthesis-work/stream/editor-work");
     assert!(!stream.base_revision.is_empty());
     assert_eq!(stream.busy_run_id, None);
     assert!(!stream.is_missing);
@@ -88,7 +88,7 @@ fn a_slug_has_no_hyphen_run_and_no_hyphen_at_its_ends() {
     assert_eq!(slug_of("café"), "caf");
     assert_eq!(slug_of("feature/PROJ 12"), "feature-proj-12");
     assert_eq!(slug_of("--lead--"), "lead");
-    assert_eq!(branch_name_for("Team/Editor"), "synthesis/stream/team-editor");
+    assert_eq!(branch_name_for("Team/Editor"), "synthesis-work/stream/team-editor");
 }
 
 // WKS-FR-KDXF: a cut that follows non-ASCII input stays on a character edge.
@@ -115,7 +115,7 @@ fn a_long_name_is_cut_to_the_slug_limit_without_a_trailing_separator() {
 // WKS-FR-MFDW: a stream's branch is recognisable as one.
 #[test]
 fn a_stream_branch_is_told_from_an_ordinary_branch() {
-    assert!(is_stream_branch("synthesis/stream/editor-work"));
+    assert!(is_stream_branch("synthesis-work/stream/editor-work"));
     assert!(!is_stream_branch("main"));
     assert!(!is_stream_branch("feature/editor-work"));
 }

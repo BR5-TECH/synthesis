@@ -140,7 +140,7 @@ mod tests {
         let mut run = GraduationRun::new_for_test("g1", "", "2026-11-10T09:00:00Z");
         run.merge = Some(crate::graduation::GraduationMergeData {
             name: "Merge feature".into(),
-            stream_branch: "synthesis/stream/feature".into(),
+            stream_branch: "synthesis-work/stream/feature".into(),
             base_branch: "main".into(),
             base_tip: "a".into(),
             stream_tip: "b".into(),

@@ -3,7 +3,7 @@
 **Spec code:** `RCT`
 
 ## Intent
-The tab where the author keeps the HLD true to the delivered work (per `docs/HLD.md` FA-9 and FA-15). After a Factory merge, an agent in the `reconcile` role slot compares the merged work with the HLD and records **findings** (per `../core/RCN-reconcile.md`): a feature that is in sync, a proposed HLD hunk, work built with no HLD feature (off-HLD), and plan items whose HLD text changed after they were planned. The author decides each finding here. HLD hunks are decided with the existing hunk review of `PCR-prompt-change-review.md`, so an HLD edit reads and works as any other document proposal. Nothing here blocks work or pauses the Factory: the tab is a reminder that the author reads when they choose.
+The tab where the author keeps the HLD true to the delivered work (per `docs/HLD.md` FA-9 and FA-15). After the pull request of a Factory item merges, an agent in the `reconcile` role slot compares the merged work with the HLD and records **findings** (per `../core/RCN-reconcile.md`): a feature that is in sync, a proposed HLD hunk, work built with no HLD feature (off-HLD), and plan items whose HLD text changed after they were planned. The author decides each finding here. HLD hunks are decided with the existing hunk review of `PCR-prompt-change-review.md`, so an HLD edit reads and works as any other document proposal. Nothing here blocks work or pauses the Factory: the tab is a reminder that the author reads when they choose.
 
 ## Functional requirements
 1. **RCT-FR-TOFZ** The tab opens from the **Merged** step of the HLD line of the Factory region (per `FRG-factory-region.md`). One Reconcile tab is open at a time.

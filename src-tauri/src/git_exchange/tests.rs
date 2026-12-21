@@ -52,13 +52,13 @@ fn the_snapshot_holds_the_exact_working_copy_and_moves_nothing() {
     let ignored = |path: &str| path.starts_with(".synthesis-checks");
     let ticket = prepare_exchange(&Silent, &BUFFER, &f.remote, "run-1", &f.work, &ignored).unwrap();
 
-    assert_eq!(ticket.branch, "synthesis/exchange/run-1");
+    assert_eq!(ticket.branch, "synthesis-work/exchange/run-1");
     assert_eq!(ticket.repository_url, "https://github.com/acme/widgets.git");
     assert_eq!(
         ticket.input_value(),
         serde_json::json!({
             "repository_url": "https://github.com/acme/widgets.git",
-            "branch": "synthesis/exchange/run-1",
+            "branch": "synthesis-work/exchange/run-1",
             "base_commit": ticket.base_commit,
         })
     );

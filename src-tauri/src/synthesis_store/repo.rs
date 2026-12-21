@@ -1,0 +1,231 @@
+//! Git operations that make and find the `synthesis` branch and its hidden
+//! worktree.
+//!
+//! Every function here is pure over a repository handle and a path, so a test
+//! runs it against a temporary repository. None of them touches the author's
+//! index or working tree. A function that writes into the Git directory names
+//! the reason in its comment.
+
+use std::path::Path;
+
+use git2::{BranchType, Oid, Repository};
+
+use super::{BRANCH, WORKTREE_NAME};
+use crate::fs as fsa;
+
+/// The fixed identity of a commit when the repository holds none.
+const FALLBACK_NAME: &str = "Synthesis";
+const FALLBACK_EMAIL: &str = "synthesis@localhost";
+
+/// The line of `info/exclude` that ignores the local `.synthesis/` folder.
+pub const EXCLUDE_RULE: &str = ".synthesis/";
+
+/// How ready a repository is for the branch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Readiness {
+    /// The repository can hold the branch.
+    Ready,
+    /// The path is in no Git repository.
+    NotARepository,
+    /// The repository has no working tree.
+    Bare,
+    /// The repository has no commit yet.
+    NoCommits,
+}
+
+/// Whether the repository can hold the `synthesis` branch.
+pub fn readiness(repo: &Repository) -> Readiness {
+    if repo.is_bare() {
+        return Readiness::Bare;
+    }
+    match repo.head() {
+        Ok(_) => Readiness::Ready,
+        Err(error) if error.code() == git2::ErrorCode::UnbornBranch => Readiness::NoCommits,
+        Err(error) if error.code() == git2::ErrorCode::NotFound => Readiness::NoCommits,
+        Err(_) => Readiness::Ready,
+    }
+}
+
+/// The repository that owns every worktree of the project: the primary one.
+pub fn open_primary(path: &Path) -> Result<Repository, String> {
+    let repo = Repository::discover(path).map_err(|_| "not_a_git_repository".to_string())?;
+    if !repo.is_worktree() {
+        return Ok(repo);
+    }
+    let primary = crate::worktree::primary_worktree_root(&repo)
+        .ok_or_else(|| "not_a_git_repository".to_string())?;
+    Repository::open(primary).map_err(|_| "not_a_git_repository".to_string())
+}
+
+/// The commit the local `synthesis` branch stands at.
+pub fn local_tip(repo: &Repository) -> Option<Oid> {
+    repo.find_branch(BRANCH, BranchType::Local).ok()?.get().target()
+}
+
+/// The commit the remote-tracking `synthesis` branch of `remote` stands at.
+pub fn remote_tip(repo: &Repository, remote: &str) -> Option<Oid> {
+    repo.find_reference(&format!("refs/remotes/{remote}/{BRANCH}")).ok()?.target()
+}
+
+/// Make the branch with one root commit that holds the empty tree.
+///
+/// The branch is an orphan: it shares no history with the code branch.
+pub fn create_orphan_branch(repo: &Repository) -> Result<Oid, String> {
+    if let Some(tip) = local_tip(repo) {
+        return Ok(tip);
+    }
+    let tree_id = repo
+        .treebuilder(None)
+        .and_then(|builder| builder.write())
+        .map_err(|e| format!("empty tree: {e}"))?;
+    let tree = repo.find_tree(tree_id).map_err(|e| format!("empty tree: {e}"))?;
+    let signature = signature_of(repo)?;
+    repo.commit(
+        Some(&format!("refs/heads/{BRANCH}")),
+        &signature,
+        &signature,
+        "synthesis: start the storage branch",
+        &tree,
+        &[],
+    )
+    .map_err(|e| format!("root commit: {e}"))
+}
+
+/// Make the local branch at a commit, for a remote branch that is adopted.
+pub fn create_branch_at(repo: &Repository, oid: Oid) -> Result<(), String> {
+    if local_tip(repo).is_some() {
+        return Ok(());
+    }
+    let commit = repo.find_commit(oid).map_err(|e| format!("adopted commit: {e}"))?;
+    repo.branch(BRANCH, &commit, false).map(|_| ()).map_err(|e| format!("adopted branch: {e}"))
+}
+
+/// The identity of a commit: the repository's own, else a fixed one.
+pub fn signature_of(repo: &Repository) -> Result<git2::Signature<'static>, String> {
+    match repo.signature() {
+        Ok(signature) => Ok(signature.to_owned()),
+        Err(_) => git2::Signature::now(FALLBACK_NAME, FALLBACK_EMAIL)
+            .map_err(|e| format!("signature: {e}")),
+    }
+}
+
+/// Make the hidden worktree at `dir`, checked out on the `synthesis` branch.
+///
+/// A registration whose directory is gone is pruned first. A directory that is
+/// already the worktree stays as it is. The call is safe to repeat.
+pub fn ensure_worktree(fs: &fsa::FsAccess, repo: &Repository, dir: &Path) -> Result<(), String> {
+    if let Ok(existing) = repo.find_worktree(WORKTREE_NAME) {
+        if fs.exists(dir) && existing.path() == dir {
+            return Ok(());
+        }
+        let mut options = git2::WorktreePruneOptions::new();
+        options.valid(true).working_tree(true).locked(true);
+        existing.prune(Some(&mut options)).map_err(|e| format!("prune worktree: {e}"))?;
+    }
+    if let Some(parent) = dir.parent() {
+        fs.create_dir(parent).map_err(|e| e.to_string())?;
+    }
+    let reference = repo
+        .find_branch(BRANCH, BranchType::Local)
+        .map_err(|e| format!("storage branch: {e}"))?
+        .into_reference();
+    let mut options = git2::WorktreeAddOptions::new();
+    options.reference(Some(&reference));
+    repo.worktree(WORKTREE_NAME, dir, Some(&options)).map_err(|e| format!("add worktree: {e}"))?;
+    // The worktree records the repository store as a path relative to its own
+    // Git directory, so a container that mounts the store elsewhere still
+    // finds it.
+    crate::worktree::normalize_worktree_commondir(repo, WORKTREE_NAME)
+}
+
+/// Open the hidden worktree as a repository.
+pub fn open_store(dir: &Path) -> Result<Repository, String> {
+    Repository::open(dir).map_err(|e| format!("open the storage worktree: {e}"))
+}
+
+/// The content of the local `.synthesis/.gitignore` of the author's checkout.
+///
+/// It ignores everything the folder holds except the two folders that stay on
+/// the code branch, so the folder (itself included) never shows as a change.
+pub const LOCAL_IGNORE: &str = "/*\n!/proofs/\n!/skills/\n";
+
+/// Ignore the local `.synthesis/` folder on the author's branch.
+///
+/// The rules are a file inside that folder, so no tracked file of the
+/// author's repository changes and the rule holds in no other checkout.
+pub fn ensure_local_ignore(root: &fsa::RootFs) -> Result<(), String> {
+    let file = fsa::resolve_under(root, ".synthesis/.gitignore").map_err(|e| e.to_string())?;
+    match root.read_text(&file) {
+        Ok(text) if text == LOCAL_IGNORE => return Ok(()),
+        Ok(_) | Err(fsa::FsError::NotFound { .. }) => {}
+        Err(e) => return Err(e.to_string()),
+    }
+    root.write_text_atomic(&file, LOCAL_IGNORE).map_err(|e| e.to_string())
+}
+
+/// Whether the remote holds a `synthesis` branch, read from the remote itself.
+///
+/// `Err` means the remote could not be reached or refused the credential.
+pub fn remote_has_branch(
+    repo: &Repository,
+    remote_name: &str,
+    token: Option<&str>,
+) -> Result<bool, String> {
+    let mut remote =
+        repo.find_remote(remote_name).map_err(|_| "no_remote_configured".to_string())?;
+    let mut callbacks = git2::RemoteCallbacks::new();
+    crate::git::install_credentials(&mut callbacks, token);
+    let mut connection = remote
+        .connect_auth(git2::Direction::Fetch, Some(callbacks), None)
+        .map_err(|e| crate::git::classify_transfer_error(&e))?;
+    let wanted = format!("refs/heads/{BRANCH}");
+    let found = connection
+        .remote()
+        .list()
+        .map_err(|e| crate::git::classify_transfer_error(&e))?
+        .iter()
+        .any(|head| head.name() == wanted);
+    Ok(found)
+}
+
+/// Whether the remote holds a branch below `synthesis/`. Such a ref cannot
+/// coexist with the ref `synthesis`, so it makes the push of the branch fail.
+pub fn remote_has_legacy_refs(repo: &Repository, remote_name: &str, token: Option<&str>) -> bool {
+    let Ok(mut remote) = repo.find_remote(remote_name) else {
+        return false;
+    };
+    let mut callbacks = git2::RemoteCallbacks::new();
+    crate::git::install_credentials(&mut callbacks, token);
+    let Ok(mut connection) = remote.connect_auth(git2::Direction::Fetch, Some(callbacks), None)
+    else {
+        return false;
+    };
+    let prefix = format!("refs/heads/{BRANCH}/");
+    connection
+        .remote()
+        .list()
+        .map(|heads| heads.iter().any(|head| head.name().starts_with(&prefix)))
+        .unwrap_or(false)
+}
+
+/// Bring `refs/remotes/<remote>/synthesis` up to date with the remote.
+pub fn fetch_branch(
+    repo: &Repository,
+    remote_name: &str,
+    token: Option<&str>,
+) -> Result<Option<Oid>, String> {
+    let mut remote =
+        repo.find_remote(remote_name).map_err(|_| "no_remote_configured".to_string())?;
+    let mut callbacks = git2::RemoteCallbacks::new();
+    crate::git::install_credentials(&mut callbacks, token);
+    let mut options = git2::FetchOptions::new();
+    options.remote_callbacks(callbacks);
+    let refspec = format!("+refs/heads/{BRANCH}:refs/remotes/{remote_name}/{BRANCH}");
+    remote
+        .fetch(&[refspec.as_str()], Some(&mut options), None)
+        .map_err(|e| crate::git::classify_transfer_error(&e))?;
+    Ok(remote_tip(repo, remote_name))
+}
+
+#[cfg(test)]
+mod tests;

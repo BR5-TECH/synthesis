@@ -108,6 +108,7 @@ pub use observability::{
 pub use permissions::*;
 pub use pr_summary::*;
 pub use queue::{
+    any_run_active,
     agent_work_run_on_stream, draft_graduation, draft_graduation_stands, holder_of_queue,
     latest_run_for, live_run_on_worktree, load_queue, merge_runs_by_stream, next_eligible,
     position_in_queue, project_queue, queue_of, queued_counts_by_stream,

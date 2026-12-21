@@ -70,6 +70,11 @@ pub struct ProjectState {
     /// WTC-FR-ZXRF: where the content root sits inside its worktree. Recorded at
     /// each mount, because a root that is gone cannot be asked.
     root_offset: Mutex<PathBuf>,
+    /// Where the `synthesis` branch stores drafts, notes and project
+    /// configuration: the hidden worktree, plus the project's offset inside it.
+    /// `None` while the project has no such branch, which keeps that storage in
+    /// the content root.
+    store_root: Mutex<Option<PathBuf>>,
     /// The instance governing this root (FSA-FR-21). Set with the root, so the
     /// pair `require_root` hands out is always internally consistent.
     access: Mutex<Option<Arc<crate::fs::FsAccess>>>,
@@ -155,6 +160,20 @@ impl ProjectState {
         }
     }
 
+    /// Name the folder that holds the `synthesis` branch storage, or `None` to
+    /// keep the storage in the content root.
+    pub fn set_store_root(&self, root: Option<PathBuf>) {
+        if let Ok(mut guard) = self.store_root.lock() {
+            *guard = root;
+        }
+    }
+
+    /// The folder that holds the `synthesis` branch storage, when the project
+    /// has the branch.
+    pub fn store_root(&self) -> Option<PathBuf> {
+        self.store_root.lock().ok().and_then(|guard| guard.clone())
+    }
+
     /// WTC-FR-ZXRF: where the content root sits inside its worktree.
     pub fn root_offset(&self) -> PathBuf {
         self.root_offset.lock().map(|guard| guard.clone()).unwrap_or_default()
@@ -189,6 +208,7 @@ impl ProjectState {
         if let Ok(mut guard) = self.anchor.lock() {
             *guard = None;
         }
+        self.set_store_root(None);
     }
 
     /// The current content root, or `None` when no project is open. Used where
@@ -231,6 +251,20 @@ impl ProjectState {
             crate::repository_store::normalize_identity(std::path::Path::new(&identity));
         let dir = crate::repository_store::ensure_store(&normalized, &access)?;
         Ok(crate::fs::RootFs::new(dir, access))
+    }
+
+    /// The root that holds drafts, draft history, notes and the committed
+    /// project configuration: the `synthesis` branch worktree of the project,
+    /// or the content root where the project has no such branch.
+    ///
+    /// The returned root has a `.synthesis/` folder with the same layout as the
+    /// content root has, so a module joins its paths on it as before.
+    pub fn require_synthesis_root(&self) -> Result<crate::fs::RootFs, String> {
+        let content = self.require_root()?;
+        Ok(match self.store_root() {
+            Some(store) => content.rerooted(store),
+            None => content,
+        })
     }
 
     /// The current root, or a typed "no project open" error string for the
@@ -471,12 +505,7 @@ pub fn remount_content_root<R: tauri::Runtime>(
     // the project watcher is. It is what keeps the Dashboard's Active
     // workstreams widget current when an external editor writes a prompt
     // (PST-FR-35).
-    if let Some(drafts_watcher) = app.try_project_store::<crate::draft_watcher::DraftsWatcher>() {
-        match project.require_root() {
-            Ok(rooted) => crate::draft_watcher::start_watching(app, &drafts_watcher, &rooted),
-            Err(_) => drafts_watcher.stop(),
-        }
-    }
+    remount_drafts_watcher(app, project);
     // BMI-FR-13 / BMI-FR-25: the BM25 indexes belong to the content root. The
     // outgoing root's are discarded rather than merged into the new one, and a
     // full build of the new root is requested. It runs in the background, so
@@ -508,6 +537,22 @@ pub fn remount_content_root<R: tauri::Runtime>(
     crate::mcp::on_content_root_mounted(app);
     // FOR-FR-MDXF / FOR-FR-VCOV: the Factory reads its state and the runs again.
     crate::factory::orchestrator::recompute::on_project_opened(app);
+    // The `synthesis` branch store: use, adopt, or migrate to the branch. It
+    // runs on a thread of its own and moves the storage root when it is done.
+    crate::synthesis_store::mount::on_content_root_mounted(app);
+}
+
+/// Mount the watch on the drafts root of the project's storage root.
+///
+/// The drafts root is in the `synthesis` branch worktree once the project has
+/// the branch, so the watch is mounted again when the storage root moves.
+pub fn remount_drafts_watcher<R: tauri::Runtime>(app: &tauri::AppHandle<R>, project: &ProjectState) {
+    if let Some(drafts_watcher) = app.try_project_store::<crate::draft_watcher::DraftsWatcher>() {
+        match project.require_synthesis_root() {
+            Ok(rooted) => crate::draft_watcher::start_watching(app, &drafts_watcher, &rooted),
+            Err(_) => drafts_watcher.stop(),
+        }
+    }
 }
 
 /// DRS-FR-04: whether Git still excludes the active worktree's drafts root.

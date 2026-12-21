@@ -799,7 +799,7 @@ pub fn reminder_notes(root: &crate::fs::RootFs) -> Vec<Note> {
 }
 
 mod commands;
-mod timestamps;
+pub(crate) mod timestamps;
 
 pub use commands::*;
 pub(crate) use timestamps::is_valid_id;

@@ -19,7 +19,7 @@ use super::*;
 /// OCR-FR-QUSP: the scratch branch the registration needs a reference of its
 /// own for, so it never borrows a live branch.
 fn scratch_branch(run_id: &str) -> String {
-    format!("synthesis/rework-run/{run_id}")
+    format!("synthesis-work/rework-run/{run_id}")
 }
 
 /// OCR-FR-QUSP: the registration Git holds the worktree under.

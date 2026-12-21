@@ -38,7 +38,7 @@ mod tests;
 pub use github::{github_exchange_url, GithubExchangeRemote};
 
 /// GBX-FR-WTHN: the prefix of every exchange branch.
-pub const BRANCH_PREFIX: &str = "synthesis/exchange/";
+pub const BRANCH_PREFIX: &str = "synthesis-work/exchange/";
 
 /// GBX-FR-QOAP: the project has no GitHub `origin` remote.
 pub const ERR_NO_REMOTE: &str = "exchange_no_remote";

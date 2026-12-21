@@ -204,7 +204,7 @@ fn the_sweep_takes_a_stranded_registration_with_no_directory() {
     let repo = fx.repo();
     assert!(registrations_left(&repo, &run.id, "rv").is_empty());
     assert!(repo
-        .find_branch(&format!("synthesis/review/{}", run.id), git2::BranchType::Local)
+        .find_branch(&format!("synthesis-work/review/{}", run.id), git2::BranchType::Local)
         .is_err());
     assert!(repo.find_branch(&stream.branch, git2::BranchType::Local).is_ok());
 }
@@ -239,7 +239,7 @@ fn the_sweep_takes_a_stranded_checkout_of_the_earlier_name() {
     let repo = fx.repo();
     let home = store_base(&fx.app).unwrap().home(&run.id);
     let base = git2::Oid::from_str(run.base_commit.as_deref().unwrap()).unwrap();
-    let branch = format!("synthesis/review/{}", run.id);
+    let branch = format!("synthesis-work/review/{}", run.id);
     repo.branch(&branch, &repo.find_commit(base).unwrap(), true).unwrap();
     let reference = repo.find_branch(&branch, git2::BranchType::Local).unwrap().into_reference();
     let mut opts = git2::WorktreeAddOptions::new();

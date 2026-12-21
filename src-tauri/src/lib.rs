@@ -97,6 +97,7 @@ pub mod stamp;
 pub mod statistics;
 pub mod storage_floor;
 pub mod streams;
+pub mod synthesis_store;
 pub mod terminals;
 pub mod text_hunks;
 pub mod tls;
@@ -480,6 +481,9 @@ pub fn run() {
             streams::clear_work_stream_update,
             streams::cancel_work_stream_update,
             streams::delete_work_stream,
+            synthesis_store::commands::get_synthesis_status,
+            synthesis_store::commands::retry_synthesis_sync,
+            synthesis_store::commands::start_synthesis_migration,
             streams::get_work_stream_uncommitted_paths,
             graduation::start_graduation,
             graduation::start_direct_graduation,

@@ -25,7 +25,7 @@ pub(super) const BACKEND_ID: &str = "pab-1";
 pub(super) const BEARER: &str = "a2a-bearer-FAKE-TEST-SECRET-0123456789";
 pub(super) const TENANT: &str = "acme";
 pub(super) const RUN_ID: &str = "run-a2a";
-pub(super) const BRANCH: &str = "synthesis/exchange/run-a2a";
+pub(super) const BRANCH: &str = "synthesis-work/exchange/run-a2a";
 pub(super) const ENVELOPE: &str =
     r#"{"protocol_version":1,"outcome":"success","summary":"done","result":{}}"#;
 

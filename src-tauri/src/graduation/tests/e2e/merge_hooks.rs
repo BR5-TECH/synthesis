@@ -40,7 +40,7 @@ impl TurnContext {
         let directory =
             crate::graduation::store_base(&self.app).expect("the run store").merge_worktree(run);
         let scratch_branch = repo
-            .find_branch(&format!("synthesis/merge-run/{run}"), git2::BranchType::Local)
+            .find_branch(&format!("synthesis-work/merge-run/{run}"), git2::BranchType::Local)
             .is_ok();
         let snapshot_ref = repo.find_reference(&format!("refs/synthesis/merge/{run}")).is_ok();
         let registration = crate::streams::registers_worktree(&repo, &format!("{run}-mw"));

@@ -17,6 +17,7 @@ use crate::fs as fsa;
 
 mod artifact;
 mod attempts;
+mod branch_names;
 mod conflict_types;
 mod default_update;
 mod git;
@@ -42,6 +43,7 @@ mod update_record;
 mod updating;
 
 pub use artifact::MergeConflict;
+pub use branch_names::on_branches_renamed;
 pub use commands::*;
 pub use conflict_types::{StreamMergeConflict, StreamMergeDecision, SEMANTIC_REBASE_TURN};
 pub use default_update::{read_default_branch_update, update_from_default_branch_blocking};
@@ -142,7 +144,7 @@ pub const WORK_STREAMS_CHANGED: &str = "work-streams-changed";
 pub const WORK_STREAM_UPDATE_PROGRESS: &str = "work-stream-update-progress";
 
 /// WKS-FR-KDXF: the branch every stream this application makes is named under.
-pub const STREAM_BRANCH_PREFIX: &str = "synthesis/stream/";
+pub const STREAM_BRANCH_PREFIX: &str = "synthesis-work/stream/";
 
 /// WKS-FR-KDXF: how much of a name reaches the branch.
 const SLUG_LIMIT: usize = 48;
@@ -163,7 +165,7 @@ pub struct WorkStream {
     pub project_key: String,
     /// The author's own name for the stream.
     pub name: String,
-    /// `synthesis/stream/<slug>`.
+    /// `synthesis-work/stream/<slug>`.
     pub branch: String,
     /// Absolute, under `short_data_dir()/w/<id>/`.
     pub worktree_path: String,

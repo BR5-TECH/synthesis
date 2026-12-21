@@ -52,7 +52,7 @@ fn the_merge_data_is_camel_case_and_has_no_result_before_the_apply() {
     let merge = &before["merge"];
 
     assert_eq!(merge["name"], "Merge feature");
-    assert_eq!(merge["streamBranch"], "synthesis/stream/feature");
+    assert_eq!(merge["streamBranch"], "synthesis-work/stream/feature");
     assert_eq!(merge["baseBranch"], "main");
     assert_eq!(merge["baseTip"], "a".repeat(40));
     assert_eq!(merge["streamTip"], "b".repeat(40));

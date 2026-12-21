@@ -462,7 +462,7 @@ fn the_merge_worktree_is_seeded_from_the_snapshot_and_touches_nothing_live() {
     assert!(registered(&fx, &format!("{run_id}-mw")));
     assert!(fx
         .repo()
-        .find_branch(&format!("synthesis/merge-run/{run_id}"), git2::BranchType::Local)
+        .find_branch(&format!("synthesis-work/merge-run/{run_id}"), git2::BranchType::Local)
         .is_ok());
     let data = fx.reload(&run_id).merge.unwrap();
     let checkout = git2::Repository::open(&worktree).expect("the worktree");
@@ -500,7 +500,7 @@ fn discarding_a_merge_run_reclaims_everything_the_run_owned() {
     assert!(!registered(&fx, &format!("{run_id}-mw")));
     assert!(fx
         .repo()
-        .find_branch(&format!("synthesis/merge-run/{run_id}"), git2::BranchType::Local)
+        .find_branch(&format!("synthesis-work/merge-run/{run_id}"), git2::BranchType::Local)
         .is_err());
     assert!(!snapshot_ref_stands(&fx, &run_id));
     assert_eq!(live(&fx, &stream), before);

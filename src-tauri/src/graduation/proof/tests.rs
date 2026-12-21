@@ -152,7 +152,7 @@ fn the_changes_from_before_the_turn_are_kept() {
 fn merge_data(pull: Option<PullMergeSubject>) -> GraduationMergeData {
     GraduationMergeData {
         name: "Merge editor".into(),
-        stream_branch: "synthesis/stream/editor".into(),
+        stream_branch: "synthesis-work/stream/editor".into(),
         base_branch: "main".into(),
         base_tip: "b".repeat(40),
         stream_tip: "c".repeat(40),

@@ -223,7 +223,7 @@ impl Outcome {
             self.name
         );
         assert!(
-            repo.find_branch(&format!("synthesis/review/{}", self.run.id), git2::BranchType::Local)
+            repo.find_branch(&format!("synthesis-work/review/{}", self.run.id), git2::BranchType::Local)
                 .is_err(),
             "[{}] no review scratch branch is left",
             self.name

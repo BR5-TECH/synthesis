@@ -19,7 +19,7 @@ use super::*;
 /// The scratch branch the worktree's registration needs a reference of its own
 /// for, so it never borrows a live branch.
 fn scratch_branch(run_id: &str) -> String {
-    format!("synthesis/merge-run/{run_id}")
+    format!("synthesis-work/merge-run/{run_id}")
 }
 
 /// The registration Git holds the worktree under.

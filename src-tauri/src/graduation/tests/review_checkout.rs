@@ -183,7 +183,7 @@ fn a_review_checkout_leaves_no_worktree_and_no_branch() {
         .filter_map(|(b, _)| b.name().ok().flatten().map(str::to_string))
         .collect();
     assert!(
-        !branches.iter().any(|name| name.starts_with("synthesis/review/")),
+        !branches.iter().any(|name| name.starts_with("synthesis-work/review/")),
         "no review branch is left: {branches:?}"
     );
     assert!(
@@ -335,7 +335,7 @@ fn a_stranded_review_checkout_is_reclaimed_at_the_next_queue_read() {
         "and so is its registration"
     );
     assert!(
-        repo.find_branch(&format!("synthesis/review/{}", run.id), git2::BranchType::Local).is_err(),
+        repo.find_branch(&format!("synthesis-work/review/{}", run.id), git2::BranchType::Local).is_err(),
         "and its branch"
     );
     // The stream itself is untouched.
@@ -382,7 +382,7 @@ fn a_later_queue_read_still_reclaims_a_stranded_review_checkout() {
         "and so is its registration"
     );
     assert!(
-        repo.find_branch(&format!("synthesis/review/{}", run.id), git2::BranchType::Local).is_err(),
+        repo.find_branch(&format!("synthesis-work/review/{}", run.id), git2::BranchType::Local).is_err(),
         "and its branch"
     );
     // The stream itself is untouched.

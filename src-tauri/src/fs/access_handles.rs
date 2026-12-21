@@ -247,6 +247,12 @@ impl RootFs {
         &self.root
     }
 
+    /// Another root governed by the same instance. The instance still judges
+    /// every path, so a root the instance does not allow stays unreachable.
+    pub fn rerooted(&self, root: PathBuf) -> RootFs {
+        RootFs { root, access: self.access.clone() }
+    }
+
     /// The instance governing this root.
     pub fn access(&self) -> &FsAccess {
         &self.access

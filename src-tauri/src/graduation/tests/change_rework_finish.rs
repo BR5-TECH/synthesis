@@ -72,7 +72,7 @@ fn status_of(worktree: &Path) -> Vec<String> {
 
 // OCR-FR-QUSP: while the run works, its rework worktree stands at
 // `g/<run-id>/cw` of the store, registered as `<run-id>-cw` on the scratch
-// branch `synthesis/rework-run/<run-id>`; when the run completes, the three
+// branch `synthesis-work/rework-run/<run-id>`; when the run completes, the three
 // are gone (OCR-FR-FJFI).
 #[test]
 fn the_rework_worktree_stands_at_its_names_while_the_run_works() {
@@ -82,7 +82,7 @@ fn the_rework_worktree_stands_at_its_names_while_the_run_works() {
     let id = run.id.clone();
     let store_root = fx.app.state::<GraduationState>().root().expect("the store root");
     let folder = store_root.join("g").join(&id).join("cw");
-    let branch = format!("synthesis/rework-run/{id}");
+    let branch = format!("synthesis-work/rework-run/{id}");
     let registration = format!("{id}-cw");
     let seen: Arc<Mutex<Option<(bool, bool, bool)>>> = Arc::default();
     let look = {

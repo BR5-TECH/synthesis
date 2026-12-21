@@ -51,7 +51,7 @@ pub(super) fn bare_merge_run() -> GraduationRun {
         failure: None,
         merge: Some(GraduationMergeData {
             name: "Merge feature".into(),
-            stream_branch: "synthesis/stream/feature".into(),
+            stream_branch: "synthesis-work/stream/feature".into(),
             base_branch: "main".into(),
             base_tip: "a".repeat(40),
             stream_tip: "b".repeat(40),

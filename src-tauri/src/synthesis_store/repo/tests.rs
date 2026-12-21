@@ -1,0 +1,86 @@
+use super::*;
+use crate::synthesis_store::tests::{add_bare_remote, World};
+
+#[test]
+fn the_branch_starts_with_one_root_commit_that_holds_nothing() {
+    let world = World::new();
+    let repo = world.repo();
+    let tip = create_orphan_branch(&repo).expect("branch");
+    let commit = repo.find_commit(tip).unwrap();
+    assert_eq!(commit.parent_count(), 0);
+    assert_eq!(commit.tree().unwrap().len(), 0);
+    // The call is safe to repeat and keeps the same root.
+    assert_eq!(create_orphan_branch(&repo).unwrap(), tip);
+    // The author's branch is not changed.
+    assert_ne!(repo.head().unwrap().peel_to_commit().unwrap().id(), tip);
+}
+
+#[test]
+fn the_hidden_worktree_is_made_once_and_made_again_when_its_folder_is_gone() {
+    let world = World::new();
+    let repo = world.repo();
+    create_orphan_branch(&repo).unwrap();
+    let dir = world.store_dir();
+    ensure_worktree(world.content.access(), &repo, &dir).expect("first");
+    ensure_worktree(world.content.access(), &repo, &dir).expect("second");
+    let store = open_store(&dir).expect("open");
+    assert_eq!(store.head().unwrap().shorthand().unwrap(), "synthesis");
+    assert!(repo.find_worktree(WORKTREE_NAME).is_ok());
+    world.content.access().delete_path(&dir, true).unwrap();
+    ensure_worktree(world.content.access(), &repo, &dir).expect("after removal");
+    assert!(open_store(&dir).is_ok());
+}
+
+#[test]
+fn the_local_ignore_hides_the_folder_and_keeps_proofs_and_skills_visible() {
+    let world = World::new();
+    ensure_local_ignore(&world.content).unwrap();
+    world.write(".synthesis/drafts/x/draft.toml", "id = 'x'\n");
+    world.write(".synthesis/local.toml", "a = 1\n");
+    world.write(".synthesis/proofs/run/proof.md", "proof\n");
+    let repo = world.repo();
+    let ignored = |path: &str| repo.is_path_ignored(path).unwrap();
+    assert!(ignored(".synthesis/drafts/x/draft.toml"));
+    assert!(ignored(".synthesis/local.toml"));
+    assert!(ignored(".synthesis/.gitignore"));
+    assert!(!ignored(".synthesis/proofs/run/proof.md"));
+    // A second call changes nothing.
+    ensure_local_ignore(&world.content).unwrap();
+}
+
+#[test]
+fn a_repository_with_no_commit_is_told_from_a_ready_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let empty = Repository::init(dir.path()).unwrap();
+    assert_eq!(readiness(&empty), Readiness::NoCommits);
+    let world = World::new();
+    assert_eq!(readiness(&world.repo()), Readiness::Ready);
+}
+
+#[test]
+fn the_remote_is_asked_for_the_branch_and_the_branch_is_fetched() {
+    let world = World::new();
+    let repo = world.repo();
+    let bare = add_bare_remote(&repo, world.dir.path());
+    assert_eq!(remote_has_branch(&repo, "origin", None), Ok(false));
+    let tip = create_orphan_branch(&repo).unwrap();
+    let mut remote = repo.find_remote("origin").unwrap();
+    remote.push(&["refs/heads/synthesis:refs/heads/synthesis"], None).unwrap();
+    assert_eq!(remote_has_branch(&repo, "origin", None), Ok(true));
+    assert_eq!(fetch_branch(&repo, "origin", None).unwrap(), Some(tip));
+    assert_eq!(remote_tip(&repo, "origin"), Some(tip));
+    assert!(bare.exists());
+}
+
+#[test]
+fn an_adopted_branch_is_made_at_the_remote_tip() {
+    let world = World::new();
+    let repo = world.repo();
+    add_bare_remote(&repo, world.dir.path());
+    let tip = create_orphan_branch(&repo).unwrap();
+    repo.find_remote("origin").unwrap().push(&["refs/heads/synthesis:refs/heads/synthesis"], None).unwrap();
+    repo.find_branch("synthesis", BranchType::Local).unwrap().delete().unwrap();
+    assert!(local_tip(&repo).is_none());
+    create_branch_at(&repo, tip).unwrap();
+    assert_eq!(local_tip(&repo), Some(tip));
+}

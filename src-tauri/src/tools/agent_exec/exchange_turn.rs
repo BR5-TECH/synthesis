@@ -209,7 +209,7 @@ mod tests {
         ExchangeTicket {
             run_id: "r1".into(),
             repository_url: "https://github.com/acme/w.git".into(),
-            branch: "synthesis/exchange/r1".into(),
+            branch: "synthesis-work/exchange/r1".into(),
             base_commit: "0123456789abcdef0123456789abcdef01234567".into(),
         }
     }
@@ -219,7 +219,7 @@ mod tests {
     #[test]
     fn each_step_summary_names_the_branch_and_short_ids() {
         let t = ticket();
-        assert_eq!(pushed_summary(&t), "Pushed snapshot 0123456 to synthesis/exchange/r1");
+        assert_eq!(pushed_summary(&t), "Pushed snapshot 0123456 to synthesis-work/exchange/r1");
         let applied = ExchangeApplied {
             commits: 3,
             files: 5,
@@ -227,13 +227,13 @@ mod tests {
         };
         assert_eq!(
             fetched_summary(&t, &applied),
-            "The agent pushed 3 commits to synthesis/exchange/r1 (0123456..fedcba9)"
+            "The agent pushed 3 commits to synthesis-work/exchange/r1 (0123456..fedcba9)"
         );
-        assert_eq!(applied_summary(&t, &applied), "Applied 5 files from synthesis/exchange/r1");
+        assert_eq!(applied_summary(&t, &applied), "Applied 5 files from synthesis-work/exchange/r1");
         let none = ExchangeApplied { commits: 0, files: 0, tip: t.base_commit.clone() };
         assert_eq!(
             fetched_summary(&t, &none),
-            "The agent pushed no commits to synthesis/exchange/r1"
+            "The agent pushed no commits to synthesis-work/exchange/r1"
         );
     }
 
@@ -251,7 +251,7 @@ mod tests {
         let bytes = exchange_document(&task, &ticket()).unwrap();
         let document: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(document["input"]["run_id"], "r1");
-        assert_eq!(document["input"]["exchange"]["branch"], "synthesis/exchange/r1");
+        assert_eq!(document["input"]["exchange"]["branch"], "synthesis-work/exchange/r1");
         assert_eq!(document["input"]["exchange"]["base_commit"], ticket().base_commit);
         assert_eq!(
             document["input"]["exchange"]["repository_url"],

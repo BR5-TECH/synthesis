@@ -129,7 +129,7 @@ fn an_image_docker_does_not_hold_boots_from_a_registry() {
     let s = settings();
     let spec = spec("registry.example/agent:1", "/w/registry");
     let missing = Arc::new(StubExporter {
-        id: Err("no such image".into()),
+        id: Err(ImageIdError::Absent("no such image".into())),
         exports: StdMutex::new(0),
         exported: StdMutex::new(Vec::new()),
         fail_export: false,

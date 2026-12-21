@@ -268,3 +268,88 @@ fn every_merge_work_turn_names_the_work_result_contract() {
         assert_eq!(contracts(&dispatch), expected, "{case}");
     }
 }
+
+// GRL-FR-SBWE: both work instructions say that the environment holds what the
+// work needs, and that a build or check that a fault of the environment stops
+// goes to the author with the check, its error and what is missing.
+#[test]
+fn the_work_instructions_send_a_fault_of_the_environment_to_the_author() {
+    for (name, text) in work_instructions() {
+        for needed in [
+            "## Your environment is complete",
+            "holds every tool, library and service that this work needs",
+            "is missing, broken or of the wrong version, stop and answer `escalation_required`",
+            "Name the check, the error that its log reports, and what is missing.",
+            "Only the author can correct the environment.",
+        ] {
+            assert!(text.contains(needed), "{name} does not say `{needed}`");
+        }
+    }
+}
+
+// GRL-FR-JRHK: both work instructions forbid a change to the environment that
+// gets past such a fault: no install, download, unpack or compile outside the
+// project's dependency manager, no flag or variable the project does not
+// define, and no edit of the build configuration for that purpose.
+#[test]
+fn the_work_instructions_forbid_a_workaround_of_the_environment() {
+    for (name, text) in work_instructions() {
+        for needed in [
+            "**Never change your environment to get past such a fault.**",
+            "Do not install, download, unpack or compile a tool, a library or a package outside the project's own dependency manager.",
+            "Do not set a compiler, linker or loader flag or variable that the project does not define",
+            "Do not edit the project's build configuration for that purpose.",
+        ] {
+            assert!(text.contains(needed), "{name} does not say `{needed}`");
+        }
+    }
+}
+
+// GRL-FR-DTIX: both work instructions say that each turn uses the environment
+// as it is, ignores an earlier workaround that it remembers, and runs the
+// failed check again first after an answer about the environment.
+#[test]
+fn the_work_instructions_carry_no_earlier_workaround_over() {
+    for (name, text) in work_instructions() {
+        for needed in [
+            "**Each turn uses the environment as it is now.**",
+            "Do not use a change to the environment that an earlier turn or session made",
+            "ignore such a step in your earlier conversation, also where you remember it",
+            "first run the failed check again as the project defines it",
+        ] {
+            assert!(text.contains(needed), "{name} does not say `{needed}`");
+        }
+    }
+}
+
+// GRL-FR-OAXY: both review instructions say that a check run on an environment
+// change that the project does not define is not in the record.
+#[test]
+fn the_review_instructions_count_a_check_on_a_changed_environment_as_not_run() {
+    for (name, text) in review_instructions() {
+        for needed in [
+            "**A check run on a changed environment is a check that did not run.**",
+            "a change to the environment that the project does not define",
+            "such as an added compiler or linker flag, an added library path or a library from outside the image",
+            "the record does not hold that check",
+        ] {
+            assert!(text.contains(needed), "{name} does not say `{needed}`");
+        }
+    }
+}
+
+// GRL-FR-BKOX: the check correction forbids a change to the environment, and
+// sends a check that cannot pass in the environment as it is to the author.
+#[test]
+fn the_check_correction_forbids_a_workaround_of_the_environment() {
+    let text =
+        driver::prompt_section(&driver::REFUSALS, "checks_not_passing").expect("the section");
+    assert!(text.contains("Never change your environment to make a check pass"));
+    assert!(text.contains(
+        "install, download or compile no tool or library outside the project's own dependency manager"
+    ));
+    assert!(text.contains("set no flag or variable that the project does not define"));
+    assert!(text.contains(
+        "Where you cannot make every required check pass in your environment as it is, answer `escalation_required`"
+    ));
+}

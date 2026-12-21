@@ -299,10 +299,27 @@ pub trait SandboxRuntime: Send + Sync {
     }
 }
 
+/// EAC-FR-QULL / EAC-FR-FNMI: why the backend gave no image ID.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ImageIdError {
+    /// The backend answered: it does not hold the image.
+    Absent(String),
+    /// The backend did not answer, or its answer could not be read.
+    Unavailable(String),
+}
+
+impl ImageIdError {
+    pub fn message(&self) -> &str {
+        match self {
+            ImageIdError::Absent(message) | ImageIdError::Unavailable(message) => message,
+        }
+    }
+}
+
 /// EAC-FR-QULL: the verified Docker backend, as the export fallback reads it.
 pub trait ImageExporter: Send + Sync {
     /// The image ID (`sha256:<hex>`) the backend holds for `reference`.
-    fn image_id<'a>(&'a self, reference: &'a str) -> BoxFuture<'a, Result<String, String>>;
+    fn image_id<'a>(&'a self, reference: &'a str) -> BoxFuture<'a, Result<String, ImageIdError>>;
 
     /// Write the `docker save` archive of `reference` to `destination`. The
     /// cache names the image by its ID, so the archive carries no tag
@@ -364,6 +381,8 @@ pub struct SandboxLaunch<'a> {
     pub settings: &'a SandboxSettings,
     /// The verified Docker backend, where there is one (EAC-FR-QULL).
     pub exporter: Option<Arc<dyn ImageExporter>>,
+    /// EAC-FR-FNMI: the project builds the image from its own Dockerfile.
+    pub built_locally: bool,
     pub fs: &'a FsAccess,
     /// EAC-FR-IGBY: where exports are kept.
     pub export_root: PathBuf,

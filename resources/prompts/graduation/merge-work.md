@@ -22,6 +22,10 @@
   each full check in `result.checks`, `waived_by` cites a decision of `input.decisions` alone,
   and `input.check_correction` lets the turn change files.
 
+  GRL-FR-SBWE, GRL-FR-JRHK and GRL-FR-DTIX: the environment is complete. A fault of the
+  environment goes to the author, the agent never works around it, and no earlier workaround
+  carries over to a later turn.
+
   Every comment here is stripped before an agent reads this file (GRL-FR-YIJG).
 -->
 
@@ -101,6 +105,18 @@ After your last edit, run the project's **full** checks **once**: every check it
 **If your tool moves a command to the background**, for example because it ran past its timeout, do not wait for it. Stop it, record its check as not finished, and name that check in your summary.
 
 A check that fails is not finished work. Fix what it reports and run it again.
+
+## Your environment is complete
+
+The environment you work in holds every tool, library and service that this work needs. Expect it to be correct.
+
+Where a required build or check cannot run because a tool, a library or a service is missing, broken or of the wrong version, stop and answer `escalation_required`. Name the check, the error that its log reports, and what is missing. Only the author can correct the environment.
+
+**Never change your environment to get past such a fault.** Do not install, download, unpack or compile a tool, a library or a package outside the project's own dependency manager. Do not set a compiler, linker or loader flag or variable that the project does not define, such as an extra library path. Do not edit the project's build configuration for that purpose. A check that passes on a changed toolchain is not a check of this project.
+
+**Each turn uses the environment as it is now.** Do not use a change to the environment that an earlier turn or session made, and ignore such a step in your earlier conversation, also where you remember it. Where you take an answer of the author about the environment, first run the failed check again as the project defines it.
+
+## How your turn ends
 
 **Your turn ends with every check the project requires passed, or with an escalation to the author.** There is no other end. A cause outside your change, such as the environment, a missing tool, a flaky test or a check that already failed before your change, is no exception: only the author can accept work whose checks did not pass. Where you cannot make a required check pass, answer `escalation_required` and ask the author what to do.
 

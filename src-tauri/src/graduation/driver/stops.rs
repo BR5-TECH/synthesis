@@ -176,11 +176,15 @@ pub(super) fn stop_of_launch_error(error: &AgentExecutionError, limit_ms: u64) -
         AgentExecutionError::SandboxLaunchFailed(failure) => {
             // GXD-FR-QUCP / EAC-FR-ZPTA: the daemon in the VM is corrected in
             // the project's image or in Project settings, never in the run.
-            let daemon = crate::tools::agent_exec::sandbox::SandboxFailureCause::DockerDaemonUnavailable;
-            let correction = if failure.cause == daemon {
-                "Add dockerd to the project's image, or select No isolation for Docker-in-Docker in Project settings, in the Docker section."
-            } else {
-                "Correct the cause, or choose None in Global settings, in the Isolation section."
+            // GXD-FR-RRXB / EAC-FR-FNMI: Docker on this machine did not answer
+            // for an image that the project builds, so the author starts it.
+            use crate::tools::agent_exec::sandbox::SandboxFailureCause as Cause;
+            let correction = match failure.cause {
+                Cause::DockerDaemonUnavailable => {
+                    "Add dockerd to the project's image, or select No isolation for Docker-in-Docker in Project settings, in the Docker section."
+                }
+                Cause::DockerBackendUnavailable => "Start Docker.",
+                _ => "Correct the cause, or choose None in Global settings, in the Isolation section.",
             };
             socket_detail = format!(
                 "The Microsandbox VM could not start: {}. {correction} Then use Continue.{}",
@@ -711,6 +715,26 @@ mod tests {
             stop.detail,
             "The Microsandbox VM could not start: the Docker daemon in the VM is not available. Add dockerd to the project's image, or select No isolation for Docker-in-Docker in Project settings, in the Docker section. Then use Continue. The sandbox runtime reported: dockerd is not in the image (exit 127)"
         );
+    }
+
+    // GXD-FR-RRXB, EAC-FR-FNMI: a Docker backend that does not answer for the
+    // project's image tells the author to start Docker and to use Continue. It
+    // names no Global settings control.
+    #[test]
+    fn a_silent_docker_backend_detail_tells_the_author_to_start_docker() {
+        let stop = stop_of_launch_error(
+            &sandbox_failure(
+                SandboxFailureCause::DockerBackendUnavailable,
+                "Cannot connect to the Docker daemon",
+            ),
+            TWO_HOURS,
+        );
+        assert_eq!(stop.reason, GraduationInterruptionReason::LaunchFailed);
+        assert_eq!(
+            stop.detail,
+            "The Microsandbox VM could not start: Docker did not answer, so the project's image could not be read. Start Docker. Then use Continue. The sandbox runtime reported: Cannot connect to the Docker daemon"
+        );
+        assert!(!stop.detail.contains("Global settings"), "{}", stop.detail);
     }
 
     // GXD-FR-QUCP: the runtime's message is put on one line, with no control

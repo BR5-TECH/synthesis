@@ -122,6 +122,47 @@ impl DispatchAssert {
         self
     }
 
+    /// GRL-FR-DWRG, GRL-FR-ZTQI: a field of any JSON shape, whole.
+    pub(crate) fn field_is(self, key: &str, value: serde_json::Value) -> Self {
+        assert_eq!(
+            self.seen.input.get(key),
+            Some(&value),
+            "[{}] dispatch {} carries {key}",
+            self.scenario,
+            self.index
+        );
+        self
+    }
+
+    /// One value of any JSON shape, for a scenario that reads a part of it.
+    pub(crate) fn json(&self, key: &str) -> serde_json::Value {
+        self.seen.input.get(key).cloned().unwrap_or_default()
+    }
+
+    /// GRL-FR-DWRG: a list field holds `value` as one of its entries.
+    pub(crate) fn list_holds(self, key: &str, value: serde_json::Value) -> Self {
+        let held = self.json(key);
+        assert!(
+            held.as_array().is_some_and(|list| list.contains(&value)),
+            "[{}] dispatch {} carries {value} in {key}, but it holds {held}",
+            self.scenario,
+            self.index
+        );
+        self
+    }
+
+    /// The input holds no value of any shape under `key`.
+    pub(crate) fn lacks(self, key: &str) -> Self {
+        assert_eq!(
+            self.seen.input.get(key),
+            None,
+            "[{}] dispatch {} carries no {key}",
+            self.scenario,
+            self.index
+        );
+        self
+    }
+
     pub(crate) fn has_no_field(self, key: &str) -> Self {
         assert!(
             self.seen.instruction_field(key).is_none(),

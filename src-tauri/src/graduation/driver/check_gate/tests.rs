@@ -46,6 +46,7 @@ fn a_success_with_every_check_green_is_accepted() {
             json!({ "checks": [check("tests", true, json!(0)), check("lint", true, json!(0))] }),
         ),
         0,
+        false,
     );
     assert_eq!(reading.cause, None);
     assert_eq!((reading.checks, reading.unfinished, reading.red, reading.waived), (2, 0, 0, 0));
@@ -60,7 +61,7 @@ fn the_gate_refuses_with_the_first_cause_that_applies() {
         check("tests", true, json!(101)),
         check("build", false, json!(null)),
     ] }));
-    let reading = judge(&both, 0);
+    let reading = judge(&both, 0, false);
     assert_eq!(reading.cause, Some(Cause::ChecksUnfinished));
     assert_eq!((reading.unfinished, reading.red), (1, 1));
     assert_eq!(
@@ -72,13 +73,13 @@ fn the_gate_refuses_with_the_first_cause_that_applies() {
     );
 
     let red = success(json!({ "checks": [check("tests", true, json!(1))] }));
-    assert_eq!(judge(&red, 0).cause, Some(Cause::ChecksRed));
+    assert_eq!(judge(&red, 0, false).cause, Some(Cause::ChecksRed));
     // A negative exit status is red too.
     let negative = success(json!({ "checks": [check("tests", true, json!(-9))] }));
-    assert_eq!(judge(&negative, 0).cause, Some(Cause::ChecksRed));
+    assert_eq!(judge(&negative, 0, false).cause, Some(Cause::ChecksRed));
     // A finished check with no exit status did not pass.
     let silent = success(json!({ "checks": [check("tests", true, json!(null))] }));
-    assert_eq!(judge(&silent, 0).cause, Some(Cause::ChecksRed));
+    assert_eq!(judge(&silent, 0, false).cause, Some(Cause::ChecksRed));
 }
 
 // GRL-FR-CPXI, GRL-FR-IJTT: a result that is not a valid `WorkResult`, and one
@@ -140,27 +141,30 @@ fn a_record_that_is_not_a_valid_work_result_is_missing() {
         ),
     ];
     for (case, execution) in cases {
-        assert_eq!(judge(&execution, 3).cause, Some(Cause::RecordMissing), "{case}");
+        assert_eq!(judge(&execution, 3, false).cause, Some(Cause::RecordMissing), "{case}");
     }
     // A completed turn with no readable envelope at all holds no record.
     let mut silent = success(json!({ "checks": [check("tests", true, json!(0))] }));
     silent.response = None;
-    let reading = judge(&silent, 3);
+    let reading = judge(&silent, 3, false);
     assert_eq!(reading.cause, Some(Cause::RecordMissing), "no response");
     assert_eq!((reading.checks, reading.failing.len()), (0, 0), "no response");
     // At the bound itself the record is valid.
     let at_bound: Vec<serde_json::Value> =
         (0..MAX_CHECKS).map(|i| check(&format!("c{i}"), true, json!(0))).collect();
-    assert_eq!(judge(&success(json!({ "checks": at_bound })), 0).cause, None);
+    assert_eq!(judge(&success(json!({ "checks": at_bound })), 0, false).cause, None);
     let name = "n".repeat(MAX_NAME);
-    assert_eq!(judge(&success(json!({ "checks": [check(&name, true, json!(0))] })), 0).cause, None);
+    assert_eq!(
+        judge(&success(json!({ "checks": [check(&name, true, json!(0))] })), 0, false).cause,
+        None
+    );
     let command = json!({ "checks": [{
         "name": "t",
         "command": "c".repeat(MAX_COMMAND),
         "finished": true,
         "exit_status": 0,
     }] });
-    assert_eq!(judge(&success(command), 0).cause, None, "a command at its limit");
+    assert_eq!(judge(&success(command), 0, false).cause, None, "a command at its limit");
 }
 
 // GRL-FR-CPXI: a record that holds checks and a reason is judged by its
@@ -171,12 +175,12 @@ fn a_reason_beside_checks_does_not_hide_a_red_check() {
         "checks": [check("tests", true, json!(0))],
         "no_checks_reason": "The change is to a text file.",
     }));
-    assert_eq!(judge(&green, 0).cause, None);
+    assert_eq!(judge(&green, 0, false).cause, None);
     let red = success(json!({
         "checks": [check("tests", true, json!(2))],
         "no_checks_reason": "The change is to a text file.",
     }));
-    assert_eq!(judge(&red, 0).cause, Some(Cause::ChecksRed));
+    assert_eq!(judge(&red, 0, false).cause, Some(Cause::ChecksRed));
 }
 
 // GRL-FR-IJTT: a project that requires no check answers with an empty record
@@ -186,10 +190,11 @@ fn an_empty_record_with_a_reason_is_accepted() {
     let reading = judge(
         &success(json!({ "checks": [], "no_checks_reason": "The change is to a text file." })),
         0,
+        false,
     );
     assert_eq!(reading.cause, None);
     let over = "r".repeat(MAX_REASON + 1);
-    let reading = judge(&success(json!({ "checks": [], "no_checks_reason": over })), 0);
+    let reading = judge(&success(json!({ "checks": [], "no_checks_reason": over })), 0, false);
     assert_eq!(reading.cause, Some(Cause::RecordMissing));
 }
 
@@ -204,20 +209,20 @@ fn a_waiver_passes_a_red_check_only_where_its_decision_exists() {
             { "name": "lint", "command": "run lint", "finished": true, "exit_status": 2, "waived_by": by },
         ] }))
     };
-    let reading = judge(&waived(2), 2);
+    let reading = judge(&waived(2), 2, false);
     assert_eq!(reading.cause, None);
     assert_eq!((reading.red, reading.waived), (0, 1));
     assert!(reading.failing.is_empty());
 
-    let reading = judge(&waived(3), 2);
+    let reading = judge(&waived(3), 2, false);
     assert_eq!(reading.cause, Some(Cause::ChecksRed));
     assert_eq!((reading.red, reading.waived), (1, 0));
-    assert_eq!(judge(&waived(1), 0).cause, Some(Cause::ChecksRed), "no decision exists");
+    assert_eq!(judge(&waived(1), 0, false).cause, Some(Cause::ChecksRed), "no decision exists");
 
     let unfinished = success(json!({ "checks": [
         { "name": "lint", "command": "run lint", "finished": false, "exit_status": null, "waived_by": 1 },
     ] }));
-    assert_eq!(judge(&unfinished, 1).cause, Some(Cause::ChecksUnfinished));
+    assert_eq!(judge(&unfinished, 1, false).cause, Some(Cause::ChecksUnfinished));
 }
 
 // GRL-FR-TYRV: a failure is refused whatever it carries, and its record, where
@@ -225,7 +230,7 @@ fn a_waiver_passes_a_red_check_only_where_its_decision_exists() {
 #[test]
 fn a_failure_is_refused_as_work_failed() {
     let bare = answer(AgentOutcome::Failure, None);
-    let reading = judge(&bare, 0);
+    let reading = judge(&bare, 0, false);
     assert_eq!(reading.cause, Some(Cause::WorkFailed));
     assert!(reading.failing.is_empty());
 
@@ -233,7 +238,7 @@ fn a_failure_is_refused_as_work_failed() {
         AgentOutcome::Failure,
         Some(json!({ "checks": [check("tests", true, json!(3)), check("lint", true, json!(0))] })),
     );
-    let reading = judge(&with_record, 0);
+    let reading = judge(&with_record, 0, false);
     assert_eq!(reading.cause, Some(Cause::WorkFailed));
     assert_eq!((reading.checks, reading.red), (2, 1));
     assert_eq!(
@@ -248,14 +253,14 @@ fn a_failure_is_refused_as_work_failed() {
 #[test]
 fn an_escalation_that_reaches_the_gate_was_not_recorded_and_is_refused() {
     assert_eq!(
-        judge(&answer(AgentOutcome::EscalationRequired, None), 0).cause,
+        judge(&answer(AgentOutcome::EscalationRequired, None), 0, false).cause,
         Some(Cause::RecordMissing)
     );
     let with_green = answer(
         AgentOutcome::EscalationRequired,
         Some(json!({ "checks": [check("tests", true, json!(0))] })),
     );
-    assert_eq!(judge(&with_green, 0).cause, Some(Cause::RecordMissing));
+    assert_eq!(judge(&with_green, 0, false).cause, Some(Cause::RecordMissing));
 }
 
 // GRL-FR-CHDT: each cause names its `refusals.md` section, and every section
@@ -277,4 +282,63 @@ fn each_cause_names_a_refusal_section_that_exists() {
     assert!(escalate.contains("Change no file"));
     assert!(escalate.contains("You may not report success"));
     assert!(escalate.contains("`escalation_required`"));
+}
+
+/// A passed record that says an earlier turn ran it.
+fn carried(name: &str, status: i64) -> serde_json::Value {
+    let mut record = check(name, true, json!(status));
+    record["carried"] = json!(true);
+    record
+}
+
+// GRL-FR-NWIV, GRL-FR-MBQB, GRL-FR-ICGH: a carried check passes where an
+// earlier turn left a record, and its name is read. It is not finished where no
+// turn did.
+#[test]
+fn a_carried_check_needs_the_record_of_an_earlier_turn() {
+    let answer = success(json!({ "checks": [check("lint", true, json!(0)), carried("tests", 0)] }));
+    let kept = judge(&answer, 0, true);
+    assert_eq!(kept.cause, None);
+    assert_eq!(kept.names.carried, ["tests"]);
+    assert_eq!(kept.names.ran, ["lint"]);
+
+    let alone = judge(&answer, 0, false);
+    assert_eq!(alone.cause, Some(Cause::ChecksUnfinished));
+    assert_eq!((alone.unfinished, alone.red), (1, 0));
+    assert_eq!(alone.failing.len(), 1);
+    assert_eq!(alone.failing[0].name, "tests");
+    assert!(!alone.failing[0].finished);
+}
+
+// GRL-FR-MBQB, GRL-FR-HLNB: the other rules hold for a carried check. A red one
+// passes only with a decision of the author.
+#[test]
+fn a_red_carried_check_needs_a_decision() {
+    let red = success(json!({ "checks": [carried("tests", 100)] }));
+    assert_eq!(judge(&red, 1, true).cause, Some(Cause::ChecksRed));
+    let mut waived = carried("tests", 100);
+    waived["waived_by"] = json!(1);
+    let reading = judge(&success(json!({ "checks": [waived] })), 1, true);
+    assert_eq!(reading.cause, None);
+    assert_eq!((reading.waived, reading.names.carried.len()), (1, 1));
+}
+
+// GRL-FR-ICGH: the checks that ran are the finished ones that carry no mark.
+// `carried: false` and null are a check that ran, and a red check ran too.
+#[test]
+fn the_names_of_the_checks_that_ran_are_read() {
+    let mut said = check("lint", true, json!(0));
+    said["carried"] = json!(false);
+    let mut unset = check("tests", true, json!(1));
+    unset["carried"] = json!(null);
+    let answer = success(json!({
+        "checks": [said, unset, check("build", false, json!(null)), carried("specs", 0)]
+    }));
+    let reading = judge(&answer, 0, true);
+    assert_eq!(reading.names.ran, ["lint", "tests"]);
+    assert_eq!(reading.names.carried, ["specs"]);
+    assert!(reading.recorded);
+    let empty = judge(&success(json!({ "checks": [], "no_checks_reason": "Text." })), 0, true);
+    assert!(empty.recorded && empty.names == CheckNames::default());
+    assert!(!judge(&success(json!({ "nothing": 1 })), 0, true).recorded);
 }

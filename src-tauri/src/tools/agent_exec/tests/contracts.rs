@@ -799,6 +799,10 @@ fn the_work_result_document_states_the_shape_alone() {
             json!({ "checks": [{ "name": "t", "command": "c", "finished": true, "exit_status": 1, "waived_by": 1 }] }),
         ),
         (
+            "a carried check",
+            json!({ "checks": [{ "name": "t", "command": "c", "finished": true, "exit_status": 0, "carried": true }] }),
+        ),
+        (
             "a name at its limit",
             json!({ "checks": [{ "name": "n".repeat(128), "command": "c", "finished": true, "exit_status": 0 }] }),
         ),
@@ -845,6 +849,10 @@ fn the_work_result_document_states_the_shape_alone() {
         (
             "a waiver of zero",
             json!({ "checks": [{ "name": "t", "command": "c", "finished": true, "exit_status": 1, "waived_by": 0 }] }),
+        ),
+        (
+            "a carried mark that is no boolean",
+            json!({ "checks": [{ "name": "t", "command": "c", "finished": true, "exit_status": 0, "carried": "yes" }] }),
         ),
         ("a blank reason", json!({ "checks": [], "no_checks_reason": "  " })),
         ("a reason over its limit", json!({ "checks": [], "no_checks_reason": "r".repeat(1025) })),

@@ -49,6 +49,7 @@ Where the project says nothing at all, follow what the code around you already d
 - `input.review_history` — present where an earlier finding is settled: the findings that a later review found fixed, each with its ID and the pass it came from. They are context and not new work: do not redo such a fix, and do not undo it.
 - `input.changed_paths` — what the working copy already holds against the commit this run started from. On a `revise` or `resume` turn this is your own earlier work.
 - `input.escalation_answers` — present when the author has answered; each answer names the question it belongs to by position. An answer can carry a `note`: the author's own words beside the response they chose. Read it as part of that answer.
+- `input.earlier_checks` — present only where the check record of an earlier turn stands in `.synthesis-checks/` for you to use. It is a list. Each entry holds `checks`, the names of checks that ran on the same files; `changed_paths`, the files that changed since then; and `changed_paths_omitted`, how many more there are. An entry with no name stands for every check that no other entry names.
 - `input.correction` — present only where your answer last time could not be read. Your work stands: change no file, and send your answer again in the shape it says.
 - `input.check_correction` — present only where the application did not accept your last answer because of its checks. It says what to do. You may change files to do it.
 - The **working copy you are standing in**, which is a branch of this repository. Everything you write goes here.
@@ -71,7 +72,15 @@ After your last edit, run the project's **full** checks **once**: every check it
 - Write the output of each check to `.synthesis-checks/logs/<name>.log`, for example `<command> 2>&1 | tee .synthesis-checks/logs/<name>.log`, and keep its exit status (`${PIPESTATUS[0]}`).
 - **As soon as a check ends, add its entry to `.synthesis-checks/report.md`**: the command, its exit status, its start and end time, and its summary line — the count of tests that passed and failed, or the first error. Do not keep the entries for the end. A turn that stops early then still leaves the entry of each check that ended.
 - A check that did not end gets an entry that says it is not finished, with its start time.
-- The application empties the folder before your turn, and it commits nothing in it. It keeps the folder for a turn that carries `input.correction` or `input.check_correction`, so that turn continues the record of the turn before it. The record shows the last run of each check: when you run a check again, replace its earlier entry. If you edit a file after the full run, run the full checks again and write the record again.
+- The application empties the folder before your turn, unless an earlier turn of this run left a record that you can use. Your input then carries `input.earlier_checks`. It also keeps the folder for a turn that carries `input.correction` or `input.check_correction`, so that turn continues the record of the turn before it. It commits nothing in the folder.
+- The record shows the last run of each check: when you run a check again, replace its earlier entry. If you edit a file after a check ran, run that check again or remove its entry, also before you escalate.
+
+**Do not repeat a check that an earlier turn already ran on the same work.** Where `input.earlier_checks` is present, the folder holds the record of an earlier turn. An entry of that record counts for your turn, and you do not run that check again, where both of these are true:
+
+- The check finished with exit status 0, or a decision in `input.decisions` lets it fail.
+- No file changed since the check ran, or the project's own instructions do not require this check for the files that changed. The files that changed are the `changed_paths` that `input.earlier_checks` gives for the check, and every file you edit in your turn. Where `changed_paths_omitted` is above zero, the list is not complete and the entry does not count.
+
+Run every other required check. A change to code, to a test or to build configuration needs the checks of that part again. Where you are not sure, run the check. A check that counts this way is a **carried check**: write `Carried: yes` in its entry, and set `carried` to `true` on it in `result.checks`. This holds also for a turn that carries `input.check_correction` and `input.earlier_checks`: a check of the turn before it that you do not run again is a carried check. Never set `carried` on a check that you ran in this turn.
 
 **Run a long command in the foreground**, with the longest timeout your tool allows. Never start a background job and wait for it with a sleep loop, `pgrep`, `until grep` or any other poll. **Your turn ends at your answer.** Nothing tells you after your answer that a background job ended, and a job that still runs then stops with your turn, so its result is lost.
 
@@ -151,7 +160,7 @@ A title has at most 120 characters, and the `now` line and `plan_change` at most
 
 Report with `outcome: "success"` and a `summary` of one line saying what you did.
 
-A success carries `result`, with `checks`: one entry for each full check, as `.synthesis-checks/report.md` records it. Each entry holds `name`, `command`, `finished` (`false` where the check did not end), `exit_status` (an integer, or `null` where the check did not end), and `waived_by` only where the rule above allows it. Report success only where every entry finished with exit status 0 or carries `waived_by`. Where the project requires no check for your change, `checks` is empty and `no_checks_reason` says why.
+A success carries `result`, with `checks`: one entry for each full check, as `.synthesis-checks/report.md` records it. Each entry holds `name`, `command`, `finished` (`false` where the check did not end), `exit_status` (an integer, or `null` where the check did not end), `waived_by` only where the rule above allows it, and `carried` only on a carried check. Report success only where every entry finished with exit status 0 or carries `waived_by`. Where the project requires no check for your change, `checks` is empty and `no_checks_reason` says why.
 
 The application reads `result.checks` before any review. It does not accept a success over a check that did not pass or did not finish, and it does not accept a failure.
 

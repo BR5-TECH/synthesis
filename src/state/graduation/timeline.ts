@@ -161,6 +161,12 @@ function verdictState(verdict: "ready" | "advisory" | "revise"): EntryState {
   return verdict === "revise" ? "revise" : "done";
 }
 
+/** GEA-FR-KMVR, RTL-FR-HJEI: the phase of the turn whose question waits, or null. */
+export function askingPhase(run: GraduationRun): PhaseKind | null {
+  if (run.state !== "awaiting_author" || !run.escalation) return null;
+  return run.escalation.origin === "review" ? "review" : "work";
+}
+
 function currentStates(
   run: GraduationRun,
   verdict: PassView["verdict"],
@@ -168,13 +174,7 @@ function currentStates(
   if (run.state === "working") return { work: "working", review: "waiting" };
   if (run.state === "reviewing") return { work: "done", review: "working" };
   if (verdict !== null && !run.escalation) return { work: "done", review: verdictState(verdict) };
-  // GEA-FR-KMVR: the turn that asked is the one its escalation names.
-  const phase =
-    run.state === "awaiting_author" && run.escalation
-      ? run.escalation.origin === "review"
-        ? "review"
-        : "work"
-      : phaseStoodIn(run);
+  const phase = askingPhase(run) ?? phaseStoodIn(run);
   if (phase === null) return { work: "waiting", review: "waiting" };
   const rest = restState(run);
   return phase === "work"

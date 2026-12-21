@@ -10,6 +10,7 @@ import userEvent from "@testing-library/user-event";
 
 import { flushLogs } from "../../logging";
 import {
+  makeEscalation,
   makeLogPage,
   makeMergeRun,
   makeObservability,
@@ -403,6 +404,125 @@ describe("the ledgers beside the timeline", () => {
   });
 });
 
+describe("the question of a run", () => {
+  const card = () => screen.getByTestId("run-timeline-question");
+  const asks = (origin: "work" | "review", over: RunOverrides = {}) =>
+    runAt("r1", "awaiting_author", [revised(1), second], {
+      escalation: makeEscalation({ origin, raisedAt: "2026-09-06T09:15:00Z" }),
+      ...over,
+    });
+  const question = <p>The form</p>;
+
+  beforeEach(() => {
+    // Date alone: the clicks of a test need the real timers.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-09-06T09:18:00Z"));
+  });
+
+  it("RTL-FR-HJEI, RTL-FR-NXED: it stands at the item the turn worked on, once, and no step works", async () => {
+    put(
+      "r1",
+      "working",
+      2,
+      steps([
+        milestone("Read", "done"),
+        milestone("Settle", "in_progress", item("Lock", "done"), item("Gate", "in_progress"), item("Test", "pending")),
+      ]),
+    );
+    const { container } = await show(asks("work"), { question });
+    const at = screen.getByText("Gate").closest("li")!;
+    expect(at).toContainElement(card());
+    expect(screen.getAllByText("The form")).toHaveLength(1);
+    expect(at).toHaveAttribute("data-state", "asked");
+    expect(at).toHaveTextContent("asked here: Gateasked here3 min");
+    expect(screen.getByText("Test").closest("li")).toHaveTextContent("not started");
+    expect(screen.getByText("Settle").closest("li")).toHaveAttribute("data-state", "not_finished");
+    expect(container.querySelector(".dot--live")).toBeNull();
+    // The step says the time, so its phase does not.
+    expect(screen.getByTestId("run-timeline-work").querySelector(".run-tl__head")).not.toHaveTextContent("ago");
+  });
+
+  it("RTL-FR-HJEI: with no active item it stands at the active milestone", async () => {
+    put("r1", "working", 2, steps([milestone("Settle", "in_progress", item("Lock", "done")), milestone("Check", "pending")]));
+    await show(asks("work"), { question });
+    const at = screen.getByText("Settle").closest("li")!;
+    expect(at).toContainElement(card());
+    expect(at).toHaveAttribute("data-state", "asked");
+    // RTL-FR-WUSB: its one item is done, and it is open all the same.
+    expect(screen.getByText("Lock")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the turn gave no steps", null],
+    ["no step was active", steps([milestone("Settle", "done")])],
+  ])("RTL-FR-HJEI, RTL-FR-NXED: where %s it stands at the phase, with the time", async (_label, held) => {
+    if (held) put("r1", "working", 2, held);
+    await show(asks("work"), { question });
+    const work = screen.getByTestId("run-timeline-work");
+    expect(work).toContainElement(card());
+    expect(card().closest("[data-testid='run-timeline-milestone']")).toBeNull();
+    expect(work).toHaveTextContent("waiting for youasked 3 min ago");
+  });
+
+  it("RTL-FR-HJEI, RTL-FR-OWMG: the question of a review stands at the step of the review turn", async () => {
+    put("r1", "working", 2, steps([milestone("Work step", "in_progress")]));
+    put("r1", "review", 2, steps([milestone("Re-check", "in_progress", item("Look at the gate", "in_progress"))]));
+    await show(asks("review"), { question });
+    expect(screen.getByText("Look at the gate").closest("li")).toContainElement(card());
+    expect(screen.getByTestId("run-timeline-work")).not.toContainElement(card());
+    expect(screen.getAllByText("The form")).toHaveLength(1);
+  });
+
+  it("RTL-FR-HJEI: a review that gave no steps holds the question itself", async () => {
+    await show(asks("review"), { question });
+    expect(screen.getByTestId("run-timeline-review")).toContainElement(card());
+    expect(screen.getByTestId("run-timeline-review")).toHaveTextContent("asked 3 min ago");
+  });
+
+  it("RTL-FR-WUSB: the milestone that holds the question cannot be folded over it", async () => {
+    put("r1", "working", 2, steps([milestone("Settle", "in_progress", item("Gate", "in_progress"))]));
+    await show(asks("work"), { question });
+    const head = screen.getByRole("button", { name: /Settle/ });
+    await userEvent.click(head);
+    expect(head).toHaveAttribute("aria-expanded", "true");
+    expect(card()).toBeInTheDocument();
+  });
+
+  it("RTL-FR-NKIR: the line beside the timeline and the box of the strip bring the question into view", async () => {
+    const two = makeEscalation({ origin: "work" });
+    two.questions = [two.questions[0], { ...two.questions[0], position: 2 }];
+    const { container } = await show(asks("work", { escalation: two }), {
+      question,
+      side: <p>Paths</p>,
+      escalations: <p>Escalations</p>,
+    });
+    const line = screen.getByRole("button", { name: /Which unit should paging move by\?.*1 other/ });
+    const side = [...container.querySelector(".run-timeline__side")!.children];
+    expect(side.map((part) => part.textContent)).toEqual([
+      "Paths",
+      "Question open: Which unit should paging move by?and 1 other",
+      "Escalations",
+    ]);
+    await userEvent.click(line);
+    expect(scrolled).toHaveBeenLastCalledWith("question");
+    scrolled.mockClear();
+    await userEvent.click(screen.getByTestId("run-strip-pass-2"));
+    expect(scrolled).toHaveBeenLastCalledWith("question");
+  });
+
+  it("RTL-FR-THRT: after the answer the card and the line go", async () => {
+    const { change } = await show(asks("work"), { question });
+    await change(runAt("r1", "working", [revised(1), second]), { question: null });
+    expect(screen.queryByTestId("run-timeline-question")).toBeNull();
+    expect(screen.queryByTestId("run-open-question")).toBeNull();
+  });
+
+  it("RTL-FR-HJEI: a run that waits for another reason has no card", async () => {
+    await show(runAt("r1", "awaiting_author", [revised(1)]), { question });
+    expect(screen.queryByTestId("run-timeline-question")).toBeNull();
+  });
+});
+
 describe("another run", () => {
   it("RTL-FR-DMRK: a read of the run before that settles late draws nothing in this one", async () => {
     const late = deferred();
@@ -451,6 +571,20 @@ describe("the times", () => {
     expect(work).toHaveTextContent("updated 4 min ago");
     await act(async () => vi.advanceTimersByTimeAsync(1_000));
     expect(work).toHaveTextContent("updated 5 min ago");
+    expect(invoked.mock.calls.length).toBe(reads);
+  });
+
+  it("RTL-FR-QAMA, RTL-FR-NXED: while a question waits, its time advances with no read", async () => {
+    await show(
+      runAt("r1", "awaiting_author", undefined, {
+        escalation: makeEscalation({ raisedAt: "2026-09-06T09:05:00Z" }),
+      }),
+    );
+    const work = screen.getByTestId("run-timeline-work");
+    expect(work).toHaveTextContent("asked 3 min ago");
+    const reads = invoked.mock.calls.length;
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(work).toHaveTextContent("asked 4 min ago");
     expect(invoked.mock.calls.length).toBe(reads);
   });
 

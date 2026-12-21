@@ -13,6 +13,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 
 import { logDebug } from "../../logging";
 import {
+  askingPhase,
   conflictSteps,
   countSteps,
   openFindings,
@@ -27,6 +28,7 @@ import {
   type StepPlace,
 } from "../../state/graduation";
 import type { GraduationRun } from "../../types";
+import { Icon } from "../icons";
 import { bringIntoView } from "./bringIntoView";
 import { ConflictsLedger } from "./conflictsLedger";
 import { FindingsLedger } from "./findingsLedger";
@@ -40,15 +42,46 @@ import { useMinuteTick, usePastSteps, useRevision, useSteps } from "./useSteps";
 export interface RunTimelineProps {
   run: GraduationRun;
   onActivateStage: (stageId: string, pass?: number | null) => void;
-  /** What stands between the strip and the timeline: the steering, a question. */
+  /** What stands between the strip and the timeline: the steering. */
   between?: ReactNode;
-  /** RTL-FR-GIHW: the path lists and the Escalations log, after the ledgers. */
+  /** RTL-FR-GIHW: the path lists, after the ledgers. */
   side?: ReactNode;
+  /** RTL-FR-GIHW: the Escalations log, the last part of the side column. */
+  escalations?: ReactNode;
+  /** RTL-FR-HJEI: the answering surface of the question that waits, or null. */
+  question?: ReactNode;
   workDetail?: ReactNode;
   proof: ReactNode;
   end: ReactNode;
   mergeStep?: MergeStep;
   reviewProfile?: string | null;
+}
+
+/** RTL-FR-NKIR: names the card of the question. */
+const QUESTION_KEY = "question";
+
+/** RTL-FR-NKIR: the question that waits, in one line that leads to its card. */
+function OpenQuestion({ run, onReveal }: { run: GraduationRun; onReveal: () => void }) {
+  const questions = run.escalation?.questions ?? [];
+  if (questions.length === 0) return null;
+  const others = questions.length - 1;
+  const more = others === 0 ? "" : others === 1 ? ", and 1 other" : `, and ${others} others`;
+  return (
+    <button
+      type="button"
+      className="run-ledger__open"
+      title={questions[0].question}
+      data-testid="run-open-question"
+      onClick={onReveal}
+    >
+      <Icon.Diamond size={12} />
+      <span className="run-ledger__text">
+        <span className="sr-only">Question open: </span>
+        {questions[0].question}
+      </span>
+      {more && <span className="run-ledger__meta">{more.slice(2)}</span>}
+    </button>
+  );
 }
 
 /** RTL-FR-PEZC, RTL-FR-LILR: what to bring into view, and how often asked. */
@@ -65,6 +98,8 @@ export function RunTimeline({
   onActivateStage,
   between,
   side,
+  escalations,
+  question,
   workDetail,
   proof,
   end,
@@ -78,10 +113,13 @@ export function RunTimeline({
     () => (pass === null ? null : { phaseId: "working" as const, pass }),
     [pass],
   );
+  const asking = askingPhase(run);
   const reviewTurn = useMemo(
     () =>
-      pass !== null && run.state === "reviewing" ? { phaseId: "review" as const, pass } : null,
-    [pass, run.state],
+      pass !== null && (run.state === "reviewing" || asking === "review")
+        ? { phaseId: "review" as const, pass }
+        : null,
+    [pass, run.state, asking],
   );
   // RTL-FR-OWMG: the steps of the work turn also while the review reads it.
   const work = useSteps(run, workTurn);
@@ -90,7 +128,7 @@ export function RunTimeline({
   const { past, load } = usePastSteps(run.id);
   // Read here, so the line keeps its text when the active step moves.
   const progress = useProgressText(run);
-  const nowMs = useMinuteTick(!turnHasEnded(run));
+  const nowMs = useMinuteTick(!turnHasEnded(run) || asking !== null);
 
   const [openPasses, setOpenPasses] = useState<ReadonlySet<number>>(() => new Set());
   const [target, setTarget] = useState<Target | null>(null);
@@ -131,6 +169,10 @@ export function RunTimeline({
     else setOpen(which, true);
   };
   const openPass = (which: number) => {
+    if (which === pass && asking !== null) {
+      bring(QUESTION_KEY);
+      return;
+    }
     if (which === pass) {
       bring(entryKey(which, current?.review === "waiting" ? "work" : "review"));
       return;
@@ -173,6 +215,24 @@ export function RunTimeline({
     current?.verdict === "ready" || run.state === "completed",
   );
 
+  const raised = Date.parse(run.escalation?.raisedAt ?? "");
+  const asked =
+    asking === null
+      ? null
+      : {
+          phase: asking,
+          atMs: Number.isNaN(raised) ? null : raised,
+          card: (
+            <div
+              className="run-tl__question"
+              data-reveal={QUESTION_KEY}
+              data-testid="run-timeline-question"
+            >
+              {question}
+            </div>
+          ),
+        };
+
   return (
     <div className="run-timeline" ref={rootRef}>
       <PassStrip
@@ -206,6 +266,7 @@ export function RunTimeline({
           onActivateStage={onActivateStage}
           // GRU-FR-SOIJ: one progress line at most, of the selected run.
           nowLine={<ProgressText text={progress} />}
+          question={asked}
           workDetail={workDetail}
           reviewProfile={reviewProfile}
           proof={proof}
@@ -215,6 +276,10 @@ export function RunTimeline({
           <ConflictsLedger run={run} conflicts={conflicts} />
           <FindingsLedger findings={findings} speaking={speaking} onReveal={reveal} />
           {side}
+          {asking !== null && (
+            <OpenQuestion run={run} onReveal={() => bring(QUESTION_KEY)} />
+          )}
+          {escalations}
         </div>
       </div>
     </div>

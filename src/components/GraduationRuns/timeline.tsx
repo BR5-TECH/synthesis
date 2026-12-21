@@ -11,6 +11,7 @@
 import { useState, type ReactNode } from "react";
 
 import {
+  activePlace,
   carriedInto,
   endEntryState,
   endLabel,
@@ -66,6 +67,8 @@ export interface TimelineProps {
   /** RTL-FR-DARU: the task sentence and the check state of an apply run. */
   workDetail?: ReactNode;
   reviewProfile?: string | null;
+  /** RTL-FR-HJEI: the question of the run, at the phase whose turn asked. */
+  question?: { phase: PhaseKind; card: ReactNode; atMs: number | null } | null;
   /** RTL-FR-GJAC: the proof line, and what the end of the run holds. */
   proof: ReactNode;
   end: ReactNode;
@@ -185,6 +188,14 @@ export function Timeline(props: TimelineProps) {
   const spent = restsOnSpentBudget(run, views);
   // A run with no findings ledger counts what its last review gave.
   const standing = openFindings(run).length || (current ? reviewFindingCount(current) : 0);
+  // RTL-FR-NXED: the time of a question that stands at no step.
+  const askedAt = (phase: PhaseKind) => {
+    const { question } = props;
+    if (question?.phase !== phase || question.atMs === null) return null;
+    const read = phase === "work" ? props.work : props.review;
+    if (read && activePlace(read.steps)) return null;
+    return `asked ${minutesLabel(question.atMs, nowMs)} ago`;
+  };
   const log: LogOf = (stageId, name, pass) => (
     <LogControl
       run={run}
@@ -219,6 +230,7 @@ export function Timeline(props: TimelineProps) {
             meta={
               <>
                 {causeOf(current, "work")}
+                {askedAt("work")}
                 {current.work === "working" &&
                   props.work?.atMs != null &&
                   freshness(props.work.atMs, nowMs)}
@@ -243,7 +255,7 @@ export function Timeline(props: TimelineProps) {
             state={current.review}
             title={`Pass ${current.pass} · ${words.review}`}
             words={reviewStateWords(current)}
-            meta={causeOf(current, "review")}
+            meta={causeOf(current, "review") ?? askedAt("review")}
             reveal={entryKey(current.pass, "review")}
             log={log(PHASE_STAGE.review, `pass ${current.pass} ${words.review}`, current.pass)}
             testId="run-timeline-review"
@@ -255,6 +267,7 @@ export function Timeline(props: TimelineProps) {
               nowMs={nowMs}
               profile={props.reviewProfile}
               nowLine={props.nowLine}
+              question={props.question?.phase === "review" ? props.question : null}
             />
             <RecordText
               summary="What the next turn was told"
@@ -340,11 +353,14 @@ function CurrentSteps({
   nowMs,
   reveal,
   nowLine,
+  question,
 }: TimelineProps & { view: PassView }) {
   const live = run.state === "working";
   // RTL-FR-BEPU: with no active step, the line stands under the phase.
   const placed =
     live && work?.steps.milestones.some((m) => m.status === "in_progress" || m.items.some((i) => i.status === "in_progress"));
+  const asked = question?.phase === "work" ? question : null;
+  const place = work ? activePlace(work.steps) : null;
   const reason = work?.steps.planChange ?? revision?.planChange ?? null;
   return (
     <>
@@ -364,9 +380,11 @@ function CurrentSteps({
           before={revision?.before ?? null}
           reveal={reveal}
           nowLine={nowLine}
+          question={asked && place ? { ...asked, place } : null}
           label={`Steps of pass ${view.pass}`}
         />
       )}
+      {asked && !place && asked.card}
     </>
   );
 }

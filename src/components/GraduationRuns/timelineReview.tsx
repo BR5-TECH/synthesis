@@ -78,9 +78,19 @@ export interface ReviewBodyProps {
   profile?: string | null;
   /** RTL-FR-BEPU: the line that stands under the active step. */
   nowLine?: ReactNode;
+  /** RTL-FR-HJEI: the question that this review asked. */
+  question?: { card: ReactNode; atMs: number | null } | null;
 }
 
-export function ReviewBody({ run, view, steps, nowMs, profile, nowLine }: ReviewBodyProps) {
+export function ReviewBody({
+  run,
+  view,
+  steps,
+  nowMs,
+  profile,
+  nowLine,
+  question,
+}: ReviewBodyProps) {
   return (
     <>
       {profile && (
@@ -94,7 +104,9 @@ export function ReviewBody({ run, view, steps, nowMs, profile, nowLine }: Review
         <LiveReview run={run} view={view} steps={steps} nowMs={nowMs} nowLine={nowLine} />
       ) : view.review === "waiting" ? (
         <NotStarted run={run} />
-      ) : view.review === "question" ? null : (
+      ) : view.review === "question" ? (
+        <AskedReview view={view} steps={steps} nowMs={nowMs} question={question ?? null} />
+      ) : (
         <p className="run-tl__note">The review gave no verdict.</p>
       )}
     </>
@@ -110,6 +122,36 @@ function NotStarted({ run }: { run: GraduationRun }) {
         ? "Reads all of the work."
         : `Re-checks ${open === 1 ? "1 open finding" : `${open} open findings`}, then the rest of the work.`}
     </p>
+  );
+}
+
+/** RTL-FR-UUFI, RTL-FR-HJEI: a review that asked the author: its steps, and the question. */
+function AskedReview({
+  view,
+  steps,
+  nowMs,
+  question,
+}: {
+  view: PassView;
+  steps: TurnSteps | null;
+  nowMs: number;
+  question: ReviewBodyProps["question"] | null;
+}) {
+  const place = steps ? activePlace(steps) : null;
+  return (
+    <>
+      {steps && (
+        <StepList
+          steps={steps}
+          live={false}
+          nowMs={nowMs}
+          pass={-view.pass}
+          question={question && place ? { ...question, place } : null}
+          label={`Steps of the review of pass ${view.pass}`}
+        />
+      )}
+      {!place && question?.card}
+    </>
   );
 }
 

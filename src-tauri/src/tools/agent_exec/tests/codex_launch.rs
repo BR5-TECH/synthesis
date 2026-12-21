@@ -9,8 +9,7 @@ use crate::tools::agent_exec::descriptor::codex;
 const ACCESS_TOKEN: &str = "codex-access-FAKE-TEST-TOKEN-NOT-A-REAL-CREDENTIAL-0001";
 
 /// The instruction block that makes a scanned turn carry the reminder.
-const WITH_BLOCK: &str =
-    "Do the work.\n\n## Milestones\n\nSYNTHESIS_MILESTONE {\"event\":\"start\",\"index\":1}\n";
+const WITH_BLOCK: &str = "Do the work.\n\n## Milestones\n\nCall `update_milestones`.\n";
 
 /// A Codex harness verified in the `access_token` mode.
 fn token_harness() -> Harness {
@@ -204,9 +203,9 @@ fn every_codex_turn_mounts_the_same_launch_files_directory() {
     assert_eq!(siblings.len(), 1, "{siblings:?}");
 }
 
-/// EAC-FR-BOXF, EAC-FR-WBIF, CDX-FR-OQVA, CDX-FR-WJZY — a scanned turn whose instruction holds the
-/// block carries the reminder hook, which prints the reminder file; a plain turn carries no hook.
-/// Claude Code declares no launch files, so its launch has no such mount.
+/// EAC-FR-BOXF, EAC-FR-WBIF, EAC-FR-AXJP, CDX-FR-OQVA, CDX-FR-WJZY — a turn with the served tools
+/// whose instruction holds the block carries the reminder hook, which runs the reminder script of
+/// the launch files; a turn without the block carries no hook. Claude Code mounts the same script.
 #[test]
 fn a_milestone_turn_gets_the_reminder_hook_and_a_plain_turn_does_not() {
     let harness = harness_for("codex");
@@ -219,10 +218,9 @@ fn a_milestone_turn_gets_the_reminder_hook_and_a_plain_turn_does_not() {
     assert_eq!(argv[at + 2], codex::reminder_hook_override());
     assert_eq!(argv.last().map(String::as_str), Some("-"));
     let dir = launch_files_mount(&recorded).expect("mounted").source;
-    let printed =
-        std::fs::read_to_string(std::path::Path::new(&dir).join("milestone-reminder.json"))
-            .expect("the reminder file");
-    assert_eq!(printed, codex::milestone_reminder_output());
+    let script = std::fs::read_to_string(std::path::Path::new(&dir).join("milestone-reminder.sh"))
+        .expect("the reminder script");
+    assert_eq!(script, super::super::milestone::reminder_script());
 
     let runtime = codex_runtime();
     run(&harness, runtime.clone(), task("go")).expect("runs");
@@ -233,7 +231,11 @@ fn a_milestone_turn_gets_the_reminder_hook_and_a_plain_turn_does_not() {
     let claude = harness_for("claude_code");
     let runtime = RecordingRuntime::replying(&valid_claude_stdout());
     run(&claude, runtime.clone(), task(WITH_BLOCK)).expect("runs");
-    assert!(launch_files_mount(&runtime.only_run()).is_none());
+    let claude_dir = launch_files_mount(&runtime.only_run()).expect("mounted").source;
+    let script =
+        std::fs::read_to_string(std::path::Path::new(&claude_dir).join("milestone-reminder.sh"))
+            .expect("the reminder script");
+    assert_eq!(script, super::super::milestone::reminder_script());
 }
 
 /// EAC-FR-40, EAC-FR-BOXF — a supplied bundle that overlaps the launch-files directory is

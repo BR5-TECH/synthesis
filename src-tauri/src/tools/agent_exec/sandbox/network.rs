@@ -23,11 +23,19 @@ pub(super) fn policy(spec: &SandboxSpec) -> Result<NetworkPolicy, String> {
     }
     let allowed = spec.network.allowed.clone();
     let gateway = spec.network.gateway_addresses.clone();
+    let served_port = spec.network.served_port;
     NetworkPolicy::builder()
         .default_egress(NetworkAction::Deny)
         .default_ingress(NetworkAction::Allow)
         // DNS through the sandbox gateway stays allowed.
         .egress(|r| r.udp().tcp().port(53).allow_host())
+        // EAC-FR-RIUD: the agent MCP endpoint of this machine, one TCP port.
+        .egress(move |r| {
+            if let Some(port) = served_port {
+                r.tcp().port(port).allow_host();
+            }
+            r
+        })
         .egress(move |r| {
             for host in &allowed {
                 match host {
@@ -72,6 +80,7 @@ mod tests {
                 block_local_network: block,
                 allowed,
                 gateway_addresses: Vec::new(),
+                served_port: None,
             },
             docker_daemon: false,
         }
@@ -95,6 +104,24 @@ mod tests {
         assert_eq!(rules[0]["ports"][0]["start"], 53);
         assert_eq!(rules[1]["destination"]["group"], "public");
         assert_eq!(rules[1]["action"], "allow");
+    }
+
+    // EAC-FR-RIUD, EAC-FR-CGCE: with the block switch on, the port of the
+    // agent MCP endpoint is allowed on this machine, after DNS and before the
+    // public rule. With the switch off, nothing is denied.
+    #[test]
+    fn the_endpoint_port_is_allowed_on_this_machine() {
+        let mut blocked = spec(true, Vec::new());
+        blocked.network.served_port = Some(40123);
+        let stated = rules(&policy(&blocked).unwrap());
+        assert_eq!(stated.len(), 3, "{stated:?}");
+        assert_eq!(stated[1]["destination"]["group"], "host");
+        assert_eq!(stated[1]["ports"][0]["start"], 40123);
+        assert_eq!(stated[1]["action"], "allow");
+        let mut open = spec(false, Vec::new());
+        open.network.served_port = Some(40123);
+        let allowed = policy(&open).unwrap();
+        assert_eq!(serde_json::to_value(&allowed).unwrap()["default_egress"], "allow");
     }
 
     // EAC-FR-DMYB: each allowed host becomes an allow rule before the public

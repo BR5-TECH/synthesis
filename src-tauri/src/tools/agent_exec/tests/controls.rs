@@ -107,6 +107,7 @@ fn a_directory_outside_the_allowlist_is_refused_by_the_guard() {
             activity: None,
             durable_output: None,
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ))
     .unwrap_err();
@@ -177,6 +178,7 @@ fn an_unmountable_directory_is_refused_through_the_executor() {
             activity: None,
             durable_output: None,
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ))
     .unwrap_err();
@@ -259,6 +261,7 @@ fn an_a2a_backend_of_another_major_version_is_refused_before_launch() {
             activity: None,
             durable_output: None,
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ))
     .unwrap_err();

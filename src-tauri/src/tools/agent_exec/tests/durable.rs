@@ -71,6 +71,7 @@ fn run_keeping(
             activity: None,
             durable_output: Some(durable),
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ))
 }
@@ -144,6 +145,7 @@ fn the_excluded_kinds_stay_out_of_the_durable_sink_and_in_the_live_one() {
             activity: Some(live.clone()),
             durable_output: Some(durable.clone()),
             supplementary_mount: None,
+            milestone_seed: None,
         },
     ))
     .expect("runs");

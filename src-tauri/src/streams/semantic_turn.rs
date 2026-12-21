@@ -230,6 +230,7 @@ async fn execute<R: tauri::Runtime>(
         // it does reaches the same panel every other turn's work reaches.
         activity: update_activity_sink(app, attempt_id),
         durable_output: None,
+        milestone_seed: None,
     };
     // OPU-FR-RFFH: a semantic rebase turn gives no plan update.
     dispatch

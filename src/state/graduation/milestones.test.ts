@@ -1,11 +1,26 @@
 import { describe, expect, it } from "vitest";
 
 import { makeLogs, makeRun } from "../../test/graduationFixtures";
-import { currentTurnOf, milestonesFrom, turnHasEnded } from "./milestones";
+import {
+  currentTurnOf,
+  foldedCount,
+  milestoneStateLabel,
+  milestonesFromSnapshot,
+  minutesLabel,
+  nowOfSnapshot,
+  turnHasEnded,
+} from "./milestones";
+import type { Milestone } from "./milestones";
 
-const plan = (...titles: string[]) => JSON.stringify({ event: "plan", milestones: titles });
-const start = (index: number) => JSON.stringify({ event: "start", index });
-const done = (index: number) => JSON.stringify({ event: "done", index });
+const SINCE = "2026-12-21T10:00:00Z";
+
+/** One snapshot of the milestone tool (MLT-FR-QXAY). */
+const snapshot = (items: Array<[string, string]>, now: string | null = null) =>
+  JSON.stringify({
+    event: "milestones",
+    milestones: items.map(([title, status]) => ({ title, status, since: SINCE })),
+    now,
+  });
 
 describe("the current turn of a run", () => {
   it("GRU-FR-TBNE, GRU-FR-RVEQ: a working or reviewing run is on the phase it is in and the pass of its checkpoint", () => {
@@ -42,123 +57,100 @@ describe("the current turn of a run", () => {
 });
 
 describe("the states of the milestones", () => {
-  it("GRU-FR-NKDU: no valid plan gives no list", () => {
-    expect(milestonesFrom([], false)).toBeNull();
-    expect(milestonesFrom([start(1), done(1)], false)).toBeNull();
-    expect(milestonesFrom([plan()], false)).toBeNull();
+  it("GRU-FR-NKDU, GRU-FR-ELDK: a summary that is no snapshot, or an empty one, gives no list", () => {
+    for (const summary of [
+      "",
+      "not json",
+      "[]",
+      JSON.stringify({ event: "plan", milestones: ["A"] }),
+      JSON.stringify({ event: "start", index: 1 }),
+      snapshot([]),
+      JSON.stringify({ event: "milestones", milestones: [{ title: "A", status: "late" }] }),
+      JSON.stringify({ event: "milestones", milestones: [{ title: " ", status: "done" }] }),
+      JSON.stringify({ event: "milestones", milestones: "A" }),
+    ]) {
+      expect(milestonesFromSnapshot(summary, false), summary).toBeNull();
+    }
   });
 
-  it("GRU-FR-CYDK: a milestone is pending, active, or done", () => {
-    const states = milestonesFrom([plan("A", "B", "C"), start(1), done(1), start(2)], false);
-    expect(states).toEqual([
-      { title: "A", state: "done" },
-      { title: "B", state: "active" },
-      { title: "C", state: "pending" },
-    ]);
-  });
-
-  it("GRU-FR-CYDK: a done marker without a start marker makes the milestone done", () => {
-    expect(milestonesFrom([plan("A", "B"), done(2)], false)?.map((m) => m.state)).toEqual([
-      "pending",
-      "done",
-    ]);
-  });
-
-  it("GRU-FR-FHLE: once the turn has ended, each milestone that is not done is unknown", () => {
-    const states = milestonesFrom([plan("A", "B", "C"), start(1), done(1), start(2)], true);
-    expect(states?.map((m) => m.state)).toEqual(["done", "unknown", "unknown"]);
-  });
-
-  it("GRU-FR-PZGA, GRU-FR-BXMS, GRU-FR-ELDK: a bad record is ignored and a later plan starts the list over", () => {
-    const states = milestonesFrom(
-      [
-        start(1),
-        "not json",
-        "[]",
-        JSON.stringify({ event: "plan", milestones: [] }),
-        JSON.stringify({ event: "start", index: 0 }),
-        JSON.stringify({ event: "start", index: "1" }),
-        plan("A", "B"),
-        plan("Other"),
-        done(7),
-        done(1),
-        start(1),
-      ],
+  it("GRU-FR-PZGA, GRU-FR-CYDK: a snapshot is the whole list, in its order, with one state each", () => {
+    const view = milestonesFromSnapshot(
+      snapshot(
+        [
+          ["A", "done"],
+          ["B", "in_progress"],
+          ["C", "in_progress"],
+          ["D", "skipped"],
+          ["E", "pending"],
+        ],
+        "Doing B",
+      ),
       false,
     );
-    expect(states).toEqual([{ title: "Other", state: "done" }]);
+    expect(view?.milestones.map((m) => [m.title, m.state])).toEqual([
+      ["A", "done"],
+      ["B", "active"],
+      ["C", "active"],
+      ["D", "skipped"],
+      ["E", "pending"],
+    ]);
+    expect(view?.now).toBe("Doing B");
+    expect(view?.milestones[0].sinceMs).toBe(Date.parse(SINCE));
   });
 
-  it("GRU-FR-PZGA: a plan of a later call replaces the plan and resets every milestone to pending", () => {
-    const states = milestonesFrom(
-      [plan("A", "B"), start(1), done(1), start(2), plan("C", "D", "E")],
-      false,
+  it("GRU-FR-FHLE: once the turn has ended, each milestone that is neither done nor skipped is unknown", () => {
+    const view = milestonesFromSnapshot(
+      snapshot([
+        ["A", "done"],
+        ["B", "in_progress"],
+        ["C", "skipped"],
+        ["D", "pending"],
+      ]),
+      true,
     );
-    expect(states).toEqual([
-      { title: "C", state: "pending" },
-      { title: "D", state: "pending" },
-      { title: "E", state: "pending" },
-    ]);
+    expect(view?.milestones.map((m) => m.state)).toEqual(["done", "unknown", "skipped", "unknown"]);
   });
 
-  it("GRU-FR-PZGA, GRU-FR-JDZX: a start marker after a later plan counts against that plan alone", () => {
-    const states = milestonesFrom(
-      [plan("A", "B"), start(1), done(1), plan("C", "D", "E"), start(2)],
-      false,
-    );
-    expect(states).toEqual([
-      { title: "C", state: "done" },
-      { title: "D", state: "active" },
-      { title: "E", state: "pending" },
-    ]);
+  it("GRU-FR-NPQY: the `now` of a snapshot, and none where it is blank or absent", () => {
+    expect(nowOfSnapshot(snapshot([["A", "pending"]], "Reading"))).toBe("Reading");
+    expect(nowOfSnapshot(snapshot([["A", "pending"]], "  "))).toBeNull();
+    expect(nowOfSnapshot(snapshot([["A", "pending"]]))).toBeNull();
+    expect(nowOfSnapshot("not json")).toBeNull();
   });
 
-  it("GRU-FR-JDZX: a start marker makes each earlier milestone done, without a done marker", () => {
-    const states = milestonesFrom([plan("A", "B", "C", "D"), start(1), start(4)], false);
-    expect(states).toEqual([
-      { title: "A", state: "done" },
-      { title: "B", state: "done" },
-      { title: "C", state: "done" },
-      { title: "D", state: "active" },
-    ]);
-  });
-
-  it("GRU-FR-JDZX: a start marker leaves the later milestones as they are", () => {
-    const states = milestonesFrom([plan("A", "B", "C"), done(3), start(2)], false);
-    expect(states?.map((m) => m.state)).toEqual(["done", "active", "done"]);
-  });
-
-  it("GRU-FR-JDZX, GRU-FR-BXMS: an earlier start after a later one changes nothing", () => {
-    const states = milestonesFrom([plan("A", "B", "C"), start(3), start(1), done(2)], false);
-    expect(states?.map((m) => m.state)).toEqual(["done", "done", "active"]);
-  });
-
-  it("GRU-FR-JDZX, GRU-FR-BXMS: a start outside the plan, or before it, implies nothing", () => {
-    expect(milestonesFrom([plan("A", "B", "C"), start(5)], false)?.map((m) => m.state)).toEqual([
-      "pending",
-      "pending",
-      "pending",
-    ]);
-    expect(milestonesFrom([start(3), plan("A", "B", "C")], false)?.map((m) => m.state)).toEqual([
-      "pending",
-      "pending",
-      "pending",
-    ]);
-  });
-
-  it("GRU-FR-JDZX, GRU-FR-BXMS: a start for a milestone that is already done implies nothing", () => {
+  it("GRU-FR-CYDK: each state has its word", () => {
     expect(
-      milestonesFrom([plan("A", "B", "C"), done(2), start(2)], false)?.map((m) => m.state),
-    ).toEqual(["pending", "done", "pending"]);
+      (["pending", "active", "done", "skipped", "unknown"] as const).map(milestoneStateLabel),
+    ).toEqual(["Pending", "Active", "Done", "Skipped", "Unknown"]);
+  });
+});
+
+describe("the times of the list", () => {
+  it("GRU-FR-PCRJ, GRU-FR-VZTD: a span is in whole minutes, under one minute says so", () => {
+    expect(minutesLabel(0, 59_999)).toBe("under 1 min");
+    expect(minutesLabel(0, 60_000)).toBe("1 min");
+    expect(minutesLabel(0, 12 * 60_000 + 59_000)).toBe("12 min");
+    expect(minutesLabel(0, 60 * 60_000)).toBe("1 h");
+    expect(minutesLabel(0, 95 * 60_000)).toBe("1 h 35 min");
+    expect(minutesLabel(10_000, 0)).toBe("under 1 min");
+  });
+});
+
+describe("the fold of a long list", () => {
+  const list = (states: Milestone["state"][]): Milestone[] =>
+    states.map((state, at) => ({ title: `M${at}`, state, sinceMs: null }));
+
+  it("GRU-FR-PAQZ: a list of 8 or fewer folds nothing", () => {
+    expect(foldedCount(list(Array(8).fill("done")))).toBe(0);
   });
 
-  it("GRU-FR-JDZX, GRU-FR-FHLE: once the turn has ended, the implied milestones stay done", () => {
-    const states = milestonesFrom([plan("A", "B", "C"), start(3)], true);
-    expect(states?.map((m) => m.state)).toEqual(["done", "done", "unknown"]);
-  });
-
-  it("GRU-FR-BXMS: a start marker for a milestone that is already done changes nothing", () => {
-    const states = milestonesFrom([plan("A"), done(1), start(1)], false);
-    expect(states).toEqual([{ title: "A", state: "done" }]);
+  it("GRU-FR-PAQZ: a longer list folds its leading done and skipped milestones", () => {
+    expect(
+      foldedCount(
+        list(["done", "skipped", "done", "active", "done", "pending", "pending", "pending", "pending"]),
+      ),
+    ).toBe(3);
+    expect(foldedCount(list(Array(9).fill("pending")))).toBe(0);
+    expect(foldedCount(list(Array(9).fill("done")))).toBe(9);
   });
 });

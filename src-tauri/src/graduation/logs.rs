@@ -24,6 +24,7 @@ use super::observability::GraduationVisualStage;
 use super::{GraduationInterruptionReason, GraduationRun};
 
 pub mod index;
+pub mod milestone_seed;
 pub mod read;
 pub mod records;
 pub mod writer;

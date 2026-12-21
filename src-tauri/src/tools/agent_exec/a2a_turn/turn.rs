@@ -227,9 +227,6 @@ impl<S: LogSink + Clone + Send + Sync + 'static> Follow<'_, S> {
                 let emitter = self.emitter;
                 emitter.set_context("task_id", self.view.task_id.as_deref().unwrap_or_default());
                 emitter.set_context("state", self.view.state.as_deref().unwrap_or_default());
-                if let Some(text) = &observed.text {
-                    emitter.scan_message(&format!("{text}\n"));
-                }
                 emitter.emit(CHANNEL_AGENT, observed.kind, &observed.summary, &payload_of(&result));
                 true
             }
@@ -381,7 +378,6 @@ where
             plan.backend_id.clone(),
             TRANSPORT,
             stop.clone(),
-            request.turn_kind.announces_milestones(),
         )
         .with_activity_method("stream"),
     );
@@ -508,7 +504,6 @@ where
         },
     )
     .await;
-    emitter.flush_message();
     if end == StreamEnd::Stopped {
         cancel(&mut client, &follow.view, emitter, collaborators.a2a_cancel_grace).await;
     }

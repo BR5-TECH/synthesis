@@ -436,7 +436,13 @@ fn eac_ts_xbkr_the_turn_kind_selects_the_model_and_the_effort_and_nothing_else()
             }
             // The session identifier is generated per launch (CCP-FR-16), so it
             // is no more one of the kind's decisions than the model is not.
-            if arg == "--model" || arg == "--effort" || arg == "--session-id" {
+            // EAC-FR-HRTK: the served tools are the third thing the kind
+            // decides.
+            if arg == "--model"
+                || arg == "--effort"
+                || arg == "--session-id"
+                || arg == "--mcp-config"
+            {
                 skip = true;
                 continue;
             }
@@ -623,6 +629,7 @@ fn eac_ts56_a_semantic_rebase_execution_writes_no_content_into_the_log() {
             supplementary_mount: Some(SupplementaryMount::SemanticRebaseArtifact {
                 host_path: bundle,
             }),
+            milestone_seed: None,
         },
     ));
     let ours = records_for_container(&container_of(&runtime));

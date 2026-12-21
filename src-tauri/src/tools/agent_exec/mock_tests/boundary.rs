@@ -96,6 +96,7 @@ fn concurrent_launches_over_real_processes_stay_separate() {
                     activity: None,
                     durable_output: None,
                     supplementary_mount: None,
+                    milestone_seed: None,
                 },
             ),
             two.execute_agent_cli(
@@ -114,6 +115,7 @@ fn concurrent_launches_over_real_processes_stay_separate() {
                     activity: None,
                     durable_output: None,
                     supplementary_mount: None,
+                    milestone_seed: None,
                 },
             )
         )

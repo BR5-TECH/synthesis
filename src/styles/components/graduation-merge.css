@@ -87,6 +87,35 @@
   min-width: 0;
 }
 .graduation__milestones-head { margin: 0; }
+/* GRU-FR-VZTD: the heading, and beside it the count and the freshness. */
+.graduation__milestones-top {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  min-width: 0;
+}
+.graduation__milestones-meta {
+  font-size: var(--fs-ui-xs);
+  color: var(--fg-3);
+}
+/* GRU-FR-PAQZ: the fold of the leading done milestones of a long list. It
+   lines up with the titles, after the column of state words. */
+.graduation__milestones-fold {
+  align-self: flex-start;
+  margin: 4px 0 0 calc(6ch + var(--sp-2));
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-ui-xs);
+  color: var(--fg-2);
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.graduation__milestones-fold:hover { color: var(--fg-1); }
+.graduation__milestones-fold:focus-visible { outline: none; box-shadow: var(--shadow-focus); border-radius: 2px; }
 .graduation__milestones-rows {
   list-style: none;
   margin: 4px 0 0;
@@ -113,6 +142,20 @@
 .graduation__milestone[data-state="active"] .graduation__milestone-state { color: var(--accent); }
 .graduation__milestone[data-state="done"] .graduation__milestone-state { color: var(--ok); }
 .graduation__milestone[data-state="unknown"] .graduation__milestone-title { font-style: italic; }
+/* GRU-FR-CYDK: a skipped milestone is work the agent chose not to do. */
+.graduation__milestone[data-state="skipped"] .graduation__milestone-title {
+  text-decoration: line-through;
+  text-decoration-color: var(--fg-3);
+}
+/* GRU-FR-PCRJ: how long the active milestone has been active. */
+.graduation__milestone-time {
+  flex: none;
+  margin-left: auto;
+  padding-left: var(--sp-2);
+  font-size: var(--fs-ui-xs);
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
 
 /* GRU-FR-SOIJ: the agent's newest progress sentence, on one line, under the
    milestone list. The label lines up with the state words of the list. */

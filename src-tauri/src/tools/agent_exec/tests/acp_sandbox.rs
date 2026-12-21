@@ -122,6 +122,7 @@ fn run_vm_turn(
         activity: Some(activity.clone()),
         durable_output: None,
         supplementary_mount: None,
+        milestone_seed: None,
     };
     let executor = AgentCliExecutor::new(RecordingRuntime::replying(""))
         .with_session_state_root(harness.sessions_root())
@@ -250,6 +251,7 @@ fn a_scoped_remote_turn_runs_its_commands_in_the_scope_vm() {
         activity: None,
         durable_output: None,
         supplementary_mount: None,
+        milestone_seed: None,
     };
     let executor = AgentCliExecutor::new(RecordingRuntime::replying(""))
         .with_session_state_root(harness.sessions_root())

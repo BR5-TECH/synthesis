@@ -25,6 +25,7 @@ The single seam through which a graduation run reaches an execution agent, and t
    - *Why:* an accepted answer starts a turn, and a run that is not at rest for the author can have a turn of its own that runs.
 13. **GXD-FR-XPUR** An answered escalation goes into the **phase that asked**, and the pass does not advance. A work turn's answers resume the vendor's session where it can, and go into a fresh work turn where it cannot. A review turn's answers go into a fresh review turn that resumes no session, and are cleared once it returns a readable verdict. A correction turn resumes the session of the turn it corrects, a review turn's included (per `../ai/GRL-graduation-loop.md` GRL-FR-QKDC).
 14. **GXD-FR-IOZU** Every dispatch carries an activity sink bound to the run, so what the agent does reaches the run it is doing it for (per `AGV-agent-activity.md`), and a durable activity sink bound to the run, the turn's producer, and the turn's pass (per `GRS-graduation-run-log-storage.md`). The executor receives both sinks and never a run identifier.
+14. **GXD-FR-XEFV** Every dispatch of a `work`, `review`, `merge_work`, or `merge_review` turn carries a milestone seed: the milestone snapshot of the newest `milestone` record of the turn's phase and pass in the run's activity stream (per `GRS-graduation-run-log-storage.md`), or none where there is no such record or it does not read as a snapshot (per `../tools/EAC-execute-agent-cli.md` EAC-FR-MGZO).
 23. **GXD-FR-MMFM** A turn whose durable sink failed returns the executor's `DurableOutputFailed` (per `../tools/EAC-execute-agent-cli.md` EAC-FR-ZVRP) and rests the run `interrupted` with the reason `log_persistence_failed`. This reason takes precedence over the `cancelled` outcome the stopped container reports (per `../ai/GLG-graduation-loop-logging.md` GLG-FR-UCRL).
 15. **GXD-FR-CYIW** Every dispatch of a run that has a source draft is attributed: the operation's interval and every provider-reported usage record are appended against that draft when the turn ends (per `GRD-graduation.md` GRD-FR-NHRY). A merge run has no source draft, so its dispatches are attributed to no draft. The dispatches of an OpenSpec change run are attributed to its change (per `OCR-openspec-change-runs.md` OCR-FR-XIBE).
 15. **GXD-FR-KOEX** A run to which the proof step applies dispatches one `proof` turn after the commit of a `ready` review (per `POD-proof-of-delivery.md` POD-FR-JUWC). Its execution directory is the working copy that holds the committed work. The executor resolves the vendor, the model, and the effort of a `proof` turn with the settings of the `work` kind.
@@ -81,6 +82,7 @@ GraduationTurnRequest {
   task,                      // AgentTaskRequest carrying GraduationTaskInput
   supplementary_mount?,      // the rebase bundle, for semantic_rebase alone; a merge turn has none
   sandbox_scope?,            // the run's queue (GXD-FR-SHNW); absent for semantic_rebase
+  milestone_seed?,           // the newest milestone state of the turn's phase and pass (GXD-FR-XEFV)
   cancellation,
   activity_sink,
   durable_output_sink        // the run's durable activity sink (GXD-FR-IOZU)

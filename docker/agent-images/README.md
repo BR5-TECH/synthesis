@@ -74,7 +74,8 @@ application's, performed on the host where the whole repository is reachable.
   `/opt/ms-playwright`. See below.
 - **Toolchains** — Rust, pnpm, the TypeScript compiler, the `task` runner,
   `cargo-nextest`, and the OpenSpec CLI, each at a pinned version (AVI-FR-17,
-  AVI-FR-NEGK, AVI-FR-PBVT, AVI-FR-RZFR). See below.
+  AVI-FR-NEGK, AVI-FR-PBVT, AVI-FR-RZFR), and `tmux` from the package archive
+  of the base (AVI-FR-HKWD). See below.
 
 ### The toolchains
 
@@ -90,6 +91,7 @@ describe an edit, which is the same gap the missing browser was.
 | go-task — `task` (AVI-FR-NEGK) | `ARG TASK_VERSION` | `/usr/local/bin/task` |
 | `cargo-nextest` (AVI-FR-PBVT) | `ARG NEXTEST_VERSION` | `/usr/local/bin/cargo-nextest` |
 | `mold` linker (AVI-FR-NFFO) | the package archive of the pinned base | `/usr/bin/mold`, with the wrapper `/usr/local/bin/cc-mold` |
+| `tmux` 3.2 or later (AVI-FR-HKWD) | the package archive of the pinned base | `/usr/bin/tmux` |
 | OpenSpec CLI — `openspec` (AVI-FR-RZFR) | `ARG OPENSPEC_VERSION`, the npm package `@fission-ai/openspec` | npm global |
 
 Cargo links every Linux target through `mold` (AVI-FR-NFFO). A check compiles one changed
@@ -332,7 +334,7 @@ That last sentence holds only once a digest has been recorded. While an entry
 in `manifest.toml` carries the all-zero sentinel, there is no digest to pin to,
 so the executor addresses that image by its `image_ref` — repository **and
 tag** — and the tag it names is the CLI version with a build revision after it
-(`2.1.325-1`), not the version `task docker` resolves. The two are different tags, and `task docker` does not build the one
+(`2.1.325-2`), not the version `task docker` resolves. The two are different tags, and `task docker` does not build the one
 the application launches.
 
 So on a machine running an unpublished image, the tag the executor asks for is

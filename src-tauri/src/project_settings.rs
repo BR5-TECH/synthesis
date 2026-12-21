@@ -29,6 +29,7 @@ use crate::project::ProjectState;
 
 pub mod agent_environment;
 pub mod ai_image_checks;
+pub mod build_folders;
 pub mod build_seam;
 pub mod concurrency;
 pub mod delivery_settings;
@@ -46,6 +47,7 @@ pub mod openspec_mode;
 pub mod public_store;
 pub mod publication_remote;
 pub mod publication_settings;
+pub use build_folders::read_build_folders;
 pub use concurrency::GraduationConcurrency;
 pub use delivery_settings::*;
 pub use docker_in_docker::*;

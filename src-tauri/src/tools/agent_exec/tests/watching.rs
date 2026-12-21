@@ -740,6 +740,7 @@ fn a_run_that_times_out_ends_with_a_line_naming_the_limit_it_reached() {
         socket_group: StdMutex::new(None),
         socket_probes: StdMutex::new(Vec::new()),
         socket_cancels_seen: StdMutex::new(Vec::new()),
+        volumes: Default::default(),
     });
     let sink = Arc::new(CollectedActivity::default());
     let mut request = task("go");

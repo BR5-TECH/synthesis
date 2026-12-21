@@ -26,6 +26,20 @@ impl BindMount {
     }
 }
 
+/// EAC-FR-BRBW: one Docker volume over a folder of the container, always
+/// read/write.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VolumeMount {
+    pub name: String,
+    pub target: String,
+}
+
+impl VolumeMount {
+    fn as_argument(&self) -> String {
+        format!("type=volume,source={},target={}", self.name, self.target)
+    }
+}
+
 /// EAC-FR-10 / EAC-FR-39: one container launch, described whole.
 ///
 /// Every field is a named constant, a field of the vendor's descriptor, or the
@@ -46,6 +60,9 @@ pub struct ContainerSpec {
     /// directory's own host path, or [`WORKSPACE_TARGET`] in the fallback shape.
     pub workdir: String,
     pub mounts: Vec<BindMount>,
+    /// EAC-FR-BRBW: the build folders, each on its volume. Empty for a launch
+    /// that uses none.
+    pub volumes: Vec<VolumeMount>,
     /// EAC-FR-DKRS: supplementary groups. Empty unless Docker-in-Docker is
     /// enabled, when it holds the group of the Docker socket.
     pub groups: Vec<u32>,
@@ -114,6 +131,10 @@ impl ContainerSpec {
         for mount in &self.mounts {
             args.push("--mount".into());
             args.push(mount.as_argument());
+        }
+        for volume in &self.volumes {
+            args.push("--mount".into());
+            args.push(volume.as_argument());
         }
         // EAC-FR-DKRS: the socket's group, so the non-root user can use it.
         for group in &self.groups {

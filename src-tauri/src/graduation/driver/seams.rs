@@ -120,6 +120,8 @@ struct LaunchParts<'a> {
     integrations: tauri::State<'a, crate::agentic::AgenticIntegrations>,
     fs: Arc<crate::fs::FsAccess>,
     docker_in_docker: crate::tools::agent_exec::DockerInDockerLaunch,
+    /// EAC-FR-BRBW: read from the project's own root, as the images are.
+    build_folders: Vec<String>,
     images: crate::tools::agent_exec::ProjectVendorImages,
     devcontainer: Option<Result<crate::tools::agent_exec::DevcontainerLaunch, String>>,
 }
@@ -164,12 +166,21 @@ impl<'a> LaunchParts<'a> {
         // vendor images nor its Docker-in-Docker settings.
         let devcontainer =
             crate::tools::agent_exec::project_devcontainer_launch(&project_root, &store);
+        let build_folders = crate::project_settings::read_build_folders(&project_root);
         let (mut docker_in_docker, images) =
             crate::tools::agent_exec::project_launch_inputs(project_root);
         if devcontainer.is_some() {
             docker_in_docker = Default::default();
         }
-        Ok(LaunchParts { store, integrations, fs, docker_in_docker, images, devcontainer })
+        Ok(LaunchParts {
+            store,
+            integrations,
+            fs,
+            docker_in_docker,
+            build_folders,
+            images,
+            devcontainer,
+        })
     }
 
     fn context<'b>(&'b self, project_key: &'b str) -> LaunchContext<'b> {
@@ -180,6 +191,7 @@ impl<'a> LaunchParts<'a> {
             fs: &self.fs,
             images: &self.images,
             docker_in_docker: self.docker_in_docker.clone(),
+            build_folders: &self.build_folders,
             devcontainer: self.devcontainer.clone(),
         }
     }

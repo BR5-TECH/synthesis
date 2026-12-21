@@ -471,6 +471,7 @@ fn the_work_instructions_record_the_full_checks_once() {
             "After your last edit",
             "Run each full check as a command of its own",
             "invent none",
+            "its build, its tests, its type check, its linter, its specification check",
         ] {
             assert!(text.contains(needed), "{name} does not say `{needed}`");
         }

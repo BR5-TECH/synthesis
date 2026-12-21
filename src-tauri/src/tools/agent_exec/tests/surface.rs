@@ -332,6 +332,7 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
         fs: &fs,
         images: &TEST_IMAGES,
         docker_in_docker: Default::default(),
+        build_folders: &[],
         devcontainer: None,
     };
 
@@ -389,6 +390,7 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
         fs: &harness.fs,
         images: &TEST_IMAGES,
         docker_in_docker: Default::default(),
+        build_folders: &[],
         devcontainer: None,
     };
     let runtime = RecordingRuntime::replying("");

@@ -60,6 +60,8 @@ pub use live_turn::{
 
 // The parts this file was split into. They hold no surface of their own: every
 // item they carry is named through this module, exactly as before.
+mod build_folders;
+mod container_run;
 mod credential;
 mod devcontainer_launch;
 pub mod devcontainer_pool;
@@ -613,6 +615,9 @@ pub struct LaunchContext<'a> {
     /// application before the container exists. A task field, an instruction or
     /// an agent output has no route into it.
     pub docker_in_docker: DockerInDockerLaunch,
+    /// EAC-FR-BRBW: the project's build folders (PSS-FR-FYLN), read by the
+    /// application on the same terms.
+    pub build_folders: &'a [String],
     /// EAC-FR-GOAR: the dev container of the project, where its agent
     /// environment is one. An `Err` is a start failure (DVC-FR-ATEO).
     pub devcontainer: Option<Result<DevcontainerLaunch, String>>,

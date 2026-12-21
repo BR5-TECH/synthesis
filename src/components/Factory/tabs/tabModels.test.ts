@@ -19,7 +19,18 @@ import {
   refusalWords,
   startsCells,
 } from "./btdModel";
-import { approvalRefusal, countLine, crBadge, crKind, crPath, linkRefusal, nextToApprove } from "./craModel";
+import {
+  approvalRefusal,
+  countLine,
+  crBadge,
+  crKind,
+  crPath,
+  draftOfRowId,
+  linkRefusal,
+  nextToApprove,
+  publishRefusal,
+  unpublishedRowId,
+} from "./craModel";
 import {
   budgetSpent,
   costGateLine,
@@ -138,6 +149,23 @@ describe("the change request model", () => {
     expect(crBadge(item("a", "task", { approval: "scope_changed" }))).toBe("scope changed");
     expect(crBadge(item("a", "task", { changeRequest: null }))).toBe("no change request");
     expect(countLine([item("a", "task"), item("b", "task", { approval: "proposed" })])).toBe("2 change requests · 1 approved");
+  });
+
+  it("CRA-FR-DICC, CRA-FR-RCBB: the count line names the unpublished change requests where any, and their rows have ids of their own", () => {
+    const items = [item("a", "task"), item("b", "task", { approval: "proposed" })];
+    expect(countLine(items, 0)).toBe("2 change requests · 1 approved");
+    expect(countLine(items, 2)).toBe("2 change requests · 1 approved · 2 not published");
+    expect(unpublishedRowId("d-1")).toBe("draft:d-1");
+    expect(draftOfRowId("draft:d-1")).toBe("d-1");
+    expect(draftOfRowId("t1")).toBeNull();
+    expect(draftOfRowId(null)).toBeNull();
+  });
+
+  it("CRA-FR-KQLN: each refusal of a publication in words", () => {
+    expect(publishRefusal({ code: "publish_unsupported" })).toBe("This plan is not on GitHub.");
+    expect(publishRefusal({ code: "unknown_draft" })).toBe("This draft is no longer a change request of this feature.");
+    expect(publishRefusal({ code: "link_failed" })).toContain("Link change request");
+    expect(publishRefusal({ code: "x" })).toBe("The publication was refused.");
   });
 
   it("CRA-FR-FNIK: the next row that waits, from the top again", () => {

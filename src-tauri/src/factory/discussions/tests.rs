@@ -239,6 +239,19 @@ fn each_slot_prompt_states_the_limits() {
     assert!(prompt_template(FactorySlot::Reconcile).contains("`propose_prompt_changes`"));
 }
 
+// FDS-FR-ZGXD: only the `planning` prompt says that a change request of a
+// feature is one `new_change` row, which the author publishes as a task.
+#[test]
+fn the_planning_prompt_says_how_a_change_request_is_written() {
+    let planning = prompt_template(FactorySlot::Planning);
+    for needle in ["`new_change` row", "change of the feature", "publishes it as a task"] {
+        assert!(planning.contains(needle), "the planning prompt lacks {needle}");
+    }
+    for slot in [FactorySlot::Floor, FactorySlot::Reconcile] {
+        assert!(!prompt_template(slot).contains("`new_change` row"), "{slot:?}");
+    }
+}
+
 // FDS-FR-IWBN: a comment addresses an agent by `@nickname` or `@all`.
 #[test]
 fn a_comment_addresses_an_agent_by_nickname() {

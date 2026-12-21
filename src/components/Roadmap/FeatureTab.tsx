@@ -5,22 +5,35 @@
  * plan reads its text from `load_feature_stories` and offers **Approve** or
  * **Revoke approval** and **Open stories**, except for stories in a Flow
  * description, which have nothing to open.
+ *
+ * Each feature tab is labelled with the name of its feature (RMP-FR-AEOG), its
+ * outline and discussion column are resizable and the discussion column can be
+ * hidden (RMP-FR-OZFI, RMP-FR-DTUN), and a plan proposal of its discussion is
+ * reviewed over its text (RMP-FR-YUBK). A feature in the plan lists its change
+ * requests in the outline (RMP-FR-NTCR, RMP-FR-YVXU).
  */
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import * as api from "../../api";
 import { logWarn } from "../../logging";
-import { factoryColumn } from "../../state/discussionColumn";
+import { factoryColumn, factoryKindColumn } from "../../state/discussionColumn";
+import { setFeatureOutlineWidth, useFeatureOutlineWidth } from "../../state/featureOutline";
 import { loadFactoryPlan } from "../../state/factoryPlan";
 import { showFactoryDone, showFactoryRefusal } from "../../state/factoryToasts";
-import { openProjectFile, roadmapTarget } from "../../state/factoryTabs";
+import { openFeatureChangeRequests, openProjectFile, relabelFactoryTab, roadmapTarget } from "../../state/factoryTabs";
 import { useProjectAgents } from "../../state/agentRegistry";
 import type { FactoryDiscussionTarget, FactoryTabTarget } from "../../types";
 import { nicknameOf } from "../Editor/hld/useHldEditor";
 import { useFactoryLoad } from "../Factory/useFactoryLoad";
+import { unpublishedRowId } from "../Factory/tabs/craModel";
+import { tasksOf } from "../Factory/tabs/tabModel";
+import { useCrTitles, useDraftNames } from "../Factory/tabs/useCrTitles";
+import { useDiscussionSplit } from "../DraftDiscussion";
+import { SplitControls } from "../DraftDiscussion/SplitControls";
+import { MapPlanReviewLayer } from "../MapPlanProposal";
 import { parseFeatureBody } from "./featureBody";
 import { issueUrl } from "./roadmapModel";
-import { FeatureView, type FeatureSubject } from "./FeatureView";
+import { FeatureView, type ChangeRequestEntry, type FeatureSubject, type FeatureTabLayout } from "./FeatureView";
 import { RoadmapDiscussion } from "./RoadmapDiscussion";
 import { RowFeatureView } from "./RowFeatureView";
 import { useRoadmap } from "./useRoadmap";
@@ -28,12 +41,52 @@ import { useRoadmap } from "./useRoadmap";
 type RowTarget = Extract<FactoryTabTarget, { kind: "feature" }>;
 type PlanTarget = Extract<FactoryTabTarget, { kind: "plan_feature" }>;
 
+/**
+ * RMP-FR-OZFI / RMP-FR-DTUN / RMP-FR-YUBK: the columns of a feature tab, and
+ * its action row with the split presets and the discussion toggle. The split
+ * and the hidden state are those of the surface kind `feature`.
+ */
+function useFeatureTabLayout(): { layout: FeatureTabLayout; toolbar: ReactNode } {
+  const split = useDiscussionSplit(factoryKindColumn("feature"));
+  const outlineWidth = useFeatureOutlineWidth();
+  const layout: FeatureTabLayout = {
+    outlineWidth,
+    onOutlineWidth: setFeatureOutlineWidth,
+    split,
+    layer: <MapPlanReviewLayer placement="tab" />,
+  };
+  const toolbar = (
+    <div className="editor__toolbar rmp-tab__toolbar">
+      <div className="editor__band-surface" />
+      <div className="editor__actions">
+        <SplitControls
+          ratio={split.view.ratio}
+          hidden={split.view.hidden}
+          onRatioChange={split.setRatio}
+          onToggle={split.toggleDiscussion}
+          toggleTestId="rmp-discussion-toggle"
+        />
+      </div>
+    </div>
+  );
+  return { layout, toolbar };
+}
+
+/** RMP-FR-AEOG: the label of a feature tab is the name of its feature. */
+function useFeatureLabel(target: FactoryTabTarget, name: string | null): void {
+  useEffect(() => {
+    if (name) relabelFactoryTab(target, name);
+  }, [target, name]);
+}
+
 /** RMP-FR-DNBG: the feature tab of one proposal row. */
 export function RowFeatureTab({ target }: { target: RowTarget }) {
   const roadmap = useRoadmap(target.discussionId);
   const agents = useProjectAgents();
   const card = roadmap.cards.find((c) => c.id === target.rowKey) ?? null;
   const discussionTarget = useMemo(() => roadmapTarget(null), []);
+  const { layout, toolbar } = useFeatureTabLayout();
+  useFeatureLabel(target, card?.name ?? null);
   if (roadmap.proposals === null) {
     return (
       <p className="rmp-note" role="status">
@@ -43,6 +96,7 @@ export function RowFeatureTab({ target }: { target: RowTarget }) {
   }
   return (
     <div className="rmp-feature-tab" data-testid="rmp-feature-tab">
+      {toolbar}
       <RowFeatureView
         roadmap={roadmap}
         card={card}
@@ -51,6 +105,7 @@ export function RowFeatureTab({ target }: { target: RowTarget }) {
         agent={nicknameOf(agents, roadmap.state.data?.roles.planning ?? null)}
         overlay={false}
         onShow={() => {}}
+        layout={layout}
       />
     </div>
   );
@@ -80,6 +135,23 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
   );
   const item = state.data?.items.find((i) => i.itemId === itemId) ?? null;
   const name = plan.data?.byId.get(itemId)?.name ?? itemId;
+  const { layout, toolbar } = useFeatureTabLayout();
+  useFeatureLabel(target, plan.data?.byId.get(itemId)?.name ?? null);
+  // RMP-FR-NTCR: the tasks of the feature, and its unpublished change requests.
+  const tasks = useMemo(
+    () => (state.data ? tasksOf(state.data, plan.data, itemId) : []),
+    [state.data, plan.data, itemId],
+  );
+  const titles = useCrTitles(tasks);
+  const draftIds = useMemo(
+    () => (state.data?.unpublished ?? []).filter((u) => u.featureId === itemId).map((u) => u.draftId),
+    [state.data, itemId],
+  );
+  const draftNames = useDraftNames(draftIds);
+  const changeRequests: ChangeRequestEntry[] = [
+    ...tasks.map((t) => ({ key: t.itemId, title: titles.get(t.itemId) ?? plan.data?.byId.get(t.itemId)?.name ?? t.itemId, mark: null })),
+    ...draftIds.map((id) => ({ key: unpublishedRowId(id), title: draftNames.get(id) ?? id, mark: "not published" })),
+  ];
   const subject = useMemo<FeatureSubject | null>(() => {
     if (!stories.data) return null;
     return {
@@ -135,6 +207,7 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
   };
   return (
     <div className="rmp-feature-tab" data-testid="rmp-feature-tab">
+      {toolbar}
       <FeatureView
         subject={subject}
         position={null}
@@ -142,8 +215,13 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
         selectedScenario={scenario?.index ?? null}
         onSelectScenario={setScenario}
         barLine={null}
+        layout={layout}
+        changeRequests={{ entries: changeRequests, onOpen: (key) => openFeatureChangeRequests(itemId, key) }}
         actions={
           <>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => openFeatureChangeRequests(itemId)}>
+              Change requests
+            </button>
             {!inFlowDescription && (
               <button type="button" className="btn btn--ghost btn--sm" onClick={() => void openStories()}>
                 Open stories
@@ -175,7 +253,7 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
               { kind: "plan", label: "plan", ref: null },
               { kind: "isolation", label: "no source code", ref: null },
             ]}
-            hidden={false}
+            hidden={layout.split.view.hidden}
             focusSignal={0}
             onShowCard={() => {}}
           />

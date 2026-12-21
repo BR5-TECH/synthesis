@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { logDebug } from "../../logging";
 import type { FactoryDiscussionTarget } from "../../types";
 import { useMapPlan } from "../MapPlanProposal";
-import { FeatureView, type FeatureSubject } from "./FeatureView";
+import { FeatureView, type FeatureSubject, type FeatureTabLayout } from "./FeatureView";
 import { RoadmapDiscussion } from "./RoadmapDiscussion";
 import type { FeatureCard } from "./roadmapModel";
 import type { Roadmap } from "./useRoadmap";
@@ -45,6 +45,7 @@ export function RowFeatureView({
   onShow,
   onClose,
   onOpenAsTab,
+  layout,
 }: {
   roadmap: Roadmap;
   /** Null where the row was withdrawn. */
@@ -56,6 +57,8 @@ export function RowFeatureView({
   onShow: (card: FeatureCard) => void;
   onClose?: () => void;
   onOpenAsTab?: () => void;
+  /** RMP-FR-OZFI / RMP-FR-DTUN: the resizable columns of a feature tab. */
+  layout?: FeatureTabLayout;
 }) {
   const { store } = useMapPlan();
   const [scenario, setScenario] = useState<{ story: string | null; index: number } | null>(null);
@@ -171,6 +174,7 @@ export function RowFeatureView({
           : null
       }
       editing={editor}
+      layout={layout}
       discussion={
         <RoadmapDiscussion
           target={target}
@@ -189,7 +193,7 @@ export function RowFeatureView({
             { kind: "plan", label: "plan", ref: null },
             { kind: "isolation", label: "no source code", ref: null },
           ]}
-          hidden={false}
+          hidden={layout?.split.view.hidden ?? false}
           focusSignal={focus}
           onShowCard={onShow}
         />

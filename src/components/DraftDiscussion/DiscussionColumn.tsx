@@ -34,6 +34,7 @@ import { useDiscussionContext } from "../../hooks/useDiscussionContext";
 import { openingHunkOf } from "./hunkDiscussion";
 import { COMPOSER_KEY } from "../../hooks/useDiscussions";
 import {
+  discussionRailState,
   expandColumnHistory,
   patchDiscussionRail,
   useDiscussionColumn,
@@ -416,6 +417,20 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
   const firstShownId = hidden > 0 ? (thread?.comments[hidden]?.id ?? null) : null;
 
   /**
+   * DDS-FR-WTNQ: a discussion the author resolves leaves the chooser (CMT-FR-17).
+   * The selection the column keeps for a tab switch leaves it too, unless the
+   * disclosure is expanded and still shows it. A kept selection of a resolved
+   * discussion would otherwise open the disclosure on the next mount, and the
+   * column would show a resolved discussion instead of the empty panel.
+   */
+  const setResolved = async (threadId: string, resolvedNow: boolean) => {
+    await props.onSetResolved(threadId, resolvedNow);
+    if (resolvedNow && !showResolved && discussionRailState(column).selectedThreadId === threadId) {
+      patchDiscussionRail(column, { selectedThreadId: null });
+    }
+  };
+
+  /**
    * DDS-FR-YLRM: a tab leaves whichever opening composer stands — of a passage
    * or of a change — and shows the discussion chosen. The typed text stays in
    * the draft's composer.
@@ -700,7 +715,7 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
             }}
             error={props.errors[thread.id]}
             onReply={props.onReply}
-            onSetResolved={props.onSetResolved}
+            onSetResolved={setResolved}
             actionsHost={actionsHost}
             composerAccessory={props.composerAccessory}
             composerAttachments={props.composerAttachments}

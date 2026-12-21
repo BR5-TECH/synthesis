@@ -6,10 +6,15 @@
  *
  * The same view shows over the content of the roadmap proposal tab and in a
  * feature tab. The decisions are the caller's: it gives the actions of the bar.
+ * In a feature tab the outline and the discussion column are resizable, and
+ * the discussion column can be hidden (RMP-FR-OZFI, RMP-FR-DTUN).
  */
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { renderCodeFence } from "../CodeFence";
+import { Splitter } from "../DraftDiscussion/Splitter";
+import { gridTemplate, type SplitRatio } from "../DraftDiscussion/ratio";
+import { OutlineSeparator } from "./OutlineSeparator";
 import { DocumentCodeContext, DocumentMarkdown } from "../DocumentViewer/DocumentMarkdown";
 import { BodyDiffView } from "../MapPlanProposal/BodyDiff";
 import type { MapPlanRow } from "../../types";
@@ -28,6 +33,27 @@ export interface FeatureSubject {
   place: string;
   /** RMP-FR-NAZM: the body before an update of the agent, against the body now. */
   update?: { before: string; after: string } | null;
+}
+
+/** RMP-FR-OZFI / RMP-FR-DTUN: the resizable columns of a feature tab. */
+export interface FeatureTabLayout {
+  outlineWidth: number;
+  onOutlineWidth: (width: number) => void;
+  split: {
+    view: { ratio: SplitRatio; hidden: boolean };
+    splitRef: React.RefObject<HTMLDivElement | null>;
+    setRatio: (ratio: SplitRatio) => void;
+  };
+  /** RMP-FR-YUBK: what shows over the text, such as the review sheet of a plan proposal. */
+  layer?: ReactNode;
+}
+
+/** RMP-FR-NTCR: one entry of the **Change requests** group of the outline. */
+export interface ChangeRequestEntry {
+  key: string;
+  title: string;
+  /** The mark of the entry, such as `not published`. */
+  mark: string | null;
 }
 
 export interface ScenarioRef {
@@ -100,6 +126,8 @@ export function FeatureView({
   barLine,
   editing,
   discussion,
+  layout,
+  changeRequests,
 }: {
   subject: FeatureSubject | null;
   /** RMP-FR-EHXP: `N of M` among the cards of the tab, or null. */
@@ -117,8 +145,13 @@ export function FeatureView({
   /** RMP-FR-EEOU: the editor of the body, while the stories are edited. */
   editing?: ReactNode;
   discussion: ReactNode;
+  /** RMP-FR-OZFI / RMP-FR-DTUN: the columns of a feature tab. Absent, the columns are fixed. */
+  layout?: FeatureTabLayout;
+  /** RMP-FR-NTCR: the change requests of a feature in the plan, and the open of one. */
+  changeRequests?: { entries: readonly ChangeRequestEntry[]; onOpen: (key: string) => void };
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const prefix = useRef(`fv${Math.random().toString(36).slice(2, 8)}`).current;
 
   useEffect(() => {
@@ -200,6 +233,83 @@ export function FeatureView({
       } as MapPlanRow)
     : null;
 
+  // The outline and the text, in both layouts. Only a view with a subject shows them.
+  const outlineNav = doc && subject ? (
+    <nav className="rmp-fv__outline" aria-label="Feature outline">
+      <button type="button" className="rmp-fv__entry" onClick={() => scrollTo(anchor(prefix, "summary"))}>
+        Summary and value
+      </button>
+      {/* RMP-FR-KILY: a body that does not follow the form shows no story count. */}
+      {doc!.form && <p className="rmp-fv__group">Stories · {doc!.stories.length}</p>}
+      {doc!.stories.map((s) => (
+        <button key={s.id} type="button" className="rmp-fv__entry rmp-fv__entry--story" onClick={() => scrollTo(anchor(prefix, s.id))}>
+          <span className="rmp-fv__story-id">{s.id}</span> {s.title}
+          <span className="rmp-fv__count">{s.scenarios}</span>
+        </button>
+      ))}
+      <p className="rmp-fv__group">More</p>
+      {(["Qualities", "Out of scope", "Open questions"] as const).map((name) => (
+        <button key={name} type="button" className="rmp-fv__entry" onClick={() => scrollTo(anchor(prefix, name))}>
+          {name}
+          {name === "Open questions" && questions && <span className="rmp-fv__count">{questions.items}</span>}
+        </button>
+      ))}
+      {changeRequests && (
+        <>
+          <p className="rmp-fv__group">Change requests · {changeRequests.entries.length}</p>
+          {changeRequests.entries.map((entry) => (
+            <button
+              key={entry.key}
+              type="button"
+              className="rmp-fv__entry rmp-fv__entry--story"
+              onClick={() => changeRequests.onOpen(entry.key)}
+              data-testid={`rmp-cr-${entry.key}`}
+              title={entry.title}
+            >
+              <span className="rmp-fv__cr-title">{entry.title}</span>
+              {entry.mark && <span className="badge badge--warn rmp-fv__cr-mark">{entry.mark}</span>}
+            </button>
+          ))}
+        </>
+      )}
+      <p className="rmp-fv__foot">
+        {doc!.form && `${doc!.scenarios} ${doc!.scenarios === 1 ? "scenario" : "scenarios"} · `}
+        {doc!.lines} lines
+        <br />
+        <span className="rmp-fv__place">{subject.place}</span>
+      </p>
+    </nav>
+  ) : null;
+  const textBlock = doc ? (
+    <DocumentCodeContext.Provider value={renderCodeFence}>
+      <div className="rmp-fv__text doc">
+        {editing ?? (
+          <>
+            {diffRow && <BodyDiffView row={diffRow} />}
+            <section id={anchor(prefix, "summary")}>
+              <Parts parts={doc!.summary} story={null} selected={selectedScenario} onSelect={onSelectScenario} />
+            </section>
+            {doc!.stories.map((s) => (
+              <section key={s.id} id={anchor(prefix, s.id)} className="rmp-fv__story">
+                <h3>
+                  <span className="rmp-fv__story-id">{s.id}</span> {s.title}{" "}
+                  <span className="badge">{s.scenarios} scenarios</span>
+                </h3>
+                <Parts parts={s.parts} story={s.id} selected={selectedScenario} onSelect={onSelectScenario} />
+              </section>
+            ))}
+            {doc!.more.map((m) => (
+              <section key={m.name} id={anchor(prefix, m.name)}>
+                <h3>{m.name}</h3>
+                <Parts parts={m.parts} story={null} selected={selectedScenario} onSelect={onSelectScenario} />
+              </section>
+            ))}
+          </>
+        )}
+      </div>
+    </DocumentCodeContext.Provider>
+  ) : null;
+
   return (
     <div
       ref={root}
@@ -251,62 +361,46 @@ export function FeatureView({
         </div>
       ) : (
         <>
-          <div className="rmp-fv__body">
-            <nav className="rmp-fv__outline" aria-label="Feature outline">
-              <button type="button" className="rmp-fv__entry" onClick={() => scrollTo(anchor(prefix, "summary"))}>
-                Summary and value
-              </button>
-              {/* RMP-FR-KILY: a body that does not follow the form shows no story count. */}
-              {doc!.form && <p className="rmp-fv__group">Stories · {doc!.stories.length}</p>}
-              {doc!.stories.map((s) => (
-                <button key={s.id} type="button" className="rmp-fv__entry rmp-fv__entry--story" onClick={() => scrollTo(anchor(prefix, s.id))}>
-                  <span className="rmp-fv__story-id">{s.id}</span> {s.title}
-                  <span className="rmp-fv__count">{s.scenarios}</span>
-                </button>
-              ))}
-              <p className="rmp-fv__group">More</p>
-              {(["Qualities", "Out of scope", "Open questions"] as const).map((name) => (
-                <button key={name} type="button" className="rmp-fv__entry" onClick={() => scrollTo(anchor(prefix, name))}>
-                  {name}
-                  {name === "Open questions" && questions && <span className="rmp-fv__count">{questions.items}</span>}
-                </button>
-              ))}
-              <p className="rmp-fv__foot">
-                {doc!.form && `${doc!.scenarios} ${doc!.scenarios === 1 ? "scenario" : "scenarios"} · `}
-                {doc!.lines} lines
-                <br />
-                <span className="rmp-fv__place">{subject.place}</span>
-              </p>
-            </nav>
-            <DocumentCodeContext.Provider value={renderCodeFence}>
-              <div className="rmp-fv__text doc">
-                {editing ?? (
-                  <>
-                    {diffRow && <BodyDiffView row={diffRow} />}
-                    <section id={anchor(prefix, "summary")}>
-                      <Parts parts={doc!.summary} story={null} selected={selectedScenario} onSelect={onSelectScenario} />
-                    </section>
-                    {doc!.stories.map((s) => (
-                      <section key={s.id} id={anchor(prefix, s.id)} className="rmp-fv__story">
-                        <h3>
-                          <span className="rmp-fv__story-id">{s.id}</span> {s.title}{" "}
-                          <span className="badge">{s.scenarios} scenarios</span>
-                        </h3>
-                        <Parts parts={s.parts} story={s.id} selected={selectedScenario} onSelect={onSelectScenario} />
-                      </section>
-                    ))}
-                    {doc!.more.map((m) => (
-                      <section key={m.name} id={anchor(prefix, m.name)}>
-                        <h3>{m.name}</h3>
-                        <Parts parts={m.parts} story={null} selected={selectedScenario} onSelect={onSelectScenario} />
-                      </section>
-                    ))}
-                  </>
-                )}
+          {layout ? (
+            <div
+              ref={body}
+              className="rmp-fv__body rmp-fv__body--tab"
+              // RMP-FR-OZFI: the outline takes at most 40% of the tab, so the text and the
+              // discussion keep their room in a narrow window.
+              style={{ gridTemplateColumns: `min(${layout.outlineWidth}px, 40%) var(--dds-splitter-w) minmax(0, 1fr)` }}
+            >
+              {outlineNav}
+              <OutlineSeparator width={layout.outlineWidth} onChange={layout.onOutlineWidth} boundsRef={body} />
+              <div
+                className="dds-split rmp-fv__split"
+                ref={layout.split.splitRef}
+                style={{ gridTemplateColumns: layout.split.view.hidden ? "1fr" : gridTemplate(layout.split.view.ratio) }}
+                data-discussion={layout.split.view.hidden ? "hidden" : "shown"}
+              >
+                <div className="rmp-fv__textbox">
+                  {textBlock}
+                  {layout.layer}
+                </div>
+                <Splitter
+                  ratio={layout.split.view.ratio}
+                  onChange={layout.split.setRatio}
+                  boundsRef={layout.split.splitRef}
+                  hidden={layout.split.view.hidden}
+                  label="Resize the feature text and discussion columns"
+                  side="Feature text"
+                />
+                <div className="rmp-fv__discussion" hidden={layout.split.view.hidden}>
+                  {discussion}
+                </div>
               </div>
-            </DocumentCodeContext.Provider>
-            <div className="rmp-fv__discussion">{discussion}</div>
-          </div>
+            </div>
+          ) : (
+            <div className="rmp-fv__body">
+              {outlineNav}
+              {textBlock}
+              <div className="rmp-fv__discussion">{discussion}</div>
+            </div>
+          )}
           <footer className="modal__actions rmp-fv__bar">
             {barLine && <p className="rmp-fv__bar-line">{barLine}</p>}
             {(onNext || onPrevious) && (

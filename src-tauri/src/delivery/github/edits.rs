@@ -901,6 +901,15 @@ pub fn apply_edit_impl<R: Runtime>(
     app: &AppHandle<R>,
     edit: GithubDeliveryEdit,
 ) -> Result<GithubDeliveryPlan, DeliveryError> {
+    apply_edit_with_id(app, edit).map(|(plan, _)| plan)
+}
+
+/// GDP-FR-VNNU, GDP-FR-UDOL: [`apply_edit_impl`], which also answers the id
+/// of a new item.
+pub fn apply_edit_with_id<R: Runtime>(
+    app: &AppHandle<R>,
+    edit: GithubDeliveryEdit,
+) -> Result<(GithubDeliveryPlan, Option<String>), DeliveryError> {
     let started = Instant::now();
     let name = edit.name();
     log(
@@ -928,5 +937,5 @@ pub fn apply_edit_impl<R: Runtime>(
             crate::log_fields! { "edit" => name, "code" => &e.code, "ms" => started.elapsed().as_millis() as u64 },
         ),
     }
-    result.map(|(plan, _)| plan)
+    result
 }

@@ -3,7 +3,7 @@
  * tab switch (`../../specifications/ui/DDS-draft-discussion.md` DDS-FR-WTNQ).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const invokeMock = vi.fn();
@@ -101,5 +101,65 @@ describe("the draft tab keeps its discussion (DDS-FR-WTNQ)", () => {
     const column = await screen.findByTestId("draft-discussion-column");
     expect(await within(column).findByTestId("comment-thread-disc-2")).toBeInTheDocument();
     expect(within(column).getByRole("button", { name: /1 resolved/ })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("DDS-FR-WTNQ, CMT-FR-17: after the only open discussion is resolved, a tab switch brings the tab back on the empty panel", async () => {
+    stubDiscussions({
+      existing: [discussionThread("disc-1", [{ id: "c1", author: ME, body: "first" }])],
+    });
+    // The author chose this discussion before, as a click on its tab does.
+    patchDiscussionRail(draftColumn("d1"), { selectedThreadId: "disc-1" });
+    const { view } = renderWorkspace();
+    const column = await screen.findByTestId("draft-discussion-column");
+    await within(column).findByTestId("comment-thread-disc-1");
+    await userEvent.click(
+      await within(screen.getByTestId("discussion-header-actions")).findByRole("button", {
+        name: "Discussion actions",
+      }),
+    );
+    await userEvent.click(screen.getByRole("menuitem", { name: "Mark resolved" }));
+    const disclosure = await within(
+      await screen.findByTestId("draft-discussion-column"),
+    ).findByRole("button", { name: /1 resolved/ });
+    expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    await waitFor(() =>
+      expect(discussionRailState(draftColumn("d1")).selectedThreadId).toBeNull(),
+    );
+    view.unmount();
+
+    renderWorkspace();
+    const again = await screen.findByTestId("draft-discussion-column");
+    expect(await within(again).findByRole("button", { name: /1 resolved/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(within(again).queryByTestId("comment-thread-disc-1")).toBeNull();
+  });
+
+  it("DDS-FR-WTNQ, CMT-FR-17: after one of two open discussions is resolved, the tab comes back on the other, with the disclosure collapsed", async () => {
+    // The author chose this discussion before, as a click on its tab does.
+    patchDiscussionRail(draftColumn("d1"), { selectedThreadId: "disc-1" });
+    const { view } = renderWorkspace();
+    const column = await screen.findByTestId("draft-discussion-column");
+    await within(column).findByTestId("comment-thread-disc-1");
+    await userEvent.click(
+      await within(screen.getByTestId("discussion-header-actions")).findByRole("button", {
+        name: "Discussion actions",
+      }),
+    );
+    await userEvent.click(screen.getByRole("menuitem", { name: "Mark resolved" }));
+    await within(await screen.findByTestId("draft-discussion-column")).findByTestId(
+      "comment-thread-disc-2",
+    );
+    view.unmount();
+
+    renderWorkspace();
+    const again = await screen.findByTestId("draft-discussion-column");
+    expect(await within(again).findByTestId("comment-thread-disc-2")).toBeInTheDocument();
+    expect(within(again).queryByTestId("comment-thread-disc-1")).toBeNull();
+    expect(within(again).getByRole("button", { name: /1 resolved/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
   });
 });

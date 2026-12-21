@@ -10,7 +10,7 @@ import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import type { FactoryItem, QueuePreview } from "../../../types";
-import { badgeClass, countLine, crBadge } from "./craModel";
+import { badgeClass, countLine, crBadge, unpublishedRowId } from "./craModel";
 import { EdgeDiagram } from "./EdgeDiagram";
 import type { Edge, Overlap, ProposedEdge } from "./tabModel";
 
@@ -19,6 +19,8 @@ export interface CrListProps {
   tasks: readonly FactoryItem[];
   labels: ReadonlyMap<string, string>;
   titles: ReadonlyMap<string, string>;
+  /** CRA-FR-RCBB: the unpublished change requests of the feature, with their draft names. */
+  unpublished: readonly { draftId: string; title: string }[];
   selectedId: string | null;
   edges: readonly Edge[];
   proposed: readonly ProposedEdge[];
@@ -135,6 +137,7 @@ export function CrList({
   tasks,
   labels,
   titles,
+  unpublished,
   selectedId,
   edges,
   proposed,
@@ -156,7 +159,7 @@ export function CrList({
           {head.cite} {head.name}
         </p>
         <p className="fac-cr__count" data-testid="cra-count">
-          {countLine(tasks)}
+          {countLine(tasks, unpublished.length)}
         </p>
       </div>
       <ul className="fac-cr__rows" role="listbox" aria-label="Change requests of the feature">
@@ -183,6 +186,26 @@ export function CrList({
                   ))}
                 </span>
                 <span className="fac-cr__row-title">{titles.get(task.itemId) ?? task.itemId}</span>
+              </button>
+            </li>
+          );
+        })}
+        {unpublished.map((cr) => {
+          const rowId = unpublishedRowId(cr.draftId);
+          return (
+            <li key={rowId}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={rowId === selectedId}
+                className="fac-cr__row"
+                data-testid={`cra-row-${rowId}`}
+                onClick={() => onSelect(rowId)}
+              >
+                <span className="fac-cr__row-head">
+                  <span className="badge badge--warn">not published</span>
+                </span>
+                <span className="fac-cr__row-title">{cr.title}</span>
               </button>
             </li>
           );

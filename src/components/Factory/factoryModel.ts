@@ -112,7 +112,8 @@ export function hldSteps(
   const items = (state?.items ?? []).filter((item) => inComponent(item.hld, component, components));
   const features = items.filter((item) => item.kind === "feature");
   const leaves = items.filter((item) => LEAF_KINDS.has(item.kind));
-  const live = (item: FactoryItem) => item.status !== "dropped";
+  // FRG-FR-WKSE: work that GitHub reports as done waits for no approval.
+  const live = (item: FactoryItem) => item.status !== "dropped" && !item.deliveredOutside;
 
   const hldFeatures = filesOf(index, component).reduce((n, f) => n + f.features.length, 0);
   const shown = (id: string) => component === null || components.get(id) === component;

@@ -387,6 +387,8 @@ export function Dashboard({
           selectedMilestone={view.milestone}
           component={view.component}
           onComponent={view.selectComponent}
+          showDelivered={view.showDelivered}
+          onShowDelivered={view.setShowDelivered}
           targets={targets}
           now={clock()}
           floorControls={regionVisible ? <FloorControls split={floorSplit} /> : undefined}

@@ -1,4 +1,4 @@
-//! FTL-FR-ZVSR to FTL-FR-LIFX: the five read tools. Each one calls the
+//! FTL-FR-ZVSR to FTL-FR-LIFX: the six read tools. Each one calls the
 //! operation that the desktop calls, so an agent and the author see the same
 //! answer. A call changes no file, no plan, no run, and no store
 //! (FTL-FR-NCWT).
@@ -10,7 +10,7 @@ use tauri::{AppHandle, Runtime};
 
 use super::refusal::FactoryToolRefusal;
 use super::*;
-use crate::factory::hld::analysis::HldTrace;
+use crate::factory::hld::analysis::{FeatureItems, HldTrace};
 use crate::factory::inbox::model::InboxItem;
 use crate::factory::orchestrator::effects::LiveEffects;
 use crate::factory::orchestrator::facts::OrchestratorFacts;
@@ -230,6 +230,79 @@ read_tool!(
         "required": ["feature_id"],
     }),
     read_feature
+);
+
+/// FTL contract surface: `list_hld_features` takes no argument.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ListHldFeaturesArgs {}
+
+/// FTL-FR-CKYE: one feature of an HLD file with its gap state.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HldFeatureRow {
+    pub id: String,
+    pub title: String,
+    pub capability: Option<String>,
+    pub path: String,
+    pub line: usize,
+    pub unplanned: bool,
+    pub changed_since_planned: bool,
+}
+
+/// FTL-FR-CKYE: every feature of the HLD files, the plan items that cite no
+/// HLD feature, and the unknown HLD ids that plan items cite.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HldFeatureList {
+    pub features: Vec<HldFeatureRow>,
+    pub off_hld: Vec<String>,
+    pub unknown_citations: Vec<FeatureItems>,
+}
+
+fn list_features<R: Runtime>(
+    app: &AppHandle<R>,
+    _args: ListHldFeaturesArgs,
+) -> Result<HldFeatureList, FactoryToolRefusal> {
+    let snapshot = snapshot(app)?;
+    let facts = OrchestratorFacts::of(&snapshot);
+    let index = crate::factory::hld::ops::load_index_impl(app, &BUFFER)
+        .map_err(|e| FactoryToolRefusal::failed(&e))?;
+    let gaps = crate::factory::hld::ops::load_gaps_impl(app, &BUFFER, &facts)
+        .map_err(|e| FactoryToolRefusal::failed(&e))?;
+    let features = index
+        .files
+        .iter()
+        .flat_map(|file| {
+            let gaps = &gaps;
+            file.features.iter().map(move |f| HldFeatureRow {
+                id: f.id.clone(),
+                title: f.title.clone(),
+                capability: f.capability.clone(),
+                path: file.path.clone(),
+                line: f.line,
+                unplanned: gaps.unplanned.contains(&f.id),
+                changed_since_planned: gaps
+                    .changed_since_planned
+                    .iter()
+                    .any(|g| g.feature_id == f.id),
+            })
+        })
+        .collect();
+    Ok(HldFeatureList {
+        features,
+        off_hld: gaps.off_hld,
+        unknown_citations: gaps.unknown_citations,
+    })
+}
+
+read_tool!(
+    ListHldFeaturesTool,
+    LIST_HLD_FEATURES,
+    LIST_HLD_FEATURES_DESCRIPTION,
+    ListHldFeaturesArgs,
+    HldFeatureList,
+    serde_json::json!({ "type": "object", "properties": {} }),
+    list_features
 );
 
 /// FTL contract surface: the scope of `read_factory_spend`.

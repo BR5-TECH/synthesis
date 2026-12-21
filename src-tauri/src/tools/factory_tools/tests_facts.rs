@@ -42,6 +42,7 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
         rig::tool::tool_definition(&ReadFactoryStateTool::new(app.clone())),
         rig::tool::tool_definition(&ReadFactoryInboxTool::new(app.clone())),
         rig::tool::tool_definition(&ReadHldFeatureTool::new(app.clone())),
+        rig::tool::tool_definition(&ListHldFeaturesTool::new(app.clone())),
         rig::tool::tool_definition(&ReadFactorySpendTool::new(app.clone())),
         rig::tool::tool_definition(&ReadRunFactsTool::new(app.clone())),
         rig::tool::tool_definition(&ProposeQueueChangeTool::new(
@@ -54,10 +55,11 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
         rig::tool::tool_definition(&PauseFactoryRunsTool::new(app.clone(), roots, origin, agent)),
     ];
     // The texts of the section "The descriptions" of the spec.
-    let spec: [(&str, &str, &[&str], &[&str]); 7] = [
+    let spec: [(&str, &str, &[&str], &[&str]); 8] = [
         ("read_factory_state", "Read the state of the Factory: the autonomy level, whether new runs are paused, and each plan item with its approval, its status, its change request, its runs, and what it waits for. You can limit the answer to one milestone.", &["milestone"], &[]),
         ("read_factory_inbox", "Read the decision inbox: what waits for the author, in the order that the author sees it.", &[], &[]),
         ("read_hld_feature", "Read one feature of the HLD by its id: its text, the plan items that deliver it, and whether it has a plan item.", &["feature_id"], &["feature_id"]),
+        ("list_hld_features", "List every feature of the HLD with its id, title, capability, and file, and whether it has a plan item or changed since it was planned. It also lists the plan items that cite no HLD feature. Use it to compare the HLD with the plan.", &[], &[]),
         ("read_factory_spend", "Read the spend of the project, a milestone, or a release: tokens, money where the vendor reports it, and the limit that the author set. There is no forecast.", &["scope"], &["scope"]),
         ("read_run_facts", "Read the facts of one run: its state, its passes, the review verdicts, the questions and answers, and the changed paths with their line counts. It gives no source code and no diff.", &["run_id"], &["run_id"]),
         ("propose_queue_change", "Propose a change to the work queue: move an item, add or remove a dependency edge, or set a priority or a release. To propose a new feature, task, defect, or milestone, use `propose_plan_changes`. The author decides the proposal. Your turn ends after this call.", &["reason", "steps"], &["reason", "steps"]),
@@ -81,9 +83,9 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
             .unwrap_or_default();
         assert_eq!(listed, required, "{name}");
     }
-    let spend = &definitions[3].parameters["properties"]["scope"]["properties"]["kind"]["enum"];
+    let spend = &definitions[4].parameters["properties"]["scope"]["properties"]["kind"]["enum"];
     assert_eq!(*spend, serde_json::json!(["project", "milestone", "release"]));
-    let step = &definitions[5].parameters["properties"]["steps"]["items"]["properties"]["kind"];
+    let step = &definitions[6].parameters["properties"]["steps"]["items"]["properties"]["kind"];
     assert_eq!(
         step["enum"],
         serde_json::json!(["move", "add_edge", "remove_edge", "set_priority", "set_release"])

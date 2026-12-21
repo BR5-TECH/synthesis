@@ -24,6 +24,12 @@ The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file open
 16. **HLE-FR-NKEA** Where `load_hld_index` reports a feature ID in more than one place, each copy shows the badge `duplicate ID` in the outline, with a tooltip that names the other files and lines.
 17. **HLE-FR-FJSB** The outline and the trace band re-invoke their loaders on `"hld index changed"` and `"factory changed"`. A selected feature that no longer exists clears the selection and hides the band.
 18. **HLE-FR-WLMF** One control in the Editor toolbar hides and shows the HLD outline. The hidden state is kept per file for the session.
+19. **HLE-FR-KQDM** A vertical **splitter** stands between the outline pane and the document column. The pointer over the splitter shows the resize cursor. While the author drags the splitter, the width of the outline follows the pointer with no delay. A drag that the system cancels restores the width that the outline had before the drag.
+20. **HLE-FR-VWTB** The width of the outline is at least 180px and at most 480px. The document column keeps at least 480px of the width of the layout. Where the layout cannot give both, the outline takes the minimum width.
+21. **HLE-FR-CNSY** The width of the outline is limited again each time the layout changes size. Where the layout stacks the outline above the document (HLE-FR-DUSA), the splitter is hidden and the width has no effect.
+22. **HLE-FR-ZXNE** The width is saved when a drag ends and when a key changes it, as `hld_outline_width_px` of the app preferences (per `../core/GSS-global-settings-storage.md` GSS-FR-TNXL). The next start shows the saved width. An outline that the author never resized is 264px wide. A drag that ends at its starting width saves nothing.
+23. **HLE-FR-PHJC** The splitter has the role `separator`, the orientation `vertical`, the accessible name `Outline width`, and `aria-valuenow`, `aria-valuemin`, and `aria-valuemax` in pixels. It takes keyboard focus. While it has focus, `ArrowLeft` and `ArrowRight` change the width by 16px, `Home` sets the minimum, and `End` sets the maximum, each within the bounds of HLE-FR-VWTB.
+24. **HLE-FR-DUSA** The outline pane scrolls on its own: its header and its footer stay in place, and a change of its width does not change the scroll of the document column. Where the layout is narrower than 680px, the outline stands above the document with a part of the height.
 
 ## User stories
 - As an architect, I want to see which HLD features have no plan item, so that I know what to decompose next.
@@ -46,13 +52,14 @@ The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file open
 │ [Decompose with @planner…]                                           │                        │
 └─────────────────────┴────────────────────────────────────────────────┴────────────────────────┘
 ```
-- Layout notes: the outline pane has a fixed width and scrolls on its own. Feature IDs use the monospace face and `--fg-3`. The state dots use the `dot` classes and the badges the `badge` classes, each with its word. The trace band sits in the band of `EDT-editor.md` between the action cluster and the editing surface, and never moves the text below it while it expands.
+- Layout notes: the outline pane has the width of its splitter (HLE-FR-KQDM) and scrolls on its own. Feature IDs use the monospace face and `--fg-3`. The state dots use the `dot` classes and the badges the `badge` classes, each with its word. The trace band sits in the band of `EDT-editor.md` between the action cluster and the editing surface, and never moves the text below it while it expands.
 
 ## UI contract boundary
-- **Owned by the UI**: the outline pane and its tree, the dots and badges, the Gaps filter, the selection that follows the caret, the trace band and its expanded list, the hunk note, the Sees line, the outline toggle and its restored state, and the draft text of the Decompose action.
+- **Owned by the UI**: the outline pane and its tree, the dots and badges, the Gaps filter, the selection that follows the caret, the trace band and its expanded list, the hunk note, the Sees line, the outline toggle and its restored state, the outline splitter with its width, and the draft text of the Decompose action.
 - **Delegated to backend (abstract)**:
   - `"load hld index"`, `"load hld trace (feature_id)"`, `"load hld gaps"`, and the event `"hld index changed"` — owned by `../core/HLI-hld-index.md`.
   - `"get factory state"` and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
+  - `"load app preferences"` and `"save app preferences"` — owned by `../core/GSS-global-settings-storage.md`.
 
 ## Non-functional requirements
 - The HLD file stays a plain Markdown file. The outline and the band read it and write nothing to it. Only an accepted hunk or an edit of the author changes it.

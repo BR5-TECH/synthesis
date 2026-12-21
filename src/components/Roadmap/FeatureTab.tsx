@@ -101,6 +101,8 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
     );
   }
   const approved = item?.approval === "approved";
+  // FOR-FR-RBYU: a feature that GitHub reports as done takes no approval.
+  const deliveredOutside = item?.deliveredOutside === true;
   // RMP-FR-WOTA: stories in a Flow description have no file and no issue to open.
   const inFlowDescription = stories.data.source === "file" && stories.data.path === null;
   const decide = async () => {
@@ -152,7 +154,8 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
             <button
               type="button"
               className={approved ? "btn btn--sm" : "btn btn--primary btn--sm"}
-              disabled={deciding}
+              disabled={deciding || (deliveredOutside && !approved)}
+              title={deliveredOutside && !approved ? "GitHub reports this feature as done, so it takes no approval." : undefined}
               onClick={() => void decide()}
             >
               {approved ? "Revoke approval" : "Approve"}

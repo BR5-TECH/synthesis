@@ -68,6 +68,8 @@ function Harness({
       milestoneName={milestoneId === "m1" ? "Beta" : milestoneId}
       spend={{ data: spend({ limit: { money: 120, tokens: null } }), error: null, loading: false, stale: false }}
       keep={() => true}
+      showDelivered={false}
+      onShowDelivered={() => undefined}
       onState={setState}
       onReload={onReload}
       onRoute={onRoute as never}

@@ -1,6 +1,8 @@
 //! FOR-FR-SREF, FOR-FR-UTFO: the plan as the orchestrator reads it, through
 //! `DSR-delivery-source.md`. The orchestrator keeps no copy of it.
 
+use std::collections::HashSet;
+
 use tauri::{AppHandle, Runtime};
 
 use crate::delivery::source::DeliverySource;
@@ -30,6 +32,15 @@ pub struct Plan {
     pub revision: String,
     /// GDP: the tracker `updated_at` of each item of a GitHub plan.
     pub updated_at: Vec<(String, String)>,
+    /// FOR-FR-DQWM: the ids of the items of a GitHub plan whose issue is
+    /// closed or whose Project `Status` is `Done`. A Flow plan has none.
+    pub done_on_tracker: HashSet<String>,
+}
+
+/// FOR-FR-DQWM: whether the tracker facts of an item say that it is done: its
+/// issue is closed, or its Project `Status` is `Done`, compared without case.
+pub fn is_done_on_tracker(state: &str, status: Option<&str>) -> bool {
+    state == "closed" || status.is_some_and(|s| s.trim().eq_ignore_ascii_case("done"))
 }
 
 /// FOR-FR-UTFO: the plan revision is the sha256 of the plan's Flow document as
@@ -49,13 +60,21 @@ impl Plan {
             document,
             states: Vec::new(),
             updated_at: Vec::new(),
+            done_on_tracker: HashSet::new(),
         }
     }
 
     /// A plan of a Flow file, from its parts. Used by the tests and by the
     /// queue preview.
     pub fn of(source: PlanSource, document: FlowDocument, states: Vec<ItemDeliveryState>) -> Self {
-        Plan { source, revision: revision_of(&document), document, states, updated_at: Vec::new() }
+        Plan {
+            source,
+            revision: revision_of(&document),
+            document,
+            states,
+            updated_at: Vec::new(),
+            done_on_tracker: HashSet::new(),
+        }
     }
 
     pub fn item(&self, id: &str) -> Option<&crate::flow_validation::model::Item> {
@@ -89,12 +108,19 @@ pub fn read_plan<R: Runtime>(app: &AppHandle<R>) -> Result<Plan, FactoryError> {
                 .map_err(FactoryError::from_delivery)?;
             let updated_at =
                 plan.tracker.iter().map(|t| (t.item_id.clone(), t.updated_at.clone())).collect();
+            let done_on_tracker = plan
+                .tracker
+                .iter()
+                .filter(|t| is_done_on_tracker(t.state, t.status.as_deref()))
+                .map(|t| t.item_id.clone())
+                .collect();
             Ok(Plan {
                 source: PlanSource::Github,
                 revision: revision_of(&plan.document),
                 document: plan.document,
                 states: plan.states,
                 updated_at,
+                done_on_tracker,
             })
         }
         DeliverySource::File { flow_id, .. } => {

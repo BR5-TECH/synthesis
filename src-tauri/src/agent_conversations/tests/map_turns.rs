@@ -90,11 +90,12 @@ fn first_request(h: &Harness, thread: &Discussion) -> AgentRequest {
     h.seam.requests().into_iter().next().expect("one request").0
 }
 
-// AGC-FR-05, AGC-FR-UOPJ, CVL-FR-LCSN, CVL-FR-06, MPR-FR-ZCAM: a Map turn is
-// answered under `discuss-map.md`, its prompt names the tags its builder emits,
-// it carries the gathering tools, `request_document_export`, and
-// `ask_discussion_questions`, no proposal or decision tool, and no plan tool
-// where the delivery source is not a GitHub Project.
+// AGC-FR-05, AGC-FR-UOPJ, CVL-FR-LCSN, CVL-FR-06, MPR-FR-ZCAM, CVL-FR-HDQY: a
+// Map turn is answered under `discuss-map.md`, its prompt names the tags its
+// builder emits, it carries the gathering tools, `request_document_export`,
+// `ask_discussion_questions`, the two HLD read tools, and
+// `propose_new_change`, no other proposal tool, no decision tool, and no plan
+// tool where the delivery source is not a GitHub Project.
 #[test]
 fn a_map_turn_uses_the_map_prompt_and_the_gathering_tools() {
     let h = Harness::new(vec![Ok("ok".into())]);
@@ -111,6 +112,9 @@ fn a_map_turn_uses_the_map_prompt_and_the_gathering_tools() {
         crate::tools::request_document_export::NAME,
         crate::tools::file_read::NAME,
         crate::tools::spec_search::NAME,
+        crate::tools::factory_tools::READ_HLD_FEATURE,
+        crate::tools::factory_tools::LIST_HLD_FEATURES,
+        crate::tools::propose_new_draft::NAME,
     ] {
         assert!(tools.iter().any(|t| t == name), "{name} missing from {tools:?}");
     }
@@ -118,7 +122,6 @@ fn a_map_turn_uses_the_map_prompt_and_the_gathering_tools() {
         crate::tools::propose_prompt_changes::NAME,
         crate::tools::propose_draft_changes::NAME,
         crate::tools::propose_change_edits::NAME,
-        crate::tools::propose_new_draft::NAME,
         crate::tools::decide_prompt_changes::NAME,
         crate::tools::decide_draft_changes::NAME,
         crate::tools::decide_change_edits::NAME,

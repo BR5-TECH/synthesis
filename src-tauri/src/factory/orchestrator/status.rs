@@ -65,6 +65,9 @@ pub struct StatusInputs<'a> {
     pub paused: bool,
     /// SPL-FR-VSIM: the items whose milestone or release limit is reached.
     pub gated: &'a HashSet<String>,
+    /// FOR-FR-DQWM: the ids of the items whose issue is closed or whose Project
+    /// `Status` is `Done`.
+    pub done_on_tracker: &'a HashSet<String>,
 }
 
 /// The answer of the status function.
@@ -212,10 +215,15 @@ fn base_status(
     state: Option<&ItemDeliveryState>,
     approvals: &HashMap<&str, ApprovalState>,
     feature: Option<&str>,
+    outside: &HashSet<&str>,
 ) -> Option<ItemStatus> {
     // FOR-FR-LAQQ: these take precedence, in this order.
     if state.is_some_and(|s| s.state == ItemState::Dropped) {
         return Some(ItemStatus::Dropped);
+    }
+    // FOR-FR-RBYU: work delivered outside the Factory is merged.
+    if outside.contains(item.id.as_str()) {
+        return Some(ItemStatus::Merged);
     }
     // FOR-FR-AZFH: a task that the plan reports done and that has no task
     // record is done outside the Factory. It is merged, also where it was
@@ -249,6 +257,22 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
         hierarchy.ancestors(id).into_iter().find(|a| hierarchy.kind(a) == Some(Kind::Feature))
     };
 
+    // FOR-FR-DQWM: the features that GitHub reports as done, and the tasks and
+    // defects under them that have no task record.
+    let outside: HashSet<&str> = doc
+        .items
+        .iter()
+        .filter(|i| match i.kind {
+            Kind::Feature => inputs.done_on_tracker.contains(&i.id),
+            Kind::Task | Kind::Defect => {
+                inputs.store.task(&i.id).is_none()
+                    && feature_of(&i.id).is_some_and(|f| inputs.done_on_tracker.contains(f))
+            }
+            Kind::Milestone | Kind::Epic => false,
+        })
+        .map(|i| i.id.as_str())
+        .collect();
+
     let approvals: HashMap<&str, ApprovalState> = doc
         .items
         .iter()
@@ -267,7 +291,7 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
         .iter()
         .map(|i| {
             let state = states.get(i.id.as_str()).copied();
-            (i.id.as_str(), base_status(inputs, i, state, &approvals, feature_of(&i.id)))
+            (i.id.as_str(), base_status(inputs, i, state, &approvals, feature_of(&i.id), &outside))
         })
         .collect();
 
@@ -275,6 +299,11 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
     // is merged or dropped. A container is when each task and defect under it
     // is; a container with none is when the plan reports it done or dropped.
     let finished = |id: &str| -> bool {
+        // FOR-FR-RBYU: work that GitHub reports as done is finished, also where
+        // the item holds no task or defect that says so.
+        if outside.contains(id) {
+            return true;
+        }
         match hierarchy.kind(id) {
             None => true,
             Some(Kind::Task | Kind::Defect) => {
@@ -326,9 +355,17 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
     for feature in doc.items.iter().filter(|i| i.kind == Kind::Feature) {
         let id = feature.id.as_str();
         let under: Vec<&str> = hierarchy.leaves_under(id);
-        let status = if approvals.get(id) != Some(&ApprovalState::Approved) {
+        let dropped = states.get(id).is_some_and(|s| s.state == ItemState::Dropped);
+        let status = if outside.contains(id) {
+            // FOR-FR-RBYU: a feature delivered outside the Factory is not work.
+            if dropped {
+                ItemStatus::Dropped
+            } else {
+                ItemStatus::Merged
+            }
+        } else if approvals.get(id) != Some(&ApprovalState::Approved) {
             ItemStatus::NotApproved
-        } else if states.get(id).is_some_and(|s| s.state == ItemState::Dropped) {
+        } else if dropped {
             ItemStatus::Dropped
         } else if !under.is_empty()
             && under.iter().all(|l| statuses.get(l).is_some_and(|s| s.is_finished()))
@@ -363,6 +400,7 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
                 waits_on: waits.remove(id).unwrap_or_default(),
                 held_for: held_for.remove(id).unwrap_or_default(),
                 off_hld: hld.is_empty(),
+                delivered_outside: outside.contains(id),
                 hld,
                 level: level_of(&hierarchy, id, inputs.project_level, inputs.milestone_levels),
                 profiles: inputs.store.profiles_of(id),

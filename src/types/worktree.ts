@@ -349,6 +349,8 @@ export interface FactoryViewPreferences {
   component?: string | null;
   /** FRG-FR-ICHO: the Factory Floor column is hidden. */
   floorHidden?: boolean | null;
+  /** WQU-FR-ZVNH: the work queue shows the features delivered outside the Factory. */
+  showDeliveredOutside?: boolean | null;
 }
 
 /** SMP-FR-JVCU: the saved Map view. An absent field means the map default. */

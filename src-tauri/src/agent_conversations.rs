@@ -683,15 +683,6 @@ fn conversation_tools<R: tauri::Runtime>(
             author.clone(),
             Arc::clone(proposed),
         )));
-        // CVL-FR-08 / PND-FR-YFES: a draft turn can also propose one new draft
-        // of a decomposition. It ends the turn on the same flag (CVL-FR-15).
-        tools.push(erase_tool(crate::tools::propose_new_draft::ProposeNewDraftTool::new(
-            app.clone(),
-            roots.owned(),
-            origin.clone(),
-            author.clone(),
-            Arc::clone(proposed),
-        )));
     } else if origin.is_artifact() {
         tools.push(erase_tool(
             crate::tools::propose_prompt_changes::ProposePromptChangesTool::new(
@@ -778,6 +769,11 @@ fn conversation_tools<R: tauri::Runtime>(
     // CVL-FR-RWQB: the plan tools of every turn, while the delivery source
     // allows them. Decided at the start of this turn.
     tools.extend(plan_tools_for_turn(app, roots, origin, author, plan_card));
+    // CVL-FR-HDQY, PND-FR-YFES: the HLD read tools go to every turn, and
+    // `propose_new_change` to every turn except one on an OpenSpec change, which
+    // has `propose_new_openspec_change`. A call of `propose_new_change` outside a
+    // draft conversation is refused by the tool.
+    tools.extend(plan_work_tools(app, roots, origin, author, proposed));
     // CVL-FR-TJZI: the tools of the ready MCP servers of the project, last.
     tools.extend(crate::mcp::conversation_tools(app));
     tools

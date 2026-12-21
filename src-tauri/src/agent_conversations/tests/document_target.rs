@@ -269,9 +269,10 @@ fn a_document_target_selects_the_document_prompt() {
     assert_eq!(input_tags(OriginKind::DocumentComment), DOCUMENT_INPUT_TAGS);
 }
 
-// CVL-FR-EAIL / CVL-FR-QKLY: a whole-document turn is attached the gathering
-// tools, `request_document_export`, `show_surface`, and
-// `ask_discussion_questions`, and no proposal or decision tool.
+// CVL-FR-EAIL / CVL-FR-QKLY / CVL-FR-HDQY: a whole-document turn is attached
+// the gathering tools, `request_document_export`, `show_surface`,
+// `ask_discussion_questions`, and the two HLD read tools and
+// `propose_new_change` last, and no other proposal tool and no decision tool.
 #[test]
 fn a_whole_document_turn_has_the_gathering_tools_and_the_question_tool() {
     let id = doc(21);
@@ -281,14 +282,16 @@ fn a_whole_document_turn_has_the_gathering_tools_and_the_question_tool() {
     let request = first_request(&h, &thread);
     let mut expected: Vec<&str> = EXPECTED_TOOLS.to_vec();
     expected.push(DISCUSSION_ONLY_TOOL);
+    expected.extend(PLAN_WORK_TAIL);
     assert_eq!(request.tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), expected);
     assert_eq!(request.instructions, compile_prompt(OriginKind::DocumentDiscussion, "", ""));
     assert_eq!(tags_of(&request.input), document_tags());
     assert_eq!(request.input[0].body, TEXT);
 }
 
-// CVL-FR-EAIL: a fragment turn on a document has no `ask_discussion_questions`
-// and no proposal or decision tool, under the same prompt.
+// CVL-FR-EAIL / CVL-FR-HDQY: a fragment turn on a document has no
+// `ask_discussion_questions`, no other proposal tool, and no decision tool,
+// under the same prompt. It has the plan-work tools after the gathering tools.
 #[test]
 fn a_document_fragment_turn_has_the_gathering_tools_alone() {
     let id = doc(22);
@@ -296,10 +299,9 @@ fn a_document_fragment_turn_has_the_gathering_tools_alone() {
     serve(&id, TEXT);
     let thread = open(&h, &id, Some(fragment(&id, 2, 8)));
     let request = first_request(&h, &thread);
-    assert_eq!(
-        request.tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
-        EXPECTED_TOOLS.to_vec()
-    );
+    let mut expected: Vec<&str> = EXPECTED_TOOLS.to_vec();
+    expected.extend(PLAN_WORK_TAIL);
+    assert_eq!(request.tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), expected);
     assert_eq!(request.instructions, compile_prompt(OriginKind::DocumentComment, "", ""));
     // AGC-FR-PEXY: a small document is whole with a fragment too.
     assert_eq!(request.input[0].body, TEXT);

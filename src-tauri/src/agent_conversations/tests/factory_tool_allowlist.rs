@@ -11,7 +11,8 @@ use super::plan_chaining::plan_project;
 use super::*;
 use crate::comments::FactorySurface;
 
-/// CVL-FR-08: the twelve gathering tools, except `read_file` (CVL-FR-ETSC).
+/// CVL-FR-08: the twelve gathering tools, except `read_file`, which a Factory
+/// turn has with the plan-work set (CVL-FR-ETSC, CVL-FR-HDQY).
 const GATHERING: [&str; 11] = [
     "search_specifications",
     "search_changes",
@@ -26,15 +27,19 @@ const GATHERING: [&str; 11] = [
     "ask_user_comment",
 ];
 
-/// FTL-FR-VMCA, FTL-FR-GDOQ: the six Factory tools that each surface takes.
-const FACTORY: [&str; 6] = [
+/// FTL-FR-VMCA, FTL-FR-GDOQ: the five Factory tools that each surface takes.
+const FACTORY: [&str; 5] = [
     "read_factory_state",
     "read_factory_inbox",
-    "read_hld_feature",
     "read_factory_spend",
     "read_run_facts",
     "propose_queue_change",
 ];
+
+/// CVL-FR-HDQY, FTL-FR-VMCA: the tools of the plan-work set that no other rule
+/// attaches. Every turn on every target has them.
+const PLAN_WORK: [&str; 4] =
+    ["read_file", "read_hld_feature", "list_hld_features", "propose_new_change"];
 
 /// FTL-FR-GDOQ: the Factory tool that only a surface of the `floor` slot takes.
 const PAUSE: [&str; 1] = ["pause_factory_runs"];
@@ -82,21 +87,22 @@ fn set_of(groups: &[&[&str]]) -> BTreeSet<String> {
     groups.iter().flat_map(|g| g.iter()).map(|n| n.to_string()).collect()
 }
 
-// CVL-FR-ETSC, FDS-FR-BCFZ, FTL-FR-OOUJ, FTL-FR-GDOQ, FTL-FR-JCGI,
-// FOR-FR-PSZE: a turn on each surface of the `floor` slot is offered exactly
-// the gathering tools but `read_file`, `ask_discussion_questions`, and the
-// seven Factory tools. A turn on the `roadmap`, `feature`, or
+// CVL-FR-ETSC, CVL-FR-HDQY, FDS-FR-BCFZ, FTL-FR-OOUJ, FTL-FR-GDOQ,
+// FTL-FR-JCGI, FOR-FR-PSZE: a turn on each surface of the `floor` slot is
+// offered exactly the gathering tools but `read_file`,
+// `ask_discussion_questions`, the five Factory tools, and the plan-work set
+// (`read_file`, the two HLD read tools, and `propose_new_change`). A turn on the `roadmap`, `feature`, or
 // `change_request` surface is offered the same set without
 // `pause_factory_runs`. No other tool, so no tool that approves, starts,
 // resumes, sets a level or a limit, answers a run question, merges, or writes
-// to a main branch. A reconcile turn is offered the six Factory tools and
+// to a main branch. A reconcile turn is offered the five Factory tools and
 // `propose_prompt_changes` (CVL-FR-PWEK), and no pause tool.
 #[test]
 fn a_factory_turn_is_offered_exactly_its_tools() {
     let h = Harness::new((0..FactorySurface::ALL.len()).map(|_| Ok("ok".into())).collect());
     h.mount();
     h.create_agent("arch", "");
-    let base: Vec<&[&str]> = vec![&GATHERING, &["ask_discussion_questions"], &FACTORY];
+    let base: Vec<&[&str]> = vec![&GATHERING, &["ask_discussion_questions"], &FACTORY, &PLAN_WORK];
     for surface in FactorySurface::ALL {
         let tools = offered(&h, &thread_on(&h, surface));
         let extra: &[&str] = match surface {
@@ -117,10 +123,10 @@ fn a_factory_turn_is_offered_exactly_its_tools() {
     }
 }
 
-// CVL-FR-VLIN, CVL-FR-ETSC, FTL-FR-OOUJ, FTL-FR-GDOQ, FTL-FR-JCGI: where
-// the delivery source allows the plan tools, a floor turn and a reconcile
-// turn are offered exactly their set and the five plan tools, and nothing
-// more.
+// CVL-FR-VLIN, CVL-FR-ETSC, CVL-FR-HDQY, FTL-FR-OOUJ, FTL-FR-GDOQ,
+// FTL-FR-JCGI: where the delivery source allows the plan tools, a floor turn
+// and a reconcile turn are offered exactly their set, the five plan tools, and
+// the plan-work set, and nothing more.
 #[test]
 fn a_factory_turn_with_a_plan_is_offered_exactly_its_tools_and_the_plan_tools() {
     let replies = (0..2).map(|_| Ok(ScriptedReply::answer(said("ok")))).collect();
@@ -128,7 +134,7 @@ fn a_factory_turn_with_a_plan_is_offered_exactly_its_tools_and_the_plan_tools() 
     let floor = offered(&h, &thread_on(&h, FactorySurface::Floor));
     assert_eq!(
         floor,
-        set_of(&[&GATHERING, &["ask_discussion_questions"], &FACTORY, &PAUSE, &PLAN])
+        set_of(&[&GATHERING, &["ask_discussion_questions"], &FACTORY, &PAUSE, &PLAN, &PLAN_WORK])
     );
     let reconcile = offered(&h, &thread_on(&h, FactorySurface::Reconcile));
     assert_eq!(
@@ -138,13 +144,15 @@ fn a_factory_turn_with_a_plan_is_offered_exactly_its_tools_and_the_plan_tools() 
             &["ask_discussion_questions"],
             &FACTORY,
             &PLAN,
+            &PLAN_WORK,
             &["propose_prompt_changes"]
         ])
     );
 }
 
-// FTL-FR-OOUJ: the Factory tools are attached to no turn on a target other
-// than `factory`.
+// FTL-FR-OOUJ, CVL-FR-HDQY: the five Factory tools and the pause tool are
+// attached to no turn on a target other than `factory`. The two HLD read tools
+// are attached to a file turn with the rest of the plan-work set.
 #[test]
 fn a_turn_on_a_file_is_offered_no_factory_tool() {
     let h = Harness::new(vec![Ok("ok".into())]);
@@ -164,5 +172,8 @@ fn a_turn_on_a_file_is_offered_no_factory_tool() {
     let tools = offered(&h, &file);
     for name in FACTORY.into_iter().chain(PAUSE) {
         assert!(!tools.contains(name), "{name} offered on a file turn: {tools:?}");
+    }
+    for name in PLAN_WORK {
+        assert!(tools.contains(name), "{name} not offered on a file turn: {tools:?}");
     }
 }

@@ -8,8 +8,8 @@ use tauri::{AppHandle, Runtime};
 
 use crate::delivery::github::edits::GithubDeliveryEdit;
 use crate::factory::error::{
-    ERR_NOT_APPROVABLE, ERR_NOT_A_FEATURE, ERR_NO_CHANGE_REQUEST, ERR_UNKNOWN_CHANGE,
-    ERR_UNKNOWN_DRAFT,
+    ERR_DELIVERED_OUTSIDE, ERR_NOT_APPROVABLE, ERR_NOT_A_FEATURE, ERR_NO_CHANGE_REQUEST,
+    ERR_UNKNOWN_CHANGE, ERR_UNKNOWN_DRAFT,
 };
 use crate::factory::hld::index::read_index;
 use crate::factory::hld::{ChangeRequestRef, HldIndex};
@@ -83,6 +83,13 @@ pub fn approve_impl<R: Runtime>(
         let item = snapshot.plan.item(item_id).ok_or_else(FactoryError::unknown_item)?;
         if item.kind.is_container() && item.kind != Kind::Feature {
             return Err(not_approvable());
+        }
+        // FOR-FR-RBYU: work delivered outside the Factory takes no approval.
+        if snapshot.view.item(item_id).is_some_and(|i| i.delivered_outside) {
+            return Err(FactoryError::new(
+                ERR_DELIVERED_OUTSIDE,
+                "GitHub reports this item as done, so it takes no approval.",
+            ));
         }
         let leaf = matches!(item.kind, Kind::Task | Kind::Defect);
         if leaf && change_request_of(item, snapshot.plan.state(item_id), &snapshot.store).is_none()

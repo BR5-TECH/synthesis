@@ -131,6 +131,8 @@ pub struct FactoryItem {
     pub held_for: Vec<String>,
     pub hld: Vec<String>,
     pub off_hld: bool,
+    /// FOR-FR-DQWM: the item is delivered outside the Factory.
+    pub delivered_outside: bool,
     pub level: AutonomyLevel,
     pub profiles: ItemProfiles,
     /// FOR-FR-YIZH: `None` for a feature and for an item with no run.

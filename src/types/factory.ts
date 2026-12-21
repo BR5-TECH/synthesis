@@ -58,6 +58,8 @@ export interface FactoryItem {
   /** HLD feature ids the item cites, its own or its feature's. */
   hld: string[];
   offHld: boolean;
+  /** FOR-FR-DQWM: GitHub reports the item as done, so it is not work of the Factory. */
+  deliveredOutside: boolean;
   /** The effective autonomy level. */
   level: FactoryLevel;
   profiles: { implementation: string | null; review: string | null };

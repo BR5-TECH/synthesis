@@ -5,19 +5,32 @@
  * (HLE-FR-ZQZR), and the Sees line in the header of the discussion column
  * (HLE-FR-BABV).
  */
-import type { ReactNode } from "react";
+import { useRef } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { fileName } from "./hldModel";
 import { HldOutline } from "./HldOutline";
+import { OutlineSplitter, useOutlineWidth } from "./HldOutlineSplitter";
 import { HldTraceBand } from "./HldTraceBand";
 import type { HldEditor } from "./useHldEditor";
 
 export function HldDocumentLayout({ hld, children }: { hld: HldEditor; children: ReactNode }) {
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const outline = useOutlineWidth(layoutRef);
+  // HLE-FR-KQDM: the outline takes its width from this variable (HLE-FR-CNSY).
+  const style = { "--hld-outline-width": `${outline.width}px` } as CSSProperties;
   return (
-    <div className="hld-layout" data-outline={hld.outlineHidden ? "hidden" : "shown"}>
+    <div
+      ref={layoutRef}
+      className="hld-layout"
+      style={style}
+      data-outline={hld.outlineHidden ? "hidden" : "shown"}
+      data-dragging={outline.dragging ? "true" : undefined}
+    >
       {/* The row is inside the container, so a narrow layout can stack the outline above the document. */}
       <div className="hld-layout__row">
         {!hld.outlineHidden && <HldOutline hld={hld} />}
+        {!hld.outlineHidden && !outline.stacked && <OutlineSplitter outline={outline} />}
         <div className="hld-layout__doc">
           <HldTraceBand hld={hld} />
           {children}

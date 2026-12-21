@@ -3,12 +3,12 @@
 **Spec code:** `FTL`
 
 ## Intent
-The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-factory-discussions.md`). They are the Factory operations that the desktop uses, seen from an agent: the agent reads the state of the Factory, the decision inbox, the HLD, the spend, and the facts of a run, and it proposes changes to the work queue. The author decides each proposal. The one write that needs no decision is a pause of new runs, because a pause only lowers risk. Out of scope: an approval, a start, a resume, an autonomy level, a limit, a merge, and a write to a main branch. No tool of this set can do them, and no other tool of the conversation loop can do them either.
+The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-factory-discussions.md`). The two HLD read tools belong to the agent of every discussion, so that each agent can compare the HLD with the plan. They are the Factory operations that the desktop uses, seen from an agent: the agent reads the state of the Factory, the decision inbox, the HLD, the spend, and the facts of a run, and it proposes changes to the work queue. The author decides each proposal. The one write that needs no decision is a pause of new runs, because a pause only lowers risk. Out of scope: an approval, a start, a resume, an autonomy level, a limit, a merge, and a write to a main branch. No tool of this set can do them, and no other tool of the conversation loop can do them either.
 
 ## Functional requirements
-1. **FTL-FR-VMCA** The set is seven `rig` portable tools that conform to `TLC-tool-conventions.md` in full: `read_factory_state`, `read_factory_inbox`, `read_hld_feature`, `read_factory_spend`, `read_run_facts`, `propose_queue_change`, and `pause_factory_runs`.
-2. **FTL-FR-OOUJ** The set is attached to each turn on a `factory` target and to no other turn (per `../ai/CVL-conversation-loop.md` CVL-FR-ETSC), except `pause_factory_runs` (FTL-FR-GDOQ). Each description and each parameter schema is the fixed text of the contract surface (per TLC-FR-05, TLC-FR-06).
-3. **FTL-FR-NCWT** The five read tools are declared read-only (per TLC-FR-17). A call changes no file, no plan, no run, and no store.
+1. **FTL-FR-VMCA** The set is eight `rig` portable tools that conform to `TLC-tool-conventions.md` in full: `read_factory_state`, `read_factory_inbox`, `read_factory_spend`, `read_run_facts`, `propose_queue_change`, `pause_factory_runs`, and the HLD read tools `read_hld_feature` and `list_hld_features`.
+2. **FTL-FR-OOUJ** The HLD read tools are attached to every turn on every target (per `../ai/CVL-conversation-loop.md` CVL-FR-HDQY). The other six tools are attached to each turn on a `factory` target and to no other turn (per CVL-FR-ETSC), except `pause_factory_runs` (FTL-FR-GDOQ). Each description and each parameter schema is the fixed text of the contract surface (per TLC-FR-05, TLC-FR-06).
+3. **FTL-FR-NCWT** The six read tools are declared read-only (per TLC-FR-17). A call changes no file, no plan, no run, and no store.
 4. **FTL-FR-ZVSR** `read_factory_state` returns the answer of `get_factory_state` (per `../core/FOR-factory-orchestrator.md`): the autonomy levels, the pause, and each Factory item with its approval, its status, its change request, its runs, and what it waits on. An optional `milestone` argument limits the items to one milestone.
 5. **FTL-FR-XKDU** `read_factory_inbox` returns the items of `list_factory_inbox` in their order (per `../core/DIB-decision-inbox.md`), each with its kind, its group, its title, and its references.
 6. **FTL-FR-PXOO** `read_hld_feature` takes a feature id. It returns the feature's title, capability, HLD file, and text, its trace (per `../core/HLI-hld-index.md`), and whether it is unplanned or changed since planned. An unknown id is the **unknown feature** refusal.
@@ -16,6 +16,7 @@ The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-fa
 8. **FTL-FR-AUQL** `read_run_facts` takes a run id. It returns the run's state, its passes, the verdict and the findings of each review, the questions and answers of its decision ledger, its failure or rest, the changed paths with their line counts, and its proof state.
 9. **FTL-FR-LIFX** `read_run_facts` never returns the text of a source file, a diff, a log line of agent output, or the text of a proof page. An unknown run id is the **unknown run** refusal.
    - *Why:* a Factory agent has no access to the source code (per `../core/FDS-factory-discussions.md` FDS-FR-QVZL).
+6. **FTL-FR-CKYE** `list_hld_features` takes no argument. It returns each feature of the HLD files in file order, with its id, title, capability, file, line, and whether it is unplanned or changed since planned. It also returns the plan items that cite no HLD feature, and the unknown HLD ids that plan items cite (per `../core/HLI-hld-index.md` HLI-FR-KMWT).
 10. **FTL-FR-JHGR** `propose_queue_change` takes a `reason` and an ordered list of `steps`. A step is `move`, `add_edge`, `remove_edge`, `set_priority`, or `set_release`, each one a `QueueStep` of `../core/FOR-factory-orchestrator.md`. The list of steps is one `QueueChange`. A step that adds an item does not exist.
 12. **FTL-FR-BGAJ** A call first checks the change through `preview_queue_change`. A step that names an unknown item, an edge that makes a cycle, or a release on an item that is not a milestone or a defect is the **invalid change** refusal, which names the step and the cause.
 13. **FTL-FR-MLYJ** A valid call records one queue proposal with the plan revision that the preview read, through `record_queue_proposal` of `../core/FOR-factory-orchestrator.md`. It appends one comment of the agent that holds the reason and a card of the proposal with its preview: the new order and the new overlaps.
@@ -23,16 +24,18 @@ The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-fa
 15. **FTL-FR-ZQNL** `propose_queue_change` works in the same way for a Flow plan and for a GitHub plan. The agent proposes new items and milestones through `propose_plan_changes` (per `PPT-propose-plan-changes-tool.md`), for a GitHub plan and for a Flow plan. A queue change never creates an item (per `../core/FOR-factory-orchestrator.md` FOR-FR-DFYJ).
 16. **FTL-FR-YNUZ** `pause_factory_runs` takes a `reason` and calls `pause_factory` with the reason `agent` (per `../core/FOR-factory-orchestrator.md`). New runs then do not start. Runs in flight continue. The call appends one comment of the agent that says that it paused new runs and why.
 17. **FTL-FR-VSGI** `pause_factory_runs` does not end the turn. A call while new runs are already paused changes nothing and returns `already_paused`.
-17. **FTL-FR-GDOQ** `pause_factory_runs` is attached only to a turn whose surface takes the `floor` slot: `floor`, `batch`, `run`, `failure`, and `merge` (per `../core/FDS-factory-discussions.md` FDS-FR-LRPH). A turn on the `roadmap`, `feature`, `change_request`, or `reconcile` surface gets the other six tools.
+17. **FTL-FR-GDOQ** `pause_factory_runs` is attached only to a turn whose surface takes the `floor` slot: `floor`, `batch`, `run`, `failure`, and `merge` (per `../core/FDS-factory-discussions.md` FDS-FR-LRPH). A turn on the `roadmap`, `feature`, `change_request`, or `reconcile` surface gets the other seven tools.
 18. **FTL-FR-JCGI** No tool of this set approves an item, revokes an approval, starts a run, resumes new runs, sets an autonomy level, sets a limit, answers a run question, merges, publishes a proof, or writes to a main branch. No argument of any tool reaches one of these operations.
 19. **FTL-FR-CWOF** With no project open, each tool returns the shared **no open project** refusal (per TLC-FR-09). Each call logs its tool name, its outcome, and its duration. No record holds a reason, an item name, or a description.
 
 ## Contract surface
 ### The tools
-`read_factory_state`, `read_factory_inbox`, `read_hld_feature`, `read_factory_spend`, `read_run_facts`: read-only, one instance each for as long as the application runs. `propose_queue_change` and `pause_factory_runs`: constructed per turn (per TLC-FR-15), with the origin of the conversation and the agent participant, so the conversation that they post into is fixed before the model composes an argument.
+`read_factory_state`, `read_factory_inbox`, `read_hld_feature`, `list_hld_features`, `read_factory_spend`, `read_run_facts`: read-only, one instance each for as long as the application runs. `propose_queue_change` and `pause_factory_runs`: constructed per turn (per TLC-FR-15), with the origin of the conversation and the agent participant, so the conversation that they post into is fixed before the model composes an argument.
 
 ### The descriptions
 > `read_factory_state`: Read the state of the Factory: the autonomy level, whether new runs are paused, and each plan item with its approval, its status, its change request, its runs, and what it waits for. You can limit the answer to one milestone.
+
+> `list_hld_features`: List every feature of the HLD with its id, title, capability, and file, and whether it has a plan item or changed since it was planned. It also lists the plan items that cite no HLD feature. Use it to compare the HLD with the plan.
 
 > `read_factory_inbox`: Read the decision inbox: what waits for the author, in the order that the author sees it.
 
@@ -50,13 +53,14 @@ The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-fa
 - `read_factory_state`: `{ milestone?: string }`.
 - `read_factory_inbox`: `{}`.
 - `read_hld_feature`: `{ feature_id: string }`.
+- `list_hld_features`: `{}`.
 - `read_factory_spend`: `{ scope: { kind: "project" } | { kind: "milestone", item_id } | { kind: "release", name } }`.
 - `read_run_facts`: `{ run_id: string }`.
 - `propose_queue_change`: `{ reason: string, steps: QueueStep[] }`, `QueueStep` as `../core/FOR-factory-orchestrator.md` defines it.
 - `pause_factory_runs`: `{ reason: string }`.
 
 ### Output
-Data per TLC-FR-08. `propose_queue_change` returns `{ proposed: true, proposal_id }`. `pause_factory_runs` returns `{ paused: true }` or `{ paused: true, already_paused: true }`.
+Data per TLC-FR-08. `list_hld_features` returns `{ features: { id, title, capability, path, line, unplanned, changedSincePlanned }[], offHld: item_id[], unknownCitations: { featureId, items }[] }`. `propose_queue_change` returns `{ proposed: true, proposal_id }`. `pause_factory_runs` returns `{ paused: true }` or `{ paused: true, already_paused: true }`.
 
 ### Refusals
 **no open project**, **unknown feature**, **unknown run**, **unknown milestone**, **invalid change** (with the step index and the cause), **blank reason**.

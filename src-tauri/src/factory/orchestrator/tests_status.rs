@@ -42,6 +42,7 @@ struct Fx {
     milestones: Vec<MilestoneAutonomy>,
     paused: bool,
     gated: HashSet<String>,
+    done_on_tracker: HashSet<String>,
 }
 
 impl Fx {
@@ -58,6 +59,7 @@ impl Fx {
             milestones: Vec::new(),
             paused: false,
             gated: HashSet::new(),
+            done_on_tracker: HashSet::new(),
         }
     }
 
@@ -111,6 +113,7 @@ impl Fx {
             milestone_levels: &self.milestones,
             paused: self.paused,
             gated: &self.gated,
+            done_on_tracker: &self.done_on_tracker,
         })
     }
 
@@ -295,6 +298,96 @@ fn a_done_item_with_a_task_record_is_not_merged_by_the_plan_state() {
     fx.run("d1", "r1", S::Discarded);
     fx.set_state("d1", ItemState::Done);
     assert_eq!(fx.status("d1"), ItemStatus::NotApproved);
+}
+
+// FOR-FR-DQWM, FOR-FR-RBYU: a feature that GitHub reports as done, and each
+// task under it that has no task record, is delivered outside the Factory and
+// is `merged`, also where it was never approved. No other item is.
+#[test]
+fn a_feature_done_on_the_tracker_is_delivered_outside_the_factory() {
+    let mut fx = Fx::new(plan());
+    fx.done_on_tracker.insert("f1".into());
+    let view = fx.view();
+    for id in ["f1", "t1", "t2"] {
+        let item = view.item(id).expect("an item");
+        assert!(item.delivered_outside, "{id}");
+        assert_eq!(item.status, ItemStatus::Merged, "{id}");
+    }
+    let defect = view.item("d1").expect("an item");
+    assert!(!defect.delivered_outside, "a defect under no feature is work");
+    assert_eq!(defect.status, ItemStatus::NotApproved);
+}
+
+// FOR-FR-RBYU: a feature that is not done on the tracker is work, and a task
+// that the tracker reports done alone does not make its feature delivered.
+#[test]
+fn an_open_feature_is_not_delivered_outside_the_factory() {
+    let mut fx = Fx::ready();
+    fx.done_on_tracker.insert("t1".into());
+    let view = fx.view();
+    assert!(view.items.iter().all(|i| !i.delivered_outside));
+    assert_eq!(view.status("f1"), Some(ItemStatus::Waiting));
+}
+
+// FOR-FR-DQWM: a task with a task record keeps its own status, so a run that
+// is in flight does not vanish when its feature is closed.
+#[test]
+fn a_task_with_a_record_under_a_done_feature_stays_work() {
+    let mut fx = Fx::ready();
+    fx.run("t1", "r1", S::Working);
+    fx.done_on_tracker.insert("f1".into());
+    let view = fx.view();
+    assert!(view.item("f1").unwrap().delivered_outside);
+    assert!(view.item("t2").unwrap().delivered_outside);
+    let running = view.item("t1").unwrap();
+    assert!(!running.delivered_outside);
+    assert_eq!(running.status, ItemStatus::Running);
+}
+
+// FOR-FR-RBYU: an item that waits on a feature delivered outside the Factory
+// does not wait, also where the feature holds no task.
+#[test]
+fn an_item_does_not_wait_on_a_feature_delivered_outside_the_factory() {
+    let d = doc(json!({ "version": 3, "items": [
+        { "id": "m1", "kind": "milestone", "name": "M1" },
+        { "id": "f1", "kind": "feature", "name": "F1", "parentId": "m1" },
+        { "id": "x", "kind": "task", "name": "X" }
+    ], "edges": [
+        { "id": "e1", "from": "f1", "to": "x", "type": "blocks" }
+    ] }));
+    let mut fx = Fx::new(d);
+    fx.approve(&["x"]);
+    fx.link(&["x"]);
+    assert_eq!(fx.status("x"), ItemStatus::Waiting, "an open feature holds it back");
+    fx.done_on_tracker.insert("f1".into());
+    assert_eq!(fx.status("x"), ItemStatus::Ready);
+}
+
+// FOR-FR-RBYU: a done feature whose delivery state is `dropped` is `dropped`;
+// a done item is never `ready`, so it is never started.
+#[test]
+fn a_dropped_feature_is_dropped_and_a_delivered_one_is_never_ready() {
+    let mut fx = Fx::ready();
+    fx.done_on_tracker.insert("f1".into());
+    fx.set_state("f1", ItemState::Dropped);
+    assert_eq!(fx.status("f1"), ItemStatus::Dropped);
+    let mut fx = Fx::ready();
+    fx.done_on_tracker.insert("f1".into());
+    let view = fx.view();
+    assert!(view.items.iter().all(|i| i.status != ItemStatus::Ready || !i.delivered_outside));
+    assert!(view.auto_start.is_empty());
+}
+
+// FOR-FR-DQWM: the tracker facts decide: a closed issue is done, and so is a
+// Status of Done in any case and with spaces around it. Nothing else is.
+#[test]
+fn the_tracker_facts_that_make_an_item_done() {
+    use super::plan::is_done_on_tracker;
+    assert!(is_done_on_tracker("closed", None));
+    assert!(is_done_on_tracker("open", Some("Done")));
+    assert!(is_done_on_tracker("open", Some(" done ")));
+    assert!(!is_done_on_tracker("open", Some("In Progress")));
+    assert!(!is_done_on_tracker("open", None));
 }
 
 // FOR-FR-LNWX: an item waits on the `from` end of each `blocks` edge into it

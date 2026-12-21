@@ -151,6 +151,16 @@ describe("the change request model", () => {
     expect(nextToApprove([item("a", "task")], "a")).toBeNull();
   });
 
+  it("CRA-FR-FNIK, FOR-FR-RBYU: a row that GitHub reports as done is not the next to approve", () => {
+    const rows: FactoryItem[] = [
+      item("a", "task", { approval: "proposed" }),
+      item("b", "task", { approval: "proposed", deliveredOutside: true }),
+      item("c", "task", { approval: "proposed" }),
+    ];
+    expect(nextToApprove(rows, "a")).toBe("c");
+    expect(nextToApprove([item("b", "task", { approval: "proposed", deliveredOutside: true })], null)).toBeNull();
+  });
+
   it("CRA-FR-BMKK, CRA-FR-BMYQ, CRA-FR-XXEZ: place, kind, and refusal words", () => {
     expect(crPath({ kind: "draft", draftId: "d1" })).toBe(".synthesis/drafts/d1");
     expect(crPath({ kind: "openspec", change: "add-x" })).toBe("openspec/changes/add-x");

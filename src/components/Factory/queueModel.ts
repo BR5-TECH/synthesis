@@ -33,6 +33,8 @@ export interface QueueLane {
   toApprove: boolean;
   /** WQU-FR-LWBU: the count of tasks to approve in an approved feature. */
   tasksToApprove: number;
+  /** WQU-FR-BQRD: GitHub reports the feature as done. The lane has no chip and no action. */
+  deliveredOutside: boolean;
   chips: QueueChip[];
 }
 
@@ -94,12 +96,38 @@ export function queueMilestone(selected: string | null, current: string | null):
   return selected ?? current;
 }
 
-/** WQU-FR-MKVU / WQU-FR-TNAY: the lanes of `milestoneId`, in queue order. */
+/**
+ * WQU-FR-LMUC: the features of `milestoneId` that are delivered outside the
+ * Factory (FOR-FR-DQWM), in plan order, for the items that `keep` accepts.
+ */
+export function deliveredFeatures(
+  state: FactoryState,
+  plan: FactoryPlan,
+  milestoneId: string,
+  keep: (item: FactoryItem) => boolean = () => true,
+): string[] {
+  const factory = new Map(state.items.map((item) => [item.itemId, item]));
+  return plan.items
+    .filter((p) => p.kind === "feature" && milestoneOf(plan, p.id) === milestoneId)
+    .filter((p) => {
+      const item = factory.get(p.id);
+      return !!item && item.deliveredOutside && keep(item);
+    })
+    .map((p) => p.id);
+}
+
+/**
+ * WQU-FR-MKVU / WQU-FR-TNAY: the lanes of `milestoneId`, in queue order.
+ * WQU-FR-JGTA: a feature delivered outside the Factory has no lane, and no chip
+ * of its tasks, unless `showDelivered` is on (WQU-FR-ZVNH). Then the lane comes
+ * after the others, in plan order (WQU-FR-BQRD).
+ */
 export function lanesOf(
   state: FactoryState,
   plan: FactoryPlan,
   milestoneId: string,
   keep: (item: FactoryItem) => boolean = () => true,
+  showDelivered = false,
 ): QueueLane[] {
   const factory = new Map(state.items.map((item) => [item.itemId, item]));
   const orderAt = new Map(state.order.map((id, i) => [id, i]));
@@ -133,7 +161,7 @@ export function lanesOf(
 
   const chip = (id: string): QueueChip | null => {
     const item = factory.get(id);
-    if (!item || !keep(item)) return null;
+    if (!item || !keep(item) || item.deliveredOutside) return null;
     const word = statusWord(item, labelOf);
     return { itemId: id, label: labelOf(id), name: plan.byId.get(id)?.name ?? id, word, tone: toneOf(word), item };
   };
@@ -144,9 +172,28 @@ export function lanesOf(
     .sort((a, b) => a.first - b.first || a.planIndex - b.planIndex);
 
   const lanes: QueueLane[] = [];
+  // WQU-FR-BQRD: the lanes of features delivered outside the Factory, in plan order.
+  const delivered: QueueLane[] = [];
   for (const { p } of features) {
     const item = factory.get(p.id);
     if (!item || !keep(item)) continue;
+    if (item.deliveredOutside) {
+      if (showDelivered) {
+        delivered.push({
+          itemId: p.id,
+          kind: "feature",
+          name: p.name,
+          hld: item.hld,
+          offHld: item.offHld,
+          scopeChanged: false,
+          toApprove: false,
+          tasksToApprove: 0,
+          deliveredOutside: true,
+          chips: [],
+        });
+      }
+      continue;
+    }
     const chips = (leavesOf.get(p.id) ?? []).map(chip).filter((c): c is QueueChip => c !== null);
     const approved = item.approval === "approved";
     lanes.push({
@@ -158,9 +205,13 @@ export function lanesOf(
       scopeChanged: item.approval === "scope_changed",
       toApprove: !approved,
       tasksToApprove: approved ? chips.filter((c) => c.item.approval !== "approved").length : 0,
+      deliveredOutside: false,
       chips,
     });
   }
+  const planOrder = new Map(plan.items.map((p, i) => [p.id, i]));
+  delivered.sort((a, b) => (planOrder.get(a.itemId) ?? 0) - (planOrder.get(b.itemId) ?? 0));
+  lanes.push(...delivered);
   // WQU-FR-TNAY: defects, and tasks with no feature, after the features.
   for (const id of loose) {
     const c = chip(id);
@@ -174,6 +225,7 @@ export function lanesOf(
       scopeChanged: c.item.approval === "scope_changed",
       toApprove: false,
       tasksToApprove: 0,
+      deliveredOutside: false,
       chips: [{ ...c, label: plan.byId.get(id)?.name ?? id }],
     });
   }

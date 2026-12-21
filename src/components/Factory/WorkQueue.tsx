@@ -15,7 +15,8 @@ import { showFactoryRefusal } from "../../state/factoryToasts";
 import type { FactoryItem, FactoryLevel, FactoryState, Spend } from "../../types";
 import { WidgetNotice, type WidgetState } from "../dashboardWidget";
 import { LEVELS, levelLabel, spendAmount, spendTooltip } from "./factoryModel";
-import { chipRoute, lanesOf, movedPriority, type QueueChip, type QueueLane } from "./queueModel";
+import { chipRoute, deliveredFeatures, lanesOf, movedPriority, type QueueChip, type QueueLane } from "./queueModel";
+import { DeliveredLane } from "./DeliveredLane";
 import { QueuePreviewPanel, useQueueMove } from "./QueueMove";
 
 interface Props {
@@ -25,6 +26,9 @@ interface Props {
   milestoneName: string | null;
   spend: WidgetState<Spend>;
   keep: (item: FactoryItem) => boolean;
+  /** WQU-FR-ZVNH: the queue shows the features delivered outside the Factory. */
+  showDelivered: boolean;
+  onShowDelivered: (on: boolean) => void;
   onState: (state: FactoryState) => void;
   onReload: () => void;
   onRoute: (route: FactoryRoute) => void;
@@ -43,6 +47,8 @@ export function WorkQueue({
   milestoneName,
   spend,
   keep,
+  showDelivered,
+  onShowDelivered,
   onState,
   onReload,
   onRoute,
@@ -50,7 +56,12 @@ export function WorkQueue({
   const data = state.data;
   const planData = plan.data;
   const lanes = useMemo(
-    () => (data && planData && milestoneId ? lanesOf(data, planData, milestoneId, keep) : []),
+    () => (data && planData && milestoneId ? lanesOf(data, planData, milestoneId, keep, showDelivered) : []),
+    [data, planData, milestoneId, keep, showDelivered],
+  );
+  // WQU-FR-LMUC: the features of the milestone that are delivered outside the Factory.
+  const deliveredCount = useMemo(
+    () => (data && planData && milestoneId ? deliveredFeatures(data, planData, milestoneId, keep).length : 0),
     [data, planData, milestoneId, keep],
   );
   const move = useQueueMove({ state: data, onState, onReload });
@@ -202,6 +213,21 @@ export function WorkQueue({
           <option value="task">Task</option>
           <option value="defect">Defect</option>
         </select>
+        {/* WQU-FR-ZVNH: the filter shows only where the milestone holds such a feature. */}
+        {deliveredCount > 0 && (
+          <button
+            type="button"
+            className="btn btn--sm"
+            aria-pressed={showDelivered}
+            data-testid="queue-delivered-toggle"
+            onClick={() => {
+              logInfo(["frontend"], "delivered outside filter changed", { on: !showDelivered });
+              onShowDelivered(!showDelivered);
+            }}
+          >
+            Delivered outside
+          </button>
+        )}
         <button
           type="button"
           className="btn btn--sm"
@@ -234,7 +260,10 @@ export function WorkQueue({
         ) : lanes.length === 0 ? (
           <WidgetNotice kind="empty">This milestone holds no work.</WidgetNotice>
         ) : (
-          lanes.map((lane) => (
+          lanes.map((lane) =>
+            lane.deliveredOutside ? (
+              <DeliveredLane key={lane.itemId} lane={lane} onRoute={onRoute} />
+            ) : (
             <div
               key={lane.itemId}
               role="group"
@@ -285,9 +314,16 @@ export function WorkQueue({
                 )}
               </span>
             </div>
-          ))
+            ),
+          )
         )}
         <QueuePreviewPanel move={move} plan={planData} />
+        {/* WQU-FR-LMUC: the muted count of the features that GitHub reports as done. */}
+        {deliveredCount > 0 && (
+          <p className="fac-queue__note" data-testid="queue-delivered-note">
+            {deliveredCount} delivered outside the Factory
+          </p>
+        )}
         <p className="fac-queue__note">{ORDER_NOTE}</p>
       </div>
     </section>

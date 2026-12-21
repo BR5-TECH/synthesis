@@ -83,6 +83,20 @@ describe("factoryModel", () => {
     expect(byKey.in_runs.waiting).toBe("2 asks");
   });
 
+  it("FRG-FR-WKSE: an item delivered outside the Factory is not to approve", () => {
+    const state = factoryState({
+      items: [
+        item("f1", "feature", { approval: "proposed", status: "merged", changeRequest: null, deliveredOutside: true }),
+        item("f2", "feature", { approval: "proposed", status: "not_approved", changeRequest: null }),
+        item("t1", "task", { approval: "proposed", status: "merged", deliveredOutside: true }),
+        item("t2", "task", { approval: "proposed", status: "not_approved" }),
+      ],
+    });
+    const byKey = Object.fromEntries(hldSteps(state, hldIndex(), NO_GAPS, null).map((s) => [s.key, s]));
+    expect(byKey.approved.waiting).toBe("1 to approve");
+    expect(byKey.change_requests.waiting).toBe("1 to approve");
+  });
+
   it("FRG-FR-LJNN, FRG-FR-NNAN: a zero count shows no waiting line, and no gap means no warning tone", () => {
     const state = factoryState({ items: [item("f1", "feature", { changeRequest: null, status: "waiting" })] });
     const steps = hldSteps(state, hldIndex(), NO_GAPS, null);

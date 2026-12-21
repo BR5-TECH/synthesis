@@ -3,11 +3,11 @@
 **Spec code:** `WQU`
 
 ## Intent
-The work queue is the view of the delivery plan on the Dashboard (FA-13). It shows the features, tasks, and defects of one milestone in compact lanes, in the order that dependency edges and then priority set, with the state of each task. The author reads what runs, what waits, and on what. The author also moves an item, adds an edge, or changes a priority, and sees the effect of the move before confirming it. The queue is a view of the plan, not a second list: each change goes to the plan through the Factory, and a stale change is refused. Out of scope: the full Flow graph, which the Map tab shows, and the phone lanes.
+The work queue is the view of the delivery plan on the Dashboard (FA-13). It shows the features, tasks, and defects of one milestone in compact lanes, in the order that dependency edges and then priority set, with the state of each task. The author reads what runs, what waits, and on what. A feature that GitHub reports as done is not work: the queue counts it, and shows it only on request. The author also moves an item, adds an edge, or changes a priority, and sees the effect of the move before confirming it. The queue is a view of the plan, not a second list: each change goes to the plan through the Factory, and a stale change is refused. Out of scope: the full Flow graph, which the Map tab shows, and the phone lanes.
 
 ## Functional requirements
 1. **WQU-FR-PEJC** The queue shows the items of the milestone selected on the Delivery widget (per `DSH-dashboard.md` DSH-FR-DFDW), or of the current milestone where none is selected (per `../core/DSR-delivery-source.md` DSR-FR-FQZD). The header shows `Work queue`, the milestone name, and the spend of that milestone against its limit (per `load_factory_spend`).
-2. **WQU-FR-MKVU** The queue shows one lane for each feature of the milestone, in queue order from `get_factory_state`. A lane shows the cited HLD feature IDs in monospace, the feature name, and one chip for each task of the feature, in queue order.
+2. **WQU-FR-MKVU** The queue shows one lane for each feature of the milestone that is not delivered outside the Factory (WQU-FR-JGTA), in queue order from `get_factory_state`. A lane shows the cited HLD feature IDs in monospace, the feature name, and one chip for each task of the feature, in queue order.
 3. **WQU-FR-AOPS** A task chip shows its label and its status word from `get_factory_state`: `to approve`, `no change request`, `waits <task>`, `ready`, `held`, `pass N` in the work phase of its latest run, `asks`, `failed`, `review` in its review or proof phase, `merge`, `merged`, or `dropped`. `asks` and `failed` use the danger tone, `merge` the accent, `merged` the ok tone.
 4. **WQU-FR-LWBU** A lane whose feature is not approved shows `to approve` in place of its task chips. A lane whose feature is approved but holds tasks to approve shows the chip `N to approve` at its trailing end.
 5. **WQU-FR-TNAY** Defects of the milestone, and defects of its release that name no milestone, show as lanes after the features, with the `defect` kind chip. An item that cites no HLD feature shows the mark `off-HLD` in its lane. A lane in the `scope_changed` approval state shows the mark `scope changed`.
@@ -23,6 +23,12 @@ The work queue is the view of the delivery plan on the Dashboard (FA-13). It sho
 13. **WQU-FR-UDUT** Where `apply_queue_change` refuses with `stale_plan`, the queue reloads, restores the new order of the plan, and shows the inline notice `The plan changed. Make the move again.` Other refusals show their error text inline and keep the order before the move.
 14. **WQU-FR-SVRZ** Under the lanes the queue shows the muted line `Order comes from dependency edges, then priority. A move shows its effect before you confirm it.`
 15. **WQU-FR-LGEC** The queue re-invokes `get_factory_state` on `"factory changed"` and `"delivery source changed"`, and on a change of the selected milestone. A preview that is open when a refresh arrives closes, and the queue shows the stale notice of WQU-FR-UDUT.
+
+16. **WQU-FR-JGTA** A feature that is delivered outside the Factory (per `../core/FOR-factory-orchestrator.md` FOR-FR-DQWM) has no lane while the filter of WQU-FR-ZVNH is off. It has no chip, no `to approve` mark, no approval action, and no Start action, and it is not counted in `N to approve`. The tasks and defects under it have no chip.
+17. **WQU-FR-LMUC** Under the lanes the queue shows the muted line `N delivered outside the Factory`, where N counts the features of the shown milestone that are delivered outside the Factory. The line is not shown where N is zero. It shows with the filter on and with the filter off.
+18. **WQU-FR-ZVNH** Where N of WQU-FR-LMUC is more than zero, the header shows the toggle **Delivered outside**, with `aria-pressed`. It is off at first. While it is on, the queue shows each such feature in plan order, as the lane of WQU-FR-BQRD. The choice is restored per project.
+19. **WQU-FR-BQRD** A lane that the filter shows carries the badge `delivered outside the Factory`, in words, and no task chip. Its name opens the feature view (WQU-FR-MSPQ). The lane cannot be dragged and has no keyboard move. It accepts no drop, offers no Start and no approval, and is not an item of a batch decision.
+20. **WQU-FR-EHRT** A change of the Project `Status` or of the issue state on GitHub changes the queue on the terms of WQU-FR-LGEC: the feature leaves the lanes, or enters them, at the next `"factory changed"`.
 
 ## Wireframes
 ```
@@ -40,7 +46,7 @@ The work queue is the view of the delivery plan on the Dashboard (FA-13). It sho
 - Layout notes: each lane is one row with the `ft` layout: the IDs in monospace `--fg-3`, the name, then the chips. Chips use the `chip-type` shape with the `badge` tones. The preview line uses `--warn` and its own words. A lane name that does not fit is cut with an ellipsis.
 
 ## UI contract boundary
-- **Owned by the UI**: the lanes and chips, the status words and tones, the Lanes and Graph switch, the drag-and-drop and the keyboard move, the preview rendering, the stale notice, and the routing of each chip.
+- **Owned by the UI**: the Delivered outside toggle with its muted line and its lanes, the lanes and chips, the status words and tones, the Lanes and Graph switch, the drag-and-drop and the keyboard move, the preview rendering, the stale notice, and the routing of each chip.
 - **Delegated to backend (abstract)**:
   - `"get factory state"` — owned by `../core/FOR-factory-orchestrator.md`.
   - `"preview queue change (change)"` — owned by `../core/FOR-factory-orchestrator.md`.

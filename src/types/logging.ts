@@ -269,6 +269,13 @@ export interface AppPreferences {
    */
   gitFilesWidthFraction?: number;
   /**
+   * GSS-FR-TNXL / HLE-FR-ZXNE: the width of the HLD outline pane of the Editor
+   * tab, in whole pixels, 264 when unset. Stored unbounded and limited where it
+   * is read (HLE-FR-VWTB). Optional so a record from a backend that predates
+   * the field still types.
+   */
+  hldOutlineWidthPx?: number;
+  /**
    * GSS-FR-KKYO / EZM-FR-VPYL: the editor zoom level in percent, 100 when
    * unset. The reader limits the range (EZM-FR-HYQD). Optional so a record from
    * a backend that predates the field still types.

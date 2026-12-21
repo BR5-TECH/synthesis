@@ -209,6 +209,8 @@ fn a_whole_record_write_of_one_field_carries_the_other_through() {
             graduation_paths_width_fraction: 0.44,
             // Non-default for the same reason (GSS-FR-MSPQ).
             git_files_width_fraction: 0.37,
+            // Non-default for the same reason (GSS-FR-TNXL).
+            hld_outline_width_px: 311,
             // Non-default for the same reason (GSS-FR-KKYO).
             editor_zoom_percent: 137,
             // Non-default for the same reason (GSS-FR-UYXH).
@@ -371,6 +373,7 @@ fn a_whole_record_write_of_one_field_carries_the_other_through() {
     assert_eq!(after_follow.graduation_rail_width_fraction, 0.28);
     assert_eq!(after_follow.graduation_paths_width_fraction, 0.44);
     assert_eq!(after_follow.git_files_width_fraction, 0.37);
+    assert_eq!(after_follow.hld_outline_width_px, 311);
     assert_eq!(after_follow.editor_zoom_percent, 137);
     assert_eq!(after_follow.editor_page_width_px, 1240);
     assert_eq!(after_follow.terminal_theme, TerminalThemePreference::Night);

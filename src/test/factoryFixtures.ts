@@ -60,6 +60,7 @@ export function item(itemId: string, kind: FactoryItem["kind"], extra: Partial<F
     heldFor: [],
     hld: [],
     offHld: false,
+    deliveredOutside: false,
     level: "step",
     profiles: { implementation: null, review: null },
     latestRun: null,

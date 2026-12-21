@@ -377,6 +377,47 @@ describe("Dashboard — Delivery widget: selection (DSH-FR-DFDW, DSH-FR-YNTI)", 
   });
 });
 
+describe("Dashboard — Delivery widget: map control (DSH-FR-XEPT, DSH-FR-MFWR)", () => {
+  it("DSH-FR-XEPT, DSH-FR-MFWR: every milestone card has one control named Open in delivery map, on the axis and in the No date track", async () => {
+    renderDashboard();
+    await screen.findByTestId("delivery-milestone-m-ga");
+    const controls = screen.getAllByRole("button", { name: "Open in delivery map" });
+    expect(controls).toHaveLength(PLAN.length);
+    for (const m of PLAN) expect(screen.getByTestId(`delivery-map-${m.itemId}`)).toBeInTheDocument();
+    expect(within(screen.getByTestId("delivery-no-date")).getByTestId("delivery-map-m-v21")).toBeInTheDocument();
+  });
+
+  it("DSH-FR-MFWR, DSH-FR-DFDW: the control opens its milestone in the map and selects nothing", async () => {
+    const { onShowDeliveryItem } = renderDashboard();
+    await userEvent.click(await screen.findByTestId("delivery-map-m-ga"));
+    expect(onShowDeliveryItem).toHaveBeenCalledTimes(1);
+    expect(onShowDeliveryItem).toHaveBeenCalledWith("m-ga");
+    expect(screen.getByTestId("delivery-milestone-m-ga")).toHaveAttribute("aria-pressed", "false");
+    expect(document.querySelector('[data-selected="true"]')).toBeNull();
+    await userEvent.click(screen.getByTestId("delivery-map-m-v21"));
+    expect(onShowDeliveryItem).toHaveBeenLastCalledWith("m-v21");
+    expect(document.querySelector('[data-selected="true"]')).toBeNull();
+  });
+
+  it("DSH-FR-MFWR, DSH-FR-DFDW, DSH-FR-YNTI: the control leaves the selected milestone as it is, and Open in Map still names that one", async () => {
+    const { onShowDeliveryItem } = renderDashboard();
+    await userEvent.click(await screen.findByTestId("delivery-milestone-m-ga"));
+    await userEvent.click(screen.getByTestId("delivery-map-m-beta"));
+    expect(onShowDeliveryItem).toHaveBeenLastCalledWith("m-beta");
+    expect(screen.getByTestId("delivery-milestone-m-ga")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("delivery-milestone-m-beta")).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(within(await widget()).getByRole("button", { name: "Open in Map" }));
+    expect(onShowDeliveryItem).toHaveBeenLastCalledWith("m-ga");
+  });
+
+  it("DSH-FR-DFDW, DSH-FR-MFWR: a click on the card still selects it and does not open the map", async () => {
+    const { onShowDeliveryItem } = renderDashboard();
+    await userEvent.click(await screen.findByTestId("delivery-milestone-m-beta"));
+    expect(screen.getByTestId("delivery-milestone-m-beta")).toHaveAttribute("aria-pressed", "true");
+    expect(onShowDeliveryItem).not.toHaveBeenCalled();
+  });
+});
+
 describe("Dashboard — Delivery widget: releases (DSH-FR-DNIU)", () => {
   it("DSH-FR-DNIU: milestones of one release show under one label; the release of the current milestone adds this release", async () => {
     const released = PLAN.map((m) => ({

@@ -198,6 +198,47 @@ fn a_turn_not_on_a_draft_and_no_open_project_refuse() {
     assert_eq!(refused, ToolRefusal::NoProjectOpen);
 }
 
+// PND-FR-YFES, CVL-FR-HDQY: every conversation is offered the tool, so a call
+// on a target that is not a draft refuses with the refusal of a conversation
+// that is not about a draft. It is a refusal the model cannot retry, and it
+// leaves no proposal and sets no flag.
+#[test]
+fn a_call_on_every_target_but_a_draft_is_refused_as_not_a_draft() {
+    let f = Fixture::new();
+    let factory = crate::comments::open_discussion_unchecked(
+        &f.root(),
+        &DiscussionTarget::Factory {
+            surface: crate::comments::FactorySurface::Roadmap,
+            subject: None,
+        },
+        None,
+        "@arch what waits?".into(),
+        Vec::new(),
+        &human(),
+        "2026-01-01T00:00:00Z",
+    )
+    .expect("a Factory discussion");
+    let origins = [
+        ("an artifact", ConversationOrigin::stub_artifact("t", "spec.md", false)),
+        ("a note", ConversationOrigin::stub_note("t", "n1")),
+        ("the Map", ConversationOrigin::stub_map("t")),
+        ("a document", ConversationOrigin::stub_document("t", "doc-1", false)),
+        ("a Factory surface", ConversationOrigin::of(&factory)),
+    ];
+    let before = f.comments();
+    for (what, origin) in origins {
+        let refused = block_on(
+            f.tool_for(origin).call(serde_json::from_value(new_draft("a", 1, 1)).unwrap()),
+        )
+        .unwrap_err();
+        assert_eq!(refused.kind(), ToolErrorKind::PermissionDenied, "{what}");
+        assert!(!refused.retryable(), "{what}");
+        assert_eq!(refused.to_string(), NOT_A_DRAFT, "{what}");
+    }
+    assert!(!f.proposed.load(Ordering::SeqCst), "a refusal ends no turn");
+    assert_eq!(f.comments(), before, "a refusal posts nothing");
+}
+
 // PND-FR-AUFP / PND-FR-AFEX / PND-FR-DDUJ: the argument refusals, each
 // retryable, and nothing recorded.
 #[test]

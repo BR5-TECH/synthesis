@@ -9,8 +9,8 @@ use rig::tool::PortableTool;
 
 use super::queue::{PauseFactoryRunsArgs, ProposeQueueChangeArgs};
 use super::reads::{
-    ReadFactoryInboxArgs, ReadFactorySpendArgs, ReadFactoryStateArgs, ReadHldFeatureArgs,
-    ReadRunFactsArgs, SpendScopeArg,
+    ListHldFeaturesArgs, ReadFactoryInboxArgs, ReadFactorySpendArgs, ReadFactoryStateArgs,
+    ReadHldFeatureArgs, ReadRunFactsArgs, SpendScopeArg,
 };
 use super::*;
 use crate::agent_conversations::{ConversationOrigin, OwnedRoots};
@@ -62,11 +62,11 @@ fn steps(json: serde_json::Value) -> Vec<StepArg> {
     serde_json::from_value(json).unwrap()
 }
 
-// FTL-FR-VMCA, FTL-FR-OOUJ, FTL-FR-JCGI: the set is seven tools with the
+// FTL-FR-VMCA, FTL-FR-OOUJ, FTL-FR-JCGI: the set is eight tools with the
 // fixed descriptions and schemas of the contract surface, and none of them
 // approves, starts, resumes, merges, or sets a level or a limit.
 #[test]
-fn the_set_has_seven_tools_with_fixed_definitions() {
+fn the_set_has_eight_tools_with_fixed_definitions() {
     type M = tauri::test::MockRuntime;
     let h = harness();
     let app = h.handle();
@@ -74,6 +74,7 @@ fn the_set_has_seven_tools_with_fixed_definitions() {
         <ReadFactoryStateTool<M> as PortableTool>::NAME,
         <ReadFactoryInboxTool<M> as PortableTool>::NAME,
         <ReadHldFeatureTool<M> as PortableTool>::NAME,
+        <ListHldFeaturesTool<M> as PortableTool>::NAME,
         <ReadFactorySpendTool<M> as PortableTool>::NAME,
         <ReadRunFactsTool<M> as PortableTool>::NAME,
         <ProposeQueueChangeTool<M> as PortableTool>::NAME,
@@ -138,6 +139,42 @@ fn read_hld_feature_returns_text_and_trace() {
         tool.run(ReadHldFeatureArgs { feature_id: "Z-9".into() }).unwrap_err().code,
         "unknown_feature"
     );
+}
+
+// FTL-FR-CKYE: every feature of the HLD with its file and gap state, and the
+// plan items that cite no HLD feature.
+#[test]
+fn list_hld_features_returns_each_feature_with_its_gap_state() {
+    let h = harness();
+    let tool = ListHldFeaturesTool::new(h.handle());
+    let out = tool.run(ListHldFeaturesArgs {}).unwrap();
+    assert_eq!(out.features.len(), 1);
+    let feature = &out.features[0];
+    assert_eq!(feature.id, "A-1");
+    assert_eq!(feature.title, "Login");
+    assert_eq!(feature.path, "docs/HLD.md");
+    assert!(!feature.unplanned, "the plan cites it");
+    assert!(!feature.changed_since_planned);
+    let wire = serde_json::to_value(&out).unwrap();
+    assert!(wire["features"][0]["changedSincePlanned"].is_boolean());
+    assert!(wire["offHld"].is_array());
+    assert!(wire["unknownCitations"].is_array());
+}
+
+// FTL-FR-CKYE: a project with an HLD no plan item cites reports each of its
+// features as unplanned.
+#[test]
+fn list_hld_features_reports_a_feature_with_no_plan_item() {
+    let h = flow_harness();
+    h.write(
+        "docs/HLD.md",
+        "# HLD\n\n### Sign in\n\n#### A-1 Login.\n\nText.\n\n#### A-2 Logout.\n\nText.\n",
+    );
+    let out = ListHldFeaturesTool::new(h.handle()).run(ListHldFeaturesArgs {}).unwrap();
+    assert_eq!(out.features.len(), 2);
+    let unplanned: Vec<&str> =
+        out.features.iter().filter(|f| f.unplanned).map(|f| f.id.as_str()).collect();
+    assert!(unplanned.contains(&"A-2"), "{unplanned:?}");
 }
 
 // FTL-FR-NGMM: the spend of a scope; an id that is not a milestone is

@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use super::queue::{PauseFactoryRunsArgs, ProposeQueueChangeArgs};
 use super::reads::{
-    ReadFactoryInboxArgs, ReadFactorySpendArgs, ReadFactoryStateArgs, ReadHldFeatureArgs,
-    ReadRunFactsArgs,
+    ListHldFeaturesArgs, ReadFactoryInboxArgs, ReadFactorySpendArgs, ReadFactoryStateArgs,
+    ReadHldFeatureArgs, ReadRunFactsArgs,
 };
 use super::*;
 use crate::agent_conversations::{ConversationOrigin, OwnedRoots};
@@ -121,6 +121,10 @@ fn no_read_tool_changes_what_the_author_decides() {
         .run(args::<ReadHldFeatureArgs>(serde_json::json!({ "feature_id": "A-1" })))
         .unwrap();
     assert_eq!(decided(&h), before, "read_hld_feature");
+    ListHldFeaturesTool::new(app.clone())
+        .run(args::<ListHldFeaturesArgs>(serde_json::json!({})))
+        .unwrap();
+    assert_eq!(decided(&h), before, "list_hld_features");
     let scope = serde_json::json!({ "scope": { "kind": "milestone", "item_id": "m1" } });
     ReadFactorySpendTool::new(app.clone()).run(args::<ReadFactorySpendArgs>(scope)).unwrap();
     assert_eq!(decided(&h), before, "read_factory_spend");

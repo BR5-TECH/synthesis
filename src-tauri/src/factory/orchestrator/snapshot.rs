@@ -86,6 +86,7 @@ pub fn view_of(
         milestone_levels: &settings.milestone_autonomy,
         paused: store.pause.is_some(),
         gated,
+        done_on_tracker: &plan.done_on_tracker,
     })
 }
 

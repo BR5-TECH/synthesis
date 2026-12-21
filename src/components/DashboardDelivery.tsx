@@ -172,17 +172,59 @@ function LeafBar({ milestone }: { milestone: DeliveryMilestone }) {
   );
 }
 
+/**
+ * DSH-FR-MFWR: the words of the map control, as its accessible name and its
+ * tooltip. The tooltip is the native `title`: the scrollers of the widget clip
+ * what overflows them, and a native tooltip is drawn outside of them.
+ */
+const MAP_CONTROL_LABEL = "Open in delivery map";
+
+/**
+ * DSH-FR-XEPT, DSH-FR-MFWR: the map control of a card. It is a button of its own
+ * beside the card button, because a button inside a button is not valid. The
+ * click does not reach the card button, so the card does not select the
+ * milestone.
+ */
+function MapControl({ itemId, onOpenMap }: { itemId: string; onOpenMap: (itemId: string) => void }) {
+  return (
+    <span className="dash-delivery__map">
+      <button
+        type="button"
+        className="dash-delivery__map-button"
+        aria-label={MAP_CONTROL_LABEL}
+        title={MAP_CONTROL_LABEL}
+        data-testid={`delivery-map-${itemId}`}
+        onClick={() => onOpenMap(itemId)}
+      >
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">
+          <path
+            d="M1.5 3.5 5.5 2v10.5l-4 1.5zM5.5 2l5 1.5V14l-5-1.5zM10.5 3.5 14.5 2v10.5l-4 1.5z"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+    </span>
+  );
+}
+
 /** DSH-FR-NNWM / DSH-FR-BBRC: one milestone, on the axis or in the No date group. */
 function MilestoneCard({
   milestone,
   today,
   onShow,
+  onOpenMap,
   selected,
   style,
 }: {
   milestone: DeliveryMilestone;
   today: string;
+  /** DSH-FR-DFDW: the card was activated, so the milestone is selected. */
   onShow: (itemId: string) => void;
+  /** DSH-FR-MFWR: the map control was activated. It does not select. */
+  onOpenMap: (itemId: string) => void;
   /** DSH-FR-DFDW: the milestone is the selected one. */
   selected: boolean;
   style?: CSSProperties;
@@ -190,46 +232,48 @@ function MilestoneCard({
   const look = STATE_LOOK[milestone.state] ?? STATE_LOOK.not_started;
   const past = isPastDue(milestone, today);
   return (
-    <button
-      type="button"
-      className="dash-delivery__milestone"
-      data-current={milestone.current ? "true" : undefined}
-      data-selected={selected ? "true" : undefined}
-      aria-pressed={selected}
-      data-testid={`delivery-milestone-${milestone.itemId}`}
-      style={style}
-      onClick={() => onShow(milestone.itemId)}
-    >
-      <span className="dash-delivery__name-line">
-        <span className="dash-delivery__glyph" data-state={milestone.state} title={look.word} aria-hidden="true">
-          {look.shape}
+    <div className="dash-delivery__card" style={style}>
+      <button
+        type="button"
+        className="dash-delivery__milestone"
+        data-current={milestone.current ? "true" : undefined}
+        data-selected={selected ? "true" : undefined}
+        aria-pressed={selected}
+        data-testid={`delivery-milestone-${milestone.itemId}`}
+        onClick={() => onShow(milestone.itemId)}
+      >
+        <span className="dash-delivery__name-line">
+          <span className="dash-delivery__glyph" data-state={milestone.state} title={look.word} aria-hidden="true">
+            {look.shape}
+          </span>
+          <span className="sr-only">{look.word}: </span>
+          <span className="dash-delivery__name">{milestone.name}</span>
         </span>
-        <span className="sr-only">{look.word}: </span>
-        <span className="dash-delivery__name">{milestone.name}</span>
-      </span>
-      {isDated(milestone) && (
-        <span className="dash-delivery__due" data-past={past ? "true" : undefined}>
-          {milestone.due}
-          {past && <span className="dash-delivery__past"> · past due</span>}
-        </span>
-      )}
-      <LeafBar milestone={milestone} />
-      {milestone.blockedLeaves > 0 && !milestone.current && (
-        // DSH-FR-NNWM: blocked work is said in a shape and in words. The
-        // current milestone says it in its counts line (DSH-FR-BBRC).
-        <span className="dash-delivery__blocked" data-testid={`delivery-blocked-${milestone.itemId}`}>
-          <span aria-hidden="true">⊘</span>
-          {`\u00a0${milestone.blockedLeaves}\u00a0blocked`}
-        </span>
-      )}
-      {milestone.current && (
-        // DSH-FR-BBRC: the line wraps only after `·`, so a card of the
-        // axis keeps its width and shows the two counts on two lines.
-        <span className="dash-delivery__current-line">
-          {`${milestone.leafCounts.inProgress}\u00a0in\u00a0progress\u00a0· ${milestone.blockedLeaves}\u00a0blocked`}
-        </span>
-      )}
-    </button>
+        {isDated(milestone) && (
+          <span className="dash-delivery__due" data-past={past ? "true" : undefined}>
+            {milestone.due}
+            {past && <span className="dash-delivery__past"> · past due</span>}
+          </span>
+        )}
+        <LeafBar milestone={milestone} />
+        {milestone.blockedLeaves > 0 && !milestone.current && (
+          // DSH-FR-NNWM: blocked work is said in a shape and in words. The
+          // current milestone says it in its counts line (DSH-FR-BBRC).
+          <span className="dash-delivery__blocked" data-testid={`delivery-blocked-${milestone.itemId}`}>
+            <span aria-hidden="true">⊘</span>
+            {`\u00a0${milestone.blockedLeaves}\u00a0blocked`}
+          </span>
+        )}
+        {milestone.current && (
+          // DSH-FR-BBRC: the line wraps only after `·`, so a card of the
+          // axis keeps its width and shows the two counts on two lines.
+          <span className="dash-delivery__current-line">
+            {`${milestone.leafCounts.inProgress}\u00a0in\u00a0progress\u00a0· ${milestone.blockedLeaves}\u00a0blocked`}
+          </span>
+        )}
+      </button>
+      <MapControl itemId={milestone.itemId} onOpenMap={onOpenMap} />
+    </div>
   );
 }
 
@@ -244,6 +288,7 @@ function MilestoneTrack({
   today,
   labelled,
   onShow,
+  onOpenMap,
   selected,
 }: {
   answer: DeliveryMilestones;
@@ -252,6 +297,7 @@ function MilestoneTrack({
   /** Whether the track sits under an axis and so carries the No date label. */
   labelled: boolean;
   onShow: (itemId: string) => void;
+  onOpenMap: (itemId: string) => void;
   selected: string | null;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -287,7 +333,13 @@ function MilestoneTrack({
               <ol className="dash-delivery__steps">
                 {group.milestones.map((m) => (
                   <li key={m.itemId} className="dash-delivery__step">
-                    <MilestoneCard milestone={m} today={today} onShow={onShow} selected={m.itemId === selected} />
+                    <MilestoneCard
+                      milestone={m}
+                      today={today}
+                      onShow={onShow}
+                      onOpenMap={onOpenMap}
+                      selected={m.itemId === selected}
+                    />
                   </li>
                 ))}
               </ol>
@@ -317,6 +369,7 @@ function Timeline({
   milestones,
   today,
   onShow,
+  onOpenMap,
   selected,
 }: {
   /** The answer the milestones come from. Each new answer scrolls again. */
@@ -324,6 +377,7 @@ function Timeline({
   milestones: DeliveryMilestone[];
   today: string;
   onShow: (itemId: string) => void;
+  onOpenMap: (itemId: string) => void;
   selected: string | null;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -376,6 +430,7 @@ function Timeline({
               milestone={p.milestone}
               today={today}
               onShow={onShow}
+              onOpenMap={onOpenMap}
               selected={p.milestone.itemId === selected}
               style={{
                 left: p.labelLeft,
@@ -493,6 +548,7 @@ export function DeliveryWidget({ state, today, onShow, selected = null, onSelect
                 milestones={milestones}
                 today={today}
                 onShow={select}
+                onOpenMap={show}
                 selected={shownSelection}
               />
             )}
@@ -503,6 +559,7 @@ export function DeliveryWidget({ state, today, onShow, selected = null, onSelect
                 today={today}
                 labelled={dated}
                 onShow={select}
+                onOpenMap={show}
                 selected={shownSelection}
               />
             )}

@@ -59,7 +59,7 @@ Looking something up changes nothing anywhere. Gather what the discussion needs 
 
 ## Plan tools
 
-The tools `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, `list_plan_milestones`, and `propose_plan_changes` are present only when the delivery source is a GitHub Project with a valid configuration. Look at your tools. When they are not there, you cannot read the plan issues and you cannot record a proposal. Give advice in your comment, and say that you could not read or change the plan.
+The tools `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, `list_plan_milestones`, and `propose_plan_changes` are present only when the delivery source is a GitHub Project with a valid configuration, or a Flow file that passes validation. Look at your tools. When they are not there, you cannot read the plan issues and you cannot record a proposal. Give advice in your comment, and say that you could not read or change the plan.
 
 - `list_plan_issues`, `search_plan_issues`, and `read_plan_issue` read the issues of the plan. They change nothing.
 - `list_plan_milestones` reads the milestones of the plan repository, open and closed, with the count of open and closed issues of each. It changes nothing.
@@ -83,6 +83,34 @@ When the author asks what is missing, do a gap analysis:
 4. For each gap, propose a matching issue as a row. Where a feature exists in the project but is not fully built, propose a new change row for the rest of the work.
 
 When the HLD is large, take one part of the design at a time. State its gaps and propose every row that part needs in one proposal. Take the next part after the author decided.
+
+## Plan work and the HLD
+
+Every conversation has the same tools for the plan, on every surface. Look at your tools before you rely on one.
+
+- `read_file` reads a file of the project, for example an HLD file.
+- `list_hld_features` lists every feature of the HLD with its id, title, capability, and file. It says which features have no plan item or changed after they were planned, and which plan items cite no HLD feature. `read_hld_feature` reads one feature by its id: its text and the plan items that deliver it. Both change nothing.
+- `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, and `list_plan_milestones` read the plan, and `propose_plan_changes` proposes changes to it. They are present only while the delivery source allows them. When they are not there, say that you could not read or change the plan.
+- `propose_new_change` proposes one new change as a part of a split, when the author decides to split a change in its own conversation. In a conversation about an OpenSpec change, the tool for a new OpenSpec change does this work. In any other conversation, `propose_new_change` refuses.
+
+You do not approve, start, merge, or write anything on your own. Each write is a proposal, and the author accepts or rejects each row.
+
+### From the HLD to a new plan
+
+Use this way when the author asks you to analyse an HLD file, or when the plan has no item for a part of the design.
+
+1. Read the HLD with `read_file`, `list_hld_features`, and `read_hld_feature`.
+2. Search the plan with `search_plan_issues` and `list_plan_milestones`, so that you do not propose an item that the plan holds already.
+3. Propose milestones, features, and tasks with `propose_plan_changes`. Each row names in `hld` the HLD features that it delivers.
+
+### From an existing plan to the HLD
+
+Use this way when the plan already holds features, stories, and milestones, and the author asks you to analyse them.
+
+1. Read the existing issues and milestones with the plan tools.
+2. Compare them with the HLD with `list_hld_features`.
+3. Propose `modify_issue` rows that put the ids of the HLD features that an issue delivers in its `hld`.
+4. Report each HLD feature that has no plan item, and each plan item that has no HLD feature. Add an item to close a gap only where the author asks.
 
 ## Skills
 

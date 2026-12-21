@@ -1,7 +1,9 @@
 /**
  * The view of the Factory region that is restored per project: the selected
- * milestone of the Delivery widget (`DSH-dashboard.md` DSH-FR-DFDW) and the
- * component filter (`FRG-factory-region.md` FRG-FR-YHJH).
+ * milestone of the Delivery widget (`DSH-dashboard.md` DSH-FR-DFDW), the
+ * component filter (`FRG-factory-region.md` FRG-FR-YHJH), and the filter of the
+ * work queue for features delivered outside the Factory (`WQU-work-queue.md`
+ * WQU-FR-ZVNH).
  *
  * The values live in the per-project layout record (`factoryView`). The
  * selection writes nothing to the plan or to the Factory state.
@@ -17,9 +19,11 @@ export interface FactoryView {
   milestone: string | null;
   /** FRG-FR-YHJH: the selected component, or null for Program. */
   component: string | null;
+  /** WQU-FR-ZVNH: the work queue shows the features delivered outside the Factory. */
+  showDelivered: boolean;
 }
 
-const EMPTY: FactoryView = { milestone: null, component: null };
+const EMPTY: FactoryView = { milestone: null, component: null, showDelivered: false };
 
 /** The view of `prefs`, with a value that is not a string read as unset. */
 export function readFactoryView(prefs: { factoryView?: FactoryViewPreferences | null }): FactoryView {
@@ -27,6 +31,7 @@ export function readFactoryView(prefs: { factoryView?: FactoryViewPreferences | 
   return {
     milestone: typeof saved.selectedMilestone === "string" ? saved.selectedMilestone : null,
     component: typeof saved.component === "string" ? saved.component : null,
+    showDelivered: saved.showDeliveredOutside === true,
   };
 }
 
@@ -37,14 +42,15 @@ export function readFactoryView(prefs: { factoryView?: FactoryViewPreferences | 
 export function useFactoryView(projectKey: string | undefined): FactoryView & {
   selectMilestone: (itemId: string | null) => void;
   selectComponent: (name: string | null) => void;
+  setShowDelivered: (on: boolean) => void;
 } {
   const [view, setView] = useState<FactoryView>(EMPTY);
   // A choice made before the read lands wins over the read, for its own
   // field alone: the other field still takes the stored value.
-  const chosen = useRef({ milestone: false, component: false });
+  const chosen = useRef({ milestone: false, component: false, showDelivered: false });
 
   useEffect(() => {
-    chosen.current = { milestone: false, component: false };
+    chosen.current = { milestone: false, component: false, showDelivered: false };
     setView(EMPTY);
     if (!projectKey) return;
     let cancelled = false;
@@ -54,6 +60,7 @@ export function useFactoryView(projectKey: string | undefined): FactoryView & {
       setView((v) => ({
         milestone: chosen.current.milestone ? v.milestone : stored.milestone,
         component: chosen.current.component ? v.component : stored.component,
+        showDelivered: chosen.current.showDelivered ? v.showDelivered : stored.showDelivered,
       }));
     });
     return () => {
@@ -91,5 +98,14 @@ export function useFactoryView(projectKey: string | undefined): FactoryView & {
     [save],
   );
 
-  return { ...view, selectMilestone, selectComponent };
+  const setShowDelivered = useCallback(
+    (on: boolean) => {
+      chosen.current = { ...chosen.current, showDelivered: true };
+      setView((v) => ({ ...v, showDelivered: on }));
+      save({ showDeliveredOutside: on });
+    },
+    [save],
+  );
+
+  return { ...view, selectMilestone, selectComponent, setShowDelivered };
 }

@@ -17,6 +17,8 @@ pub const ERR_SETTINGS_UNAVAILABLE: &str = "settings_unavailable";
 pub const ERR_STALE_PLAN: &str = "stale_plan";
 /// FOR-FR-QIHM, FOR-FR-SDXP, FOR-FR-KNKB.
 pub const ERR_NOT_APPROVABLE: &str = "not_approvable";
+/// FOR-FR-RBYU.
+pub const ERR_DELIVERED_OUTSIDE: &str = "delivered_outside";
 /// FOR-FR-QIHM.
 pub const ERR_NO_CHANGE_REQUEST: &str = "no_change_request";
 /// The item is not in the plan.

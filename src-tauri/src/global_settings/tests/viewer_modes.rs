@@ -420,3 +420,46 @@ fn the_git_files_width_defaults_and_round_trips_untouched() {
     assert_eq!(reloaded.git_files_width_fraction, 0.92, "this module bounds nothing");
     assert_eq!(reloaded.theme, Theme::Dark);
 }
+
+// GSS-FR-TNXL, GSS-FR-04, GSS-FR-20: the HLD outline width defaults, reads a
+// record written before it existed as the default, survives a relaunch, and is
+// stored unbounded.
+#[test]
+fn the_hld_outline_width_defaults_and_round_trips_untouched() {
+    let json = serde_json::to_value(AppPreferences::default()).unwrap();
+    assert_eq!(
+        json.get("hldOutlineWidthPx").and_then(|v| v.as_u64()),
+        Some(264),
+        "the wire key and the default the outline renders at; got {json}"
+    );
+
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join("settings.toml");
+    let seeded = {
+        let store = GlobalSettingsStore::with_path(path.clone());
+        let mut prefs = store.load_app_preferences().unwrap();
+        prefs.theme = Theme::Dark;
+        prefs.hld_outline_width_px = 333;
+        store.save_app_preferences(prefs).unwrap();
+        std::fs::read_to_string(&path).unwrap()
+    };
+    assert!(seeded.contains("hldOutlineWidthPx"));
+    let without_width: String = seeded
+        .lines()
+        .filter(|line| !line.starts_with("hldOutlineWidthPx"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&path, &without_width).unwrap();
+
+    let store = GlobalSettingsStore::with_path(path.clone());
+    let read = store.load_app_preferences().unwrap();
+    assert_eq!(read.hld_outline_width_px, 264);
+    assert_eq!(read.theme, Theme::Dark);
+
+    let mut editing = read;
+    editing.hld_outline_width_px = 900;
+    store.save_app_preferences(editing).unwrap();
+    let reloaded = GlobalSettingsStore::with_path(path).load_app_preferences().unwrap();
+    assert_eq!(reloaded.hld_outline_width_px, 900, "this module bounds nothing");
+    assert_eq!(reloaded.theme, Theme::Dark);
+}

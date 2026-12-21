@@ -14,6 +14,7 @@
 
 import { useMemo, type MutableRefObject, type ReactNode } from "react";
 
+import { useCountdownClock } from "../../hooks/useCountdownClock";
 import { logInfo } from "../../logging";
 import { formatSectionAddress } from "../../settingsWindow";
 import {
@@ -58,6 +59,8 @@ import {
   changeRunPhase,
   checkStateOf,
   tasksSentence,
+  holdsOpenToolEscalation,
+  liveUntilOf,
 } from "../../state/graduation";
 import { useApplyProgress } from "../../state/openspec/applyProgress";
 import { stagesWithLogAccess } from "../../state/graduation/logScopes";
@@ -142,6 +145,7 @@ function stageSentence(
   progress: ApplyProgress | null,
   queue: GraduationQueue | null,
   capacity: GraduationCapacity | null,
+  nowMs: number,
 ): string {
   const tasksStage = run.state === "working" && changeRunPhase(run) === "apply";
   if (progress && tasksStage) {
@@ -154,7 +158,19 @@ function stageSentence(
     run,
     queue ? aheadOf(queue, run.id) : null,
     waitsForSlot(run, capacity),
+    nowMs,
   );
+}
+
+/**
+ * GRU-FR-XKCB / GRU-FR-TWVA: whether the answering surface renders. A run
+ * that rests on its escalation offers it, and so does a turn that holds an
+ * open tool-form escalation. A record that still names questions while some
+ * other turn runs offers no answer to them.
+ */
+function offersAnswer(run: GraduationRun): boolean {
+  if (!run.escalation) return false;
+  return run.state === "awaiting_author" || holdsOpenToolEscalation(run);
 }
 
 /**
@@ -200,6 +216,9 @@ export function RunRegion({
     surface: "graduation_run_tasks",
   });
   const checkState = checkStateOf(run);
+  // GRU-FR-APOD: the state sentence counts the whole minutes left of a live
+  // wait, so the region renders again each minute while one runs.
+  const nowMs = useCountdownClock([liveUntilOf(run)]);
   // GRU-FR-LBPR: an OpenSpec blocker is stated in its failure notice. A
   // reload gives a new run object with the same blocker, so the failure is
   // read once for each blocker, by its content, and its notice appears once
@@ -285,7 +304,7 @@ export function RunRegion({
             onActivateStage={onActivateStage}
             currentStage={stageOf(run) ?? "queued"}
             condition={conditionOf(run)}
-            conditionSentence={stageSentence(run, progress, queue, capacity)}
+            conditionSentence={stageSentence(run, progress, queue, capacity, nowMs)}
             conditionNote={stageNote(run, progressFailure)}
             iterationLabel={iterationLabel(run)}
             history={stageHistory(run)}
@@ -324,6 +343,7 @@ export function RunRegion({
               run,
               queue ? aheadOf(queue, run.id) : null,
               waitsForSlot(run, capacity),
+              nowMs,
             )}
           </p>
         )
@@ -449,15 +469,18 @@ export function RunRegion({
           questions and the fields are one surface: questions the author cannot
           answer are a run nothing can release. GRU-FR-XKCB: only while the
           run waits on the author, so a record that still names questions
-          while a turn runs offers no answer to them. */}
-      {run.escalation && run.state === "awaiting_author" && (
+          while a turn runs offers no answer to them. GRU-FR-TWVA: a turn that
+          holds an open tool-form escalation offers it too, and keeps every
+          control of its state. */}
+      {offersAnswer(run) && (
         <RunEscalationForm
           run={run}
           busy={busy}
           onAnswered={onAnswered}
+          nowMs={nowMs}
         />
       )}
-      {run.escalation && run.state === "awaiting_author" && escalationAside}
+      {offersAnswer(run) && escalationAside}
 
       {/* GRU-FR-NQLG: the decisions the author made during this run, once,
           read-only and collapsed. It is keyed by run, so another run starts

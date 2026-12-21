@@ -6,10 +6,12 @@ mod ledger;
 mod proof;
 mod rest;
 mod review;
+mod route;
 pub use ledger::*;
 pub use proof::*;
 pub use rest::*;
 pub use review::*;
+pub use route::*;
 
 // ---------------------------------------------------------------------------
 // The state machine (GRD-FR-QJHM)
@@ -220,6 +222,13 @@ pub struct GraduationEscalation {
     /// The vendor session to resume, where the origin's turn can be resumed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume: Option<GraduationResumeRef>,
+    /// ESU-FR-KQQR: the route that raised it. A record of an earlier version
+    /// holds none and reads as `envelope`.
+    #[serde(default)]
+    pub route: GraduationEscalationRoute,
+    /// GXD-FR-QPXW: RFC 3339 UTC, while a tool-form call waits for the author.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_until: Option<String>,
 }
 
 /// GXD-FR-XPUR: the vendor session an answered escalation continues.

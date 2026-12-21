@@ -114,8 +114,25 @@ pub(super) fn settle_execution_with<R: tauri::Runtime>(
         abandon(app, run, worktree, stop);
         return None;
     }
+    // GXD-FR-FFJU: a turn that did not complete withdraws its open tool-form
+    // escalation. Its pending answers stay for the next turn of the phase.
+    let completed =
+        matches!(&outcome, Ok(execution) if execution.process_outcome == ProcessOutcome::Completed);
+    // GXD-FR-SDJY: answers given after the wait of this turn.
+    let late = crate::graduation::live_escalation::take_late_answers(&run.id);
+    if !completed {
+        super::tool_escalation::withdraw(app, run);
+        if !late.is_empty() {
+            run.checkpoint.pending_escalation_answers = late.clone();
+        }
+    }
     match outcome {
         Ok(execution) => match &execution.process_outcome {
+            ProcessOutcome::Completed
+                if super::tool_escalation::settle(app, run, &execution, origin, late.clone()) =>
+            {
+                None
+            }
             ProcessOutcome::Completed => {
                 let response = execution.response.as_ref();
                 // GRL-FR-VBCL: an escalation ends the turn without a review.

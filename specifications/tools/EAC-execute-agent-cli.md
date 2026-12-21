@@ -40,6 +40,13 @@ AgentExecutionRequest {
   milestone_seed:      MilestoneState | null,     // the milestone state the launch starts from (EAC-FR-MGZO)
   steering:            SteeringInbox | null,      // the author's messages to a live turn (EAC-FR-KDWQ)
   permissions:         PermissionDesk | null,     // where an ACP permission request waits (EAC-FR-KDWQ)
+  author_desk:         AuthorDesk | null,         // the author channel of the served author tools (EAC-FR-HRTK)
+}
+
+AuthorDesk {                                      // bound to one run by the caller
+  question_wait_ms: integer,                      // how long an escalation call waits (EAC-FR-QFQT)
+  escalate(EscalateToUserArgs) → ToolCall,        // ESU-escalate-to-user-tool.md, the tool form
+  read_decisions() → DecisionsView                // RDC-read-decisions-tool.md
 }
 
 SandboxScope { queue_key: string }   // a stream id, or "worktree:<path>" for a direct run outside a stream
@@ -93,7 +100,7 @@ DurableOutputAck =
 
 ### The served tools
 
-A graduation agent reports its milestones through the milestone tool of `MLT-milestone-tool.md`, which the application serves over the agent MCP endpoint of `../core/AME-agent-mcp-endpoint.md` (EAC-FR-HRTK). A launch that attaches the served tools carries:
+A graduation agent reports its milestones through the milestone tool of `MLT-milestone-tool.md`, asks the author through the tool form of `ESU-escalate-to-user-tool.md`, and reads the author's decisions through `RDC-read-decisions-tool.md`. The application serves these tools over the agent MCP endpoint of `../core/AME-agent-mcp-endpoint.md` (EAC-FR-HRTK). A launch that attaches the served tools carries:
 
 ```
 SYNTHESIS_MCP_TOKEN=<token>                       // launch environment, by name (EAC-FR-15)
@@ -509,6 +516,7 @@ InteractiveProcess {   // owned by the caller until it ends
 53. **EAC-FR-DWGS** The durable sink receives an activity **only where its kind is a safe kind**: `started`, `message`, `milestone`, `tool_call`, `tool_result`, `command`, `file_change`, `retry`, `usage`, `finished`, `error`, or `diagnostic`. A `finished` activity of the executor channel is delivered after the run ends and before the call is reported as complete (EAC-FR-THUT).
 54. **EAC-FR-IRKZ** An activity of the kind `invocation`, `task`, `reasoning`, or `unrecognized` is **never delivered to a durable sink**. `DurableActivity` has no payload field, so the verbatim event, the serialized task, the generated invocation, and every full tool argument and result stay out of it. The activity sink of EAC-FR-32 still receives every kind unchanged.
 56. **EAC-FR-HRTK** Where the turn kind is `work`, `review`, `merge_work`, or `merge_review` and the launch is a Docker, dev container, or sandbox launch of a CLI vendor, the executor **attaches the served tools**: the milestone tools of `MLT-milestone-tool.md`, bound to one milestone state for this launch alone. A `semantic_rebase` turn, a `pr_maintenance` turn, and a protocol agent turn attach none.
+56. **EAC-FR-KQQR** Where such a launch's request also carries an `author_desk`, the served tools also hold the **author tools** `escalate_to_user` (`ESU-escalate-to-user-tool.md` ESU-FR-PPLP) and `read_decisions` (`RDC-read-decisions-tool.md`), bound to that desk.
 56. **EAC-FR-MGZO** The milestone state of a launch starts as the request's `milestone_seed`, or as an empty list with no `now` where the seed is null. The executor stores no state between launches.
 56. **EAC-FR-QOWE** Before it creates the container or the process, the executor asks the agent MCP endpoint for a launch grant (per `../core/AME-agent-mcp-endpoint.md` AME-FR-XLJK). Where the endpoint is unavailable, the launch attaches no served tools and no milestone reminder, logs one `WARN` record, and otherwise runs as it would.
 56. **EAC-FR-AOOJ** The grant's token reaches the launch environment as `SYNTHESIS_MCP_TOKEN` on the terms of EAC-FR-15, and EAC-FR-29 masks it. A caller's launch environment that names `SYNTHESIS_MCP_TOKEN` loses that variable with the `WARN` record of EAC-FR-OWPP.
@@ -524,6 +532,9 @@ InteractiveProcess {   // owned by the caller until it ends
 61. **EAC-FR-AXJP** `milestone-reminder.sh` takes the hook event name as its argument and reads the hook input on stdin. It prints nothing where the input holds `"agent_id"`. Where the input's `tool_name` is `mcp__synthesis__update_milestones`, it records the time and prints nothing.
 61. **EAC-FR-BIIM** In every other case, `milestone-reminder.sh` prints the reminder object of the contract surface with its argument as `hookEventName`, and records the time of the reminder, only where no update and no reminder was recorded in the last 5 minutes. It keeps both times in files under `/tmp/synthesis-milestones/` of the guest, and a failure to keep them prints nothing.
     - *Why:* A reminder at each tool call teaches the agent to ignore it, and a subagent that does not know the tool reads the reminder as injected text.
+61. **EAC-FR-QFQT** A launch that attaches the author tools sets the vendor's MCP tool timeout of the server `synthesis` to the desk's `question_wait_ms` plus 120 seconds: the `timeout` of its `--mcp-config` entry for Claude Code (per `../infra/CCP-claude-code-cli-protocol.md` CCP-FR-XWPN), and `tool_timeout_sec` for Codex (per `../infra/CDX-codex-cli-protocol.md` CDX-FR-CNGP).
+    - *Why:* At the pinned versions, Claude Code ends an MCP tool call after about 60 seconds by default, so an escalation call would end before the author can answer.
+61. **EAC-FR-MSFR** The time while an escalation call waits for the author does not count against `execution.timeout_ms` (EAC-FR-24). The executor moves the deadline of the turn later by the time of each wait, when that wait ends.
 61. **EAC-FR-KZEA** A served tool call and a reminder never fail the turn and never change its outcome, its response, or its session. A launch whose agent never calls a served tool returns as it would without them.
 55. **EAC-FR-ZVRP** Where the durable sink fails, the call returns `DurableOutputFailed` after the container removal of EAC-FR-26 has been tried, whatever the process outcome was. The failure names a code and one message and carries no activity text. It also carries `container_removed`, with the meaning of EAC-FR-26.
 56. **EAC-FR-CPEP** The executor cancels the container for a durable failure through a token **linked to the caller's** token. It never sets the caller's own `cancellation`, so a caller that reads its token afterwards learns only what it decided itself.

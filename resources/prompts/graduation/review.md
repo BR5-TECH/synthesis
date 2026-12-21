@@ -178,6 +178,18 @@ A title has at most 120 characters, and the `now` line at most 300. This is one 
 }
 ```
 
+## Asking the author while you work
+
+<!-- GRL-FR-QQRS, GRL-FR-SCQQ, GRL-FR-APTJ: the author block. -->
+
+Where the `synthesis` MCP server gives you the tool `escalate_to_user`, ask the author through it, and not through the outcome `escalation_required`. Ask once, with every question you are stuck on, because a second call while a question waits is refused. Ask only what the task, the repository, and the author's decisions do not settle: the author can be away.
+
+The call waits for the author for a limited time. When it answers with `answered: true`, continue your work with the answers. When it answers with `answered: false`, stop your work and end your turn at once, as its `next` text says. Your session continues with the answers when the author gives them.
+
+The tool `read_decisions` gives every answer the author gave to a question of this run, and every message the author sent to it, also those that came after your turn started. Read it before you ask a question that an earlier answer can settle.
+
+Where these tools are not in your tool set, escalate as the response contract says.
+
 ## Where only the author can decide
 
 Where the decision turns on something only the person who started this run knows, return an `escalate_to_user` request **in place of** the verdict rather than guessing:

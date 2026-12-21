@@ -46,6 +46,7 @@ pub mod logs;
 pub mod observability;
 pub mod statistics;
 
+mod answers;
 mod archive_candidates;
 mod arrangement;
 mod cascade;
@@ -59,6 +60,7 @@ mod events;
 mod exchange_cleanup;
 mod idle_sandbox;
 mod landings;
+pub mod live_escalation;
 pub mod live_turn;
 mod merge_run;
 pub mod openspec_start;

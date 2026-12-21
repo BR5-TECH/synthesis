@@ -78,6 +78,7 @@ async fn launch_with(
                 stage_overrides: None,
                 steering: None,
                 permissions: None,
+                author_desk: None,
                 exchange: None,
                 sandbox_scope: Some(probe_scope()),
                 turn_kind: TurnKind::Work,

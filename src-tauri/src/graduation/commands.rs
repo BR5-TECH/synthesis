@@ -396,6 +396,11 @@ pub fn answer_graduation_escalation<R: tauri::Runtime>(
         );
         return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", run.state.as_str()));
     }
+    // GXD-FR-EKEU / GXD-FR-XWPN: an open tool-form escalation of a live turn
+    // is answered inside that turn, and starts no turn of its own.
+    if super::live_escalation::holds_open(&run) {
+        return super::answers::answer_live_escalation(&app, run, answers);
+    }
     // GXD-FR-EKEU: an accepted answer starts a turn. A run that is not at rest
     // for the author can have a turn of its own that runs, and a second turn
     // beside it would write into the same working copy.
@@ -422,27 +427,9 @@ pub fn answer_graduation_escalation<R: tauri::Runtime>(
     // GRD-FR-XHSE: answering resumes the run, so a moved tip refuses it first.
     continue_rest::refuse_moved_tips(&app, &run)?;
     // An ordered set covering every question and nothing else. A set that does
-    // not cover them all records nothing.
-    let mut positions: Vec<u32> = answers.iter().map(|a| a.position).collect();
-    positions.sort_unstable();
-    let expected: Vec<u32> = escalation.questions.iter().map(|q| q.position).collect();
-    if positions != expected || answers.iter().any(|a| a.answer.trim().is_empty()) {
-        logging::log_warn(
-            &app,
-            &BUFFER,
-            &[Domain::Backend],
-            "graduation answers do not cover every question",
-            log_fields! {
-                "run_id" => run.id.clone(),
-                "answered" => answers.len() as i64,
-                "questions" => expected.len() as i64,
-            },
-        );
-        return Err("the answers do not cover every question".to_string());
-    }
-    // GXD-FR-BJYT: a blank note is stored as no note.
-    let answers: Vec<GraduationEscalationAnswer> =
-        answers.into_iter().map(GraduationEscalationAnswer::normalized).collect();
+    // not cover them all records nothing. GXD-FR-BJYT: a blank note is stored
+    // as no note.
+    let answers = super::answers::checked_answers(&app, &run, &escalation, answers)?;
     // The count of notes, never their text.
     logging::log_info(
         &app,

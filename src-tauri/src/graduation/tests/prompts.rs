@@ -80,6 +80,8 @@ fn merge_input_fields(part: &str) -> Vec<String> {
         origin: GraduationEscalationOrigin::Work,
         raised_at: "t0".into(),
         resume: None,
+        route: Default::default(),
+        live_until: None,
     });
     let mut input = driver::compose_input(&run, part, driver::PURPOSE_GENERATE);
     input.correction = Some("send this instead".into());
@@ -166,6 +168,8 @@ fn graduation_input_fields(part: &str) -> Vec<String> {
         origin: GraduationEscalationOrigin::Work,
         raised_at: "t0".into(),
         resume: None,
+        route: Default::default(),
+        live_until: None,
     });
     let mut input = driver::compose_input(&run, part, driver::PURPOSE_GENERATE);
     input.correction = Some("send this instead".into());

@@ -528,6 +528,9 @@ impl AgentCliExecutor {
             // (CCP-FR-WZJS, CDX-FR-OQVA).
             milestone_reminder,
             served_tools_url: served_url.as_deref(),
+            // EAC-FR-QFQT: the question wait plus 120 seconds, where the
+            // launch attaches the author tools.
+            served_tool_timeout_ms: served.as_ref().and_then(super::served::Served::tool_timeout),
         });
         // EAC-FR-OWPP: a variable the executor sets itself is not overridden by
         // one of the launch environment. The name is logged and the value is not.
@@ -671,61 +674,54 @@ impl AgentCliExecutor {
         // cut applied before the mask only hides a credential when the cut
         // happens to fall in front of it, which is chance rather than a rule
         // (EAC-FR-29).
-        let argv_text = observer.mask(&argv.join(" "));
-        let (payload, payload_truncated) = bounded_payload(&argv_text);
-        observer.emit(AgentActivityEvent {
-            at: crate::notes::now_rfc3339(),
-            channel: CHANNEL_EXECUTOR,
-            kind: descriptor::ActivityKind::Invocation.as_str(),
-            summary: descriptor::summary_line(&format!("{program} {argv_text}")),
-            payload,
-            payload_truncated,
-        });
-        let task_text = observer.mask(&String::from_utf8_lossy(&stdin_bytes));
-        let (payload, payload_truncated) = bounded_payload(&task_text);
-        observer.emit(AgentActivityEvent {
-            at: crate::notes::now_rfc3339(),
-            channel: CHANNEL_EXECUTOR,
-            kind: descriptor::ActivityKind::Task.as_str(),
-            summary: descriptor::summary_line(&observer.mask(&request.task.instruction)),
-            payload,
-            payload_truncated,
-        });
+        observer.emit_invocation_and_task(
+            &format!("{program} "),
+            &argv.join(" "),
+            &stdin_bytes,
+            &request.task.instruction,
+        );
 
         // EAC-FR-HZIE / EAC-FR-QHAY: the vendor's final event, where it declares
         // one.
         let final_event = FinalEventRule::for_vendor(descriptor.final_event);
-        let (outcome, container_removed) = match (&runtime, &sandboxed, &vm, &request.sandbox_scope)
-        {
-            // EAC-FR-GOAR: one exec in the scope's dev container, which stays.
-            _ if devcontainer.is_some() => {
-                let run = super::devcontainer_launch::DevcontainerRun {
-                    launch: devcontainer.expect("matched above"),
-                    scope: request.sandbox_scope.as_ref(),
-                    vendor: &vendor,
-                    worktree: &workspace,
-                    aligned: aligned.is_some(),
-                    mounts: &mounts[1..],
-                    env: &env,
-                    env_names: &env_names,
-                    env_literals: &env_literals,
-                    vendor_args: &vendor_args,
-                    stdin: &stdin_bytes,
-                    timeout: Duration::from_millis(request.task.execution.timeout_ms),
-                    cancel: run_cancel.clone(),
-                    observer: &observer,
-                    final_event,
-                };
-                let outcome = self.run_in_devcontainer(sink, context, run).await?;
-                // DVC-FR-TQHM: the turn's processes are the container here.
-                let ended = !outcome.stop_unconfirmed;
-                (outcome, ended)
-            }
-            (None, Some(settings), Some(vm), Some(scope)) => {
-                // EAC-FR-PZNB: the VM outlives the call, and the end of the
-                // process is what a sandbox launch confirms.
-                let outcome = self
-                    .run_in_sandbox(
+        // EAC-FR-MSFR: a launch with an author desk runs under the turn clock,
+        // which does not count the time its calls waited for the author.
+        let limit = Duration::from_millis(request.task.execution.timeout_ms);
+        let turn_clock =
+            super::turn_clock::TurnClock::new(served.as_ref().and_then(|s| s.clock()), limit);
+        let runtime_limit = turn_clock.runtime_limit();
+        let (mut outcome, container_removed) =
+            match (&runtime, &sandboxed, &vm, &request.sandbox_scope) {
+                // EAC-FR-GOAR: one exec in the scope's dev container, which stays.
+                _ if devcontainer.is_some() => {
+                    let run = super::devcontainer_launch::DevcontainerRun {
+                        launch: devcontainer.expect("matched above"),
+                        scope: request.sandbox_scope.as_ref(),
+                        vendor: &vendor,
+                        worktree: &workspace,
+                        aligned: aligned.is_some(),
+                        mounts: &mounts[1..],
+                        env: &env,
+                        env_names: &env_names,
+                        env_literals: &env_literals,
+                        vendor_args: &vendor_args,
+                        stdin: &stdin_bytes,
+                        timeout: runtime_limit,
+                        cancel: run_cancel.clone(),
+                        observer: &observer,
+                        final_event,
+                    };
+                    let outcome = turn_clock
+                        .bounded(self.run_in_devcontainer(sink, context, run), &run_cancel)
+                        .await?;
+                    // DVC-FR-TQHM: the turn's processes are the container here.
+                    let ended = !outcome.stop_unconfirmed;
+                    (outcome, ended)
+                }
+                (None, Some(settings), Some(vm), Some(scope)) => {
+                    // EAC-FR-PZNB: the VM outlives the call, and the end of the
+                    // process is what a sandbox launch confirms.
+                    let sandbox_run = self.run_in_sandbox(
                         sink,
                         context,
                         vm,
@@ -738,123 +734,126 @@ impl AgentCliExecutor {
                             container: &container,
                             env: &env,
                             stdin: &stdin_bytes,
-                            timeout: Duration::from_millis(request.task.execution.timeout_ms),
+                            timeout: runtime_limit,
                             cancel: run_cancel.clone(),
                             observer: &observer,
                             final_event,
                             served_port: served.as_ref().map(|served| served.port),
                         },
-                    )
-                    .await?;
-                (outcome, true)
-            }
-            (Some(runtime), _, _, _) => {
-                // EAC-FR-XPCH: from here until its removal is confirmed, the
-                // application exit removes this container.
-                let live = self.live_containers;
-                // EAC-FR-KCVM: after the exit removal started, nothing would
-                // remove this container, so it is not started.
-                if !live.register(&container_name, runtime.clone()) {
-                    logging::log_warn(
-                        sink,
-                        &BUFFER,
-                        &[Domain::Ai, Domain::Backend],
-                        "agent container not started: the application is exiting",
-                        log_fields! {
-                            "vendor" => vendor.as_str(),
-                            "container" => container_name.as_str(),
-                        },
                     );
-                    return Err(AgentExecutionError::LaunchFailed(
-                        "the application is exiting".to_string(),
-                    ));
+                    let outcome = turn_clock.bounded(sandbox_run, &run_cancel).await?;
+                    (outcome, true)
                 }
-                let outcome = runtime
-                    .run(RunRequest {
+                (Some(runtime), _, _, _) => {
+                    // EAC-FR-XPCH: from here until its removal is confirmed, the
+                    // application exit removes this container.
+                    let live = self.live_containers;
+                    // EAC-FR-KCVM: after the exit removal started, nothing would
+                    // remove this container, so it is not started.
+                    if !live.register(&container_name, runtime.clone()) {
+                        logging::log_warn(
+                            sink,
+                            &BUFFER,
+                            &[Domain::Ai, Domain::Backend],
+                            "agent container not started: the application is exiting",
+                            log_fields! {
+                                "vendor" => vendor.as_str(),
+                                "container" => container_name.as_str(),
+                            },
+                        );
+                        return Err(AgentExecutionError::LaunchFailed(
+                            "the application is exiting".to_string(),
+                        ));
+                    }
+                    let docker_run = runtime.run(RunRequest {
                         argv: &argv,
                         container: Some(&container),
                         env: &env,
                         stdin: &stdin_bytes,
-                        timeout: Duration::from_millis(request.task.execution.timeout_ms),
+                        timeout: runtime_limit,
                         cancel: run_cancel.clone(),
                         stdout_limit: protocol::LIMIT_STDOUT,
                         stderr_limit: protocol::LIMIT_STDERR,
                         observer: Some(&observer),
                         final_event,
-                    })
-                    .await;
-                // EAC-FR-24: a kill that the runtime refused. The forced
-                // removal below still asks for the container to go.
-                if outcome.as_ref().is_ok_and(|ran| ran.stop_unconfirmed) {
-                    logging::log_warn(
-                        sink,
-                        &BUFFER,
-                        &[Domain::Ai, Domain::Backend],
-                        "agent container kill was not confirmed",
-                        log_fields! {
-                            "vendor" => vendor.as_str(),
-                            "container" => container_name.as_str(),
-                        },
-                    );
-                }
-
-                // EAC-FR-26: removal is confirmed on *every* path out, including the
-                // one where the run itself failed. `--rm` handles a clean exit; a
-                // killed client does not necessarily take the container with it.
-                // The answer is not discarded. A removal that fails means a container
-                // is still running under a name that will never be reused, holding the
-                // worktree mount and — for Claude Code — a live token in its
-                // environment. Nothing here can clean that up on the caller's behalf,
-                // but it is exactly the kind of handled failure that is invisible
-                // unless it is reported (EAC-FR-29), so it is logged and returned.
-                let container_removed =
-                    remove_confirmed(sink, runtime.as_ref(), &container_name).await;
-                if container_removed {
-                    live.removed(&container_name);
-                }
-                if !container_removed {
-                    logging::log_error(
-                        sink,
-                        &BUFFER,
-                        &[Domain::Ai, Domain::Backend],
-                        "agent container could not be removed",
-                        log_fields! {
-                            "vendor" => vendor.as_str(),
-                            // The generated name, which is not sensitive and is the one
-                            // thing that makes the leftover findable by hand.
-                            "container" => container_name.as_str(),
-                        },
-                    );
-                }
-
-                let outcome = outcome.map_err(|error| match error {
-                    RuntimeError::Unavailable => AgentExecutionError::RuntimeUnavailable,
-                    RuntimeError::ImageUnavailable => {
-                        AgentExecutionError::ImageUnavailable(vendor.clone())
+                    });
+                    let outcome = turn_clock.bounded(docker_run, &run_cancel).await;
+                    // EAC-FR-24: a kill that the runtime refused. The forced
+                    // removal below still asks for the container to go.
+                    if outcome.as_ref().is_ok_and(|ran| ran.stop_unconfirmed) {
+                        logging::log_warn(
+                            sink,
+                            &BUFFER,
+                            &[Domain::Ai, Domain::Backend],
+                            "agent container kill was not confirmed",
+                            log_fields! {
+                                "vendor" => vendor.as_str(),
+                                "container" => container_name.as_str(),
+                            },
+                        );
                     }
-                    RuntimeError::LaunchFailed(reason) => AgentExecutionError::LaunchFailed(reason),
-                })?;
-                // EAC-FR-17: the CLI refused to start the container, and the
-                // agent never ran.
-                if let Some(reason) = docker_cli_launch_failure(&outcome, &observer.secret_refs()) {
-                    logging::log_error(
-                        sink,
-                        &BUFFER,
-                        &[Domain::Ai, Domain::Backend],
-                        "agent container could not be started",
-                        log_fields! {
-                            "vendor" => vendor.as_str(),
-                            "container" => container_name.as_str(),
-                            "exit_code" => outcome.exit_code,
-                            "stderr_tail" => reason.as_str(),
-                        },
-                    );
-                    return Err(AgentExecutionError::LaunchFailed(reason));
+
+                    // EAC-FR-26: removal is confirmed on *every* path out, including the
+                    // one where the run itself failed. `--rm` handles a clean exit; a
+                    // killed client does not necessarily take the container with it.
+                    // The answer is not discarded. A removal that fails means a container
+                    // is still running under a name that will never be reused, holding the
+                    // worktree mount and — for Claude Code — a live token in its
+                    // environment. Nothing here can clean that up on the caller's behalf,
+                    // but it is exactly the kind of handled failure that is invisible
+                    // unless it is reported (EAC-FR-29), so it is logged and returned.
+                    let container_removed =
+                        remove_confirmed(sink, runtime.as_ref(), &container_name).await;
+                    if container_removed {
+                        live.removed(&container_name);
+                    }
+                    if !container_removed {
+                        logging::log_error(
+                            sink,
+                            &BUFFER,
+                            &[Domain::Ai, Domain::Backend],
+                            "agent container could not be removed",
+                            log_fields! {
+                                "vendor" => vendor.as_str(),
+                                // The generated name, which is not sensitive and is the one
+                                // thing that makes the leftover findable by hand.
+                                "container" => container_name.as_str(),
+                            },
+                        );
+                    }
+
+                    let outcome = outcome.map_err(|error| match error {
+                        RuntimeError::Unavailable => AgentExecutionError::RuntimeUnavailable,
+                        RuntimeError::ImageUnavailable => {
+                            AgentExecutionError::ImageUnavailable(vendor.clone())
+                        }
+                        RuntimeError::LaunchFailed(reason) => {
+                            AgentExecutionError::LaunchFailed(reason)
+                        }
+                    })?;
+                    // EAC-FR-17: the CLI refused to start the container, and the
+                    // agent never ran.
+                    if let Some(reason) =
+                        docker_cli_launch_failure(&outcome, &observer.secret_refs())
+                    {
+                        logging::log_error(
+                            sink,
+                            &BUFFER,
+                            &[Domain::Ai, Domain::Backend],
+                            "agent container could not be started",
+                            log_fields! {
+                                "vendor" => vendor.as_str(),
+                                "container" => container_name.as_str(),
+                                "exit_code" => outcome.exit_code,
+                                "stderr_tail" => reason.as_str(),
+                            },
+                        );
+                        return Err(AgentExecutionError::LaunchFailed(reason));
+                    }
+                    (outcome, container_removed)
                 }
-                (outcome, container_removed)
-            }
-            _ => return Err(AgentExecutionError::RuntimeUnavailable),
-        };
+                _ => return Err(AgentExecutionError::RuntimeUnavailable),
+            };
 
         // EAC-FR-ZVRP: a run stopped for a durable failure is reported as that
         // failure, whatever the process outcome was. It is returned after the
@@ -874,6 +873,8 @@ impl AgentCliExecutor {
         let expected_session_id = (descriptor.assigns_session_id() && resume_session.is_none())
             .then_some(assigned_session_id.as_str());
 
+        // EAC-FR-MSFR: a run the turn clock ended timed out.
+        outcome.end = turn_clock.end_of(outcome.end, request.cancellation.is_cancelled());
         let ended_after_final_event = outcome.end == RunEnd::EndedAfterFinalEvent;
         let mut execution = self.interpret(
             descriptor,

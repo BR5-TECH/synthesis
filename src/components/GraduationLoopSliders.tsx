@@ -3,9 +3,9 @@
  * (`../../specifications/ui/SET-project-settings.md` SET-FR-PSLD through
  * SET-FR-OVTW).
  *
- * Three sliders set the pass budget, the stage time limit and the total time
- * limit of `PSS-project-settings-storage.md` (PSS-FR-QBNE, PSS-FR-HVSM,
- * PSS-FR-RKTW). A change persists at once when the author releases the slider
+ * Four sliders set the pass budget, the stage time limit, the total time
+ * limit and the question wait of `PSS-project-settings-storage.md`
+ * (PSS-FR-QBNE, PSS-FR-HVSM, PSS-FR-RKTW, PSS-FR-JFCB). A change persists at once when the author releases the slider
  * or the key, so the section holds no dirty state for them and they take no
  * part in the save-before-close sweep (SET-FR-WTOS). Writes go one after
  * another, so quick changes are all kept.
@@ -43,6 +43,7 @@ function perKey<T>(value: T): PerKey<T> {
     graduationPassBudget: value,
     graduationStageTimeLimitMs: value,
     graduationTotalTimeLimitMs: value,
+    graduationQuestionWaitMs: value,
   };
 }
 
@@ -90,6 +91,7 @@ export function GraduationLoopSliders({
           graduationPassBudget: storedLoopValue(config, "graduationPassBudget"),
           graduationStageTimeLimitMs: storedLoopValue(config, "graduationStageTimeLimitMs"),
           graduationTotalTimeLimitMs: storedLoopValue(config, "graduationTotalTimeLimitMs"),
+          graduationQuestionWaitMs: storedLoopValue(config, "graduationQuestionWaitMs"),
         });
       })
       .catch((e) => {

@@ -111,6 +111,7 @@ pub fn load_project_config_from(root: &crate::fs::RootFs) -> Result<ProjectConfi
             &table,
             graduation_loop::TOTAL_TIME_LIMIT,
         ),
+        graduation_question_wait_ms: graduation_loop::read(&table, graduation_loop::QUESTION_WAIT),
         // PSS-FR-IMDN, PSS-FR-JXKK: always present, `auto` while unset.
         openspec_mode: Some(openspec_mode::read(&table).to_string()),
     })
@@ -204,6 +205,7 @@ pub fn save_project_config<R: tauri::Runtime>(
         config.graduation_pass_budget,
         config.graduation_stage_time_limit_ms,
         config.graduation_total_time_limit_ms,
+        config.graduation_question_wait_ms,
     ];
     if let Err(reason) = save_project_config_to(&root, config) {
         crate::logging::log_warn(
@@ -230,9 +232,10 @@ pub fn save_project_config<R: tauri::Runtime>(
     // setting cleared to unset; a setting the payload did not name is absent.
     if loop_named.iter().any(Option::is_some) {
         let mut fields = crate::log_fields! {};
-        for (name, value) in ["pass_budget", "stage_time_limit_ms", "total_time_limit_ms"]
-            .into_iter()
-            .zip(loop_named)
+        for (name, value) in
+            ["pass_budget", "stage_time_limit_ms", "total_time_limit_ms", "question_wait_ms"]
+                .into_iter()
+                .zip(loop_named)
         {
             if let Some(value) = value {
                 fields.insert(name.to_string(), value.unwrap_or(-1).into());

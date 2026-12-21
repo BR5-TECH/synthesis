@@ -171,6 +171,9 @@ pub fn overlay(run: &mut GraduationRun) {
             GraduationStageCondition::Waiting
         };
     }
+    drop(held);
+    // GXD-FR-QPXW / GOB-FR-PFRX: the tool-form escalation of the live turn.
+    super::live_escalation::overlay(run);
 }
 
 /// GXD-FR-DMEX: answer one pending permission with `option_id`.

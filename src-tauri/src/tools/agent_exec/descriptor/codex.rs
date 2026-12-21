@@ -66,6 +66,8 @@ pub fn output_schema_file(contract: ResultContract) -> &'static str {
 /// CDX-FR-VKSF: the two overrides of the served tools.
 const SERVED_URL_KEY: &str = "mcp_servers.synthesis.url";
 const SERVED_TOKEN_KEY: &str = "mcp_servers.synthesis.bearer_token_env_var";
+/// CDX-FR-CNGP: the tool timeout of the served tools, in seconds.
+const SERVED_TIMEOUT_KEY: &str = "mcp_servers.synthesis.tool_timeout_sec";
 
 /// CDX-FR-OQVA: an override hook runs without stored trust only with this.
 const HOOK_TRUST_BYPASS_FLAG: &str = "--dangerously-bypass-hook-trust";
@@ -129,6 +131,12 @@ fn conditional_elements(request: &ArgvRequest<'_>) -> Vec<String> {
     if let Some(url) = request.served_tools_url.filter(|url| is_safe_override_value(url)) {
         args.extend(config_override(SERVED_URL_KEY, url));
         args.extend(config_override(SERVED_TOKEN_KEY, crate::agent_mcp::TOKEN_ENV));
+        // CDX-FR-CNGP: the tool timeout of a launch with the author tools. A
+        // long wait costs tokens on Codex (CDX-FR-YAIQ).
+        if let Some(timeout_ms) = request.served_tool_timeout_ms {
+            args.push("-c".into());
+            args.push(format!("{SERVED_TIMEOUT_KEY}={}", timeout_ms.div_ceil(1000)));
+        }
     }
     // CDX-FR-06 / CDX-FR-07.
     if let Some(model) = request.model_id.filter(|m| !m.is_empty()) {

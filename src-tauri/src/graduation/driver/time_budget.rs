@@ -30,11 +30,16 @@ pub(super) fn charge(
     started: Instant,
     outcome: &Result<AgentExecution, AgentExecutionError>,
     bound: TurnBound,
+    waited_ms: u64,
 ) {
     let measured = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     let mut spent = measured;
     if let Ok(execution) = outcome {
         spent = spent.max(execution.duration_ms);
+    }
+    // GXD-FR-WWDJ: the time a call waited for the author is not working time.
+    spent = spent.saturating_sub(waited_ms);
+    if let Ok(execution) = outcome {
         if execution.process_outcome == ProcessOutcome::Timeout {
             spent = spent.max(bound.limit_ms);
         }
@@ -159,8 +164,20 @@ mod tests {
     #[test]
     fn each_turn_adds_its_execution_time_to_the_used_total() {
         let mut run = GraduationRun::new_for_test("g1", "d1", "2026-10-14T09:00:00Z");
-        charge(&mut run, Instant::now(), &Ok(execution(ProcessOutcome::Completed, 600_000)), BOUND);
-        charge(&mut run, Instant::now(), &Ok(execution(ProcessOutcome::Completed, 300_000)), BOUND);
+        charge(
+            &mut run,
+            Instant::now(),
+            &Ok(execution(ProcessOutcome::Completed, 600_000)),
+            BOUND,
+            0,
+        );
+        charge(
+            &mut run,
+            Instant::now(),
+            &Ok(execution(ProcessOutcome::Completed, 300_000)),
+            BOUND,
+            0,
+        );
         assert!(run.turn_time_used_ms >= 900_000);
         assert!(run.turn_time_used_ms < 900_000 + 60_000, "{}", run.turn_time_used_ms);
     }
@@ -170,8 +187,23 @@ mod tests {
     #[test]
     fn a_turn_stopped_at_its_timeout_adds_at_least_that_timeout() {
         let mut run = GraduationRun::new_for_test("g1", "d1", "2026-10-14T09:00:00Z");
-        charge(&mut run, Instant::now(), &Ok(execution(ProcessOutcome::Timeout, 0)), BOUND);
+        charge(&mut run, Instant::now(), &Ok(execution(ProcessOutcome::Timeout, 0)), BOUND, 0);
         assert!(run.turn_time_used_ms >= BOUND.limit_ms);
+    }
+
+    // GXD-FR-WWDJ, GRD-FR-UTTX: the time a turn waited for the author is not
+    // added to the used total time.
+    #[test]
+    fn the_time_a_turn_waited_for_the_author_is_not_used_time() {
+        let mut run = GraduationRun::new_for_test("g1", "d1", "2026-10-14T09:00:00Z");
+        let execution = Ok(execution(ProcessOutcome::Completed, 900_000));
+        charge(&mut run, Instant::now(), &execution, BOUND, 600_000);
+        assert!(run.turn_time_used_ms >= 300_000);
+        assert!(run.turn_time_used_ms < 300_000 + 60_000, "{}", run.turn_time_used_ms);
+        let mut stopped = GraduationRun::new_for_test("g2", "d1", "2026-10-14T09:00:00Z");
+        let timeout = Ok(self::execution(ProcessOutcome::Timeout, 2_400_000));
+        charge(&mut stopped, Instant::now(), &timeout, BOUND, 600_000);
+        assert!(stopped.turn_time_used_ms >= BOUND.limit_ms, "a timeout still adds its limit");
     }
 
     // GRD-FR-SKLO: a record with a rest reads back with it, and one written

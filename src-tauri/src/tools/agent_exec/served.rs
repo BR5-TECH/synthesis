@@ -11,6 +11,7 @@ use std::sync::Arc;
 use crate::agent_mcp::{self, LaunchGrant};
 use crate::log_fields;
 use crate::logging::{self, Domain, LogSink, BUFFER};
+use crate::tools::author_tools::{AuthorDesk, LaunchTools};
 use crate::tools::milestone_tool::{MilestoneState, MilestoneTools};
 
 /// EAC contract surface: the host alias a Docker or dev container launch
@@ -25,6 +26,8 @@ pub(super) struct Served {
     /// EAC-FR-ZCNC: ends the grant when the launch drops it.
     grant: LaunchGrant,
     pub(super) tools: Arc<MilestoneTools>,
+    /// EAC-FR-KQQR / EAC-FR-MSFR: the author channel, where the launch has one.
+    pub(super) desk: Option<Arc<dyn AuthorDesk>>,
     pub(super) port: u16,
 }
 
@@ -32,6 +35,17 @@ impl Served {
     /// AME-FR-TPCE: the token, for the launch environment alone.
     pub(super) fn token(&self) -> &crate::agentic::SecretString {
         self.grant.token()
+    }
+
+    /// EAC-FR-QFQT: the vendor's MCP tool timeout, where the launch has the
+    /// author tools.
+    pub(super) fn tool_timeout(&self) -> Option<u64> {
+        self.desk.as_ref().map(|desk| tool_timeout_ms(desk.question_wait()))
+    }
+
+    /// EAC-FR-MSFR: the clock of the waits of the launch, where it has a desk.
+    pub(super) fn clock(&self) -> Option<&crate::tools::author_tools::WaitClock> {
+        self.desk.as_ref().map(|desk| desk.clock())
     }
 
     /// EAC-FR-PSOV: the endpoint URL for a runtime that names this machine by
@@ -74,13 +88,22 @@ pub(super) fn attach<S>(
 where
     S: LogSink + Clone + Send + 'static,
 {
-    let served =
-        start(sink, request.turn_kind.announces_milestones(), request.milestone_seed.clone())?;
+    let served = start(
+        sink,
+        request.turn_kind.announces_milestones(),
+        request.milestone_seed.clone(),
+        request.author_desk.clone(),
+    )?;
     add_token(sink, &served, env_names, env, masked_env);
     Some(served)
 }
 
-fn start<S>(sink: &S, attaches: bool, seed: Option<MilestoneState>) -> Option<Served>
+fn start<S>(
+    sink: &S,
+    attaches: bool,
+    seed: Option<MilestoneState>,
+    desk: Option<Arc<dyn AuthorDesk>>,
+) -> Option<Served>
 where
     S: LogSink + Clone + Send + 'static,
 {
@@ -89,8 +112,11 @@ where
     }
     let started = agent_mcp::agent_mcp_endpoint().and_then(|endpoint| {
         let tools = Arc::new(MilestoneTools::new(seed));
-        let grant = endpoint.grant(tools.clone())?;
-        Ok(Served { grant, tools, port: endpoint.port() })
+        // EAC-FR-HRTK / EAC-FR-KQQR: the milestone tools, and the author
+        // tools where the request carries a desk.
+        let launch = Arc::new(LaunchTools { milestones: tools.clone(), desk: desk.clone() });
+        let grant = endpoint.grant(launch)?;
+        Ok(Served { grant, tools, desk, port: endpoint.port() })
     });
     match started {
         Ok(served) => Some(served),
@@ -105,6 +131,12 @@ where
             None
         }
     }
+}
+
+/// EAC-FR-QFQT: the vendor's MCP tool timeout of a launch with the author
+/// tools: the question wait plus 120 seconds.
+pub(super) fn tool_timeout_ms(question_wait: std::time::Duration) -> u64 {
+    u64::try_from(question_wait.as_millis()).unwrap_or(u64::MAX).saturating_add(120_000)
 }
 
 /// EAC-FR-GPVY: whether a Docker launch needs the host gateway mapping to
@@ -156,7 +188,7 @@ mod tests {
     // passed; the token of the grant takes its place, named once and masked.
     #[test]
     fn the_token_replaces_a_caller_variable_of_its_name() {
-        let served = start(&Unpublished, true, None).expect("the endpoint runs");
+        let served = start(&Unpublished, true, None, None).expect("the endpoint runs");
         let name = agent_mcp::TOKEN_ENV.to_string();
         let mut names = vec!["A".to_string(), name.clone()];
         let mut env = BTreeMap::from([
@@ -170,9 +202,17 @@ mod tests {
         assert!(masked.contains(&name));
     }
 
+    // EAC-FR-QFQT: the tool timeout is the question wait plus 120 seconds.
+    #[test]
+    fn the_tool_timeout_is_the_question_wait_plus_two_minutes() {
+        use std::time::Duration;
+        assert_eq!(tool_timeout_ms(Duration::from_secs(1800)), 1_920_000);
+        assert_eq!(tool_timeout_ms(Duration::ZERO), 120_000);
+    }
+
     // EAC-FR-HRTK: a turn that attaches no served tools gets no grant.
     #[test]
     fn a_turn_without_served_tools_gets_no_grant() {
-        assert!(start(&Unpublished, false, None).is_none());
+        assert!(start(&Unpublished, false, None, None).is_none());
     }
 }

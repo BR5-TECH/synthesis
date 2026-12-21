@@ -418,6 +418,7 @@ fn launch_shape(shape: &Shape) -> Verdict {
             stage_overrides: None,
             steering: None,
             permissions: None,
+            author_desk: None,
             exchange: None,
             sandbox_scope: Some(probe_scope()),
             turn_kind: TurnKind::Work,

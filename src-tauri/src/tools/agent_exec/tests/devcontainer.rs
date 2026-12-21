@@ -169,6 +169,7 @@ fn run_dev_with(
             stage_overrides: None,
             steering: None,
             permissions: None,
+            author_desk: None,
             exchange: None,
             sandbox_scope: scope,
             turn_kind: super::super::TurnKind::Work,

@@ -20,7 +20,7 @@ fn fixed() -> String {
 }
 
 fn update(tools: &MilestoneTools, arguments: Value) -> ToolAnswer {
-    tools.call(UPDATE_TOOL, arguments).expect("a tool of the set")
+    tools.answer(UPDATE_TOOL, arguments).expect("a tool of the set")
 }
 
 fn data(answer: ToolAnswer) -> Value {
@@ -56,7 +56,7 @@ fn the_tool_set_is_two_fixed_tools() {
         json!(["pending", "in_progress", "done", "skipped"])
     );
     assert!(definitions[0]["description"].as_str().unwrap().contains("whole milestone list"));
-    assert!(tools.call("other", json!({})).is_none(), "no other tool is served");
+    assert!(tools.answer("other", json!({})).is_none(), "no other tool is served");
 }
 
 // MLT-FR-TARN, MLT-FR-FTBN: a launch with no seed starts empty, and a read
@@ -64,7 +64,7 @@ fn the_tool_set_is_two_fixed_tools() {
 #[test]
 fn a_launch_without_a_seed_starts_empty() {
     let tools = MilestoneTools::new(None);
-    let read = data(tools.call(READ_TOOL, json!({})).unwrap());
+    let read = data(tools.answer(READ_TOOL, json!({})).unwrap());
     assert_eq!(read, json!({ "milestones": [], "now": null }));
     assert!(tools.take_snapshots().is_empty());
 }

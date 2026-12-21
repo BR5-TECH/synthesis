@@ -46,6 +46,7 @@ use crate::logging::{self, Domain, Fields, LogBuffer, LogSink};
 pub mod agent_exec;
 pub mod ask_discussion_questions;
 pub mod ask_user_comment;
+pub mod author_tools;
 pub mod decide_change_edits;
 pub mod decide_changes;
 pub mod decide_draft_changes;

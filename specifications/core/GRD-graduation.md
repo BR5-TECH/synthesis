@@ -74,7 +74,7 @@ The backend module that turns a finished draft prompt into committed work. A dra
 35. **GRD-FR-GGNZ** The run record carries `steering`, the run's steering log (per `RST-run-steering.md` RST-FR-VYNG), `live_turn` (per `GXD-graduation-execution.md` GXD-FR-LTVQ), and `pending_permissions` (GXD-FR-PQRM). Every run read returns them. A stored run without them reads an empty log, a null `live_turn`, and no pending permission.
 35. **GRD-FR-AZER** A run that GRD-FR-XVUD moves to `interrupted` holds no `live_turn` and no pending permission after the move, and its `queued` steering entries are `undelivered` (per `RST-run-steering.md` RST-FR-KCPL).
 
-34. **GRD-FR-UTTX** A run records its **used total time**: the sum, in milliseconds, of the execution time of every turn it dispatched. Time the run spends `queued`, `awaiting_author`, `blocked` or `interrupted` is not added. A turn stopped at its effective timeout adds at least that timeout. The run record stores the value, so it survives an application restart.
+34. **GRD-FR-UTTX** A run records its **used total time**: the sum, in milliseconds, of the execution time of every turn it dispatched. Time the run spends `queued`, `awaiting_author`, `blocked` or `interrupted` is not added, and nor is the time a turn waits for an answer to a live escalation (per `GXD-graduation-execution.md` GXD-FR-WWDJ). A turn stopped at its effective timeout adds at least that timeout. The run record stores the value, so it survives an application restart.
 34. **GRD-FR-SKLO** A run at rest on the total time limit records a **rest**: the reason `total_time_limit`, when it rested, the limit, and the used total time. `continue_graduation_run` against it clears the rest, resets the used total time alone, and resumes from the checkpoint (per `../ai/GRL-graduation-loop.md` GRL-FR-SPRE). A run with a rest is not a run whose pass budget is spent.
 34. **GRD-FR-PYJN** A run whose check gate is spent (per `../ai/GRL-graduation-loop.md` GRL-FR-FGWT) records a **rest**: the reason `checks_not_passed`, when it rested, the cause, and each check that did not pass, with its name, whether it finished, and its exit status. Nothing goes to review and nothing is committed. The run keeps its queue, its project slot and its checkpoint.
 34. **GRD-FR-OERK** `continue_graduation_run` against a run at rest on `checks_not_passed` clears the rest and the checkpoint's `check_gate`. It dispatches a fresh turn of the refused part in the same pass, which carries the check correction of the rest's cause and starts a new gate episode (per `../ai/GRL-graduation-loop.md` GRL-FR-LAVF). It resets neither the used total time nor the pass budget.
@@ -275,13 +275,15 @@ GraduationRun {
   work_turns, review_turns,      // spent against the bounds of GRL
   turn_time_used_ms,             // GRD-FR-UTTX; the used total time, 0 for a new run
   rest?,                         // GraduationRest; GRD-FR-SKLO, GRD-FR-PYJN, OPU-FR-UOYJ
-  checkpoint,                    // GraduationCheckpoint; holds the optional answer_correction { part, reason, resume } of GRL-FR-HWLD,
+  checkpoint,                    // GraduationCheckpoint; holds the optional pending_answers of GXD-FR-SDJY, the optional answer_correction { part, reason, resume } of GRL-FR-HWLD,
                                  //   the optional check_gate { cause, step, resume } of GRL-FR-BVTS,
                                  //   the optional openspec_image_cli { version } of OFP-FR-WACS,
                                  //   and the run's decisions (GraduationDecision[], GXD-FR-NWSL) and
                                  //   review_history (ReviewHistoryEntry[], GXD-FR-WRVH), both append-only
   observability,                 // per GOB-graduation-observability.md
-  escalation?,                   // the questions waiting on the author
+  escalation?,                   // the questions waiting on the author; also carries route
+                                 //   ("envelope" | "result" | "tool", ESU-FR-05) and live_until
+                                 //   (RFC 3339 UTC, while a tool-form call waits; GXD-FR-QPXW)
   steering,                      // SteeringEntry[] of RST-run-steering.md; GRD-FR-GGNZ
   live_turn,                     // LiveTurn | null; GXD-FR-LTVQ
   pending_permissions,           // PendingPermission[] of GXD-graduation-execution.md; GXD-FR-PQRM

@@ -3,11 +3,14 @@
 **Spec code:** `DIB`
 
 ## Intent
-The backend of the decision inbox: one list of everything in the Factory that waits for the author. It holds run questions, failed runs, the cost gate, features and change requests to approve, approved work to start, merges, HLD hunks, queue proposals of agents, and the HLD gap reminder. The list puts first what blocks work. It is derived from the modules that own each decision, so it is never a second source of truth: the author decides an item where the work is, and the item leaves the list because its source changed. The desktop and the phone read the same list.
+The backend of the decision inbox: one list of everything in the Factory that waits for the author. It holds run questions, failed runs, the cost gate, features and change requests to approve, approved work to start, merges, HLD hunks, queue proposals of agents, and the HLD gap reminder. The list puts first what blocks work. Each source feeds the list through one **inbound adapter**, so a new source of decisions adds one adapter and changes no other. The list is derived from the modules that own each decision, so it is never a second source of truth: the author decides an item where the work is, and the item leaves the list because its source changed. The desktop and the phone read the same list.
 
 ## Functional requirements
 1. **DIB-FR-RPGJ** `list_factory_inbox()` derives the inbox from its sources on each call. It stores no inbox item and writes nothing.
-2. **DIB-FR-VRDP** A **run question** item exists for each item of `FOR-factory-orchestrator.md` in `awaiting_author`. It names the run, the item, and the agent that asked (per `GRD-graduation.md` GRD-FR-WKMD).
+1. **DIB-FR-YAIQ** The inbox is the union of the items of its **inbound adapters**. An adapter reads one source and returns the items of the kinds it owns. The adapters are `run_questions` (run question), `failed_runs` (failed run), `cost_gate` (cost gate), `approvals` (feature, change request, batch start), `hld` (HLD hunk, HLD gaps), `queue_proposals` (queue proposal), and `merges` (merge).
+1. **DIB-FR-BWMG** Each kind has exactly one adapter. An adapter stores nothing, writes nothing, and performs no decision. The core gives each item its group (DIB-FR-JBAS), its place in the order (DIB-FR-WQQN), and its id (DIB-FR-SHUT), so no adapter decides them.
+1. **DIB-FR-VUWC** An adapter that cannot read its source contributes no item, and the call answers with the items of the other adapters. The failure logs one `WARN` record that names the adapter and the error kind, and no item name.
+2. **DIB-FR-VRDP** A **run question** item exists for each item of `FOR-factory-orchestrator.md` in `awaiting_author`, and for each item whose run holds an open tool-form escalation (per `GXD-graduation-execution.md` GXD-FR-QPXW). It names the run, the item, and the agent that asked (per `GRD-graduation.md` GRD-FR-WKMD), and carries `live_until` while the escalation is live.
 3. **DIB-FR-IJDO** A **failed run** item exists for each item in `failed` (per `FOR-factory-orchestrator.md` FOR-FR-BMDX). It names the run, the item, and the count of items that wait on that item.
 4. **DIB-FR-NVLC** A **cost gate** item exists while the Factory is paused with the reason `cost_gate` (per `SPL-spend-and-limits.md`). It names each scope whose limit is reached.
 5. **DIB-FR-OSKZ** A **feature** item exists for each plan proposal of `MPR-map-plan-proposals.md` that holds a waiting row. It also exists for each milestone that holds a feature in the approval state `proposed` or `scope_changed`, and names those features.
@@ -23,7 +26,7 @@ The backend of the decision inbox: one list of everything in the Factory that wa
 14. **DIB-FR-SHUT** Each item carries a stable `id` derived from its kind and its source, so the same decision keeps the same id from one call to the next.
 15. **DIB-FR-ODMQ** No item carries an action that this module performs. The author decides each item through the operation that owns its source, and the item leaves the list when that source changes.
 16. **DIB-FR-YWOK** `"factory inbox changed"` is emitted after each `"factory changed"`, `"graduation run changed"`, `"hld index changed"`, change of a plan proposal, and change of a proposal to an HLD file, where the derived list differs from the list of the last emission.
-17. **DIB-FR-IJHY** Each call logs the count of items of each kind and its duration through `LGC-logging.md`. No record carries an item name, a question, or an agent message.
+17. **DIB-FR-IJHY** Each call logs the count of items of each kind, the duration of each adapter, and its duration through `LGC-logging.md`. No record carries an item name, a question, or an agent message.
 18. **DIB-FR-ECNU** `list_factory_inbox` refuses with `no_project_open` when no project is open, and logs the refusal.
 
 ## Contract surface
@@ -47,6 +50,7 @@ InboxItem {
   proposal_ref,      // { kind: "plan" | "prompt" | "queue", id } | null
   asked_by,          // agent id or agent profile name, or null
   waiting_count,     // items that wait on it; failed runs alone, else 0
+  live_until,        // RFC 3339 UTC while the agent of a run question waits (DIB-FR-VRDP), else null
   since              // the instant since which it waits
 }
 ```

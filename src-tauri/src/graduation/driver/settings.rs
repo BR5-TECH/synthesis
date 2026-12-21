@@ -23,6 +23,8 @@ pub struct LoopSettings {
     pub total_time_limit_ms: u64,
     /// How many passes the run may take from its budget window's floor.
     pub pass_budget: u32,
+    /// GXD-FR-NCCQ: how long an escalation call waits (PSS-FR-JFCB).
+    pub question_wait_ms: u64,
 }
 
 impl Default for LoopSettings {
@@ -33,6 +35,8 @@ impl Default for LoopSettings {
             stage_time_limit_ms: phases::DEFAULT_STAGE_TIME_LIMIT_MS,
             total_time_limit_ms: phases::DEFAULT_TOTAL_TIME_LIMIT_MS,
             pass_budget: phases::DEFAULT_PASS_BUDGET,
+            question_wait_ms: crate::project_settings::graduation_loop::QUESTION_WAIT.default
+                as u64,
         }
     }
 }
@@ -61,6 +65,7 @@ impl LoopSettings {
             stage_time_limit_ms: stored.stage_time_limit_ms,
             total_time_limit_ms: stored.total_time_limit_ms,
             pass_budget: stored.pass_budget,
+            question_wait_ms: stored.question_wait_ms,
         })
     }
 

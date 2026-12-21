@@ -5333,6 +5333,7 @@ let projectConfig: {
   graduationPassBudget: number | null;
   graduationStageTimeLimitMs: number | null;
   graduationTotalTimeLimitMs: number | null;
+  graduationQuestionWaitMs: number | null;
   openspecMode: "auto" | "off";
 } = {
   openspecMode: "auto",
@@ -5355,6 +5356,18 @@ let projectConfig: {
   graduationPassBudget: null,
   graduationStageTimeLimitMs: null,
   graduationTotalTimeLimitMs: null,
+  // PSS-FR-JFCB: the question wait. Unset shows the default of 30 min. Seed a
+  // value in minutes at http://localhost:5199/?questionWait=0 or ?questionWait=45.
+  graduationQuestionWaitMs: (() => {
+    const seeded =
+      typeof location === "undefined"
+        ? null
+        : new URLSearchParams(location.search).get("questionWait");
+    const minutes = Number(seeded);
+    return seeded !== null && Number.isInteger(minutes) && minutes >= 0 && minutes <= 120 && minutes % 5 === 0
+      ? minutes * 60_000
+      : null;
+  })(),
 };
 /**
  * PSS-FR-LFUZ: the check of one graduation loop setting in a save payload.
@@ -5366,6 +5379,7 @@ function graduationLoopRefusal(patch: Record<string, unknown>): string | null {
     ["graduationPassBudget", "graduation_pass_budget_invalid", 1, 10, 1],
     ["graduationStageTimeLimitMs", "graduation_stage_time_limit_invalid", halfHour, 96 * halfHour, halfHour],
     ["graduationTotalTimeLimitMs", "graduation_total_time_limit_invalid", halfHour, 192 * halfHour, halfHour],
+    ["graduationQuestionWaitMs", "graduation_question_wait_invalid", 0, 7_200_000, 300_000],
   ];
   for (const [key, code, min, max, step] of checks) {
     const value = patch[key];
@@ -7438,6 +7452,28 @@ graduationRuns.push(makeStreamRun(OPENSPEC_DEMO_RUN_FIELDS));
 graduationRuns.push(makeStreamRun(reworkRunFields()), makeStreamRun(applyRunFields()));
 // FRT-factory-run-tab.md / GRU-FR-DRXO..IHCV: the runs of the Factory stand-in. See mock-factory-runs.ts.
 graduationRuns.push(...factoryRunSeeds(makeStreamRun));
+/**
+ * UI audit knob: change a seeded run from the console, then publish the change
+ * as the backend does. For example, a long question on a live escalation:
+ *
+ *   window.__mockEditGraduationRun("run-t7", (run) => {
+ *     run.escalation.questions[0].question = "…".repeat(40);
+ *   })
+ */
+(globalThis as Record<string, unknown>).__mockEditGraduationRun = (
+  runId: string,
+  edit: (run: any) => void,
+) => {
+  const run = graduationRuns.find((r: any) => r.id === runId);
+  if (!run) return false;
+  // A fresh copy, so each nested object the edit touches is a new reference,
+  // as it is after a real read.
+  const copy = structuredClone(run);
+  edit(copy);
+  Object.assign(run, copy);
+  graduationChanged(run, { keepObservability: true });
+  return true;
+};
 (drafts as any[]).push({ ...OPENSPEC_DEMO_DRAFT });
 draftRecords[OPENSPEC_DEMO_DRAFT_ID] = { ...OPENSPEC_DEMO_RECORD };
 draftFiles[OPENSPEC_DEMO_DRAFT_ID] = [String(OPENSPEC_DEMO_RECORD.promptPath)];
@@ -9566,6 +9602,10 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           patch.graduationTotalTimeLimitMs === undefined
             ? projectConfig.graduationTotalTimeLimitMs
             : patch.graduationTotalTimeLimitMs,
+        graduationQuestionWaitMs:
+          patch.graduationQuestionWaitMs === undefined
+            ? projectConfig.graduationQuestionWaitMs
+            : patch.graduationQuestionWaitMs,
         // PSS-FR-HVUZ: omitted leaves it as stored; `auto` and `off` store it.
         openspecMode: patch.openspecMode === "off" ? "off" : patch.openspecMode === "auto" ? "auto" : projectConfig.openspecMode,
       };
@@ -10845,9 +10885,16 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         // eslint-disable-next-line no-throw-literal
         throw "run_state_not_permitted";
       }
+      // GXD-FR-QPXW: an answer to a live tool-form escalation reaches the turn
+      // that still runs, so the run keeps its state.
+      const toolForm =
+        run.escalation?.route === "tool" && ["working", "reviewing"].includes(run.state);
       run.escalation = null;
-      run.state = "running";
-      return graduationChanged(run);
+      if (!toolForm) run.state = "running";
+      // The turn goes on in the same pass, so its stage row and passes stay;
+      // only the stage stops to wait.
+      if (toolForm && run.observability) run.observability.stageCondition = "active";
+      return graduationChanged(run, { keepObservability: toolForm });
     }
     /*
      * GXD-FR-DMEX / RSG-FR-VQDN: answer one pending permission. An option id

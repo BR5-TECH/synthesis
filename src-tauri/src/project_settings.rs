@@ -338,6 +338,9 @@ pub struct ProjectConfig {
     /// PSS-FR-RKTW: the graduation total time limit, in milliseconds.
     #[serde(default, deserialize_with = "explicit_option")]
     pub graduation_total_time_limit_ms: Option<Option<i64>>,
+    /// PSS-FR-JFCB: the question wait, in milliseconds.
+    #[serde(default, deserialize_with = "explicit_option")]
+    pub graduation_question_wait_ms: Option<Option<i64>>,
     /// PSS-FR-IMDN: `auto` or `off`. Always present on read; on a write an
     /// absent value leaves the setting as it stands (PSS-FR-HVUZ).
     #[serde(default)]

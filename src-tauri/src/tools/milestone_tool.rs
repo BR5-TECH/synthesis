@@ -12,7 +12,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use crate::agent_mcp::{ServedTools, ToolAnswer};
+use crate::agent_mcp::{ServedTools, ToolAnswer, ToolCall};
 
 /// MLT-FR-VEYF: the two tool names.
 pub const UPDATE_TOOL: &str = "update_milestones";
@@ -283,6 +283,18 @@ const UPDATE_DESCRIPTION: &str = "Show the author where your turn stands. Give t
 /// MLT contract surface: the description of `read_milestones`.
 const READ_DESCRIPTION: &str = "Read the milestone list that the author sees now for this turn, as you or an earlier call of this turn last gave it. Use it when you continue a turn, then keep the list current with `update_milestones`.";
 
+impl MilestoneTools {
+    /// MLT-FR-FTBN, MLT-FR-QBJD: one call, answered at once. `None` where no
+    /// milestone tool has that name.
+    pub fn answer(&self, name: &str, arguments: Value) -> Option<ToolAnswer> {
+        match name {
+            UPDATE_TOOL => Some(self.update(&arguments)),
+            READ_TOOL => Some(ToolAnswer::Data(answer_of(&lock(&self.state), None))),
+            _ => None,
+        }
+    }
+}
+
 impl ServedTools for MilestoneTools {
     /// MLT-FR-VEYF: fixed names, descriptions, and schemas.
     fn definitions(&self) -> Vec<Value> {
@@ -325,12 +337,8 @@ impl ServedTools for MilestoneTools {
     }
 
     /// MLT-FR-FTBN, MLT-FR-QBJD: one call. No call fails the turn.
-    fn call(&self, name: &str, arguments: Value) -> Option<ToolAnswer> {
-        match name {
-            UPDATE_TOOL => Some(self.update(&arguments)),
-            READ_TOOL => Some(ToolAnswer::Data(answer_of(&lock(&self.state), None))),
-            _ => None,
-        }
+    fn call(&self, name: &str, arguments: Value) -> Option<ToolCall> {
+        self.answer(name, arguments).map(ToolCall::Ready)
     }
 }
 

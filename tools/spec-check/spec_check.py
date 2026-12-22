@@ -34,7 +34,8 @@ CODE_RE = re.compile(r"^\*\*Spec code:\*\*\s*`([A-Z]{3})`\s*$", re.M)
 HLD_FILE = os.path.join("docs", "HLD.md")
 HLD_LINE_RE = re.compile(r"^\*\*HLD:\*\*(.*)$", re.M)
 HLD_FEATURE_RE = re.compile(
-    r"^(?:\s*(?:[-*+]|\d+[.)])\s+\*\*|#{3,6}\s+)([^\s*]*-[^\s*]*\d[^\s*]*)\s", re.M)
+    r"^(?:[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\*\*(?=[^\n]*?\*\*)| {0,3}#{3,6}[ \t]+)"
+    r"(?=[^\s*]*-)(?=[^\s*]*\d)([^\s*]+)[ \t]+[^\s*.]", re.M)
 # SPC-FR-NZLK: a definition is a numbered list item, anchored at line start.
 # Only a requirement is definable; a `-TS-` token is therefore always an
 # unresolved citation, which is what retires the identifier kind for good.

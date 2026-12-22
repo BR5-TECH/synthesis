@@ -516,15 +516,16 @@ class HldLineCase(CorpusCase):
 
     def test_an_unknown_feature_is_a_violation_and_a_missing_line_is_a_candidate(self):
         self.write("docs/HLD.md", "### Area\n\n- **FA-1 One.** x\n  - **FA-2 Two.** y\n\n"
-                                  "```\n- **FA-3 Shown.** z\n```\n")
-        self.linked("ZQA", "FA-1, `FA-1`")
+                                  "```\n- **FA-3 Shown.** z\n```\n"
+                                  "- **FA-4 Not closed.\n### FA-5\n### F6-A Heading\n")
+        self.linked("ZQA", "FA-1, `FA-1`, F6-A")
         self.linked("ZQB", "none")
         self.linked("ZQC", None)
         out, code = self.run_check("--hld")
         self.assertEqual(code, 0)
         self.assertIn("ZQC-thing.md: has no HLD line", out)
         self.assertIn("no spec cites FA-2", out)
-        self.assertIn("hld links: 1 specs with no HLD line, 1 of 2 HLD features", out)
+        self.assertIn("hld links: 1 specs with no HLD line, 1 of 3 HLD features", out)
         self.linked("ZQB", "FA-3")
         out, code = self.run_check()
         self.assertEqual(self.kinds(out), ["unknown-hld"])

@@ -40,14 +40,23 @@ pub fn touches_index(root: &RootFs, changed: &[String]) -> bool {
     }
     let assignments = scanning::load_assignments(root);
     documents.any(|p| {
-        scanning::classify_path(root, p, &assignments).0 == Some(scanning::ArtifactType::Spec)
+        !super::specs::in_openspec_change(p)
+            && scanning::classify_path(root, p, &assignments).0
+                == Some(scanning::ArtifactType::Spec)
     })
 }
 
-/// HLI-FR-LDDU: emit `"hld index changed"` where the batch touches the index.
+/// HLI-FR-LDDU: emit `"hld index changed"` where the batch touches the index, or
+/// where the types of the files changed, because the type says which file is a
+/// specification.
 /// Called from the project watcher.
-pub fn note_changed_paths<R: Runtime>(app: &AppHandle<R>, root: &RootFs, changed: &[String]) {
-    if touches_index(root, changed) {
+pub fn note_changed_paths<R: Runtime>(
+    app: &AppHandle<R>,
+    root: &RootFs,
+    changed: &[String],
+    types_changed: bool,
+) {
+    if types_changed || touches_index(root, changed) {
         let _ = app.emit_project(HLD_INDEX_CHANGED, serde_json::json!({}));
     }
 }

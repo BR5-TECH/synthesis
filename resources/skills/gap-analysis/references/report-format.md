@@ -19,7 +19,7 @@ Write the report in Markdown, in this order. Keep it short: the author reads it 
 | PAY-1 Card checkout | covered | merged | `CHK-checkout.md` CHK-FR-04, CHK-FR-09 | none |
 | PAY-3 Self-service refunds | partial | planned (F-14) | `RFD-refunds.md` RFD-FR-02 | no requirement for the refund limit or the audit record |
 | PAY-4 Refund status | missing | unplanned | searched "PAY-4", "refund status", "refund email" | no specification and no plan item |
-| PAY-5 Chargebacks | conflict | unplanned | `RFD-refunds.md` RFD-FR-11 | the spec refuses a refund after a chargeback; the HLD lets support decide |
+| PAY-5 Chargebacks | conflict | specified | `RFD-refunds.md` RFD-FR-11 | the spec refuses a refund after a chargeback; the HLD lets support decide |
 ```
 
 - One row for each feature, in HLD order.

@@ -1403,7 +1403,7 @@ These questions must have an answer before the related features can start:
 - **Work queue:** the view of the delivery plan on the Dashboard. Dependency edges and priorities set its order.
 - **Factory Floor:** the docked agent thread of the Factory on the Dashboard. Its agent proposes changes to the queue and never decides.
 - **Role slot:** a Factory role that an agent persona fills: planning, Factory Floor, reconcile, or architecture. One agent can fill each slot.
-- **HLD gap analysis:** the list of HLD features that have no plan item, or whose text changed after their plan items were made.
+- **HLD gap analysis:** the list of HLD features that have no plan item and no specification, or whose text changed after their plan items were made, and of the specifications that name no HLD feature.
 - **Factory orchestrator:** the deterministic code in the core that decides when approved work may start. It is not an AI agent.
 - **Agent profile:** the choice of a backend, a model, and an effort level for one role: planning, implementation, review, proof, or merge.
 - **Protocol agent:** a remote agent that Synthesis reaches through A2A or ACP.

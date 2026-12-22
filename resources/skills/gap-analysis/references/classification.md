@@ -10,7 +10,7 @@ Give each HLD feature of the scope one status:
 - **conflict.** A specification states something that cannot be true together with the HLD feature. Quote both sides in a few words, with the spec path and the requirement ID.
 - **unknown.** You cannot decide from what you can read. Say what is not clear, and what would decide it.
 
-Add the plan state of the feature: **unplanned** (no plan item cites it), **planned** (a plan item cites it and no run merged), **in progress** (a run of a citing item is active), or **merged** (each citing task is merged). Add **changed since planned** where the gap analysis of the Factory reports it.
+Add the plan state of the feature: **unplanned** (no plan item and no specification cites it), **specified** (a specification cites it and no plan item does: read the specification to find what is built), **planned** (a plan item cites it and no run merged), **in progress** (a run of a citing item is active), or **merged** (each citing task is merged). Add **changed since planned** where the gap analysis of the Factory reports it.
 
 ## Off-HLD findings
 

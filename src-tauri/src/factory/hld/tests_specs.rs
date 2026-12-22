@@ -80,6 +80,8 @@ fn the_links_are_read_from_the_specifications_of_the_project() {
     h.write("specifications/ui/B-b.md", "# Beta\n**HLD:** A-1\n");
     h.write("specifications/core/A-a.md", "# Alpha\n");
     h.write("README.md", "# Readme\n**HLD:** A-2\n");
+    // HLI-FR-QDVN: a file of an OpenSpec change is no specification yet.
+    h.write("openspec/changes/add-x/proposal.md", "# X\n**HLD:** A-2\n");
     let links = || list_specification_links(&h.handle(), &h.root());
     let named = |path: &str, title: &str, hld: Option<&[&str]>| SpecLink {
         title: title.into(),
@@ -95,6 +97,7 @@ fn the_links_are_read_from_the_specifications_of_the_project() {
     let touches = |path: &str| touches_index(&h.root(), &[path.to_string()]);
     assert!(touches("specifications/core/A-a.md"));
     assert!(touches("specifications/core/removed.md"));
+    assert!(!touches("openspec/changes/add-x/proposal.md"));
     assert!(!touches("README.md"));
     assert!(!touches("src/main.rs"));
 }

@@ -97,6 +97,12 @@ fn head_of(root: &RootFs, path: &str) -> Option<(Option<String>, Option<Vec<Stri
     Some((title, hld))
 }
 
+/// HLI-FR-QDVN: whether a path is in an OpenSpec change. A change is a proposal
+/// and states nothing yet, so its files are no specifications here.
+pub fn in_openspec_change(path: &str) -> bool {
+    path.starts_with("openspec/changes/") || path.contains("/openspec/changes/")
+}
+
 /// HLI-FR-WOLK: `list_specification_links(root)`. A file that cannot be read is
 /// left out.
 pub fn list_specification_links<R: Runtime>(app: &AppHandle<R>, root: &RootFs) -> Vec<SpecLink> {
@@ -107,6 +113,7 @@ pub fn list_specification_links<R: Runtime>(app: &AppHandle<R>, root: &RootFs) -
     let mut links: Vec<SpecLink> = candidates
         .iter()
         .filter(|c| c.artifact_type == Some(ArtifactType::Spec) && c.path.ends_with(".md"))
+        .filter(|c| !in_openspec_change(&c.path))
         .filter_map(|c| {
             let (title, hld) = head_of(root, &c.path)?;
             Some(SpecLink {

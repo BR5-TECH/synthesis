@@ -299,9 +299,6 @@ pub fn start_watching<R: tauri::Runtime>(
             // checkout, a pull, a ref write — so the root branch tip, the
             // branch, or the HEAD may have moved. The count holds the
             // working-tree paths plus the Git-directory paths.
-            // HLI-FR-LDDU: a change of an HLD file, by this application or by
-            // another process.
-            crate::factory::hld::watch::note_changed_paths(&app_handle, &root_owned, &changed);
             // FOR-FR-MDXF: a change of the plan's Flow file.
             crate::factory::orchestrator::recompute::note_changed_paths(
                 &app_handle,
@@ -365,8 +362,16 @@ pub fn start_watching<R: tauri::Runtime>(
             // ASC-FR-TWVB: an edit of an `info/exclude` file changes what the
             // tree admits, so the index builds again, as for an attribution.
             let rules_changed = scanning::exclude_changed(&result, &root_owned);
+            // HLI-FR-LDDU: a change of an HLD file, of a specification, or of the
+            // types. A reader of the event lists the specifications of the
+            // project index, so the index takes the burst first.
+            let note_hld = |changed: &[String]| {
+                use crate::factory::hld::watch;
+                watch::note_changed_paths(&app_handle, &root_owned, changed, attribution_touched);
+            };
             if changed.is_empty() && !attribution_changed && !rules_changed && boundaries.is_empty()
             {
+                note_hld(&changed);
                 return;
             }
             // ASC-FR-UWMI / ASC-FR-JYXO / ASC-FR-17: the project index applies
@@ -389,6 +394,7 @@ pub fn start_watching<R: tauri::Runtime>(
                         )
                     })
                 });
+            note_hld(&changed);
             // BMI-FR-15 / BMI-FR-16 / BMI-FR-17 / BMI-FR-18: every change the
             // watcher sees — a creation, a deletion, a content edit, a pull
             // that rewrote half the tree — reaches the BM25 indexes here and

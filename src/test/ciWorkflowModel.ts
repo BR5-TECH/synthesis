@@ -41,9 +41,9 @@ export const triggers = triggersOf(workflow);
 
 /**
  * Every workflow the repository holds, parsed. CIP-FR-01 is a property of the
- * whole directory rather than of one file: the verification workflow is the
- * only one that may report a pull-request check, and the publishing workflow
- * (CIP-FR-24) sits beside it reporting none.
+ * whole directory rather than of one file: only the verification workflow and
+ * the code scanning workflow (CQL-FR-WMRD) may report a pull-request check, and
+ * the publishing workflow (CIP-FR-24) sits beside them reporting none.
  */
 export const WORKFLOW_FILES: string[] = readdirSync(WORKFLOW_DIR).sort();
 export const workflowsByFile = new Map(

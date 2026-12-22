@@ -153,7 +153,7 @@ fn discover_project_root_accepts_the_store_marker() {
     root.write_text_atomic("src/deep/x.md", "x").unwrap();
     assert!(discover_project_root(&nested).is_err());
 
-    root.write_text_atomic(super::migration::MARKER_FILE, "branch = \"synthesis\"\n").unwrap();
+    root.write_text_atomic(super::repo::MARKER_FILE, "branch = \"synthesis\"\n").unwrap();
     assert_eq!(discover_project_root(&nested).unwrap(), dir.path());
 }
 
@@ -164,7 +164,7 @@ fn the_ignore_step_leaves_the_store_ignore_file_alone() {
     let dir = tempfile::tempdir().unwrap();
     let root = RootFs::for_root(dir.path());
     let synthesis = dir.path().join(".synthesis");
-    root.write_text_atomic(super::migration::MARKER_FILE, "branch = \"synthesis\"\n").unwrap();
+    root.write_text_atomic(super::repo::MARKER_FILE, "branch = \"synthesis\"\n").unwrap();
     root.write_text_atomic(".synthesis/.gitignore", super::repo::LOCAL_IGNORE).unwrap();
 
     root.ensure_gitignored(&synthesis).unwrap();

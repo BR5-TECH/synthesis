@@ -14,7 +14,12 @@ SynthesisStatus {
   migration: {
     state,         // "none" | "running" | "blocked" | "done" | "adopted"
     step?,         // the journal step now running (SBM-FR-QTLE)
-    blocker?: { code, message, action }   // present while state is "blocked"
+    blocker?: { code, message, action },  // present while state is "blocked"
+    oldCopies?: {  // present while the base tracks old copies (SBM-FR-PVQN)
+      base,        // short name of the base, for example "origin/main"
+      count,       // number of old copies
+      branch?      // the removal branch, when it exists
+    }
   },
   sync: {
     state,         // "unavailable" | "local_only" | "synced" | "pending"
@@ -30,6 +35,7 @@ SynthesisStatus {
 - `"get synthesis status"` → `get_synthesis_status(project_id)` → `SynthesisStatus`.
 - `"retry synthesis sync"` → `retry_synthesis_sync(project_id)` → `SynthesisStatus`. Starts one sync attempt at once and resets the backoff.
 - `"start synthesis migration"` → `start_synthesis_migration(project_id)` — defined by `SBM-synthesis-migration.md`.
+- `"remove old synthesis copies"` → `remove_old_synthesis_copies(project_id)` — defined by `SBM-synthesis-migration.md`.
 
 ### Events
 - `synthesis-status-changed` — emitted when the `SynthesisStatus` of a project changes. Payload: the `SynthesisStatus` with `projectId` at the top level: `{ projectId, migration, sync }`.

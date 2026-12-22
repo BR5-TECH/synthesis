@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { resetLogBufferForTest } from "../logging";
@@ -9,6 +9,7 @@ import {
   createBus,
   createInvoke,
   withMigration,
+  withOldCopies,
   withSync,
 } from "../test/synthesisStatusHarness";
 import type { SynthesisStatus } from "../types";
@@ -212,5 +213,81 @@ describe("SynthesisStatusControl actions (SSC-FR-TUEC, SSC-FR-BOHS, SSC-FR-NMZV)
       ),
     ).toBeInTheDocument();
     expect(within(panel).queryByRole("button")).not.toBeInTheDocument();
+  });
+});
+
+describe("SynthesisStatusControl old copies (SSC-FR-MJKT, SSC-FR-YVOA, SSC-FR-KEGU)", () => {
+  const MAKE = "Make a removal branch";
+
+  it.each([
+    [234, "234 old copies"],
+    [1, "1 old copy"],
+  ])("SSC-FR-MJKT: with %i the panel says where the drafts are and what stays", async (count, words) => {
+    const { panel } = await renderOpen(withOldCopies({ count }));
+    expect(
+      within(panel).getByText(
+        `Your drafts are safe on the synthesis branch. origin/main still tracks ${words} that the application does not use.`,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("SSC-FR-YVOA, SSC-FR-KEGU: the button makes the branch once, then the panel names it", async () => {
+    let finish: (status: SynthesisStatus) => void = () => {};
+    backend = createInvoke(withOldCopies());
+    backend.answer(
+      "remove_old_synthesis_copies",
+      () => new Promise<SynthesisStatus>((resolve) => (finish = resolve)),
+    );
+    render(<SynthesisStatusControl />);
+    await userEvent.click(await screen.findByRole("button"));
+    const make = await screen.findByRole("button", { name: MAKE });
+    await userEvent.click(make);
+    await waitFor(() => expect(make).toBeDisabled());
+    expect(backend.calls("remove_old_synthesis_copies")).toBe(1);
+
+    finish(withOldCopies({ branch: "remove-old-synthesis-copies" }));
+
+    expect(
+      await screen.findByText(
+        "The branch remove-old-synthesis-copies removes them. Open a pull request from it.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: MAKE })).not.toBeInTheDocument();
+    expect(visibleToasts()).toHaveLength(0);
+  });
+
+  it("SSC-FR-YVOA: a failure shows an Error toast and leaves the button enabled", async () => {
+    backend = createInvoke(withOldCopies());
+    backend.answer("remove_old_synthesis_copies", () => Promise.reject(new Error("boom")));
+    render(<SynthesisStatusControl />);
+    await userEvent.click(await screen.findByRole("button"));
+    await userEvent.click(await screen.findByRole("button", { name: MAKE }));
+    await waitFor(() => expect(visibleToasts()).toHaveLength(1));
+    expect(visibleToasts()[0].level).toBe("Error");
+    expect(visibleToasts()[0].body).not.toContain("boom");
+    await waitFor(() => expect(screen.getByRole("button", { name: MAKE })).toBeEnabled());
+  });
+
+  it("SSC-FR-MJKT, SSC-FR-YVOA: a failed sync and old copies both show their action", async () => {
+    const { panel } = await renderOpen({
+      ...withOldCopies(),
+      sync: { state: "failed", pendingCommits: 1 },
+    });
+    expect(within(panel).getByRole("button", { name: "Retry now" })).toBeEnabled();
+    expect(within(panel).getByRole("button", { name: MAKE })).toBeEnabled();
+  });
+
+  it("SSC-FR-AXMD: the control goes when the old copies are gone", async () => {
+    await renderOpen(withOldCopies());
+    act(() => bus.emit("synthesis-status-changed", withMigration({ state: "done" })));
+    await waitFor(() =>
+      expect(screen.queryByTestId("chrome-synthesis-status")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("SSC-FR-MJKT: without old copies the panel says nothing about them", async () => {
+    const { panel } = await renderOpen(withSync({ state: "failed" }));
+    expect(within(panel).queryByText(/old cop/)).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: MAKE })).not.toBeInTheDocument();
   });
 });

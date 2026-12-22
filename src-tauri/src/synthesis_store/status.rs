@@ -49,6 +49,22 @@ pub struct MigrationState {
     pub step: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blocker: Option<MigrationBlocker>,
+    /// What the code branch still tracks of the moved content.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub old_copies: Option<OldCopies>,
+}
+
+/// The old copies on the code branch (SBM-FR-PVQN).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OldCopies {
+    /// The short name of the ref that tracks them.
+    pub base: String,
+    /// How many files it tracks.
+    pub count: u32,
+    /// The local branch that removes them, when it exists.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
 }
 
 /// Where the background commit and push of the branch stands.

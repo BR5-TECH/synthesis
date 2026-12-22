@@ -7,6 +7,7 @@ import {
   createBus,
   createInvoke,
   withMigration,
+  withOldCopies,
   withSync,
 } from "../test/synthesisStatusHarness";
 import type { SynthesisStatus } from "../types";
@@ -103,6 +104,24 @@ describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       /^1 draft change not pushed$/,
     );
+  });
+
+  it("SSC-FR-NBVE: old copies name the branch that tracks them", async () => {
+    await renderWith(withOldCopies());
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /^Old draft copies on origin\/main$/,
+    );
+  });
+
+  it.each([
+    ["conflict", "Drafts conflict with the remote"],
+    ["failed", "Drafts not pushed, will retry"],
+    ["pushing", "Pushing drafts"],
+    ["pending", "2 draft changes not pushed"],
+    ["local_only", "Old draft copies on origin/main"],
+  ] as const)("SSC-FR-NBVE: with old copies, sync %s reads %s", async (state, words) => {
+    await renderWith({ ...withOldCopies(), sync: { state, pendingCommits: 2 } });
+    expect((await screen.findByRole("status")).textContent).toBe(words);
   });
 });
 

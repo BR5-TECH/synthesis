@@ -72,8 +72,8 @@ Each run works on a **work stream**, a branch that Synthesis owns. See what it c
 <summary><b>What you need</b></summary>
 
 - **Docker.** Every implementation turn runs in a container.
-- **An agent image** for each project, named in `.synthesis/project.toml`. Reference Dockerfiles are in `docker/agent-images/`.
-- **Build folders** (optional). Name the ignored folders that hold dependencies and build output, for example `buildFolders = ["node_modules", "target"]` at the top of `.synthesis/project.toml`. A run in Docker then keeps them on Docker volumes, which makes builds and tests faster on macOS.
+- **An agent image** for each project, named in `.synthesis/project.toml` of the `synthesis` branch. Reference Dockerfiles are in `docker/agent-images/`.
+- **Build folders** (optional). Name the ignored folders that hold dependencies and build output, for example `buildFolders = ["node_modules", "target"]` at the top of the same file. A run in Docker then keeps them on Docker volumes, which makes builds and tests faster on macOS.
 - **An AI API for discussions:** OpenRouter, Anthropic, OpenAI, or your own gateway.
 - **A coding agent CLI:** Claude Code (a subscription token or your own gateway) or Codex (your existing login).
 - **A GitHub token** (optional), for pull requests, issues, and GitHub Projects on github.com.

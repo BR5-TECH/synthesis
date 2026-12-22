@@ -270,13 +270,17 @@ describe("the main column", () => {
     renderTab();
     expect(await screen.findByTestId("graduation-escalation")).toHaveTextContent("Where does the state live?");
     const aside = screen.getByTestId("frt-answer-aside");
+    // RTL-FR-HJEI, RTL-FR-WUSB: both stand in the card of the timeline.
+    const card = within(screen.getByTestId("run-timeline")).getByTestId("run-timeline-question");
+    expect(card).toContainElement(screen.getByTestId("graduation-escalation"));
+    expect(card.lastElementChild).toBe(aside);
     expect(aside).toHaveTextContent("The run continues from its checkpoint. Your answer is saved in the run record.");
     await userEvent.click(within(aside).getByRole("button", { name: /^Ask @/ }));
     expect(screen.getByTestId("frt-discussion")).toBeVisible();
     expect(calls("add_comment")).toHaveLength(0);
   });
 
-  it("FRT-FR-LNLO, GRU-FR-TWVA: a working run with an open tool-form escalation renders the answering surface under the pass strip", async () => {
+  it("FRT-FR-LNLO, GRU-FR-TWVA: a working run with an open tool-form escalation renders the answering surface in the run timeline", async () => {
     // GXD-FR-SDJY: the wait ended, so the escalation is open and not live, and
     // nothing here depends on the clock.
     runs[1] = makeRun("r2", "working", { escalation: { ...ESCALATION, route: "tool" } as never });

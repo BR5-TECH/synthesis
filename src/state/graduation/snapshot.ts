@@ -124,6 +124,7 @@ export type StepState =
   | "active"
   | "done"
   | "skipped"
+  | "asked"
   | "not_started"
   | "not_finished";
 
@@ -148,6 +149,9 @@ export function stepStateLabel(state: StepState): string {
       return "not started";
     case "not_finished":
       return "not finished";
+    // RTL-FR-NXED: the step that a question stands at.
+    case "asked":
+      return "asked here";
     default:
       return state;
   }

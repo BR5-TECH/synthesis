@@ -170,6 +170,17 @@ describe("the two phases of the pass a run is on", () => {
     expect(statesOf(asked("review", "working"))).toEqual(["done", "question"]);
   });
 
+  it("RTL-FR-HJEI, RTL-FR-LPTR: a turn that asked and still runs waits for the author too", () => {
+    const asks = (state: "working" | "reviewing", route: "tool" | "envelope") =>
+      at(state, state === "working" ? "working" : "review", undefined, {
+        escalation: makeEscalation({ origin: state === "working" ? "work" : "review", route }),
+      });
+    expect(statesOf(asks("working", "tool"))).toEqual(["question", "waiting"]);
+    expect(statesOf(asks("reviewing", "tool"))).toEqual(["done", "question"]);
+    // A record that still names a question that is answered asks nothing.
+    expect(statesOf(asks("working", "envelope"))).toEqual(["working", "waiting"]);
+  });
+
   it("RTL-FR-LPTR: a verdict gives the state of its review", () => {
     const with_ = (over: Partial<PassRecord>, state: GraduationRunState = "completed") =>
       last(at(state, "done", [makePass({ status: "passed", ...over })]));

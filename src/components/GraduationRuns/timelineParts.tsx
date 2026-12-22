@@ -45,6 +45,8 @@ export function StepMark({ state }: { state: StepState }) {
           <Icon.Check size={14} />
         ) : state === "skipped" ? (
           <Icon.Minus size={14} />
+        ) : state === "asked" ? (
+          <Icon.Diamond size={14} />
         ) : state === "not_finished" ? (
           <Icon.Pause size={12} />
         ) : null}

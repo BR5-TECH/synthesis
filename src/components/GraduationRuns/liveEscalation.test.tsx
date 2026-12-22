@@ -98,8 +98,9 @@ const liveNote = () => screen.queryByTestId("graduation-escalation-live");
 describe("a turn that waits for the author's answer", () => {
   it("GRU-FR-TWVA, GRU-FR-XKCB: a working run with an open tool-form escalation offers the answering surface", () => {
     region(asking("working"), <p data-testid="host-aside">aside</p>);
-    expect(screen.getByTestId("graduation-escalation")).toBeInTheDocument();
-    expect(screen.getByText("Which unit should paging move by?")).toBeInTheDocument();
+    expect(screen.getByTestId("graduation-escalation")).toHaveTextContent(
+      "Which unit should paging move by?",
+    );
     // The host's aside follows the answering surface, as it does for a rest.
     expect(screen.getByTestId("host-aside")).toBeInTheDocument();
   });

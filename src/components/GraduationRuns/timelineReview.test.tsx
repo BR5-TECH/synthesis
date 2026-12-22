@@ -74,7 +74,7 @@ describe("a review that has not started, or gave no verdict", () => {
     );
   });
 
-  it("RTL-FR-UUFI: one that stopped says that it gave no verdict, and one that asks says nothing", () => {
+  it("RTL-FR-UUFI: one that stopped says that it gave no verdict, and one that asks says nothing of a verdict", () => {
     const { container, unmount } = review(runAt("interrupted"));
     expect(container).toHaveTextContent(/^The review gave no verdict\.$/);
     unmount();

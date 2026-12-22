@@ -40,7 +40,7 @@ pub struct LiveTurn {
     pub turn_kind: String,
     pub backend: LiveBackend,
     /// RST / GXD-FR-IOWL: true for a protocol agent backend, and for a CLI
-    /// turn whose dispatch carries an author desk.
+    /// turn whose launch attached the author tools.
     pub steerable: bool,
     /// GXD-FR-IOWL: how a steering message reaches the agent.
     #[serde(default)]
@@ -165,6 +165,28 @@ pub fn end(run_id: &str, generation: u64) -> bool {
         return true;
     }
     false
+}
+
+/// RST-FR-PPUU / GXD-FR-IOWL: the launch of the dispatch with `generation`
+/// attached the author tools, so its CLI turn takes steering on read. `false`,
+/// and nothing changes, where the live turn is of another dispatch or is no
+/// CLI turn.
+pub fn steer_on_read(run_id: &str, generation: u64) -> bool {
+    let mut held = live();
+    let Some(entry) = held.get_mut(run_id).filter(|e| e.generation == generation) else {
+        return false;
+    };
+    if !matches!(entry.turn.backend, LiveBackend::Cli { .. }) || entry.turn.steerable {
+        return false;
+    }
+    entry.turn = entry.turn.clone().with_author_desk();
+    true
+}
+
+/// GXD-FR-IOWL: the live turn of `run_id` is of the dispatch with
+/// `generation`.
+pub fn is_of(run_id: &str, generation: u64) -> bool {
+    live().get(run_id).is_some_and(|entry| entry.generation == generation)
 }
 
 /// GXD-FR-LTVQ: a turn of `run_id` is live in this process.

@@ -28,6 +28,7 @@ mod check_gate;
 mod check_gate_episodes;
 mod check_gate_stops;
 mod codex_journeys;
+mod codex_steering;
 mod corrections;
 mod dispatch_assert;
 mod escalations;

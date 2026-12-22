@@ -64,12 +64,26 @@ export function SteerComposer({ runId, onSent, delivery = "prompt" }: SteerCompo
   const [sending, setSending] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const refusalId = useId();
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  // The field gets focus again after a send that took focus away.
+  const refocus = useRef(false);
   const mac = isMacPlatform();
   const ready = steeringSendable(text) && !sending;
   const rows = Math.min(MAX_ROWS, Math.max(MIN_ROWS, text.split("\n").length));
 
+  useEffect(() => {
+    if (sending || !refocus.current) return;
+    refocus.current = false;
+    // A Send button that the send disabled holds focus, or the browser
+    // dropped it to the body. Focus that the author moved elsewhere stays.
+    const active = document.activeElement;
+    const onDisabled = active instanceof HTMLButtonElement && active.disabled;
+    if (focusIsDropped() || onDisabled) fieldRef.current?.focus();
+  }, [sending]);
+
   const send = (mode: SteeringMode) => {
     if (!ready) return;
+    refocus.current = true;
     setSending(true);
     setRefusal(null);
     logInfo(["frontend"], "graduation steering sent", {
@@ -119,6 +133,7 @@ export function SteerComposer({ runId, onSent, delivery = "prompt" }: SteerCompo
   return (
     <div className="graduation__composer" data-testid="graduation-steer-composer">
       <textarea
+        ref={fieldRef}
         className="textarea graduation__composer-field"
         aria-label="Message to the agent"
         aria-describedby={refusal ? refusalId : undefined}

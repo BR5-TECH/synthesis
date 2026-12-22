@@ -576,6 +576,10 @@ impl<R: tauri::Runtime> AuthorDesk for GraduationAuthorDesk<R> {
 
     fn read_messages(&self) -> Vec<crate::tools::author_tools::AuthorMessage> {
         use crate::tools::agent_exec::{SteeringInbox, SteeringMode};
+        // GXD-FR-IOWL: a desk of an earlier dispatch takes no message.
+        if !super::live_turn::is_of(&self.run_id, self.generation) {
+            return Vec::new();
+        }
         let inbox = super::steering::GraduationSteeringInbox {
             app: self.app.clone(),
             run_id: self.run_id.clone(),
@@ -609,7 +613,18 @@ impl<R: tauri::Runtime> AuthorDesk for GraduationAuthorDesk<R> {
     }
 
     fn messages_waiting(&self) -> usize {
+        // GXD-FR-IOWL: a desk of an earlier dispatch counts nothing.
+        if !super::live_turn::is_of(&self.run_id, self.generation) {
+            return 0;
+        }
         super::steering::queued_count(&self.run_id)
+    }
+
+    fn tools_attached(&self) {
+        // RST-FR-PPUU: the CLI turn is steerable from now on.
+        if super::live_turn::steer_on_read(&self.run_id, self.generation) {
+            let _ = runs::save_live_fields(&self.app, &self.run_id, "steer_on_read");
+        }
     }
 
     fn refused(&self, tool: &str) {

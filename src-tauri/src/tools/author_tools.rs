@@ -221,6 +221,10 @@ pub trait AuthorDesk: Send + Sync {
     /// RAM-FR-QBZZ: how many messages of the author wait now.
     fn messages_waiting(&self) -> usize;
 
+    /// RST-FR-PPUU: the executor attached the author tools to the launch, so
+    /// the agent can read the author's messages from now on.
+    fn tools_attached(&self) {}
+
     /// RDC-FR-PJGB / ESU-FR-JNMP: a call was refused before it reached the
     /// desk. The desk logs it with the run id.
     fn refused(&self, tool: &str);

@@ -102,9 +102,9 @@ fn each_of_the_four_instructions_carries_the_author_block() {
             "Neither call waits",
             "Progress goes into the milestones",
             // GRL-FR-BTOY: the messages of the author.
-            "`author_messages_waiting`",
-            "call `read_author_messages` and follow the messages",
-            "they come from the author and can change your task",
+            "Each answer of a `synthesis` tool carries `author_messages_waiting`. Where it \
+             is more than 0, call `read_author_messages` and follow the messages before you \
+             continue: they come from the author and can change your task.",
         ] {
             assert!(block.contains(needed), "{name} author block lacks `{needed}`");
         }

@@ -63,11 +63,14 @@ fn milestones_call() -> (&'static str, serde_json::Value) {
 
 /// One scripted container run: what it writes into the turn's directory, and
 /// the stdout lines the CLI prints.
-struct CodexTurn {
-    writes: Vec<(&'static str, &'static str)>,
-    lines: Vec<String>,
+#[derive(Default)]
+pub(super) struct CodexTurn {
+    pub(super) writes: Vec<(&'static str, &'static str)>,
+    pub(super) lines: Vec<String>,
     /// MLT-FR-VEYF: the served tool calls the turn makes, before its lines.
-    calls: Vec<(&'static str, serde_json::Value)>,
+    pub(super) calls: Vec<(&'static str, serde_json::Value)>,
+    /// What the author does while the turn is live, before its calls.
+    pub(super) hook: Option<Box<dyn FnOnce() + Send>>,
 }
 
 /// One served tool call of a Codex turn, sent to the endpoint the vector
@@ -142,7 +145,7 @@ impl DockerRuntime for CodexRuntime {
                 env_names: request.env.keys().cloned().collect(),
                 final_event: request.final_event.is_some(),
             });
-            let turn = self
+            let mut turn = self
                 .turns
                 .lock()
                 .unwrap()
@@ -160,6 +163,9 @@ impl DockerRuntime for CodexRuntime {
                 access
                     .write_bytes_atomic(directory.join(path), content.as_ref())
                     .expect("the turn's file is writable");
+            }
+            if let Some(hook) = turn.hook.take() {
+                hook();
             }
             // CDX-FR-VKSF / AME-FR-HYVI: the turn calls the served tools as the
             // CLI does, at the URL of its vector and with the token of its
@@ -206,7 +212,7 @@ struct Dispatched {
 /// The dispatch seam bound to the production executor (GXD-FR-KXXB), with the
 /// launch context composed from the application exactly as production
 /// composes it.
-struct ExecutorDispatch {
+pub(super) struct ExecutorDispatch {
     executor: AgentCliExecutor,
     runtime: Arc<CodexRuntime>,
     project_root: PathBuf,
@@ -277,7 +283,7 @@ fn input_text(request: &AgentExecutionRequest, key: &str) -> String {
 }
 
 impl ExecutorDispatch {
-    fn new(fx: &Fixture, turns: Vec<CodexTurn>) -> Arc<Self> {
+    pub(super) fn new(fx: &Fixture, turns: Vec<CodexTurn>) -> Arc<Self> {
         let runtime = Arc::new(CodexRuntime::default());
         runtime.turns.lock().unwrap().extend(turns);
         // EAC-FR-31 / EAC-FR-BOXF: the host root of session state and launch
@@ -301,7 +307,12 @@ impl ExecutorDispatch {
         self.dispatched.lock().unwrap().clone()
     }
 
-    fn turns_left(&self) -> usize {
+    /// AME-FR-RQPI: the `structuredContent` of each served tool call.
+    pub(super) fn replies(&self) -> Vec<serde_json::Value> {
+        self.runtime.replies.lock().unwrap().clone()
+    }
+
+    pub(super) fn turns_left(&self) -> usize {
         self.runtime.turns.lock().unwrap().len()
     }
 }
@@ -315,7 +326,7 @@ fn event(value: serde_json::Value) -> String {
 }
 
 /// One turn's stdout: the thread, the envelope as the last agent message, and the final event.
-fn codex_stream(envelope: serde_json::Value) -> Vec<String> {
+pub(super) fn codex_stream(envelope: serde_json::Value) -> Vec<String> {
     let mut lines = vec![
         event(serde_json::json!({"type": "thread.started", "thread_id": THREAD})),
         event(serde_json::json!({"type": "turn.started"})),
@@ -332,7 +343,7 @@ fn codex_stream(envelope: serde_json::Value) -> Vec<String> {
 
 /// CDX-FR-TPFM: the strict schema makes every optional position present, so
 /// the answer carries `null` where an envelope would leave a field out.
-fn work_success() -> serde_json::Value {
+pub(super) fn work_success() -> serde_json::Value {
     serde_json::json!({
         "protocol_version": 1, "outcome": "success", "summary": "The panel has its empty state.",
         "result": {"checks": [{"name": "tests", "command": "run the project's tests",
@@ -351,7 +362,7 @@ fn escalation(question: &str) -> serde_json::Value {
     })
 }
 
-fn review_ready() -> serde_json::Value {
+pub(super) fn review_ready() -> serde_json::Value {
     serde_json::json!({
         "protocol_version": 1, "outcome": "success", "summary": "The review ran.",
         "result": {"verdict": "ready", "rationale": "The work answers the prompt.",
@@ -365,7 +376,7 @@ fn review_ready() -> serde_json::Value {
 // ---------------------------------------------------------------------------
 
 /// A machine whose one verified vendor is Codex, in `mode`.
-fn codex_fixture(mode: CodexAuthMode) -> Fixture {
+pub(super) fn codex_fixture(mode: CodexAuthMode) -> Fixture {
     let fx = Fixture::new();
     fx.allow_execution_for(AgenticRecord {
         vendor: "codex".into(),
@@ -377,7 +388,11 @@ fn codex_fixture(mode: CodexAuthMode) -> Fixture {
     fx
 }
 
-fn drive(fx: &Fixture, run: &GraduationRun, dispatch: &Arc<ExecutorDispatch>) -> GraduationRun {
+pub(super) fn drive(
+    fx: &Fixture,
+    run: &GraduationRun,
+    dispatch: &Arc<ExecutorDispatch>,
+) -> GraduationRun {
     crate::graduation::driver::drive_for_test(
         &fx.app,
         &run.id,
@@ -484,6 +499,7 @@ fn a_codex_run_escalates_resumes_its_thread_on_the_answer_and_graduates() {
             writes: Vec::new(),
             lines: codex_stream(escalation("Which panel is meant?")),
             calls: vec![first_call(), milestones_call()],
+            hook: None,
         }],
     );
     let rested = drive(&fx, &run, &dispatch);
@@ -553,11 +569,13 @@ fn a_codex_run_escalates_resumes_its_thread_on_the_answer_and_graduates() {
                 writes: vec![("src/panel.ts", "export const panel = 1;\n")],
                 lines: codex_stream(work_success()),
                 calls: vec![("read_milestones", serde_json::json!({}))],
+                hook: None,
             },
             CodexTurn {
                 writes: Vec::new(),
                 lines: codex_stream(review_ready()),
                 calls: vec![("read_milestones", serde_json::json!({}))],
+                hook: None,
             },
         ],
     );
@@ -648,6 +666,7 @@ fn a_codex_auth_mode_switch_between_turns_starts_a_fresh_thread() {
             writes: Vec::new(),
             lines: codex_stream(escalation("Which panel is meant?")),
             calls: Vec::new(),
+            hook: None,
         }],
     );
     let rested = drive(&fx, &run, &dispatch);
@@ -678,11 +697,13 @@ fn a_codex_auth_mode_switch_between_turns_starts_a_fresh_thread() {
                 writes: vec![("src/panel.ts", "export const panel = 1;\n")],
                 lines: codex_stream(work_success()),
                 calls: Vec::new(),
+                hook: None,
             },
             CodexTurn {
                 writes: Vec::new(),
                 lines: codex_stream(review_ready()),
                 calls: Vec::new(),
+                hook: None,
             },
         ],
     );

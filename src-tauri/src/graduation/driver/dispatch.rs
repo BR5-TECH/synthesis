@@ -186,8 +186,6 @@ pub(super) async fn execute<R: tauri::Runtime>(
         turn_kind,
         request.stage_overrides.as_ref(),
     );
-    // GXD-FR-IOWL: a CLI turn with the author desk takes steering on read.
-    let live = live.map(|live| if desk.is_some() { live.with_author_desk() } else { live });
     let began = live.is_some();
     if let Some(live) = live {
         crate::graduation::live_turn::begin(&run.id, generation, live);

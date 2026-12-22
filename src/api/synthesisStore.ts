@@ -20,3 +20,7 @@ export const retrySynthesisSync = () =>
 /** SSC-FR-TUEC: start the migration, or resume it after a blocker. */
 export const startSynthesisMigration = () =>
   invoke<SynthesisStatus>("start_synthesis_migration");
+
+/** SSC-FR-YVOA: make the local branch that removes the old copies. */
+export const removeOldSynthesisCopies = () =>
+  invoke<SynthesisStatus>("remove_old_synthesis_copies");

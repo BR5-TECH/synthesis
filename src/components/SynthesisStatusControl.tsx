@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  removeOldSynthesisCopies,
   retrySynthesisSync,
   startSynthesisMigration,
 } from "../api";
@@ -10,7 +11,9 @@ import {
   SYNTHESIS_CONFLICT_ACTION,
   synthesisAttemptTime,
   synthesisMigrationWords,
+  synthesisOldCopiesWords,
   synthesisReasonWords,
+  synthesisRemovalBranchWords,
   synthesisStatusText,
   synthesisSyncWords,
 } from "../state/synthesisStatusText";
@@ -34,7 +37,7 @@ interface SynthesisStatusControlProps {
   onOverlayOpening?: () => void;
 }
 
-type Action = "migration" | "sync";
+type Action = "migration" | "sync" | "removal";
 
 export function SynthesisStatusControl({
   open: openProp,
@@ -111,6 +114,7 @@ export function SynthesisStatusControl({
 
   const { migration, sync } = status;
   const blocked = migration.state === "blocked" && migration.blocker !== undefined;
+  const oldCopies = migration.oldCopies;
   const attempt = synthesisAttemptTime(sync.lastAttemptAt);
   const canRetry =
     sync.state === "failed" || sync.state === "pending" || sync.state === "pushing";
@@ -201,6 +205,35 @@ export function SynthesisStatusControl({
                 }
               >
                 Retry now
+              </button>
+            </div>
+          )}
+
+          {oldCopies && (
+            <p className="t-ui-sm synthesis-status__line">
+              {synthesisOldCopiesWords(oldCopies)}
+            </p>
+          )}
+          {oldCopies?.branch && (
+            <p className="t-ui-sm synthesis-status__line">
+              {synthesisRemovalBranchWords(oldCopies.branch)}
+            </p>
+          )}
+          {oldCopies && !oldCopies.branch && (
+            <div className="synthesis-status__actions">
+              <button
+                type="button"
+                className="btn btn--sm"
+                disabled={busy === "removal"}
+                onClick={() =>
+                  void run(
+                    "removal",
+                    removeOldSynthesisCopies,
+                    "The removal branch could not be made",
+                  )
+                }
+              >
+                Make a removal branch
               </button>
             </div>
           )}

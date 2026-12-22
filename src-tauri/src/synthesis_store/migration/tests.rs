@@ -87,20 +87,66 @@ fn visible_changes(repo: &Repository) -> Vec<String> {
     statuses.iter().filter_map(|s| s.path().ok().map(String::from)).collect()
 }
 
-// SBM-FR-QTLE, SBM-FR-CSNE, SBM-FR-FMOA, SBM-FR-LOUD:
-#[test]
-fn the_migration_moves_everything_and_removes_it_from_the_authors_branch_in_one_commit() {
-    let world = legacy_world();
-    let before_repo = world.repo();
-    let before = before_repo.head().unwrap().peel_to_commit().unwrap().id();
-    run_migration(&world).expect("migration");
+/// Every local ref but `synthesis`, with the commit it stands at.
+fn author_refs(repo: &Repository) -> Vec<(String, git2::Oid)> {
+    let mut found: Vec<_> = repo
+        .references()
+        .unwrap()
+        .filter_map(|r| r.ok())
+        .filter_map(|r| Some((r.name().ok()?.to_string(), r.target()?)))
+        .filter(|(name, _)| name != "refs/heads/synthesis")
+        .collect();
+    found.sort();
+    found
+}
+
+/// The paths and blobs that the author's index holds.
+fn index_entries(repo: &Repository) -> Vec<(Vec<u8>, git2::Oid)> {
+    repo.index().unwrap().iter().map(|entry| (entry.path, entry.id)).collect()
+}
+
+/// Commit the removal of the moved set on the author's branch, as another
+/// version of the application does (SBM-FR-DUKG). The files stay on disk.
+pub(crate) fn commit_the_removal(world: &World) {
     let repo = world.repo();
-    // One commit on the author's branch, and it removes the moved paths.
-    let head = repo.head().unwrap().peel_to_commit().unwrap();
-    assert_eq!(head.parent(0).unwrap().id(), before);
-    let left = tracked(&repo, ".synthesis/");
-    assert_eq!(left, vec![".synthesis/proofs/run/proof.md".to_string()]);
-    assert!(tracked(&repo, "src/").contains(&"src/main.rs".to_string()));
+    let mut index = repo.index().unwrap();
+    for item in MOVED {
+        index.remove_all([format!(".synthesis/{item}")].iter(), None).unwrap();
+    }
+    index.remove_path(Path::new(".synthesis/.gitignore")).unwrap();
+    index.write().unwrap();
+    let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+    let signature = repo.signature().unwrap();
+    let parent = repo.head().unwrap().peel_to_commit().unwrap();
+    repo.commit(Some("HEAD"), &signature, &signature, "removal", &tree, &[&parent]).unwrap();
+}
+
+// SBM-FR-QTLE, SBM-FR-CSNE, SBM-FR-FMOA, SBM-FR-LOUD, SBM-FR-HYWV:
+#[test]
+fn the_migration_copies_everything_and_changes_nothing_on_the_authors_branch() {
+    let world = legacy_world();
+    // A private file that Git does not track.
+    world.write(".synthesis/drafts/.gitignore", "*.private\n");
+    world.commit_all("private rule");
+    let private = ".synthesis/drafts/Core/1a0773af064-0000-5406e765/note.private";
+    world.write(private, "private\n");
+    let repo = world.repo();
+    rename_legacy_refs(&repo, &|_| {}).unwrap();
+    let refs = author_refs(&repo);
+    let index = index_entries(&repo);
+    let head = repo.head().unwrap().name().unwrap().to_string();
+
+    run_migration(&world).expect("migration");
+
+    let repo = world.repo();
+    assert_eq!(author_refs(&repo), refs, "no branch of the author moved");
+    assert_eq!(repo.head().unwrap().name().unwrap(), head);
+    assert_eq!(index_entries(&repo), index);
+    assert!(visible_changes(&repo).is_empty(), "{:?}", visible_changes(&repo));
+    // A tracked copy stays, an untracked one goes after its bytes are verified.
+    assert!(world.repo_path.join(".synthesis/project.toml").exists());
+    assert!(!world.repo_path.join(private).exists());
+    assert_eq!(std::fs::read_to_string(world.store_dir().join(private)).unwrap(), "private\n");
     // Everything, history included, is on the branch.
     let store = open_store(&world.store_dir()).unwrap();
     let on_branch = tracked(&store, ".synthesis/");
@@ -115,14 +161,20 @@ fn the_migration_moves_everything_and_removes_it_from_the_authors_branch_in_one_
     ] {
         assert!(on_branch.contains(&expected.to_string()), "{expected} is on the branch");
     }
+    // The bytes are those of the author's branch. The application writes the
+    // Git files of the drafts root itself.
+    let bytes = |repo: &Repository, path: &str| {
+        let tree = repo.head().unwrap().peel_to_tree().unwrap();
+        tree.get_path(Path::new(path)).unwrap().id()
+    };
+    for path in on_branch.iter().filter(|path| !path.starts_with(".synthesis/drafts/.git")) {
+        if path != private {
+            assert_eq!(bytes(&store, path), bytes(&repo, path), "{path}");
+        }
+    }
     // Machine-local data stays local and is not on the branch.
     assert!(!on_branch.iter().any(|path| path.contains("local.toml")));
     assert!(world.repo_path.join(".synthesis/local.toml").exists());
-    // The checkout holds no copy of the moved items, and the folder is ignored.
-    assert!(!world.repo_path.join(".synthesis/drafts").exists());
-    assert!(!world.repo_path.join(".synthesis/project.toml").exists());
-    assert!(world.repo_path.join(".synthesis/store.toml").exists());
-    assert!(visible_changes(&repo).is_empty());
 }
 
 // SBM-FR-PMZL:
@@ -188,16 +240,13 @@ fn a_run_that_stopped_after_the_copy_continues_from_the_facts() {
     // The interruption: the branch, the worktree and the copy exist, nothing else.
     crate::synthesis_store::repo::create_orphan_branch(&primary).ok();
     run_migration(&world).expect("resumed");
-    assert_eq!(
-        tracked(&world.repo(), ".synthesis/"),
-        vec![".synthesis/proofs/run/proof.md".to_string()]
-    );
+    assert!(visible_changes(&world.repo()).is_empty());
     assert!(tracked(&open_store(&store_dir).unwrap(), ".synthesis/").len() >= 7);
 }
 
 // SBM-FR-CSNE:
 #[test]
-fn a_change_under_the_moved_set_blocks_and_a_change_elsewhere_stays_untouched() {
+fn a_change_outside_the_moved_set_does_not_block_and_stays_untouched() {
     let world = legacy_world();
     world.write("src/main.rs", "fn main() { println!(); }\n");
     // A change outside the moved set does not block, and it stays unstaged.
@@ -225,9 +274,168 @@ fn an_uncommitted_draft_change_blocks_with_an_action_and_loses_nothing() {
     );
 }
 
+// SBM-FR-WEXC: the first blocker that holds is the one that shows.
+#[test]
+fn uncommitted_drafts_show_before_an_active_run() {
+    let world = legacy_world();
+    world.write(".synthesis/notes/n.md", "edited\n");
+    let primary = world.repo();
+    let (store_dir, journal) = (world.store_dir(), journal_path_in(&world.base, &world.repo_path));
+    let noop = |_: &str| {};
+    let renamed = |_: &[(String, String)]| {};
+    let mut base = input(&world, &primary, &store_dir, &journal, &noop, &renamed);
+    base.run_active = true;
+    assert_eq!(preflight(&base).unwrap_err().code, UNCOMMITTED_CHANGES);
+}
+
+// SBM-FR-IZHB: a project whose branch tracks no ignore file gets both local
+// files from the migration.
+#[test]
+fn the_migration_writes_the_local_files_when_no_ignore_file_is_tracked() {
+    let world = World::new();
+    world.write(".synthesis/project.toml", "name = 'demo'\n");
+    world.commit_all("no ignore file");
+
+    run_migration(&world).expect("migration");
+
+    let ignore = std::fs::read_to_string(world.repo_path.join(".synthesis/.gitignore")).unwrap();
+    assert_eq!(ignore, repo::LOCAL_IGNORE);
+    assert!(world.repo_path.join(repo::MARKER_FILE).exists());
+    assert!(world.repo_path.join(".synthesis/project.toml").exists());
+    assert!(visible_changes(&world.repo()).is_empty());
+}
+
+// SBM-FR-QTLE, SBM-FR-XHIC: the journal names each step after it completes, in
+// order, and no step removes files from the author's branch.
+#[test]
+fn the_steps_run_in_order_and_the_journal_follows_them() {
+    let world = legacy_world();
+    let primary = world.repo();
+    let (store_dir, journal) = (world.store_dir(), journal_path_in(&world.base, &world.repo_path));
+    let seen = std::cell::RefCell::new(Vec::new());
+    let progress = |_: &str| {
+        let step = journal_step(&world.content, &journal);
+        seen.borrow_mut().push(step.unwrap_or_else(|| "none".into()));
+    };
+    let renamed = |_: &[(String, String)]| {};
+    migrate(&input(&world, &primary, &store_dir, &journal, &progress, &renamed)).unwrap();
+    assert_eq!(
+        *seen.borrow(),
+        [
+            "none",
+            "rename_refs",
+            "create_branch",
+            "add_worktree",
+            "copy",
+            "commit_store",
+            "local_ignore"
+        ]
+    );
+}
+
+// SBM-FR-HYWV: a file that changed after the copy stays, an equal one goes.
+#[test]
+fn the_cleanup_keeps_a_file_that_differs_from_its_copy() {
+    let world = World::new();
+    world.write(".synthesis/notes/same.md", "same\n");
+    world.write(".synthesis/notes/changed.md", "before\n");
+    let primary = world.repo();
+    let (store_dir, journal) = (world.store_dir(), journal_path_in(&world.base, &world.repo_path));
+    let store = world.content.rerooted(store_dir.clone());
+    std::fs::create_dir_all(&store_dir).unwrap();
+    let copied = copy_moved_set(&world.content, &store).unwrap();
+    world.write(".synthesis/notes/changed.md", "after\n");
+    let noop = |_: &str| {};
+    let renamed = |_: &[(String, String)]| {};
+    let input = input(&world, &primary, &store_dir, &journal, &noop, &renamed);
+
+    cleanup(&input, &store, &copied).unwrap();
+
+    assert!(!world.repo_path.join(".synthesis/notes/same.md").exists());
+    let kept = std::fs::read_to_string(world.repo_path.join(".synthesis/notes/changed.md"));
+    assert_eq!(kept.unwrap(), "after\n");
+}
+
+// SBM-FR-YSAD, SBM-FR-CSNE, SBM-FR-HYWV: a co-located project moves its own
+// folder alone, and its tracked files stay.
+#[test]
+fn a_co_located_migration_keeps_its_tracked_files_and_leaves_the_sibling_alone() {
+    let world = World::new();
+    for project in ["apps/one", "apps/two"] {
+        world.write(&format!("{project}/.synthesis/.gitignore"), "/cache/\n");
+        world.write(&format!("{project}/.synthesis/notes/n.md"), "note\n");
+    }
+    world.commit_all("two projects");
+    let primary = world.repo();
+    let before = (author_refs(&primary), index_entries(&primary));
+    let (store_dir, journal) = (world.store_dir(), journal_path_in(&world.base, &world.repo_path));
+    let content = world.content.rerooted(world.repo_path.join("apps/one"));
+    let noop = |_: &str| {};
+    let renamed = |_: &[(String, String)]| {};
+    let mut base = input(&world, &primary, &store_dir, &journal, &noop, &renamed);
+    base.content = &content;
+    base.offset = Path::new("apps/one");
+
+    migrate(&base).expect("migration");
+
+    let repo = world.repo();
+    assert_eq!((author_refs(&repo), index_entries(&repo)), before);
+    assert!(visible_changes(&repo).is_empty(), "{:?}", visible_changes(&repo));
+    assert!(world.repo_path.join("apps/one/.synthesis/notes/n.md").exists());
+    let stored = tracked(&open_store(&store_dir).unwrap(), "apps/");
+    assert!(stored.contains(&"apps/one/.synthesis/notes/n.md".to_string()));
+    assert!(!stored.iter().any(|path| path.starts_with("apps/two")));
+}
+
+// SBM-FR-CSNE, SBM-FR-HYWV: a project that is open in a linked worktree is
+// judged by the index of that worktree.
+#[test]
+fn a_linked_worktree_keeps_the_files_that_its_own_index_tracks() {
+    let world = World::new();
+    let primary = world.repo();
+    let linked_path = world.base.join("linked");
+    primary.worktree("linked", &linked_path, None).unwrap();
+    let author = Repository::open(&linked_path).unwrap();
+    let note = ".synthesis/notes/feature.md";
+    std::fs::create_dir_all(linked_path.join(".synthesis/notes")).unwrap();
+    std::fs::write(linked_path.join(note), "feature\n").unwrap();
+    crate::synthesis_store::tests::commit_everything(&author, "a note on the feature");
+    let refs = author_refs(&primary);
+    let (store_dir, journal) = (world.store_dir(), journal_path_in(&world.base, &world.repo_path));
+    let content = world.content.rerooted(linked_path.clone());
+    let noop = |_: &str| {};
+    let renamed = |_: &[(String, String)]| {};
+    let mut base = input(&world, &primary, &store_dir, &journal, &noop, &renamed);
+    base.content = &content;
+    base.author = &author;
+
+    migrate(&base).expect("migration");
+
+    assert!(linked_path.join(note).exists());
+    assert_eq!(author_refs(&primary), refs);
+    for repo in [world.repo(), Repository::open(&linked_path).unwrap()] {
+        assert!(visible_changes(&repo).is_empty(), "{:?}", visible_changes(&repo));
+    }
+    assert!(tracked(&open_store(&store_dir).unwrap(), ".synthesis/").contains(&note.to_string()));
+}
+
 // SBM-FR-WEXC, SBM-FR-NYTA:
 #[test]
-fn a_detached_head_a_merge_a_missing_commit_and_an_active_run_each_block_with_an_action() {
+fn a_repository_with_no_commit_blocks() {
+    let world = legacy_world();
+    let empty = tempfile::tempdir().unwrap();
+    let unborn = Repository::init(empty.path()).unwrap();
+    let (store_dir, journal) = (world.store_dir(), journal_path_in(&world.base, &world.repo_path));
+    let noop = |_: &str| {};
+    let renamed = |_: &[(String, String)]| {};
+    let mut base = input(&world, &unborn, &store_dir, &journal, &noop, &renamed);
+    base.author = &unborn;
+    assert_eq!(preflight(&base).unwrap_err().code, NO_COMMITS);
+}
+
+// SBM-FR-WEXC, SBM-FR-NYTA:
+#[test]
+fn a_detached_head_and_an_active_run_each_block_with_an_action() {
     let world = legacy_world();
     let primary = world.repo();
     let store_dir = world.store_dir();

@@ -12,6 +12,8 @@
 //! - [`status`] holds what the author is told about migration and the push;
 //! - [`sync`] commits and pushes the branch in the background;
 //! - [`migration`] moves the existing `.synthesis` content onto the branch;
+//! - [`old_copies`] counts what the code branch still tracks of the moved
+//!   content, and makes a branch that removes it;
 //! - [`mount`] decides, at each project open, which of the above runs.
 //!
 //! A project that cannot have the branch (outside Git, a bare repository, a
@@ -28,6 +30,7 @@ pub mod commands;
 pub mod consumers;
 pub mod migration;
 pub mod mount;
+pub mod old_copies;
 pub mod repo;
 pub mod state;
 pub mod status;

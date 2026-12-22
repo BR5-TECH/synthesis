@@ -3,7 +3,7 @@
  * bus for `listen`, and an `invoke` mock that routes by command name.
  */
 import { vi } from "vitest";
-import type { SynthesisStatus } from "../types";
+import type { SynthesisOldCopies, SynthesisStatus } from "../types";
 
 export const QUIET: SynthesisStatus = {
   migration: { state: "none" },
@@ -18,6 +18,14 @@ export function withSync(
 
 export function withMigration(migration: SynthesisStatus["migration"]): SynthesisStatus {
   return { migration, sync: { state: "synced", pendingCommits: 0 } };
+}
+
+/** A migrated project whose code branch still tracks old copies (SBM-FR-PVQN). */
+export function withOldCopies(oldCopies: Partial<SynthesisOldCopies> = {}): SynthesisStatus {
+  return withMigration({
+    state: "done",
+    oldCopies: { base: "origin/main", count: 234, ...oldCopies },
+  });
 }
 
 type Handler = (event: { payload: unknown }) => void;
@@ -42,7 +50,7 @@ export function createBus() {
 }
 
 /**
- * An `invoke` mock that answers the three synthesis commands from `answers` and
+ * An `invoke` mock that answers the synthesis commands from `answers` and
  * the background log flush, and rejects every other command.
  */
 export function createInvoke(initial: SynthesisStatus | Error) {

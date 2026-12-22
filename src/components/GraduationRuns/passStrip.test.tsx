@@ -94,18 +94,46 @@ describe("the boxes of the strip", () => {
     expect(screen.queryByTestId("run-strip-left")).toBeNull();
   });
 
-  it("RTL-FR-GVKW: a merge run counts the passes that are left the same way", () => {
-    const merge = makeMergeRun("m1", "working", {
-      observability: makeObservability({ currentStage: "working", passes: [makePass()] }),
-      checkpoint: { pass: 1, passFloor: 1, passLimit: 3 },
-    });
-    strip(merge);
-    expect(screen.queryByTestId("run-strip-pass-2")).toBeNull();
-    expect(box("left")).toHaveTextContent(/^2 passes left$/);
+  it("RTL-FR-GVKW, RTL-FR-FDNN: the count stands after the passes, and before the proof and the end", () => {
+    strip(runAt("working", [revised(1), second], { proof: { state: "pending" } as never }));
+    const items = within(screen.getByRole("list", { name: "Passes" })).getAllByRole("listitem");
+    expect(items.map((entry) => /^(Pass \d|\d passes left|Proof|Done)/.exec(entry.textContent ?? "")?.[0])).toEqual([
+      "Pass 1",
+      "Pass 2",
+      "2 passes left",
+      "Proof",
+      "Done",
+    ]);
   });
 
-  it("RTL-FR-OREM: before the first dispatch one box for pass 1 says so", () => {
-    strip(makeRun("r1", "queued", { observability: makeObservability({ passes: [] }) }));
+  it("RTL-FR-GVKW: a merge run counts the passes that are left the same way", () => {
+    const merge = (passes: PassRecord[], checkpoint: RunOverrides["checkpoint"]) =>
+      makeMergeRun("m1", "working", {
+        observability: makeObservability({ currentStage: "working", passes }),
+        checkpoint,
+      });
+    const { unmount } = strip(merge([makePass()], { pass: 1, passFloor: 1, passLimit: 2 }));
+    expect(screen.queryByTestId("run-strip-pass-2")).toBeNull();
+    expect(box("left")).toHaveTextContent(/^1 pass left$/);
+    unmount();
+
+    // A branch moved after a ready review, so the merge has a new window.
+    strip(
+      merge([makePass({ status: "passed", verdict: "ready" }), second], { pass: 2, passFloor: 2, passLimit: 3 }),
+    );
+    expect(screen.queryByTestId("run-strip-pass-1")).toBeNull();
+    expect(box("pass-2")).toHaveTextContent("reconciling working");
+    expect(box("left")).toHaveTextContent(/^1 pass left$/);
+  });
+
+  it("RTL-FR-OREM, RTL-FR-GVKW: before the first dispatch one box for pass 1 says so, with no count", () => {
+    strip(
+      makeRun("r1", "queued", {
+        observability: makeObservability({ passes: [] }),
+        checkpoint: { passFloor: 1, passLimit: 4 },
+      }),
+    );
+    expect(screen.queryByTestId("run-strip-left")).toBeNull();
     expect(box("pass-1")).toHaveTextContent("Pass 1not started");
     expect(screen.queryByTestId("run-strip-pass-2")).toBeNull();
   });
@@ -114,6 +142,9 @@ describe("the boxes of the strip", () => {
     strip(runAt("queued", [revised(1)], { checkpoint: { pass: 2 } }));
     expect(box("pass-2")).toHaveAttribute("data-started", "false");
     expect(box("pass-2")).toHaveTextContent("Pass 2not started");
+    // It has no bar and is no control.
+    expect(bar("pass-2")).toEqual([]);
+    expect(within(screen.getByRole("list", { name: "Passes" })).getAllByRole("button")).toHaveLength(1);
   });
 
   it("RTL-FR-FDNN: the proof has a box where its step is on, and the end says how the run ended", () => {

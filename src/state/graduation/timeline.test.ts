@@ -313,6 +313,26 @@ describe("the passes in order", () => {
     });
     expect(strip(continued)).toEqual(["4*"]);
     expect(left(continued)).toBe(2);
+    const window = (passes: number, passLimit: number) =>
+      at("working", "working", [...again, revised(4), revised(5), makePass({ pass: 6 })].slice(0, passes), {
+        checkpoint: { passFloor: 4, passLimit },
+      });
+    expect(strip(window(6, 6))).toEqual(["4*", "5*", "6* last"]);
+    expect(left(window(6, 6))).toBe(0);
+    // A window of one pass has no last one.
+    expect(strip(window(4, 4))).toEqual(["4*"]);
+    expect(left(window(4, 4))).toBe(0);
+  });
+
+  it("RTL-FR-OREM, RTL-FR-GVKW: a run that waits in the queue again counts from the pass it waits for", () => {
+    const again = at("queued", "queued", [revised(1)], { checkpoint: { pass: 2 } });
+    expect(strip(again)).toEqual(["1*", "2*"]);
+    expect(left(again)).toBe(2);
+    const continued = at("queued", "queued", [1, 2, 3, 4].map((pass) => revised(pass)), {
+      checkpoint: { pass: 5, passFloor: 5, passLimit: 8 },
+    });
+    expect(strip(continued)).toEqual(["5*"]);
+    expect(left(continued)).toBe(3);
   });
 
   it("RTL-FR-GVKW: no pass is left after an end or a ready review, and one that rests can make another", () => {
@@ -334,6 +354,9 @@ describe("the passes in order", () => {
       "1*",
       "2*",
     ]);
+  });
+
+  it("RTL-FR-OREM, RTL-FR-GVKW: before the first dispatch the strip has one pass and counts none", () => {
     const queued = makeRun("r1", "queued", {
       observability: makeObservability({ passes: [] }),
       checkpoint: { passFloor: 1, passLimit: 4 },

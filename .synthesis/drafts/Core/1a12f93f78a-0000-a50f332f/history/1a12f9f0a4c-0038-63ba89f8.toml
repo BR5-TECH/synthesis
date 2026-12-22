@@ -1,0 +1,19 @@
+id = "1a12f9f0a4c-0038-63ba89f8"
+draftId = "1a12f93f78a-0000-a50f332f"
+seq = 4
+path = "Docker-in-Docker.md"
+createdAt = "2026-10-12T10:18:34Z"
+byteLen = 5982
+sha256 = "3e65f07261e6f249e3dfda6c1251a243e96a990c5c32bb975aed45f2400f8200"
+
+[source]
+kind = "proposal_accepted"
+proposalId = "1a12f9ed1f3-0028-38b93507"
+hunkId = "1a12f9ed1f2-0027-e02a8f03"
+
+[source.agent]
+kind = "agent"
+agentId = "1a12ad1716e-0000-cc3cc76b"
+handle = "Helga"
+model = "claude-sonnet-5-5"
+title = "UI/UX Engineer"

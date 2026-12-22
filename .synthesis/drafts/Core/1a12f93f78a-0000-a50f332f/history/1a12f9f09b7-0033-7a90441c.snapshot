@@ -1,0 +1,19 @@
+## Intent
+
+A graduation run on some projects must start Docker containers from inside the agent container. Example: tests that start Postgres or Temporal with Testcontainers. The author can give the agent container access to the host Docker daemon through its socket, so the agent starts sibling containers on the host daemon. The feature uses no privileged mode and adds no Linux capability. It gives the least privilege that lets Testcontainers work.
+
+## User journey
+
+- User opens Project settings, Docker section. Above the vendor tabs, the user sees one **Docker-in-Docker** checkbox. It applies to the whole project, not to one vendor tab.
+- User selects the checkbox. The setting is saved at once (no dirty state), as the other Docker section fields are.
+- IF enabled: the section shows a **Docker socket path** text field and a **Host gateway** toggle. The field placeholder is the platform default (for example `/var/run/docker.sock`). An empty field means the default. The toggle is off by default.
+- On Windows the checkbox is disabled and states the reason (a named pipe cannot be mounted). On macOS the checkbox works, and the section states that access is best effort.
+- WHEN user starts a graduation run with Docker-in-Docker enabled: the start checks that the socket exists. If it does not, the start is refused, no run is created, and the user sees an Error toast and an inline message naming the path.
+- WHEN the check passes, the agent container starts with the socket mounted and the socket's group added. Tests in the container can start Docker images (Testcontainers) on the host daemon.
+- IF the socket disappears after the check and the container launch fails: the run rests like a run with a missing image (today `interrupted` with `launch_failed`, with Continue offered). The user sees an Error toast. The user restores the socket and uses Continue. 
+
+## Requirements
+
+- Docker-in-Docker should be a project-level option, disabled by default.
+- Docker-in-Docker if selected to be enabled, must be persisted in User’s local project settings, never committed to github repository.
+- If Docker-in-Docker is enabled, the socked must be a configurable option, with a platform default being listed as a placholder (e.g. /var/run/docker.sock) if socket is not available - clear error message should be issues, Error-level notification including a toast.

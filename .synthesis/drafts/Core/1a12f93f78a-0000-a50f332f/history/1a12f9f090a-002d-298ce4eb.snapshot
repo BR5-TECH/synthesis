@@ -1,0 +1,16 @@
+## Intent
+
+Graduation run on some projects might require support of Docker in Docker. E.g. for running Postgress database in tests using testcontainers.
+
+## User journey
+
+- User configures a docker image for Claude Code or any other agentic CLI.
+- User has a checkbox to allow Docker-in-Docker
+- IF: user selects Docker-in-Docker to be enabled it’s persisted in project settings.
+- WHEN: User starts graduation run, if Docker-in-Docker is enabled, the command line for Docker CLI is constructed in a way to allow Docker-in-Docker, including capabilities and mapping the socket. 
+
+## Requirements
+
+- Docker-in-Docker should be a project-level option, disabled by default.
+- Docker-in-Docker if selected to be enabled, must be persisted in User’s local project settings, never committed to github repository.
+- If Docker-in-Docker is enabled, the socked must be a configurable option, with a platform default being listed as a placholder (e.g. /var/run/docker.sock) if socket is not available - clear error message should be issues, Error-level notification including a toast.

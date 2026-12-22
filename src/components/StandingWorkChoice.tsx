@@ -9,7 +9,7 @@
  * takes. It renders no path set and reads no working copy — what stands in the
  * stream when the run starts is not what stands there while this is answered.
  *
- * It is asked only where the run will wait for its stream (GSD-FR-WQPD); the
+ * It is asked only where the run will wait on a running stream (GSD-FR-WQPD); the
  * surface that asks decides that, because it is the surface that knows which
  * stream is chosen.
  */

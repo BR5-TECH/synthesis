@@ -17,6 +17,7 @@ import { onNewWorktreeRequested } from "../../state/newWorktreeRequests";
 import { mainGuard, scriptedReads, unconfirmedRefusal } from "../../test/mainBranchWriteFixtures";
 import type { PullOutcome, WorkStreamSummary } from "../../types";
 import { otherCommand } from "../../test/invokeMocks";
+import { chooseRunningStream } from "../../test/graduationStartHarness";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -271,7 +272,7 @@ describe("the graduation start dialog (GSD-FR-YSMC)", () => {
       <GraduationStart draftId="d-1" draftName="artifact" onClose={vi.fn()} onStarted={onStarted} />,
     );
     const graduate = screen.getByTestId("graduation-start-confirm");
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Work stream" })).toBeInTheDocument());
+    await chooseRunningStream();
     await waitFor(() => expect(graduate).toBeEnabled());
     expect(screen.queryByTestId("main-branch-write-section")).not.toBeInTheDocument();
     fireEvent.click(graduate);

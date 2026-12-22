@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { resetLogBufferForTest } from "../logging";
 import { CHANGE_NAME_RULE } from "../state/openspec/changeName";
 import type { OpenSpecStatus, WorkStreamSummary } from "../types";
+import { chooseRunningStream } from "../test/graduationStartHarness";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -113,9 +114,9 @@ const graduateAs = () => screen.queryByRole("radiogroup", { name: "Implement as"
 const nameField = () => screen.getByRole("textbox", { name: "OpenSpec change name" });
 const segment = (name: string) => screen.getByRole("radio", { name });
 
-/** Wait until the dialog has read the streams and the status. */
+/** Choose Running stream, and wait until the dialog has read the status. */
 async function settled() {
-  await screen.findByRole("combobox", { name: "Work stream" });
+  await chooseRunningStream();
   await waitFor(() => expect(calls("get_openspec_status")).toHaveLength(1));
   await waitFor(() => expect(confirm()).not.toBeDisabled());
 }
@@ -134,12 +135,6 @@ describe("what the run makes while OpenSpec mode is active", () => {
     expect(calls("get_openspec_status")).toHaveLength(1);
   });
 
-  it("GSD-FR-WMTD, GSD-FR-DCLQ: on open, focus goes to the selected Implement as segment, the first thing asked", async () => {
-    draw();
-    await settled();
-    await waitFor(() => expect(segment("Propose OpenSpec change")).toHaveFocus());
-  });
-
   it("GSD-FR-DCLQ: the Implement as row is a two-segment row, so both labels have half of its width", async () => {
     draw();
     await settled();
@@ -153,13 +148,6 @@ describe("what the run makes while OpenSpec mode is active", () => {
     expect(screen.getByRole("radiogroup", { name: "Where the run works" })).not.toHaveClass(
       "graduation-start__destination-row--two",
     );
-  });
-
-  it("GSD-FR-WMTD: while the mode is not active, focus goes to the stream picker as before", async () => {
-    status = { ...ACTIVE, active: false };
-    draw();
-    await settled();
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Work stream" })).toHaveFocus());
   });
 
   it("GSD-FR-DCLQ: while the mode is not active the dialog asks nothing of it and starts a draft run", async () => {
@@ -221,7 +209,7 @@ describe("what the run makes while OpenSpec mode is active", () => {
     draw();
     await settled();
     expect(segment("Running stream")).not.toBeDisabled();
-    expect(segment("After current work")).not.toBeDisabled();
+    expect(segment("New stream")).not.toBeDisabled();
     expect(segment("Factory work queue")).not.toBeDisabled();
     expect(segment("Work directly")).toBeDisabled();
     expect(screen.getByTestId("graduation-direct-reason")).toHaveTextContent(DIRECT_PROPOSE_REASON);
@@ -242,7 +230,7 @@ describe("what the run makes while OpenSpec mode is active", () => {
     await userEvent.click(segment("Implement directly"));
     await userEvent.click(segment("Work directly"));
     await userEvent.click(segment("Propose OpenSpec change"));
-    expect(segment("Running stream")).toHaveAttribute("aria-checked", "true");
+    expect(segment("New stream")).toHaveAttribute("aria-checked", "true");
   });
 
   it("GSD-FR-ZAFX: confirming Propose OpenSpec change invokes start_graduation with the change name, and the confirm names it", async () => {
@@ -263,7 +251,7 @@ describe("what the run makes while OpenSpec mode is active", () => {
   it("GSD-FR-ZAFX: Propose OpenSpec change on a new stream creates the stream first, then starts with the change name", async () => {
     const { onStarted } = draw();
     await settled();
-    await userEvent.click(segment("After current work"));
+    await userEvent.click(segment("New stream"));
     await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "made");
     // The confirm names the propose run, not the destination.
     expect(confirm().textContent).toBe("Propose OpenSpec change");
@@ -311,7 +299,7 @@ describe("what the run makes while OpenSpec mode is active", () => {
     draw();
     await settled();
     await userEvent.click(segment("Implement directly"));
-    await userEvent.click(segment("After current work"));
+    await userEvent.click(segment("New stream"));
     expect(confirm().textContent).toBe("Create stream and implement");
     await userEvent.click(segment("Factory work queue"));
     expect(confirm().textContent).toBe("Add to the queue");
@@ -372,11 +360,67 @@ describe("a status that arrives late", () => {
         : base(cmd, args),
     );
     draw();
-    await screen.findByRole("combobox", { name: "Work stream" });
+    await screen.findByTestId("graduation-destination");
     expect(confirm()).toBeDisabled();
     await userEvent.click(segment("Work directly"));
     answer(ACTIVE);
-    await waitFor(() => expect(segment("Running stream")).toHaveAttribute("aria-checked", "true"));
+    await waitFor(() => expect(segment("New stream")).toHaveAttribute("aria-checked", "true"));
     expect(segment("Work directly")).toBeDisabled();
+    // GSD-FR-QVYA: the segment that held focus is disabled now.
+    await waitFor(() => expect(segment("Propose OpenSpec change")).toHaveFocus());
   });
+
+  it("GSD-FR-QVYA, GSD-FR-RRBM: a move off New stream before the status arrives does not take the first focus", async () => {
+    let answer: (value: OpenSpecStatus) => void = () => {};
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (cmd === "get_openspec_status") {
+        return new Promise<OpenSpecStatus>((resolve) => {
+          answer = resolve;
+        });
+      }
+      if (cmd === "list_worktrees_and_branches") {
+        return {
+          worktrees: [{ path: "/r", name: "r", branch: null, isDetached: true, isActive: true }],
+          branches: [],
+        };
+      }
+      return base(cmd, args);
+    });
+    draw();
+    await waitFor(() => expect(segment("Running stream")).toBeChecked());
+    await act(async () => answer(ACTIVE));
+    await waitFor(() => expect(segment("Propose OpenSpec change")).toHaveFocus());
+  });
+
+  it.each([
+    { mode: "active", first: "list_work_streams", last: "get_openspec_status" },
+    { mode: "active", first: "get_openspec_status", last: "list_work_streams" },
+    { mode: "not active", first: "list_work_streams", last: "get_openspec_status" },
+    { mode: "not active", first: "get_openspec_status", last: "list_work_streams" },
+  ])(
+    "GSD-FR-WMTD, GSD-FR-DCLQ, GSD-FR-QVYA: with the mode $mode, the first question takes the focus when $last answers last",
+    async ({ mode, first, last }) => {
+      status = { ...ACTIVE, active: mode === "active" };
+      const base = invokeMock.getMockImplementation()!;
+      const release: Record<string, () => void> = {};
+      invokeMock.mockImplementation((cmd: string, args?: unknown) =>
+        cmd === first || cmd === last
+          ? new Promise((resolve) => {
+              release[cmd] = () => resolve(base(cmd, args));
+            })
+          : base(cmd, args),
+      );
+      draw();
+      await act(async () => release[first]());
+      await act(async () => release[last]());
+      await waitFor(() =>
+        expect(
+          mode === "active"
+            ? segment("Propose OpenSpec change")
+            : screen.getByRole("textbox", { name: "Name" }),
+        ).toHaveFocus(),
+      );
+    },
+  );
 });

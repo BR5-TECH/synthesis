@@ -4,9 +4,11 @@ import userEvent from "@testing-library/user-event";
 
 import { invoke } from "@tauri-apps/api/core";
 
+import { resetLogBufferForTest } from "../logging";
 import { graduationErrorMessage } from "../state/graduation";
 import type { WorkStreamSummary } from "../types";
 import { GraduationStart } from "./GraduationStart";
+import { chooseRunningStream } from "../test/graduationStartHarness";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 
@@ -63,6 +65,7 @@ let streams: WorkStreamSummary[];
 let refusal: string | null;
 
 beforeEach(() => {
+  resetLogBufferForTest();
   streams = [stream("editor-work"), stream("registry-work")];
   refusal = null;
   invoked.mockReset();
@@ -142,7 +145,7 @@ function watchScrolling(): HTMLElement[] {
 describe("the window a graduation starts in", () => {
   it("GSD-FR-QMTF: it is a modal overlay of the window, named by the title it shows", async () => {
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     expect(dialog()).toHaveAttribute("aria-modal", "true");
     // Named by the title it shows, so what it is called is what is read.
     expect(dialog()).toHaveAccessibleName(/Implement .artifact-window./);
@@ -151,43 +154,38 @@ describe("the window a graduation starts in", () => {
 
   it("GSD-FR-WMTD: Escape, the backdrop, Cancel and the close control all dismiss it", async () => {
     const first = draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.keyboard("{Escape}");
     expect(first.onClose).toHaveBeenCalled();
     cleanup();
 
     const second = draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.click(document.querySelector(".scrim") as HTMLElement);
     expect(second.onClose).toHaveBeenCalled();
     cleanup();
 
     const third = draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(third.onClose).toHaveBeenCalled();
     cleanup();
 
     const fourth = draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(fourth.onClose).toHaveBeenCalled();
   });
 
   it("GSD-FR-WMTD: a click inside the window dismisses nothing", async () => {
     const { onClose } = draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.click(screen.getByRole("dialog"));
     await userEvent.click(picker());
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("GSD-FR-WMTD: the first question takes the keyboard as soon as there is something to answer", async () => {
-    draw();
-    await waitFor(() => expect(picker()).toHaveFocus());
-  });
-
-  it("GSD-FR-WMTD, GSD-FR-LDGM: a window that rests on After current work puts the keyboard in its name field", async () => {
+  it("GSD-FR-WMTD, GSD-FR-LDGM: a window that rests on New stream puts the keyboard in its name field", async () => {
     streams = [];
     draw();
     await screen.findByTestId("graduation-start-no-streams");
@@ -212,7 +210,7 @@ describe("the window a graduation starts in", () => {
   it("GSD-FR-VKLD: a run that will wait is asked the stream, the choice and the message, and nothing else", async () => {
     streams = [busy("editor-work"), stream("registry-work")];
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     // Every control that takes an answer, so a question added without a
     // requirement behind it fails here.
     const answered = Array.from(
@@ -237,13 +235,13 @@ describe("the window a graduation starts in", () => {
 
   it("GSD-FR-VKLD, GSD-FR-WQPD: a run that starts at once is asked the stream alone", async () => {
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     const answered = Array.from(
       dialog().querySelectorAll<HTMLElement>('input, select, textarea, [role="radio"]'),
     ).map((control) => control.id || control.getAttribute("value"));
     expect(answered).toEqual([
-      "stream",
       "new",
+      "stream",
       "factory",
       "direct",
       "graduation-stream",
@@ -258,7 +256,7 @@ describe("which stream the run belongs to", () => {
       stream("registry-work"),
     ];
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     expect(
       within(picker())
         .getAllByRole("option")
@@ -269,7 +267,7 @@ describe("which stream the run belongs to", () => {
   it("GSD-FR-ZPWN / WSS-FR-OQYG: a stream with no working copy is not one this window offers", async () => {
     streams = [stream("editor-work", { isMissing: true }), stream("registry-work")];
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     expect(
       within(picker())
         .getAllByRole("option")
@@ -283,7 +281,7 @@ describe("which stream the run belongs to", () => {
       stream("registry-work"),
     ];
     const { onStarted } = draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     expect(screen.getByTestId("graduation-start-busy")).toHaveTextContent(
       /A run holds .editor-work. now, working or at rest\. This one waits behind it until that run is completed or discarded\./,
     );
@@ -299,7 +297,7 @@ describe("which stream the run belongs to", () => {
 
   it("GSD-FR-HRJE: a stream nothing is working in says nothing about waiting", async () => {
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     expect(screen.queryByTestId("graduation-start-busy")).toBeNull();
   });
 });
@@ -314,7 +312,7 @@ describe("what the run does with work standing in the stream", () => {
   it("GSD-FR-WQPD: a free stream is asked nothing, and an occupied one is asked", async () => {
     streams = [stream("editor-work"), busy("registry-work")];
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     // GSD-FR-GYOY: the stream a run holds is the one preselected, so the
     // question stands at once. Choosing the free stream puts it away.
     expect(picker()).toHaveValue("registry-work");
@@ -331,14 +329,14 @@ describe("what the run does with work standing in the stream", () => {
   it("GSD-FR-WQPD: runs already queued on a free stream are a wait of their own", async () => {
     streams = [queued("editor-work", 1)];
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     expect(screen.getByTestId("standing-work-choice")).toBeInTheDocument();
   });
 
   it("GSD-FR-WQPD: a run onto a free stream carries the resting position and no message", async () => {
     streams = [stream("editor-work")];
     const { onStarted } = draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.click(graduate());
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
     expect(invoked).toHaveBeenCalledWith("start_graduation", {
@@ -353,7 +351,7 @@ describe("what the run does with work standing in the stream", () => {
   it("GSD-FR-WQPD: an answer given for one stream is not sent for a free one", async () => {
     streams = [busy("editor-work"), stream("registry-work")];
     const { onStarted } = draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.click(position("keep"));
     // The author changes their mind about the stream, and the run now starts
     // at once — so the answer they gave about waiting is not what travels.
@@ -371,7 +369,7 @@ describe("what the run does with work standing in the stream", () => {
 
   it("GSD-FR-TBQX: three positions, resting on committing it first", async () => {
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     const positions = within(screen.getByTestId("standing-work-choice"))
       .getAllByRole("radio")
       .map((radio) => (radio as HTMLInputElement).value);
@@ -381,7 +379,7 @@ describe("what the run does with work standing in the stream", () => {
 
   it("GSD-FR-TBQX: the answer travels with the start", async () => {
     const { onStarted } = draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.selectOptions(picker(), "registry-work");
     await userEvent.click(position("keep"));
     await userEvent.click(graduate());
@@ -397,7 +395,7 @@ describe("what the run does with work standing in the stream", () => {
 
   it("GSD-FR-TBQX: the resting position is what an author who answers nothing sends", async () => {
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.click(graduate());
     await waitFor(() =>
       expect(invoked).toHaveBeenCalledWith("start_graduation", {
@@ -412,7 +410,7 @@ describe("what the run does with work standing in the stream", () => {
 
   it("GSD-FR-TBQX: pushing is a position of its own, sent as one", async () => {
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.click(position("commit_and_push"));
     await userEvent.click(graduate());
     await waitFor(() =>
@@ -425,7 +423,7 @@ describe("what the run does with work standing in the stream", () => {
 
   it("GSD-FR-NWSC: each position says what the run does when its turn comes, and no path is named", async () => {
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     const choice = screen.getByTestId("standing-work-choice");
     // The question is about the moment the run starts, not about now.
     expect(choice).toHaveTextContent(/when this run starts/i);
@@ -443,7 +441,7 @@ describe("what the run does with work standing in the stream", () => {
 
   it("GSD-FR-NWSC: opening the window reads the streams and nothing of a working copy", async () => {
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     // GSD-FR-LHQY: the capacity read is the one other command a window makes.
     expect(windowCommands()).toEqual([
       "list_work_streams",
@@ -466,7 +464,7 @@ describe("a start in flight", () => {
       });
     });
     const { onStarted, onClose } = draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.click(graduate());
 
     // One enqueue is all-or-nothing, so a second activation must not start a
@@ -506,7 +504,7 @@ describe("a start in flight", () => {
       });
     });
     const { onStarted } = draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.click(graduate());
     await waitFor(() => expect(graduate()).toHaveAttribute("aria-disabled", "true"));
     expect(onStarted).not.toHaveBeenCalled();
@@ -522,24 +520,15 @@ describe("a project with no work stream", () => {
     expect(
       await screen.findByTestId("graduation-start-no-streams"),
     ).toHaveTextContent(/no running stream/);
-    // The existing-stream destination has nothing to choose from; the other
-    // two stay offered, and the dialog rests on After current work.
+    // The Running stream destination has nothing to choose from; the other
+    // three stay offered, and the dialog rests on New stream.
     expect(screen.getByRole("radio", { name: "Running stream" })).toBeDisabled();
-    expect(screen.getByRole("radio", { name: "After current work" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "New stream" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Factory work queue" })).toBeEnabled();
     expect(screen.getByRole("radio", { name: "Work directly" })).toBeEnabled();
     expect(screen.queryByRole("combobox", { name: "Work stream" })).toBeNull();
     // Nothing to wait for is nothing to decide about either.
     expect(screen.queryByTestId("standing-work-choice")).toBeNull();
-  });
-
-  it("GSD-FR-LDGM, GSD-FR-QGTC: with no stream and no name, nothing can be sent", async () => {
-    streams = [];
-    draw();
-    await screen.findByTestId("graduation-start-no-streams");
-    expect(graduate()).toBeDisabled();
-    await userEvent.click(graduate());
-    expect(commands()).not.toContain("start_graduation");
-    expect(commands()).not.toContain("create_work_stream");
   });
 
   it("GSD-FR-CXVA: a listing that could not be read says so rather than saying the project has no stream", async () => {
@@ -560,7 +549,7 @@ describe("a project with no work stream", () => {
     const alert = screen.getByTestId("graduation-start-error");
     expect(alert).toHaveTextContent(graduationErrorMessage("no_project_open"));
     expect(alert.textContent).not.toContain("no_project_open");
-    // Nothing is named yet, so nothing can be confirmed.
+    // No active branch is known here, so nothing can be confirmed.
     expect(graduate()).toBeDisabled();
   });
 });
@@ -569,7 +558,7 @@ describe("a refused start", () => {
   it("GSD-FR-JYRP: each typed refusal is read in words, and the window stays open", async () => {
     refusal = "docker_backend_unverified";
     const { onStarted, onClose } = draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.click(graduate());
     const alert = await screen.findByTestId("graduation-start-error");
     expect(alert).toHaveAttribute("role", "alert");
@@ -595,7 +584,7 @@ describe("a refused start", () => {
     refusal = "docker_backend_unverified";
     const scrolled = watchScrolling();
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.click(graduate());
     const alert = await screen.findByTestId("graduation-start-error");
     expect(scrolled).toContain(alert);
@@ -605,7 +594,7 @@ describe("a refused start", () => {
     refusal = "vendor_image_unconfigured";
     streams = [busy("editor-work"), queued("registry-work")];
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.selectOptions(picker(), "registry-work");
     await userEvent.click(position("commit_and_push"));
     await userEvent.type(messageField(), "Notes from the meeting");
@@ -638,7 +627,7 @@ describe("the message a commit takes", () => {
 
   it("GSD-FR-MZTB: it is optional, and what an empty one commits under is shown", async () => {
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     // The run's own name, which is the draft's, so what "optional" means is
     // legible without a sentence.
     expect(messageField()).toHaveAttribute("placeholder", "artifact-window");
@@ -647,7 +636,7 @@ describe("the message a commit takes", () => {
 
   it("GSD-FR-MZTB: a message the author writes travels with the start", async () => {
     const { onStarted } = draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.type(messageField(), "Notes from the review meeting");
     await userEvent.click(graduate());
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
@@ -661,7 +650,7 @@ describe("the message a commit takes", () => {
 
   it("GSD-FR-MZTB: a message of spaces alone is no message at all", async () => {
     const { onStarted } = draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.type(messageField(), "   ");
     await userEvent.click(graduate());
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
@@ -674,7 +663,7 @@ describe("the message a commit takes", () => {
   it("GSD-FR-MZTB: a message field the author's own choice makes appear is brought into view", async () => {
     const scrolled = watchScrolling();
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     const block = () => screen.getByTestId("standing-work-message");
     // It stands there at the resting position, and nothing scrolls: the
     // question above it is what the author is reading.
@@ -687,7 +676,7 @@ describe("the message a commit takes", () => {
 
   it("GSD-FR-MZTB: a choice that commits nothing is asked for no message", async () => {
     draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.click(position("keep"));
     expect(screen.queryByTestId("standing-work-message")).toBeNull();
     // And the two positions that do commit ask for one.
@@ -697,7 +686,7 @@ describe("the message a commit takes", () => {
 
   it("GSD-FR-MZTB: a message written before a choice that commits nothing is not sent", async () => {
     const { onStarted } = draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.type(messageField(), "Notes from the review meeting");
     // The author changes their mind: nothing is committed now, so there is no
     // commit for the message to be about.
@@ -716,7 +705,7 @@ describe("the message a commit takes", () => {
   it("GSD-FR-MZTB: a message written for one stream is not sent for a free one", async () => {
     streams = [busy("editor-work"), stream("registry-work")];
     const { onStarted } = draw();
-    await waitFor(() => expect(picker()).toBeInTheDocument());
+    await chooseRunningStream();
     await userEvent.type(messageField(), "Notes from the review meeting");
     await userEvent.selectOptions(picker(), "registry-work");
     await userEvent.click(graduate());

@@ -28,6 +28,7 @@ import {
   enterIde,
   resetAppFixture,
 } from "./test/appFixtures";
+import { chooseRunningStream } from "./test/graduationStartHarness";
 
 const invokeMock = vi.fn();
 const confirmMock = vi.fn();
@@ -606,6 +607,7 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     const dialog = await screen.findByRole("dialog", {
       name: /Implement .Untitled./,
     });
+    await chooseRunningStream();
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Implement" }),
     );
@@ -726,6 +728,7 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     const dialog = await screen.findByRole("dialog", {
       name: /Implement .Untitled./,
     });
+    await chooseRunningStream();
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Implement" }),
     );

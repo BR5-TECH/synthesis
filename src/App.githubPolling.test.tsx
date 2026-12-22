@@ -22,6 +22,7 @@ import {
 } from "./test/appFixtures";
 import { pollingView, shadowRow } from "./test/githubPollingFixtures";
 import type { GithubPollingView, WorkStreamSummary } from "./types";
+import { chooseRunningStream } from "./test/graduationStartHarness";
 
 /** One live stream; `busy` puts a run on it, so a start waits and is asked more. */
 const stream = (id: string, busy = false): WorkStreamSummary => ({
@@ -383,7 +384,7 @@ describe("GitHub polling in the main window", () => {
     // draft's dialog asks of a stream a run holds (GSD-FR-VKLD).
     await userEvent.click(await screen.findByRole("button", { name: "Implement Cache invalidation (#9)" }));
     let dialog = await screen.findByRole("dialog", { name: /Implement/ });
-    await within(dialog).findByRole("combobox", { name: "Work stream" });
+    await chooseRunningStream();
     const answered = Array.from(
       dialog.querySelectorAll<HTMLElement>('input, select, textarea, [role="radio"]'),
     )
@@ -412,7 +413,7 @@ describe("GitHub polling in the main window", () => {
     // GIT-FR-FTHT / GSD-FR-LXAF: a refused start changes nothing either.
     await userEvent.click(graduateButton());
     dialog = await screen.findByRole("dialog", { name: /Implement/ });
-    await within(dialog).findByRole("combobox", { name: "Work stream" });
+    await chooseRunningStream();
     const before = invokeMock.mock.calls.length;
     await userEvent.click(screen.getByTestId("graduation-start-confirm"));
     await screen.findByTestId("graduation-start-error");

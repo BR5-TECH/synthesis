@@ -4,7 +4,7 @@
  * followed through `synthesis-status-changed`. The event of another project is
  * dropped by `listenProject`. No poll.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getSynthesisStatus } from "../api";
 import { onSynthesisStatusChanged } from "../events";
 import { logWarn } from "../logging";
@@ -25,13 +25,21 @@ function isStatus(value: unknown): value is SynthesisStatus {
 
 export function useSynthesisStatus(): {
   status: SynthesisStatus | null;
-  /** Take a status an action answered with, unless an event is newer. */
-  apply: (status: SynthesisStatus) => void;
+  /**
+   * Call before an action. The returned function takes the status that the
+   * action answered with, unless an event came in between and is newer.
+   */
+  begin: () => (status: SynthesisStatus) => void;
 } {
   const [status, setStatus] = useState<SynthesisStatus | null>(null);
 
-  const apply = useCallback((next: SynthesisStatus) => {
-    if (isStatus(next)) setStatus(next);
+  const events = useRef(0);
+
+  const begin = useCallback(() => {
+    const before = events.current;
+    return (next: SynthesisStatus) => {
+      if (events.current === before && isStatus(next)) setStatus(next);
+    };
   }, []);
 
   useEffect(() => {
@@ -41,6 +49,7 @@ export function useSynthesisStatus(): {
     const unlisten = onSynthesisStatusChanged((next) => {
       if (cancelled || !isStatus(next)) return;
       fromEvent = true;
+      events.current += 1;
       setStatus(next);
     });
     getSynthesisStatus()
@@ -57,5 +66,5 @@ export function useSynthesisStatus(): {
     };
   }, []);
 
-  return { status, apply };
+  return { status, begin };
 }

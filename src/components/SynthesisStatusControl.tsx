@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   removeOldSynthesisCopies,
   retrySynthesisSync,
+  shareDrafts,
   startSynthesisMigration,
 } from "../api";
 import { useSynthesisStatus } from "../hooks/useSynthesisStatus";
@@ -9,7 +10,9 @@ import { logError } from "../logging";
 import { showToast } from "../state/toasts";
 import {
   SYNTHESIS_CONFLICT_ACTION,
+  SYNTHESIS_WAITING_ACTION,
   synthesisAttemptTime,
+  synthesisHeldDraftsWords,
   synthesisMigrationWords,
   synthesisOldCopiesWords,
   synthesisReasonWords,
@@ -37,14 +40,14 @@ interface SynthesisStatusControlProps {
   onOverlayOpening?: () => void;
 }
 
-type Action = "migration" | "sync" | "removal";
+type Action = "migration" | "sync" | "removal" | "share";
 
 export function SynthesisStatusControl({
   open: openProp,
   onOpenChange,
   onOverlayOpening,
 }: SynthesisStatusControlProps) {
-  const { status, apply } = useSynthesisStatus();
+  const { status, begin } = useSynthesisStatus();
   const [ownOpen, setOwnOpen] = useState(false);
   const open = openProp ?? ownOpen;
   const setOpen = onOpenChange ?? setOwnOpen;
@@ -95,6 +98,7 @@ export function SynthesisStatusControl({
     failure: string,
   ) => {
     setBusy(action);
+    const apply = begin();
     try {
       apply(await call());
     } catch {
@@ -115,9 +119,13 @@ export function SynthesisStatusControl({
   const { migration, sync } = status;
   const blocked = migration.state === "blocked" && migration.blocker !== undefined;
   const oldCopies = migration.oldCopies;
+  const held = sync.heldDrafts ?? 0;
   const attempt = synthesisAttemptTime(sync.lastAttemptAt);
   const canRetry =
-    sync.state === "failed" || sync.state === "pending" || sync.state === "pushing";
+    sync.state === "failed" ||
+    sync.state === "pending" ||
+    sync.state === "pushing" ||
+    sync.state === "waiting";
 
   return (
     <div ref={rootRef} className="synthesis-status" data-testid="chrome-synthesis-status">
@@ -207,6 +215,29 @@ export function SynthesisStatusControl({
                 Retry now
               </button>
             </div>
+          )}
+
+          {sync.state === "waiting" && (
+            <p className="t-ui-sm synthesis-status__line">{SYNTHESIS_WAITING_ACTION}</p>
+          )}
+          {held > 0 && (
+            <>
+              <p className="t-ui-sm synthesis-status__line">
+                {synthesisHeldDraftsWords(held)}
+              </p>
+              <div className="synthesis-status__actions">
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  disabled={busy === "share"}
+                  onClick={() =>
+                    void run("share", shareDrafts, "The drafts could not be shared")
+                  }
+                >
+                  Share drafts
+                </button>
+              </div>
+            </>
           )}
 
           {oldCopies && (

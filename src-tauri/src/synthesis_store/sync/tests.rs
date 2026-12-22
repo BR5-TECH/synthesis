@@ -3,7 +3,7 @@ use crate::synthesis_store::repo::{create_orphan_branch, ensure_worktree};
 use crate::synthesis_store::tests::{add_bare_remote, World};
 
 /// A world with the branch and its worktree made.
-fn with_store() -> (World, std::path::PathBuf) {
+pub(crate) fn with_store() -> (World, std::path::PathBuf) {
     let world = World::new();
     let repo = world.repo();
     create_orphan_branch(&repo).unwrap();
@@ -12,7 +12,7 @@ fn with_store() -> (World, std::path::PathBuf) {
     (world, dir)
 }
 
-fn write_in(dir: &std::path::Path, rel: &str, text: &str) {
+pub(crate) fn write_in(dir: &std::path::Path, rel: &str, text: &str) {
     let path = dir.join(rel);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, text).unwrap();
@@ -23,10 +23,11 @@ fn write_in(dir: &std::path::Path, rel: &str, text: &str) {
 fn a_change_is_committed_once_and_a_clean_tree_makes_no_commit() {
     let (world, dir) = with_store();
     let store = open_store(&dir).unwrap();
-    assert_eq!(commit_all(&store).unwrap(), CommitOutcome::Nothing);
-    write_in(&dir, ".synthesis/drafts/a/draft.toml", "id = 'a'\n");
-    assert_eq!(commit_all(&store).unwrap(), CommitOutcome::Committed);
-    assert_eq!(commit_all(&store).unwrap(), CommitOutcome::Nothing);
+    let pass = || commit_shared(&store, &Shares::default()).unwrap().outcome;
+    assert_eq!(pass(), CommitOutcome::Nothing);
+    write_in(&dir, ".synthesis/notes/n.toml", "note\n");
+    assert_eq!(pass(), CommitOutcome::Committed);
+    assert_eq!(pass(), CommitOutcome::Nothing);
     let head = store.head().unwrap().peel_to_commit().unwrap();
     assert_eq!(head.message().unwrap(), "synthesis: update 1 files");
     drop(world);
@@ -41,7 +42,7 @@ fn a_commit_to_the_branch_leaves_the_authors_checkout_alone() {
     world.write("src/work.txt", "in progress\n");
     let store = open_store(&dir).unwrap();
     write_in(&dir, ".synthesis/notes/n.md", "note\n");
-    commit_all(&store).unwrap();
+    commit_shared(&store, &Shares::default()).unwrap();
     assert_eq!(author.head().unwrap().peel_to_commit().unwrap().id(), before_head);
     let status = author.statuses(None).unwrap();
     let paths: Vec<String> =
@@ -72,7 +73,21 @@ fn the_branch_is_pushed_and_the_pending_count_falls_to_zero() {
 
 /// Clone the remote branch into a second worktree-less repository and commit a
 /// file there, as a colleague does.
-fn colleague_pushes(bare: &std::path::Path, base: &std::path::Path, rel: &str, text: &str) {
+pub(crate) fn colleague_pushes(
+    bare: &std::path::Path,
+    base: &std::path::Path,
+    rel: &str,
+    text: &str,
+) {
+    colleague_does(bare, base, |clone| write_in(clone, rel, text));
+}
+
+/// [`colleague_pushes`] with any change of the files.
+pub(crate) fn colleague_does(
+    bare: &std::path::Path,
+    base: &std::path::Path,
+    change: impl FnOnce(&std::path::Path),
+) {
     let clone_dir = base.join("colleague");
     let clone = git2::Repository::clone(bare.to_str().unwrap(), &clone_dir).expect("clone");
     {
@@ -85,7 +100,7 @@ fn colleague_pushes(bare: &std::path::Path, base: &std::path::Path, rel: &str, t
     clone.branch("synthesis", &commit, true).unwrap();
     clone.set_head("refs/heads/synthesis").unwrap();
     clone.checkout_head(Some(git2::build::CheckoutBuilder::new().force())).unwrap();
-    write_in(&clone_dir, rel, text);
+    change(&clone_dir);
     crate::synthesis_store::tests::commit_everything(&clone, "colleague");
     clone
         .find_remote("origin")
@@ -254,4 +269,245 @@ fn a_join_keeps_an_uncommitted_note_that_the_remote_also_changes() {
     assert_eq!(std::fs::read_to_string(dir.join(".synthesis/notes/late.md")).unwrap(), "late\n");
     let tree = store.head().unwrap().peel_to_commit().unwrap().tree().unwrap();
     assert!(tree.get_path(std::path::Path::new(".synthesis/notes/late.md")).is_ok());
+}
+
+/// A thread of the store with short waits, and the states that it publishes.
+struct Running {
+    worker: Worker,
+    states: mpsc::Receiver<SyncState>,
+}
+
+struct TestHost(std::sync::Mutex<mpsc::Sender<SyncState>>);
+
+impl Host for TestHost {
+    fn token(&self) -> Option<String> {
+        None
+    }
+    fn publish(&self, state: SyncState) {
+        let _ = self.0.lock().unwrap().send(state);
+    }
+    fn record(&self, _: logging::LogLevel, _: &str, _: logging::Fields) {}
+}
+
+impl Running {
+    fn start(dir: &std::path::Path) -> Running {
+        Running::with(dir, Some("origin"), Duration::from_millis(1))
+    }
+
+    fn with(dir: &std::path::Path, remote: Option<&str>, commit_debounce: Duration) -> Running {
+        let (sender, states) = mpsc::channel();
+        let timing = Timing {
+            commit_debounce,
+            push_debounce: Duration::from_millis(1),
+            retry_first: Duration::from_secs(600),
+            retry_max: Duration::from_secs(600),
+        };
+        let config = WorkerConfig {
+            store_dir: dir.to_path_buf(),
+            remote_name: remote.map(str::to_string),
+            timing,
+        };
+        Running { worker: spawn(config, TestHost(std::sync::Mutex::new(sender))), states }
+    }
+
+    /// Read the states until one fits. The limit only ends a broken test.
+    fn wait_for(&self, fits: impl Fn(&SyncState) -> bool) -> SyncState {
+        loop {
+            let state = self.states.recv_timeout(Duration::from_secs(30)).expect("a state");
+            if fits(&state) {
+                return state;
+            }
+        }
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.worker.stop();
+    }
+}
+
+const DRAFT: &str = ".synthesis/drafts/Core/1a0773af064-0000-5406e765";
+
+fn remote_text(bare: &std::path::Path, path: &str) -> Option<String> {
+    let remote = git2::Repository::open_bare(bare).unwrap();
+    let tree = remote.find_reference("refs/heads/synthesis").ok()?.peel_to_tree().ok()?;
+    let blob = remote.find_blob(tree.get_path(std::path::Path::new(path)).ok()?.id()).ok()?;
+    Some(String::from_utf8(blob.content().to_vec()).unwrap())
+}
+
+// SBY-FR-ZNHC, SBY-FR-KDUW, SBY-FR-QHPR: the thread pushes a note and holds the
+// draft. The share pushes the draft.
+#[test]
+fn the_thread_holds_a_draft_until_it_is_shared() {
+    let (world, dir) = with_store();
+    let bare = add_bare_remote(&world.repo(), world.dir.path());
+    write_in(&dir, &format!("{DRAFT}/draft.toml"), "name = 'x'\n");
+    write_in(&dir, &format!("{DRAFT}/files/x.md"), "text\n");
+    write_in(&dir, ".synthesis/notes/n.toml", "note\n");
+    let running = Running::start(&dir);
+
+    let state = running.wait_for(|state| state.state == SyncPhase::Synced);
+    assert_eq!(state.held_drafts, 1);
+    assert_eq!(remote_text(&bare, ".synthesis/notes/n.toml").as_deref(), Some("note\n"));
+    assert_eq!(remote_text(&bare, &format!("{DRAFT}/files/x.md")), None);
+
+    running.worker.share("1a0773af064-0000-5406e765");
+    running.wait_for(|state| state.state == SyncPhase::Synced && state.held_drafts == 0);
+    assert_eq!(remote_text(&bare, &format!("{DRAFT}/files/x.md")).as_deref(), Some("text\n"));
+
+    // An edit is held again, and the pass that makes no commit starts no push.
+    write_in(&dir, &format!("{DRAFT}/files/x.md"), "unfinished\n");
+    running.worker.changed();
+    let next = running.states.recv_timeout(Duration::from_secs(30)).expect("a state");
+    assert_eq!((next.state, next.held_drafts), (SyncPhase::Synced, 1));
+    assert_eq!(remote_text(&bare, &format!("{DRAFT}/files/x.md")).as_deref(), Some("text\n"));
+}
+
+// SBY-FR-LEGR: a held draft that the remote changes stops the merge. The share
+// starts it, and Git reports the conflict.
+#[test]
+fn the_thread_waits_for_a_share_when_the_remote_changes_a_held_draft() {
+    let (world, dir) = with_store();
+    let bare = add_bare_remote(&world.repo(), world.dir.path());
+    let prompt = format!("{DRAFT}/files/x.md");
+    write_in(&dir, &format!("{DRAFT}/draft.toml"), "name = 'x'\n");
+    write_in(&dir, &prompt, "base\n");
+    commit_all(&open_store(&dir).unwrap()).unwrap();
+    assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
+    colleague_pushes(&bare, world.dir.path(), &prompt, "theirs\n");
+    write_in(&dir, &prompt, "mine\n");
+    let running = Running::start(&dir);
+
+    let state = running.wait_for(|state| state.state == SyncPhase::Waiting);
+    assert_eq!(state.held_drafts, 1);
+    assert_eq!(std::fs::read_to_string(dir.join(&prompt)).unwrap(), "mine\n");
+
+    running.worker.share_all();
+    running.wait_for(|state| state.state == SyncPhase::Conflict);
+    assert_eq!(remote_text(&bare, &prompt).as_deref(), Some("theirs\n"));
+    // The text of the author is in the local commit and in the file.
+    let store = open_store(&dir).unwrap();
+    let tree = store.head().unwrap().peel_to_tree().unwrap();
+    let blob = store.find_blob(tree.get_path(std::path::Path::new(&prompt)).unwrap().id()).unwrap();
+    assert_eq!(blob.content(), b"mine\n");
+    assert!(std::fs::read_to_string(dir.join(&prompt)).unwrap().contains("mine"));
+
+    // SBY-FR-NDLS: the author ends the merge, and the sync goes on.
+    write_in(&dir, &prompt, "both\n");
+    let theirs = store.find_reference("refs/remotes/origin/synthesis").unwrap();
+    let theirs = theirs.peel_to_commit().unwrap();
+    let ours = store.head().unwrap().peel_to_commit().unwrap();
+    let mut index = store.index().unwrap();
+    index.add_path(std::path::Path::new(&prompt)).unwrap();
+    index.write().unwrap();
+    let tree = store.find_tree(index.write_tree().unwrap()).unwrap();
+    let author = store.signature().unwrap();
+    store.commit(Some("HEAD"), &author, &author, "merge", &tree, &[&ours, &theirs]).unwrap();
+    store.cleanup_state().unwrap();
+    running.worker.changed();
+    running.wait_for(|state| state.state == SyncPhase::Synced);
+    assert_eq!(remote_text(&bare, &prompt).as_deref(), Some("both\n"));
+}
+
+/// The draft `DRAFT` on the branch and on the remote.
+fn shared_draft(world: &World, dir: &std::path::Path) -> std::path::PathBuf {
+    let bare = add_bare_remote(&world.repo(), world.dir.path());
+    write_in(dir, &format!("{DRAFT}/draft.toml"), "name = 'x'\n");
+    write_in(dir, &format!("{DRAFT}/files/x.md"), "base\n");
+    commit_all(&open_store(dir).unwrap()).unwrap();
+    assert_eq!(push_step(dir, "origin", None), PushEnd::Synced);
+    bare
+}
+
+// SBY-FR-LEGR, SBY-FR-EAIK: after the share, changes of different files merge.
+#[test]
+fn a_share_after_the_wait_merges_changes_of_different_files() {
+    let (world, dir) = with_store();
+    let bare = shared_draft(&world, &dir);
+    let image = format!("{DRAFT}/assets/a.png");
+    colleague_pushes(&bare, world.dir.path(), &image, "image\n");
+    write_in(&dir, &format!("{DRAFT}/files/x.md"), "mine\n");
+    let running = Running::start(&dir);
+    running.wait_for(|state| state.state == SyncPhase::Waiting);
+    // A retry tries again and moves nothing.
+    running.worker.retry();
+    running.wait_for(|state| state.state == SyncPhase::Pushing);
+    running.wait_for(|state| state.state == SyncPhase::Waiting);
+
+    running.worker.share("1a0773af064-0000-5406e765");
+
+    running.wait_for(|state| state.state == SyncPhase::Synced);
+    assert_eq!(remote_text(&bare, &image).as_deref(), Some("image\n"));
+    assert_eq!(remote_text(&bare, &format!("{DRAFT}/files/x.md")).as_deref(), Some("mine\n"));
+    assert!(dir.join(&image).exists());
+}
+
+// SBY-FR-KDUW, SBY-FR-FBSE: the count moves while a failed push waits.
+#[test]
+fn a_held_draft_is_counted_while_a_push_retry_is_owed() {
+    let (world, dir) = with_store();
+    let bare = shared_draft(&world, &dir);
+    std::fs::remove_dir_all(bare).unwrap();
+    let running = Running::start(&dir);
+    running.wait_for(|state| state.state == SyncPhase::Failed);
+
+    write_in(&dir, &format!("{DRAFT}/files/x.md"), "unfinished\n");
+    running.worker.changed();
+
+    let state = running.wait_for(|state| state.held_drafts == 1);
+    assert_eq!(state.state, SyncPhase::Failed);
+}
+
+// SBY-FR-QHPR: a share does not wait for the debounce of a save.
+#[test]
+fn a_share_does_not_wait_for_the_debounce() {
+    let (world, dir) = with_store();
+    let bare = add_bare_remote(&world.repo(), world.dir.path());
+    write_in(&dir, &format!("{DRAFT}/draft.toml"), "name = 'x'\n");
+    let running = Running::with(&dir, Some("origin"), Duration::from_secs(600));
+
+    running.worker.share("1a0773af064-0000-5406e765");
+
+    running.wait_for(|state| state.state == SyncPhase::Synced && state.held_drafts == 0);
+    assert!(remote_text(&bare, &format!("{DRAFT}/draft.toml")).is_some());
+}
+
+// SBY-FR-QHPR, SBY-FR-AWTG: another process holds the index. The share stays
+// requested, and the next pass carries it.
+#[test]
+fn a_share_that_failed_is_carried_by_the_next_attempt() {
+    let (world, dir) = with_store();
+    let bare = shared_draft(&world, &dir);
+    let running = Running::start(&dir);
+    running.wait_for(|state| state.state == SyncPhase::Synced);
+    let lock = open_store(&dir).unwrap().path().join("index.lock");
+    std::fs::write(&lock, "").unwrap();
+    write_in(&dir, &format!("{DRAFT}/files/x.md"), "decided\n");
+    running.worker.share("1a0773af064-0000-5406e765");
+    running.wait_for(|state| state.state == SyncPhase::Failed);
+
+    std::fs::remove_file(&lock).unwrap();
+    running.worker.changed();
+
+    running.wait_for(|state| state.state == SyncPhase::Synced && state.held_drafts == 0);
+    assert_eq!(remote_text(&bare, &format!("{DRAFT}/files/x.md")).as_deref(), Some("decided\n"));
+}
+
+// SBY-FR-YPCA, SBY-FR-KDUW: without a remote, a share is a local commit.
+#[test]
+fn a_share_without_a_remote_commits_locally() {
+    let (_world, dir) = with_store();
+    write_in(&dir, &format!("{DRAFT}/draft.toml"), "name = 'x'\n");
+    let running = Running::with(&dir, None, Duration::from_millis(1));
+    let state = running.wait_for(|state| state.held_drafts == 1);
+    assert_eq!(state.state, SyncPhase::LocalOnly);
+
+    running.worker.share_all();
+
+    running.wait_for(|state| state.state == SyncPhase::LocalOnly && state.held_drafts == 0);
+    let tree = open_store(&dir).unwrap().head().unwrap().peel_to_tree().unwrap().id();
+    let store = open_store(&dir).unwrap();
+    let path = format!("{DRAFT}/draft.toml");
+    assert!(store.find_tree(tree).unwrap().get_path(std::path::Path::new(&path)).is_ok());
 }

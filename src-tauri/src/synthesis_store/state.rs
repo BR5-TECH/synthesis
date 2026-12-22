@@ -107,13 +107,15 @@ impl SynthesisState {
     }
 }
 
-/// Tell the branch store that something under the storage root changed.
-/// Never blocks and never fails. A project with no branch ignores it.
-pub fn request_sync<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+/// Share one draft: commit it to the branch and push it (SBY-FR-XOMT). Called
+/// where a decision of the author about the draft landed. Never blocks and never
+/// fails. A project with no store ignores it.
+pub fn share_draft<R: tauri::Runtime>(app: &tauri::AppHandle<R>, draft_id: &str) {
     use crate::project_scope::ProjectStores as _;
-    if let Some(state) = app.try_project_store::<SynthesisState>() {
-        if let Some(worker) = state.worker() {
-            worker.changed();
-        }
+    if draft_id.is_empty() {
+        return;
+    }
+    if let Some(worker) = app.try_project_store::<SynthesisState>().and_then(|s| s.worker()) {
+        worker.share(draft_id);
     }
 }

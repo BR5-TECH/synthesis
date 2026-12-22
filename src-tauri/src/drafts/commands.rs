@@ -561,6 +561,7 @@ where
         // DRS-FR-10: archiving moves not one file, so the change is to the record
         // alone and names no path.
         announce(&app, DraftChange::record_of(&id));
+        crate::synthesis_store::state::share_draft(&app, &id);
         Ok(record)
     })
     .await

@@ -114,6 +114,7 @@ pub fn signature_of(repo: &Repository) -> Result<git2::Signature<'static>, Strin
 /// A registration whose directory is gone is pruned first. A directory that is
 /// already the worktree stays as it is. The call is safe to repeat.
 pub fn ensure_worktree(fs: &fsa::FsAccess, repo: &Repository, dir: &Path) -> Result<(), String> {
+    let mut left_behind = None;
     if let Ok(existing) = repo.find_worktree(WORKTREE_NAME) {
         if fs.exists(dir) && existing.path() == dir {
             return Ok(());
@@ -121,6 +122,9 @@ pub fn ensure_worktree(fs: &fsa::FsAccess, repo: &Repository, dir: &Path) -> Res
         // The old directory goes with its registration only when every file of
         // it is on the branch. Else the directory stays on disk (SBS-FR-GMXC).
         let delete_directory = fs.exists(existing.path()) && commit_leaves_clean(existing.path());
+        if !delete_directory && fs.exists(existing.path()) {
+            left_behind = Some(existing.path().to_path_buf());
+        }
         let mut options = git2::WorktreePruneOptions::new();
         options.valid(true).working_tree(delete_directory).locked(true);
         existing.prune(Some(&mut options)).map_err(|e| format!("prune worktree: {e}"))?;
@@ -138,21 +142,61 @@ pub fn ensure_worktree(fs: &fsa::FsAccess, repo: &Repository, dir: &Path) -> Res
     // The worktree records the repository store as a path relative to its own
     // Git directory, so a container that mounts the store elsewhere still
     // finds it.
-    crate::worktree::normalize_worktree_commondir(repo, WORKTREE_NAME)
+    crate::worktree::normalize_worktree_commondir(repo, WORKTREE_NAME)?;
+    if let Some(old) = left_behind {
+        // The old directory stays, so a copy that fails loses nothing.
+        if let Err(reason) = carry_over(fs, &old, dir) {
+            crate::logging::log_warn(
+                &crate::logging::Unpublished,
+                &crate::logging::BUFFER,
+                &[crate::logging::Domain::Backend],
+                "files of the old synthesis worktree were not carried over",
+                crate::log_fields! { "reason" => reason },
+            );
+        }
+    }
+    Ok(())
 }
 
-/// Commit what the worktree at `dir` holds, and tell whether nothing is left
-/// that the branch does not hold. A worktree that cannot be opened or committed
+/// Copy each file of the old hidden worktree that the new one does not hold
+/// with the same bytes: the held drafts and the private files (SBS-FR-GMXC).
+fn carry_over(fs: &fsa::FsAccess, old: &Path, new: &Path) -> Result<(), String> {
+    let code = |e: fsa::FsError| e.kind_name().to_string();
+    for entry in fs.list_dir(old).map_err(code)? {
+        if entry.name == ".git" {
+            continue;
+        }
+        let (from, to) = (old.join(&entry.name), new.join(&entry.name));
+        match entry.kind {
+            fsa::EntryKind::Dir => {
+                ensure_dir(fs, &to)?;
+                carry_over(fs, &from, &to)?;
+            }
+            fsa::EntryKind::File => {
+                let bytes = fs.read_bytes(&from).map_err(code)?;
+                if !fs.read_bytes(&to).is_ok_and(|present| present == bytes) {
+                    fs.write_bytes_atomic(&to, &bytes).map_err(code)?;
+                }
+            }
+            fsa::EntryKind::Symlink | fsa::EntryKind::Other => {}
+        }
+    }
+    Ok(())
+}
+
+/// Commit what the worktree at `dir` holds and needs no share, and tell whether nothing is left
+/// that the branch does not hold. A private file, which Git ignores, counts as
+/// left. A worktree that cannot be opened or committed
 /// (no identity, a broken link) gives `false`, and the caller keeps its files.
 fn commit_leaves_clean(dir: &Path) -> bool {
     let Ok(old) = open_store(dir) else {
         return false;
     };
-    if super::sync::commit_all(&old).is_err() {
+    if super::shares::commit_shared(&old, &super::shares::Shares::default()).is_err() {
         return false;
     }
     let mut options = git2::StatusOptions::new();
-    options.include_untracked(true).recurse_untracked_dirs(true).include_ignored(false);
+    options.include_untracked(true).recurse_untracked_dirs(true).include_ignored(true);
     old.statuses(Some(&mut options)).map(|found| found.is_empty()).unwrap_or(false)
 }
 

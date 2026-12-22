@@ -3,7 +3,7 @@
 **Spec code:** `SBS`
 
 ## Intent
-Owns where the project's own data lives. Drafts, draft history, notes, and the committed project configuration live on one orphan Git branch named `synthesis`, used as `gh-pages` is used. The application reads and writes that branch through one hidden worktree that it owns. The author never sees or enters that worktree, and the author's branch carries no `.synthesis/` content of this kind. There is one hierarchy of drafts for the whole project, the same from every worktree and stream. Out of scope: the commit and push of the branch (`SBY-synthesis-branch-sync.md`), the move of existing content and the rename of branch names (`SBM-synthesis-migration.md`), and the format of each stored record, which stays with the module that owns it.
+Owns where the project's own data lives. Shared drafts, notes, and the committed project configuration live on one orphan Git branch named `synthesis`, used as `gh-pages` is used. The application reads and writes that branch through one hidden worktree that it owns. The author never sees or enters that worktree, and the author's branch carries no `.synthesis/` content of this kind. There is one hierarchy of drafts for the whole project, the same from every worktree and stream. Out of scope: the commit and push of the branch (`SBY-synthesis-branch-sync.md`), the move of existing content and the rename of branch names (`SBM-synthesis-migration.md`), and the format of each stored record, which stays with the module that owns it.
 
 ## Contract surface
 No Tauri command is defined here. The commands for status, retry, and migration are defined by `SBY-synthesis-branch-sync.md` and `SBM-synthesis-migration.md`. The store is reached through internal Rust calls.
@@ -39,7 +39,7 @@ No Tauri command is defined here. The commands for status, retry, and migration 
 17. **SBS-FR-CKMA** The application creates no branch whose name starts with `synthesis/`, because such a ref cannot coexist with the ref `synthesis`. Every branch name that the application creates for a stream or a run starts with `synthesis-work/`.
 18. **SBS-FR-JHRN** The project scan, the Project panel, and the project search read the content root alone. Files of the store root appear in none of them (per `ASC-artifact-scanning.md` ASC-FR-09).
 19. **SBS-FR-UQLW** A moved path that another branch still tracks in the content root is not storage. The application never reads it as a draft or a note while a store is mounted, and never deletes it.
-20. **SBS-FR-GMXC** A registration of the hidden worktree at another path is pruned only after its files are committed. A directory that holds a file that cannot be committed stays on disk, and only its registration is pruned. The application never deletes an uncommitted file of an old hidden worktree.
+20. **SBS-FR-GMXC** A registration of the hidden worktree at another path is pruned only after the changes that need no share are committed (`SBY-synthesis-branch-sync.md` SBY-FR-PJNA). A directory that then holds a file that is not on the branch, a held draft and a private file included, stays on disk, and its files are copied into the new hidden worktree. No held draft is committed by this step.
 
 ## Non-functional requirements
 - The hidden worktree lives under the short data directory, so a long project path never makes a path in the store too long on Windows.

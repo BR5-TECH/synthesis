@@ -56,8 +56,7 @@ fn gitignore_entries() -> Vec<String> {
     let id = draft_id_glob();
     [
         format!("{PROPOSALS_DIR}/"),
-        format!("{HISTORY_DIR}/journal.toml"),
-        format!("{HISTORY_DIR}/journal.prior"),
+        format!("{HISTORY_DIR}/"),
         PUBLICATION_FILE.to_string(),
         CONVERSATION_FILE.to_string(),
     ]
@@ -66,11 +65,11 @@ fn gitignore_entries() -> Vec<String> {
     .collect()
 }
 
-/// The ignore entry that an earlier version wrote for the history folder of a
-/// draft. History is committed with the draft on the `synthesis` branch, so the
-/// entry is removed wherever it stands.
-pub(crate) fn legacy_history_entry() -> String {
-    format!("**/{}/{HISTORY_DIR}/", draft_id_glob())
+/// The entries for single files of the history folder. The entry of the whole
+/// folder covers them, so they are removed wherever they stand.
+fn retired_entries() -> Vec<String> {
+    let id = draft_id_glob();
+    ["journal.toml", "journal.prior"].map(|file| format!("**/{id}/{HISTORY_DIR}/{file}")).into()
 }
 
 /// DRS-FR-DGMI / DRS-FR-JDRY: guarantee the drafts root's `.gitattributes` and
@@ -83,7 +82,7 @@ pub(crate) fn legacy_history_entry() -> String {
 /// path.
 pub fn ensure_git_files(root: &fsa::RootFs) -> Result<(), String> {
     ensure_entries(root, GITATTRIBUTES_REL, &[GITATTRIBUTES_ENTRY.to_string()], &[])?;
-    ensure_entries(root, GITIGNORE_REL, &gitignore_entries(), &[legacy_history_entry()])
+    ensure_entries(root, GITIGNORE_REL, &gitignore_entries(), &retired_entries())
 }
 
 /// DRS-FR-JDRY / DRS-FR-WYIN: [`ensure_git_files`] for a writer of private

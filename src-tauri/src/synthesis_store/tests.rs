@@ -122,3 +122,30 @@ fn a_co_located_project_has_its_own_folder_inside_the_store() {
     assert_eq!(store_root_in(store, Path::new("")), store);
     assert_eq!(store_root_in(store, Path::new("apps/web")), store.join("apps/web"));
 }
+
+/// The drafts that the code under test shares, in place of a store thread.
+pub(crate) struct ShareLog(std::sync::mpsc::Receiver<sync::Msg>);
+
+impl ShareLog {
+    pub(crate) fn install(app: &tauri::AppHandle<tauri::test::MockRuntime>) -> ShareLog {
+        use crate::project_scope::ProjectStores as _;
+        use tauri::Manager as _;
+        if app.try_project_store::<state::SynthesisState>().is_none() {
+            app.manage(state::SynthesisState::default());
+        }
+        let (worker, messages) = sync::Worker::recording();
+        app.project_store::<state::SynthesisState>().install_worker(Some(worker));
+        ShareLog(messages)
+    }
+
+    /// The ids that were shared since the last call, with `*` for a share of
+    /// every draft.
+    pub(crate) fn take(&self) -> Vec<String> {
+        let ids = self.0.try_iter().filter_map(|message| match message {
+            sync::Msg::Share(id) => Some(id),
+            sync::Msg::ShareAll => Some("*".to_string()),
+            _ => None,
+        });
+        ids.collect()
+    }
+}

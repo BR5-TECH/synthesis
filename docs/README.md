@@ -213,8 +213,13 @@ frontend as events.
 
 The drafts, the notes, and the committed project settings are on one Git branch
 with the name `synthesis`, and not on the code branches. The application reads
-and writes that branch through a hidden worktree, commits each change, and pushes
-it. Thus every worktree and every stream shows the same drafts.
+and writes that branch through a hidden worktree. Thus every worktree and every
+stream shows the same drafts.
+
+Notes and settings are committed and pushed after each save. A draft stays on the
+machine until the author decides about it: the author accepts a change of an agent,
+publishes or updates the draft on GitHub, starts a run from it, changes its status,
+or selects **Share drafts** in the top bar.
 
 | Location | Contents | Format |
 | --- | --- | --- |
@@ -228,7 +233,7 @@ it. Thus every worktree and every stream shows the same drafts.
 | `synthesis` branch, `.synthesis/project.toml` | Committed project settings, for example the draft template and the agent images. | TOML |
 | `synthesis` branch, `.synthesis/library.toml` | Committed artifact-type overrides. | TOML |
 | `<repository>/.synthesis/local.toml` | Panel state for this machine. Git ignores it. | TOML |
-| `synthesis` branch, `.synthesis/drafts/` | The drafts and their history. Git ignores their proposals, publication records, and conversation logs. | TOML, Markdown, JSONL |
+| `synthesis` branch, `.synthesis/drafts/` | The drafts. Git ignores their history, proposals, publication records, and conversation logs. | TOML, Markdown, JSONL |
 | `<repository>/.synthesis/proposals/` | Proposals for prompt files of the project. Git ignores them. | TOML, text |
 | `synthesis` branch, `.synthesis/notes/` | The notes. | TOML |
 

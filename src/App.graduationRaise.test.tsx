@@ -21,7 +21,7 @@ import {
   enterIde,
   resetAppFixture,
 } from "./test/appFixtures";
-import { makeRun } from "./test/graduationFixtures";
+import { makeEscalation, makeRun } from "./test/graduationFixtures";
 import type { GraduationInterruptionReason } from "./types/graduation";
 
 const invokeMock = vi.fn();
@@ -210,6 +210,27 @@ describe("the raise of a run that stays in its rest", () => {
     // A new rest of that run is news, so it raises.
     await change(planRest({ reason: "plan_findings", at: "2026-11-08T10:00:00Z", setId: null }));
     await waitFor(() => expect(posts()).toHaveLength(1));
+  });
+
+  it("GRU-FR-YOJH: an escalation that becomes live raises once, and the end of its wait and the rest that follows raise nothing more", async () => {
+    const escalation = makeEscalation({ route: "tool", raisedAt: AT });
+    render(<App />);
+    await enterIde();
+    await change(makeRun("r1", "working", { escalation: { ...escalation, liveUntil: "2026-11-08T09:30:00Z" } }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0].body).toBe("The agent of “Run r1” waits for your answer.");
+    expect(posts()[0].payload).toBe(
+      mintAddress("~/dev/acme", activeWorktreePath, { kind: "run", runId: "r1" }),
+    );
+    // GXD-FR-SDJY: the wait ends and the escalation stays open.
+    await change(makeRun("r1", "working", { escalation }));
+    await waitFor(() => expect(logged()).toContain("a run changed in the state it raised for"));
+    // The turn ends and the run rests on the same escalation.
+    await change(makeRun("r1", "awaiting_author", { escalation }));
+    await waitFor(() =>
+      expect(logged().filter((m) => m === "a run changed in the state it raised for")).toHaveLength(2),
+    );
+    expect(posts()).toHaveLength(1);
   });
 
   it("GRU-FR-BLSS: a run that leaves its rest and enters the same rest again raises again", async () => {

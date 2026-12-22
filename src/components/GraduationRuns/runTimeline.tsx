@@ -281,7 +281,8 @@ export function RunTimeline({
           reveal={revealed}
           onActivateStage={onActivateStage}
           // GRU-FR-SOIJ: one progress line at most, of the selected run.
-          nowLine={<ProgressText text={progress} />}
+          // RTL-FR-BEPU: an agent that waits for an answer does nothing now.
+          nowLine={asking === null ? <ProgressText text={progress} /> : null}
           question={asked}
           workDetail={workDetail}
           reviewProfile={reviewProfile}

@@ -77,7 +77,36 @@ pub(super) async fn execute<R: tauri::Runtime>(
     // behind ends only its own live turn, and its desk changes nothing of a
     // later dispatch.
     let generation = crate::graduation::live_turn::next_generation();
+    crate::graduation::live_escalation::begin_turn(&run.id);
+    // GXD-FR-FFJU: a tool-form escalation that a stopped process left on the
+    // record belongs to no turn, so the new turn starts without it.
+    if run
+        .escalation
+        .as_ref()
+        .is_some_and(|e| e.route == crate::graduation::GraduationEscalationRoute::Tool)
+    {
+        run.escalation = None;
+    }
+    // GXD-FR-NCCQ: the author desk of a work, review, merge work, or merge
+    // review turn, with the question wait read before this dispatch.
+    let desk = turn_kind.announces_milestones().then(|| {
+        let origin = if part == phases::PART_REVIEW {
+            GraduationEscalationOrigin::Review
+        } else {
+            GraduationEscalationOrigin::Work
+        };
+        crate::graduation::live_escalation::GraduationAuthorDesk::new(
+            app,
+            run,
+            generation,
+            origin,
+            settings::LoopSettings::read(app).question_wait_ms,
+        )
+    });
     let request = AgentExecutionRequest {
+        author_desk: desk
+            .clone()
+            .map(|desk| desk as Arc<dyn crate::tools::author_tools::AuthorDesk>),
         // GXD-FR-GBBC / RST: the author's messages to the live turn.
         steering: Some(crate::graduation::steering::inbox_for(app, run)),
         // GXD-FR-GBBC / GXD-FR-PQRM: where an ACP permission request waits.
@@ -181,8 +210,19 @@ pub(super) async fn execute<R: tauri::Runtime>(
         );
     }
     crate::graduation::live_turn::overlay(run);
-    // GRD-FR-UTTX: the turn's execution time counts against the run's total.
-    time_budget::charge(run, started, &outcome, bound);
+    // GXD-FR-WWDL / GXD-FR-SDJY / GXD-FR-FFJU: what the tool-form escalation
+    // of the turn left, for the loop to settle.
+    let left = crate::graduation::live_escalation::end_turn(run, generation);
+    if let Some(open) = left.open {
+        run.escalation = Some(open);
+    }
+    // GRD-FR-UTTX / GXD-FR-WWDJ: the turn's execution time counts against the
+    // run's total, and the time it waited for the author does not.
+    let waited_ms = desk
+        .as_ref()
+        .map(|desk| u64::try_from(desk.clock.waited().as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or(0);
+    time_budget::charge(run, started, &outcome, bound, waited_ms);
     recorder.finish(app, run);
     // GXD-FR-FIUG / GXD-FR-GXIA: the spend of the turn, for a run of a Factory item.
     crate::factory::spend::turn::record_turn(app, run, part, &outcome);

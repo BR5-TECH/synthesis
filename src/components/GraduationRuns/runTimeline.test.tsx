@@ -553,6 +553,47 @@ describe("the question of a run", () => {
     expect(scrolled).toHaveBeenLastCalledWith("question");
   });
 
+  it("RTL-FR-HJEI, RTL-FR-BEPU, GRU-FR-TWVA: a turn that waits for the answer shows it at its step, and no now line", async () => {
+    const tool = makeEscalation({ origin: "work", route: "tool", raisedAt: "2026-09-06T09:15:00Z" });
+    const field = <input aria-label="Answer" />;
+    put(
+      "r1",
+      "working",
+      2,
+      steps([milestone("Settle", "in_progress", item("Gate", "in_progress"), item("Test", "pending"))]),
+    );
+    put("r1", "working", 2, "Writing the gate", { kind: "message" });
+    const live = runAt("r1", "working", [revised(1), second], { escalation: tool });
+    const { change } = await show(live, { question: field });
+    const gate = () => screen.getByText("Gate").closest("li")!;
+    expect(gate()).toContainElement(card());
+    expect(gate()).toHaveTextContent("asked here3 min");
+    // The turn has not ended, so what comes after still waits.
+    expect(screen.getByText("Test").closest("li")).toHaveTextContent("waiting: Test");
+    expect(screen.queryByTestId("graduation-progress")).toBeNull();
+    expect(screen.getByTestId("run-strip-pass-2")).toHaveTextContent("question open");
+
+    // The wait ends and the run comes to rest on the same question.
+    const answer = screen.getByRole("textbox", { name: "Answer" });
+    await userEvent.type(answer, "Keep");
+    await change({ ...live, state: "awaiting_author" }, { question: field });
+    expect(screen.getByRole("textbox", { name: "Answer" })).toBe(answer);
+    expect(answer).toHaveFocus();
+    expect(screen.getByText("Test").closest("li")).toHaveTextContent("not started");
+  });
+
+  it("RTL-FR-HJEI, RTL-FR-THRT, GRU-FR-TWVA: a review that waits shows it at its step, and goes on after the answer", async () => {
+    put("r1", "review", 2, steps([milestone("Re-check", "in_progress", item("Look at the gate", "in_progress"))]));
+    const live = runAt("r1", "reviewing", [revised(1), second], {
+      escalation: makeEscalation({ origin: "review", route: "tool" }),
+    });
+    const { change } = await show(live, { question });
+    expect(screen.getByText("Look at the gate").closest("li")).toContainElement(card());
+    await change({ ...live, escalation: null }, { question: null });
+    expect(screen.queryByTestId("run-timeline-question")).toBeNull();
+    expect(screen.getByTestId("run-timeline-verdict-pending")).toBeInTheDocument();
+  });
+
   it("RTL-FR-THRT: after the answer the card and the line go", async () => {
     const { change } = await show(asks("work"), { question });
     await change(runAt("r1", "working", [revised(1), second]), { question: null });

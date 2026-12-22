@@ -178,16 +178,24 @@ pub fn milestone_reminder_args() -> Vec<String> {
 /// stands as `${SYNTHESIS_MCP_TOKEN}`, which the CLI expands from its own
 /// environment, so the vector carries no secret (AME-FR-TPCE).
 pub fn served_tools_args(url: &str) -> Vec<String> {
+    served_tools_args_with(url, None)
+}
+
+/// CCP-FR-GIKN / CCP-FR-XWPN: the same, with the per-server tool timeout of
+/// a launch that attaches the author tools.
+pub fn served_tools_args_with(url: &str, timeout_ms: Option<u64>) -> Vec<String> {
+    let mut server = serde_json::json!({
+        "type": "http",
+        "url": url,
+        "headers": {
+            "Authorization": format!("Bearer ${{{}}}", crate::agent_mcp::TOKEN_ENV),
+        },
+    });
+    if let (Some(timeout_ms), Some(object)) = (timeout_ms, server.as_object_mut()) {
+        object.insert("timeout".into(), serde_json::Value::from(timeout_ms));
+    }
     let config = serde_json::json!({
-        "mcpServers": {
-            crate::agent_mcp::SERVER_NAME: {
-                "type": "http",
-                "url": url,
-                "headers": {
-                    "Authorization": format!("Bearer ${{{}}}", crate::agent_mcp::TOKEN_ENV),
-                },
-            }
-        }
+        "mcpServers": { crate::agent_mcp::SERVER_NAME: server }
     })
     .to_string();
     vec!["--mcp-config".into(), config]

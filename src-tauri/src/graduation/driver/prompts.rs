@@ -139,15 +139,23 @@ fn phase_block(text: &str, key: &str, keys: [&str; 2]) -> String {
 
 const MILESTONES_HEADING: &str = "## Milestones";
 
-/// GRL-FR-LCSB: an instruction without its milestone block, which is what a
-/// correction turn carries. The block is the section from its heading to the
-/// next `## ` heading, or to the end of the text.
+/// GRL-FR-QQRS: the heading of the author block.
+pub const AUTHOR_HEADING: &str = "## Asking the author while you work";
+
+/// GRL-FR-LCSB: an instruction without its milestone block and its author
+/// block, which is what a correction turn carries. A block is the section from
+/// its heading to the next `## ` heading, or to the end of the text.
 pub fn without_milestones(instruction: &str) -> String {
-    let Some(start) = instruction.find(MILESTONES_HEADING) else {
+    without_section(&without_section(instruction, MILESTONES_HEADING), AUTHOR_HEADING)
+}
+
+/// The instruction without the section under `heading`, where it has one.
+fn without_section(instruction: &str, heading: &str) -> String {
+    let Some(start) = instruction.find(heading) else {
         return instruction.to_string();
     };
-    let rest = &instruction[start + MILESTONES_HEADING.len()..];
-    let end = rest.find("\n## ").map(|at| start + MILESTONES_HEADING.len() + at + 1);
+    let rest = &instruction[start + heading.len()..];
+    let end = rest.find("\n## ").map(|at| start + heading.len() + at + 1);
     let mut kept = instruction[..start].to_string();
     if let Some(end) = end {
         kept.push_str(&instruction[end..]);

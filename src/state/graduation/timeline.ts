@@ -12,6 +12,7 @@ import type { PassRecord } from "../../types/graduationObservability";
 import { hasReadableProgress } from "../../types/graduationObservability";
 import { runFindings, severityCounts, type RunFinding, type SpeakingSteps } from "./findings";
 import type { TurnSteps } from "./snapshot";
+import { holdsOpenToolEscalation } from "./liveEscalation";
 import { interruptionCause, passOf, stageDescriptorsFor } from "./stages";
 import { isPlanRestRecord } from "./planRest";
 
@@ -129,13 +130,12 @@ function phaseStoodIn(run: GraduationRun): PhaseKind | null {
   return stage === "working" ? "work" : null;
 }
 
-/** How a run that does not work rests in the phase it stands in. */
+/** How a run that does not work, and asks nothing, rests in the phase it stands in. */
 function restState(run: GraduationRun): EntryState {
   switch (run.state) {
     case "queued":
       return "waiting";
     case "awaiting_author":
-      if (run.escalation) return "question";
       return run.blocker ? "blocked" : "stopped";
     case "blocked":
       return "blocked";
@@ -161,9 +161,13 @@ function verdictState(verdict: "ready" | "advisory" | "revise"): EntryState {
   return verdict === "revise" ? "revise" : "done";
 }
 
-/** GEA-FR-KMVR, RTL-FR-HJEI: the phase of the turn whose question waits, or null. */
+/**
+ * GEA-FR-KMVR, RTL-FR-HJEI: the phase of the turn whose question waits, or null.
+ * The run rests on it, or its turn asked and still runs (GRU-FR-TWVA).
+ */
 export function askingPhase(run: GraduationRun): PhaseKind | null {
-  if (run.state !== "awaiting_author" || !run.escalation) return null;
+  if (!run.escalation) return null;
+  if (run.state !== "awaiting_author" && !holdsOpenToolEscalation(run)) return null;
   return run.escalation.origin === "review" ? "review" : "work";
 }
 
@@ -171,10 +175,13 @@ function currentStates(
   run: GraduationRun,
   verdict: PassView["verdict"],
 ): { work: EntryState; review: EntryState } {
+  const asking = askingPhase(run);
+  if (asking === "work") return { work: "question", review: "waiting" };
+  if (asking === "review") return { work: "done", review: "question" };
   if (run.state === "working") return { work: "working", review: "waiting" };
   if (run.state === "reviewing") return { work: "done", review: "working" };
-  if (verdict !== null && !run.escalation) return { work: "done", review: verdictState(verdict) };
-  const phase = askingPhase(run) ?? phaseStoodIn(run);
+  if (verdict !== null) return { work: "done", review: verdictState(verdict) };
+  const phase = phaseStoodIn(run);
   if (phase === null) return { work: "waiting", review: "waiting" };
   const rest = restState(run);
   return phase === "work"

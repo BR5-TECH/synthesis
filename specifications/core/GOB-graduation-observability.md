@@ -10,6 +10,7 @@ What a graduation run tells the author about itself. A run carries a versioned o
 2. **GOB-FR-JAJU** The **four stages** are, in order, `queued`, `working`, `review`, and `done`. They are what the author is shown rather than phases the module branches on, and there is no fifth.
 3. **GOB-FR-HXUZ** The current stage and the stage condition are **persisted rather than inferred**, and they are derived from the run's state exactly as the state-to-stage mapping of the contract surface sets out.
 4. **GOB-FR-ZMCA** The stage condition is exactly one of six: `active`, `waiting`, `paused`, `blocked`, `stopped`, `complete`. Exactly one stage is current at a time.
+4. **GOB-FR-PFRX** A `working` or `reviewing` run that holds a live escalation (per `GXD-graduation-execution.md` GXD-FR-QPXW) has the condition `waiting` at its current stage. The condition returns to `active` when the wait ends. Neither change appends a stage-history entry.
 4. **GOB-FR-APFX** A `working` or `reviewing` run that holds a pending permission (per `GXD-graduation-execution.md` GXD-FR-PQRM) has the condition `waiting` at its current stage. The condition returns to `active` when no pending permission remains. Neither change appends a stage-history entry.
 5. **GOB-FR-YZAT** Nothing in this record gates, delays or decides a transition. A surface that could not read it would show a run less well; it would not change what the run does.
 6. **GOB-FR-VVNI** `stage_history` is append-only, and an entry is appended **only when the stage changes**. A change of condition alone — a run coming to rest on an escalation, a block, an interruption or a terminal outcome — appends none.
@@ -37,9 +38,11 @@ What a graduation run tells the author about itself. A run carries a versioned o
 ```
 queued                      → queued,  condition waiting
 working                     → working, condition active
-                              (waiting while a permission is pending, GOB-FR-APFX)
+                              (waiting while a permission is pending, GOB-FR-APFX,
+                               or while an escalation is live, GOB-FR-PFRX)
 reviewing                   → review,  condition active
-                              (waiting while a permission is pending, GOB-FR-APFX)
+                              (waiting while a permission is pending, GOB-FR-APFX,
+                               or while an escalation is live, GOB-FR-PFRX)
 proving                     → review,  condition active
                               (the proof step of POD-proof-of-delivery.md)
 awaiting_author             → the stage the run stood at, condition waiting

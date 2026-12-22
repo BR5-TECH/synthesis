@@ -99,7 +99,13 @@ export function ReviewBody({
         </p>
       )}
       {view.review === "question" ? (
-        <AskedReview view={view} steps={steps} nowMs={nowMs} question={question ?? null} />
+        <AskedReview
+          live={run.state === "reviewing"}
+          view={view}
+          steps={steps}
+          nowMs={nowMs}
+          question={question ?? null}
+        />
       ) : view.verdict !== null ? (
         <Verdict run={run} view={view} />
       ) : view.review === "working" ? (
@@ -127,11 +133,14 @@ function NotStarted({ run }: { run: GraduationRun }) {
 
 /** RTL-FR-UUFI, RTL-FR-HJEI: a review that asked the author: its steps, and the question. */
 function AskedReview({
+  live,
   view,
   steps,
   nowMs,
   question,
 }: {
+  /** GRU-FR-TWVA: whether the turn that asked still runs. */
+  live: boolean;
   view: PassView;
   steps: TurnSteps | null;
   nowMs: number;
@@ -143,7 +152,7 @@ function AskedReview({
       {steps && (
         <StepList
           steps={steps}
-          live={false}
+          live={live}
           nowMs={nowMs}
           pass={-view.pass}
           question={question && place ? { ...question, place } : null}

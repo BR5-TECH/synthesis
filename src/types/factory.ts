@@ -246,6 +246,11 @@ export interface InboxItem {
   reviewCount?: number | null;
   /** DIB-FR-OVFP / POD-FR-IRCO: on a merge item alone, whether the proof of delivery is saved. */
   proofAttached?: boolean | null;
+  /**
+   * DIB-FR-VRDP: RFC 3339 UTC. On a run question alone, the instant at which
+   * the wait of the agent that asked ends, while it waits. Otherwise `null`.
+   */
+  liveUntil?: string | null;
 }
 
 /** SPL contract surface: the scope of a spend or a limit. */

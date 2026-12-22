@@ -80,6 +80,7 @@ mod repository;
 mod sandbox_launch;
 mod sandbox_store;
 mod served;
+mod turn_clock;
 
 use observer::{bounded_payload, directory_problem, merge_session, LaunchObserver};
 pub(crate) use repository::{repository_access, RepositoryAccess};
@@ -265,6 +266,9 @@ pub struct AgentExecutionRequest {
     /// EAC-FR-KDWQ: where an ACP permission request waits for the author.
     /// Read only by the protocol executors.
     pub permissions: Option<Arc<dyn PermissionDesk>>,
+    /// EAC-FR-KQQR: the author channel of the served author tools. A launch
+    /// that attaches no served tools ignores it.
+    pub author_desk: Option<Arc<dyn crate::tools::author_tools::AuthorDesk>>,
     /// GBX-FR-MRUE: the run whose exchange branch a protocol turn in the git
     /// branch exchange uses, and the remote it goes to. Read only by the
     /// protocol executors. `None` for a launch that is not part of a run.

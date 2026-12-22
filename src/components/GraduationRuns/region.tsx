@@ -15,6 +15,7 @@
 
 import { useMemo, type MutableRefObject, type ReactNode } from "react";
 
+import { useCountdownClock } from "../../hooks/useCountdownClock";
 import { logInfo } from "../../logging";
 import { formatSectionAddress } from "../../settingsWindow";
 import {
@@ -60,6 +61,8 @@ import {
   changeRunPhase,
   checkStateOf,
   tasksSentence,
+  holdsOpenToolEscalation,
+  liveUntilOf,
 } from "../../state/graduation";
 import { useApplyProgress } from "../../state/openspec/applyProgress";
 import { stagesWithLogAccess } from "../../state/graduation/logScopes";
@@ -146,6 +149,7 @@ function conditionLine(
   run: GraduationRun,
   queue: GraduationQueue | null,
   capacity: GraduationCapacity | null,
+  nowMs: number,
 ): string | null {
   // GRU-FR-QYEE: the failure of a failed run is a paragraph of its own.
   if (run.state === "failed") return null;
@@ -157,7 +161,19 @@ function conditionLine(
     run,
     queue ? aheadOf(queue, run.id) : null,
     waitsForSlot(run, capacity),
+    nowMs,
   );
+}
+
+/**
+ * GRU-FR-XKCB / GRU-FR-TWVA: whether the answering surface renders. A run
+ * that rests on its escalation offers it, and so does a turn that holds an
+ * open tool-form escalation. A record that still names questions while some
+ * other turn runs offers no answer to them.
+ */
+function offersAnswer(run: GraduationRun): boolean {
+  if (!run.escalation) return false;
+  return run.state === "awaiting_author" || holdsOpenToolEscalation(run);
 }
 
 export function RunRegion({
@@ -194,6 +210,9 @@ export function RunRegion({
     surface: "graduation_run_tasks",
   });
   const checkState = checkStateOf(run);
+  // GRU-FR-APOD: the state sentence counts the whole minutes left of a live
+  // wait, so the region renders again each minute while one runs.
+  const nowMs = useCountdownClock([liveUntilOf(run)]);
   // GRU-FR-LBPR: an OpenSpec blocker is stated in its failure notice. A
   // reload gives a new run object with the same blocker, so the failure is
   // read once for each blocker, by its content, and its notice appears once
@@ -209,7 +228,7 @@ export function RunRegion({
   // timeline, and a PR summary run has a stage row.
   const summaryRun = isPrSummaryRun(run);
   const timeline = !summaryRun && hasReadableProgress(run.observability);
-  const condition = conditionLine(run, queue, capacity);
+  const condition = conditionLine(run, queue, capacity, nowMs);
   const steering = (
     // GRU-FR-UEYS: keyed by run and by name. A sibling keyed by the run id alone
     // would share the key, and React then keeps one run's part in another's.
@@ -221,9 +240,11 @@ export function RunRegion({
   // and the fields are one surface: questions the author cannot answer are a run
   // nothing can release. GRU-FR-XKCB: only while the run waits on the author, so
   // a record that still names questions while a turn runs offers no answer.
-  const escalation = run.escalation && run.state === "awaiting_author" && (
+  // GRU-FR-TWVA: a turn that holds an open tool-form escalation offers it too,
+  // and keeps every control of its state.
+  const escalation = offersAnswer(run) && (
     <>
-      <RunEscalationForm run={run} busy={busy} onAnswered={onAnswered} />
+      <RunEscalationForm run={run} busy={busy} onAnswered={onAnswered} nowMs={nowMs} />
       {escalationAside}
     </>
   );
@@ -315,6 +336,7 @@ export function RunRegion({
               run,
               queue ? aheadOf(queue, run.id) : null,
               waitsForSlot(run, capacity),
+              nowMs,
             )}
             iterationLabel={iterationLabel(run)}
             history={stageHistory(run)}

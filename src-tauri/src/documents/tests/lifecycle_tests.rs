@@ -249,13 +249,16 @@ fn closing_the_project_discards_the_collection() {
     let t = App::new();
     t.write("refs/a.md", "alpha");
     t.open_with(vec![t.folder_source("refs")]);
-    assert!(t.app.state::<DocumentsWatcher>().is_armed());
+    // The refresh that the open started in the background can still register the
+    // folders of the source, and it takes the watch out while it does.
+    wait_for("the watch", || t.app.state::<DocumentsWatcher>().is_armed());
     assert!(t.app.state::<FsAccessState>().documents().is_some());
 
     lifecycle::on_project_closed(&t.handle());
     assert!(!t.collection().is_open());
     assert_eq!(t.collection().snapshot().unwrap_err().code(), "no_project_open");
-    assert!(!t.app.state::<DocumentsWatcher>().is_armed());
+    // A refresh that is still running can arm a watch late, and stops it itself.
+    wait_for("the end of the watch", || !t.app.state::<DocumentsWatcher>().is_armed());
     assert!(t.app.state::<FsAccessState>().documents().is_none());
     assert_eq!(
         lifecycle::add_sources(&t.handle(), &[t.folder_source("refs")]).unwrap_err().code(),

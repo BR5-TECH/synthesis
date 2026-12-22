@@ -11,6 +11,7 @@
 use std::path::PathBuf;
 
 use super::drive::Step;
+use super::merge_restart::{self, Phase, Tips};
 use super::turns::note_blocked;
 use super::*;
 use crate::graduation::logs::{self, GraduationLogProducer, StructuredEvent};
@@ -19,86 +20,15 @@ use crate::graduation::{
     MergePublished, ReviewFinding,
 };
 use crate::logging::LogLevel;
-use crate::streams::{MergeApplyFailure, StreamMergePublication, ERR_MERGE_BRANCH_MOVED};
+use crate::streams::{MergeApplyFailure, StreamMergePublication};
 
 /// GRD-FR-PRBZ: a pull run's rebase could not reproduce the settled tree.
 pub(crate) const ERR_PULL_REBASE_UNSETTLED: &str = "pull_rebase_unsettled";
 /// GRD-FR-PAPX: a pull run's worktree no longer holds its branch.
 pub(crate) const ERR_PULL_TARGET_CHANGED: &str = "pull_target_changed";
 
-/// GRD-FR-XHSE: whether either pinned tip of a merge run has left its branch.
-pub(super) fn tips_moved<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    run: &GraduationRun,
-) -> bool {
-    run.merge.as_ref().is_some_and(|data| crate::streams::merge_tips_moved(app, data))
-}
-
-/// GRD-FR-XHSE: the check before a dispatch.
-///
-/// Answers `true` when the run was ended by it, so the caller stops. A run that
-/// is not a merge run is never ended here.
-pub(super) fn moved<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &mut GraduationRun) -> bool {
-    if !run.is_merge() {
-        return false;
-    }
-    if !tips_moved(app, run) {
-        // GLG-FR-QNLC: the check that found both tips standing is a record too.
-        log_merge_boundary(
-            app,
-            run,
-            MergeBoundary {
-                level: LogLevel::Info,
-                domains: &[Domain::Ai, Domain::Backend],
-                message: "graduation checked the pinned tips of a merge run",
-                boundary: "tip_check",
-                outcome: "ok",
-                pass: Some(run.pass()),
-                paths: None,
-                extra: crate::logging::Fields::new(),
-            },
-        );
-        return false;
-    }
-    fail_branch_moved(app, run, "dispatch");
-    true
-}
-
-/// GRD-FR-XHSE: end the run on a moved tip. No branch and no worktree is
-/// written, and nothing of the run's own is reclaimed until the loop has
-/// returned.
-pub(super) fn fail_branch_moved<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    run: &mut GraduationRun,
-    boundary: &str,
-) {
-    // GLG-FR-QNLC: a refused tip check is a record of level `WARN`.
-    log_merge_boundary(
-        app,
-        run,
-        MergeBoundary {
-            level: LogLevel::Warn,
-            domains: &[Domain::Ai, Domain::Backend],
-            message: "graduation ended a merge run: a pinned tip moved",
-            boundary: "tip_check",
-            outcome: ERR_MERGE_BRANCH_MOVED,
-            pass: Some(run.pass()),
-            paths: None,
-            extra: log_fields! { "checked_at" => boundary },
-        },
-    );
-    let message = if is_update(run) {
-        "The local branch this update was pinned to has moved. Nothing was written. Update again."
-    } else if run.is_pull() {
-        "The local branch this pull was pinned to has moved. Nothing was written. Pull again."
-    } else {
-        "A branch this merge was pinned to has moved. Nothing was written. Start Merge again from the work stream."
-    };
-    end_failed(app, run, ERR_MERGE_BRANCH_MOVED, message);
-}
-
 /// End a merge run `failed` with a typed failure that is not retried.
-fn end_failed<R: tauri::Runtime>(
+pub(super) fn end_failed<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
     code: &str,
@@ -119,7 +49,7 @@ fn end_failed<R: tauri::Runtime>(
 }
 
 /// GRD-FR-KZPT: what a merge run needs before its first turn of a dispatch: its
-/// pinned tips still standing, its worktree, and its base commit.
+/// worktree, its base commit, and a merge of the tips its branches stand at.
 ///
 /// `None` where the run came to rest instead, having recorded why.
 pub(super) fn prepare<R: tauri::Runtime>(
@@ -140,9 +70,6 @@ pub(super) fn prepare<R: tauri::Runtime>(
             observability::StageReason::Finished,
         );
         let _ = transitions::transition(app, run, GraduationRunState::Completed);
-        return None;
-    }
-    if moved(app, run) {
         return None;
     }
     let worktree = match merge_workspace::ensure(app, run) {
@@ -184,7 +111,27 @@ pub(super) fn prepare<R: tauri::Runtime>(
         run.base_commit = run.merge.as_ref().map(|data| data.snapshot_commit.clone());
         let _ = crate::graduation::save_run_logged(app, run, "merge_drive::prepare");
     }
-    Some(worktree)
+    // The phase the run resumes at, read before a restart clears it.
+    let phase = match run.checkpoint.resume_part.as_deref() {
+        Some(phases::PART_REVIEW | phases::PART_APPLY) => Phase::Review,
+        _ => Phase::Work,
+    };
+    // GRD-FR-PZPW: a restart that a stop cut in two is finished first.
+    if let Err(reason) = merge_restart::place_carried(app, run, &worktree) {
+        let failure = crate::streams::MergeRestartFailure::Failed(reason);
+        merge_restart::stop(app, run, Phase::Work, failure);
+        return None;
+    }
+    // GRD-FR-VTQS: a kept answer is settled before any dispatch, on the merge
+    // that its turn worked on. The dispatch that follows makes the check.
+    if run.checkpoint.kept_answer.is_some() {
+        return Some(worktree);
+    }
+    // GRD-FR-XHSE: the check before the dispatch.
+    match merge_restart::check_tips(app, run, &worktree, phase) {
+        Tips::Stand | Tips::Restarted => Some(worktree),
+        Tips::Stopped => None,
+    }
 }
 
 /// GRD-FR-UXXF: the landings of a stream merge that a merge run applied.
@@ -198,7 +145,8 @@ fn record_merge_landings<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &Gra
     let Some(result) = data.result.as_ref() else {
         return;
     };
-    if data.pull.is_some() {
+    // GRD-FR-YQXE: a run that wrote nothing landed nothing.
+    if data.pull.is_some() || result.published == MergePublished::AlreadyMerged {
         return;
     }
     let commit = result.commit.clone().unwrap_or_else(|| data.base_tip.clone());
@@ -212,10 +160,13 @@ fn record_merge_landings<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &Gra
 pub(super) fn apply_again<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
-    worktree: &PathBuf,
+    worktree: &std::path::Path,
 ) -> Step {
-    if moved(app, run) {
-        return Step::Stop;
+    match merge_restart::check_tips(app, run, worktree, Phase::Review) {
+        Tips::Stand => {}
+        // GRD-FR-VVFL: a work turn follows.
+        Tips::Restarted => return Step::Continue,
+        Tips::Stopped => return Step::Stop,
     }
     let _ = transitions::enter_stage(
         app,
@@ -238,7 +189,7 @@ pub(super) fn apply_again<R: tauri::Runtime>(
 pub(super) fn finish_merge<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
-    worktree: &PathBuf,
+    worktree: &std::path::Path,
 ) -> Step {
     let Some(data) = run.merge.clone() else {
         return Step::Stop;
@@ -321,9 +272,13 @@ pub(super) fn finish_merge<R: tauri::Runtime>(
             let _ = logs::emit(app, run, applied_record);
             Step::Stop
         }
+        // GRD-FR-XHSE: a tip moved between the check and the apply, which wrote
+        // nothing.
         Err(MergeApplyFailure::BranchMoved) => {
-            fail_branch_moved(app, run, "apply");
-            Step::Stop
+            match merge_restart::restart(app, run, worktree, Phase::Review) {
+                Tips::Stand | Tips::Restarted => Step::Continue,
+                Tips::Stopped => Step::Stop,
+            }
         }
         // GRL-FR-NDHW: the review let through a result that still holds a marker.
         // The verdict is replaced by one that asks for the paths to be settled,
@@ -444,7 +399,10 @@ fn block_apply<R: tauri::Runtime>(
 
 /// The tree the merge worktree settled: the snapshot's tree with the run's
 /// change set over it.
-fn derived_tree(worktree: &PathBuf, snapshot_commit: &str) -> Result<git2::Oid, String> {
+pub(super) fn derived_tree(
+    worktree: &std::path::Path,
+    snapshot_commit: &str,
+) -> Result<git2::Oid, String> {
     match commit::run_tree(worktree, snapshot_commit)? {
         Some(derived) => Ok(derived.tree),
         None => {

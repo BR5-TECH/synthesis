@@ -65,6 +65,8 @@ pub(super) fn bare_merge_run() -> GraduationRun {
                 base_change: "updated".into(),
                 stream_change: "deleted".into(),
             }],
+            restarts: Vec::new(),
+            carried_commit: None,
             result: None,
             pull: None,
             openspec_gate: false,

@@ -87,8 +87,8 @@ pub(super) fn keep<R: tauri::Runtime>(
 /// GRD-FR-VTQS: the kept answer in place of a dispatched turn, with the tree
 /// kept beside it. `None` where the run rests instead.
 ///
-/// The checks before a dispatch apply, the total time excepted: no turn runs,
-/// so none is refused for its time.
+/// No turn runs, so neither the total time nor a branch tip that moved stops
+/// it. The dispatch that follows checks both.
 pub(super) fn settle_first<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
@@ -98,10 +98,6 @@ pub(super) fn settle_first<R: tauri::Runtime>(
     // GRL-FR-WCZE: a cancelled loop moves its run into no agent-work state.
     if let Some(reason) = cancellation_reason(app, &run.id, cancellation) {
         abandon(app, run, worktree, Stop::of_reason(reason));
-        return None;
-    }
-    // GRD-FR-XHSE: a merge run whose tips moved settles nothing.
-    if merge_drive::moved(app, run) {
         return None;
     }
     let settings = settings_for_dispatch(app, run, phases::PART_WORK);

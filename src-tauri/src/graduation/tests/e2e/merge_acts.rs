@@ -453,6 +453,59 @@ impl Outcome {
         self.committing_on_the_stream("moved-on-stream.txt", "another author\n")
     }
 
+    /// GTE-FR-UGRN: the author merges the stream into the base branch with Git,
+    /// and the merge keeps what the base branch holds.
+    pub(crate) fn merging_the_stream_by_hand(self) -> Self {
+        let repo = self.fx.repo();
+        let base = repo.head().and_then(|h| h.peel_to_commit()).expect("the base head");
+        let stream = git2::Oid::from_str(&self.merge_data().stream_tip)
+            .and_then(|id| repo.find_commit(id))
+            .expect("the stream tip");
+        let signature = repo.signature().expect("a signature");
+        let tree = base.tree().expect("a tree");
+        repo.commit(
+            Some("HEAD"),
+            &signature,
+            &signature,
+            "Merged by hand",
+            &tree,
+            &[&base, &stream],
+        )
+        .expect("the merge commit");
+        self
+    }
+
+    /// GTE-FR-UGRN: the base branch replaces a file with a symbolic link.
+    #[cfg(unix)]
+    pub(crate) fn turning_the_base_file_into_a_link(self, path: &str) -> Self {
+        let file = self.fx.root().join(path);
+        std::fs::remove_file(&file).expect("the file is removed");
+        std::os::unix::fs::symlink("elsewhere", &file).expect("the link is made");
+        super::merge_arrange::commit_everything(&self.fx.repo(), "A link");
+        self
+    }
+
+    /// GTE-FR-UGRN: the base branch holds the file as text again.
+    #[cfg(unix)]
+    pub(crate) fn turning_the_base_link_into_a_file(self, path: &str, content: &str) -> Self {
+        let file = self.fx.root().join(path);
+        std::fs::remove_file(&file).expect("the link is removed");
+        std::fs::write(&file, content).expect("the file is written");
+        super::merge_arrange::commit_everything(&self.fx.repo(), "Text again");
+        self
+    }
+
+    /// GTE-FR-UGRN: the stream's branch is deleted outside the application.
+    pub(crate) fn losing_the_stream_branch(self) -> Self {
+        let name = format!("refs/heads/{}", self.merge_data().stream_branch);
+        self.fx
+            .repo()
+            .find_reference(&name)
+            .and_then(|mut reference| reference.delete())
+            .expect("the branch is deleted");
+        self
+    }
+
     // -- what repairs an obstruction of the apply --------------------------------
 
     /// GTE-FR-CZPM: the update that held the repository update guard has ended.

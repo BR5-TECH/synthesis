@@ -327,8 +327,6 @@ export const STREAM_ERRORS = {
   active: "stream_active",
   /** GRB-FR-JIRD: one merge or update of one repository runs at a time. */
   mergeInProgress: "merge_in_progress",
-  /** GRD-FR-XHSE: a branch moved after the merge was handed off. */
-  mergeBranchMoved: "merge_branch_moved",
   /** GRD-FR-JSBE: a working copy holds uncommitted work, so nothing was applied. */
   mergeDirtySide: "merge_dirty_side",
   /** GRD-FR-JSBE: another merge or update holds the repository. */

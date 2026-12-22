@@ -151,7 +151,8 @@ pub(super) async fn drive<R: tauri::Runtime>(
     }
     match corrected {
         Corrected::Settle(outcome, bound) => settle(app, run, *outcome, bound),
-        Corrected::Stopped => {}
+        // Only a merge run restarts its merge.
+        Corrected::Stopped | Corrected::Restarted => {}
     }
 }
 

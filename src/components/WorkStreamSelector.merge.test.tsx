@@ -424,6 +424,31 @@ describe("the stream's merge run (WSS-FR-OFCU, WSS-FR-DTYB, WSS-FR-RJTN, WSS-FR-
     expect(within(r).getByTestId("stream-merge-w1")).toBeEnabled();
   });
 
+  it("WSS-FR-GBWE, WSS-FR-TKMB: a stream with a failed merge run is not busy, and the author merges it again", async () => {
+    const { r } = await withRun("failed");
+    expect(r.textContent).not.toMatch(/Busy/);
+    for (const action of ["merge", "create-pr", "delete"]) {
+      expect(within(r).getByTestId(`stream-${action}-w1`)).toBeEnabled();
+    }
+    await userEvent.click(within(r).getByRole("button", { name: "Merge stream" }));
+    await userEvent.click(within(r).getByRole("button", { name: "Leave uncommitted" }));
+    await waitFor(() => expect(calls("merge_work_stream")).toHaveLength(1));
+  });
+
+  it("WSS-FR-RWLB: the confirmation of a stream takes the focus to its own row, and not to the first row", async () => {
+    backend([
+      summary({ id: "w0", name: "first" }, { aheadOfBase: 1 }),
+      summary({}, { aheadOfBase: 2 }),
+    ]);
+    renderSelector();
+    const r = await row();
+    within(r).getByRole("button", { name: "Merge stream" }).focus();
+    await userEvent.keyboard("{Enter}");
+
+    await within(r).findByRole("button", { name: "Leave uncommitted" });
+    expect(r.contains(document.activeElement)).toBe(true);
+  });
+
   it("WSS-FR-GBWE: the failed status stays across a reopen until the listing drops the run", async () => {
     const { r } = await withRun("failed");
     expect(within(r).getByTestId("stream-merge-run-w1")).toBeInTheDocument();
@@ -628,7 +653,6 @@ describe("the commit route and the typed refusals (WSS-FR-TQBN, WSS-FR-NPXC, WSS
   });
 
   it.each<[string, string]>([
-    [STREAM_ERRORS.mergeBranchMoved, "moved after the merge was handed off"],
     [STREAM_ERRORS.mergeDirtySide, "holds uncommitted changes"],
     [STREAM_ERRORS.mergeGuardHeld, "holds the repository"],
     [STREAM_ERRORS.mergeApplyFailed, "could not write the merge result"],

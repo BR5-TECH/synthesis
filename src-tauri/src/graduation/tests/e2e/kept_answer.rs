@@ -336,3 +336,49 @@ fn a_kept_merge_escalation_keeps_the_tree_of_its_checks() {
         .expect_dispatch(0, |d| d.part("merge_work").field_is("earlier_checks", late_since(&[])))
         .expect_state(GraduationRunState::Completed);
 }
+
+// GRD-FR-VTQS, GRD-FR-XHSE, GRD-FR-HYUN: a branch that moved while the run was
+// blocked does not take the questions of the kept answer from the author. The
+// merge restarts at the dispatch that carries the answers.
+#[test]
+fn a_kept_merge_escalation_is_asked_before_the_merge_restarts() {
+    conflicted_merge("kept merge escalation, moved tip")
+        .with_merge(as_one_commit())
+        .merge_work_turn(
+            Script::escalates(&["May the tmux tests fail?"])
+                .writes("README.md", "both sides\n")
+                .leaving_its_container_running(),
+        )
+        .run()
+        .expect_kept_answer(true)
+        .moving_the_base_tip()
+        .continued(vec![])
+        .expect_state(GraduationRunState::AwaitingAuthor)
+        .expect_dispatch_count(0)
+        .expect_escalation_questions(&["May the tmux tests fail?"])
+        .expect_restarts(0)
+        .answered(&["Yes."], vec![Script::reports_success(), ready()])
+        .expect_state(GraduationRunState::Completed)
+        .expect_restarts(1)
+        .expect_dispatch_order(&["merge_work", "merge_review"]);
+}
+
+// GRD-FR-VTQS, GRD-FR-XHSE: a kept success is not reviewed on a branch that
+// moved. The merge restarts before the review, with a work turn.
+#[test]
+fn a_kept_merge_success_restarts_when_a_tip_moved() {
+    conflicted_merge("kept merge success, moved tip")
+        .with_merge(as_one_commit())
+        .merge_work_turn(
+            Script::reports_success()
+                .writes("README.md", "both sides\n")
+                .leaving_its_container_running(),
+        )
+        .run()
+        .expect_kept_answer(true)
+        .moving_the_base_tip()
+        .continued(vec![Script::reports_success(), ready()])
+        .expect_state(GraduationRunState::Completed)
+        .expect_restarts(1)
+        .expect_dispatch_order(&["merge_work", "merge_review"]);
+}

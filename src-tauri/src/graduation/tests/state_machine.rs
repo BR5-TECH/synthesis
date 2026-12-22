@@ -39,6 +39,8 @@ fn run_at(state: GraduationRunState) -> GraduationRun {
         steering: Vec::new(),
         live_turn: None,
         pending_permissions: Vec::new(),
+        agent_notes: Vec::new(),
+        follow_ups: Vec::new(),
         blocker: None,
         interruption: None,
         restarted_from_run_id: None,

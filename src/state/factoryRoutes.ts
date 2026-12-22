@@ -1,6 +1,6 @@
 /**
  * The one route function of the Factory surfaces (`FRG-factory-region.md`
- * FRG-FR-SMQR, `INB-decision-inbox.md` INB-FR-MMGR, INB-FR-LFYP,
+ * FRG-FR-SMQR, `INB-decision-inbox.md` INB-FR-MMGR, INB-FR-LFYP, INB-FR-XMNU,
  * `WQU-work-queue.md` WQU-FR-KKBS).
  *
  * Each Factory surface names the place where the author decides, and this
@@ -19,8 +19,11 @@ import { logDebug } from "../logging";
 export type FactoryRoute =
   /** HLE-hld-editor.md: one HLD file, with the gap filter on where asked. */
   | { kind: "hld_file"; path: string; gapFilter?: boolean }
-  /** FRT-factory-run-tab.md: the run tab, on its question, failure, or cost gate view. */
-  | { kind: "run"; runId: string | null; view: "question" | "failure" | "cost_gate" | "run" }
+  /**
+   * FRT-factory-run-tab.md: the run tab, on its question, failure, or cost gate
+   * view. INB-FR-XMNU: `entry` names a note or a follow-up to bring into view.
+   */
+  | { kind: "run"; runId: string | null; view: RunTabView; entry?: string }
   /** RUN-runs.md: the Runs bottom panel. */
   | { kind: "runs_panel" }
   /** RMP-roadmap-proposal.md: the features of a milestone, or of a plan proposal. */
@@ -41,6 +44,9 @@ export type FactoryRoute =
   | { kind: "plan_add"; milestoneId: string | null; itemKind: PlanAddKind }
   /** RMP-FR-VHAE: the full feature view of a feature that is in the plan. */
   | { kind: "plan_feature"; itemId: string };
+
+/** FRT-FR-RMCU: the views the run tab opens on. */
+export type RunTabView = "question" | "failure" | "cost_gate" | "run";
 
 /** WQU-FR-HFMJ: the kinds that **Add…** of the work queue offers. */
 export type PlanAddKind = "feature" | "task" | "defect";
@@ -65,8 +71,11 @@ export interface FactoryRouteTargets {
   openPlanFeature?: (itemId: string) => void;
   /** CRA-FR-TSGD: open the change request tab of the feature of an item, with the item selected. */
   openChangeRequest?: (itemId: string) => void;
-  /** FRT-FR-RMCU: open the run tab of one run, on one view. */
-  openRunTab?: (runId: string, view: "question" | "failure" | "cost_gate" | "run") => void;
+  /**
+   * FRT-FR-RMCU: open the run tab of one run, on one view. INB-FR-XMNU: with
+   * the entry of a note or a follow-up in view, where one is named.
+   */
+  openRunTab?: (runId: string, view: RunTabView, entry?: string) => void;
   /** BTD-FR-ZBAB: open the batch decision of some change requests. */
   openBatch?: (itemIds: string[]) => void;
   /** MGD-FR-WNWC: open the merge decision tab of one task. */
@@ -88,8 +97,10 @@ export function routeFactory(route: FactoryRoute, targets: FactoryRouteTargets):
       return;
     case "run":
       // FRT-FR-RMCU: the run tab, on the view the route names.
-      if (route.runId && targets.openRunTab) targets.openRunTab(route.runId, route.view);
-      else if (route.runId) targets.openRun(route.runId);
+      if (route.runId && targets.openRunTab) {
+        if (route.entry) targets.openRunTab(route.runId, route.view, route.entry);
+        else targets.openRunTab(route.runId, route.view);
+      } else if (route.runId) targets.openRun(route.runId);
       else targets.openRuns();
       return;
     case "runs_panel":

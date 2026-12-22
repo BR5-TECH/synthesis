@@ -9362,7 +9362,23 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   const factory = factoryInvoke(cmd, a);
   if (factory !== NOT_HANDLED) return factory;
   // POD-proof-of-delivery.md: the proof commands of the seeded Factory runs.
-  const factoryRun = factoryRunInvoke(cmd, a, graduationRuns);
+  // RNF-run-notes-and-follow-ups.md: the agent note and follow-up commands.
+  const factoryRun = factoryRunInvoke(cmd, a, graduationRuns, {
+    createDraft: (name, prompt) => {
+      const id = `d-fu-${nextDraftId++}`;
+      const at = new Date().toISOString();
+      const file = primaryFileName(name);
+      const record = { id, name, promptPath: file, status: "active", createdAt: at, updatedAt: at };
+      draftRecords[id] = record;
+      draftFiles[id] = [file];
+      draftBodies[file] = prompt;
+      draftHistories[id] = [];
+      drafts.unshift({ id, name, status: "active", folder: "", updatedAt: at } as any);
+      fireBus("drafts-changed", { draftId: id });
+      return record;
+    },
+    changed: (run) => graduationChanged(run, { keepObservability: true }),
+  });
   if (factoryRun !== NOT_HANDLED) return factoryRun;
   // FLO-flow.md / DMS-delivery-machine-state.md: the delivery plan's state,
   // its overlaps, and the per-machine layout of each scope.

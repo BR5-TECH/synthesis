@@ -89,6 +89,16 @@ describe("routeFactory", () => {
     expect(targets.openRun).not.toHaveBeenCalled();
   });
 
+  it("INB-FR-XMNU: a run route that names an entry gives it to the run tab; with no run tab, the run opens in the Runs panel", () => {
+    const openRunTab = vi.fn();
+    const full = { ...targets, openRunTab } as unknown as FactoryRouteTargets;
+    routeFactory({ kind: "run", runId: "r1", view: "run", entry: "note:n1" }, full);
+    routeFactory({ kind: "run", runId: "r1", view: "run" }, full);
+    expect(openRunTab.mock.calls).toEqual([["r1", "run", "note:n1"], ["r1", "run"]]);
+    go({ kind: "run", runId: "r2", view: "run", entry: "follow_up:f1" });
+    expect(targets.openRun).toHaveBeenCalledWith("r2");
+  });
+
   it("WQU-FR-HFMJ: the add flow keeps the chosen kind; with no add target, the Map shows the milestone", () => {
     const addPlanItem = vi.fn();
     go({ kind: "plan_add", milestoneId: "m1", itemKind: "defect" });

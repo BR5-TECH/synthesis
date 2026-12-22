@@ -28,13 +28,15 @@ pub enum InboxKind {
     BatchStart,
     HldHunk,
     QueueProposal,
+    FollowUp,
     Merge,
     HldGaps,
+    AgentNote,
 }
 
 impl InboxKind {
     /// Each kind, in the order of DIB-FR-WQQN.
-    pub const ALL: [InboxKind; 10] = [
+    pub const ALL: [InboxKind; 12] = [
         Self::RunQuestion,
         Self::FailedRun,
         Self::CostGate,
@@ -43,8 +45,10 @@ impl InboxKind {
         Self::BatchStart,
         Self::HldHunk,
         Self::QueueProposal,
+        Self::FollowUp,
         Self::Merge,
         Self::HldGaps,
+        Self::AgentNote,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -57,8 +61,10 @@ impl InboxKind {
             Self::BatchStart => "batch_start",
             Self::HldHunk => "hld_hunk",
             Self::QueueProposal => "queue_proposal",
+            Self::FollowUp => "follow_up",
             Self::Merge => "merge",
             Self::HldGaps => "hld_gaps",
+            Self::AgentNote => "agent_note",
         }
     }
 
@@ -70,9 +76,10 @@ impl InboxKind {
             | Self::ChangeRequest
             | Self::BatchStart
             | Self::HldHunk
-            | Self::QueueProposal => InboxGroup::Approvals,
+            | Self::QueueProposal
+            | Self::FollowUp => InboxGroup::Approvals,
             Self::Merge => InboxGroup::Merges,
-            Self::HldGaps => InboxGroup::Reminders,
+            Self::HldGaps | Self::AgentNote => InboxGroup::Reminders,
         }
     }
 }
@@ -167,9 +174,11 @@ pub struct InboxInputs<'a> {
 
 /// DIB-FR-RPGJ, DIB-FR-YAIQ, DIB-FR-WQQN, DIB-FR-SHUT: the inbox, in list
 /// order: the union of the items of the inbound adapters. Each source reads,
-/// and no run holds an open tool-form escalation.
+/// no run holds an open tool-form escalation, and no run record holds a note
+/// or a follow-up.
 pub fn derive(inputs: &InboxInputs<'_>) -> Vec<InboxItem> {
     let live = HashMap::new();
-    let sources = AdapterInputs { base: inputs, live_questions: &live };
+    let entries = HashMap::new();
+    let sources = AdapterInputs { base: inputs, live_questions: &live, run_entries: &entries };
     assemble(&sources, &Reads::default()).items
 }

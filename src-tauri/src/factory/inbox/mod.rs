@@ -13,3 +13,7 @@ mod reads;
 mod tests;
 #[cfg(test)]
 mod tests_adapters;
+#[cfg(test)]
+mod tests_follow_up_change_request;
+#[cfg(test)]
+mod tests_run_entries;

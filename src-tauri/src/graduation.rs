@@ -72,6 +72,8 @@ pub mod proof;
 mod queue;
 mod read_failure;
 mod record;
+mod run_notes;
+mod run_notes_commands;
 mod run_progress;
 mod runs;
 mod scheduler;
@@ -118,6 +120,10 @@ pub use queue::{
     require_no_running_graduation, require_unlocked_draft, slot_holders, streams_with_runs,
 };
 pub use record::*;
+pub use run_notes::{record_agent_note, record_follow_up, FollowUpInput};
+#[cfg(test)]
+pub(crate) use run_notes_commands::record_change_request;
+pub use run_notes_commands::*;
 pub use run_progress::{end_with_loop as end_run_progress, PROGRESS_KIND_GRADUATION};
 pub(crate) use runs::load_run_if_present;
 pub use runs::{

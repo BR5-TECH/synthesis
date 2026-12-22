@@ -372,7 +372,7 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
 /* ---------- Ledgers (RTL-FR-KNAT through RTL-FR-XUCR) ---------- */
 .run-ledger { display: flex; flex-direction: column; gap: var(--sp-2); }
 .run-ledger__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
-.run-ledger__head h4 { margin: 0; }
+.run-ledger__head h4 { margin: 0; white-space: nowrap; }
 .run-ledger__meta { color: var(--fg-2); }
 .run-ledger__bar { display: flex; gap: 2px; height: 6px; }
 .run-ledger__bar > span { flex: 1 1 0; border-radius: var(--r-full); background: var(--border-3); }
@@ -432,3 +432,30 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
 .run-ledger__dot[data-state="advisory"] { background: var(--fg-4); }
 .run-ledger__dot[data-state="open"],
 .run-ledger__dot[data-state="unresolved"] { background: var(--warn); }
+
+/* ---------- Agent notes and follow-ups (GRU-FR-LKDU through GRU-FR-VNOS) ----------
+   One entry of a run agent in its ledger. The text wraps, because it is all
+   that the agent said. */
+.run-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-1-5) 0;
+  border-top: 1px solid var(--border-1);
+}
+.run-entry:first-child { padding-top: 0; border-top: none; }
+.run-entry:focus-visible { outline: none; border-radius: var(--r-sm); box-shadow: var(--shadow-focus); }
+.run-entry__line { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); min-width: 0; }
+.run-entry__title { flex: 1 1 0; min-width: 10ch; color: var(--fg-1); font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+.run-ledger p.run-entry__text,
+.run-ledger p.run-entry__description { color: var(--fg-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.run-ledger p.run-entry__description { color: var(--fg-2); }
+.run-entry__meta,
+.run-entry__state { color: var(--fg-2); }
+.run-entry__actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); }
+.run-entry__actions:empty { display: none; }
+.run-ledger p.run-entry__refusal { color: var(--danger); }
+
+/* GRU-FR-PKUH, GRU-FR-JVPU: a busy button stays focusable and reads as off. */
+.run-entry .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }

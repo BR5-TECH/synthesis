@@ -207,6 +207,30 @@ pub fn answer(
     Some(if delivered { Delivery::ToTheWaitingCall } else { Delivery::ToThePhaseThatAsked })
 }
 
+/// NAT-FR-BZUF, PFU-FR-CIBH: the refusal where the run record cannot take a
+/// note or a follow-up now. It never fails the turn.
+pub const RECORD_FAILED: &str = "The application could not record this now. Put it in your answer.";
+
+fn level_word(level: crate::tools::author_tools::NoteLevel) -> &'static str {
+    match level {
+        crate::tools::author_tools::NoteLevel::Info => "info",
+        crate::tools::author_tools::NoteLevel::Warning => "warning",
+    }
+}
+
+fn kind_word(kind: crate::tools::author_tools::FollowUpKindArg) -> &'static str {
+    match kind {
+        crate::tools::author_tools::FollowUpKindArg::Task => "task",
+        crate::tools::author_tools::FollowUpKindArg::Defect => "defect",
+    }
+}
+
+/// RNF-FR-TJVW: take one of `limit` places, or `false` where none is left.
+fn take_one(count: &std::sync::atomic::AtomicUsize, limit: usize) -> bool {
+    use std::sync::atomic::Ordering;
+    count.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| (n < limit).then_some(n + 1)).is_ok()
+}
+
 /// GXD-FR-NCCQ: the author desk of one dispatch of a run.
 pub struct GraduationAuthorDesk<R: tauri::Runtime> {
     pub app: tauri::AppHandle<R>,
@@ -218,6 +242,13 @@ pub struct GraduationAuthorDesk<R: tauri::Runtime> {
     /// PSS-FR-JFCB: the question wait read before the dispatch.
     pub wait: Duration,
     pub clock: WaitClock,
+    /// RNF-FR-MJFJ: the turn kind and the pass that a note or a follow-up
+    /// of this turn records.
+    pub turn_kind: &'static str,
+    pub pass: u32,
+    /// RNF-FR-TJVW: the notes and the follow-ups this turn recorded.
+    notes: std::sync::atomic::AtomicUsize,
+    follow_ups: std::sync::atomic::AtomicUsize,
 }
 
 impl<R: tauri::Runtime> GraduationAuthorDesk<R> {
@@ -235,11 +266,31 @@ impl<R: tauri::Runtime> GraduationAuthorDesk<R> {
             origin,
             wait: Duration::from_millis(wait_ms),
             clock: WaitClock::default(),
+            turn_kind: origin.decision_turn(run.is_merge()),
+            pass: run.pass(),
+            notes: Default::default(),
+            follow_ups: Default::default(),
         })
     }
 
     fn persist(&self, op: &str) {
         let _ = runs::save_live_fields(&self.app, &self.run_id, op);
+    }
+
+    /// NAT-FR-RIGL, PFU-FR-DLHJ: a refused call, with the level or the kind.
+    fn refused_for(&self, tool: &str, reason: &str, kind: &str) {
+        logging::log_warn(
+            &self.app,
+            &BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "graduation agent tool call refused",
+            log_fields! {
+                "run_id" => self.run_id.clone(),
+                "tool" => tool,
+                "reason" => reason,
+                "kind" => kind,
+            },
+        );
     }
 
     fn log_refusal(&self, reason: &str) {
@@ -456,6 +507,71 @@ impl<R: tauri::Runtime> AuthorDesk for GraduationAuthorDesk<R> {
             },
         );
         Some(view)
+    }
+
+    fn notify(
+        &self,
+        level: crate::tools::author_tools::NoteLevel,
+        text: String,
+    ) -> Result<String, String> {
+        use crate::tools::author_tools::{NoteLevel, NOTES_PER_TURN, NOTE_LIMIT_TEXT};
+        if !take_one(&self.notes, NOTES_PER_TURN) {
+            self.refused_for("notify_author", "turn_limit", level_word(level));
+            return Err(NOTE_LIMIT_TEXT.to_string());
+        }
+        let level = match level {
+            NoteLevel::Info => AgentNoteLevel::Info,
+            NoteLevel::Warning => AgentNoteLevel::Warning,
+        };
+        super::run_notes::record_agent_note(
+            &self.app,
+            &self.run_id,
+            level,
+            text,
+            self.turn_kind,
+            self.pass,
+        )
+        .map(|note| note.id)
+        .map_err(|_| {
+            // RNF-FR-TJVW: an entry that was not recorded uses no place.
+            self.notes.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+            RECORD_FAILED.to_string()
+        })
+    }
+
+    fn propose_follow_up(
+        &self,
+        follow_up: crate::tools::author_tools::FollowUpArgs,
+    ) -> Result<String, String> {
+        use crate::tools::author_tools::{
+            FollowUpKindArg, FOLLOW_UPS_PER_TURN, FOLLOW_UP_LIMIT_TEXT,
+        };
+        if !take_one(&self.follow_ups, FOLLOW_UPS_PER_TURN) {
+            self.refused_for("propose_follow_up", "turn_limit", kind_word(follow_up.kind));
+            return Err(FOLLOW_UP_LIMIT_TEXT.to_string());
+        }
+        let input = super::run_notes::FollowUpInput {
+            kind: match follow_up.kind {
+                FollowUpKindArg::Task => FollowUpKind::Task,
+                FollowUpKindArg::Defect => FollowUpKind::Defect,
+            },
+            title: follow_up.title,
+            description: follow_up.description,
+            reason: follow_up.reason,
+        };
+        super::run_notes::record_follow_up(
+            &self.app,
+            &self.run_id,
+            input,
+            self.turn_kind,
+            self.pass,
+        )
+        .map(|follow_up| follow_up.id)
+        .map_err(|_| {
+            // RNF-FR-TJVW: an entry that was not recorded uses no place.
+            self.follow_ups.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+            RECORD_FAILED.to_string()
+        })
     }
 
     fn refused(&self, tool: &str) {

@@ -106,6 +106,54 @@ describe("what the region puts in the timeline", () => {
     }
   });
 
+  it("GRU-FR-LKDU, GRU-FR-HFOJ: the Agent notes stand below the escalation and above the Escalations log, and the Follow-ups below the notes", async () => {
+    const region = await serve(
+      makeRun("r1", "working", {
+        checkpoint: {
+          changedPaths: ["src/a.ts"],
+          decisions: [
+            { question: "Which unit?", answer: "Record", origin: "work", pass: 1 } as never,
+          ],
+        },
+        agentNotes: [
+          { id: "n1", level: "warning", text: "A risk.", turnKind: "work", pass: 1, at: "2026-09-06T09:05:00Z", state: "new" },
+        ],
+        followUps: [
+          {
+            id: "f1",
+            kind: "defect",
+            title: "A defect",
+            description: "d",
+            reason: "r",
+            turnKind: "work",
+            pass: 1,
+            at: "2026-09-06T09:05:00Z",
+            state: "proposed",
+          },
+        ],
+      } as never),
+    );
+    const side = region.querySelector(".run-timeline__side") as HTMLElement;
+    const order = [
+      "graduation-changes",
+      "graduation-agent-notes",
+      "graduation-follow-ups",
+      "graduation-escalations-log",
+    ].map((id) => within(side).getByTestId(id));
+    for (let at = 1; at < order.length; at += 1) {
+      expect(
+        order[at - 1].compareDocumentPosition(order[at]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    expect(screen.getAllByTestId("graduation-agent-notes")).toHaveLength(1);
+  });
+
+  it("GRU-FR-LKDU, GRU-FR-HFOJ: a run with no note and no follow-up shows neither list", async () => {
+    await serve(makeRun("r1", "working"));
+    expect(screen.queryByTestId("graduation-agent-notes")).toBeNull();
+    expect(screen.queryByTestId("graduation-follow-ups")).toBeNull();
+  });
+
   it("RTL-FR-GJAC, GRU-FR-DRXO: the proof line stands in the entry of the proof", async () => {
     await serve(
       makeRun("r1", "proving", {

@@ -308,6 +308,13 @@ describe("an escalation's question block (GEA-graduation-escalation-answering.md
     expect(horizontal).toEqual(["auto", "auto"]);
   });
 
+  it("GEA-FR-DPTT: in its card of the run timeline the block starts at the left edge", () => {
+    const timeline = sheet("components/graduation-timeline.css");
+    const block = blocksFor(timeline, ".run-tl__question .graduation__escalation")[0];
+    expect(decl(block, "margin")).toBe("0");
+    expect(decl(block, "max-width")).toBeNull();
+  });
+
   it("GEA-FR-JEOX, GEA-FR-SXXB: the reason disclosure is set at the caption size in the quieter tone", () => {
     const reason = blocksFor(style(), ".discussion-questions__reason")[0];
     expect(decl(reason, "font-size")).toBe("var(--fs-ui-xs)");

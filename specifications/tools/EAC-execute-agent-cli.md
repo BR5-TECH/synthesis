@@ -84,8 +84,29 @@ DurableActivity {
   at:                string,     // RFC 3339 UTC, when the activity arrived
   channel:           "stdout" | "stderr" | "executor",
   kind:              SafeActivityKind,
-  summary:           string      // one masked line of at most 300 characters; 40960 for `milestone` (EAC-FR-ZNBD)
+  summary:           string,     // one masked line of at most 300 characters; 40960 for `milestone` (EAC-FR-ZNBD)
+  turn:              string,     // one opaque value for each call of this tool
+  text:              string | null,       // EAC-FR-BAQS
+  parent_call_id:    string | null,       // the call that started the subagent it belongs to
+  call:              CallFacts | null,    // EAC-FR-XVPD
+  detail:            CallDetail | null    // EAC-FR-CNAK
 }
+
+CallFacts {
+  id:        string,                      // the vendor's own ID of the call
+  event:     "started" | "ended" | "backgrounded" | "settled",
+  tool:      string | null,
+  title:     string | null,               // the description the agent gave
+  target:    string | null,               // one line: the command, the path, or the query
+  outcome:   "ok" | "failed" | "stopped" | null,
+  exit_code: integer | null,
+  added:     integer | null,              // lines of an edit
+  removed:   integer | null,
+  shell:     bool,                        // true for a shell command
+  protocol:  bool                         // true for a call that is no work of the task
+}
+
+CallDetail { input: CutText | null, output: CutText | null, patch: CallPatch | null }
 
 SafeActivityKind =
     "started" | "message" | "milestone" | "tool_call" | "tool_result" | "command"
@@ -97,7 +118,7 @@ DurableOutputAck =
   | { ok: false, failure: { code, message } }   // the sink could not store it
 ```
 
-`DurableActivity` has no payload field. The kinds `invocation`, `task`, `reasoning`, and `unrecognized` are never delivered to a durable sink.
+`CutText` and `CallPatch` are those of `../core/GRS-graduation-run-log-storage.md`. `DurableActivity` has no payload field. The kinds `invocation`, `task`, `reasoning`, and `unrecognized` are never delivered to a durable sink.
 
 ### The served tools
 
@@ -526,13 +547,19 @@ InteractiveProcess {   // owned by the caller until it ends
 47. **EAC-FR-OFIV** The `work_result` document admits exactly one `WorkResult` with closed field sets: `checks`, at most 64 entries of a non-blank `name` of at most 128 code points, a non-blank `command` of at most 1024, a boolean `finished`, an integer or null `exit_status`, an optional integer `waived_by` of at least 1, and an optional boolean `carried`; and an optional non-blank `no_checks_reason` of at most 1024.
 47. **EAC-FR-UEFX** The `work_result` document states the shape alone. It admits every integer `exit_status`, a `finished` of `false`, and an empty `checks` without `no_checks_reason`, and it admits no escalation. The rules of the check gate (`../ai/GRL-graduation-loop.md` GRL-FR-CPXI) stay with the caller, which applies them after the turn ends.
    - *Why:* A CLI that validates the result prompts the agent again on a mismatch, so a schema that required exit status 0 would push an honest non-zero status to a false 0.
-48. **EAC-FR-VSNM** A caller may additionally require that a run be **kept**. Where it supplies a `durable_output` sink, the executor hands that sink **every observed activity of a safe kind** (EAC-FR-DWGS), in the order observed, as a `DurableActivity` carrying the instant, the channel, the kind, and the one-line summary. Each activity carries a `record_id` the executor assigns once and repeats on every retry of that same activity, which is what lets a sink refuse a duplicate rather than store one.
+48. **EAC-FR-VSNM** A caller may additionally require that a run be **kept**. Where it supplies a `durable_output` sink, the executor hands that sink **every observed activity of a safe kind** (EAC-FR-DWGS), in the order observed, as a `DurableActivity` carrying the instant, the channel, the kind, the one-line summary, and the optional fields of the contract surface. Each activity carries a `record_id` the executor assigns once and repeats on every retry of that same activity, which is what lets a sink refuse a duplicate rather than store one.
 49. **EAC-FR-CXUE** The durable sink's **acknowledgement is mandatory**. An activity is not accounted for until the sink answers `ok`, and the executor does not report the call as complete while any activity is unacknowledged. A sink may take its time: the executor applies **bounded backpressure** to the reader by waiting for the answer, and it never drops, truncates, or skips an activity. The activity sink of EAC-FR-32 is unaffected and stays best-effort and non-blocking.
 50. **EAC-FR-DUTR** A sink that answers a **typed failure** ends the run's durable delivery there. The executor cancels the container through the path EAC-FR-25 already honours, stops delivering, and returns `DurableOutputFailed` carrying that failure, so the caller learns that the record is incomplete rather than receiving a turn that looks finished over activity nobody kept. It is never launched around and never retried silently.
 51. **EAC-FR-FKCN** **Everything a durable sink receives is masked first.** EAC-FR-29's one rule is applied before an activity is handed on, so no credential value, no session identity the executor assigned or was asked to resume, and no login directory in either spelling reaches the sink in any spelling. The executor reads no vendor session-state directory (EAC-FR-31), so no model transcript reaches it either. There is no second rule here and no path out of this tool that is masked on other terms.
 52. **EAC-FR-RLIW** The executor **stores nothing itself and knows no run identifier**. It reports what happened; which piece of work the record belongs to is the sink's, exactly as it already is for the activity sink (per `../core/AGV-agent-activity.md` AGV-FR-03). A call supplying no `durable_output` sink is the call it would have been before one existed: the process outcome, the response, the captured streams, and the generated argument vector are identical.
 53. **EAC-FR-DWGS** The durable sink receives an activity **only where its kind is a safe kind**: `started`, `message`, `milestone`, `tool_call`, `tool_result`, `command`, `file_change`, `retry`, `usage`, `finished`, `error`, or `diagnostic`. A `finished` activity of the executor channel is delivered after the run ends and before the call is reported as complete (EAC-FR-THUT).
-54. **EAC-FR-IRKZ** An activity of the kind `invocation`, `task`, `reasoning`, or `unrecognized` is **never delivered to a durable sink**. `DurableActivity` has no payload field, so the verbatim event, the serialized task, the generated invocation, and every full tool argument and result stay out of it. The activity sink of EAC-FR-32 still receives every kind unchanged.
+54. **EAC-FR-IRKZ** An activity of the kind `invocation`, `task`, `reasoning`, or `unrecognized` is **never delivered to a durable sink**. `DurableActivity` has no payload field, so the verbatim event, the serialized task, and the generated invocation stay out of it. What a call ran and what came back reach it as the bounded detail of EAC-FR-CNAK alone. The activity sink still receives every kind.
+54. **EAC-FR-XVPD** The vendor's descriptor reads the **facts of a call** from each event that starts, ends, moves to the background, or settles one, in the shape of `CallFacts`. A vendor event that holds several blocks gives the durable sink one activity for each block, in their order. The activity sink of EAC-FR-32 still receives one activity for each line.
+54. **EAC-FR-BAQS** The `text` of a `message` activity holds the whole text of the agent with its line breaks, at most 4096 characters, where the summary does not hold all of it. A cut text ends with an ellipsis.
+54. **EAC-FR-CNAK** The **detail** of a call holds its input, its output, and the patch of an edit. Each is read from the whole masked line, masked again once it is decoded, and is at most 64 KiB. A longer text keeps its start and its end, a longer patch keeps its start and at most 2000 lines, and each says that it was cut.
+    - *Why:* The end of an output is where a failed test run says what failed.
+54. **EAC-FR-MMBY** In a `target`, a path inside the execution directory stands relative to that directory.
+54. **EAC-FR-IACL** A protocol agent turn (EAC-FR-NBVE) delivers no `call`, no `detail`, and no `parent_call_id`.
 56. **EAC-FR-HRTK** Where the turn kind is `work`, `review`, `merge_work`, or `merge_review` and the launch is a Docker, dev container, or sandbox launch of a CLI vendor, the executor **attaches the served tools**: the milestone tools of `MLT-milestone-tool.md`, bound to one milestone state for this launch alone. A `semantic_rebase` turn, a `pr_maintenance` turn, and a protocol agent turn attach none.
 56. **EAC-FR-KQQR** Where such a launch's request also carries an `author_desk`, the served tools also hold the **author tools** `escalate_to_user` (`ESU-escalate-to-user-tool.md` ESU-FR-PPLP) and `read_decisions` (`RDC-read-decisions-tool.md`), bound to that desk.
 56. **EAC-FR-MGZO** The milestone state of a launch starts as the request's `milestone_seed`, or as an empty list with no `now` where the seed is null. The executor stores no state between launches.

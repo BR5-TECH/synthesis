@@ -21,8 +21,8 @@ Reconciling a work stream with the branch it was created from, in both direction
 12. **GRB-FR-DZQE** At handoff the application builds the **merge snapshot**, a Git commit object. Its tree is the Git merge of the two pinned tips with diff3 conflict markers written into every path Git could not merge. Its parents are the pinned base tip and the pinned stream tip. Neither branch moves when it is built.
 13. **GRB-FR-RMQC** The application keeps the snapshot reachable under the private ref `refs/synthesis/merge/<run-id>` and removes that ref when the run ends. Until a merge is applied, no branch, no live worktree and no ref other than the private ref and the merge worktree's scratch branch is written.
 14. **GRB-FR-FPYA** The handoff creates the **merge run** in the state `queued` and returns `conflicted` with the run id and the conflicted paths. The run records the merge data of `GRD-graduation.md`: stream and base branch, pinned tips, merge base, snapshot commit, publication, changed paths, unresolved paths, conflicts. The guard is then released and the queue is offered a dispatch.
-15. **GRB-FR-BXEJ** The **pinned tips** are the base tip and the stream tip at handoff. Before each dispatch the application verifies that both equal the branch tips. A pull run verifies its local branch alone (per `GRD-graduation.md` GRD-FR-XHSE). A moved tip ends the run `failed` with the typed `merge_branch_moved` and writes no branch and no worktree.
-16. **GRB-FR-VNKX** Continue and the answer to an escalation of a merge run verify both pinned tips first. A moved tip refuses the request with `merge_branch_moved`; nothing changes, and no branch and no worktree is written.
+15. **GRB-FR-BXEJ** The **pinned tips** are the base tip and the stream tip at handoff, or at the latest merge restart. Before each dispatch the application verifies that both equal the branch tips. A pull run verifies its local branch alone (per `GRD-graduation.md` GRD-FR-XHSE). A moved tip restarts the merge on the current tips and carries the work of the run (GRD-FR-KCZW, GRD-FR-BHHZ), and writes no branch and no live worktree.
+16. **GRB-FR-VNKX** Continue and the answer to an escalation of a merge run are accepted where a pinned tip moved. The dispatch that follows verifies the tips and restarts the merge. The request itself writes no branch and no worktree.
 17. **GRB-FR-KOGU** The **merge worktree** is a linked worktree the run owns, at `short_data_dir()/g/<run-id>/mw/`, registered under the name `<run-id>-mw`, on the scratch branch `synthesis/merge-run/<run-id>`, seeded from the merge snapshot. Work turns run there. Neither live branch and neither live worktree is written before approval.
 18. **GRB-FR-LTVI** A `merge_work` turn runs in the merge worktree with `merge-work.md`. It resolves the unresolved paths and may change any other path needed to reconcile the merge. The repository is mounted read-only as for every work turn (per `../tools/EAC-execute-agent-cli.md` EAC-FR-FNFV), and no `/rebase` mount is supplied.
 19. **GRB-FR-SRNW** A `merge_review` turn runs in a fresh session, a correction turn of `../ai/GRL-graduation-loop.md` GRL-FR-QKDC excepted, in a throwaway review checkout derived from the merge worktree, with the snapshot commit as base commit (per `../ai/GRL-graduation-loop.md` GRL-FR-YKRI), and with `merge-review.md`. It is read-only except build and test output.
@@ -32,7 +32,7 @@ Reconciling a work stream with the branch it was created from, in both direction
 23. **GRB-FR-JQFO** Continue after `pass_budget_exhausted` adds two passes, keeps the merge worktree and the snapshot, and dispatches the run at once on the stream and the project slot it kept. A merge turn that escalates pauses the run in `awaiting_author` on the terms of GRB-FR-LADU, and the answers reach the phase that asked.
 23. **GRB-FR-VTLQ** Every merge run turn is bounded by the graduation stage and total time limits (per `PSS-project-settings-storage.md` PSS-FR-HVSM, PSS-FR-RKTW). A merge run that spends its total time rests `awaiting_author` with `total_time_limit`, keeps the stream, the slot, the merge worktree and the snapshot. Its Continue resets the used total time alone. The semantic rebase turn takes the stage limit alone.
 24. **GRB-FR-CWLD** The **apply step** runs only after a `ready` review. It takes the repository update guard and then performs these steps in this order: it verifies both pinned tips, derives the result tree from the merge worktree, checks that no conflict marker stands in an unresolved path, verifies that both sides are clean, and applies the tree on the recorded publication.
-25. **GRB-FR-ZEPB** A successful apply makes the run `completed` and records the merge result: `published` as `uncommitted` or `commit`, the merge commit id where committed, and the merged paths. It writes one `commit` record to the run log. Moved tips at apply end the run `failed` with `merge_branch_moved` and write nothing.
+25. **GRB-FR-ZEPB** A successful apply makes the run `completed` and records the merge result: `published` as `uncommitted` or `commit`, the merge commit id where committed, and the merged paths. It writes one `commit` record to the run log. Moved tips at apply restart the merge (GRB-FR-BXEJ), and the apply writes nothing.
 26. **GRB-FR-HUTP** An apply that finds a side dirty, the guard held, or fails rests the run `blocked` with the code `merge_dirty_side`, `merge_guard_held` or `merge_apply_failed`. The run resumes at the phase `apply` and spends no new turn. Continue retries the apply.
 27. **GRB-FR-NSAY** Conflict markers left in an unresolved path make the apply step handle the result as a `revise` verdict with one `critical` finding. Discard, pause, failure and a non-ready review leave both branches and both worktrees unchanged.
 28. **GRB-FR-ASWC** The result of a merge reaches the base branch on the publication the request names, for a clean merge and for a ready merge run alike: `{ kind: "uncommitted" }` leaves the result in the base worktree unstaged, and `{ kind: "commit", message }` creates one commit holding it. There is no default and no implicit commit.
@@ -75,6 +75,7 @@ Reconciling a work stream with the branch it was created from, in both direction
 ```text
 check_merge(stream_id, publication)               → MergeCheckOutcome | MergeFailure
 verify_merge_tips(run_id)                         → () | MergeBranchMoved
+restart_merge(run_id)                             → MergeRestartOutcome | MergeRestartFailure
 apply_merge(run_id)                               → MergeApplyOutcome | MergeApplyFailure
 release_merge_run(run_id)                         → ()
 
@@ -118,11 +119,20 @@ MergeApplyOutcome =
     { kind: "applied", published, commit?, merged_paths }
 
 MergeApplyFailure =
-    MergeBranchMoved { branch, expected, actual }
+    MergeBranchMoved { branch, expected, actual }   // the merge restarts
   | MergeDirtySide { paths }     // run rests blocked, merge_dirty_side
   | MergeGuardHeld               // run rests blocked, merge_guard_held
   | MergeApplyFailed { paths }   // run rests blocked, merge_apply_failed
   | MarkersRemain { paths }      // handled as a revise verdict (GRB-FR-NSAY)
+
+MergeRestartOutcome =
+    { kind: "restarted", snapshot, carried_commit, redo_paths }
+  | { kind: "already_merged" }
+
+MergeRestartFailure =
+    BranchUnreadable { branch }    // run ends failed, merge_branch_moved
+  | UnsupportedConflict            // run ends failed, unsupported_conflict
+  | RestartFailed { reason }       // run rests blocked, merge_restart_failed
 
 UpdateRequest {
   stream_id,
@@ -167,9 +177,9 @@ attempt. The update record keeps `StreamMergeConflict` instead, which holds the
 path and the two side changes and no container path (per `WKS-work-streams.md`
 WKS-FR-ZKUP).
 
-Typed errors surfaced to the author by `WKS-work-streams.md`, which holds the whole list: `unsupported_conflict`, `stream_dirty`, `base_dirty`, `base_not_checked_out`, `merge_in_progress`, `merge_branch_moved`, `stale_base_revision`, `update_attempts_exhausted`, `update_in_progress`, `update_cancelled`.
+Typed errors surfaced to the author by `WKS-work-streams.md`, which holds the whole list: `unsupported_conflict`, `stream_dirty`, `base_dirty`, `base_not_checked_out`, `merge_in_progress`, `stale_base_revision`, `update_attempts_exhausted`, `update_in_progress`, `update_cancelled`.
 
-Block codes of a merge run at the apply step: `merge_dirty_side`, `merge_guard_held`, `merge_apply_failed` (GRB-FR-HUTP). Rest reason after the pass budget: `pass_budget_exhausted` (GRB-FR-TGAZ). Rest reason after the total time limit: `total_time_limit` (GRB-FR-VTLQ).
+Block codes of a merge run at the apply step: `merge_dirty_side`, `merge_guard_held`, `merge_apply_failed` (GRB-FR-HUTP). Block code of a merge restart: `merge_restart_failed` (per `GRD-graduation.md` GRD-FR-LXXH). Rest reason after the pass budget: `pass_budget_exhausted` (GRB-FR-TGAZ). Rest reason after the total time limit: `total_time_limit` (GRB-FR-VTLQ).
 
 ## Non-functional requirements
 - The comparison reads path names and object ids rather than file contents, and reads a blob only for a path both sides changed.

@@ -57,8 +57,6 @@ export function refusalText(text: string): string {
       "This stream is the active worktree. Open another worktree first.",
     [STREAM_ERRORS.mergeInProgress]:
       "This repository is already merging or updating a stream.",
-    [STREAM_ERRORS.mergeBranchMoved]:
-      "The stream branch or the base branch moved after the merge was handed off. Nothing was written to either branch. Start the merge again.",
     [STREAM_ERRORS.mergeDirtySide]:
       "A working copy of the stream or of the base branch holds uncommitted changes, so the merge could not be applied. Nothing was written.",
     [STREAM_ERRORS.mergeGuardHeld]:

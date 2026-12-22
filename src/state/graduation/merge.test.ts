@@ -12,16 +12,19 @@
 import { describe, expect, it } from "vitest";
 
 import { makeMergeRun, makeQueue, makeRun } from "../../test/graduationFixtures";
+import type { GraduationMergeRestart } from "../../types/graduation";
 import { matchesText } from "../graduationRail";
 import { blockerStatement } from "./blockers";
+import { holdsItsQueue, runsRemovedByDiscard } from "./cascade";
 import { defaultCommitMessage } from "./standingWork";
 import {
   failureStatement,
   fateByPath,
   isMergeRun,
   mergeProvenanceLine,
+  mergeRestartSentence,
   mergeResultSentence,
-  MERGE_BRANCH_MOVED_STATEMENT,
+  MERGE_BRANCH_GONE_STATEMENT,
   publicationSentence,
   runTitle,
   shortCommit,
@@ -137,7 +140,7 @@ describe("stages and state words (GRU-FR-YSTV)", () => {
           failure: { code: "merge_branch_moved", message: "raw", retryable: false },
         }),
       ),
-    ).toBe(MERGE_BRANCH_MOVED_STATEMENT);
+    ).toBe(MERGE_BRANCH_GONE_STATEMENT);
   });
 });
 
@@ -219,14 +222,82 @@ describe("paths, results and failures (RTL-FR-BOGV, GRU-FR-JRMA, GRU-FR-DBUS, GR
     }
   });
 
-  it("GRU-FR-QMWX, GRU-FR-EMNV: merge_branch_moved reads the same as a failure and as a refusal", () => {
+  it("GRU-FR-DBUS: a restart that failed says that Continue tries it again, and names no apply", () => {
+    const statement =
+      blockerStatement(
+        makeMergeRun("m1", "blocked", {
+          blocker: { code: "merge_restart_failed", message: "raw", clearsBy: "", attempt: 1 },
+        }),
+      ) ?? "";
+    expect(statement).toMatch(/A branch moved, and the application could not restart the merge/);
+    expect(statement).toMatch(/Nothing was written to either branch/);
+    expect(statement).toMatch(/Continue tries the restart again/);
+    expect(statement).not.toMatch(/apply/);
+  });
+
+  it("GRU-FR-JRMA: a base branch that already held the stream says that nothing was written", () => {
+    const result = { published: "already_merged" as const, commit: null, mergedPaths: [] };
+    const run = makeMergeRun("m1", "completed", { merge: { result } });
+    expect(mergeResultSentence(run)).toBe(
+      "main already held editor-work, so nothing was written.",
+    );
+    expect(outcomeStatement(run)).toBe(mergeResultSentence(run));
+  });
+
+  it("GRU-FR-SUVY: the restart sentence reads from the latest restart", () => {
+    const restart = (over: Partial<GraduationMergeRestart>): GraduationMergeRestart => ({
+      at: "2026-09-06T10:00:00Z",
+      pass: 1,
+      previousBaseTip: "a",
+      previousStreamTip: "b",
+      baseTip: "a",
+      streamTip: "b",
+      redoPaths: [],
+      ...over,
+    });
+    const said = (...restarts: GraduationMergeRestart[]) =>
+      mergeRestartSentence(makeMergeRun("m1", "working", { merge: { restarts } }));
+
+    expect(said()).toBeNull();
+    expect(mergeRestartSentence(makeRun("r1", "working"))).toBeNull();
+    expect(said(restart({ streamTip: "c" }))).toBe(
+      "“synthesis/stream/editor-work” got new commits, so the merge restarted on them and kept its earlier work.",
+    );
+    expect(said(restart({ baseTip: "c", redoPaths: ["x"] }))).toContain("1 path is done again.");
+    expect(said(restart({ baseTip: "c", streamTip: "d" }))).toMatch(
+      /^“main” and “synthesis\/stream\/editor-work” got new commits/,
+    );
+    const twice = said(restart({ baseTip: "c", redoPaths: ["x"] }), restart({ streamTip: "d" }));
+    expect(twice).toMatch(/^“synthesis\/stream\/editor-work” got/);
+    expect(twice).toMatch(/It restarted 2 times\.$/);
+    expect(twice).not.toMatch(/done again/);
+  });
+
+  it("GRU-FR-HKBD, GRU-FR-CLFA: a failed merge run holds no queue, so its discard removes no run", () => {
+    const failed = makeMergeRun("m1", "failed", { dispatched: true });
+    const behind = makeRun("r2", "queued");
+    expect(holdsItsQueue(failed)).toBe(false);
+    expect(runsRemovedByDiscard(makeQueue([failed, behind]), failed)).toEqual([]);
+    expect(holdsItsQueue(makeMergeRun("m1", "blocked"))).toBe(true);
+  });
+
+  it("GRU-FR-QMWX: a conflict that needs Git says so and names no code", () => {
+    const failed = makeMergeRun("m1", "failed", {
+      failure: { code: "unsupported_conflict", message: "raw", retryable: false },
+    });
+    expect(failureStatement(failed)).toMatch(/Settle that conflict with Git/);
+    expect(failureStatement(failed)).toMatch(/Nothing was written to either branch/);
+    expect(failureStatement(failed)).not.toMatch(/unsupported_conflict|raw/);
+  });
+
+  it("GRU-FR-QMWX: merge_branch_moved reads the same as a failure and as a short form", () => {
     const failed = makeMergeRun("m1", "failed", {
       failure: { code: "merge_branch_moved", message: "raw", retryable: false },
     });
-    expect(failureStatement(failed)).toBe(MERGE_BRANCH_MOVED_STATEMENT);
-    expect(graduationErrorMessage("merge_branch_moved")).toBe(MERGE_BRANCH_MOVED_STATEMENT);
+    expect(failureStatement(failed)).toBe(MERGE_BRANCH_GONE_STATEMENT);
+    expect(graduationErrorMessage("merge_branch_moved")).toBe(MERGE_BRANCH_GONE_STATEMENT);
     expect(graduationErrorMessage("Error: merge_branch_moved")).toBe(
-      MERGE_BRANCH_MOVED_STATEMENT,
+      MERGE_BRANCH_GONE_STATEMENT,
     );
     // A draft run's failure keeps the backend's own message.
     expect(

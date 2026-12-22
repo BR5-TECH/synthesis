@@ -47,7 +47,7 @@ Where the author answers work that has stopped to ask them something. A graduati
 29. **GEA-FR-THNY** The draft is held in memory for the life of the running application, is written to no preference and no backend operation, and no draft of one run is ever read for another.
 30. **GEA-FR-MRDK** A merge run's escalation is answered in the run region exactly as any run's escalation is: GEA-FR-BVMQ, GEA-FR-XTUE and GEA-FR-VWQH hold for it without change, and the draft is keyed by the run's id. A merge run's **Submit** invokes `answer_graduation_escalation` once with the whole ordered set.
 31. **GEA-FR-WQZH** A merge run's escalation additionally names the **affected paths** as `merge.unresolvedPaths` of the run, as project-relative paths rather than as a count, and the **publication choice** of `merge.publication`: the result is left uncommitted in the base worktree, or it is committed under the author's message. Both are read from the run and are read text on the terms of GEA-FR-UIEA. The message renders as escaped text.
-32. **GEA-FR-HBCF** A merge run's escalation that the backend refuses with `merge_branch_moved` is rendered on the terms of GEA-FR-TEMG: the refusal says a branch moved and that nothing was written, every entered answer stays, and every question stays reachable.
+32. **GEA-FR-HBCF** The answers to a merge run's escalation are accepted also where a branch moved after the questions were asked. The block closes as for every accepted set, and the run states the restart of the merge (per `GRU-graduation-runs.md` GRU-FR-SUVY).
 
 ## Non-functional requirements
 - The dialog holds no state that survives the application, so nothing here needs migration and a relaunch loses only what was never sent.

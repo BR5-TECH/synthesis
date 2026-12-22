@@ -76,7 +76,7 @@ import { ChecksNotPassedRest } from "./checksRest";
 import { PlanRestNotice } from "./planRest";
 import { RunEscalationForm } from "./escalation";
 import { EscalationsLog } from "./escalationsLog";
-import { MergePublication, MergeResult } from "./merge";
+import { MergePublication, MergeRestartLine, MergeResult } from "./merge";
 import { RunPathLists } from "./changeSet";
 import { ConflictsLedger } from "./conflictsLedger";
 import type { MergeStep } from "./passStrip";
@@ -280,6 +280,7 @@ export function RunRegion({
       )}
       {/* GRU-FR-NWEC: the publication choice a merge run holds. */}
       <MergePublication run={run} />
+      <MergeRestartLine run={run} />
       {/* GRU-FR-PFBY: a queued direct run whose pinned branch is not checked
           out says which branch it waits for. */}
       {targetHoldStatement(run) && (

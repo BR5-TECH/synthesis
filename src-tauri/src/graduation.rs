@@ -98,9 +98,9 @@ pub use landings::*;
 pub use live_turn::{LiveBackend, LiveTurn, PendingPermission, SteeringEntry};
 pub use logs::{GraduationLogIndexes, GraduationLogStream};
 pub use merge_run::{
-    enqueue_merge_run, merge_title, pull_title, reclaim_ended_merge_run, GraduationMergeData,
-    GraduationMergeResult, MergePublished, MergeRunRequest, PullMergeSubject, PullSource,
-    MERGE_PASS_BUDGET,
+    archive_failed_merges, enqueue_merge_run, merge_title, pull_title, reclaim_ended_merge_run,
+    GraduationMergeData, GraduationMergeResult, MergePublished, MergeRestart, MergeRunRequest,
+    PullMergeSubject, PullSource, MERGE_PASS_BUDGET,
 };
 pub(crate) use merge_run::{log_merge_boundary, MergeBoundary};
 pub use observability::{
@@ -229,6 +229,34 @@ pub fn reclaim_ended_runs<R: tauri::Runtime>(app: &tauri::AppHandle<R>, queue: &
         // OCR-FR-FJFI: and what an ended rework run owns.
         reclaim_ended_rework_run(app, run);
     }
+    release_streams_of_failed_merges(app, queue);
+}
+
+/// GRD-FR-XAUK: a `failed` merge run holds no stream (GRD-FR-PUFC), so a stream
+/// whose record still names one is released.
+fn release_streams_of_failed_merges<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    queue: &GraduationQueue,
+) {
+    let failed = queue
+        .runs
+        .iter()
+        .filter(|run| run.is_merge() && run.state == GraduationRunState::Failed)
+        .map(|run| run.id.as_str())
+        .collect();
+    let released = crate::streams::release_streams_of(app, &failed);
+    if released == 0 {
+        return;
+    }
+    logging::log_info(
+        app,
+        &BUFFER,
+        &[Domain::Backend],
+        "graduation released streams that failed merge runs still held",
+        log_fields! { "streams" => released as i64 },
+    );
+    crate::streams::announce_changed(app, &queue.project_key);
+    scheduler::dispatch_pending(app);
 }
 
 /// GRD-FR-XVUD: the runs no loop stands behind are moved to `interrupted`.

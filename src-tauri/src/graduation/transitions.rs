@@ -17,8 +17,7 @@ pub fn transition<R: tauri::Runtime>(
     // what answers that, not the copy in hand: a turn is driven from a thread of
     // its own, so a run the author discarded while it ran is terminal on disk
     // and still `working` here (GRD-FR-EWTN). A `failed` run alone moves once
-    // more, to `discarded`, because it holds its queue until the author discards
-    // it (GRD-FR-RKWQ).
+    // more, to `discarded`, because the author discards it (GRD-FR-RKWQ).
     if has_ended(run.state, next) {
         return Ok(());
     }
@@ -63,7 +62,8 @@ pub fn transition<R: tauri::Runtime>(
 
     // GRD-FR-BNTC: a run that has stopped holding its queue releases it, and
     // the stream's record is cleared with it (WKS-FR-JQJA). A run that rests
-    // keeps both: only `completed` and `discarded` free a queue. The release
+    // keeps both: only the end of a run frees a queue, and a `failed` run frees
+    // it for a merge run and a PR summary run alone (GRD-FR-PUFC). The release
     // comes after the save below, so a save that fails leaves the stream held
     // as the stored run still holds it.
     let releases = held_queue && !run.holds_queue();
@@ -89,9 +89,8 @@ pub fn transition<R: tauri::Runtime>(
         super::exchange_cleanup::delete_run_exchange_branch(app, run);
     }
     events::announce_queue(app, run);
-    // GRD-FR-UESX: a run that is completed or discarded can leave its queue
-    // idle, and an idle queue's sandbox VM stops (EAC-FR-LQRI). A `failed` run
-    // holds its queue, so it leaves nothing idle.
+    // GRD-FR-UESX: a run that ended and holds its queue no more can leave the
+    // queue idle, and an idle queue's sandbox VM stops (EAC-FR-LQRI).
     if next.is_terminal() && !run.holds_queue() {
         idle_sandbox::stop_sandbox_if_idle(app, run);
     }

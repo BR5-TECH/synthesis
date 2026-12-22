@@ -116,7 +116,7 @@ fn the_first_queue_read_reclaims_what_an_ended_merge_run_left() {
     conflicted_merge("relaunch after a failure")
         .with_merge(as_one_commit())
         .run()
-        .moving_the_base_tip()
+        .losing_the_stream_branch()
         .driving_the_merge(Vec::new())
         .expect_state(GraduationRunState::Failed)
         .stranding_what_the_run_owned()

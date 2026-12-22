@@ -86,12 +86,12 @@ impl QueueIndexEntry {
     /// GRD-FR-BNTC: whether this run holds its queue (see
     /// `GraduationRun::holds_queue`).
     pub fn holds_queue(&self) -> bool {
-        holds_queue_in(self.state, self.dispatched, self.pr_summary)
+        holds_queue_in(self.state, self.dispatched, self.pr_summary || self.merge)
     }
 
     /// GRD-FR-KKKN: whether this run holds a project slot.
     pub fn holds_slot(&self) -> bool {
-        holds_slot_in(self.state, self.dispatched, self.pr_summary)
+        holds_slot_in(self.state, self.dispatched, self.pr_summary || self.merge)
     }
 }
 

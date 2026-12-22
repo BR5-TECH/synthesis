@@ -162,9 +162,6 @@ pub fn continue_graduation_run<R: tauri::Runtime>(
         );
         return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: {}", run.state.as_str()).into());
     }
-    // GRD-FR-XHSE: a merge run does not resume over a branch that moved. The
-    // check comes first, so a refusal changes nothing.
-    continue_rest::refuse_moved_tips(&app, &run)?;
     // OPU-FR-THOZ … OPU-FR-TZBD: a plan rest is checked and cleared on its own
     // terms, and its Continue resets no pass budget (OPU-FR-EUZU).
     let plan_rest =
@@ -353,7 +350,7 @@ pub fn unarchive_graduation_run<R: tauri::Runtime>(
     set_archived(&app, &run_id, false)
 }
 
-fn set_archived<R: tauri::Runtime>(
+pub(super) fn set_archived<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run_id: &str,
     archived: bool,
@@ -419,8 +416,6 @@ pub fn answer_graduation_escalation<R: tauri::Runtime>(
         );
         return Err(ERR_RUN_STATE_NOT_PERMITTED.to_string());
     };
-    // GRD-FR-XHSE: answering resumes the run, so a moved tip refuses it first.
-    continue_rest::refuse_moved_tips(&app, &run)?;
     // An ordered set covering every question and nothing else. A set that does
     // not cover them all records nothing.
     let mut positions: Vec<u32> = answers.iter().map(|a| a.position).collect();

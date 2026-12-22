@@ -50,6 +50,7 @@ export const TERMINAL_RUN_STATES: readonly GraduationRunState[] = [
  * GRD-FR-BNTC: the states in which a run holds its queue. A run holds it from
  * its first dispatch until it is completed or discarded, so a run at rest holds
  * it as a run at work does, and a failed run holds it until it is discarded.
+ * `holdsItsQueue` names the kinds of run that a failure frees.
  */
 export const QUEUE_HOLDING_STATES: readonly GraduationRunState[] = [
   "working",
@@ -466,13 +467,27 @@ export interface GraduationMergeConflict {
 export interface GraduationMergeResult {
   /**
    * Whether the result was left uncommitted, committed, or — for a pull run's
-   * rebase — replayed onto the upstream (GRD-FR-PRBZ).
+   * rebase — replayed onto the upstream (GRD-FR-PRBZ). `already_merged` is a
+   * run whose base branch got the stream some other way (GRD-FR-YQXE).
    */
-  published: "uncommitted" | "commit" | "rebased";
+  published: "uncommitted" | "commit" | "rebased" | "already_merged";
   /** The merge commit, where the publication committed, or the rebased tip. */
   commit?: string | null;
   /** Project-relative. */
   mergedPaths: string[];
+}
+
+/** GRD-FR-SQXC: one restart of the merge on the tips that stood then. */
+export interface GraduationMergeRestart {
+  at: string;
+  /** The pass that follows the restart. */
+  pass: number;
+  previousBaseTip: string;
+  previousStreamTip: string;
+  baseTip: string;
+  streamTip: string;
+  /** Project-relative: the paths that lost the work of the run. */
+  redoPaths: string[];
 }
 
 /**
@@ -497,6 +512,8 @@ export interface GraduationMergeData {
   /** The paths Git could not merge. */
   unresolvedPaths: string[];
   conflicts: GraduationMergeConflict[];
+  /** GRD-FR-SQXC: oldest first. A record without the field reads as none. */
+  restarts?: GraduationMergeRestart[];
   /** Written when the merge is applied (GRD-FR-AQNW). */
   result?: GraduationMergeResult | null;
   /** GRD-FR-PLSB: present on a pull run alone. */

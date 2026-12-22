@@ -230,6 +230,8 @@ pub(super) fn merge_data_for(
         changed_paths: snapshot.changed_paths.clone(),
         unresolved_paths: snapshot.unresolved_paths.clone(),
         conflicts: snapshot.conflicts.clone(),
+        restarts: Vec::new(),
+        carried_commit: None,
         result: None,
         pull: None,
         openspec_gate: false,

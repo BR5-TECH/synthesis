@@ -374,10 +374,11 @@ fn the_boundaries_of_a_merge_run_are_recorded_without_content() {
     }
 }
 
-// GLG-FR-QNLC, GRB-FR-BXEJ, GRD-FR-XHSE: a refused tip check is a record of level
-// `WARN` with the outcome `merge_branch_moved`.
+// GLG-FR-QNLC, GRB-FR-BXEJ, GRD-FR-XHSE: a tip check that finds a moved tip is a
+// record of level `INFO` with the outcome `merge_branch_moved`, and the restart
+// that follows is a record of its own. Neither carries file content.
 #[test]
-fn a_refused_tip_check_is_a_warning_with_the_typed_outcome() {
+fn a_moved_tip_and_its_restart_are_two_records() {
     use crate::logging::{Domain, LogLevel};
     let fx = Fixture::new();
     fx.allow_execution();
@@ -388,17 +389,42 @@ fn a_refused_tip_check_is_a_warning_with_the_typed_outcome() {
 
     let run = fx.drive(&run, ScriptedDispatch::new(vec![settling(), Turn::ready()]));
 
+    assert_eq!(run.state, GraduationRunState::Completed, "{run:?}");
+    let of = |outcome: &str| -> Vec<crate::logging::LogRecord> {
+        diagnostics(&run_id).into_iter().filter(|r| outcome_of(r) == Some(outcome)).collect()
+    };
+    for (outcome, boundary) in [("merge_branch_moved", "tip_check"), ("restarted", "restart")] {
+        let records = of(outcome);
+        assert_eq!(records.len(), 1, "{outcome}");
+        assert_eq!(records[0].level, LogLevel::Info);
+        assert!(records[0].domains.contains(&Domain::Ai));
+        assert!(records[0].domains.contains(&Domain::Backend));
+        assert_eq!(records[0].fields["boundary"], boundary);
+    }
+    assert_eq!(of("restarted")[0].fields["redo_paths"], 0);
+}
+
+// GLG-FR-QNLC, GRD-FR-LXXH: a restart that ends the run is a warning that names
+// its cause.
+#[test]
+fn a_restart_that_ends_the_run_is_a_warning() {
+    let fx = Fixture::new();
+    fx.allow_execution();
+    let stream = conflicted_stream(&fx);
+    let (run_id, _) = handed_off(&fx, &stream, StreamMergePublication::Uncommitted);
+    let name = format!("refs/heads/{}", stream.branch);
+    fx.repo().find_reference(&name).unwrap().delete().unwrap();
+
+    let run = fx.drive(&fx.reload(&run_id), ScriptedDispatch::new(Vec::new()));
+
     assert_eq!(run.state, GraduationRunState::Failed);
-    let refused: Vec<crate::logging::LogRecord> = diagnostics(&run_id)
+    let ended: Vec<crate::logging::LogRecord> = diagnostics(&run_id)
         .into_iter()
-        .filter(|r| outcome_of(r) == Some("merge_branch_moved"))
+        .filter(|r| r.fields.get("boundary").is_some_and(|b| b == "restart"))
         .collect();
-    assert_eq!(refused.len(), 1);
-    assert_eq!(refused[0].level, LogLevel::Warn);
-    assert!(
-        refused[0].domains.contains(&Domain::Ai) && refused[0].domains.contains(&Domain::Backend)
-    );
-    assert_eq!(refused[0].fields["boundary"], "tip_check");
+    assert_eq!(ended.len(), 1);
+    assert_eq!(ended[0].level, crate::logging::LogLevel::Warn);
+    assert_eq!(outcome_of(&ended[0]), Some("merge_branch_moved"));
 }
 
 // GLG-FR-QNLC: an apply that cannot proceed is recorded with its blocker code as

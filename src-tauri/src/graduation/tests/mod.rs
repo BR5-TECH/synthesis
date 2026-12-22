@@ -68,6 +68,8 @@ mod merge_logs;
 mod merge_passes;
 mod merge_prompts;
 mod merge_records;
+mod merge_restart_edges;
+mod merge_restart_run;
 mod merge_run;
 mod merge_specs_review;
 mod milestone_prompts;

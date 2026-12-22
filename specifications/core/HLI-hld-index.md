@@ -1,6 +1,7 @@
 # HLD index
 
 **Spec code:** `HLI`
+**HLD:** FA-1, FA-9
 
 ## Intent
 The backend that reads the HLD of a project and links it to the delivered work. The HLD is one or more Markdown files in the repository that state the target state of the system. Each feature of the HLD has a stable ID that the author chooses. This module finds the features in the HLD files, traces each feature to the plan items that cite it and to their change requests, runs, and commits, and keeps a **gap analysis** up to date: the features with no plan item and no specification, the features whose text changed after their plan items were approved, and the specifications that name no HLD feature. The HLD changes often, so the gap analysis is a reminder for the author. It never pauses the work and never blocks an item. Out of scope: the editing of the HLD, which is an ordinary discussion with hunks (`../tools/PPC-propose-prompt-changes-tool.md`), and the plan, which `DSR-delivery-source.md` owns.

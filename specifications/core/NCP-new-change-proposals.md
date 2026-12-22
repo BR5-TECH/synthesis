@@ -1,6 +1,7 @@
 # New change proposals
 
 **Spec code:** `NCP`
+**HLD:** OS-4
 
 ## Intent
 The persistence home for a **split** of an OpenSpec change: an agent proposes, one at a time, the new changes that take over parts of a change that grew too big, and the author accepts, rejects, or discusses each of them. It is the decomposition of a draft (per `DCP-draft-change-proposals.md` DCP-FR-VQWK through DCP-FR-TRPW) for a change: one proposal at a time, nothing created until the author accepts, and only the author ends the split. A new change lives on the same work stream as the change it comes from, so the changes apply and merge together: accepting a proposal writes the new change folder in the stream's working copy and commits it on the stream branch. The original change is not edited, deleted, or archived by a split. The author trims it through edit proposals (per `CEP-change-edit-proposals.md`), and confirming the split records which changes took over and closes the split. Out of scope: composing a proposal, which is `../tools/PNC-propose-new-change-tool.md`'s; the card and its controls, which are `../ui/OCW-openspec-change-workspace.md`'s; deciding by tool, which is `../tools/DCE-decide-change-edits-tool.md`'s; and a split on a worktree that is not a stream, which holds no proposal.

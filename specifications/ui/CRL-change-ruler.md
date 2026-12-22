@@ -1,6 +1,7 @@
 # Change ruler
 
 **Spec code:** `CRL`
+**HLD:** ST-4
 
 ## Intent
 The change ruler is a thin column on the right of a scrolled comparison, next to its scrollbar. It shows where in the whole document the changes are: green for an addition, red for a removal. A reader of a long comparison sees at a glance how many changes there are and where they are, also when the changes are far outside the visible part. A click on the ruler takes the reader to that place. One ruler serves every surface that shows changes in a scroller: the Diff tab (`DFV-diff-viewer.md` DFV-FR-EQOM), the in-place review of a proposal (`DCR-draft-change-review.md` DCR-FR-BQNL), and the reading pane of an OpenSpec change, with its version comparison (`OCW-openspec-change-workspace.md` OCW-FR-ZOQJ). Each of those surfaces decides which of its rows are changes and of which kind; this spec decides how the ruler places, draws, and acts on them. Out of scope: the native scrollbar, which the ruler does not change, and the marking of the changes inside the content.

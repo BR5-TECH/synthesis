@@ -1,6 +1,7 @@
 # GitHub delivery plan
 
 **Spec code:** `GDP`
+**HLD:** FA-12, FA-13, DL-1
 
 ## Intent
 The backend that reads and writes the project's delivery plan when its source is a GitHub Project (per `DSR-delivery-source.md`). The plan is the issues on the selected Project board, with their sub-issue hierarchy, their milestones, their blocked-by relations, their assignees, and the Project's `Status` field. GitHub is the plan's one source of truth: each edit the architect makes on the canvas goes to GitHub at once, and no local copy of the plan is ever written back. The module keeps a per-machine read cache so that the plan opens fast and offline. All tracker access goes through one tracker adapter, so another tracker can take GitHub's place later. The adapter sends a request again after a temporary failure, with a random wait, so that a batch of writes survives a rate limit. It never sends a create twice where GitHub can have made the issue, so a retry makes no duplicate. Out of scope: which source is active, which belongs to `DSR-delivery-source.md`; the rules of an item's state, which belong to `FDL-flow-delivery.md`; the overlaps, which belong to `FOA-flow-overlap-analysis.md`; the per-machine layout and overlay, which belong to `DMS-delivery-machine-state.md`; the claim of a ready task, which belongs to `GPP-github-polling.md`; Project fields other than `Status`, and comments; and any write of assignees.

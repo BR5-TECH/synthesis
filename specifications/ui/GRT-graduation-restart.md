@@ -1,6 +1,7 @@
 # Graduation restart
 
 **Spec code:** `GRT`
+**HLD:** GR-5
 
 ## Intent
 Starting a new run over the input a discarded run captured. A restart answers the prompt the discarded run captured, on a work stream the author chooses at the moment they take it, and leaves the discarded run exactly as it stands. It is offered from the discarded run's row and from its region, it confirms before it invokes anything, and both runs afterwards say what they are to each other. Out of scope: the rail the control stands in, which is `GRH-graduation-history.md`'s; what either run renders once selected, which is `GRU-graduation-runs.md`'s; and the run record a restart creates, which is `../core/GRD-graduation.md`'s.

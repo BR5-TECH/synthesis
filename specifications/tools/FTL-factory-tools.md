@@ -1,6 +1,7 @@
 # Factory tools
 
 **Spec code:** `FTL`
+**HLD:** FA-9, FA-14
 
 ## Intent
 The tools that a Factory agent uses in a Factory discussion (per `../core/FDS-factory-discussions.md`). The three HLD read tools belong to the agent of every discussion, so that each agent can compare the HLD with the plan. They are the Factory operations that the desktop uses, seen from an agent: the agent reads the state of the Factory, the decision inbox, the HLD, the spend, and the facts of a run, and it proposes changes to the work queue and the start of ready items. The author decides each proposal. The one write that needs no decision is a pause of new runs, because a pause only lowers risk. Out of scope: an approval, the creation of an ad-hoc item, a start, a resume, an autonomy level, a limit, the merge of a pull request, and a write to a main branch. No tool of this set can do them, and no other tool of the conversation loop can do them either.

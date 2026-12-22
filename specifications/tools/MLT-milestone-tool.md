@@ -1,6 +1,7 @@
 # Milestone tool
 
 **Spec code:** `MLT`
+**HLD:** GR-4
 
 ## Intent
 The milestone tool is how a graduation agent tells the author where its turn stands. The application serves it to the agentic CLI of the turn through the agent MCP endpoint (`../core/AME-agent-mcp-endpoint.md`), so the agent reports its plan with a tool call and not with text that it must remember to write. Each call gives the whole milestone list. A milestone can hold **items**, the steps inside it, and an item can name the review findings and the merge conflicts that it settles. The agent can change its plan at any time, and the state counts each change of the outline as a **revision**. A resumed call reads the list back and continues it. The application records each accepted list as one `milestone` activity, and the run region draws the newest one (per `../ui/GRU-graduation-runs.md`). The list is for display only and decides nothing about the run.

@@ -1,6 +1,7 @@
 # Factory orchestrator
 
 **Spec code:** `FOR`
+**HLD:** FA-3, FA-4, FA-5, FA-6, FA-8, FA-13, FA-15, FA-16, FA-17, FA-18
 
 ## Intent
 The Factory orchestrator is the deterministic code in the core that decides when approved work may start. It keeps the approval of each feature and each change request, the link from each plan item to its change request, runs, and task branch, the ad-hoc items that the author adds with no plan item, the autonomy level, and the pause. From these and the delivery plan it computes the status of each item, and it gives the eligible change requests to the run queue of `GRD-graduation.md`. It is not an AI agent, and it never runs an agent. The desktop, the Factory tools of agents (`../tools/FTL-factory-tools.md`), and a remote client call the same operations, so each one obeys the same rules. Out of scope: how a run executes (`GRD-graduation.md`), the HLD index (`HLI-hld-index.md`), the decision inbox (`DIB-decision-inbox.md`), and spend and limits (`SPL-spend-and-limits.md`).

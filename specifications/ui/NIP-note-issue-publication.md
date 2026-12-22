@@ -1,6 +1,7 @@
 # Note issue publication
 
 **Spec code:** `NIP`
+**HLD:** GH-1
 
 ## Intent
 The modal that **moves** a note out of the project and into a GitHub issue. A note is often a task that has outgrown the project: a gap, a follow-up, or a bug that somebody else must pick up. In a project with a GitHub Project integration, the author publishes the note as an issue of the publication repository, as a root issue or as a sub-issue of an open parent, with a Type, a milestone, and labels. When the issue exists, the note is deleted with its reminder and its discussion, so one piece of work has one home. The modal opens from the **Publish to GitHub** entry of a note row (`NTS-notes.md` NTS-FR-FYUJ) and reuses the dialog, list, and parent rules of the draft publication chooser (`NAW-new-artifact.md`). Out of scope: an attempt record, a publication marker, a retry or recovery state, and any history of the publication, which draft publication alone keeps; assignees, GitHub Project fields, and issue state; publishing the note's discussion; keeping the note after publication; and the token, the remote, and the metadata lists, which `../core/GHP-github-publication.md` owns.

@@ -1,6 +1,7 @@
 # Factory region
 
 **Spec code:** `FRG`
+**HLD:** FA-5, FA-10, FA-11
 
 ## Intent
 The Factory region is the first content of the Dashboard (per `DSH-dashboard.md`). It shows the author the state of the Factory on one surface: how approved work starts, what the Factory spent against the limit, the line from the HLD to merged work, the milestones and their releases, what waits for the author, and the work queue. The Factory Floor discussion docks beside it, so the author can drive the Factory in text or by voice while the region shows the result. The region decides nothing on its own: each decision is a click of the author, sent to the core as one Factory operation. Out of scope: the phone surfaces, a forecast of cost or time, and a Factory tab of its own.

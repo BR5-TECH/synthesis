@@ -1,6 +1,7 @@
 # Server application service
 
 **Spec code:** `SAS`
+**HLD:** TM-1, TM-2, TM-3, TM-4, TM-5, TM-6
 
 ## Intent
 The authenticated application half of the Synthesis server. It owns identity, membership, project access control, and the project-scoped application data — Drafts and Conversations — that a remote client reads through the relay. It exists so that a project, a Draft, and a Conversation have one server-side owner, one access-control model, and one REST contract, no matter which worker or client reaches them. The service is arranged as a hexagon: the domain and the ports hold the rules, an in-memory adapter holds the records of V1, and a durable adapter replaces that adapter later without a change to the REST contract. Out of scope: the WebSocket protocol, the relay frames and the relay state machine, which belong to `SRB-server-relay-boundary.md`, `RSN-remote-session.md`, and `WSK-websocket.md`; the desktop application, which keeps its local storage and reaches none of these endpoints in V1.

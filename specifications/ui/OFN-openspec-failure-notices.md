@@ -1,6 +1,7 @@
 # OpenSpec failure notices
 
 **Spec code:** `OFN`
+**HLD:** OS-1
 
 ## Intent
 A **failure notice** is the one way the frontend states an OpenSpec failure. Each failure class of `../core/OFP-openspec-failure-policy.md` has one behaviour, so each class has one set of actions here, and each failure code has one sentence, wherever the author meets it: in the change workspace, in a start dialog, in a run region, on a stream row, or on the Spec Map. Beside our sentence, the author can open the CLI's own messages, which say exactly what OpenSpec found. Out of scope: the classification itself and the content of the diagnostics, which are `../core/OFP-openspec-failure-policy.md`'s; the frame of each surface around the notice, which is that surface's spec; the OpenSpec section of Project settings, which is `SET-project-settings.md`'s; and the refusal texts that agent tools give to a model, which the backend fixes.

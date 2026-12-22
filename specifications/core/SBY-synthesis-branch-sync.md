@@ -1,6 +1,7 @@
 # Synthesis branch sync
 
 **Spec code:** `SBY`
+**HLD:** DR-1, DR-8
 
 ## Intent
 Keeps the `synthesis` branch (`SBS-synthesis-branch-storage.md`) current. Changes to notes and committed project configuration are committed to `synthesis` in the hidden worktree after each save and pushed to the remote. A draft stays on the machine until a decision of the author, so unfinished text is never published. The work runs in the background, is debounced, and is best effort. A failure never blocks or fails an action of the author. It shows a quiet status and is retried. When Git cannot merge a diverged remote branch, the conflict stays for ordinary Git handling. The application never forces a push and never picks a version. Out of scope: the status control in the top chrome (`../ui/SSC-synthesis-status-chrome.md`) and the first move of content to the branch (`SBM-synthesis-migration.md`).

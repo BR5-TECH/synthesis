@@ -1,6 +1,7 @@
 # Specification map inspector
 
 **Spec code:** `SMI`
+**HLD:** DL-4
 
 ## Intent
 The inspector is the reading pane of the specification map. It shows everything the map knows about the selected node — its place in the hierarchy, its summary, its completeness, its children, its dependencies, and what needs attention — and it holds the actions that start work from that node. This spec owns the inspector of the Specifications lens of the Map tab (`SMP-specification-map.md`), its placement, its content, and its navigation actions. The **Delivered by** list and the **Plan work** action it hosts are specified in `SDL-specification-delivery-links.md`.

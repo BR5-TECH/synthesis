@@ -1,6 +1,7 @@
 # Run pull request
 
 **Spec code:** `RPR`
+**HLD:** FA-18, ST-1, ST-3, ST-5, OS-5
 
 ## Intent
 A run of a work stream ends in a pull request. When the author starts the implementation of a change, the run records the branch that is checked out at that moment as its **target branch**. When the run completes, the application archives the OpenSpec changes on the stream branch, pushes the stream branch and creates one pull request from the stream branch to the target branch. The pull request replaces the local merge of a stream into its base branch. The application reads the state of the pull request (open, merged or closed) and shows it on the run. When the pull request merges, the application removes the stream. When it closes without a merge, the stream stays. A project that cannot make a pull request ends a run with a push only, and the run says why in a typed note. Out of scope: how a run works (`GRD-graduation.md`), how a stream is stored (`WKS-work-streams.md`), the author's own pull request window (`../ui/CPR-create-pull-request.md`), and the GitHub operations themselves (`GTC-git.md`).

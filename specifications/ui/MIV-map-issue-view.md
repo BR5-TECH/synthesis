@@ -1,6 +1,7 @@
 # Map issue view
 
 **Spec code:** `MIV`
+**HLD:** DL-1
 
 ## Intent
 The issue view is the large view of one item of the Delivery lens (`MDL-map-delivery-lens.md`). It looks like the issue page of a ticket system such as GitHub, Jira, or Linear: the title and the full rich body in a main column, and the fields of the issue in a sidebar. An issue body holds long Markdown, code, Gherkin scenarios, and diagrams, so the view is large enough to read them and renders them as rich text. Every edit of the selected item is available in it, so the architect reads and changes an issue in one place.

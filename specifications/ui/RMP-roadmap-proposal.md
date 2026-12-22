@@ -1,6 +1,7 @@
 # Roadmap proposal
 
 **Spec code:** `RMP`
+**HLD:** FA-2, FA-3
 
 ## Intent
 The roadmap proposal is the Decompose stage of the Factory (FA-2, FA-3). A planning agent reads the HLD, the specifications, and the plan, and proposes releases, milestones, and features. Each feature cites the HLD features that it delivers. The author reads the proposal as a roadmap, in a tab of its own, and decides each feature: accept, reject, discuss, or move it to another milestone. A large feature with stories and scenarios opens in a full feature view, where the author reads the whole feature before the decision. The proposal is a plan proposal of `../core/MPR-map-plan-proposals.md`, so the rows, their edits, and their decisions are the ones the Map tab uses. Out of scope: task planning, which the change request tab does (per `CRA-change-request-approval.md`), and a write to the plan that the author did not accept.

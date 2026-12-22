@@ -1,6 +1,7 @@
 # Remote session
 
 **Spec code:** `RSN`
+**HLD:** RM-1, RM-3, RM-6
 
 ## Intent
 The session half of the relay: how a remote client is bound to one running IDE, and what the relay holds about that binding while it lasts. An author who is away from the machine reaches the IDE from a phone, so the phone registers once against a QR code the IDE shows, receives an opaque connection handle, and then holds an authenticated session through which encrypted application traffic passes. This specification owns the `remote_session` capability: the registration exchange, the handle and its lifecycle, worker exposure and project discovery, worker replacement, reconnect, relay restart, delivery failure, protocol reset, and the end-to-end encryption the relay carries but never opens. The frames that express all of it, and the endpoints that carry them, are `WSK-websocket.md`'s. Out of scope: the mobile application and its interface; relay-side user authentication, user storage, project ownership, collaboration membership, and application authorization; any inspection, validation, decryption, or authorization of an application payload; high availability, several relay instances, inter-relay forwarding, shared coordination storage, and session migration; and the semantics of the application operations the encrypted payloads carry.

@@ -1,6 +1,7 @@
 # Graduation loop logging
 
 **Spec code:** `GLG`
+**HLD:** GR-4
 
 ## Intent
 What the loop writes to a run's two persisted log streams, and how every record it writes is attributed. Each agent turn carries a durable activity sink bound to the run, the turn's producer, and the turn's pass. The loop writes its own observability records to the structured stream. Each record names the phase and the pass it belongs to, redaction happens before persistence rather than after it, and a record is not accounted for until the sink has acknowledged it durably. A persistence failure ends the turn and rests the run. Out of scope: the streams themselves and their storage, which are `../core/GRS-graduation-run-log-storage.md`'s and `../core/GRD-graduation.md`'s; the normalization and masking of the activity, which are `../tools/EAC-execute-agent-cli.md`'s; and the live agent-output stream, which is `../core/AGV-agent-activity.md`'s.

@@ -1,6 +1,7 @@
 # Specification consistency
 
 **Spec code:** `SPC`
+**HLD:** none
 
 ## Intent
 The check that keeps the specification corpus referable. Every requirement in this project is named by identifier from Rust and TypeScript comments, from test names, and from other specifications, and that web of references is the only thing tying the code to the reasons it exists. A reference stops resolving the moment a spec is renamed, an identifier is retired, or a requirement moves to another spec — and because nothing reads those references, the break is silent and permanent. This check reads them. It is what makes the structural rules the `analyst` skill states — one well-formed spec code per spec, codes unique across the corpus, every identifier carrying its own spec's code, every citation resolving — enforceable rather than advisory. Out of scope: judging whether a requirement is well written, whether a test that names a requirement actually verifies it, or whether a citation names the *right* requirement; the check answers only whether the identifier exists. It edits nothing, and it proposes no correction for what it reports.

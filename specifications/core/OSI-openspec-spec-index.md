@@ -1,6 +1,7 @@
 # OpenSpec spec index
 
 **Spec code:** `OSI`
+**HLD:** DL-4, OS-1
 
 ## Intent
 In OpenSpec mode the specification map (per `../ui/SMP-specification-map.md`) shows the project's own OpenSpec specifications and not a demo index. This module builds that index from the reads of `OSM-openspec-mode.md`: the live capabilities and their requirements, put in groups by the first segment of the capability id; a chip for each active change on each capability that it touches, in the active worktree and on every live work stream; and the result of one strict validation as the completeness of each requirement. The architect then sees in one place what the live specifications hold, which of them are not valid, and which changes are about to alter them. OpenSpec records no dependency between capabilities and no organization of the author, so the index holds neither. Out of scope: the rendering of the map, which is the map specs' own; any write; the index of a project that is not in OpenSpec mode, which stays the demo index of `../ui/SMP-specification-map.md` SMP-FR-HWIC; and a cache of the index beyond the map session.

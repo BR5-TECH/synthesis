@@ -1,6 +1,7 @@
 # Taskfile
 
 **Spec code:** `TSK`
+**HLD:** none
 
 ## Intent
 The repository's single list of the commands a person or an agent runs by hand. One `Taskfile.yaml` at the repository root names them, and `task <name>` runs each one with the working directory, the dependencies, and the failure behaviour written down rather than remembered. It exists because the commands that matter — bundle the desktop application for this machine, build every container image the repository defines, check the format and the lints of every Rust crate, run every verification lane before opening a pull request — differ per host, per directory, and per image, and a developer or an agent that assembles them by hand assembles them differently each time. The task file holds the command; the specification that owns each command holds its meaning, and the task file restates neither. Out of scope: cross-compilation of the desktop application, which no task performs and which a later specification adds if it is ever wanted; publication of any artifact, which stays with the deliberate steps `AVI-agent-vendor-images.md` AVI-FR-09 and the release workflow of `CIP-ci-pipeline.md` CIP-FR-24 define; and the pull-request pipeline itself, which runs its lanes from `.github/workflows/ci.yml` and reads no task file.

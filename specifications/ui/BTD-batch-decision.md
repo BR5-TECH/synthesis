@@ -1,6 +1,7 @@
 # Batch decision
 
 **Spec code:** `BTD`
+**HLD:** FA-5, FA-6
 
 ## Intent
 The modal where the author starts approved change requests (per `docs/HLD.md` FA-5). At the level **Batch**, one decision starts a group of approved change requests; at **Step by step**, the same modal starts one. The modal shows what the author needs to decide with known facts only: the spend so far against the limit, the concurrency, the pass budget, the agents of each change request, when each one starts, and the overlaps between them. It shows no forecast of cost or time. Only the author's click starts runs: no agent can start them (per `docs/HLD.md` FA-14). Out of scope: the start dialog of a single draft outside the Factory, which stays `GSD-graduation-start-dialog.md`.

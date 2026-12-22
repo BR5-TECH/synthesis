@@ -1,6 +1,7 @@
 # OpenSpec plan updates
 
 **Spec code:** `OPU`
+**HLD:** OS-3
 
 ## Intent
 A **plan update** is how an apply run (per `OCR-openspec-change-runs.md`) asks the author to change the plan of its change: the proposal, the deltas, the design, or the tasks. The apply agent must not edit those files in place, because the author owns the plan. An apply agent that finds the plan wrong, or a review that finds it wrong, gives the author a reason, questions, and edits of the planning files. The author answers and decides them in the change discussion, where voice, personas, and the decide tool already work, and the run continues on the plan the author accepted. The run's own work stays apart from the author's plan commit, so the review and the commit of the run see only what the run did. Out of scope: an ordinary escalation of an apply run, which stays the escalation of `GXD-graduation-execution.md`; the change discussion surface, which is `../ui/OCW-openspec-change-workspace.md`'s; the question block, which is `../ui/DQA-discussion-question-answering.md`'s; and the turn instructions, which are `../ai/GRL-graduation-loop.md`'s.

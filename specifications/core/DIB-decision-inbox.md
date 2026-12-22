@@ -1,6 +1,7 @@
 # Decision inbox
 
 **Spec code:** `DIB`
+**HLD:** FA-7
 
 ## Intent
 The backend of the decision inbox: one list of everything in the Factory that waits for the author. It holds run questions, failed runs, the cost gate, features and change requests to approve, approved work to start, follow-ups that run agents propose, merges, HLD hunks, queue proposals of agents, warnings of run agents, and the HLD gap reminder. The list puts first what blocks work. Each source feeds the list through one **inbound adapter**, so a new source of decisions adds one adapter and changes no other. The list is derived from the modules that own each decision, so it is never a second source of truth: the author decides an item where the work is, and the item leaves the list because its source changed. The desktop and the phone read the same list.

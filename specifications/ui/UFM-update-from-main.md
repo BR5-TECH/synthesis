@@ -1,6 +1,7 @@
 # Update from main
 
 **Spec code:** `UFM`
+**HLD:** ST-5
 
 ## Intent
 A feature branch falls behind the default branch of the remote while the author works on it. The local default branch is not a reliable base, because nothing moves it. This surface shows in the top chrome how many commits the remote default branch holds that the active branch lacks, and it starts the update that brings them in, by a merge or by a rebase. Git settles what it can, and a pull run reconciles a conflict (`../core/GRB-graduation-rebase.md`). A quiet background refresh keeps the count current. The worktree selector shows the same count on its rows and starts the same update for any worktree (`WTS-worktree-selector.md`). In this spec, `<default>` is the name of the default branch, for example `main`, and `<default ref>` is its remote-tracking ref, for example `origin/main`. Every label uses the real name. Out of scope: a fast-forward of the local default branch, an update of a branch that no worktree holds, an update of a work stream (`WSS-work-stream-selector.md` owns it), a force push, and an update that the author did not start.

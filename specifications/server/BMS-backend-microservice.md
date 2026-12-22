@@ -1,6 +1,7 @@
 # Backend microservice
 
 **Spec code:** `BMS`
+**HLD:** RM-1
 
 ## Intent
 The server-side foundation Synthesis IDE reaches when a capability cannot live in the desktop process alone. It is one standalone Rust service, built on Axum over Tokio, packaged as a distroless Linux container image, and it answers the unauthenticated endpoint `GET /v1/health`, which reports the version the binary was built from and the capabilities it serves. It exists so that the parts of a client-server capability that are tedious and easy to get wrong — the crate layout, the configuration surface, the bind and shutdown behaviour, the image, and the pipelines that validate and publish it — are decided once and stay correct as the service gains its application surface. This specification owns the foundation alone. The application routes, the identity and access-control model, and the persistence ports are `SAS-server-application-service.md`'s; the relay boundary and the relay routing state are `SRB-server-relay-boundary.md`'s. The WebSocket endpoints and the frame contracts are `WSK-websocket.md`'s, and the remote-session rules are `RSN-remote-session.md`'s. Out of scope: the frame and session protocols themselves, service-to-service protocols, and TLS termination — each belongs to a specification that defines its own contract, and none of them is anticipated here by a demonstration endpoint or a placeholder route.

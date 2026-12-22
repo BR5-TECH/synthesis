@@ -1,6 +1,7 @@
 # Decision inbox
 
 **Spec code:** `INB`
+**HLD:** FA-7
 
 ## Intent
 The decision inbox is the one list on the Dashboard of everything that waits for the author in the Factory (FA-7): run questions, failed runs, the cost limit, features and change requests to approve, batch starts, follow-ups of run agents, merges, HLD hunks, queue proposals of the Factory Floor, the HLD gaps, and warnings of run agents. It puts first what blocks work. Each item opens the place where the author decides, so the inbox is a route and not a second place to decide. The author moves through it with the keyboard. Out of scope: the phone inbox, and any decision that the inbox makes without the surface of that decision.

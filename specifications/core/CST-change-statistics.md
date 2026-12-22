@@ -1,6 +1,7 @@
 # Change statistics
 
 **Spec code:** `CST`
+**HLD:** OS-2
 
 ## Intent
 The durable record of what an OpenSpec change cost to refine: the foreground time the author spent on it, the agent turns its conversations took, the tokens those turns reported, the edit proposals the author decided, the versions it settled, and the agent time and tokens of the apply and rework runs on it. A change is refined over many conversations, as a draft is, and an author who wants to know what that took has nothing to read once the session is over. So the account is kept on the terms of `DSS-draft-statistics-storage.md` — an append-only event log, duplicate-safe by event identity, folded on read, with captured activity alone and a statistic with no captured data reported **unavailable** rather than zero — in a log of the change's own. The change's own log stands beside its conversations in the repository machine store and survives the change and its stream, as they do (per `CMS-comments-storage.md` CMS-FR-ZILU). The draft a change graduated from keeps its own statistics, and this log adds nothing to them. Out of scope: rendering the totals, which is `../ui/OCW-openspec-change-workspace.md`'s; producing the activity, which belongs to `AGC-agent-conversations.md` and `CEP-change-edit-proposals.md`; the versions themselves, which `CVH-change-version-history.md` reads from Git; and the cost of a propose run, which the run's draft records (per `GRD-graduation.md`).

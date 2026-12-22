@@ -1,6 +1,7 @@
 # Read OpenSpec spec tool
 
 **Spec code:** `ROS`
+**HLD:** OS-1
 
 ## Intent
 The tool an agent uses to read what one capability of an OpenSpec project requires. It takes a capability id and returns the title, the overview, and each requirement of that capability with its scenarios, as the OpenSpec CLI of the project parses them, or only the one requirement that the agent names. An agent that helps to shape a draft must ground its advice in what the project has already specified, and in OpenSpec a requirement is known by its name, which is also the name a change cites when it modifies or removes that requirement. So this tool returns each requirement under that name. It is the read half of the pair whose list half is `LOS-list-openspec-specs-tool.md`. Out of scope: a delta file of a change, which this tool never reads; a search by topic, which `SPS-specification-search-tool.md` does; and any write.

@@ -1,6 +1,7 @@
 # Request change action tool
 
 **Spec code:** `RCA`
+**HLD:** OS-3
 
 ## Intent
 The tool an agent in an OpenSpec change discussion uses to ask the author to **apply** the change or to **rework** it. A run writes the stream and costs time and tokens, so the agent does not start it. The tool **records an action request** and posts it into the conversation as one comment of the agent with a card (per `../core/CAR-change-action-requests.md`). The author confirms or declines the request on the card, or tells an agent to decide it, and only a confirmation starts the run. Out of scope: the runs, which are `../core/OCR-openspec-change-runs.md`'s; the card, which is `../ui/OCW-openspec-change-workspace.md`'s; and the decision by tool, which is `DCE-decide-change-edits-tool.md`'s.

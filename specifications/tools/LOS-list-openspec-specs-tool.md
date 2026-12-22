@@ -1,6 +1,7 @@
 # List OpenSpec specs tool
 
 **Spec code:** `LOS`
+**HLD:** OS-1
 
 ## Intent
 The tool an agent uses to see which capabilities an OpenSpec project has specified. It takes no argument and returns each capability of `openspec/specs/` by id with its requirement count, as the OpenSpec CLI of the project reports them. An agent that helps to shape a draft in an OpenSpec project must know which capabilities already exist before it proposes a new one or a change to one, and a list of capability ids answers that in one call. It is the first tool of the set whose other tools read one capability (`ROS-read-openspec-spec-tool.md`) and list the changes in progress (`LOC-list-openspec-changes-tool.md`). Out of scope: the text of a capability, which `ROS-read-openspec-spec-tool.md` reads; a search by topic, which `SPS-specification-search-tool.md` does over the same files; and any write.

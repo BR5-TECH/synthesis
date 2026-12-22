@@ -1,6 +1,7 @@
 # Factory Floor
 
 **Spec code:** `FFL`
+**HLD:** FA-14
 
 ## Intent
 The docked agent discussion of the Factory (per `docs/HLD.md` FA-14). On the Dashboard it is the **Factory Floor**: one thread where the author drives the Factory by talking to an agent, in text or by voice. Each other Factory surface — the roadmap proposal, the feature view, the change request tab, the batch decision, the run and failure tab, the merge decision, and the Reconcile tab — docks the same column, with an agent that knows the context of that surface. The column is the discussion column of `DDS-draft-discussion.md`, so the author learns one discussion surface. It adds a **"Sees" line** that shows what the agent reads, and it follows the selection of the author. The agent only proposes: it reads the HLD, the specifications, the plan, the state of the runs, and the spend, and it has no source code and no shell. The one write it makes with no confirmation is a pause of new runs, because a pause only lowers risk. Out of scope: a second discussion engine, a persona picker in the column, and the phone surfaces.

@@ -1,6 +1,7 @@
 # Command execution
 
 **Spec code:** `CEX`
+**HLD:** none
 
 ## Intent
 The rule for the thread on which each Tauri command of the application runs. The main thread of the application drives the windows, the WebView, and the native menus, so one command that does slow work on it freezes the whole interface: typing, scrolling, painting, and every other window. An external process that writes many files into an open repository, such as a submodule clone, makes the change set slow to read, and that read must never stop the interface. This spec sets that no command work runs on the main thread, names the few ordered commands that stay there, and sets the static check that keeps the rule. Out of scope: how fast each command is, which each module's own spec owns.

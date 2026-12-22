@@ -1,6 +1,7 @@
 # History
 
 **Spec code:** `HIS`
+**HLD:** ST-4
 
 ## Intent
 Backend anchor for the History viewer (`../ui/HVW-history-viewer.md`). Locks the operation surface today (version listing, version-detail loading, restore-as-forward-commit) so the walking skeleton can render both surfaces — the version list in the bottom panel and the History detail tab in the main viewport — against canned data. The Git-history walking strategy, diff payload format, archive-container transparency, and binary metadata-only handling are deliberately deferred to a follow-up spec.

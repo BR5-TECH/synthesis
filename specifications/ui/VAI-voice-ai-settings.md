@@ -1,6 +1,7 @@
 # Voice AI settings
 
 **Spec code:** `VAI`
+**HLD:** VO-3
 
 ## Intent
 Voice AI is the section of the Settings window where the author chooses the speech provider, the Push-to-Talk key, how VAD hears them, and the microphone and speaker that voice uses. A person who wants to talk with an agent must tell Synthesis which service turns speech into text and text into speech. That service is separate from the AI that answers. So the section has its own keys, and it is not a third level of `AII-ai-integrations.md`. Verification tells the author what a server can do, because two servers with the same address format can offer very different routes. A test sound and a microphone level let the author check the devices with no provider, so a device fault and a provider fault look different. Out of scope: voice activity detection on a server or a provider, an OS-wide hotkey, and the voice of an agent, which the persona editor holds (`AGT-agents.md` AGT-FR-DIVM).

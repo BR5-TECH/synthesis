@@ -1,6 +1,7 @@
 # PDF viewer
 
 **Spec code:** `PDV`
+**HLD:** DC-3
 
 ## Intent
 The read-only viewer tab for a PDF document of the Documents collection. It renders the pages of the PDF inside the application with Mozilla PDF.js, from PDF bytes that the backend supplies, so the user reads reference material without leaving the window. It offers page navigation, zoom, text search with highlighted matches, and selection and copying of the page text. It never changes, prints, or exports the file. It follows the collection: when the PDF changes it shows the new content, and when the PDF becomes unreadable it says so. Out of scope: Markdown and text documents (`DTV-document-text-viewer.md`); the panel that lists documents (`DPN-documents-panel.md`); annotation, form filling, signing, printing, and saving of a PDF; OCR; and any access by the frontend to a selected path.

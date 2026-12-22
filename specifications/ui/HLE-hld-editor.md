@@ -1,6 +1,7 @@
 # HLD editor
 
 **Spec code:** `HLE`
+**HLD:** FA-1, FA-9
 
 ## Intent
 The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file opens in the Editor tab as each Markdown file does, and the tab adds an HLD outline, a trace band for the selected feature, and the gap marks of the HLD gap analysis. The author and agents edit the HLD in the discussion column of the file: an agent proposes hunks, and the author decides each hunk with the review of `PCR-prompt-change-review.md`. The outline shows which HLD features have plan items, which are in runs, and which have no plan item or changed after they were planned, so the author knows what to decompose next. Where the project has several HLD files, the outline is a tree of them. Out of scope: a separate HLD tab kind, a gate on an HLD edit, and any pause of the Factory on an HLD edit.

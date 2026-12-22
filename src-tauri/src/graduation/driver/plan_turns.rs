@@ -47,15 +47,23 @@ pub(super) fn normalized(run: &GraduationRun, mut verdict: ReviewVerdict) -> Rev
     verdict
 }
 
-/// OPU-FR-FDCW: whether a verdict holds a `plan` finding of an apply review.
+/// OPU-FR-FDCW: whether a verdict of an apply review holds a new `plan`
+/// finding, or answers `unresolved` for an open one.
 pub(super) fn holds_plan_finding(run: &GraduationRun, verdict: &ReviewVerdict) -> bool {
     run.is_change_apply()
         && verdict.verdict == ReviewOutcome::Revise
-        && verdict.findings.iter().any(|f| f.is_plan())
+        && (verdict.findings.iter().any(|f| f.is_plan())
+            || run.checkpoint.open_findings().iter().any(|record| {
+                record.finding.is_plan()
+                    && verdict
+                        .prior_findings
+                        .iter()
+                        .any(|p| p.id == record.id() && p.is_unresolved())
+            }))
 }
 
 /// OPU-FR-FDCW: a `revise` verdict that holds a `plan` finding starts no pass.
-/// Its findings join the review history, and one plan correction turn is
+/// Its new findings join the review history, and one plan correction turn is
 /// dispatched next, in the session of the run's last work turn.
 pub(super) fn route_plan_findings<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -69,14 +77,19 @@ pub(super) fn route_plan_findings<R: tauri::Runtime>(
             .iter()
             .map(|finding| ReviewHistoryEntry { pass, finding: finding.clone() }),
     );
+    // GRL-FR-PUSL: the pass stays open, and its record holds the verdict.
+    run.observability.note_verdict(verdict);
+    // The open finding set after the verdict: the unresolved ones and the new.
+    let findings: Vec<ReviewFinding> =
+        run.checkpoint.open_findings().iter().map(|r| r.finding.clone()).collect();
+    let (standing, plans) = (findings.len(), findings.iter().filter(|f| f.is_plan()).count());
     run.checkpoint.plan.correction = Some(PlanCorrection {
         step: PlanCorrectionStep::Plan,
         cause: None,
-        findings: verdict.findings.clone(),
+        findings,
         resume: run.checkpoint.plan.last_work_session.clone(),
     });
     let _ = crate::graduation::save_run_logged(app, run, "plan_turns::route_plan_findings");
-    let plans = verdict.findings.iter().filter(|f| f.is_plan()).count();
     logging::log_info(
         app,
         &crate::logging::BUFFER,
@@ -84,12 +97,12 @@ pub(super) fn route_plan_findings<R: tauri::Runtime>(
         "graduation routed plan findings to a plan correction turn",
         log_fields! {
             "run_id" => run.id.clone(),
-            "findings" => verdict.findings.len() as u64,
+            "findings" => standing as u64,
             "plan_findings" => plans as u64,
         },
     );
     let routed = StructuredEvent::new(GraduationLogProducer::ReviewTurn, "plan findings routed")
-        .with("findings", verdict.findings.len() as u64)
+        .with("findings", standing as u64)
         .with("plan_findings", plans as u64);
     if !logs::emit(app, run, routed) {
         return Step::Stop;
@@ -116,14 +129,11 @@ pub(super) fn correction_input(
     };
     input.correction = prompts::prompt_section(&prompts::REFUSALS, section);
     if correction.step == PlanCorrectionStep::Plan {
-        // OPU-FR-DTYE: the `plan` findings of the verdict, in their order.
-        let findings: Vec<ReviewFinding> =
-            correction.findings.iter().filter(|f| f.is_plan()).cloned().collect();
-        input.loop_instruction = Some(turns::compose_instruction(&ReviewVerdict {
-            verdict: ReviewOutcome::Revise,
-            rationale: String::new(),
-            findings,
-        }));
+        // OPU-FR-DTYE: the open `plan` findings, in their order.
+        let open = run.checkpoint.open_findings();
+        input.loop_instruction = Some(verdicts::compose_instruction(
+            open.into_iter().filter(|record| record.finding.is_plan()),
+        ));
     }
     let resume = correction.resume.as_ref()?;
     Some(SessionRef {

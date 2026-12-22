@@ -236,9 +236,11 @@ fn a_pass_records_its_task_its_verdict_and_its_findings_whole() {
     assert_eq!(o.passes[0].status, PassStatus::Working);
 
     let verdict = ReviewVerdict {
+        prior_findings: Vec::new(),
         verdict: ReviewOutcome::Revise,
         rationale: "one thing is missing".into(),
         findings: vec![ReviewFinding {
+            id: None,
             kind: None,
             severity: ReviewSeverity::Major,
             description: "the empty state is not implemented".into(),
@@ -246,7 +248,7 @@ fn a_pass_records_its_task_its_verdict_and_its_findings_whole() {
             correction: "render the empty state".into(),
         }],
     };
-    o.settle_pass(&verdict, Some("do this next".into()), "t1".into());
+    o.settle_pass(&verdict, false, Some("do this next".into()), "t1".into());
 
     let record = &o.passes[0];
     assert_eq!(record.status, PassStatus::Failed);

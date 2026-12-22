@@ -171,6 +171,12 @@ fn assert_gated_by(
     let instruction =
         dispatch.of_part("work")[1].instruction_field("loop_instruction").unwrap_or_default();
     assert_eq!(instruction.matches("[critical]").count(), 1, "{instruction}");
+    // GRL-FR-YRJE: the second review resolved the finding of the first gate, and
+    // its re-check stands beside the finding of the second.
+    let held: Vec<_> = run.checkpoint.findings.iter().map(|r| (r.id(), r.status)).collect();
+    assert_eq!(held, [("R1.1", FindingStatus::Resolved), ("R2.1", FindingStatus::Open)]);
+    let last = run.observability.passes.last().unwrap();
+    assert_eq!(last.prior_findings, [scripted_turn::resolved("R1.1")]);
     for other in [OPEN_TASKS, NOT_VALID, PLANNING_FILE] {
         assert_eq!(instruction.contains(other), other == cause, "{other} in {instruction}");
     }

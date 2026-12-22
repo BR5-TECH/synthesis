@@ -155,6 +155,25 @@ impl Outcome {
         self
     }
 
+    /// GXD-FR-MCKO: the run's findings ledger: each ID, its status, and how many
+    /// reviews found it unresolved.
+    pub(crate) fn expect_findings(self, expected: &[(&str, &str, u32)]) -> Self {
+        let held: Vec<(String, String, u32)> = self
+            .run
+            .checkpoint
+            .findings
+            .iter()
+            .map(|r| {
+                let status = serde_json::to_value(r.status).expect("a status");
+                (r.id().to_string(), status.as_str().unwrap_or("").to_string(), r.unresolved_count)
+            })
+            .collect();
+        let expected: Vec<(String, String, u32)> =
+            expected.iter().map(|(id, s, n)| (id.to_string(), s.to_string(), *n)).collect();
+        assert_eq!(held, expected, "[{}] the run's findings ledger", self.name);
+        self
+    }
+
     pub(crate) fn expect_no_escalation(self) -> Self {
         assert!(self.run.escalation.is_none(), "[{}] the run holds no escalation", self.name);
         self

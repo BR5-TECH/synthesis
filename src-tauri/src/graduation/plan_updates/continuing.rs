@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
 use super::*;
+use crate::graduation::driver::verdicts::compose_instruction;
 use crate::openspec::{
     ApplyInstructions, ChangeValidation, OpenSpecFailure, OpenSpecReadError, Refusal,
 };
@@ -130,12 +131,12 @@ pub fn continue_plan_rest<R: tauri::Runtime>(
     };
 
     // Every check has passed: from here the run in hand changes.
-    let findings = rest.findings.clone().unwrap_or_default();
     let hunks = proposal.as_ref().map(hunk_outcomes).unwrap_or_default();
     let mut entries = Vec::new();
     let next = if rest.reason == REST_PLAN_FINDINGS && proposal.is_none() {
-        // OPU-FR-TZBD: every finding, and no plan update.
-        run.checkpoint.loop_instruction = Some(instruction_of(&findings));
+        // OPU-FR-TZBD: the open finding set, and no plan update.
+        let instruction = compose_instruction(run.checkpoint.open_findings());
+        run.checkpoint.loop_instruction = Some(instruction);
         PlanNextTurn { purpose: driver::PURPOSE_RESUME.to_string(), plan_update: None }
     } else {
         let pass = run.pass();
@@ -144,12 +145,12 @@ pub fn continue_plan_rest<R: tauri::Runtime>(
         }
         entries.extend(hunk_entries(proposal.as_ref(), &hunks, pass));
         let origin = rest.origin.clone().unwrap_or_else(|| ORIGIN_WORK.to_string());
-        // OPU-FR-SKTV: the `work` findings of the verdict, for the origin
-        // `review`.
+        // OPU-FR-SKTV: the open `work` findings, for the origin `review`.
         if origin == ORIGIN_REVIEW {
-            let work: Vec<ReviewFinding> =
-                findings.iter().filter(|f| !f.is_plan()).cloned().collect();
-            run.checkpoint.loop_instruction = (!work.is_empty()).then(|| instruction_of(&work));
+            let mut work = run.checkpoint.open_findings();
+            work.retain(|record| !record.finding.is_plan());
+            let instruction = (!work.is_empty()).then(|| compose_instruction(work));
+            run.checkpoint.loop_instruction = instruction;
         }
         // OPU-FR-WPSR: the session of the turn that gave the plan update.
         run.checkpoint.resume = run.checkpoint.plan.rest_session.clone();
@@ -243,16 +244,6 @@ fn read_change<R: tauri::Runtime>(
     let validation = seam.validate_change(app, &BUFFER, active.as_ref(), &at, change)?;
     let progress = seam.apply_instructions(app, &BUFFER, active.as_ref(), &at, change)?;
     Ok(PlanReads { validation, progress })
-}
-
-/// GRL-FR-GQAB: findings in the order of the verdict, as an instruction.
-fn instruction_of(findings: &[ReviewFinding]) -> String {
-    let verdict = ReviewVerdict {
-        verdict: ReviewOutcome::Revise,
-        rationale: String::new(),
-        findings: findings.to_vec(),
-    };
-    driver::turns::compose_instruction(&verdict)
 }
 
 /// OPU-FR-ZNRR, OPU-FR-SKTV: each hunk that is not withdrawn, in proposal

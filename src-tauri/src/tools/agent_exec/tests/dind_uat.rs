@@ -429,6 +429,7 @@ fn launch_shape(shape: &Shape) -> Verdict {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ));
     let execution = match launched {

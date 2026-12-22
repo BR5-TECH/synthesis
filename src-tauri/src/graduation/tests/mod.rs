@@ -105,7 +105,7 @@ mod stream_hold;
 mod write_check;
 
 use collaborators::{EveryKeyIsThere, EverythingIsThere, NoCli};
-use scripted_turn::{execution, Answer, Turn};
+use scripted_turn::{agent_form, execution, read_git_state, Answer, Turn};
 
 type Runtime = tauri::test::MockRuntime;
 
@@ -481,6 +481,8 @@ struct Seen {
     result_contract: Option<crate::tools::agent_exec::protocol::ResultContract>,
     /// GXD-FR-NCCQ: the question wait of the author desk the dispatch carried.
     question_wait: Option<std::time::Duration>,
+    /// GXD-FR-HAQW: what the turn's milestone items may name.
+    addressable_ids: Vec<String>,
 }
 
 impl Seen {
@@ -610,38 +612,6 @@ pub(super) fn tree_under(root: &Path) -> BTreeMap<String, String> {
     out
 }
 
-/// What the execution directory held when a turn started, read through Git.
-fn read_git_state(directory: &Path) -> (Option<String>, Vec<String>, Option<String>) {
-    let Ok(repo) = git2::Repository::open(directory) else {
-        return (None, Vec::new(), None);
-    };
-    let head = repo.head().ok().and_then(|h| h.peel_to_commit().ok()).map(|c| c.id().to_string());
-    let head_tree =
-        repo.head().ok().and_then(|h| h.peel_to_commit().ok()).and_then(|c| c.tree().ok());
-    let mut opts = git2::DiffOptions::new();
-    opts.include_untracked(true).recurse_untracked_dirs(true).include_ignored(false);
-    let mut diff_paths: Vec<String> = Vec::new();
-    if let Ok(diff) = repo.diff_tree_to_workdir_with_index(head_tree.as_ref(), Some(&mut opts)) {
-        for delta in diff.deltas() {
-            for file in [delta.new_file(), delta.old_file()] {
-                if let Some(path) = file.path() {
-                    diff_paths.push(path.to_string_lossy().into_owned());
-                }
-            }
-        }
-    }
-    diff_paths.sort();
-    diff_paths.dedup();
-
-    // The checkout is thrown away when the turn ends, so staging it here costs
-    // nothing and is the cheapest way to name the tree it holds.
-    let worktree_tree = repo.index().ok().and_then(|mut index| {
-        index.add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None).ok()?;
-        index.write_tree().ok().map(|oid| oid.to_string())
-    });
-    (head, diff_paths, worktree_tree)
-}
-
 impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch {
     fn probe_graduation_image<'a>(
         &'a self,
@@ -710,6 +680,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
             project_key: project_key.to_string(),
             result_contract: request.task.result_contract,
             question_wait: request.author_desk.as_ref().map(|desk| desk.question_wait()),
+            addressable_ids: request.addressable_ids.clone(),
         });
 
         let mut turn = self.turns.lock().unwrap().pop_front().unwrap_or_else(|| {
@@ -719,6 +690,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                 self.seen.lock().unwrap().last().map(|s| s.purpose.clone()),
             )
         });
+        turn.answer_open_findings(&self.seen.lock().unwrap().last().expect("seen").input);
         *self.after_verdict.lock().unwrap() = turn.after_verdict.take();
         Box::pin(async move {
             for (path, content) in &turn.writes {
@@ -882,8 +854,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                     (AgentOutcome::Failure, None, None)
                 }
                 Answer::Verdict(verdict) => {
-                    let value = serde_json::to_value(&verdict).expect("a verdict");
-                    (AgentOutcome::Success, object_of(value), None)
+                    (AgentOutcome::Success, object_of(agent_form(&verdict)), None)
                 }
                 Answer::RawResult(value) => (AgentOutcome::Success, object_of(value), None),
                 Answer::EscalateBecause { reason, questions } => (

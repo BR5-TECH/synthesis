@@ -88,6 +88,9 @@ pub(super) struct Turn {
     /// GRD-FR-UTTX: the execution time the executor reports for a turn that
     /// completed, so a scenario can spend the run's total time.
     pub(super) duration_ms: u64,
+    /// GRL-FR-AXSN: the test says what the verdict answers of the open
+    /// findings, nothing included.
+    pub(super) scripts_recheck: bool,
 }
 
 impl Turn {
@@ -108,6 +111,7 @@ impl Turn {
             ignores_cancellation: false,
             leaves_container: false,
             duration_ms: 0,
+            scripts_recheck: false,
         }
     }
 
@@ -119,6 +123,23 @@ impl Turn {
     pub(super) fn ignoring_cancellation(mut self) -> Self {
         self.ignores_cancellation = true;
         self
+    }
+
+    /// GRL-FR-AXSN: a scripted verdict that says nothing of the open findings
+    /// answers `resolved` for each one. A test of a re-check scripts its own.
+    pub(super) fn answer_open_findings(
+        &mut self,
+        input: &serde_json::Map<String, serde_json::Value>,
+    ) {
+        let Answer::Verdict(verdict) = &mut self.answer else { return };
+        if verdict.prior_findings.is_empty() && !self.scripts_recheck {
+            let open = input.get("open_findings").and_then(|v| v.as_array());
+            verdict.prior_findings = open
+                .into_iter()
+                .flatten()
+                .filter_map(|finding| finding.get("id")?.as_str().map(resolved))
+                .collect();
+        }
     }
 
     /// A work turn that reports the work finished.
@@ -134,6 +155,7 @@ impl Turn {
     /// A review turn that lets the work through.
     pub(super) fn ready() -> Self {
         Self::answering(Answer::Verdict(ReviewVerdict {
+            prior_findings: Vec::new(),
             verdict: ReviewOutcome::Ready,
             rationale: "The work answers the prompt.".to_string(),
             findings: Vec::new(),
@@ -143,9 +165,11 @@ impl Turn {
     /// A review turn that asks for one change of the named severity.
     pub(super) fn revise(severity: ReviewSeverity, description: &str) -> Self {
         Self::answering(Answer::Verdict(ReviewVerdict {
+            prior_findings: Vec::new(),
             verdict: ReviewOutcome::Revise,
             rationale: "One thing is not delivered.".to_string(),
             findings: vec![ReviewFinding {
+                id: None,
                 kind: None,
                 severity,
                 description: description.to_string(),
@@ -268,4 +292,56 @@ pub(super) fn execution(
         }),
         container_removed: true,
     }
+}
+
+/// What the execution directory held when a turn started, read through Git.
+pub(super) fn read_git_state(directory: &Path) -> (Option<String>, Vec<String>, Option<String>) {
+    let Ok(repo) = git2::Repository::open(directory) else {
+        return (None, Vec::new(), None);
+    };
+    let head = repo.head().ok().and_then(|h| h.peel_to_commit().ok()).map(|c| c.id().to_string());
+    let head_tree =
+        repo.head().ok().and_then(|h| h.peel_to_commit().ok()).and_then(|c| c.tree().ok());
+    let mut opts = git2::DiffOptions::new();
+    opts.include_untracked(true).recurse_untracked_dirs(true).include_ignored(false);
+    let mut diff_paths: Vec<String> = Vec::new();
+    if let Ok(diff) = repo.diff_tree_to_workdir_with_index(head_tree.as_ref(), Some(&mut opts)) {
+        for delta in diff.deltas() {
+            for file in [delta.new_file(), delta.old_file()] {
+                if let Some(path) = file.path() {
+                    diff_paths.push(path.to_string_lossy().into_owned());
+                }
+            }
+        }
+    }
+    diff_paths.sort();
+    diff_paths.dedup();
+
+    // The checkout is thrown away when the turn ends, so staging it here costs
+    // nothing and is the cheapest way to name the tree it holds.
+    let worktree_tree = repo.index().ok().and_then(|mut index| {
+        index.add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None).ok()?;
+        index.write_tree().ok().map(|oid| oid.to_string())
+    });
+    (head, diff_paths, worktree_tree)
+}
+
+/// EAC-FR-44: a verdict in the form an agent writes it, with the snake_case
+/// names of `review.md`, so the seam reads what a real answer holds.
+pub(super) fn agent_form(verdict: &ReviewVerdict) -> serde_json::Value {
+    let text = serde_json::to_string(verdict).expect("a verdict");
+    let text = text
+        .replace("\"affectedFiles\":", "\"affected_files\":")
+        .replace("\"priorFindings\":", "\"prior_findings\":");
+    serde_json::from_str(&text).expect("the same verdict")
+}
+
+/// GRL-FR-AXSN: a re-check that says the finding is fixed.
+pub(super) fn resolved(id: &str) -> PriorCheck {
+    PriorCheck { id: id.to_string(), status: PriorStatus::Resolved, note: None }
+}
+
+/// GRL-FR-AXSN: a re-check that says what is still wrong.
+pub(super) fn unresolved(id: &str, note: &str) -> PriorCheck {
+    PriorCheck { id: id.to_string(), status: PriorStatus::Unresolved, note: Some(note.to_string()) }
 }

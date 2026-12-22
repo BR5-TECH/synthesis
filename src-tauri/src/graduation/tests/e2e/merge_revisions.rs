@@ -7,6 +7,7 @@
 
 use super::merge_arrange::{as_one_commit, conflicted_merge};
 use super::scenario::TurnScript as Script;
+use crate::graduation::tests::scripted_turn::unresolved;
 use crate::graduation::{GraduationRunState, ReviewSeverity};
 use crate::streams::StreamMergePublication;
 
@@ -140,7 +141,10 @@ fn a_single_minor_finding_of_a_merge_review_still_starts_another_pass() {
         .merge_work_turn(settling())
         .merge_review_turn(Script::answers_revise(ReviewSeverity::Minor, "Name the glue file."))
         .merge_work_turn(Script::reports_success().writes("README.md", "both sides, named\n"))
-        .merge_review_turn(Script::answers_revise(ReviewSeverity::Minor, "Name it again."))
+        .merge_review_turn(
+            Script::answers_revise_with(Vec::new())
+                .rechecks(vec![unresolved("R1.1", "The glue file has no name.")]),
+        )
         .run()
         .expect_state(GraduationRunState::AwaitingAuthor)
         .expect_dispatch_count(4)

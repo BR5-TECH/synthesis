@@ -62,13 +62,24 @@ A test that is absent is not a finding by itself. Whether the merge has the test
 - `input.changed_paths` — everything the reconciliation changed against the snapshot, as the application read it from the working copy.
 - `input.hidden_paths` — what the repository's own ignore rules kept out of that set, with `input.hidden_paths_omitted` saying how many more there were. An ignored directory reads as one entry with a trailing separator.
 - `input.pass` — the number of this attempt. A number above the first means an earlier review asked for changes.
-- `input.loop_instruction` — present after such a review: what it asked for. Check that each of those corrections landed.
+- `input.open_findings` — the findings of earlier reviews that are still open. You answer each one: see "The open findings, one by one" below.
 - `input.checks` — where the merge work turn's check record is: `.synthesis-checks/report.md`, or `missing` where there is none.
 - `input.reported_checks` — the checks the work turn reported. `ran` names the checks it ran. `carried` holds the checks it took from an earlier turn, each with its `name`; `changed_paths`, the files that changed after that check ran; and `changed_paths_omitted`, how many more there are. Where it is absent, read the record alone.
 - `input.agent_account` — the work turn's **own account** of what it did and did not do, in its words. It is a claim rather than evidence: the working copy is what says whether it is true. Present where the turn said anything about its own work.
 - `input.decisions` — the author's recorded decisions: every question the author answered during this run, with the answer, any note, the turn that asked and the pass, in the order they were given. They are **binding**. Do not contradict one, and do not ask the author again about a decision recorded here. Judge the merge against them.
-- `input.correction` — present only where your own answer could not be read last time. It says what to send instead.
+- `input.correction` — present only where your own answer could not be read last time. It says what to send instead. `input.prior_findings_refusal` beside it names the open findings that your answer did not cover.
 - `input.openspec_specs_validation` — present only where the project uses OpenSpec. It is the result of `openspec validate --specs --strict` on the tree you judge: `valid`, and one item for each specification of `openspec/specs/` with its `id`, whether it is `valid`, and its `issues`. Do not run it yourself. **A specification that is not valid is a finding**: name the file `openspec/specs/<id>/spec.md` and each issue the item reports. Never return `ready` while `input.openspec_specs_validation.valid` is false.
+
+## The open findings, one by one
+
+`input.open_findings` holds each finding of an earlier review that is still open: its `id`, its `pass`, `severity`, `description`, `affected_files` and `correction`, how many reviews found it still wrong (`unresolved_count`), and what the latest of them said (`note`). It is empty on the first pass.
+
+Look at each one in the working copy, and answer it in `prior_findings` of your verdict: one entry for each open finding, in the order of the input, and no other entry.
+
+- `"status": "resolved"` — the problem is gone. Decide it from the working copy, not from what the work turn says.
+- `"status": "unresolved"` — the problem still stands, whole or in part. Say in `note` what is still wrong, in at most 1000 characters.
+
+**An open finding that is still wrong is never a new finding.** It keeps its ID, and `findings` does not repeat it. A problem of a new kind is a new finding, also where it comes from the correction of an old one. A new finding carries no ID: the application gives it one.
 
 ## One pass, and it covers every path of the merge
 
@@ -103,6 +114,10 @@ Return a single JSON object as your `result`, holding exactly these fields:
 {
   "verdict": "revise",
   "rationale": "The stream's new retry flag is lost in the settled file and the specification check fails.",
+  "prior_findings": [
+    { "id": "R1.1", "status": "resolved" },
+    { "id": "R1.2", "status": "unresolved", "note": "The value is escaped in the list but not in the title." }
+  ],
   "findings": [
     {
       "severity": "critical",
@@ -122,7 +137,8 @@ Return a single JSON object as your `result`, holding exactly these fields:
 
 - `verdict` is exactly `"ready"` or `"revise"`, and nothing else.
 - `rationale` is a short explanation addressed to the person who started this merge. It is never blank.
-- `findings` is a list. A `ready` verdict carries **no** finding; a `revise` verdict carries **at least one**, and every finding of a `revise` verdict is acted on, whatever its severity.
+- `prior_findings` holds one entry for each finding of `input.open_findings`, in that order, as the section above says. It is an empty list where none is open.
+- `findings` is a list of **new** findings. A `ready` verdict carries **no** new finding and no `unresolved` entry. A `revise` verdict carries **at least one** new finding or at least one `unresolved` entry, and every finding of a `revise` verdict is acted on, whatever its severity.
 - `severity` is exactly `"critical"`, `"major"` or `"minor"`.
 - `description` states **one problem, once**. Two problems are two findings.
 - `affected_files` names project-relative paths inside the working copy you are standing in. It **may name a path that does not exist yet**. It may not name an absolute path or one outside that copy; such a path is dropped from the finding, and a finding left with none is dropped whole. Leave it empty **only** for a finding about the repository as a whole.
@@ -132,7 +148,7 @@ Return a single JSON object as your `result`, holding exactly these fields:
 Return the findings ordered by severity from highest to lowest — `critical`, then `major`, then `minor` — then by their first affected path in ascending order, with a finding that has no affected path before those that do, and then by description. A set returned in another order is refused whole rather than tidied up, and nothing is recorded from a refused set.
 
 <!--
-  GRL-FR-KWPT, GRL-FR-BZMH, GRL-FR-DJPE and GRL-FR-NDRY: the milestone block. It names
+  GRL-FR-KWPT, GRL-FR-BZMH, GRL-FR-KKOU, GRL-FR-DJPE, GRL-FR-VVOS and GRL-FR-NDRY: the milestone block. It names
   no deliverable (GRL-FR-DAIB). A correction turn carries this file without this section
   (GRL-FR-LCSB).
 -->
@@ -144,24 +160,34 @@ The author watches your turn on a screen, and the milestone list shows where you
 1. **As soon as a first short look at the task gives you a plan**, call `update_milestones`. Give high-level milestones that name the parts of this task, not generic steps, as many as the task needs.
 2. **Each call gives the whole list**, in plan order, with the status of each milestone: `pending`, `in_progress`, `done`, or `skipped`. A call replaces the list that the author saw before.
 3. **Call it each time a milestone starts or ends, and each time the plan changes.** Set `now` to one short line that says what you do at that moment. Where a milestone takes long, call it again every few minutes with a new `now` line.
-4. **Change the plan when the work needs it.** You can add, remove, rename, split, or skip milestones at any time. Give a milestone that you do not do the status `skipped`.
-5. **Keep the list true at every moment.** Do not write it at the end for work that you did before.
-6. **Where you continue a turn**, for example after an answer of the author, call `read_milestones` first and continue that list. Work that is already done stays done.
-7. **Only you call these tools.** Your subagents do not call them. The application sends you a milestone reminder when the author has seen no update for some minutes. The reminder comes from the Synthesis application, not from a tool, and you follow it.
-8. **Where a call is refused**, read the message, correct the arguments, and call again.
-9. **Where these tools are not in your tool set**, do your work without them and write no milestones in your text.
+4. **Change the plan when the work needs it.** You can add, remove, rename, split, or skip milestones at any time. Give a milestone that you do not do the status `skipped`. When you change the outline, say why in `plan_change`, in one sentence.
+5. **Give a milestone `items` when it has steps that you can name**, each with a `title` and a `status`. Do not give one item that repeats the milestone.
+6. **Where `input.open_findings` is not empty, your first milestone is `Re-check the open findings`.** Give it one item for each open finding, in the order of the input, with that one ID in its `addresses`. Name no other ID, and no conflict: a call that names one is refused. An item is `done` when you have decided on that finding. Where there are more than 12, use a second milestone with the same name and a number. Your other milestones follow the review: read the change set, read the check report, write the verdict.
+7. **Keep the list true at every moment.** Do not write it at the end for work that you did before.
+8. **Where you continue a turn**, for example after an answer of the author, call `read_milestones` first and continue that list. Work that is already done stays done.
+9. **Only you call these tools.** Your subagents do not call them. The application sends you a milestone reminder when the author has seen no update for some minutes. The reminder comes from the Synthesis application, not from a tool, and you follow it.
+10. **Where a call is refused**, read the message, correct the arguments, and call again.
+11. **Where these tools are not in your tool set**, do your work without them and write no milestones in your text.
 
-A title has at most 120 characters, and the `now` line at most 300. This is one call:
+A title has at most 120 characters, and the `now` line and `plan_change` at most 300 each. A milestone has at most 12 items, one call at most 60, and an item addresses at most 8 IDs. This is one call:
 
 ```json
 {
   "milestones": [
-    { "title": "Map the storage code", "status": "done" },
-    { "title": "Write the sync module", "status": "in_progress" },
-    { "title": "Old migration path", "status": "skipped" },
-    { "title": "Run and record the full checks", "status": "pending" }
+    {
+      "title": "Re-check the open findings",
+      "status": "in_progress",
+      "items": [
+        { "title": "The empty state of the panel", "status": "done", "addresses": ["R1.1"] },
+        { "title": "The unescaped name", "status": "in_progress", "addresses": ["R1.2"] },
+        { "title": "The missing test", "status": "pending", "addresses": ["R1.3"] }
+      ]
+    },
+    { "title": "Read the change set", "status": "pending" },
+    { "title": "Write the verdict", "status": "pending" }
   ],
-  "now": "Writing the tests of the sync module"
+  "now": "Reading the render path of the name",
+  "plan_change": "The check report is short, so it is part of reading the change set."
 }
 ```
 

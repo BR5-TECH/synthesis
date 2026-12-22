@@ -70,11 +70,20 @@ pub struct ReviewHistoryEntry {
 }
 
 impl GraduationCheckpoint {
-    /// GXD-FR-QPFT: the history a work turn is given — the findings of the
-    /// passes before the latest review. The latest findings travel as the
-    /// turn's `loop_instruction`, so they are left out here.
+    /// GXD-FR-QPFT: the history a work turn is given: the findings that are
+    /// not open. The open ones travel as the turn's `open_findings`.
+    ///
+    /// GXD-FR-HAAE: a finding recorded without an ID has no status, so the
+    /// findings of the latest review count as open.
     pub fn earlier_findings(&self) -> Vec<&ReviewHistoryEntry> {
         let latest = self.review_history.iter().map(|entry| entry.pass).max().unwrap_or(0);
-        self.review_history.iter().filter(|entry| entry.pass < latest).collect()
+        let open = self.open_findings();
+        self.review_history
+            .iter()
+            .filter(|entry| match entry.finding.id.as_deref() {
+                Some(id) => !open.iter().any(|record| record.id() == id),
+                None => entry.pass < latest,
+            })
+            .collect()
     }
 }

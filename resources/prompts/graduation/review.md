@@ -3,7 +3,8 @@
   GRL-FR-VIAT, GRL-FR-BNDD, GRL-FR-RTNC, GRL-FR-NTFD, GRL-FR-PNLQ, GRL-FR-QEOT,
   GRL-FR-HLNB, GRL-FR-OAXY and GRL-FR-LKLE. It is the standing instruction of every review turn.
 
-  It names no history of earlier findings: a review turn is not given one (GRL-FR-VHIS).
+  It names the open findings, which the turn answers by their IDs (GRL-FR-AXSN, GRL-FR-OXDW), and
+  no settled one: a review turn is given no review history (GRL-FR-VHIS).
 
   It names only fields `GraduationTaskInput` actually carries. The version before this one
   named six that no longer existed — a reviewer that cannot resolve its index of the change
@@ -48,14 +49,25 @@ A test that is absent or that you did not run is not a finding by itself. Whethe
 - `input.prompt` — the captured prompt the work was started from. **This is the standard you judge against.**
 - `input.changed_paths` — the change set, as the application itself read it from the working copy. This is the index of what your pass must cover.
 - `input.hidden_paths` — what the repository's own ignore rules kept out of that change set, with `input.hidden_paths_omitted` saying how many more there were. An ignored directory reads as one entry with a trailing separator.
-- `input.pass` — `1` on the first attempt, `2` where a review before you asked for changes.
-- `input.loop_instruction` — present on pass 2: what that review asked for. Check that each of those corrections landed.
+- `input.pass` — the number of this attempt. A number above the first means an earlier review asked for changes.
+- `input.open_findings` — the findings of earlier reviews that are still open. You answer each one: see "The open findings, one by one" below.
 - `input.checks` — where the work turn's check record is: `.synthesis-checks/report.md`, or `missing` where there is none.
 - `input.reported_checks` — the checks the work turn reported. `ran` names the checks it ran. `carried` holds the checks it took from an earlier turn, each with its `name`; `changed_paths`, the files that changed after that check ran; and `changed_paths_omitted`, how many more there are. Where it is absent, read the record alone.
 - `input.agent_account` — the work turn's **own account** of what it did and did not do, in its words. It is a claim rather than evidence: the working copy is what says whether it is true. Present where the turn said anything about its own work.
 - `input.decisions` — the author's recorded decisions: every question the author answered during this run, with the answer, any note, the turn that asked and the pass, in the order they were given. They are **binding**. Do not contradict one, and do not ask the author again about a decision recorded here. Judge the work against them.
-- `input.correction` — present only where your own answer could not be read last time. It says what to send instead.
+- `input.correction` — present only where your own answer could not be read last time. It says what to send instead. `input.prior_findings_refusal` beside it names the open findings that your answer did not cover.
 - The **working copy**, standing on the commit the run started from, with the change set in it as uncommitted work. `git diff HEAD` is therefore exactly what this run changed.
+
+## The open findings, one by one
+
+`input.open_findings` holds each finding of an earlier review that is still open: its `id`, its `pass`, `severity`, `description`, `affected_files` and `correction`, how many reviews found it still wrong (`unresolved_count`), and what the latest of them said (`note`). It is empty on the first pass.
+
+Look at each one in the working copy, and answer it in `prior_findings` of your verdict: one entry for each open finding, in the order of the input, and no other entry.
+
+- `"status": "resolved"` — the problem is gone. Decide it from the working copy, not from what the work turn says.
+- `"status": "unresolved"` — the problem still stands, whole or in part. Say in `note` what is still wrong, in at most 1000 characters.
+
+**An open finding that is still wrong is never a new finding.** It keeps its ID, and `findings` does not repeat it. A problem of a new kind is a new finding, also where it comes from the correction of an old one. A new finding carries no ID: the application gives it one.
 
 ## One pass, and it covers the whole change set
 
@@ -95,7 +107,11 @@ Return a single JSON object as your `result`, holding exactly these fields:
 ```json
 {
   "verdict": "revise",
-  "rationale": "Two of the prompt's requirements are not implemented and one input is unescaped.",
+  "rationale": "R1.1 is fixed. R1.2 is fixed in part. One input is unescaped and the empty state is not there.",
+  "prior_findings": [
+    { "id": "R1.1", "status": "resolved" },
+    { "id": "R1.2", "status": "unresolved", "note": "The value is escaped in the list but not in the title." }
+  ],
   "findings": [
     {
       "severity": "critical",
@@ -115,7 +131,8 @@ Return a single JSON object as your `result`, holding exactly these fields:
 
 - `verdict` is exactly `"ready"` or `"revise"`, and nothing else.
 - `rationale` is a short explanation addressed to the person who started this run. It is never blank.
-- `findings` is a list. A `ready` verdict carries **no** finding; a `revise` verdict carries **at least one**.
+- `prior_findings` holds one entry for each finding of `input.open_findings`, in that order, as the section above says. It is an empty list where none is open.
+- `findings` is a list of **new** findings. A `ready` verdict carries **no** new finding and no `unresolved` entry. A `revise` verdict carries **at least one** new finding or at least one `unresolved` entry.
 - `severity` is exactly `"critical"`, `"major"` or `"minor"`.
 - `description` states **one problem, once**. Two problems are two findings.
 - `affected_files` names project-relative paths inside the working copy you are standing in. It **may name a path the change set does not hold, and one that does not exist yet** — "this file was never written" is a finding, and it has no other way to say which file it is about. It may not name an absolute path or one outside that copy; such a path is dropped from the finding, and a finding left with none is dropped whole. Leave it empty **only** for a finding about the repository as a whole.
@@ -132,6 +149,7 @@ A `ready` verdict also carries a `summary` of the work: the title and the descri
 {
   "verdict": "ready",
   "rationale": "Every requirement of the prompt is delivered and the check record shows every required check passed.",
+  "prior_findings": [],
   "findings": [],
   "summary": {
     "title": "Show an empty state in the queue panel",
@@ -148,7 +166,7 @@ A `ready` verdict also carries a `summary` of the work: the title and the descri
 The summary changes nothing about the verdict. A summary that is not of this shape is dropped, and the verdict stands.
 
 <!--
-  GRL-FR-KWPT, GRL-FR-BZMH, GRL-FR-DJPE and GRL-FR-NDRY: the milestone block. It names
+  GRL-FR-KWPT, GRL-FR-BZMH, GRL-FR-KKOU, GRL-FR-DJPE, GRL-FR-VVOS and GRL-FR-NDRY: the milestone block. It names
   no deliverable (GRL-FR-DAIB). A correction turn carries this file without this section
   (GRL-FR-LCSB).
 -->
@@ -160,24 +178,34 @@ The author watches your turn on a screen, and the milestone list shows where you
 1. **As soon as a first short look at the task gives you a plan**, call `update_milestones`. Give high-level milestones that name the parts of this task, not generic steps, as many as the task needs.
 2. **Each call gives the whole list**, in plan order, with the status of each milestone: `pending`, `in_progress`, `done`, or `skipped`. A call replaces the list that the author saw before.
 3. **Call it each time a milestone starts or ends, and each time the plan changes.** Set `now` to one short line that says what you do at that moment. Where a milestone takes long, call it again every few minutes with a new `now` line.
-4. **Change the plan when the work needs it.** You can add, remove, rename, split, or skip milestones at any time. Give a milestone that you do not do the status `skipped`.
-5. **Keep the list true at every moment.** Do not write it at the end for work that you did before.
-6. **Where you continue a turn**, for example after an answer of the author, call `read_milestones` first and continue that list. Work that is already done stays done.
-7. **Only you call these tools.** Your subagents do not call them. The application sends you a milestone reminder when the author has seen no update for some minutes. The reminder comes from the Synthesis application, not from a tool, and you follow it.
-8. **Where a call is refused**, read the message, correct the arguments, and call again.
-9. **Where these tools are not in your tool set**, do your work without them and write no milestones in your text.
+4. **Change the plan when the work needs it.** You can add, remove, rename, split, or skip milestones at any time. Give a milestone that you do not do the status `skipped`. When you change the outline, say why in `plan_change`, in one sentence.
+5. **Give a milestone `items` when it has steps that you can name**, each with a `title` and a `status`. Do not give one item that repeats the milestone.
+6. **Where `input.open_findings` is not empty, your first milestone is `Re-check the open findings`.** Give it one item for each open finding, in the order of the input, with that one ID in its `addresses`. Name no other ID: a call that names one is refused. An item is `done` when you have decided on that finding. Where there are more than 12, use a second milestone with the same name and a number. Your other milestones follow the review: read the change set, read the check report, write the verdict.
+7. **Keep the list true at every moment.** Do not write it at the end for work that you did before.
+8. **Where you continue a turn**, for example after an answer of the author, call `read_milestones` first and continue that list. Work that is already done stays done.
+9. **Only you call these tools.** Your subagents do not call them. The application sends you a milestone reminder when the author has seen no update for some minutes. The reminder comes from the Synthesis application, not from a tool, and you follow it.
+10. **Where a call is refused**, read the message, correct the arguments, and call again.
+11. **Where these tools are not in your tool set**, do your work without them and write no milestones in your text.
 
-A title has at most 120 characters, and the `now` line at most 300. This is one call:
+A title has at most 120 characters, and the `now` line and `plan_change` at most 300 each. A milestone has at most 12 items, one call at most 60, and an item addresses at most 8 IDs. This is one call:
 
 ```json
 {
   "milestones": [
-    { "title": "Map the storage code", "status": "done" },
-    { "title": "Write the sync module", "status": "in_progress" },
-    { "title": "Old migration path", "status": "skipped" },
-    { "title": "Run and record the full checks", "status": "pending" }
+    {
+      "title": "Re-check the open findings",
+      "status": "in_progress",
+      "items": [
+        { "title": "The empty state of the panel", "status": "done", "addresses": ["R1.1"] },
+        { "title": "The unescaped name", "status": "in_progress", "addresses": ["R1.2"] },
+        { "title": "The missing test", "status": "pending", "addresses": ["R1.3"] }
+      ]
+    },
+    { "title": "Read the change set", "status": "pending" },
+    { "title": "Write the verdict", "status": "pending" }
   ],
-  "now": "Writing the tests of the sync module"
+  "now": "Reading the render path of the name",
+  "plan_change": "The check report is short, so it is part of reading the change set."
 }
 ```
 

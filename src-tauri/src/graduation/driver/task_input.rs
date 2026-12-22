@@ -19,6 +19,8 @@ pub const PURPOSE_ESCALATION_ANSWER: &str = "escalation_answer";
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct MergeTaskConflict {
+    /// GRL-FR-TDYL: `C<n>`, by its position in the run's conflicts.
+    pub id: String,
     pub path: String,
     pub base_change: String,
     pub stream_change: String,
@@ -76,6 +78,9 @@ pub struct PrSummaryTaskContext {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ReviewHistoryTaskEntry {
+    /// GRL-FR-FZAB: absent on a finding recorded before findings had an ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub pass: u32,
     pub severity: String,
     pub description: String,
@@ -83,8 +88,48 @@ pub struct ReviewHistoryTaskEntry {
     pub correction: String,
 }
 
-/// GXD-FR-QPFT: the findings of the passes before the latest review, for a work
-/// turn alone.
+/// GRL-FR-AXSN: one open finding, as a turn is told about it.
+///
+/// A flat shape with the snake_case names of the rest of the task input.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct OpenFindingTaskEntry {
+    pub id: String,
+    pub pass: u32,
+    pub severity: String,
+    pub description: String,
+    pub affected_files: Vec<String>,
+    pub correction: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<crate::graduation::FindingKind>,
+    pub unresolved_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// GRL-FR-AXSN: the open finding set, for the work and the review turns.
+fn open_findings_for(run: &GraduationRun, part: &str) -> Vec<OpenFindingTaskEntry> {
+    if !matches!(part, phases::PART_WORK | phases::PART_REVIEW) {
+        return Vec::new();
+    }
+    run.checkpoint
+        .open_findings()
+        .into_iter()
+        .map(|record| OpenFindingTaskEntry {
+            id: record.id().to_string(),
+            pass: record.pass,
+            severity: record.finding.severity.as_str().to_string(),
+            description: record.finding.description.clone(),
+            affected_files: record.finding.affected_files.clone(),
+            correction: record.finding.correction.clone(),
+            kind: record.finding.kind,
+            unresolved_count: record.unresolved_count,
+            note: record.note.clone(),
+        })
+        .collect()
+}
+
+/// GXD-FR-QPFT: the findings that are not open, for a work turn alone.
 fn review_history_for(run: &GraduationRun, part: &str) -> Vec<ReviewHistoryTaskEntry> {
     if part != phases::PART_WORK {
         return Vec::new();
@@ -93,6 +138,7 @@ fn review_history_for(run: &GraduationRun, part: &str) -> Vec<ReviewHistoryTaskE
         .earlier_findings()
         .into_iter()
         .map(|entry| ReviewHistoryTaskEntry {
+            id: entry.finding.id.clone(),
             pass: entry.pass,
             severity: entry.finding.severity.as_str().to_string(),
             description: entry.finding.description.clone(),
@@ -144,8 +190,15 @@ pub struct GraduationTaskInput {
     /// GRL-FR-GQAB: the review findings a revise pass carries.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loop_instruction: Option<String>,
-    /// GRL-FR-VHIS: the findings of the passes before the latest review, for a
-    /// work turn alone. They are probably fixed already.
+    /// GRL-FR-AXSN: the run's open finding set, on each work and review turn.
+    #[serde(default)]
+    pub open_findings: Vec<OpenFindingTaskEntry>,
+    /// GRL-FR-OFRC: what was wrong with the re-check of the refused answer, on
+    /// its correction turn alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prior_findings_refusal: Option<crate::graduation::PriorFindingsRefusal>,
+    /// GRL-FR-VHIS: the findings of earlier reviews that are settled, for a
+    /// work turn alone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub review_history: Vec<ReviewHistoryTaskEntry>,
     /// GRL-FR-BNDD: the run's whole decision ledger, in order. It is empty
@@ -366,6 +419,21 @@ pub(crate) fn turn_kind_for_run(
     turn_kind_for(part)
 }
 
+/// GRL-FR-TDYL: the conflict IDs of a merge run, in the order of its conflicts,
+/// which never change.
+fn conflict_ids(run: &GraduationRun) -> Vec<String> {
+    let count = run.merge.as_ref().map_or(0, |data| data.conflicts.len());
+    (1..=count).map(|n| format!("C{n}")).collect()
+}
+
+/// GXD-FR-HAQW: the IDs an item of the turn's milestones may name: the open
+/// findings of a work or review turn, and the conflicts of a merge work turn.
+pub(super) fn addressable_ids(run: &GraduationRun, input: &GraduationTaskInput) -> Vec<String> {
+    let findings = input.open_findings.iter().map(|finding| finding.id.clone());
+    let conflicts = if input.part == phases::PART_MERGE_WORK { conflict_ids(run) } else { vec![] };
+    findings.chain(conflicts).collect()
+}
+
 /// GRL-FR-TXEB: the merge a turn of a merge run is told about.
 fn merge_context(run: &GraduationRun, part: &str) -> Option<MergeTaskContext> {
     let data = run.merge.as_ref()?;
@@ -389,7 +457,9 @@ fn merge_context(run: &GraduationRun, part: &str) -> Option<MergeTaskContext> {
         conflicts: data
             .conflicts
             .iter()
-            .map(|conflict| MergeTaskConflict {
+            .zip(conflict_ids(run))
+            .map(|(conflict, id)| MergeTaskConflict {
+                id,
                 path: conflict.path.clone(),
                 base_change: conflict.base_change.clone(),
                 stream_change: conflict.stream_change.clone(),
@@ -452,6 +522,9 @@ pub fn compose_input(run: &GraduationRun, part: &str, purpose: &str) -> Graduati
         stream_name: run.target_label(),
         pass: run.pass(),
         loop_instruction: run.checkpoint.loop_instruction.clone(),
+        open_findings: open_findings_for(run, part),
+        // Set by the answer correction alone.
+        prior_findings_refusal: None,
         review_history: review_history_for(run, part),
         decisions: run.checkpoint.decisions.clone(),
         // Set by the caller alone, and only where a turn is asked again.

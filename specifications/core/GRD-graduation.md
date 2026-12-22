@@ -275,11 +275,12 @@ GraduationRun {
   work_turns, review_turns,      // spent against the bounds of GRL
   turn_time_used_ms,             // GRD-FR-UTTX; the used total time, 0 for a new run
   rest?,                         // GraduationRest; GRD-FR-SKLO, GRD-FR-PYJN, OPU-FR-UOYJ
-  checkpoint,                    // GraduationCheckpoint; holds the optional pending_answers of GXD-FR-SDJY, the optional answer_correction { part, reason, resume } of GRL-FR-HWLD,
+  checkpoint,                    // GraduationCheckpoint; holds the optional pending_answers of GXD-FR-SDJY, the optional answer_correction { part, reason, resume, prior_findings? } of GRL-FR-HWLD,
                                  //   the optional check_gate { cause, step, resume } of GRL-FR-BVTS,
                                  //   the optional openspec_image_cli { version } of OFP-FR-WACS,
-                                 //   and the run's decisions (GraduationDecision[], GXD-FR-NWSL) and
-                                 //   review_history (ReviewHistoryEntry[], GXD-FR-WRVH), both append-only
+                                 //   the run's decisions (GraduationDecision[], GXD-FR-NWSL) and
+                                 //   review_history (ReviewHistoryEntry[], GXD-FR-WRVH), both append-only,
+                                 //   and its findings ledger (FindingRecord[], GXD-FR-MCKO)
   observability,                 // per GOB-graduation-observability.md
   escalation?,                   // the questions waiting on the author; also carries route
                                  //   ("envelope" | "result" | "tool", ESU-FR-05) and live_until

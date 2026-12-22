@@ -278,6 +278,32 @@ impl DispatchAssert {
         self
     }
 
+    /// GRL-FR-AXSN: the IDs of the open findings this turn carries, in order.
+    pub(crate) fn open_findings(self, ids: &[&str]) -> Self {
+        let held: Vec<&str> = self.seen.input["open_findings"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|finding| finding["id"].as_str())
+            .collect();
+        assert_eq!(held, ids, "[{}] dispatch {} open findings", self.scenario, self.index);
+        self
+    }
+
+    /// GXD-FR-HAQW: the IDs the milestone items of this turn may name.
+    pub(crate) fn addressable(self, ids: &[&str]) -> Self {
+        let held = &self.seen.addressable_ids;
+        assert_eq!(held, ids, "[{}] dispatch {} addressable IDs", self.scenario, self.index);
+        self
+    }
+
+    /// One whole field of the task input.
+    pub(crate) fn json_field(self, key: &str, expected: &serde_json::Value) -> Self {
+        let held = self.seen.input.get(key);
+        assert_eq!(held, Some(expected), "[{}] dispatch {} {key}", self.scenario, self.index);
+        self
+    }
+
     /// GXD-FR-WRVH: the passes of the findings in this turn's review history,
     /// in order, one per finding.
     pub(crate) fn review_history_passes(self, passes: &[u32]) -> Self {

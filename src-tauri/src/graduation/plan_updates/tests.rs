@@ -176,6 +176,7 @@ fn a_plan_rest_carries_its_fields_and_round_trips_through_toml() {
         reason: "The design is wrong.".into(),
         questions: vec![question()],
         findings: vec![ReviewFinding {
+            id: None,
             kind: Some(FindingKind::Plan),
             severity: ReviewSeverity::Major,
             description: "The design names no table.".into(),

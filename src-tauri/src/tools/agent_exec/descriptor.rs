@@ -364,7 +364,7 @@ pub fn summary_line(text: &str) -> String {
 }
 
 /// EAC-FR-ZNBD: the longest summary of a `milestone` activity.
-pub const LIMIT_MILESTONE_SUMMARY: usize = 16384;
+pub const LIMIT_MILESTONE_SUMMARY: usize = 40960;
 
 /// EAC-FR-ZNBD: a milestone snapshot as a summary. The snapshot is one line of
 /// JSON already, so it is only bounded.

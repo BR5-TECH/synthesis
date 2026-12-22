@@ -72,6 +72,7 @@ fn a_container_is_live_while_its_run_is_in_flight() {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .expect("runs");
@@ -144,6 +145,7 @@ fn a_launch_after_the_exit_removal_starts_no_container() {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ));
 

@@ -275,6 +275,7 @@ pub(super) fn run_with_cancel(
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
 }
@@ -330,6 +331,7 @@ pub(super) fn run_in(
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
 }
@@ -371,6 +373,7 @@ pub(super) fn run_as(
             durable_output: None,
             supplementary_mount: mount,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
 }
@@ -523,6 +526,7 @@ pub(super) fn run_watching(
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
 }

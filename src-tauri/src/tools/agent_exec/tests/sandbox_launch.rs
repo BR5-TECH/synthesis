@@ -218,6 +218,7 @@ fn launch(
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
 }
@@ -550,6 +551,7 @@ fn a_turn_cancelled_before_its_vm_is_there_ends_cancelled() {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .expect("a cancelled turn is an execution, not an error");
@@ -595,6 +597,7 @@ fn a_link_left_in_the_generated_store_is_never_followed() {
                 durable_output: None,
                 supplementary_mount: None,
                 milestone_seed: None,
+                addressable_ids: Vec::new(),
             },
         ))
         .expect("runs")
@@ -755,6 +758,7 @@ fn gateway_launch(
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
 }

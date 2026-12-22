@@ -458,7 +458,6 @@ fn each_result_document_admits_exactly_the_answers_of_its_contract() {
     ];
     let refused = [
         ("a ready verdict with a finding", verdict("ready", "r", vec![finding(json!({}))])),
-        ("a revise verdict with no finding", verdict("revise", "r", vec![])),
         ("a verdict outside the set", verdict("maybe", "r", vec![])),
         ("an empty rationale", verdict("ready", "", vec![])),
         ("a blank rationale", verdict("ready", " \n\t", vec![])),
@@ -500,6 +499,28 @@ fn each_result_document_admits_exactly_the_answers_of_its_contract() {
             assert!(!schema_admits(schema, answer), "{name} refuses {case}: {answer}");
         }
     }
+
+    // EAC-FR-ZVUW: the review document admits a re-check on both verdicts, and
+    // leaves what it must cover, and what may stand beside it, to the caller.
+    let prior = |name: &str, checks: serde_json::Value| json!({ "verdict": name, "rationale": "r", "findings": [], "prior_findings": checks });
+    let resolved = json!({ "id": "R1.1", "status": "resolved" });
+    let unresolved = json!({ "id": "R1.2", "status": "unresolved", "note": "n" });
+    for name in ["ready", "revise"] {
+        for checks in [json!(null), json!([]), json!([resolved, unresolved])] {
+            assert!(schema_admits(review, &prior(name, checks.clone())), "{name}: {checks}");
+        }
+        for entry in [
+            json!({ "id": "R1.1" }),
+            json!({ "status": "resolved" }),
+            json!({ "id": "R1.1", "status": "fixed" }),
+            json!({ "id": "R1.1", "status": "resolved", "comment": "x" }),
+        ] {
+            assert!(!schema_admits(review, &prior(name, json!([entry]))), "{name}: {entry}");
+        }
+    }
+    let nothing = verdict("revise", "r", vec![]);
+    assert!(schema_admits(review, &nothing), "an unresolved finding can be enough");
+    assert!(!schema_admits(graduation, &nothing), "graduation_verdict has no re-check");
 
     // ESU-FR-19 (GRL-FR-VBCL): only the review document admits a request in
     // place of a verdict.

@@ -98,6 +98,7 @@ fn concurrent_launches_over_real_processes_stay_separate() {
                     durable_output: None,
                     supplementary_mount: None,
                     milestone_seed: None,
+                    addressable_ids: Vec::new(),
                 },
             ),
             two.execute_agent_cli(
@@ -118,6 +119,7 @@ fn concurrent_launches_over_real_processes_stay_separate() {
                     durable_output: None,
                     supplementary_mount: None,
                     milestone_seed: None,
+                    addressable_ids: Vec::new(),
                 },
             )
         )

@@ -76,6 +76,7 @@ mod milestones;
 mod observers;
 mod rebase_isolation;
 mod rebase_mounts;
+mod removal;
 mod sandbox_launch;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod sandbox_probe;
@@ -513,13 +514,16 @@ impl DockerRuntime for RecordingRuntime {
         })
     }
 
-    fn remove_container<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
+    fn remove_container<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<ContainerRemoval, RuntimeError>> {
         Box::pin(async move {
             self.removed.lock().unwrap().push(name.to_string());
             if self.remove_fails {
                 return Err(RuntimeError::Unavailable);
             }
-            Ok(())
+            Ok(ContainerRemoval::Gone)
         })
     }
 

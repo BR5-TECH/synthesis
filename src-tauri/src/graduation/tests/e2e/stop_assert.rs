@@ -98,6 +98,17 @@ impl Outcome {
         self
     }
 
+    /// GRD-FR-HWKB: whether the checkpoint holds a kept answer.
+    pub(crate) fn expect_kept_answer(self, kept: bool) -> Self {
+        assert_eq!(
+            self.run.checkpoint.kept_answer.is_some(),
+            kept,
+            "[{}] a kept answer",
+            self.name
+        );
+        self
+    }
+
     /// GRL-FR-HWLD: the run holds no correction.
     pub(crate) fn expect_no_pending_correction(self) -> Self {
         assert_eq!(

@@ -551,6 +551,7 @@ fn every_parameter_is_a_descriptor_or_a_named_constant() {
     ] {
         for flag in [
             "--rm",
+            "--init",
             "--interactive",
             "--name",
             "--network",

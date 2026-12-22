@@ -8,6 +8,7 @@
 //! and the escalate correction that a refused answer gets.
 
 use super::check_gate::{self, GateReading};
+use super::check_tree::AnswerTree;
 use super::corrections::{self, Corrected};
 use super::dispatch::TurnRequest;
 use super::drive::{pass_task, pending_correction, settings_for_dispatch, Step};
@@ -63,25 +64,36 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
     let mut first = true;
     loop {
         let kind = next_kind(run);
-        let Some(turn) = prepare(app, run, worktree, cancellation, kind, first) else {
-            return Step::Stop;
+        // GRD-FR-VTQS: a kept answer is settled in place of a turn.
+        let kept = run.checkpoint.kept_answer.clone().filter(|_| first);
+        let (corrected, tree) = if kept.is_some() {
+            match super::kept_answer::settle_first(app, run, worktree, cancellation) {
+                Some((corrected, tree)) => (corrected, AnswerTree::Kept(tree)),
+                None => return Step::Stop,
+            }
+        } else {
+            let Some(turn) = prepare(app, run, worktree, cancellation, kind, first) else {
+                return Step::Stop;
+            };
+            // GXD-FR-XPUR: a turn resumes either the session it names or, for the
+            // answers of an escalation, the one the run's checkpoint holds.
+            let resumed =
+                turn.resume.is_some() || super::turns::resume_for(run, phases::PART_WORK).is_some();
+            // GRL-FR-QKDC: a refused answer is asked again once, in the same session.
+            let corrected = execute_step(app, run, turn, cancellation, dispatch, resumed).await;
+            (corrected, AnswerTree::Now)
         };
         first = false;
-        // GXD-FR-XPUR: a turn resumes either the session it names or, for the
-        // answers of an escalation, the one the run's checkpoint holds.
-        let resumed =
-            turn.resume.is_some() || super::turns::resume_for(run, phases::PART_WORK).is_some();
-        // GRL-FR-QKDC: a refused answer is asked again once, in the same session.
-        let (outcome, bound) =
-            match execute_step(app, run, turn, cancellation, dispatch, resumed).await {
-                Corrected::Settle(outcome, bound) => (*outcome, bound),
-                Corrected::Stopped => return Step::Stop,
-            };
+        let (outcome, bound) = match corrected {
+            Corrected::Settle(outcome, bound) => (*outcome, bound),
+            Corrected::Stopped => return Step::Stop,
+        };
         // OPU-FR-QKLX: a plan correction turn records no ordinary escalation.
         let escalations = kind != TurnKind::Plan(PlanCorrectionStep::Plan);
         let origin = GraduationEscalationOrigin::Work;
         let settled =
             settle_execution_with(app, run, worktree, outcome, origin, bound, escalations);
+        super::kept_answer::put_back_after_stop(app, run, kept);
         // GXD-FR-HLQI: the continued correction is spent once the answer of its
         // turn is settled: accepted, gated, or a recorded escalation. A stop
         // before that keeps it.
@@ -103,7 +115,7 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
         let Some(execution) = settled else {
             // GRL-FR-ICGH: an escalation completes the turn too.
             if escalated {
-                super::check_tree::after_answer(app, run, worktree, None);
+                super::check_tree::after_answer(app, run, worktree, None, &tree);
                 let _ = crate::graduation::save_run_logged(app, run, "work_turn::check_tree");
             }
             return Step::Stop;
@@ -119,7 +131,7 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
         // A failure, an answer with no record, and the answer of a plan turn,
         // which never reaches the gate, move no tree.
         if reading.recorded && !matches!(kind, TurnKind::Plan(_)) {
-            super::check_tree::after_answer(app, run, worktree, Some(&reading.names));
+            super::check_tree::after_answer(app, run, worktree, Some(&reading.names), &tree);
         }
         record_turn_end(app, run, worktree);
         // OPU-FR-MBIY: a plan update is read in place of the check gate.
@@ -248,19 +260,8 @@ fn prepare<'a, R: tauri::Runtime>(
         );
         return None;
     }
-    if first {
-        // GRL-FR-ISIL: a resumed turn continues the pass it was in, so a pass
-        // already open is kept rather than opened again.
-        run.observability.open_pass(run.pass(), pass_task(run), crate::notes::now_rfc3339());
-        let _ = transitions::enter_stage(
-            app,
-            run,
-            observability::GraduationVisualStage::Working,
-            observability::StageReason::WorkStarted,
-        );
-        if transitions::transition(app, run, GraduationRunState::Working).is_err() {
-            return None;
-        }
+    if first && !enter_working(app, run) {
+        return None;
     }
     // GRL-FR-BOHV: each correction of the gate is one more work turn.
     run.work_turns += 1;
@@ -299,6 +300,24 @@ fn prepare<'a, R: tauri::Runtime>(
         bound,
         resume,
     })
+}
+
+/// Open the pass and move the run into `working`, before the first turn of
+/// this loop or the kept answer that stands for it.
+pub(super) fn enter_working<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &mut GraduationRun,
+) -> bool {
+    // GRL-FR-ISIL: a resumed turn continues the pass it was in, so a pass
+    // already open is kept rather than opened again.
+    run.observability.open_pass(run.pass(), pass_task(run), crate::notes::now_rfc3339());
+    let _ = transitions::enter_stage(
+        app,
+        run,
+        observability::GraduationVisualStage::Working,
+        observability::StageReason::WorkStarted,
+    );
+    transitions::transition(app, run, GraduationRunState::Working).is_ok()
 }
 
 /// GRL-FR-SMQK / GRL-FR-ZOBN: dispatch one turn. A resume that the executor

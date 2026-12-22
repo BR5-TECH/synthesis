@@ -786,7 +786,10 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
             let (outcome, result, escalation) = match turn.answer {
                 Answer::Unlaunchable(error) => return Err(error),
                 Answer::Process(process_outcome) => {
-                    return Ok(execution(process_outcome, None, turn.session));
+                    return Ok(AgentExecution {
+                        container_removed: !turn.leaves_container,
+                        ..execution(process_outcome, None, turn.session)
+                    });
                 }
                 Answer::Refused(reason) => {
                     return Ok(AgentExecution {
@@ -920,6 +923,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                 session.vendor = turn.vendor.clone();
             }
             completed.duration_ms = turn.duration_ms;
+            completed.container_removed = !turn.leaves_container;
             Ok(completed)
         })
     }

@@ -104,6 +104,8 @@ impl ContainerSpec {
             "run".into(),
             // EAC-FR-26: removed when the agent exits, on every path.
             "--rm".into(),
+            // EAC-FR-JXRC: a vendor CLI as the first process reaps no orphan.
+            "--init".into(),
             // EAC-FR-09: the task reaches the agent on the container's stdin and
             // nowhere else, and `docker run` connects the client's stdin to the
             // container only when asked. Without this the payload is written to a

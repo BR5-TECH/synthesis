@@ -26,8 +26,8 @@ use crate::graduation::{
 use crate::tools::agent_exec::descriptor::{codex, ContainerSpec};
 use crate::tools::agent_exec::protocol::ResultContract;
 use crate::tools::agent_exec::runtime::{
-    BoxFuture, CapturedStream, DockerRuntime, RunEnd, RunRequest, RuntimeError, RuntimeOutcome,
-    StreamChannel,
+    BoxFuture, CapturedStream, ContainerRemoval, DockerRuntime, RunEnd, RunRequest, RuntimeError,
+    RuntimeOutcome, StreamChannel,
 };
 use crate::tools::agent_exec::{
     AgentCliExecutor, AgentExecutionError, AgentExecutionRequest, LaunchContext, TurnKind,
@@ -186,8 +186,11 @@ impl DockerRuntime for CodexRuntime {
         })
     }
 
-    fn remove_container<'a>(&'a self, _name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
-        Box::pin(async { Ok(()) })
+    fn remove_container<'a>(
+        &'a self,
+        _name: &'a str,
+    ) -> BoxFuture<'a, Result<ContainerRemoval, RuntimeError>> {
+        Box::pin(async { Ok(ContainerRemoval::Gone) })
     }
 }
 

@@ -348,14 +348,15 @@ mod tests {
         fn remove_container<'a>(
             &'a self,
             name: &'a str,
-        ) -> BoxFuture<'a, Result<(), RuntimeError>> {
+        ) -> BoxFuture<'a, Result<crate::tools::agent_exec::runtime::ContainerRemoval, RuntimeError>>
+        {
             self.removed.lock().unwrap().push(name.to_string());
             let refuses = self.refuses_removal;
             Box::pin(async move {
                 if refuses {
                     Err(RuntimeError::LaunchFailed("refused".into()))
                 } else {
-                    Ok(())
+                    Ok(crate::tools::agent_exec::runtime::ContainerRemoval::Gone)
                 }
             })
         }

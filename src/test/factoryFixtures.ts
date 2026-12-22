@@ -116,9 +116,13 @@ export const hldIndex = (): HldIndex => ({
 
 export const gaps = (): HldGaps => ({
   unplanned: ["FA-3"],
+  specified: [],
   changedSincePlanned: [{ featureId: "SV-1", itemIds: ["f2"] }],
   offHld: ["x1", "x2"],
   unknownCitations: [],
+  specifications: [],
+  offHldSpecifications: [],
+  unknownSpecificationCitations: [],
 });
 
 export function inboxItem(id: string, kind: InboxItem["kind"], extra: Partial<InboxItem> = {}): InboxItem {

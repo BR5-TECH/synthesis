@@ -1,6 +1,7 @@
 # CALM model
 
 **Spec code:** `CLM`
+**HLD:** DC-1
 
 ## Intent
 The CALM model is how the application reads a FINOS CALM (Common Architecture Language Model) architecture document. A **read** takes the JSON source and makes one of two results: a laid-out diagram graph, or an error that names the step that failed. Every CALM surface of `CAD-calm-architecture-diagrams.md` shows the result of a read, so a document reads the same way in a fence, in an overlay, and in an Architecture tab. The read runs in the frontend over text that a surface already holds, and it needs no backend operation. Out of scope: editing an architecture through its diagram, CALM patterns and standards, and validation against a CALM schema version other than 1.3.

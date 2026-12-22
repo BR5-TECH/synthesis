@@ -781,9 +781,10 @@ pub(super) const EXPECTED_TOOLS: [&str; 14] = [
 /// CVL-FR-HDQY: the tools that every turn on every target is attached after the
 /// plan tools: the two HLD read tools and `propose_new_change`. They come
 /// before the tools of the MCP servers.
-pub(super) const PLAN_WORK_TAIL: [&str; 3] = [
+pub(super) const PLAN_WORK_TAIL: [&str; 4] = [
     crate::tools::factory_tools::READ_HLD_FEATURE,
     crate::tools::factory_tools::LIST_HLD_FEATURES,
+    crate::tools::factory_tools::LIST_SPECIFICATIONS,
     crate::tools::propose_new_draft::NAME,
 ];
 

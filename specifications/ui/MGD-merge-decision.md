@@ -1,6 +1,7 @@
 # Merge decision
 
 **Spec code:** `MGD`
+**HLD:** FA-18, GR-7
 
 ## Intent
 The tab where the author reads the proof of delivery of a task and follows its pull request to the target branch (per `docs/HLD.md` FA-18 and GR-7). A finished Factory task ends in a pull request, so it waits here until the pull request merges on GitHub. The tab shows the proof page that the run made, in a restricted viewer, beside the facts of the pull request: its number, its link, its state, the task branch, the target branch, the commits, the review verdicts, and the checks. The author opens the pull request, reads its state, sends the task back, or publishes the proof. Out of scope: the run and its pull request end, which stay with `../core/RPR-run-pull-request.md`; the pull request window, which stays `CPR-create-pull-request.md`.

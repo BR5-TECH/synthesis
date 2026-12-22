@@ -395,7 +395,7 @@ describe("Factory region: HLD line and filters", () => {
   it("FRG-FR-LYUU, FRG-FR-NNAN: six steps; the HLD features step warns with both counts", async () => {
     renderDashboard();
     const step = await screen.findByTestId("factory-step-features");
-    await waitFor(() => expect(step).toHaveTextContent("1 with no plan item · 1 changed"));
+    await waitFor(() => expect(step).toHaveTextContent("1 not planned · 1 changed"));
     expect(step).toHaveAttribute("data-warn", "true");
     expect(screen.getByTestId("factory-hld-line").querySelectorAll(".fac-step")).toHaveLength(6);
   });

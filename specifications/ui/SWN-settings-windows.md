@@ -1,6 +1,7 @@
 # Settings window
 
 **Spec code:** `SWN`
+**HLD:** none
 
 ## Intent
 Configuration is not authoring, and it does not look like it. Global settings (`GLS-global-settings.md`) and Project settings (`SET-project-settings.md`) are two groups of **one native child window**, titled Settings, rather than tabs of the main viewport or two windows. The surfaces that change how the application behaves are visually separate from the workspace the author works in, and the author finds both scopes in one place. The window is application-modal to the window that opened it, opens in the centre of the active display, and is the only settings window on screen. It keeps the size the author gave it. It writes every change the author made before it goes, so leaving it never asks them to choose between their edits and their exit. This spec owns the window as a window: how it opens, where it opens, what size it has, what it blocks, how it closes, how its two groups are laid out, and where the application menu and the status bar offer it. What each section presents inside its frame belongs to `GLS-global-settings.md` and `SET-project-settings.md`. Out of scope: any persisted window position, and any maximized or full-screen state.

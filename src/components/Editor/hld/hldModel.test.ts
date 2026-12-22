@@ -13,6 +13,7 @@ import {
   featureRanges,
   gapBadges,
   hunkOffset,
+  isSpecified,
   hunksByFeature,
   lineOf,
   outlineOf,
@@ -123,6 +124,11 @@ describe("outline", () => {
     expect(gapBadges(gaps(), "SV-1")).toEqual(["changed"]);
     expect(gapBadges(gaps(), "FA-1")).toEqual([]);
     expect(gapBadges(null, "FA-3")).toEqual([]);
+    // A specified feature is no gap.
+    const specified = { ...gaps(), unplanned: [], specified: ["FA-3"] };
+    expect(gapBadges(specified, "FA-3")).toEqual([]);
+    expect(isSpecified(specified, "FA-3")).toBe(true);
+    expect(isSpecified(null, "FA-3")).toBe(false);
   });
 
   it("HLE-FR-WXMB, HLE-FR-ESMW: capabilities in file order; with the Gaps filter only the features with a badge, and their capabilities", () => {
@@ -136,7 +142,7 @@ describe("outline", () => {
         { id: "B-1", title: "Three", capability: "Risk", line: 3, textHash: "" },
       ],
     };
-    const g = { unplanned: ["B-1"], changedSincePlanned: [], offHld: [], unknownCitations: [] };
+    const g = { ...gaps(), unplanned: ["B-1"], specified: ["A-1"], changedSincePlanned: [] };
     expect(outlineOf(file, g, false).map((c) => [c.name, c.features.map((f) => f.id)])).toEqual([
       ["Core", ["A-1", "A-2"]],
       ["Risk", ["B-1"]],
@@ -152,7 +158,7 @@ describe("outline", () => {
     expect(duplicatesOf(index, "FA-2", "docs/HLD.md", 9)).toEqual([]);
   });
 
-  it("HLE-FR-MJHZ: the count of the features with no plan item", () => {
+  it("HLE-FR-MJHZ: the count of the unplanned features", () => {
     expect(unplannedCount(gaps())).toBe(1);
     expect(unplannedCount(null)).toBe(0);
   });
@@ -169,6 +175,6 @@ describe("texts", () => {
 
   it("HLE-FR-RKBB: the draft names the selected features and the file", () => {
     expect(decomposeDraft(["FA-3"], "docs/HLD.md")).toBe("Propose the roadmap items for FA-3 of HLD.md.");
-    expect(decomposeDraft([], "docs/HLD.md")).toContain("that have no plan item");
+    expect(decomposeDraft([], "docs/HLD.md")).toContain("that are not planned");
   });
 });

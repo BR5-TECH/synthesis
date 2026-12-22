@@ -1,6 +1,7 @@
 # Editor external change
 
 **Spec code:** `EXC`
+**HLD:** WS-4
 
 ## Intent
 What the Editor does when the file under an open buffer changes beneath it. The Editor holds a baseline checksum for every artifact it has loaded and watches for the backend's report that the file on disk has moved on; where the two disagree, it raises a blocking modal offering exactly two resolutions and takes neither by itself. Nothing is reloaded and nothing is overwritten until the author says which version wins, because both answers destroy work and only the author knows which loss is acceptable. Separate from a divergence, and never confused with one, is the author's **own** wholesale replacement of a file — a rollback they confirmed or a proposed change they accepted — which is an instruction rather than a question and resets the session without asking. Out of scope: merging the two versions, which v1 does not attempt; the operations that report a change or restore a file, which belong to `../core/PST-project-storage.md` and `CHG-changes.md`; and the quiescing of an artifact's writes, which `EDT-editor.md` owns and which this surface only triggers and leaves.

@@ -159,6 +159,11 @@ export function gapBadges(gaps: HldGaps | null, featureId: string): ("no plan" |
   return out;
 }
 
+/** HLE-FR-RVOZ: a feature with no plan item that a specification states. It is no gap. */
+export function isSpecified(gaps: HldGaps | null, featureId: string): boolean {
+  return gaps?.specified.includes(featureId) ?? false;
+}
+
 /** One capability of the outline, with its features in file order. */
 export interface OutlineCapability {
   name: string | null;
@@ -194,7 +199,7 @@ export function duplicatesOf(index: HldIndex, featureId: string, path: string, l
   return places.filter((p) => !(p.path === path && p.line === line)).map((p) => `${p.path}:${p.line}`);
 }
 
-/** HLE-FR-MJHZ: the count of the features of the project that have no plan item. */
+/** HLE-FR-MJHZ: the count of the unplanned features of the project. */
 export function unplannedCount(gaps: HldGaps | null): number {
   return gaps?.unplanned.length ?? 0;
 }
@@ -206,7 +211,7 @@ export function fileName(path: string): string {
 
 /** HLE-FR-RKBB: the draft text that names the selected features. */
 export function decomposeDraft(featureIds: readonly string[], path: string): string {
-  if (featureIds.length === 0) return `Propose the roadmap items for the features of ${fileName(path)} that have no plan item.`;
+  if (featureIds.length === 0) return `Propose the roadmap items for the features of ${fileName(path)} that are not planned.`;
   return `Propose the roadmap items for ${featureIds.join(", ")} of ${fileName(path)}.`;
 }
 

@@ -1,6 +1,7 @@
 # Project context menu
 
 **Spec code:** `LCM`
+**HLD:** WS-3
 
 ## Intent
 The right-click context menu on the Project panel's tree nodes — the action surface for item-bound operations on the files and folders the Project panel (`LIB-library.md`) renders. It gathers the file operations (Delete, Copy, Rename, Paste), the folder-scoped creation affordances (New File, New Artifact, New Folder), artifact-type curation (the Artifact Type submenu and Clear Type), the per-artifact navigation affordance (Notes), and the hand-off of an item to tools outside the application (the Open In submenu) into one menu whose entries vary by node kind and artifact type, so a user can act on a tree item without first opening it. Which entries a given node offers is governed by a single declarative action-applicability mapping, so retargeting an action to a different node kind or artifact type is a one-place edit. A removal that would take a folder's contents with it asks first, so the one action here that cannot be undone is the one action that requires a deliberate second answer. The Open In submenu lets the user work on an item the application made with the system terminal, an in-app terminal tab, or the platform file manager. The menu owns its own structure, that confirmation, and the session-local copy clipboard; the filesystem mutations, type assignments, and outside-app hand-offs it triggers are owned by the backend (`../core/PST-project-storage.md`, `../core/ASC-artifact-scanning.md`, `../core/TRS-terminal-sessions.md`).

@@ -1,6 +1,7 @@
 # Map delivery lens
 
 **Spec code:** `MDL`
+**HLD:** DL-1, DL-2, DL-3
 
 ## Intent
 The Delivery lens is the first lens of the Map tab (`SMP-specification-map.md`). It shows the project's one delivery plan on one canvas, from whichever system holds it (`../core/DSR-delivery-source.md`): milestones in roadmap order, the work in them with its state, what is blocked, and which tasks overlap. It is the project's control plane for delivery. The architect reads where the delivery stands, changes the plan in place, and claims a ready task into a graduation from the same surface. When the plan lives on GitHub, each edit goes to GitHub at once, so the team and the architect never work from two copies. When it lives in a Flow file, the lens is the Flow canvas over that file. The plan appears without setup work: a project that selects a GitHub Project gets its delivery from that Project. The author can limit the board to the statuses that matter now, for example hide the done work, and the lens keeps that choice on the machine between sessions. Out of scope: the canvas behaviour itself, which `FLO-flow.md` owns; the links between delivery items and specifications, which `SDL-specification-delivery-links.md` owns; and the delivery settings, which `SET-project-settings.md` presents.

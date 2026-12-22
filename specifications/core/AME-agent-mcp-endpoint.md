@@ -1,6 +1,7 @@
 # Agent MCP endpoint
 
 **Spec code:** `AME`
+**HLD:** GR-2, GR-4
 
 ## Intent
 The one MCP endpoint that the application serves to the agentic CLIs it launches. An agent runs in a container or a micro VM and reaches the application only through its stdin and stdout, so it cannot tell the application anything while its turn runs. This endpoint gives it a channel back: an HTTP MCP server on this machine that serves the tools of one launch, such as the milestone tool of `../tools/MLT-milestone-tool.md` and the author tools of `../tools/EAC-execute-agent-cli.md` EAC-FR-HRTK, to that launch alone. A tool can hold its answer while it waits for the author, so an agent can ask a question and get the answer in the same call. Each launch gets its own token, and the endpoint answers a request only for a launch that still runs.

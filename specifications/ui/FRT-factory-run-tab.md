@@ -1,6 +1,7 @@
 # Factory run tab
 
 **Spec code:** `FRT`
+**HLD:** FA-6, FA-8, FA-10
 
 ## Intent
 The tab where the author follows the runs of the Factory and decides what happens when one stops (per `docs/HLD.md` FA-6, FA-8, FA-10). It shows the runs of one milestone beside the selected run, and it wraps the run region of the Runs panel (per `GRU-graduation-runs.md`) so a run reads and is answered here as it is there. When a run asks a question, the author answers through the answering surface of `GEA-graduation-escalation-answering.md`. When a run fails, or its review does not end inside the pass budget, the tab shows the verdict of each pass and four ways on. When the spend of a milestone or a release reaches its limit, the tab shows the cost gate. Out of scope: a second run state machine or a second answering form; the tab adds Factory context around the existing ones.

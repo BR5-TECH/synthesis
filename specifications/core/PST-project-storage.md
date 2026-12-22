@@ -1,6 +1,7 @@
 # Project storage
 
 **Spec code:** `PST`
+**HLD:** WS-1, WS-6, WS-9
 
 ## Intent
 Owns the project lifecycle and the `.synthesis/` folder structure. Provides the Tauri commands the UI invokes for opening, creating, closing, and inspecting a project; serves the filesystem-derived, type-tagged project tree the Project panel renders (the recursive scan, classification, attribution storage, and change-watching are owned by `ASC-artifact-scanning.md`); serves artifact contents to the Editor and to Flow; and serves the Dashboard's widget loaders from the project's current records and the current state of its filesystem, and owns the application-wide timer that keeps two of those widgets fresh (PST-FR-36). Supports two storage modes: standalone (the `.synthesis/` folder is the root of its own Git repository, preferred) and co-located (`.synthesis/` sits inside an existing code repository). Where each file of `.synthesis/` lives, on the author's branch or on the `synthesis` branch, is owned by `SBS-synthesis-branch-storage.md`. Out of scope: notes, whose record, storage, and commands belong to `NTC-notes-storage.md`; and the interpretation of what an artifact's bytes mean, with one exception that is delegated rather than performed here — a `flow`-typed artifact is checked against the Flow schema by `FGV-flow-graph-validation.md` before it is written (PST-FR-28), so an invalid Flow never reaches disk through this module, and every other artifact is served and stored as bytes whose meaning this module never reads.

@@ -1,6 +1,7 @@
 # Document text viewer
 
 **Spec code:** `DTV`
+**HLD:** KN-3
 
 ## Intent
 The read-only reader tab for a Markdown or text document of the Documents collection that is outside the active worktree. It opens from the Documents panel and shows the document as the user's reference material, not as an artifact to edit. The reader shows the document on the Editor's own surface in read-only mode, so a document reads as a project file reads in the Editor: diagrams in line, the frontmatter region, the table of contents, links that follow, Find, and zoom. The user discusses the document with people and agents in the same discussion column the Editor has, about the whole document or about a passage of it. The discussions are kept by this machine outside the document and outside Git, so the reader never writes the file. A Markdown or text document inside the active worktree opens in the Editor instead, where it can be edited (`TAB-tabs.md` TAB-FR-UEKW). It follows the collection: when the file changes the reader shows the new text, and when the file becomes unreadable the reader says so. Out of scope: editing or saving a document, edit proposals for a document, PDF documents (`PDV-pdf-viewer.md`), and the panel that lists documents (`DPN-documents-panel.md`).

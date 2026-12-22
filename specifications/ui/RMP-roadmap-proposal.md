@@ -1,6 +1,7 @@
 # Roadmap proposal
 
 **Spec code:** `RMP`
+**HLD:** FA-2, FA-3
 
 ## Intent
 The roadmap proposal is the Decompose stage of the Factory (FA-2, FA-3). A planning agent reads the HLD, the specifications, and the plan, and proposes releases, milestones, and features. Each feature cites the HLD features that it delivers. The author reads the proposal as a roadmap, in a tab of its own, and decides each feature: accept, reject, discuss, or move it to another milestone. A large feature with stories and scenarios opens in a full feature view, where the author reads the whole feature before the decision. The proposal is a plan proposal of `../core/MPR-map-plan-proposals.md`, so the rows, their edits, and their decisions are the ones the Map tab uses. Out of scope: task planning, which the change request tab does (per `CRA-change-request-approval.md`), and a write to the plan that the author did not accept.
@@ -8,7 +9,7 @@ The roadmap proposal is the Decompose stage of the Factory (FA-2, FA-3). A plann
 ## Functional requirements
 1. **RMP-FR-KSLV** The **roadmap proposal tab** shows the plan proposals of the roadmap discussion of the project. Its tab label reads `Roadmap proposal`, then `· <milestone>` where every pending feature row names one milestone. It is identified by the discussion id, and a request to open it while it shows focuses it.
 2. **RMP-FR-HRGM** The tab opens from the inbox (per `INB-decision-inbox.md`), from **Decompose** in the HLD editor (per `HLE-hld-editor.md`), and from the summary row of a plan proposal in the roadmap discussion. The tab reads the discussion through `open_factory_discussion` with the surface `roadmap`.
-3. **RMP-FR-ZKNO** The tab header shows `Roadmap proposal`, the agent that proposed it, the line `read HLD, specs, plan · no source code`, the coverage `N of M HLD features planned` from `load_hld_gaps`, and the decision count `N of M decided`.
+3. **RMP-FR-ZKNO** The tab header shows `Roadmap proposal`, the agent that proposed it, the line `read HLD, specs, plan · no source code`, the coverage `N of M HLD features planned or specified` from `load_hld_gaps`, and the decision count `N of M decided`.
 4. **RMP-FR-JABO** The body groups the rows of the open proposals by release, then by milestone, in plan order. A release shows as a label above its milestones (per `../core/DSR-delivery-source.md`). Milestones of the plan that the proposal does not touch show collapsed, with their state and feature count, as context.
 5. **RMP-FR-BTBA** Each feature row shows as a **feature card**: its decision state, its ID and name, the cited HLD feature IDs in monospace, a summary of at most three lines, and a muted line with the value, the counts of stories and scenarios, the item it waits for, and an open HLD decision where the row names one.
 5. **RMP-FR-KILY** A feature body follows one form: a `### S<n> <title>` heading for each story, a line that starts with `Scenario:` for each scenario, and the lines `Value:`, `After:`, and `Open HLD decision:`. A body that does not follow the form shows as text, with no story or scenario count.
@@ -19,7 +20,7 @@ The roadmap proposal is the Decompose stage of the Factory (FA-2, FA-3). A plann
 10. **RMP-FR-VTJF** An `accepted` card shows **Revoke approval**, which invokes `revoke_factory_approval`. The feature stays in the plan. A `rejected` card shows **Reopen**, which invokes `reopen_map_plan_row`.
 11. **RMP-FR-HUZJ** **Reject** invokes `reject_map_plan_row`. **Discuss** focuses the discussion composer with a reference to the card. **Move to…** offers the milestones of the plan catalog, and sets the milestone field of the card as a row edit (per `MPV-map-proposal-review.md`), which **Accept feature** then sends.
 12. **RMP-FR-JZOA** Under the cards the tab shows the muted line `A feature that you do not accept gets no tasks and no runs.`
-13. **RMP-FR-WVPE** The discussion column has two views: **Discussion** and **Coverage**. **Coverage** lists the HLD features with no plan item from `load_hld_gaps`, each with the cards of the open proposal that cite it, and marks the features that no card cites.
+13. **RMP-FR-WVPE** The discussion column has two views: **Discussion** and **Coverage**. **Coverage** lists the unplanned HLD features of `load_hld_gaps`, each with the cards of the open proposal that cite it, and marks the features that no card cites.
 14. **RMP-FR-OHTM** The discussion column of the tab is the Factory discussion of the surface `roadmap`, with the agent that `roles` of `"get factory state"` names for the `planning` slot, and follows `FFL-factory-floor.md` for its toggle, presets, Sees line, and proposal cards. Its Sees line follows the selected card.
 15. **RMP-FR-DXVQ** **Open full feature** opens the **full feature view** over the content of the tab, centred, as `MPV-map-proposal-review.md` MPV-FR-ZQRE places its sheet. `Escape` closes it, and the focus returns to the card.
 16. **RMP-FR-EHXP** The view header shows the decision state, the ID, the name, the line `@<agent> · <milestone> · after <item> · cites <IDs>`, and the position `N of M` among the feature cards of the tab.
@@ -49,7 +50,7 @@ The roadmap proposal is the Decompose stage of the Factory (FA-2, FA-3). A plann
 ```
 ┌ Roadmap proposal ─────────────────────────────────────────────┬ Discussion | Coverage  @planner ┐
 │ @planner · read HLD, specs, plan · no source code             │ Sees proposal M3 F-n HLD …      │
-│ N of M HLD features planned                 N of M decided    │ …thread…                        │
+│ N of M HLD features planned or specified    N of M decided    │ …thread…                        │
 │ RELEASE R1 <name> · group of milestones                       │ ┌ proposal card ─────────────┐  │
 │ ▸ M1 <name>  done · N features                                │ │ [Plan F-n in M2] [Plan all]│  │
 │ ▾ M3 <name>  proposed · N features · this review              │ └────────────────────────────┘  │

@@ -1,6 +1,7 @@
 # Main branch write confirmation
 
 **Spec code:** `MBW`
+**HLD:** ST-6
 
 ## Intent
 The application writes to a main branch only when the author says so. A main branch is the default branch of the repository or a branch that GitHub protects (per `../core/GTC-git.md` GTC-FR-TTSV). Work on a large project goes to a branch and reaches main through a pull request, so a write to main is a decision, not a side effect of editing or of a run. For the first change of a file of the code branch, the author first chooses where the change goes (per `EDR-edit-redirect.md`). The confirmation of this surface shows only when the author chooses to write the branch directly. This surface asks for that decision once per branch and session, at the moment the author asks for a write and before anything is written. It never shows at a read: the author opens and reads drafts and artifacts on a main branch with no warning and no block. It never interrupts an autosave or a background commit. It never shows for a write that reaches only the `synthesis` branch, such as a write of a draft, because that write changes no main branch. A branch that GitHub protects gets the same confirmation, with a line that GitHub may refuse a push. The author owns that choice, so the surface does not block the write. Out of scope: which branch is a main branch and how protection is read, which `../core/GTC-git.md` owns; the refusals of each write operation, which their own modules own; the pull of a branch, a rollback, and a discard, which never ask for the confirmation.

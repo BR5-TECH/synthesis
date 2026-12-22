@@ -1,6 +1,7 @@
 # Documents panel
 
 **Spec code:** `DPN`
+**HLD:** KN-3
 
 ## Intent
 The vertical-panel surface where a user manages the project's **reference documents**: PDF, Markdown, and text files that the user selects, wherever they live on the machine, so that the user and conversational AI agents can read them. A file or folder of the project that carries the Document artifact type is a source too, with no selection in this panel. The panel lists the supported documents and their containing folders as a tree, lets the user add files or a folder, shows every source with its status, and removes a source without touching the file or folder. A Markdown or text document of the active worktree opens in the Editor, where it can be edited and discussed like any other file of the project. Every other document opens in a read-only viewer tab (`DTV-document-text-viewer.md`, `PDV-pdf-viewer.md`). The panel keeps no selection of its own on disk: the collection of `../core/DCL-documents-collection.md` is the single owner of what is selected. Out of scope: editing, renaming, moving, or deleting a document or its folder; copying a document into the project; OCR; and any way to read a document that is not in the collection.

@@ -1,6 +1,7 @@
 # OpenSpec failure policy
 
 **Spec code:** `OFP`
+**HLD:** OS-1, OS-3, OS-5
 
 ## Intent
 Every OpenSpec CLI process that the application runs can fail, and a failure means one of three things: OpenSpec cannot run on this machine or in this agent image, the CLI did not finish, or the CLI answered that a change is wrong. This module sorts every OpenSpec failure into one of these three **failure classes** and gives each class one behaviour on every path: what the backend runs again, what a start, a pull request end, and a run do, what the error carries to the surfaces, and where a wrong change goes to be fixed. The author then sees one sentence and one route for one condition, a short CLI hiccup does not stop work, and a change that does not archive at the pull request end of a run gets a repair proposal that the author decides. Before the first turn of an OpenSpec run, this module also checks that the agent image of the run holds a usable CLI, because the agent calls the CLI itself. Out of scope: the CLI seam and its reads, which are `OSM-openspec-mode.md`'s; the archive, which is `OAR-openspec-archive.md`'s; the words and the actions that a surface shows for each class, which are `../ui/OFN-openspec-failure-notices.md`'s; the fixed refusal texts of the agent tools, which `../tools/LOS-list-openspec-specs-tool.md`, `../tools/ROS-read-openspec-spec-tool.md`, and `../tools/LOC-list-openspec-changes-tool.md` keep; and a retry of a process that is not an OpenSpec CLI process.

@@ -9,6 +9,7 @@ Use only the tools of your turn. Where the turn has no tool for a step, for exam
 | `missing`, unplanned | Decompose the HLD feature into plan features. | `feature-decomposition` |
 | `missing`, planned | Nothing to plan. Say which plan item holds it, and whether its change requests exist. | `change-requests` where the feature has none |
 | `partial` | Plan the missing parts: a new feature, or a new change request of an existing feature. | `feature-decomposition` or `change-requests` |
+| `partial` or `covered`, specified and not planned | Nothing to plan for the covered part: it can be built already. Plan the missing part alone. | `feature-decomposition` |
 | `conflict` | Ask the author which side is true. Then propose an HLD edit, or a defect for the work. | `hld-design` for the HLD edit |
 | `off-HLD`, a missing decision | Propose an HLD feature that states it. | `hld-design` |
 | `off-HLD`, unwanted work | Tell the author. The removal of a specification is not a Factory proposal. | none |

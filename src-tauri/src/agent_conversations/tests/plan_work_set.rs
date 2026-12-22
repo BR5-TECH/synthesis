@@ -171,7 +171,7 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
     // in place of `propose_new_change`.
     let change = target.origin.is_change();
     let draft_tool = "propose_new_change";
-    for name in ["read_file", "read_hld_feature", "list_hld_features"] {
+    for name in ["read_file", "read_hld_feature", "list_hld_features", "list_specifications"] {
         assert!(names.iter().any(|n| n == name), "{what}: {name} is missing from {names:?}");
     }
     assert_eq!(
@@ -201,7 +201,7 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
     if target.factory {
         tail.push("read_file");
     }
-    tail.extend(["read_hld_feature", "list_hld_features"]);
+    tail.extend(["read_hld_feature", "list_hld_features", "list_specifications"]);
     if !change {
         tail.push(draft_tool);
     }
@@ -212,7 +212,7 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
 // CVL-FR-HDQY, CVL-FR-ETSC, FTL-FR-OOUJ, FTL-FR-VMCA, PND-FR-YFES: a turn on
 // every target (a file, a draft, a note, an OpenSpec change, the Map, a
 // document, and every Factory surface) is offered `read_file`,
-// `read_hld_feature`, `list_hld_features`, and `propose_new_change`, last and
+// `read_hld_feature`, `list_hld_features`, `list_specifications`, and `propose_new_change`, last and
 // in order, and none of them twice. A turn on an OpenSpec change is offered
 // `propose_new_openspec_change` and not `propose_new_change`. No plan tool is offered where the delivery
 // source does not allow them.
@@ -280,6 +280,7 @@ fn each_prompt_describes_the_plan_work_and_the_ten_agree_on_the_words() {
         for tool in [
             "read_file",
             "list_hld_features",
+            "list_specifications",
             "read_hld_feature",
             "list_plan_issues",
             "search_plan_issues",

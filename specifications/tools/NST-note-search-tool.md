@@ -1,6 +1,7 @@
 # Note search tool
 
 **Spec code:** `NST`
+**HLD:** DR-8, KN-1
 
 ## Intent
 The tool an agent reaches for when it needs to know what the author has written down for themselves about a topic. A note is where a small gap, a follow-up, or a thing to be done eventually is recorded — a few lines written in a hurry against a file, against a Flow, or against the project as a whole — and it is the one place in the project where such an item lives until somebody picks it up. This tool takes the agent's own description of a topic, ranks the notes of the project against it, and hands each match back whole, so an agent working with an author on a draft can tell in one call whether the project already holds a note the work in front of it would close. A note is short by construction, so a match is the note itself rather than a passage of it and there is nothing further to read. Everything it knows comes from `../core/BMI-bm25-indexing.md`'s `notes` index, and every note it names is resolved through `../core/NTC-notes-storage.md` before it is returned. Out of scope: writing, editing, moving, resolving, or deleting a note, none of which any tool in this group does; reading a note's discussion, which is a conversation rather than material to gather; searching anything the project holds that is not a note's body; and deciding whether a note that was found is worth acting on now, which is the model's alone.

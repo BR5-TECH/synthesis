@@ -1,6 +1,7 @@
 # Graduation observability
 
 **Spec code:** `GOB`
+**HLD:** GR-4
 
 ## Intent
 What a graduation run tells the author about itself. A run carries a versioned observability record describing the stage it stands at, the condition it stands there in, how it reached that stage, and what each pass was asked to do and judged. The record is a description of the run rather than a part of it: the state machine of `GRD-graduation.md` is unchanged by everything here, and nothing in this record gates, delays or decides a transition. It exists so a surface can say what a run is doing, and so an author looking back at a run that went round twice can read what the review asked for and what the next turn was told. A pull run (a graduation run that carries `merge` data) is described by the same record: it stands at the same four stages in the same conditions, and only the words a surface shows for its stages differ. An apply run and a rework run (per `OCR-openspec-change-runs.md`) are described on the same terms, each with words of its own.

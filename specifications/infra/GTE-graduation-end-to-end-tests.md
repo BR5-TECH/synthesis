@@ -1,6 +1,7 @@
 # Graduation end-to-end tests
 
 **Spec code:** `GTE`
+**HLD:** none
 
 ## Intent
 The backend end-to-end suite for graduation, and the scenario language it is written in. A graduation run is a state machine, a working copy, a set of commits, a checkpoint and a stream claim that move together, and a fault in one of them is invisible in a unit test of any one part. This suite drives the **production** loop, the production stream update job, the production pull run (a graduation run that carries `merge` data) and the production pull request end (per `../core/RPR-run-pull-request.md`), through `../core/GXD-graduation-execution.md`'s `dispatch_graduation_turn` seam, with protocol-valid scripted agent answers, stubbed GitHub operations and a repository of its own, and asserts what the run, the stream and the repository then hold. Each scenario reads as one user journey: arrange the project, script the turns, act on the run, assert the record and the repository. Out of scope: the IPC registration of the commands, UI rendering, and frontend persistence, each of which has its own suite; the loop's decisions, which are `../ai/GRL-graduation-loop.md`'s; and the container a turn runs in, which is `../tools/EAC-execute-agent-cli.md`'s.

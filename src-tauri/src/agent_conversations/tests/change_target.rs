@@ -243,6 +243,7 @@ fn a_whole_change_turn_uses_the_change_prompt_and_tools() {
         crate::tools::request_document_export::NAME,
         crate::tools::factory_tools::READ_HLD_FEATURE,
         crate::tools::factory_tools::LIST_HLD_FEATURES,
+        crate::tools::factory_tools::LIST_SPECIFICATIONS,
     ] {
         assert!(tools.iter().any(|t| t == name), "{name} missing from {tools:?}");
     }

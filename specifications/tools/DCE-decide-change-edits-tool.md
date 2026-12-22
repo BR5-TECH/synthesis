@@ -1,6 +1,7 @@
 # Decide change edits tool
 
 **Spec code:** `DCE`
+**HLD:** VO-2, OS-2
 
 ## Intent
 The tool an agent uses when the author tells it to decide hunks of the open proposal of the OpenSpec change under discussion. It accepts, rejects, or discusses one or more hunks, and it confirms or declines a pending request to apply or rework the change, so the author can decide a change's edits and start its runs by voice or in a comment. It is `DPC-decide-prompt-changes-tool.md` for a change: the same arguments, the same authority rules, and the same refusals, with the change's proposal store (`../core/CEP-change-edit-proposals.md`) in place of a file's. Out of scope: creating, updating, or withdrawing a hunk, which `PCE-propose-change-edits-tool.md` does.

@@ -1,6 +1,7 @@
 # Synthesis status chrome
 
 **Spec code:** `SSC`
+**HLD:** DR-1
 
 ## Intent
 A quiet control in the top chrome that tells the author, in words, how the `synthesis` branch is doing. It shows the migration of an existing project and the push state of drafts and notes. It shows a blocker with the action the author must take, and it offers a retry. It tells the author when the code branch still tracks old copies of the drafts, and it offers a branch that removes them. It says how many drafts are only on this machine and lets the author share them. It is silent when all is well, takes no focus, and never blocks work. It is for an author who writes drafts on any branch and needs to know when they are not yet safe on the remote.

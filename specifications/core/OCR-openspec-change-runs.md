@@ -1,6 +1,7 @@
 # OpenSpec change runs
 
 **Spec code:** `OCR`
+**HLD:** OS-3
 
 ## Intent
 An **OpenSpec change run** is a graduation run on a change that already stands on a work stream, with no draft behind it. An **apply run** implements the tasks of the change in the stream's working copy and lands the work with one commit on the stream branch, and a fresh review verifies the work against the change. A **rework run** revises the planning files of the change on the author's instruction, in a worktree that the run owns, and gives its result to the author as one change edit proposal, so no run writes the change before the author accepts each hunk. Both use the state machine, the queues, the observability, and the loop of graduation, and this module states where they differ from a draft run. The author starts a run from the change workspace or by confirming the request of an agent. Out of scope: the archive of a change, which the pull request end of a run makes (per `OAR-openspec-archive.md`); the plan update of an apply run, which is `OPU-openspec-plan-updates.md`'s; the request that an agent makes, which is `CAR-change-action-requests.md`'s; the turn instructions, which are `../ai/GRL-graduation-loop.md`'s; and the surfaces, which are `../ui/OCW-openspec-change-workspace.md`'s and `../ui/GRU-graduation-runs.md`'s.

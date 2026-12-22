@@ -1,6 +1,7 @@
 # Search
 
 **Spec code:** `SCC`
+**HLD:** WS-5
 
 ## Intent
 The engine behind the universal search bar (`../ui/SCH-search.md`). In its three **literal modes** it answers a query by matching the text of the project's files rather than by consulting an index: one asynchronous producer enumerates the files of the active content root and a fixed pool of asynchronous consumers matches them, streaming each hit to the UI the moment it is found so the overlay fills progressively instead of waiting for a whole-project sweep. The file list it enumerates is the one the Project panel's scan already maintains, so a search costs no second walk of the tree and honours one set of ignore rules; a literal search reads the files afresh and its results carry the enumeration's order and no score. In the **semantic mode** it reads no file: it ranks specifications, documents, and drafts through the indexes of `BMI-bm25-indexing.md` and `EMB-embeddings-index.md`. Out of scope: search over historical revisions, over the content of non-text files, or over any content outside the active worktree and the Documents collection.

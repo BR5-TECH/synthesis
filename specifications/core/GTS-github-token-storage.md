@@ -1,6 +1,7 @@
 # GitHub token storage
 
 **Spec code:** `GTS`
+**HLD:** GH-3
 
 ## Intent
 The backend home for GitHub credentials: it holds each personal access token's secret in the application's single keyring entry (`ASV-application-secret-vault.md`), under the path that entry reserves for GitHub tokens, keeps the describable facts about that token — a label, the account it authenticates as, the scopes GitHub granted it, the last four characters, when it was added and last verified — in the user-global settings store, and records which stored token each project uses. It is the backend half of `../ui/GHA-github-authentication.md`, and the only component in the application that can read a token's secret: the secret is written once from the add operation, read only by the Git module performing an authenticated operation, and never returned across the IPC boundary in any form. Each token belongs to one GitHub host: `github.com` by default, or a GitHub Enterprise host the author names. The author gives a host and a token, and this module resolves every other address from the host. Out of scope: credentials for any other provider; and minting a token, which only GitHub can do — this module can open the browser at the right page with the right scopes, and nothing more.

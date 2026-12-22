@@ -1,6 +1,7 @@
 # Propose plan changes tool
 
 **Spec code:** `PPT`
+**HLD:** FA-2, FA-4, FA-15, DL-1
 
 ## Intent
 The tool an agent in a discussion uses to propose work on the delivery plan, a Map thread or any other discussion of the project. One call carries a batch of **rows**: a new issue, a change to a plan issue, a new milestone, a change to a milestone, or a new draft. The call records the batch as one plan proposal and posts one comment of the agent, which carries one review card (`../ui/MPV-map-proposal-review.md`). The tool only proposes. **Nothing reaches GitHub, and no draft is created, until the author accepts the row that does it** (`../core/MPR-map-plan-proposals.md`). The agent keeps the discussion on one topic and proposes one complete step in one call: every row that the step needs, up to 20. It proposes a new batch only after the author decided every row of the card. In one turn the agent can call the tool several times: the first successful call posts the card and its comment, and later calls update that card in place, with reads between them. While a row of its card waits, a later turn **updates** that card in place when the discussion asks for it. This is how the author steers the proposal. Out of scope: reading the plan, which is `PIR-plan-issue-read-tools.md`; deciding a row, which is the author's on the card; and the application of an accepted row, which is `../core/MPR-map-plan-proposals.md`.

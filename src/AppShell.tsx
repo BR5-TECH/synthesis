@@ -30,6 +30,7 @@ import { AboutPanel } from "./components/AboutPanel";
 import { DiagnosticsPanel } from "./components/DiagnosticsPanel";
 import { DiagramComparisonHost, DiagramEditorHost } from "./components/DiagramEditor";
 import { ExportDialogHost } from "./components/ExportDialog";
+import { ProofOverlayHost } from "./components/ProofOverlay";
 import { NewFolderModal } from "./components/NewFolderModal";
 import { NewTypedArtifactModal } from "./components/NewTypedArtifactModal";
 import { GithubTokenPicker } from "./components/GithubTokenPicker";
@@ -801,6 +802,10 @@ export function AppShell(props: AppShellProps) {
       {/* EXD-FR-XNLZ: the Export dialog, mounted only while open. One of the
           floating overlays of SNV-FR-56. */}
       <ExportDialogHost />
+
+      {/* GRU-FR-ROBY: the proof overlay of a run, mounted only while open. One
+          of the floating overlays of SNV-FR-56. */}
+      <ProofOverlayHost />
 
       {/* NFI-new-file.md: the New File modal, mounted only while creating (a
           closed modal is unmounted so it re-centers fresh on each open,

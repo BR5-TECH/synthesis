@@ -17,7 +17,7 @@ For the general rules of a row (fields, labels, milestones, updates of a proposa
 
 ## Procedure
 
-1. **Read the HLD and the plan.** Find the HLD features that are unplanned or changed since planned (`read_hld_feature`, or the coverage in the Factory context). Read the plan items that already cite them. Do not propose a feature that the plan already holds: propose an edit of it.
+1. **Read the HLD and the plan.** Find the HLD features that are unplanned or changed since planned (`list_hld_features`, or the coverage in the Factory context). A feature that is `specified` has a specification and no plan item: read that specification, and plan only the part that it does not state. Read the plan items that already cite them. Do not propose a feature that the plan already holds: propose an edit of it.
 2. **Slice.** Divide the HLD features into plan features. Read `references/slicing.md`. Each plan feature gives value that the author can approve and check alone, and cites each HLD feature that it delivers in the `hld` field.
 3. **Place.** Put each feature in a milestone, and each milestone in a release (the `release` field of a milestone row), by the order of the value and the dependencies. Plan a new milestone in the same proposal, as its first row.
 4. **Write the body.** Write the body in the form of `references/feature-body.md`: the summary, the `Value:` line, one `### S<n>` story for each user goal, Gherkin scenarios for each story, and the sections Qualities, Out of scope, and Open questions. Read `references/stories-and-scenarios.md` for the rules of a good story and a good scenario.

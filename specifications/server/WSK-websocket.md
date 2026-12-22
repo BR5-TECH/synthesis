@@ -1,6 +1,7 @@
 # Websocket
 
 **Spec code:** `WSK`
+**HLD:** RM-1, RM-3, RM-6
 
 ## Intent
 The WebSocket transport of the relay: three endpoints, one envelope, and one closed set of frames. A worker, a remote client, and a registering client each open their own endpoint, and each speaks its own protocol over it, so a frame of one protocol is never accepted as a frame of another. It exists so that the session rules of `RSN-remote-session.md` have exactly one wire form, and so that a relay that reads only an envelope can still refuse a malformed, mismatched, or unsupported frame before it routes anything. Out of scope: what a payload means, which is end-to-end and opaque; the session semantics themselves, which are `RSN-remote-session.md`'s; the routing state, which is `SRB-server-relay-boundary.md`'s; TLS termination; and any application operation, for which this specification defines no frame type.

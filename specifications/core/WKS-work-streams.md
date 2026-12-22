@@ -13,8 +13,10 @@ A work stream is a named branch and working copy that the application owns and t
 5. **WKS-FR-JGCA** The working copy stands at `short_data_dir()/w/<stream-id>/`, under `FSA-filesystem-access.md`'s short root and nowhere else. An execution turn stands in that path and the container names the same path the host names (per `../tools/EAC-execute-agent-cli.md` EAC-FR-ZKMR).
 6. **WKS-FR-VTEY** Creation is one all-or-nothing operation. A failure removes the branch and the working copy it had made and returns the typed `stream_creation_failed`; a cleanup that itself fails returns `stream_cleanup_failed` naming the branch and the path it could not reclaim.
 7. **WKS-FR-BSLO** A stream records the store it shares as a path relative to its own Git directory, on exactly the terms `WTC-worktree-context.md` WTC-FR-QVNL sets, because an agent turn reads the repository through a container that mounts that store at a path of the executor's choosing.
-7. **WKS-FR-QJUL** A task stream of the Factory (per `FOR-factory-orchestrator.md` FOR-FR-EHHU) takes the branch of the active worktree as its `base_branch`. The creation first fetches the primary remote. The stream starts from the upstream head of that branch where the upstream holds commits that the local branch does not, and from the local head otherwise. It moves no branch of the author.
-7. **WKS-FR-ZKRD** A fetch that fails, and a branch with no upstream, do not refuse a task stream. The creation reads the refs that the repository holds and logs the failure.
+7. **WKS-FR-QJUL** A task stream of the Factory (per `FOR-factory-orchestrator.md` FOR-FR-EHHU) takes the branch of the active worktree as its `base_branch`. It starts from the upstream head of that branch where the upstream holds commits that the local branch does not, and from the local head otherwise. It moves no branch of the author.
+7. **WKS-FR-DVLB** Where the local branch and its upstream each hold commits that the other does not, the creation of a task stream returns the typed `base_diverged` and creates nothing.
+   - *Why:* a stream from either head would miss the work of the other one, and the author joins the two with a pull.
+7. **WKS-FR-ZKRD** The refresh of the base fetches the primary remote and waits for it for at most 30 seconds. A fetch that fails or does not finish, and a branch with no upstream, refuse no task stream: the creation reads the refs that the repository holds.
 8. **WKS-FR-HRUZ** A name whose **slug** no other live stream of the project holds, and whose branch the repository does not hold, is accepted. Two names that reduce to one slug would own one branch, so the second returns the typed `stream_name_taken`. A branch that exists returns `stream_branch_exists` naming it. A name that reduces to an empty slug returns `stream_name_invalid`.
 9. **WKS-FR-SGCM** `list_work_streams()` returns every live stream of the project with its record, how far ahead of its base it stands, how far behind it stands, its queue depth, its update record, its pull request (WKS-FR-IJNP), and whether its branch is gone (`branch_missing`). `get_work_stream(stream_id)` returns one, or the typed `unknown_stream`.
 10. **WKS-FR-IJNP** A stream and its summary carry `pull_request`: the newest pull request of the stream's runs (per `RPR-run-pull-request.md` RPR-FR-LXUO), or null where none exists. It is read from the stream record and opens no run record.
@@ -207,7 +209,7 @@ Typed errors: `not_a_git_repository`, `base_branch_required`, `stream_name_taken
 ### Internal (Rust API, not registered as Tauri commands)
 - Claiming and releasing a stream for a run, which is what the busy state and the per-stream queue are read through.
 - Resolution of a stream from the working copy an execution turn stands in.
-- Creation of a task stream of the Factory (WKS-FR-QJUL).
+- Creation of a task stream of the Factory (WKS-FR-QJUL), and the refresh of its base (WKS-FR-ZKRD).
 
 ## Non-functional requirements
 - Enumerating the project's streams reads the stream records and the project's run order index. It opens no individual run record (WKS-FR-YBST), and the removal of WKS-FR-APUE reads the same two sources.

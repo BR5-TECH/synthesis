@@ -61,6 +61,9 @@ pub trait FactoryEffects<R: Runtime>: Send + Sync {
     /// FOR-FR-OANR: remove the task branch.
     fn remove_task_branch(&self, app: &AppHandle<R>, stream_id: &str) -> Result<(), FactoryError>;
 
+    /// FOR-FR-EHHU, WKS-FR-ZKRD: read the base branch from the remote.
+    fn refresh_base(&self, app: &AppHandle<R>);
+
     /// FOR-FR-EMCT: discard a run that a restart replaces.
     fn discard_run(&self, app: &AppHandle<R>, run_id: &str) -> Result<(), FactoryError>;
 }
@@ -185,7 +188,8 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
         stream_id: &str,
         openspec_change: Option<&str>,
     ) -> Result<String, FactoryError> {
-        // A new task branch holds no standing work, so the run keeps it as it is.
+        // A new task branch holds no standing work. A restart keeps the work that
+        // the earlier run left on the branch.
         crate::graduation::start_graduation(
             app.clone(),
             draft_id.to_string(),
@@ -213,6 +217,10 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
     fn remove_task_branch(&self, app: &AppHandle<R>, stream_id: &str) -> Result<(), FactoryError> {
         crate::streams::delete_work_stream(app.clone(), stream_id.to_string(), true, false, key())
             .map_err(|e| FactoryError::passed_on(&e))
+    }
+
+    fn refresh_base(&self, app: &AppHandle<R>) {
+        crate::streams::refresh_task_base(app);
     }
 
     fn discard_run(&self, app: &AppHandle<R>, run_id: &str) -> Result<(), FactoryError> {

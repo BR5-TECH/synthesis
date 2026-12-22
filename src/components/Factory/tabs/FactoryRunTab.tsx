@@ -76,6 +76,12 @@ function clearOfFoot(node: HTMLElement): void {
 /** FOR-FR-EMCT: the statuses of a task that takes a restart. */
 const RESTARTABLE: ReadonlySet<string> = new Set(["ready", "running", "awaiting_author", "failed"]);
 
+/** FOR-FR-EMCT: the refusals of a restart that leave the current run as it is. "unknown" says nothing of the run. */
+const REFUSED_BEFORE_DISCARD: ReadonlySet<string> = new Set([
+  "paused", "cost_gate", "unknown_item", "unknown", "no_project_open", "run_state_not_permitted",
+  "not_approved", "no_change_request", "waiting", "held", "awaiting_merge", "merged", "dropped",
+]);
+
 export function FactoryRunTab({ target }: { target: RunTarget }) {
   const tabId = factoryTabId(target);
   const [selectedRunId, setSelectedRunId] = useState(target.runId);
@@ -207,7 +213,9 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
     } catch (e) {
       const code = factoryErrorCode(e);
       logWarn(["frontend"], "factory run restart refused", { runId: selectedRunId, outcome: code });
-      showFactoryRefusal("Run not restarted", { code, message: refusalWords(code) });
+      // FRT-FR-WPNA: these are decided before the discard; every other refusal comes after it.
+      const message = replaces && !REFUSED_BEFORE_DISCARD.has(code) ? `${refusalWords(code)} The earlier run is discarded. Start the task again from the work queue.` : refusalWords(code);
+      showFactoryRefusal("Run not restarted", { code, message });
     } finally {
       setBusy(false);
       void data.reloadRuns();
@@ -340,7 +348,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                 <div className="graduation-restart" role="group" aria-label={confirming === "restart" ? "Confirm restart" : "Confirm discard"} data-testid="frt-confirm">
                   <p className="graduation-restart__ask">
                     {confirming === "restart"
-                      ? `Start a new run of this task on ${item?.taskBranch ?? "its task branch"}? The branch stays, and the change request stays the same.${replaces ? " The current run is discarded." : ""}`
+                      ? `Start a new run of this task on ${item?.taskBranch ?? "its task branch"}? The branch and its work stay, and the change request stays the same.${replaces ? " The current run is discarded." : ""}`
                       : `Discard this run? ${removalStatement(removed)}`}
                   </p>
                   <div className="graduation-restart__actions">

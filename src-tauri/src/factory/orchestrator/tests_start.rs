@@ -41,7 +41,7 @@ fn refused(id: &str, reason: &str) -> Refused {
     Refused { item_id: id.into(), reason: reason.into() }
 }
 
-// FOR-FR-OEMA, FOR-FR-EHHU, FOR-FR-XJBO, FOR-FR-BIPY: a start makes a task
+// FOR-FR-OEMA, FOR-FR-EHHU, FOR-FR-GKWB, FOR-FR-XJBO, FOR-FR-BIPY: a start makes a task
 // branch, starts the apply run of the change request on it, and records
 // both; an item that is not `ready` is refused with its status.
 #[test]
@@ -58,6 +58,7 @@ fn start_starts_ready_items_on_a_task_branch() {
         [refused("t2", "waiting"), refused("f1", "waiting"), refused("zz", "unknown_item")]
     );
     assert_eq!(fx.calls(), ["branch t1", "change c-t1 on s-t1-1"]);
+    assert_eq!(*fx.refreshes.lock().unwrap(), 1, "the base is read before the branch");
     let state = load(&home(&app).unwrap()).unwrap();
     let record = state.task("t1").unwrap();
     assert_eq!(record.runs, ["run-1"]);
@@ -111,6 +112,7 @@ fn a_restart_replaces_the_latest_run_on_the_same_branch() {
         let store = load(&home(&app).unwrap()).unwrap();
         assert_eq!(store.task("t1").unwrap().runs, ["run-1", "run-2"]);
         assert_eq!(status(&h, &fx, "t1"), ItemStatus::Running);
+        assert_eq!(*fx.refreshes.lock().unwrap(), 1, "a kept branch needs no refresh");
     }
 
     let h = flow_harness();

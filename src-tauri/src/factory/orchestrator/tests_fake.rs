@@ -20,6 +20,8 @@ pub struct FakeEffects {
     pub calls: Mutex<Vec<String>>,
     pub streams: Mutex<Vec<String>>,
     pub refuse_start: Mutex<Option<String>>,
+    /// FOR-FR-EHHU: how many times the base was read from the remote.
+    pub refreshes: Mutex<usize>,
 }
 
 impl FakeEffects {
@@ -104,6 +106,10 @@ impl<R: Runtime> FactoryEffects<R> for FakeEffects {
         self.call(format!("remove {stream_id}"));
         self.streams.lock().unwrap().retain(|s| s != stream_id);
         Ok(())
+    }
+
+    fn refresh_base(&self, _app: &AppHandle<R>) {
+        *self.refreshes.lock().unwrap() += 1;
     }
 
     fn discard_run(&self, _app: &AppHandle<R>, run_id: &str) -> Result<(), FactoryError> {

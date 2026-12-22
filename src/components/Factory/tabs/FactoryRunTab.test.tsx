@@ -34,7 +34,7 @@ import {
   resetFactoryTabsForTest,
   type FactoryShellRoutes,
 } from "../../../state/factoryTabs";
-import { resetToasts } from "../../../state/toasts";
+import { resetToasts, visibleToasts } from "../../../state/toasts";
 import { factoryState, hldIndex, item, PLAN_DOC, spend } from "../../../test/factoryFixtures";
 import { makeCallRow, makeLogRow, makeLogs, makeObservability, makeRowPage, makeRun } from "../../../test/graduationFixtures";
 import type { Discussion, FactoryState, FactoryTabTarget, GraduationRun, Spend } from "../../../types";
@@ -78,6 +78,7 @@ const PASSES = [
 
 let state: FactoryState;
 let runs: GraduationRun[];
+let restartError: string | null;
 let milestoneSpend: Spend;
 let discussions: Discussion[];
 let routes: { [K in keyof FactoryShellRoutes]: ReturnType<typeof vi.fn> };
@@ -92,6 +93,7 @@ beforeEach(() => {
   resetDiscussionColumns();
   resetAgentRegistry();
   resetToasts();
+  restartError = null;
   forgetEveryDraft();
   logInfo.mockClear();
   for (const k in listeners) delete listeners[k];
@@ -147,7 +149,7 @@ beforeEach(() => {
         state = { ...state, paused: null };
         return Promise.resolve(structuredClone(state));
       case "restart_factory_item":
-        return Promise.resolve({ runId: "r9" });
+        return restartError ? Promise.reject({ code: restartError, message: restartError }) : Promise.resolve({ runId: "r9" });
       case "start_factory_runs":
         return Promise.resolve({ started: args.itemIds, held: [], refused: [] });
       case "pause_graduation_run":
@@ -237,14 +239,28 @@ describe("the main column", () => {
   });
 
   it("FRT-FR-LVGG, FRT-FR-TEHT: Restart of a failed task confirms what stays and what goes, then restarts the task", async () => {
-    state.items = state.items.map((i) => (i.itemId === "t2" ? { ...i, status: "failed", latestRun: { ...i.latestRun!, runId: "r2", state: "failed" } } : i));
+    state.items = state.items.map((i) => (i.itemId === "t2" ? { ...i, status: "failed", latestRun: { runId: "r2", state: "failed", pass: 1, phase: "work", proof: null, pullRequest: null } } : i));
     runs[1] = makeRun("r2", "failed");
     renderTab("r2");
     await userEvent.click(within(await screen.findByTestId("frt-head")).getByRole("button", { name: "Restart" }));
-    expect(screen.getByTestId("frt-confirm")).toHaveTextContent("The branch stays, and the change request stays the same. The current run is discarded.");
+    expect(screen.getByTestId("frt-confirm")).toHaveTextContent("The branch and its work stay, and the change request stays the same. The current run is discarded.");
     await userEvent.click(within(screen.getByTestId("frt-confirm")).getByRole("button", { name: "Restart" }));
     expect(calls("restart_factory_item")).toEqual([{ itemId: "t2" }]);
     await waitFor(() => expect(logInfo).toHaveBeenCalledWith(["frontend"], "factory run restarted", { runId: "r2", outcome: "started" }));
+  });
+
+  it.each([
+    ["paused", "New runs are paused.", false],
+    ["base_diverged", "Your branch and its remote branch both have new commits.", true],
+  ])("FRT-FR-WPNA: a restart refused with %s says why, and says when the run is gone", async (code, words, gone) => {
+    restartError = code;
+    state.items = state.items.map((i) => (i.itemId === "t2" ? { ...i, status: "failed", latestRun: { runId: "r2", state: "failed", pass: 1, phase: "work", proof: null, pullRequest: null } } : i));
+    runs[1] = makeRun("r2", "failed");
+    renderTab("r2");
+    await userEvent.click(within(await screen.findByTestId("frt-head")).getByRole("button", { name: "Restart" }));
+    await userEvent.click(within(screen.getByTestId("frt-confirm")).getByRole("button", { name: "Restart" }));
+    await waitFor(() => expect(JSON.stringify(visibleToasts())).toContain(words));
+    expect(JSON.stringify(visibleToasts()).includes("The earlier run is discarded.")).toBe(gone);
   });
 
   it("FRT-FR-IJQX: a task whose work waits for its merge takes no restart, and the control says why", async () => {

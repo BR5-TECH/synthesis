@@ -17,7 +17,17 @@ use super::model::{Hold, ItemStatus, Refused, StartResult};
 use super::oplog::Op;
 use super::snapshot::Snapshot;
 use super::status::{change_request_of, latest_run};
-use super::store::{start_lock_for, update};
+use super::store::{start_lock_for, update, StateFile};
+
+/// FOR-FR-BIPY: the task branch of the record of an item, where it still exists.
+fn kept_branch<R: Runtime>(
+    app: &AppHandle<R>,
+    effects: &dyn FactoryEffects<R>,
+    state: &StateFile,
+    item_id: &str,
+) -> Option<String> {
+    state.task(item_id).and_then(|r| r.stream_id.clone()).filter(|s| effects.stream_exists(app, s))
+}
 
 /// FOR-FR-EHHU, FOR-FR-XJBO, FOR-FR-BIPY: start one `ready` item. The task
 /// branch of its record is used again where it still exists; otherwise a new
@@ -46,10 +56,7 @@ pub fn start_one<R: Runtime>(
     })?;
     let adhoc_change = adhoc.and_then(|a| a.openspec_change.as_deref());
     let current = super::store::load(&snapshot.home)?;
-    let reuse = current
-        .task(item_id)
-        .and_then(|r| r.stream_id.clone())
-        .filter(|s| effects.stream_exists(app, s));
+    let reuse = kept_branch(app, effects, &current, item_id);
     let stream_id = match reuse {
         Some(stream_id) => stream_id,
         None => {
@@ -135,6 +142,14 @@ fn start_in_order<R: Runtime>(
     let rank = |id: &str| snapshot.view.order.iter().position(|o| o == id).unwrap_or(usize::MAX);
     ordered.sort_by_key(|id| rank(id));
     ordered.dedup();
+    // FOR-FR-GKWB: one refresh of the base for all the branches of this start.
+    let makes_branch = |id: &str| {
+        refusal_of(snapshot, id).is_none()
+            && kept_branch(op.app, effects, &snapshot.store, id).is_none()
+    };
+    if ordered.iter().any(|id| makes_branch(id)) {
+        effects.refresh_base(op.app);
+    }
     for id in ordered {
         if let Some(reason) = refusal_of(snapshot, id) {
             result.refused.push(Refused { item_id: id.clone(), reason });
@@ -230,6 +245,9 @@ pub fn restart_item_impl<R: Runtime>(
         let snapshot = Snapshot::take(app, effects)?;
         if let Some(reason) = refusal_unless(&snapshot, item_id, restartable) {
             return Err(FactoryError::passed_on(&reason));
+        }
+        if kept_branch(app, effects, &snapshot.store, item_id).is_none() {
+            effects.refresh_base(app);
         }
         let old = latest_run(&snapshot.store, item_id, &snapshot.runs)
             .filter(|(_, run)| {

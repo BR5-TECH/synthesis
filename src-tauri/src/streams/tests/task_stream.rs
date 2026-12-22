@@ -1,4 +1,4 @@
-//! WKS-FR-QJUL, WKS-FR-ZKRD: the base of a task stream of the Factory, against a
+//! WKS-FR-QJUL, WKS-FR-DVLB, WKS-FR-ZKRD: the base of a task stream of the Factory, against a
 //! remote on this disk.
 
 use super::pull_support::{branch_of, commit_on, head_of, local_commit};
@@ -36,23 +36,20 @@ fn merge_on_remote(fx: &Fixture, remote: &TempDir) -> String {
 }
 
 // WKS-FR-QJUL: the stream starts from work that merged on the remote and that
-// the author did not pull, also where the author has commits of their own, and
-// the branch of the author does not move. With nothing new on the remote it
+// the author did not pull, and the branch of the author does not move. With nothing new on the remote it
 // starts from the local head.
 #[test]
 fn a_task_stream_starts_from_the_newest_head_of_the_base_branch() {
-    for (name, merged, local) in [
-        ("behind", true, false),
-        ("diverged", true, true),
-        ("ahead", false, true),
-        ("equal", false, false),
-    ] {
+    for (name, merged, local) in
+        [("behind", true, false), ("ahead", false, true), ("equal", false, false)]
+    {
         let (fx, remote) = with_remote();
         let upstream = merged.then(|| merge_on_remote(&fx, &remote));
         if local {
             local_commit(&fx, &[("mine.md", "mine\n")], "my commit");
         }
         let head = head_of(&fx).to_string();
+        refresh_task_base(&fx.app);
         let stream = create_task_stream(&fx.app, "factory t1".into()).expect(name);
         assert_eq!(stream.base_branch, branch_of(&fx), "{name}");
         assert_eq!(stream.base_revision, upstream.clone().unwrap_or(head.clone()), "{name}");
@@ -62,16 +59,31 @@ fn a_task_stream_starts_from_the_newest_head_of_the_base_branch() {
     }
 }
 
+// WKS-FR-DVLB: neither head holds all the work, so nothing is created.
+#[test]
+fn a_task_stream_of_a_diverged_base_is_refused() {
+    let (fx, remote) = with_remote();
+    merge_on_remote(&fx, &remote);
+    local_commit(&fx, &[("mine.md", "mine\n")], "my commit");
+    refresh_task_base(&fx.app);
+    let branches = branch_names(&fx.repo());
+    let refused = create_task_stream(&fx.app, "factory t1".into()).unwrap_err();
+    assert_eq!(refused, "base_diverged");
+    assert_eq!(branch_names(&fx.repo()), branches);
+}
+
 // WKS-FR-ZKRD: a remote that cannot be read, and a branch with no upstream, do
 // not refuse the stream.
 #[test]
 fn a_task_stream_starts_without_a_remote_that_answers() {
     let (fx, remote) = with_remote();
     drop(remote);
+    refresh_task_base(&fx.app);
     let stream = create_task_stream(&fx.app, "factory t1".into()).expect("created");
     assert_eq!(stream.base_revision, head_of(&fx).to_string());
 
     let alone = Fixture::new();
+    refresh_task_base(&alone.app);
     let stream = create_task_stream(&alone.app, "factory t1".into()).expect("created");
     assert_eq!(stream.base_revision, head_of(&alone).to_string());
 }

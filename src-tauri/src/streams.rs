@@ -59,7 +59,7 @@ pub use removal::*;
 pub(crate) use semantic_turn::merge_input_field_names;
 pub use state::{Reconciliation, StreamState};
 pub use store::StreamStore;
-pub use task_stream::create_task_stream;
+pub use task_stream::{create_task_stream, refresh_task_base};
 pub use update_commands::*;
 pub use update_record::{
     StreamUpdateCommit, StreamUpdateOutcome, StreamUpdateRecord, StreamUpdateState,

@@ -3,7 +3,7 @@
  * agent notes and the follow-ups of a run.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { invoke } from "@tauri-apps/api/core";
@@ -169,7 +169,7 @@ describe("Agent notes", () => {
     show(runWith([note({ state: "acknowledged" })]));
     const row = screen.getByTestId("graduation-agent-note-n1");
     expect(within(row).getByText("acknowledged")).toHaveClass("t-meta");
-    expect(within(row).queryByRole("button")).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Acknowledge" })).toBeNull();
     expect(screen.getByText("The tests skip the leap-second case.")).toBeInTheDocument();
   });
 
@@ -191,6 +191,86 @@ describe("Agent notes", () => {
       }),
     );
     expect(JSON.stringify(logged.mock.calls)).not.toContain("leap-second");
+  });
+});
+
+describe("Copy note", () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  const setClipboard = (value: unknown) =>
+    Object.defineProperty(navigator, "clipboard", { value, configurable: true });
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    if (original) Object.defineProperty(navigator, "clipboard", original);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  });
+
+  const rowOf = (id: string) => screen.getByTestId(`graduation-agent-note-${id}`);
+  /** Clicks the copy control of a row, and lets its write end. */
+  const copy = (id: string) =>
+    act(async () => {
+      fireEvent.click(within(rowOf(id)).getByRole("button", { name: "Copy note" }));
+    });
+  /** The copy icon is a sheet with a `rect`; the check mark has none. */
+  const showsCopyIcon = (id: string) =>
+    within(rowOf(id)).getByRole("button", { name: "Copy note" }).querySelector("svg rect") !== null;
+  const advance = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+
+  it.each(["new", "acknowledged"] as const)(
+    "GRU-FR-HZES: on a note in the state %s, the control copies the exact text, and shows the check mark and says Copied for 2 seconds after the last copy",
+    async (state) => {
+      const writeText = vi.fn((_text: string) => Promise.resolve());
+      setClipboard({ writeText });
+      const text = "  First line.\n\n<b>`code`</b> \n";
+      show(runWith([note({ text, state }), note({ id: "n2" })]));
+      const status = within(rowOf("n1")).getByRole("status");
+      expect(status).toBeEmptyDOMElement();
+      expect(showsCopyIcon("n1")).toBe(true);
+      await copy("n1");
+      expect(writeText.mock.calls).toEqual([[text]]);
+      expect(status).toHaveTextContent("Copied");
+      expect(within(rowOf("n2")).getByRole("status")).toBeEmptyDOMElement();
+      await advance(1999);
+      await copy("n1");
+      await advance(1999);
+      expect(status).toHaveTextContent("Copied");
+      expect(showsCopyIcon("n1")).toBe(false);
+      await advance(1);
+      expect(status).toBeEmptyDOMElement();
+      expect(showsCopyIcon("n1")).toBe(true);
+      // RNF-FR-ZODV: one record for each write, and no text of the note.
+      const record = [["frontend"], "agent note copied", { runId: "r1", noteId: "n1" }];
+      expect(logged.mock.calls).toEqual([record, record]);
+    },
+  );
+
+  it.each([
+    ["is refused", { writeText: () => Promise.reject(new DOMException("leap-second", "NotAllowedError")) }, "NotAllowedError"],
+    ["has no clipboard", undefined, "unavailable"],
+  ])("GRU-FR-HZES: a write that %s renders on its row until a later copy succeeds", async (_name, clipboard, reason) => {
+    setClipboard(clipboard);
+    show(runWith([note(), note({ id: "n2" })]));
+    await copy("n1");
+    expect(within(rowOf("n1")).getByRole("alert")).toHaveTextContent("The note could not be copied.");
+    expect(within(rowOf("n1")).getByRole("status")).toBeEmptyDOMElement();
+    expect(within(rowOf("n2")).queryByRole("alert")).toBeNull();
+    // RNF-FR-ZODV: the name of the error alone, and not its message.
+    expect(logged.mock.calls).toEqual([
+      [["frontend"], "agent note could not be copied", { runId: "r1", noteId: "n1", reason }],
+    ]);
+    await advance(2000);
+    await copy("n1");
+    expect(within(rowOf("n1")).getByRole("alert")).toBeInTheDocument();
+    setClipboard({ writeText: () => Promise.resolve() });
+    await copy("n1");
+    expect(within(rowOf("n1")).queryByRole("alert")).toBeNull();
+    // A failure while the check mark shows takes the check mark away.
+    setClipboard(clipboard);
+    await copy("n1");
+    expect(within(rowOf("n1")).getByRole("alert")).toBeInTheDocument();
+    expect(showsCopyIcon("n1")).toBe(true);
   });
 });
 

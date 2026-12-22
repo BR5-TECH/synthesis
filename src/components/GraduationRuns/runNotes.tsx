@@ -1,11 +1,11 @@
 /**
  * The agent notes and the follow-ups of one run
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-LKDU,
- * GRU-FR-PKUH, GRU-FR-HFOJ, GRU-FR-JVPU, GRU-FR-VNOS).
+ * GRU-FR-PKUH, GRU-FR-HZES, GRU-FR-HFOJ, GRU-FR-JVPU, GRU-FR-VNOS).
  *
  * Two lists of the run region, read from the run record
  * (`../../../specifications/core/RNF-run-notes-and-follow-ups.md`). A note
- * offers **Acknowledge**. A follow-up offers **Create draft** and **Dismiss**,
+ * offers **Acknowledge** and a copy control. A follow-up offers **Create draft** and **Dismiss**,
  * and an accepted one offers **Open draft**. The text of each entry is text of
  * an agent, so it renders as escaped text. A refusal renders on its row, and
  * the row keeps its state.
@@ -22,6 +22,7 @@ import { followUpEntryId, noteEntryId } from "../../state/graduation/runEntries"
 import { showToast } from "../../state/toasts";
 import type { AgentNote, FollowUp, FollowUpDecision, GraduationRun } from "../../types";
 import { Icon } from "../icons";
+import { CopyNoteButton } from "./CopyNoteButton";
 import { decisionTurnLabel } from "./escalationsLog";
 
 /** The raw text of a refusal: a bare string, or the message of an error. */
@@ -199,6 +200,7 @@ export function RunNotes({ run, onChanged, onOpenDraft, nowMs = Date.now() }: Ru
     <>
       {notes.length > 0 && (
         <AgentNotesList
+          runId={run.id}
           notes={notes}
           nowMs={nowMs}
           pending={pending}
@@ -251,12 +253,14 @@ function RowRefusal({ text, testId }: { text: string | undefined; testId: string
 
 /** GRU-FR-LKDU / GRU-FR-PKUH. */
 function AgentNotesList({
+  runId,
   notes,
   nowMs,
   pending,
   refusals,
   onAcknowledge,
 }: {
+  runId: string;
   notes: AgentNote[];
   nowMs: number;
   pending: ReadonlySet<string>;
@@ -274,44 +278,76 @@ function AgentNotesList({
         </span>
       </div>
       <ul className="run-ledger__group">
-        {notes.map((note) => {
-          const key = noteEntryId(note.id);
-          return (
-            <li
-              key={note.id}
-              className="run-entry"
-              data-entry-id={key}
-              tabIndex={-1}
-              data-testid={`graduation-agent-note-${note.id}`}
-            >
-              <div className="run-entry__line">
-                {/* GRU-FR-LKDU: the level in its word, the warning in the warning tone. */}
-                <span className={note.level === "warning" ? "badge badge--warn" : "badge"}>
-                  {note.level === "warning" ? "warning" : "info"}
-                </span>
-                <span className="run-entry__meta t-meta">{entryMeta(note, nowMs)}</span>
-                <span className="spacer" />
-                {note.state === "new" ? (
-                  <button
-                    type="button"
-                    className="btn btn--sm btn--ghost"
-                    // A busy button stays focusable, so the focus is not lost.
-                    aria-disabled={pending.has(key) || undefined}
-                    onClick={() => onAcknowledge(note)}
-                  >
-                    Acknowledge
-                  </button>
-                ) : (
-                  <span className="run-entry__state t-meta">acknowledged</span>
-                )}
-              </div>
-              <p className="run-entry__text">{note.text}</p>
-              <RowRefusal text={refusals[key]} testId={`graduation-agent-note-refusal-${note.id}`} />
-            </li>
-          );
-        })}
+        {notes.map((note) => (
+          <AgentNoteRow
+            key={note.id}
+            runId={runId}
+            note={note}
+            nowMs={nowMs}
+            busy={pending.has(noteEntryId(note.id))}
+            refusal={refusals[noteEntryId(note.id)]}
+            onAcknowledge={onAcknowledge}
+          />
+        ))}
       </ul>
     </section>
+  );
+}
+
+function AgentNoteRow({
+  runId,
+  note,
+  nowMs,
+  busy,
+  refusal,
+  onAcknowledge,
+}: {
+  runId: string;
+  note: AgentNote;
+  nowMs: number;
+  busy: boolean;
+  refusal: string | undefined;
+  onAcknowledge: (note: AgentNote) => void;
+}) {
+  // GRU-FR-HZES: a failed copy stays on the row until a later copy succeeds.
+  const [copyFailed, setCopyFailed] = useState(false);
+  return (
+    <li
+      className="run-entry"
+      data-entry-id={noteEntryId(note.id)}
+      tabIndex={-1}
+      data-testid={`graduation-agent-note-${note.id}`}
+    >
+      <div className="run-entry__line run-entry__line--note">
+        {/* GRU-FR-LKDU: the level in its word, the warning in the warning tone. */}
+        <span className={note.level === "warning" ? "badge badge--warn" : "badge"}>
+          {note.level === "warning" ? "warning" : "info"}
+        </span>
+        <span className="run-entry__meta t-meta">{entryMeta(note, nowMs)}</span>
+        <span className="run-entry__controls">
+          {note.state === "new" ? (
+            <button
+              type="button"
+              className="btn btn--sm btn--ghost"
+              // A busy button stays focusable, so the focus is not lost.
+              aria-disabled={busy || undefined}
+              onClick={() => onAcknowledge(note)}
+            >
+              Acknowledge
+            </button>
+          ) : (
+            <span className="run-entry__state t-meta">acknowledged</span>
+          )}
+          <CopyNoteButton runId={runId} note={note} onResult={(copied) => setCopyFailed(!copied)} />
+        </span>
+      </div>
+      <p className="run-entry__text">{note.text}</p>
+      <RowRefusal text={refusal} testId={`graduation-agent-note-refusal-${note.id}`} />
+      <RowRefusal
+        text={copyFailed ? "The note could not be copied." : undefined}
+        testId={`graduation-agent-note-copy-refusal-${note.id}`}
+      />
+    </li>
   );
 }
 

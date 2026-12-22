@@ -74,6 +74,7 @@ export const draftTemplateTransport: DocumentTransport = {
   // project-relative artifact path, so an `"artifact changed externally"` event
   // must never be taken to describe this document.
   watchesExternalChanges: false,
+  writesSynthesis: true,
 };
 
 /**

@@ -64,10 +64,9 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
     expected_worktree: String,
     expected_branch: String,
 ) -> Result<GraduationRun, String> {
-    // GRD-FR-WJLO: the guard reads can reach GitHub, so they run before the
+    // GRD-FR-WJLO: the guard read can reach GitHub, so it runs before the
     // write lock.
-    let pinned = Some((expected_worktree.as_str(), expected_branch.as_str()));
-    super::write_check::prime_start_write(&app, &queue::project_key(&app), pinned);
+    super::write_check::prime_direct_write(&app, &expected_worktree, &expected_branch);
     let state = app.try_project_store::<GraduationState>();
     let _write = state.as_ref().map(|state| state.write_guard());
 
@@ -105,20 +104,14 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
     let preflight = read_preflight(&app).map_err(&refuse)?;
     check_preflight(&preflight, &expected_worktree, &expected_branch).map_err(&refuse)?;
     let branch = preflight.branch.clone().unwrap_or_default();
-    // GRD-FR-WJLO: the active branch and the pinned branch, before anything is
-    // created.
+    // GRD-FR-WJLO: the pinned branch, before anything is created.
     let pinned = DirectTarget {
         worktree_path: preflight.worktree_path.clone(),
         worktree_name: preflight.worktree_name.clone(),
         branch: branch.clone(),
     };
-    super::write_check::require_start_write(
-        &app,
-        &project_key,
-        Some(&pinned),
-        "start_direct_graduation",
-    )
-    .map_err(&refuse)?;
+    super::write_check::require_direct_write(&app, &pinned, "start_direct_graduation")
+        .map_err(&refuse)?;
 
     // RPR-FR-UDHT, RPR-FR-TRNZ: a direct run on a stream's working copy joins
     // that stream and takes its `base_branch` as its target. A direct run on an

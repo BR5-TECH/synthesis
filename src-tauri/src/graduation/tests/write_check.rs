@@ -27,38 +27,56 @@ impl Fixture {
     }
 }
 
-// GRD-FR-WJLO: a start on an unconfirmed main branch is refused before anything
-// is enqueued, and no graduation-start commit is asked for.
+// GRD-FR-WJLO: a stream start and a stream restart check the branch of the
+// stream they name. An unconfirmed main branch in the active worktree refuses
+// neither, because the draft is stored on the `synthesis` branch. A stream that
+// holds an unconfirmed main branch refuses both before anything is enqueued.
 #[test]
-fn a_start_on_an_unconfirmed_main_branch_enqueues_nothing() {
+fn a_stream_start_and_restart_check_the_named_stream_and_not_the_active_branch() {
     let fx = Fixture::new();
     fx.allow_execution();
-    fx.arm_write_guard();
-    let stream = fx.stream("editor");
+    fx.app.state::<GraduationState>().set_loop_enabled(false);
+    let own = fx.stream("editor");
+    let on_main = fx.stream("landing");
+    change_runs::on_the_main_branch(&fx, &on_main);
     let draft = fx.draft("guarded");
-    fx.hold_stream(&stream.id);
-
-    let start = || {
+    let start = |stream_id: &str| {
         crate::graduation::start_graduation(
             fx.app.clone(),
             draft.clone(),
-            stream.id.clone(),
+            stream_id.to_string(),
             StandingWork::Keep,
             None,
             None,
             Default::default(),
         )
+        .map_err(|refused| refused.to_string())
     };
-    let refused = start().unwrap_err();
-    assert!(
-        refused.to_string().starts_with(crate::git::ERR_MAIN_BRANCH_WRITE_UNCONFIRMED),
-        "{refused}"
-    );
-    assert_eq!(fx.queued_runs(), 0, "a refused start made no run");
+    let is_unconfirmed = |outcome: Result<GraduationRun, String>| {
+        let refused = outcome.unwrap_err();
+        assert!(refused.starts_with(crate::git::ERR_MAIN_BRANCH_WRITE_UNCONFIRMED), "{refused}");
+    };
 
-    fx.confirm_main_write();
-    assert!(start().is_ok(), "the confirmed branch takes the start");
-    assert_eq!(fx.queued_runs(), 1);
+    is_unconfirmed(start(&on_main.id));
+    assert_eq!(fx.queued_runs(), 0, "a refused start made no run");
+    let run = start(&own.id).expect("the active branch takes no check");
+
+    crate::graduation::discard_graduation_run(fx.app.clone(), run.id.clone(), Default::default())
+        .unwrap();
+    let restart = |stream_id: &str| {
+        crate::graduation::restart_graduation_run(
+            fx.app.clone(),
+            run.id.clone(),
+            stream_id.to_string(),
+            StandingWork::Keep,
+            None,
+            Default::default(),
+        )
+    };
+    let before = fx.queued_runs();
+    is_unconfirmed(restart(&on_main.id));
+    assert_eq!(fx.queued_runs(), before, "a refused restart made no run");
+    restart(&own.id).expect("the active branch takes no check");
 }
 
 // GRD-FR-WJLO: a direct start checks the pinned branch, and refuses before it
@@ -107,56 +125,6 @@ fn an_enqueued_run_commits_with_no_further_check() {
     );
     assert_eq!(run.state, GraduationRunState::Completed);
     assert_eq!(run.commits.len(), 1, "the run committed on the unconfirmed main branch");
-}
-
-// GRD-FR-WJLO: the pinned branch of a direct run is checked when it is not the
-// branch of the active worktree, and the active worktree of another project is
-// not checked.
-#[test]
-fn the_pinned_branch_is_checked_and_another_projects_worktree_is_not() {
-    let fx = Fixture::new();
-    fx.arm_write_guard();
-    let main = fx.branch();
-    let repo = fx.repo();
-    let head = repo.head().unwrap().peel_to_commit().unwrap();
-    repo.branch("feature", &head, false).unwrap();
-    repo.set_head("refs/heads/feature").unwrap();
-    let pinned = DirectTarget {
-        worktree_path: fx.root().to_string_lossy().into_owned(),
-        worktree_name: "project".into(),
-        branch: main.clone(),
-    };
-
-    let refused = crate::graduation::write_check::require_start_write(
-        &fx.app,
-        &fx.project_key(),
-        Some(&pinned),
-        "start_direct_graduation",
-    )
-    .unwrap_err();
-    assert!(
-        refused.to_string().starts_with(crate::git::ERR_MAIN_BRANCH_WRITE_UNCONFIRMED),
-        "{refused}"
-    );
-    assert!(refused.contains(&format!("\"branch\":\"{main}\"")));
-
-    // The active branch is `feature`, which is no main branch, and a run of
-    // another project does not check this project's worktree at all.
-    assert!(crate::graduation::write_check::require_start_write(
-        &fx.app,
-        &fx.project_key(),
-        None,
-        "start_graduation",
-    )
-    .is_ok());
-    repo.set_head(&format!("refs/heads/{main}")).unwrap();
-    assert!(crate::graduation::write_check::require_start_write(
-        &fx.app,
-        "/another/project",
-        None,
-        "restart_graduation_run",
-    )
-    .is_ok());
 }
 
 // GRD-FR-WJLO: a restart of a discarded direct run checks the branch the run

@@ -26,7 +26,6 @@ import {
 import type { EditorReview } from "../Editor/props";
 import { hunkCandidateBuffers } from "../../state/candidateBuffers";
 import { noteProposalChanged } from "../../state/draftProposals";
-import { runMainBranchWrite, WRITE_CANCELLED } from "../../state/mainBranchWrite";
 
 export function useDraftReview({
   draftId,
@@ -73,13 +72,7 @@ export function useDraftReview({
           // accepts. Written first, the acceptance overwrites it and the timer
           // has nothing left to put back over the accepted text.
           if (path !== null) await flushBeforeApply(path);
-          // MBW-FR-DBGA: the accept writes the file, so it asks for the
-          // confirmation on a main branch first. A cancel decides nothing.
-          const written = await runMainBranchWrite("accept_change", () =>
-            api.acceptDraftChangeHunk(pending.id, hunkId),
-          );
-          if (written === WRITE_CANCELLED) return false;
-          outcome = written;
+          outcome = await api.acceptDraftChangeHunk(pending.id, hunkId);
           if (path !== null) reloadAfterApply(path);
         } else {
           outcome = await api.rejectDraftChangeHunk(pending.id, hunkId);
@@ -100,11 +93,7 @@ export function useDraftReview({
       // prompt, the History, and the discussion each move once.
       acceptMany: async (pending, hunkIds) => {
         if (path !== null) await flushBeforeApply(path);
-        // MBW-FR-DBGA: one confirmation on a main branch for the whole batch.
-        const written = await runMainBranchWrite("accept_change", () =>
-          api.acceptDraftChangeHunks(pending.id, hunkIds),
-        );
-        if (written === WRITE_CANCELLED) return null;
+        const written = await api.acceptDraftChangeHunks(pending.id, hunkIds);
         noteProposalChanged({ draftId, proposal: written.proposal });
         if (path !== null) reloadAfterApply(path);
         loadHistory();

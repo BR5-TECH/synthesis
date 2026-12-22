@@ -38,6 +38,12 @@ export interface DocumentTransport {
    * on a main branch may be redirected to a stream.
    */
   readonly redirects?: boolean;
+  /**
+   * MBW-FR-QWNS / EDT-FR-UPNU: the store saves into the synthesis root and
+   * never into the author's branch, so its editor reads no branch write guard
+   * and holds no change. Absent means that the edits are guarded.
+   */
+  readonly writesSynthesis?: boolean;
 }
 
 /**
@@ -100,4 +106,5 @@ export const draftTransport: DocumentTransport = {
     return api.saveDraftFileContents(draftId, path, body);
   },
   watchesExternalChanges: false,
+  writesSynthesis: true,
 };

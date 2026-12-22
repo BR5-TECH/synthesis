@@ -57,8 +57,7 @@ import {
   type MenuAnchor,
   type TreeItem,
 } from "./draftsTree";
-import { changeDrafts, createDraftActions } from "./draftsActions";
-import { WRITE_CANCELLED } from "../state/mainBranchWrite";
+import { createDraftActions } from "./draftsActions";
 import { DraftsPanelView } from "./DraftsPanelView";
 import {
   makeRowRenderers,
@@ -721,17 +720,11 @@ export function DraftsPanel({
   const commitMove = async (item: TreeItem, destination: string) => {
     const key = itemKey(item);
     const label = item.kind === "draft" ? item.name : folderName(item.path);
-    let landed = false;
     const ok = await run(key, async () => {
-      // DRS-FR-TMZX: a move writes into the active worktree (per `changeDrafts`).
-      const result = await changeDrafts<unknown>(() =>
-        item.kind === "draft"
-          ? api.moveDraftToFolder(item.id, destination)
-          : api.moveDraftsFolder(item.path, destination),
-      );
-      landed = result !== WRITE_CANCELLED;
+      if (item.kind === "draft") await api.moveDraftToFolder(item.id, destination);
+      else await api.moveDraftsFolder(item.path, destination);
     });
-    if (!ok || !landed) return;
+    if (!ok) return;
     const arrived =
       item.kind === "folder"
         ? folderJoin(destination, folderName(item.path))

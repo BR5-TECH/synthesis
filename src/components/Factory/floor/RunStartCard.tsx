@@ -1,0 +1,61 @@
+/**
+ * The card of a start proposal below the agent comment that carries it
+ * (`FFL-factory-floor.md` FFL-FR-MFIK, FFL-FR-WXOM, FFL-FR-LGYS).
+ *
+ * The card starts no run. **Review start…** opens the batch decision with the
+ * items that are ready now, and only its primary action starts them. The card
+ * keeps no decision: each status word comes from the Factory state.
+ */
+import { logInfo } from "../../../logging";
+import { openBatchDecision } from "../../../state/batchDecision";
+import type { FactoryState, FactorySurface } from "../../../types";
+import { TypeChip } from "../../DraftDiscussion/stream/TypeChip";
+import { statusWord } from "../queueModel";
+
+/** FFL-FR-LGYS: the line of a card with nothing to start. */
+export const NOTHING_READY = "No item of this proposal is ready.";
+
+export interface RunStartCardProps {
+  itemIds: string[];
+  /** The Factory state, or null while it is not read. */
+  factory: FactoryState | null;
+  label: (itemId: string) => string;
+  surface: FactorySurface;
+  /** FFL-FR-WXOM: Discuss puts this quote in the reply composer. */
+  onDiscuss: (quote: string) => void;
+}
+
+export function RunStartCard({ itemIds, factory, label, surface, onDiscuss }: RunStartCardProps) {
+  const title = itemIds.length === 1 ? `Start ${label(itemIds[0])}` : `Start ${itemIds.length} change requests`;
+  const items = itemIds.map((id) => ({ id, item: factory?.items.find((i) => i.itemId === id) ?? null }));
+  const ready = items.filter(({ item }) => item?.status === "ready").map(({ id }) => id);
+
+  const review = () => {
+    logInfo(["frontend"], "start proposal reviewed", { surface, count: ready.length });
+    openBatchDecision(ready);
+  };
+
+  return (
+    <div className="dds-question fac-qp" role="group" aria-label={`Start proposal: ${title}`} data-testid="run-start-card">
+      <div className="fac-qp__head">
+        <TypeChip kind="proposal" />
+        <span className="fac-qp__title">{title}</span>
+      </div>
+      {factory &&
+        items.map(({ id, item }) => (
+          <p key={id} className="fac-qp__facts">
+            {label(id)} · {item ? statusWord(item, label) : "not in the plan"}
+          </p>
+        ))}
+      {factory && ready.length === 0 && <p className="fac-qp__notice">{NOTHING_READY}</p>}
+      <div className="fac-qp__actions">
+        <button type="button" className="btn btn--sm" disabled={ready.length === 0} onClick={review}>
+          Review start…
+        </button>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => onDiscuss(`> ${title}\n\n`)}>
+          Discuss
+        </button>
+      </div>
+    </div>
+  );
+}

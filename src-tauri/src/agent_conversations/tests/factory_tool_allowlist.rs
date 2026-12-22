@@ -41,8 +41,11 @@ const FACTORY: [&str; 5] = [
 const PLAN_WORK: [&str; 4] =
     ["read_file", "read_hld_feature", "list_hld_features", "propose_new_change"];
 
-/// FTL-FR-GDOQ: the Factory tool that only a surface of the `floor` slot takes.
-const PAUSE: [&str; 1] = ["pause_factory_runs"];
+/// FTL-FR-GDOQ: the Factory tools that only a surface of the `floor` slot takes.
+const PAUSE: [&str; 2] = ["propose_run_start", "pause_factory_runs"];
+
+/// CVL-FR-PWEK: the HLD edits of each surface.
+const HLD_EDITS: [&str; 1] = ["propose_prompt_changes"];
 
 /// CVL-FR-RWQB: the plan tools.
 const PLAN: [&str; 5] = [
@@ -93,16 +96,17 @@ fn set_of(groups: &[&[&str]]) -> BTreeSet<String> {
 // `ask_discussion_questions`, the five Factory tools, and the plan-work set
 // (`read_file`, the two HLD read tools, and `propose_new_change`). A turn on the `roadmap`, `feature`, or
 // `change_request` surface is offered the same set without
-// `pause_factory_runs`. No other tool, so no tool that approves, starts,
+// `propose_run_start` and `pause_factory_runs`. Each one is offered
+// `propose_prompt_changes` (CVL-FR-PWEK). No other tool, so no tool that approves, starts,
 // resumes, sets a level or a limit, answers a run question, merges, or writes
-// to a main branch. A reconcile turn is offered the five Factory tools and
-// `propose_prompt_changes` (CVL-FR-PWEK), and no pause tool.
+// to a main branch.
 #[test]
 fn a_factory_turn_is_offered_exactly_its_tools() {
     let h = Harness::new((0..FactorySurface::ALL.len()).map(|_| Ok("ok".into())).collect());
     h.mount();
     h.create_agent("arch", "");
-    let base: Vec<&[&str]> = vec![&GATHERING, &["ask_discussion_questions"], &FACTORY, &PLAN_WORK];
+    let base: Vec<&[&str]> =
+        vec![&GATHERING, &["ask_discussion_questions"], &FACTORY, &PLAN_WORK, &HLD_EDITS];
     for surface in FactorySurface::ALL {
         let tools = offered(&h, &thread_on(&h, surface));
         let extra: &[&str] = match surface {
@@ -111,10 +115,10 @@ fn a_factory_turn_is_offered_exactly_its_tools() {
             | FactorySurface::Run
             | FactorySurface::Failure
             | FactorySurface::Merge => &PAUSE,
-            FactorySurface::Roadmap | FactorySurface::Feature | FactorySurface::ChangeRequest => {
-                &[]
-            }
-            FactorySurface::Reconcile => &["propose_prompt_changes"],
+            FactorySurface::Roadmap
+            | FactorySurface::Feature
+            | FactorySurface::ChangeRequest
+            | FactorySurface::Reconcile => &[],
         };
         let mut groups = base.clone();
         groups.push(extra);
@@ -134,7 +138,15 @@ fn a_factory_turn_with_a_plan_is_offered_exactly_its_tools_and_the_plan_tools() 
     let floor = offered(&h, &thread_on(&h, FactorySurface::Floor));
     assert_eq!(
         floor,
-        set_of(&[&GATHERING, &["ask_discussion_questions"], &FACTORY, &PAUSE, &PLAN, &PLAN_WORK])
+        set_of(&[
+            &GATHERING,
+            &["ask_discussion_questions"],
+            &FACTORY,
+            &PAUSE,
+            &PLAN,
+            &PLAN_WORK,
+            &HLD_EDITS
+        ])
     );
     let reconcile = offered(&h, &thread_on(&h, FactorySurface::Reconcile));
     assert_eq!(
@@ -145,7 +157,7 @@ fn a_factory_turn_with_a_plan_is_offered_exactly_its_tools_and_the_plan_tools() 
             &FACTORY,
             &PLAN,
             &PLAN_WORK,
-            &["propose_prompt_changes"]
+            &HLD_EDITS
         ])
     );
 }

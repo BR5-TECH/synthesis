@@ -262,6 +262,11 @@ fn attachment_line(attachment: &comments::Attachment, reads: &AttachmentReads) -
             None => format!("[asked the author to export {path}]"),
         },
         comments::Attachment::ChangeActionRequest { .. } => action_request_line(attachment),
+        // CMS-FR-WRGQ: the statuses come from the Factory state, so the line
+        // names the items alone.
+        comments::Attachment::RunStartProposal { item_ids } => {
+            format!("[proposed that the author starts {}]", item_ids.join(", "))
+        }
         // AGC-FR-JYBM / AGC-FR-TJDG: the surface as the agent showed it, and
         // what the author sent where they pressed a button.
         comments::Attachment::AgentSurface { surface_id } => {

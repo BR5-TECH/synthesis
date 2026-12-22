@@ -63,13 +63,13 @@ fn a_floor_turn_uses_the_floor_prompt_tools_and_context() {
         crate::tools::measure_document::NAME,
         crate::tools::file_read::NAME,
         crate::tools::propose_new_draft::NAME,
+        crate::tools::propose_prompt_changes::NAME,
     ]) {
         assert!(tools.iter().any(|t| t == name), "{name} missing from {tools:?}");
     }
     for name in [
         crate::tools::request_document_export::NAME,
         crate::tools::show_surface::NAME,
-        crate::tools::propose_prompt_changes::NAME,
         crate::tools::propose_draft_changes::NAME,
         crate::tools::propose_diagram_changes::NAME,
         crate::tools::decide_prompt_changes::NAME,
@@ -88,8 +88,8 @@ fn a_floor_turn_uses_the_floor_prompt_tools_and_context() {
     }
 }
 
-// CVL-FR-PWEK, RCN-FR-HQEB: a reconcile turn also has
-// `propose_prompt_changes`, under the reconcile prompt.
+// CVL-FR-PWEK, RCN-FR-HQEB: a reconcile turn has `propose_prompt_changes`,
+// under the reconcile prompt.
 #[test]
 fn a_reconcile_turn_can_propose_hld_changes() {
     let h = Harness::new(vec![Ok("ok".into())]);

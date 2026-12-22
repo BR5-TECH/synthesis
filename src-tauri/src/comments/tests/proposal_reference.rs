@@ -95,6 +95,7 @@ fn a_stored_attachment_is_one_of_seventeen_kinds() {
             "ExportRequest",
             "AgentSurface",
             "ChangeActionRequest",
+            "RunStartProposal",
             "MapNode",
             "MapPlanProposal",
             "Synthesis",
@@ -122,6 +123,10 @@ fn a_stored_attachment_is_one_of_seventeen_kinds() {
     let wire =
         serde_json::to_value(Attachment::AgentSurface { surface_id: "s1".into() }).expect("json");
     assert_eq!(wire, serde_json::json!({ "kind": "agentSurface", "surfaceId": "s1" }));
+    // CMS-FR-WRGQ.
+    let wire = serde_json::to_value(Attachment::RunStartProposal { item_ids: vec!["t1".into()] })
+        .expect("json");
+    assert_eq!(wire, serde_json::json!({ "kind": "runStartProposal", "itemIds": ["t1"] }));
 }
 
 // CMS-FR-MKEV: the Synthesis participant is one fixed agent participant:

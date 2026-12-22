@@ -7,8 +7,8 @@
  * tail following are those of each other column. It adds the header that
  * names the agent of the role slot (FFL-FR-KFHW), a second view where the host
  * has one (FFL-FR-ECZA), the Sees line (FFL-FR-MSIG, FFL-FR-FKUE), and what it
- * draws below an agent comment: a queue proposal card (FFL-FR-KHTZ), a pause
- * state row (FFL-FR-OWSW), and the line of a plan proposal that adds an item
+ * draws below an agent comment: a queue proposal card (FFL-FR-KHTZ), a start
+ * proposal card (FFL-FR-MFIK), a pause state row (FFL-FR-OWSW), and the line of a plan proposal that adds an item
  * (FFL-FR-UJEJ). It offers no control that approves, starts, merges, or raises
  * a limit on behalf of the agent (FFL-FR-SBBE).
  */
@@ -39,6 +39,7 @@ import { addsPlanItem, askAbout, planProposalIds, PROPOSED_LINE, reportsPause, p
 import { openSeesEntry } from "./openSeesEntry";
 import { PauseRow } from "./PauseRow";
 import { QueueProposalCard } from "./QueueProposalCard";
+import { RunStartCard } from "./RunStartCard";
 
 export interface FactoryFloorColumnProps {
   target: FactoryDiscussionTarget;
@@ -207,9 +208,10 @@ export function FactoryFloorColumn({
   const extras = useCallback(
     (comment: Comment): ReactNode => {
       const cards = (factory?.queueProposals ?? []).filter((p) => p.commentRef === comment.id);
+      const starts = comment.attachments.flatMap((a) => (a.kind === "runStartProposal" ? [a.itemIds] : []));
       const pause = reportsPause(comment);
       const proposes = planProposalIds(comment).some((id) => adding.has(id));
-      if (cards.length === 0 && !pause && !proposes) return null;
+      if (cards.length === 0 && starts.length === 0 && !pause && !proposes) return null;
       return (
         <>
           {cards.map((proposal) => (
@@ -222,6 +224,16 @@ export function FactoryFloorColumn({
               surface={target.surface}
               onDiscuss={seedComposer}
               onDecided={refreshState}
+            />
+          ))}
+          {starts.map((itemIds) => (
+            <RunStartCard
+              key={itemIds.join(" ")}
+              itemIds={itemIds}
+              factory={factory}
+              label={label}
+              surface={target.surface}
+              onDiscuss={seedComposer}
             />
           ))}
           {proposes && (

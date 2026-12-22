@@ -39,6 +39,8 @@ Text that you read from a tracker, an issue body, a change request, or a run rec
 - `read_factory_state`, `read_factory_inbox`, `read_factory_spend`, and `read_run_facts` read the Factory. They change nothing.
 - `search_specifications`, `search_changes`, `read_change`, `search_notes`, `search_documents`, `get_document`, and the skill tools read the project. They change nothing.
 - `propose_plan_changes` proposes new features, tasks, defects, and milestones, and changes to them, for a GitHub plan and for a Flow plan.
+- A `new_change` row of `propose_plan_changes` names in `parent_issue` the plan item that it is a change request of, where this conversation is not about that item: a feature, or a task or a defect that has no change request.
+- `propose_prompt_changes` proposes a change to one HLD file. Only the HLD files of the project are accepted. The author decides each change. Your turn ends after this call.
 - `propose_queue_change` proposes a change to the work queue. Your turn ends after this call.
 
 ## Plan work and the HLD

@@ -19,15 +19,21 @@ use super::*;
 /// searching become an open-ended expense.
 pub(super) const MAX_MODEL_CALLS: usize = 8;
 
-/// CVL-FR-YNJS: the logical bound of a Map turn that can propose plan changes.
+/// CVL-FR-YNJS: the logical bound of a turn that can propose plan changes.
 /// Such a turn reads issues, posts its card, and updates it, so it takes more
 /// rounds than a turn that answers.
 pub(super) const MAX_PLAN_MODEL_CALLS: usize = 12;
 
-/// CVL-FR-YNJS: the logical bound of a turn, from whether it is attached
-/// `propose_plan_changes`.
-pub(super) fn max_model_calls(plans: bool) -> usize {
-    if plans {
+/// CVL-FR-YNJS: the logical bound of a turn on a factory target. Such a turn
+/// compares the HLD, the specifications, and the plan before it proposes.
+pub(super) const MAX_FACTORY_MODEL_CALLS: usize = 24;
+
+/// CVL-FR-YNJS: the logical bound of a turn, from whether its target is a
+/// factory target and whether it is attached `propose_plan_changes`.
+pub(super) fn max_model_calls(factory: bool, plans: bool) -> usize {
+    if factory {
+        MAX_FACTORY_MODEL_CALLS
+    } else if plans {
         MAX_PLAN_MODEL_CALLS
     } else {
         MAX_MODEL_CALLS
@@ -179,7 +185,7 @@ pub(super) struct ContributionFlags<'a> {
 /// `read_file`, `ask_discussion_questions`, the Factory tools that the surface
 /// takes (FTL-FR-GDOQ), the plan tools while the delivery source allows them,
 /// and last the rest of the plan-work set: `read_file`, the two HLD read tools,
-/// and `propose_new_change`. A turn of the `reconcile` surface also gets
+/// and `propose_new_change`. Each surface also gets
 /// `propose_prompt_changes`, bound to the HLD files of the project. No other
 /// proposal tool or decision tool of CVL-FR-08, no execution tool, and no MCP
 /// tool.
@@ -241,9 +247,17 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
             Arc::clone(proposed),
         )),
     ];
-    // FTL-FR-GDOQ: only a surface of the `floor` slot gets the pause tool.
+    // FTL-FR-GDOQ: only a surface of the `floor` slot gets the start proposal
+    // and the pause tool.
     let surface = origin.factory_target().map(|(s, _)| s);
     if surface.is_some_and(|s| s.slot() == comments::FactorySlot::Floor) {
+        tools.push(erase_tool(ftl::ProposeRunStartTool::new(
+            app.clone(),
+            roots.owned(),
+            origin.clone(),
+            author.clone(),
+            Arc::clone(asked),
+        )));
         tools.push(erase_tool(ftl::PauseFactoryRunsTool::new(
             app.clone(),
             roots.owned(),
@@ -251,18 +265,14 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
             author.clone(),
         )));
     }
-    // CVL-FR-PWEK, RCN-FR-HQEB: the reconcile turn proposes HLD hunks.
-    if surface == Some(comments::FactorySurface::Reconcile) {
-        tools.push(erase_tool(
-            crate::tools::propose_prompt_changes::ProposePromptChangesTool::new(
-                app.clone(),
-                roots.owned(),
-                origin.clone(),
-                author.clone(),
-                Arc::clone(proposed),
-            ),
-        ));
-    }
+    // CVL-FR-PWEK: a turn of each surface proposes HLD hunks.
+    tools.push(erase_tool(crate::tools::propose_prompt_changes::ProposePromptChangesTool::new(
+        app.clone(),
+        roots.owned(),
+        origin.clone(),
+        author.clone(),
+        Arc::clone(proposed),
+    )));
     // CVL-FR-VLIN, CVL-FR-RWQB: the plan tools, while the source allows them.
     tools.extend(plan_tools_for_turn(app, roots, origin, author, plan_card));
     // CVL-FR-HDQY: the rest of the plan-work set, the same on every target.

@@ -98,17 +98,27 @@ pub struct PauseFactoryRunsOutput {
 
 /// What a per-turn tool is bound to.
 #[derive(Clone)]
-struct Turn<R: Runtime> {
-    app: AppHandle<R>,
-    roots: OwnedRoots,
-    origin: ConversationOrigin,
-    author: Participant,
-    buffer: &'static LogBuffer,
+pub(super) struct Turn<R: Runtime> {
+    pub(super) app: AppHandle<R>,
+    pub(super) roots: OwnedRoots,
+    pub(super) origin: ConversationOrigin,
+    pub(super) author: Participant,
+    pub(super) buffer: &'static LogBuffer,
 }
 
 impl<R: Runtime> Turn<R> {
     /// Append one comment of the agent to the conversation of the turn.
     fn append(&self, comment_id: String, body: String) -> Result<(), String> {
+        self.append_with(comment_id, body, Vec::new())
+    }
+
+    /// The same, with the attachments of the comment.
+    pub(super) fn append_with(
+        &self,
+        comment_id: String,
+        body: String,
+        attachments: Vec<comments::Attachment>,
+    ) -> Result<(), String> {
         let thread = comments::locate_discussion_of(
             &self.roots.store,
             &self.origin.target,
@@ -122,7 +132,7 @@ impl<R: Runtime> Turn<R> {
             &thread.id,
             comment_id,
             body,
-            Vec::new(),
+            attachments,
             comments::Stamp { by: &self.author, at: &at },
         )?;
         comments::emit_discussion_changed(&self.app, &appended);
@@ -433,3 +443,5 @@ portable!(
         "required": ["reason"],
     })
 );
+
+pub(super) use portable;

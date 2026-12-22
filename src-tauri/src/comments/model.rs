@@ -299,6 +299,11 @@ pub enum Attachment {
         /// `apply` or `rework`.
         action: String,
     },
+    /// CMS-FR-WRGQ: the Factory items that an agent proposes to start
+    /// (`FTL-factory-tools.md` FTL-FR-OPKS). It holds no status and no
+    /// decision; no [`AttachmentInput`] produces one.
+    #[serde(rename_all = "camelCase")]
+    RunStartProposal { item_ids: Vec<String> },
     /// CMS-FR-OIUO: a node reference of the Map. As the attachment of a human
     /// comment it is the **focus** of the turn the comment triggers
     /// (`MPR-map-plan-proposals.md` MPR-FR-PMLX). Stored as appended; this module

@@ -217,6 +217,8 @@ export type Attachment =
   | ExportRequestReference
   /** CMS-FR-QVZP: a run an agent asked the author to start on a change. */
   | ChangeActionRequestReference
+  /** CMS-FR-WRGQ: the Factory items an agent proposes to start. */
+  | RunStartProposalReference
   /** CMS-FR-RWQQ: a panel an agent showed the author. */
   | AgentSurfaceReference
   /** CMS-FR-TUHL: the comment is the Synthesis of an agent group. */
@@ -259,6 +261,13 @@ export interface AttachmentContent {
   data: string;
 }
 
+/** CMS-FR-WRGQ: the `run_start_proposal` attachment of an agent's comment. */
+export interface RunStartProposalReference {
+  kind: "runStartProposal";
+  /** The plan items and the ad-hoc items, in queue order. */
+  itemIds: string[];
+}
+
 /**
  * The label a card and a panel row show for an attachment (CMT-FR-48).
  *
@@ -271,6 +280,7 @@ export function attachmentName(a: Attachment): string {
   if (a.kind === "newChangeProposal" || a.kind === "newChangeSubject") return "Proposed OpenSpec change";
   if (a.kind === "exportRequest") return a.path;
   if (a.kind === "changeActionRequest") return a.change;
+  if (a.kind === "runStartProposal") return "Start proposal";
   if (a.kind === "agentSurface") return "Panel";
   if (a.kind === "synthesis") return "Synthesis";
   if (a.kind === "advisors") return "Advisors";
@@ -299,6 +309,7 @@ export function isImageAttachment(a: Attachment): boolean {
     a.kind === "exportRequest" ||
     a.kind === "agentSurface" ||
     a.kind === "changeActionRequest" ||
+    a.kind === "runStartProposal" ||
     a.kind === "synthesis" ||
     a.kind === "advisors" ||
     a.kind === "mapNode" ||

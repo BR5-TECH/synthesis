@@ -154,6 +154,8 @@ pub struct Needs {
     pub milestones: bool,
     /// PPT-FR-CKTB: a row names an HLD feature, so the HLD is read.
     pub hld: bool,
+    /// PPT-FR-JCPZ: a `new_change` row names its plan item.
+    pub change_items: bool,
 }
 
 /// What the rows before a row hold: the keys of the `create_issue` rows, which
@@ -207,6 +209,7 @@ fn has_stray_field(op: &str, row: &PlanRowArg) -> bool {
                 || modify_only
                 || number
                 || milestone_only
+                || row.parent_row.is_some()
                 || row.priority.is_some()
                 || row.hld.is_some()
         }
@@ -289,6 +292,7 @@ pub fn check_row(
     if given(&row.body).is_none() {
         return Err(invalid("blank_body", BLANK_BODY));
     }
+    needs.change_items |= matches!(row.parent_issue, Some(Some(_)));
     Ok(())
 }
 
@@ -500,12 +504,57 @@ pub fn build_row(
         OP_MODIFY_MILESTONE => {
             return milestones::build_modify_milestone(row, at, facts, closing);
         }
-        _ => RowFields::NewDraft(NewDraftFields {
-            name: given(&row.name).unwrap_or_default().to_string(),
-            body: row.body.clone().unwrap_or_default(),
-        }),
+        _ => RowFields::NewDraft(draft_fields(row, at, basis)?),
     };
     Ok(waiting(&row.key, fields))
+}
+
+/// PPT-FR-QCTM, PPT-FR-JCPZ: a new change, with the plan item that it is a
+/// change request of where the row names one.
+pub(super) fn draft_fields(
+    row: &PlanRowArg,
+    at: usize,
+    basis: &Basis,
+) -> Result<NewDraftFields, PlanRefusal> {
+    let item = match &row.parent_issue {
+        Some(Some(named)) => Some(change_item(named, at, basis)?),
+        _ => None,
+    };
+    Ok(NewDraftFields {
+        name: given(&row.name).unwrap_or_default().to_string(),
+        body: row.body.clone().unwrap_or_default(),
+        item,
+    })
+}
+
+fn change_item(
+    named: &crate::map_plan::ItemArg,
+    at: usize,
+    basis: &Basis,
+) -> Result<crate::map_plan::ChangeItem, PlanRefusal> {
+    // GDP-FR-NFWA: the item id of a GitHub issue. The Factory state shows the
+    // agent that id, so the id itself is read too.
+    let (id, in_plan) = match &basis.plan {
+        Plan::Github(facts) => {
+            let text = named.as_id();
+            let number = text.strip_prefix("issue-").unwrap_or(&text).parse::<u64>().ok();
+            let in_plan = number.is_some_and(|n| facts.plan_numbers.contains(&n));
+            (number.map(|n| format!("issue-{n}")).unwrap_or(text), in_plan)
+        }
+        Plan::Flow(doc) => {
+            let id = named.as_id();
+            let in_plan = doc.items.iter().any(|i| i.id == id);
+            (id, in_plan)
+        }
+    };
+    match basis.change_items.get(&id) {
+        Some(target) if target.open => Ok(target.item.clone()),
+        None if !in_plan => Err(not_a_plan_issue(named)),
+        _ => Err(invalid(
+            "no_change_request_here",
+            format!("Row {at}: a new change belongs to a feature, or to a task or a defect that has no change request yet. Name such an item in `parent_issue`, or leave it out."),
+        )),
+    }
 }
 
 /// PPT-FR-OVKT.

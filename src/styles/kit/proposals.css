@@ -153,6 +153,7 @@
 .pp-detail__id { display: flex; align-items: center; gap: var(--sp-2); }
 .pp-detail__id .pp-st { margin-left: auto; }
 .pp-detail__title { margin: var(--sp-2) 0 0; font-size: var(--fs-ui-lg); font-weight: 600; line-height: var(--lh-snug); color: var(--fg-1); }
+.pp-detail__item { margin: var(--sp-1) 0 0; font-size: var(--fs-ui-sm); color: var(--fg-3); overflow-wrap: anywhere; }
 .pp-detail__foot { flex: none; display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--border-1); }
 .pp-ref { font: 400 var(--fs-src-xs)/1.35 var(--font-mono); color: var(--fg-3); }
 

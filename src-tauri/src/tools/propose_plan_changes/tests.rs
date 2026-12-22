@@ -169,6 +169,35 @@ fn a_call_makes_one_proposal_and_one_comment_and_nothing_else() {
     assert!(drafts.map(|d| d.is_empty()).unwrap_or(true), "no draft is created");
 }
 
+// PPT-FR-QCTM, PPT-FR-JCPZ: a `new_change` row names the feature or the open
+// task that it is a change request of, by number or by item id. Another item, an
+// item that is not in the plan, and a `parent_row` are refused.
+#[test]
+fn a_new_change_names_the_item_that_it_belongs_to() {
+    let f = Fixture::new();
+    let named = |parent: Value| {
+        let mut row = draft("a");
+        row["parent_issue"] = parent;
+        row
+    };
+    for (parent, id) in
+        [(json!(2), Some("issue-2")), (json!("issue-3"), Some("issue-3")), (json!(null), None)]
+    {
+        f.rows(json!([named(parent.clone())])).unwrap();
+        let proposal = f.proposals().pop().unwrap();
+        let RowFields::NewDraft(fields) = &proposal.rows[0].fields else { panic!("a draft row") };
+        assert_eq!(fields.item.as_ref().map(|i| i.id.as_str()), id, "{parent}");
+        assert!(fields.item.as_ref().is_none_or(|i| !i.name.is_empty()), "{parent}");
+        f.decide_all();
+    }
+    for (parent, code) in [(json!(1), "no_change_request_here"), (json!(999), "not_a_plan_issue")] {
+        assert_eq!(refused(f.rows(json!([named(parent.clone())]))).code, code, "{parent}");
+    }
+    let mut row = draft("b");
+    row["parent_row"] = json!("a");
+    assert_eq!(refused(f.rows(json!([create("a", "New"), row]))).code, "bad_rows");
+}
+
 // PPT-FR-FFML, TLC-FR-05, TLC-FR-06: the description is the fixed text and the
 // schema carries a sentence for each parameter, whatever the conversation.
 #[test]

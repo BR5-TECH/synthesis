@@ -212,7 +212,11 @@ fn rows() -> Vec<MapPlanRow> {
         row("a", create("Relay auth", None)),
         row(
             "b",
-            RowFields::NewDraft(NewDraftFields { name: "Finish relay".into(), body: "x".into() }),
+            RowFields::NewDraft(NewDraftFields {
+                name: "Finish relay".into(),
+                body: "x".into(),
+                item: None,
+            }),
         ),
         row(
             "c",
@@ -514,8 +518,12 @@ fn the_plan_proposal_does_not_end_the_turn_and_advisors_lack_it() {
     assert!(!crate::agent_conversations::turn_body::ends_turn(
         crate::tools::propose_plan_changes::NAME
     ));
-    assert_eq!(crate::agent_conversations::tool_wiring::max_model_calls(true), 12);
-    assert_eq!(crate::agent_conversations::tool_wiring::max_model_calls(false), 8);
+    use crate::agent_conversations::tool_wiring::max_model_calls;
+    for (factory, plans, rounds) in
+        [(true, true, 24), (true, false, 24), (false, true, 12), (false, false, 8)]
+    {
+        assert_eq!(max_model_calls(factory, plans), rounds, "factory {factory}, plan {plans}");
+    }
     for read in [
         crate::tools::plan_issue_read::LIST_NAME,
         crate::tools::plan_issue_read::SEARCH_NAME,
@@ -546,7 +554,11 @@ fn a_reprepare_request_dispatches_a_map_turn_on_its_comment() {
     let app = h.app.handle().clone();
     let draft = MapPlanRow {
         key: "d".into(),
-        fields: RowFields::NewDraft(NewDraftFields { name: "Relay".into(), body: "x".into() }),
+        fields: RowFields::NewDraft(NewDraftFields {
+            name: "Relay".into(),
+            body: "x".into(),
+            item: None,
+        }),
         state: RowState::Waiting,
         blocked_by: None,
         error: None,

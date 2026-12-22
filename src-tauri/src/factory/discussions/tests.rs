@@ -247,8 +247,16 @@ fn the_planning_prompt_says_how_a_change_request_is_written() {
     for needle in ["`new_change` row", "change of the feature", "publishes it as a task"] {
         assert!(planning.contains(needle), "the planning prompt lacks {needle}");
     }
-    for slot in [FactorySlot::Floor, FactorySlot::Reconcile] {
-        assert!(!prompt_template(slot).contains("`new_change` row"), "{slot:?}");
+    // FDS-FR-WNVJ, FDS-FR-WMIP: each slot names the item of a change and the
+    // HLD edit, and the floor alone the start proposal and the pause.
+    for slot in [FactorySlot::Floor, FactorySlot::Planning, FactorySlot::Reconcile] {
+        let prompt = prompt_template(slot);
+        for needle in ["names in `parent_issue`", "`propose_prompt_changes` proposes"] {
+            assert!(prompt.contains(needle), "{slot:?} lacks {needle}");
+        }
+        for tool in ["`propose_run_start`", "`pause_factory_runs`"] {
+            assert_eq!(prompt.contains(tool), slot == FactorySlot::Floor, "{slot:?} {tool}");
+        }
     }
 }
 

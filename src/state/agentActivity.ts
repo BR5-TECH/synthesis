@@ -71,6 +71,7 @@ export const TOOL_ACTIVITY_STATUS: Readonly<Record<string, string>> = {
   load_skill: "Loading skill instructions…",
   ask_user_comment: "Asking a clarifying question…",
   ask_advisors: "Asking the advisors…",
+  delegate_tasks: "Delegating the work…",
   ask_discussion_questions: "Preparing questions for you…",
   propose_change_edits: PREPARING_CHANGE_EDITS,
   propose_prompt_changes: "Preparing prompt changes…",

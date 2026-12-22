@@ -28,6 +28,8 @@ const BACKGROUND_COMMANDS = new Set([
  */
 export function otherCommand(cmd: string): Promise<unknown> {
   if (BACKGROUND_COMMANDS.has(cmd)) return Promise.resolve();
+  // DLC-FR-MQMI: the read that a discussion surface sends when it mounts.
+  if (cmd === "list_delegations") return Promise.resolve([]);
   return Promise.reject(new Error(`unexpected command ${cmd}`));
 }
 

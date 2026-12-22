@@ -14,6 +14,10 @@ use crate::project_scope::events::EmitToProject;
 /// reason every other channel discards it — an event must never take down the
 /// work it reports on.
 pub(super) fn publish<R: tauri::Runtime>(app: &tauri::AppHandle<R>, turn: &AgentTurn) {
+    // DLG-FR-OAMJ: the turn of a sub-agent emits no turn event.
+    if turn.hidden {
+        return;
+    }
     let _ = app.emit_project(AGENT_TURN_STATE_CHANGED, turn);
 }
 

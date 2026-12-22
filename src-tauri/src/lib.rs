@@ -32,6 +32,7 @@ pub mod child_group;
 pub mod command_thread;
 pub mod comments;
 pub mod dashboard;
+pub mod delegation;
 pub mod delivery;
 pub mod devcontainer;
 pub mod diagnostics;
@@ -823,16 +824,22 @@ pub fn run() {
             ai_api::clear_ai_api_integration,
             ai_api::get_project_ai_api_integration,
             ai_api::set_project_ai_api_integration,
-            agents::list_personal_agents,
+            agents::commands::list_personal_agents,
             skills::list_project_skills,
-            agents::list_project_agents,
-            agents::create_agent,
-            agents::update_agent,
-            agents::delete_agent,
+            agents::commands::list_project_agents,
+            agents::commands::create_agent,
+            agents::commands::regenerate_agent_card,
+            agents::commands::update_agent,
+            agents::commands::delete_agent,
             agent_conversations::dispatch_agent_turn,
             agent_conversations::dispatch_agent_group,
             agent_groups::load_agent_group_settings,
             agent_groups::save_agent_group_settings,
+            delegation::commands::list_delegations,
+            delegation::commands::cancel_delegated_task,
+            delegation::commands::cancel_delegation,
+            delegation::settings::load_delegation_settings,
+            delegation::settings::save_delegation_settings,
             agent_conversations::dispatch_speech_turn,
             agent_conversations::steer_speech_turn,
             agent_conversations::end_speech_turn,

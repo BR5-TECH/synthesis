@@ -57,6 +57,7 @@ fn draft(nickname: &str) -> AgentDraft {
         model_id: "m".into(),
         instructions: String::new(),
         reasoning: None,
+        card: None,
     }
 }
 

@@ -551,11 +551,23 @@ pub fn delete_draft_comments(root: &crate::fs::RootFs, draft_id: &str) -> Result
     // a `draft_id` carrying `..` would otherwise name a directory the escape
     // gate would still admit (see `is_storage_id`).
     let dir = draft_storage_dir(root, draft_id)?;
+    // DLG-FR-RWCA: the delegation records of its discussions go first. The logs
+    // name the discussions, so a repeated call after a failure finds them.
+    let target = DiscussionTarget::Draft { draft_id: draft_id.to_string() };
+    let discussions = list_discussions_in(root, &target);
+    for discussion in &discussions {
+        crate::delegation::record::remove_discussion(root, &discussion.id)?;
+    }
     match root.delete_under(root.path(), &dir, true) {
         Ok(()) => Ok(()),
         // Nothing to remove is the idempotent success, not a failure.
         Err(fsa::FsError::NotFound { .. }) => Ok(()),
-        Err(e) => Err(e.to_string()),
+        Err(e) => {
+            for discussion in &discussions {
+                crate::delegation::record::keep_discussion(root, &discussion.id);
+            }
+            Err(e.to_string())
+        }
     }
 }
 
@@ -592,6 +604,11 @@ pub fn delete_note_discussion_locked(
     if !is_note_id(note_id) {
         return Err(ERR_NOTE_NOT_FOUND.to_string());
     }
+    // DLG-FR-RWCA: first, because the log names the discussion.
+    let discussion = note_discussion_of(root, note_id).map(|d| d.id);
+    if let Some(id) = &discussion {
+        crate::delegation::record::remove_discussion(root, id)?;
+    }
     let rel = note_comments_rel(note_id);
     // CMS-FR-64: the removal is a **rename aside, then a delete**, and the order
     // is what makes "a failure leaves the folder as it stands" true rather than
@@ -610,7 +627,12 @@ pub fn delete_note_discussion_locked(
         Ok(()) => {}
         // Nothing to remove is the idempotent success, not a failure.
         Err(fsa::FsError::NotFound { .. }) => return Ok(()),
-        Err(e) => return Err(e.to_string()),
+        Err(e) => {
+            if let Some(id) = &discussion {
+                crate::delegation::record::keep_discussion(root, id);
+            }
+            return Err(e.to_string());
+        }
     }
     // The conversation is already unreachable at this point, so a failure here
     // is not one the caller can act on and must not fail the transaction: the

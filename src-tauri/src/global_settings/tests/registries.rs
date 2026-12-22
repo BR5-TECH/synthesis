@@ -249,6 +249,7 @@ fn gss_ts29_the_agent_registry_survives_a_round_trip_and_carries_no_key() {
                     created_at: "2026-07-01T09:00:00Z".into(),
                     updated_at: "2026-07-01T09:00:00Z".into(),
                     reasoning: Some(ReasoningChoice::Effort { effort: "high".into() }),
+                    card: Default::default(),
                 },
                 Agent {
                     skills: Vec::new(),
@@ -264,6 +265,7 @@ fn gss_ts29_the_agent_registry_survives_a_round_trip_and_carries_no_key() {
                     created_at: "2026-07-02T09:00:00Z".into(),
                     updated_at: "2026-07-02T09:00:00Z".into(),
                     reasoning: None,
+                    card: Default::default(),
                 },
             ])
             .unwrap();

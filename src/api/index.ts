@@ -23,6 +23,7 @@ export * from "./documentExport";
 export * from "./agentSurfaces";
 export * from "./embeddings";
 export * from "./flowPlan";
+export * from "./delegation";
 export * from "./delivery";
 export * from "./factory";
 export * from "./reconcile";

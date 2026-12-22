@@ -49,7 +49,14 @@ pub(super) fn dispatch_tool<R: tauri::Runtime>(
         // panics at runtime.
         // AGC-FR-WBZN: the advisors tool is bound by the join timeout and by the
         // cancel of the turn, and not by the whole-turn deadline.
-        let remaining = if is_advisors_call(&name) { ADVISORS_CALL_LIMIT } else { remaining };
+        // DLG-FR-UNPG: the delegate tool is bound by the limit of each task.
+        let remaining = if is_advisors_call(&name) {
+            ADVISORS_CALL_LIMIT
+        } else if name == DELEGATE_TOOL_NAME {
+            DELEGATE_CALL_LIMIT
+        } else {
+            remaining
+        };
         // MCT-FR-NJNW: an MCP tool reads the time that remains from this scope.
         // AGC-FR-KXTB: the call ends when the turn is cancelled.
         let outcome = block_on_cancellable(
@@ -57,7 +64,7 @@ pub(super) fn dispatch_tool<R: tauri::Runtime>(
             remaining,
             Some(Arc::clone(&plan.cancelled)),
         );
-        if is_advisors_call(&name) {
+        if is_advisors_call(&name) || name == DELEGATE_TOOL_NAME {
             turns.restart_deadline(app, &plan.turn_id);
         }
         outcome

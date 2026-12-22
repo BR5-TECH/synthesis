@@ -69,6 +69,9 @@ pub(super) fn mirror_call_begin<R: tauri::Runtime>(
     key_input: Option<String>,
 ) {
     let (meta_id, advisor) = mirror;
+    // DLG-FR-NHRS: a call of a sub-agent is shown while it runs, and is not kept
+    // in the tool list of its parent.
+    let kept = !inner.live.get(turn_id).is_some_and(|own| own.turn.hidden);
     let Some(meta) = inner.live.get_mut(&meta_id) else { return };
     let meta_seq = meta.next_seq;
     meta.next_seq += 1;
@@ -79,14 +82,16 @@ pub(super) fn mirror_call_begin<R: tauri::Runtime>(
         activation_seq: meta_seq,
         advisor: Some(advisor.clone()),
     });
-    meta.turn.tool_calls.push(TurnToolCall {
-        id: meta_call.clone(),
-        tool: tool.to_string(),
-        activation_seq: meta_seq,
-        state: ToolCallState::Running,
-        key_input,
-        advisor: Some(advisor),
-    });
+    if kept {
+        meta.turn.tool_calls.push(TurnToolCall {
+            id: meta_call.clone(),
+            tool: tool.to_string(),
+            activation_seq: meta_seq,
+            state: ToolCallState::Running,
+            key_input,
+            advisor: Some(advisor),
+        });
+    }
     publish(app, &meta.turn.clone());
     if let Some(own) = inner.live.get_mut(turn_id) {
         own.mirrored.insert(own_call.to_string(), meta_call);

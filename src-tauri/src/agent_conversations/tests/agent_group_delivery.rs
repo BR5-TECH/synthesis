@@ -315,6 +315,7 @@ fn a_tag_that_is_not_ready_is_refused_beside_the_group() {
             model_id: "not-served".into(),
             instructions: "GHOST-PERSONA".into(),
             reasoning: None,
+            card: None,
         },
     )
     .expect("agent");

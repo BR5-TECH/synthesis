@@ -25,6 +25,7 @@ import { gridTemplate } from "../../DraftDiscussion/ratio";
 import { isWebLink, proofSize, ProofViewer } from "../../ProofViewer";
 import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
 import { useFactoryLoad } from "../useFactoryLoad";
+import { refusalWords } from "./btdModel";
 import { MergeDecisionBar } from "./MergeDecisionBar";
 import { publishWithConfirmation } from "./mergeFlow";
 import {
@@ -150,7 +151,9 @@ export function MergeTab({ target }: { target: MergeTarget }) {
       return true;
     } catch (e) {
       logWarn(["frontend"], "factory task send back refused", { ...fields, outcome: factoryErrorCode(e) });
-      showFactoryRefusal("Not sent back", e);
+      const code = factoryErrorCode(e);
+      // MGD-FR-QHTL: the reason in words, and not the code of the core.
+      showFactoryRefusal("Not sent back", { code, message: refusalWords(code) });
       return false;
     } finally {
       setBusy(false);

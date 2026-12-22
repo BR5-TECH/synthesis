@@ -328,11 +328,17 @@ describe("the pull request bar", () => {
     expect(calls("send_back_factory_item")).toEqual([]);
 
     form = await open();
-    sendBackAnswer = () => Promise.reject({ code: "paused", message: "paused" });
+    sendBackAnswer = () => Promise.reject({ code: "vendor_image_unconfigured", message: "vendor_image_unconfigured" });
     await userEvent.type(within(form).getByLabelText("What is wrong?"), "The label is wrong. ");
     await userEvent.click(within(form).getByRole("button", { name: "Send back" }));
     await waitFor(() => expect(within(form).getByRole("button", { name: "Send back" })).toBeEnabled());
     expect(within(form).getByLabelText("What is wrong?")).toHaveValue("The label is wrong. ");
+    await waitFor(() => expect(within(form).getByLabelText("What is wrong?")).toHaveFocus());
+    expect(visibleToasts()[0]).toMatchObject({
+      level: "Error",
+      title: "Not sent back",
+      body: "This project has no agent image configured for the active agent.",
+    });
     sendBackAnswer = () => Promise.resolve({ runId: "r-2" });
     await userEvent.click(within(form).getByRole("button", { name: "Send back" }));
     await waitFor(() => expect(screen.queryByTestId("mgd-send-back-form")).toBeNull());

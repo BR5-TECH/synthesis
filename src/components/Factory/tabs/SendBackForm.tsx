@@ -9,7 +9,8 @@ import { SEND_BACK_LINE } from "./mgdModel";
 
 export interface SendBackFormProps {
   busy: boolean;
-  onSend: (instruction: string) => Promise<void>;
+  /** Answers whether a run started. */
+  onSend: (instruction: string) => Promise<boolean>;
   onCancel: () => void;
 }
 
@@ -17,7 +18,9 @@ export function SendBackForm({ busy, onSend, onCancel }: SendBackFormProps) {
   const [text, setText] = useState("");
   const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => field.current?.focus(), []);
+  // MGD-FR-QHTL: a refusal gives the focus back to the text.
+  const [refused, setRefused] = useState(0);
+  useEffect(() => field.current?.focus(), [refused]);
   const instruction = text.trim();
   return (
     <form
@@ -26,7 +29,10 @@ export function SendBackForm({ busy, onSend, onCancel }: SendBackFormProps) {
       data-testid="mgd-send-back-form"
       onSubmit={(event) => {
         event.preventDefault();
-        if (instruction && !busy) void onSend(instruction);
+        if (!instruction || busy) return;
+        void onSend(instruction).then((started) => {
+          if (!started) setRefused((n) => n + 1);
+        });
       }}
     >
       <label className="fac-mgd__question" htmlFor={id}>

@@ -117,7 +117,9 @@ export function MergeDecisionBar({
         <SendBackForm
           busy={busy}
           onSend={async (instruction) => {
-            if (await onSendBack(instruction)) setAsking(false);
+            const started = await onSendBack(instruction);
+            if (started) setAsking(false);
+            return started;
           }}
           onCancel={() => {
             setAsking(false);

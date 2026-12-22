@@ -547,6 +547,22 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       changed();
       return { runId: "run-restarted" };
     }
+    case "get_run_pull_request":
+      // RPR-FR-INSP: the task that waits for its merge has an open pull request.
+      if (a.runId !== "run-t1") return undefined;
+      return {
+        targetBranch: "main",
+        prNote: null,
+        pullRequest: {
+          number: 42,
+          url: "https://github.com/acme/widgets/pull/42",
+          state: "open",
+          head: "factory/t1",
+          base: "main",
+          createdAt: minutesAgo(30),
+          stateCheckedAt: minutesAgo(1),
+        },
+      };
     case "send_back_factory_item": {
       // FOR-FR-KDSM: a new run corrects the work on the task branch.
       const it = state.items.find((i: Item) => i.itemId === a.itemId);

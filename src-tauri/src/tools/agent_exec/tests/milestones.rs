@@ -2,7 +2,7 @@
 //! snapshots as `milestone` activities, and the milestone reminder.
 
 use super::*;
-use crate::agent_mcp::{ServedTools, ToolAnswer};
+use crate::agent_mcp::ToolAnswer;
 use crate::tools::milestone_tool::MilestoneTools;
 
 #[derive(Default)]
@@ -56,7 +56,7 @@ fn update(tools: &MilestoneTools, titles: &[(&str, &str)], now: &str) {
     let milestones: Vec<serde_json::Value> =
         titles.iter().map(|(title, status)| json!({ "title": title, "status": status })).collect();
     let answer = tools
-        .call("update_milestones", json!({ "milestones": milestones, "now": now }))
+        .answer("update_milestones", json!({ "milestones": milestones, "now": now }))
         .expect("a tool of the set");
     assert!(matches!(answer, ToolAnswer::Data(_)), "{answer:?}");
 }
@@ -168,6 +168,7 @@ fn launch_of(vendor: &str, kind: TurnKind, instruction: &str) -> Recorded {
             stage_overrides: None,
             steering: None,
             permissions: None,
+            author_desk: None,
             exchange: None,
             sandbox_scope: None,
             turn_kind: kind,
@@ -480,6 +481,7 @@ fn launch_calling(
             stage_overrides: None,
             steering: None,
             permissions: None,
+            author_desk: None,
             exchange: None,
             sandbox_scope: None,
             turn_kind: TurnKind::Work,
@@ -664,6 +666,7 @@ fn real_codex_calls_the_served_tool() {
         result_contract: None,
         milestone_reminder: false,
         served_tools_url: Some(&url),
+        served_tool_timeout_ms: None,
     });
     let workdir = tempfile::tempdir().expect("a directory");
     // The production vector, with the overrides unquoted by the shell as Codex reads them.

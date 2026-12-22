@@ -4,12 +4,18 @@
  * option and adds the message as the note of the question. It submits nothing.
  */
 import { recallAnswer, rememberAnswer } from "../../../state/escalationDrafts";
+import { holdsOpenToolEscalation } from "../../../state/graduation/liveEscalation";
 import type { Comment, GraduationRun } from "../../../types";
 
-/** The open question of the run: the first one with no option selected, else the first. */
+/**
+ * The open question of the run: the first one with no option selected, else
+ * the first. FRT-FR-LNLO: a run at rest on its escalation has one, and so does
+ * a run that holds an open tool-form escalation.
+ */
 export function openQuestion(run: GraduationRun): { position: number; options: number } | null {
   const questions = run.escalation?.questions ?? [];
-  if (run.state !== "awaiting_author" || questions.length === 0) return null;
+  const answerable = run.state === "awaiting_author" || holdsOpenToolEscalation(run);
+  if (!answerable || questions.length === 0) return null;
   const open = questions.find((q) => recallAnswer(run.id, q.position).selected === null) ?? questions[0];
   return { position: open.position, options: open.options.length };
 }

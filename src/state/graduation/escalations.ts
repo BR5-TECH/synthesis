@@ -14,6 +14,7 @@ import { interruptionCause, isFailureStop } from "./stages";
 import { checksNotPassedRestOf, totalTimeLimitRestOf } from "./rest";
 import { planRaiseStatement, planRestOf } from "./planRest";
 import { waitsForPermission } from "./liveTurn";
+import { holdsOpenToolEscalation, liveUntilOf } from "./liveEscalation";
 import type { NotificationLevel } from "../toasts";
 import type { QuestionDraftAnswer } from "../questionAnswerDrafts";
 
@@ -72,6 +73,9 @@ export function raisesForRun(run: GraduationRun): boolean {
   // GRU-FR-YBHX / NTF-FR-ACLX: a turn that waits for the author's permission
   // raises, as an escalation does.
   if (waitsForPermission(run)) return true;
+  // GRU-FR-YOJH: a turn that waits inside its escalation call raises, as an
+  // escalation at rest does.
+  if (holdsOpenToolEscalation(run)) return true;
   if (run.state === "interrupted") {
     return run.interruption ? isFailureStop(run.interruption.reason) : false;
   }
@@ -108,7 +112,8 @@ export function raiseLevel(run: GraduationRun): NotificationLevel {
     case "working":
     case "reviewing":
     case "proving":
-      return waitsForPermission(run) ? "Warn" : "Info";
+      // GRU-FR-YOJH: a turn that waits for the author's answer.
+      return waitsForPermission(run) || holdsOpenToolEscalation(run) ? "Warn" : "Info";
     case "failed":
     case "interrupted":
       return "Error";
@@ -130,6 +135,20 @@ export function raiseKey(run: GraduationRun): string {
  * new blocker attempt, or a new stop is a new entry.
  */
 export function raiseEntry(run: GraduationRun): string {
+  // GRU-FR-YOJH: a tool-form escalation is one entry from the moment it
+  // becomes live, through the end of its wait, to the rest in
+  // `awaiting_author` that can follow it. So it raises once.
+  if (
+    run.escalation?.route === "tool" &&
+    (holdsOpenToolEscalation(run) || run.state === "awaiting_author")
+  ) {
+    return JSON.stringify([
+      run.id,
+      "tool_escalation",
+      run.escalation.raisedAt,
+      waitsForPermission(run),
+    ]);
+  }
   return JSON.stringify([
     run.id,
     run.state,
@@ -231,6 +250,12 @@ export function raiseStatement(run: GraduationRun): string {
   const title = runTitle(run);
   // NTF-FR-ACLX: the body says that the agent asks for permission.
   if (waitsForPermission(run)) return `The agent of “${title}” asks for permission.`;
+  // GRU-FR-YOJH: the body says that the agent waits for an answer.
+  if (holdsOpenToolEscalation(run)) {
+    return liveUntilOf(run)
+      ? `The agent of “${title}” waits for your answer.`
+      : `“${title}” is waiting for your answer.`;
+  }
   if (run.merge) {
     switch (run.state) {
       case "awaiting_author":

@@ -3,7 +3,11 @@
  * the run tab (FRT), the proof line of the run region (GRU-FR-DRXO through
  * GRU-FR-IHCV), and the proof commands of POD.
  *
- * - `run-t7` asks a question (the answering surface, Ask @agent, the rail badge `asks you`).
+ * - `run-t7` asks a question while its work turn still runs: it is `working`
+ *   with a live tool-form escalation that waits about 25 min from page load
+ *   (GRU-FR-TWVA, GRU-FR-APOD, GEA-FR-EZLF, FRT-FR-LNLO; the answering surface,
+ *   Ask @agent). With `?factoryRestingQuestion` it rests in `awaiting_author`
+ *   on an envelope escalation instead (the rail badge `asks you`).
  * - `run-x1` failed after three passes that each said `revise` (the failure view).
  * - `run-t1` completed with a saved proof (Proof of delivery, Open proof). With
  *   `?factoryProofMissing` its proof is missing, so Make proof again shows.
@@ -15,6 +19,14 @@ import { NOT_HANDLED } from "./mock-github-polling";
 const flag = (name: string) => new URLSearchParams(location.search).has(name);
 
 const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+
+/**
+ * GXD-FR-QPXW: `run-t7` holds a live tool-form escalation, unless
+ * `?factoryRestingQuestion` asks for the rest in `awaiting_author`. The inbox
+ * row of the question reads the same instant (DIB-FR-VRDP).
+ */
+export const T7_RESTS = flag("factoryRestingQuestion");
+export const T7_LIVE_UNTIL = T7_RESTS ? null : new Date(Date.now() + 25 * 60_000).toISOString();
 
 type Run = Record<string, any>;
 
@@ -52,7 +64,7 @@ export function factoryRunSeeds(make: (over: Run) => Run): Run[] {
     make({
       id: "run-t7",
       draftId: "d-velocity",
-      state: "awaiting_author",
+      state: T7_RESTS ? "awaiting_author" : "working",
       streamId: "s-t7",
       streamName: "factory/t7",
       input: input("d-velocity", "Velocity check"),
@@ -60,6 +72,7 @@ export function factoryRunSeeds(make: (over: Run) => Run): Run[] {
       escalation: {
         origin: "work",
         raisedAt: minutesAgo(4),
+        ...(T7_LIVE_UNTIL ? { route: "tool", liveUntil: T7_LIVE_UNTIL } : {}),
         reason: "The review asked for atomic writes of the velocity window. The change request says durable, but not where.",
         questions: [
           {

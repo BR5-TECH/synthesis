@@ -60,6 +60,38 @@ pub(super) struct LaunchObserver<'a, S: LogSink + Clone + Send + Sync + 'static>
 
 impl<'a, S: LogSink + Clone + Send + Sync + 'static> LaunchObserver<'a, S> {
     /// Emit one activity to every reader of this run.
+    /// EAC-FR-34 / EAC-FR-29: the invocation and the task, as two activities
+    /// of the executor channel. Each summary is cut from the masked text, so a
+    /// cut never shows what the mask hides.
+    pub(super) fn emit_invocation_and_task(
+        &self,
+        program: &str,
+        argv: &str,
+        stdin: &[u8],
+        instruction: &str,
+    ) {
+        let argv_text = self.mask(argv);
+        let (payload, payload_truncated) = super::bounded_payload(&argv_text);
+        self.emit(AgentActivityEvent {
+            at: crate::notes::now_rfc3339(),
+            channel: super::CHANNEL_EXECUTOR,
+            kind: super::descriptor::ActivityKind::Invocation.as_str(),
+            summary: super::descriptor::summary_line(&format!("{program}{argv_text}")),
+            payload,
+            payload_truncated,
+        });
+        let task_text = self.mask(&String::from_utf8_lossy(stdin));
+        let (payload, payload_truncated) = super::bounded_payload(&task_text);
+        self.emit(AgentActivityEvent {
+            at: crate::notes::now_rfc3339(),
+            channel: super::CHANNEL_EXECUTOR,
+            kind: super::descriptor::ActivityKind::Task.as_str(),
+            summary: super::descriptor::summary_line(&self.mask(instruction)),
+            payload,
+            payload_truncated,
+        });
+    }
+
     pub(super) fn emit(&self, event: AgentActivityEvent) {
         // A record per event, at DEBUG. The level is what lets a reader who is
         // chasing something else raise the floor and put a chatty run back in

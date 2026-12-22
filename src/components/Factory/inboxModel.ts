@@ -3,6 +3,7 @@
  * the badges, the actions, and the route of each kind.
  */
 import type { FactoryRoute } from "../../state/factoryRoutes";
+import { minutesLeft, minutesLeftWords } from "../../state/graduation/liveEscalation";
 import type { HldIndex, InboxGroup, InboxItem, InboxKind } from "../../types";
 
 /** INB-FR-OGRH: the group headings, in order. */
@@ -87,6 +88,17 @@ export function mergeFacts(item: InboxItem): string[] {
     count !== null && count > 0 ? `${count} ${count === 1 ? "review" : "reviews"}` : null,
     item.proofAttached === true ? "proof attached" : item.proofAttached === false ? "no proof" : null,
   ].filter((part): part is string => part !== null);
+}
+
+/**
+ * INB-FR-FBQS / DIB-FR-VRDP: `agent waits · N min left` on a run question whose
+ * agent waits, with the whole minutes left at `nowMs`. `null` for another row,
+ * and after the wait ended.
+ */
+export function agentWaitsFact(item: InboxItem, nowMs: number): string | null {
+  if (item.kind !== "run_question") return null;
+  const minutes = minutesLeft(item.liveUntil, nowMs);
+  return minutes !== null && minutes > 0 ? `agent waits · ${minutesLeftWords(minutes)}` : null;
 }
 
 /** One group of the inbox with its rows, in the order of the answer. */

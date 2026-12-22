@@ -75,6 +75,35 @@ fn each_of_the_four_instructions_carries_the_milestone_block() {
     }
 }
 
+/// GRL-FR-QQRS, GRL-FR-SCQQ, GRL-FR-APTJ — each of the four instructions carries the author
+/// block after the milestone block: the tool form in place of `escalation_required`, one call with
+/// every question, the two answers, `read_decisions`, and the fallback where the tools are absent.
+#[test]
+fn each_of_the_four_instructions_carries_the_author_block() {
+    for (name, source) in sources() {
+        let text = instruction(source);
+        let block = driver::prompts::prompt_section(&text, "Asking the author while you work")
+            .unwrap_or_else(|| panic!("{name} has no author block"));
+        for needed in [
+            "`escalate_to_user`",
+            "not through the outcome `escalation_required`",
+            "Ask once, with every question you are stuck on",
+            "`answered: true`, continue your work",
+            "`answered: false`, stop your work and end your turn at once",
+            "`next` text",
+            "the task, the repository, and the author's decisions",
+            "`read_decisions`",
+            "after your turn started",
+            "not in your tool set, escalate as the response contract says",
+        ] {
+            assert!(block.contains(needed), "{name} author block lacks `{needed}`");
+        }
+        let milestones = text.find("## Milestones").expect("milestone block");
+        let author = text.find(driver::prompts::AUTHOR_HEADING).expect("author block");
+        assert!(milestones < author, "{name}: the author block stands after the milestone block");
+    }
+}
+
 /// GRL-FR-PNNV, GRL-FR-UNRG, GRL-FR-VVOS — the work blocks ask for every open finding in an item,
 /// the merge work block for every conflict too, and the review blocks for a first milestone that
 /// re-checks the open findings.
@@ -99,7 +128,7 @@ fn each_block_says_what_its_items_address() {
 /// `now` line, and a `plan_change`.
 #[test]
 fn the_example_of_each_block_is_an_accepted_call() {
-    use crate::agent_mcp::{ServedTools, ToolAnswer};
+    use crate::agent_mcp::ToolAnswer;
     use crate::tools::milestone_tool::MilestoneTools;
     for (name, source) in sources() {
         let text = instruction(source);
@@ -110,7 +139,7 @@ fn the_example_of_each_block_is_an_accepted_call() {
         assert!(arguments["plan_change"].is_string(), "{name}");
         let ids = ["R1.1", "R1.2", "R1.3", "C1", "C2"].map(String::from).to_vec();
         let tools = MilestoneTools::new(None, ids);
-        let answer = tools.call("update_milestones", arguments).expect("a tool");
+        let answer = tools.answer("update_milestones", arguments).expect("a tool");
         assert!(matches!(answer, ToolAnswer::Data(_)), "{name}: {answer:?}");
         let state = tools.state();
         assert_eq!(state.milestones.len(), 3, "{name}");
@@ -132,6 +161,9 @@ fn the_other_instructions_carry_no_milestone_block() {
     ] {
         assert!(!instruction(source).contains("## Milestones"));
         assert!(!instruction(source).contains("update_milestones"));
+        // GRL-FR-LCSB: nor the author block.
+        assert!(!instruction(source).contains(driver::prompts::AUTHOR_HEADING));
+        assert!(!instruction(source).contains("read_decisions"));
     }
 }
 
@@ -147,8 +179,9 @@ fn an_instruction_without_its_block_keeps_every_other_section() {
             t.lines().filter(|l| l.starts_with("## ")).map(str::to_string).collect()
         };
         let mut expected = headings(&text);
-        expected.retain(|h| h != "## Milestones");
+        expected.retain(|h| h != "## Milestones" && h != driver::prompts::AUTHOR_HEADING);
         assert_eq!(headings(&stripped), expected, "{name}");
+        assert!(!stripped.contains("read_decisions"), "{name}: the author block goes too");
     }
     assert_eq!(driver::prompts::without_milestones("no block\n"), "no block\n");
     assert_eq!(driver::prompts::without_milestones("a\n\n## Milestones\n\nx\n"), "a\n");
@@ -178,5 +211,7 @@ fn a_correction_turn_carries_no_milestone_block() {
     assert_eq!(review.len(), 2);
     assert!(review[0].instruction.contains("## Milestones"));
     assert!(!review[1].instruction.contains("## Milestones"));
+    assert!(review[0].instruction.contains(driver::prompts::AUTHOR_HEADING));
+    assert!(!review[1].instruction.contains(driver::prompts::AUTHOR_HEADING), "GRL-FR-LCSB");
     assert!(review[1].instruction.contains("## What you have been given"));
 }

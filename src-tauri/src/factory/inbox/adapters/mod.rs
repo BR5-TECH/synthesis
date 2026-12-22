@@ -1,0 +1,119 @@
+//! DIB-FR-YAIQ, DIB-FR-BWMG: the inbound adapters of the decision inbox.
+//! Each adapter reads one source and returns the items of the kinds it owns.
+//! An adapter stores nothing, writes nothing, and performs no decision. It
+//! gives no item its group, its place in the order, or its id: the core
+//! (`super::assemble`) does that.
+
+use std::collections::HashMap;
+
+use super::model::{InboxInputs, InboxKind, ProposalRef};
+
+mod approvals;
+mod cost_gate;
+mod hld;
+mod queue_proposals;
+mod runs;
+
+pub use runs::live_question_of;
+
+/// DIB-FR-YAIQ: the names of the adapters.
+pub const RUN_QUESTIONS: &str = "run_questions";
+pub const FAILED_RUNS: &str = "failed_runs";
+pub const COST_GATE: &str = "cost_gate";
+pub const APPROVALS: &str = "approvals";
+pub const HLD: &str = "hld";
+pub const QUEUE_PROPOSALS: &str = "queue_proposals";
+pub const MERGES: &str = "merges";
+
+/// DIB-FR-VRDP: an open tool-form escalation of a `working` or `reviewing`
+/// run (per GXD-FR-QPXW).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LiveQuestion {
+    /// RFC 3339 UTC while the call waits for the author, else `None`.
+    pub live_until: Option<String>,
+}
+
+/// What the adapters read: the facts of the snapshot, and the open tool-form
+/// escalations by run id.
+pub struct AdapterInputs<'a> {
+    pub base: &'a InboxInputs<'a>,
+    pub live_questions: &'a HashMap<String, LiveQuestion>,
+}
+
+/// DIB-FR-YAIQ: one inbound adapter.
+pub struct Adapter {
+    pub name: &'static str,
+    /// DIB-FR-BWMG: the kinds the adapter owns. The core keeps no item of
+    /// another kind from it.
+    pub kinds: &'static [InboxKind],
+    pub items: fn(&AdapterInputs<'_>) -> Vec<InboundItem>,
+}
+
+/// DIB-FR-YAIQ: the registry. A new source of decisions adds one entry.
+pub const ADAPTERS: [Adapter; 7] = [
+    Adapter { name: RUN_QUESTIONS, kinds: &[InboxKind::RunQuestion], items: runs::run_questions },
+    Adapter { name: FAILED_RUNS, kinds: &[InboxKind::FailedRun], items: runs::failed_runs },
+    Adapter { name: COST_GATE, kinds: &[InboxKind::CostGate], items: cost_gate::items },
+    Adapter {
+        name: APPROVALS,
+        kinds: &[InboxKind::Feature, InboxKind::ChangeRequest, InboxKind::BatchStart],
+        items: approvals::items,
+    },
+    Adapter { name: HLD, kinds: &[InboxKind::HldHunk, InboxKind::HldGaps], items: hld::items },
+    Adapter {
+        name: QUEUE_PROPOSALS,
+        kinds: &[InboxKind::QueueProposal],
+        items: queue_proposals::items,
+    },
+    Adapter { name: MERGES, kinds: &[InboxKind::Merge], items: runs::merges },
+];
+
+/// What an adapter returns for one item: every field of an `InboxItem`
+/// except the group and the id, which the core gives.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InboundItem {
+    pub kind: InboxKind,
+    /// DIB-FR-SHUT: the source of the item. The core joins it to the kind to
+    /// make the id. `None` for a kind that has one item at most.
+    pub source: Option<String>,
+    pub title: String,
+    pub item_id: Option<String>,
+    pub item_ids: Vec<String>,
+    pub feature_ids: Vec<String>,
+    pub run_id: Option<String>,
+    pub proposal_ref: Option<ProposalRef>,
+    pub asked_by: Option<String>,
+    pub waiting_count: usize,
+    pub live_until: Option<String>,
+    pub since: String,
+    pub review_verdict: Option<String>,
+    pub review_count: Option<u32>,
+    pub proof_attached: Option<bool>,
+}
+
+impl InboundItem {
+    pub fn new(kind: InboxKind, source: Option<String>, title: String, since: String) -> Self {
+        InboundItem {
+            kind,
+            source,
+            title,
+            item_id: None,
+            item_ids: Vec::new(),
+            feature_ids: Vec::new(),
+            run_id: None,
+            proposal_ref: None,
+            asked_by: None,
+            waiting_count: 0,
+            live_until: None,
+            since,
+            review_verdict: None,
+            review_count: None,
+            proof_attached: None,
+        }
+    }
+}
+
+/// The name of a plan item, or an empty text.
+fn name_of(doc: &crate::flow_validation::model::FlowDocument, id: &str) -> String {
+    doc.items.iter().find(|i| i.id == id).map(|i| i.name.clone()).unwrap_or_default()
+}

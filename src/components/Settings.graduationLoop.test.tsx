@@ -15,11 +15,13 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 const HALF_HOUR = 1_800_000;
+const FIVE_MINUTES = 300_000;
 
 interface Stored {
   graduationPassBudget: number | null;
   graduationStageTimeLimitMs: number | null;
   graduationTotalTimeLimitMs: number | null;
+  graduationQuestionWaitMs: number | null;
 }
 
 interface Backend {
@@ -37,6 +39,7 @@ function backend(stored: Partial<Stored> = {}): Backend {
     graduationPassBudget: null,
     graduationStageTimeLimitMs: null,
     graduationTotalTimeLimitMs: null,
+    graduationQuestionWaitMs: null,
     ...stored,
   };
   const b: Backend = { saves: [], gate: [], holdSaves: false, refuse: null, stageSets: [] };
@@ -133,7 +136,7 @@ function drag(item: string, value: number) {
 }
 
 describe("Project settings — Graduation loop sliders", () => {
-  it("SET-FR-PSLD, SET-FR-ISAV: three range sliders in order, with their bounds and steps", async () => {
+  it("SET-FR-PSLD, SET-FR-ISAV: four range sliders in order, with their bounds and steps", async () => {
     backend();
     const { sliders } = await openGraduation();
     const ranges = within(sliders).getAllByRole("slider") as HTMLInputElement[];
@@ -141,8 +144,10 @@ describe("Project settings — Graduation loop sliders", () => {
       "graduation-pass-budget",
       "graduation-stage-time-limit",
       "graduation-total-time-limit",
+      "graduation-question-wait",
     ]);
     expect(screen.getByLabelText(/^Passes per run/)).toBe(ranges[0]);
+    expect(screen.getByLabelText(/^Wait for an answer/)).toBe(ranges[3]);
     expect(screen.getByLabelText(/^Time per turn/)).toBe(ranges[1]);
     expect(screen.getByLabelText(/^Total time per run/)).toBe(ranges[2]);
     expect([ranges[0].min, ranges[0].max, ranges[0].step]).toEqual(["1", "10", "1"]);
@@ -156,6 +161,11 @@ describe("Project settings — Graduation loop sliders", () => {
       String(96 * 2 * HALF_HOUR),
       String(HALF_HOUR),
     ]);
+    expect([ranges[3].min, ranges[3].max, ranges[3].step]).toEqual([
+      "0",
+      String(24 * FIVE_MINUTES),
+      String(FIVE_MINUTES),
+    ]);
     // SET-FR-ISAV: a native range control, full width in the accent colour,
     // with the range beneath it. The arrow keys, Home and End are its own.
     for (const r of ranges) {
@@ -166,6 +176,7 @@ describe("Project settings — Graduation loop sliders", () => {
     expect(sliders).toHaveTextContent("1 pass – 10 passes");
     expect(sliders).toHaveTextContent("30 min – 48 h");
     expect(sliders).toHaveTextContent("30 min – 96 h");
+    expect(sliders).toHaveTextContent("Do not wait – 2 h");
   });
 
   it("SET-FR-RTDF: an unset slider shows its default as value text", async () => {
@@ -178,6 +189,17 @@ describe("Project settings — Graduation loop sliders", () => {
     expect(screen.getByText("Passes per run — 2 passes")).toBeInTheDocument();
     expect(screen.getByText("Time per turn — 3 h")).toBeInTheDocument();
     expect(screen.getByText("Total time per run — 5 h")).toBeInTheDocument();
+    expect(slider("question-wait").value).toBe(String(6 * FIVE_MINUTES));
+    expect(slider("question-wait")).toHaveAttribute("aria-valuetext", "30 min");
+    expect(screen.getByText("Wait for an answer — 30 min")).toBeInTheDocument();
+  });
+
+  it("SET-FR-RTDF: a stored question wait of 0 shows as 'Do not wait'", async () => {
+    backend({ graduationQuestionWaitMs: 0 });
+    await openGraduation();
+    expect(slider("question-wait").value).toBe("0");
+    expect(slider("question-wait")).toHaveAttribute("aria-valuetext", "Do not wait");
+    expect(screen.getByText("Wait for an answer — Do not wait")).toBeInTheDocument();
   });
 
   it("SET-FR-RTDF: a stored value shows as text beside the label and as value text", async () => {
@@ -208,6 +230,50 @@ describe("Project settings — Graduation loop sliders", () => {
     expect(slider("total-time-limit")).toHaveAttribute(
       "aria-describedby",
       "graduation-total-time-limit-note",
+    );
+    const waitNote = screen.getByTestId("graduation-question-wait-note");
+    expect(waitNote).toHaveTextContent(
+      "How long an agent that asks you a question waits for your answer before the run stops for it.",
+    );
+    expect(waitNote).toHaveTextContent("This time does not count against the time limits.");
+    expect(waitNote).toHaveTextContent("The default is 30 min.");
+  });
+
+  it("SET-FR-WTOS: the question wait saves at once on release, also the value 0", async () => {
+    const b = backend();
+    await openGraduation();
+    drag("question-wait", 9 * FIVE_MINUTES);
+    await waitFor(() => expect(b.saves).toHaveLength(1));
+    expect(b.saves[0]).toEqual({ lineEndings: "crlf", graduationQuestionWaitMs: 9 * FIVE_MINUTES });
+    expect(slider("question-wait")).toHaveAttribute("aria-valuetext", "45 min");
+    drag("question-wait", 0);
+    await waitFor(() => expect(b.saves).toHaveLength(2));
+    expect(b.saves[1]).toEqual({ lineEndings: "crlf", graduationQuestionWaitMs: 0 });
+    expect(slider("question-wait")).toHaveAttribute("aria-valuetext", "Do not wait");
+  });
+
+  it("SET-FR-WTOS: a refused question wait keeps the previous value and says why inline", async () => {
+    const b = backend({ graduationQuestionWaitMs: 2 * FIVE_MINUTES });
+    b.refuse = "graduation_question_wait_invalid: not a whole step";
+    await openGraduation();
+    drag("question-wait", 12 * FIVE_MINUTES);
+    const error = await screen.findByTestId("graduation-question-wait-error");
+    expect(error).toHaveAttribute("role", "alert");
+    expect(error).toHaveTextContent(
+      "The wait for an answer must be a whole number of 5 min steps from 0 to 2 h. Nothing was saved.",
+    );
+    expect(slider("question-wait")).toHaveAttribute("aria-valuetext", "10 min");
+    expect(b.saves).toHaveLength(0);
+  });
+
+  it("SET-FR-KAXB: Reset to default clears the question wait and shows 30 min", async () => {
+    const b = backend({ graduationQuestionWaitMs: 0 });
+    await openGraduation();
+    await userEvent.click(screen.getByRole("button", { name: "Reset Wait for an answer to default" }));
+    await waitFor(() => expect(b.saves).toHaveLength(1));
+    expect(b.saves[0]).toEqual({ lineEndings: "crlf", graduationQuestionWaitMs: null });
+    await waitFor(() =>
+      expect(slider("question-wait")).toHaveAttribute("aria-valuetext", "30 min"),
     );
   });
 

@@ -17,15 +17,133 @@ impl ServedTools for Echo {
         vec![json!({ "name": "echo", "description": "Echo.", "inputSchema": { "type": "object" } })]
     }
 
-    fn call(&self, name: &str, arguments: Value) -> Option<ToolAnswer> {
+    fn call(&self, name: &str, arguments: Value) -> Option<ToolCall> {
         (name == "echo").then(|| {
             if arguments.get("refuse").is_some() {
-                ToolAnswer::Refused("No.".into())
+                ToolAnswer::Refused("No.".into()).into()
             } else {
-                ToolAnswer::Data(arguments)
+                ToolAnswer::Data(arguments).into()
             }
         })
     }
+}
+
+/// [`super::answer`] for a request that does not wait.
+fn answer(
+    shared: &Shared,
+    method: &str,
+    path: &str,
+    authorization: Option<&str>,
+    body: Option<&[u8]>,
+) -> Reply {
+    super::answer(shared, method, path, authorization, body).now().expect("answered now")
+}
+
+/// A tool set of `echo` and `wait`. A `wait` call waits until the test sends
+/// its answer through the sender that the call leaves in `senders`.
+#[derive(Default)]
+struct Waiter {
+    senders: Mutex<Vec<tokio::sync::oneshot::Sender<ToolAnswer>>>,
+}
+
+impl ServedTools for Waiter {
+    fn definitions(&self) -> Vec<Value> {
+        vec![json!({ "name": "wait" }), json!({ "name": "echo" })]
+    }
+
+    fn call(&self, name: &str, arguments: Value) -> Option<ToolCall> {
+        match name {
+            "echo" => Some(ToolAnswer::Data(arguments).into()),
+            "wait" => {
+                let (sender, receiver) = tokio::sync::oneshot::channel();
+                lock(&self.senders).push(sender);
+                Some(ToolCall::Waiting(Box::pin(async move {
+                    receiver.await.unwrap_or_else(|_| ToolAnswer::Refused(TURN_ENDED.into()))
+                })))
+            }
+            _ => None,
+        }
+    }
+}
+
+fn call_body(tool: &str) -> Vec<u8> {
+    json!({
+        "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+        "params": { "name": tool, "arguments": { "n": 1 } }
+    })
+    .to_string()
+    .into_bytes()
+}
+
+/// Wait, a bounded number of times, until `waiter` holds a sender.
+fn sender_of(waiter: &Waiter) -> tokio::sync::oneshot::Sender<ToolAnswer> {
+    for _ in 0..2000 {
+        if let Some(sender) = lock(&waiter.senders).pop() {
+            return sender;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("the waiting call did not reach the tool");
+}
+
+// AME-FR-WAOV, AME-FR-CEML: a waiting call is answered when the tool answers,
+// and while it waits, the next request of the same grant is applied.
+#[test]
+fn a_waiting_call_is_answered_later_and_holds_no_order() {
+    let endpoint = agent_mcp_endpoint().expect("the endpoint starts");
+    let waiter = Arc::new(Waiter::default());
+    let grant = endpoint.grant(waiter.clone()).unwrap();
+    let auth = bearer(&grant);
+    let port = endpoint.port();
+    let waiting = {
+        let auth = auth.clone();
+        std::thread::spawn(move || post(port, Some(&auth), &call_body("wait")))
+    };
+    let sender = sender_of(&waiter);
+    let (status, text) = post(port, Some(&auth), &call_body("echo"));
+    assert_eq!(status, 200, "the grant answers while a call waits: {text}");
+    assert!(!waiting.is_finished(), "the call still waits");
+    assert!(sender.send(ToolAnswer::Data(json!({ "answered": true }))).is_ok(), "the call waits");
+    let (status, text) = waiting.join().expect("the waiting call returns");
+    assert_eq!(status, 200);
+    let reply: Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(reply["id"], 7);
+    assert_eq!(reply["result"]["structuredContent"]["answered"], true);
+    assert_eq!(reply["result"]["isError"], false);
+}
+
+// AME-FR-GMVJ: a waiting call whose cause of the wait is dropped, as at the
+// end of its grant, is answered with an error result that says so.
+#[test]
+fn a_waiting_call_whose_grant_ends_is_answered_with_an_error() {
+    let endpoint = agent_mcp_endpoint().expect("the endpoint starts");
+    let waiter = Arc::new(Waiter::default());
+    let grant = endpoint.grant(waiter.clone()).unwrap();
+    let auth = bearer(&grant);
+    let port = endpoint.port();
+    let waiting = std::thread::spawn(move || post(port, Some(&auth), &call_body("wait")));
+    // The tool still holds the cause of the wait: the endpoint itself ends
+    // the call when the grant ends.
+    let sender = sender_of(&waiter);
+    drop(grant);
+    let (status, text) = waiting.join().expect("the waiting call returns");
+    assert_eq!(status, 200);
+    let reply: Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(reply["result"]["isError"], true);
+    assert_eq!(reply["result"]["content"][0]["text"], TURN_ENDED);
+    drop(sender);
+}
+
+// AME-FR-WAOV: the request layer gives a waiting call to the HTTP layer and
+// does not answer it itself.
+#[test]
+fn the_request_layer_hands_a_waiting_call_on() {
+    let endpoint = endpoint();
+    let grant = endpoint.grant(Arc::new(Waiter::default())).unwrap();
+    let auth = bearer(&grant);
+    let answered =
+        super::answer(&endpoint.shared, "POST", MCP_PATH, Some(&auth), Some(&call_body("wait")));
+    assert!(matches!(answered, Answered::Later { ref tool, .. } if tool == "wait"));
 }
 
 fn endpoint() -> EndpointHandle {

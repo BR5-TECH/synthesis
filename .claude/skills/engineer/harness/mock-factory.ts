@@ -24,6 +24,7 @@
 import { deliveryIsGithub } from "./mock-delivery";
 import { NOT_HANDLED } from "./mock-github-polling";
 import { createGithubTask } from "./mock-github-plan";
+import { T7_LIVE_UNTIL, T7_RESTS } from "./mock-factory-runs";
 
 /** The names of the drafts of `mock-core.ts` that a change request can publish. */
 const DRAFT_NAMES: Record<string, string> = { "d-2": "Comments export" };
@@ -108,11 +109,13 @@ let state: Item = {
       latestRun: run("run-x1", "failed", 1, "work"),
     }),
     item("f3", "feature", "waiting", { hld: ["PAY-3"] }),
-    item("t7", "task", "awaiting_author", {
+    // DIB-FR-VRDP: `run-t7` asks while its turn runs, unless
+    // `?factoryRestingQuestion` rests it in `awaiting_author`.
+    item("t7", "task", T7_RESTS ? "awaiting_author" : "running", {
       hld: ["PAY-3"],
       changeRequest: draft("d-velocity"),
       runs: ["run-t7"],
-      latestRun: run("run-t7", "awaiting_author", 2, "work"),
+      latestRun: run("run-t7", T7_RESTS ? "awaiting_author" : "working", 2, "work"),
     }),
     item("f4", "feature", "waiting", { hld: ["PAY-4"], level: "batch" }),
     item("t8", "task", "ready", { hld: ["PAY-4"], changeRequest: draft("d-payout"), level: "batch" }),
@@ -195,6 +198,8 @@ function inbox() {
       askedBy: "implementation agent",
       waitingCount: 0,
       since: minutesAgo(4),
+      // INB-FR-FBQS: the agent waits while its call is live.
+      liveUntil: T7_LIVE_UNTIL,
     },
     {
       id: "f:run-x1",

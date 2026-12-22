@@ -1,0 +1,356 @@
+//! The author tools against a fake desk: the fixed text, the validation, and
+//! the shape of each answer.
+
+use std::sync::Mutex;
+
+use serde_json::json;
+
+use super::*;
+
+/// A desk that records what reached it and ends each wait as `end` says.
+struct FakeDesk {
+    end: Mutex<Option<EscalationEnd>>,
+    refuse: Option<String>,
+    escalated: Mutex<Vec<(String, Vec<GraduationEscalationQuestion>)>>,
+    refused: Mutex<Vec<String>>,
+    decisions: Option<DecisionsView>,
+    clock: WaitClock,
+}
+
+impl FakeDesk {
+    fn ending(end: EscalationEnd) -> Self {
+        FakeDesk {
+            end: Mutex::new(Some(end)),
+            refuse: None,
+            escalated: Mutex::new(Vec::new()),
+            refused: Mutex::new(Vec::new()),
+            decisions: Some(DecisionsView::default()),
+            clock: WaitClock::default(),
+        }
+    }
+}
+
+impl AuthorDesk for FakeDesk {
+    fn question_wait(&self) -> Duration {
+        Duration::from_secs(1800)
+    }
+
+    fn escalate(
+        &self,
+        reason: String,
+        questions: Vec<GraduationEscalationQuestion>,
+    ) -> Result<EscalationWait, String> {
+        if let Some(refusal) = &self.refuse {
+            return Err(refusal.clone());
+        }
+        self.escalated.lock().unwrap().push((reason, questions));
+        let end = self.end.lock().unwrap().take().unwrap_or(EscalationEnd::TurnEnded);
+        Ok(Box::pin(async move { end }))
+    }
+
+    fn read_decisions(&self) -> Option<DecisionsView> {
+        self.decisions.clone()
+    }
+
+    fn refused(&self, tool: &str) {
+        self.refused.lock().unwrap().push(tool.to_string());
+    }
+
+    fn clock(&self) -> &WaitClock {
+        &self.clock
+    }
+}
+
+fn tools(desk: Option<Arc<FakeDesk>>) -> LaunchTools {
+    LaunchTools {
+        milestones: Arc::new(MilestoneTools::new(None, Vec::new())),
+        desk: desk.map(|desk| desk as Arc<dyn AuthorDesk>),
+    }
+}
+
+fn block_on(call: ToolCall) -> ToolAnswer {
+    match call {
+        ToolCall::Ready(answer) => answer,
+        ToolCall::Waiting(wait) => {
+            tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(wait)
+        }
+    }
+}
+
+fn question_args() -> Value {
+    json!({
+        "reason": "  The spec names two stores.  ",
+        "questions": [
+            { "question": "Which store?", "options": [
+                { "answer": "the file store", "summary": "File store", "description": "Keep it on disk." }
+            ] },
+            { "question": "Keep the old key?" }
+        ]
+    })
+}
+
+fn names(tools: &LaunchTools) -> Vec<String> {
+    tools.definitions().iter().map(|d| d["name"].as_str().unwrap_or_default().to_string()).collect()
+}
+
+// EAC-FR-KQQR, ESU-FR-PPLP, RDC-FR-CQJV: a launch with a desk serves the
+// milestone tools and the two author tools, with the fixed text; a launch
+// without one serves the milestone tools alone.
+#[test]
+fn a_desk_adds_the_two_author_tools_with_their_fixed_text() {
+    let with = tools(Some(Arc::new(FakeDesk::ending(EscalationEnd::WaitEnded))));
+    assert_eq!(
+        names(&with),
+        ["update_milestones", "read_milestones", "escalate_to_user", "read_decisions"]
+    );
+    let definitions = with.definitions();
+    assert_eq!(definitions[2]["description"], ESCALATE_DESCRIPTION);
+    assert_eq!(definitions[3]["description"], READ_DECISIONS_DESCRIPTION);
+    assert_eq!(definitions[2]["inputSchema"]["additionalProperties"], false);
+    assert_eq!(definitions[2]["inputSchema"]["properties"]["questions"]["maxItems"], 8);
+    assert_eq!(definitions[3]["inputSchema"]["properties"], json!({}));
+    let without = tools(None);
+    assert_eq!(names(&without), ["update_milestones", "read_milestones"]);
+    assert!(without.call(ESCALATE_TOOL, question_args()).is_none());
+    assert!(without.call(READ_DECISIONS_TOOL, json!({})).is_none());
+}
+
+// ESU-FR-PPLP, ESU-FR-FCRX, ESU-FR-CNON: a valid call reaches the desk with the trimmed
+// reason and the positioned questions, waits, and answers every answer.
+#[test]
+fn a_valid_call_waits_and_answers_the_answers_of_the_author() {
+    let answer = GivenAnswer {
+        position: 1,
+        question: "Which store?".into(),
+        answer: "the file store".into(),
+        summary: "File store".into(),
+        note: None,
+        by: "author",
+    };
+    let desk = Arc::new(FakeDesk::ending(EscalationEnd::Answered(vec![answer])));
+    let tools = tools(Some(desk.clone()));
+    let call = tools.call(ESCALATE_TOOL, question_args()).expect("served");
+    assert!(matches!(call, ToolCall::Waiting(_)), "the call waits");
+    assert!(desk.clock.is_waiting(), "EAC-FR-MSFR: the clock stops at once");
+    let ToolAnswer::Data(data) = block_on(call) else { panic!("data") };
+    assert_eq!(data["answered"], true);
+    assert_eq!(data["answers"][0]["position"], 1);
+    assert_eq!(data["answers"][0]["by"], "author");
+    assert!(data["answers"][0].get("note").is_none());
+    assert!(!desk.clock.is_waiting(), "the wait ended");
+    let escalated = desk.escalated.lock().unwrap();
+    assert_eq!(escalated[0].0, "The spec names two stores.");
+    assert_eq!(escalated[0].1.iter().map(|q| q.position).collect::<Vec<_>>(), [1, 2]);
+    assert!(escalated[0].1[1].options.is_empty());
+}
+
+// ESU-FR-HWKC, ESU-FR-MAWY: a wait that ends with no answer answers
+// `answered: false` with the fixed `next` text.
+#[test]
+fn a_wait_that_ends_answers_the_next_text() {
+    let desk = Arc::new(FakeDesk::ending(EscalationEnd::WaitEnded));
+    let tools = tools(Some(desk));
+    let ToolAnswer::Data(data) = block_on(tools.call(ESCALATE_TOOL, question_args()).unwrap())
+    else {
+        panic!("data")
+    };
+    assert_eq!(data, json!({ "answered": false, "next": NEXT_TEXT }));
+}
+
+// AME-FR-GMVJ: a turn that ends while the call waits answers an error result.
+#[test]
+fn a_turn_that_ends_answers_the_turn_ended_refusal() {
+    let tools = tools(Some(Arc::new(FakeDesk::ending(EscalationEnd::TurnEnded))));
+    let answer = block_on(tools.call(ESCALATE_TOOL, question_args()).unwrap());
+    assert_eq!(answer, ToolAnswer::Refused(TURN_ENDED.to_string()));
+}
+
+// ESU-FR-JNMP: a call that breaks a rule is refused at once with the field at
+// fault, reaches no desk record, and is logged by the desk.
+#[test]
+fn a_call_that_breaks_a_rule_is_refused_and_records_nothing() {
+    let desk = Arc::new(FakeDesk::ending(EscalationEnd::WaitEnded));
+    let tools = tools(Some(desk.clone()));
+    let cases = [
+        json!({ "reason": " ", "questions": [{ "question": "Q?" }] }),
+        json!({ "reason": "R", "questions": [] }),
+        json!({ "reason": "R", "questions": [{ "question": "Q?" }], "kind": "plan_update" }),
+        json!({ "reason": "R", "questions": [{ "question": "Q?", "extra": 1 }] }),
+        json!({ "reason": "R", "questions": [{ "question": "Q?", "options": [
+            { "answer": "a", "summary": "", "description": "d" }
+        ] }] }),
+        json!({ "reason": "x".repeat(4097), "questions": [{ "question": "Q?" }] }),
+        json!({ "questions": [{ "question": "Q?" }] }),
+    ];
+    let names = ["reason", "one and eight", "kind", "extra", "summary", "4096", "reason"];
+    for (case, name) in cases.into_iter().zip(names) {
+        let answer = block_on(tools.call(ESCALATE_TOOL, case.clone()).unwrap());
+        let ToolAnswer::Refused(text) = answer else { panic!("refused: {case}") };
+        assert!(text.contains(name), "ESU-FR-JNMP: {text} names `{name}`");
+    }
+    assert!(desk.escalated.lock().unwrap().is_empty());
+    assert_eq!(desk.refused.lock().unwrap().len(), 7);
+    let nine: Vec<Value> = (0..9).map(|i| json!({ "question": format!("Q{i}?") })).collect();
+    let four = json!({ "answer": "a", "summary": "s", "description": "d" });
+    for case in [
+        json!({ "reason": "R", "questions": nine }),
+        json!({ "reason": "R", "questions": [{ "question": "Q?", "options": [four.clone(), four.clone(), four.clone(), four] }] }),
+        json!({ "reason": "R", "questions": [{ "question": "Q?", "options": [{ "answer": "a", "summary": "s", "description": "d", "why": 1 }] }] }),
+    ] {
+        assert!(matches!(
+            block_on(tools.call(ESCALATE_TOOL, case).unwrap()),
+            ToolAnswer::Refused(_)
+        ));
+    }
+    let blank = block_on(
+        tools
+            .call(
+                ESCALATE_TOOL,
+                json!({ "reason": "R", "questions": [{ "question": "A?" }, { "question": " " }] }),
+            )
+            .unwrap(),
+    );
+    let ToolAnswer::Refused(text) = blank else { panic!("refused") };
+    assert!(text.contains('2'), "names the question at fault: {text}");
+}
+
+// ESU-FR-08, ESU-FR-JNMP: a refusal of the desk, such as an escalation that
+// already waits, reaches the agent as it is.
+#[test]
+fn a_refusal_of_the_desk_reaches_the_agent() {
+    let mut desk = FakeDesk::ending(EscalationEnd::WaitEnded);
+    desk.refuse = Some("A question already waits for the author.".into());
+    let tools = tools(Some(Arc::new(desk)));
+    let answer = block_on(tools.call(ESCALATE_TOOL, question_args()).unwrap());
+    assert_eq!(answer, ToolAnswer::Refused("A question already waits for the author.".into()));
+}
+
+// RDC-FR-TLCO, RDC-FR-EMIU, RDC-FR-GDBT, RDC-FR-RMOT: `read_decisions` takes no
+// argument, answers the view of the desk, and refuses where the run cannot
+// be read.
+#[test]
+fn read_decisions_answers_the_view_or_refuses() {
+    let mut desk = FakeDesk::ending(EscalationEnd::WaitEnded);
+    desk.decisions = Some(DecisionsView {
+        decisions: vec![DecisionView {
+            question: "Q?".into(),
+            answer: "A".into(),
+            summary: "S".into(),
+            note: Some("N".into()),
+            turn: "work".into(),
+            pass: 1,
+        }],
+        author_steering: vec![SteeringView { text: "T".into(), turn: "work".into(), pass: 1 }],
+    });
+    let desk = Arc::new(desk);
+    let tools = tools(Some(desk.clone()));
+    let ToolAnswer::Data(data) = block_on(tools.call(READ_DECISIONS_TOOL, json!({})).unwrap())
+    else {
+        panic!("data")
+    };
+    assert_eq!(
+        data,
+        json!({
+            "decisions": [{ "question": "Q?", "answer": "A", "summary": "S", "note": "N", "turn": "work", "pass": 1 }],
+            "author_steering": [{ "text": "T", "turn": "work", "pass": 1 }]
+        })
+    );
+    let refused = block_on(tools.call(READ_DECISIONS_TOOL, json!({ "all": true })).unwrap());
+    assert!(matches!(refused, ToolAnswer::Refused(_)));
+    assert_eq!(desk.refused.lock().unwrap().as_slice(), ["read_decisions"]);
+
+    let mut unreadable = FakeDesk::ending(EscalationEnd::WaitEnded);
+    unreadable.decisions = None;
+    let tools = super::tests::tools(Some(Arc::new(unreadable)));
+    let answer = block_on(tools.call(READ_DECISIONS_TOOL, json!({})).unwrap());
+    assert_eq!(answer, ToolAnswer::Refused(DECISIONS_UNREADABLE.to_string()));
+}
+
+// EAC-FR-MSFR: the clock adds each wait and counts the current one.
+#[test]
+fn the_wait_clock_adds_each_wait() {
+    let clock = WaitClock::default();
+    assert_eq!(clock.waited(), Duration::ZERO);
+    clock.begin();
+    assert!(clock.is_waiting());
+    clock.end();
+    assert!(!clock.is_waiting());
+    let first = clock.waited();
+    clock.begin();
+    clock.begin();
+    clock.end();
+    assert!(clock.waited() >= first);
+    clock.end();
+    assert!(!clock.is_waiting());
+}
+
+// MLT-FR-VEYF: the milestone tools answer through the launch tools as before.
+#[test]
+fn the_milestone_tools_answer_through_the_launch_tools() {
+    let tools = tools(Some(Arc::new(FakeDesk::ending(EscalationEnd::WaitEnded))));
+    let answer = block_on(
+        tools
+            .call(
+                "update_milestones",
+                json!({ "milestones": [{ "title": "Look", "status": "in_progress" }] }),
+            )
+            .unwrap(),
+    );
+    assert!(matches!(answer, ToolAnswer::Data(_)));
+    assert_eq!(tools.milestones.state().milestones[0].title, "Look");
+}
+
+// EAC-FR-MSFR: a waiting call that the endpoint drops before it polls it
+// ends the wait of the clock, and a refused call never starts it.
+#[test]
+fn a_dropped_call_ends_the_wait_and_a_refusal_never_starts_it() {
+    let desk = Arc::new(FakeDesk::ending(EscalationEnd::WaitEnded));
+    let tools = tools(Some(desk.clone()));
+    let call = tools.call(ESCALATE_TOOL, question_args()).unwrap();
+    assert!(desk.clock.is_waiting());
+    drop(call);
+    assert!(!desk.clock.is_waiting(), "the clock runs again");
+
+    let mut refusing = FakeDesk::ending(EscalationEnd::WaitEnded);
+    refusing.refuse = Some("No.".into());
+    let refusing = Arc::new(refusing);
+    let tools = super::tests::tools(Some(refusing.clone()));
+    let _ = block_on(tools.call(ESCALATE_TOOL, question_args()).unwrap());
+    assert!(!refusing.clock.is_waiting());
+    assert_eq!(refusing.clock.waited(), Duration::ZERO);
+}
+
+// TLC-FR-BEAS: every served tool but `escalate_to_user` answers at once.
+#[test]
+fn every_other_served_tool_answers_at_once() {
+    let tools = tools(Some(Arc::new(FakeDesk::ending(EscalationEnd::WaitEnded))));
+    for (name, arguments) in [
+        ("read_decisions", json!({})),
+        ("read_milestones", json!({})),
+        ("update_milestones", json!({ "milestones": [{ "title": "A", "status": "pending" }] })),
+    ] {
+        let call = tools.call(name, arguments).expect("served");
+        assert!(matches!(call, ToolCall::Ready(_)), "{name} answers at once");
+    }
+}
+
+// RDC-FR-TLCO: the refusal of an argument names the field; `null` reads as no
+// argument, and an array is refused.
+#[test]
+fn read_decisions_names_the_field_it_refuses() {
+    let tools = tools(Some(Arc::new(FakeDesk::ending(EscalationEnd::WaitEnded))));
+    let ToolAnswer::Refused(text) =
+        block_on(tools.call(READ_DECISIONS_TOOL, json!({ "all": true })).unwrap())
+    else {
+        panic!("refused")
+    };
+    assert!(text.contains("`all`"), "{text}");
+    assert!(matches!(
+        block_on(tools.call(READ_DECISIONS_TOOL, Value::Null).unwrap()),
+        ToolAnswer::Data(_)
+    ));
+    assert!(matches!(
+        block_on(tools.call(READ_DECISIONS_TOOL, json!([1])).unwrap()),
+        ToolAnswer::Refused(_)
+    ));
+}

@@ -23,7 +23,7 @@ use crate::graduation::GraduationRunState as S;
 use crate::logging::{LogBuffer, LogFilter, LogLevel, BUFFER};
 use crate::project_settings::factory_settings::AutonomyLevel;
 
-fn plan() -> FlowDocument {
+pub(super) fn plan() -> FlowDocument {
     parse_valid(
         &json!({ "version": 3, "items": [
         { "id": "m1", "kind": "milestone", "name": "M1" },
@@ -39,7 +39,7 @@ fn plan() -> FlowDocument {
     .unwrap()
 }
 
-fn item(
+pub(super) fn item(
     id: &str,
     kind: FactoryItemKind,
     status: ItemStatus,
@@ -65,21 +65,21 @@ fn item(
     }
 }
 
-struct Fx {
-    doc: FlowDocument,
-    items: Vec<FactoryItem>,
-    store: StateFile,
-    runs: HashMap<String, RunFact>,
-    pause: Option<FactoryPause>,
-    reached: Vec<SpendScope>,
-    proposals: Vec<PlanProposalFact>,
-    hunks: Vec<HunkFact>,
-    gaps: GapFact,
-    queue: Vec<QueueProposal>,
+pub(super) struct Fx {
+    pub(super) doc: FlowDocument,
+    pub(super) items: Vec<FactoryItem>,
+    pub(super) store: StateFile,
+    pub(super) runs: HashMap<String, RunFact>,
+    pub(super) pause: Option<FactoryPause>,
+    pub(super) reached: Vec<SpendScope>,
+    pub(super) proposals: Vec<PlanProposalFact>,
+    pub(super) hunks: Vec<HunkFact>,
+    pub(super) gaps: GapFact,
+    pub(super) queue: Vec<QueueProposal>,
 }
 
 impl Fx {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         use ApprovalState::*;
         use FactoryItemKind::*;
         let mut fx = Fx {
@@ -546,6 +546,7 @@ fn an_item_carries_only_the_contract_fields() {
         "proposalRef",
         "askedBy",
         "waitingCount",
+        "liveUntil",
         "since",
     ];
     for item in &items {

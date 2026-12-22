@@ -261,6 +261,36 @@ describe("the main column", () => {
     expect(calls("add_comment")).toHaveLength(0);
   });
 
+  it("FRT-FR-LNLO, GRU-FR-TWVA: a working run with an open tool-form escalation renders the answering surface under the pass strip", async () => {
+    // GXD-FR-SDJY: the wait ended, so the escalation is open and not live, and
+    // nothing here depends on the clock.
+    runs[1] = makeRun("r2", "working", { escalation: { ...ESCALATION, route: "tool" } as never });
+    discussions = [
+      {
+        id: "d2",
+        target: { kind: "factory", surface: "run", subject: "r2" },
+        fragmentTarget: null,
+        comments: [{ id: "c2", author: { kind: "agent", agentId: "a1", handle: "architect" }, body: "Option 1 is simpler.", quotes: [], attachments: [], createdAt: "2026-12-20T10:01:00Z" }],
+        resolved: false,
+        createdAt: "x",
+        updatedAt: "x",
+      } as unknown as Discussion,
+    ];
+    renderTab("r2");
+    const escalation = await screen.findByTestId("graduation-escalation");
+    expect(escalation).toHaveTextContent("Where does the state live?");
+    const strip = screen.getByTestId("run-pass-strip");
+    expect(strip.compareDocumentPosition(escalation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // FRT-FR-HBBT / FRT-FR-ZYLZ: the aside follows it, as for a run at rest.
+    expect(screen.getByTestId("frt-answer-aside")).toHaveTextContent(
+      "The run continues from its checkpoint. Your answer is saved in the run record.",
+    );
+    // FRT-FR-BJLJ: the open question is offered to the docked discussion too.
+    expect(await screen.findByRole("button", { name: "Put option 1 in my answer" })).toBeInTheDocument();
+    // GRU-FR-TWVA: the run keeps the controls of its state.
+    expect(within(screen.getByTestId("frt-head")).getByRole("button", { name: "Pause" })).toBeEnabled();
+  });
+
   it("FRT-FR-BJLJ: an agent message that names an option puts it in the answer, with the message as the note", async () => {
     discussions = [
       {

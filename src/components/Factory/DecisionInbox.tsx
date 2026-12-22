@@ -6,6 +6,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
+import { useCountdownClock } from "../../hooks/useCountdownClock";
 import { inEditableRegion, isTextControl, targetElement } from "../../editableTarget";
 import { logDebug } from "../../logging";
 import type { FactoryPlan } from "../../state/factoryPlan";
@@ -13,7 +14,16 @@ import type { FactoryRoute } from "../../state/factoryRoutes";
 import type { HldIndex, InboxItem, InboxKind } from "../../types";
 import { WidgetNotice, type WidgetState } from "../dashboardWidget";
 import { ageOf } from "./factoryModel";
-import { GROUP_CUT, KIND_LOOK, groupToOpen, inboxRoute, keepSelection, mergeFacts, sections } from "./inboxModel";
+import {
+  GROUP_CUT,
+  KIND_LOOK,
+  agentWaitsFact,
+  groupToOpen,
+  inboxRoute,
+  keepSelection,
+  mergeFacts,
+  sections,
+} from "./inboxModel";
 
 interface Props {
   inbox: WidgetState<InboxItem[]>;
@@ -65,6 +75,8 @@ export function DecisionInbox({
     [inbox.data, keep, kindFilter],
   );
   const groups = useMemo(() => sections(items), [items]);
+  // INB-FR-FBQS: the rows render again each minute while an agent waits.
+  const waitClock = useCountdownClock(items.map((item) => item.liveUntil));
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const previous = useRef<InboxItem[]>([]);
@@ -188,6 +200,8 @@ export function DecisionInbox({
                   {rows.map((item) => {
                     const look = KIND_LOOK[item.kind];
                     const meta = metaLine(item, plan, now);
+                    // INB-FR-FBQS: a run question whose agent waits counts the minutes left.
+                    const waits = agentWaitsFact(item, waitClock);
                     return (
                       <div
                         key={item.id}
@@ -205,7 +219,17 @@ export function DecisionInbox({
                         <span className={look.tone ? `badge badge--${look.tone}` : "badge"}>{look.badge}</span>
                         <span className="fac-inbox__text">
                           <span className="dash-row__name">{item.title}</span>
-                          {meta && <span className="fac-inbox__meta">{meta}</span>}
+                          {(meta || waits) && (
+                            <span className="fac-inbox__meta">
+                              {meta && <span className="fac-inbox__meta-text">{meta}</span>}
+                              {/* INB-FR-FBQS: the wait stays whole when the line is cut. */}
+                              {waits && (
+                                <span className="fac-inbox__meta-wait">
+                                  {meta ? ` · ${waits}` : waits}
+                                </span>
+                              )}
+                            </span>
+                          )}
                         </span>
                         {/* The row itself is the option that the keys activate, so its button takes no tab stop. */}
                         <button

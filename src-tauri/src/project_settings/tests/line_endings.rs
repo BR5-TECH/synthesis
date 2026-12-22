@@ -183,10 +183,11 @@ fn project_config_serialises_camel_case_with_lowercase_conventions() {
             "executionTimeoutMs": null,
             "providerCallDeadlineMs": null,
             "retryBudget": null,
-            // PSS-FR-YDCA: the three graduation loop settings ride there too.
+            // PSS-FR-YDCA: the four graduation loop settings ride there too.
             "graduationPassBudget": null,
             "graduationStageTimeLimitMs": null,
             "graduationTotalTimeLimitMs": null,
+            "graduationQuestionWaitMs": null,
             // PSS-FR-HVUZ: the OpenSpec mode setting rides there too.
             "openspecMode": null,
         })

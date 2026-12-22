@@ -477,6 +477,9 @@ pub struct ArgvRequest<'a> {
     /// EAC-FR-PSOV: the endpoint URL of the served tools, where the launch
     /// attaches them.
     pub served_tools_url: Option<&'a str>,
+    /// EAC-FR-QFQT: the MCP tool timeout of the served tools, in milliseconds,
+    /// where the launch attaches the author tools.
+    pub served_tool_timeout_ms: Option<u64>,
 }
 
 /// EAC-FR-BOXF / EAC-FR-VTLG: one fixed file a vendor's argument vector names.
@@ -669,7 +672,7 @@ pub static CODEX: VendorExecutionDescriptor = VendorExecutionDescriptor {
 /// at the end of its vector, in that order.
 fn with_claude_reminder(mut args: Vec<String>, request: &ArgvRequest<'_>) -> Vec<String> {
     if let Some(url) = request.served_tools_url {
-        args.extend(claude_code::served_tools_args(url));
+        args.extend(claude_code::served_tools_args_with(url, request.served_tool_timeout_ms));
     }
     if request.milestone_reminder {
         args.extend(claude_code::milestone_reminder_args());
@@ -704,6 +707,7 @@ impl VendorExecutionDescriptor {
             result_contract,
             milestone_reminder: false,
             served_tools_url: None,
+            served_tool_timeout_ms: None,
         })
     }
 

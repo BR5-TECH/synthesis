@@ -533,6 +533,7 @@ fn run_turn_on(
         stage_overrides: None,
         steering: None,
         permissions: None,
+        author_desk: None,
         exchange: None,
         sandbox_scope: None,
         turn_kind: TurnKind::Work,

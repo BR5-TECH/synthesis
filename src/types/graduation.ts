@@ -112,12 +112,27 @@ export interface EscalationAnswerInput {
   note?: string;
 }
 
+/**
+ * ESU-FR-PPLP: how the agent raised an escalation. `envelope` is the
+ * `escalation_required` answer of a turn, `result` is the `escalate_to_user`
+ * field of a review result, and `tool` is a call of the served escalation
+ * tool while the turn runs.
+ */
+export type GraduationEscalationRoute = "envelope" | "result" | "tool";
+
 /** GXD-FR-HGSU: what a run in `awaiting_author` is waiting for. */
 export interface GraduationEscalation {
   reason: string;
   questions: GraduationEscalationQuestion[];
   origin: GraduationEscalationOrigin;
   raisedAt: string;
+  /** How the agent raised it. Absent means `envelope`. */
+  route?: GraduationEscalationRoute;
+  /**
+   * GXD-FR-QPXW / GXD-FR-SDJY: RFC 3339 UTC. The instant at which the wait of
+   * a tool-form escalation ends. Present only while the agent's call waits.
+   */
+  liveUntil?: string;
 }
 
 /** GRL-FR-VIAT: how serious a finding is. */

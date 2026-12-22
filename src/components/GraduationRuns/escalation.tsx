@@ -30,8 +30,12 @@ import {
   rememberRefusal,
 } from "../../state/escalationDrafts";
 import {
+  AGENT_WAITS_WORDS,
   composeEscalationAnswers,
   graduationErrorMessage,
+  liveUntilOf,
+  minutesLeft,
+  minutesLeftWords,
 } from "../../state/graduation";
 import type {
   EscalationAnswerInput,
@@ -71,6 +75,22 @@ export interface EscalationFormProps {
   describeError?: (reason: string) => string;
   /** What stopped: a run, or a work stream update (GEA-FR-LWQD). */
   subject?: "run" | "update";
+  /**
+   * GEA-FR-EZLF: while the escalation is live, the words the head adds: that
+   * the agent waits and the whole minutes left.
+   */
+  waitNote?: string | null;
+}
+
+/**
+ * GEA-FR-EZLF: the words the head of a live escalation adds, or `null` where
+ * the run's escalation is not live at `nowMs`.
+ */
+export function liveWaitNote(run: GraduationRun, nowMs: number): string | null {
+  const minutes = minutesLeft(liveUntilOf(run), nowMs);
+  return minutes !== null && minutes > 0
+    ? `${AGENT_WAITS_WORDS} · ${minutesLeftWords(minutes)}`
+    : null;
 }
 
 /** The run-shaped entry point, for the run region. */
@@ -78,10 +98,13 @@ export function RunEscalationForm({
   run,
   busy,
   onAnswered,
+  nowMs,
 }: {
   run: GraduationRun;
   busy: boolean;
   onAnswered: () => void;
+  /** GEA-FR-EZLF: the time to count the minutes left of a live wait from. */
+  nowMs?: number;
 }) {
   return (
     <EscalationForm
@@ -93,6 +116,9 @@ export function RunEscalationForm({
       // GEA-FR-MRDK / GEA-FR-WQZH: a merge run is answered here like any run,
       // and additionally names its unresolved paths and its publication.
       context={run.merge ? <MergeEscalationContext run={run} /> : undefined}
+      // GEA-FR-EZLF: a live escalation renders and submits as one at rest,
+      // and its head also says that the agent waits.
+      waitNote={nowMs === undefined ? null : liveWaitNote(run, nowMs)}
     />
   );
 }
@@ -118,6 +144,7 @@ export function EscalationForm({
   context,
   describeError = graduationErrorMessage,
   subject = "run",
+  waitNote = null,
 }: EscalationFormProps) {
   // GEA-FR-KTME: a draft entered against an earlier escalation of this owner is
   // not offered for a later one. Before the draft is read, so no render shows it.
@@ -172,7 +199,19 @@ export function EscalationForm({
         questions={questions}
         drafts={drafts}
         label={`Questions from the ${turn.toLowerCase()}`}
-        asker={<span className="discussion-questions__handle">{turn}</span>}
+        asker={
+          <>
+            <span className="discussion-questions__handle">{turn}</span>
+            {waitNote && (
+              <span
+                className="discussion-questions__title"
+                data-testid="graduation-escalation-live"
+              >
+                {waitNote}
+              </span>
+            )}
+          </>
+        }
         headDetail={
           // GEA-FR-SXXB / ESU-FR-12: the reason, verbatim, behind a disclosure
           // that is closed by default. GRU-FR-MRPE: escaped plain text.

@@ -142,6 +142,8 @@ export function inboxItem(id: string, kind: InboxItem["kind"], extra: Partial<In
     askedBy: null,
     waitingCount: 0,
     since: "2026-11-14T11:56:00.000Z",
+    // DIB-FR-VRDP: null unless the agent of a run question waits.
+    liveUntil: null,
     ...extra,
   };
 }

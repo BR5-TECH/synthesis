@@ -24,7 +24,8 @@ export interface ReconcileFinding {
   evidence: {
     commits: string[];
     runId: string | null;
-    proofPath: string | null;
+    /** Whether the run has a stored proof of delivery. */
+    hasProof: boolean;
     answers: ReconcileAnswer[];
   };
   /** `hld_hunk` alone. */

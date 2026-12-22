@@ -182,6 +182,17 @@ describe("the header and the artifact list", () => {
     expect(screen.getByTestId("openspec-change-location")).toHaveTextContent("active worktree");
   });
 
+  it.each([
+    { location: STREAM, streamId: "s-1" },
+    { location: WORKTREE, streamId: null },
+  ])("OCW-FR-PIVI: the header holds the proof button of the change at $location.kind", async ({ location, streamId }) => {
+    backend.proofStatus = { state: "saved", draftId: "d1", runId: "r1" };
+    answers = [demoChange({ location })];
+    draw({ location });
+    expect(await screen.findByRole("button", { name: "Proof of delivery" })).not.toHaveAttribute("aria-disabled");
+    expect(calls("get_change_proof_status")[0][1]).toEqual({ streamId, change: "add-logout-3f2a" });
+  });
+
   it("OCW-FR-QIZW: lists each artifact with its state as buttons, marks the selected one, and shows the one selected", async () => {
     answers = [demoChange()];
     draw();

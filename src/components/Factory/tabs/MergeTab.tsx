@@ -18,7 +18,8 @@ import { loadFactoryPlan } from "../../../state/factoryPlan";
 import { openBranchChanges, relabelFactoryTab } from "../../../state/factoryTabs";
 import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
 import { WRITE_CANCELLED } from "../../../state/mainBranchWrite";
-import type { FactoryDiscussionTarget, FactoryTabTarget, RunPullRequestStatus } from "../../../types";
+import { proofCode, proofRefusal } from "../../../state/proofText";
+import type { FactoryDiscussionTarget, FactoryTabTarget, ProofRecord, RunPullRequestStatus } from "../../../types";
 import { Splitter, useDiscussionSplit } from "../../DraftDiscussion";
 import { SplitControls } from "../../DraftDiscussion/SplitControls";
 import { gridTemplate } from "../../DraftDiscussion/ratio";
@@ -41,6 +42,13 @@ import { citation, taskLabels } from "./tabModel";
 
 type MergeTarget = Extract<FactoryTabTarget, { kind: "merge" }>;
 
+/** MGD-FR-VQTP: why a run with no stored proof has none. */
+function noProofWords(record: ProofRecord | null): string {
+  if (!record || record.state === "off") return "This run made no proof of delivery.";
+  if (record.state === "pending" || record.state === "running") return "The proof of this run is being made.";
+  return "The run records no source draft, so it has no stored proof.";
+}
+
 export function MergeTab({ target }: { target: MergeTarget }) {
   const itemId = target.itemId;
   const state = useFactoryLoad("factory_state", api.getFactoryState, { enabled: true, events: ["factory"] });
@@ -53,10 +61,23 @@ export function MergeTab({ target }: { target: MergeTarget }) {
   if (taskBranch !== null && taskBranch !== knownBranch) setKnownBranch(taskBranch);
   const loadRun = useCallback(() => (runId ? api.getGraduationRun(runId) : Promise.resolve(null)), [runId]);
   const run = useFactoryLoad("merge_run", loadRun, { enabled: runId !== null, key: runId ?? "", events: ["factory", "run"] });
-  const proofSaved = run.data?.proof?.state === "saved";
-  const loadProof = useCallback(() => api.readProof(runId ?? ""), [runId]);
-  // MGD-FR-JLTK: the proof that the run made.
+  const record = run.data?.proof ?? null;
+  const proofSaved = record?.state === "saved" && !!record.draftId;
+  // MGD-FR-VQTP: a refused read answers its reason in words.
+  const loadProof = useCallback(
+    () =>
+      api.readProof(runId ?? "").then(
+        (page) => ({ page, refusal: null }),
+        (e: unknown) => {
+          logWarn(["frontend"], "proof read refused", { runId, code: proofCode(e) });
+          return { page: null, refusal: proofRefusal(e) };
+        },
+      ),
+    [runId],
+  );
+  // MGD-FR-JLTK: the stored proof that the run made.
   const proof = useFactoryLoad("merge_proof", loadProof, { enabled: runId !== null && proofSaved, key: runId ?? "" });
+  const page = proof.data?.page ?? null;
   // MGD-FR-IACG: the pull request of the latest run, read when the tab opens and on each run change.
   const loadPullRequest = useCallback(() => api.getRunPullRequest(runId ?? ""), [runId]);
   const read = useFactoryLoad("merge_pull_request", loadPullRequest, {
@@ -214,10 +235,10 @@ export function MergeTab({ target }: { target: MergeTarget }) {
           </span>
           <span className="fac-mgd__head-line">
             Restricted viewer: agent output, scripts off
-            {proof.data && (
-              <span className="fac-mgd__path" data-testid="mgd-proof-path">
+            {page && (
+              <span className="fac-mgd__path" data-testid="mgd-proof-size">
                 {" "}
-                · {proof.data.path} · {proofSize(proof.data.size)}
+                · {proofSize(page.size)}
               </span>
             )}
           </span>
@@ -269,21 +290,25 @@ export function MergeTab({ target }: { target: MergeTarget }) {
             </div>
           )}
           <div className="fac-mgd__viewer">
-            {proof.data ? (
+            {page ? (
               <ProofViewer
-                html={proof.data.html}
+                html={page.html}
                 title={`Proof of delivery · ${cite}`}
                 onLink={(href) => {
                   // MGD-FR-VNKF: a link never navigates the frame; a web link asks first.
                   if (isWebLink(href)) setLink(href);
                 }}
               />
-            ) : run.data && !proofSaved ? (
+            ) : run.data && record?.state === "missing" && record.draftId ? (
               <div className="fac-mgd__missing" role="status" data-testid="mgd-proof-missing">
                 <p>The proof of this run is missing. The pull request bar stays available.</p>
                 <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void restartProof()}>
                   Make the proof again
                 </button>
+              </div>
+            ) : (run.data && !proofSaved) || proof.data?.refusal ? (
+              <div className="fac-mgd__missing" role="status" data-testid="mgd-proof-none">
+                <p>{proof.data?.refusal ?? noProofWords(record)} The pull request bar stays available.</p>
               </div>
             ) : (
               <p className="rmp-note" role="status">
@@ -314,7 +339,7 @@ export function MergeTab({ target }: { target: MergeTarget }) {
               mergedLine={mergedLine(base, unblocks)}
               readFailed={readFailed ?? (read.error && status ? READ_FAILED_LINE : null)}
               busy={busy}
-              canPublish={proofSaved}
+              canPublish={page !== null}
               canSendBack={item?.status === "awaiting_merge"}
               onOpenPullRequest={setLink}
               onCreate={() => void createPullRequest()}
@@ -330,7 +355,6 @@ export function MergeTab({ target }: { target: MergeTarget }) {
           column={column}
           selection={{ itemId, ...(runId ? { runId } : {}) }}
           fallbackSees={[
-            { kind: "proof", label: `proof ${cite}`, ref: null },
             { kind: "verdicts", label: "verdicts", ref: null },
             ...(item?.hld[0] ? [{ kind: "hld", label: `HLD ${item.hld[0]}`, ref: item.hld[0] }] : []),
             { kind: "isolation", label: "no source code", ref: null },

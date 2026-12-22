@@ -3,9 +3,12 @@
 
 use super::*;
 use crate::graduation::proof::ProofSwitch;
+use crate::graduation::tests::change_runs::commit_all;
 
+mod apply;
 mod commands;
 mod privacy;
+mod status;
 
 /// A proof turn for the run of the id it is given.
 type ProofTurn = Box<dyn Fn(&str) -> Turn>;
@@ -24,6 +27,41 @@ fn proof_writing(run_id: &str, content: &str) -> Turn {
     Turn::work().writing(&crate::graduation::proof_path(run_id), content)
 }
 
+/// A queued run over a draft of the project, which the step needs
+/// (POD-FR-WMGJ).
+fn enqueue_draft(fx: &Fixture, stream: &crate::streams::WorkStream, prompt: &str) -> GraduationRun {
+    let draft = fx.draft(&format!("Draft of {}", stream.name));
+    fx.enqueue_for(stream, prompt, &draft)
+}
+
+/// The store root of the project of `fx`.
+fn store_of(fx: &Fixture) -> crate::fs::RootFs {
+    let access = fx.app.state::<crate::fs::FsAccessState>().get().expect("an instance");
+    crate::fs::RootFs::new(fx.root(), access)
+}
+
+/// The stored proof of the draft of `run`.
+fn stored_of(fx: &Fixture, run: &GraduationRun) -> Option<crate::drafts::proof::StoredProof> {
+    crate::drafts::proof::read_stored_proof(&store_of(fx), &run.input.draft_id)
+}
+
+/// A stream run of `draft` driven with a work turn, a `ready` review, and
+/// `proof`.
+fn driven_on(
+    fx: &Fixture,
+    stream: &crate::streams::WorkStream,
+    draft: &str,
+    proof: impl FnOnce(&str) -> Turn,
+) -> (GraduationRun, Arc<ScriptedDispatch>) {
+    let run = fx.enqueue_for(stream, "Add the empty state to the panel.", draft);
+    let dispatch = ScriptedDispatch::new(vec![
+        Turn::work().writing(&format!("src/{}.ts", run.id), "1\n"),
+        Turn::ready(),
+        proof(&run.id),
+    ]);
+    (fx.drive(&run, dispatch.clone()), dispatch)
+}
+
 /// The commit the head of `worktree` stands at.
 fn head_of(worktree: &Path) -> git2::Oid {
     let repo = git2::Repository::open(worktree).unwrap();
@@ -31,30 +69,16 @@ fn head_of(worktree: &Path) -> git2::Oid {
     head.id()
 }
 
-/// The message and the paths of the head commit of `worktree`.
-fn head_commit(worktree: &Path) -> (String, Vec<String>) {
-    let repo = git2::Repository::open(worktree).unwrap();
-    let head = repo.head().unwrap().peel_to_commit().unwrap();
-    let parent = head.parent(0).unwrap();
-    let diff = repo
-        .diff_tree_to_tree(Some(&parent.tree().unwrap()), Some(&head.tree().unwrap()), None)
-        .unwrap();
-    let paths = diff
-        .deltas()
-        .filter_map(|d| d.new_file().path().map(|p| p.to_string_lossy().into_owned()))
-        .collect();
-    (head.message().unwrap_or_default().to_string(), paths)
-}
-
 // POD-FR-JUWC, POD-FR-KCGG, POD-FR-AGCE, POD-FR-IRCO, POD-FR-JZRN, POD-FR-NJGC,
-// GRD-FR-YTVE, GXD-FR-KOEX: a `ready` review moves the run to `proving` after
-// the commit. One `proof` turn runs in the working copy of the run, and the
-// page is committed alone; every other change of the turn is discarded.
+// POD-FR-YQXC, POD-FR-OEND, GRD-FR-YTVE, GXD-FR-KOEX: a `ready` review moves the run to
+// `proving` after the commit. One `proof` turn runs in the working copy of the
+// run. The page is stored beside the draft, nothing is committed on the branch,
+// and every change of the turn is discarded.
 #[test]
-fn a_ready_run_proves_its_work_and_commits_the_page_alone() {
+fn a_ready_run_stores_the_proof_beside_its_draft() {
     let fx = fixture_with_proof(Some(true));
     let stream = fx.stream("editor");
-    let run = fx.enqueue(&stream, "Add the empty state to the panel.");
+    let run = enqueue_draft(&fx, &stream, "Add the empty state to the panel.");
     let dispatch = ScriptedDispatch::new(vec![
         Turn::work().writing("src/panel.ts", "1\n"),
         Turn::ready(),
@@ -66,18 +90,22 @@ fn a_ready_run_proves_its_work_and_commits_the_page_alone() {
     assert_eq!(done.state, GraduationRunState::Completed);
     let proof = &done.proof;
     assert_eq!(proof.state, ProofState::Saved);
-    let path = format!(".synthesis/proofs/{}.html", run.id);
-    assert_eq!(proof.path.as_deref(), Some(path.as_str()));
+    assert_eq!(proof.draft_id.as_deref(), Some(run.input.draft_id.as_str()));
     assert_eq!(proof.size, Some(PAGE.len() as u64));
     assert_eq!(proof.error, None);
+    let wire = serde_json::to_value(&done).unwrap();
+    assert_eq!(wire["proof"]["draftId"], run.input.draft_id.as_str());
+    let stored = stored_of(&fx, &run).expect("the stored proof");
+    assert_eq!(stored.page, PAGE.as_bytes());
+    assert_eq!(stored.record.run_id, run.id);
+    assert_eq!(stored.record.run_created_at, run.created_at);
+    assert_eq!(stored.record.change, None);
     let worktree = stream.worktree();
-    assert_eq!(proof.commit.as_deref(), Some(head_of(&worktree).to_string().as_str()));
-    assert_eq!(done.commits.len(), 2, "the work commit, then the page commit");
-    assert_eq!(done.commits.last(), proof.commit.as_ref());
-    let (message, paths) = head_commit(&worktree);
-    assert_eq!(message, format!("Proof of delivery: {}", done.input.draft_name));
-    assert_eq!(paths, vec![path.clone()]);
-    // POD-FR-JZRN: the stray file is gone, and the edited file is back.
+    let path = format!(".synthesis/proofs/{}.html", run.id);
+    assert_eq!(done.commits.len(), 1, "the work commit alone");
+    assert_eq!(done.commits[0], head_of(&worktree).to_string());
+    // POD-FR-JZRN: the page and the stray file are gone, and the edit is back.
+    assert!(!worktree.join(&path).exists());
     assert!(!worktree.join("src/stray.ts").exists());
     assert_eq!(std::fs::read_to_string(worktree.join("README.md")).unwrap(), "seed\n");
     assert_eq!(std::fs::read_to_string(worktree.join("src/panel.ts")).unwrap(), "1\n");
@@ -98,10 +126,62 @@ fn a_ready_run_proves_its_work_and_commits_the_page_alone() {
     let context = turn.input.get("proof").expect("the proof context");
     assert_eq!(context["output_path"], path.as_str());
     assert_eq!(context["review"][0]["verdict"], "ready");
-    assert!(context["skill"].as_str().unwrap().contains("name: proof-of-delivery"));
+    let skill = context["skill"].as_str().unwrap();
+    assert!(skill.contains("name: proof-of-delivery"));
+    assert!(skill.contains("at most 2000 words") && skill.contains("at most 2, each"));
     assert!(turn.instruction.contains("proof of delivery"));
     // GOB contract surface: the run ends at `done`.
     assert_eq!(done.observability.current_stage, GraduationVisualStage::Done);
+}
+
+// POD-FR-YQXC, POD-FR-AGCE, POD-FR-DEGH: a later run that ends with a missing
+// page leaves the stored proof. A later saved proof replaces it. The stored
+// page is in the input of no turn of the later run.
+#[test]
+fn only_a_later_saved_proof_replaces_the_stored_one() {
+    let fx = fixture_with_proof(Some(true));
+    let stream = fx.stream("editor");
+    let draft = fx.draft("Empty state");
+    let first_page = "<!DOCTYPE html><html><body>first-page-mark</body></html>";
+    let (first, _) = driven_on(&fx, &stream, &draft, |id| proof_writing(id, first_page));
+    assert_eq!(first.proof.state, ProofState::Saved);
+
+    let (missing, _) = driven_on(&fx, &stream, &draft, |id| proof_writing(id, "Hello."));
+    assert_eq!(missing.proof.state, ProofState::Missing);
+    assert_eq!(stored_of(&fx, &missing).unwrap().record.run_id, first.id);
+
+    let (third, dispatch) = driven_on(&fx, &stream, &draft, |id| proof_writing(id, PAGE));
+    let stored = stored_of(&fx, &third).expect("the stored proof");
+    assert_eq!(
+        (stored.record.run_id.as_str(), stored.page.as_slice()),
+        (third.id.as_str(), PAGE.as_bytes())
+    );
+    for turn in dispatch.seen() {
+        assert!(!turn.instruction.contains("first-page-mark"), "{}", turn.part);
+        let input = serde_json::to_string(&turn.input).unwrap();
+        assert!(!input.contains("first-page-mark"), "{}", turn.part);
+    }
+    assert_eq!(
+        crate::graduation::proof::read_proof_impl(&fx.app, &first.id).unwrap_err(),
+        "proof_replaced"
+    );
+}
+
+// POD-FR-LWJV, POD-FR-WMGJ: a run whose draft is not in the project makes no
+// proof step, and its proof state is `off`.
+#[test]
+fn a_run_with_no_draft_makes_no_proof_step() {
+    let fx = fixture_with_proof(Some(true));
+    let stream = fx.stream("editor");
+    let run = fx.enqueue(&stream, "Add the empty state to the panel.");
+    let dispatch =
+        ScriptedDispatch::new(vec![Turn::work().writing("src/panel.ts", "1\n"), Turn::ready()]);
+
+    let done = fx.drive(&run, dispatch.clone());
+
+    assert_eq!(done.state, GraduationRunState::Completed);
+    assert_eq!(done.proof.state, ProofState::Off);
+    assert!(dispatch.of_part("proof").is_empty());
 }
 
 // POD-FR-VSOX, POD-FR-IRCO: a file that is not an HTML document, no file, a
@@ -132,7 +212,7 @@ fn a_step_with_no_valid_page_records_a_missing_page_and_completes() {
     for (code, proof_turn) in cases {
         let fx = fixture_with_proof(Some(true));
         let stream = fx.stream("editor");
-        let run = fx.enqueue(&stream, "Add the empty state to the panel.");
+        let run = enqueue_draft(&fx, &stream, "Add the empty state to the panel.");
         let dispatch = ScriptedDispatch::new(vec![
             Turn::work().writing("src/panel.ts", "1\n"),
             Turn::ready(),
@@ -144,7 +224,8 @@ fn a_step_with_no_valid_page_records_a_missing_page_and_completes() {
         assert_eq!(done.state, GraduationRunState::Completed, "{code}");
         assert_eq!(done.proof.state, ProofState::Missing, "{code}");
         assert_eq!(done.proof.error.as_deref(), Some(code), "{code}");
-        assert_eq!(done.proof.commit, None, "{code}");
+        assert_eq!(done.proof.draft_id.as_deref(), Some(run.input.draft_id.as_str()), "{code}");
+        assert!(stored_of(&fx, &run).is_none(), "{code}");
         assert_eq!(done.commits.len(), 1, "{code}: the work commit alone");
         let worktree = stream.worktree();
         assert!(!worktree.join("src/stray.ts").exists(), "{code}");
@@ -161,7 +242,7 @@ fn a_step_with_no_valid_page_records_a_missing_page_and_completes() {
 fn a_proof_turn_at_the_total_time_limit_records_a_missing_page() {
     let fx = fixture_with_proof(Some(true));
     let stream = fx.stream("editor");
-    let mut run = fx.enqueue(&stream, "Add the empty state to the panel.");
+    let mut run = enqueue_draft(&fx, &stream, "Add the empty state to the panel.");
     // Less of the total time is left than the stage time limit, so the total
     // time ends the proof turn.
     let stage = crate::graduation::driver::phases::DEFAULT_STAGE_TIME_LIMIT_MS;
@@ -179,40 +260,78 @@ fn a_proof_turn_at_the_total_time_limit_records_a_missing_page() {
     assert_eq!(done.state, GraduationRunState::Completed);
     assert_eq!(done.proof.state, ProofState::Missing);
     assert_eq!(done.proof.error.as_deref(), Some(crate::graduation::PROOF_TIMED_OUT));
-    assert_eq!(done.proof.commit, None);
     assert_eq!(done.commits.len(), 1, "the work commit alone");
 }
 
-// POD-FR-VSOX: a page whose commit fails ends the step with a missing page
-// and the code `turn_failed`. Nothing more is committed, and the run moves to
-// `completed`.
+// POD-FR-VSOX, POD-FR-CTEJ: a page that the host cannot store beside the draft
+// ends the step with a missing page and the code `store_failed`. The run moves
+// to `completed`.
 #[test]
-fn a_page_whose_commit_fails_records_a_missing_page() {
+fn a_page_that_cannot_be_stored_records_store_failed() {
     let fx = fixture_with_proof(Some(true));
     let stream = fx.stream("editor");
-    let run = fx.enqueue(&stream, "Add the empty state to the panel.");
-    let worktree = stream.worktree();
-    let git_dir = git2::Repository::open(&worktree).unwrap().path().to_path_buf();
-    // A `git` process of the author holds the index while the turn ends, so
-    // the commit of the page is refused.
-    let lock = git_dir.join("index.lock");
-    let held = lock.clone();
+    let run = enqueue_draft(&fx, &stream, "Add the empty state to the panel.");
+    // A folder stands where the page goes, so the write is refused.
+    let folder = crate::drafts::draft_dir(&store_of(&fx), &run.input.draft_id).unwrap();
+    std::fs::create_dir_all(folder.join("proof.html")).unwrap();
     let dispatch = ScriptedDispatch::new(vec![
         Turn::work().writing("src/panel.ts", "1\n"),
         Turn::ready(),
-        proof_writing(&run.id, PAGE).doing(move || std::fs::write(&held, b"").unwrap()),
+        proof_writing(&run.id, PAGE),
     ]);
 
     let done = fx.drive(&run, dispatch);
-    let _ = std::fs::remove_file(&lock);
 
     assert_eq!(done.state, GraduationRunState::Completed);
     assert_eq!(done.proof.state, ProofState::Missing);
-    assert_eq!(done.proof.error.as_deref(), Some(crate::graduation::PROOF_TURN_FAILED));
-    assert_eq!(done.proof.commit, None);
+    assert_eq!(done.proof.error.as_deref(), Some(crate::graduation::PROOF_STORE_FAILED));
     assert_eq!(done.commits.len(), 1, "the work commit alone");
-    let (message, _) = head_commit(&worktree);
-    assert!(!message.starts_with("Proof of delivery"), "{message}");
+}
+
+// POD-FR-YQXC: a run that the author discards while its proof turn runs stores
+// nothing.
+#[test]
+fn a_run_discarded_during_the_proof_turn_stores_nothing() {
+    let fx = fixture_with_proof(Some(true));
+    let stream = fx.stream("editor");
+    let run = enqueue_draft(&fx, &stream, "Add the empty state to the panel.");
+    let app = fx.app.clone();
+    let id = run.id.clone();
+    let discarding = proof_writing(&run.id, PAGE).doing(move || {
+        crate::graduation::discard_graduation_run(app.clone(), id.clone(), Default::default())
+            .expect("discarded in proving");
+    });
+    let dispatch = ScriptedDispatch::new(vec![
+        Turn::work().writing("src/panel.ts", "1\n"),
+        Turn::ready(),
+        discarding,
+    ]);
+
+    let done = fx.drive(&run, dispatch);
+
+    assert_eq!(done.state, GraduationRunState::Discarded);
+    assert!(stored_of(&fx, &run).is_none());
+}
+
+// POD-FR-NJGC, POD-FR-JZRN: a project that ignores the folder of the page
+// still gets the page removed from the working copy.
+#[test]
+fn a_page_that_the_project_ignores_is_removed() {
+    let fx = fixture_with_proof(Some(true));
+    let stream = fx.stream("editor");
+    std::fs::write(stream.worktree().join(".gitignore"), ".synthesis/proofs/\n").unwrap();
+    commit_all(&stream.worktree(), "Ignore the proofs");
+    let run = enqueue_draft(&fx, &stream, "Add the empty state to the panel.");
+    let dispatch = ScriptedDispatch::new(vec![
+        Turn::work().writing("src/panel.ts", "1\n"),
+        Turn::ready(),
+        proof_writing(&run.id, PAGE),
+    ]);
+
+    let done = fx.drive(&run, dispatch);
+
+    assert_eq!(done.proof.state, ProofState::Saved);
+    assert!(!stream.worktree().join(crate::graduation::proof_path(&run.id)).exists());
 }
 
 // POD-FR-AUVH, POD-FR-LWJV: with the setting off, no run makes a proof step,
@@ -229,7 +348,7 @@ fn the_setting_off_makes_no_proof_step() {
     };
     crate::project_settings::factory_settings::save_factory_settings_to(&store, &record).unwrap();
     let stream = fx.stream("editor");
-    let run = fx.enqueue(&stream, "Add the empty state to the panel.");
+    let run = enqueue_draft(&fx, &stream, "Add the empty state to the panel.");
     let dispatch =
         ScriptedDispatch::new(vec![Turn::work().writing("src/panel.ts", "1\n"), Turn::ready()]);
 
@@ -256,7 +375,7 @@ fn the_setting_is_on_by_default() {
 fn a_paused_proof_step_resumes_at_the_proof_step() {
     let fx = fixture_with_proof(Some(true));
     let stream = fx.stream("editor");
-    let run = fx.enqueue(&stream, "Add the empty state to the panel.");
+    let run = enqueue_draft(&fx, &stream, "Add the empty state to the panel.");
     let app = fx.app.clone();
     let id = run.id.clone();
     let paused = Turn::work().doing(move || {

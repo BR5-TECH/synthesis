@@ -15,6 +15,7 @@
  */
 import { useEffect } from "react";
 
+import { ProofButton } from "../ProofButton";
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
 import { keepChangeView } from "../../state/openspec/changeView";
@@ -88,6 +89,10 @@ export function ArchivedChange({
             {where}
           </span>
           <span className="openspec-change__fact">archived</span>
+          {/* OCW-FR-PIVI: an archived change keeps its proof. */}
+          <ProofButton
+            target={{ streamId: location.kind === "stream" ? location.streamId : null, change: name }}
+          />
         </div>
       </header>
       <div className="editor-zoom openspec-change__reading openspec-change__reading--alone" data-zoom-scroller="">

@@ -2,12 +2,14 @@
 //! surface).
 
 use super::*;
-use crate::graduation::proof::{publish_proof_impl, read_proof_impl, restart_proof_step_with};
+use crate::graduation::proof::{
+    publish_proof_impl, read_draft_proof_impl, read_proof_impl, restart_proof_step_with,
+};
 
 /// A `completed` run of `fx` whose page is missing.
 fn missing_run(fx: &Fixture) -> (GraduationRun, crate::streams::WorkStream) {
     let stream = fx.stream("editor");
-    let run = fx.enqueue(&stream, "Add the empty state to the panel.");
+    let run = enqueue_draft(fx, &stream, "Add the empty state to the panel.");
     let dispatch = ScriptedDispatch::new(vec![
         Turn::work().writing("src/panel.ts", "1\n"),
         Turn::ready(),
@@ -24,13 +26,44 @@ fn dispatch_of(
     ScriptedDispatch::new(turns)
 }
 
-// POD-FR-FBSH, POD-FR-DZLU: a restart of a missing page makes a new proof step
-// on the branch of the run. The run stays `completed`, and the page is saved.
+/// A `completed` run of `fx` over a draft of its own, whose page is saved.
+fn saved_run(fx: &Fixture, name: &str) -> (GraduationRun, crate::streams::WorkStream) {
+    let stream = fx.stream(name);
+    let draft = fx.draft(&format!("Draft of {name}"));
+    let (done, _) = driven_on(fx, &stream, &draft, |id| proof_writing(id, PAGE));
+    assert_eq!(done.proof.state, ProofState::Saved);
+    (done, stream)
+}
+
+// POD-FR-FBSH, POD-FR-DZLU, POD-FR-COMT: a restart of a missing page makes a
+// new proof step on the branch of the run. The status is `making` while the
+// turn runs. The run stays `completed`, and the stored proof is written.
 #[test]
-fn a_restart_saves_the_page_and_the_run_stays_completed() {
+fn a_restart_stores_the_page_and_the_run_stays_completed() {
     let fx = fixture_with_proof(Some(true));
     let (run, stream) = missing_run(&fx);
-    let dispatch = ScriptedDispatch::new(vec![proof_writing(&run.id, PAGE)]);
+    let app = fx.app.clone();
+    let draft = run.input.draft_id.clone();
+    let older = crate::drafts::proof::StoredProofRecord {
+        run_id: "g-older".into(),
+        run_name: "older".into(),
+        run_created_at: "2000-01-01T00:00:00Z".into(),
+        change: None,
+        saved_at: "2000-01-01T00:00:00Z".into(),
+    };
+    crate::drafts::proof::write_stored_proof(&store_of(&fx), &draft, b"<html>old</html>", &older)
+        .unwrap();
+    // POD-FR-JZRN: the work of the author in the stream, not committed.
+    let worktree = stream.worktree();
+    std::fs::write(worktree.join("README.md"), "author edit\n").unwrap();
+    std::fs::write(worktree.join("notes.txt"), "author note\n").unwrap();
+    let during = Arc::new(Mutex::new(None));
+    let seen = during.clone();
+    let turn = proof_writing(&run.id, PAGE).writing("src/stray.ts", "2\n").doing(move || {
+        *seen.lock().unwrap() =
+            Some(crate::graduation::proof::status::draft_status(&app, &draft).unwrap().state);
+    });
+    let dispatch = ScriptedDispatch::new(vec![turn]);
 
     let started = restart_proof_step_with(&fx.app, &run.id, dispatch.clone(), true)
         .expect("the restart is accepted");
@@ -40,75 +73,104 @@ fn a_restart_saves_the_page_and_the_run_stays_completed() {
     let done = fx.reload(&run.id);
     assert_eq!(done.state, GraduationRunState::Completed);
     assert_eq!(done.proof.state, ProofState::Saved);
-    assert_eq!(done.proof.commit, Some(head_of(&stream.worktree()).to_string()));
+    assert_eq!(*during.lock().unwrap(), Some(crate::graduation::proof::ProofStatusState::Making));
+    let stored = stored_of(&fx, &run).unwrap();
+    assert_eq!((stored.record.run_id, stored.page), (run.id.clone(), PAGE.as_bytes().to_vec()));
+    assert_eq!(done.commits, vec![head_of(&worktree).to_string()]);
+    let read = |path: &str| std::fs::read_to_string(worktree.join(path)).unwrap();
+    assert_eq!(
+        (read("README.md"), read("notes.txt")),
+        ("author edit\n".into(), "author note\n".into())
+    );
+    assert!(!worktree.join("src/stray.ts").exists());
     assert_eq!(dispatch.of_part("proof").len(), 1);
     // POD-FR-DZLU: the queue is given back when the step ends.
     assert!(fx.app.state::<GraduationState>().holder_of(&stream.id).is_none());
 }
 
+// POD-FR-JZRN, POD-FR-VSOX: where the host cannot read what differs from the
+// head, the restart starts no turn and discards nothing.
+#[test]
+fn a_restart_with_an_unreadable_working_copy_starts_no_turn() {
+    let fx = fixture_with_proof(Some(true));
+    let (run, stream) = missing_run(&fx);
+    let worktree = stream.worktree();
+    std::fs::write(worktree.join("notes.txt"), "author note\n").unwrap();
+    let index = git2::Repository::open(&worktree).unwrap().path().join("index");
+    std::fs::write(index, "not an index").unwrap();
+    let dispatch = ScriptedDispatch::new(Vec::new());
+
+    restart_proof_step_with(&fx.app, &run.id, dispatch.clone(), true).expect("accepted");
+
+    let done = fx.reload(&run.id);
+    assert_eq!(done.proof.error.as_deref(), Some(crate::graduation::PROOF_LAUNCH_FAILED));
+    assert_eq!(dispatch.turns_taken(), 0);
+    assert!(worktree.join("notes.txt").exists());
+}
+
 // POD-FR-AKZX: a run whose page is not missing, a run whose branch is gone,
-// and a run whose queue another run holds are refused, and nothing changes.
+// whose draft is gone, or whose draft holds a newer proof, and a run whose
+// queue another run holds are refused, and nothing changes.
 #[test]
 fn a_restart_is_refused_where_it_cannot_run() {
     let fx = fixture_with_proof(Some(true));
     let (run, stream) = missing_run(&fx);
+    let refusal =
+        |id: &str| restart_proof_step_with(&fx.app, id, dispatch_of(Vec::new()), true).unwrap_err();
+    let make_missing = |id: &str, draft: &str| {
+        let mut run = fx.reload(id);
+        run.proof = ProofRecord::missing(Some(draft.to_string()), "turn_failed");
+        save_run(&fx.app, &mut run).unwrap();
+    };
 
-    let other_stream = fx.stream("other");
-    let other = fx.enqueue(&other_stream, "Add the second panel.");
-    let other = fx.drive(
-        &other,
-        ScriptedDispatch::new(vec![
-            Turn::work().writing("src/b.ts", "1\n"),
-            Turn::ready(),
-            proof_writing(&other.id, PAGE),
-        ]),
-    );
-    assert_eq!(other.proof.state, ProofState::Saved);
-    let not_missing = restart_proof_step_with(&fx.app, &other.id, dispatch_of(Vec::new()), true);
-    assert_eq!(not_missing.unwrap_err(), "proof_not_missing");
+    let (other, other_stream) = saved_run(&fx, "other");
+    assert_eq!(refusal(&other.id), "proof_not_missing");
+
+    make_missing(&other.id, "no-such-draft");
+    assert_eq!(refusal(&other.id), "proof_no_draft");
+
+    let newer = crate::drafts::proof::StoredProofRecord {
+        run_id: "g-newer".into(),
+        run_name: "newer".into(),
+        run_created_at: "2999-01-01T00:00:00Z".into(),
+        change: None,
+        saved_at: "2999-01-01T00:00:00Z".into(),
+    };
+    let draft = &other.input.draft_id;
+    crate::drafts::proof::write_stored_proof(&store_of(&fx), draft, PAGE.as_bytes(), &newer)
+        .unwrap();
+    make_missing(&other.id, draft);
+    assert_eq!(refusal(&other.id), "proof_superseded");
 
     std::fs::remove_dir_all(other_stream.worktree()).unwrap();
-    let mut gone_run = fx.reload(&other.id);
-    gone_run.proof = ProofRecord::missing("turn_failed");
-    save_run(&fx.app, &mut gone_run).unwrap();
-    let gone = restart_proof_step_with(&fx.app, &other.id, dispatch_of(Vec::new()), true);
-    assert_eq!(gone.unwrap_err(), "proof_target_gone");
+    assert_eq!(refusal(&other.id), "proof_target_gone");
 
-    let unknown = restart_proof_step_with(&fx.app, "g-none", dispatch_of(Vec::new()), true);
-    assert_eq!(unknown.unwrap_err(), "run_not_found");
+    assert_eq!(refusal("g-none"), "run_not_found");
 
     fx.hold_stream(&stream.id);
-    let busy = restart_proof_step_with(&fx.app, &run.id, dispatch_of(Vec::new()), true);
-    assert_eq!(busy.unwrap_err(), "queue_busy");
+    assert_eq!(refusal(&run.id), "queue_busy");
     assert_eq!(fx.reload(&run.id).proof.state, ProofState::Missing);
 }
 
-// POD-FR-PVYT: `read_proof` returns the saved page from its commit, and
-// refuses a page that is not saved.
+// POD-FR-PVYT, POD-FR-QNZY: the page is read from the draft, by run and by
+// draft. A read by draft needs no branch. A draft with no proof has none.
 #[test]
-fn read_proof_returns_the_saved_page_from_its_commit() {
+fn the_stored_page_is_read_by_run_and_by_draft() {
     let fx = fixture_with_proof(Some(true));
-    let stream = fx.stream("editor");
-    let run = fx.enqueue(&stream, "Add the empty state to the panel.");
-    let done = fx.drive(
-        &run,
-        ScriptedDispatch::new(vec![
-            Turn::work().writing("src/panel.ts", "1\n"),
-            Turn::ready(),
-            proof_writing(&run.id, PAGE),
-        ]),
-    );
-    // The working copy changes later; the page is read from its commit.
-    std::fs::write(stream.worktree().join(crate::graduation::proof_path(&run.id)), "changed")
-        .unwrap();
+    let (done, stream) = saved_run(&fx, "editor");
+    std::fs::remove_dir_all(stream.worktree()).unwrap();
 
-    let page = read_proof_impl(&fx.app, &done.id).expect("the saved page");
+    let page = read_proof_impl(&fx.app, &done.id).expect("the stored page");
 
-    assert_eq!(page.path, crate::graduation::proof_path(&run.id));
     assert_eq!(page.html, PAGE);
-    assert_eq!(page.size, PAGE.len() as u64);
+    assert_eq!(page.run_id, done.id);
     let wire = serde_json::to_value(&page).unwrap();
     assert_eq!(wire["size"], PAGE.len());
+    assert_eq!(wire["runId"], done.id.as_str());
+    assert!(wire["runName"].is_string());
+    assert_eq!(read_draft_proof_impl(&fx.app, &done.input.draft_id), Ok(page));
+    let empty = fx.draft("No proof");
+    assert_eq!(read_draft_proof_impl(&fx.app, &empty).unwrap_err(), "proof_not_saved");
     assert_eq!(read_proof_impl(&fx.app, "g-none").unwrap_err(), "run_not_found");
 }
 
@@ -126,15 +188,6 @@ fn a_missing_page_is_neither_read_nor_published() {
 #[test]
 fn a_publish_with_no_github_remote_is_refused() {
     let fx = fixture_with_proof(Some(true));
-    let stream = fx.stream("editor");
-    let run = fx.enqueue(&stream, "Add the empty state to the panel.");
-    let done = fx.drive(
-        &run,
-        ScriptedDispatch::new(vec![
-            Turn::work().writing("src/panel.ts", "1\n"),
-            Turn::ready(),
-            proof_writing(&run.id, PAGE),
-        ]),
-    );
+    let (done, _) = saved_run(&fx, "editor");
     assert_eq!(publish_proof_impl(&fx.app, &done.id).unwrap_err(), "no remote configured");
 }

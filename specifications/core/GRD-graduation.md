@@ -196,7 +196,7 @@ A pull run also owns, in the repository, the scratch branch `synthesis-work/merg
 - `list_branch_completed_runs(branch)` → `[BranchCompletedRun]` (GRD-FR-BHFP)
 - `get_run_pull_request(run_id)`, `refresh_run_pull_request(run_id)` and `create_run_pull_request(run_id)` → `RunPullRequestStatus` (per `RPR-run-pull-request.md`)
 - `start_change_apply(stream_id, change)` → `GraduationRun` and `start_change_rework(stream_id, change, instruction)` → `ChangeReworkStart` (per `OCR-openspec-change-runs.md`)
-- `restart_proof_step(run_id)` → `GraduationRun`, `read_proof(run_id)` → `{ path, html, size }`, and `publish_proof(run_id)` → `{ url }` (per `POD-proof-of-delivery.md`)
+- `restart_proof_step(run_id)` → `GraduationRun`, `read_proof(run_id)` → `{ html, size, runId, runName }`, and `publish_proof(run_id)` → `{ url }` (per `POD-proof-of-delivery.md`)
 
 ### Events (Tauri event bus)
 - `"graduation queue changed"` — `{ project_key, stream_id, worktree_path }`

@@ -60,7 +60,7 @@ const finding = (id: string, kind: ReconcileFinding["kind"]): ReconcileFinding =
   kind,
   featureId: "FA-1",
   itemIds: [],
-  evidence: { commits: [], runId: null, proofPath: null, answers: [] },
+  evidence: { commits: [], runId: null, hasProof: false, answers: [] },
   proposalRef: null,
   mergedAt: "2026-11-14T10:00:00.000Z",
 });

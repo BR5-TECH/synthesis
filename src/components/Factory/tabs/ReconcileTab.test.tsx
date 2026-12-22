@@ -41,7 +41,7 @@ const finding = (id: string, kind: ReconcileFinding["kind"], over: Partial<Recon
   kind,
   featureId: null,
   itemIds: ["t1"],
-  evidence: { commits: ["abcdef1234"], runId: "r-t1", proofPath: ".synthesis/proofs/r-t1.html", answers: [{ question: "Disk or memory?", answer: "Disk", pass: 1 }] },
+  evidence: { commits: ["abcdef1234"], runId: "r-t1", hasProof: true, answers: [{ question: "Disk or memory?", answer: "Disk", pass: 1 }] },
   proposalRef: null,
   mergedAt: AT,
   ...over,

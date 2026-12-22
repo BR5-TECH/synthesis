@@ -728,3 +728,28 @@
 .icon--sm { width: 12px; height: 12px; }
 .icon--lg { width: 18px; height: 18px; }
 
+
+/* ---------- PROOF BUTTON (GRU-FR-RVPW) ---------- */
+.proof-button { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.proof-button__control { flex: none; white-space: nowrap; }
+/* A button with no action stays focusable, and hover does not light it up. */
+.proof-button__control[aria-disabled="true"] { opacity: .45; cursor: default; }
+.proof-button__control[aria-disabled="true"]:hover { background: transparent; color: var(--fg-2); }
+/* The reason, visible on hover and on keyboard focus, and the refusal. Both
+   stand over the content, so neither one moves a control of the row. */
+.proof-button__reason,
+.proof-button__refusal {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 210;
+  width: max-content; max-width: 280px; padding: 4px 8px; white-space: normal;
+  pointer-events: none;
+  background: var(--bg-elevated); border: 1px solid var(--border-1);
+  border-radius: var(--r-sm); box-shadow: var(--shadow-3);
+  color: var(--fg-2); font-size: var(--fs-ui-xs);
+}
+.proof-button__reason { display: none; }
+.proof-button__control:hover + .sr-only + .proof-button__reason,
+.proof-button__control:focus-visible + .sr-only + .proof-button__reason { display: block; }
+.proof-button__refusal { color: var(--danger); }
+/* Near the trailing edge of the window, a bubble opens toward the leading side. */
+.proof-button[data-align="end"] .proof-button__reason,
+.proof-button[data-align="end"] .proof-button__refusal { left: auto; right: 0; }

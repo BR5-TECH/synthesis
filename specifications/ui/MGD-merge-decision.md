@@ -9,10 +9,10 @@ The tab where the author reads the proof of delivery of a task and follows its p
 ## Functional requirements
 1. **MGD-FR-WNWC** The tab opens for one task from a `merge` item of the decision inbox (per `INB-decision-inbox.md`), from the work queue (per `WQU-work-queue.md`), and from the **Merge** step of `FRT-factory-run-tab.md`. A second open of the same task focuses the open tab.
 2. **MGD-FR-CPMO** The tab's label is `Proof ·` and the task's HLD citation and id, or the `AH-<n>` id of an ad-hoc item. Its header chip is `DOC`.
-3. **MGD-FR-JLTK** The tab reads `"read proof (run_id)"` for the run that made the proof. The header names the proof's path and size.
+3. **MGD-FR-JLTK** The tab reads `"read proof (run_id)"` for the latest run of the task, which answers the stored proof that the run made. The header names the size of the proof.
 4. **MGD-FR-FCUO** The proof renders in a **restricted viewer**: a frame that runs no script, loads no remote resource, and submits no form. A line above the frame says that the page is agent output and that scripts are off.
 5. **MGD-FR-VNKF** A link in the proof page does not navigate the frame. Activating a link to the web opens it in the system browser after a confirmation that names the address.
-6. **MGD-FR-VQTP** Where the run has no proof, the viewer area says that the proof is missing and offers **Make the proof again**, which invokes `"restart proof step (run_id)"`. The pull request bar stays available.
+6. **MGD-FR-VQTP** Where the proof of the run is missing, the viewer area says so and offers **Make the proof again**, which invokes `"restart proof step (run_id)"`. Where the run records no source draft, or its draft holds no proof of this run on this machine, the viewer area states why in words and offers no restart. The pull request bar stays available.
 7. **MGD-FR-LNQZ** **Open diff** opens the Changes panel in its branch mode against the target branch of the run (per `CHG-changes.md`).
 8. **MGD-FR-EYSK** The **pull request bar** at the foot of the tab states the pull request in words: `Pull request #N is open`, `is merged`, `is closed`, or `No pull request yet`. One fact line shows the task branch, the target branch, the count of commits, the verdicts as `review N of M ready`, and the checks.
 9. **MGD-FR-IACG** The tab reads `"get run pull request (run id)"` for the latest run of the task when it opens and on `"graduation run changed"`. The number in the bar is a link. Activating it opens the pull request in the system browser on the terms of MGD-FR-VNKF.
@@ -29,8 +29,8 @@ The tab where the author reads the proof of delivery of a task and follows its p
 
 ## Wireframes
 ```
-┌ Restricted viewer: agent output, scripts off ── .synthesis/proofs/<file>.html · <size> ── [Open diff] ┐ ┌ Discussion ─┐
-│ ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐ │ │ Sees: proof │
+┌ Restricted viewer: agent output, scripts off ── <size> ── [Open diff] ┐ ┌ Discussion ─┐
+│ ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐ │ │ Sees: run · │
 │ │ <proof page, rendered without scripts>                                                           │ │ │ · verdicts  │
 │ │                                                                                                  │ │ │ · no source │
 │ └──────────────────────────────────────────────────────────────────────────────────────────────────┘ │ │ code        │

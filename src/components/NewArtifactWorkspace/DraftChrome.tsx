@@ -19,6 +19,7 @@ import { openReview, undecidedHunks } from "../../state/draftProposals";
 import { stateLabel } from "../../state/graduation";
 import { openOpenSpecChange } from "../../state/openspec/changeRoutes";
 import { Icon } from "../icons";
+import { ProofButton } from "../ProofButton";
 import { SplitControls, type SplitRatio } from "../DraftDiscussion";
 import { DraftPublicationTag } from "../DraftPublication";
 import { GithubShadowTag } from "./GithubShadow";
@@ -178,6 +179,9 @@ export function DraftChrome({
             <Icon.Diff size={11} /> Open OpenSpec change
           </button>
         )}
+      {/* NAW-FR-FEOG: the stored proof of delivery of this draft. It stays
+          enabled while a run holds the draft, because a read is no write. */}
+      <ProofButton target={{ draftId }} />
       {/* NAW-FR-CBUJ: the draft's publication, as a tag beside the draft's
           label on the same terms as the archived marker and the run state. A
           tag that names a record is the route to that issue (NAW-FR-XRLD);

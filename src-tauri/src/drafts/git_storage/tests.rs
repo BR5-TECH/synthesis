@@ -20,6 +20,9 @@ fn an_event_names_the_committed_layout_of_its_draft() {
         // Filed inside the author's folders, at every depth.
         format!("UI/Components/{id}/draft.toml"),
         format!("UI/Components/{id}/files/p.md"),
+        // DRS-FR-SIMY: the stored proof.
+        format!("{id}/proof.html"),
+        format!("{id}/proof.toml"),
     ] {
         assert!(is_draft_event_rel(&named, id, false), "{named} is named");
         assert!(is_draft_event_rel(&named, id, true), "{named} is named by a deletion");

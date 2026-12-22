@@ -31,6 +31,7 @@ import { resetProposalHunks } from "../state/proposalHunks";
 import { clearQuestionSets } from "../state/questionSets";
 import { resetToasts } from "../state/toasts";
 import type {
+  ProofStatus,
   ApplyProgress,
   ChangeActionOutcome,
   ChangeActionRequest,
@@ -268,6 +269,8 @@ export function splitDiscussion(): Discussion {
 }
 
 export interface ChangeBackend {
+  /** OCW-FR-PIVI: the answer of `get_change_proof_status`. */
+  proofStatus: ProofStatus;
   detail: ChangeDetail;
   proposals: ChangeEditProposal[];
   hunks: ChangeEditHunks;
@@ -369,6 +372,7 @@ export function changeBackend(over: Partial<ChangeBackend> = {}): ChangeBackend 
     questionSets: {},
     continueRun: () => ({ reject: "run_state_not_permitted" }),
     statusChecks: [],
+    proofStatus: { state: "none" },
     unknown: [],
     ...over,
   };
@@ -380,6 +384,8 @@ export function wireChangeBackend(invokeMock: Mock, b: ChangeBackend): void {
     switch (cmd) {
       case "append_log_records":
         return undefined;
+      case "get_change_proof_status":
+        return b.proofStatus;
       case "read_openspec_change":
         if (b.readReject) throw b.readReject;
         return b.detail;

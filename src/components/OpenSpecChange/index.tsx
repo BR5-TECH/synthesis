@@ -32,6 +32,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { ProofButton } from "../ProofButton";
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
 import {
@@ -316,6 +317,11 @@ function ChangeWorkspace({
               {detail.completedTasks} of {detail.totalTasks} tasks
             </span>
           )}
+          {/* OCW-FR-PIVI: the proof that the apply run of the change made. The
+              stream of the location stands before the first read answers. */}
+          <ProofButton
+            target={{ streamId: location.kind === "stream" ? location.streamId : null, change: name }}
+          />
           {streamId !== null && <StreamSplitMarker streamId={streamId} change={name} />}
           <span className="spacer" />
           {streamId !== null && (

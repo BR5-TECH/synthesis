@@ -19,6 +19,7 @@
 
 use crate::fs as fsa;
 
+use super::proof::{PROOF_PAGE_FILE, PROOF_RECORD_FILE};
 use super::{
     ASSETS_DIR, CONVERSATION_FILE, DRAFTS_REL, FILES_DIR, HISTORY_DIR, PROPOSALS_DIR,
     PUBLICATION_FILE, RECORD_FILE,
@@ -206,7 +207,7 @@ fn is_transient_name(name: &str) -> bool {
 }
 
 /// DRS-FR-ZIVL: whether a path inside one draft's folder is **committed draft
-/// storage**: the record, the prompt, and the images. The proposals, the
+/// storage**: the record, the prompt, the images, and the stored proof. The proposals, the
 /// history, the publication store, and the conversation log are private draft
 /// storage and are named by no commit but a deletion (DRS-FR-WYIN).
 fn is_committed_inside_draft(rest: &[&str]) -> bool {
@@ -215,7 +216,7 @@ fn is_committed_inside_draft(rest: &[&str]) -> bool {
     }
     match rest {
         [] => false,
-        [RECORD_FILE] => true,
+        [RECORD_FILE | PROOF_PAGE_FILE | PROOF_RECORD_FILE] => true,
         [folder, rest @ ..] => !rest.is_empty() && matches!(*folder, FILES_DIR | ASSETS_DIR),
     }
 }

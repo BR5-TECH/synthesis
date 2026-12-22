@@ -20,6 +20,7 @@ import type {
   GraduationQueue,
   GraduationRun,
   ProofPage,
+  ProofStatus,
   RunPullRequestStatus,
   PrSummaryMode,
   StandingWork,
@@ -396,8 +397,19 @@ export const revertGraduationRun = (runId: string) =>
 export const restartProofStep = (runId: string) =>
   invoke<GraduationRun>("restart_proof_step", { runId });
 
-/** POD-FR-PVYT: `"read proof (run_id)"`, the saved page from its commit. */
+/** POD-FR-PVYT: `"read proof (run_id)"`, the stored page that the run made. */
 export const readProof = (runId: string) => invoke<ProofPage>("read_proof", { runId });
+
+/** POD-FR-QNZY: `"read draft proof (draft_id)"`, the stored page of a draft. */
+export const readDraftProof = (draftId: string) => invoke<ProofPage>("read_draft_proof", { draftId });
+
+/** POD-FR-COMT: `"get draft proof status (draft_id)"`. */
+export const getDraftProofStatus = (draftId: string) =>
+  invoke<ProofStatus>("get_draft_proof_status", { draftId });
+
+/** POD-FR-JGGH: `"get change proof status (stream_id, change)"`. */
+export const getChangeProofStatus = (streamId: string | null, change: string) =>
+  invoke<ProofStatus>("get_change_proof_status", { streamId, change });
 
 /** GRD-FR-EWTN: end a run without reverting anything it committed. */
 export const discardGraduationRun = (runId: string) =>

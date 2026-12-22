@@ -131,10 +131,16 @@
 }
 .draft-workspace__chrome {
   display: flex;
+  /* A narrow window takes the tags and the controls to a second line, so none
+     of them leaves the window. */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--border-1);
+}
+.draft-workspace__chrome > :last-child {
+  margin-left: auto;
 }
 .draft-workspace__name {
   display: flex;

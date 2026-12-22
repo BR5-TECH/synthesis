@@ -103,13 +103,13 @@ let findings: any[] = [
     kind: "hld_hunk",
     featureId: "PAY-1",
     itemIds: ["t1"],
-    evidence: { commits: ["9f2c1ab77e"], runId: "run-t1", proofPath: ".synthesis/proofs/run-t1.html", answers: [{ question: "Where is the token kept?", answer: "Per merchant.", pass: 1 }] },
+    evidence: { commits: ["9f2c1ab77e"], runId: "run-t1", hasProof: true, answers: [{ question: "Where is the token kept?", answer: "Per merchant.", pass: 1 }] },
     proposalRef: { proposalId: "pp-hld-1", path: FACTORY_HLD_PATH },
     mergedAt: AT,
   },
-  { id: "rf-off", kind: "off_hld", featureId: null, itemIds: ["x1"], evidence: { commits: ["1b3d5f7a90"], runId: "run-x1", proofPath: null, answers: [] }, proposalRef: null, mergedAt: AT },
-  { id: "rf-stale", kind: "changed_since_planned", featureId: "PAY-5", itemIds: ["f5"], evidence: { commits: [], runId: null, proofPath: null, answers: [] }, proposalRef: null, mergedAt: AT },
-  { id: "rf-sync", kind: "in_sync", featureId: "PAY-4", itemIds: ["t8"], evidence: { commits: [], runId: null, proofPath: null, answers: [] }, proposalRef: null, mergedAt: AT },
+  { id: "rf-off", kind: "off_hld", featureId: null, itemIds: ["x1"], evidence: { commits: ["1b3d5f7a90"], runId: "run-x1", hasProof: false, answers: [] }, proposalRef: null, mergedAt: AT },
+  { id: "rf-stale", kind: "changed_since_planned", featureId: "PAY-5", itemIds: ["f5"], evidence: { commits: [], runId: null, hasProof: false, answers: [] }, proposalRef: null, mergedAt: AT },
+  { id: "rf-sync", kind: "in_sync", featureId: "PAY-4", itemIds: ["t8"], evidence: { commits: [], runId: null, hasProof: false, answers: [] }, proposalRef: null, mergedAt: AT },
 ];
 
 const HUNK = {
@@ -158,7 +158,7 @@ function sees(a: Record<string, any>) {
   const s = a.selection ?? {};
   const entries: any[] =
     surface === "merge"
-      ? [{ kind: "proof", label: "proof PAY-1 T1", ref: null }, { kind: "verdicts", label: "1 verdict", ref: null }, { kind: "hld", label: "HLD PAY-1", ref: "PAY-1" }]
+      ? [{ kind: "verdicts", label: "1 verdict", ref: null }, { kind: "hld", label: "HLD PAY-1", ref: "PAY-1" }]
       : surface === "reconcile"
         ? [{ kind: "finding", label: s.findingId ? `finding ${s.findingId}` : "findings", ref: null }, { kind: "hld", label: s.featureId ? `HLD ${s.featureId}` : "HLD", ref: s.featureId ?? null }]
         : [{ kind: "plan", label: "plan GA", ref: null }, { kind: "inbox", label: "inbox 8", ref: null }, { kind: "runs", label: "3 runs", ref: null }, { kind: "spend", label: "spend GA", ref: null }];

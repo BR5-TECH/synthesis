@@ -129,7 +129,7 @@ describe("factoryModel", () => {
       kind,
       featureId,
       itemIds: [],
-      evidence: { commits: [], runId: null, proofPath: null, answers: [] },
+      evidence: { commits: [], runId: null, hasProof: false, answers: [] },
       proposalRef: null,
       mergedAt: "2026-12-20T09:00:00Z",
     });

@@ -380,10 +380,12 @@ pub(super) fn finish<R: tauri::Runtime>(
         return false;
     }
     // GRD-FR-YTVE / POD-FR-JUWC: the proof step comes after the commit.
-    if crate::graduation::proof::step_applies(app, run) {
+    if let Some(draft_id) = crate::graduation::proof::step_applies(app, run) {
         run.run_summary = summary;
-        run.proof =
-            crate::graduation::ProofRecord::of_state(crate::graduation::ProofState::Pending);
+        run.proof = crate::graduation::ProofRecord::of_state(
+            crate::graduation::ProofState::Pending,
+            Some(draft_id),
+        );
         return transitions::transition(app, run, GraduationRunState::Proving).is_ok();
     }
     let _ = transitions::enter_stage(

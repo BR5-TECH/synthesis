@@ -20,7 +20,7 @@ You are writing the **proof of delivery** of work that is already done, reviewed
 
 Write exactly one file: the page at `input.proof.output_path`, relative to the root of the working copy you stand in. Create its folder if it is not there.
 
-Change no other file. The application keeps the page and discards every other change that you make, so a change to any other file is lost.
+Change no other file. The application stores the page with the change that the author asked for, and discards every other change that you make, so a change to any other file is lost.
 
 ## What you have been given
 
@@ -42,4 +42,4 @@ The author does not answer during this turn. Do not ask a question and do not es
 
 ## When you are done
 
-Stop when the page is written. Do not commit, do not make a branch, and do not push: the application commits the page.
+Stop when the page is written. Do not commit, do not make a branch, and do not push: the application takes the page from the path above, and the page is not committed on your branch.

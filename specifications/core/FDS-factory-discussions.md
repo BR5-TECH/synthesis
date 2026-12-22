@@ -27,7 +27,7 @@ The backend of the agent threads that sit beside each Factory surface. The autho
 13. **FDS-FR-ORXA** The Sees list of `roadmap` and `feature` holds the proposal or the feature with its stories, each HLD feature that it cites, the HLD coverage, and the plan of its release. A selected story or scenario adds an entry for it.
 14. **FDS-FR-YUXW** The Sees list of `change_request` holds the change request text, its feature, its dependency edges, its overlaps (per `FOA-flow-overlap-analysis.md`), and each HLD feature that it cites.
 15. **FDS-FR-QYRM** The Sees list of `batch` holds the change requests of the batch, the spend so far, the limit, the concurrency, the pass budget, and the overlaps. The Sees list of `run` and `failure` holds the run facts of `read_run_facts` (per `../tools/FTL-factory-tools.md`), the change request text, and each HLD feature that it cites.
-16. **FDS-FR-SOHD** The Sees list of `merge` holds the run summary, the review verdicts, the changed paths with their line counts, and the proof of delivery as text with its markup removed. The Sees list of `reconcile` holds the findings, their evidence, and the HLD passages that they cite.
+16. **FDS-FR-SOHD** The Sees list of `merge` holds the run summary, the review verdicts, and the changed paths with their line counts. No Sees list holds a proof of delivery page or its text (per `POD-proof-of-delivery.md` POD-FR-DEGH). The Sees list of `reconcile` holds the findings, their evidence, and the HLD passages that they cite.
 17. **FDS-FR-QVZL** No Sees entry and no input section of a `factory` turn holds the text of a source file or of a diff. A changed path is named with its line counts alone. The HLD files, the specifications, the plan, the change request texts, and the run records are not source code.
 18. **FDS-FR-BCFZ** A `factory` turn is attached the tools of `../tools/FTL-factory-tools.md` that its surface takes (FTL-FR-GDOQ), the gathering tools of `../ai/CVL-conversation-loop.md` CVL-FR-08, the plan-work set of CVL-FR-HDQY, and `ask_discussion_questions` (per `../ai/CVL-conversation-loop.md` CVL-FR-ETSC). It is attached no MCP tool and no execution tool. It is also attached `propose_prompt_changes` for the HLD files (per `../ai/CVL-conversation-loop.md` CVL-FR-PWEK).
    - *Why:* `read_file` reads any text file, source code included, and a Factory agent has no access to the source code.
@@ -60,7 +60,7 @@ Sees {
   agent,                      // { id, nickname } of the slot agent, or null where unavailable
   entries: { kind, label, ref }[]   // kind: "plan" | "inbox" | "runs" | "spend" | "item"
                               //   | "feature" | "hld" | "coverage" | "change_request" | "edges"
-                              //   | "overlap" | "run" | "verdicts" | "proof" | "finding"
+                              //   | "overlap" | "run" | "verdicts" | "finding"
                               //   | "isolation"
 }
 ```

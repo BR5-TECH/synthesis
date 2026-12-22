@@ -157,6 +157,9 @@ fn ts31_a_legacy_review_husk_is_reunited_so_the_import_pass_can_find_it() {
     std::fs::create_dir_all(husk.join("comments")).unwrap();
     std::fs::write(husk.join("comments").join("discussion.jsonl"), "{\"eventId\":\"legacy\"}\n")
         .unwrap();
+    // DRS-FR-SIMY: the stored proof is storage of the draft too.
+    std::fs::write(husk.join("proof.html"), "<html></html>").unwrap();
+    std::fs::write(husk.join("proof.toml"), "run_id = \"g-1\"\n").unwrap();
 
     let (_, repaired) = list_drafts_reporting(root);
 
@@ -165,6 +168,8 @@ fn ts31_a_legacy_review_husk_is_reunited_so_the_import_pass_can_find_it() {
     // Inside the draft, which is where `draft_locations` takes the import pass.
     let reunited = draft_dir(root, &id).unwrap().join("comments").join("discussion.jsonl");
     assert_eq!(std::fs::read_to_string(&reunited).unwrap(), "{\"eventId\":\"legacy\"}\n",);
+    let folder = draft_dir(root, &id).unwrap();
+    assert!(folder.join("proof.html").is_file() && folder.join("proof.toml").is_file());
 }
 
 #[test]

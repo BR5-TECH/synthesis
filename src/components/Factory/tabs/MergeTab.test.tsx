@@ -57,6 +57,7 @@ let run: Record<string, unknown>;
 let current: RunPullRequestStatus;
 let refreshAnswer: () => Promise<unknown>;
 let createAnswer: () => Promise<unknown>;
+let proofAnswer: () => Promise<unknown>;
 let routes: { [K in keyof FactoryShellRoutes]: ReturnType<typeof vi.fn> };
 
 const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1] as Record<string, unknown>);
@@ -86,10 +87,17 @@ beforeEach(() => {
     state: "completed",
     commits: ["c1", "c2"],
     observability: { passes: [{ pass: 1, status: "passed", verdict: "ready", findings: [] }] },
-    proof: { state: "saved", path: ".synthesis/proofs/r-t1.html", size: 2048 },
+    proof: { state: "saved", draftId: "d1", size: 2048 },
   };
   current = status("open");
   refreshAnswer = () => Promise.resolve(current);
+  proofAnswer = () =>
+    Promise.resolve({
+      html: "<html><head></head><body><a href='https://example.com/a'>a</a></body></html>",
+      size: 2048,
+      runId: "r-t1",
+      runName: "Tokenize card numbers",
+    });
   createAnswer = () => Promise.resolve(status("open"));
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string) => {
@@ -111,7 +119,7 @@ beforeEach(() => {
       case "create_run_pull_request":
         return createAnswer();
       case "read_proof":
-        return Promise.resolve({ path: ".synthesis/proofs/r-t1.html", html: "<html><head></head><body><a href='https://example.com/a'>a</a></body></html>", size: 2048 });
+        return proofAnswer();
       case "start_factory_runs":
         return Promise.resolve({ started: ["t1"], held: [], refused: [] });
       case "publish_proof":
@@ -142,11 +150,11 @@ const bar = () => screen.findByTestId("mgd-decision-bar");
 const statement = async () => (await screen.findByTestId("mgd-statement")).textContent;
 
 describe("the proof", () => {
-  it("MGD-FR-CPMO, MGD-FR-JLTK: the label is Proof and the citation, the chip is DOC, and the header names the path and the size", async () => {
+  it("MGD-FR-CPMO, MGD-FR-JLTK: the label is Proof and the citation, the chip is DOC, and the header names the size", async () => {
     renderTab();
     await waitFor(() => expect(routes.relabel).toHaveBeenCalledWith(TARGET, "Proof · FA-1 T1"));
     expect(screen.getByTestId("mgd-chip")).toHaveTextContent("DOC");
-    expect(await screen.findByTestId("mgd-proof-path")).toHaveTextContent(".synthesis/proofs/r-t1.html · 2.0 KB");
+    expect(await screen.findByTestId("mgd-proof-size")).toHaveTextContent("· 2.0 KB");
     expect(calls("read_proof")).toEqual([{ runId: "r-t1" }]);
   });
 
@@ -186,13 +194,26 @@ describe("the proof", () => {
   });
 
   it("MGD-FR-VQTP: a run with no proof says so and offers Make the proof again; the pull request bar stays", async () => {
-    run.proof = { state: "missing", error: "no_page" };
+    run.proof = { state: "missing", draftId: "d1", error: "file_missing" };
     renderTab();
     const missing = await screen.findByTestId("mgd-proof-missing");
     expect(missing).toHaveTextContent("proof of this run is missing");
     await userEvent.click(within(missing).getByRole("button", { name: "Make the proof again" }));
     await waitFor(() => expect(calls("restart_proof_step")).toEqual([{ runId: "r-t1" }]));
     expect(await within(await bar()).findByRole("button", { name: "Open pull request" })).toBeEnabled();
+    expect(within(await bar()).getByRole("button", { name: "Publish proof to Pages" })).toBeDisabled();
+  });
+
+  it.each([
+    { name: "no source draft", proof: { state: "missing" as const, error: "file_missing" }, words: "records no source draft" },
+    { name: "no proof step", proof: { state: "off" as const }, words: "made no proof of delivery" },
+    { name: "a replaced proof", proof: { state: "saved" as const, draftId: "d1", size: 10 }, words: "A later run replaced the proof." },
+  ])("MGD-FR-VQTP: $name states why and offers no restart", async ({ proof, words }) => {
+    run.proof = proof;
+    proofAnswer = () => Promise.reject("proof_replaced");
+    renderTab();
+    expect(await screen.findByTestId("mgd-proof-none")).toHaveTextContent(words);
+    expect(screen.queryByRole("button", { name: "Make the proof again" })).toBeNull();
     expect(within(await bar()).getByRole("button", { name: "Publish proof to Pages" })).toBeDisabled();
   });
 

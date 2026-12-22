@@ -6,7 +6,7 @@
 use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
-use crate::graduation::{GraduationRun, ProofState, ReviewFinding, ReviewOutcome};
+use crate::graduation::{GraduationRun, ReviewFinding, ReviewOutcome};
 
 /// One finding of the findings ledger. A run recorded before findings had an
 /// ID gives those of its pass records, with no ID and no status.
@@ -69,7 +69,6 @@ pub struct RunFacts {
     pub commits: Vec<String>,
     pub changed_paths: Vec<ChangedPath>,
     pub proof: String,
-    pub proof_path: Option<String>,
 }
 
 fn verdict_word(verdict: ReviewOutcome) -> String {
@@ -114,7 +113,6 @@ pub fn facts_of(run: &GraduationRun, changed: Vec<ChangedPath>) -> RunFacts {
         commits: run.commits.clone(),
         changed_paths: changed,
         proof: word(&run.proof.state),
-        proof_path: run.proof.path.clone().filter(|_| run.proof.state == ProofState::Saved),
     }
 }
 

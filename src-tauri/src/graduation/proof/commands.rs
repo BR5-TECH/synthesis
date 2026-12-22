@@ -1,17 +1,32 @@
 //! The commands of the proof of delivery (`POD-proof-of-delivery.md` contract
-//! surface): `restart_proof_step`, `read_proof`, and `publish_proof`.
+//! surface): `restart_proof_step`, `read_proof`, `read_draft_proof`, the two
+//! status reads, and `publish_proof`.
 
 use super::*;
+use crate::drafts::proof::StoredProof;
 use crate::graduation::driver::seams::GraduationDispatch;
 use crate::logging::LogLevel;
 
-/// POD-FR-PVYT: the answer of `read_proof`.
+/// POD-FR-PVYT, POD-FR-QNZY: the answer of `read_proof` and of
+/// `read_draft_proof`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProofPage {
-    pub path: String,
     pub html: String,
     pub size: u64,
+    pub run_id: String,
+    pub run_name: String,
+}
+
+impl From<StoredProof> for ProofPage {
+    fn from(stored: StoredProof) -> Self {
+        ProofPage {
+            size: stored.page.len() as u64,
+            html: String::from_utf8_lossy(&stored.page).into_owned(),
+            run_id: stored.record.run_id,
+            run_name: stored.record.run_name,
+        }
+    }
 }
 
 /// POD-FR-PPPU: the answer of `publish_proof`.
@@ -47,28 +62,27 @@ pub fn restart_proof_step_with<R: tauri::Runtime>(
     let state = app.try_project_store::<GraduationState>();
     let guard = state.as_ref().map(|state| state.write_guard());
     let mut run = load_for_proof(app, run_id)?;
-    let refusal =
+    let checked =
         if run.state != GraduationRunState::Completed || run.proof.state != ProofState::Missing {
-            Some(ERR_PROOF_NOT_MISSING)
+            Err(ERR_PROOF_NOT_MISSING)
+        } else if target_of(app, &run).is_none() {
+            Err(ERR_PROOF_TARGET_GONE)
         } else {
-            None
+            draft_of_restart(app, &run)
         };
-    let refusal = refusal.map(str::to_string).or_else(|| match target_of(app, &run) {
-        Some(_) => None,
-        None => Some(ERR_PROOF_TARGET_GONE.to_string()),
-    });
-    if let Some(code) = refusal {
-        log_step(
-            app,
-            LogLevel::Warn,
-            "proof of delivery restart refused",
-            run_id,
-            log_fields! {
-                "code" => code.clone(),
-            },
-        );
-        return Err(code);
-    }
+    let draft_id = match checked {
+        Ok(draft_id) => draft_id,
+        Err(code) => {
+            log_step(
+                app,
+                LogLevel::Warn,
+                "proof of delivery restart refused",
+                run_id,
+                log_fields! { "code" => code },
+            );
+            return Err(code.to_string());
+        }
+    };
     let worktree = target_of(app, &run).unwrap_or_default();
     // POD-FR-DZLU: the step holds the queue of the run while its turn runs.
     let Some(claim) = crate::graduation::driver::proof_step::claim_for_restart(app, &run) else {
@@ -83,7 +97,7 @@ pub fn restart_proof_step_with<R: tauri::Runtime>(
         );
         return Err(ERR_QUEUE_BUSY.to_string());
     };
-    run.proof = ProofRecord::of_state(ProofState::Running);
+    run.proof = ProofRecord::of_state(ProofState::Running, Some(draft_id));
     if let Err(error) = crate::graduation::save_run_logged(app, &mut run, "restart_proof_step") {
         crate::graduation::driver::proof_step::release_restart_claim(app, run_id, claim);
         return Err(error);
@@ -117,55 +131,79 @@ pub(crate) fn target_of<R: tauri::Runtime>(
     Some(worktree)
 }
 
-/// POD-FR-PVYT: the repository that holds the commit of the page: the working
-/// copy of the run where it stands, or else the project's own repository,
-/// which shares its objects with every worktree.
-fn repository_of<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &GraduationRun) -> PathBuf {
-    if let Some(worktree) = crate::graduation::target_worktree(app, run) {
-        return worktree;
+/// POD-FR-AKZX: the source draft of a restarted step, where the draft holds no
+/// proof of a run that was created after `run`.
+fn draft_of_restart<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &GraduationRun,
+) -> Result<String, &'static str> {
+    let root = crate::factory::settings::project_root(app).map_err(|_| ERR_PROOF_NO_DRAFT)?;
+    let draft_id = match &run.proof.draft_id {
+        Some(id) if crate::drafts::draft_dir(&root, id).is_ok() => id.clone(),
+        Some(_) => return Err(ERR_PROOF_NO_DRAFT),
+        // A record from before the source draft was recorded.
+        None => source_draft(app, run).ok_or(ERR_PROOF_NO_DRAFT)?,
+    };
+    let newer = crate::drafts::proof::read_stored_proof_record(&root, &draft_id)
+        .is_some_and(|record| record.run_id != run.id && record.run_created_at > run.created_at);
+    if newer {
+        return Err(ERR_PROOF_SUPERSEDED);
     }
-    use crate::project::OpenProject as _;
-    app.open_project_state()
-        .and_then(|state| state.require_root().ok())
-        .map(|root| root.to_path_buf())
-        .unwrap_or_default()
+    Ok(draft_id)
 }
 
-/// POD-FR-PVYT: the saved page of a run, read from the commit that
-/// `proof.commit` names.
+/// POD-FR-PVYT: the run of `run_id` and the stored proof that it made.
+fn page_of_run<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+) -> Result<(GraduationRun, StoredProof), String> {
+    let run = load_for_proof(app, run_id)?;
+    let Some(draft_id) =
+        run.proof.draft_id.clone().filter(|_| run.proof.state == ProofState::Saved)
+    else {
+        return Err(ERR_PROOF_NOT_SAVED.to_string());
+    };
+    let stored = stored_page(app, &draft_id, ERR_PROOF_NOT_HERE)?;
+    if stored.record.run_id != run.id {
+        return Err(ERR_PROOF_REPLACED.to_string());
+    }
+    Ok((run, stored))
+}
+
+/// The stored proof of a draft of the project, or `absent` where it holds none.
+fn stored_page<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    draft_id: &str,
+    absent: &str,
+) -> Result<StoredProof, String> {
+    let root =
+        crate::factory::settings::project_root(app).map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+    // DRS: a draft that is not in the project is its "not found".
+    crate::drafts::draft_dir(&root, draft_id)?;
+    crate::drafts::proof::read_stored_proof(&root, draft_id).ok_or_else(|| {
+        if super::status::remote_holds(&root, draft_id) {
+            ERR_PROOF_NOT_HERE.to_string()
+        } else {
+            absent.to_string()
+        }
+    })
+}
+
+/// POD-FR-PVYT: the stored proof that the run of `run_id` made.
 pub fn read_proof_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run_id: &str,
 ) -> Result<ProofPage, String> {
-    let (_, path, bytes) = saved_page(app, run_id)?;
-    let size = bytes.len() as u64;
-    Ok(ProofPage { path, html: String::from_utf8_lossy(&bytes).into_owned(), size })
+    let (_, stored) = page_of_run(app, run_id)?;
+    Ok(stored.into())
 }
 
-/// POD-FR-PVYT: the run, the path, and the bytes of its saved page, as the
-/// commit that `proof.commit` names holds them.
-fn saved_page<R: tauri::Runtime>(
+/// POD-FR-QNZY: the stored proof of a draft. It needs no run and no branch.
+pub fn read_draft_proof_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    run_id: &str,
-) -> Result<(GraduationRun, String, Vec<u8>), String> {
-    let run = load_for_proof(app, run_id)?;
-    let (Some(path), Some(commit)) = (run.proof.path.clone(), run.proof.commit.clone()) else {
-        return Err(ERR_PROOF_NOT_SAVED.to_string());
-    };
-    if run.proof.state != ProofState::Saved {
-        return Err(ERR_PROOF_NOT_SAVED.to_string());
-    }
-    let bytes = git::read_page(&repository_of(app, &run), &commit, &path).map_err(|_| {
-        log_step(
-            app,
-            LogLevel::Warn,
-            "proof of delivery page could not be read",
-            run_id,
-            log_fields! {},
-        );
-        format!("{ERR_PROOF_NOT_SAVED}: the commit that holds the page cannot be read")
-    })?;
-    Ok((run, path, bytes))
+    draft_id: &str,
+) -> Result<ProofPage, String> {
+    Ok(stored_page(app, draft_id, ERR_PROOF_NOT_SAVED)?.into())
 }
 
 /// POD-FR-PPPU: publish the saved page of a run to the GitHub Pages site of
@@ -174,9 +212,9 @@ pub fn publish_proof_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run_id: &str,
 ) -> Result<PublishedProof, String> {
-    // POD-FR-DSXH: the bytes of the commit, unchanged.
-    let (run, _, bytes) = saved_page(app, run_id)?;
-    let outcome = publish::publish(app, &run, &bytes);
+    // POD-FR-DSXH: the bytes of the stored page, unchanged.
+    let (run, stored) = page_of_run(app, run_id)?;
+    let outcome = publish::publish(app, &run, &stored.page);
     match &outcome {
         Ok(_) => {
             log_step(app, LogLevel::Info, "proof of delivery published", run_id, log_fields! {})
@@ -211,6 +249,37 @@ pub fn read_proof<R: tauri::Runtime>(
     run_id: String,
 ) -> Result<ProofPage, String> {
     read_proof_impl(&app, &run_id)
+}
+
+/// POD contract surface: `"read draft proof (draft_id)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn read_draft_proof<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    draft_id: String,
+) -> Result<ProofPage, String> {
+    read_draft_proof_impl(&app, &draft_id)
+}
+
+/// POD contract surface: `"get draft proof status (draft_id)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn get_draft_proof_status<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    draft_id: String,
+) -> Result<ProofStatus, String> {
+    super::status::draft_status(&app, &draft_id)
+}
+
+/// POD contract surface: `"get change proof status (stream_id, change)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn get_change_proof_status<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    stream_id: Option<String>,
+    change: String,
+) -> Result<ProofStatus, String> {
+    super::status::change_status(&app, stream_id.as_deref(), &change)
 }
 
 /// POD contract surface: `"publish proof (run_id)"`.

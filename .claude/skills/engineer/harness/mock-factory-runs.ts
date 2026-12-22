@@ -19,6 +19,14 @@
  * - With `?steerCli=on_read` the work turn of `run-t7` is a live, steerable
  *   CLI turn (one Send button, RSG-FR-MOJT); with `?steerCli=off` it is a live
  *   CLI turn that takes no steering (RSG-FR-XAEI).
+ *
+ * The proof button of the draft tab and of the OpenSpec change tab (GRU-FR-RVPW):
+ * `?proof=<state>` sets the state of every draft and change (`saved`, `making`,
+ * `missing`, `not_here`, `none`), and `window.__setProof(state)` changes it
+ * while the page runs. With no flag, `d-1`, `d-tok`, and each change hold a
+ * saved proof, `d-proof` is making one, and each other draft has none.
+ * `?proofRefuse=<code>` refuses `read_draft_proof` with that code (for example
+ * `proof_replaced`), so the refusal beside the button shows (GRU-FR-PVLA).
  */
 
 import { NOT_HANDLED } from "./mock-github-polling";
@@ -32,6 +40,27 @@ function fireFactory(name: string) {
       | undefined;
     emit?.(name, {});
   });
+}
+
+let proofState = new URLSearchParams(location.search).get("proof");
+(window as unknown as Record<string, unknown>).__setProof = (state: string) => {
+  proofState = state;
+  const emit = (globalThis as Record<string, unknown>).__fireBusEvent as
+    | ((n: string, p?: unknown) => void)
+    | undefined;
+  emit?.("graduation-run-changed", { runId: "run-t1", state: "completed" });
+};
+
+/** POD-FR-COMT: the status of a proof, with `fallback` where no flag sets one. */
+function proofStatus(draftId: string, runId: string, fallback: string) {
+  const state = proofState ?? fallback;
+  if (state === "none") return { state };
+  return {
+    state,
+    draftId,
+    ...(state === "saved" ? { runId } : {}),
+    ...(state === "missing" ? { error: "timed_out" } : {}),
+  };
 }
 
 const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
@@ -246,7 +275,7 @@ export function factoryRunSeeds(make: (over: Run) => Run): Run[] {
       stageHistory: [{ from: "queued", to: "working", pass: 2, at: minutesAgo(12), reason: "review_revision" }],
       passes: [pass(1, "failed", "revise", [finding("The window is not durable.")]), pass(2, "working", null)],
     },
-    proof: { state: "pending" },
+    proof: { state: "pending", draftId: "d-tok" },
     // RSG-FR-MOJT / RSG-FR-XAEI: `?steerCli=on_read` or `?steerCli=off` gives
     // the work turn a live CLI turn (the same one as `g-21` in `mock-core.ts`).
     ...(cliTurn ? { liveTurn: cliTurn } : {}),
@@ -297,8 +326,8 @@ export function factoryRunSeeds(make: (over: Run) => Run): Run[] {
         passes: [pass(1, "passed", "ready")],
       },
       proof: proofMissing
-        ? { state: "missing", error: "timed_out" }
-        : { state: "saved", path: ".synthesis/proofs/run-t1.html", commit: "c0ffee2", size: 18_432 },
+        ? { state: "missing", draftId: "d-tok", error: "timed_out" }
+        : { state: "saved", draftId: "d-tok", size: 18_432 },
       createdAt: minutesAgo(200),
       updatedAt: minutesAgo(30),
     }),
@@ -315,7 +344,7 @@ export function factoryRunSeeds(make: (over: Run) => Run): Run[] {
         stageHistory: [],
         passes: [pass(1, "passed", "ready")],
       },
-      proof: { state: "running" },
+      proof: { state: "running", draftId: "d-proof" },
       createdAt: minutesAgo(20),
       updatedAt: minutesAgo(1),
     }),
@@ -336,7 +365,7 @@ const PROOF_PAGE = [
 ].join("");
 
 /**
- * POD: `restart_proof_step` and `read_proof`. RNF: `acknowledge_agent_note`
+ * POD: `restart_proof_step`, the reads of a proof, and its status. RNF: `acknowledge_agent_note`
  * and `decide_follow_up` for every seeded run. NOT_HANDLED for every other
  * command. `?runNotesRefuse=<code>` refuses each run-note command with that
  * code (for example `follow_up_decided`), so the inline refusal shows.
@@ -390,14 +419,26 @@ export function factoryRunInvoke(
       const run = runs.find((r) => r.id === a.runId);
       if (!run) return Promise.reject("run_not_found");
       if (run.proof?.state !== "saved") return Promise.reject("proof_not_saved");
-      return { path: run.proof.path, html: PROOF_PAGE, size: PROOF_PAGE.length };
+      return { html: PROOF_PAGE, size: PROOF_PAGE.length, runId: run.id, runName: "Tokenize card numbers" };
     }
+    case "read_draft_proof": {
+      const refuse = new URLSearchParams(location.search).get("proofRefuse");
+      if (refuse) return Promise.reject(refuse);
+      return { html: PROOF_PAGE, size: PROOF_PAGE.length, runId: "run-t1", runName: "Tokenize card numbers" };
+    }
+    case "get_draft_proof_status": {
+      const run = runs.find((r) => r.proof?.draftId === a.draftId && r.proof.state === "saved");
+      const fallback = a.draftId === "d-proof" ? "making" : run || a.draftId === "d-1" ? "saved" : "none";
+      return proofStatus(a.draftId, run?.id ?? "run-t1", fallback);
+    }
+    case "get_change_proof_status":
+      return proofStatus("d-1", "run-t1", "saved");
     case "restart_proof_step": {
       const run = runs.find((r) => r.id === a.runId);
       if (!run) return Promise.reject("run_not_found");
       if (run.proof?.state !== "missing") return Promise.reject("proof_not_missing");
       proofMissing = false;
-      run.proof = { state: "running" };
+      run.proof = { state: "running", draftId: run.proof.draftId };
       return { ...run };
     }
     default:

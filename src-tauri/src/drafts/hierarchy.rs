@@ -190,12 +190,18 @@ pub(super) fn holds_only_draft_storage(root: &fs::RootFs, dir: &Path) -> bool {
 /// draft's review from (per `CMS-comments-storage.md` CMS-FR-37).
 const HUSK_STORAGE_DIRS: [&str; 4] = [PROPOSALS_DIR, HISTORY_DIR, ASSETS_DIR, "comments"];
 
-/// DRS-FR-37: the private files a husk may hold (DRS-FR-ZIVL).
+/// DRS-FR-37: the files a husk may hold: the private files of DRS-FR-ZIVL and
+/// the stored proof (DRS-FR-SIMY).
 ///
 /// Git ignores them, so a move of a draft that Git applies — a merge, a
 /// checkout — leaves them in the old folder. A legacy publication store left
 /// there would cost the draft its publication marker (DRS-FR-ULKN).
-const HUSK_STORAGE_FILES: [&str; 2] = [CONVERSATION_FILE, PUBLICATION_FILE];
+const HUSK_STORAGE_FILES: [&str; 4] = [
+    CONVERSATION_FILE,
+    PUBLICATION_FILE,
+    super::proof::PROOF_PAGE_FILE,
+    super::proof::PROOF_RECORD_FILE,
+];
 
 /// Move everything under the husk at `husk_rel` into the draft at `dest_rel`,
 /// then remove the emptied husk. Both are drafts-root-relative.

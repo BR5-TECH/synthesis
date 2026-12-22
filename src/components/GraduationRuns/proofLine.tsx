@@ -3,13 +3,14 @@
  * GRU-FR-GEAT, GRU-FR-IHCV): what became of the proof of delivery of
  * `POD-proof-of-delivery.md`, and the act that the author can take on it.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import * as api from "../../api";
-import { logInfo, logWarn } from "../../logging";
-import { PROVING_SENTENCE } from "../../state/graduation";
-import type { GraduationRun, ProofPage } from "../../types";
-import { ProofViewer, proofSize } from "../ProofViewer";
+import { logDebug, logInfo, logWarn } from "../../logging";
+import { PROVING_SENTENCE, runTitle } from "../../state/graduation";
+import { openProofOverlay } from "../../state/proofOverlay";
+import type { GraduationRun } from "../../types";
+import { proofSize } from "../ProofViewer";
 
 /** POD-FR-VSOX: why the page is missing, in words. */
 export function missingReason(error: string | null | undefined): string {
@@ -62,12 +63,17 @@ export function ProofLine({ run, onChanged }: { run: GraduationRun; onChanged: (
   const proof = run.proof ?? null;
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const [page, setPage] = useState<ProofPage | null>(null);
   // A new run, or a new state of the proof, drops what the line showed for the last one.
   const key = `${run.id}|${proof?.state ?? "off"}|${proof?.commit ?? ""}`;
+  // GRU-FR-ROBY: `shownKey` is what the line shows now, and null after it is gone.
+  const shownKey = useRef<string | null>(null);
   useEffect(() => {
+    shownKey.current = key;
     setRefusal(null);
-    setPage(null);
+    setBusy(false);
+    return () => {
+      shownKey.current = null;
+    };
   }, [key]);
 
   // GRU-FR-DRXO / GRU-FR-IHCV: a run that proves, or a proof step that runs, has no action.
@@ -117,22 +123,28 @@ export function ProofLine({ run, onChanged }: { run: GraduationRun; onChanged: (
   }
 
   // GRU-FR-GEAT: the size of the page and Open proof.
-  const open = async () => {
-    if (page) {
-      setPage(null);
-      return;
-    }
+  const open = async (opener: HTMLElement) => {
     setBusy(true);
     setRefusal(null);
     try {
       const read = await api.readProof(run.id);
-      logInfo(["frontend"], "proof opened", { runId: run.id, size: read.size });
-      setPage(read);
+      // GRU-FR-ROBY: the author selected another run while the page was read.
+      if (shownKey.current !== key) {
+        logDebug(["frontend"], "proof read after its line was gone", { runId: run.id });
+        return;
+      }
+      openProofOverlay({
+        runId: run.id,
+        runName: runTitle(run) || run.id,
+        html: read.html,
+        size: read.size,
+        opener,
+      });
     } catch (e) {
       logWarn(["frontend"], "proof read refused", { runId: run.id, code: codeOf(e) });
-      setRefusal(proofRefusal(e));
+      if (shownKey.current === key) setRefusal(proofRefusal(e));
     } finally {
-      setBusy(false);
+      if (shownKey.current === key) setBusy(false);
     }
   };
   return (
@@ -143,11 +155,12 @@ export function ProofLine({ run, onChanged }: { run: GraduationRun; onChanged: (
         <button
           type="button"
           className="btn btn--sm btn--ghost"
-          aria-expanded={page !== null}
+          aria-haspopup="dialog"
           disabled={busy}
-          onClick={() => void open()}
+          // WebKit does not focus a clicked button, so the opener is the target.
+          onClick={(e) => void open(e.currentTarget)}
         >
-          {page ? "Close proof" : "Open proof"}
+          Open proof
         </button>
         {refusal && (
           <span className="graduation__proof-refusal" role="alert" data-testid="graduation-proof-refusal">
@@ -155,7 +168,6 @@ export function ProofLine({ run, onChanged }: { run: GraduationRun; onChanged: (
           </span>
         )}
       </p>
-      {page && <ProofViewer html={page.html} title={`Proof of delivery of ${run.input?.draftName ?? run.id}`} />}
     </div>
   );
 }

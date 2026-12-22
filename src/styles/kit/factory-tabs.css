@@ -217,3 +217,10 @@
 .proof-viewer { display: flex; flex-direction: column; gap: var(--sp-1); }
 .proof-viewer__note { margin: 0; font-size: var(--fs-ui-xs); color: var(--fg-3); }
 .proof-viewer__frame { box-sizing: border-box; width: 100%; height: 480px; border: 1px solid var(--border-1); border-radius: var(--r-md); background: var(--doc-page-bg); }
+
+/* GRU-FR-BWXD: in the proof overlay the page fills the body under the title bar. */
+.proof-overlay__body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--sp-3); }
+.proof-overlay__body > .proof-viewer { flex: 1; min-height: 0; }
+.proof-overlay__body .proof-viewer__frame { flex: 1; min-height: 0; height: auto; }
+.proof-overlay__body .proof-viewer__frame:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.proof-overlay__size { font-size: var(--fs-ui-xs); color: var(--fg-3); }

@@ -407,42 +407,13 @@ describe("the What next? row", () => {
     expect(calls("reject_new_draft_proposal")).toHaveLength(0);
   });
 
-  it("MBW-FR-DBGA, MBW-FR-XBJS: Accept on a main branch waits for the confirmation, and a cancel creates no draft", async () => {
+  it("MBW-FR-QWNS: Accept on an unconfirmed main branch creates the draft at once and asks nothing", async () => {
     const reads = scriptedReads(mainGuard());
     renderCard();
     render(<MainBranchWriteHost />);
     fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
-
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("You asked to create a change.");
-    expect(calls("accept_new_draft_proposal")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(calls("accept_new_draft_proposal")).toHaveLength(0);
-    expect(reads.confirms).toEqual([]);
-    expect(await screen.findByRole("button", { name: "Accept" })).toBeEnabled();
-  });
-
-  it("MBW-FR-DBGA, MBW-FR-ILFN: Accept on a main branch runs after Confirm, and Reject asks for no confirmation", async () => {
-    const reads = scriptedReads(mainGuard());
-    renderCard();
-    render(<MainBranchWriteHost />);
-    fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Confirm write to main" }));
 
     await waitFor(() => expect(calls("accept_new_draft_proposal")).toHaveLength(1));
-    expect(reads.confirms).toEqual(["main"]);
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("MBW-FR-DBGA: Reject writes nothing, so it shows no confirmation on a main branch", async () => {
-    const reads = scriptedReads(mainGuard());
-    renderCard();
-    render(<MainBranchWriteHost />);
-    fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
-
-    await waitFor(() => expect(calls("reject_new_draft_proposal")).toHaveLength(1));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(reads.reads).toEqual([]);
   });

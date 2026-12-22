@@ -15,8 +15,7 @@ import type { IssueViewHost } from "./issueView/host";
 /** FLO-FR-NRBV: what the shell answers to a request to create a task's draft. */
 export type CreatedDraftOutcome =
   | { ok: true; draft: { id: string; name: string } }
-  /** `error` is null where the author cancelled the creation. */
-  | { ok: false; error: string | null };
+  | { ok: false; error: string };
 
 export interface FlowCanvasProps {
   /** The plan the canvas shows, and where its edits go (`./binding.ts`). */

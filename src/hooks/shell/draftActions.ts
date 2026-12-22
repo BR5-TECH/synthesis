@@ -8,7 +8,6 @@
  */
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import * as api from "../../api";
-import { runMainBranchWrite, WRITE_CANCELLED } from "../../state/mainBranchWrite";
 import { errorLogCode } from "../../errorLogCode";
 import { logWarn } from "../../logging";
 import { showDraftCreateFailed, showDraftOpenFailed } from "../../state/shellToasts";
@@ -31,8 +30,7 @@ export interface DraftTabActionDeps {
 /** FLO-FR-NRBV: what a draft creation for a Flow task answers. */
 export type NamedDraftOutcome =
   | { ok: true; draft: { id: string; name: string } }
-  /** `error` is null where the author cancelled the creation. */
-  | { ok: false; error: string | null };
+  | { ok: false; error: string };
 
 export interface DraftTabActions {
   openDraft: (draft: { id: string; name: string }) => void;
@@ -104,42 +102,24 @@ export function createDraftTabActions(
   };
 
   /**
-   * NAW-FR-03 / DRP-FR-06 / DRP-FR-26: create a draft and open it in a New
-   * Artifact tab, made the active tab.
-   *
-   * The **Drafts panel** is the only entry point. The File menu's and the
-   * Project context menu's **New Artifact** items open the typed-artifact window
-   * instead (NTA-FR-14, SNV-FR-24, LCM-FR-08), which creates a project file and
-   * reaches nothing here.
-   *
-   * Resolves the created draft so the panel can put its row straight into
-   * rename mode (DRP-FR-36), and `null` where the creation was refused — which
-   * this reports itself, there being no row for the panel to name.
-   */
-  /**
    * DRS-FR-06: create a draft and record its first file and its prompt, with
-   * no tab opened. Throws the backend's refusal, and resolves `null` where the
-   * author cancelled the main branch write.
+   * no tab opened. Throws the backend's refusal. The draft is written to the
+   * `synthesis` branch, so no main branch write is confirmed (DRP-FR-MKCP).
    */
   const createDraftRecord = async (
     seed: NewDraftSeed,
     name: string | null,
-  ): Promise<{ id: string; name: string } | null> => {
-    // DRP-FR-MKCP / MBW-FR-RMCO: the branch write guard is read first, and a
-    // draft on a main branch waits for the author's confirmation.
-    const created = await runMainBranchWrite("create_draft", () =>
-      api.createDraft({
-        name,
-        // DRS-FR-07: where the draft is *filed*, and the only thing a creation
-        // says about where anything goes. Where its specification lands is the
-        // graduation agent's choice from the captured prompt (NAW-FR-19), so no
-        // entry point seeds a destination. The Drafts panel's folder menu
-        // supplies a folder; every other entry point supplies none and the
-        // draft is created at the drafts root.
-        folder: seed.folder ?? null,
-      }),
-    );
-    if (created === WRITE_CANCELLED) return null;
+  ): Promise<{ id: string; name: string }> => {
+    const created = await api.createDraft({
+      name,
+      // DRS-FR-07: where the draft is *filed*, and the only thing a creation
+      // says about where anything goes. Where its specification lands is the
+      // graduation agent's choice from the captured prompt (NAW-FR-19), so no
+      // entry point seeds a destination. The Drafts panel's folder menu
+      // supplies a folder; every other entry point supplies none and the
+      // draft is created at the drafts root.
+      folder: seed.folder ?? null,
+    });
     // NAW-FR-06 / DRS-FR-06: a draft is created holding one Markdown file, and
     // the tab opens on it — so the selection is recorded before the workspace
     // mounts rather than being rediscovered from a tree it has yet to load.
@@ -169,7 +149,7 @@ export function createDraftTabActions(
   ): Promise<{ id: string; name: string } | null> => {
     try {
       const created = await createDraftRecord(seed, null);
-      if (created) openDraft(created);
+      openDraft(created);
       return created;
     } catch (e) {
       // DRS-FR-39: a malformed project-public store fails the creation with a
@@ -192,8 +172,7 @@ export function createDraftTabActions(
    */
   const createNamedDraft = async (name: string): Promise<NamedDraftOutcome> => {
     try {
-      const created = await createDraftRecord({}, name);
-      return created ? { ok: true, draft: created } : { ok: false, error: null };
+      return { ok: true, draft: await createDraftRecord({}, name) };
     } catch (e) {
       logWarn(["frontend"], "draft creation for a Flow item failed", { code: errorLogCode(e) });
       const message =

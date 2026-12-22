@@ -146,6 +146,8 @@ beforeEach(() => {
       case "resume_factory":
         state = { ...state, paused: null };
         return Promise.resolve(structuredClone(state));
+      case "restart_factory_item":
+        return Promise.resolve({ runId: "r9" });
       case "start_factory_runs":
         return Promise.resolve({ started: args.itemIds, held: [], refused: [] });
       case "pause_graduation_run":
@@ -234,13 +236,24 @@ describe("the main column", () => {
     await waitFor(() => expect(logInfo).toHaveBeenCalledWith(["frontend"], "factory run discarded", { runId: "r2", outcome: "discarded" }));
   });
 
-  it("FRT-FR-LVGG: Restart confirms that the branch and the change request stay, then starts the task again", async () => {
+  it("FRT-FR-LVGG, FRT-FR-TEHT: Restart of a failed task confirms what stays and what goes, then restarts the task", async () => {
+    state.items = state.items.map((i) => (i.itemId === "t2" ? { ...i, status: "failed", latestRun: { ...i.latestRun!, runId: "r2", state: "failed" } } : i));
+    runs[1] = makeRun("r2", "failed");
     renderTab("r2");
     await userEvent.click(within(await screen.findByTestId("frt-head")).getByRole("button", { name: "Restart" }));
-    expect(screen.getByTestId("frt-confirm")).toHaveTextContent("The branch stays, and the change request stays the same.");
+    expect(screen.getByTestId("frt-confirm")).toHaveTextContent("The branch stays, and the change request stays the same. The current run is discarded.");
     await userEvent.click(within(screen.getByTestId("frt-confirm")).getByRole("button", { name: "Restart" }));
-    expect(calls("start_factory_runs")).toEqual([{ itemIds: ["t2"], hold: [] }]);
+    expect(calls("restart_factory_item")).toEqual([{ itemId: "t2" }]);
     await waitFor(() => expect(logInfo).toHaveBeenCalledWith(["frontend"], "factory run restarted", { runId: "r2", outcome: "started" }));
+  });
+
+  it("FRT-FR-IJQX: a task whose work waits for its merge takes no restart, and the control says why", async () => {
+    state.items = state.items.map((i) => (i.itemId === "t2" ? { ...i, status: "awaiting_merge" } : i));
+    runs[1] = makeRun("r2", "completed");
+    renderTab("r2");
+    const restart = within(await screen.findByTestId("frt-head")).getByRole("button", { name: "Restart" });
+    expect(restart).toBeDisabled();
+    expect(restart).toHaveAttribute("title", "The work of the task is done.");
   });
 
   it("FRT-FR-KFTA, RTL-FR-FDNN: the strip of the run region ends with Merge, which opens nothing before the task waits for its merge", async () => {

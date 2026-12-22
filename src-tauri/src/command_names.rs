@@ -332,6 +332,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "add_factory_adhoc_item",
     "set_factory_autonomy",
     "start_factory_runs",
+    "restart_factory_item",
     "pause_factory",
     "resume_factory",
     "set_factory_item_profile",

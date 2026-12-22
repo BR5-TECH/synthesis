@@ -21,6 +21,7 @@ const KNOWN = new Set([
   "link_change_request",
   "set_factory_autonomy",
   "start_factory_runs",
+  "restart_factory_item",
   "pause_factory",
   "resume_factory",
   "set_factory_item_profile",
@@ -74,6 +75,7 @@ describe("Factory command wrappers", () => {
       () => factory.startFactoryRuns(["t1"], [{ itemId: "t2", until: ["t1"] }]),
       { itemIds: ["t1"], hold: [{ itemId: "t2", until: ["t1"] }] },
     ],
+    ["restart_factory_item", () => factory.restartFactoryItem("t1"), { itemId: "t1" }],
     ["pause_factory", () => factory.pauseFactory("author"), { reason: "author" }],
     ["resume_factory", () => factory.resumeFactory(), undefined],
     [

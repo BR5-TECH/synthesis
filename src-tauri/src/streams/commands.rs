@@ -80,6 +80,18 @@ pub fn create_work_stream<R: tauri::Runtime>(
     base_branch: Option<String>,
     temporary: Option<bool>,
 ) -> Result<WorkStream, String> {
+    create_stream(app, name, base_branch, temporary, None)
+}
+
+/// The creation of [`create_work_stream`]. `start` is the commit that the
+/// stream starts from, and the head of the base branch where it is `None`.
+pub(super) fn create_stream<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    name: String,
+    base_branch: Option<String>,
+    temporary: Option<bool>,
+    start: Option<String>,
+) -> Result<WorkStream, String> {
     let buffer = &crate::logging::BUFFER;
     let root = project_root(&app)?;
     let fs = store_fs(&app)?;
@@ -138,7 +150,10 @@ pub fn create_work_stream<R: tauri::Runtime>(
             }
         },
     };
-    let base_revision = git::branch_revision(&main, &base_branch)?;
+    let base_revision = match start {
+        Some(revision) => revision,
+        None => git::branch_revision(&main, &base_branch)?,
+    };
 
     let stream_id = store::new_stream_id();
     let target = store.worktree(&stream_id);

@@ -105,6 +105,12 @@ impl<R: Runtime> FactoryEffects<R> for FakeEffects {
         self.streams.lock().unwrap().retain(|s| s != stream_id);
         Ok(())
     }
+
+    fn discard_run(&self, _app: &AppHandle<R>, run_id: &str) -> Result<(), FactoryError> {
+        self.call(format!("discard {run_id}"));
+        self.set_run(run_id, GraduationRunState::Discarded);
+        Ok(())
+    }
 }
 
 /// The Flow plan of the tests: milestone `m1` (release `1.0`) holds feature

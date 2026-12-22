@@ -73,6 +73,9 @@ function clearOfFoot(node: HTMLElement): void {
   if (covered > 0) scroller.scrollTop += covered + 8;
 }
 
+/** FOR-FR-EMCT: the statuses of a task that takes a restart. */
+const RESTARTABLE: ReadonlySet<string> = new Set(["ready", "running", "awaiting_author", "failed"]);
+
 export function FactoryRunTab({ target }: { target: RunTarget }) {
   const tabId = factoryTabId(target);
   const [selectedRunId, setSelectedRunId] = useState(target.runId);
@@ -143,6 +146,11 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
   const label = (id: string) => labels.get(id) ?? id;
   const titleOf = (id: string) => itemName(plan, state ?? null, id);
   const cite = item ? citation(item, label(item.itemId)) : "";
+  // FRT-FR-IJQX: why the task takes no restart, or null.
+  const noRestart = !item ? "This run belongs to no task of the plan." : RESTARTABLE.has(item.status) ? null : refusalWords(item.status);
+  // FRT-FR-LVGG: a restart discards the latest run of the task where its work does not stand.
+  const latest = item?.latestRun?.state ?? null;
+  const replaces = latest !== null && latest !== "completed" && latest !== "discarded";
 
   // FRT-FR-BJFY: the label names the run of the tab, and says failed.
   const tabItem = state?.items.find((i) => i.runs.includes(target.runId)) ?? null;
@@ -193,14 +201,13 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
     setConfirming(null);
     setBusy(true);
     try {
-      const result = await api.startFactoryRuns([item.itemId], []);
-      const refused = result.refused[0];
-      logInfo(["frontend"], "factory run restarted", { runId: selectedRunId, outcome: refused ? refused.reason : "started" });
-      if (refused) showFactoryRefusal("Run not restarted", { code: refused.reason, message: refusalWords(refused.reason) });
-      else showFactoryDone("Run restarted", "The branch and the change request stay the same.");
+      await api.restartFactoryItem(item.itemId);
+      logInfo(["frontend"], "factory run restarted", { runId: selectedRunId, outcome: "started" });
+      showFactoryDone("Run restarted", "The branch and the change request stay the same.");
     } catch (e) {
-      logWarn(["frontend"], "factory run restart refused", { runId: selectedRunId, outcome: factoryErrorCode(e) });
-      showFactoryRefusal("Run not restarted", e);
+      const code = factoryErrorCode(e);
+      logWarn(["frontend"], "factory run restart refused", { runId: selectedRunId, outcome: code });
+      showFactoryRefusal("Run not restarted", { code, message: refusalWords(code) });
     } finally {
       setBusy(false);
       void data.reloadRuns();
@@ -322,7 +329,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                 <button type="button" className="btn btn--sm" disabled={busy || !canPause(run)} onClick={() => void act("Paused the run.", () => api.pauseGraduationRun(selectedRunId))}>
                   Pause
                 </button>
-                <button type="button" className="btn btn--ghost btn--sm" disabled={busy || !item} onClick={() => setConfirming("restart")}>
+                <button type="button" className="btn btn--ghost btn--sm" disabled={busy || noRestart !== null} title={noRestart ?? undefined} onClick={() => setConfirming("restart")}>
                   Restart
                 </button>
                 <button type="button" className="btn btn--danger btn--sm" disabled={busy || run.state === "discarded" || run.state === "completed"} onClick={() => setConfirming("discard")}>
@@ -333,7 +340,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                 <div className="graduation-restart" role="group" aria-label={confirming === "restart" ? "Confirm restart" : "Confirm discard"} data-testid="frt-confirm">
                   <p className="graduation-restart__ask">
                     {confirming === "restart"
-                      ? `Start a new run of this task on ${item?.taskBranch ?? "its task branch"}? The branch stays, and the change request stays the same.`
+                      ? `Start a new run of this task on ${item?.taskBranch ?? "its task branch"}? The branch stays, and the change request stays the same.${replaces ? " The current run is discarded." : ""}`
                       : `Discard this run? ${removalStatement(removed)}`}
                   </p>
                   <div className="graduation-restart__actions">

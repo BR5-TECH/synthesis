@@ -60,6 +60,9 @@ pub trait FactoryEffects<R: Runtime>: Send + Sync {
 
     /// FOR-FR-OANR: remove the task branch.
     fn remove_task_branch(&self, app: &AppHandle<R>, stream_id: &str) -> Result<(), FactoryError>;
+
+    /// FOR-FR-EMCT: discard a run that a restart replaces.
+    fn discard_run(&self, app: &AppHandle<R>, run_id: &str) -> Result<(), FactoryError>;
 }
 
 /// GRL-FR-XBUE: a run in `awaiting_author` that rests on a spent pass budget,
@@ -164,16 +167,10 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
         app: &AppHandle<R>,
         item_id: &str,
     ) -> Result<TaskBranch, FactoryError> {
-        // FOR-FR-EHHU: no base branch is named, so the stream is made from
-        // the head of the branch of the active worktree.
-        let stream = crate::streams::create_work_stream(
-            app.clone(),
-            branch_name(item_id),
-            None,
-            Some(true),
-            key(),
-        )
-        .map_err(|e| FactoryError::passed_on(&e))?;
+        // FOR-FR-EHHU: the stream is made from the newest head of the branch
+        // of the active worktree.
+        let stream = crate::streams::create_task_stream(app, branch_name(item_id))
+            .map_err(|e| FactoryError::passed_on(&e))?;
         Ok(TaskBranch { stream_id: stream.id, branch: stream.branch })
     }
 
@@ -215,6 +212,12 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
 
     fn remove_task_branch(&self, app: &AppHandle<R>, stream_id: &str) -> Result<(), FactoryError> {
         crate::streams::delete_work_stream(app.clone(), stream_id.to_string(), true, false, key())
+            .map_err(|e| FactoryError::passed_on(&e))
+    }
+
+    fn discard_run(&self, app: &AppHandle<R>, run_id: &str) -> Result<(), FactoryError> {
+        crate::graduation::discard_graduation_run(app.clone(), run_id.to_string(), key())
+            .map(|_| ())
             .map_err(|e| FactoryError::passed_on(&e))
     }
 }

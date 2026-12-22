@@ -9,13 +9,14 @@ use tauri::{AppHandle, Runtime};
 use crate::factory::error::{ERR_COST_GATE, ERR_PAUSED, ERR_UNKNOWN_ITEM};
 use crate::factory::hld::ChangeRequestRef;
 use crate::factory::FactoryError;
+use crate::graduation::GraduationRunState;
 use crate::logging::LogBuffer;
 
 use super::effects::FactoryEffects;
 use super::model::{Hold, ItemStatus, Refused, StartResult};
 use super::oplog::Op;
 use super::snapshot::Snapshot;
-use super::status::change_request_of;
+use super::status::{change_request_of, latest_run};
 use super::store::{start_lock_for, update};
 
 /// FOR-FR-EHHU, FOR-FR-XJBO, FOR-FR-BIPY: start one `ready` item. The task
@@ -84,13 +85,30 @@ pub fn start_one<R: Runtime>(
 
 /// FOR-FR-OEMA: why an item does not start now, or `None` where it starts.
 fn refusal_of(snapshot: &Snapshot, item_id: &str) -> Option<String> {
+    refusal_unless(snapshot, item_id, |status| status == ItemStatus::Ready)
+}
+
+/// FOR-FR-EMCT: whether an item of this status can be restarted. The work of a
+/// completed run stands, so its item is not.
+fn restartable(status: ItemStatus) -> bool {
+    use ItemStatus as S;
+    matches!(status, S::Ready | S::Running | S::AwaitingAuthor | S::Failed)
+}
+
+/// FOR-FR-OEMA, FOR-FR-EMCT: the reason that keeps an item from a start: the
+/// pause, a status that `startable` does not take, or the cost gate.
+fn refusal_unless(
+    snapshot: &Snapshot,
+    item_id: &str,
+    startable: impl Fn(ItemStatus) -> bool,
+) -> Option<String> {
     if snapshot.store.pause.is_some() {
         return Some(ERR_PAUSED.to_string());
     }
     let Some(status) = snapshot.view.status(item_id) else {
         return Some(ERR_UNKNOWN_ITEM.to_string());
     };
-    if status != ItemStatus::Ready {
+    if !startable(status) {
         return Some(status.as_str().to_string());
     }
     if snapshot.gated.contains(item_id) {
@@ -193,6 +211,41 @@ pub fn start_factory_runs_impl<R: Runtime>(
         "refused" => result.refused.len(),
     });
     Ok(result)
+}
+
+/// FOR-FR-EMCT, FOR-FR-AQZL: `restart_factory_item(item_id)`. The start lock is
+/// held over the discard and the start, so the orchestrator does not start the
+/// item in between. Answers the new run id.
+pub fn restart_item_impl<R: Runtime>(
+    app: &AppHandle<R>,
+    buffer: &'static LogBuffer,
+    effects: &dyn FactoryEffects<R>,
+    item_id: &str,
+) -> Result<String, FactoryError> {
+    let op = Op::start(app, buffer, "restart_factory_item");
+    let run = || {
+        let home = super::store::home(app)?;
+        let lock = start_lock_for(&home.project_key);
+        let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
+        let snapshot = Snapshot::take(app, effects)?;
+        if let Some(reason) = refusal_unless(&snapshot, item_id, restartable) {
+            return Err(FactoryError::passed_on(&reason));
+        }
+        let old = latest_run(&snapshot.store, item_id, &snapshot.runs)
+            .filter(|(_, run)| {
+                !matches!(run.state, GraduationRunState::Completed | GraduationRunState::Discarded)
+            })
+            .map(|(id, _)| id.to_string());
+        if let Some(run_id) = &old {
+            effects.discard_run(app, run_id)?;
+        }
+        start_one(app, effects, &snapshot, item_id).map(|run_id| (run_id, old.is_some()))
+    };
+    let (run_id, discarded) = run().map_err(|e| op.refuse(e))?;
+    op.done(crate::log_fields! {
+        "item_id" => item_id, "run_id" => &run_id, "discarded" => discarded
+    });
+    Ok(run_id)
 }
 
 /// FOR-FR-KOML, FOR-FR-RGWB: start what the orchestrator starts by itself:

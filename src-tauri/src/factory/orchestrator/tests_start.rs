@@ -6,7 +6,7 @@ use super::model::{Hold, ItemStatus, QueueStep, Refused};
 use super::ops_control::{apply_impl, get_state_impl, pause_impl, preview_impl, set_autonomy_impl};
 use super::ops_items::{approve_impl, link_change_request_impl};
 use super::recompute::{end_pass, recompute_impl, request_pass, touches_plan, PassState};
-use super::start::{start_due, start_factory_runs_impl};
+use super::start::{restart_item_impl, start_due, start_factory_runs_impl};
 use super::store::{home, load};
 use super::tests_fake::{flow_harness, FakeEffects, FLOW};
 use crate::delivery::github::tests::fake::Harness;
@@ -87,6 +87,51 @@ fn a_new_start_keeps_the_task_branch() {
     assert_eq!(fx.calls(), ["branch t1", "change c-t1 on s-t1-1", "change c-t1 on s-t1-1"]);
     let state = load(&home(&app).unwrap()).unwrap();
     assert_eq!(state.task("t1").unwrap().runs, ["run-1", "run-2"]);
+}
+
+// FOR-FR-EMCT, FOR-FR-BIPY, FOR-FR-AQZL: a restart discards the latest run and
+// starts a new one on the same task branch, in the same record. The work of a
+// completed run stands, so its item is refused, and a refusal discards nothing.
+#[test]
+fn a_restart_replaces_the_latest_run_on_the_same_branch() {
+    for (state, discards) in
+        [(S::Failed, true), (S::Working, true), (S::AwaitingAuthor, true), (S::Discarded, false)]
+    {
+        let h = flow_harness();
+        let fx = FakeEffects::default();
+        ready(&h, &fx);
+        let app = h.handle();
+        start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into()], vec![]).unwrap();
+        fx.set_run("run-1", state);
+        assert_eq!(restart_item_impl(&app, &BUFFER, &fx, "t1").unwrap(), "run-2", "{state:?}");
+        let mut calls = vec!["branch t1", "change c-t1 on s-t1-1"];
+        calls.extend(discards.then_some("discard run-1"));
+        calls.push("change c-t1 on s-t1-1");
+        assert_eq!(fx.calls(), calls, "{state:?}");
+        let store = load(&home(&app).unwrap()).unwrap();
+        assert_eq!(store.task("t1").unwrap().runs, ["run-1", "run-2"]);
+        assert_eq!(status(&h, &fx, "t1"), ItemStatus::Running);
+    }
+
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into()], vec![]).unwrap();
+    let count = fx.calls().len();
+    let code = |id: &str| restart_item_impl(&app, &BUFFER, &fx, id).unwrap_err().code;
+    fx.set_run("run-1", S::Completed);
+    assert_eq!(code("t1"), "awaiting_merge");
+    assert_eq!(code("t2"), "waiting");
+    assert_eq!(code("zz"), "unknown_item");
+    fx.set_run("run-1", S::Failed);
+    pause_impl(&app, &BUFFER, &fx, PauseReason::Author).unwrap();
+    assert_eq!(code("t1"), "paused");
+    assert_eq!(fx.calls().len(), count, "a refusal discards nothing");
+    crate::factory::orchestrator::ops_control::resume_impl(&app, &BUFFER, &fx).unwrap();
+    *fx.refuse_start.lock().unwrap() = Some("draft_locked".into());
+    assert_eq!(code("t1"), "draft_locked");
+    assert_eq!(status(&h, &fx, "t1"), ItemStatus::Ready, "the old run stays discarded");
 }
 
 // FOR-FR-OEMA, FOR-FR-QJMR: while paused, each item is refused with `paused`.

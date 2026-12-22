@@ -59,6 +59,7 @@ mod live_index;
 mod live_permissions;
 mod log_read_command;
 mod log_reads;
+mod log_rows;
 mod logs;
 mod loop_account;
 mod loop_claims;
@@ -751,6 +752,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                     channel,
                     kind,
                     summary: summary.to_string(),
+                    ..Default::default()
                 }) {
                     durable_failure = Some(failure);
                 }

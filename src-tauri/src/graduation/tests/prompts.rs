@@ -490,6 +490,27 @@ fn the_work_instructions_record_the_full_checks_once() {
     }
 }
 
+// GRL-FR-GLWY, GRL-FR-TYCS: a full check reports its own exit status, and each
+// shell command has a description that the author reads in the log.
+#[test]
+fn the_work_instructions_let_the_author_see_what_a_command_did() {
+    for (name, source) in prompt_sources() {
+        if !matches!(name, "work.md" | "merge-work.md") {
+            continue;
+        }
+        let text = crate::prompts::instruction_text(source);
+        for needed in [
+            "set -o pipefail; <command> 2>&1 | tee .synthesis-checks/logs/<name>.log",
+            "Put no other command after the check in the same call",
+            "such as `head`",
+            "**Give each shell command a short description**",
+        ] {
+            assert!(text.contains(needed), "{name} does not say `{needed}`");
+        }
+        assert!(!text.contains("PIPESTATUS"), "{name} reads the status in a second command");
+    }
+}
+
 // GRL-FR-CNMP: the two work instructions add the entry of each check as soon as
 // it ends, record a check that did not end as not finished, and keep one entry
 // for each check.

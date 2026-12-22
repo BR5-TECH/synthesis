@@ -54,7 +54,9 @@ fn work_output(fx: &Fixture, run: &GraduationRun, texts: &[&str]) {
                         channel: "stdout",
                         kind: "message",
                         summary: text.to_string(),
+                        ..Default::default()
                     },
+                    None,
                 )
                 .expect("a safe kind")
             })

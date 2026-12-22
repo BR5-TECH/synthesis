@@ -587,6 +587,7 @@ fn a_partial_final_line_in_the_activity_stream_is_cut_as_well() {
         channel: "stdout",
         kind: "message",
         summary: "after the repair".to_string(),
+        ..Default::default()
     };
     logs::append_activity_records(
         &fx.app,
@@ -597,6 +598,7 @@ fn a_partial_final_line_in_the_activity_stream_is_cut_as_well() {
             GraduationLogProducer::WorkTurn,
             Some(run.pass()),
             &activity,
+            None,
         )
         .expect("a safe kind")],
     )

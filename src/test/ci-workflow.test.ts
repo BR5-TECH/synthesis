@@ -532,6 +532,31 @@ describe("CIP-FR-13 and CIP-FR-20 Rust lane caching", () => {
   });
 });
 
+describe("CIP-FR-JXQD the cache of the backend lane comes from main", () => {
+  const warm = workflowsByFile.get("rust-cache.yml");
+  // A different step, variable, or job id gives a different key or a different
+  // build. Each pull request then compiles every dependency, and no check fails.
+  it("prepares the build with the steps, the variables, and the job id of the lane", () => {
+    expect(triggersOf(warm).push).toEqual({ branches: ["main"] });
+    expect(warm.env).toEqual(workflow.env);
+    const before = stepsOf("backend").slice(
+      0,
+      stepsOf("backend").findIndex((step) => step.name === "Cargo fmt"),
+    );
+    const plain = (steps: Step[]) =>
+      steps.map(({ id, ...step }) =>
+        step.uses?.startsWith("Swatinem/")
+          ? { uses: step.uses, with: { ...step.with, "save-if": undefined } }
+          : { id, ...step },
+      );
+    expect(plain(warm.jobs.backend.steps.slice(0, -1))).toEqual(plain(before));
+  });
+
+  it("only the workflow of main saves it", () => {
+    expect(cacheStepOf("backend")?.with?.["save-if"]).toBe(false);
+  });
+});
+
 describe("CIP-FR-MRCZ microsandbox runtime cache", () => {
   const steps = stepsOf("backend");
   const runtimeCache = steps.findIndex((step) => /^actions\/cache@/.test(step.uses ?? ""));

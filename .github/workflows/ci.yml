@@ -139,6 +139,10 @@ jobs:
         with:
           workspaces: src-tauri
           key: ${{ hashFiles('src-tauri/rust-toolchain.toml') }}
+          # CIP-FR-JXQD: rust-cache.yml saves this cache on `main`, where every
+          # pull request can read it. A cache that a pull request saves is
+          # readable by that one only, and it pushes the others out of the limit.
+          save-if: false
 
       # CIP-FR-MRCZ: the build of `microsandbox` downloads its runtime archive
       # from GitHub releases into the target profile folder, and that download

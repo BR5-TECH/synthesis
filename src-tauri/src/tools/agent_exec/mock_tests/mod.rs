@@ -29,9 +29,8 @@
 //! host user's (EAC-FR-14). The *complete ordered* vector is asserted against
 //! the in-process double in `tests.rs`, where those two are knowable.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::{Arc, Mutex as StdMutex, OnceLock};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use serde_json::json;
@@ -40,51 +39,11 @@ use serde_json::json;
 // a second set here would let the two drift, and the point of this file is that
 // the *same* production path is driven a different way.
 use super::*;
+use crate::tools::agent_exec::mock_binary::mock_binary;
 
 mod boundary;
 mod claude_turns;
 mod codex_turns;
-
-// ---------------------------------------------------------------------------
-// Locating the mock
-// ---------------------------------------------------------------------------
-
-/// The mock is its own crate with its own `Cargo.lock` and its own `target/`
-/// (ACM-FR-01), so `CARGO_BIN_EXE_` cannot reach it. It is located at the path
-/// ACM-FR-02 documents and built if it is not there yet.
-///
-/// Built rather than skipped: a test that quietly does nothing when its double
-/// is missing reports success for a run that verified nothing, and the `mock`
-/// CI lane would never catch it because that lane does not run this suite.
-fn mock_binary() -> &'static Path {
-    static PATH: OnceLock<PathBuf> = OnceLock::new();
-    PATH.get_or_init(|| {
-        let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .expect("the repository root")
-            .join("tools/agentic-cli-mock");
-        let manifest = crate_dir.join("Cargo.toml");
-        let binary = crate_dir
-            .join("target/debug")
-            .join(format!("agentic-cli-mock{}", std::env::consts::EXE_SUFFIX));
-
-        if !binary.exists() {
-            let built = Command::new(env!("CARGO"))
-                .args(["build", "--manifest-path"])
-                .arg(&manifest)
-                .status()
-                .expect("cargo is on PATH");
-            assert!(built.success(), "failed to build agentic-cli-mock");
-        }
-        assert!(
-            binary.exists(),
-            "agentic-cli-mock is not at the path ACM-FR-02 documents: {}",
-            binary.display()
-        );
-        binary
-    })
-    .as_path()
-}
 
 /// A scenario file on disk, kept alive for the length of a test.
 struct Scenario {

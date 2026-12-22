@@ -36,7 +36,7 @@ needs none of the system libraries the application links against.
 Its tests:
 
 ```sh
-cd tools/agentic-cli-mock && cargo check && cargo nextest run
+cd tools/agentic-cli-mock && cargo clippy --locked --all-targets -- -D warnings && cargo nextest run
 ```
 
 ## Invoke

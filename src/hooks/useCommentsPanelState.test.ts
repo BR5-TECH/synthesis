@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The Comments panel's filter text (`CMP-comments-panel.md` CMP-FR-15).
  *

@@ -281,8 +281,8 @@ function stillTheRests() {
 }
 
 describe("File menu wiring (SNV-FR-23..26)", () => {
-  it("subscribes to every File-menu event exactly once on mount", async () => {
-    render(<App />);
+  it("subscribes to every File-menu event exactly once on mount, and detaches on unmount", async () => {
+    const { unmount } = render(<App />);
     await screen.findByText("acme");
     await waitFor(() => {
       expect(listeners["menu:new-file"]).toBeTypeOf("function");
@@ -327,19 +327,9 @@ describe("File menu wiring (SNV-FR-23..26)", () => {
       // DGN-FR-LJMU: Help -> Diagnostics.
       "menu:diagnostics",
     ]);
-  });
 
-  it("detaches its menu listeners on unmount", async () => {
-    const { unmount } = render(<App />);
-    await waitFor(() => {
-      expect(
-        Object.keys(listeners).filter((e) => e.startsWith("menu:")),
-      ).toHaveLength(16);
-    });
     unmount();
-    // The effect cleanup calls each captured unlisten fn, which the mock uses to
-    // delete its event key — so no listener survives the unmount (no leak). A
-    // hook that unlistens when its subscription promise settles does so a
+    // A hook that unlistens when its subscription promise settles does so a
     // moment after the unmount, so the test waits for that state.
     await waitFor(() => expect(listeners).toEqual({}));
   });
@@ -359,85 +349,47 @@ describe("File menu wiring (SNV-FR-23..26)", () => {
     vi.restoreAllMocks();
   });
 
-  it("NFW-FR-06, NTA-FR-07, SNV-FR-24 / NFI-FR-06: New File opens the New File modal with the location at the project root", async () => {
+  it("NFI-FR-06, NFW-FR-06, NTA-FR-07, SNV-FR-24: New File, New Folder, and New Artifact each open their own window at the project root, and create nothing", async () => {
     render(<App />);
     await enterIde();
+    const onlyDialog = async (title: string) => {
+      await waitFor(() => {
+        const open = screen.getAllByRole("dialog");
+        expect(open).toHaveLength(1);
+        expect(within(open[0]).getByText(title)).toBeInTheDocument();
+      });
+      return within(screen.getByRole("dialog"));
+    };
 
     await fireMenu("menu:new-file");
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("New File")).toBeInTheDocument();
-    // NFI-FR-06: the File-menu flow starts at the project root with an empty name.
-    expect(within(dialog).getByLabelText("Location")).toHaveValue("");
-    expect(within(dialog).getByLabelText("Name")).toHaveValue("");
+    const file = await onlyDialog("New File");
+    expect(file.getByLabelText("Location")).toHaveValue("");
+    expect(file.getByLabelText("Name")).toHaveValue("");
     // NFI-FR-03: nothing a plain file has no use for.
-    expect(within(dialog).queryByLabelText("Artifact Type")).not.toBeInTheDocument();
-    expect(within(dialog).queryByLabelText("Content")).not.toBeInTheDocument();
-    expect(within(dialog).queryByText("AI prompt")).not.toBeInTheDocument();
-    // Opening it invokes no creation call — the window only collects inputs.
+    expect(file.queryByLabelText("Artifact Type")).not.toBeInTheDocument();
+    expect(file.queryByLabelText("Content")).not.toBeInTheDocument();
+    expect(file.queryByText("AI prompt")).not.toBeInTheDocument();
     expect(invokeMock.mock.calls.some((c) => c[0] === "create_file")).toBe(false);
-  });
-
-  // NTA-FR-01, NFI-FR-01 / SNV-FR-56: the single-overlay invariant, in both directions.
-  // New Artifact is deliberately absent from it — it is a tab, not an overlay
-  // (NAW-FR-01), and SNV-FR-56 covers that it neither closes one nor is closed
-  // by one.
-  it("NTA-FR-01, NFI-FR-01: opening New File closes the New Folder window, and vice versa", async () => {
-    render(<App />);
-    await enterIde();
-
-    await fireMenu("menu:new-file");
-    let dialogs = screen.getAllByRole("dialog");
-    expect(dialogs).toHaveLength(1);
-    expect(within(dialogs[0]).getByText("New File")).toBeInTheDocument();
 
     await fireMenu("menu:new-folder");
-    dialogs = screen.getAllByRole("dialog");
-    expect(dialogs).toHaveLength(1);
-    expect(within(dialogs[0]).getByText("New Folder")).toBeInTheDocument();
-    expect(screen.queryByText("New File")).not.toBeInTheDocument();
-  });
+    const folder = await onlyDialog("New Folder");
+    expect(folder.getByLabelText("Parent Folder")).toHaveValue("");
+    expect(folder.getByLabelText("Name")).toHaveValue("");
+    expect(folder.getByLabelText("Artifact Type")).toHaveValue("");
 
-  // NFI-FR-09, NFI-FR-10 / NFI-FR-11, ESH-FR-ATDS, LIB-FR-18 / NFI-FR-12: confirming creates the file, closes the
-  // window, opens the new file in an Editor tab, and reveals it in the Library.
-  it("NFI-FR-09, NFI-FR-10/10: creating an untyped file opens it in an Editor tab and closes the window", async () => {
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === "create_file") {
-        // An untyped plain file: the backend recorded no assignment and nothing
-        // classifies `package.json` (NFI-FR-11).
-        return {
-          id: "package.json",
-          name: "package.json",
-          path: "package.json",
-          nodeKind: "file",
-        };
-      }
-      return defaultInvoke(cmd, args);
-    });
-    render(<App />);
-    await enterIde();
-
-    await fireMenu("menu:new-file");
-    const dialog = await screen.findByRole("dialog");
-    await userEvent.type(within(dialog).getByLabelText("Name"), "package.json");
-    await userEvent.click(within(dialog).getByText("Create"));
-
-    // NFI-FR-09: the creation call carries the inputs; an unset location is null.
-    await waitFor(() =>
-      expect(invokeMock).toHaveBeenCalledWith("create_file", {
-        location: null,
-        name: "package.json",
-      }),
+    await fireMenu("menu:new-artifact");
+    const artifact = await onlyDialog("New Artifact");
+    expect(artifact.getByLabelText(/^Location/)).toHaveValue("");
+    expect(artifact.getByLabelText(/^Name/)).toHaveValue("");
+    expect(artifact.getByLabelText(/^Artifact Type/)).toHaveValue("");
+    // NTA-FR-14: no draft, and no New Artifact tab. The Drafts panel alone
+    // creates a draft (DRP-FR-06, DRP-FR-26).
+    expect(invokeMock.mock.calls.some((c) => c[0] === "create_draft")).toBe(
+      false,
     );
-    // NFI-FR-09: the window closes on success.
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-    // NFI-FR-12: the new file opens in a tab — an Editor tab, since it resolves
-    // to no artifact type (ESH-FR-ATDS).
-    const tabstrip = screen.getByTestId("tabstrip");
-    await waitFor(() =>
-      expect(within(tabstrip).getByText("package.json")).toBeInTheDocument(),
-    );
+    expect(
+      screen.queryByRole("button", { name: "Change actions" }),
+    ).not.toBeInTheDocument();
   });
 
   // NFI-FR-14: a rejected creation keeps the window open with its
@@ -469,47 +421,7 @@ describe("File menu wiring (SNV-FR-23..26)", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("NFI-FR-06, NTA-FR-07, SNV-FR-24 / NFW-FR-06: New Folder opens the New Folder modal with the parent at the project root", async () => {
-    render(<App />);
-    await enterIde();
-
-    await fireMenu("menu:new-folder");
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("New Folder")).toBeInTheDocument();
-    // NFW-FR-06: the File-menu flow starts at the project root, with the name
-    // empty and the artifact type unset.
-    expect(within(dialog).getByLabelText("Parent Folder")).toHaveValue("");
-    expect(within(dialog).getByLabelText("Name")).toHaveValue("");
-    expect(within(dialog).getByLabelText("Artifact Type")).toHaveValue("");
-  });
-
-  // NFI-FR-06, NFW-FR-06, SNV-FR-24 / NTA-FR-07: New Artifact opens the typed-artifact modal with its
-  // location at the project root and its artifact type unchosen. No New
-  // Artifact tab is opened and no draft is created — a draft is created in the
-  // Drafts panel alone (DRP-FR-06, DRP-FR-26), so the three File-menu creation
-  // items are three modals.
-  it("NFI-FR-06, NFW-FR-06, NTA-FR-07, SNV-FR-24: New Artifact opens the typed-artifact modal and creates no draft", async () => {
-    render(<App />);
-    await enterIde();
-
-    await fireMenu("menu:new-artifact");
-
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("New Artifact")).toBeInTheDocument();
-    // NTA-FR-07: the project root, an empty name, and no type chosen.
-    expect(within(dialog).getByLabelText(/^Location/)).toHaveValue("");
-    expect(within(dialog).getByLabelText(/^Name/)).toHaveValue("");
-    expect(within(dialog).getByLabelText(/^Artifact Type/)).toHaveValue("");
-    // NTA-FR-14: no draft, and no tab of the New Artifact kind.
-    expect(invokeMock.mock.calls.some((c) => c[0] === "create_draft")).toBe(
-      false,
-    );
-    expect(
-      screen.queryByRole("button", { name: "Change actions" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("OVW-FR-02, PST-FR-14, ASC-FR-14, SNV-FR-25: Close project returns to the Project picker", async () => {
+  it("OVW-FR-02, PST-FR-14, ASC-FR-14, SNV-FR-25: Close project returns to the Project picker and tears the backend down", async () => {
     render(<App />);
     await enterIde();
     // Precondition: the IDE shell is mounted (the activity bar exists).
@@ -524,17 +436,8 @@ describe("File menu wiring (SNV-FR-23..26)", () => {
     expect(
       screen.queryByRole("button", { name: "Settings" }),
     ).not.toBeInTheDocument();
-  });
-
-  // SNV-FR-25 / EDT-FR-33: the backend teardown is now driven from here, AFTER
-  // the frontend has had its chance to write pending Editor changes — a closed
-  // project has no root, so a write attempted after it would fail.
-  it("OVW-FR-02, PST-FR-14, ASC-FR-14, SNV-FR-25: Close project drives the backend teardown from the frontend", async () => {
-    render(<App />);
-    await enterIde();
-
-    await fireMenu("menu:close-project");
-
+    // SNV-FR-25 / EDT-FR-33: the frontend drives the teardown, after it had the
+    // chance to write the pending Editor changes.
     await waitFor(() =>
       expect(invokeMock.mock.calls.some((c) => c[0] === "close_project")).toBe(true),
     );
@@ -557,7 +460,7 @@ describe("File menu wiring (SNV-FR-23..26)", () => {
   // nothing edited — neither Save nor Save All has anything to act on, and the
   // shell says so to the native menu. A greyed item is what makes its
   // accelerator inert, so this is also what makes ⌘S a no-op here.
-  it("SNV-FR-28, DFV-FR-05/29: reports both save items greyed out while nothing is unsaved", async () => {
+  it("SNV-FR-28, DFV-FR-05/29: reports both save items greyed out and writes nothing while nothing is unsaved", async () => {
     render(<App />);
     await enterIde();
 
@@ -576,20 +479,11 @@ describe("File menu wiring (SNV-FR-23..26)", () => {
     expect(
       states.every((s) => s && !(s as { saveAll: boolean }).saveAll),
     ).toBe(true);
-  });
 
-  // SNV-FR-28: with nothing unsaved, neither channel writes.
-  it("Save and Save All write nothing while nothing is unsaved", async () => {
-    render(<App />);
-    await enterIde();
-
+    // An item that comes anyway writes nothing, and the shell stays mounted.
     await fireMenu("menu:save");
     await fireMenu("menu:save-all");
-
-    expect(
-      invokeMock.mock.calls.some((c) => c[0] === "save_artifact_contents"),
-    ).toBe(false);
-    // The shell is still mounted — neither handler threw.
+    expect(savedIds()).toEqual([]);
     expect(
       screen.getByRole("button", { name: "Settings" }),
     ).toBeInTheDocument();
@@ -653,37 +547,7 @@ describe("File menu wiring (SNV-FR-23..26)", () => {
     expect(savedIds()).toEqual(["a.md"]);
   });
 
-  it("SNV-FR-27: Close project from OS full-screen leaves full-screen before showing the picker", async () => {
-    // The shared main window is in native full-screen when the project closes.
-    isFullscreenMock.mockResolvedValue(true);
-
-    render(<App />);
-    await enterIde();
-    // Ignore any chrome calls from the startup picker mount; we assert only the
-    // exit triggered by the close → picker re-show.
-    setFullscreenMock.mockClear();
-
-    await fireMenu("menu:close-project");
-
-    // The picker reclaims the window and exits full-screen (SNV-FR-27) before it
-    // is shown as a normal, fixed-size, centered window.
-    await waitFor(() =>
-      expect(setFullscreenMock).toHaveBeenCalledWith(false),
-    );
-    expect(await screen.findByTestId("picker-left")).toBeInTheDocument();
-
-    // SNV-FR-27: and the persisted preference is left SET. Exiting
-    // here is a rule about how the picker is presented, not a decision by the
-    // user to stop working full-screen — if the shell's resize listener wrote
-    // `false` on the way past, Close project → reopen would silently drop the
-    // user out of full-screen and the feature would be dead for anyone who
-    // uses Close project.
-    expect(
-      invokeMock.mock.calls.filter((c) => c[0] === "save_app_preferences"),
-    ).toHaveLength(0);
-  });
-
-  it("SNV-FR-27, SNV-FR-39: reopening after a full-screen Close project mounts full-screen again", async () => {
+  it("SNV-FR-27, SNV-FR-39: a full-screen Close project leaves full-screen for the picker and keeps the preference, so a reopening mounts full-screen again", async () => {
     // The user worked full-screen, so the preference is persisted set — that is
     // what must survive the trip through the picker (SNV-FR-27).
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
@@ -695,8 +559,18 @@ describe("File menu wiring (SNV-FR-23..26)", () => {
 
     render(<App />);
     await enterIde();
+    // Ignore the chrome calls of the startup picker.
+    setFullscreenMock.mockClear();
     await fireMenu("menu:close-project");
+    // The picker is a normal, fixed-size, centered window (SNV-FR-27).
+    await waitFor(() =>
+      expect(setFullscreenMock).toHaveBeenCalledWith(false),
+    );
     expect(await screen.findByTestId("picker-left")).toBeInTheDocument();
+    // That exit is not a decision of the user, so the preference stays set.
+    expect(
+      invokeMock.mock.calls.filter((c) => c[0] === "save_app_preferences"),
+    ).toHaveLength(0);
 
     // The window is windowed now that the picker has it.
     isFullscreenMock.mockResolvedValue(false);

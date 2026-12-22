@@ -208,7 +208,7 @@ const activeLabel = () =>
 const row = (name: RegExp) => screen.getByRole("treeitem", { name });
 
 describe("DPN-FR-KYSK: the toggle and the panel in the shell", () => {
-  it("DPN-FR-KYSK, SNV-FR-UCJH, SNV-FR-44: the Documents toggle sits immediately after Project in the leading cluster", async () => {
+  it("DPN-FR-KYSK, SNV-FR-UCJH, SNV-FR-44, SNV-FR-45, SNV-FR-49, OVW-FR-05, OVW-FR-06, TAB-FR-03: the Documents toggle is second in the leading cluster and not the first surface, and it shows and hides the panel with the documents of the collection, with no tab", async () => {
     render(<App />);
     await enterIde();
     const leading = document.querySelector(".activity-bar__cluster") as HTMLElement;
@@ -216,61 +216,44 @@ describe("DPN-FR-KYSK: the toggle and the panel in the shell", () => {
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label"));
     expect(names.slice(0, 3)).toEqual(["Project", "Documents", "Notes"]);
-  });
-
-  it("DPN-FR-KYSK, OVW-FR-05: Documents is not the surface selected when a project opens, the Project panel is", async () => {
-    render(<App />);
-    await enterIde();
+    // OVW-FR-05: the Project panel is the surface of a project that opens.
     expect(screen.getByRole("button", { name: "Project" })).toHaveAttribute("data-active", "true");
     expect(toggle()).toHaveAttribute("data-active", "false");
     expect(screen.queryByRole("tree", { name: "Documents" })).toBeNull();
-  });
+    const before = tabLabels();
 
-  it("DPN-FR-KYSK, SNV-FR-45: activating the toggle shows the panel, and activating it again hides the panel", async () => {
-    render(<App />);
-    await enterIde();
     await openDocumentsPanel();
     expect(toggle()).toHaveAttribute("data-active", "true");
     expect(screen.getByRole("heading", { name: "Selected sources" })).toBeInTheDocument();
     expect(document.querySelector(".vpanel .documents-panel")).not.toBeNull();
+    for (const name of ["notes.md", "manual.pdf", "plain.txt"]) {
+      expect(screen.getByText(name)).toBeInTheDocument();
+    }
+    // TAB-FR-03: a vertical-panel surface adds nothing to the strip.
+    expect(tabLabels()).toEqual(before);
+    expect(tabLabels()).not.toContain("Documents");
+
     await userEvent.click(toggle());
     expect(document.querySelector(".vpanel")).toBeNull();
     expect(toggle()).toHaveAttribute("data-active", "false");
     await userEvent.click(toggle());
     expect(await screen.findByRole("tree", { name: "Documents" })).toBeInTheDocument();
-  });
 
-  it("TAB-FR-03, OVW-FR-06: the Documents panel is a vertical-panel surface and not a tab, so showing it adds nothing to the strip", async () => {
-    render(<App />);
-    await enterIde();
-    const before = tabLabels();
-    await openDocumentsPanel();
-    expect(tabLabels()).toEqual(before);
-    expect(tabLabels()).not.toContain("Documents");
-  });
-
-  it("DPN-FR-KYSK, SNV-FR-49: the tooltip of the toggle is Documents", async () => {
-    render(<App />);
-    await enterIde();
-    await act(async () => toggle().focus());
+    // SNV-FR-49.
+    await act(async () => {
+      toggle().blur();
+      toggle().focus();
+    });
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Documents");
-  });
-
-  it("DPN-FR-KYSK: the panel renders in the vertical panel with the documents of the collection", async () => {
-    render(<App />);
-    await enterIde();
-    await openDocumentsPanel();
-    expect(screen.getByText("notes.md")).toBeInTheDocument();
-    expect(screen.getByText("manual.pdf")).toBeInTheDocument();
-    expect(screen.getByText("plain.txt")).toBeInTheDocument();
   });
 });
 
 describe("DPN-FR-CDFO, OVW-FR-VYPG: opening documents", () => {
-  it("DPN-FR-CDFO, OVW-FR-VYPG, TAB-FR-LKCT, DTV-FR-MICG: a Markdown document opens in a Document tab with the real viewer, and not in an Editor", async () => {
+  it("DPN-FR-CDFO, OVW-FR-VYPG, TAB-FR-LKCT, DTV-FR-MICG, DTV-FR-UGVG, PDV-FR-IWDK: Markdown and text open in a Document tab and a PDF in a PDF Viewer tab, each with the real viewer, the file name as the label, and the full path as the tooltip", async () => {
     render(<App />);
     await enterIde();
     await openDocumentsPanel();
+
     await userEvent.click(row(/notes\.md/));
     expect(await screen.findByTestId("document-text-viewer")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { level: 1, name: "Notes heading" })).toBeInTheDocument();
@@ -282,22 +265,16 @@ describe("DPN-FR-CDFO, OVW-FR-VYPG: opening documents", () => {
     ).toBe(true);
     expect(invokeMock.mock.calls.some((c) => c[0] === "load_artifact_contents_by_id")).toBe(false);
     expect(invokeMock).toHaveBeenCalledWith("read_document", { id: MD.id });
-  });
 
-  it("DPN-FR-CDFO, OVW-FR-VYPG, TAB-FR-LKCT: a text document opens in a Document tab in its source view, with no switch", async () => {
-    render(<App />);
-    await enterIde();
-    await openDocumentsPanel();
+    // A text document opens in its source view, with no switch.
     await userEvent.click(row(/plain\.txt/));
-    const source = (await screen.findByRole("textbox", { name: "Source" })) as HTMLTextAreaElement;
-    expect(source.value).toBe("plain text body");
+    await waitFor(() =>
+      expect((screen.getByRole("textbox", { name: "Source" }) as HTMLTextAreaElement).value).toBe(
+        "plain text body",
+      ),
+    );
     expect(within(screen.getByTestId("document-text-viewer")).queryByTestId("editor-mode-toggle")).toBeNull();
-  });
 
-  it("DPN-FR-CDFO, OVW-FR-VYPG, PDV-FR-IWDK: a PDF document opens in a PDF Viewer tab with the real viewer", async () => {
-    render(<App />);
-    await enterIde();
-    await openDocumentsPanel();
     await userEvent.click(row(/manual\.pdf/));
     expect(await screen.findByTestId("pdf-viewer")).toBeInTheDocument();
     expect(await screen.findByRole("textbox", { name: "Page number" })).toHaveValue("1");
@@ -306,62 +283,14 @@ describe("DPN-FR-CDFO, OVW-FR-VYPG: opening documents", () => {
     );
     expect(activeLabel()).toBe("manual.pdf");
     expect(invokeMock).toHaveBeenCalledWith("read_document_pdf", { id: PDF.id });
-  });
 
-  it("DTV-FR-UGVG, PDV-FR-IWDK: the tab label is the file name and the tooltip is the full path", async () => {
-    render(<App />);
-    await enterIde();
-    await openDocumentsPanel();
-    await userEvent.click(row(/notes\.md/));
-    await userEvent.click(row(/manual\.pdf/));
     expect(tabNamed("notes.md")).toHaveAttribute("title", "/refs/specs/notes.md");
     expect(tabNamed("manual.pdf")).toHaveAttribute("title", "/refs/manual.pdf");
     expect(tabNamed("manual.pdf").querySelector("[data-icon='pdf']")).not.toBeNull();
     expect(tabNamed("notes.md").querySelector("[data-icon='document']")).not.toBeNull();
   });
 
-  it("TAB-FR-QXRF, DTV-FR-UGVG, PDV-FR-IWDK: reopening a document focuses its tab and opens no second one", async () => {
-    render(<App />);
-    await enterIde();
-    await openDocumentsPanel();
-    await userEvent.click(row(/notes\.md/));
-    await userEvent.click(row(/manual\.pdf/));
-    expect(activeLabel()).toBe("manual.pdf");
-    const before = tabs().length;
-    await userEvent.click(row(/notes\.md/));
-    expect(tabs()).toHaveLength(before);
-    expect(activeLabel()).toBe("notes.md");
-    expect(await screen.findByTestId("document-text-viewer")).toBeInTheDocument();
-    await userEvent.click(row(/manual\.pdf/));
-    expect(tabs()).toHaveLength(before);
-    expect(activeLabel()).toBe("manual.pdf");
-    expect(tabLabels().filter((l) => l === "notes.md")).toHaveLength(1);
-  });
-
-  it("TAB-FR-QXRF: opening with Enter from the keyboard focuses the same tab", async () => {
-    render(<App />);
-    await enterIde();
-    await openDocumentsPanel();
-    await userEvent.click(row(/notes\.md/));
-    await userEvent.click(row(/plain\.txt/));
-    await act(async () => screen.getByRole("tree", { name: "Documents" }).focus());
-    await userEvent.click(row(/notes\.md/));
-    expect(activeLabel()).toBe("notes.md");
-    expect(tabLabels().filter((l) => l === "notes.md")).toHaveLength(1);
-  });
-
-  it("SNV-FR-66: activating a viewer tab leaves the vertical panel showing the Documents panel as it was", async () => {
-    render(<App />);
-    await enterIde();
-    await openDocumentsPanel();
-    await userEvent.click(row(/notes\.md/));
-    await userEvent.click(tabNamed("Dashboard"));
-    await userEvent.click(tabNamed("notes.md"));
-    expect(screen.getByRole("tree", { name: "Documents" })).toBeInTheDocument();
-    expect(toggle()).toHaveAttribute("data-active", "true");
-  });
-
-  it("SNV-FR-28, TAB-FR-LKCT, DTV-FR-THTI, PDV-FR-INXM: File → Save stays unavailable while a viewer tab is active", async () => {
+  it("TAB-FR-QXRF, DTV-FR-UGVG, PDV-FR-IWDK, SNV-FR-28, SNV-FR-66, TAB-FR-LKCT, DTV-FR-THTI, PDV-FR-INXM: a second opening focuses the tab of the document, the Documents panel stays as it was, and File → Save stays unavailable", async () => {
     render(<App />);
     await enterIde();
     await openDocumentsPanel();
@@ -375,12 +304,29 @@ describe("DPN-FR-CDFO, OVW-FR-VYPG: opening documents", () => {
     await userEvent.click(row(/manual\.pdf/));
     await screen.findByTestId("pdf-viewer");
     expect(lastSaveState()).toEqual({ save: false, saveAll: false });
+    expect(activeLabel()).toBe("manual.pdf");
+
+    const before = tabs().length;
+    await userEvent.click(row(/notes\.md/));
+    expect(tabs()).toHaveLength(before);
+    expect(activeLabel()).toBe("notes.md");
+    expect(await screen.findByTestId("document-text-viewer")).toBeInTheDocument();
+    await userEvent.click(row(/manual\.pdf/));
+    expect(tabs()).toHaveLength(before);
+    expect(activeLabel()).toBe("manual.pdf");
+    expect(tabLabels().filter((l) => l === "notes.md")).toHaveLength(1);
+
+    // SNV-FR-66: a viewer tab has no surface to follow.
+    await userEvent.click(tabNamed("Dashboard"));
+    await userEvent.click(tabNamed("notes.md"));
+    expect(screen.getByRole("tree", { name: "Documents" })).toBeInTheDocument();
+    expect(toggle()).toHaveAttribute("data-active", "true");
     expect(invokeMock.mock.calls.some((c) => /^save_/.test(String(c[0])) && c[0] !== "save_layout_preferences" && c[0] !== "save_app_preferences" && !/panel_state/.test(String(c[0])))).toBe(false);
   });
 });
 
 describe("DPN-FR-ZHEJ, TAB-FR-KUIN: removing a source", () => {
-  it("DPN-FR-ZHEJ, TAB-FR-KUIN, OVW-FR-VYPG: removing the last source of a document closes its viewer tab, with no prompt", async () => {
+  it("DPN-FR-ZHEJ, TAB-FR-KUIN, OVW-FR-VYPG, TAB-FR-15, TAB-FR-ZMGX: removing the last source of a document closes its viewer tab with no prompt and one DEBUG record with no path, and a Dashboard opens when the strip empties", async () => {
     render(<App />);
     await enterIde();
     await openDocumentsPanel();
@@ -396,6 +342,29 @@ describe("DPN-FR-ZHEJ, TAB-FR-KUIN: removing a source", () => {
     expect(activeLabel()).toBe("plain.txt");
     expect(window.confirm).not.toHaveBeenCalled();
     expect(screen.queryByText("notes.md")).toBeNull();
+
+    // TAB-FR-ZMGX: the records carry the document id and no path.
+    const records = () =>
+      invokeMock.mock.calls
+        .filter((c) => c[0] === "append_log_records")
+        .flatMap((c) => (c[1] as { records: Array<Record<string, unknown>> }).records)
+        .filter((r) => (r.fields as { rule?: string } | undefined)?.rule === "TAB-FR-KUIN");
+    await waitFor(() => expect(records()).toHaveLength(2), { timeout: 3000 });
+    const found = records();
+    expect(found.map((r) => r.level)).toEqual(["DEBUG", "DEBUG"]);
+    expect(found.map((r) => (r.fields as Record<string, unknown>).documentId).sort()).toEqual(
+      [MD.id, PDF.id].sort(),
+    );
+    expect(found.map((r) => (r.fields as Record<string, unknown>).tabKind).sort()).toEqual(["document", "pdf"]);
+    expect(JSON.stringify(found)).not.toContain("/refs");
+    expect(JSON.stringify(found)).not.toContain("notes.md");
+
+    // TAB-FR-15: the strip never empties.
+    await userEvent.click(tabNamed("Dashboard").querySelector(".tab__close")!);
+    expect(tabLabels()).toEqual(["plain.txt"]);
+    await userEvent.click(screen.getByRole("button", { name: "Remove /loose/plain.txt" }));
+    await waitFor(() => expect(tabLabels()).toEqual(["Dashboard"]));
+    expect(activeLabel()).toBe("Dashboard");
   });
 
   it("DPN-FR-ZHEJ, TAB-FR-KUIN: a document that another source still includes keeps its tab and stays in the tree", async () => {
@@ -418,42 +387,6 @@ describe("DPN-FR-ZHEJ, TAB-FR-KUIN: removing a source", () => {
     await waitFor(() => expect(tabLabels()).not.toContain("manual.pdf"));
     expect(tabLabels()).toContain("notes.md");
     expect(screen.getByRole("treeitem", { name: /notes\.md/ })).toBeInTheDocument();
-  });
-
-  it("TAB-FR-KUIN, TAB-FR-15: the strip never empties, a Dashboard opens when the closure empties it", async () => {
-    render(<App />);
-    await enterIde();
-    await openDocumentsPanel();
-    await userEvent.click(row(/plain\.txt/));
-    await userEvent.click(tabNamed("Dashboard").querySelector(".tab__close")!);
-    expect(tabLabels()).toEqual(["plain.txt"]);
-    await userEvent.click(screen.getByRole("button", { name: "Remove /loose/plain.txt" }));
-    await waitFor(() => expect(tabLabels()).toEqual(["Dashboard"]));
-    expect(activeLabel()).toBe("Dashboard");
-  });
-
-  it("TAB-FR-ZMGX: each closed viewer tab writes one DEBUG record through append log records, with the document id and no path", async () => {
-    render(<App />);
-    await enterIde();
-    await openDocumentsPanel();
-    await userEvent.click(row(/notes\.md/));
-    await userEvent.click(row(/manual\.pdf/));
-    await userEvent.click(screen.getByRole("button", { name: "Remove /refs" }));
-    const records = async () => {
-      const sent = invokeMock.mock.calls
-        .filter((c) => c[0] === "append_log_records")
-        .flatMap((c) => (c[1] as { records: Array<Record<string, unknown>> }).records);
-      return sent.filter((r) => (r.fields as { rule?: string } | undefined)?.rule === "TAB-FR-KUIN");
-    };
-    await waitFor(async () => expect(await records()).toHaveLength(2), { timeout: 3000 });
-    const found = await records();
-    expect(found.map((r) => r.level)).toEqual(["DEBUG", "DEBUG"]);
-    expect(found.map((r) => (r.fields as Record<string, unknown>).documentId).sort()).toEqual(
-      [MD.id, PDF.id].sort(),
-    );
-    expect(found.map((r) => (r.fields as Record<string, unknown>).tabKind).sort()).toEqual(["document", "pdf"]);
-    expect(JSON.stringify(found)).not.toContain("/refs");
-    expect(JSON.stringify(found)).not.toContain("notes.md");
   });
 });
 
@@ -546,10 +479,18 @@ describe("DTV-FR-SAIG, PDV-FR-YOQS: the open viewer follows the collection", () 
 });
 
 describe("DPN-FR-AREM: the panel's session state in the shell", () => {
-  it("DPN-FR-AREM: the filter text survives a switch to another panel and back, and a change of the active tab", async () => {
+  it("DPN-FR-AREM: the folder state and the filter text survive a switch to another panel and back, and the filter text a change of the active tab", async () => {
     render(<App />);
     await enterIde();
     await openDocumentsPanel();
+    await userEvent.click(row(/^refs/));
+    expect(row(/^refs/)).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(screen.getByRole("button", { name: "Changes" }));
+    await userEvent.click(toggle());
+    expect(await screen.findByRole("treeitem", { name: /^refs/ })).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(row(/^refs/));
+    expect(row(/^refs/)).toHaveAttribute("aria-expanded", "true");
+
     await userEvent.type(screen.getByRole("textbox", { name: "Filter documents" }), "notes");
     await userEvent.click(screen.getByRole("button", { name: "Notes" }));
     await waitFor(() => expect(screen.queryByRole("tree", { name: "Documents" })).toBeNull());
@@ -559,21 +500,10 @@ describe("DPN-FR-AREM: the panel's session state in the shell", () => {
     await userEvent.click(tabNamed("Dashboard"));
     expect(screen.getByRole("textbox", { name: "Filter documents" })).toHaveValue("notes");
   });
-
-  it("DPN-FR-AREM: the folder state survives a switch to another panel", async () => {
-    render(<App />);
-    await enterIde();
-    await openDocumentsPanel();
-    await userEvent.click(row(/^refs/));
-    expect(screen.getByRole("treeitem", { name: /^refs/ })).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(screen.getByRole("button", { name: "Changes" }));
-    await userEvent.click(toggle());
-    expect(await screen.findByRole("treeitem", { name: /^refs/ })).toHaveAttribute("aria-expanded", "false");
-  });
 });
 
 describe("DPN-FR-ZMBQ, SNV-FR-56: the Add documents choice is a floating overlay", () => {
-  it("DPN-FR-ZMBQ, SNV-FR-56: opening the choice closes the tab context menu", async () => {
+  it("DPN-FR-ZMBQ, SNV-FR-56, DPN-FR-FDVO: the choice and the tab context menu close each other, and Files calls the backend pick with mode files", async () => {
     render(<App />);
     await enterIde();
     await openDocumentsPanel();
@@ -582,22 +512,10 @@ describe("DPN-FR-ZMBQ, SNV-FR-56: the Add documents choice is a floating overlay
     await userEvent.click(screen.getByRole("button", { name: "Add documents" }));
     expect(screen.getByRole("menu", { name: "Add documents" })).toBeInTheDocument();
     expect(document.querySelector(".menu--tab")).toBeNull();
-  });
 
-  it("DPN-FR-ZMBQ, SNV-FR-56: opening the tab context menu closes the choice, so one overlay stands at a time", async () => {
-    render(<App />);
-    await enterIde();
-    await openDocumentsPanel();
-    await userEvent.click(screen.getByRole("button", { name: "Add documents" }));
-    expect(screen.getByRole("menu", { name: "Add documents" })).toBeInTheDocument();
     await userEvent.pointer({ keys: "[MouseRight]", target: tabNamed("Dashboard") });
     expect(screen.queryByRole("menu", { name: "Add documents" })).toBeNull();
-  });
 
-  it("DPN-FR-FDVO, DPN-FR-ZMBQ: Files in the shell calls the backend pick with mode files", async () => {
-    render(<App />);
-    await enterIde();
-    await openDocumentsPanel();
     const baseImpl = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
       if (cmd === "pick_document_sources")

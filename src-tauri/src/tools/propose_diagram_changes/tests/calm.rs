@@ -20,12 +20,21 @@ fn with_kind(mut item: DiagramArg, kind: &str) -> DiagramArg {
     item
 }
 
-/// The CALM refusal of `args`, with its place and its error.
+/// The CALM refusal of `args`, with its place and its error. The text of the
+/// refusal names the place, says that the source is not CALM, and carries the
+/// error (PDM-FR-KLQK).
 fn not_calm(f: &Fixture, args: ProposeDiagramChangesArgs) -> (String, usize, usize, bool) {
     let refusal = refused(f, args);
     assert_correctable(&refusal);
+    let text = refusal.to_string();
     match refusal {
-        ToolRefusal::NotValidCalm { error, at, of, update } => (error, at, of, update),
+        ToolRefusal::NotValidCalm { error, at, of, update } => {
+            let place = if update { "Update" } else { "Diagram edit" };
+            assert!(text.starts_with(&format!("{place} {at} of {of}: ")), "{text}");
+            assert!(text.contains("not a CALM document"), "{text}");
+            assert!(text.contains(&error), "{text}");
+            (error, at, of, update)
+        }
         other => panic!("expected a CALM refusal, got {other:?}"),
     }
 }
@@ -154,18 +163,6 @@ fn an_invalid_calm_source_is_refused_with_its_place() {
         assert!(message.starts_with("The JSON does not parse: "), "{message}");
         assert_eq!(at, 1);
     }
-}
-
-// PDM-FR-KLQK: the refusal text names the place, says that the source is not
-// CALM, and carries the error.
-#[test]
-fn the_calm_refusal_text_names_the_place_and_the_error() {
-    let f = Fixture::with_body(Subject::Artifact, MIXED);
-    let refusal = refused(&f, f.args(vec![change(CALM_A, "{\"edges\": []}")]));
-    let text = refusal.to_string();
-    assert!(text.starts_with("Diagram edit 1 of 1: "), "{text}");
-    assert!(text.contains("not a CALM document"), "{text}");
-    assert!(text.contains(CALM_NOT_AN_OBJECT), "{text}");
 }
 
 // PDM-FR-HOQI, PDM-FR-KLQK: the new source is checked by the kind of the fence

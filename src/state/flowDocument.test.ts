@@ -18,6 +18,7 @@ import {
   inLineage,
   innermostContainerAt,
   isAncestor,
+  ITEM_KINDS,
   itemBounds,
   leavesUnder,
   parseFlowDocument,
@@ -25,7 +26,9 @@ import {
   serializeFlowDocument,
   subtreeOf,
   type FlowDocument,
+  type FlowItemKind,
 } from "./flowDocument";
+import shared from "./flowDocument.cases.json";
 import {
   item,
   layoutFor,
@@ -47,6 +50,16 @@ function parseError(body: string): string {
   const r = parseFlowDocument(body);
   if (r.ok) throw new Error("expected a parse error");
   return r.error;
+}
+
+/** One row of the documents that both sides read. */
+interface SharedDocument {
+  name: string;
+  body: string;
+  /** The backend's code, or null for a document that both sides accept. */
+  error: string | null;
+  /** A part of this reader's own message. The backend does not read it. */
+  readerError?: string;
 }
 
 /**
@@ -129,38 +142,22 @@ describe("deserialization (FLO-FR-03 / FLO-FR-04 / FLO-FR-05)", () => {
     expect(parsed("  \n\t ")).toEqual(emptyFlow());
   });
 
-  it("FLO-FR-05, FGV-FR-07: a version 1 or a version 2 document is an unknown version", () => {
-    const body = JSON.stringify({ version: 1, nodes: [], edges: [] });
-    expect(parseError(body)).toMatch(/unknown Flow version 1 \(expected 3\)/);
-    expect(parseError('{"version":2,"items":[],"edges":[]}')).toMatch(
-      /unknown Flow version 2 \(expected 3\)/,
-    );
+  // The backend test reads the same rows (`src-tauri/src/flow_validation/tests.rs`).
+  it("FLO-FR-05: the shared documents are read", () => {
+    expect(shared.documents.length).toBeGreaterThanOrEqual(25);
   });
 
-  it("FLO-FR-05, FGV-FR-07: a document without a version is an unknown version", () => {
-    expect(parseError('{"items":[],"edges":[]}')).toMatch(/unknown Flow version null/);
-  });
-
-  it("FLO-FR-05: a body that is not JSON, or not an object, is an error", () => {
-    expect(parseError("{ not json")).toMatch(/not valid JSON/);
-    expect(parseError("[1, 2]")).toMatch(/expected an object/);
-  });
-
-  it("FLO-FR-05, FGV-FR-07: a version given as a string is an unknown version", () => {
-    expect(parseError('{"version":"3","items":[],"edges":[]}')).toMatch(/unknown Flow version "3"/);
-  });
-
-  it("FLO-FR-05: a field of the wrong type is an error", () => {
-    const t = (extra: Record<string, unknown>) =>
-      JSON.stringify({
-        version: 3,
-        items: [{ id: "t1", kind: "task", name: "T", ...extra }],
-        edges: [],
-      });
-    expect(parseError(t({ name: 4 }))).toMatch(/name must be a string/);
-    expect(parseError(t({ id: "" }))).toMatch(/item 0 has no id/);
-    expect(parseError(t({ footprint: [1] }))).toMatch(/footprint must be a list of strings/);
-  });
+  it.each(shared.documents as SharedDocument[])(
+    "FLO-FR-04, FLO-FR-05 / $name",
+    ({ body, error, readerError }) => {
+      if (error === null) {
+        expect(parseFlowDocument(body).ok).toBe(true);
+        return;
+      }
+      expect(readerError).toBeTruthy();
+      expect(parseError(body)).toContain(readerError);
+    },
+  );
 
   it("FLO-FR-21, FGV-FR-01: an item reads no position, size, or local-only flag", () => {
     const doc = parsed(
@@ -175,26 +172,6 @@ describe("deserialization (FLO-FR-03 / FLO-FR-04 / FLO-FR-05)", () => {
   it("FGV-FR-01: a sync section is not part of the document", () => {
     const doc = parsed(JSON.stringify({ version: 3, items: [], sync: { tracker: "github" } }));
     expect("sync" in doc).toBe(false);
-  });
-
-  it("FLO-FR-05: items or edges that are not lists are an error", () => {
-    expect(parseError('{"version":3,"items":{},"edges":[]}')).toMatch(
-      /`items` must be an array/,
-    );
-    expect(parseError('{"version":3,"items":[],"edges":"x"}')).toMatch(
-      /`edges` must be an array/,
-    );
-  });
-
-  it("FLO-FR-05: an item with no kind of the five, or an edge with no type, is an error", () => {
-    const badKind = { version: 3, items: [{ id: "a", kind: "node", name: "" }] };
-    expect(parseError(JSON.stringify(badKind))).toMatch(/item "a" has no item kind/);
-    const badEdge = {
-      version: 3,
-      items: [],
-      edges: [{ id: "e1", from: "a", to: "b", type: "next" }],
-    };
-    expect(parseError(JSON.stringify(badEdge))).toMatch(/edge "e1" has no type/);
   });
 
   it("FGV-FR-01: absent items, edges, name and references read as empty", () => {
@@ -245,13 +222,12 @@ describe("deserialization (FLO-FR-03 / FLO-FR-04 / FLO-FR-05)", () => {
     expect("hld" in doc.items[0]).toBe(false);
   });
 
-  it("FGV-FR-HBTA, FGV-FR-PHDV: a priority out of the three, or HLD citations that are not strings, is an error", () => {
-    const body = (fields: Record<string, unknown>) =>
-      JSON.stringify({ version: 3, items: [{ id: "t1", kind: "task", name: "T", ...fields }] });
-    expect(parseError(body({ priority: "urgent" }))).toContain('item "t1" priority');
-    expect(parseError(body({ hld: [1] }))).toContain('item "t1" hld');
-    expect(parseError(body({ release: 7 }))).toContain('item "t1" release');
-    expect(parsed(body({ hld: [], release: null, priority: null })).items[0]).toEqual({ id: "t1", kind: "task", name: "T" });
+  it("FGV-FR-ZUMC, FGV-FR-HBTA, FGV-FR-PHDV: a null release or priority, or an empty citation list, reads as absent", () => {
+    const body = JSON.stringify({
+      version: 3,
+      items: [{ id: "t1", kind: "task", name: "T", hld: [], release: null, priority: null }],
+    });
+    expect(parsed(body).items[0]).toEqual({ id: "t1", kind: "task", name: "T" });
   });
 });
 
@@ -375,26 +351,20 @@ describe("hierarchy helpers (FLO-FR-42, FGV-FR-YHFX, FGV-FR-KBLT)", () => {
     expect(inLineage(doc, "f1", "ep1")).toBe(false);
   });
 
-  it("FGV-FR-YHFX: a milestone sits at the top level, every other kind at the top level or in a higher rank", () => {
-    expect(permitsParent("milestone", null)).toBe(true);
-    expect(permitsParent("milestone", "milestone")).toBe(false);
-    expect(permitsParent("milestone", "epic")).toBe(false);
-    expect(permitsParent("epic", null)).toBe(true);
-    expect(permitsParent("epic", "milestone")).toBe(true);
-    expect(permitsParent("epic", "epic")).toBe(false);
-    expect(permitsParent("epic", "feature")).toBe(false);
-    expect(permitsParent("feature", null)).toBe(true);
-    expect(permitsParent("feature", "milestone")).toBe(true);
-    expect(permitsParent("feature", "epic")).toBe(true);
-    expect(permitsParent("feature", "feature")).toBe(false);
-    for (const leaf of ["task", "defect"] as const) {
-      expect(permitsParent(leaf, null)).toBe(true);
-      expect(permitsParent(leaf, "milestone")).toBe(true);
-      expect(permitsParent(leaf, "epic")).toBe(true);
-      expect(permitsParent(leaf, "feature")).toBe(true);
-      expect(permitsParent(leaf, "task")).toBe(false);
-      expect(permitsParent(leaf, "defect")).toBe(false);
-    }
+  it.each(shared.parents)(
+    "FGV-FR-YHFX: the parents that a $kind may have",
+    ({ kind, allowed }) => {
+      for (const parent of ["top", ...ITEM_KINDS] as const) {
+        expect(
+          permitsParent(kind as FlowItemKind, parent === "top" ? null : parent),
+          `${kind} in ${parent}`,
+        ).toBe(allowed.includes(parent));
+      }
+    },
+  );
+
+  it("FGV-FR-YHFX: the shared table has every kind", () => {
+    expect(shared.parents.map((row) => row.kind)).toEqual([...ITEM_KINDS]);
   });
 });
 

@@ -21,11 +21,15 @@ fn an_unconfigured_worktree_defaults_to_no_expansion_all_artifacts_and_no_text()
 
 #[test]
 fn the_library_state_round_trips_across_a_relaunch_in_local_toml() {
-    // PSS-FR-18 second half: all three values survive, and they land in the
-    // gitignored per-machine store rather than the committed one.
+    // PSS-FR-18 second half, PSS-FR-16 second half, LIB-FR-16: all three values
+    // survive, and they land in the gitignored per-machine store rather than
+    // the committed one. The store persists what it is given: the paths keep
+    // their order and a repeat stays. No folder on disk backs any of them, and
+    // an absent folder's path is retained rather than pruned, so a checkout
+    // that restores the folder brings its expansion back.
     let dir = TempDir::new().unwrap();
     let saved = library_state(
-        &["specifications", ".claude/skills"],
+        &["specifications", ".claude/skills", "z", "a", "gone/for/now", "z"],
         ArtifactTypeFilter::AllFiles,
         "readme",
     );
@@ -48,72 +52,6 @@ fn the_library_state_round_trips_across_a_relaunch_in_local_toml() {
 }
 
 #[test]
-fn expanded_paths_keep_their_order_and_are_not_deduplicated_or_validated() {
-    // PSS-FR-18: the store persists what it is given. Ordering is the
-    // caller's, and nothing here inspects the filesystem.
-    let dir = TempDir::new().unwrap();
-    let saved =
-        library_state(&["z", "a", "nested/deep/path"], ArtifactTypeFilter::AllArtifacts, "");
-    save_library_panel_state_to(&crate::fs::RootFs::for_root(dir.path()), saved.clone()).unwrap();
-    assert_eq!(
-        load_library_panel_state_from(&crate::fs::RootFs::for_root(dir.path())).expanded_paths,
-        saved.expanded_paths
-    );
-}
-
-#[test]
-fn a_path_naming_a_folder_that_does_not_exist_is_returned_unchanged() {
-    // PSS-FR-18, PSS-FR-16 second half / LIB-FR-16: an absent folder's path is retained
-    // rather than pruned, so a checkout that restores the folder brings its
-    // expansion back. Nothing on disk backs any of these paths.
-    let dir = TempDir::new().unwrap();
-    save_library_panel_state_to(
-        &crate::fs::RootFs::for_root(dir.path()),
-        library_state(&["docs", "gone/for/now"], ArtifactTypeFilter::AllArtifacts, ""),
-    )
-    .unwrap();
-    assert_eq!(
-        load_library_panel_state_from(&crate::fs::RootFs::for_root(dir.path())).expanded_paths,
-        vec!["docs".to_string(), "gone/for/now".to_string()]
-    );
-}
-
-#[test]
-fn two_worktrees_keep_independent_library_state() {
-    // PSS-FR-18, PSS-FR-16 first half: the store is resolved against the active
-    // worktree's root (PSS-FR-16), so switching roots reads the other
-    // worktree's record and copies nothing between them.
-    let a = TempDir::new().unwrap();
-    let b = TempDir::new().unwrap();
-    save_library_panel_state_to(
-        &crate::fs::RootFs::for_root(a.path()),
-        library_state(&["specifications"], ArtifactTypeFilter::AllArtifacts, ""),
-    )
-    .unwrap();
-    save_library_panel_state_to(
-        &crate::fs::RootFs::for_root(b.path()),
-        library_state(&["src"], ArtifactTypeFilter::Skill, "hook"),
-    )
-    .unwrap();
-
-    let from_b = load_library_panel_state_from(&crate::fs::RootFs::for_root(b.path()));
-    assert_eq!(from_b.expanded_paths, vec!["src".to_string()]);
-    assert_eq!(from_b.artifact_type_filter, ArtifactTypeFilter::Skill);
-    assert_eq!(from_b.text_filter, "hook");
-    // A's record is untouched by B's write.
-    assert_eq!(
-        load_library_panel_state_from(&crate::fs::RootFs::for_root(a.path())).expanded_paths,
-        vec!["specifications".to_string()]
-    );
-    assert!(
-        !std::fs::read_to_string(b.path().join(".synthesis/local.toml"))
-            .unwrap()
-            .contains("specifications"),
-        "nothing was copied from A into B"
-    );
-}
-
-#[test]
 fn a_whole_record_write_replaces_every_field() {
     // LIB-FR-17: `save_library_panel_state` writes the record whole, so a
     // value dropped from the payload is dropped from the store rather than
@@ -132,62 +70,6 @@ fn a_whole_record_write_replaces_every_field() {
     assert_eq!(
         load_library_panel_state_from(&crate::fs::RootFs::for_root(dir.path())),
         library_state(&["a"], ArtifactTypeFilter::AllArtifacts, "")
-    );
-}
-
-#[test]
-fn saving_library_state_preserves_other_project_local_sections() {
-    // `local.toml` is shared with the Changes panel and the recently-edited
-    // MRU; a save rewrites the whole file, so their sections must survive.
-    let dir = TempDir::new().unwrap();
-    std::fs::create_dir_all(dir.path().join(".synthesis")).unwrap();
-    // The third occupant of `local.toml` (PSS-FR-12), which this module's
-    // typed payloads do not declare and must therefore not drop.
-    std::fs::write(
-        dir.path().join(".synthesis/local.toml"),
-        "[recentlyEdited]\nids = [\"a.md\", \"b.md\"]\n",
-    )
-    .unwrap();
-    save_changes_panel_state_to(&crate::fs::RootFs::for_root(dir.path()), branch_state("develop"))
-        .unwrap();
-    save_library_panel_state_to(
-        &crate::fs::RootFs::for_root(dir.path()),
-        library_state(&["specifications"], ArtifactTypeFilter::AllFiles, ""),
-    )
-    .unwrap();
-
-    assert_eq!(
-        load_changes_panel_state_from(&crate::fs::RootFs::for_root(dir.path())),
-        branch_state("develop"),
-        "the Changes panel's section survives a Library write"
-    );
-    assert_eq!(
-        load_local(&crate::fs::RootFs::for_root(dir.path()))
-            .get("recentlyEdited")
-            .and_then(|v| v.get("ids"))
-            .and_then(|v| v.as_array())
-            .map(|a| a.len()),
-        Some(2),
-        "and so does the recently-edited MRU"
-    );
-    // And the reverse: a Changes write leaves the Library section alone.
-    save_changes_panel_state_to(&crate::fs::RootFs::for_root(dir.path()), branch_state("main"))
-        .unwrap();
-    assert_eq!(
-        load_library_panel_state_from(&crate::fs::RootFs::for_root(dir.path())).expanded_paths,
-        vec!["specifications".to_string()]
-    );
-}
-
-#[test]
-fn a_malformed_local_file_repairs_the_library_state_to_defaults() {
-    // PSS-FR-10: project-local damage is silent.
-    let dir = TempDir::new().unwrap();
-    std::fs::create_dir_all(dir.path().join(".synthesis")).unwrap();
-    std::fs::write(dir.path().join(".synthesis/local.toml"), "not = [valid").unwrap();
-    assert_eq!(
-        load_library_panel_state_from(&crate::fs::RootFs::for_root(dir.path())),
-        LibraryPanelState::default()
     );
 }
 

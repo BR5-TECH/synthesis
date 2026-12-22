@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { McpServer } from "../types";
+import type { McpConfigError, McpServer } from "../types";
 import { CONFIG_ERROR_TEXT, USE_HTTPS_TEXT } from "./mcpServerText";
+import shared from "./mcpValidation.cases.json";
 import {
   buildRecord,
   cwdStaysInside,
@@ -10,8 +11,8 @@ import {
   newRow,
   refusalField,
   secretSteps,
+  SECRET_LINE_BREAK_TEXT,
   slugify,
-  urlProblem,
   validateForm,
   type McpServerForm,
 } from "./mcpValidation";
@@ -46,24 +47,59 @@ describe("MSS-FR-DVDX: the ID slug", () => {
 });
 
 describe("MSS-FR-BEQD: the field checks of the core", () => {
-  it("MSS-FR-BEQD: a valid local record has no problem", () => {
-    expect(validateForm(stdioForm(), NEW)).toEqual({});
+  // The backend test reads the same rows (`src-tauri/src/mcp/tests/config.rs`).
+  it("MSS-FR-BEQD: the shared rows are read", () => {
+    expect(shared.cases.length).toBeGreaterThanOrEqual(50);
   });
 
-  it("MSS-FR-BEQD / MCS-FR-LLQD: the name is 1 to 80 characters after trimming", () => {
-    expect(validateForm(stdioForm({ name: "   " }), NEW).name).toBe(CONFIG_ERROR_TEXT.invalid_name);
-    expect(validateForm(stdioForm({ name: "x".repeat(81) }), NEW).name).toBe(
-      CONFIG_ERROR_TEXT.invalid_name,
-    );
-    expect(validateForm(stdioForm({ name: ` ${"x".repeat(80)} ` }), NEW).name).toBeUndefined();
-  });
-
-  it("MSS-FR-BEQD / MCS-FR-LLQD: the ID matches the pattern and is unique on add only", () => {
-    for (const bad of ["", "-docs", "Docs", "docs_1", "a".repeat(33)]) {
-      expect(validateForm(stdioForm({ id: bad }), NEW).id).toBe(CONFIG_ERROR_TEXT.invalid_id);
+  it.each(shared.cases)("MSS-FR-BEQD, MSS-FR-OKDG / $name", ({ record, server, transport, error }) => {
+    const base = shared.records[record as keyof typeof shared.records];
+    const form = formFromRecord({
+      ...base,
+      ...server,
+      transport: { ...base.transport, ...transport },
+    } as unknown as McpServer);
+    const problems = validateForm(form, NEW);
+    if (error === null) {
+      expect(problems).toEqual({});
+      return;
     }
-    expect(validateForm(stdioForm({ id: "a".repeat(32) }), NEW).id).toBeUndefined();
-    expect(validateForm(stdioForm({ id: "0-docs" }), NEW).id).toBeUndefined();
+    // MSS-FR-GHDO: a plain HTTP URL to another computer has its own text.
+    const text =
+      error === "invalid_url" && form.url.startsWith("http://")
+        ? USE_HTTPS_TEXT
+        : CONFIG_ERROR_TEXT[error as McpConfigError];
+    expect(Object.values(problems)).toEqual([text]);
+    // One field, or one row of the list that the backend refuses.
+    const place = (field: string | null) => field?.split(":")[0];
+    expect(place(Object.keys(problems)[0])).toBe(place(refusalField(error, form)));
+  });
+
+  it("MSS-FR-GHDO: the text for a plain HTTP URL to another computer", () => {
+    expect(USE_HTTPS_TEXT).toBe("Use https for a server on another computer.");
+  });
+
+  it.each(shared.secretValues)(
+    "MSS-FR-BEQD / MCS-FR-IXHD: a secret value with a line break ($slot, $value)",
+    ({ slot, value, allowed }) => {
+      const [list, name] = slot.split(":");
+      const row = newRow({ name, value, secret: true });
+      const form =
+        list === "env"
+          ? stdioForm({ env: [row] })
+          : list === "header"
+            ? httpForm({ headers: [row] })
+            : httpForm({ auth: "bearer", bearer: { value, clear: false } });
+      const field = list === "bearer" ? "bearer" : `${list}:${row.key}`;
+      expect(validateForm(form, NEW)).toEqual(allowed ? {} : { [field]: SECRET_LINE_BREAK_TEXT });
+    },
+  );
+
+  it("MSS-FR-BEQD / MCS-FR-IXHD: the text for a secret value with a line break", () => {
+    expect(SECRET_LINE_BREAK_TEXT).toBe("The value cannot hold a line break.");
+  });
+
+  it("MSS-FR-BEQD / MCS-FR-LLQD: the ID is unique on add, and is not checked on edit", () => {
     expect(validateForm(stdioForm(), { otherIds: ["docs"], isNew: true }).id).toBe(
       CONFIG_ERROR_TEXT.duplicate_id,
     );
@@ -71,25 +107,13 @@ describe("MSS-FR-BEQD: the field checks of the core", () => {
     expect(validateForm(stdioForm({ id: "Bad" }), { otherIds: [], isNew: false }).id).toBeUndefined();
   });
 
-  it("MSS-FR-BEQD / MCS-FR-KALQ: a local command is not empty", () => {
-    expect(validateForm(stdioForm({ command: "  " }), NEW).command).toBe(
-      CONFIG_ERROR_TEXT.invalid_command,
-    );
-  });
-
-  it("MSS-FR-BEQD / MCS-FR-KLQS: the working folder is relative and stays inside the project", () => {
-    expect(cwdStaysInside("tools/docs")).toBe(true);
-    expect(cwdStaysInside("./a/../b")).toBe(true);
-    expect(cwdStaysInside("a/../..")).toBe(false);
-    expect(cwdStaysInside("../other")).toBe(false);
-    expect(cwdStaysInside("/abs")).toBe(false);
+  it("MSS-FR-BEQD / MCS-FR-KLQS: a Windows path that leaves the project is refused, and an empty folder is not", () => {
     expect(cwdStaysInside("C:\\x")).toBe(false);
     expect(cwdStaysInside("a\\..\\..\\x")).toBe(false);
-    expect(validateForm(stdioForm({ cwd: "../x" }), NEW).cwd).toBe(CONFIG_ERROR_TEXT.invalid_cwd);
     expect(validateForm(stdioForm({ cwd: "" }), NEW).cwd).toBeUndefined();
   });
 
-  it("MSS-FR-BEQD / MCS-FR-KALQ: a variable name has the shell shape, and is in the list one time", () => {
+  it("MSS-FR-BEQD / MCS-FR-KALQ: the problem of a variable shows under its own row", () => {
     const good = newRow({ name: "API_KEY", value: "x" });
     const bad = newRow({ name: "1KEY", value: "x" });
     const twice = newRow({ name: "API_KEY", secret: true });
@@ -97,29 +121,11 @@ describe("MSS-FR-BEQD: the field checks of the core", () => {
     expect(problems[`env:${good.key}`]).toBeUndefined();
     expect(problems[`env:${bad.key}`]).toBe(CONFIG_ERROR_TEXT.invalid_env_name);
     expect(problems[`env:${twice.key}`]).toBe(CONFIG_ERROR_TEXT.duplicate_name);
-    // Names of variables are case-sensitive.
-    const lower = newRow({ name: "api_key", value: "y" });
-    expect(validateForm(stdioForm({ env: [good, lower] }), NEW)).toEqual({});
     // A row with no name and no value says nothing.
     expect(validateForm(stdioForm({ env: [newRow()] }), NEW)).toEqual({});
   });
 
-  it("MSS-FR-BEQD / MCS-FR-XDGN, MSS-FR-GHDO: https anywhere, http only to this computer", () => {
-    expect(urlProblem("https://mcp.example.com/mcp")).toBeNull();
-    expect(urlProblem("http://localhost:8080/mcp")).toBeNull();
-    expect(urlProblem("http://127.0.0.1/mcp")).toBeNull();
-    expect(urlProblem("http://[::1]:3000/mcp")).toBeNull();
-    expect(urlProblem("http://example.com/mcp")).toBe(USE_HTTPS_TEXT);
-    expect(urlProblem("http://127.0.0.2/mcp")).toBe(USE_HTTPS_TEXT);
-    expect(urlProblem("ftp://example.com")).toBe(CONFIG_ERROR_TEXT.invalid_url);
-    expect(urlProblem("not a url")).toBe(CONFIG_ERROR_TEXT.invalid_url);
-    expect(urlProblem("")).toBe(CONFIG_ERROR_TEXT.invalid_url);
-    expect(validateForm(httpForm({ url: "http://example.com" }), NEW).url).toBe(
-      "Use https for a server on another computer.",
-    );
-  });
-
-  it("MSS-FR-BEQD / MCS-FR-DINZ: a header name is an HTTP token, and is in the list one time in any letter case", () => {
+  it("MSS-FR-BEQD / MCS-FR-DINZ: the problem of a header shows under its own row", () => {
     const good = newRow({ name: "X-Team", value: "a" });
     const bad = newRow({ name: "X Team", value: "a" });
     const twice = newRow({ name: "x-team", secret: true });
@@ -129,43 +135,12 @@ describe("MSS-FR-BEQD: the field checks of the core", () => {
     expect(problems[`header:${twice.key}`]).toBe(CONFIG_ERROR_TEXT.duplicate_name);
   });
 
-  it("MSS-FR-BEQD / MCS-FR-DINZ, MSS-FR-OKDG: a plain header value cannot hold a line break", () => {
-    const plain = newRow({ name: "X-Team", value: "a\nb" });
-    const problems = validateForm(httpForm({ headers: [plain] }), NEW);
-    expect(problems[`header:${plain.key}`]).toBe(CONFIG_ERROR_TEXT.invalid_header_value);
-  });
-
-  it("MSS-FR-BEQD / MCS-FR-FJLR: an Authorization header in any case conflicts with bearer and oauth2 only", () => {
-    const header = newRow({ name: "authorization", value: "x" });
-    for (const auth of ["bearer", "oauth2"] as const) {
-      expect(validateForm(httpForm({ auth, headers: [header] }), NEW)[`header:${header.key}`]).toBe(
-        CONFIG_ERROR_TEXT.authorization_header_conflict,
-      );
-    }
-    expect(validateForm(httpForm({ auth: "none", headers: [header] }), NEW)).toEqual({});
-  });
-
-  it("MSS-FR-BEQD / MCS-FR-UAAN: the callback port is empty or from 1024 to 65535", () => {
+  it("MSS-FR-BEQD / MCS-FR-UAAN: a callback port that is no 16-bit number is refused", () => {
     const port = (text: string) =>
       validateForm(httpForm({ auth: "oauth2", callbackPortText: text }), NEW).callbackPort;
-    expect(port("")).toBeUndefined();
-    expect(port("1024")).toBeUndefined();
-    expect(port("65535")).toBeUndefined();
-    for (const bad of ["1023", "65536", "80.5", "abc", "-1"]) {
+    for (const bad of ["65536", "80.5", "abc", "-1"]) {
       expect(port(bad)).toBe(CONFIG_ERROR_TEXT.invalid_callback_port);
     }
-    // Not OAuth 2: the port is not part of the record, so it is not checked.
-    expect(validateForm(httpForm({ auth: "none", callbackPortText: "1" }), NEW)).toEqual({});
-  });
-
-  it("MSS-FR-BEQD / MCS-FR-IXHD: a bearer token or a secret header with a line break is refused", () => {
-    expect(validateForm(httpForm({ auth: "bearer", bearer: { value: "a\nb", clear: false } }), NEW).bearer).toBe(
-      "The value cannot hold a line break.",
-    );
-    const header = newRow({ name: "X-Key", value: "a\r\nb", secret: true });
-    expect(validateForm(httpForm({ headers: [header] }), NEW)[`header:${header.key}`]).toBe(
-      "The value cannot hold a line break.",
-    );
   });
 });
 

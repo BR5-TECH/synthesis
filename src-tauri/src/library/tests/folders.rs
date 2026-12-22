@@ -12,40 +12,52 @@ use super::*;
 #[test]
 fn create_folder_impl_creates_an_empty_untyped_folder_and_returns_its_node() {
     // PST-FR-25 happy path: the folder exists and is empty, nothing is
-    // recorded in the attribution file, and the returned node names it.
-    let dir = tempfile::TempDir::new().unwrap();
-    let root = &crate::fs::RootFs::for_root(dir.path());
-    std::fs::create_dir_all(root.join("specifications")).unwrap();
+    // recorded in the attribution file, and the returned node names it. With
+    // no location, the folder is at the project root.
+    for (location, name, path) in
+        [(Some("specifications"), "scenarios", "specifications/scenarios"), (None, "top", "top")]
+    {
+        let dir = tempfile::TempDir::new().unwrap();
+        let root = &crate::fs::RootFs::for_root(dir.path());
+        std::fs::create_dir_all(root.join("specifications")).unwrap();
 
-    let node = create_folder_impl(root, Some("specifications"), "scenarios", None).unwrap();
+        let node = create_folder_impl(root, location, name, None).unwrap();
 
-    let created = root.join("specifications/scenarios");
-    assert!(created.is_dir());
-    assert_eq!(std::fs::read_dir(&created).unwrap().count(), 0);
-    assert_eq!(node.path, "specifications/scenarios");
-    assert_eq!(node.node_kind, scanning::NodeKind::Folder);
-    // No type chosen -> no assignment, and the node carries no type of its
-    // own (ASC-FR-18).
-    assert!(
-        !root.join(".synthesis/library.toml").exists(),
-        "an untyped creation must not write an attribution file"
-    );
-    assert_eq!(node.artifact_type, None);
-    assert_eq!(node.type_source, None);
+        let created = root.join(path);
+        assert!(created.is_dir(), "{path}");
+        assert_eq!(std::fs::read_dir(&created).unwrap().count(), 0, "{path}");
+        assert_eq!(node.path, path);
+        assert_eq!(node.node_kind, scanning::NodeKind::Folder, "{path}");
+        // No type chosen and no typed ancestor -> no assignment, and the node
+        // carries no type of its own (ASC-FR-18).
+        assert!(
+            !root.join(".synthesis/library.toml").exists(),
+            "{path}: an untyped creation must not write an attribution file"
+        );
+        assert_eq!(node.artifact_type, None, "{path}");
+        assert_eq!(node.type_source, None, "{path}");
+    }
 }
 
 #[test]
-fn create_folder_impl_rejects_a_collision_without_touching_the_existing_folder() {
+fn create_folder_impl_rejects_a_taken_name_and_leaves_the_entry_as_it_is() {
     // PST-FR-25: repeating the call collides, and the existing folder's
-    // contents survive — the primitive never adopts or clears one.
+    // contents survive — the primitive never adopts or clears one. A *file* of
+    // that name is a collision too.
     let dir = tempfile::TempDir::new().unwrap();
     let root = &crate::fs::RootFs::for_root(dir.path());
     create_folder_impl(root, None, "drafts", None).unwrap();
     std::fs::write(root.join("drafts/keep.md"), b"mine").unwrap();
+    std::fs::write(root.join("README.md"), b"readme").unwrap();
 
-    let err = create_folder_impl(root, None, "drafts", None).unwrap_err();
-    assert!(err.contains("already exists"), "got: {err}");
-    assert_eq!(std::fs::read_to_string(root.join("drafts/keep.md")).unwrap(), "mine");
+    for (name, kept, content) in
+        [("drafts", "drafts/keep.md", "mine"), ("README.md", "README.md", "readme")]
+    {
+        let err = create_folder_impl(root, None, name, None).unwrap_err();
+
+        assert!(err.contains("already exists"), "{name}: got: {err}");
+        assert_eq!(std::fs::read_to_string(root.join(kept)).unwrap(), content, "{name}");
+    }
 }
 
 #[test]
@@ -90,17 +102,6 @@ fn create_folder_impl_records_a_folder_scope_assignment_its_contents_inherit() {
 }
 
 #[test]
-fn create_folder_impl_rejects_a_name_an_existing_file_occupies() {
-    // PST-FR-25: a *file* of that name in the destination is a collision too,
-    // and is left unchanged.
-    let dir = tempfile::TempDir::new().unwrap();
-    let root = &crate::fs::RootFs::for_root(dir.path());
-    std::fs::write(root.join("README.md"), b"readme").unwrap();
-    assert!(create_folder_impl(root, None, "README.md", None).is_err());
-    assert_eq!(std::fs::read_to_string(root.join("README.md")).unwrap(), "readme");
-}
-
-#[test]
 fn create_folder_impl_rejects_a_location_escaping_the_root() {
     // PST-FR-25 / FSA-FR-10: a location that climbs out of the project root is
     // rejected by the escape gate and nothing is created.
@@ -113,15 +114,6 @@ fn create_folder_impl_rejects_a_location_escaping_the_root() {
     std::fs::create_dir_all(root).unwrap();
     assert!(create_folder_impl(root, Some("../evil"), "x", None).is_err());
     assert!(!dir.path().join("evil").exists());
-}
-
-#[test]
-fn create_folder_impl_with_no_location_creates_at_the_project_root() {
-    let dir = tempfile::TempDir::new().unwrap();
-    let root = &crate::fs::RootFs::for_root(dir.path());
-    let node = create_folder_impl(root, None, "top", None).unwrap();
-    assert!(root.join("top").is_dir());
-    assert_eq!(node.path, "top");
 }
 
 #[test]
@@ -170,24 +162,6 @@ fn inheritance_reaches_through_an_untyped_ancestor_and_the_user_can_override_it(
     assert_eq!(
         scanning::load_assignments(root).assignments.get("prompts/specs").unwrap().artifact_type,
         scanning::ArtifactType::Spec
-    );
-}
-
-#[test]
-fn a_folder_with_no_typed_ancestor_stays_untyped() {
-    // The other half: inheritance only happens where there is something to
-    // inherit. A folder at the root of an untyped project records nothing.
-    let dir = tempfile::TempDir::new().unwrap();
-    let root = &crate::fs::RootFs::for_root(dir.path());
-    std::fs::create_dir_all(root.join("plain")).unwrap();
-
-    let node = create_folder_impl(root, Some("plain"), "child", None).unwrap();
-
-    assert_eq!(node.artifact_type, None);
-    assert_eq!(node.type_source, None);
-    assert!(
-        !root.join(".synthesis/library.toml").exists(),
-        "nothing to inherit means nothing written"
     );
 }
 

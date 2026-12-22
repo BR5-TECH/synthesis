@@ -964,4 +964,6 @@ pub fn log_buffer() -> &'static LogBuffer {
 #[cfg(test)]
 mod image_tests;
 #[cfg(test)]
+pub(crate) mod mock_binary;
+#[cfg(test)]
 mod tests;

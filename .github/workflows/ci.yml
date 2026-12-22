@@ -24,7 +24,7 @@ env:
 jobs:
   # Verifies src/** — the unit tests of the frontend definition of done in
   # CLAUDE.md. The runner has 2 vCPUs, so Vitest runs 1 worker, and the full
-  # suite takes about 15 min in one job. The matrix runs the 3 areas of the
+  # suite takes about 15 min in one job. The matrix runs the 4 areas of the
   # suite in parallel. Each area is a Vitest project (src/test/testAreas.ts),
   # and its name is in the check name. `ui` runs the other two commands.
   ui-tests:
@@ -34,7 +34,7 @@ jobs:
       # Each area reports its failures, also when a different area fails.
       fail-fast: false
       matrix:
-        area: [editor and documents, components, app and state]
+        area: [logic, editor and documents, components, app and state]
     steps:
       - uses: actions/checkout@v4
 
@@ -92,7 +92,7 @@ jobs:
       - name: Typecheck test files
         run: pnpm exec tsc -p tsconfig.test.json --noEmit
 
-  # Verifies src-tauri/** — format check, Clippy, cargo check, then cargo nextest.
+  # Verifies src-tauri/** — format check, Clippy, then cargo nextest.
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -139,6 +139,10 @@ jobs:
         with:
           workspaces: src-tauri
           key: ${{ hashFiles('src-tauri/rust-toolchain.toml') }}
+          # CIP-FR-JXQD: rust-cache.yml saves this cache on `main`, where every
+          # pull request can read it. A cache that a pull request saves is
+          # readable by that one only, and it pushes the others out of the limit.
+          save-if: false
 
       # CIP-FR-MRCZ: the build of `microsandbox` downloads its runtime archive
       # from GitHub releases into the target profile folder, and that download
@@ -188,9 +192,6 @@ jobs:
       - name: Cargo clippy
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: Cargo check
-        run: cargo check
-
       # CIP-FR-IGUE: the prebuilt cargo-nextest release at the version the
       # workflow names. nextest stops a test that runs past its limit, so a
       # test that never ends fails under its own name (CIP-FR-VITB).
@@ -199,10 +200,11 @@ jobs:
         with:
           tool: cargo-nextest@${{ env.CARGO_NEXTEST_VERSION }}
 
+      # The ci profile runs all three test layers (TLR-FR-NJUP).
       - name: Cargo nextest
-        run: cargo nextest run
+        run: cargo nextest run --profile ci
 
-  # Verifies tools/agentic-cli-mock/** — format check, Clippy, cargo check,
+  # Verifies tools/agentic-cli-mock/** — format check, Clippy,
   # then cargo nextest.
   mock:
     runs-on: ubuntu-latest
@@ -263,9 +265,6 @@ jobs:
 
       - name: Cargo clippy
         run: cargo clippy --locked --all-targets -- -D warnings
-
-      - name: Cargo check
-        run: cargo check --locked
 
       # CIP-FR-IGUE: the prebuilt cargo-nextest release at the version the
       # workflow names. nextest stops a test that runs past its limit, so a

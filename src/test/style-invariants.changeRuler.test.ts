@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { blocksFor, decl, sheet } from "./cssRules";
 import { CONTROL_MARK_PX } from "../components/ChangeRuler/ChangeRuler";

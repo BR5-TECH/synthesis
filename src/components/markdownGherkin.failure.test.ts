@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * `EDT-editor.md` EDT-FR-QHVR: a Gherkin fence that cannot be tokenised shows
  * plain, and each surface reports it once.

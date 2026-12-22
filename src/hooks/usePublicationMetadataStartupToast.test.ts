@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The toast of a failed startup refresh of the publication metadata
  * (`../../specifications/ui/NTF-notifications.md` NTF-FR-POEW, NTF-FR-24,

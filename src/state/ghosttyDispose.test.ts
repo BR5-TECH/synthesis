@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // TRM-FR-HQZN against the real, patched `ghostty-web` (`patches/ghostty-web@0.4.0.patch`):
 // a disposed terminal leaves no listener on the document, the window, or its
 // host, so nothing keeps its WebAssembly instance alive.

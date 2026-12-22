@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * A failed read of a conversation's discussions and a failed stop of an agent
  * turn, as the discussion hooks report them (`CMT-comments.md` CMT-FR-ESNG,

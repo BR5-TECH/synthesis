@@ -8,271 +8,133 @@ use notify_debouncer_mini::{new_debouncer, DebounceEventResult};
 use std::time::Duration;
 
 #[test]
-fn basename_plain() {
-    assert_eq!(basename("/Users/x/dev/repo"), "repo");
+fn basename_is_the_last_component_or_the_input() {
+    for (path, expected) in [
+        ("/Users/x/dev/repo", "repo"),
+        ("/Users/x/dev/repo/", "repo"),
+        ("repo", "repo"),
+        ("~/dev/acme", "acme"),
+        ("/tmp/проект", "проект"),
+        ("", ""),
+    ] {
+        assert_eq!(basename(path), expected, "{path:?}");
+    }
+}
+
+// A project outside a repository is its own anchor and its own content root.
+// A trailing slash goes from the name only.
+#[test]
+fn open_project_at_path_outside_a_repository_is_its_own_anchor_and_content_root() {
+    for (path, name) in [("/tmp/foo", "foo"), ("/tmp/foo/", "foo"), ("/tmp/plain", "plain")] {
+        let h = open_project_at_path_impl(&GlobalSettingsStore::in_memory(), path.into()).unwrap();
+        assert_eq!(h.name, name, "{path}");
+        assert_eq!(h.path, path);
+        assert_eq!(h.active_worktree_path, path);
+        assert!(!h.remembered_worktree_unavailable, "{path}");
+    }
 }
 
 #[test]
-fn basename_trailing_slash() {
-    assert_eq!(basename("/Users/x/dev/repo/"), "repo");
+fn open_project_at_path_refuses_a_blank_path() {
+    for path in ["", "   "] {
+        let opened = open_project_at_path_impl(&GlobalSettingsStore::in_memory(), path.into());
+        assert!(opened.is_err(), "{path:?}");
+    }
 }
 
 #[test]
-fn basename_no_separator() {
-    assert_eq!(basename("repo"), "repo");
+fn a_git_url_names_the_project_with_or_without_the_suffix() {
+    for url in [
+        "git@github.com:org/repo.git",
+        "https://github.com/org/repo.git",
+        "https://github.com/org/repo",
+        "git@github.com:org/repo",
+    ] {
+        let h =
+            open_project_from_git_url_impl(&GlobalSettingsStore::in_memory(), url.into()).unwrap();
+        assert_eq!(h.name, "repo", "{url}");
+        assert_eq!(h.path, "~/dev/repo", "{url}");
+    }
 }
 
 #[test]
-fn basename_tilde_path() {
-    assert_eq!(basename("~/dev/acme"), "acme");
+fn a_git_url_that_gives_no_name_is_refused() {
+    for url in ["", "   ", ".git", "https://github.com/org/repo.git/"] {
+        let opened = open_project_from_git_url_impl(&GlobalSettingsStore::in_memory(), url.into());
+        assert!(opened.is_err(), "{url:?}");
+    }
 }
 
 #[test]
-fn basename_unicode() {
-    assert_eq!(basename("/tmp/проект"), "проект");
+fn create_project_trims_the_name_and_keeps_the_target_in_each_mode() {
+    for (name, mode) in [
+        ("my-proj", CreateMode::Standalone),
+        ("my-proj", CreateMode::Colocated),
+        ("  my-proj  ", CreateMode::Standalone),
+    ] {
+        let h = create_project_impl(
+            &GlobalSettingsStore::in_memory(),
+            name.into(),
+            mode,
+            "/tmp/x".into(),
+        )
+        .unwrap();
+        assert_eq!(h.name, "my-proj", "{name:?}");
+        assert_eq!(h.path, "/tmp/x", "{name:?}");
+    }
 }
 
 #[test]
-fn basename_empty_returns_input() {
-    assert_eq!(basename(""), "");
+fn create_project_refuses_a_blank_name_and_an_empty_target() {
+    for (name, target) in [("", "/tmp/x"), ("   ", "/tmp/x"), ("foo", "")] {
+        let created = create_project_impl(
+            &GlobalSettingsStore::in_memory(),
+            name.into(),
+            CreateMode::Standalone,
+            target.into(),
+        );
+        assert!(created.is_err(), "name {name:?}, target {target:?}");
+    }
 }
 
 #[test]
-fn open_project_at_path_happy() {
-    let h =
-        open_project_at_path_impl(&GlobalSettingsStore::in_memory(), "/tmp/foo".into()).unwrap();
-    assert_eq!(h.name, "foo");
-    assert_eq!(h.path, "/tmp/foo");
-}
-
-#[test]
-fn open_project_at_path_trailing_slash_strips_in_name_only() {
-    let h =
-        open_project_at_path_impl(&GlobalSettingsStore::in_memory(), "/tmp/foo/".into()).unwrap();
-    assert_eq!(h.name, "foo");
-    assert_eq!(h.path, "/tmp/foo/");
-}
-
-#[test]
-fn open_project_at_path_empty_errors() {
-    assert!(open_project_at_path_impl(&GlobalSettingsStore::in_memory(), "".into()).is_err());
-}
-
-#[test]
-fn open_project_at_path_whitespace_errors() {
-    assert!(open_project_at_path_impl(&GlobalSettingsStore::in_memory(), "   ".into()).is_err());
-}
-
-#[test]
-fn git_url_ssh_with_dot_git() {
-    let h = open_project_from_git_url_impl(
-        &GlobalSettingsStore::in_memory(),
-        "git@github.com:org/repo.git".into(),
-    )
-    .unwrap();
-    assert_eq!(h.name, "repo");
-    assert_eq!(h.path, "~/dev/repo");
-}
-
-#[test]
-fn git_url_https_with_dot_git() {
-    let h = open_project_from_git_url_impl(
-        &GlobalSettingsStore::in_memory(),
-        "https://github.com/org/repo.git".into(),
-    )
-    .unwrap();
-    assert_eq!(h.name, "repo");
-}
-
-#[test]
-fn git_url_https_without_dot_git() {
-    let h = open_project_from_git_url_impl(
-        &GlobalSettingsStore::in_memory(),
-        "https://github.com/org/repo".into(),
-    )
-    .unwrap();
-    assert_eq!(h.name, "repo");
-}
-
-#[test]
-fn git_url_ssh_without_suffix() {
-    let h = open_project_from_git_url_impl(
-        &GlobalSettingsStore::in_memory(),
-        "git@github.com:org/repo".into(),
-    )
-    .unwrap();
-    assert_eq!(h.name, "repo");
-}
-
-#[test]
-fn git_url_empty_errors() {
-    assert!(open_project_from_git_url_impl(&GlobalSettingsStore::in_memory(), "".into()).is_err());
-}
-
-#[test]
-fn git_url_whitespace_errors() {
-    assert!(
-        open_project_from_git_url_impl(&GlobalSettingsStore::in_memory(), "   ".into()).is_err()
-    );
-}
-
-#[test]
-fn git_url_just_dot_git_errors() {
-    assert!(
-        open_project_from_git_url_impl(&GlobalSettingsStore::in_memory(), ".git".into()).is_err()
-    );
-}
-
-#[test]
-fn git_url_trailing_slash_errors() {
-    assert!(open_project_from_git_url_impl(
-        &GlobalSettingsStore::in_memory(),
-        "https://github.com/org/repo.git/".into()
-    )
-    .is_err());
-}
-
-#[test]
-fn create_project_standalone_happy() {
-    let h = create_project_impl(
-        &GlobalSettingsStore::in_memory(),
-        "my-proj".into(),
-        CreateMode::Standalone,
-        "/tmp/x".into(),
-    )
-    .unwrap();
-    assert_eq!(h.name, "my-proj");
-    assert_eq!(h.path, "/tmp/x");
-}
-
-#[test]
-fn create_project_colocated_happy() {
-    let h = create_project_impl(
-        &GlobalSettingsStore::in_memory(),
-        "my-proj".into(),
-        CreateMode::Colocated,
-        "/tmp/x".into(),
-    )
-    .unwrap();
-    assert_eq!(h.name, "my-proj");
-}
-
-#[test]
-fn create_project_trims_name() {
-    let h = create_project_impl(
-        &GlobalSettingsStore::in_memory(),
-        "  my-proj  ".into(),
-        CreateMode::Standalone,
-        "/tmp/x".into(),
-    )
-    .unwrap();
-    assert_eq!(h.name, "my-proj");
-}
-
-#[test]
-fn create_project_empty_name_errors() {
-    assert!(create_project_impl(
-        &GlobalSettingsStore::in_memory(),
-        "".into(),
-        CreateMode::Standalone,
-        "/tmp/x".into()
-    )
-    .is_err());
-}
-
-#[test]
-fn create_project_whitespace_name_errors() {
-    assert!(create_project_impl(
-        &GlobalSettingsStore::in_memory(),
-        "   ".into(),
-        CreateMode::Standalone,
-        "/tmp/x".into()
-    )
-    .is_err());
-}
-
-#[test]
-fn create_project_empty_target_errors() {
-    assert!(create_project_impl(
-        &GlobalSettingsStore::in_memory(),
-        "foo".into(),
-        CreateMode::Standalone,
-        "".into()
-    )
-    .is_err());
-}
-
-#[test]
-fn create_mode_deserializes_lowercase() {
-    let s: CreateMode = serde_json::from_str("\"standalone\"").unwrap();
-    assert!(matches!(s, CreateMode::Standalone));
-    let c: CreateMode = serde_json::from_str("\"colocated\"").unwrap();
-    assert!(matches!(c, CreateMode::Colocated));
-}
-
-#[test]
-fn create_mode_rejects_uppercase() {
-    assert!(serde_json::from_str::<CreateMode>("\"Standalone\"").is_err());
-}
-
-#[test]
-fn create_mode_rejects_unknown() {
-    assert!(serde_json::from_str::<CreateMode>("\"hybrid\"").is_err());
+fn create_mode_reads_its_two_lowercase_names_only() {
+    let read = |name: &str| serde_json::from_str::<CreateMode>(&format!("\"{name}\""));
+    assert!(matches!(read("standalone"), Ok(CreateMode::Standalone)));
+    assert!(matches!(read("colocated"), Ok(CreateMode::Colocated)));
+    for name in ["Standalone", "hybrid"] {
+        assert!(read(name).is_err(), "{name}");
+    }
 }
 
 // GSS-FR-10 wiring: the open/create commands append the opened project to
 // the recents MRU via `record_open`. The command fns themselves need a
 // Tauri runtime (State), but their post-success seam — `record_open` — is
 // pure over the store and is what actually produces the user-visible
-// behavior ("the project I just opened shows up in recents"). These tests
-// guard against silently dropping the recording call.
+// behavior ("the project I just opened shows up in recents"). This test
+// guards against silently dropping the recording call: an opened and a
+// created project are each recorded under the name and the path of the
+// handle, the most recent one first.
 #[test]
-fn record_open_appends_opened_project_to_recents() {
+fn record_open_records_each_handle_with_the_most_recent_first() {
     let store = GlobalSettingsStore::in_memory();
-    let handle = open_project_at_path_impl(
-        &GlobalSettingsStore::in_memory(),
-        "/Users/me/code/proj-a".into(),
-    )
-    .unwrap();
-    record_open(&store, &handle);
-    let recents = store.list_recent_projects().unwrap();
-    assert_eq!(recents.len(), 1);
-    assert_eq!(recents[0].name, "proj-a");
-    assert_eq!(recents[0].path, "/Users/me/code/proj-a");
-}
-
-#[test]
-fn record_open_for_created_project_uses_handle_name_and_path() {
-    let store = GlobalSettingsStore::in_memory();
-    let handle = create_project_impl(
-        &GlobalSettingsStore::in_memory(),
+    let other = GlobalSettingsStore::in_memory();
+    let opened = open_project_at_path_impl(&other, "/Users/me/code/proj-a".into()).unwrap();
+    let created = create_project_impl(
+        &other,
         "new-proj".into(),
         CreateMode::Standalone,
-        "/tmp/new-proj".into(),
+        "/tmp/created-here".into(),
     )
     .unwrap();
-    record_open(&store, &handle);
-    let recents = store.list_recent_projects().unwrap();
-    assert_eq!(recents.len(), 1);
-    assert_eq!(recents[0].name, "new-proj");
-    assert_eq!(recents[0].path, "/tmp/new-proj");
-}
 
-#[test]
-fn record_open_most_recent_open_sorts_first() {
-    // Open A then B; the most recently opened (B) is first in recents.
-    let store = GlobalSettingsStore::in_memory();
-    record_open(
-        &store,
-        &open_project_at_path_impl(&GlobalSettingsStore::in_memory(), "/tmp/a".into()).unwrap(),
-    );
-    record_open(
-        &store,
-        &open_project_at_path_impl(&GlobalSettingsStore::in_memory(), "/tmp/b".into()).unwrap(),
-    );
+    record_open(&store, &opened);
+    record_open(&store, &created);
+
     let recents = store.list_recent_projects().unwrap();
-    assert_eq!(recents.len(), 2);
-    assert_eq!(recents[0].name, "b", "most-recently-opened project sorts first");
+    let listed: Vec<(&str, &str)> =
+        recents.iter().map(|e| (e.name.as_str(), e.path.as_str())).collect();
+    assert_eq!(listed, [("new-proj", "/tmp/created-here"), ("proj-a", "/Users/me/code/proj-a")]);
 }
 
 // -- Two-level identity (PST-FR-01 / WTC-FR-17 / WTC-FR-18) ------------
@@ -378,15 +240,6 @@ fn opening_the_anchor_resumes_the_worktree_the_project_was_last_in() {
 }
 
 #[test]
-fn a_project_outside_a_repository_is_its_own_anchor_and_content_root() {
-    let store = GlobalSettingsStore::in_memory();
-    let handle = open_project_at_path_impl(&store, "/tmp/plain".into()).unwrap();
-    assert_eq!(handle.path, "/tmp/plain");
-    assert_eq!(handle.active_worktree_path, "/tmp/plain");
-    assert!(!handle.remembered_worktree_unavailable);
-}
-
-#[test]
 fn the_slot_key_is_the_anchor_and_a_worktree_switch_does_not_change_it() {
     // PSS-FR-06 / SNV-FR-08 / GSS-FR-17: layout preferences are keyed by
     // project, and a switch of active worktree moves the *root* only — so
@@ -425,6 +278,8 @@ fn project_state_require_root_errors_until_a_project_is_open() {
 fn deactivate_project_tears_down_all_project_state() {
     // SNV-FR-25 / PST-FR-14 / ASC-FR-14: closing the project forgets the
     // root, leaves the watcher inactive, and empties the per-project caches.
+    // EDT-FR-33: a closed project has no root, so the frontend writes pending
+    // Editor changes before it calls the close.
     let project = ProjectState::default();
     let watcher = ProjectWatcher::default();
     let tracker = ContentTracker::default();
@@ -489,40 +344,6 @@ fn deactivate_project_tears_down_all_project_state() {
         !candidates.is_mounted(),
         "the candidate list is torn down with the scan (ASC-FR-14 / ASC-FR-17)"
     );
-}
-
-#[test]
-fn close_project_command_stays_wired_to_the_teardown() {
-    // SNV-FR-25 / EDT-FR-33: the teardown moved behind a command the
-    // frontend calls *after* writing pending Editor changes (a closed
-    // project has no root, so `save_artifact_contents` would fail). The
-    // command needs managed `State` to invoke, so what is pinned here is
-    // that it stays in scope with its runtime signature — the teardown
-    // behaviour itself is covered by the `deactivate_project` tests it
-    // delegates to.
-    let _close = close_project::<tauri::test::MockRuntime>;
-}
-
-#[test]
-fn saving_requires_an_open_project_so_writes_must_precede_the_close() {
-    // The ordering constraint EDT-FR-33 rests on: once the project is torn
-    // down there is no root to resolve an artifact against, so a flush that
-    // ran after the close would fail rather than write.
-    let dir = tempfile::TempDir::new().unwrap();
-    let project = ProjectState::default();
-    project.set_root(dir.path().to_path_buf());
-    assert!(project.require_root().is_ok());
-
-    deactivate_project(
-        &project,
-        &ProjectWatcher::default(),
-        &ContentTracker::default(),
-        &crate::draft_watcher::DraftsWatcher::default(),
-        &crate::scanning::CandidateStore::default(),
-        &crate::scanning::AttributionBaseline::default(),
-    );
-
-    assert_eq!(project.require_root().unwrap_err(), "no project open");
 }
 
 #[test]

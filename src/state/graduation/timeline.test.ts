@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The passes of a run, as the strip and the timeline show them
  * (`../../../specifications/ui/RTL-run-timeline.md`).

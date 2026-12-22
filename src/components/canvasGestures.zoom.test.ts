@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The options of `bindCanvasGestures` that the editor zoom uses
  * (`EZM-editor-zoom.md`): the target filter, the start and the end of a pinch,

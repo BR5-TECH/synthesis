@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // The Drafts panel's persisted status position, filter text and expanded folder
 // set (DRP-FR-14 / PSS-FR-20).
 //

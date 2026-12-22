@@ -17,7 +17,8 @@ fn copies(dir: &Path) -> Vec<PathBuf> {
 }
 
 // GSS-FR-13, GSS-FR-TVIZ: a malformed file is copied beside it, byte for
-// byte, as `synthesis.toml.unreadable-YYYYMMDDTHHMMSSZ`, before the repair.
+// byte, as `synthesis.toml.unreadable-YYYYMMDDTHHMMSSZ`, before the repair. The
+// store loads the defaults, and the next save makes the file readable again.
 #[test]
 fn a_malformed_store_is_copied_before_the_repair() {
     let dir = TempDir::new().unwrap();
@@ -28,6 +29,7 @@ fn a_malformed_store_is_copied_before_the_repair() {
     let store = GlobalSettingsStore::with_path(path.clone());
 
     assert_eq!(store.load_app_preferences().unwrap().theme, Theme::System);
+    assert!(store.list_recent_projects().unwrap().is_empty());
     let found = copies(dir.path());
     assert_eq!(found.len(), 1, "one copy: {found:?}");
     assert_eq!(std::fs::read(&found[0]).unwrap(), damaged);
@@ -45,6 +47,8 @@ fn a_malformed_store_is_copied_before_the_repair() {
         .save_app_preferences(AppPreferences { theme: Theme::Light, ..Default::default() })
         .unwrap();
     assert_eq!(std::fs::read(&found[0]).unwrap(), damaged, "the copy stays as it was");
+    let reloaded = GlobalSettingsStore::with_path(path);
+    assert_eq!(reloaded.load_app_preferences().unwrap().theme, Theme::Light);
 }
 
 // GSS-FR-13: a missing file gets no copy, and a readable one gets none.

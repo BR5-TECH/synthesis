@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // The tooltip of a terminal link (`TRM-terminals.md` TRM-FR-KIRO, TRM-FR-DCBR).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { linkHint, newLinkTooltip, type LinkTooltip } from "./terminalLinkTooltip";

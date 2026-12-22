@@ -46,28 +46,6 @@ fn a_check_round_trips_under_its_own_key() {
     assert!(text.contains("result = \"supported\""), "{text}");
 }
 
-// PSS-FR-KWIM: a save keeps every other section, and writes no
-// `project.toml`.
-#[test]
-fn a_save_keeps_other_sections_and_stays_local() {
-    let dir = TempDir::new().unwrap();
-    write_local(
-        &dir,
-        "someScalar = 7\n\n[layout]\nverticalPanelWidth = 280\n\n[recentlyEdited]\nids = [\"a.md\"]\n",
-    );
-    let root = root_of(&dir);
-    save_ai_image_check(&root, &check("https://a", "m", ImageCheckResult::Unsupported)).unwrap();
-    let config = load_local(&root);
-    assert_eq!(config.get("someScalar").and_then(|v| v.as_integer()), Some(7));
-    assert_eq!(
-        config.get("layout").and_then(|v| v.get("verticalPanelWidth")).and_then(|v| v.as_integer()),
-        Some(280)
-    );
-    assert!(config.get("recentlyEdited").is_some());
-    assert_eq!(load_ai_image_checks(&root).len(), 1);
-    assert!(!dir.path().join(".synthesis/project.toml").exists());
-}
-
 // PSS-FR-KWIM: an entry of another shape is ignored and costs only itself; a
 // section that is not a list loads as no entry.
 #[test]

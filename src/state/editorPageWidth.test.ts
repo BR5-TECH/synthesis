@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The page width store (`EPW-editor-page-width.md`): the range, the stored
  * value, the root property, and when a width is saved and adopted.

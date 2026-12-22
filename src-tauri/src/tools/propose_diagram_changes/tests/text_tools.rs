@@ -29,7 +29,9 @@ fn refused_text(f: &Fixture, call: impl FnOnce() -> Result<(), ToolRefusal>) -> 
 
 // PDC-FR-JJTZ, PPC-FR-NHUB: a text change whose range is in a Mermaid fence or
 // in a CALM fence, or that takes a marker line of a fence, is refused with its
-// place in the list.
+// place in the list. An insertion anchored inside a fence, and a change whose
+// `after` holds a diagram fence, are refused too. The refusal names the diagram
+// tool.
 #[test]
 fn a_text_change_inside_a_diagram_is_refused_with_its_place() {
     for subject in SUBJECTS {
@@ -46,6 +48,17 @@ fn a_text_change_inside_a_diagram_is_refused_with_its_place() {
                 2,
             ),
             (json!([{ "before": "Middle line.\n\n```calm", "after": "Middle line." }]), 1, 1),
+            (json!([{ "after_text": "flowchart TD", "after": "\n  B --> C" }]), 1, 1),
+            (
+                json!([{ "before": "End line.", "after": "End line.\n\n```mermaid\ngraph LR\n  X --> Y\n```" }]),
+                1,
+                1,
+            ),
+            (
+                json!([{ "after_text": "End line.", "after": "\n\n```calm\n{\"nodes\": []}\n```" }]),
+                1,
+                1,
+            ),
         ] {
             let refusal = refused_text(&f, || f.offer_text_hunks(hunks.clone()));
             assert_eq!(
@@ -53,31 +66,8 @@ fn a_text_change_inside_a_diagram_is_refused_with_its_place() {
                 ToolRefusal::InvalidArgumentsAt { message, at, of },
                 "{subject:?}: {hunks}",
             );
+            assert!(refusal.to_string().contains("propose_diagram_changes"), "{refusal}");
         }
-    }
-}
-
-// PDC-FR-JJTZ, PPC-FR-NHUB: an insertion anchored inside a fence, and a change
-// whose `after` holds a diagram fence, are refused too.
-#[test]
-fn an_insertion_inside_a_fence_or_a_new_fence_is_refused() {
-    for subject in SUBJECTS {
-        let f = Fixture::with_body(subject, MIXED);
-        let message = inside(subject);
-        for hunks in [
-            json!([{ "after_text": "flowchart TD", "after": "\n  B --> C" }]),
-            json!([{ "before": "End line.", "after": "End line.\n\n```mermaid\ngraph LR\n  X --> Y\n```" }]),
-            json!([{ "after_text": "End line.", "after": "\n\n```calm\n{\"nodes\": []}\n```" }]),
-        ] {
-            let refusal = refused_text(&f, || f.offer_text_hunks(hunks.clone()));
-            assert_eq!(
-                refusal,
-                ToolRefusal::InvalidArgumentsAt { message, at: 1, of: 1 },
-                "{subject:?}: {hunks}",
-            );
-        }
-        let text = refused_text(&f, || f.offer_text("  A --> B", "  A --> Q")).to_string();
-        assert!(text.contains("propose_diagram_changes"), "{text}");
     }
 }
 

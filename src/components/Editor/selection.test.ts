@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * CMT-FR-WJED: a rich-body selection over the markup of HTML comments maps
  * onto the source on the terms of CMT-FR-06.

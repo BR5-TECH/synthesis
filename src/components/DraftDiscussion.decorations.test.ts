@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * What a proposal draws in the prose it changes
  * (`../../specifications/ui/DCR-draft-change-review.md` DCR-FR-05, DCR-FR-07,

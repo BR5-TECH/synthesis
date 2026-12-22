@@ -22,29 +22,55 @@ pub(super) fn assert_correctable(refusal: &ToolRefusal) {
     assert!(refusal.retryable(), "{refusal}");
 }
 
-// PDM-FR-RNUS, PDM-FR-UITL: a source that no Mermaid fence holds is the
-// retryable refusal with the place of the change in the list the model sent.
+// PDM-FR-RNUS, PDM-FR-UITL, PDM-FR-YKMV, PDM-FR-DWAF, PDM-FR-CEZB: each of
+// these changes is the retryable refusal with the place of the change in the
+// list the model sent:
+// - A source that no Mermaid fence holds.
+// - A `before` that is text and not the source of a diagram.
+// - A change that carries neither `before` nor `after`, whatever else it
+//   carries. The tool reads no argument as a line number or a region.
+// - A new source with a line that would end the fence, for a change and for an
+//   addition.
+// - Two changes that cover one diagram, with the place of the later one.
 #[test]
-fn a_diagram_that_is_not_found_is_refused_with_its_place() {
+fn each_diagram_refusal_names_its_place() {
+    assert!(DIAGRAM_NOT_FOUND.contains("character for character"));
     for subject in SUBJECTS {
         let f = Fixture::new(subject);
-        let refusal = refused(
-            &f,
-            f.args(vec![
-                change(SRC_A, SRC_A2),
-                addition(SRC_B, "End line."),
-                change("flowchart TD\n  Z --> Q", SRC_A3),
-            ]),
-        );
-        assert_eq!(
-            refusal,
-            ToolRefusal::InvalidDiagramAt { message: DIAGRAM_NOT_FOUND, at: 3, of: 3 },
-            "{subject:?}",
-        );
-        assert_correctable(&refusal);
-        let text = refusal.to_string();
-        assert!(text.starts_with("Diagram edit 3 of 3: "), "{text}");
-        assert!(text.contains("character for character"), "{text}");
+        let three = vec![
+            change(SRC_A, SRC_A2),
+            addition(SRC_B, "End line."),
+            change("flowchart TD\n  Z --> Q", SRC_A3),
+        ];
+        let empty = diagram(None, None, Some("End line."));
+        let blank = diagram(Some("  "), Some(""), None);
+        let backticks = change(SRC_A, "flowchart TD\n  A --> B\n```\nmore");
+        let tildes = change(SRC_A, "flowchart TD\n  A --> B\n~~~");
+        let added_fence = addition("flowchart TD\n```", "End line.");
+        let overlap = vec![change(SRC_A, SRC_A2), removal(SRC_A)];
+        for (name, diagrams, message, at) in [
+            ("no such source", three, DIAGRAM_NOT_FOUND, 3),
+            ("text", vec![change("Intro line.", SRC_A2)], DIAGRAM_NOT_FOUND, 1),
+            ("a marker line", vec![change("```mermaid", SRC_A2)], DIAGRAM_NOT_FOUND, 1),
+            ("a part of a source", vec![change("flowchart", SRC_A2)], DIAGRAM_NOT_FOUND, 1),
+            ("a heading", vec![change("# Spec", SRC_A2)], DIAGRAM_NOT_FOUND, 1),
+            ("neither source", vec![empty], DIAGRAM_NOT_FOUND, 1),
+            ("blank sources", vec![blank], DIAGRAM_NOT_FOUND, 1),
+            ("a line of backticks", vec![backticks], FENCE_IN_SOURCE, 1),
+            ("a line of tildes", vec![tildes], FENCE_IN_SOURCE, 1),
+            ("a fence line in an addition", vec![added_fence], FENCE_IN_SOURCE, 1),
+            ("two changes of one diagram", overlap, PROPOSAL_HUNKS_OVERLAP, 2),
+        ] {
+            let of = diagrams.len();
+            let refusal = refused(&f, f.args(diagrams));
+            assert_eq!(
+                refusal,
+                ToolRefusal::InvalidDiagramAt { message, at, of },
+                "{subject:?}: {name}",
+            );
+            assert_correctable(&refusal);
+            assert_eq!(refusal.to_string(), format!("Diagram edit {at} of {of}: {message}"));
+        }
     }
 }
 
@@ -114,35 +140,30 @@ fn accepted(f: &Fixture) -> String {
     crate::text_hunks::hunks::apply_all(&f.body(), &doc).expect("the hunks apply")
 }
 
-// DCP-FR-WSLE, PDM-FR-RNUS: an addition anchor inside a Mermaid fence is not
-// refused. The new fence goes after the closing line of that fence, so the
-// fence that holds the anchor stays whole.
+// DCP-FR-WSLE, PDM-FR-RNUS: an addition anchor inside a Mermaid fence, or
+// inside a fence of another language, is not refused. The new fence goes after
+// the closing line of that fence, so the fence that holds the anchor stays
+// whole.
 #[test]
-fn an_addition_anchor_inside_a_mermaid_fence_goes_after_that_fence() {
+fn an_addition_anchor_inside_a_fence_goes_after_that_fence() {
+    let fence = "```mermaid\nflowchart TD\n  A --> B\n```";
+    let new = "```mermaid\ngraph LR\n  X --> Y\n```";
+    let after_mermaid = format!(
+        "# Spec\n\nFirst section.\n\n{fence}\n\nSecond section.\n\n{fence}\n\n{new}\n\nEnd line.\n"
+    );
+    let after_yaml =
+        format!("# Spec\n\n```yaml\nnodes: [a, b]\n```\n\n{new}\n\n{fence}\n\nEnd line.\n");
     for subject in SUBJECTS {
-        let f = Fixture::with_body(subject, TWICE);
-        let named = with_trail(addition(SRC_B, "A --> B"), "\n```\n\nEnd line.");
-        f.propose(vec![named]).expect("the anchor is found");
-        let fence = "```mermaid\nflowchart TD\n  A --> B\n```";
-        let new = "```mermaid\ngraph LR\n  X --> Y\n```";
-        let expected = format!(
-            "# Spec\n\nFirst section.\n\n{fence}\n\nSecond section.\n\n{fence}\n\n{new}\n\nEnd line.\n"
-        );
-        assert_eq!(accepted(&f), expected, "{subject:?}");
-    }
-}
-
-// DCP-FR-WSLE, PDM-FR-RNUS: the same for a fence of another language.
-#[test]
-fn an_addition_anchor_inside_a_fence_of_another_language_goes_after_that_fence() {
-    for subject in SUBJECTS {
-        let f = Fixture::with_body(subject, OTHER_FENCE);
-        f.propose(vec![addition(SRC_B, "nodes: [a, b]")]).expect("the anchor is found");
-        let new = "```mermaid\ngraph LR\n  X --> Y\n```";
-        let expected = format!(
-            "# Spec\n\n```yaml\nnodes: [a, b]\n```\n\n{new}\n\n```mermaid\nflowchart TD\n  A --> B\n```\n\nEnd line.\n"
-        );
-        assert_eq!(accepted(&f), expected, "{subject:?}");
+        let in_mermaid = with_trail(addition(SRC_B, "A --> B"), "\n```\n\nEnd line.");
+        let in_yaml = addition(SRC_B, "nodes: [a, b]");
+        for (name, body, item, expected) in [
+            ("a Mermaid fence", TWICE, in_mermaid, &after_mermaid),
+            ("a fence of another language", OTHER_FENCE, in_yaml, &after_yaml),
+        ] {
+            let f = Fixture::with_body(subject, body);
+            f.propose(vec![item]).expect("the anchor is found");
+            assert_eq!(&accepted(&f), expected, "{subject:?}: {name}");
+        }
     }
 }
 
@@ -174,42 +195,6 @@ fn an_addition_anchor_of_an_update_is_refused_with_its_place() {
             );
             assert_correctable(&refusal);
             f.assert_untouched(&before);
-        }
-    }
-}
-
-// PDM-FR-YKMV: a `before` that is text and not the source of a diagram never
-// reaches a diagram hunk.
-#[test]
-fn text_that_is_not_the_source_of_a_diagram_is_not_found() {
-    for subject in SUBJECTS {
-        let f = Fixture::new(subject);
-        for before in ["Intro line.", "```mermaid", "flowchart", "# Spec"] {
-            let refusal = refused(&f, f.args(vec![change(before, SRC_A2)]));
-            assert_eq!(
-                refusal,
-                ToolRefusal::InvalidDiagramAt { message: DIAGRAM_NOT_FOUND, at: 1, of: 1 },
-                "{subject:?}: {before:?}",
-            );
-        }
-    }
-}
-
-// PDM-FR-DWAF: a change that carries neither `before` nor `after` is a diagram
-// that is not found, whatever else it carries. The tool reads no argument as a
-// line number or a region.
-#[test]
-fn a_change_with_neither_source_is_a_diagram_that_is_not_found() {
-    for subject in SUBJECTS {
-        let f = Fixture::new(subject);
-        let empty = diagram(None, None, Some("End line."));
-        let blank = diagram(Some("  "), Some(""), None);
-        for item in [empty, blank] {
-            let refusal = refused(&f, f.args(vec![item]));
-            assert_eq!(
-                refusal,
-                ToolRefusal::InvalidDiagramAt { message: DIAGRAM_NOT_FOUND, at: 1, of: 1 },
-            );
         }
     }
 }
@@ -253,8 +238,9 @@ fn a_diagram_that_is_not_unique_is_named_by_lead_or_trail() {
 }
 
 // PDM-FR-HOQI: a new source that does not parse is refused with the parse
-// error, and nothing is recorded. The turn is not ended, so the model corrects
-// the source and calls again.
+// error, and nothing is recorded. PDM-FR-JLYU, PDM-FR-OHSB: the turn is not
+// ended and the refusal leaves no state, so the model corrects the source and
+// calls again.
 #[test]
 fn a_source_that_does_not_parse_is_refused_with_the_parse_error() {
     for subject in SUBJECTS {
@@ -288,28 +274,8 @@ fn a_source_that_does_not_parse_is_refused_with_the_parse_error() {
 
         // The correction succeeds on the next call.
         f.propose(vec![change(SRC_A, SRC_A2)]).expect("the corrected source");
-    }
-}
-
-// PDM-FR-CEZB: a new source with a line that would end the fence is refused,
-// for a change and for an addition.
-#[test]
-fn a_fence_line_in_the_new_source_is_refused() {
-    for subject in SUBJECTS {
-        let f = Fixture::new(subject);
-        for source in ["flowchart TD\n  A --> B\n```\nmore", "flowchart TD\n  A --> B\n~~~"] {
-            let refusal = refused(&f, f.args(vec![change(SRC_A, source)]));
-            assert_eq!(
-                refusal,
-                ToolRefusal::InvalidDiagramAt { message: FENCE_IN_SOURCE, at: 1, of: 1 },
-            );
-            assert_correctable(&refusal);
-        }
-        let refusal = refused(&f, f.args(vec![addition("flowchart TD\n```", "End line.")]));
-        assert_eq!(
-            refusal,
-            ToolRefusal::InvalidDiagramAt { message: FENCE_IN_SOURCE, at: 1, of: 1 },
-        );
+        assert!(f.proposed.load(Ordering::SeqCst), "a recorded proposal ends the turn");
+        assert_eq!(f.proposals().len(), 1);
     }
 }
 
@@ -353,22 +319,6 @@ fn a_context_over_its_bound_is_refused_with_its_place() {
             assert_correctable(&refusal);
             assert!(refusal.to_string().contains("200 characters"), "{refusal}");
         }
-    }
-}
-
-// PDM-FR-UITL: two changes that cover one diagram are refused, with the place
-// of the later one.
-#[test]
-fn two_changes_of_one_diagram_overlap() {
-    for subject in SUBJECTS {
-        let f = Fixture::new(subject);
-        let refusal = refused(&f, f.args(vec![change(SRC_A, SRC_A2), removal(SRC_A)]));
-        assert_eq!(
-            refusal,
-            ToolRefusal::InvalidDiagramAt { message: PROPOSAL_HUNKS_OVERLAP, at: 2, of: 2 },
-            "{subject:?}",
-        );
-        assert_correctable(&refusal);
     }
 }
 
@@ -556,18 +506,5 @@ fn with_no_project_open_it_gives_the_shared_refusal() {
         assert_eq!(refusal.kind(), ToolErrorKind::NotFound);
         assert!(!refusal.retryable());
         assert_eq!(refusal.to_string(), crate::tools::NO_PROJECT_OPEN);
-    }
-}
-
-// PDM-FR-JLYU: a refusal does not end the turn. A call that recorded nothing
-// leaves the flag clear, so the loop runs on and the model corrects the call.
-#[test]
-fn a_refusal_leaves_the_turn_running() {
-    for subject in SUBJECTS {
-        let f = Fixture::new(subject);
-        f.propose(vec![change(SRC_A, "not a diagram")]).expect_err("refused");
-        assert!(!f.proposed.load(Ordering::SeqCst));
-        f.propose(vec![change(SRC_A, SRC_A2)]).expect("corrected");
-        assert!(f.proposed.load(Ordering::SeqCst));
     }
 }

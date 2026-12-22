@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The stylesheet half of the editor zoom (`EZM-editor-zoom.md`). jsdom loads no
  * stylesheet (`css: false`), so these read the real CSS as text, as

@@ -16,45 +16,17 @@
 //! which drives the shipped executor through the `DockerRuntime` seam. What is
 //! new here is the **graduation** task document itself.
 
-use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use std::io::Write;
 
 use crate::graduation::driver::{prompts, task_input};
 use crate::graduation::{GraduationRun, ReviewOutcome, ReviewVerdict};
+use crate::tools::agent_exec::mock_binary::mock_binary;
 use crate::tools::agent_exec::protocol::{
     AgentOutcome, AgentResponseEnvelope, AgentTaskRequest, Cancellation, ExecutionControls,
     ResultContract, PROTOCOL_VERSION,
 };
-
-/// ACM-FR-02: the mock is its own crate with its own `target/`, so
-/// `CARGO_BIN_EXE_` cannot reach it. It is built if it is not there yet rather
-/// than skipped: a test that quietly does nothing when its double is missing
-/// reports success for a run that verified nothing.
-pub(super) fn mock_binary() -> PathBuf {
-    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("the repository root")
-        .join("tools/agentic-cli-mock");
-    let binary = crate_dir
-        .join("target/debug")
-        .join(format!("agentic-cli-mock{}", std::env::consts::EXE_SUFFIX));
-    if !binary.exists() {
-        let built = Command::new(env!("CARGO"))
-            .args(["build", "--manifest-path"])
-            .arg(crate_dir.join("Cargo.toml"))
-            .status()
-            .expect("cargo is on PATH");
-        assert!(built.success(), "agentic-cli-mock did not build");
-    }
-    assert!(
-        binary.exists(),
-        "agentic-cli-mock is not at the path ACM-FR-02 documents: {}",
-        binary.display()
-    );
-    binary
-}
 
 /// The review turn's task document, composed by the production path.
 fn review_task() -> AgentTaskRequest {

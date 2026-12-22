@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // The links of a terminal open in the system browser (`TRM-terminals.md` TRM-FR-HWKO, TRM-FR-LNOZ).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openUrl } from "@tauri-apps/plugin-opener";

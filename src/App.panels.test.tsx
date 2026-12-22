@@ -230,7 +230,8 @@ const bottomPanel = () => document.querySelector(".bottom-panel");
 const lastSaved = () => savedLayouts[savedLayouts.length - 1];
 
 describe("the vertical panel's toggles (SNV-FR-45 / SNV-FR-37 / SNV-FR-45)", () => {
-  it("hides the panel when the shown surface's own toggle is clicked, and restores it", async () => {
+  it("SNV-FR-04, SNV-FR-37, SNV-FR-45: a toggle hides its own surface, restores it, opens the clicked surface, and switches without a hide", async () => {
+    storedLayout = { verticalPanelFraction: 0.42 };
     render(<App />);
     await enterIde();
     expect(vpanel()).toBeTruthy();
@@ -243,54 +244,36 @@ describe("the vertical panel's toggles (SNV-FR-45 / SNV-FR-37 / SNV-FR-45)", () 
     expect(document.querySelector(".activity-bar")).toBeTruthy();
     // SNV-FR-45: a hidden panel marks none of its toggles.
     expect(toggle("Project")).toHaveAttribute("data-active", "false");
+    // SNV-FR-37: a hide is not a resize, so the persisted fraction stays.
+    await waitFor(() => expect(savedLayouts.length).toBeGreaterThan(0));
+    expect(lastSaved().verticalPanelHidden).toBe(true);
+    expect(lastSaved().verticalPanelFraction).toBe(0.42);
 
     // Toggle on: the same surface returns.
     await userEvent.click(toggle("Project"));
     await waitFor(() => expect(vpanel()).toBeTruthy());
     expect(toggle("Project")).toHaveAttribute("data-active", "true");
-  });
 
-  it("leaves the persisted width fraction untouched when it hides", async () => {
-    // SNV-FR-37: hiding is not a resize, so nothing overwrites the fraction the
-    // author dragged to — only the hidden flag is written.
-    storedLayout = { verticalPanelFraction: 0.42 };
-    render(<App />);
-    await enterIde();
-
-    await userEvent.click(toggle("Project"));
-    await waitFor(() => expect(savedLayouts.length).toBeGreaterThan(0));
-    expect(lastSaved().verticalPanelHidden).toBe(true);
-    expect(lastSaved().verticalPanelFraction).toBe(0.42);
-  });
-
-  it("reopens on the clicked surface rather than the remembered one", async () => {
-    // SNV-FR-45: hide the Library, then click Notes — Notes opens.
-    render(<App />);
-    await enterIde();
+    // Hidden again, a different toggle opens its own surface, not the last one.
     await userEvent.click(toggle("Project"));
     await waitFor(() => expect(vpanel()).toBeNull());
-
     await userEvent.click(toggle("Notes"));
     await waitFor(() => expect(vpanel()).toBeTruthy());
     expect(toggle("Notes")).toHaveAttribute("data-active", "true");
     expect(toggle("Project")).toHaveAttribute("data-active", "false");
-  });
 
-  it("switches surface without hiding when a different toggle is clicked (SNV-FR-04, SNV-FR-45)", async () => {
-    render(<App />);
-    await enterIde();
-
+    // SNV-FR-04: a different toggle switches the surface of the open panel.
     await userEvent.click(toggle("Commits"));
     await waitFor(() =>
       expect(toggle("Commits")).toHaveAttribute("data-active", "true"),
     );
     expect(vpanel()).toBeTruthy();
-    expect(toggle("Project")).toHaveAttribute("data-active", "false");
+    expect(toggle("Notes")).toHaveAttribute("data-active", "false");
   });
 });
 
 describe("the bottom panel's toggles (SNV-FR-46)", () => {
-  it("opens, switches, and hides — and leaves the vertical panel alone", async () => {
+  it("SNV-FR-08, SNV-FR-46: opens, switches, and hides, persists what it shows, and leaves the vertical panel alone", async () => {
     render(<App />);
     await enterIde();
     expect(bottomPanel()).toBeNull();
@@ -300,6 +283,12 @@ describe("the bottom panel's toggles (SNV-FR-46)", () => {
     await waitFor(() => expect(bottomPanel()).toBeTruthy());
     expect(screen.getByTestId("bottom-panel-title")).toHaveTextContent("Git");
     expect(toggle("Git")).toHaveAttribute("data-active", "true");
+    // SNV-FR-08: the surface and the open state are written.
+    await waitFor(() => expect(savedLayouts.length).toBeGreaterThan(0));
+    expect(lastSaved()).toMatchObject({
+      bottomPanelSurface: "git",
+      bottomPanelHidden: false,
+    });
     // The vertical panel is untouched by a bottom-cluster click.
     expect(vpanel()).toBeTruthy();
     expect(toggle("Project")).toHaveAttribute("data-active", "true");
@@ -322,19 +311,7 @@ describe("the bottom panel's toggles (SNV-FR-46)", () => {
     }
   });
 
-  it("closes from the panel's own hide control, as the toggle would (SNV-FR-47)", async () => {
-    render(<App />);
-    await enterIde();
-    await userEvent.click(toggle("Runs"));
-    await waitFor(() => expect(bottomPanel()).toBeTruthy());
-
-    const panel = bottomPanel() as HTMLElement;
-    await userEvent.click(within(panel).getByRole("button", { name: "Hide" }));
-    await waitFor(() => expect(bottomPanel()).toBeNull());
-    expect(toggle("Runs")).toHaveAttribute("data-active", "false");
-  });
-
-  it("marks the toggle for a surface reached from a Dashboard widget (DSH-FR-06, SNV-FR-47)", async () => {
+  it("DSH-FR-06, SNV-FR-47: a Dashboard widget opens the panel with its toggle marked, and the panel's own hide control closes it", async () => {
     // SNV-FR-47: the strip always names where the panel is, however it got
     // there — DSH-FR-06 routes here without going through the strip.
     render(<App />);
@@ -346,11 +323,16 @@ describe("the bottom panel's toggles (SNV-FR-46)", () => {
     await waitFor(() => expect(bottomPanel()).toBeTruthy());
     expect(screen.getByTestId("bottom-panel-title")).toHaveTextContent("Git");
     expect(toggle("Git")).toHaveAttribute("data-active", "true");
+
+    const panel = bottomPanel() as HTMLElement;
+    await userEvent.click(within(panel).getByRole("button", { name: "Hide" }));
+    await waitFor(() => expect(bottomPanel()).toBeNull());
+    expect(toggle("Git")).toHaveAttribute("data-active", "false");
   });
 });
 
 describe("the bottom panel's splitter (SNV-FR-50 / SNV-FR-53)", () => {
-  it("exists only while the panel is open, and the height survives a hide", async () => {
+  it("SNV-FR-50, SNV-FR-53: is a horizontal separator that exists only while the panel is open, and the height survives a hide", async () => {
     storedLayout = { bottomPanelHeight: 420, bottomPanelHidden: false };
     render(<App />);
     await enterIde();
@@ -358,7 +340,14 @@ describe("the bottom panel's splitter (SNV-FR-50 / SNV-FR-53)", () => {
 
     const shell = document.querySelector(".shell") as HTMLElement;
     expect(shell.style.gridTemplateRows).toContain("420px");
-    expect(screen.getByTestId("bottom-panel-resizer")).toBeInTheDocument();
+    const resizer = screen.getByTestId("bottom-panel-resizer");
+    // The two splitters must not be confusable to a screen reader.
+    expect(resizer).toHaveAttribute("role", "separator");
+    expect(resizer).toHaveAttribute("aria-orientation", "horizontal");
+    expect(screen.getByTestId("vpanel-resizer")).toHaveAttribute(
+      "aria-orientation",
+      "vertical",
+    );
 
     // Hidden: no panel, no splitter, and the height is not rewritten.
     savedLayouts = [];
@@ -432,52 +421,24 @@ describe("the bottom panel's splitter (SNV-FR-50 / SNV-FR-53)", () => {
     await waitFor(() => expect(savedLayouts).toHaveLength(1));
     expect(lastSaved()).toMatchObject({ bottomPanelHeight: 400 });
   });
-
-  it("announces itself as a horizontal separator", async () => {
-    // The vertical-panel splitter is the vertical one; these must not be
-    // confusable to a screen reader or to a test.
-    storedLayout = { bottomPanelHidden: false };
-    render(<App />);
-    await enterIde();
-    await waitFor(() => expect(bottomPanel()).toBeTruthy());
-
-    const resizer = screen.getByTestId("bottom-panel-resizer");
-    expect(resizer).toHaveAttribute("role", "separator");
-    expect(resizer).toHaveAttribute("aria-orientation", "horizontal");
-    expect(screen.getByTestId("vpanel-resizer")).toHaveAttribute(
-      "aria-orientation",
-      "vertical",
-    );
-  });
 });
 
 describe("the History toggle against the active tab (SNV-FR-48)", () => {
-  it("is disabled on the Dashboard and enabled on an Editor tab (SNV-FR-48, HVW-FR-01)", async () => {
+  it("SNV-FR-48, HVW-FR-01: is disabled on the Dashboard and enabled on an Editor tab, and the panel stays on History when the tab changes", async () => {
     render(<App />);
     await enterIde();
-
     expect(toggle("History — requires an open artifact")).toBeDisabled();
     expect(bottomPanel()).toBeNull();
 
     // Open an artifact: the toggle comes alive.
     await userEvent.click(await screen.findByText("a.md"));
     await waitFor(() => expect(toggle("History")).toBeEnabled());
-
     await userEvent.click(toggle("History"));
     await waitFor(() =>
       expect(screen.getByTestId("bottom-panel-title")).toHaveTextContent(
         "History",
       ),
     );
-  });
-
-  it("keeps the panel on History and stays marked active when the tab changes (SNV-FR-48)", async () => {
-    render(<App />);
-    await enterIde();
-    await userEvent.click(await screen.findByText("a.md"));
-    await waitFor(() => expect(toggle("History")).toBeEnabled());
-    await userEvent.click(toggle("History"));
-    await waitFor(() => expect(bottomPanel()).toBeTruthy());
 
     // Back to the Dashboard: the panel does not move out from under the user.
     const strip = screen.getByTestId("tabstrip");
@@ -495,18 +456,6 @@ describe("the History toggle against the active tab (SNV-FR-48)", () => {
 });
 
 describe("the bottom panel's persisted surface (SNV-FR-08 / SNV-FR-46)", () => {
-  it("writes the active surface and the open state when a toggle is used", async () => {
-    render(<App />);
-    await enterIde();
-
-    await userEvent.click(toggle("Git"));
-    await waitFor(() => expect(savedLayouts.length).toBeGreaterThan(0));
-    expect(lastSaved()).toMatchObject({
-      bottomPanelSurface: "git",
-      bottomPanelHidden: false,
-    });
-  });
-
   it("restores the panel onto the surface it was left on", async () => {
     storedLayout = { bottomPanelSurface: "git", bottomPanelHidden: false };
     render(<App />);
@@ -540,7 +489,7 @@ describe("the bottom panel's persisted surface (SNV-FR-08 / SNV-FR-46)", () => {
 });
 
 describe("every activity-bar toggle carries a tooltip (SNV-FR-49)", () => {
-  it("names each surface on keyboard focus", async () => {
+  it("SNV-FR-48, SNV-FR-49: names each surface on keyboard focus, and says why the History toggle is disabled", async () => {
     render(<App />);
     await enterIde();
 
@@ -553,11 +502,6 @@ describe("every activity-bar toggle carries a tooltip (SNV-FR-49)", () => {
       toggle(name).blur();
       await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
     }
-  });
-
-  it("shows one on the disabled History toggle, stating why (SNV-FR-48, SNV-FR-49)", async () => {
-    render(<App />);
-    await enterIde();
 
     const greyed = toggle("History — requires an open artifact");
     greyed.focus();
@@ -595,7 +539,7 @@ describe("an idle window animates nothing (DSH-FR-07 / RUN-FR-04)", () => {
       '.dot--live, .status-bar__track[data-determinate="false"], .wt-select__refresh[data-busy="true"]',
     );
 
-  it("mounts no live indicator on the shell the user lands on", async () => {
+  it("DSH-FR-07, RUN-FR-04: mounts no live indicator on the Dashboard, nor once the Runs panel is open", async () => {
     render(<App />);
     await enterIde();
 
@@ -604,13 +548,7 @@ describe("an idle window animates nothing (DSH-FR-07 / RUN-FR-04)", () => {
       await screen.findByText("Last / current agent activity"),
     ).toBeInTheDocument();
     expect(bottomPanel()).toBeNull();
-
     expect(liveIndicators()).toHaveLength(0);
-  });
-
-  it("still mounts none once the Runs panel is opened", async () => {
-    render(<App />);
-    await enterIde();
 
     await userEvent.click(toggle("Runs"));
     await waitFor(() => expect(bottomPanel()).toBeTruthy());

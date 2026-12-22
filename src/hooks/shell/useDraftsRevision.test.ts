@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The drafts revision and the backend channels that bump it
  * (`DRP-drafts-panel.md` DRP-FR-05).

@@ -265,10 +265,17 @@ const STARTUP_COMMANDS = [
 const aboutDialog = () => screen.queryByRole("dialog", { name: "About Synthesis" });
 
 describe("About panel over the Project picker", () => {
-  it("ABT-FR-KMVD, ABT-FR-QZHW, ABT-FR-TNRB: the About entry opens a modal dialog with the description and the link", async () => {
+  it("ABT-FR-KMVD, ABT-FR-QZHW, ABT-FR-TNRB, ABT-FR-NVQT, ABT-FR-HYFE, ABT-FR-WPLJ, ABT-FR-ZEJM, PPK-FR-EWQH: the About entry opens one modal dialog with the description and the link, and the picker behind it is unchanged when it closes", async () => {
     render(<App />);
     await screen.findByText("acme");
     expect(aboutDialog()).toBeNull();
+    const gitUrl = screen.getByPlaceholderText("git@github.com:org/repo.git");
+    await userEvent.type(gitUrl, "https://example.com/repo.git");
+    expect(gitUrl).toHaveFocus();
+    const pickerUnchanged = () => {
+      expect(screen.getByText("acme")).toBeInTheDocument();
+      expect(screen.getByPlaceholderText("git@github.com:org/repo.git")).toHaveValue("https://example.com/repo.git");
+    };
 
     await fireMenu("menu:about");
 
@@ -283,35 +290,29 @@ describe("About panel over the Project picker", () => {
     );
     // The panel is drawn inside this window, not in a window of its own.
     expect(dialog.closest(".app")).not.toBeNull();
-  });
+    // ABT-FR-HYFE: the focus enters the panel.
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    pickerUnchanged();
 
-  it("PPK-FR-EWQH, ABT-FR-ZEJM: the picker stays mounted and unchanged once the panel closes", async () => {
-    render(<App />);
-    await screen.findByText("acme");
-    const gitUrl = screen.getByPlaceholderText("git@github.com:org/repo.git");
-    await userEvent.type(gitUrl, "https://example.com/repo.git");
-
+    // ABT-FR-NVQT: a second activation opens no second panel.
     await fireMenu("menu:about");
-    await screen.findByRole("dialog", { name: "About Synthesis" });
-    // The picker renders behind the panel, still holding what it held.
-    expect(screen.getByText("acme")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("git@github.com:org/repo.git")).toHaveValue("https://example.com/repo.git");
+    expect(screen.getAllByRole("dialog", { name: "About Synthesis" })).toHaveLength(1);
+
+    // ABT-FR-HYFE: the focus returns to the previous element.
+    await userEvent.keyboard("{Escape}");
+    expect(aboutDialog()).toBeNull();
+    expect(gitUrl).toHaveFocus();
+
+    // ABT-FR-WPLJ: the link goes through the platform opener and the panel stays.
+    await fireMenu("menu:about");
+    await userEvent.click(await screen.findByRole("link", { name: "Synthesis on GitHub" }));
+    expect(openUrlMock).toHaveBeenCalledTimes(1);
+    expect(openUrlMock).toHaveBeenCalledWith("https://github.com/BR5-TECH/synthesis");
+    expect(aboutDialog()).not.toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
-
     expect(aboutDialog()).toBeNull();
-    expect(screen.getByText("acme")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("git@github.com:org/repo.git")).toHaveValue("https://example.com/repo.git");
-  });
-
-  it("ABT-FR-NVQT: a second activation while the panel is open opens no second panel", async () => {
-    render(<App />);
-    await screen.findByText("acme");
-
-    await fireMenu("menu:about");
-    await fireMenu("menu:about");
-
-    expect(screen.getAllByRole("dialog", { name: "About Synthesis" })).toHaveLength(1);
+    pickerUnchanged();
   });
 
   it("ABT-FR-SDFA: opening and closing the panel calls no backend operation and writes nothing", async () => {
@@ -334,49 +335,33 @@ describe("About panel over the Project picker", () => {
 });
 
 describe("About panel over the main window", () => {
-  it("SNV-FR-KXPE, ABT-FR-KMVD: the About entry opens the panel while a project is open", async () => {
-    render(<App />);
-    await enterIde();
-
-    await fireMenu("menu:about");
-
-    expect(
-      await screen.findByRole("dialog", { name: "About Synthesis" }),
-    ).toBeInTheDocument();
-  });
-
-  it("SNV-FR-KXPE, ABT-FR-GCPK: opening About closes another open overlay", async () => {
+  it("SNV-FR-KXPE, SNV-FR-56, ABT-FR-KMVD, ABT-FR-GCPK, ABT-FR-HYFE, ABT-FR-DXGC: About closes the overlay or dropdown that is open, another overlay closes it and keeps the focus, and Escape leaves the window as it was", async () => {
     render(<App />);
     await enterIde();
     await fireMenu("menu:new-file");
     await screen.findByRole("dialog", { name: /new file/i });
 
     await fireMenu("menu:about");
-
-    await screen.findByRole("dialog", { name: "About Synthesis" });
+    expect(
+      await screen.findByRole("dialog", { name: "About Synthesis" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: /new file/i })).toBeNull();
-  });
-
-  it("SNV-FR-56, ABT-FR-GCPK: opening another overlay closes the About panel", async () => {
-    render(<App />);
-    await enterIde();
-    await fireMenu("menu:about");
-    await screen.findByRole("dialog", { name: "About Synthesis" });
 
     await fireMenu("menu:new-folder");
-
-    await screen.findByRole("dialog", { name: /new folder/i });
+    const dialog = await screen.findByRole("dialog", { name: /new folder/i });
     expect(aboutDialog()).toBeNull();
-  });
-
-  it("SNV-FR-56, ABT-FR-GCPK: opening About closes an open chrome dropdown", async () => {
-    render(<App />);
-    await enterIde();
-    await userEvent.click(screen.getByTestId("project-switcher"));
-    expect(screen.getByTestId("project-switcher")).toHaveAttribute("aria-expanded", "true");
+    // ABT-FR-HYFE: the panel does not take the focus back.
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
 
     await fireMenu("menu:about");
+    await screen.findByRole("dialog", { name: "About Synthesis" });
+    await userEvent.keyboard("{Escape}");
+    expect(aboutDialog()).toBeNull();
+    expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
 
+    await userEvent.click(screen.getByTestId("project-switcher"));
+    expect(screen.getByTestId("project-switcher")).toHaveAttribute("aria-expanded", "true");
+    await fireMenu("menu:about");
     await screen.findByRole("dialog", { name: "About Synthesis" });
     expect(screen.getByTestId("project-switcher")).toHaveAttribute("aria-expanded", "false");
   });
@@ -397,18 +382,6 @@ describe("About panel over the main window", () => {
     expect(await screen.findByTestId("find-panel")).toBeInTheDocument();
   });
 
-  it("ABT-FR-HYFE, ABT-FR-GCPK: an overlay that replaces the panel keeps the focus it took", async () => {
-    render(<App />);
-    await enterIde();
-    await fireMenu("menu:about");
-    await screen.findByRole("dialog", { name: "About Synthesis" });
-
-    await fireMenu("menu:new-folder");
-
-    const dialog = await screen.findByRole("dialog", { name: /new folder/i });
-    expect(dialog).toContainElement(document.activeElement as HTMLElement);
-  });
-
   it("ABT-FR-LBNA: the panel closes when the project closes and the picker returns", async () => {
     render(<App />);
     await enterIde();
@@ -419,47 +392,5 @@ describe("About panel over the main window", () => {
 
     await screen.findByText("acme");
     await waitFor(() => expect(aboutDialog()).toBeNull());
-  });
-});
-
-describe("About panel keyboard and link", () => {
-  it("ABT-FR-DXGC: Escape closes the panel and leaves the window as it was", async () => {
-    render(<App />);
-    await enterIde();
-    await fireMenu("menu:about");
-    await screen.findByRole("dialog", { name: "About Synthesis" });
-
-    await userEvent.keyboard("{Escape}");
-
-    expect(aboutDialog()).toBeNull();
-    expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
-  });
-
-  it("ABT-FR-HYFE: focus enters the panel on open and returns to the previous element on close", async () => {
-    render(<App />);
-    await screen.findByText("acme");
-    const gitUrl = screen.getByPlaceholderText("git@github.com:org/repo.git");
-    gitUrl.focus();
-    expect(gitUrl).toHaveFocus();
-
-    await fireMenu("menu:about");
-    const dialog = await screen.findByRole("dialog", { name: "About Synthesis" });
-    expect(dialog).toContainElement(document.activeElement as HTMLElement);
-
-    await userEvent.keyboard("{Escape}");
-
-    expect(gitUrl).toHaveFocus();
-  });
-
-  it("ABT-FR-WPLJ: activating the link opens the address through the platform opener and keeps the panel open", async () => {
-    render(<App />);
-    await screen.findByText("acme");
-    await fireMenu("menu:about");
-
-    await userEvent.click(await screen.findByRole("link", { name: "Synthesis on GitHub" }));
-
-    expect(openUrlMock).toHaveBeenCalledTimes(1);
-    expect(openUrlMock).toHaveBeenCalledWith("https://github.com/BR5-TECH/synthesis");
-    expect(aboutDialog()).not.toBeNull();
   });
 });

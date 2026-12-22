@@ -259,14 +259,8 @@ const HANG_MS: u64 = 10_000;
 
 // How "killed, not waited out" is proved here, and why no clock is involved.
 //
-// It used to be a wall-clock bound: 8s against a 9s delay, one second of
-// margin. It failed in CI, and not because the kill was slow — the timed region
-// contained a `cargo build`. `mock_binary()` compiles the mock crate on first
-// use and is called from inside `drive`, and the `backend` lane caches only
-// `src-tauri`, so every run there starts with the mock absent and the first of
-// these tests to reach it paid the compile inside its own measurement. A bound
-// cannot be trusted as evidence when what it measures is not only the code
-// under test, and no amount of widening changes that.
+// A wall-clock bound measures the machine too, so it proves nothing on a slow
+// runner.
 //
 // The mock writes its configured response only on the far side of `delay_ms`.
 // So an EMPTY stdout says the delay did not run to completion — on any machine,

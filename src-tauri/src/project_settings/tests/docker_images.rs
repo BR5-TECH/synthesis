@@ -45,64 +45,53 @@ fn every_vendor_has_a_status_and_a_saved_entry_is_committed() {
     assert!(!dir.path().join(".synthesis/local.toml").exists());
 }
 
-/// PSS-FR-23 / PSS-FR-25 (PSS-FR-23, PSS-FR-24): a refused save writes
-/// nothing and leaves the entry as it was.
+/// PSS-FR-23 / PSS-FR-25 (PSS-FR-22, PSS-FR-23, PSS-FR-24): a refused save
+/// writes nothing and leaves the entry as it was. A vendor id this build does
+/// not know is refused too, so the three entries the contract names are the
+/// only ones that reach `project.toml`.
 #[test]
 fn a_refused_docker_entry_leaves_the_store_untouched() {
     let (dir, root) = docker_root();
+    let entry = |image_name: &str, dockerfile: Option<&str>| images::ProjectVendorImage {
+        image_name: image_name.into(),
+        tag: None,
+        dockerfile: dockerfile.map(String::from),
+        build_context: None,
+    };
+    let refused = [
+        ("codex", entry("acme/agent", Some("/etc/Dockerfile")), images::ERR_DOCKERFILE_ABSOLUTE),
+        (
+            "codex",
+            entry("acme/agent", Some("../outside/Dockerfile")),
+            images::ERR_DOCKERFILE_ESCAPES_PROJECT_ROOT,
+        ),
+        ("codex", entry("acme/agent", Some("docker")), images::ERR_DOCKERFILE_NOT_A_REGULAR_FILE),
+        ("codex", entry("   ", None), images::ERR_IMAGE_NAME_EMPTY),
+        ("gemini", entry("acme/agent", None), images::ERR_UNKNOWN_VENDOR),
+    ];
+    let store = dir.path().join(".synthesis/project.toml");
+    for (vendor, image, expected) in &refused {
+        let outcome = save_project_vendor_image_to(&root, vendor, image);
+        assert_eq!(outcome.unwrap_err(), *expected, "a fresh store");
+        assert!(!store.exists(), "{expected}: nothing is written");
+    }
+
     save_project_vendor_image_to(
         &root,
         "codex",
-        &images::ProjectVendorImage {
-            image_name: "acme/agent".into(),
-            tag: None,
-            dockerfile: Some("docker/agent.Dockerfile".into()),
-            build_context: None,
-        },
+        &entry("acme/agent", Some("docker/agent.Dockerfile")),
     )
     .unwrap();
-    let before = std::fs::read(dir.path().join(".synthesis/project.toml")).unwrap();
-
-    for (dockerfile, expected) in [
-        ("/etc/Dockerfile", images::ERR_DOCKERFILE_ABSOLUTE),
-        ("../outside/Dockerfile", images::ERR_DOCKERFILE_ESCAPES_PROJECT_ROOT),
-        ("docker", images::ERR_DOCKERFILE_NOT_A_REGULAR_FILE),
-    ] {
+    let before = std::fs::read(&store).unwrap();
+    for (vendor, image, expected) in &refused {
+        let outcome = save_project_vendor_image_to(&root, vendor, image);
+        assert_eq!(outcome.unwrap_err(), *expected, "a stored entry");
         assert_eq!(
-            save_project_vendor_image_to(
-                &root,
-                "codex",
-                &images::ProjectVendorImage {
-                    image_name: "acme/agent".into(),
-                    tag: None,
-                    dockerfile: Some(dockerfile.into()),
-                    build_context: None,
-                },
-            )
-            .unwrap_err(),
-            expected
+            std::fs::read(&store).unwrap(),
+            before,
+            "{expected}: a refused save is byte-for-byte no write at all"
         );
     }
-    assert_eq!(
-        save_project_vendor_image_to(
-            &root,
-            "codex",
-            &images::ProjectVendorImage {
-                image_name: "   ".into(),
-                tag: None,
-                dockerfile: None,
-                build_context: None,
-            },
-        )
-        .unwrap_err(),
-        images::ERR_IMAGE_NAME_EMPTY
-    );
-
-    assert_eq!(
-        std::fs::read(dir.path().join(".synthesis/project.toml")).unwrap(),
-        before,
-        "a refused save is byte-for-byte no write at all"
-    );
 }
 
 /// PSS-FR-24 (PSS-FR-25): a Dockerfile deleted after it was configured
@@ -268,29 +257,6 @@ fn image_entries_resolve_per_worktree_and_a_damaged_store_is_typed() {
         resolve_project_vendor_image(&b, "codex").unwrap_err(),
         ERR_MALFORMED_PROJECT_CONFIG
     );
-}
-
-/// PSS-FR-23 (PSS-FR-22): a vendor id this build does not know is refused
-/// rather than written into the store, so the three entries the contract
-/// names are the only ones that reach `project.toml`.
-#[test]
-fn an_unknown_vendor_is_refused() {
-    let (dir, root) = docker_root();
-    assert_eq!(
-        save_project_vendor_image_to(
-            &root,
-            "gemini",
-            &images::ProjectVendorImage {
-                image_name: "acme/agent".into(),
-                tag: None,
-                dockerfile: None,
-                build_context: None,
-            },
-        )
-        .unwrap_err(),
-        images::ERR_UNKNOWN_VENDOR
-    );
-    assert!(!dir.path().join(".synthesis/project.toml").exists());
 }
 
 // PSS-FR-22, PSS-FR-BCTX: a saved context is committed with the entry, a

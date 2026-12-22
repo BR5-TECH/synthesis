@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Editor, type AnyExtension } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";

@@ -155,11 +155,11 @@ pub const ERR_CURSOR_NOT_FOR_THIS_SCOPE: &str = "cursor_not_for_this_scope";
 pub const ERR_KINDS_NOT_FOR_STREAM: &str = "kinds_not_for_stream";
 
 /// One decoded line of a stream, with what a read decides from it.
-struct Line {
+pub(super) struct Line {
     sequence: u64,
     phase_id: String,
     pass: Option<u32>,
-    value: serde_json::Value,
+    pub value: serde_json::Value,
 }
 
 /// GRS-FR-KYWE: a line inside the file that does not decode is corruption.
@@ -299,6 +299,89 @@ fn searchable(value: &serde_json::Value, stream: GraduationLogStream) -> String 
     haystack.to_lowercase()
 }
 
+/// Why a scope gave no lines: its status, and the failure where one is known.
+pub(super) struct Unread {
+    pub status: &'static str,
+    pub failure: Option<Box<GraduationLogFailure>>,
+}
+
+impl Unread {
+    fn empty() -> Self {
+        Self { status: STATUS_EMPTY, failure: None }
+    }
+}
+
+/// GRS-FR-RZXA: every line of one scope of one stream, in ascending order.
+pub(super) fn scope_lines(
+    fs: &FsAccess,
+    paths: &LogPaths,
+    indexes: &GraduationLogIndexes,
+    stream: GraduationLogStream,
+    phase_id: &str,
+    scope: &GraduationLogPassScope,
+) -> Result<Vec<Line>, Unread> {
+    // GRS-FR-MBED: a version this build does not recognise renders no log,
+    // which is neither a read failure nor a reason to refuse the run.
+    if indexes.log_storage_version != 1 {
+        return Err(Unread::empty());
+    }
+
+    // GRS-FR-THZA: a failed write of this stream is reported as such, so a
+    // surface says that output stopped rather than that a run produced none.
+    if indexes.persistence.status == STATUS_FAILED {
+        if let Some(failure) =
+            indexes.persistence.failure.as_ref().filter(|failure| failure.stream == stream)
+        {
+            return Err(Unread {
+                status: STATUS_PERSISTENCE_FAILED,
+                failure: Some(Box::new(failure.clone())),
+            });
+        }
+    }
+
+    let path = paths.stream(stream);
+    let text = match fs.read_text(&path) {
+        Ok(text) => text,
+        // GRS-FR-TYQK: a run this module holds no storage for reads back empty
+        // rather than as an error.
+        Err(_) if fs.file_info(&path).is_err() => return Err(Unread::empty()),
+        Err(error) => {
+            return Err(Unread {
+                status: STATUS_UNAVAILABLE,
+                failure: Some(Box::new(read_failure(
+                    CODE_STREAM_UNREADABLE,
+                    stream,
+                    format!("the {} stream could not be read: {error}", stream.as_str()),
+                    0,
+                    0,
+                ))),
+            })
+        }
+    };
+
+    let bounds = scope_bounds(indexes.stream(stream), phase_id, scope);
+    let (mut lines, corruption) = decode(&text, bounds);
+    if let Some(corruption) = corruption {
+        // GRS-FR-KYWE: the read reports the damage and the sequence it got as
+        // far as, and this module rewrites nothing and removes nothing.
+        return Err(Unread {
+            status: STATUS_UNAVAILABLE,
+            failure: Some(Box::new(read_failure(
+                CODE_STREAM_CORRUPT,
+                stream,
+                format!(
+                    "the {} stream holds a line that could not be decoded; the run itself is unaffected",
+                    stream.as_str()
+                ),
+                corruption.stopped_sequence,
+                corruption.byte_offset,
+            ))),
+        });
+    }
+    lines.retain(|line| in_scope(line, phase_id, scope));
+    Ok(lines)
+}
+
 /// GRS-FR-RZXA: what one page read asks for: the run, the phase and the pass
 /// scope, the stream, the cursor, the page size, and the search text.
 pub struct PageRequest<'a> {
@@ -341,104 +424,21 @@ pub fn read_page(
 
     let latest_sequence = indexes.stream(stream).latest_sequence;
 
-    // GRS-FR-MBED: a version this build does not recognise renders no log,
-    // which is neither a read failure nor a reason to refuse the run.
-    if indexes.log_storage_version != 1 {
-        return Ok(GraduationLogPage::bare(
-            run_id,
-            stream,
-            phase_id,
-            scope,
-            latest_sequence,
-            STATUS_EMPTY,
-        ));
-    }
-
-    // GRS-FR-THZA: a failed write of this stream is reported as such, so a
-    // surface says that output stopped rather than that a run produced none.
-    if indexes.persistence.status == STATUS_FAILED {
-        if let Some(failure) =
-            indexes.persistence.failure.as_ref().filter(|failure| failure.stream == stream)
-        {
-            let mut page = GraduationLogPage::bare(
-                run_id,
-                stream,
-                phase_id,
-                scope,
-                latest_sequence,
-                STATUS_PERSISTENCE_FAILED,
-            );
-            page.failure = Some(failure.clone());
-            return Ok(page);
-        }
-    }
-
-    let path = paths.stream(stream);
-    let text = match fs.read_text(&path) {
-        Ok(text) => text,
-        Err(error) => {
-            // GRS-FR-TYQK: a run this module holds no storage for reads back
-            // empty rather than as an error.
-            if fs.file_info(&path).is_err() {
-                return Ok(GraduationLogPage::bare(
-                    run_id,
-                    stream,
-                    phase_id,
-                    scope,
-                    latest_sequence,
-                    STATUS_EMPTY,
-                ));
-            }
-            let mut page = GraduationLogPage::bare(
-                run_id,
-                stream,
-                phase_id,
-                scope,
-                latest_sequence,
-                STATUS_UNAVAILABLE,
-            );
-            page.failure = Some(read_failure(
-                CODE_STREAM_UNREADABLE,
-                stream,
-                format!("the {} stream could not be read: {error}", stream.as_str()),
-                0,
-                0,
-            ));
-            return Ok(page);
-        }
+    let bare = |status: &str, failure: Option<GraduationLogFailure>| {
+        let mut page =
+            GraduationLogPage::bare(run_id, stream, phase_id, scope, latest_sequence, status);
+        page.failure = failure;
+        page
     };
-
-    let bounds = scope_bounds(indexes.stream(stream), phase_id, scope);
-    let (lines, corruption) = decode(&text, bounds);
-    if let Some(corruption) = corruption {
-        // GRS-FR-KYWE: the read reports the damage and the sequence it got as
-        // far as, and this module rewrites nothing and removes nothing.
-        let mut page = GraduationLogPage::bare(
-            run_id,
-            stream,
-            phase_id,
-            scope,
-            latest_sequence,
-            STATUS_UNAVAILABLE,
-        );
-        page.failure = Some(read_failure(
-            CODE_STREAM_CORRUPT,
-            stream,
-            format!(
-                "the {} stream holds a line that could not be decoded; the run itself is unaffected",
-                stream.as_str()
-            ),
-            corruption.stopped_sequence,
-            corruption.byte_offset,
-        ));
-        return Ok(page);
-    }
+    let lines = match scope_lines(fs, paths, indexes, stream, phase_id, scope) {
+        Ok(lines) => lines,
+        Err(unread) => return Ok(bare(unread.status, unread.failure.map(|failure| *failure))),
+    };
 
     // GRS-FR-RNKT: the kinds narrow the scope as the phase does, so the status
     // and every count below read the narrowed set.
     let scoped: Vec<&Line> = lines
         .iter()
-        .filter(|line| in_scope(line, phase_id, scope))
         .filter(|line| {
             kinds.as_ref().is_none_or(|kinds| {
                 line.value

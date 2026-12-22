@@ -307,3 +307,56 @@ fn a_call_with_no_durable_sink_is_unchanged() {
     let outcome = run(&harness, runtime, task("go")).expect("runs");
     assert_eq!(outcome.process_outcome, ProcessOutcome::Completed);
 }
+
+/// EAC-FR-XVPD, EAC-FR-CNAK, EAC-FR-MMBY, EAC-FR-29 — a durable sink receives
+/// one activity for each block, with the facts and the detail of its call. The
+/// detail is read before the event is cut, it is masked, and the paths of the
+/// working copy are relative.
+#[test]
+fn a_durable_sink_receives_each_call_with_its_facts_and_its_detail() {
+    let harness = harness_for("claude_code");
+    // The container sees the resolved path of its working copy.
+    let file = harness.workspace().canonicalize().expect("a directory").join("src/a.rs");
+    // A command such as `jq` prints a secret in the spelling of JSON.
+    let spelled = json!({ "key": SAMPLE_TOKEN }).to_string();
+    let long = format!("{}\nFAIL at the end {SAMPLE_TOKEN} {spelled}", "x".repeat(70 * 1024));
+    let stream = [
+        json!({ "type": "assistant", "message": { "content": [
+            { "type": "text", "text": "Reading.\nThen testing." },
+            { "type": "tool_use", "id": "a", "name": "Read", "input": { "file_path": file } },
+            { "type": "tool_use", "id": "b", "name": "Bash", "input": { "command": "pnpm test" } },
+        ] } })
+        .to_string(),
+        json!({ "type": "user", "message": { "content": [
+            { "type": "tool_result", "tool_use_id": "b", "is_error": true,
+              "content": format!("Exit code 1\n{long}") },
+        ] } })
+        .to_string(),
+        claude_result_line(&envelope_json("success")),
+    ]
+    .join("\n");
+    let durable = Arc::new(Kept::default());
+    run_keeping(
+        &harness,
+        RecordingRuntime::replying(&stream),
+        task("go"),
+        durable.clone(),
+        CancellationToken::new(),
+    )
+    .expect("runs");
+
+    let kept = durable.kept();
+    let kinds: Vec<&str> = kept.iter().map(|a| a.kind).collect();
+    assert_eq!(kinds, ["message", "tool_call", "tool_call", "tool_result", "finished", "finished"]);
+    assert_eq!(kept[0].text.as_deref(), Some("Reading.\nThen testing."));
+    let read = kept[1].call.as_ref().expect("a call");
+    assert_eq!(read.target.as_deref(), Some("src/a.rs"), "relative to the working copy");
+    let failed = kept[3].call.as_ref().expect("a call");
+    assert_eq!((failed.id.as_str(), failed.exit_code), ("b", Some(1)));
+    let output = kept[3].detail.as_ref().and_then(|d| d.output.clone()).expect("an output");
+    assert!(output.cut && output.text.contains("FAIL at the end"), "the end is kept");
+    assert!(!output.text.contains(SAMPLE_TOKEN), "a detail is masked");
+
+    let turn = &kept[0].turn;
+    assert!(!turn.is_empty() && kept.iter().all(|a| a.turn == *turn), "one value a launch");
+}

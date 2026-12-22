@@ -36,6 +36,8 @@ pub(in crate::tools::agent_exec) struct TurnEmitter<S: LogSink + Clone + Send + 
     pub(in crate::tools::agent_exec) backend_id: String,
     pub(in crate::tools::agent_exec) transport: &'static str,
     durable_failure: Mutex<Option<DurableOutputFailure>>,
+    /// The value every durable activity of this turn carries.
+    turn: String,
     stop: Stop,
     /// EAA-FR-GVTB: the fields every record of the turn also names, such as
     /// the A2A task id and its state. Ids and states alone.
@@ -62,6 +64,7 @@ impl<S: LogSink + Clone + Send + Sync + 'static> TurnEmitter<S> {
             backend_id,
             transport,
             durable_failure: Mutex::new(None),
+            turn: crate::notes::new_note_id(),
             stop,
             context: Mutex::new(Fields::new()),
             activity_method: "session/update",
@@ -151,6 +154,12 @@ impl<S: LogSink + Clone + Send + Sync + 'static> TurnEmitter<S> {
             channel: event.channel,
             kind: event.kind,
             summary: descriptor::summary_line(&event.summary),
+            // EAC-FR-IACL: a protocol agent turn delivers no fact of a call.
+            turn: self.turn.clone(),
+            text: None,
+            parent_call_id: None,
+            call: None,
+            detail: None,
         };
         if let Err(failure) = durable.record(activity) {
             self.record(

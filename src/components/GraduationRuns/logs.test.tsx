@@ -10,7 +10,7 @@
  * run's log shares nothing with another's.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { invoke } from "@tauri-apps/api/core";
@@ -26,10 +26,12 @@ import {
   makeObservability,
   makeQueue,
   makeRun,
-  makeActivityEntry,
+  makeLogRow,
+  makeOutline,
+  makeRowPage,
   pageForRead,
 } from "../../test/graduationFixtures";
-import type { GraduationQueue } from "../../types";
+import type { GraduationLogPassScope, GraduationQueue } from "../../types";
 import { GRADUATION_LOG_RECORDS_APPENDED } from "../../events";
 import { GraduationRuns } from ".";
 
@@ -72,21 +74,24 @@ beforeEach(() => {
         return [];
       case "read_graduation_logs": {
         const request = (args ?? {}) as Record<string, unknown>;
-        // The steps and the progress line read by kind. This file
-        // tests the log window, so a read by kind finds nothing.
-        if (request.kinds !== undefined) return makeLogPage({ status: "empty", entries: [] });
-        return pageForRead(
-          request,
-          makeLogPage({
-            status: "available",
-            entries: [
-              makeActivityEntry(1, `output of ${String(request.runId)}`, {
-                run_id: String(request.runId),
-                phase_id: String(request.phaseId),
-              }),
-            ],
-          }),
-        );
+        // The steps and the progress line read by kind. This file tests the
+        // log window, so such a read finds nothing.
+        return pageForRead(request, makeLogPage({ status: "empty", entries: [] }));
+      }
+      case "read_graduation_log_rows":
+      case "read_graduation_log_outline": {
+        const request = (args ?? {}) as Record<string, unknown>;
+        const named = {
+          runId: String(request.runId),
+          phaseId: String(request.phaseId),
+          scope: request.pass as GraduationLogPassScope,
+        };
+        if (command === "read_graduation_log_outline") return makeOutline(named);
+        return makeRowPage({
+          ...named,
+          status: "available",
+          rows: [makeLogRow(1, `output of ${named.runId}`)],
+        });
       }
       default:
         return undefined;
@@ -113,16 +118,11 @@ async function open() {
   );
 }
 
-/**
- * Every `read_graduation_logs` of the log window this test provoked. The reads
- * of the steps and of the progress line name `kinds` and are not the window's
- * (RTL-FR-OWMG).
- */
+/** The arguments of every read of rows that the log window made. */
 function reads(): Array<Record<string, unknown>> {
   return invoked.mock.calls
-    .filter(([command]) => command === "read_graduation_logs")
-    .map(([, args]) => args as Record<string, unknown>)
-    .filter((args) => args.kinds === undefined);
+    .filter(([command]) => command === "read_graduation_log_rows")
+    .map(([, args]) => args as Record<string, unknown>);
 }
 
 describe("the timeline's route into the log window", () => {
@@ -205,9 +205,8 @@ describe("the timeline's route into the log window", () => {
       pass: { kind: "pass", pass: 1 },
     });
     const list = within(opened).getByTestId("glw-pass-list");
-    expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "Pass 1",
-    ]);
+    expect(within(list).getAllByRole("button")).toHaveLength(1);
+    expect(within(list).getByRole("button", { name: /^Pass 1/ })).toBeInTheDocument();
   });
 
   it("GRU-FR-HXNC, GLW-FR-OOYK: closing returns focus to the control that opened it", async () => {
@@ -220,6 +219,16 @@ describe("the timeline's route into the log window", () => {
       expect(screen.queryByTestId("graduation-log-window")).not.toBeInTheDocument(),
     );
     expect(document.activeElement).toBe(working);
+  });
+
+  it("GLW-FR-OOYK: a click that gives no focus, as in WebKit, still returns focus to the control", async () => {
+    await open();
+    const working = await screen.findByTestId("run-timeline-log-working");
+    // `fireEvent` sends the click alone, and a click alone moves no focus.
+    fireEvent.click(working);
+    await screen.findByTestId("graduation-log-window");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(document.activeElement).toBe(working));
   });
 
   it("GLW-FR-BVYN, GLW-FR-BTKB: another run's window reuses nothing of the previous one", async () => {

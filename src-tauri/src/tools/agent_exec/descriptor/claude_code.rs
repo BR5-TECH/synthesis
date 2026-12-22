@@ -16,6 +16,10 @@ use super::{
 };
 use crate::tools::agent_exec::protocol::{decode_envelope, EnvelopeInvalid, ResultContract};
 
+mod calls;
+
+pub use calls::parts;
+
 /// The specification this module transcribes (EAC-FR-10's `protocol_spec`).
 pub const SPEC: &str = "specifications/infra/CCP-claude-code-cli-protocol.md";
 

@@ -6,7 +6,7 @@
 //! opened handle is checked, and the read is capped.
 
 use std::fs;
-use std::io::{self, Read};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use super::{FsError, FsResult};
@@ -69,6 +69,33 @@ pub(super) fn read_regular_at(path: &Path, max_bytes: u64) -> FsResult<Vec<u8>> 
         }
         out.extend_from_slice(&chunk[..read]);
     }
+    Ok(out)
+}
+
+/// FSA-FR-LTYY: exactly the `length` bytes from `offset` of a regular file.
+pub(super) fn read_range_at(path: &Path, offset: u64, length: u64) -> FsResult<Vec<u8>> {
+    let mut file = match open_regular(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            return Err(FsError::NotFound { path: path.to_path_buf() })
+        }
+        Err(e) if is_link_refusal(&e) => {
+            return Err(FsError::SymlinkRefused { path: path.to_path_buf() })
+        }
+        Err(e) => return Err(FsError::Io(e)),
+    };
+    let meta = file.metadata().map_err(FsError::Io)?;
+    if !meta.is_file() {
+        return Err(FsError::NotRegular { path: path.to_path_buf() });
+    }
+    // Checked before anything is allocated, so a range that no file holds
+    // costs no memory.
+    if offset.checked_add(length).is_none_or(|end| end > meta.len()) {
+        return Err(FsError::Io(io::Error::from(io::ErrorKind::UnexpectedEof)));
+    }
+    file.seek(SeekFrom::Start(offset)).map_err(FsError::Io)?;
+    let mut out = vec![0u8; length as usize];
+    file.read_exact(&mut out).map_err(FsError::Io)?;
     Ok(out)
 }
 

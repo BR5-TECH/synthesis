@@ -46,6 +46,11 @@ impl LogPaths {
         self.directory.join(stream.file_name())
     }
 
+    /// GRS-FR-XSRH: the detail of the calls of the run.
+    pub fn detail(&self) -> PathBuf {
+        self.directory.join("detail.jsonl")
+    }
+
     pub fn pending(&self) -> PathBuf {
         self.directory.join(PENDING_FILE)
     }

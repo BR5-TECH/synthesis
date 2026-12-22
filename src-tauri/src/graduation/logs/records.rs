@@ -8,6 +8,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::tools::agent_exec::descriptor::call::CallFacts;
+
 /// GRS-FR-MABD: the two streams a run owns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -180,9 +182,9 @@ pub struct GraduationStructuredRecord {
 
 /// GRS-FR-JAPO / GRS-FR-SQGZ: one safe activity of an agent turn.
 ///
-/// It has no payload field, no task field, no reasoning field, and no raw
-/// output field. A reader can show nothing of a turn but a kind and one masked
-/// line, because nothing else was ever written.
+/// It has no payload field, no task field, and no reasoning field. The optional
+/// fields are absent from the line where they hold nothing, so a line of an
+/// older build reads as a record with none of them (GRS-FR-TWLF).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct GraduationActivityRecord {
@@ -194,6 +196,29 @@ pub struct GraduationActivityRecord {
     pub kind: String,
     /// One masked line, bounded by the executor.
     pub summary: String,
+    /// The execution that reported it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<String>,
+    /// The text of a message, where the summary does not hold all of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// The call that started the subagent the activity belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_call_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<CallFacts>,
+    /// Where the detail of the call stands (GRS-FR-XSRH).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<DetailRef>,
+}
+
+/// GRS contract surface: where one detail stands in `detail.jsonl`, or that it
+/// was not kept (GRS-FR-VSYG).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DetailRef {
+    Kept { offset: u64, length: u64 },
+    NotKept { not_kept: bool },
 }
 
 /// One record of either stream, before a sequence is assigned to it.

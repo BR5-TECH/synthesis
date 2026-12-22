@@ -1,3 +1,4 @@
+buildFolders = ["node_modules", "src-tauri/target", "tools/agentic-cli-mock/target", "server/target"]
 draftTemplate = """
 ## Intent
 
@@ -12,13 +13,7 @@ draftTemplate = """
 ## Expected deliverables
 
 - """
-buildFolders = [
-    "node_modules",
-    "src-tauri/target",
-    "tools/agentic-cli-mock/target",
-    "server/target",
-]
-graduationConcurrencyLimit = 2
+graduationConcurrencyLimit = 4
 graduationPassBudget = 4
 graduationTotalTimeLimitMs = 36000000
 lineEndings = "lf"

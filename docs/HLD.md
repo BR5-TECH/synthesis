@@ -989,7 +989,7 @@ flowchart TD
 
 **Value:** the author makes a prompt correct before any code exists. Agents ask questions and propose edits. Only the author changes the prompt.
 
-- **DR-1 Drafts.** A draft is one Markdown prompt in `.synthesis/drafts/` of the `synthesis` branch, with its images. The author files drafts in folders. The application commits each draft to that branch and pushes it. It makes no commit on a code branch for a draft.
+- **DR-1 Drafts.** A draft is one Markdown prompt in `.synthesis/drafts/` of the `synthesis` branch, with its images. The author files drafts in folders. A draft stays on the machine until the author accepts a change of an agent, publishes it, starts a run from it, changes its status, or shares it. Then the application commits it to that branch and pushes it. It makes no commit on a code branch for a draft.
 - **DR-2 Agent personas.** An agent has a nickname, a title, a model, and optional instructions. A Project agent is shared through the repository. A Personal agent is on the machine of the author and works in each project. With the agent group switch on, a message to `@all` or to several agents is answered as a group.
 - **DR-3 Discussions.** A discussion is about a passage, a file, a draft, a note, or the Factory of a project (FA-14). The author calls an agent with its nickname in a comment. The Comments panel lists each active and resolved discussion.
 - **DR-4 Proposals in the text.** An agent proposes hunks to a draft, a prompt, or a project document. The author accepts, rejects, corrects, or discusses each hunk in the text that it changes.
@@ -1320,7 +1320,7 @@ sequenceDiagram
 
 **Shared with the team through Git:**
 
-- Drafts with their prompt, images, record, and history, in `.synthesis/drafts/` of the `synthesis` branch. A teammate opens the same drafts.
+- Drafts with their prompt, images, and record, after the author shared them, in `.synthesis/drafts/` of the `synthesis` branch. A teammate opens the same drafts.
 - Notes in `.synthesis/notes/` of the `synthesis` branch.
 - Proofs of delivery in `.synthesis/proofs/`. Each implementation run adds one HTML page, and the team opens it with a checkout.
 - Project settings, agent images, team MCP servers, the autonomy level, and the cost limits in `.synthesis/project.toml` of the `synthesis` branch. Each contributor runs agents in the same image.
@@ -1329,7 +1329,7 @@ sequenceDiagram
 
 **Private to the machine:**
 
-- Proposals, conversation logs (also the conversations of the Factory Floor), and statistics, in the repository store of the application data folder. Work in progress stays private until the author commits it.
+- Drafts that are not shared yet, draft history, proposals, conversation logs (also the conversations of the Factory Floor), and statistics, in the repository store of the application data folder. Work in progress stays private until the author commits it.
 - The layout of the plan canvas and the overlay of a GitHub plan.
 - The embeddings, in a SQLite store.
 - Global settings, Personal agents, and AI providers, in `synthesis.toml`.

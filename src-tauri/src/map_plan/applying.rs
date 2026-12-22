@@ -426,5 +426,6 @@ fn create_draft<R: tauri::Runtime>(
     }
     crate::drafts::git_storage::ensure_private_ignored(&root);
     crate::drafts::announce(app, crate::drafts::DraftChange::to(&id, vec![created.file]));
+    crate::synthesis_store::state::share_draft(app, &id);
     Applied::Done(Box::new(RowResult { draft_id: Some(id), ..RowResult::default() }))
 }

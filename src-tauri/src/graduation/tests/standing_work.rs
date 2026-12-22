@@ -447,9 +447,10 @@ fn the_start_records_the_answers_and_touches_no_working_copy() {
     std::fs::write(stream.worktree().join("authored.md"), "mine\n").unwrap();
     let before = head_of(&stream);
 
+    let shares = crate::synthesis_store::tests::ShareLog::install(&fx.app);
     let run = crate::graduation::start_graduation(
         fx.app.clone(),
-        draft,
+        draft.clone(),
         stream.id.clone(),
         StandingWork::CommitAndPush,
         Some("Notes from the review meeting".to_string()),
@@ -468,6 +469,8 @@ fn the_start_records_the_answers_and_touches_no_working_copy() {
     assert_eq!(run.standing_work_outcome, None, "nothing has run yet");
     assert_eq!(head_of(&stream), before, "the start committed nothing");
     assert!(stream.worktree().join("authored.md").is_file());
+    // SBY-FR-XOMT, GSU-FR-RNOM: the start shares its draft.
+    assert_eq!(shares.take(), [draft]);
 }
 
 /// GSU-FR-ELZO, GRD-FR-FTBQ: the start captures the prompt whole and enqueues

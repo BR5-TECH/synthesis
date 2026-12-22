@@ -167,6 +167,12 @@ function mockVoiceRecord(provider: string) {
 }
 
 let oldCopiesBranch: string | undefined;
+let draftsShared = false;
+
+/** `?held` starts with three drafts that are only on this machine. */
+function heldDrafts() {
+  return !draftsShared && new URLSearchParams(window.location.search).has("held") ? 3 : 0;
+}
 
 function mockSynthesisStatus() {
   const oldCopies = new URLSearchParams(window.location.search).has("oldcopies")
@@ -174,7 +180,7 @@ function mockSynthesisStatus() {
     : undefined;
   return {
     migration: { state: "done", oldCopies },
-    sync: { state: "synced", pendingCommits: 0 },
+    sync: { state: "synced", pendingCommits: 0, heldDrafts: heldDrafts() },
   };
 }
 
@@ -9478,6 +9484,9 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     // SSC-synthesis-status-chrome.md. `?oldcopies` starts with a project whose
     // code branch still tracks old copies, so that the top chrome shows them.
     case "get_synthesis_status":
+      return mockSynthesisStatus();
+    case "share_drafts":
+      draftsShared = true;
       return mockSynthesisStatus();
     case "remove_old_synthesis_copies":
       oldCopiesBranch = "remove-old-synthesis-copies";

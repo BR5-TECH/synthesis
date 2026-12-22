@@ -207,6 +207,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "retry_synthesis_sync",
     "start_synthesis_migration",
     "remove_old_synthesis_copies",
+    "share_drafts",
     "get_work_stream_uncommitted_paths",
     "start_graduation",
     "start_direct_graduation",

@@ -389,3 +389,20 @@ fn an_update_without_a_token_is_refused() {
     );
     assert!(s.fake.calls().is_empty());
 }
+
+// SBY-FR-XOMT: a publication and an update each share the draft. A refused
+// update shares nothing.
+#[test]
+fn a_publication_and_an_update_share_the_draft() {
+    let s = session();
+    let shares = crate::synthesis_store::tests::ShareLog::install(&s.handle());
+    assert!(update(&s, false).is_err());
+    assert!(shares.take().is_empty());
+
+    published(&s);
+    assert_eq!(shares.take(), [s.id.clone()]);
+
+    save_prompt(&s.root(), &s.id, "Do the other thing.\n");
+    updated(update(&s, false));
+    assert_eq!(shares.take(), [s.id.clone()]);
+}

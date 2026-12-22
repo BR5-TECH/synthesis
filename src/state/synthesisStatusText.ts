@@ -19,19 +19,25 @@ export function synthesisStatusText(status: SynthesisStatus | null): string {
   switch (sync.state) {
     case "conflict":
       return "Drafts conflict with the remote";
+    case "waiting":
+      return "A newer draft waits";
     case "failed":
       return "Drafts not pushed, will retry";
     case "pushing":
       return "Pushing drafts";
     case "pending":
+      if (sync.pendingCommits === 0) break;
       return sync.pendingCommits === 1
-        ? "1 draft change not pushed"
-        : `${sync.pendingCommits} draft changes not pushed`;
-    default:
-      return migration.oldCopies
-        ? `Old draft copies on ${migration.oldCopies.base}`
-        : "";
+        ? "1 change not pushed"
+        : `${sync.pendingCommits} changes not pushed`;
   }
+  if (migration.oldCopies) return `Old draft copies on ${migration.oldCopies.base}`;
+  const held = sync.heldDrafts ?? 0;
+  if (held === 0) return "";
+  // SSC-FR-UJQC
+  return held === 1
+    ? "1 draft only on this machine"
+    : `${held} drafts only on this machine`;
 }
 
 /** SSC-FR-PGLB: the reason of a failed push, in words. */
@@ -55,6 +61,17 @@ export function synthesisReasonWords(reason: string): string {
 /** SSC-FR-NMZV: the sentence of the conflict state. */
 export const SYNTHESIS_CONFLICT_ACTION =
   "Resolve the merge in the worktree named synthesis-store with Git. Sync resumes when the merge ends.";
+
+/** SSC-FR-BDZN: what the held drafts are. */
+export function synthesisHeldDraftsWords(held: number): string {
+  return held === 1
+    ? "1 draft has changes that are only on this machine."
+    : `${held} drafts have changes that are only on this machine.`;
+}
+
+/** SSC-FR-OQXL: the sentence of the waiting state. */
+export const SYNTHESIS_WAITING_ACTION =
+  "A teammate changed a draft that you also changed. Your text stays as it is. Share your drafts to receive theirs.";
 
 /** SSC-FR-MJKT: where the drafts are, and what the code branch still tracks. */
 export function synthesisOldCopiesWords({ base, count }: SynthesisOldCopies): string {
@@ -96,13 +113,15 @@ export function synthesisSyncWords(
     case "local_only":
       return "Saved on the synthesis branch, no remote is set";
     case "synced":
-      return "All drafts are pushed";
+      return "All shared changes are pushed";
     case "pending":
       return "Drafts wait to be pushed";
     case "pushing":
       return "Pushing drafts";
     case "failed":
       return "Drafts are not pushed";
+    case "waiting":
+      return "The remote has a newer draft";
     case "conflict":
       return "The remote branch conflicts";
     default:

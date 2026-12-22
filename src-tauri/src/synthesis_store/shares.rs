@@ -1,0 +1,362 @@
+//! The commit that keeps unfinished drafts on the machine.
+//!
+//! Notes and settings are committed after each save. The content of a draft is
+//! committed only when the author shared it with a decision (SBY-FR-XOMT). Until
+//! then the draft is **held**: it is complete on disk and it is in no commit.
+//!
+//! The functions here read the hidden worktree against the tip of the branch
+//! and choose the paths. The background thread of [`super::sync`] chooses the
+//! moment.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use git2::{IndexEntry, ObjectType, Oid, Repository, RepositoryState, Status};
+
+use super::sync::{CommitOutcome, REASON_CONFLICT, REASON_NO_IDENTITY};
+use crate::drafts::is_draft_event_rel;
+
+/// The record of a draft, relative to its folder.
+const RECORD: &str = "draft.toml";
+
+/// The drafts root of a project, with the separator that follows it.
+const DRAFTS_ROOT: &str = ".synthesis/drafts/";
+
+/// The drafts that the next commit shares.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Shares {
+    ids: BTreeSet<String>,
+    all: bool,
+}
+
+impl Shares {
+    /// Share one draft.
+    pub fn add(&mut self, id: String) {
+        self.ids.insert(id);
+    }
+
+    /// Share every held draft.
+    pub fn add_all(&mut self) {
+        self.all = true;
+    }
+
+    fn holds(&self, id: &str) -> bool {
+        self.all || self.ids.contains(id)
+    }
+}
+
+/// What one commit pass did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pass {
+    pub outcome: CommitOutcome,
+    /// The drafts that are still held after it.
+    pub held: BTreeSet<String>,
+}
+
+/// What a repository-relative path of the hidden worktree is.
+#[derive(Debug, PartialEq, Eq)]
+enum Place<'a> {
+    /// A file inside the folder of a draft: the id, the folder, and the path
+    /// inside it.
+    Draft { id: &'a str, dir: &'a str, rel: &'a str },
+    /// A file of the author under a drafts root, which no commit names.
+    Stray,
+    /// A note, a setting, or a Git file of a drafts root. It needs no share.
+    Free,
+}
+
+/// Read a path. The project can stand in a folder of the repository, so the
+/// drafts root is looked for at each segment.
+fn place(path: &str) -> Place<'_> {
+    let start = if path.starts_with(DRAFTS_ROOT) {
+        DRAFTS_ROOT.len()
+    } else {
+        match path.find(&format!("/{DRAFTS_ROOT}")) {
+            Some(at) => at + 1 + DRAFTS_ROOT.len(),
+            None => return Place::Free,
+        }
+    };
+    let mut from = start;
+    while let Some(length) = path[from..].find('/') {
+        let segment = &path[from..from + length];
+        if is_generated_id(segment) {
+            let end = from + length;
+            return Place::Draft { id: segment, dir: &path[..end], rel: &path[end + 1..] };
+        }
+        from += length + 1;
+    }
+    if is_draft_event_rel(&path[start..], "", false) {
+        Place::Free
+    } else {
+        Place::Stray
+    }
+}
+
+/// Whether a folder name has the shape of a generated draft id, 11, 4, and 8
+/// hexadecimal digits. The ignore rules of the drafts root use the same shape,
+/// so a drafts folder with a name of the author is not taken for a draft.
+fn is_generated_id(name: &str) -> bool {
+    let parts: Vec<&str> = name.split('-').collect();
+    parts.iter().map(|part| part.len()).eq([11, 4, 8])
+        && parts.iter().all(|part| part.bytes().all(|byte| byte.is_ascii_hexdigit()))
+}
+
+/// Whether a file inside a draft's folder is committed draft storage.
+fn is_public(id: &str, rel: &str) -> bool {
+    is_draft_event_rel(&format!("{id}/{rel}"), id, false)
+}
+
+/// A draft as the tip of the branch holds it.
+#[derive(Default)]
+struct Tip {
+    dir: String,
+    files: BTreeMap<String, IndexEntry>,
+}
+
+/// The changes of one draft on disk against the tip, by folder.
+type Changes = BTreeMap<String, Vec<(String, bool)>>;
+
+/// Commit what needs no share, and the drafts of `shares`.
+///
+/// The index is that of the hidden worktree, which no checkout of the author
+/// shares. It starts from the tip each time, so a pass that stopped leaves
+/// nothing staged for the next one.
+pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String> {
+    if repo.state() != RepositoryState::Clean {
+        return Err(REASON_CONFLICT.to_string());
+    }
+    let text = |step: &'static str| move |e: git2::Error| format!("{step}: {:?}", e.code());
+    let signature = repo.signature().map_err(|_| REASON_NO_IDENTITY.to_string())?;
+    let parent = repo.head().and_then(|head| head.peel_to_commit()).map_err(text("tip"))?;
+    let parent_tree = parent.tree().map_err(text("tip"))?;
+    let mut index = repo.index().map_err(text("index"))?;
+    index.read_tree(&parent_tree).map_err(text("index"))?;
+    index.write().map_err(text("index"))?;
+
+    let mut options = git2::StatusOptions::new();
+    options.include_untracked(true).recurse_untracked_dirs(true).include_ignored(false);
+    let statuses = repo.statuses(Some(&mut options)).map_err(text("status"))?;
+    let changed: Vec<(String, bool)> = statuses
+        .iter()
+        .filter_map(|entry| {
+            let deleted = entry.status().contains(Status::WT_DELETED);
+            Some((entry.path().ok()?.to_string(), deleted))
+        })
+        .collect();
+    drop(statuses);
+
+    let mut tips: BTreeMap<String, Tip> = BTreeMap::new();
+    let mut private = Vec::new();
+    for entry in index.iter() {
+        let Ok(path) = String::from_utf8(entry.path.clone()) else {
+            continue;
+        };
+        if let Place::Draft { id, dir, rel } = place(&path) {
+            if is_public(id, rel) {
+                let tip = tips.entry(id.to_string()).or_default();
+                tip.dir = dir.to_string();
+                tip.files.insert(rel.to_string(), entry);
+            } else {
+                private.push(path);
+            }
+        }
+    }
+    // SBY-FR-VCTH: a private file that an earlier commit tracked leaves the
+    // branch and stays on disk.
+    for path in &private {
+        index.remove_path(Path::new(path)).map_err(text("untrack"))?;
+    }
+
+    let mut drafts: BTreeMap<String, Changes> = BTreeMap::new();
+    for (path, deleted) in &changed {
+        match place(path) {
+            Place::Free if *deleted => {
+                index.remove_path(Path::new(path)).map_err(text("stage"))?;
+            }
+            Place::Free => index.add_path(Path::new(path)).map_err(text("stage"))?,
+            Place::Draft { id, dir, rel } if is_public(id, rel) => {
+                let changes = drafts.entry(id.to_string()).or_default();
+                changes.entry(dir.to_string()).or_default().push((rel.to_string(), *deleted));
+            }
+            Place::Draft { .. } | Place::Stray => {}
+        }
+    }
+
+    let mut held = BTreeSet::new();
+    for (id, changes) in &drafts {
+        let step = step_of(repo, tips.get(id), changes, shares.holds(id));
+        if step.holds {
+            held.insert(id.clone());
+        }
+        apply(&mut index, tips.get(id), &step).map_err(text("stage"))?;
+    }
+
+    index.write().map_err(text("index"))?;
+    let tree_id = index.write_tree().map_err(text("tree"))?;
+    if tree_id == parent_tree.id() {
+        return Ok(Pass { outcome: CommitOutcome::Nothing, held });
+    }
+    let tree = repo.find_tree(tree_id).map_err(text("tree"))?;
+    let count = repo
+        .diff_tree_to_tree(Some(&parent_tree), Some(&tree), None)
+        .map(|diff| diff.deltas().len())
+        .unwrap_or(0);
+    let message = format!("synthesis: update {count} files");
+    repo.commit(Some("HEAD"), &signature, &signature, &message, &tree, &[&parent])
+        .map_err(text("commit"))?;
+    Ok(Pass { outcome: CommitOutcome::Committed, held })
+}
+
+/// What the commit does with one changed draft.
+#[derive(Default)]
+struct Step {
+    /// The draft leaves the place that the tip has for it.
+    drop_tip: bool,
+    /// The files that go in from disk, with their folder.
+    from_disk: Option<(String, Vec<String>)>,
+    /// The folder that takes the content of the tip.
+    tip_to: Option<String>,
+    /// The draft differs from the branch after the commit.
+    holds: bool,
+}
+
+fn step_of(repo: &Repository, tip: Option<&Tip>, changes: &Changes, shared: bool) -> Step {
+    let empty = Tip::default();
+    let tip = tip.unwrap_or(&empty);
+    // The files on disk, by folder: those of the tip that are not deleted, and
+    // the new ones.
+    let mut disk: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    if !tip.dir.is_empty() {
+        disk.insert(&tip.dir, tip.files.keys().map(String::as_str).collect());
+    }
+    for (dir, files) in changes {
+        let present = disk.entry(dir).or_default();
+        for (rel, deleted) in files {
+            if *deleted {
+                present.remove(rel.as_str());
+            } else {
+                present.insert(rel);
+            }
+        }
+    }
+    disk.retain(|_, files| !files.is_empty());
+    if disk.is_empty() {
+        // SBY-FR-PJNA: the draft is deleted.
+        return Step { drop_tip: true, ..Step::default() };
+    }
+    let at_tip = disk.get_key_value(tip.dir.as_str()).filter(|(_, files)| files.contains(RECORD));
+    let place = at_tip.or_else(|| disk.iter().find(|(_, files)| files.contains(RECORD)));
+    let Some((dir, files)) = place else {
+        // No record: the draft is not whole, so nothing of it moves.
+        return Step { holds: true, ..Step::default() };
+    };
+    let take_disk = Step {
+        drop_tip: true,
+        from_disk: Some((dir.to_string(), files.iter().map(|rel| rel.to_string()).collect())),
+        ..Step::default()
+    };
+    if shared {
+        return take_disk;
+    }
+    if tip.files.is_empty() {
+        return Step { holds: true, ..Step::default() };
+    }
+    let known: BTreeSet<Oid> = tip.files.values().map(|entry| entry.id).collect();
+    let is_changed = |rel: &str| {
+        *dir != tip.dir
+            || changes.get(*dir).is_some_and(|files| files.iter().any(|(name, _)| name == rel))
+    };
+    let brings_content = files.iter().any(|rel| {
+        *rel != RECORD && is_changed(rel) && !holds_content(repo, &format!("{dir}/{rel}"), &known)
+    });
+    if !brings_content {
+        return take_disk;
+    }
+    if *dir != tip.dir {
+        // SBY-FR-PJNA: the move is shared and the new text is not.
+        return Step {
+            drop_tip: true,
+            tip_to: Some(dir.to_string()),
+            holds: true,
+            ..Step::default()
+        };
+    }
+    Step { holds: true, ..Step::default() }
+}
+
+/// Whether the content of a file is one that the tip has for the draft. A file
+/// that cannot be read counts as new content, so it is held.
+fn holds_content(repo: &Repository, path: &str, known: &BTreeSet<Oid>) -> bool {
+    let Some(workdir) = repo.workdir() else {
+        return false;
+    };
+    Oid::hash_file(ObjectType::Blob, workdir.join(path)).is_ok_and(|id| known.contains(&id))
+}
+
+fn apply(index: &mut git2::Index, tip: Option<&Tip>, step: &Step) -> Result<(), git2::Error> {
+    if let Some(tip) = tip.filter(|_| step.drop_tip) {
+        for rel in tip.files.keys() {
+            index.remove_path(Path::new(&format!("{}/{rel}", tip.dir)))?;
+        }
+        if let Some(dir) = &step.tip_to {
+            for (rel, entry) in &tip.files {
+                let mut moved = copy_of(entry);
+                moved.path = format!("{dir}/{rel}").into_bytes();
+                index.add(&moved)?;
+            }
+        }
+    }
+    if let Some((dir, files)) = &step.from_disk {
+        for rel in files {
+            index.add_path(Path::new(&format!("{dir}/{rel}")))?;
+        }
+    }
+    Ok(())
+}
+
+/// The content and the mode of an entry, without the file times of its place.
+fn copy_of(entry: &IndexEntry) -> IndexEntry {
+    IndexEntry {
+        ctime: git2::IndexTime::new(0, 0),
+        mtime: git2::IndexTime::new(0, 0),
+        dev: 0,
+        ino: 0,
+        mode: entry.mode,
+        uid: 0,
+        gid: 0,
+        file_size: 0,
+        id: entry.id,
+        flags: 0,
+        flags_extended: 0,
+        path: Vec::new(),
+    }
+}
+
+/// Whether `theirs` changes a draft of `held` since it left the local tip
+/// (SBY-FR-LEGR).
+pub fn changes_held(
+    repo: &Repository,
+    theirs: Oid,
+    held: &BTreeSet<String>,
+) -> Result<bool, git2::Error> {
+    if held.is_empty() {
+        return Ok(false);
+    }
+    let ours = repo.head()?.peel_to_commit()?.id();
+    let base = match repo.merge_base(ours, theirs) {
+        Ok(base) => Some(repo.find_commit(base)?.tree()?),
+        Err(e) if e.code() == git2::ErrorCode::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    let target = repo.find_commit(theirs)?.tree()?;
+    let diff = repo.diff_tree_to_tree(base.as_ref(), Some(&target), None)?;
+    let touches = |file: git2::DiffFile<'_>| {
+        file.path()
+            .and_then(Path::to_str)
+            .is_some_and(|path| matches!(place(path), Place::Draft { id, .. } if held.contains(id)))
+    };
+    Ok(diff.deltas().any(|delta| touches(delta.old_file()) || touches(delta.new_file())))
+}
+
+#[cfg(test)]
+mod tests;

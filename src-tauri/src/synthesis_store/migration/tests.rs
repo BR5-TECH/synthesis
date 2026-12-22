@@ -34,10 +34,7 @@ pub(crate) fn legacy_world() -> World {
     world.write(".synthesis/library.toml", "x = 1\n");
     world.write(".synthesis/agents/a.toml", "id = 'a'\n");
     world.write(".synthesis/notes/n.md", "note\n");
-    world.write(
-        ".synthesis/drafts/.gitignore",
-        &format!("{}\n", crate::drafts::git_storage::legacy_history_entry()),
-    );
+    world.write(".synthesis/drafts/.gitignore", "**/history/\n");
     world.write(".synthesis/drafts/Core/1a0773af064-0000-5406e765/draft.toml", "id = 'd1'\n");
     world.write(".synthesis/drafts/Core/1a0773af064-0000-5406e765/files/Prompt.md", "prompt\n");
     world
@@ -147,7 +144,8 @@ fn the_migration_copies_everything_and_changes_nothing_on_the_authors_branch() {
     assert!(world.repo_path.join(".synthesis/project.toml").exists());
     assert!(!world.repo_path.join(private).exists());
     assert_eq!(std::fs::read_to_string(world.store_dir().join(private)).unwrap(), "private\n");
-    // Everything, history included, is on the branch.
+    // Everything is on the branch, except the history, which is in the store
+    // folder alone (SBY-FR-SDKU).
     let store = open_store(&world.store_dir()).unwrap();
     let on_branch = tracked(&store, ".synthesis/");
     for expected in [
@@ -157,7 +155,6 @@ fn the_migration_copies_everything_and_changes_nothing_on_the_authors_branch() {
         ".synthesis/notes/n.md",
         ".synthesis/drafts/Core/1a0773af064-0000-5406e765/draft.toml",
         ".synthesis/drafts/Core/1a0773af064-0000-5406e765/files/Prompt.md",
-        ".synthesis/drafts/Core/1a0773af064-0000-5406e765/history/log.jsonl",
     ] {
         assert!(on_branch.contains(&expected.to_string()), "{expected} is on the branch");
     }
@@ -172,6 +169,9 @@ fn the_migration_copies_everything_and_changes_nothing_on_the_authors_branch() {
             assert_eq!(bytes(&store, path), bytes(&repo, path), "{path}");
         }
     }
+    let history = ".synthesis/drafts/Core/1a0773af064-0000-5406e765/history/log.jsonl";
+    assert!(!on_branch.contains(&history.to_string()));
+    assert!(world.store_dir().join(history).exists());
     // Machine-local data stays local and is not on the branch.
     assert!(!on_branch.iter().any(|path| path.contains("local.toml")));
     assert!(world.repo_path.join(".synthesis/local.toml").exists());

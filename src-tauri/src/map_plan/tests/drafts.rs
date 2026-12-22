@@ -11,10 +11,13 @@ fn accepting_a_draft_row_creates_the_draft() {
     plan.h.select_project(None);
     plan.h.save_delivery_settings(&crate::delivery::settings::DeliverySettings::default());
     let proposal = record(&plan, vec![draft_row("a", "Finish the thing", "Write the prompt.\n")]);
+    let shares = crate::synthesis_store::tests::ShareLog::install(&plan.app());
     let decided = accept(&plan, &proposal, "a").unwrap();
     let row = row_of(&decided, "a");
     assert_eq!(row.state, RowState::Accepted);
     let id = row.result.clone().unwrap().draft_id.unwrap();
+    // SBY-FR-XOMT: the accepted draft is shared.
+    assert_eq!(shares.take(), [id.clone()]);
     let root = plan.h.root();
     let record = crate::drafts::draft_record(&root, &id).unwrap();
     assert_eq!(record.name, "Finish the thing");

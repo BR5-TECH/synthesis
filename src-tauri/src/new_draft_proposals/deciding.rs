@@ -163,6 +163,7 @@ where
             app,
             drafts::DraftChange::to(&created.draft.id, vec![created.file.clone()]),
         );
+        crate::synthesis_store::state::share_draft(app, &created.draft.id);
     }
 
     // DCP-FR-PDCP: one comment into the proposal's own thread, through the

@@ -3,7 +3,7 @@
 **Spec code:** `SBS`
 
 ## Intent
-Owns where the project's own data lives. Drafts, draft history, notes, and the committed project configuration live on one orphan Git branch named `synthesis`, used as `gh-pages` is used. The application reads and writes that branch through one hidden worktree that it owns. The author never sees or enters that worktree, and the author's branch carries no `.synthesis/` content of this kind. There is one hierarchy of drafts for the whole project, the same from every worktree and stream. Out of scope: the commit and push of the branch (`SBY-synthesis-branch-sync.md`), the move of existing content and the rename of branch names (`SBM-synthesis-migration.md`), and the format of each stored record, which stays with the module that owns it.
+Owns where the project's own data lives. Shared drafts, notes, and the committed project configuration live on one orphan Git branch named `synthesis`, used as `gh-pages` is used. The application reads and writes that branch through one hidden worktree that it owns. The author never sees or enters that worktree, and the author's branch carries no `.synthesis/` content of this kind. There is one hierarchy of drafts for the whole project, the same from every worktree and stream. Out of scope: the commit and push of the branch (`SBY-synthesis-branch-sync.md`), the move of existing content and the rename of branch names (`SBM-synthesis-migration.md`), and the format of each stored record, which stays with the module that owns it.
 
 ## Contract surface
 No Tauri command is defined here. The commands for status, retry, and migration are defined by `SBY-synthesis-branch-sync.md` and `SBM-synthesis-migration.md`. The store is reached through internal Rust calls.

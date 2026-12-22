@@ -90,6 +90,7 @@ pub(super) fn update_draft_on_github_impl<R: tauri::Runtime>(
                 log_fields! { "draft_id" => &draft_id, "issue" => record.issue_number },
             );
             super::announce(app, &draft_id);
+            crate::synthesis_store::state::share_draft(app, &draft_id);
             Ok(IssueUpdateOutcome::Updated { record })
         }
         Ok(closed) => {

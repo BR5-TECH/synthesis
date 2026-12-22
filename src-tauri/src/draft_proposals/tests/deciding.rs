@@ -525,3 +525,20 @@ fn a_shadow_draft_refuses_an_accepted_change() {
     assert_eq!(f.reread(&proposal.id).state, proposal.state, "still undecided");
     assert!(f.decline(&proposal.id).is_ok());
 }
+
+// SBY-FR-XOMT, SBY-FR-VNAE: an acceptance shares the draft. A proposal and a
+// rejection share nothing.
+#[test]
+fn an_acceptance_shares_the_draft_and_a_rejection_does_not() {
+    let f = Fixture::new();
+    let shares = crate::synthesis_store::tests::ShareLog::install(&f.handle());
+    let rejected = f.pending();
+    let verdict = Verdict::whole(Decision::Decline);
+    decide(&f.handle(), &f.root, &f.root, &rejected.id, verdict, &human()).expect("rejected");
+    assert!(shares.take().is_empty());
+
+    let accepted = f.pending();
+    f.accept(&accepted.id).expect("accepted");
+
+    assert_eq!(shares.take(), [f.draft_id.clone()]);
+}

@@ -120,6 +120,7 @@ pub fn publish_change_request_impl<R: Runtime>(
         )
         .map_err(FactoryError::from_delivery)?;
         let task_id = created.ok_or_else(FactoryError::unknown_item)?;
+        crate::synthesis_store::state::share_draft(app, draft_id);
         // FOR-FR-JWAH: the record goes with the create, so a second publish
         // never makes a second task.
         update(&snapshot.home, |state| {

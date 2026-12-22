@@ -119,7 +119,10 @@ fn a_publish_creates_the_task_and_links_the_draft() {
     let app = h.handle();
     let id = draft(&h, "Task coverage check", "## Intent\n\nCheck the tasks.\n");
     record_unpublished_change_request(&app, &BUFFER, &fx, "issue-2", &id).unwrap();
+    let shares = crate::synthesis_store::tests::ShareLog::install(&app);
     let item = publish_change_request_impl(&app, &BUFFER, &fx, "issue-2", &id).unwrap();
+    // SBY-FR-XOMT: the published draft is shared.
+    assert_eq!(shares.take(), [id.clone()]);
     let number: u64 = item.item_id.trim_start_matches("issue-").parse().unwrap();
     {
         let s = h.fake.lock();

@@ -163,13 +163,7 @@ fn the_drafts_root_git_files_exist_before_the_first_draft() {
         "the pattern carries no slash, so it reaches every depth (DRS-FR-PEAY)",
     );
     let entries = std::fs::read_to_string(&ignore).expect("the ignore file");
-    for item in [
-        "history/journal.toml",
-        "history/journal.prior",
-        "proposals/",
-        "publication.toml",
-        "conversation.jsonl",
-    ] {
+    for item in ["history/", "proposals/", "publication.toml", "conversation.jsonl"] {
         assert!(
             entries.lines().any(|line| line.starts_with("**/[0-9a-fA-F]") && line.ends_with(item)),
             "{item} is ignored inside a draft: {entries}",

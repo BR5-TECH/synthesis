@@ -24,3 +24,6 @@ export const startSynthesisMigration = () =>
 /** SSC-FR-YVOA: make the local branch that removes the old copies. */
 export const removeOldSynthesisCopies = () =>
   invoke<SynthesisStatus>("remove_old_synthesis_copies");
+
+/** SSC-FR-BDZN: share every draft that is only on this machine. */
+export const shareDrafts = () => invoke<SynthesisStatus>("share_drafts");

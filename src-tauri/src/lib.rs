@@ -489,6 +489,7 @@ pub fn run() {
             synthesis_store::commands::retry_synthesis_sync,
             synthesis_store::commands::start_synthesis_migration,
             synthesis_store::commands::remove_old_synthesis_copies,
+            synthesis_store::commands::share_drafts,
             streams::get_work_stream_uncommitted_paths,
             graduation::start_graduation,
             graduation::start_direct_graduation,

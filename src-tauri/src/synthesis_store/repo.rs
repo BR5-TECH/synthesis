@@ -142,7 +142,8 @@ pub fn ensure_worktree(fs: &fsa::FsAccess, repo: &Repository, dir: &Path) -> Res
 }
 
 /// Commit what the worktree at `dir` holds, and tell whether nothing is left
-/// that the branch does not hold. A worktree that cannot be opened or committed
+/// that the branch does not hold. A private file, which Git ignores, counts as
+/// left. A worktree that cannot be opened or committed
 /// (no identity, a broken link) gives `false`, and the caller keeps its files.
 fn commit_leaves_clean(dir: &Path) -> bool {
     let Ok(old) = open_store(dir) else {
@@ -152,7 +153,7 @@ fn commit_leaves_clean(dir: &Path) -> bool {
         return false;
     }
     let mut options = git2::StatusOptions::new();
-    options.include_untracked(true).recurse_untracked_dirs(true).include_ignored(false);
+    options.include_untracked(true).recurse_untracked_dirs(true).include_ignored(true);
     old.statuses(Some(&mut options)).map(|found| found.is_empty()).unwrap_or(false)
 }
 

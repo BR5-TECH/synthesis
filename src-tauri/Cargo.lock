@@ -9661,6 +9661,7 @@ dependencies = [
  "resvg",
  "rig-core",
  "rig-reqwest",
+ "ring",
  "rmcp",
  "rubato",
  "rusqlite",

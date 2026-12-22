@@ -13,6 +13,7 @@ use crate::log_fields;
 use crate::logging::{self, Domain, LogSink, BUFFER};
 use crate::tools::author_tools::{AuthorDesk, LaunchTools};
 use crate::tools::milestone_tool::{MilestoneState, MilestoneTools};
+use crate::tools::pull_request_tools::{PullRequestDesk, PullRequestTools};
 
 /// EAC contract surface: the host alias a Docker or dev container launch
 /// reaches this machine by.
@@ -28,8 +29,13 @@ pub(super) struct Served {
     pub(super) tools: Arc<MilestoneTools>,
     /// EAC-FR-KQQR / EAC-FR-MSFR: the author channel, where the launch has one.
     pub(super) desk: Option<Arc<dyn AuthorDesk>>,
+    /// EAC-FR-RUZC: whether the launch has the pull request tools.
+    pull_requests: bool,
     pub(super) port: u16,
 }
+
+/// EAC-FR-WKZD: the least tool timeout of a launch with the pull request tools.
+const PULL_REQUEST_TIMEOUT_MS: u64 = 360_000;
 
 impl Served {
     /// AME-FR-TPCE: the token, for the launch environment alone.
@@ -40,7 +46,7 @@ impl Served {
     /// EAC-FR-QFQT: the vendor's MCP tool timeout, where the launch has the
     /// author tools.
     pub(super) fn tool_timeout(&self) -> Option<u64> {
-        self.desk.as_ref().map(|desk| tool_timeout_ms(desk.question_wait()))
+        timeout_of(self.desk.as_ref().map(|desk| desk.question_wait()), self.pull_requests)
     }
 
     /// EAC-FR-MSFR: the clock of the waits of the launch, where it has a desk.
@@ -93,10 +99,20 @@ where
         request.turn_kind.announces_milestones(),
         request.milestone_seed.clone(),
         request.addressable_ids.clone(),
-        request.author_desk.clone(),
+        Desks {
+            author: request.author_desk.clone(),
+            pull_requests: request.pull_request_desk.clone(),
+        },
     )?;
     add_token(sink, &served, env_names, env, masked_env);
     Some(served)
+}
+
+/// What the caller of a launch binds its served tools to.
+#[derive(Default)]
+struct Desks {
+    author: Option<Arc<dyn AuthorDesk>>,
+    pull_requests: Option<PullRequestDesk>,
 }
 
 fn start<S>(
@@ -104,7 +120,7 @@ fn start<S>(
     attaches: bool,
     seed: Option<MilestoneState>,
     addressable: Vec<String>,
-    desk: Option<Arc<dyn AuthorDesk>>,
+    desks: Desks,
 ) -> Option<Served>
 where
     S: LogSink + Clone + Send + 'static,
@@ -112,17 +128,24 @@ where
     if !attaches {
         return None;
     }
+    let Desks { author: desk, pull_requests } = desks;
+    let has_pull_requests = pull_requests.is_some();
     let started = agent_mcp::agent_mcp_endpoint().and_then(|endpoint| {
         let tools = Arc::new(MilestoneTools::new(seed, addressable));
         // EAC-FR-HRTK / EAC-FR-KQQR: the milestone tools, and the author
         // tools where the request carries a desk.
-        let launch = Arc::new(LaunchTools { milestones: tools.clone(), desk: desk.clone() });
+        let launch = Arc::new(LaunchTools {
+            milestones: tools.clone(),
+            desk: desk.clone(),
+            // EAC-FR-RUZC: the pull request tools of the caller's desk.
+            pull_requests: pull_requests.map(PullRequestTools::new),
+        });
         let grant = endpoint.grant(launch)?;
         // RST-FR-PPUU: the desk learns that its tools reach the agent.
         if let Some(desk) = desk.as_ref() {
             desk.tools_attached();
         }
-        Ok(Served { grant, tools, desk, port: endpoint.port() })
+        Ok(Served { grant, tools, desk, pull_requests: has_pull_requests, port: endpoint.port() })
     });
     match started {
         Ok(served) => Some(served),
@@ -136,6 +159,16 @@ where
             );
             None
         }
+    }
+}
+
+/// EAC-FR-QFQT, EAC-FR-WKZD: the timeout for a launch with this question wait,
+/// where it has the author tools. A push must end inside its call.
+fn timeout_of(question_wait: Option<std::time::Duration>, pull_requests: bool) -> Option<u64> {
+    let asks = question_wait.map(tool_timeout_ms);
+    match pull_requests {
+        true => Some(asks.unwrap_or_default().max(PULL_REQUEST_TIMEOUT_MS)),
+        false => asks,
     }
 }
 
@@ -194,7 +227,8 @@ mod tests {
     // passed; the token of the grant takes its place, named once and masked.
     #[test]
     fn the_token_replaces_a_caller_variable_of_its_name() {
-        let served = start(&Unpublished, true, None, Vec::new(), None).expect("the endpoint runs");
+        let served = start(&Unpublished, true, None, Vec::new(), Desks::default())
+            .expect("the endpoint runs");
         let name = agent_mcp::TOKEN_ENV.to_string();
         let mut names = vec!["A".to_string(), name.clone()];
         let mut env = BTreeMap::from([
@@ -219,6 +253,43 @@ mod tests {
     // EAC-FR-HRTK: a turn that attaches no served tools gets no grant.
     #[test]
     fn a_turn_without_served_tools_gets_no_grant() {
-        assert!(start(&Unpublished, false, None, Vec::new(), None).is_none());
+        assert!(start(&Unpublished, false, None, Vec::new(), Desks::default()).is_none());
+    }
+
+    // EAC-FR-RUZC: the endpoint serves the pull request tools of the desk to the
+    // grant of the launch, and none where the launch has no desk.
+    #[test]
+    fn the_endpoint_serves_the_tools_of_the_desk() {
+        use crate::tools::pull_request_tools::{tests::a_desk, Access};
+        let names = |pull_requests: Option<PullRequestDesk>| -> Vec<String> {
+            let desks = Desks { author: None, pull_requests };
+            let served = start(&Unpublished, true, None, Vec::new(), desks).expect("it runs");
+            let auth = format!("Bearer {}", served.token().expose());
+            let body = br#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
+            let (status, reply) = crate::agent_mcp::tests::post(served.port, Some(&auth), body);
+            assert_eq!(status, 200, "{reply}");
+            let reply = &reply[reply.find('{').expect("a body")..];
+            let reply: serde_json::Value = serde_json::from_str(reply).expect("json");
+            let tools = reply["result"]["tools"].as_array().expect("tools").clone();
+            tools.iter().skip(2).map(|t| t["name"].as_str().unwrap().to_string()).collect()
+        };
+        let mut read = a_desk();
+        read.binding.access = Access::Read;
+        assert_eq!(names(None), Vec::<String>::new());
+        assert_eq!(names(Some(read)), ["get_pull_request", "read_pull_request_comments"]);
+        assert_eq!(names(Some(a_desk())).len(), 5);
+    }
+
+    // EAC-FR-WKZD, EAC-FR-QFQT: the longer of the push and the question wait.
+    #[test]
+    fn the_tool_timeout_covers_a_push() {
+        let ms = |wait: Option<u64>, pull_requests| {
+            timeout_of(wait.map(std::time::Duration::from_secs), pull_requests)
+        };
+        assert_eq!(ms(None, false), None);
+        assert_eq!(ms(None, true), Some(360_000));
+        assert_eq!(ms(Some(0), true), Some(360_000));
+        assert_eq!(ms(Some(0), false), Some(120_000));
+        assert_eq!(ms(Some(1800), true), Some(1_920_000));
     }
 }

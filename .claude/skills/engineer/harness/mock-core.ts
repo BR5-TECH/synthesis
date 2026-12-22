@@ -4087,6 +4087,27 @@ const draftsPanelState: {
   expandedFolders: ["UI", "UI/Components", "backend", "archive/old"],
 };
 
+const githubApps = [
+  {
+    id: "gha-1",
+    label: "Acme helper",
+    host: "github.com",
+    appId: 812345,
+    slug: "acme-helper",
+    name: "Acme helper",
+    permissions: { pull_requests: "write", issues: "write", statuses: "read" },
+    missingPermissions: ["checks:read"],
+    installations: [
+      { account: "acme", url: "https://github.com/settings/installations/1", suspended: false, missingPermissions: ["checks:read", "contents:write"] },
+    ],
+    permissionsUrl: "https://github.com/settings/apps/acme-helper/permissions",
+    installUrl: "https://github.com/apps/acme-helper/installations/new",
+    addedAt: "2026-12-20T08:00:00Z",
+    lastVerifiedAt: "2026-12-20T08:00:00Z",
+    state: "valid",
+  },
+];
+
 const githubTokens = [
   {
     id: "tok-1",
@@ -12638,6 +12659,23 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return { tokenId: "tok-1", resolution: "bound" };
     case "set_project_github_token_binding":
       return { tokenId: a.tokenId, resolution: a.tokenId ? "bound" : "selection_required" };
+
+    case "list_github_apps":
+      return githubApps;
+    case "add_github_app":
+      if (!String(a.privateKey).includes("PRIVATE KEY")) throw "github_app_key_invalid";
+      return {
+        ...githubApps[0],
+        id: "gha-2",
+        label: a.label || "Acme helper (2)",
+        appId: Number(a.appId),
+        missingPermissions: [],
+      };
+    case "verify_github_app":
+    case "rename_github_app":
+      return { ...githubApps[0], label: a.label ?? githubApps[0].label };
+    case "remove_github_app":
+      return undefined;
 
     // ---- agentic integrations -------------------------------------------
     case "list_agentic_integrations":

@@ -33,7 +33,7 @@ use std::time::Instant;
 use tauri::Manager;
 
 use crate::changes::{self};
-use crate::github_publication::remotes::parse_remote_repository;
+use crate::github_publication::remotes::{parse_remote_repository, RemoteRepository};
 use crate::github_tokens::{self, GithubTokens};
 use crate::global_settings::GlobalSettingsStore;
 use crate::log_fields;
@@ -98,6 +98,22 @@ fn is_path_safe(part: &str) -> bool {
 /// (GTC-FR-05, GTC-FR-10).
 fn resolve_target(project: GithubAccess<'_>) -> Result<Target, String> {
     let GithubAccess { root, store, tokens, project_key } = project;
+    let parsed = locate_repository(root, store, &[])?;
+    // The secret exists only for the length of this operation (GTC-FR-09). A
+    // token of another host is refused before any request (GTC-FR-FSLC).
+    let secret =
+        github_tokens::resolve_github_token_secret(store, tokens, project_key, &parsed.host)?;
+    Ok(Target { host: parsed.host, owner: parsed.owner, repo: parsed.repo, secret })
+}
+
+/// The GitHub repository of the primary remote of the checkout at `root`. It
+/// reads no credential, so a caller can give its own (GTC-FR-KDXK).
+/// `more_hosts` are GitHub hosts that no stored token names.
+pub(crate) fn locate_repository(
+    root: &std::path::Path,
+    store: &GlobalSettingsStore,
+    more_hosts: &[String],
+) -> Result<RemoteRepository, String> {
     let repo = changes::open_repo(root)?;
     let remote_name =
         changes::primary_remote_name(&repo).ok_or_else(|| ERR_NO_REMOTE_CONFIGURED.to_string())?;
@@ -105,17 +121,16 @@ fn resolve_target(project: GithubAccess<'_>) -> Result<Target, String> {
         .find_remote(&remote_name)
         .map(|remote| remote.url().unwrap_or_default().to_string())
         .map_err(|_| ERR_NO_REMOTE_CONFIGURED.to_string())?;
-    let parsed = parse_remote_repository(&url)
+    parse_remote_repository(&url)
         .filter(|parsed| is_path_safe(&parsed.owner) && is_path_safe(&parsed.repo))
         .filter(|parsed| {
-            github_tokens::is_github_host(&parsed.host, &github_tokens::known_github_hosts(store))
+            github_tokens::is_github_host(&parsed.host, more_hosts)
+                || github_tokens::is_github_host(
+                    &parsed.host,
+                    &github_tokens::known_github_hosts(store),
+                )
         })
-        .ok_or_else(|| ERR_NOT_A_GITHUB_REMOTE.to_string())?;
-    // The secret exists only for the length of this operation (GTC-FR-09). A
-    // token of another host is refused before any request (GTC-FR-FSLC).
-    let secret =
-        github_tokens::resolve_github_token_secret(store, tokens, project_key, &parsed.host)?;
-    Ok(Target { host: parsed.host, owner: parsed.owner, repo: parsed.repo, secret })
+        .ok_or_else(|| ERR_NOT_A_GITHUB_REMOTE.to_string())
 }
 
 /// The typed error of a failed request. `missing` is what a 404 means to the

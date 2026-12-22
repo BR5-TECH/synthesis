@@ -528,6 +528,12 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "open_github_token_creation_page",
     "get_project_github_token_binding",
     "set_project_github_token_binding",
+    // GitHub Apps for agents (GAC-github-app-credential.md).
+    "list_github_apps",
+    "add_github_app",
+    "verify_github_app",
+    "rename_github_app",
+    "remove_github_app",
     // Agentic integrations (AIC-agentic-integrations.md / AII-ai-integrations.md).
     // `resolve_agentic_invocation` is deliberately absent: it is the read path
     // for an actual invocation and must stay unreachable from the frontend

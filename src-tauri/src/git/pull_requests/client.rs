@@ -97,6 +97,17 @@ pub(crate) trait GithubPullRequests: Send + Sync {
         Err(GithubWriteFailure::Unreachable)
     }
 
+    /// One GraphQL call that returns the `data` of the answer (PRT-FR-IUOR).
+    /// An implementation that has no GraphQL answers `Unreachable`.
+    fn graphql(
+        &self,
+        _secret: &str,
+        _query: &str,
+        _variables: &Value,
+    ) -> Result<Value, GithubWriteFailure> {
+        Err(GithubWriteFailure::Unreachable)
+    }
+
     /// A client for the API of `host` (normalized), or `None` where this client
     /// serves every host itself, as a test double does.
     fn for_host(&self, _host: &str) -> Option<Box<dyn GithubPullRequests>> {
@@ -111,6 +122,15 @@ pub(crate) struct HttpGithubPullRequests;
 /// The production client for the API base of one host.
 pub(crate) struct HostedGithubPullRequests {
     api: String,
+    graphql: String,
+}
+
+#[cfg(test)]
+impl HostedGithubPullRequests {
+    /// A client for the addresses of a local server.
+    pub(crate) fn at(api: &str, graphql: &str) -> Self {
+        Self { api: api.to_string(), graphql: graphql.to_string() }
+    }
 }
 
 /// The request of one call: the credential goes to no other host on a
@@ -162,6 +182,7 @@ impl GithubPullRequests for HttpGithubPullRequests {
     fn for_host(&self, host: &str) -> Option<Box<dyn GithubPullRequests>> {
         Some(Box::new(HostedGithubPullRequests {
             api: crate::github_tokens::github_api_base(host),
+            graphql: crate::github_tokens::github_graphql_url(host),
         }))
     }
 }
@@ -188,6 +209,32 @@ impl GithubPullRequests for HostedGithubPullRequests {
     fn get_json(&self, secret: &str, path: &str) -> Result<Value, GithubFailure> {
         get_at(&self.api, secret, path)
     }
+
+    fn graphql(
+        &self,
+        secret: &str,
+        query: &str,
+        variables: &Value,
+    ) -> Result<Value, GithubWriteFailure> {
+        let (base, path) = self.graphql.rsplit_once('/').ok_or(GithubWriteFailure::Unreachable)?;
+        let body = serde_json::json!({ "query": query, "variables": variables });
+        let answer = write_at(base, WriteMethod::Post, secret, &format!("/{path}"), &body)?;
+        graphql_data(answer)
+    }
+}
+
+/// The `data` of a GraphQL answer. GitHub reports a refused mutation with the
+/// status 200 and an `errors` list.
+pub(crate) fn graphql_data(answer: Value) -> Result<Value, GithubWriteFailure> {
+    let errors: Vec<&str> = answer
+        .get("errors")
+        .and_then(Value::as_array)
+        .map(|all| all.iter().filter_map(|e| e.get("message").and_then(Value::as_str)).collect())
+        .unwrap_or_default();
+    if !errors.is_empty() {
+        return Err(GithubWriteFailure::Invalid(errors.join("; ")));
+    }
+    answer.get("data").cloned().ok_or(GithubWriteFailure::Unreachable)
 }
 
 /// The HTTP method of one write.

@@ -534,6 +534,7 @@ fn run_turn_on(
         steering: None,
         permissions: None,
         author_desk: None,
+        pull_request_desk: None,
         exchange: None,
         sandbox_scope: None,
         turn_kind: TurnKind::Work,

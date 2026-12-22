@@ -281,6 +281,10 @@ pub struct AgentExecutionRequest {
     /// EAC-FR-KQQR: the author channel of the served author tools. A launch
     /// that attaches no served tools ignores it.
     pub author_desk: Option<Arc<dyn crate::tools::author_tools::AuthorDesk>>,
+    /// EAC-FR-RUZC: what the served pull request tools are bound to. Not an
+    /// exception to EAC-FR-02: it names what the application works on, and no
+    /// secret reaches the launch. A launch that attaches no served tools ignores it.
+    pub pull_request_desk: Option<crate::tools::pull_request_tools::PullRequestDesk>,
     /// GBX-FR-MRUE: the run whose exchange branch a protocol turn in the git
     /// branch exchange uses, and the remote it goes to. Read only by the
     /// protocol executors. `None` for a launch that is not part of a run.

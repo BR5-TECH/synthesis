@@ -106,6 +106,52 @@ export const GITHUB_TOKEN_ERRORS = {
   hostMismatch: "github_host_mismatch",
 } as const;
 
+/** One account that installed the App, with what it does not give the App. */
+export interface GithubAppInstallation {
+  account: string;
+  url: string;
+  suspended: boolean;
+  missingPermissions: string[];
+}
+
+/**
+ * GAC-FR-ZDUZ: one GitHub App whose identity agents use for pull requests. It
+ * mirrors `GithubAppRecord` in `src-tauri/src/github_apps.rs` and holds no key.
+ */
+export interface GithubAppRecord {
+  id: string;
+  label: string;
+  host: string;
+  appId: number;
+  /** GitHub shows the App as `<slug>[bot]`. */
+  slug: string;
+  name: string;
+  permissions: Record<string, string>;
+  /** Each as `<name>:<level>`, for example `pull_requests:write`. */
+  missingPermissions: string[];
+  installations: GithubAppInstallation[];
+  /** The page of GitHub where the App's permissions are changed. */
+  permissionsUrl: string;
+  /** The page of GitHub where the App is installed on an account. */
+  installUrl: string;
+  addedAt: string;
+  lastVerifiedAt: string | null;
+  state: "valid" | "invalid" | "unavailable";
+}
+
+/**
+ * The typed errors that `src-tauri/src/github_apps.rs` declares. An App command
+ * can also answer with the shared codes of `GITHUB_TOKEN_ERRORS`.
+ */
+export const GITHUB_APP_ERRORS = {
+  keyInvalid: "github_app_key_invalid",
+  idInvalid: "github_app_id_invalid",
+  duplicateApp: "duplicate_github_app",
+  rejected: "github_app_rejected",
+  suspended: "github_app_suspended",
+  unknownApp: "unknown_github_app",
+} as const;
+
 /** GHA-FR-LBLM: the words every surface uses for `github_host_mismatch`. */
 export const GITHUB_HOST_MISMATCH_MESSAGE =
   "The project token belongs to another GitHub host than this remote. Pick or add a token for the host of the remote.";

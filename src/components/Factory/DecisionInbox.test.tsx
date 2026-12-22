@@ -2,7 +2,7 @@
  * The decision inbox (`INB-decision-inbox.md`).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const invokeMock = vi.fn();
@@ -259,5 +259,80 @@ describe("DecisionInbox", () => {
   it("DSH-FR-18: a refused read shows the error in the inbox", () => {
     renderInbox(null, { error: "No project is open." });
     expect(within(box()).getByRole("alert")).toHaveTextContent("The decision inbox could not be read. No project is open.");
+  });
+});
+
+describe("DecisionInbox — a run question whose agent waits", () => {
+  // INB-FR-FBQS: the clock is fake, so no count depends on how fast the test runs.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(now);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  const waiting = (liveUntil: string | null) =>
+    inboxItem("q", "run_question", {
+      title: "Which window?",
+      runId: "r1",
+      itemId: "t1",
+      featureIds: ["FA-1"],
+      askedBy: "implementation agent",
+      liveUntil,
+    });
+
+  it("INB-FR-FBQS, DIB-FR-VRDP: the muted line adds the minutes the agent waits, updated each minute", () => {
+    renderInbox([waiting("2026-11-14T12:25:00.000Z")]);
+    const q = screen.getByTestId("inbox-row-q");
+    const meta = q.querySelector(".fac-inbox__meta");
+    expect(meta).toHaveTextContent("FA-1 · Tokenize · implementation agent · 4 min · agent waits · 25 min left");
+    // The wait has a span of its own, so the line is cut before it and never in it.
+    const wait = q.querySelector(".fac-inbox__meta-wait");
+    expect(wait).toHaveTextContent(/^· agent waits · 25 min left$/);
+    expect(q.querySelector(".fac-inbox__meta-text")).not.toHaveTextContent("agent waits");
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(q.querySelector(".fac-inbox__meta-wait")).toHaveTextContent(/agent waits · 24 min left$/);
+    act(() => {
+      vi.advanceTimersByTime(24 * 60_000);
+    });
+    // The wait ended, so the line no longer says that the agent waits.
+    expect(q).not.toHaveTextContent("agent waits");
+  });
+
+  it("INB-FR-FBQS: two waiting agents each count their own minutes", () => {
+    renderInbox([
+      { ...waiting("2026-11-14T12:25:30.000Z"), id: "q1" },
+      { ...waiting("2026-11-14T12:10:00.000Z"), id: "q2" },
+    ]);
+    const q1 = screen.getByTestId("inbox-row-q1");
+    const q2 = screen.getByTestId("inbox-row-q2");
+    expect(q1).toHaveTextContent("agent waits · 26 min left");
+    expect(q2).toHaveTextContent("agent waits · 10 min left");
+    act(() => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(q1).toHaveTextContent("agent waits · 25 min left");
+    expect(q2).toHaveTextContent("agent waits · 10 min left");
+    act(() => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(q1).toHaveTextContent("agent waits · 25 min left");
+    expect(q2).toHaveTextContent("agent waits · 9 min left");
+  });
+
+  it("INB-FR-FBQS: a run question whose agent does not wait shows no wait", () => {
+    renderInbox([waiting(null)]);
+    expect(screen.getByTestId("inbox-row-q")).not.toHaveTextContent("agent waits");
+  });
+
+  it("INB-FR-FBQS: only a run question shows the wait", () => {
+    renderInbox([
+      inboxItem("f", "failed_run", { title: "Review did not end", runId: "r2", liveUntil: "2026-11-14T12:25:00.000Z" }),
+    ]);
+    expect(screen.getByTestId("inbox-row-f")).not.toHaveTextContent("agent waits");
   });
 });

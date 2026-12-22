@@ -21,6 +21,7 @@ import {
 } from "./rest";
 import { SLOT_WAIT_HEADLINE } from "./slotWait";
 import { PERMISSION_WAIT_WORDS, waitsForPermission } from "./liveTurn";
+import { toolEscalationSentence } from "./liveEscalation";
 import { planRestHeadline, planRestOf } from "./planRest";
 import type {
   GraduationObservability,
@@ -157,7 +158,12 @@ export function conditionSentence(
   run: GraduationRun,
   queuePosition?: number | null,
   waitsForProjectSlot = false,
+  nowMs: number = Date.now(),
 ): string {
+  // GRU-FR-APOD: a turn that waits inside its escalation call says so, with
+  // the whole minutes left, in the place of the words of its stage.
+  const toolEscalation = toolEscalationSentence(run, nowMs);
+  if (toolEscalation !== null) return withPermissionWait(run, toolEscalation);
   switch (run.state) {
     case "queued":
       {

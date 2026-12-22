@@ -160,7 +160,7 @@ async fn respond(shared: &Shared, request: Request<Incoming>) -> Response<Full<B
     // AME-FR-HYVI: the body of a request without a live token is never read.
     let admitted =
         method == "POST" && path == super::MCP_PATH && shared.admits(authorization.as_deref());
-    let reply = if admitted {
+    let answered = if admitted {
         // AME-FR-QVGE / AME-FR-JQSB: the body is read up to the limit and the
         // timeout; a longer one is too large, and a slower one is refused.
         let read = Limited::new(request.into_body(), BODY_LIMIT).collect();
@@ -172,12 +172,13 @@ async fn respond(shared: &Shared, request: Request<Incoming>) -> Response<Full<B
             Ok(Err(_)) => answer(shared, &method, &path, authorization.as_deref(), None),
             Err(_) => {
                 super::refused("timed_out");
-                super::Reply::status(408)
+                super::Reply::status(408).into()
             }
         }
     } else {
         answer(shared, &method, &path, authorization.as_deref(), Some(&[]))
     };
+    let reply = settle(answered).await;
     let mut response = Response::builder().status(reply.status);
     let bytes = match reply.body {
         Some(body) => {
@@ -187,6 +188,58 @@ async fn respond(shared: &Shared, request: Request<Incoming>) -> Response<Full<B
         None => Bytes::new(),
     };
     response.body(Full::new(bytes)).unwrap_or_else(|_| Response::new(Full::new(Bytes::new())))
+}
+
+/// AME-FR-WAOV / AME-FR-KABK / AME-FR-BCTT: the reply of a request. A call
+/// that waits is answered when its tool gives the answer, with no time limit,
+/// and its end is logged with the waited time. The grant's order is not held
+/// here (AME-FR-CEML).
+async fn settle(answered: super::Answered) -> super::Reply {
+    let (id, tool, answer, grant_end) = match answered {
+        super::Answered::Now(reply) => return reply,
+        super::Answered::Later { id, tool, answer, grant_end } => (id, tool, answer, grant_end),
+    };
+    // AME-FR-BCTT: a call whose connection closes is dropped here, and the
+    // guard logs that end.
+    let mut watch =
+        WaitWatch { tool: tool.clone(), started: std::time::Instant::now(), ended: None };
+    let answer = match grant_end {
+        Some(grant_end) => tokio::select! {
+            answer = answer => answer,
+            // AME-FR-GMVJ: the grant ended while the call waited.
+            _ = grant_end.wait() => super::ToolAnswer::Refused(super::TURN_ENDED.to_string()),
+        },
+        None => answer.await,
+    };
+    watch.ended = Some(match &answer {
+        super::ToolAnswer::Refused(message) if message == super::TURN_ENDED => "grant_ended",
+        _ => "answered",
+    });
+    super::jsonrpc::tool_result(id, &tool, answer)
+}
+
+/// AME-FR-BCTT: logs the end of one waiting call, with the waited time. A
+/// call dropped before it ended is one whose connection closed.
+struct WaitWatch {
+    tool: String,
+    started: std::time::Instant,
+    ended: Option<&'static str>,
+}
+
+impl Drop for WaitWatch {
+    fn drop(&mut self) {
+        logging::log_info(
+            &Unpublished,
+            &BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "agent MCP waiting call ended",
+            log_fields! {
+                "tool" => self.tool.as_str(),
+                "ended" => self.ended.unwrap_or("connection_closed"),
+                "waited_s" => self.started.elapsed().as_secs() as i64,
+            },
+        );
+    }
 }
 
 /// AME-FR-UQMD: the IPv4 address of `docker0`, where this machine has one.

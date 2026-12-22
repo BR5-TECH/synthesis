@@ -26,6 +26,7 @@ fn request<'a>(
         result_contract,
         milestone_reminder,
         served_tools_url: None,
+        served_tool_timeout_ms: None,
     }
 }
 
@@ -155,6 +156,7 @@ fn claude_s_vector_with_the_reminder_is_unchanged_but_for_the_reminder() {
             result_contract: Some(ResultContract::ReviewVerdict),
             milestone_reminder: true,
             served_tools_url: Some("http://host.docker.internal:40123/mcp"),
+            served_tool_timeout_ms: None,
         };
         let mut expected = descriptor::CLAUDE_CODE.vendor_args(
             Some("opus"),
@@ -524,4 +526,60 @@ fn a_served_tool_call_reads_as_a_tool_call() {
     let read = descriptor::CODEX.activity(&line);
     assert_eq!(read.kind, descriptor::ActivityKind::ToolCall);
     assert!(read.summary.contains("synthesis.update_milestones"), "{}", read.summary);
+}
+
+/// EAC-FR-QFQT, CDX-FR-CNGP — a launch with the author tools carries the tool timeout of the
+/// server `synthesis` in whole seconds, rounded up, in a fresh and in a resumed vector; a launch
+/// without them, or without served tools, carries none.
+#[test]
+fn the_author_tools_carry_the_tool_timeout_in_seconds() {
+    let url = "http://host.docker.internal:40123/mcp";
+    for resume in [None, Some("thr")] {
+        for (ms, seconds) in [(1_920_000, "1920"), (1, "1"), (120_001, "121")] {
+            let argv = descriptor::CODEX.argv(&ArgvRequest {
+                served_tools_url: Some(url),
+                served_tool_timeout_ms: Some(ms),
+                ..request(resume, None, false)
+            });
+            let at = argv
+                .iter()
+                .position(|a| a == &format!("mcp_servers.synthesis.tool_timeout_sec={seconds}"))
+                .unwrap_or_else(|| panic!("the timeout of {ms} ms: {argv:?}"));
+            assert_eq!(argv[at - 1], "-c");
+        }
+        let without = descriptor::CODEX
+            .argv(&ArgvRequest { served_tools_url: Some(url), ..request(resume, None, false) });
+        assert!(!without.iter().any(|a| a.contains("tool_timeout_sec")), "{without:?}");
+        let no_tools = descriptor::CODEX.argv(&ArgvRequest {
+            served_tool_timeout_ms: Some(1_920_000),
+            ..request(resume, None, false)
+        });
+        assert!(!no_tools.iter().any(|a| a.contains("tool_timeout_sec")), "{no_tools:?}");
+    }
+}
+
+/// EAC-FR-QFQT, CCP-FR-XWPN, CCP-FR-ZOMV — Claude Code gets the tool timeout as the `timeout` of
+/// the `synthesis` server in its `--mcp-config`, and a launch without the author tools gets the
+/// object without the key.
+#[test]
+fn claude_code_gets_the_tool_timeout_in_its_mcp_config() {
+    use crate::tools::agent_exec::descriptor::claude_code;
+    let url = "http://host.docker.internal:40123/mcp";
+    let with = claude_code::served_tools_args_with(url, Some(1_920_000));
+    assert_eq!(with[0], "--mcp-config");
+    let config: Value = serde_json::from_str(&with[1]).expect("JSON");
+    assert_eq!(config["mcpServers"]["synthesis"]["timeout"], 1_920_000);
+    assert_eq!(config["mcpServers"]["synthesis"]["url"], url);
+    assert_eq!(claude_code::served_tools_args_with(url, None), claude_code::served_tools_args(url));
+    let without: Value =
+        serde_json::from_str(&claude_code::served_tools_args(url)[1]).expect("JSON");
+    assert!(without["mcpServers"]["synthesis"].get("timeout").is_none());
+    let argv = descriptor::CLAUDE_CODE.argv(&ArgvRequest {
+        served_tools_url: Some(url),
+        served_tool_timeout_ms: Some(1_920_000),
+        ..request(None, None, false)
+    });
+    let at = argv.iter().position(|a| a == "--mcp-config").expect("the attachment");
+    assert!(argv[at + 1].contains("\"timeout\":1920000"), "{argv:?}");
+    assert!(!argv.iter().any(|a| a.contains("MCP_TOOL_TIMEOUT")), "CCP-FR-ZOMV");
 }

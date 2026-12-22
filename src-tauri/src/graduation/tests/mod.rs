@@ -54,6 +54,7 @@ mod github_shadow;
 mod hold;
 mod idle_sandbox;
 mod landings;
+mod live_escalation;
 mod live_index;
 mod live_permissions;
 mod log_read_command;
@@ -104,7 +105,7 @@ mod stream_hold;
 mod write_check;
 
 use collaborators::{EveryKeyIsThere, EverythingIsThere, NoCli};
-use scripted_turn::{agent_form, read_git_state, Answer, Turn};
+use scripted_turn::{agent_form, execution, read_git_state, Answer, Turn};
 
 type Runtime = tauri::test::MockRuntime;
 
@@ -478,6 +479,8 @@ struct Seen {
     project_key: String,
     /// EAC-FR-43: the result contract the task named.
     result_contract: Option<crate::tools::agent_exec::protocol::ResultContract>,
+    /// GXD-FR-NCCQ: the question wait of the author desk the dispatch carried.
+    question_wait: Option<std::time::Duration>,
     /// GXD-FR-HAQW: what the turn's milestone items may name.
     addressable_ids: Vec<String>,
 }
@@ -676,6 +679,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
             exchange_run: request.exchange.as_ref().map(|scope| scope.run_id.clone()),
             project_key: project_key.to_string(),
             result_contract: request.task.result_contract,
+            question_wait: request.author_desk.as_ref().map(|desk| desk.question_wait()),
             addressable_ids: request.addressable_ids.clone(),
         });
 
@@ -713,6 +717,9 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
             }
             if let Some(side_effect) = turn.side_effect.as_ref() {
                 side_effect();
+            }
+            if let (Some(act), Some(desk)) = (turn.desk_act.as_ref(), request.author_desk.clone()) {
+                act(desk).await;
             }
             // EAC-FR-32 / EAC-FR-34 / EAC-FR-VSNM: the executor reports what it
             // did through the sinks it was given. The live sink receives every
@@ -935,36 +942,5 @@ fn object_of(value: serde_json::Value) -> Option<serde_json::Map<String, serde_j
     match value {
         serde_json::Value::Object(map) => Some(map),
         _ => None,
-    }
-}
-
-fn execution(
-    process_outcome: ProcessOutcome,
-    response: Option<AgentResponseEnvelope>,
-    session: Option<String>,
-) -> AgentExecution {
-    // A process that was stopped has no exit code, and one that exited with an
-    // error has a code other than zero, as the real executor reports them.
-    let exit_code = match process_outcome {
-        ProcessOutcome::NonZeroExit => Some(1),
-        ProcessOutcome::Timeout | ProcessOutcome::Cancelled | ProcessOutcome::Terminated => None,
-        _ => Some(0),
-    };
-    AgentExecution {
-        process_outcome,
-        exit_code,
-        response,
-        stdout: CapturedStream::default(),
-        stderr: CapturedStream::default(),
-        duration_ms: 0,
-        resume_unavailable: false,
-        refusal: None,
-        vendor_failure: None,
-        session: session.map(|id| SessionRef {
-            session_id: Some(id),
-            continuation_token: None,
-            vendor: None,
-        }),
-        container_removed: true,
     }
 }

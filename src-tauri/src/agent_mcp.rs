@@ -20,7 +20,7 @@ use crate::logging::{self, Domain, Unpublished, BUFFER};
 mod http;
 mod jsonrpc;
 
-pub use jsonrpc::Reply;
+pub use jsonrpc::{Answered, Reply};
 
 /// AME-FR-TPCE: the variable of the launch environment that holds the token.
 pub const TOKEN_ENV: &str = "SYNTHESIS_MCP_TOKEN";
@@ -40,12 +40,34 @@ pub enum ToolAnswer {
     Refused(String),
 }
 
+/// AME-FR-WAOV: the answer a waiting call gives later.
+pub type WaitingAnswer = std::pin::Pin<Box<dyn std::future::Future<Output = ToolAnswer> + Send>>;
+
+/// AME-FR-VCVJ / AME-FR-WAOV: how a served tool answers one call.
+pub enum ToolCall {
+    /// The answer, at once.
+    Ready(ToolAnswer),
+    /// A waiting answer. The endpoint holds the response open until the
+    /// future gives the answer. A tool that drops the cause of the wait
+    /// gives `Refused` with [`TURN_ENDED`] (AME-FR-GMVJ).
+    Waiting(WaitingAnswer),
+}
+
+impl From<ToolAnswer> for ToolCall {
+    fn from(answer: ToolAnswer) -> Self {
+        ToolCall::Ready(answer)
+    }
+}
+
+/// AME-FR-GMVJ: the text of a waiting call whose grant ended.
+pub const TURN_ENDED: &str = "The turn has ended.";
+
 /// AME-FR-XLJK: the tools one grant serves.
 pub trait ServedTools: Send + Sync {
     /// The `tools/list` entries: name, description, and input schema of each.
     fn definitions(&self) -> Vec<Value>;
     /// One call. `None` where the grant serves no tool of that name.
-    fn call(&self, name: &str, arguments: Value) -> Option<ToolAnswer>;
+    fn call(&self, name: &str, arguments: Value) -> Option<ToolCall>;
 }
 
 /// AME-FR-AYEH: why the endpoint did not start.
@@ -59,6 +81,33 @@ pub struct EndpointUnavailable {
 struct Grant {
     tools: Arc<dyn ServedTools>,
     order: Mutex<()>,
+    /// AME-FR-GMVJ: told when the grant ends, so a waiting call ends too.
+    ended: Arc<GrantEnd>,
+}
+
+/// AME-FR-GMVJ: the end of one grant, as a waiting call watches it.
+#[derive(Default)]
+pub struct GrantEnd {
+    ended: std::sync::atomic::AtomicBool,
+    notify: tokio::sync::Notify,
+}
+
+impl GrantEnd {
+    fn end(&self) {
+        self.ended.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.notify.notify_waiters();
+    }
+
+    /// A future that ends when the grant ends.
+    pub async fn wait(&self) {
+        loop {
+            let notified = self.notify.notified();
+            if self.ended.load(std::sync::atomic::Ordering::SeqCst) {
+                return;
+            }
+            notified.await;
+        }
+    }
 }
 
 /// What the server and the grants share. Grants are found by the SHA-256 of
@@ -111,7 +160,8 @@ impl EndpointHandle {
             .map_err(|e| EndpointUnavailable { cause: format!("no random token: {e}") })?;
         let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
         let key = token_key(&token);
-        lock(&self.shared.grants).insert(key, Arc::new(Grant { tools, order: Mutex::new(()) }));
+        let grant = Grant { tools, order: Mutex::new(()), ended: Arc::new(GrantEnd::default()) };
+        lock(&self.shared.grants).insert(key, Arc::new(grant));
         Ok(LaunchGrant { token: SecretString::new(token), key, shared: self.shared.clone() })
     }
 }
@@ -132,7 +182,10 @@ impl LaunchGrant {
 
 impl Drop for LaunchGrant {
     fn drop(&mut self) {
-        lock(&self.shared.grants).remove(&self.key);
+        // AME-FR-GMVJ: the waiting calls of the grant end with it.
+        if let Some(grant) = lock(&self.shared.grants).remove(&self.key) {
+            grant.ended.end();
+        }
     }
 }
 
@@ -180,26 +233,33 @@ pub(crate) fn answer(
     path: &str,
     authorization: Option<&str>,
     body: Option<&[u8]>,
-) -> Reply {
+) -> Answered {
     if path != MCP_PATH {
-        return Reply::status(404);
+        return Reply::status(404).into();
     }
     if method == "GET" {
-        return Reply::status(405);
+        return Reply::status(405).into();
     }
     if method != "POST" {
-        return Reply::status(404);
+        return Reply::status(404).into();
     }
     let Some(grant) = bearer_token(authorization).and_then(|t| shared.grant_for(t)) else {
         refused("unauthorized");
-        return Reply::status(401);
+        return Reply::status(401).into();
     };
     let Some(body) = body else {
         refused("too_large");
-        return Reply::status(413);
+        return Reply::status(413).into();
     };
+    // AME-FR-CEML: the order holds while the call is applied, and a waiting
+    // call leaves it before it waits.
     let _one_at_a_time = lock(&grant.order);
-    jsonrpc::answer(grant.tools.as_ref(), body)
+    match jsonrpc::answer(grant.tools.as_ref(), body) {
+        Answered::Later { id, tool, answer, .. } => {
+            Answered::Later { id, tool, answer, grant_end: Some(grant.ended.clone()) }
+        }
+        now => now,
+    }
 }
 
 /// AME-FR-HYVI: the token of a `Bearer` value, where it holds one.

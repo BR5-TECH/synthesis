@@ -68,6 +68,7 @@ pub mod stops;
 pub mod task_input;
 mod throwaway_checkout;
 pub mod time_budget;
+mod tool_escalation;
 pub mod turns;
 pub(crate) mod verdicts;
 mod work_turn;

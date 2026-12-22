@@ -328,6 +328,7 @@ fn a_merge_run_still_reads_the_time_limits() {
         stage_time_limit_ms: 3_600_000,
         total_time_limit_ms: 5_400_000,
         pass_budget: 9,
+        question_wait_ms: 0,
     };
     let merge = bare_merge_run();
     assert_eq!(settings.turn_bound(merge.turn_time_used_ms).limit_ms, 3_600_000);

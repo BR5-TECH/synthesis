@@ -1,7 +1,9 @@
-//! The three graduation loop settings (PSS-FR-QBNE, PSS-FR-HVSM, PSS-FR-RKTW).
+//! The four graduation loop settings (PSS-FR-QBNE, PSS-FR-HVSM, PSS-FR-RKTW,
+//! PSS-FR-JFCB).
 //!
 //! How many passes a graduation run may take, how long one of its turns may
-//! run, and how much working and reviewing time the whole run may use. Only the
+//! run, how much working and reviewing time the whole run may use, and how
+//! long an escalation call waits for the author. Only the
 //! graduation loop reads them (`../../../specifications/ai/GRL-graduation-loop.md`
 //! GRL-FR-REPL). The shared execution timeout and retry budget of
 //! [`super::loop_settings`] stay the conversation loop's alone.
@@ -63,6 +65,20 @@ pub const TOTAL_TIME_LIMIT: GraduationSetting = GraduationSetting {
     refusal: "graduation_total_time_limit_invalid",
 };
 
+/// PSS-FR-JFCB: five minutes, the step of the question wait.
+pub const QUESTION_WAIT_STEP_MS: i64 = 5 * 60 * 1000;
+
+/// PSS-FR-JFCB: how long an escalation call waits for the author, in
+/// milliseconds. 0 means that the call does not wait.
+pub const QUESTION_WAIT: GraduationSetting = GraduationSetting {
+    key: "graduationQuestionWaitMs",
+    min: 0,
+    max: 2 * 60 * 60 * 1000,
+    step: QUESTION_WAIT_STEP_MS,
+    default: 30 * 60 * 1000,
+    refusal: "graduation_question_wait_invalid",
+};
+
 /// PSS-FR-YDCA: the stored value, or unset where the store holds no valid one.
 ///
 /// Always `Some` on read: `Some(None)` is unset. A value that is not an
@@ -71,12 +87,13 @@ pub(super) fn read(table: &toml::value::Table, setting: GraduationSetting) -> Op
     Some(table.get(setting.key).and_then(|v| v.as_integer()).filter(|v| setting.accepts(*v)))
 }
 
-/// The three settings of a payload, each with the setting it belongs to.
-fn named(config: &ProjectConfig) -> [(GraduationSetting, Option<Option<i64>>); 3] {
+/// The four settings of a payload, each with the setting it belongs to.
+fn named(config: &ProjectConfig) -> [(GraduationSetting, Option<Option<i64>>); 4] {
     [
         (PASS_BUDGET, config.graduation_pass_budget),
         (STAGE_TIME_LIMIT, config.graduation_stage_time_limit_ms),
         (TOTAL_TIME_LIMIT, config.graduation_total_time_limit_ms),
+        (QUESTION_WAIT, config.graduation_question_wait_ms),
     ]
 }
 
@@ -109,13 +126,14 @@ pub(super) fn write_into(table: &mut toml::value::Table, config: &ProjectConfig)
     }
 }
 
-/// GRL-FR-REPL / GRL-FR-KWNP: the three settings as the graduation loop reads
-/// them, each unset value replaced by its default.
+/// GRL-FR-REPL / GRL-FR-KWNP / GXD-FR-NCCQ: the four settings as the
+/// graduation loop reads them, each unset value replaced by its default.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GraduationLoopSettings {
     pub pass_budget: u32,
     pub stage_time_limit_ms: u64,
     pub total_time_limit_ms: u64,
+    pub question_wait_ms: u64,
 }
 
 impl Default for GraduationLoopSettings {
@@ -124,6 +142,7 @@ impl Default for GraduationLoopSettings {
             pass_budget: PASS_BUDGET.default as u32,
             stage_time_limit_ms: STAGE_TIME_LIMIT.default as u64,
             total_time_limit_ms: TOTAL_TIME_LIMIT.default as u64,
+            question_wait_ms: QUESTION_WAIT.default as u64,
         }
     }
 }
@@ -146,6 +165,10 @@ impl GraduationLoopSettings {
                 .graduation_total_time_limit_ms
                 .flatten()
                 .map_or(defaults.total_time_limit_ms, |v| v as u64),
+            question_wait_ms: config
+                .graduation_question_wait_ms
+                .flatten()
+                .map_or(defaults.question_wait_ms, |v| v as u64),
         })
     }
 }
@@ -172,6 +195,30 @@ mod tests {
         assert!(TOTAL_TIME_LIMIT.accepts(half_hour) && TOTAL_TIME_LIMIT.accepts(345_600_000));
         assert!(!TOTAL_TIME_LIMIT.accepts(345_600_000 + half_hour));
         assert_eq!(TOTAL_TIME_LIMIT.default, 18_000_000);
+    }
+
+    // PSS-FR-JFCB: the question wait runs from 0 to 2 hours in steps of 5
+    // minutes, and its default is 30 minutes.
+    #[test]
+    fn the_question_wait_holds_the_bounds_step_and_default_of_the_specification() {
+        assert!(QUESTION_WAIT.accepts(0), "0 means that the call does not wait");
+        assert!(QUESTION_WAIT.accepts(300_000) && QUESTION_WAIT.accepts(7_200_000));
+        assert!(!QUESTION_WAIT.accepts(7_200_000 + 300_000));
+        assert!(!QUESTION_WAIT.accepts(60_000), "a value off the step");
+        assert!(!QUESTION_WAIT.accepts(-300_000));
+        assert_eq!(QUESTION_WAIT.default, 1_800_000);
+        let table: toml::value::Table = toml::from_str(
+            "graduationQuestionWaitMs = 61000
+",
+        )
+        .unwrap();
+        assert_eq!(read(&table, QUESTION_WAIT), Some(None));
+        let table: toml::value::Table = toml::from_str(
+            "graduationQuestionWaitMs = 0
+",
+        )
+        .unwrap();
+        assert_eq!(read(&table, QUESTION_WAIT), Some(Some(0)));
     }
 
     // PSS-FR-YDCA: a stored value that is not valid reads as unset.

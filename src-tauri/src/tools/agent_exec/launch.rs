@@ -549,6 +549,9 @@ impl AgentCliExecutor {
             // (CCP-FR-WZJS, CDX-FR-OQVA).
             milestone_reminder,
             served_tools_url: served_url.as_deref(),
+            // EAC-FR-QFQT: the question wait plus 120 seconds, where the
+            // launch attaches the author tools.
+            served_tool_timeout_ms: served.as_ref().and_then(super::served::Served::tool_timeout),
         });
         // EAC-FR-OWPP: a variable the executor sets itself is not overridden by
         // one of the launch environment. The name is logged and the value is not.
@@ -693,61 +696,54 @@ impl AgentCliExecutor {
         // cut applied before the mask only hides a credential when the cut
         // happens to fall in front of it, which is chance rather than a rule
         // (EAC-FR-29).
-        let argv_text = observer.mask(&argv.join(" "));
-        let (payload, payload_truncated) = bounded_payload(&argv_text);
-        observer.emit(AgentActivityEvent {
-            at: crate::notes::now_rfc3339(),
-            channel: CHANNEL_EXECUTOR,
-            kind: descriptor::ActivityKind::Invocation.as_str(),
-            summary: descriptor::summary_line(&format!("{program} {argv_text}")),
-            payload,
-            payload_truncated,
-        });
-        let task_text = observer.mask(&String::from_utf8_lossy(&stdin_bytes));
-        let (payload, payload_truncated) = bounded_payload(&task_text);
-        observer.emit(AgentActivityEvent {
-            at: crate::notes::now_rfc3339(),
-            channel: CHANNEL_EXECUTOR,
-            kind: descriptor::ActivityKind::Task.as_str(),
-            summary: descriptor::summary_line(&observer.mask(&request.task.instruction)),
-            payload,
-            payload_truncated,
-        });
+        observer.emit_invocation_and_task(
+            &format!("{program} "),
+            &argv.join(" "),
+            &stdin_bytes,
+            &request.task.instruction,
+        );
 
         // EAC-FR-HZIE / EAC-FR-QHAY: the vendor's final event, where it declares
         // one.
         let final_event = FinalEventRule::for_vendor(descriptor.final_event);
-        let (outcome, container_removed) = match (&runtime, &sandboxed, &vm, &request.sandbox_scope)
-        {
-            // EAC-FR-GOAR: one exec in the scope's dev container, which stays.
-            _ if devcontainer.is_some() => {
-                let run = super::devcontainer_launch::DevcontainerRun {
-                    launch: devcontainer.expect("matched above"),
-                    scope: request.sandbox_scope.as_ref(),
-                    vendor: &vendor,
-                    worktree: &workspace,
-                    aligned: aligned.is_some(),
-                    mounts: &mounts[1..],
-                    env: &env,
-                    env_names: &env_names,
-                    env_literals: &env_literals,
-                    vendor_args: &vendor_args,
-                    stdin: &stdin_bytes,
-                    timeout: Duration::from_millis(request.task.execution.timeout_ms),
-                    cancel: run_cancel.clone(),
-                    observer: &observer,
-                    final_event,
-                };
-                let outcome = self.run_in_devcontainer(sink, context, run).await?;
-                // DVC-FR-TQHM: the turn's processes are the container here.
-                let ended = !outcome.stop_unconfirmed;
-                (outcome, ended)
-            }
-            (None, Some(settings), Some(vm), Some(scope)) => {
-                // EAC-FR-PZNB: the VM outlives the call, and the end of the
-                // process is what a sandbox launch confirms.
-                let outcome = self
-                    .run_in_sandbox(
+        // EAC-FR-MSFR: a launch with an author desk runs under the turn clock,
+        // which does not count the time its calls waited for the author.
+        let limit = Duration::from_millis(request.task.execution.timeout_ms);
+        let turn_clock =
+            super::turn_clock::TurnClock::new(served.as_ref().and_then(|s| s.clock()), limit);
+        let runtime_limit = turn_clock.runtime_limit();
+        let (mut outcome, container_removed) =
+            match (&runtime, &sandboxed, &vm, &request.sandbox_scope) {
+                // EAC-FR-GOAR: one exec in the scope's dev container, which stays.
+                _ if devcontainer.is_some() => {
+                    let run = super::devcontainer_launch::DevcontainerRun {
+                        launch: devcontainer.expect("matched above"),
+                        scope: request.sandbox_scope.as_ref(),
+                        vendor: &vendor,
+                        worktree: &workspace,
+                        aligned: aligned.is_some(),
+                        mounts: &mounts[1..],
+                        env: &env,
+                        env_names: &env_names,
+                        env_literals: &env_literals,
+                        vendor_args: &vendor_args,
+                        stdin: &stdin_bytes,
+                        timeout: runtime_limit,
+                        cancel: run_cancel.clone(),
+                        observer: &observer,
+                        final_event,
+                    };
+                    let outcome = turn_clock
+                        .bounded(self.run_in_devcontainer(sink, context, run), &run_cancel)
+                        .await?;
+                    // DVC-FR-TQHM: the turn's processes are the container here.
+                    let ended = !outcome.stop_unconfirmed;
+                    (outcome, ended)
+                }
+                (None, Some(settings), Some(vm), Some(scope)) => {
+                    // EAC-FR-PZNB: the VM outlives the call, and the end of the
+                    // process is what a sandbox launch confirms.
+                    let sandbox_run = self.run_in_sandbox(
                         sink,
                         context,
                         vm,
@@ -760,36 +756,37 @@ impl AgentCliExecutor {
                             container: &container,
                             env: &env,
                             stdin: &stdin_bytes,
-                            timeout: Duration::from_millis(request.task.execution.timeout_ms),
+                            timeout: runtime_limit,
                             cancel: run_cancel.clone(),
                             observer: &observer,
                             final_event,
                             served_port: served.as_ref().map(|served| served.port),
                         },
-                    )
-                    .await?;
-                (outcome, true)
-            }
-            (Some(runtime), _, _, _) => {
-                self.run_in_container(
-                    sink,
-                    runtime,
-                    super::container_run::ContainerRun {
-                        vendor: &vendor,
-                        argv: &argv,
-                        container: &container,
-                        env: &env,
-                        stdin: &stdin_bytes,
-                        timeout: Duration::from_millis(request.task.execution.timeout_ms),
-                        cancel: run_cancel.clone(),
-                        observer: &observer,
-                        final_event,
-                    },
-                )
-                .await?
-            }
-            _ => return Err(AgentExecutionError::RuntimeUnavailable),
-        };
+                    );
+                    let outcome = turn_clock.bounded(sandbox_run, &run_cancel).await?;
+                    (outcome, true)
+                }
+                (Some(runtime), _, _, _) => {
+                    let container_run = self.run_in_container(
+                        sink,
+                        runtime,
+                        super::container_run::ContainerRun {
+                            vendor: &vendor,
+                            argv: &argv,
+                            container: &container,
+                            env: &env,
+                            stdin: &stdin_bytes,
+                            timeout: runtime_limit,
+                            cancel: run_cancel.clone(),
+                            observer: &observer,
+                            final_event,
+                        },
+                    );
+                    // EAC-FR-MSFR: the container path runs under the turn clock too.
+                    turn_clock.bounded(container_run, &run_cancel).await?
+                }
+                _ => return Err(AgentExecutionError::RuntimeUnavailable),
+            };
 
         // EAC-FR-ZVRP: a run stopped for a durable failure is reported as that
         // failure, whatever the process outcome was. It is returned after the
@@ -809,6 +806,8 @@ impl AgentCliExecutor {
         let expected_session_id = (descriptor.assigns_session_id() && resume_session.is_none())
             .then_some(assigned_session_id.as_str());
 
+        // EAC-FR-MSFR: a run the turn clock ended timed out.
+        outcome.end = turn_clock.end_of(outcome.end, request.cancellation.is_cancelled());
         let ended_after_final_event = outcome.end == RunEnd::EndedAfterFinalEvent;
         let mut execution = self.interpret(
             descriptor,

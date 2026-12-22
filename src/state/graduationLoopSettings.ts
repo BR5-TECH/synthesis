@@ -1,8 +1,8 @@
 /**
- * The three graduation loop settings of a project, as the frontend shows them
+ * The four graduation loop settings of a project, as the frontend shows them
  * (`../../specifications/core/PSS-project-settings-storage.md` PSS-FR-QBNE,
- * PSS-FR-HVSM, PSS-FR-RKTW; `../../specifications/ui/SET-project-settings.md`
- * SET-FR-PSLD, SET-FR-RTDF).
+ * PSS-FR-HVSM, PSS-FR-RKTW, PSS-FR-JFCB;
+ * `../../specifications/ui/SET-project-settings.md` SET-FR-PSLD, SET-FR-RTDF).
  *
  * The bounds, the defaults, the value text and the words for a refusal live
  * here, so the Settings sliders and the Runs surface say one value in one way.
@@ -12,13 +12,16 @@ import type { ProjectConfig, ProjectConfigPatch } from "../types";
 
 /** One half hour, the step of both time limits (PSS-FR-HVSM, PSS-FR-RKTW). */
 export const HALF_HOUR_MS = 1_800_000;
+/** Five minutes, the step of the question wait (PSS-FR-JFCB). */
+export const FIVE_MINUTES_MS = 300_000;
 const MS_PER_MINUTE = 60_000;
 
-/** The keys of the three settings in `ProjectConfig` and `ProjectConfigPatch`. */
+/** The keys of the four settings in `ProjectConfig` and `ProjectConfigPatch`. */
 export type GraduationLoopKey =
   | "graduationPassBudget"
   | "graduationStageTimeLimitMs"
-  | "graduationTotalTimeLimitMs";
+  | "graduationTotalTimeLimitMs"
+  | "graduationQuestionWaitMs";
 
 /**
  * SWN-FR-HZWD: the section address item that names each slider, for example
@@ -27,6 +30,7 @@ export type GraduationLoopKey =
 export const PASS_BUDGET_ITEM = "pass-budget";
 export const STAGE_TIME_LIMIT_ITEM = "stage-time-limit";
 export const TOTAL_TIME_LIMIT_ITEM = "total-time-limit";
+export const QUESTION_WAIT_ITEM = "question-wait";
 
 /** What one slider is: its key, its address item, its bounds and its words. */
 export interface GraduationLoopSetting {
@@ -69,7 +73,12 @@ export function formatDurationMs(ms: number): string {
   return `${hours} h ${minutes} min`;
 }
 
-/** SET-FR-PSLD: the three sliders, in the order the section shows them. */
+/** SET-FR-RTDF: the question wait as text; 0 reads as "Do not wait". */
+export function formatQuestionWait(ms: number): string {
+  return ms <= 0 ? "Do not wait" : formatDurationMs(ms);
+}
+
+/** SET-FR-PSLD: the four sliders, in the order the section shows them. */
 export const GRADUATION_LOOP_SETTINGS: readonly GraduationLoopSetting[] = [
   {
     key: "graduationPassBudget",
@@ -114,6 +123,21 @@ export const GRADUATION_LOOP_SETTINGS: readonly GraduationLoopSetting[] = [
     refusalCode: "graduation_total_time_limit_invalid",
     refusal:
       "The total time per run must be a whole number of half hours from 30 min to 96 h. Nothing was saved.",
+  },
+  {
+    key: "graduationQuestionWaitMs",
+    item: QUESTION_WAIT_ITEM,
+    label: "Wait for an answer",
+    min: 0,
+    max: 24 * FIVE_MINUTES_MS,
+    step: FIVE_MINUTES_MS,
+    defaultValue: 6 * FIVE_MINUTES_MS,
+    helper:
+      "How long an agent that asks you a question waits for your answer before the run stops for it. This time does not count against the time limits.",
+    format: formatQuestionWait,
+    refusalCode: "graduation_question_wait_invalid",
+    refusal:
+      "The wait for an answer must be a whole number of 5 min steps from 0 to 2 h. Nothing was saved.",
   },
 ];
 

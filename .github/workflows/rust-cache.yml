@@ -1,0 +1,124 @@
+name: Rust cache
+
+# CIP-FR-JXQD: a pull request can restore a cache of its own ref and of `main`
+# only, and the verification workflow does not run on `main`. This workflow saves
+# the build of the dependencies there. When the cache is there already, the job
+# compiles nothing.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+# The cache action puts the CARGO_* variables into its key, so this value is the
+# value in ci.yml.
+env:
+  CARGO_NEXTEST_VERSION: "0.9.150"
+
+concurrency:
+  group: ${{ github.workflow }}
+
+permissions:
+  contents: read
+
+jobs:
+  # The job id is a part of the cache key, so it is the id of the lane in ci.yml.
+  # Every step before the build is a copy of that lane.
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v4
+
+      # The tauri crate links against webkit2gtk and friends on Linux. Without
+      # these, compilation fails before any test runs.
+      - name: Install Linux system dependencies
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            libssl-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            tmux
+
+      # Names no version: rustup reads src-tauri/rust-toolchain.toml, so that
+      # file stays the single source of truth for the toolchain. `install`
+      # rather than `show` because it installs unconditionally, while `show`
+      # only installs as a side effect of rustup's auto-install setting — with
+      # that disabled it would succeed having installed nothing and the lane
+      # would fail two steps later, pointing at the wrong step.
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install
+
+      # key: the action probes `rustc -vV` for its key, and a `uses:` step
+      # ignores defaults.run.working-directory — it runs at the workspace root,
+      # which the pin one directory down does not govern, so that probe reports
+      # the runner's default toolchain rather than the pinned one. Hashing the
+      # pin puts it back in the key, so bumping the channel cannot restore a
+      # cache built by the old compiler.
+      - uses: Swatinem/rust-cache@v2
+        id: rust-cache
+        with:
+          workspaces: src-tauri
+          key: ${{ hashFiles('src-tauri/rust-toolchain.toml') }}
+
+      # CIP-FR-MRCZ: the build of `microsandbox` downloads its runtime archive
+      # from GitHub releases into the target profile folder, and that download
+      # fails at times. The archive has a cache of its own, keyed on the version
+      # that Cargo.lock pins. This step comes after rust-cache, so its save runs
+      # before rust-cache cleans the target folder at the end of the job.
+      - name: Read the microsandbox version
+        id: microsandbox
+        run: |
+          version=$(awk '/^name = "microsandbox"$/ { getline; print $3 }' Cargo.lock | tr -d '"')
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        id: microsandbox-cache
+        with:
+          path: src-tauri/target/debug/.microsandbox-runtime-cache
+          key: microsandbox-runtime-${{ runner.os }}-${{ runner.arch }}-${{ steps.microsandbox.outputs.version }}
+
+      # On a miss, the archive is downloaded here with retries. The build script
+      # reads a file at this path before it downloads, and its own download is
+      # one attempt. The file name is the one the build script uses on this
+      # runner: `microsandbox-runtime-<version>-<os>-<arch>.tar.gz`.
+      - name: Download the microsandbox runtime archive
+        if: steps.microsandbox-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 10
+        env:
+          VERSION: ${{ steps.microsandbox.outputs.version }}
+        run: |
+          mkdir -p target/debug/.microsandbox-runtime-cache
+          curl --fail --location --silent --show-error \
+            --retry 8 --retry-all-errors --retry-delay 20 --max-time 120 \
+            --output "target/debug/.microsandbox-runtime-cache/microsandbox-runtime-$VERSION-linux-x86_64.tar.gz" \
+            "https://github.com/superradcompany/microsandbox/releases/download/v$VERSION/microsandbox-linux-x86_64.tar.gz"
+
+      # No global Git identity is configured here, deliberately. The suite's
+      # fixtures set repository-local user.name/user.email, so a bare runner is
+      # what proves no test leans on a developer's ambient Git config.
+      #
+      # The format and lint steps run first, so that a format or lint fault is
+      # reported without a wait for the test suite (CIP-FR-12, CIP-FR-TGQF).
+      # rustfmt reads the root rustfmt.toml, and the pinned toolchain carries
+      # both components.
+      # The two commands of the lane that compile the dependencies: Clippy uses
+      # check metadata, and the test build uses object code.
+      - name: Compile the dependencies
+        if: steps.rust-cache.outputs.cache-hit != 'true'
+        run: |
+          cargo clippy --all-targets -- -D warnings
+          cargo test --no-run

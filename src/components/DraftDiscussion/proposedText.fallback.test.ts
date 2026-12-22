@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * A proposed text the Editor cannot render is still the author's to read
  * (`../../../specifications/ui/DCR-draft-change-review.md` DCR-FR-09).

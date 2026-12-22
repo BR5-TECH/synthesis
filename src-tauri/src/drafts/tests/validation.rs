@@ -11,13 +11,17 @@ fn saving_a_file_restamps_the_draft_so_the_panel_orders_by_real_activity() {
     let dir = project();
     let root = &crate::fs::RootFs::for_root(dir.path());
     let id = draft(root, "d");
-    let before = read_record(root, &id).unwrap().updated_at;
-    // The stamp has one-second resolution, so move the clock past it.
-    std::thread::sleep(std::time::Duration::from_millis(1100));
+    // The stamp has one-second resolution, so the draft starts with an old one.
+    let mut record = read_record(root, &id).unwrap();
+    record.updated_at = "2026-07-01T00:00:00Z".to_string();
+    write_record(root, &record).unwrap();
 
     save_draft_file_impl(root, &id, FIRST_FILE, "typed").unwrap();
 
-    assert!(read_record(root, &id).unwrap().updated_at > before, "a write must restamp the draft");
+    assert!(
+        read_record(root, &id).unwrap().updated_at > record.updated_at,
+        "a write must restamp the draft"
+    );
 }
 
 #[test]

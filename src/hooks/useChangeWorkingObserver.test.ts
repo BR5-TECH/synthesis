@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The working-activity observer of OpenSpec changes
  * (`../../specifications/ui/OCW-openspec-change-workspace.md` OCW-FR-MIEY, on

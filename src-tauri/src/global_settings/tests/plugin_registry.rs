@@ -19,17 +19,13 @@ fn install_then_list_then_uninstall_plugin() {
 }
 
 #[test]
-fn install_plugin_empty_source_errors() {
-    let store = GlobalSettingsStore::in_memory();
-    assert!(store.install_plugin("   ").is_err());
-}
-
-#[test]
-fn install_plugin_source_that_derives_empty_id_errors() {
+fn install_plugin_refuses_a_source_that_gives_no_id() {
     assert_eq!(derive_id_from_source(".git"), "");
     let store = GlobalSettingsStore::in_memory();
-    assert!(store.install_plugin(".git").is_err());
-    assert!(store.list_installed_plugins().unwrap().is_empty());
+    for source in ["   ", ".git"] {
+        assert!(store.install_plugin(source).is_err(), "{source:?}");
+        assert!(store.list_installed_plugins().unwrap().is_empty(), "{source:?}");
+    }
 }
 
 #[test]

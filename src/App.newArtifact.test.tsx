@@ -421,43 +421,9 @@ describe("New Artifact modal wiring (NTA-FR-10 … NTA-FR-14)", () => {
     expect(tabLabels()).toContain("overview-2.md");
   });
 
-  // NTA-FR-15: dismissal invokes nothing and opens nothing.
-  it("NTA-FR-15: dismissing the window creates nothing", async () => {
-    invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-      const read = treeCommand(cmd, args, emptyTree());
-      if (read) return read;
-      return defaultInvoke(cmd, args as Record<string, unknown>);
-    });
-
-    render(<App />);
-    await enterIde();
-
-    fireBusEvent("menu:new-artifact");
-    const dialog = await screen.findByRole("dialog", { name: "New Artifact" });
-    await userEvent.type(
-      within(dialog).getByLabelText("Name (required)"),
-      "overview.md",
-    );
-    await userEvent.selectOptions(
-      within(dialog).getByLabelText("Artifact Type (required)"),
-      "spec",
-    );
-    await userEvent.keyboard("{Escape}");
-
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-    expect(
-      invokeMock.mock.calls.some((c) => c[0] === "create_typed_file"),
-    ).toBe(false);
-    expect(invokeMock.mock.calls.some((c) => c[0] === "create_draft")).toBe(
-      false,
-    );
-  });
-
   // NTA-FR-04, NTA-FR-07, NTA-FR-09 / NTA-FR-02: unmounted while closed, so each open is fresh — the
   // previous invocation's inputs never survive into the next one.
-  it("NTA-FR-02: each open starts from the flow's own defaults", async () => {
+  it("NTA-FR-02, NTA-FR-15: dismissing the window creates nothing, and each open starts from the flow's own defaults", async () => {
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
       const read = treeCommand(cmd, args, emptyTree());
       if (read) return read;
@@ -480,11 +446,19 @@ describe("New Artifact modal wiring (NTA-FR-10 … NTA-FR-14)", () => {
       within(dialog).getByLabelText("Name (required)"),
       "overview.md",
     );
-    await userEvent.click(
-      within(dialog).getByRole("button", { name: "Cancel" }),
+    await userEvent.selectOptions(
+      within(dialog).getByLabelText("Artifact Type (required)"),
+      "spec",
     );
+    await userEvent.keyboard("{Escape}");
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(
+      invokeMock.mock.calls.some((c) => c[0] === "create_typed_file"),
+    ).toBe(false);
+    expect(invokeMock.mock.calls.some((c) => c[0] === "create_draft")).toBe(
+      false,
     );
 
     // The File menu's own flow: the project root, an empty name, no type.

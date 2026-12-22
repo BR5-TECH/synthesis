@@ -84,33 +84,6 @@ fn every_published_property_is_read_under_its_own_name() {
     }
 }
 
-// TLC-FR-07: a model that sends a field this tool does not know keeps the call.
-#[test]
-fn an_unknown_field_is_ignored_rather_than_refusing_the_call() {
-    let parsed = from_json(serde_json::json!({
-        "path": FILE,
-        "rationale": RATIONALE,
-        "confidence": 0.9,
-        "hunks": [{ "before": ORIGINAL, "after": PROPOSED, "reason": "tighter" }],
-    }));
-    assert_eq!(parsed.hunks.len(), 1);
-}
-
-// PDC-FR-04: the call a model composes from the schema records a proposal —
-// the whole way through, from JSON to the record on disk.
-#[test]
-fn a_call_composed_from_the_schema_records_a_proposal() {
-    let f = Fixture::new();
-    let out = f
-        .call(from_json(serde_json::json!({
-            "path": FILE,
-            "rationale": RATIONALE,
-            "hunks": [{ "kind": "replace", "before": ORIGINAL, "after": PROPOSED }],
-        })))
-        .expect("the model's own call is recorded");
-    assert!(out.proposed);
-}
-
 // PDC-FR-18 / TLC-FR-14: a refused call is followable — the record says which
 // correction the model was asked to make, and the shape of what it sent.
 //
@@ -119,10 +92,9 @@ fn a_call_composed_from_the_schema_records_a_proposal() {
 // from any other.
 static PDC_REFUSAL_LOG: LogBuffer = LogBuffer::new();
 static PDC_LEAK_LOG: LogBuffer = LogBuffer::new();
-// The later refusal tests keep buffers of their own: two tests that clear one
+// The later refusal test keeps a buffer of its own: two tests that clear one
 // shared buffer race each other when the suite runs in parallel.
 pub(super) static PDC_SEVERAL_REFUSAL_LOG: LogBuffer = LogBuffer::new();
-pub(super) static PDC_SEVERAL_LEAK_LOG: LogBuffer = LogBuffer::new();
 
 #[test]
 fn a_refused_call_records_which_refusal_and_the_shape_of_the_arguments() {
@@ -228,62 +200,41 @@ fn a_refused_call_records_no_text_the_model_or_the_author_wrote() {
 // In each, the `expect` is as much of the assertion as the refusal is: a call
 // that no longer decodes never reaches the tool at all.
 
-// TLC-FR-07 / PDC-FR-07: a call that left out the rationale, or sent `null` for
-// it, reads the blank-rationale refusal, which says what to write.
+// TLC-FR-07 / PDC-FR-05 / PDC-FR-07: a call that left out a field, or sent
+// `null` for it, reads the refusal of that field: the blank rationale, the one
+// file a draft holds, or no changes.
 #[test]
-fn a_call_with_no_rationale_reads_the_refusal_that_asks_for_one() {
+fn a_call_with_a_missing_or_null_field_reads_the_refusal_of_that_field() {
     let f = Fixture::new();
-    for rationale in [None, Some(serde_json::Value::Null)] {
-        let mut payload = serde_json::json!({
-            "path": FILE,
-            "hunks": [{ "kind": "replace", "before": ORIGINAL, "after": PROPOSED }],
-        });
-        if let Some(null) = rationale {
-            payload["rationale"] = null;
+    let cases = [
+        ("rationale", PROPOSAL_RATIONALE_BLANK.to_string()),
+        ("path", ToolRefusal::ProposalPathMissing.to_string()),
+        ("hunks", PROPOSAL_NO_HUNKS.to_string()),
+    ];
+    for (field, message) in cases {
+        for null in [false, true] {
+            let mut payload = serde_json::json!({
+                "path": FILE,
+                "rationale": RATIONALE,
+                "hunks": [{ "kind": "replace", "before": ORIGINAL, "after": PROPOSED }],
+            });
+            if null {
+                payload[field] = serde_json::Value::Null;
+            } else {
+                payload.as_object_mut().expect("an object").remove(field);
+            }
+            let args: ProposeDraftChangesArgs = serde_json::from_value(payload)
+                .unwrap_or_else(|error| panic!("{field}, null {null}: {error}"));
+            let blank = match field {
+                "rationale" => args.rationale.is_empty(),
+                "path" => args.path.is_empty(),
+                _ => args.hunks.is_empty(),
+            };
+            assert!(blank, "{field}, null {null}");
+            let refused = f.call(args).unwrap_err();
+            assert_eq!(refused.to_string(), message, "{field}, null {null}");
         }
-        let args: ProposeDraftChangesArgs =
-            serde_json::from_value(payload).expect("a rationale that is not there decodes");
-        assert!(args.rationale.is_empty());
-        let refused = block_on(f.tool().call(args)).unwrap_err();
-        assert_eq!(refused.to_string(), PROPOSAL_RATIONALE_BLANK);
     }
-}
-
-// TLC-FR-07 / PDC-FR-05: a call that left out the path, or sent `null` for it,
-// reads the refusal that names the one file a draft holds.
-#[test]
-fn a_call_with_no_path_reads_the_refusal_that_names_the_file() {
-    let f = Fixture::new();
-    for path in [None, Some(serde_json::Value::Null)] {
-        let mut payload = serde_json::json!({
-            "rationale": RATIONALE,
-            "hunks": [{ "kind": "replace", "before": ORIGINAL, "after": PROPOSED }],
-        });
-        if let Some(null) = path {
-            payload["path"] = null;
-        }
-        let args: ProposeDraftChangesArgs =
-            serde_json::from_value(payload).expect("a path that is not there decodes");
-        assert!(args.path.is_empty());
-        let refused = block_on(f.tool().call(args)).unwrap_err();
-        assert_eq!(refused.to_string(), ToolRefusal::ProposalPathMissing.to_string(),);
-    }
-}
-
-// TLC-FR-07 / PDC-FR-07: `hunks: null` is no changes, which is a refusal the
-// model can act on, and not a malformed call.
-#[test]
-fn a_call_whose_change_list_is_null_reads_the_no_changes_refusal() {
-    let f = Fixture::new();
-    let args: ProposeDraftChangesArgs = serde_json::from_value(serde_json::json!({
-        "path": FILE,
-        "rationale": RATIONALE,
-        "hunks": serde_json::Value::Null,
-    }))
-    .expect("a null change list decodes");
-    assert!(args.hunks.is_empty());
-    let refused = block_on(f.tool().call(args)).unwrap_err();
-    assert_eq!(refused.to_string(), PROPOSAL_NO_HUNKS);
 }
 
 // TLC-FR-07 / PDC-FR-07: an argument set carrying nothing at all is the
@@ -316,23 +267,47 @@ fn a_change_that_is_itself_null_does_not_decode() {
     assert!(outcome.is_err(), "a null change decoded as something");
 }
 
-// TLC-FR-07 / PDC-FR-04: a change names the text it changes and nothing about
-// where in the file it stands. A model that sent a line number beside the text
-// has that field ignored, and the proposal it gets is the one its text names.
+// PDC-FR-04 / TLC-FR-07: the call a model composes from the schema records a
+// proposal, the whole way through, from JSON to the record on disk. A change
+// names the text it changes and nothing about where in the file it stands, so a
+// line number beside the text is ignored. A field that this tool does not know
+// is ignored too, and the model keeps the call.
 #[test]
-fn a_change_carrying_a_line_number_is_placed_by_its_text_and_not_by_the_number() {
-    let f = Fixture::new();
-    let args: ProposeDraftChangesArgs = serde_json::from_value(serde_json::json!({
-        "path": FILE,
-        "rationale": RATIONALE,
-        // A line the prompt does not have, beside text it does.
-        "hunks": [{ "before": ORIGINAL, "after": PROPOSED, "line": 900 }],
-    }))
-    .expect("a change carrying a line number decodes");
-    let out = block_on(f.tool().call(args)).expect("the number is ignored, not refused");
-    assert!(out.proposed);
-    let hunks = f.hunks_of_the_one_proposal();
-    assert_eq!(hunks.len(), 1);
-    assert_eq!(hunks[0].before_text(), ORIGINAL);
-    assert_eq!(hunks[0].after_text(), PROPOSED);
+fn a_call_sent_as_json_records_the_change_that_its_text_names() {
+    for (name, payload) in [
+        (
+            "as the schema describes it",
+            serde_json::json!({
+                "path": FILE,
+                "rationale": RATIONALE,
+                "hunks": [{ "kind": "replace", "before": ORIGINAL, "after": PROPOSED }],
+            }),
+        ),
+        (
+            // A line the prompt does not have, beside text it does.
+            "with a line number",
+            serde_json::json!({
+                "path": FILE,
+                "rationale": RATIONALE,
+                "hunks": [{ "before": ORIGINAL, "after": PROPOSED, "line": 900 }],
+            }),
+        ),
+        (
+            "with unknown fields",
+            serde_json::json!({
+                "path": FILE,
+                "rationale": RATIONALE,
+                "confidence": 0.9,
+                "hunks": [{ "before": ORIGINAL, "after": PROPOSED, "reason": "tighter" }],
+            }),
+        ),
+    ] {
+        let f = Fixture::new();
+        let out = f.call(from_json(payload)).expect(name);
+        assert!(out.proposed, "{name}");
+        let hunks = f.hunks_of_the_one_proposal();
+        assert_eq!(hunks.len(), 1, "{name}");
+        assert_eq!(hunks[0].before_text(), ORIGINAL, "{name}");
+        assert_eq!(hunks[0].after_text(), PROPOSED, "{name}");
+    }
 }

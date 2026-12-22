@@ -159,7 +159,8 @@ function requireJsdomStorage(): void {
   }
 }
 
-requireJsdomStorage();
+// The tests of the `logic` area run without a DOM (CIP-FR-RDCY).
+if (typeof window !== "undefined") requireJsdomStorage();
 
 /**
  * VOM-FR-NCHC, CTA-FR-SZOC, VOM-FR-KEMU: the live bubble, the speech post, and
@@ -224,7 +225,8 @@ beforeEach(async () => {
   resetTerminalsForTest();
   resetTerminalViewsForTest();
   // TRM-FR-IUMC: the Terminal theme of Settings is a module store of the window too.
-  resetTerminalThemePreferenceForTest();
+  // It lives in web storage, which the tests without a DOM do not have.
+  if (typeof localStorage !== "undefined") resetTerminalThemePreferenceForTest();
   ghostty.fakeTerminals.length = 0;
   ghostty.fakeWriteFailure.error = null;
   ghostty.fakeInstances.length = 0;
@@ -234,7 +236,9 @@ beforeEach(async () => {
   ghostty.fakeNoRenderer.on = false;
   ghostty.fakeNoLinkHook.on = false;
   ghostty.fakeNoLinkProvider.on = false;
-  for (const tip of document.querySelectorAll(".terminal-link-tooltip")) tip.remove();
+  if (typeof document !== "undefined") {
+    for (const tip of document.querySelectorAll(".terminal-link-tooltip")) tip.remove();
+  }
   ghostty.fakeNoRenderHook.on = false;
   ghostty.fakeInitCalls.count = 0;
   const { resetInvokeOrderForTest, setPayloadProjectIdEnabled, setWindowProjectId } =
@@ -264,8 +268,10 @@ afterEach(async () => {
   cancelAllScheduledWrites();
   // The jsdom stores live for one test file. Clear them, so that a write in one
   // test does not show in the next test.
-  localStorage.clear();
-  sessionStorage.clear();
+  if (typeof window !== "undefined") {
+    localStorage.clear();
+    sessionStorage.clear();
+  }
   // CVP-FR-47: the discussion session store and the focus registry live outside
   // any component, so a test that leaves text, turns, or a surface in them would
   // show it to the next test.

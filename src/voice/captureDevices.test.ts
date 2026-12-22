@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The chosen microphone and the echo cancellation of capture
  * (`VOM-voice-mode.md` VOM-FR-EQQV, VOM-FR-OGFM, VOM-FR-GIES, VOM-FR-IQNQ).

@@ -19,126 +19,55 @@ fn http_of(server: &mut McpServer) -> &mut HttpTransport {
     }
 }
 
-// MCS-FR-LLQD: the id pattern and the name length.
+/// One file for both sides: `src/state/mcpValidation.test.ts` reads it too, so
+/// the dialog and the core accept and refuse the same records.
+const CASES: &str = include_str!("../../../../src/state/mcpValidation.cases.json");
+
+fn shared_cases() -> serde_json::Value {
+    serde_json::from_str(CASES).expect("the cases parse")
+}
+
+/// Put each field of `changes` over the field of `target` with the same name.
+fn overlay(target: &mut serde_json::Value, changes: &serde_json::Value) {
+    for (key, value) in changes.as_object().expect("the changes are an object") {
+        target[key.as_str()] = value.clone();
+    }
+}
+
+// MCS-FR-LLQD, MCS-FR-KALQ, MCS-FR-KLQS, MCS-FR-XDGN, MCS-FR-DINZ, MCS-FR-FJLR,
+// MCS-FR-UAAN: the records that both sides accept, and the code of each refusal.
 #[test]
-fn ids_and_names_are_validated() {
-    for id in ["a", "docs", "my-server-2", "0abc", &"a".repeat(32)] {
-        assert!(valid_id(id), "{id} is valid");
+fn the_shared_record_cases_hold() {
+    let file = shared_cases();
+    let cases = file["cases"].as_array().expect("a list of cases");
+    assert!(cases.len() >= 50, "the list is read");
+    for case in cases {
+        let name = case["name"].as_str().expect("each case has a name");
+        let mut json = file["records"][case["record"].as_str().expect("a record")].clone();
+        overlay(&mut json, &case["server"]);
+        overlay(&mut json["transport"], &case["transport"]);
+        let server: McpServer = serde_json::from_value(json)
+            .unwrap_or_else(|e| panic!("{name}: the record does not deserialize: {e}"));
+        let code = validate(server).err().map(McpConfigError::code);
+        assert_eq!(code, case["error"].as_str(), "{name}");
     }
-    for id in ["", "-a", "A", "a_b", "a.b", "é", &"a".repeat(33)] {
-        assert!(!valid_id(id), "{id} is not valid");
-    }
+}
+
+// MCS-FR-LLQD, MCS-FR-KLQS: a valid record keeps its name trimmed, and a blank
+// cwd is no cwd.
+#[test]
+fn a_valid_record_is_normalized() {
     let mut server = stdio_record("docs");
     server.name = "  Docs  ".to_string();
-    assert_eq!(validate(server.clone()).unwrap().name, "Docs");
-    server.name = "   ".to_string();
-    assert_eq!(validate(server.clone()), Err(McpConfigError::InvalidName));
-    server.name = "x".repeat(81);
-    assert_eq!(validate(server.clone()), Err(McpConfigError::InvalidName));
-    server.name = "é".repeat(80);
-    assert!(validate(server).is_ok(), "80 characters, not 80 bytes");
-}
-
-// MCS-FR-KALQ: a stdio record needs a command, and its variable names are valid
-// and not both plain and secret.
-#[test]
-fn stdio_records_are_validated() {
-    let mut server = stdio_record("docs");
-    stdio_of(&mut server).command = "  ".to_string();
-    assert_eq!(validate(server.clone()), Err(McpConfigError::InvalidCommand));
-
-    let mut server = stdio_record("docs");
-    stdio_of(&mut server).env.insert("1BAD".to_string(), "v".to_string());
-    assert_eq!(validate(server), Err(McpConfigError::InvalidEnvName));
-
-    let mut server = stdio_record("docs");
-    stdio_of(&mut server).secret_env.push("BAD-NAME".to_string());
-    assert_eq!(validate(server), Err(McpConfigError::InvalidEnvName));
-
-    let mut server = stdio_record("docs");
-    stdio_of(&mut server).env.insert("TOKEN".to_string(), "v".to_string());
-    stdio_of(&mut server).secret_env.push("TOKEN".to_string());
-    assert_eq!(validate(server), Err(McpConfigError::DuplicateName));
-
-    let mut server = stdio_record("docs");
-    stdio_of(&mut server).env.insert("_OK_1".to_string(), "v".to_string());
-    stdio_of(&mut server).secret_env.push("API_KEY".to_string());
-    assert!(validate(server).is_ok());
-}
-
-// MCS-FR-KLQS: a cwd is relative and stays inside the worktree.
-#[test]
-fn cwd_stays_inside_the_worktree() {
-    for (cwd, ok) in [
-        ("tools", true),
-        ("tools/../server", true),
-        ("./a/b", true),
-        ("..", false),
-        ("a/../../b", false),
-        ("/etc", false),
-    ] {
-        let mut server = stdio_record("docs");
-        stdio_of(&mut server).cwd = Some(cwd.to_string());
-        assert_eq!(validate(server).is_ok(), ok, "{cwd}");
-    }
-    let mut server = stdio_record("docs");
     stdio_of(&mut server).cwd = Some("  ".to_string());
-    assert_eq!(stdio_of(&mut validate(server).unwrap()).cwd, None, "a blank cwd is no cwd");
-}
-
-// MCS-FR-XDGN: https anywhere, http to a loopback host alone.
-#[test]
-fn urls_use_https_or_loopback_http() {
-    for (url, ok) in [
-        ("https://mcp.example.com/mcp", true),
-        ("http://localhost:8080/mcp", true),
-        ("http://127.0.0.1:9/mcp", true),
-        ("http://[::1]:9/mcp", true),
-        ("http://mcp.example.com/mcp", false),
-        ("http://10.0.0.1/mcp", false),
-        ("ftp://example.com", false),
-        ("not a url", false),
-    ] {
-        let mut server = http_record("tracker", McpAuth::None);
-        http_of(&mut server).url = url.to_string();
-        assert_eq!(validate(server).is_ok(), ok, "{url}");
-    }
-}
-
-// MCS-FR-DINZ, MCS-FR-FJLR: header names, duplicates in any case, and the
-// Authorization conflict of bearer and oauth2.
-#[test]
-fn headers_are_validated() {
-    let mut server = http_record("tracker", McpAuth::None);
-    http_of(&mut server).headers.insert("bad header".to_string(), "v".to_string());
-    assert_eq!(validate(server), Err(McpConfigError::InvalidHeaderName));
-
-    let mut server = http_record("tracker", McpAuth::None);
-    http_of(&mut server).headers.insert("X-Team".to_string(), "v".to_string());
-    http_of(&mut server).secret_headers.push("x-team".to_string());
-    assert_eq!(validate(server), Err(McpConfigError::DuplicateName));
-
-    let mut server = http_record("tracker", McpAuth::None);
-    http_of(&mut server).headers.insert("X-Team".to_string(), "a\nb".to_string());
-    assert_eq!(validate(server), Err(McpConfigError::InvalidHeaderValue));
-
-    for auth in [McpAuth::Bearer, McpAuth::Oauth2] {
-        let mut server = http_record("tracker", auth);
-        http_of(&mut server).secret_headers.push("authorization".to_string());
-        assert_eq!(validate(server), Err(McpConfigError::AuthorizationHeaderConflict));
-    }
-    let mut server = http_record("tracker", McpAuth::None);
-    http_of(&mut server).secret_headers.push("Authorization".to_string());
-    assert!(validate(server).is_ok(), "with auth none the header is the author's");
+    let mut valid = validate(server).unwrap();
+    assert_eq!(valid.name, "Docs");
+    assert_eq!(stdio_of(&mut valid).cwd, None);
 }
 
 // MCS-FR-UAAN: the oauth2 fields, and their removal for another auth mode.
 #[test]
-fn oauth2_fields_are_validated_and_dropped_for_other_modes() {
-    let mut server = http_record("tracker", McpAuth::Oauth2);
-    http_of(&mut server).callback_port = Some(80);
-    assert_eq!(validate(server), Err(McpConfigError::InvalidCallbackPort));
-
+fn oauth2_fields_are_trimmed_and_dropped_for_other_modes() {
     let mut server = http_record("tracker", McpAuth::Oauth2);
     http_of(&mut server).client_id = Some(" id ".to_string());
     http_of(&mut server).scopes = vec![" a ".to_string(), "".to_string()];
@@ -320,11 +249,14 @@ fn slots_follow_the_record() {
 // MCS-FR-IXHD: a header value and a bearer token hold no line break.
 #[test]
 fn secret_values_are_checked() {
-    assert!(value_allowed("env:A", "line one\nline two"));
     assert!(!value_allowed("env:A", ""));
-    assert!(!value_allowed("bearer", "abc\n"));
-    assert!(!value_allowed("header:X-Key", "a\rb"));
-    assert!(value_allowed("bearer", "abc"));
+    let file = shared_cases();
+    let cases = file["secretValues"].as_array().expect("a list of values");
+    assert!(cases.len() >= 5, "the list is read");
+    for case in cases {
+        let (slot, value) = (case["slot"].as_str().unwrap(), case["value"].as_str().unwrap());
+        assert_eq!(Some(value_allowed(slot, value)), case["allowed"].as_bool(), "{slot} {value:?}");
+    }
 }
 
 // MCS-FR-UXPP, MCS-FR-HQJQ, MCS-FR-PXRJ, MCS-FR-MGCJ, MCS-FR-RISC: the gate.

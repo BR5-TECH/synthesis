@@ -113,10 +113,10 @@ describe("useProjectFolders", () => {
     act(() => result.current.ensureFresh());
 
     await waitFor(() =>
-      // ASC-FR-AVVY: in tree order, each folder's child folders by name.
-      expect(paths(result)).toEqual(["empty", "specifications", "specifications/ui"]),
+      // In the order of the answer; the index owns that order (ASC-FR-AVVY).
+      expect(paths(result)).toEqual(["specifications", "specifications/ui", "empty"]),
     );
-    expect(result.current.folders[0]).toEqual({ path: "empty", label: "empty" });
+    expect(result.current.folders[2]).toEqual({ path: "empty", label: "empty" });
     // One read of the index, for folders, with no text and no limit.
     expect(searches()).toEqual([
       ["search_project_paths", { text: "", kind: "folder", limit: null }],

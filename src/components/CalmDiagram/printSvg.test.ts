@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The print drawing of a CALM diagram (`CAD-calm-architecture-diagrams.md`
  * CAD-FR-QHEJ, CAD-FR-FONB, CAD-FR-VBDT).

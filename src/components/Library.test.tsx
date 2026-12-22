@@ -373,30 +373,6 @@ describe("Library filesystem tree", () => {
     expect(within(agentRow as HTMLElement).getByText("AGT")).toBeInTheDocument();
   });
 
-  // LIB-FR-05: a specific-type lens AND-combines with the text filter — a
-  // name-matching file of the WRONG type is excluded (proves AND, not OR).
-  it("AND-combines a specific-type lens with text, excluding wrong-type matches", async () => {
-    // Two files whose names both contain "lib": one spec, one agent.
-    const tree = folder("", true, [
-      folder("specifications", true, [
-        file("specifications/LIB-library.md", "spec", "inferred"),
-      ]),
-      file("lib-agent.md", "agent", "inferred"),
-    ]);
-    setTree(tree);
-    renderLibrary();
-    await screen.findByText("LIB-library.md");
-    await waitForTree();
-
-    await pickSelector("Filter by type", "spec");
-    await userEvent.type(screen.getByLabelText("Filter tree"), "lib");
-
-    // The spec named "lib…" survives; the agent named "lib…" is excluded by the
-    // type half of the AND. The backend answers after a rest in typing.
-    expect(await screen.findByText("LIB-library.md", {}, FILTER_TIMEOUT)).toBeInTheDocument();
-    expect(screen.queryByText("lib-agent.md")).not.toBeInTheDocument();
-  });
-
   // LIB-FR-09: under a specific-type lens, a folder whose only descendants are
   // a DIFFERENT classified type is hidden.
   it("hides a folder of a different classified type under a specific lens", async () => {

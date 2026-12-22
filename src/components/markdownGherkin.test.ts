@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * `EDT-editor.md` EDT-FR-QHVR – EDT-FR-NXUD: Gherkin highlighting on a rich
  * surface, at the level of the ProseMirror view.

@@ -10,7 +10,8 @@ use super::*;
 
 /// PSS-FR-14: the key is ignored on every read — no `load_*` command applies
 /// it to anything it returns, so persisted data from the earlier layout
-/// influences no command and no widget.
+/// influences no command and no widget. Second clause: a project whose local
+/// store is never written again keeps the key.
 #[test]
 fn a_legacy_recently_edited_key_reaches_no_returned_value() {
     let dir = TempDir::new().unwrap();
@@ -32,6 +33,10 @@ fn a_legacy_recently_edited_key_reaches_no_returned_value() {
     // And the section that IS supported still reads back, so the assertion
     // above is about the key rather than about an unreadable file.
     assert_eq!(load_notes_panel_state_from(&root).text_filter, "handoff");
+    assert!(
+        std::fs::read_to_string(local_toml_path(&root)).unwrap().contains("recently_edited"),
+        "no migration ran, because reading is not writing"
+    );
 }
 
 /// PSS-FR-14: the key is dropped by the ordinary write path — no migration
@@ -56,34 +61,4 @@ fn the_next_write_drops_the_legacy_key_and_keeps_everything_else() {
         "and every other persisted value came through the write unchanged"
     );
     assert_eq!(load_changes_panel_state_from(&root).target_branch.as_deref(), Some("develop"),);
-}
-
-/// PSS-FR-14, second clause: a project whose local store is never written
-/// again keeps the key, and it still changes nothing.
-#[test]
-fn a_project_never_written_again_keeps_a_key_that_changes_nothing() {
-    let dir = TempDir::new().unwrap();
-    let root = local_with_legacy_key(&dir);
-
-    // A reopen is a fresh read of the same root; nothing here writes.
-    let reread = crate::fs::RootFs::for_root(dir.path());
-    assert_eq!(load_notes_panel_state_from(&reread).text_filter, "handoff");
-    assert!(
-        std::fs::read_to_string(local_toml_path(&root)).unwrap().contains("recently_edited"),
-        "no migration ran, because reading is not writing"
-    );
-}
-
-#[test]
-fn command_functions_are_in_scope() {
-    let _load = load_changes_panel_state;
-    let _save = save_changes_panel_state;
-    let _load_public = load_project_config;
-    let _save_public = save_project_config::<tauri::test::MockRuntime>;
-    let _load_library = load_library_panel_state;
-    let _save_library = save_library_panel_state;
-    let _load_notes = load_notes_panel_state;
-    let _save_notes = save_notes_panel_state;
-    let _load_drafts = load_drafts_panel_state;
-    let _save_drafts = save_drafts_panel_state;
 }

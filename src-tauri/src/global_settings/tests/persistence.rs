@@ -1,5 +1,5 @@
-//! Persistence to disk: the first write, the reload, and the repair of a
-//! malformed file.
+//! Persistence to disk: the first write and the reload. The repair of a
+//! malformed file is in `unreadable_copy.rs`.
 //!
 //! One part of `mod.rs`, which holds the imports and the helpers these use.
 
@@ -22,6 +22,7 @@ fn fresh_path_has_no_file_and_lists_empty() {
 #[test]
 fn first_save_creates_file_and_state_survives_reload() {
     // GSS-FR-01, GSS-FR-05 (file created on first save) + GSS-FR-04 (relaunch).
+    // A project that the author opened is in the recents on the next launch.
     let dir = TempDir::new().unwrap();
     let path = dir.path().join("synthesis.toml");
 
@@ -42,28 +43,9 @@ fn first_save_creates_file_and_state_survives_reload() {
     let recents = reloaded.list_recent_projects().unwrap();
     assert_eq!(recents.len(), 1);
     assert_eq!(recents[0].name, "acme");
+    assert_eq!(recents[0].path, "~/dev/acme");
     assert_eq!(reloaded.list_installed_plugins().unwrap().len(), 1);
     assert_eq!(reloaded.list_agent_adapters().unwrap().len(), 1);
-}
-
-#[test]
-fn malformed_file_repairs_to_defaults_without_panic() {
-    // GSS-FR-13 (disk half): a corrupt synthesis.toml loads as
-    // defaults, and the next save overwrites it cleanly.
-    let dir = TempDir::new().unwrap();
-    let path = dir.path().join("synthesis.toml");
-    std::fs::write(&path, b"this is not valid toml = = =\n").unwrap();
-
-    let store = GlobalSettingsStore::with_path(path.clone());
-    assert_eq!(store.load_app_preferences().unwrap().theme, Theme::System);
-    assert!(store.list_recent_projects().unwrap().is_empty());
-
-    // Next save repairs the file to a valid, reloadable state.
-    store
-        .save_app_preferences(AppPreferences { theme: Theme::Light, ..Default::default() })
-        .unwrap();
-    let reloaded = GlobalSettingsStore::with_path(path);
-    assert_eq!(reloaded.load_app_preferences().unwrap().theme, Theme::Light);
 }
 
 #[test]
@@ -83,23 +65,6 @@ fn pinned_and_missing_flags_survive_reload() {
     assert_eq!(list.len(), 1);
     assert!(list[0].pinned, "pinned flag must persist");
     assert!(list[0].missing, "missing flag must persist for a pinned entry");
-}
-
-#[test]
-fn record_recent_project_persists_across_reload() {
-    // The exact bug the user hit: opening a project must show up in recents
-    // on the next launch.
-    let dir = TempDir::new().unwrap();
-    let path = dir.path().join("synthesis.toml");
-    {
-        let store = GlobalSettingsStore::with_path(path.clone());
-        store.record_recent_project("my-real-project", "/Users/me/code/my-real-project").unwrap();
-    }
-    let reloaded = GlobalSettingsStore::with_path(path);
-    let recents = reloaded.list_recent_projects().unwrap();
-    assert_eq!(recents.len(), 1);
-    assert_eq!(recents[0].name, "my-real-project");
-    assert_eq!(recents[0].path, "/Users/me/code/my-real-project");
 }
 
 // GSS-FR-WSZK: the Settings window size is unset until the author resizes the

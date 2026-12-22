@@ -54,6 +54,7 @@ import { PERSIST_DEBOUNCE_MS } from "../hooks/useLibraryPanelState";
 import type { LibraryPanelState, TreeChangedPayload } from "../types";
 import { PROJECT_TREE_CHANGED } from "../events";
 import { selectorValue } from "../test/selectors";
+import { wireNode } from "../test/treeCommands";
 import { resetPanelReveals } from "../state/panelReveal";
 
 const { mockInvoke, setTree } = makeTreeStubs(invokeMock);
@@ -233,8 +234,19 @@ describe("reveal/select a freshly-created artifact (NAW-FR-10)", () => {
       folder("docs", true, [file("docs/s.md", "spec", "inferred")]),
       file("AGENTS.md", "agent", "inferred"),
     ]);
-    setTree(
-      tree,
+    mockInvoke(
+      {
+        tree: () => tree,
+        // The index finds no node that both filters admit, and finds `docs` by
+        // its name under All files.
+        filter_project_tree: (args) => ({
+          root:
+            (args as { lens: string }).lens === "all_files"
+              ? [{ ...wireNode(tree.children![0]), children: [] }]
+              : [],
+          truncated: false,
+        }),
+      },
       panelState({
         expandedPaths: [],
         artifactTypeFilter: "spec",

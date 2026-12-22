@@ -1,25 +1,11 @@
-//! The font settings of the typographic roles.
+//! The font settings of the typographic roles. The defaults, the round trip,
+//! and the values that the store does not bound are in `app_preferences.rs`.
 //!
 //! One part of `mod.rs`, which holds the imports and the helpers these use.
 
 use super::*;
 
 // ---- Typographic roles' font settings (GSS-FR-29 / GSS-FR-20) ---------
-
-#[test]
-fn gss_ts03_every_role_defaults_to_unset() {
-    // GSS-FR-04, GSS-FR-19, GSS-FR-21, GSS-FR-24, GSS-FR-25, GSS-FR-32, GSS-FR-33, GSS-FR-34 / GSS-FR-29: a fresh machine has no opinion about any of
-    // the nine values, and "unset" is a real state rather than a stand-in
-    // for a number this module invented — the built-in default for a role
-    // is the *application's*, not the store's.
-    let store = GlobalSettingsStore::in_memory();
-    let fonts = store.load_app_preferences().unwrap().fonts;
-    for (role, setting) in [("ui", &fonts.ui), ("rich", &fonts.rich), ("source", &fonts.source)] {
-        assert_eq!(setting.family, None, "{role} family is unset");
-        assert_eq!(setting.size_px, None, "{role} size is unset");
-        assert_eq!(setting.line_height, None, "{role} line height is unset");
-    }
-}
 
 #[test]
 fn the_font_settings_wire_shape_is_the_one_the_appearance_section_reads() {
@@ -60,22 +46,6 @@ fn the_font_settings_wire_shape_is_the_one_the_appearance_section_reads() {
 }
 
 #[test]
-fn a_record_written_before_the_font_settings_existed_still_loads() {
-    // GSS-FR-13: an existing synthesis.toml carries no `fonts` table. It
-    // must load with the roles defaulted rather than erroring — otherwise
-    // every existing install boots to a repaired (empty) store.
-    let dir = TempDir::new().unwrap();
-    let path = dir.path().join("synthesis.toml");
-    std::fs::write(&path, "[appPreferences]\ntheme = \"dark\"\nmainWindowFullscreen = true\n")
-        .unwrap();
-    let store = GlobalSettingsStore::with_path(path);
-    let prefs = store.load_app_preferences().unwrap();
-    assert_eq!(prefs.theme, Theme::Dark);
-    assert!(prefs.main_window_fullscreen);
-    assert_eq!(prefs.fonts, FontSettings::default());
-}
-
-#[test]
 fn a_malformed_fonts_table_repairs_to_defaults_rather_than_panicking() {
     // GSS-FR-13. The one place this record's new shape can cost
     // an existing install: a type-mismatched scalar inside `fonts` is a hard
@@ -110,119 +80,4 @@ fn a_malformed_fonts_table_repairs_to_defaults_rather_than_panicking() {
         let reloaded = GlobalSettingsStore::with_path(path);
         assert_eq!(reloaded.load_app_preferences().unwrap().fonts, FontSettings::default());
     }
-}
-
-#[test]
-fn gss_ts28_all_nine_font_values_survive_a_relaunch_a_diff_write_and_another_project() {
-    // GSS-FR-29 / GSS-FR-20. `with_path` rather than
-    // `in_memory` deliberately: `fonts` is the app-preferences record's
-    // only sub-table, and the TOML serialiser rejects a struct that emits a
-    // sub-table before its scalars — only a real persist proves the
-    // declaration order holds.
-    let dir = TempDir::new().unwrap();
-    let path = dir.path().join("synthesis.toml");
-    let chosen = FontSettings {
-        ui: FontRole {
-            family: Some("Helvetica Neue".into()),
-            size_px: Some(12.0),
-            line_height: Some(1.4),
-        },
-        rich: FontRole {
-            family: Some("Georgia".into()),
-            size_px: Some(17.0),
-            line_height: Some(1.8),
-        },
-        source: FontRole {
-            // Chosen while installed, and uninstalled from the machine by
-            // the time it is read back.
-            family: Some("Fira Code".into()),
-            size_px: Some(14.0),
-            line_height: Some(1.6),
-        },
-    };
-    {
-        let store = GlobalSettingsStore::with_path(path.clone());
-        let mut prefs = store.load_app_preferences().unwrap();
-        prefs.fonts = chosen.clone();
-        store.save_app_preferences(prefs).unwrap();
-    }
-
-    // Relaunched into a different project.
-    let reloaded = GlobalSettingsStore::with_path(path);
-    reloaded
-        .save_project_layout(
-            "/projects/somewhere-else",
-            crate::layout::LayoutPreferences::default(),
-        )
-        .unwrap();
-    assert_eq!(
-        reloaded.load_app_preferences().unwrap().fonts,
-        chosen,
-        "all nine values live outside the per-project slot"
-    );
-
-    // A Diff tab then writes a visualization-mode change (GSS-FR-20): it
-    // supplies the other fields unchanged, so the fonts come through.
-    let mut editing = reloaded.load_app_preferences().unwrap();
-    editing.diff_visualization_mode = DiffVisualizationMode::Final;
-    reloaded.save_app_preferences(editing).unwrap();
-    let after = reloaded.load_app_preferences().unwrap();
-    assert_eq!(after.diff_visualization_mode, DiffVisualizationMode::Final);
-    assert_eq!(after.fonts, chosen);
-    assert_eq!(
-        after.fonts.source.family.as_deref(),
-        Some("Fira Code"),
-        "a family since uninstalled reads back exactly as stored: this \
-         module never checks that a stored family is available (GSS-FR-29)"
-    );
-}
-
-#[test]
-fn a_font_write_leaves_every_other_field_of_the_record_alone() {
-    // GSS-FR-20, the other direction of GSS-FR-29: a font change from the
-    // Appearance section never resets the theme, the full-screen flag, the
-    // query mode, either diff mode, or the commit action.
-    let store = GlobalSettingsStore::in_memory();
-    store
-        .save_app_preferences(AppPreferences {
-            theme: Theme::Dark,
-            main_window_fullscreen: true,
-            search_query_mode: SearchQueryMode::Regex,
-            diff_visualization_mode: DiffVisualizationMode::SideBySide,
-            diff_rendering_mode: DiffRenderingMode::Rich,
-            changes_commit_action: ChangesCommitAction::Push,
-            ..Default::default()
-        })
-        .unwrap();
-
-    let mut editing = store.load_app_preferences().unwrap();
-    editing.fonts.ui.size_px = Some(15.0);
-    store.save_app_preferences(editing).unwrap();
-
-    let after = store.load_app_preferences().unwrap();
-    assert_eq!(after.fonts.ui.size_px, Some(15.0));
-    assert_eq!(after.theme, Theme::Dark);
-    assert!(after.main_window_fullscreen);
-    assert_eq!(after.search_query_mode, SearchQueryMode::Regex);
-    assert_eq!(after.diff_visualization_mode, DiffVisualizationMode::SideBySide);
-    assert_eq!(after.diff_rendering_mode, DiffRenderingMode::Rich);
-    assert_eq!(after.changes_commit_action, ChangesCommitAction::Push);
-}
-
-#[test]
-fn the_store_bounds_no_size_and_validates_no_family() {
-    // GSS-FR-29: bounding is `GLS-global-settings.md` GLS-FR-19's and
-    // resolving an absent family is GLS-FR-22's. This module stores
-    // whatever it is given, so a value the section would never commit still
-    // round-trips unchanged if something else writes it — the store is not
-    // a second line of defence, and a test that expected it to clamp would
-    // be encoding the wrong ownership.
-    let store = GlobalSettingsStore::in_memory();
-    let mut prefs = store.load_app_preferences().unwrap();
-    prefs.fonts.source.size_px = Some(400.0);
-    prefs.fonts.source.family = Some("A Font Nobody Has".into());
-    store.save_app_preferences(prefs).unwrap();
-    let after = store.load_app_preferences().unwrap();
-    assert_eq!(after.fonts.source.size_px, Some(400.0));
-    assert_eq!(after.fonts.source.family.as_deref(), Some("A Font Nobody Has"));
 }

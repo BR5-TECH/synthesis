@@ -1,5 +1,5 @@
 // The areas of the frontend suite (`specifications/infra/CIP-ci-pipeline.md`
-// CIP-FR-RDCY): each test file is in exactly one area, so the three CI checks
+// CIP-FR-RDCY): each test file is in exactly one area, so the four CI checks
 // together run what `pnpm test` runs, and each file once.
 //
 // The areas come from Vitest itself (`vitest list`), not from a copy of its
@@ -79,12 +79,11 @@ describe("CIP-FR-RDCY: the areas of the frontend suite", () => {
   it.each([
     ["src/components/Editor.find.test.tsx", "editor and documents"],
     ["src/components/PdfViewer/PdfViewer.open.test.tsx", "editor and documents"],
-    ["src/components/CommentAttachments.test.ts", "editor and documents"],
-    ["src/components/notesGrouping.test.ts", "editor and documents"],
+    ["src/components/notesGrouping.test.ts", "logic"],
     ["src/components/TopChrome.test.tsx", "components"],
     ["src/components/GraduationRuns/merge.test.tsx", "components"],
     ["src/App.test.tsx", "app and state"],
-    ["src/state/editSessions.test.ts", "app and state"],
+    ["src/state/editSessions.test.ts", "logic"],
   ])("CIP-FR-RDCY: puts %s in %s", (file, name) => {
     expect(existsSync(resolve(ROOT, file))).toBe(true);
     expect(areasOf(file)).toEqual([name]);

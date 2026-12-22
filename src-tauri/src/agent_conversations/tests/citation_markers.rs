@@ -11,60 +11,28 @@ use super::super::citation_markers::strip_reply_citation_markers;
 /// The span an OpenAI model writes for two web-search sources.
 const SPAN: &str = "\u{E200}cite\u{E202}turn0search1\u{E202}turn0search2\u{E201}";
 
-// CVL-FR-VSSU: text holding no character of the block is returned as it is,
-// without a copy.
-#[test]
-fn text_without_markers_is_returned_borrowed() {
-    for text in ["", "plain prose", "日本語 😀", "\u{E1FF} and \u{E300}"] {
-        assert!(
-            matches!(strip_citation_markers(text), Cow::Borrowed(t) if t == text),
-            "{text:?} came back changed or copied",
-        );
-    }
-}
+/// One list for both sides: `src/text/citationMarkers.test.ts` reads it too.
+const CASES: &str = include_str!("../../../../src/text/citationMarkers.cases.json");
 
-// CVL-FR-VSSU: the span and the spaces and tabs before it go; nothing else does.
+// CVL-FR-VSSU: the span and the spaces and tabs before it go. A span that never
+// closes, or that another opener interrupts, is no span: its opening character
+// goes alone, as any lone character of the block does. Text that holds no
+// character of the block is returned without a copy, and a second removal
+// removes nothing more.
 #[test]
-fn a_marker_span_is_removed_with_the_spaces_before_it() {
-    let cases: &[(String, &str)] = &[
-        (format!("Paris is the capital {SPAN}."), "Paris is the capital."),
-        (format!("route. {SPAN} Next"), "route. Next"),
-        (format!("tabs \t \t{SPAN}!"), "tabs!"),
-        (format!("{SPAN} leading"), " leading"),
-        (format!("kept line\n{SPAN}"), "kept line\n"),
-        (format!("nbsp\u{A0}{SPAN}"), "nbsp\u{A0}"),
-        (format!("a {SPAN} {SPAN}."), "a."),
-        (format!("日本語 {SPAN}。😀"), "日本語。😀"),
-        (format!("  \t{SPAN}"), ""),
-        (SPAN.to_string(), ""),
-    ];
-    for (input, expected) in cases {
-        assert_eq!(strip_citation_markers(input), *expected, "input {input:?}");
+fn the_shared_citation_cases_hold() {
+    let cases: Vec<serde_json::Value> = serde_json::from_str(CASES).expect("the cases parse");
+    assert!(cases.len() >= 20, "the list is read");
+    for case in &cases {
+        let text = case["text"].as_str().expect("a text");
+        let expected = case["stripped"].as_str().expect("a stripped text");
+        let stripped = strip_citation_markers(text);
+        assert_eq!(stripped, expected, "input {text:?}");
+        if text == expected {
+            assert!(matches!(stripped, Cow::Borrowed(_)), "{text:?} came back copied");
+        }
+        assert_eq!(strip_citation_markers(expected), expected, "a second removal of {text:?}");
     }
-}
-
-// CVL-FR-VSSU: a span that never closes, or that another opener interrupts, is
-// no span. Its opening character goes alone, as any lone character of the block
-// does, and the text around it stays.
-#[test]
-fn a_lone_marker_character_is_removed_alone() {
-    let cases: &[(&str, &str)] = &[
-        ("a \u{E200}b \u{E200}c\u{E201} d", "a b d"),
-        ("a \u{E200}cite\u{E202}turn0", "a citeturn0"),
-        ("stray\u{E201} close", "stray close"),
-        ("\u{E201}first", "first"),
-        ("edges \u{E1FF}\u{E2FF}\u{E300}", "edges \u{E1FF}\u{E300}"),
-    ];
-    for (input, expected) in cases {
-        assert_eq!(strip_citation_markers(input), *expected, "input {input:?}");
-    }
-}
-
-// CVL-FR-VSSU: removing twice removes nothing more.
-#[test]
-fn removing_markers_is_idempotent() {
-    let once = strip_citation_markers(&format!("x {SPAN} y \u{E200}z")).into_owned();
-    assert_eq!(strip_citation_markers(&once), once);
 }
 
 // CVL-FR-VSSU, CVL-FR-POAR: the reply's text and every string of every

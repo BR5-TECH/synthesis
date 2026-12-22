@@ -112,6 +112,16 @@ impl Docs {
         path
     }
 
+    /// Write new content to `path` with a later modification time. The cheap
+    /// check of the refresh compares the size and that time, and two writes in
+    /// one tick of the file clock can have the same one.
+    pub fn rewrite(&self, path: &Path, content: &str) {
+        std::fs::write(path, content).unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        let file = std::fs::File::options().write(true).open(path).unwrap();
+        file.set_times(std::fs::FileTimes::new().set_modified(later)).unwrap();
+    }
+
     pub fn path_of(&self, relative: &str) -> String {
         self.root.join(relative).to_string_lossy().into_owned()
     }

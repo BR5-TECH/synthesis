@@ -142,47 +142,33 @@ afterEach(() => {
 });
 
 describe("Vertical panel splitter wiring (SNV-FR-33 / SNV-FR-37)", () => {
-  it("renders a resize separator on the panel's edge in the IDE shell", async () => {
-    render(<App />);
-    await enterIde();
-
-    const resizer = screen.getByTestId("vpanel-resizer");
-    expect(resizer).toBeInTheDocument();
-    // Announced as what it is, not as an unlabelled div.
-    expect(resizer).toHaveAttribute("role", "separator");
-    expect(resizer).toHaveAttribute("aria-orientation", "vertical");
-    expect(resizer).toHaveAttribute("data-dragging", "false");
-  });
-
-  it("drives the shell's panel grid track from the resolved width", async () => {
-    // The panel column must come from the hook rather than staying at the
-    // hard-coded 280px in kit.css, or dragging would move a handle that
-    // resizes nothing. Assert the actual number: an implementation stuck at
-    // the clamp floor (or at any constant) passes a shape-only regex.
-    render(<App />);
-    await enterIde();
-
-    const shell = document.querySelector(".shell") as HTMLElement;
-    expect(shell).not.toBeNull();
-    // jsdom reports a zero-width element, so the hook falls back to
-    // window.innerWidth (1024 by default) for the shell measurement.
-    const inner = window.innerWidth - ACTIVITY_BAR_PX;
-    const expected = fractionToPx(DEFAULT_VPANEL_FRACTION, inner);
-    expect(shell.style.gridTemplateColumns).toBe(`44px ${expected}px 1fr`);
-    expect(expected).toBeGreaterThan(VPANEL_MIN_PX);
-  });
-
-  it("resizes the panel from a real pointer drag on the handle (SNV-FR-33, SNV-FR-36)", async () => {
+  it("SNV-FR-33, SNV-FR-36, SNV-FR-37: the main window has a separator that sizes the panel from a real pointer drag, and the Project picker has none", async () => {
     // Every other drag test calls the hook's `onResizeStart` directly. This one
     // goes through the DOM, so a wiring mistake in PanelResizer — onMouseDown
     // instead of onPointerDown, a handler that never receives clientX — is
     // caught rather than shipped.
     render(<App />);
+    await screen.findByText("acme");
+    expect(screen.queryByTestId("vpanel-resizer")).toBeNull();
     await enterIde();
 
+    const resizer = screen.getByTestId("vpanel-resizer");
+    // Announced as what it is, not as an unlabelled div.
+    expect(resizer).toHaveAttribute("role", "separator");
+    expect(resizer).toHaveAttribute("aria-orientation", "vertical");
+    expect(resizer).toHaveAttribute("data-dragging", "false");
+
+    // The panel column comes from the hook, not from the 280px of kit.css.
+    // jsdom reports a zero-width element, so the hook falls back to
+    // window.innerWidth (1024 by default) for the shell measurement.
     const shell = document.querySelector(".shell") as HTMLElement;
     const before = shell.style.gridTemplateColumns;
-    const resizer = screen.getByTestId("vpanel-resizer");
+    const resolved = fractionToPx(
+      DEFAULT_VPANEL_FRACTION,
+      window.innerWidth - ACTIVITY_BAR_PX,
+    );
+    expect(before).toBe(`44px ${resolved}px 1fr`);
+    expect(resolved).toBeGreaterThan(VPANEL_MIN_PX);
 
     await act(async () => {
       resizer.dispatchEvent(
@@ -215,12 +201,6 @@ describe("Vertical panel splitter wiring (SNV-FR-33 / SNV-FR-37)", () => {
       5,
     );
   });
-
-  it("has no splitter on the Project picker", async () => {
-    render(<App />);
-    await screen.findByText("acme");
-    expect(screen.queryByTestId("vpanel-resizer")).toBeNull();
-  });
 });
 
 describe("the permission is read again on focus (NTF-FR-WUUY)", () => {
@@ -234,8 +214,8 @@ describe("the permission is read again on focus (NTF-FR-WUUY)", () => {
     resetNotifications();
   });
 
-  it("NTF-FR-WUUY, NTF-FR-13: reads the permission again when the main window gets focus, and asks for nothing", async () => {
-    render(<App />);
+  it("NTF-FR-WUUY, NTF-FR-13: reads the permission again when the main window gets focus, asks for nothing, and stops once the shell is gone", async () => {
+    const { unmount } = render(<App />);
     await enterIde();
     await waitFor(() => expect(notificationGate().permissionGranted).toBe(true));
 
@@ -260,17 +240,13 @@ describe("the permission is read again on focus (NTF-FR-WUUY)", () => {
         (c) => c[0] === "request_notification_permission",
       ),
     ).toBe(false);
-  });
 
-  it("NTF-FR-WUUY: stops reading on focus once the shell is gone", async () => {
-    const { unmount } = render(<App />);
-    await enterIde();
     unmount();
-    const before = reads();
+    const atUnmount = reads();
     act(() => {
       window.dispatchEvent(new Event("focus"));
     });
-    expect(reads()).toBe(before);
+    expect(reads()).toBe(atUnmount);
   });
 });
 
@@ -402,15 +378,28 @@ describe("the notification rehearsal the settings window asks for (GLS-FR-27)", 
 });
 
 describe("the Settings window from the shell (SWN-FR-05, SWN-FR-06, SWN-FR-MRNB / STB-FR-04, SWN-FR-01, SWN-FR-02, SNV-FR-03)", () => {
-  it("STB-FR-04, SWN-FR-01, SWN-FR-MRNB: opens the Settings child window on no section and creates no tab", async () => {
+  it("STB-FR-04, SWN-FR-01, SWN-FR-02, SWN-FR-10, SWN-FR-18, SWN-FR-MRNB, SNV-FR-03: the one settings button of the status bar opens the Settings child window on no section and leaves the tab strip untouched", async () => {
     render(<App />);
     await enterIde();
+    // STB-FR-04: one settings button, not two, and it is in the status bar.
+    expect(screen.getAllByRole("button", { name: "Settings" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Global settings" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Project settings" })).toBeNull();
+
+    // Open a real artifact from the Library so the strip holds more than the
+    // Dashboard and something other than it is active.
+    await userEvent.click(await screen.findByText("CHG-changes.md"));
+    await waitFor(() => expect(tabLabels()).toContain("CHG-changes.md"));
     const before = tabLabels();
+    const activeLabel = () =>
+      document.querySelector(".tabstrip .tab[data-active='true'] .tab__label")
+        ?.textContent;
+    expect(activeLabel()).toBe("CHG-changes.md");
 
-    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await userEvent.click(
+      within(screen.getByTestId("status-bar")).getByRole("button", { name: "Settings" }),
+    );
 
-    // SWN-FR-01 / SWN-FR-18 / TAB-FR-03: a native child window, so nothing is
-    // added to the strip and no settings surface is drawn in this window.
     await waitFor(() =>
       expect(
         invokeMock.mock.calls.filter((c) => c[0] === "open_settings_window"),
@@ -419,41 +408,14 @@ describe("the Settings window from the shell (SWN-FR-05, SWN-FR-06, SWN-FR-MRNB 
     expect(
       invokeMock.mock.calls.find((c) => c[0] === "open_settings_window")![1],
     ).toEqual({ section: null });
+    // SWN-FR-01 / SWN-FR-18 / TAB-FR-03: a native child window, so no tab is
+    // added, closed, or focused, and this window draws no settings surface.
     expect(tabLabels()).toEqual(before);
+    expect(activeLabel()).toBe("CHG-changes.md");
     expect(screen.queryByTestId("global-settings")).toBeNull();
-  });
-
-  it("STB-FR-04: the status bar carries one settings button, not two", async () => {
-    render(<App />);
-    await enterIde();
-
-    expect(screen.getAllByRole("button", { name: "Settings" })).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "Global settings" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Project settings" })).toBeNull();
-  });
-
-  // SWN-FR-01, SWN-FR-18: opening and closing the window leaves the strip exactly as it
-  // was — no tab focused, none closed, and no settings tab at any moment.
-  it("SWN-FR-01, SWN-FR-18: leaves the tab strip untouched", async () => {
-    render(<App />);
-    await enterIde();
-    // Open a real artifact from the Library so the strip holds more than the
-    // Dashboard and something other than it is active.
-    await userEvent.click(await screen.findByText("CHG-changes.md"));
-    await waitFor(() => expect(tabLabels()).toContain("CHG-changes.md"));
-    const before = tabLabels();
-    const activeBefore = document
-      .querySelector(".tabstrip .tab[data-active='true'] .tab__label")
-      ?.textContent;
-    expect(activeBefore).toBe("CHG-changes.md");
-
-    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
-
-    expect(tabLabels()).toEqual(before);
-    expect(
-      document.querySelector(".tabstrip .tab[data-active='true'] .tab__label")
-        ?.textContent,
-    ).toBe(activeBefore);
+    expect(screen.queryByRole("heading", { name: /appearance/i })).toBeNull();
+    // SWN-FR-10 / GLS-FR-13: there is nothing here to confirm.
+    expect(confirmMock).not.toHaveBeenCalled();
   });
 
   // AGT-FR-06 / AGT-FR-07: the chrome roster is how an agent is
@@ -462,7 +424,7 @@ describe("the Settings window from the shell (SWN-FR-05, SWN-FR-06, SWN-FR-MRNB 
   // of the agent's scope with an editor open — and since that window shares no state with this one
   // (SWN-FR-01), the editor has to travel as part of the section address or not
   // at all.
-  it("AGT-FR-06, SWN-FR-HZWD: routes a roster row to the Project Agents section of its scope", async () => {
+  it("AGT-FR-06, AGT-FR-07, SWN-FR-HZWD: routes a roster row to the Project Agents section of its scope, and Add an agent to a fresh editor there", async () => {
     render(<App />);
     await enterIde();
 
@@ -478,32 +440,19 @@ describe("the Settings window from the shell (SWN-FR-05, SWN-FR-06, SWN-FR-MRNB 
     await waitFor(() =>
       expect(screen.queryByTestId("agents-roster")).toBeNull(),
     );
-  });
 
-  it("AGT-FR-07, SWN-FR-HZWD: routes Add an agent to the Project Agents section with a fresh editor", async () => {
-    render(<App />);
-    await enterIde();
-
-    await userEvent.click(await screen.findByTestId("chrome-agents-control"));
+    await userEvent.click(screen.getByTestId("chrome-agents-control"));
     await userEvent.click(await screen.findByTestId("agents-roster-add"));
-
     await waitFor(() =>
       expect(
-        invokeMock.mock.calls.find((c) => c[0] === "open_settings_window")?.[1],
-      ).toEqual({ section: "project/agents:new" }),
+        invokeMock.mock.calls
+          .filter((c) => c[0] === "open_settings_window")
+          .map((c) => c[1]),
+      ).toEqual([
+        { section: `project/agents:${ROSTER_AGENT_ID}` },
+        { section: "project/agents:new" },
+      ]),
     );
-  });
-
-  // SWN-FR-10 / GLS-FR-13: no discard-unsaved-changes prompt exists anywhere in
-  // this window on account of the Settings window — there is no settings tab to
-  // close and nothing here to confirm.
-  it("SWN-FR-10: raises no discard prompt on account of the Settings window", async () => {
-    render(<App />);
-    await enterIde();
-
-    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
-
-    expect(confirmMock).not.toHaveBeenCalled();
   });
 });
 
@@ -611,36 +560,32 @@ describe("In-window project switch (OVW-FR-11 / SNV-FR-19 / SNV-FR-22)", () => {
     expect(screen.getByTestId("project-switcher")).toHaveTextContent("acme");
   });
 
-  it("PJT-FR-GASB: New tab opens a project window and leaves this project as it is", async () => {
+  it("PJT-FR-GASB: Cancel in the dialog changes nothing, and New tab opens a project window and leaves this project as it is", async () => {
     invokeMock.mockImplementation(async (cmd: string, args?: { path?: string }) =>
       twoRecentInvoke(cmd, args),
     );
     render(<App />);
     await enterIde();
-    await userEvent.click(screen.getByTestId("project-switcher"));
-    const menu = await screen.findByTestId("project-switcher-menu");
-    await userEvent.click(await within(menu).findByText("beta"));
-    const dialog = await screen.findByRole("dialog", { name: "Open beta" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "New tab" }));
+    const pickBeta = async () => {
+      await userEvent.click(screen.getByTestId("project-switcher"));
+      const menu = await screen.findByTestId("project-switcher-menu");
+      await userEvent.click(await within(menu).findByText("beta"));
+      return screen.findByRole("dialog", { name: "Open beta" });
+    };
+
+    await userEvent.click(
+      within(await pickBeta()).getByRole("button", { name: "Cancel" }),
+    );
+    expect(screen.queryByRole("dialog", { name: "Open beta" })).not.toBeInTheDocument();
+    expect(invokeMock.mock.calls.some((c) => c[0] === "open_project_window")).toBe(false);
+    expect(screen.getByTestId("project-switcher")).toHaveTextContent("acme");
+
+    await userEvent.click(
+      within(await pickBeta()).getByRole("button", { name: "New tab" }),
+    );
     await waitFor(() =>
       expect(invokeMock.mock.calls.some((c) => c[0] === "open_project_window")).toBe(true),
     );
-    expect(screen.getByTestId("project-switcher")).toHaveTextContent("acme");
-  });
-
-  it("PJT-FR-GASB: Cancel in the dialog changes nothing", async () => {
-    invokeMock.mockImplementation(async (cmd: string, args?: { path?: string }) =>
-      twoRecentInvoke(cmd, args),
-    );
-    render(<App />);
-    await enterIde();
-    await userEvent.click(screen.getByTestId("project-switcher"));
-    const menu = await screen.findByTestId("project-switcher-menu");
-    await userEvent.click(await within(menu).findByText("beta"));
-    const dialog = await screen.findByRole("dialog", { name: "Open beta" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("dialog", { name: "Open beta" })).not.toBeInTheDocument();
-    expect(invokeMock.mock.calls.some((c) => c[0] === "open_project_window")).toBe(false);
     expect(screen.getByTestId("project-switcher")).toHaveTextContent("acme");
   });
 });

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The open pull requests that the openers of the Create a PR window share
  * (`../../specifications/ui/CPR-create-pull-request.md` CPR-FR-RWOE,

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * A change's proposed text, rendered and edited as the Markdown it is
  * (`../../../specifications/ui/DCR-draft-change-review.md` DCR-FR-09,

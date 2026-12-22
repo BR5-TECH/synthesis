@@ -21,7 +21,6 @@ export default defineConfig({
   },
   test: {
     server: { deps: { inline: ["swagger-ui-react"] } },
-    environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     css: false,
     // Worker threads start faster than child processes: the full suite takes
@@ -46,6 +45,7 @@ export default defineConfig({
         name: area.name,
         include: area.include,
         exclude: [...configDefaults.exclude, ...area.exclude],
+        environment: area.environment,
       },
     })),
   },

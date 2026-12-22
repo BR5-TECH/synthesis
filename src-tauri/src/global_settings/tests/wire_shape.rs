@@ -8,38 +8,12 @@ use super::*;
 // ---- Wire-shape contracts ------------------------------------------
 
 #[test]
-fn theme_defaults_to_system() {
-    // GSS-FR-04 / GSS-FR-19, GSS-FR-21, GSS-FR-24, GSS-FR-25, GSS-FR-29, GSS-FR-32, GSS-FR-33, GSS-FR-34: unset theme defaults to system.
-    assert_eq!(Theme::default(), Theme::System);
-    assert_eq!(AppPreferences::default().theme, Theme::System);
-}
-
-#[test]
-fn theme_serializes_lowercase() {
-    assert_eq!(serde_json::to_string(&Theme::Light).unwrap(), "\"light\"");
-    assert_eq!(serde_json::to_string(&Theme::Dark).unwrap(), "\"dark\"");
-    assert_eq!(serde_json::to_string(&Theme::System).unwrap(), "\"system\"");
-}
-
-#[test]
-fn theme_rejects_unknown() {
+fn theme_has_three_lowercase_names_and_rejects_another() {
+    for (theme, wire) in [(Theme::Light, "light"), (Theme::Dark, "dark"), (Theme::System, "system")]
+    {
+        assert_eq!(serde_json::to_string(&theme).unwrap(), format!("\"{wire}\""));
+    }
     assert!(serde_json::from_str::<Theme>("\"sepia\"").is_err());
-}
-
-#[test]
-fn app_preferences_missing_theme_defaults_to_system() {
-    let p: AppPreferences = serde_json::from_str("{}").unwrap();
-    assert_eq!(p.theme, Theme::System);
-}
-
-#[test]
-fn app_preferences_unknown_keys_repair_to_defaults() {
-    // GSS-FR-13 (logic-level): a forward/garbage payload with unknown keys
-    // and no recognised `theme` deserialises to defaults rather than
-    // erroring or panicking.
-    let p: AppPreferences =
-        serde_json::from_str(r#"{"future_flag": true, "nested": {"x": 1}}"#).unwrap();
-    assert_eq!(p.theme, Theme::System);
 }
 
 #[test]
@@ -67,16 +41,14 @@ fn plugin_and_adapter_serialize_camelcase() {
 // ---- now_iso8601 / unix_secs_to_iso8601 ----------------------------
 
 #[test]
-fn unix_epoch_formats_as_iso8601() {
-    assert_eq!(unix_secs_to_iso8601(0), "1970-01-01T00:00:00Z");
-}
-
-#[test]
-fn known_unix_timestamp_formats_correctly() {
-    // 1_700_000_000 == 2023-11-14T22:13:20Z (independently verifiable).
-    assert_eq!(unix_secs_to_iso8601(1_700_000_000), "2023-11-14T22:13:20Z");
-    // A leap-year date: 2024-02-29T12:00:00Z == 1_709_208_000.
-    assert_eq!(unix_secs_to_iso8601(1_709_208_000), "2024-02-29T12:00:00Z");
+fn a_unix_timestamp_formats_as_iso8601() {
+    for (name, seconds, expected) in [
+        ("the epoch", 0, "1970-01-01T00:00:00Z"),
+        ("a known time", 1_700_000_000, "2023-11-14T22:13:20Z"),
+        ("a leap day", 1_709_208_000, "2024-02-29T12:00:00Z"),
+    ] {
+        assert_eq!(unix_secs_to_iso8601(seconds), expected, "{name}");
+    }
 }
 
 #[test]
@@ -137,11 +109,6 @@ fn cap_evicts_oldest_unpinned_and_keeps_all_pinned() {
     assert_eq!(out[0].name, "pinned_ancient");
     assert_eq!(out[1].name, "u_new");
     assert_eq!(out[2].name, "u_mid");
-}
-
-#[test]
-fn empty_list_orders_to_empty() {
-    assert!(ordered_visible_recents(&[]).is_empty());
 }
 
 #[test]

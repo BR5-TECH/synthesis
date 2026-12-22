@@ -43,7 +43,7 @@ fn a_pdf_returns_extracted_text_and_both_ranges_apply_to_it() {
     lines.line_offset = Some(2);
     assert_eq!(get(&fixture, lines).unwrap(), "third line");
 
-    std::thread::sleep(std::time::Duration::from_millis(1100));
+    // Another size, so the change shows also inside one tick of the file clock.
     std::fs::write(&file, "replaced text").unwrap();
     assert_eq!(get(&fixture, args(&id)).unwrap(), "replaced text");
 }

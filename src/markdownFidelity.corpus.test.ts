@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -27,7 +28,11 @@ function walk(dir: string, acc: string[] = []): string[] {
 // silently shrink the corpus this suite is the measure of.
 const FILES = ["specifications", "resources", ".claude"].flatMap((d) => walk(d));
 
-describe("the project's own Markdown corpus survives the round trip", () => {
+// TLR-FR-UHCA: an L3 test. It reads every document of the repository, so its time
+// grows with each specification, and `components/markdownFidelity.test.ts` holds
+// the case of each construct. To run it locally:
+// `CI=1 pnpm exec vitest run src/markdownFidelity.corpus.test.ts`.
+describe.runIf(process.env.CI)("TLR-FR-UHCA: the project's own Markdown corpus survives the round trip", () => {
   it("found the corpus", () => {
     // A floor close to the real count, so a corpus that silently halves is a
     // failure rather than a smaller green run.

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * EDT-FR-67 / EDT-FR-68 / EDT-FR-69, and the round-trip half of EDT-FR-67,
  * EDT-FR-68, EDT-FR-67, EDT-FR-69, EDT-FR-66 and EDT-FR-17.

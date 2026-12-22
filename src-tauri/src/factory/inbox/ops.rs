@@ -42,6 +42,13 @@ pub fn assembled_of<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Asse
     let live = read
         .timed(adapters::RUN_QUESTIONS, || reads::live_questions(app, snapshot))
         .unwrap_or_default();
+    // DIB-FR-VUWC: the two adapters read the same run records, so a read that
+    // fails removes the items of both.
+    let entries = read
+        .timed_shared(&[adapters::FOLLOW_UPS, adapters::AGENT_NOTES], || {
+            reads::run_entries(app, snapshot)
+        })
+        .unwrap_or_default();
     let now = crate::notes::now_rfc3339();
     let inputs = InboxInputs {
         document: &snapshot.plan.document,
@@ -56,7 +63,7 @@ pub fn assembled_of<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Asse
         queue_proposals: &snapshot.store.queue_proposals,
         now: &now,
     };
-    assemble(&AdapterInputs { base: &inputs, live_questions: &live }, &read)
+    assemble(&AdapterInputs { base: &inputs, live_questions: &live, run_entries: &entries }, &read)
 }
 
 /// DIB-FR-RPGJ: the inbox of the snapshot.

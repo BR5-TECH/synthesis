@@ -336,3 +336,61 @@ describe("DecisionInbox — a run question whose agent waits", () => {
     expect(screen.getByTestId("inbox-row-f")).not.toHaveTextContent("agent waits");
   });
 });
+
+describe("DecisionInbox — follow-ups and agent notes", () => {
+  const ITEMS = [
+    inboxItem("fq", "run_question", { title: "Which window?", runId: "r1" }),
+    inboxItem("fu", "follow_up", {
+      title: "Move the window to the store",
+      runId: "r7",
+      itemId: "t1",
+      proposalRef: { kind: "follow_up", id: "f1" },
+    }),
+    inboxItem("no", "agent_note", {
+      title: "The tests skip the leap-second case.",
+      runId: "r7",
+      itemId: "t1",
+      proposalRef: { kind: "note", id: "n2" },
+    }),
+  ];
+
+  it("INB-FR-OGRH: a follow-up stands under Approvals and an agent note under Reminders, in the order of the answer", () => {
+    renderInbox(ITEMS);
+    const groups = within(box()).getAllByRole("group");
+    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Blocks work", "Approvals", "Reminders"]);
+    expect(within(groups[1]).getByTestId("inbox-row-fu")).toBeInTheDocument();
+    expect(within(groups[2]).getByTestId("inbox-row-no")).toBeInTheDocument();
+  });
+
+  it("INB-FR-LRMQ, INB-FR-AFJU: a follow-up shows the neutral badge follow-up and Review; an agent note shows note in the warning tone and Open", () => {
+    renderInbox(ITEMS);
+    const fu = screen.getByTestId("inbox-row-fu");
+    const fuBadge = within(fu).getByText("follow-up");
+    expect(fuBadge).toHaveClass("badge");
+    expect(fuBadge.className).not.toMatch(/badge--/);
+    expect(within(fu).getByRole("button", { name: "Review" })).toBeInTheDocument();
+    const no = screen.getByTestId("inbox-row-no");
+    expect(within(no).getByText("note")).toHaveClass("badge", "badge--warn");
+    expect(within(no).getByRole("button", { name: "Open" })).toBeInTheDocument();
+  });
+
+  it("INB-FR-XMNU, INB-FR-REIS: both open the run tab of their run with the entry in view, and invoke no decision", async () => {
+    const { onRoute } = renderInbox(ITEMS);
+    await userEvent.click(within(screen.getByTestId("inbox-row-fu")).getByRole("button", { name: "Review" }));
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "run", runId: "r7", view: "run", entry: "follow_up:f1" });
+    await userEvent.click(within(screen.getByTestId("inbox-row-no")).getByRole("button", { name: "Open" }));
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "run", runId: "r7", view: "run", entry: "note:n2" });
+    expect(invokeMock.mock.calls.map((c) => c[0]).filter((cmd) => cmd !== "append_log_records")).toEqual([]);
+  });
+
+  it("INB-FR-XMNU: a row whose reference names no entry of its kind opens the run tab with no entry", async () => {
+    const { onRoute } = renderInbox([
+      inboxItem("fu", "follow_up", { runId: "r7", proposalRef: null }),
+      inboxItem("no", "agent_note", { runId: "r7", proposalRef: { kind: "follow_up", id: "f1" } }),
+    ]);
+    await userEvent.click(within(screen.getByTestId("inbox-row-fu")).getByRole("button", { name: "Review" }));
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "run", runId: "r7", view: "run" });
+    await userEvent.click(within(screen.getByTestId("inbox-row-no")).getByRole("button", { name: "Open" }));
+    expect(onRoute).toHaveBeenLastCalledWith({ kind: "run", runId: "r7", view: "run" });
+  });
+});

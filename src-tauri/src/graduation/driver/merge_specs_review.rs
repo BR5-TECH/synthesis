@@ -154,6 +154,8 @@ mod tests {
             unresolved_paths: vec![],
             conflicts: vec![],
             openspec_gate: true,
+            restarts: Vec::new(),
+            carried_commit: None,
             result: None,
             pull: None,
         });

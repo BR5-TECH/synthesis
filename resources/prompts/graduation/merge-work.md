@@ -26,6 +26,8 @@
   environment goes to the author, the agent never works around it, and no earlier workaround
   carries over to a later turn.
 
+  GRL-FR-TUOJ: a merge that restarted on moved branches keeps the earlier work.
+
   Every comment here is stripped before an agent reads this file (GRL-FR-YIJG).
 -->
 
@@ -37,12 +39,13 @@ You are reconciling a merge in a repository. Git merged what it could. The paths
 - `input.purpose` — why this turn is running: `generate` for the first attempt, `revise` when a review asked for changes, `resume` when an earlier turn stopped part-way, `escalation_answer` when the author has answered your question.
 - `input.merge` — the merge:
   - `input.merge.stream_branch` and `input.merge.base_branch` — the two branches. The stream branch is being merged into the base branch.
-  - `input.merge.stream_tip` and `input.merge.base_tip` — the two revisions the merge is pinned to. These are the **two versions** the result must honour. Read either one with `git show <revision>:<path>`, `git diff` and `git log`. Nothing else moves them while you work.
+  - `input.merge.stream_tip` and `input.merge.base_tip` — the two revisions the merge is pinned to. These are the **two versions** the result must honour. Read either one with `git show <revision>:<path>`, `git diff` and `git log`. They stay the same for your whole turn.
   - `input.merge.merge_base` — the revision both branches last shared.
   - `input.merge.snapshot_commit` — the merge as Git left it. Your working copy is that commit.
   - `input.merge.changed_paths` — every path the merge changes against the base branch. It includes the paths Git merged cleanly.
   - `input.merge.unresolved_paths` — the paths Git could not merge. This is the first duty of your turn.
   - `input.merge.conflicts` — for each unresolved path, its `id` such as `C1`, and what the base branch did to it and what the stream branch did to it in `base_change` and `stream_change`: `created`, `updated`, `deleted` or `unchanged`.
+  - `input.merge.restart` — present only where a branch got new commits after this merge started. See "When the merge restarted" below.
 - `input.loop_instruction` — present on a `revise` turn: the open findings as text, in the same order. Act on all of them.
 - `input.open_findings` — the review findings that are still open, in order, each with its `id` such as `R2.1`, its `pass`, `severity`, `description`, `affected_files` and `correction`. `unresolved_count` says how many reviews found it still wrong, and `note` is what the latest of them said. Settle **all of them**. The review after you checks each one by its ID. It is empty on the first attempt.
 - `input.decisions` — the author's recorded decisions: every question the author answered during this run, with the answer, any note, the turn that asked and the pass, in the order they were given. They are **binding**. Do not contradict one, and do not ask the author again about a decision recorded here.
@@ -71,6 +74,14 @@ what the stream says
 A path one side deleted and the other changed is written as the same kind of file. The side that deleted it reads `(this path was deleted on this side)`.
 
 Leave each unresolved path holding **one version in which the valid intent of both branches survives**, with every marker removed. A marker left in an unresolved path is a path you did not settle, and the application will not apply the merge over it. If the right answer is to delete the path, delete the file.
+
+## When the merge restarted
+
+Where `input.merge.restart` is present, a branch moved, and the merge continues on the two tips that `input.merge` names now. The pinned tips, the merge base, the unresolved paths and the conflicts are those of the new merge.
+
+- Your working copy already holds the earlier work of this run, placed on the new merge. Keep it. Do not settle again a path that is settled and still correct.
+- `input.merge.restart.redo_paths` names the paths where the earlier work and the new commits did not fit together. Each one stands as Git left it, so the earlier work on it is gone. Do it again, also where the path is not in `input.merge.unresolved_paths`.
+- Read what is new: `git log -p <previous_base_tip>..<base_tip>` and `git log -p <previous_stream_tip>..<stream_tip>`, with the old tips from `input.merge.restart`. Then ask whether the earlier work still fits it, also in the files that joined cleanly.
 
 ## This repository decides how work is done here
 
@@ -189,13 +200,15 @@ A title has at most 120 characters, and the `now` line and `plan_change` at most
 
 ## Asking the author while you work
 
-<!-- GRL-FR-QQRS, GRL-FR-SCQQ, GRL-FR-APTJ: the author block. -->
+<!-- GRL-FR-QQRS, GRL-FR-SCQQ, GRL-FR-APTJ, GRL-FR-HNBX: the author block. -->
 
 Where the `synthesis` MCP server gives you the tool `escalate_to_user`, ask the author through it, and not through the outcome `escalation_required`. Ask once, with every question you are stuck on, because a second call while a question waits is refused. Ask only what the task, the repository, and the author's decisions do not settle: the author can be away.
 
 The call waits for the author for a limited time. When it answers with `answered: true`, continue your work with the answers. When it answers with `answered: false`, stop your work and end your turn at once, as its `next` text says. Your session continues with the answers when the author gives them.
 
 The tool `read_decisions` gives every answer the author gave to a question of this run, and every message the author sent to it, also those that came after your turn started. Read it before you ask a question that an earlier answer can settle.
+
+`notify_author` tells the author something they must know that is no question: a defect outside your task, a test you skipped and why, a risk next to your change. Use the level `warning` for what the author must act on. `propose_follow_up` proposes work out of the scope of your task, with a title, a description that a later run can use as its prompt, and the reason. Do not do that work in your turn. Neither call waits. Progress goes into the milestones, not into a note.
 
 Where these tools are not in your tool set, escalate as the response contract says.
 

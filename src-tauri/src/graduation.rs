@@ -73,6 +73,8 @@ pub mod proof;
 mod queue;
 mod read_failure;
 mod record;
+mod run_notes;
+mod run_notes_commands;
 mod run_progress;
 mod runs;
 mod scheduler;
@@ -102,9 +104,9 @@ pub use live_turn::{LiveBackend, LiveTurn, PendingPermission, SteeringEntry};
 pub use log_commands::*;
 pub use logs::{GraduationLogIndexes, GraduationLogStream};
 pub use merge_run::{
-    enqueue_merge_run, merge_title, pull_title, reclaim_ended_merge_run, GraduationMergeData,
-    GraduationMergeResult, MergePublished, MergeRunRequest, PullMergeSubject, PullSource,
-    MERGE_PASS_BUDGET,
+    archive_failed_merges, enqueue_merge_run, merge_title, pull_title, reclaim_ended_merge_run,
+    GraduationMergeData, GraduationMergeResult, MergePublished, MergeRestart, MergeRunRequest,
+    PullMergeSubject, PullSource, MERGE_PASS_BUDGET,
 };
 pub(crate) use merge_run::{log_merge_boundary, MergeBoundary};
 pub use observability::{
@@ -120,6 +122,10 @@ pub use queue::{
     require_no_running_graduation, require_unlocked_draft, slot_holders, streams_with_runs,
 };
 pub use record::*;
+pub use run_notes::{record_agent_note, record_follow_up, FollowUpInput};
+#[cfg(test)]
+pub(crate) use run_notes_commands::record_change_request;
+pub use run_notes_commands::*;
 pub use run_progress::{end_with_loop as end_run_progress, PROGRESS_KIND_GRADUATION};
 pub(crate) use runs::load_run_if_present;
 pub use runs::{
@@ -233,6 +239,34 @@ pub fn reclaim_ended_runs<R: tauri::Runtime>(app: &tauri::AppHandle<R>, queue: &
         // OCR-FR-FJFI: and what an ended rework run owns.
         reclaim_ended_rework_run(app, run);
     }
+    release_streams_of_failed_merges(app, queue);
+}
+
+/// GRD-FR-XAUK: a `failed` merge run holds no stream (GRD-FR-PUFC), so a stream
+/// whose record still names one is released.
+fn release_streams_of_failed_merges<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    queue: &GraduationQueue,
+) {
+    let failed = queue
+        .runs
+        .iter()
+        .filter(|run| run.is_merge() && run.state == GraduationRunState::Failed)
+        .map(|run| run.id.as_str())
+        .collect();
+    let released = crate::streams::release_streams_of(app, &failed);
+    if released == 0 {
+        return;
+    }
+    logging::log_info(
+        app,
+        &BUFFER,
+        &[Domain::Backend],
+        "graduation released streams that failed merge runs still held",
+        log_fields! { "streams" => released as i64 },
+    );
+    crate::streams::announce_changed(app, &queue.project_key);
+    scheduler::dispatch_pending(app);
 }
 
 /// GRD-FR-XVUD: the runs no loop stands behind are moved to `interrupted`.

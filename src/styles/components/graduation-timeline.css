@@ -317,6 +317,27 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
 .run-tl__recheck .graduation__progress { flex-basis: 100%; }
 .run-tl .graduation__progress { padding: 0 var(--sp-1) var(--sp-1) calc(14px + var(--sp-2-5)); }
 
+/* ---------- Question (RTL-FR-HJEI, RTL-FR-NXED) ---------- */
+.run-tl__step-mark[data-state="asked"] { color: var(--warn); }
+.run-tl__step-meta[data-state="asked"] { color: var(--log-warn); }
+.run-tl__question {
+  box-sizing: border-box;
+  margin: var(--sp-1) 0;
+  padding: var(--sp-2-5) var(--sp-3);
+  border: 1px solid var(--warn);
+  border-radius: var(--r-md);
+  background: var(--warn-soft);
+  /* The step that asked stays in view over its card. */
+  scroll-margin-top: 32px;
+}
+/* GEA-FR-DPTT: in its card the form starts at the left edge. */
+.run-tl__question .graduation__escalation { margin: 0; }
+/* The third text tone is too weak on the ground of the card. */
+.run-tl__question .graduation__escalation .discussion-questions__title,
+.run-tl__question .graduation__escalation .discussion-questions__progress,
+.run-tl__question .discussion-questions__reason,
+.run-tl__question .fac-run__note { color: var(--fg-2); }
+
 /* ---------- Review (RTL-FR-UUFI through RTL-FR-MHOG) ---------- */
 .run-tl__recheck {
   display: flex;
@@ -372,7 +393,7 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
 /* ---------- Ledgers (RTL-FR-KNAT through RTL-FR-XUCR) ---------- */
 .run-ledger { display: flex; flex-direction: column; gap: var(--sp-2); }
 .run-ledger__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
-.run-ledger__head h4 { margin: 0; }
+.run-ledger__head h4 { margin: 0; white-space: nowrap; }
 .run-ledger__meta { color: var(--fg-2); }
 .run-ledger__bar { display: flex; gap: 2px; height: 6px; }
 .run-ledger__bar > span { flex: 1 1 0; border-radius: var(--r-full); background: var(--border-3); }
@@ -404,6 +425,25 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
   text-align: left;
   cursor: pointer;
 }
+/* RTL-FR-NKIR: the line that leads to the question. */
+.run-ledger__open {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--sp-1-5) var(--sp-2);
+  border: 1px solid var(--warn);
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+  color: var(--fg-1);
+  font: inherit;
+  font-size: var(--fs-ui-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.run-ledger__open > svg { flex: none; color: var(--warn); }
+.run-ledger__open:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
 .run-ledger__row:hover { background: var(--bg-hover); }
 .run-ledger__text,
 .run-ledger__path {
@@ -432,3 +472,30 @@ button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-fo
 .run-ledger__dot[data-state="advisory"] { background: var(--fg-4); }
 .run-ledger__dot[data-state="open"],
 .run-ledger__dot[data-state="unresolved"] { background: var(--warn); }
+
+/* ---------- Agent notes and follow-ups (GRU-FR-LKDU through GRU-FR-VNOS) ----------
+   One entry of a run agent in its ledger. The text wraps, because it is all
+   that the agent said. */
+.run-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-1-5) 0;
+  border-top: 1px solid var(--border-1);
+}
+.run-entry:first-child { padding-top: 0; border-top: none; }
+.run-entry:focus-visible { outline: none; border-radius: var(--r-sm); box-shadow: var(--shadow-focus); }
+.run-entry__line { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); min-width: 0; }
+.run-entry__title { flex: 1 1 0; min-width: 10ch; color: var(--fg-1); font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+.run-ledger p.run-entry__text,
+.run-ledger p.run-entry__description { color: var(--fg-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.run-ledger p.run-entry__description { color: var(--fg-2); }
+.run-entry__meta,
+.run-entry__state { color: var(--fg-2); }
+.run-entry__actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); }
+.run-entry__actions:empty { display: none; }
+.run-ledger p.run-entry__refusal { color: var(--danger); }
+
+/* GRU-FR-PKUH, GRU-FR-JVPU: a busy button stays focusable and reads as off. */
+.run-entry .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }

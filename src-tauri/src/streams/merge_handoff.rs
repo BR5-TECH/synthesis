@@ -243,6 +243,7 @@ fn check<R: tauri::Runtime>(
         // is the merge commit, or the base tip for an `uncommitted` result.
         let landed = commit.clone().unwrap_or_else(|| prepared.base_oid.to_string());
         crate::graduation::record_stream_landings(app, &stream.id, &stream.base_branch, &landed);
+        crate::graduation::archive_failed_merges(app, &stream.id);
         logging::log_info(
             app,
             buffer,

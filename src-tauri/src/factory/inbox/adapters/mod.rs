@@ -12,8 +12,10 @@ mod approvals;
 mod cost_gate;
 mod hld;
 mod queue_proposals;
+mod run_entries;
 mod runs;
 
+pub use run_entries::{note_title, run_ids_of, RunEntries, NOTE_TITLE_CHARS};
 pub use runs::live_question_of;
 
 /// DIB-FR-YAIQ: the names of the adapters.
@@ -24,6 +26,8 @@ pub const APPROVALS: &str = "approvals";
 pub const HLD: &str = "hld";
 pub const QUEUE_PROPOSALS: &str = "queue_proposals";
 pub const MERGES: &str = "merges";
+pub const FOLLOW_UPS: &str = "follow_ups";
+pub const AGENT_NOTES: &str = "agent_notes";
 
 /// DIB-FR-VRDP: an open tool-form escalation of a `working` or `reviewing`
 /// run (per GXD-FR-QPXW).
@@ -33,11 +37,13 @@ pub struct LiveQuestion {
     pub live_until: Option<String>,
 }
 
-/// What the adapters read: the facts of the snapshot, and the open tool-form
-/// escalations by run id.
+/// What the adapters read: the facts of the snapshot, the open tool-form
+/// escalations by run id, and the notes and follow-ups of the run records by
+/// run id.
 pub struct AdapterInputs<'a> {
     pub base: &'a InboxInputs<'a>,
     pub live_questions: &'a HashMap<String, LiveQuestion>,
+    pub run_entries: &'a HashMap<String, RunEntries>,
 }
 
 /// DIB-FR-YAIQ: one inbound adapter.
@@ -50,7 +56,7 @@ pub struct Adapter {
 }
 
 /// DIB-FR-YAIQ: the registry. A new source of decisions adds one entry.
-pub const ADAPTERS: [Adapter; 7] = [
+pub const ADAPTERS: [Adapter; 9] = [
     Adapter { name: RUN_QUESTIONS, kinds: &[InboxKind::RunQuestion], items: runs::run_questions },
     Adapter { name: FAILED_RUNS, kinds: &[InboxKind::FailedRun], items: runs::failed_runs },
     Adapter { name: COST_GATE, kinds: &[InboxKind::CostGate], items: cost_gate::items },
@@ -66,6 +72,8 @@ pub const ADAPTERS: [Adapter; 7] = [
         items: queue_proposals::items,
     },
     Adapter { name: MERGES, kinds: &[InboxKind::Merge], items: runs::merges },
+    Adapter { name: FOLLOW_UPS, kinds: &[InboxKind::FollowUp], items: run_entries::follow_ups },
+    Adapter { name: AGENT_NOTES, kinds: &[InboxKind::AgentNote], items: run_entries::agent_notes },
 ];
 
 /// What an adapter returns for one item: every field of an `InboxItem`

@@ -21,7 +21,7 @@ pub fn live_question_of(run: &GraduationRun) -> Option<LiveQuestion> {
 }
 
 /// The item of one run, with the fields that every run item has.
-fn run_item(
+pub(super) fn run_item(
     inputs: &AdapterInputs<'_>,
     kind: InboxKind,
     item: &FactoryItem,

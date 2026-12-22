@@ -15,6 +15,8 @@ struct FakeDesk {
     refused: Mutex<Vec<String>>,
     decisions: Option<DecisionsView>,
     clock: WaitClock,
+    notes: Mutex<Vec<(NoteLevel, String)>>,
+    follow_ups: Mutex<Vec<FollowUpArgs>>,
 }
 
 impl FakeDesk {
@@ -26,6 +28,8 @@ impl FakeDesk {
             refused: Mutex::new(Vec::new()),
             decisions: Some(DecisionsView::default()),
             clock: WaitClock::default(),
+            notes: Mutex::new(Vec::new()),
+            follow_ups: Mutex::new(Vec::new()),
         }
     }
 }
@@ -50,6 +54,18 @@ impl AuthorDesk for FakeDesk {
 
     fn read_decisions(&self) -> Option<DecisionsView> {
         self.decisions.clone()
+    }
+
+    fn notify(&self, level: NoteLevel, text: String) -> Result<String, String> {
+        let mut notes = self.notes.lock().unwrap();
+        notes.push((level, text));
+        Ok(format!("n{}", notes.len()))
+    }
+
+    fn propose_follow_up(&self, follow_up: FollowUpArgs) -> Result<String, String> {
+        let mut follow_ups = self.follow_ups.lock().unwrap();
+        follow_ups.push(follow_up);
+        Ok(format!("f{}", follow_ups.len()))
     }
 
     fn refused(&self, tool: &str) {
@@ -101,18 +117,28 @@ fn a_desk_adds_the_two_author_tools_with_their_fixed_text() {
     let with = tools(Some(Arc::new(FakeDesk::ending(EscalationEnd::WaitEnded))));
     assert_eq!(
         names(&with),
-        ["update_milestones", "read_milestones", "escalate_to_user", "read_decisions"]
+        [
+            "update_milestones",
+            "read_milestones",
+            "escalate_to_user",
+            "notify_author",
+            "propose_follow_up",
+            "read_decisions"
+        ]
     );
     let definitions = with.definitions();
     assert_eq!(definitions[2]["description"], ESCALATE_DESCRIPTION);
-    assert_eq!(definitions[3]["description"], READ_DECISIONS_DESCRIPTION);
+    assert_eq!(definitions[5]["description"], READ_DECISIONS_DESCRIPTION);
     assert_eq!(definitions[2]["inputSchema"]["additionalProperties"], false);
     assert_eq!(definitions[2]["inputSchema"]["properties"]["questions"]["maxItems"], 8);
-    assert_eq!(definitions[3]["inputSchema"]["properties"], json!({}));
+    assert_eq!(definitions[5]["inputSchema"]["properties"], json!({}));
     let without = tools(None);
     assert_eq!(names(&without), ["update_milestones", "read_milestones"]);
     assert!(without.call(ESCALATE_TOOL, question_args()).is_none());
     assert!(without.call(READ_DECISIONS_TOOL, json!({})).is_none());
+    assert!(without.call(NOTIFY_TOOL, json!({ "level": "info", "text": "T" })).is_none());
+    let follow_args = json!({ "kind": "task", "title": "t", "description": "d", "reason": "r" });
+    assert!(without.call(FOLLOW_UP_TOOL, follow_args).is_none());
 }
 
 // ESU-FR-PPLP, ESU-FR-FCRX, ESU-FR-CNON: a valid call reaches the desk with the trimmed
@@ -353,4 +379,113 @@ fn read_decisions_names_the_field_it_refuses() {
         block_on(tools.call(READ_DECISIONS_TOOL, json!([1])).unwrap()),
         ToolAnswer::Refused(_)
     ));
+}
+
+// NAT-FR-NERY, NAT-FR-BXPS, NAT-FR-BZUF, PFU-FR-WDYB, PFU-FR-LYAB, PFU-FR-CIBH:
+// the two tools have their fixed text, record a trimmed entry through the
+// desk, and answer its id at once.
+#[test]
+fn notify_and_follow_up_record_through_the_desk_and_answer_at_once() {
+    let desk = Arc::new(FakeDesk::ending(EscalationEnd::WaitEnded));
+    let tools = tools(Some(desk.clone()));
+    let definitions = tools.definitions();
+    let of = |name: &str| definitions.iter().find(|d| d["name"] == name).cloned().unwrap();
+    assert_eq!(of(NOTIFY_TOOL)["description"], NOTIFY_DESCRIPTION);
+    assert_eq!(of(FOLLOW_UP_TOOL)["description"], FOLLOW_UP_DESCRIPTION);
+    assert_eq!(of(NOTIFY_TOOL)["inputSchema"]["properties"]["text"]["maxLength"], 2000);
+    assert_eq!(of(FOLLOW_UP_TOOL)["inputSchema"]["properties"]["title"]["maxLength"], 120);
+    let note = &of(NOTIFY_TOOL)["inputSchema"];
+    assert_eq!(note["additionalProperties"], false);
+    assert_eq!(note["required"], json!(["level", "text"]));
+    assert_eq!(note["properties"]["level"]["enum"], json!(["info", "warning"]));
+    let follow = &of(FOLLOW_UP_TOOL)["inputSchema"];
+    assert_eq!(follow["additionalProperties"], false);
+    assert_eq!(follow["required"], json!(["kind", "title", "description", "reason"]));
+    assert_eq!(follow["properties"]["kind"]["enum"], json!(["task", "defect"]));
+    assert_eq!(follow["properties"]["description"]["maxLength"], 4000);
+    assert_eq!(follow["properties"]["reason"]["maxLength"], 1000);
+    let call = tools
+        .call(NOTIFY_TOOL, json!({ "level": "warning", "text": "  Line one\nLine two " }))
+        .unwrap();
+    assert!(matches!(call, ToolCall::Ready(_)), "it never waits");
+    assert_eq!(block_on(call), ToolAnswer::Data(json!({ "id": "n1" })));
+    assert_eq!(
+        desk.notes.lock().unwrap()[0],
+        (NoteLevel::Warning, "Line one\nLine two".to_string())
+    );
+    let call = tools
+        .call(
+            FOLLOW_UP_TOOL,
+            json!({ "kind": "defect", "title": " Fix the cache ", "description": "Do it.", "reason": "Not in scope." }),
+        )
+        .unwrap();
+    assert_eq!(block_on(call), ToolAnswer::Data(json!({ "id": "f1" })));
+    let recorded = desk.follow_ups.lock().unwrap()[0].clone();
+    assert_eq!(
+        (recorded.kind, recorded.title.as_str()),
+        (FollowUpKindArg::Defect, "Fix the cache")
+    );
+}
+
+// NAT-FR-CZYN, PFU-FR-CEAH: a call that breaks a rule is refused with the
+// field at fault, records nothing, and is logged by the desk.
+#[test]
+fn notify_and_follow_up_refuse_what_breaks_a_rule() {
+    let desk = Arc::new(FakeDesk::ending(EscalationEnd::WaitEnded));
+    let tools = tools(Some(desk.clone()));
+    let follow = |kind: &str, title: &str, description: &str, reason: &str| json!({ "kind": kind, "title": title, "description": description, "reason": reason });
+    let long = |n: usize| "x".repeat(n);
+    let cases = [
+        (NOTIFY_TOOL, json!({ "level": "loud", "text": "T" }), "`level` must be"),
+        (NOTIFY_TOOL, json!({ "level": "info", "text": 5 }), "invalid type"),
+        (NOTIFY_TOOL, json!({ "text": "T" }), "missing field `level`"),
+        (NOTIFY_TOOL, json!({ "level": "info", "text": "  " }), "`text` is blank"),
+        (NOTIFY_TOOL, json!({ "level": "info", "text": long(2001) }), "`text` is longer than 2000"),
+        (NOTIFY_TOOL, json!({ "level": "info", "text": "a\u{7}b" }), "`text` holds a control"),
+        (NOTIFY_TOOL, json!({ "level": "info", "text": "T", "extra": 1 }), "extra"),
+        (FOLLOW_UP_TOOL, follow("task", "a\nb", "d", "r"), "`title` holds a control"),
+        (FOLLOW_UP_TOOL, follow("task", &long(121), "d", "r"), "`title` is longer than 120"),
+        (FOLLOW_UP_TOOL, follow("task", " ", "d", "r"), "`title` is blank"),
+        (FOLLOW_UP_TOOL, follow("task", "t", "", "r"), "`description` is blank"),
+        (
+            FOLLOW_UP_TOOL,
+            follow("task", "t", &long(4001), "r"),
+            "`description` is longer than 4000",
+        ),
+        (FOLLOW_UP_TOOL, follow("task", "t", "d", &long(1001)), "`reason` is longer than 1000"),
+        (
+            FOLLOW_UP_TOOL,
+            json!({ "kind": "task", "title": "t", "description": "d" }),
+            "missing field `reason`",
+        ),
+        (FOLLOW_UP_TOOL, follow("idea", "t", "d", "r"), "`kind` must be"),
+    ];
+    for (tool, arguments, field) in cases {
+        let ToolAnswer::Refused(text) = block_on(tools.call(tool, arguments.clone()).unwrap())
+        else {
+            panic!("{tool} refuses {arguments}")
+        };
+        assert!(text.contains(field), "{tool}: `{text}` names `{field}`");
+    }
+    assert!(desk.notes.lock().unwrap().is_empty());
+    assert!(desk.follow_ups.lock().unwrap().is_empty());
+    assert_eq!(desk.refused.lock().unwrap().len(), 15);
+}
+
+// NAT-FR-BXPS, PFU-FR-LYAB, PFU-FR-HCVO: a tab and a line break are kept, and a
+// CRLF line break reads as one line break; a title takes neither.
+#[test]
+fn a_tab_and_a_crlf_line_break_are_kept_as_text() {
+    let (_, text) = read_note(json!({ "level": "info", "text": "a\tb\r\nc" })).unwrap();
+    assert_eq!(text, "a\tb\nc");
+    let follow_up = read_follow_up(json!({
+        "kind": "task", "title": "t", "description": "x\r\n\ty", "reason": "r\tq"
+    }))
+    .unwrap();
+    assert_eq!((follow_up.description.as_str(), follow_up.reason.as_str()), ("x\n\ty", "r\tq"));
+    assert!(read_follow_up(
+        json!({ "kind": "task", "title": "a\tb", "description": "d", "reason": "r" })
+    )
+    .is_err());
+    assert!(read_note(json!({ "level": "info", "text": "a\rb" })).is_err(), "a lone CR is refused");
 }

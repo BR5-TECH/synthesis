@@ -30,6 +30,9 @@ export type StageReason =
   /** GOB-FR-BTXN: the other backward move — the author continued a run that
    * had come to rest, so it goes back to the queue. */
   | "blocked_retry"
+  /** GOB-FR-BTXN: a branch moved in the review or at the apply of a merge run,
+   * so the merge restarted. */
+  | "merge_restarted"
   | "finished"
   | "ended";
 

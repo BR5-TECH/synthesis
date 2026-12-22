@@ -79,13 +79,14 @@ import { ChecksNotPassedRest } from "./checksRest";
 import { PlanRestNotice } from "./planRest";
 import { RunEscalationForm } from "./escalation";
 import { EscalationsLog } from "./escalationsLog";
-import { MergePublication, MergeResult } from "./merge";
+import { MergePublication, MergeRestartLine, MergeResult } from "./merge";
 import { RunPathLists } from "./changeSet";
 import { ConflictsLedger } from "./conflictsLedger";
 import type { MergeStep } from "./passStrip";
 import { ProgressLine } from "./progressLine";
 import { PrSummaryResult } from "./prSummary";
 import { ProofLine } from "./proofLine";
+import { RunNotes } from "./runNotes";
 import { RunSteering } from "./runSteering";
 import { RunTimeline } from "./runTimeline";
 
@@ -248,6 +249,17 @@ export function RunRegion({
       {escalationAside}
     </>
   );
+  // GRU-FR-LKDU / GRU-FR-HFOJ: the agent notes and the follow-ups stand above
+  // the Escalations log. Keyed by run, so no refusal or open description goes
+  // from one run to the next.
+  const notes = (
+    <RunNotes
+      key={`notes:${run.id}`}
+      run={run}
+      onChanged={onAnswered}
+      onOpenDraft={onOpenDraft}
+    />
+  );
   // GRU-FR-NQLG: keyed by run, so another run starts collapsed.
   const decisions = <EscalationsLog key={`escalations:${run.id}`} run={run} />;
   const end = (
@@ -301,6 +313,7 @@ export function RunRegion({
       )}
       {/* GRU-FR-NWEC: the publication choice a merge run holds. */}
       <MergePublication run={run} />
+      <MergeRestartLine run={run} />
       {/* GRU-FR-PFBY: a queued direct run whose pinned branch is not checked
           out says which branch it waits for. */}
       {targetHoldStatement(run) && (
@@ -487,18 +500,15 @@ export function RunRegion({
           onActivateStage={onActivateStage}
           mergeStep={mergeStep}
           reviewProfile={reviewProfile}
-          between={
-            <>
-              {steering}
-              {escalation}
-            </>
-          }
+          between={steering}
+          question={escalation}
           side={
             <>
               <RunPathLists run={run} />
-              {decisions}
+              {notes}
             </>
           }
+          escalations={decisions}
           // GRU-FR-PXCW / GRU-FR-HZLV: the tasks and the checks of an apply run.
           workDetail={
             phase === "apply" ? (
@@ -525,6 +535,7 @@ export function RunRegion({
           />
           {/* GRU-FR-AQKZ: a PR summary run shows no change set. */}
           {!summaryRun && <RunPathLists run={run} />}
+          {notes}
           {decisions}
           {end}
         </>

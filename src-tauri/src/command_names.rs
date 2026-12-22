@@ -223,6 +223,8 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "get_draft_graduation",
     "answer_graduation_escalation",
     "answer_graduation_permission",
+    "acknowledge_agent_note",
+    "decide_follow_up",
     "steer_graduation_turn",
     "withdraw_graduation_steering",
     "continue_graduation_run",

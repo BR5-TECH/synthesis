@@ -126,7 +126,7 @@ export function inboxItem(id: string, kind: InboxItem["kind"], extra: Partial<In
       ? "blocks_work"
       : kind === "merge"
         ? "merges"
-        : kind === "hld_gaps"
+        : kind === "hld_gaps" || kind === "agent_note"
           ? "reminders"
           : "approvals";
   return {

@@ -57,6 +57,19 @@ pub(super) fn capture(
     stream_oid: git2::Oid,
     run_id: &str,
 ) -> Result<Snapshot, String> {
+    let snapshot = build(main, base_oid, stream_oid)?;
+    // Last, so a capture that failed above leaves no ref behind.
+    main.reference(&snapshot_ref(run_id), snapshot.commit, true, "merge snapshot")
+        .map_err(|e| e.to_string())?;
+    Ok(snapshot)
+}
+
+/// The snapshot commit of two pinned tips, which no ref keeps yet.
+pub(super) fn build(
+    main: &git2::Repository,
+    base_oid: git2::Oid,
+    stream_oid: git2::Oid,
+) -> Result<Snapshot, String> {
     let base_commit = main.find_commit(base_oid).map_err(|e| e.to_string())?;
     let stream_commit = main.find_commit(stream_oid).map_err(|e| e.to_string())?;
     let merge_base = main.merge_base(base_oid, stream_oid).map_err(|e| e.to_string())?;
@@ -134,10 +147,6 @@ pub(super) fn capture(
     changed_paths.extend(unresolved_paths.iter().cloned());
     changed_paths.sort();
     changed_paths.dedup();
-
-    // Last, so a capture that failed above leaves no ref behind.
-    main.reference(&snapshot_ref(run_id), commit, true, "merge snapshot")
-        .map_err(|e| e.to_string())?;
 
     Ok(Snapshot { commit, merge_base, changed_paths, unresolved_paths, conflicts })
 }

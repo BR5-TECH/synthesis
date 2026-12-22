@@ -75,7 +75,7 @@ fn each_of_the_four_instructions_carries_the_milestone_block() {
     }
 }
 
-/// GRL-FR-QQRS, GRL-FR-SCQQ, GRL-FR-APTJ — each of the four instructions carries the author
+/// GRL-FR-QQRS, GRL-FR-SCQQ, GRL-FR-APTJ, GRL-FR-HNBX — each of the four instructions carries the author
 /// block after the milestone block: the tool form in place of `escalation_required`, one call with
 /// every question, the two answers, `read_decisions`, and the fallback where the tools are absent.
 #[test]
@@ -95,6 +95,12 @@ fn each_of_the_four_instructions_carries_the_author_block() {
             "`read_decisions`",
             "after your turn started",
             "not in your tool set, escalate as the response contract says",
+            // GRL-FR-HNBX: the two tools that do not wait.
+            "`notify_author`",
+            "`propose_follow_up`",
+            "Do not do that work in your turn",
+            "Neither call waits",
+            "Progress goes into the milestones",
         ] {
             assert!(block.contains(needed), "{name} author block lacks `{needed}`");
         }

@@ -95,7 +95,7 @@ The Factory orchestrator is the deterministic code in the core that decides when
 ### In-process
 - `record_queue_proposal(proposal)` → `proposal_id`: FOR-FR-STSU. Called by `../tools/FTL-factory-tools.md` only.
 - `record_hld_review(item_ids)` → `()`: FOR-FR-ZNDW. Called by `RCN-reconcile.md`.
-- `record_unpublished_change_request(feature_id, draft_id)` → `()`: FOR-FR-KZHC. Called by `MPR-map-plan-proposals.md` only.
+- `record_unpublished_change_request(feature_id, draft_id)` → `()`: FOR-FR-KZHC. Called by `MPR-map-plan-proposals.md` and `RNF-run-notes-and-follow-ups.md` alone.
 
 ### Events
 - `"factory changed"` — payload `{ revision }` (FOR-FR-MDXF).

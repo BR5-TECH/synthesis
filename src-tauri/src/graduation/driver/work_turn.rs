@@ -62,6 +62,17 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
 ) -> Step {
     let mut first = true;
     loop {
+        // GRD-FR-XHSE: a merge run checks its pinned tips before every dispatch.
+        // The check comes before the kind of the turn is read, because a restart
+        // closes an open check gate (GRD-FR-HYUN). `prepare` ends a cancelled
+        // loop, which restarts nothing.
+        if cancellation_reason(app, &run.id, cancellation).is_none() {
+            match merge_restart::check_tips(app, run, worktree, merge_restart::Phase::Work) {
+                merge_restart::Tips::Stand => {}
+                merge_restart::Tips::Restarted => first = true,
+                merge_restart::Tips::Stopped => return Step::Stop,
+            }
+        }
         let kind = next_kind(run);
         let Some(turn) = prepare(app, run, worktree, cancellation, kind, first) else {
             return Step::Stop;
@@ -76,6 +87,10 @@ pub(super) async fn work_turn<R: tauri::Runtime>(
             match execute_step(app, run, turn, cancellation, dispatch, resumed).await {
                 Corrected::Settle(outcome, bound) => (*outcome, bound),
                 Corrected::Stopped => return Step::Stop,
+                Corrected::Restarted => {
+                    first = true;
+                    continue;
+                }
             };
         // OPU-FR-QKLX: a plan correction turn records no ordinary escalation.
         let escalations = kind != TurnKind::Plan(PlanCorrectionStep::Plan);
@@ -183,10 +198,6 @@ fn prepare<'a, R: tauri::Runtime>(
     // GRL-FR-WCZE: a cancelled loop composes no turn, the first one included.
     if let Some(reason) = cancellation_reason(app, &run.id, cancellation) {
         abandon(app, run, worktree, Stop::of_reason(reason));
-        return None;
-    }
-    // GRD-FR-XHSE: a merge run checks its pinned tips before every dispatch.
-    if merge_drive::moved(app, run) {
         return None;
     }
     let settings = settings_for_dispatch(app, run, phases::PART_WORK);
@@ -347,6 +358,13 @@ async fn execute_step<R: tauri::Runtime>(
     // GXD-FR-XPUR: the answers of an escalation go into a fresh work turn, so
     // the session the checkpoint holds is not asked for again.
     run.checkpoint.resume = None;
+    // GRD-FR-XHSE: the fresh turn is a dispatch of its own.
+    match merge_restart::check_tips(app, run, retry.execution_directory, merge_restart::Phase::Work)
+    {
+        merge_restart::Tips::Stand => {}
+        merge_restart::Tips::Restarted => return Corrected::Restarted,
+        merge_restart::Tips::Stopped => return Corrected::Stopped,
+    }
     let settings = settings_for_dispatch(app, run, phases::PART_WORK);
     retry.bound = settings.turn_bound(run.turn_time_used_ms);
     corrections::execute_with_correction(app, run, retry, cancellation, dispatch).await

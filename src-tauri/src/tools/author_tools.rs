@@ -30,6 +30,32 @@ use crate::tools::milestone_tool::MilestoneTools;
 pub const ESCALATE_TOOL: &str = "escalate_to_user";
 /// RDC-FR-CQJV: the name of the read decisions tool.
 pub const READ_DECISIONS_TOOL: &str = "read_decisions";
+/// NAT-FR-NERY: the name of the notify author tool.
+pub const NOTIFY_TOOL: &str = "notify_author";
+/// PFU-FR-WDYB: the name of the propose follow-up tool.
+pub const FOLLOW_UP_TOOL: &str = "propose_follow_up";
+
+/// NAT contract surface: the description of `notify_author`.
+pub const NOTIFY_DESCRIPTION: &str = "Tell the author something they must know that is not a question: for example a defect you found outside your task, a test you skipped and why, or a risk in code next to your change. Use the level warning for what the author must act on, and info for the rest. The call does not wait and changes nothing about the run. Do not use it to report progress: the milestone list does that. To ask the author something, use escalate_to_user.";
+
+/// PFU contract surface: the description of `propose_follow_up`.
+pub const FOLLOW_UP_DESCRIPTION: &str = "Propose work that is out of the scope of your task: a task that your change makes necessary, or a defect you found. Do not do that work now. Give a short title, a description that a later run can use as its prompt, and the reason why it is not part of this task. The author accepts the proposal as a new change, or dismisses it. The call does not wait and changes nothing about the run.";
+
+/// NAT-FR-WOXR: the refusal past the note limit of a turn.
+pub const NOTE_LIMIT_TEXT: &str =
+    "The turn has given 20 notes, which is the limit. Put what is left in your answer.";
+/// PFU-FR-OBWT: the refusal past the follow-up limit of a turn.
+pub const FOLLOW_UP_LIMIT_TEXT: &str =
+    "The turn has proposed 10 follow-ups, which is the limit. Put what is left in your answer.";
+
+/// NAT-FR-BXPS, PFU-FR-LYAB: the text limits, in characters.
+pub const NOTE_TEXT_LIMIT: usize = 2000;
+pub const FOLLOW_UP_TITLE_LIMIT: usize = 120;
+pub const FOLLOW_UP_DESCRIPTION_LIMIT: usize = 4000;
+pub const FOLLOW_UP_REASON_LIMIT: usize = 1000;
+/// RNF-FR-TJVW: the limits of one turn.
+pub const NOTES_PER_TURN: usize = 20;
+pub const FOLLOW_UPS_PER_TURN: usize = 10;
 
 /// ESU contract surface: the description of the tool form.
 pub const ESCALATE_DESCRIPTION: &str = "Ask the author what only they can decide, while your turn runs. Give the reason and every question you are stuck on, 1 to 8, each with up to 3 proposed responses. The call waits for the author for a limited time. When it answers with answered true, continue your work with the answers. When it answers with answered false, stop your work and end your turn at once: the application keeps your questions, and your session continues with the answers when the author gives them. Ask once: a second call while a question waits is refused.";
@@ -166,12 +192,119 @@ pub trait AuthorDesk: Send + Sync {
     /// where the run cannot be read (RDC-FR-RMOT).
     fn read_decisions(&self) -> Option<DecisionsView>;
 
+    /// NAT-FR-BZUF: record one note. `Err` holds the refusal text.
+    fn notify(&self, level: NoteLevel, text: String) -> Result<String, String>;
+
+    /// PFU-FR-CIBH: record one follow-up. `Err` holds the refusal text.
+    fn propose_follow_up(&self, follow_up: FollowUpArgs) -> Result<String, String>;
+
     /// RDC-FR-PJGB / ESU-FR-JNMP: a call was refused before it reached the
     /// desk. The desk logs it with the run id.
     fn refused(&self, tool: &str);
 
     /// EAC-FR-MSFR: the clock of the waits of this turn.
     fn clock(&self) -> &WaitClock;
+}
+
+/// NAT-FR-BXPS: the level of a note.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoteLevel {
+    Info,
+    Warning,
+}
+
+/// NAT contract surface: the arguments of `notify_author`, with the level
+/// read as text so a refusal names the field (NAT-FR-CZYN).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NotifyArgs {
+    level: String,
+    text: String,
+}
+
+/// The arguments of `propose_follow_up` as they arrive, with the kind read
+/// as text so a refusal names the field (PFU-FR-CEAH).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawFollowUpArgs {
+    kind: String,
+    title: String,
+    description: String,
+    reason: String,
+}
+
+/// PFU-FR-LYAB: the kind of a follow-up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FollowUpKindArg {
+    Task,
+    Defect,
+}
+
+/// PFU contract surface: the arguments of `propose_follow_up`, checked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FollowUpArgs {
+    pub kind: FollowUpKindArg,
+    pub title: String,
+    pub description: String,
+    pub reason: String,
+}
+
+/// NAT-FR-BXPS, PFU-FR-LYAB, PFU-FR-HCVO: a text trimmed, not blank, within
+/// `limit` characters, and with no control character but a line break or a
+/// tab where `lines` allows them. A CRLF line break reads as one line break.
+/// `Err` names the field and the rule.
+fn checked_text(field: &str, text: &str, limit: usize, lines: bool) -> Result<String, String> {
+    let joined = if lines { text.replace("\r\n", "\n") } else { text.to_string() };
+    let text = joined.trim();
+    if text.is_empty() {
+        return Err(format!("The field `{field}` is blank. Write what it must say."));
+    }
+    if text.chars().count() > limit {
+        return Err(format!(
+            "The field `{field}` is longer than {limit} characters, which is its limit. Say it more briefly."
+        ));
+    }
+    if text.chars().any(|c| c.is_control() && !(lines && (c == '\n' || c == '\t'))) {
+        let allowed = if lines { " other than a line break or a tab" } else { "" };
+        return Err(format!("The field `{field}` holds a control character{allowed}. Remove it."));
+    }
+    Ok(text.to_string())
+}
+
+/// NAT-FR-BXPS / NAT-FR-CZYN: the level and the text of a call, or the refusal.
+pub fn read_note(arguments: Value) -> Result<(NoteLevel, String), String> {
+    let args: NotifyArgs = serde_json::from_value(arguments).map_err(|error| {
+        format!("The notify_author arguments could not be read: {error}. Give `level` (info or warning) and `text`, and no other field.")
+    })?;
+    let level = match args.level.as_str() {
+        "info" => NoteLevel::Info,
+        "warning" => NoteLevel::Warning,
+        _ => return Err("The field `level` must be `info` or `warning`.".to_string()),
+    };
+    Ok((level, checked_text("text", &args.text, NOTE_TEXT_LIMIT, true)?))
+}
+
+/// PFU-FR-LYAB / PFU-FR-CEAH: the checked follow-up of a call, or the refusal.
+pub fn read_follow_up(arguments: Value) -> Result<FollowUpArgs, String> {
+    let args: RawFollowUpArgs = serde_json::from_value(arguments).map_err(|error| {
+        format!("The propose_follow_up arguments could not be read: {error}. Give `kind` (task or defect), `title`, `description`, and `reason`, and no other field.")
+    })?;
+    let kind = match args.kind.as_str() {
+        "task" => FollowUpKindArg::Task,
+        "defect" => FollowUpKindArg::Defect,
+        _ => return Err("The field `kind` must be `task` or `defect`.".to_string()),
+    };
+    Ok(FollowUpArgs {
+        kind,
+        title: checked_text("title", &args.title, FOLLOW_UP_TITLE_LIMIT, false)?,
+        description: checked_text(
+            "description",
+            &args.description,
+            FOLLOW_UP_DESCRIPTION_LIMIT,
+            true,
+        )?,
+        reason: checked_text("reason", &args.reason, FOLLOW_UP_REASON_LIMIT, true)?,
+    })
 }
 
 /// The arguments of the tool form, read strictly: the served schema sets
@@ -301,6 +434,24 @@ pub fn escalation_answer(end: EscalationEnd) -> ToolAnswer {
     }
 }
 
+/// NAT-FR-BZUF, PFU-FR-CIBH: the answer `{ id }` of a recorded entry, at
+/// once. A refusal of the arguments is logged by the desk; a refusal of the
+/// desk reaches the agent as it is.
+fn recorded(
+    desk: &Arc<dyn AuthorDesk>,
+    tool: &str,
+    read: Result<Result<String, String>, String>,
+) -> ToolCall {
+    match read {
+        Err(refusal) => {
+            desk.refused(tool);
+            ToolAnswer::Refused(refusal).into()
+        }
+        Ok(Err(refusal)) => ToolAnswer::Refused(refusal).into(),
+        Ok(Ok(id)) => ToolAnswer::Data(json!({ "id": id })).into(),
+    }
+}
+
 /// EAC-FR-MSFR: ends the wait of the clock when dropped.
 struct EndOnDrop(Arc<dyn AuthorDesk>);
 
@@ -364,6 +515,34 @@ impl ServedTools for LaunchTools {
                 "inputSchema": escalate_schema(),
             }));
             definitions.push(json!({
+                "name": NOTIFY_TOOL,
+                "description": NOTIFY_DESCRIPTION,
+                "inputSchema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["level", "text"],
+                    "properties": {
+                        "level": { "type": "string", "enum": ["info", "warning"] },
+                        "text": { "type": "string", "maxLength": NOTE_TEXT_LIMIT }
+                    }
+                },
+            }));
+            definitions.push(json!({
+                "name": FOLLOW_UP_TOOL,
+                "description": FOLLOW_UP_DESCRIPTION,
+                "inputSchema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["kind", "title", "description", "reason"],
+                    "properties": {
+                        "kind": { "type": "string", "enum": ["task", "defect"] },
+                        "title": { "type": "string", "maxLength": FOLLOW_UP_TITLE_LIMIT },
+                        "description": { "type": "string", "maxLength": FOLLOW_UP_DESCRIPTION_LIMIT },
+                        "reason": { "type": "string", "maxLength": FOLLOW_UP_REASON_LIMIT }
+                    }
+                },
+            }));
+            definitions.push(json!({
                 "name": READ_DECISIONS_TOOL,
                 "description": READ_DECISIONS_DESCRIPTION,
                 "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
@@ -376,6 +555,16 @@ impl ServedTools for LaunchTools {
         match (name, self.desk.as_ref()) {
             (ESCALATE_TOOL, Some(desk)) => Some(self.escalate(desk, arguments)),
             (READ_DECISIONS_TOOL, Some(desk)) => Some(self.read_decisions(desk, arguments).into()),
+            (NOTIFY_TOOL, Some(desk)) => Some(recorded(
+                desk,
+                NOTIFY_TOOL,
+                read_note(arguments).map(|(level, text)| desk.notify(level, text)),
+            )),
+            (FOLLOW_UP_TOOL, Some(desk)) => Some(recorded(
+                desk,
+                FOLLOW_UP_TOOL,
+                read_follow_up(arguments).map(|follow_up| desk.propose_follow_up(follow_up)),
+            )),
             _ => self.milestones.call(name, arguments),
         }
     }

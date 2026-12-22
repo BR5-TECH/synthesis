@@ -1,0 +1,334 @@
+//! The agent notes and the follow-ups of a run (`RNF-run-notes-and-follow-ups.md`).
+//!
+//! The loop holds its own copy of a run while a turn runs, and a command or a
+//! served tool changes the notes at the same time. So this process holds the
+//! notes and the follow-ups of each run it has touched, as `steering` holds the
+//! steering log, and every write of the run takes them from here (`overlay`).
+//! No copy then drops a note or brings back an old state (RNF-FR-MGHE).
+
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+
+use super::*;
+
+/// RNF-FR-SNBO: the note is not on the run.
+pub const ERR_UNKNOWN_NOTE: &str = "unknown_note";
+/// RNF-FR-DWOT: the follow-up is not on the run.
+pub const ERR_UNKNOWN_FOLLOW_UP: &str = "unknown_follow_up";
+/// RNF-FR-DWOT: the follow-up is decided already.
+pub const ERR_FOLLOW_UP_DECIDED: &str = "follow_up_decided";
+/// RNF-FR-SNBO, RNF-FR-DWOT: the run is not known.
+pub const ERR_RUN_NOT_FOUND: &str = "run_not_found";
+
+/// The notes and the follow-ups that this process holds for one run.
+#[derive(Clone, Default)]
+struct Held {
+    notes: Vec<AgentNote>,
+    follow_ups: Vec<FollowUp>,
+}
+
+static HELD: LazyLock<Mutex<HashMap<String, Held>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn held() -> std::sync::MutexGuard<'static, HashMap<String, Held>> {
+    HELD.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// RNF-FR-MGHE: give `run` the notes and the follow-ups that this process
+/// holds for it. The entry stays for the life of the process, also for a run
+/// that ended, because a read must never let go of a change that a command
+/// has made and not yet written (RNF-FR-BTXR).
+pub(super) fn overlay(run: &mut GraduationRun) {
+    let map = held();
+    let Some(entry) = map.get(&run.id) else { return };
+    run.agent_notes = entry.notes.clone();
+    run.follow_ups = entry.follow_ups.clone();
+}
+
+/// RNF-FR-DWOT: the follow-ups that a decision holds now, as `run:id`, so a
+/// second decision of the same follow-up is refused before it creates
+/// anything.
+static DECIDING: LazyLock<Mutex<std::collections::HashSet<String>>> =
+    LazyLock::new(|| Mutex::new(std::collections::HashSet::new()));
+
+/// Lets go of the claim of one decision when dropped.
+struct Claim(String);
+
+impl Claim {
+    fn take(run_id: &str, follow_up_id: &str) -> Option<Claim> {
+        let key = format!("{run_id}:{follow_up_id}");
+        let mut deciding = DECIDING.lock().unwrap_or_else(|e| e.into_inner());
+        deciding.insert(key.clone()).then_some(Claim(key))
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        DECIDING.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.0);
+    }
+}
+
+/// Change the entries of `run_id` under the hold of this process, seeded from
+/// the stored record where the process holds none. The stored record is read
+/// before the hold, because a read overlays and takes the hold itself.
+fn change<R: tauri::Runtime, T>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    op: &str,
+    act: impl FnOnce(&mut Held) -> Result<T, String>,
+) -> Result<T, String> {
+    let stored = runs::load_run(app, run_id).map_err(|_| ERR_RUN_NOT_FOUND.to_string())?;
+    let (answer, before) = {
+        let mut map = held();
+        let entry = map.entry(run_id.to_string()).or_insert_with(|| Held {
+            notes: stored.agent_notes.clone(),
+            follow_ups: stored.follow_ups.clone(),
+        });
+        let before = entry.clone();
+        (act(entry)?, before)
+    };
+    // RNF-FR-MGHE / RNF-FR-OEPU: durable before the caller answers; the write
+    // emits "graduation run changed". A write that fails takes the change back,
+    // so the process holds nothing that the record does not.
+    if let Err(error) = runs::save_live_fields(app, run_id, op) {
+        held().insert(run_id.to_string(), before);
+        return Err(error);
+    }
+    Ok(answer)
+}
+
+/// The next id of a list whose ids are `<prefix><n>` (RNF-FR-HNES).
+fn next_id<'a>(prefix: &str, ids: impl Iterator<Item = &'a str>) -> String {
+    let last = ids.filter_map(|id| id.strip_prefix(prefix)?.parse::<u64>().ok()).max();
+    format!("{prefix}{}", last.unwrap_or(0) + 1)
+}
+
+/// RNF-FR-MJFJ: record one note of a run agent.
+pub fn record_agent_note<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    level: AgentNoteLevel,
+    text: String,
+    turn_kind: &str,
+    pass: u32,
+) -> Result<AgentNote, String> {
+    let note = change(app, run_id, "record_agent_note", |held| {
+        let note = AgentNote {
+            id: next_id("n", held.notes.iter().map(|n| n.id.as_str())),
+            level,
+            text,
+            turn_kind: turn_kind.to_string(),
+            pass,
+            at: crate::notes::now_rfc3339(),
+            state: AgentNoteState::New,
+            acknowledged_at: None,
+        };
+        held.notes.push(note.clone());
+        Ok(note)
+    });
+    log_entry(app, run_id, note.as_ref().map(|n| n.id.as_str()), "note", level.as_str(), &note);
+    note
+}
+
+/// The arguments of one follow-up (PFU-FR-LYAB), already checked.
+pub struct FollowUpInput {
+    pub kind: FollowUpKind,
+    pub title: String,
+    pub description: String,
+    pub reason: String,
+}
+
+/// RNF-FR-MJFJ: record one follow-up of a run agent.
+pub fn record_follow_up<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    input: FollowUpInput,
+    turn_kind: &str,
+    pass: u32,
+) -> Result<FollowUp, String> {
+    let kind = input.kind;
+    let follow_up = change(app, run_id, "record_follow_up", |held| {
+        let follow_up = FollowUp {
+            id: next_id("f", held.follow_ups.iter().map(|f| f.id.as_str())),
+            kind: input.kind,
+            title: input.title,
+            description: input.description,
+            reason: input.reason,
+            turn_kind: turn_kind.to_string(),
+            pass,
+            at: crate::notes::now_rfc3339(),
+            state: FollowUpState::Proposed,
+            decided_at: None,
+            draft_id: None,
+            change_request_feature_id: None,
+        };
+        held.follow_ups.push(follow_up.clone());
+        Ok(follow_up)
+    });
+    let id = follow_up.as_ref().map(|f| f.id.as_str());
+    log_entry(app, run_id, id, "follow_up", kind.as_str(), &follow_up);
+    follow_up
+}
+
+/// RNF-FR-ZODV, NAT-FR-RIGL, PFU-FR-DLHJ: the record of an appended note or
+/// follow-up, with the tool that made it; no text.
+fn log_entry<R: tauri::Runtime, T>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    id: Result<&str, &String>,
+    what: &str,
+    kind: &str,
+    outcome: &Result<T, String>,
+) {
+    let fields = log_fields! {
+        "run_id" => run_id,
+        "id" => id.ok().unwrap_or_default(),
+        "entry" => what,
+        "tool" => if what == "note" { "notify_author" } else { "propose_follow_up" },
+        "kind" => kind,
+        "outcome" => match outcome { Ok(_) => "recorded", Err(error) => error.as_str() },
+    };
+    if outcome.is_ok() {
+        logging::log_info(
+            app,
+            &BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "graduation recorded an agent entry",
+            fields,
+        );
+    } else {
+        logging::log_warn(
+            app,
+            &BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "graduation did not record an agent entry",
+            fields,
+        );
+    }
+}
+
+/// RNF-FR-ZODV: the record of a command; no text.
+fn log_command<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    operation: &str,
+    run_id: &str,
+    id: &str,
+    outcome: &str,
+) {
+    let fields = log_fields! { "run_id" => run_id, "id" => id, "operation" => operation, "outcome" => outcome };
+    if outcome == "done" {
+        logging::log_info(app, &BUFFER, &[Domain::Backend], "graduation run entry decided", fields);
+    } else {
+        logging::log_warn(app, &BUFFER, &[Domain::Backend], "graduation run entry refused", fields);
+    }
+}
+
+/// RNF-FR-SNBO: acknowledge one note.
+pub(super) fn acknowledge_note_impl<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    note_id: &str,
+) -> Result<GraduationRun, String> {
+    let done = change(app, run_id, "acknowledge_agent_note", |held| {
+        let note = held
+            .notes
+            .iter_mut()
+            .find(|n| n.id == note_id)
+            .ok_or_else(|| ERR_UNKNOWN_NOTE.to_string())?;
+        if note.state == AgentNoteState::New {
+            note.state = AgentNoteState::Acknowledged;
+            note.acknowledged_at = Some(crate::notes::now_rfc3339());
+        }
+        Ok(())
+    });
+    let outcome = done.as_ref().err().map(String::as_str).unwrap_or("done");
+    log_command(app, "acknowledge_agent_note", run_id, note_id, outcome);
+    done?;
+    runs::load_run(app, run_id)
+}
+
+/// What an accept made, for the follow-up that records it (RNF-FR-OBWT,
+/// RNF-FR-GWOJ).
+pub struct Accepted {
+    pub draft_id: String,
+    pub change_request_feature_id: Option<String>,
+}
+
+/// RNF-FR-DWOT, RNF-FR-WOXR, RNF-FR-OBWT: decide one follow-up. `accept` calls
+/// `create` with the follow-up, which makes the draft and the change request.
+pub(super) fn decide_follow_up_impl<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    follow_up_id: &str,
+    decision: FollowUpDecision,
+    create: impl FnOnce(&FollowUp) -> Result<Accepted, String>,
+    discard: impl FnOnce(&Accepted),
+) -> Result<GraduationRun, String> {
+    // One decision at a time for one follow-up, so two accepts never create
+    // two drafts.
+    let Some(_claim) = Claim::take(run_id, follow_up_id) else {
+        log_command(app, "decide_follow_up", run_id, follow_up_id, ERR_FOLLOW_UP_DECIDED);
+        return Err(ERR_FOLLOW_UP_DECIDED.to_string());
+    };
+    // The follow-up is checked before anything is created, so a refusal
+    // creates no draft.
+    let pending = {
+        let stored = runs::load_run(app, run_id).map_err(|_| ERR_RUN_NOT_FOUND.to_string());
+        stored.and_then(|run| {
+            let found = run.follow_ups.iter().find(|f| f.id == follow_up_id).cloned();
+            match found {
+                None => Err(ERR_UNKNOWN_FOLLOW_UP.to_string()),
+                Some(f) if f.state != FollowUpState::Proposed => {
+                    Err(ERR_FOLLOW_UP_DECIDED.to_string())
+                }
+                Some(f) => Ok(f),
+            }
+        })
+    };
+    let follow_up = match pending {
+        Ok(follow_up) => follow_up,
+        Err(error) => {
+            log_command(app, "decide_follow_up", run_id, follow_up_id, &error);
+            return Err(error);
+        }
+    };
+    let accepted = match decision {
+        FollowUpDecision::Dismiss => None,
+        FollowUpDecision::Accept => match create(&follow_up) {
+            Ok(accepted) => Some(accepted),
+            Err(error) => {
+                log_command(app, "decide_follow_up", run_id, follow_up_id, "draft_not_created");
+                return Err(error);
+            }
+        },
+    };
+    let done = change(app, run_id, "decide_follow_up", |held| {
+        let entry = held
+            .follow_ups
+            .iter_mut()
+            .find(|f| f.id == follow_up_id)
+            .ok_or_else(|| ERR_UNKNOWN_FOLLOW_UP.to_string())?;
+        if entry.state != FollowUpState::Proposed {
+            return Err(ERR_FOLLOW_UP_DECIDED.to_string());
+        }
+        entry.decided_at = Some(crate::notes::now_rfc3339());
+        match &accepted {
+            None => entry.state = FollowUpState::Dismissed,
+            Some(accepted) => {
+                entry.state = FollowUpState::Accepted;
+                entry.draft_id = Some(accepted.draft_id.clone());
+                entry.change_request_feature_id = accepted.change_request_feature_id.clone();
+            }
+        }
+        Ok(())
+    });
+    let outcome = done.as_ref().err().map(String::as_str).unwrap_or("done");
+    log_command(app, "decide_follow_up", run_id, follow_up_id, outcome);
+    if done.is_err() {
+        // RNF-FR-ALUP: a decision that is not recorded leaves no draft.
+        if let Some(accepted) = &accepted {
+            discard(accepted);
+        }
+    }
+    done?;
+    runs::load_run(app, run_id)
+}

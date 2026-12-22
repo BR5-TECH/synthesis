@@ -27,7 +27,13 @@ import { resetAgentRegistry } from "../../../state/agentRegistry";
 import { factoryColumn, patchDiscussionRail, resetDiscussionColumns } from "../../../state/discussionColumn";
 import { forgetEveryDraft, recallAnswer } from "../../../state/escalationDrafts";
 import { requestTabView, resetTabViewsForTest } from "../../../state/factoryTabRequests";
-import { configureFactoryShell, factoryTabId, resetFactoryTabsForTest, type FactoryShellRoutes } from "../../../state/factoryTabs";
+import {
+  configureFactoryShell,
+  factoryTabId,
+  openRunTab,
+  resetFactoryTabsForTest,
+  type FactoryShellRoutes,
+} from "../../../state/factoryTabs";
 import { resetToasts } from "../../../state/toasts";
 import { factoryState, hldIndex, item, PLAN_DOC, spend } from "../../../test/factoryFixtures";
 import { makeCallRow, makeLogRow, makeLogs, makeObservability, makeRowPage, makeRun } from "../../../test/graduationFixtures";
@@ -167,6 +173,15 @@ afterEach(cleanup);
 const target = (runId: string): FactoryTabTarget => ({ kind: "run", runId });
 const renderTab = (runId = "r1") => render(<FactoryTabView target={target(runId)} />);
 
+/** Lets every queued promise and the effects of their renders run. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 3; i += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+}
+
 describe("the rail", () => {
   it("FRT-FR-RMCU, FRT-FR-BJFY: the tab opens on its run, and its label names the task, and failed where it failed", async () => {
     renderTab("r1");
@@ -255,13 +270,17 @@ describe("the main column", () => {
     renderTab();
     expect(await screen.findByTestId("graduation-escalation")).toHaveTextContent("Where does the state live?");
     const aside = screen.getByTestId("frt-answer-aside");
+    // RTL-FR-HJEI, RTL-FR-WUSB: both stand in the card of the timeline.
+    const card = within(screen.getByTestId("run-timeline")).getByTestId("run-timeline-question");
+    expect(card).toContainElement(screen.getByTestId("graduation-escalation"));
+    expect(card.lastElementChild).toBe(aside);
     expect(aside).toHaveTextContent("The run continues from its checkpoint. Your answer is saved in the run record.");
     await userEvent.click(within(aside).getByRole("button", { name: /^Ask @/ }));
     expect(screen.getByTestId("frt-discussion")).toBeVisible();
     expect(calls("add_comment")).toHaveLength(0);
   });
 
-  it("FRT-FR-LNLO, GRU-FR-TWVA: a working run with an open tool-form escalation renders the answering surface under the pass strip", async () => {
+  it("FRT-FR-LNLO, GRU-FR-TWVA: a working run with an open tool-form escalation renders the answering surface in the run timeline", async () => {
     // GXD-FR-SDJY: the wait ended, so the escalation is open and not live, and
     // nothing here depends on the clock.
     runs[1] = makeRun("r2", "working", { escalation: { ...ESCALATION, route: "tool" } as never });
@@ -458,5 +477,74 @@ describe("the cost gate and the discussion", () => {
     await waitFor(() =>
       expect(calls("get_factory_discussion_context")).toContainEqual(expect.objectContaining({ target: { kind: "factory", surface: "failure", subject: "r3" } })),
     );
+  });
+});
+
+describe("an entry of the inbox", () => {
+  const NOTES = {
+    agentNotes: [
+      { id: "n1", level: "warning", text: "A risk.", turnKind: "work", pass: 1, at: "2026-12-20T09:00:00Z", state: "new" },
+    ],
+    followUps: [
+      {
+        id: "f1",
+        kind: "task",
+        title: "A task",
+        description: "d",
+        reason: "r",
+        turnKind: "work",
+        pass: 1,
+        at: "2026-12-20T09:00:00Z",
+        state: "proposed",
+      },
+    ],
+  };
+
+  it("INB-FR-XMNU: an open that names a note brings its row into view with the focus, and a later request moves it to a follow-up", async () => {
+    runs[1] = makeRun("r2", "working", NOTES as never);
+    openRunTab("r2", "run", "note:n1");
+    renderTab("r2");
+    const note = await screen.findByTestId("graduation-agent-note-n1");
+    await waitFor(() => expect(note).toHaveFocus());
+    act(() => openRunTab("r2", "run", "follow_up:f1"));
+    await waitFor(() => expect(screen.getByTestId("graduation-follow-up-f1")).toHaveFocus());
+    // A read of the run again moves the focus nowhere.
+    const reads = calls("list_graduation_queue").length;
+    const elsewhere = screen.getByTestId("graduation-agent-note-n1");
+    act(() => elsewhere.focus());
+    runs[1] = makeRun("r2", "working", {
+      ...NOTES,
+      agentNotes: [...NOTES.agentNotes, { ...NOTES.agentNotes[0], id: "n2", text: "Marker." }],
+    } as never);
+    act(() => emit("graduation-run-changed", { runId: "r2", state: "working" }));
+    await screen.findByTestId("graduation-agent-note-n2");
+    await settle();
+    expect(calls("list_graduation_queue").length).toBeGreaterThan(reads);
+    expect(elsewhere).toHaveFocus();
+  });
+
+  it("INB-FR-XMNU: a tab that holds an older read reads the run once more, and the new entry takes the focus", async () => {
+    renderTab("r2");
+    await screen.findByTestId("frt-region");
+    // The note comes after the tab read the run, with no run event.
+    runs[1] = makeRun("r2", "working", NOTES as never);
+    act(() => openRunTab("r2", "run", "note:n1"));
+    const note = await screen.findByTestId("graduation-agent-note-n1");
+    await waitFor(() => expect(note).toHaveFocus());
+  });
+
+  it("INB-FR-XMNU: an entry that the run does not hold after one more read ends the request, so a later read that adds it takes no focus", async () => {
+    openRunTab("r2", "run", "note:n1");
+    renderTab("r2");
+    await screen.findByTestId("frt-region");
+    // The read once more finds no entry either, and ends the request.
+    await waitFor(() => expect(calls("list_graduation_queue").length).toBeGreaterThanOrEqual(2));
+    await settle();
+    runs[1] = makeRun("r2", "working", NOTES as never);
+    act(() => emit("graduation-run-changed", { runId: "r2", state: "working" }));
+    const note = await screen.findByTestId("graduation-agent-note-n1");
+    // The effects of that render have run before the check.
+    await settle();
+    expect(note).not.toHaveFocus();
   });
 });

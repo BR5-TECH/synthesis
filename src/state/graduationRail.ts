@@ -7,7 +7,7 @@
  * already made.
  */
 
-import { conditionOf, holdsQueue, isTerminalRun } from "./graduation";
+import { conditionOf, holdsItsQueue, isTerminalRun } from "./graduation";
 import type { GraduationRun } from "../types";
 
 /** GRH-FR-WIMY: the four exclusive positions of the view selector. */
@@ -54,9 +54,7 @@ export function isArchived(run: GraduationRun): boolean {
  * (GRD-FR-BNTC).
  */
 export function holdsAStream(run: GraduationRun): boolean {
-  // GRD-FR-CCHK: a `failed` PR summary run holds its queue no more.
-  if (run.prSummary && run.state === "failed") return false;
-  return holdsQueue(run.state) || (run.state === "queued" && Boolean(run.dispatched));
+  return holdsItsQueue(run);
 }
 
 /**

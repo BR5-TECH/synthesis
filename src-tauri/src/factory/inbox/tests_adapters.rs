@@ -39,7 +39,11 @@ impl Fx {
             queue_proposals: &self.queue,
             now: "2026-12-20T00:00:00Z",
         };
-        assemble(&AdapterInputs { base: &inputs, live_questions: live }, reads)
+        let entries = HashMap::new();
+        assemble(
+            &AdapterInputs { base: &inputs, live_questions: live, run_entries: &entries },
+            reads,
+        )
     }
 
     /// Item `t4` runs `r4`, in `state`.
@@ -68,7 +72,7 @@ fn live(run_id: &str, until: Option<&str>) -> HashMap<String, LiveQuestion> {
     HashMap::from([(run_id.to_string(), LiveQuestion { live_until: until.map(str::to_string) })])
 }
 
-// DIB-FR-YAIQ, DIB-FR-BWMG: the registry holds the seven adapters of the
+// DIB-FR-YAIQ, DIB-FR-BWMG: the registry holds the nine adapters of the
 // spec, and each kind has exactly one adapter.
 #[test]
 fn each_kind_has_exactly_one_adapter() {
@@ -82,7 +86,9 @@ fn each_kind_has_exactly_one_adapter() {
             "approvals",
             "hld",
             "queue_proposals",
-            "merges"
+            "merges",
+            "follow_ups",
+            "agent_notes"
         ]
     );
     for kind in InboxKind::ALL {
@@ -96,6 +102,8 @@ fn each_kind_has_exactly_one_adapter() {
     let of = |name: &str| ADAPTERS.iter().find(|a| a.name == name).unwrap().kinds.to_vec();
     assert_eq!(of("approvals"), [Feature, ChangeRequest, BatchStart]);
     assert_eq!(of("hld"), [HldHunk, HldGaps]);
+    assert_eq!(of("follow_ups"), [FollowUp]);
+    assert_eq!(of("agent_notes"), [AgentNote]);
 }
 
 fn rogue(_: &AdapterInputs<'_>) -> Vec<InboundItem> {
@@ -132,7 +140,8 @@ fn the_core_gives_ids_groups_and_order() {
         items: rogue,
     }];
     let none = HashMap::new();
-    let sources = AdapterInputs { base: &inputs, live_questions: &none };
+    let no_entries = HashMap::new();
+    let sources = AdapterInputs { base: &inputs, live_questions: &none, run_entries: &no_entries };
     let out = assemble_with(&registry, &sources, &Reads::default());
     let shape: Vec<(&str, InboxKind, InboxGroup)> =
         out.items.iter().map(|i| (i.id.as_str(), i.kind, i.group)).collect();
@@ -295,7 +304,7 @@ fn a_run_record_holds_a_live_question_on_the_tool_route_alone() {
 
 /// A harness whose task `t1` is approved and started as `run-1`, and that
 /// run is `working`.
-fn started_t1() -> (crate::delivery::github::tests::fake::Harness, FakeEffects) {
+pub(super) fn started_t1() -> (crate::delivery::github::tests::fake::Harness, FakeEffects) {
     use crate::factory::hld::ChangeRequestRef;
     use crate::factory::orchestrator::ops_control::get_state_impl;
     use crate::factory::orchestrator::ops_items::{approve_impl, link_change_request_impl};
@@ -347,7 +356,7 @@ fn the_list_reads_the_live_escalation_of_a_run_record() {
     assert!(question(&fx).is_none(), "an envelope escalation of a working run");
 }
 
-fn records(log: &'static LogBuffer) -> Vec<LogRecord> {
+pub(super) fn records(log: &'static LogBuffer) -> Vec<LogRecord> {
     log.query(&LogFilter { min_level: LogLevel::Debug, ..LogFilter::default() }, None, 1000)
         .unwrap()
         .records

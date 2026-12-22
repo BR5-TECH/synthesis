@@ -174,6 +174,8 @@ pub fn overlay(run: &mut GraduationRun) {
     drop(held);
     // GXD-FR-QPXW / GOB-FR-PFRX: the tool-form escalation of the live turn.
     super::live_escalation::overlay(run);
+    // RNF-FR-MGHE: the notes and the follow-ups of the run's agents.
+    super::run_notes::overlay(run);
 }
 
 /// GXD-FR-DMEX: answer one pending permission with `option_id`.

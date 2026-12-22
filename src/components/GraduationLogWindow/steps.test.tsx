@@ -371,15 +371,17 @@ describe("the reader's place", () => {
       ...many(100, 120, () => "Check"),
     ];
     const children = many(20, 49, () => "Check");
-    let answerChildren = () => {};
+    const waiting: (() => void)[] = [];
+    const answerChildren = async () => {
+      await waitFor(() => expect(waiting).not.toHaveLength(0));
+      await act(async () => waiting.splice(0).forEach((resolve) => resolve()));
+    };
     backend.outline = () => planned();
     backend.answer = async (args) => {
       const shown = args.protocol === true;
       if (args.parent) {
         // The rows of the subagent arrive after the rows around it.
-        await new Promise<void>((resolve) => {
-          answerChildren = resolve;
-        });
+        await new Promise<void>((resolve) => waiting.push(resolve));
         return makeRowPage({ status: "available", rows: shown ? [event(15), event(16), ...children] : children });
       }
       if (args.filter !== "all") return makeRowPage({ status: "available", rows: rows.slice(0, 3) });
@@ -390,7 +392,7 @@ describe("the reader's place", () => {
     const viewport = screen.getByTestId("glw-viewport");
     const topOf = layOut(viewport);
     await userEvent.click(screen.getByRole("button", { name: /^Agent, Look around/ }));
-    await act(async () => answerChildren());
+    await answerChildren();
     await screen.findByText("m49");
     act(() => scrollTo(viewport, 440));
     const seen = "row-30";
@@ -406,7 +408,7 @@ describe("the reader's place", () => {
       act(() => {
         viewport.scrollTop = 0;
       });
-      await act(async () => answerChildren());
+      await answerChildren();
       await screen.findByText("m30");
       expect(topOf(seen)).toBe(before);
       expect(viewport).toHaveAttribute("data-following", "false");

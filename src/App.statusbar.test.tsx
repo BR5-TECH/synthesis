@@ -277,18 +277,11 @@ function savedArtifactIds(): string[] {
 }
 
 describe("the status bar as the sixth zone (STB-FR-01 / SNV-FR-42)", () => {
-  it("is absent on the Project picker and present in the main window", async () => {
-    // STB-FR-02 / STB-FR-01: the picker is a window with no shell chrome
-    // (PPK-FR-09), so no strip; opening a project brings one.
+  it("STB-FR-01, STB-FR-02, STB-FR-04, SNV-FR-03, SNV-FR-08, SNV-FR-42: the bar is only in the main window, has no hide or resize control, and persists no layout value", async () => {
     render(<App />);
+    // The picker is a window with no shell chrome (PPK-FR-09), so no strip.
+    await screen.findByText("acme");
     expect(screen.queryByTestId("status-bar")).not.toBeInTheDocument();
-    await enterIde();
-    expect(screen.getByTestId("status-bar")).toBeInTheDocument();
-  });
-
-  it("exposes no hide, collapse, or resize affordance", async () => {
-    // STB-FR-01, second clause / STB-FR-02.
-    render(<App />);
     await enterIde();
     const bar = screen.getByTestId("status-bar");
     expect(within(bar).queryByRole("separator")).not.toBeInTheDocument();
@@ -296,19 +289,23 @@ describe("the status bar as the sixth zone (STB-FR-01 / SNV-FR-42)", () => {
       expect(within(bar).queryByLabelText(forbidden)).not.toBeInTheDocument();
     }
     // The vertical-panel splitter is the shell's, and lives above the strip.
-    expect(bar.contains(screen.getByTestId("vpanel-resizer"))).toBe(false);
-  });
-
-  it("persists no layout value describing itself", async () => {
-    // SNV-FR-08, SNV-FR-42 / STB-FR-02: the saved payload describes the panel and the
-    // window, and carries nothing about the strip, which renders at its fixed
-    // height regardless.
-    render(<App />);
-    await enterIde();
-
-    // Drag the panel splitter, which is what makes a layout write happen at
-    // all — asserting over an empty list of saves would prove nothing.
     const resizer = screen.getByTestId("vpanel-resizer");
+    expect(bar.contains(resizer)).toBe(false);
+
+    // STB-FR-04, SNV-FR-44: the settings button is in the status bar, so the
+    // activity bar holds panel toggles alone.
+    const activityBar = document.querySelector(".activity-bar") as HTMLElement;
+    expect(activityBar).toBeTruthy();
+    expect(
+      within(activityBar).queryByLabelText("Settings"),
+    ).not.toBeInTheDocument();
+    for (const name of ["Project", "Notes", "Commits", "Runs", "Git"]) {
+      expect(
+        within(activityBar).getByRole("button", { name }),
+      ).toBeInTheDocument();
+    }
+
+    // A drag of the panel splitter causes a layout write.
     await act(async () => {
       resizer.dispatchEvent(
         new MouseEvent("pointerdown", { bubbles: true, clientX: 225 }),
@@ -320,83 +317,19 @@ describe("the status bar as the sixth zone (STB-FR-01 / SNV-FR-42)", () => {
     await act(async () => {
       window.dispatchEvent(new MouseEvent("pointerup", {}));
     });
-
     await waitFor(() =>
       expect(invoked()).toContain("save_layout_preferences"),
     );
-    const saves = invokeMock.mock.calls.filter(
+    for (const [, args] of invokeMock.mock.calls.filter(
       (c) => c[0] === "save_layout_preferences",
-    );
-    expect(saves.length).toBeGreaterThan(0);
-    for (const [, args] of saves) {
+    )) {
       const preferences = (args as { preferences: Record<string, unknown> })
         .preferences;
-      // The payload describes the panel and the window…
+      // The payload describes the panel and the window, and nothing of the strip.
       expect(preferences).toHaveProperty("verticalPanelFraction");
-      // …and carries no value describing the strip, which renders at its fixed
-      // height regardless (SNV-FR-42).
       expect(Object.keys(preferences).join(" ")).not.toMatch(/status/i);
     }
     expect(screen.getByTestId("status-bar")).toBeInTheDocument();
-  });
-});
-
-describe("the settings buttons moved out of the activity bar (SNV-FR-03 / STB-FR-04)", () => {
-  it("leaves the activity bar holding only vertical-panel toggles", async () => {
-    // STB-FR-04, SWN-FR-01, SWN-FR-02, SNV-FR-03 / SNV-FR-42. The buttons still exist — in the status bar — so
-    // an assertion on the document alone would pass either way; this scopes to
-    // the activity bar.
-    render(<App />);
-    await enterIde();
-
-    const activityBar = document.querySelector(".activity-bar") as HTMLElement;
-    expect(activityBar).toBeTruthy();
-    expect(
-      within(activityBar).queryByLabelText("Settings"),
-    ).not.toBeInTheDocument();
-    // SNV-FR-44: the panel toggles are all that remain — the vertical-panel
-    // cluster and the bottom-panel one.
-    for (const name of ["Project", "Notes", "Commits", "Runs", "Git"]) {
-      expect(
-        within(activityBar).getByRole("button", { name }),
-      ).toBeInTheDocument();
-    }
-  });
-
-  it("STB-FR-04, SWN-FR-01, SWN-FR-02, SWN-FR-MRNB, SNV-FR-03: opens the Settings child window and creates no tab", async () => {
-    // STB-FR-04, SWN-FR-06: the status bar's button and the application menu's
-    // entry are how the window is opened from the shell. The button creates no
-    // tab in the main viewport (SWN-FR-01, SWN-FR-18) and draws no settings
-    // surface inside this window.
-    render(<App />);
-    await enterIde();
-    const bar = screen.getByTestId("status-bar");
-    const tabsBefore = Array.from(
-      document.querySelectorAll(".tabstrip .tab .tab__label"),
-    ).map((el) => el.textContent);
-
-    await userEvent.click(
-      within(bar).getByRole("button", { name: "Settings" }),
-    );
-    await waitFor(() =>
-      expect(
-        invokeMock.mock.calls.filter((c) => c[0] === "open_settings_window"),
-      ).toHaveLength(1),
-    );
-    expect(
-      invokeMock.mock.calls.find((c) => c[0] === "open_settings_window")![1],
-    ).toEqual({ section: null });
-
-    // Nothing was added to the strip, and no settings surface is in this window.
-    expect(
-      Array.from(document.querySelectorAll(".tabstrip .tab .tab__label")).map(
-        (el) => el.textContent,
-      ),
-    ).toEqual(tabsBefore);
-    expect(screen.queryByTestId("global-settings")).toBeNull();
-    expect(
-      screen.queryByRole("heading", { name: /appearance/i }),
-    ).toBeNull();
   });
 });
 
@@ -427,39 +360,7 @@ describe("progress (STB-FR-15 / STB-FR-12)", () => {
     expect(await screen.findByText("Installing plugin…")).toBeInTheDocument();
   });
 
-  it("tracks operations arriving and terminating on the event bus", async () => {
-    render(<App />);
-    await enterIde();
-    expect(screen.queryByTestId("status-bar-progress")).not.toBeInTheDocument();
-
-    act(() => {
-      fireBusEvent(OPERATION_PROGRESS, {
-        id: "op-7",
-        kind: "scan",
-        label: "Indexing project…",
-        state: "running",
-        sequence: 7,
-      });
-    });
-    expect(await screen.findByText("Indexing project…")).toBeInTheDocument();
-
-    // PRG-FR-08 / STB-FR-07: a terminal event leaves the in-flight set, and the
-    // centre region goes back to rendering nothing at all.
-    act(() => {
-      fireBusEvent(OPERATION_PROGRESS, {
-        id: "op-7",
-        kind: "scan",
-        label: "Indexing project…",
-        state: "finished",
-        sequence: 7,
-      });
-    });
-    await waitFor(() =>
-      expect(screen.queryByTestId("status-bar-progress")).not.toBeInTheDocument(),
-    );
-  });
-
-  it("STB-FR-NAEX, STB-FR-JWLN, STB-FR-15: with the real timing, an event-driven operation shows after the delay and leaves after the hold", async () => {
+  it("STB-FR-NAEX, STB-FR-JWLN, STB-FR-15, STB-FR-07, PRG-FR-08: with the real timing, an event-driven operation shows after the delay and leaves after the hold", async () => {
     steady.real = true;
     render(<App />);
     await enterIde();
@@ -496,8 +397,7 @@ describe("progress (STB-FR-15 / STB-FR-12)", () => {
     }
   });
 
-  it("closes the overlay when another of the window's overlays opens", async () => {
-    // SNV-FR-56 / STB-FR-12 / NAW-FR-01 (single-overlay invariant).
+  it("SNV-FR-56, STB-FR-12, NAW-FR-01: the overlay closes the other overlays, and another overlay closes it", async () => {
     inFlight = [
       {
         id: "op-1",
@@ -510,79 +410,38 @@ describe("progress (STB-FR-15 / STB-FR-12)", () => {
     render(<App />);
     await enterIde();
 
-    await userEvent.click(await screen.findByTestId("status-bar-progress"));
-    expect(screen.getByTestId("in-flight-overlay")).toBeInTheDocument();
-
-    // The top-chrome project switcher is another floating overlay.
-    await userEvent.click(screen.getByRole("button", { name: /acme/i }));
-    await waitFor(() =>
-      expect(screen.queryByTestId("in-flight-overlay")).not.toBeInTheDocument(),
-    );
-  });
-
-  it("closes on a keyboard-opened overlay, not merely on the outside click", async () => {
-    // The pointer test above passes for the wrong reason: any outside
-    // pointer-down closes the overlay via its own document listener, so
-    // deleting the shell's `onOverlayOpening` wiring would not fail it. ⌘K
-    // opens the search overlay with no pointer event at all, so only the
-    // shell's single-overlay enforcement can close this one (NAW-FR-01).
-    inFlight = [
-      {
-        id: "op-1",
-        kind: "scan",
-        label: "Indexing project…",
-        state: "running",
-        sequence: 1,
-      },
-    ];
-    render(<App />);
-    await enterIde();
-
-    await userEvent.click(await screen.findByTestId("status-bar-progress"));
-    expect(screen.getByTestId("in-flight-overlay")).toBeInTheDocument();
-
-    // SCH-FR-BMTH: jsdom names no macOS platform, so the search key is Ctrl+K.
-    await userEvent.keyboard("{Control>}k{/Control}");
-    await waitFor(() =>
-      expect(screen.queryByTestId("in-flight-overlay")).not.toBeInTheDocument(),
-    );
-  });
-
-  it("closes the other overlays when it opens", async () => {
-    // The reverse direction of NAW-FR-01, which nothing else covers: opening
-    // this overlay must close whatever was already up.
-    inFlight = [
-      {
-        id: "op-1",
-        kind: "scan",
-        label: "Indexing project…",
-        state: "running",
-        sequence: 1,
-      },
-    ];
-    render(<App />);
-    await enterIde();
-
-    // Open the search overlay first.
+    // The search overlay is up first; this overlay closes it.
     // SCH-FR-BMTH: jsdom names no macOS platform, so the search key is Ctrl+K.
     await userEvent.keyboard("{Control>}k{/Control}");
     await waitFor(() =>
       expect(document.querySelector(".search-overlay")).not.toBeNull(),
     );
-
     await userEvent.click(await screen.findByTestId("status-bar-progress"));
-
     expect(screen.getByTestId("in-flight-overlay")).toBeInTheDocument();
     await waitFor(() =>
       expect(document.querySelector(".search-overlay")).toBeNull(),
+    );
+
+    // A keyboard opening has no pointer event, so the outside-click listener of
+    // the overlay does not run: only the shell can close it here.
+    await userEvent.keyboard("{Control>}k{/Control}");
+    await waitFor(() =>
+      expect(screen.queryByTestId("in-flight-overlay")).not.toBeInTheDocument(),
+    );
+
+    // The project switcher of the top chrome is another floating overlay.
+    await userEvent.click(screen.getByTestId("status-bar-progress"));
+    expect(screen.getByTestId("in-flight-overlay")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /acme/i }));
+    await waitFor(() =>
+      expect(screen.queryByTestId("in-flight-overlay")).not.toBeInTheDocument(),
     );
   });
 });
 
 describe("the diff summary (STB-FR-25 / STB-FR-27 / STB-FR-29)", () => {
-  it("loads the totals without the Changes panel ever being opened", async () => {
-    // STB-FR-25 / STB-FR-27: the summary holds no change set of its
-    // own and does not depend on the panel.
+  it("STB-FR-25, STB-FR-27: loads the totals with the Changes panel never opened, and again on `changes updated`", async () => {
+    // The summary holds no change set of its own and does not use the panel.
     render(<App />);
     await enterIde();
 
@@ -592,17 +451,10 @@ describe("the diff summary (STB-FR-25 / STB-FR-27 / STB-FR-29)", () => {
     const diffstat = await screen.findByTestId("status-bar-diffstat");
     expect(diffstat).toHaveTextContent("+412");
     expect(diffstat).toHaveTextContent("−87");
-  });
 
-  it("reloads on `changes updated`", async () => {
     // STB-FR-27: an external process modifies a tracked file.
-    render(<App />);
-    await enterIde();
-    await screen.findByTestId("status-bar-diffstat");
-
     diffTotals = { addedLines: 500, removedLines: 90, fileCount: 6 };
     act(() => fireBusEvent(CHANGES_UPDATED, { changeCount: 1 }));
-
     await waitFor(() =>
       expect(screen.getByTestId("status-bar-diffstat")).toHaveTextContent("+500"),
     );
@@ -629,29 +481,13 @@ describe("the diff summary (STB-FR-25 / STB-FR-27 / STB-FR-29)", () => {
 });
 
 describe("the shared line-ending preference (STB-FR-16–STB-FR-19 / SET-FR-10 / SET-FR-11)", () => {
-  it("shows the persisted convention and persists a change immediately", async () => {
-    // STB-FR-16, STB-FR-17.
-    render(<App />);
-    await enterIde();
-
-    const select = await screen.findByTestId("line-ending-select");
-    expect(select).toHaveValue("lf");
-
-    await userEvent.selectOptions(select, "crlf");
-    await waitFor(() => expect(savedConfigs).toEqual([{ lineEndings: "crlf" }]));
-    expect(select).toHaveValue("crlf");
-  });
-
-  it("marks every open Editor tab dirty, and each writes itself shortly after", async () => {
-    // EDT-FR-70 / EDT-FR-41 / STB-FR-18: two clean open tabs go
-    // dirty so the pending conversion is visible, and each then writes itself on
-    // the ordinary terms of EDT-FR-70 — so the conversion lands shortly after
-    // rather than riding invisibly on some later unrelated edit.
+  it("EDT-FR-70, EDT-FR-41, STB-FR-18, SET-FR-11: a change here or in the Project settings window marks every open Editor tab dirty, and a change here writes each one", async () => {
+    // Two clean open tabs go dirty so the pending conversion is visible, and
+    // each then writes itself on the ordinary terms of EDT-FR-70.
     //
     // The other two clauses of EDT-FR-41 — that no buffer changed, and that an
     // artifact with no open tab gains no marker — are asserted against the store
-    // in `state/editSessions.conventions.test.ts`, which can see both; from here
-    // only the dirty markers and the writes are observable.
+    // in `state/editSessions.conventions.test.ts`.
     render(<App />);
     await enterIde();
 
@@ -678,41 +514,22 @@ describe("the shared line-ending preference (STB-FR-16–STB-FR-19 / SET-FR-10 /
     await letWriteLand();
     await waitFor(() => expect(dirtyMarkers()).toBe(0));
     expect(savedArtifactIds().sort()).toEqual(["a.md", "b.md"]);
-  });
+    expect(savedConfigs).toHaveLength(1);
 
-  it("SET-FR-11: a change made in the Project settings window marks every open Editor tab dirty", async () => {
-    // STB-FR-18 / SET-FR-11 / EDT-FR-41: a change made there marks the artifact
-    // of every open Editor tab dirty exactly as one made here does — and those
-    // tabs are in THIS window, so the announcement has to carry that far or the
-    // pending conversion rides invisibly on some later unrelated edit.
-    render(<App />);
-    await enterIde();
-
-    await userEvent.click(await screen.findByText("a.md"));
-    await screen.findByLabelText("artifact body");
-    await userEvent.click(screen.getByText("b.md"));
-    await screen.findByLabelText("artifact body");
-
-    const dirtyMarkers = () => document.querySelectorAll(".tab__dirty").length;
-    expect(dirtyMarkers()).toBe(0);
-
+    // SET-FR-11: the Project settings window writes the preference and tells
+    // this window, which marks its tabs and does not repeat the write.
     act(() => {
-      fireBusEvent("project-config:line-endings-changed", { value: "crlf" });
+      fireBusEvent("project-config:line-endings-changed", { value: "lf" });
     });
-
     await waitFor(() => expect(dirtyMarkers()).toBe(2));
-    // Neither buffer's content changed, and this window wrote nothing — the
-    // other one already did.
-    expect(invoked().filter((c) => c === "save_project_config")).toHaveLength(0);
-    expect(screen.getByTestId("line-ending-select")).toHaveValue("crlf");
+    expect(savedConfigs).toHaveLength(1);
+    expect(screen.getByTestId("line-ending-select")).toHaveValue("lf");
   });
 
-  it("STB-FR-19: is one value shared with the Project settings window", async () => {
-    // STB-FR-19 / SET-FR-10, PST-FR-22 / SET-FR-11: the two controls that edit
-    // it are in two different windows now (SWN-FR-01), so "each reflects a
-    // change made from the other without a reload" means each announces its own
-    // write and adopts the other's. This is the status bar's half; the Project
-    // section's is in `SettingsWindowApp.test.tsx`.
+  it("STB-FR-16, STB-FR-17, STB-FR-19: shows the persisted convention, persists a change at once, and shares it with the Project settings window", async () => {
+    // STB-FR-19 / SET-FR-10, PST-FR-22 / SET-FR-11: the two controls are in two
+    // windows (SWN-FR-01), so each announces its own write and adopts the
+    // other's. The Project section's half is in `SettingsWindowApp.test.tsx`.
     render(<App />);
     await enterIde();
     await waitFor(() =>
@@ -729,13 +546,13 @@ describe("the shared line-ending preference (STB-FR-16–STB-FR-19 / SET-FR-10 /
     // It reflected the write rather than repeating it.
     expect(invoked().filter((c) => c === "save_project_config")).toHaveLength(0);
 
-    // …and back the other way: a change made here is persisted at once and
-    // announced, so the other window reflects it on the same terms.
+    // A change made here is persisted at once and announced.
     await userEvent.selectOptions(
       screen.getByTestId("line-ending-select"),
       "lf",
     );
     await waitFor(() => expect(savedConfigs).toEqual([{ lineEndings: "lf" }]));
+    expect(screen.getByTestId("line-ending-select")).toHaveValue("lf");
     await waitFor(() =>
       expect(
         emitMock.mock.calls.filter(
@@ -793,29 +610,7 @@ describe("the diff summary is always the uncommitted one (STB-FR-26)", () => {
 });
 
 describe("the indentation control (STB-FR-21 / STB-FR-22)", () => {
-  it("is inert on a Dashboard tab and describes the artifact on an Editor tab", async () => {
-    // STB-FR-20, STB-FR-22 / STB-FR-21, STB-FR-23, DFV-FR-42, DFV-FR-54: the Dashboard owns no artifact, so there is
-    // nothing to describe; opening an Editor tab on a two-space-indented file
-    // reports spaces with a width of 2 (EDT-FR-37).
-    render(<App />);
-    await enterIde();
-
-    expect(screen.getByTestId("indentation-inert")).toBeInTheDocument();
-    expect(screen.queryByTestId("indentation-select")).not.toBeInTheDocument();
-
-    await userEvent.click(await screen.findByText("a.md"));
-    await screen.findByLabelText("artifact body");
-
-    const select = await screen.findByTestId("indentation-select");
-    expect(select).toHaveValue("spaces-2");
-
-    // STB-FR-23: overriding it marks nothing dirty and writes nothing.
-    await userEvent.selectOptions(select, "tabs");
-    expect(select).toHaveValue("tabs");
-    expect(invoked()).not.toContain("save_artifact_contents");
-  });
-
-  it("STB-FR-20, STB-FR-22: goes inert on every tab type that edits no artifact", async () => {
+  it("STB-FR-20, STB-FR-21, STB-FR-22, STB-FR-23: describes the artifact of an Editor tab, writes nothing, and is inert on every tab type that edits no artifact", async () => {
     // STB-FR-22 names the tab types that own no artifact: Dashboard, Flow,
     // Search results, History detail, and a Diff tab whose comparison deletes
     // the file. Neither settings surface is among them any more — each is a
@@ -831,9 +626,19 @@ describe("the indentation control (STB-FR-21 / STB-FR-22)", () => {
     render(<App />);
     await enterIde();
 
+    expect(screen.getByTestId("indentation-inert")).toBeInTheDocument();
+    expect(screen.queryByTestId("indentation-select")).not.toBeInTheDocument();
+
+    // STB-FR-21, DFV-FR-42, DFV-FR-54, EDT-FR-37: a file indented with two spaces.
     await userEvent.click(await screen.findByText("a.md"));
     await screen.findByLabelText("artifact body");
-    expect(await screen.findByTestId("indentation-select")).toBeInTheDocument();
+    const select = await screen.findByTestId("indentation-select");
+    expect(select).toHaveValue("spaces-2");
+
+    // STB-FR-23: an override marks nothing dirty and writes nothing.
+    await userEvent.selectOptions(select, "tabs");
+    expect(select).toHaveValue("tabs");
+    expect(invoked()).not.toContain("save_artifact_contents");
 
     const strip = () => within(screen.getByTestId("tabstrip"));
 

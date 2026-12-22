@@ -32,6 +32,7 @@ import {
   type FlowDocument,
   type FlowEditResult,
 } from "./flowDocument";
+import shared from "./flowDocument.cases.json";
 import {
   blocks,
   ids,
@@ -354,19 +355,14 @@ describe("footprints (FLO-FR-ZEJU, FGV-FR-RQEM)", () => {
     expect(findItem(doc, "t1")?.footprint).toEqual(["src/payments/", "README.md"]);
   });
 
-  it("FGV-FR-RQEM: an empty, absolute, or `..` path is refused", () => {
-    for (const bad of ["", "/etc/passwd", "\\share", "C:/x", "c:x", "a/../b", "..", "a\\..\\b"]) {
-      expect(isFootprintPath(bad), bad).toBe(false);
-      expect(refusal(addFootprintEntry(samplePlan(), "t1", bad)).code).toBe(
-        "invalid_footprint_path",
-      );
+  it("FGV-FR-RQEM: an empty, absolute, or `..` path is refused, and every other path is accepted", () => {
+    expect(shared.footprintPaths.length).toBeGreaterThanOrEqual(15);
+    for (const { path, valid } of shared.footprintPaths) {
+      expect(isFootprintPath(path), path).toBe(valid);
+      const result = addFootprintEntry(samplePlan(), "t1", path);
+      if (valid) expect(findItem(ok(result), "t1")?.footprint, path).toEqual([path]);
+      else expect(refusal(result).code, path).toBe("invalid_footprint_path");
     }
-  });
-
-  it("FGV-FR-RQEM: a segment that only starts with two dots is a path like any other", () => {
-    expect(isFootprintPath("a/..b")).toBe(true);
-    expect(isFootprintPath("...")).toBe(true);
-    expect(isFootprintPath("src/.github/")).toBe(true);
   });
 
   it("FGV-FR-RQEM: a path the footprint holds is refused", () => {
@@ -398,24 +394,12 @@ describe("due dates (FLO-FR-XAPK, FGV-FR-RRND)", () => {
   });
 
   it("FGV-FR-RRND: only a real date in the form YYYY-MM-DD is accepted", () => {
-    for (const good of ["2028-02-29", "2000-02-29", "2027-12-31", "2027-01-01"]) {
-      expect(isCalendarDate(good), good).toBe(true);
-    }
-    for (const bad of [
-      "2027-02-29",
-      "1900-02-29",
-      "2027-13-01",
-      "2027-00-10",
-      "2027-04-31",
-      "2027-04-00",
-      "2027-1-01",
-      "27-01-01",
-      "2027/01/01",
-      "2027-01-01T00:00",
-      "tomorrow",
-    ]) {
-      expect(isCalendarDate(bad), bad).toBe(false);
-      expect(refusal(setDue(samplePlan(), "m1", bad)).code).toBe("invalid_due_date");
+    expect(shared.dueDates.length).toBeGreaterThanOrEqual(15);
+    for (const { date, valid } of shared.dueDates) {
+      expect(isCalendarDate(date), date).toBe(valid);
+      const result = setDue(samplePlan(), "m1", date);
+      if (valid) expect(findItem(ok(result), "m1")?.due, date).toBe(date);
+      else expect(refusal(result).code, date).toBe("invalid_due_date");
     }
   });
 

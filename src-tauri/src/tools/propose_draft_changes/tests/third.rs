@@ -2,7 +2,7 @@
 //!
 //! One part of `mod.rs`, which holds the fixtures these all run against.
 
-use super::second::{PDC_SEVERAL_LEAK_LOG, PDC_SEVERAL_REFUSAL_LOG};
+use super::second::PDC_SEVERAL_REFUSAL_LOG;
 use super::*;
 
 // ---------------------------------------------------------------------------
@@ -53,6 +53,9 @@ fn five_changes() -> Vec<HunkArg> {
 // This is the call a user's log named: eight changes, every one of them naming
 // text, refused as text not found. Told only that, the model can send the same
 // eight again and no more — and does.
+//
+// PDC-FR-18: the place is a count of what the model sent, and the sentence
+// around it is this application's. No part of what it wrote reaches a record.
 #[test]
 fn a_refusal_about_one_of_several_changes_names_which_one() {
     let f = Fixture::new();
@@ -95,41 +98,17 @@ fn a_refusal_about_one_of_several_changes_names_which_one() {
     assert_eq!(record.fields["refusal"], serde_json::json!("text_not_found"));
     assert_eq!(record.fields["refusalAt"], serde_json::json!(2));
     assert_eq!(record.fields["hunks"], serde_json::json!(5));
-}
 
-// PDC-FR-18: the place is a count of what the model sent, and the sentence
-// around it is this application's — no part of what it wrote reaches a record.
-#[test]
-fn a_refusal_that_names_a_change_still_records_no_text() {
-    let f = Fixture::new();
-    let secret = "TEXT NOBODY SHOULD SEE IN A LOG";
-    PDC_SEVERAL_LEAK_LOG.clear();
-    let _ = block_on(f.tool().with_buffer(&PDC_SEVERAL_LEAK_LOG).call(ProposeDraftChangesArgs {
-        path: FILE.into(),
-        rationale: RATIONALE.into(),
-        updates: None,
-        hunks: vec![
-            one_change().remove(0),
-            HunkArg {
-                kind: Some("replace".into()),
-                before: Some(secret.into()),
-                after: Some("x".into()),
-                after_text: None,
-                lead: None,
-                trail: None,
-                note: None,
-            },
-        ],
-    }));
     let rendered = serde_json::to_string(
-        &records(&PDC_SEVERAL_LEAK_LOG, Domain::Ai)
+        &records(&PDC_SEVERAL_REFUSAL_LOG, Domain::Ai)
             .into_iter()
             .map(|r| (r.message, r.fields))
             .collect::<Vec<_>>(),
     )
     .expect("records render");
-    assert!(!rendered.contains(secret), "a record carried the text");
-    assert!(rendered.contains("refusalAt"), "and it did say which change");
+    for text in ["words the prompt has never held", "something else"] {
+        assert!(!rendered.contains(text), "a record carried the text {text:?}");
+    }
 }
 
 // PDC-FR-TZKQ: the other two placement refusals carry the place on the same
@@ -223,39 +202,24 @@ fn named(kind: Option<&str>, before: Option<&str>, after: Option<&str>) -> HunkA
 /// Every name a model can put on one change, including none and a wrong one.
 const NAMES: [Option<&str>; 5] = [None, Some("add"), Some("del"), Some("replace"), Some("")];
 
-// PDC-FR-VKMR: a change carrying both texts is a replacement, whatever the
-// model called it. This is the case that made a rewrite draw as an insertion
-// and leave the old text in the prompt.
+// PDC-FR-VKMR: the texts that a change carries decide its kind, whatever the
+// model called it. Both texts are a replacement: this is the case that made a
+// rewrite draw as an insertion and leave the old text in the prompt. The old
+// text alone is a deletion, and the new text alone is an insertion. An empty
+// `before` is no text at all.
 #[test]
-fn a_change_carrying_both_texts_is_a_replacement() {
+fn the_texts_of_a_change_decide_its_kind() {
     use crate::draft_proposals::anchors::HunkKind;
-    for name in NAMES {
-        let kind = named(name, Some("old"), Some("new")).to_proposed().kind;
-        assert_eq!(kind, HunkKind::Replace, "named {name:?}");
-    }
-}
-
-// PDC-FR-VKMR: a change carrying the old text alone is a deletion, whatever the
-// model called it.
-#[test]
-fn a_change_carrying_the_old_text_alone_is_a_deletion() {
-    use crate::draft_proposals::anchors::HunkKind;
-    for name in NAMES {
-        let kind = named(name, Some("old"), None).to_proposed().kind;
-        assert_eq!(kind, HunkKind::Del, "named {name:?}");
-    }
-}
-
-// PDC-FR-VKMR: a change carrying the new text alone is an insertion, whatever
-// the model called it. An empty `before` is no text at all.
-#[test]
-fn a_change_carrying_the_new_text_alone_is_an_insertion() {
-    use crate::draft_proposals::anchors::HunkKind;
-    for name in NAMES {
-        let kind = named(name, None, Some("new")).to_proposed().kind;
-        assert_eq!(kind, HunkKind::Add, "named {name:?}");
-        let kind = named(name, Some(""), Some("new")).to_proposed().kind;
-        assert_eq!(kind, HunkKind::Add, "named {name:?} with an empty before");
+    for (before, after, expected) in [
+        (Some("old"), Some("new"), HunkKind::Replace),
+        (Some("old"), None, HunkKind::Del),
+        (None, Some("new"), HunkKind::Add),
+        (Some(""), Some("new"), HunkKind::Add),
+    ] {
+        for name in NAMES {
+            let kind = named(name, before, after).to_proposed().kind;
+            assert_eq!(kind, expected, "named {name:?} with {before:?} and {after:?}");
+        }
     }
 }
 
@@ -279,13 +243,6 @@ fn a_change_carrying_no_text_at_all_is_refused_rather_than_recorded() {
     }
 }
 
-// PDC-FR-02 / PDC-FR-VKMR: the rule reaches the caller as well as the record —
-// the parameter description tells the model that its fields decide.
-#[test]
-fn the_kind_description_says_the_fields_decide() {
-    assert!(KIND_DESCRIPTION.contains("The fields you send are what decide"));
-}
-
 // PDC-FR-ZQOH, CVL-FR-UCTB
 #[test]
 fn a_rationale_with_no_spoken_part_is_refused_and_records_nothing() {
@@ -307,22 +264,25 @@ fn a_rationale_with_no_spoken_part_is_refused_and_records_nothing() {
     assert_eq!(f.discussion().comments.len(), before);
 }
 
-// CVL-FR-HREC: the model is told the rule in the text it reads.
+// CVL-FR-HREC, PDC-FR-02, PDC-FR-VKMR, PDC-FR-RQMA, PDC-FR-JJTZ: the model is
+// told the rules in the text it reads. A rationale carries a spoken part. The
+// fields of a change decide its kind. An edit to a Mermaid or a CALM diagram
+// goes to `propose_diagram_changes`, in a call of its own, and an edit that
+// touches a diagram is refused.
 #[test]
-fn the_description_states_the_rule_of_the_spoken_part() {
-    assert!(DESCRIPTION.contains("one `<spoken>…</spoken>` tag in `rationale`"));
-    assert!(DESCRIPTION.contains("A rationale with no tag is refused."));
-    assert!(RATIONALE_DESCRIPTION.contains("`<spoken>…</spoken>`"));
-}
-
-// PDC-FR-RQMA, PDC-FR-JJTZ: the model is told in the tool list that an edit
-// to a Mermaid or a CALM diagram goes to `propose_diagram_changes`, in a call
-// of its own, and that an edit that touches a diagram is refused.
-#[test]
-fn the_description_sends_a_diagram_change_to_the_diagram_tool() {
-    assert!(DESCRIPTION.contains(
-        "An edit to a Mermaid or a CALM diagram never goes in an edit of this tool, and never in the same call as one: offer it with `propose_diagram_changes`, in a call of its own. An edit that touches a diagram, or that adds one, is refused."
-    ));
+fn the_texts_that_the_model_reads_state_the_rules() {
+    for (text, phrase) in [
+        (DESCRIPTION, "one `<spoken>…</spoken>` tag in `rationale`"),
+        (DESCRIPTION, "A rationale with no tag is refused."),
+        (RATIONALE_DESCRIPTION, "`<spoken>…</spoken>`"),
+        (KIND_DESCRIPTION, "The fields you send are what decide"),
+        (
+            DESCRIPTION,
+            "An edit to a Mermaid or a CALM diagram never goes in an edit of this tool, and never in the same call as one: offer it with `propose_diagram_changes`, in a call of its own. An edit that touches a diagram, or that adds one, is refused.",
+        ),
+    ] {
+        assert!(text.contains(phrase), "{phrase:?} is not in {text:?}");
+    }
 }
 
 // PDC-FR-ZQOH, PDC-FR-18: the refusal is found by its code, with no text in it.

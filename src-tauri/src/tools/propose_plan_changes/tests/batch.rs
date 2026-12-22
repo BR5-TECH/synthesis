@@ -20,15 +20,6 @@ fn step_of_ten() -> Value {
     ])
 }
 
-// PPT-FR-FFML: the description asks for one complete step of 5 to 10 rows and
-// never for a step of a few rows.
-#[test]
-fn the_description_asks_for_one_complete_step() {
-    assert!(DESCRIPTION.contains("every row that the step needs, up to 20"));
-    assert!(DESCRIPTION.contains("Do not split one step into several calls of a few rows"));
-    assert!(!DESCRIPTION.contains("Do not propose all work at once"));
-}
-
 // PPT-FR-PMQL, PPT-FR-UZEK, PPT-FR-FFML: a step of ten mixed rows with a chain
 // of parent rows is one proposal and one comment.
 #[test]

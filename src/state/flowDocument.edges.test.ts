@@ -17,9 +17,12 @@ import {
   setEdgeType,
   waitsFor,
   type FlowDocument,
+  type FlowEdge,
   type FlowEditResult,
+  type FlowItem,
 } from "./flowDocument";
-import { blocks, item, relates, samplePlan, withItems } from "../test/flowPlanFixtures";
+import shared from "./flowDocument.cases.json";
+import { blocks, item, plan, relates, samplePlan, withItems } from "../test/flowPlanFixtures";
 
 function ok(r: FlowEditResult): FlowDocument {
   if (!r.ok) throw new Error(`expected the edit to be accepted, got ${r.refusal.code}`);
@@ -156,35 +159,19 @@ describe("the dependency cycle (FLO-FR-GZCH, FGV-FR-PMTY)", () => {
     expect(refusal(connect(doc, "x1", "t1")).code).toBe("dependency_cycle");
   });
 
-  it("FLO-FR-GZCH: a relates edge never forms a cycle", () => {
-    const doc = samplePlan([blocks("e1", "t1", "t2"), blocks("e2", "t2", "x1"), relates("e3", "x1", "t1")]);
-    expect(dependencyCycleEdges(doc)).toEqual([]);
+  // The backend test reads the same rows (`src-tauri/src/flow_validation/tests_rules.rs`).
+  it("FGV-FR-PMTY: the shared plans are read", () => {
+    expect(shared.edges.length).toBeGreaterThanOrEqual(15);
   });
 
-  it("FGV-FR-PMTY: dependencyCycleEdges names every blocks edge on a cycle, and no other", () => {
-    // e0 leads into the cycle and is not on it; e4 is a relates edge.
-    const doc = samplePlan([
-      blocks("e0", "t3", "t1"),
-      blocks("e1", "t1", "t2"),
-      blocks("e2", "t2", "x1"),
-      blocks("e3", "x1", "t1"),
-      relates("e4", "f2", "f1"),
-    ]);
-    expect(dependencyCycleEdges(doc)).toEqual(["e1", "e2", "e3"]);
-  });
-
-  it("FGV-FR-PMTY: two containers whose leaves block each other give a cycle on both edges", () => {
-    const doc = samplePlan([blocks("e1", "f1", "t3"), blocks("e2", "f2", "t1")]);
-    expect(dependencyCycleEdges(doc)).toEqual(["e1", "e2"]);
-  });
-
-  it("FGV-FR-PMTY, FGV-FR-11, FGV-FR-KBLT: like the backend, a duplicate pair or a lineage edge is not read as a cycle", () => {
-    // The backend reports these as duplicate_edge and edge_within_lineage, and
-    // gives neither edge to the wait graph.
-    expect(dependencyCycleEdges(samplePlan([blocks("e1", "t1", "t2"), blocks("e2", "t2", "t1")]))).toEqual([]);
-    expect(dependencyCycleEdges(samplePlan([blocks("e1", "f1", "t1")]))).toEqual([]);
-    expect(dependencyCycleEdges(samplePlan([blocks("e1", "t1", "nope")]))).toEqual([]);
-  });
+  it.each(shared.edges)(
+    "FLO-FR-GZCH, FGV-FR-PMTY: dependencyCycleEdges names the edges that the backend names ($name)",
+    ({ items, edges, errors }) => {
+      const doc = plan([...shared.plan, ...items] as FlowItem[], edges as FlowEdge[]);
+      const cycle = errors.filter((e) => e.code === "dependency_cycle").map((e) => e.edgeId);
+      expect(dependencyCycleEdges(doc)).toEqual(cycle);
+    },
+  );
 
   it("FGV-FR-PMTY: a wait runs through every container above a leaf", () => {
     // x1 blocks ep1, so t3 (in f2, in ep1) waits for x1.
@@ -207,11 +194,6 @@ describe("the dependency cycle (FLO-FR-GZCH, FGV-FR-PMTY)", () => {
     expect(waitsFor(doc, "t1", "t1")).toBe(false);
     expect(waitsFor(doc, "nope", "t1")).toBe(false);
     expect(waitsFor(doc, "t2", "nope")).toBe(false);
-  });
-
-  it("FGV-FR-PMTY: dependencyCycleEdges sees a cycle that runs through a container", () => {
-    const doc = samplePlan([blocks("e1", "t3", "f1"), blocks("e2", "t2", "t3")]);
-    expect(dependencyCycleEdges(doc)).toEqual(["e1", "e2"]);
   });
 
   it("FGV-FR-PMTY: cycleClosedBy gives null for an edge that closes no cycle, and for unknown items", () => {

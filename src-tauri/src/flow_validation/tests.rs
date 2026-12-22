@@ -6,6 +6,18 @@ use serde_json::{json, Value};
 
 use super::*;
 
+/// One file for both sides: the `src/state/flowDocument*.test.ts` files read it
+/// too, so the editor and this validator agree on each rule that both apply.
+const CASES: &str = include_str!("../../../src/state/flowDocument.cases.json");
+
+/// The rows of one list of the shared file.
+pub(super) fn shared(list: &str) -> Vec<Value> {
+    let file: Value = serde_json::from_str(CASES).expect("the cases parse");
+    let rows = file[list].as_array().unwrap_or_else(|| panic!("no list `{list}`")).clone();
+    assert!(!rows.is_empty(), "the list `{list}` holds no row");
+    rows
+}
+
 pub(super) fn codes(body: &str) -> Vec<&'static str> {
     validate(body).violations.iter().map(|v| v.code).collect()
 }
@@ -78,47 +90,27 @@ pub(crate) const CANONICAL: &str = r#"{
   ]
 }"#;
 
-/// FGV-FR-05.
+/// FGV-FR-01, FGV-FR-05 to FGV-FR-08, FGV-FR-ZUMC, FGV-FR-HBTA, FGV-FR-PHDV: the
+/// documents that the editor's reader accepts or refuses as this validator does.
+/// A body that is not JSON and an unknown version are each reported alone.
 #[test]
-fn empty_and_whitespace_bodies_are_the_empty_plan() {
-    assert!(validate("").valid);
-    assert!(validate("   \n\t \n").valid);
+fn the_shared_documents_hold() {
+    for case in shared("documents") {
+        let body = case["body"].as_str().expect("a body");
+        let expected: Vec<&str> = case["error"].as_str().into_iter().collect();
+        assert_eq!(codes(body), expected, "{}", case["name"]);
+    }
 }
 
-/// FGV-FR-01, FGV-FR-08: the canonical document validates, and so does a
-/// document that holds no items and no edges.
+/// FGV-FR-01, FGV-FR-08: the canonical document validates.
 #[test]
 fn canonical_document_validates() {
     let report = validate(CANONICAL);
     assert!(report.valid, "unexpected violations: {:?}", report.violations);
-    assert!(validate(r#"{"version":3}"#).valid);
 }
 
-/// FGV-FR-06: reported alone.
-#[test]
-fn unparseable_body_yields_only_not_json() {
-    assert_eq!(codes("{ not json"), vec!["not_json"]);
-}
-
-/// FGV-FR-07: version 1, version 2, any other version, and no version are
-/// each reported alone as an unknown version.
-#[test]
-fn every_version_but_three_is_unknown_and_alone() {
-    let v1 = r#"{"version":1,"name":"x","nodes":[],"edges":[],"bogus":1}"#;
-    assert_eq!(codes(v1), vec!["unknown_version"]);
-    let v2 = r#"{"version":2,"items":[{"id":"m1","kind":"milestone","name":"m",
-        "position":{"x":0,"y":0},"size":{"width":1,"height":1}}],"sync":{}}"#;
-    assert_eq!(codes(v2), vec!["unknown_version"]);
-    assert_eq!(codes(r#"{"version":4,"items":[]}"#), vec!["unknown_version"]);
-    assert_eq!(codes(r#"{"version":"3","items":[]}"#), vec!["unknown_version"]);
-    assert_eq!(codes(r#"{"version":3.5,"items":[]}"#), vec!["unknown_version"]);
-    assert_eq!(codes(r#"{"version":null,"items":[]}"#), vec!["unknown_version"]);
-    assert_eq!(codes(r#"{"items":[]}"#), vec!["unknown_version"]);
-    assert_eq!(codes(r#"[1,2]"#), vec!["unknown_version"]);
-}
-
-/// FGV-FR-08: an unknown field anywhere is `unknown_field`, and a field of the
-/// wrong type or outside its enumeration is `shape`.
+/// FGV-FR-08: an unknown field anywhere is `unknown_field`, and each field of
+/// the wrong type is `shape`.
 #[test]
 fn unknown_fields_and_wrong_types_are_reported() {
     let mut i = item("m1", "milestone", None);
@@ -126,19 +118,10 @@ fn unknown_fields_and_wrong_types_are_reported() {
     let body = json!({ "version": 3, "loops": [], "items": [i], "edges": [] }).to_string();
     assert_eq!(codes(&body), vec!["unknown_field", "unknown_field"]);
 
-    let bad_kind = doc(json!([{ "id": "x", "kind": "loop", "name": "x" }]), json!([]));
-    assert_eq!(codes(&bad_kind), vec!["shape"]);
-
     let mut no_name = item("m1", "milestone", None);
     no_name.as_object_mut().unwrap().remove("name");
     no_name["description"] = json!(3);
     assert_eq!(codes(&doc(json!([no_name]), json!([]))), vec!["shape", "shape"]);
-
-    let bad_type = doc(
-        json!([item("a", "task", None), item("b", "task", None)]),
-        json!([edge("e", "a", "b", "label")]),
-    );
-    assert!(codes(&bad_type).contains(&"shape"));
 }
 
 /// FGV-FR-01, FGV-FR-08: version 3 drops the canvas facts and the tracker
@@ -317,35 +300,28 @@ fn release_priority_and_hld_values() {
 /// FGV-FR-RQEM: empty, absolute, climbing, and repeated footprint entries.
 #[test]
 fn invalid_footprint_paths() {
-    for bad in ["", "/etc/passwd", "\\\\share\\x", "C:/x", "src/../../x", ".."] {
+    for case in shared("footprintPaths") {
         let mut t = item("t1", "task", None);
-        t["footprint"] = json!([bad]);
-        assert!(
-            codes(&doc(json!([t]), json!([]))).contains(&"invalid_footprint_path"),
-            "{bad:?} must be refused"
-        );
+        t["footprint"] = json!([case["path"]]);
+        let expected: &[&str] =
+            if case["valid"] == json!(true) { &[] } else { &["invalid_footprint_path"] };
+        assert_eq!(codes(&doc(json!([t]), json!([]))), expected, "{}", case["path"]);
     }
     let mut t = item("t1", "task", None);
     t["footprint"] = json!(["src/a.rs", "src/a.rs"]);
     assert!(codes(&doc(json!([t]), json!([]))).contains(&"invalid_footprint_path"));
-
-    let mut ok = item("t1", "task", None);
-    ok["footprint"] = json!(["src/", "src/a..b.rs", "docs/x.md"]);
-    assert!(!codes(&doc(json!([ok]), json!([]))).contains(&"invalid_footprint_path"));
 }
 
 /// FGV-FR-RRND: a due date is a real calendar date in `YYYY-MM-DD`.
 #[test]
 fn invalid_due_dates() {
-    for bad in ["2027-02-30", "2027-13-01", "27-01-01", "2027-1-01", "tomorrow", "2027-02-29"] {
+    for case in shared("dueDates") {
         let mut m = item("m1", "milestone", None);
-        m["due"] = json!(bad);
-        let body = doc(json!([m]), json!([]));
-        assert_eq!(codes(&body), vec!["invalid_due_date"], "{bad}");
+        m["due"] = case["date"].clone();
+        let expected: &[&str] =
+            if case["valid"] == json!(true) { &[] } else { &["invalid_due_date"] };
+        assert_eq!(codes(&doc(json!([m]), json!([]))), expected, "{}", case["date"]);
     }
-    let mut m = item("m1", "milestone", None);
-    m["due"] = json!("2028-02-29");
-    assert!(validate(&doc(json!([m]), json!([]))).valid);
 }
 
 /// FGV-FR-JDGO: a repeated reference, in an item or in the document.

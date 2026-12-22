@@ -8,7 +8,9 @@ const FENCED_A: &str = "```mermaid\nflowchart TD\n  A --> B\n```";
 
 // PDM-FR-UITL, PDM-FR-FZGT, PDM-FR-JLYU: a change of a diagram records one
 // proposal and one comment. The hunk is a diagram hunk of the right kind, and
-// the file is not rewritten.
+// the file is not rewritten. `block_on` polls the call one time and fails when
+// the call is not ready, so this also proves that the call waits for no
+// decision, holds no timer, and opens no watcher.
 #[test]
 fn a_change_of_a_diagram_records_one_proposal_and_one_comment() {
     for subject in SUBJECTS {

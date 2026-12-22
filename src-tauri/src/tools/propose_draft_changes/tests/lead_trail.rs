@@ -67,9 +67,9 @@ fn a_repeated_text_is_refused_with_its_place_and_names_lead_and_trail() {
     }
 }
 
-// PDC-FR-DMTH: a `lead`, a `trail`, or both over 200 characters are three
-// refusals. Each names its place and the context to shorten, and nothing is
-// recorded.
+// PDC-FR-DMTH, PDC-FR-TZKQ: a `lead`, a `trail`, or both over 200 characters
+// are three refusals. Each names its place, also on a later change, and the
+// context to shorten, and nothing is recorded.
 #[test]
 fn a_context_over_its_bound_names_its_place_and_which_context() {
     let f = Fixture::new();
@@ -85,17 +85,20 @@ fn a_context_over_its_bound_names_its_place_and_which_context() {
         ),
     ];
     for (lead, trail, message, correction) in cases {
-        let refusal = f
-            .call(with(vec![change("The original.", "Better.", lead, trail)]))
-            .expect_err("refused");
-        assert_eq!(refusal, ToolRefusal::InvalidArgumentsAt { message, at: 1, of: 1 });
-        assert_eq!(refusal.kind(), ToolErrorKind::InvalidArgs);
-        assert!(refusal.retryable());
-        let text = refusal.to_string();
-        assert!(text.starts_with("Edit 1 of 1"), "{text}");
-        assert!(text.contains(correction), "{text}");
-        assert!(text.contains("200 characters"), "{text}");
-        assert!(f.proposals().is_empty());
+        let alone = vec![change("The original.", "Better.", lead, trail)];
+        let mut later = vec![change("# Spec", "# Rules", None, None)];
+        later.extend(alone.clone());
+        for (hunks, last) in [(alone, 1), (later, 2)] {
+            let refusal = f.call(with(hunks)).expect_err(correction);
+            assert_eq!(refusal, ToolRefusal::InvalidArgumentsAt { message, at: last, of: last });
+            assert_eq!(refusal.kind(), ToolErrorKind::InvalidArgs);
+            assert!(refusal.retryable());
+            let text = refusal.to_string();
+            assert!(text.starts_with(&format!("Edit {last} of {last}")), "{text}");
+            assert!(text.contains(correction), "{text}");
+            assert!(text.contains("200 characters"), "{text}");
+            assert!(f.proposals().is_empty());
+        }
     }
 }
 
@@ -143,29 +146,6 @@ fn change_update(id: &str, lead: Option<&str>, trail: Option<&str>) -> ProposeDr
     }
 }
 
-// PDC-FR-18: the refusal is logged under its own code with the place, and no
-// text of the change.
-#[test]
-fn a_context_refusal_is_logged_with_its_code_and_place() {
-    static BUFFER: LogBuffer = LogBuffer::new();
-    BUFFER.clear();
-    let f = Fixture::new();
-    let long = "secret".repeat(40);
-    block_on(f.tool().with_buffer(&BUFFER).call(with(vec![change(
-        "The original.",
-        "Better.",
-        Some(&long),
-        None,
-    )])))
-    .expect_err("refused");
-    let records = records(&BUFFER, Domain::Ai);
-    let warn = records.iter().find(|r| r.level == LogLevel::Warn).expect("the refusal");
-    let fields = serde_json::to_value(&warn.fields).expect("fields");
-    assert_eq!(fields["refusal"], "lead_too_long");
-    assert_eq!(fields["refusalAt"], 1);
-    assert!(!fields.to_string().contains("secret"), "no context text: {fields}");
-}
-
 // PDC-FR-02: the description and the parameter text tell the model about
 // `lead`, `trail`, and reading only the parts it changes.
 #[test]
@@ -185,34 +165,12 @@ fn ada() -> crate::comments::Participant {
     crate::comments::Participant::Human { login: "ada".into(), display_name: None, email: None }
 }
 
-// PDC-FR-WCXD, DCP-FR-JGCD: accepting a change recorded with `lead` changes the
-// copy the lead named and no other.
+// PDC-FR-WCXD, DCP-FR-JGCD: accepting a change recorded with a context changes
+// the copy that the context named and no other. An insertion is placed by `lead`
+// + `after_text` + `trail`, so a repeated `after_text` takes its new text after
+// the copy the context names.
 #[test]
-fn accepting_a_change_with_a_lead_changes_only_the_named_copy() {
-    let f = Fixture::new();
-    f.seed(REPEATED);
-    f.call(with(vec![change("Keep it short.", "Keep it brief.", Some("## Notes\n\n"), None)]))
-        .expect("recorded");
-    let proposal = f.proposals().remove(0);
-    let hunk = f.hunks_of_the_one_proposal().remove(0);
-    crate::draft_proposals::accept_hunk_for_test(
-        &f.handle(),
-        &f.root(),
-        &f.root(),
-        &proposal.id,
-        &hunk.id,
-        &ada(),
-    )
-    .expect("accepted");
-    assert_eq!(f.file_body(), "# Spec\n\nKeep it short.\n\n## Notes\n\nKeep it brief.\n");
-}
-
-// PDC-FR-WCXD: an insertion is placed by `lead` + `after_text` + `trail`, so a
-// repeated `after_text` takes its new text after the copy the context names.
-#[test]
-fn an_insertion_with_lead_and_trail_is_placed_after_the_named_copy() {
-    let f = Fixture::new();
-    f.seed(REPEATED);
+fn accepting_a_change_with_a_context_changes_only_the_named_copy() {
     let insertion = HunkArg {
         kind: None,
         before: None,
@@ -222,22 +180,34 @@ fn an_insertion_with_lead_and_trail_is_placed_after_the_named_copy() {
         trail: Some("\n".into()),
         note: None,
     };
-    f.call(with(vec![insertion])).expect("recorded");
-    let proposal = f.proposals().remove(0);
-    let hunk = f.hunks_of_the_one_proposal().remove(0);
-    crate::draft_proposals::accept_hunk_for_test(
-        &f.handle(),
-        &f.root(),
-        &f.root(),
-        &proposal.id,
-        &hunk.id,
-        &ada(),
-    )
-    .expect("accepted");
-    assert_eq!(
-        f.file_body(),
-        "# Spec\n\nKeep it short.\n\n## Notes\n\nKeep it short.\nAnd say why.\n"
-    );
+    for (name, item, expected) in [
+        (
+            "a replacement with a lead",
+            change("Keep it short.", "Keep it brief.", Some("## Notes\n\n"), None),
+            "# Spec\n\nKeep it short.\n\n## Notes\n\nKeep it brief.\n",
+        ),
+        (
+            "an insertion with a lead and a trail",
+            insertion,
+            "# Spec\n\nKeep it short.\n\n## Notes\n\nKeep it short.\nAnd say why.\n",
+        ),
+    ] {
+        let f = Fixture::new();
+        f.seed(REPEATED);
+        f.call(with(vec![item])).expect(name);
+        let proposal = f.proposals().remove(0);
+        let hunk = f.hunks_of_the_one_proposal().remove(0);
+        crate::draft_proposals::accept_hunk_for_test(
+            &f.handle(),
+            &f.root(),
+            &f.root(),
+            &proposal.id,
+            &hunk.id,
+            &ada(),
+        )
+        .expect(name);
+        assert_eq!(f.file_body(), expected, "{name}");
+    }
 }
 
 // PDC-FR-DMTH: the three refusal texts are the spec's own, word for word.
@@ -251,35 +221,16 @@ fn the_three_context_refusals_are_the_spec_text() {
     }
 }
 
-// PDC-FR-DMTH, PDC-FR-TZKQ: a long `trail` and two long contexts on a later
-// change name that change's place.
-#[test]
-fn a_long_context_on_a_later_change_names_that_place() {
-    let f = Fixture::new();
-    let long = "x".repeat(201);
-    for (lead, trail, message) in [
-        (None, Some(long.as_str()), PROPOSAL_TRAIL_TOO_LONG),
-        (Some(long.as_str()), Some(long.as_str()), PROPOSAL_LEAD_AND_TRAIL_TOO_LONG),
-    ] {
-        let refusal = f
-            .call(with(vec![
-                change("# Spec", "# Rules", None, None),
-                change("The original.", "Better.", lead, trail),
-            ]))
-            .expect_err("refused");
-        assert_eq!(refusal, ToolRefusal::InvalidArgumentsAt { message, at: 2, of: 2 });
-        assert!(f.proposals().is_empty());
-    }
-}
-
-// PDC-FR-18, PDC-FR-DMTH: each side is logged under its own code; a revision's
-// refusal is logged with no place.
+// PDC-FR-18, PDC-FR-DMTH: each side is logged under its own code, with the
+// place and no text of the change. The refusal of an update names the place of
+// the update.
 #[test]
 fn each_context_refusal_is_logged_under_its_own_code() {
     static BUFFER: LogBuffer = LogBuffer::new();
     let f = Fixture::new();
-    let long = "x".repeat(201);
+    let long = "secret".repeat(40);
     for (lead, trail, code) in [
+        (Some(long.as_str()), None, "lead_too_long"),
         (None, Some(long.as_str()), "trail_too_long"),
         (Some(long.as_str()), Some(long.as_str()), "lead_and_trail_too_long"),
     ] {
@@ -296,6 +247,7 @@ fn each_context_refusal_is_logged_under_its_own_code() {
         let fields = serde_json::to_value(&warn.fields).expect("fields");
         assert_eq!(fields["refusal"], code);
         assert_eq!(fields["refusalAt"], 1);
+        assert!(!fields.to_string().contains("secret"), "no context text: {fields}");
     }
 
     f.call(good()).expect("recorded");

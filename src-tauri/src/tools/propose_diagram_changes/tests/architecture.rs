@@ -45,28 +45,21 @@ fn the_before_of_an_architecture_change_may_lose_its_trailing_white_space() {
 }
 
 // PDM-FR-NSGU: an Architecture file holds one diagram, so an addition and a
-// removal are refused with the place, and nothing is recorded.
+// removal are refused with the place. A `before` that is a part of the file, not
+// the whole file, is a diagram that is not found. Nothing is recorded.
 #[test]
-fn an_addition_or_a_removal_in_an_architecture_file_is_refused() {
+fn a_change_of_less_than_the_whole_architecture_file_is_refused() {
     let f = Fixture::architecture(ARCH);
-    for item in [addition(ARCH_B, "\"nodes\": ["), removal(ARCH)] {
+    let partial = change("{\"unique-id\": \"api\"}", ARCH_B);
+    for (name, item, message) in [
+        ("an addition", addition(ARCH_B, "\"nodes\": ["), ARCHITECTURE_ONE_DIAGRAM),
+        ("a removal", removal(ARCH), ARCHITECTURE_ONE_DIAGRAM),
+        ("a partial before", partial, DIAGRAM_NOT_FOUND),
+    ] {
         let refusal = refused(&f, f.args(vec![item]));
         assert_correctable(&refusal);
-        assert_eq!(
-            refusal,
-            ToolRefusal::InvalidDiagramAt { message: ARCHITECTURE_ONE_DIAGRAM, at: 1, of: 1 }
-        );
+        assert_eq!(refusal, ToolRefusal::InvalidDiagramAt { message, at: 1, of: 1 }, "{name}");
     }
-}
-
-// PDM-FR-NSGU: a `before` that is a part of the file, not the whole file, is a
-// diagram that is not found.
-#[test]
-fn a_partial_before_in_an_architecture_file_is_not_found() {
-    let f = Fixture::architecture(ARCH);
-    let refusal = refused(&f, f.args(vec![change("{\"unique-id\": \"api\"}", ARCH_B)]));
-    assert_correctable(&refusal);
-    assert_eq!(refusal, ToolRefusal::InvalidDiagramAt { message: DIAGRAM_NOT_FOUND, at: 1, of: 1 });
 }
 
 // PDM-FR-KLQK, PDM-FR-NSGU: the new text of an Architecture file is checked

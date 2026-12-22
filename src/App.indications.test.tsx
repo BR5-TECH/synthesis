@@ -195,9 +195,11 @@ describe("prompt change proposals reach the shell (PCR-FR-17 / PCR-FR-26)", () =
     promptFocusSpy = null;
   });
 
-  it("raises with the proposal's own key and the project-file address", async () => {
+  it("PCR-FR-17, NTF-FR-24: raises with the proposal's own key and the project-file address with every Editor tab closed, and again under the same key on an update that leaves it pending", async () => {
     render(<App />);
     await enterIde();
+    // The subscriber is the shell's, so no tab has to be open on the file.
+    expect(screen.queryByText("review.md")).toBeNull();
 
     deliver();
 
@@ -217,21 +219,17 @@ describe("prompt change proposals reach the shell (PCR-FR-17 / PCR-FR-26)", () =
         path: ARTIFACT,
       }),
     );
+
+    fireBusEvent("prompt-change-proposals-changed", {
+      artifactId: ARTIFACT,
+      cause: "updated",
+      proposal: promptProposal(),
+    });
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts()[1].key).toBe("prompt-proposal:pp1");
   });
 
-  it("raises with every Editor tab closed", async () => {
-    // PCR-FR-17: the subscriber is the shell's, so a proposal against a file
-    // nothing has open still calls the author back.
-    render(<App />);
-    await enterIde();
-    expect(screen.queryByText("review.md")).toBeNull();
-
-    deliver();
-
-    await waitFor(() => expect(posts()).toHaveLength(1));
-  });
-
-  it("retracts on a decision of either kind, and only that proposal's", async () => {
+  it("PCR-FR-26: retracts only the raise of the proposal that a decision or an update closes, also with its comment still owed", async () => {
     // NTF-FR-38, NTF-FR-24 / PCP-FR-17 / PCR-FR-26.
     render(<App />);
     await enterIde();
@@ -251,40 +249,30 @@ describe("prompt change proposals reach the shell (PCR-FR-17 / PCR-FR-26)", () =
     await waitFor(() => expect(withdrawals()).toHaveLength(2));
     expect(withdrawals()[1][1]).toEqual({ id: "n2" });
     expect(posts()).toHaveLength(2);
-  });
 
-  it("retracts an acceptance whose comment is still owed", async () => {
-    // NTF-FR-38, NTF-FR-24, PCP-FR-17 second clause / PCR-FR-26, PCP-FR-14: the proposal is decided whatever its
-    // conversation is still owed.
-    render(<App />);
-    await enterIde();
-    deliver();
-    await waitFor(() => expect(posts()).toHaveLength(1));
+    // PCP-FR-14: the proposal is decided whatever its conversation is still owed.
+    deliver({ id: "pp3" });
+    await waitFor(() => expect(posts()).toHaveLength(3));
+    deliver({ id: "pp3", state: "accepted", commentOwed: true });
+    await waitFor(() => expect(withdrawals()).toHaveLength(3));
 
-    deliver({ state: "accepted", commentOwed: true });
-
-    await waitFor(() => expect(withdrawals()).toHaveLength(1));
-  });
-
-  it("PCR-FR-17, NTF-FR-24: an update that leaves the proposal pending raises again under the same key", async () => {
-    render(<App />);
-    await enterIde();
-    deliver({}, ARTIFACT);
-    await waitFor(() => expect(posts()).toHaveLength(1));
-
+    // PCR-FR-26: an update that closes the proposal is no news of its own.
+    deliver({ id: "pp4" });
+    await waitFor(() => expect(posts()).toHaveLength(4));
     fireBusEvent("prompt-change-proposals-changed", {
       artifactId: ARTIFACT,
       cause: "updated",
-      proposal: promptProposal(),
+      proposal: promptProposal({ id: "pp4", state: "accepted" }),
     });
-
-    await waitFor(() => expect(posts()).toHaveLength(2));
-    expect(posts()[1].key).toBe("prompt-proposal:pp1");
+    await waitFor(() => expect(withdrawals()).toHaveLength(4));
+    expect(posts()).toHaveLength(4);
   });
 
-  it("PCR-FR-17: a decision or a hold that leaves the proposal pending raises nothing", async () => {
+  it("PCR-FR-17, NTF-FR-10, NTF-FR-29, NTF-FR-38: a decision or a hold that leaves the proposal pending raises nothing, and a decision with no raise retracts nothing", async () => {
     render(<App />);
     await enterIde();
+    // Nothing was posted for it, so the retraction has nothing to withdraw.
+    deliver({ id: "pp0", state: "rejected" });
     for (const [n, cause] of ["decided", "held", "reconciled"].entries()) {
       const id = `pp-${cause}`;
       fireBusEvent("prompt-change-proposals-changed", {
@@ -307,36 +295,8 @@ describe("prompt change proposals reach the shell (PCR-FR-17 / PCR-FR-26)", () =
     });
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0].key).toBe("prompt-proposal:pp9");
-    expect(vi.mocked(raiseNotification)).toHaveBeenCalledTimes(1);
-  });
-
-  it("PCR-FR-26: an update that closes the proposal retracts its raise and raises nothing", async () => {
-    render(<App />);
-    await enterIde();
-    deliver();
-    await waitFor(() => expect(posts()).toHaveLength(1));
-
-    fireBusEvent("prompt-change-proposals-changed", {
-      artifactId: ARTIFACT,
-      cause: "updated",
-      proposal: promptProposal({ state: "accepted" }),
-    });
-
-    await waitFor(() => expect(withdrawals()).toHaveLength(1));
-    expect(posts()).toHaveLength(1);
-  });
-
-  it("retracts to a no-op where the raise was suppressed", async () => {
-    // NTF-FR-38, NTF-FR-29, NTF-FR-10: nothing was posted and no tab was marked, so the retraction
-    // errors on nothing and changes nothing.
-    render(<App />);
-    await enterIde();
-
-    deliver({ state: "rejected" });
-
-    await waitFor(() => expect(screen.getByText("Dashboard")).toBeInTheDocument());
-    expect(posts()).toHaveLength(0);
     expect(withdrawals()).toHaveLength(0);
+    expect(vi.mocked(raiseNotification)).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -420,6 +380,9 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
       (el) => el.querySelector(".tab__label")?.textContent ?? null,
     );
 
+  const activeLabel = () =>
+    strip().querySelector('.tab[data-active="true"] .tab__label')?.textContent;
+
   /**
    * Open the draft's New Artifact tab, then leave it for the Dashboard — the
    * situation the whole feature is about: a tab open, holding work, and not the
@@ -437,9 +400,7 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
     );
   }
 
-  // NTF-FR-08, NTF-FR-26, NTF-FR-37: the window is focused on another tab, and the affected tab is
-  // marked without the focus moving.
-  it("marks a background tab and leaves the active tab where it is", async () => {
+  it("NTF-FR-08, NTF-FR-14, NTF-FR-26, NTF-FR-32, NTF-FR-35, NTF-FR-36, NTF-FR-37: marks a background tab and leaves the active tab where it is, keeps the mark when the window regains focus, and clears it when the author activates the tab", async () => {
     withOneDraft();
     render(<App />);
     await enterIde();
@@ -450,9 +411,7 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
 
     await waitFor(() => expect(marked()).toEqual(["Untitled"]));
     // NTF-FR-37: nothing was activated and nothing moved on account of it.
-    expect(
-      strip().querySelector('.tab[data-active="true"] .tab__label')?.textContent,
-    ).toBe("Dashboard");
+    expect(activeLabel()).toBe("Dashboard");
     // NTF-FR-36: and it says so to a reader who cannot see the treatment.
     expect(
       strip().querySelector(".tab[data-attention]")?.textContent,
@@ -469,65 +428,26 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
         .querySelector(".tab[data-attention]")
         ?.getAttribute("data-attention"),
     ).toBe("on");
-  });
 
-  /**
-   * NTF-FR-14, NTF-FR-32, NTF-FR-37: activating the tab clears it — really clears it, rather than the
-   * strip merely declining to draw an emphasis on the active tab.
-   *
-   * The strip refuses `data-attention` on whichever tab is active
-   * (`TabStrip.tsx`), so asserting "unmarked while active" would pass even with
-   * the clearing path deleted outright. Leaving the tab again is what tells the
-   * two apart: if `notifyArrived` never cleared, the emphasis comes straight
-   * back the moment the tab stops being the active one.
-   */
-  it("clears the emphasis when the author activates the tab", async () => {
-    withOneDraft();
-    render(<App />);
-    await enterIde();
-    await openDraftThenLeave();
-    proposalArrived();
-    await waitFor(() => expect(marked()).toEqual(["Untitled"]));
-
-    await userEvent.click(within(strip()).getByText("Untitled"));
-    await waitFor(() => expect(marked()).toEqual([]));
-
-    // Away again — and it stays clear.
-    await userEvent.click(within(strip()).getByText("Dashboard"));
-    await waitFor(() =>
-      expect(
-        strip().querySelector('.tab[data-active="true"] .tab__label')
-          ?.textContent,
-      ).toBe("Dashboard"),
-    );
-    expect(marked()).toEqual([]);
-    // NTF-FR-14: reaching the target removed its toast too.
-    expect(screen.queryByTestId("notification-toast")).toBeNull();
-  });
-
-  /**
-   * NTF-FR-14: the window regaining OS focus reaches only what its
-   * already-active tab is a view onto.
-   *
-   * A marked background tab keeps its emphasis and its notification: focus
-   * alone brought the author no nearer to it.
-   */
-  it("keeps a background tab marked when the window regains focus", async () => {
-    withOneDraft();
-    render(<App />);
-    await enterIde();
-    await openDraftThenLeave();
-    proposalArrived();
-    await waitFor(() => expect(marked()).toEqual(["Untitled"]));
-
+    // NTF-FR-14: the focus of the window reaches only what its active tab is a
+    // view onto, so the background tab keeps its emphasis and its notification.
     await act(async () => {
       window.dispatchEvent(new Event("focus"));
     });
-
     expect(marked()).toEqual(["Untitled"]);
     expect(
       invokeMock.mock.calls.filter((c) => c[0] === "withdraw_notification"),
     ).toEqual([]);
+
+    // The strip draws no emphasis on the active tab whatever it is told, so only
+    // a second departure shows that the activation really cleared it.
+    await userEvent.click(within(strip()).getByText("Untitled"));
+    await waitFor(() => expect(marked()).toEqual([]));
+    await userEvent.click(within(strip()).getByText("Dashboard"));
+    await waitFor(() => expect(activeLabel()).toBe("Dashboard"));
+    expect(marked()).toEqual([]);
+    // NTF-FR-14: reaching the target removed its toast too.
+    expect(screen.queryByTestId("notification-toast")).toBeNull();
   });
 
   // NTF-FR-29, NTF-FR-11, NTF-FR-13: the switch governs the operating system alone.
@@ -562,34 +482,6 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
         (c) => c[0] === "request_notification_permission",
       ),
     ).toEqual([]);
-  });
-
-  // NTF-FR-33, NTF-FR-15, NTF-FR-30: an indication does not outlive its tab, and does not come back
-  // with it.
-  it("drops the emphasis when the tab closes and does not restore it", async () => {
-    withOneDraft();
-    render(<App />);
-    await enterIde();
-    await openDraftThenLeave();
-    proposalArrived();
-    await waitFor(() => expect(marked()).toEqual(["Untitled"]));
-
-    await userEvent.click(screen.getByTestId("close-draft:d1"));
-    await waitFor(() =>
-      expect(within(strip()).queryByText("Untitled")).toBeNull(),
-    );
-
-    // Reopening the same draft opens an unmarked tab. The Drafts panel is
-    // already the active surface — the tab that just closed took it there
-    // (SNV-FR-64) and closing a tab does not move it back — so no toggle is
-    // clicked here; clicking one would *hide* the panel (SNV-FR-45).
-    await userEvent.click(
-      await screen.findByRole("treeitem", { name: /^Change Untitled/ }),
-    );
-    await waitFor(() =>
-      expect(within(strip()).queryByText("Untitled")).toBeInTheDocument(),
-    );
-    expect(marked()).toEqual([]);
   });
 
   /**
@@ -662,7 +554,7 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
    * reconciliation; the same tab must still be the marked one, and no
    * neighbour may inherit it.
    */
-  it("keeps the emphasis on the same tab when a tab ahead of it closes", async () => {
+  it("NTF-FR-15, NTF-FR-26, NTF-FR-30, NTF-FR-33, TAB-FR-19, TAB-FR-26: keeps the emphasis on the same tab when a tab ahead of it closes, and drops it for good when the tab closes", async () => {
     withOneDraft();
     render(<App />);
     await enterIde();
@@ -694,6 +586,27 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
 
     // Still the draft's tab, and only it.
     expect(marked()).toEqual(["Untitled"]);
+
+    await userEvent.click(screen.getByTestId("close-draft:d1"));
+    await waitFor(() =>
+      expect(within(strip()).queryByText("Untitled")).toBeNull(),
+    );
+
+    // Reopening the same draft opens an unmarked tab. The Drafts panel is
+    // already the active surface — the tab that just closed took it there
+    // (SNV-FR-64) and closing a tab does not move it back — so no toggle is
+    // clicked here; clicking one would *hide* the panel (SNV-FR-45).
+    await userEvent.click(
+      await screen.findByRole("treeitem", { name: /^Change Untitled/ }),
+    );
+    await waitFor(() =>
+      expect(within(strip()).queryByText("Untitled")).toBeInTheDocument(),
+    );
+    expect(marked()).toEqual([]);
+    // The strip draws no emphasis on the active tab, so leave the new tab too.
+    await userEvent.click(within(strip()).getByText("Dashboard"));
+    await waitFor(() => expect(activeLabel()).toBe("Dashboard"));
+    expect(marked()).toEqual([]);
   });
 
   /**
@@ -767,19 +680,7 @@ describe("draft proposal events by cause (DCR-FR-18 / DCR-FR-QXFU)", () => {
     focusSpy = null;
   });
 
-  it("DCR-FR-QXFU, DCR-FR-18: an update that leaves the proposal open raises with the recording's key", async () => {
-    render(<App />);
-    await enterIde();
-    draftEvent("recorded");
-    await waitFor(() => expect(posts()).toHaveLength(1));
-
-    draftEvent("updated");
-
-    await waitFor(() => expect(posts()).toHaveLength(2));
-    expect(posts().map((p) => p.key)).toEqual(["draft-proposal:d1", "draft-proposal:d1"]);
-  });
-
-  it("DCR-FR-18, DCR-FR-QXFU: a decision, a hold, and an update that closes the proposal raise nothing", async () => {
+  it("DCR-FR-18, DCR-FR-QXFU: a decision, a hold, and an update that closes the proposal raise nothing, and an update that leaves it open raises with the recording's key", async () => {
     render(<App />);
     await enterIde();
     const cases = [
@@ -802,5 +703,9 @@ describe("draft proposal events by cause (DCR-FR-18 / DCR-FR-QXFU)", () => {
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0].key).toBe("draft-proposal:d2");
     expect(vi.mocked(raiseNotification)).toHaveBeenCalledTimes(1);
+
+    draftEvent("updated", "pending", "d2");
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts()[1].key).toBe("draft-proposal:d2");
   });
 });

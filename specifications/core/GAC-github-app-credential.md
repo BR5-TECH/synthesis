@@ -13,14 +13,16 @@ A GitHub App is an identity of its own on GitHub: what it does belongs to `my-ap
 3. **GAC-FR-OSVB** An App record is not a token of `GTS-github-token-storage.md`. It is in no token list, it takes no part in the token binding of a project, and it changes no operation that uses the project's token.
 
 ### Add, verify, rename, remove
-4. **GAC-FR-IDRH** `add_github_app` normalizes the host (per `GTS-github-token-storage.md` GTS-FR-BJCN), parses the key, and reads `GET /app` with it. Only then it writes the key, and after it the record. A failure leaves neither.
+4. **GAC-FR-IDRH** `add_github_app` normalizes the host (per `GTS-github-token-storage.md` GTS-FR-BJCN), parses the key, and reads the App and its installations with it. Only then it writes the key, and after it the record. A failure leaves neither.
 5. **GAC-FR-QPWD** The key is an RSA private key in PEM form, PKCS#1 or PKCS#8. Any other text returns `github_app_key_invalid`, and the module sends no request.
 6. **GAC-FR-ZXSR** An App ID that is not a positive whole number returns `github_app_id_invalid`. An App ID that is stored already for the same host returns `duplicate_github_app`. Both send no request.
 7. **GAC-FR-CHIY** A label follows the rules of `GTS-github-token-storage.md` GTS-FR-05 among the App records. An empty label becomes the name of the App on GitHub.
-8. **GAC-FR-VLOJ** `verify_github_app` reads `GET /app` again and writes the slug, the name, the permissions, the state, and the time. An App that GitHub refuses becomes `invalid` and stays stored. An unreachable GitHub changes nothing.
+8. **GAC-FR-VLOJ** `verify_github_app` reads the App and its installations again and writes what they say, the state, and the time. An App that GitHub refuses becomes `invalid` and stays stored. An unreachable GitHub changes nothing.
 9. **GAC-FR-SUQS** A record whose key the vault does not hold, or cannot answer for, reads with the state `unavailable`. `list_github_apps` makes no network request.
 10. **GAC-FR-LCZS** `remove_github_app` removes the key and the record. It succeeds where either one is absent already.
 11. **GAC-FR-YBEK** A record names in `missing_permissions` each permission of the contract surface that the App does not have at the needed level. `write` includes `read`.
+12. **GAC-FR-XIKQ** `installations` names each installation of the App (`GET /app/installations`, up to 100): its account, its page on GitHub, if it is suspended, and the needed permissions that it does not give.
+    - *Why:* GitHub gives a permission that the author adds to the App to an installation only after its owner accepts it, so the App alone can look complete.
 
 ### Installation tokens
 12. **GAC-FR-ZREH** The module signs each App request with a JWT of the algorithm RS256. `iss` is the App ID, `iat` is 60 seconds before now, and `exp` is 9 minutes after now.
@@ -63,6 +65,11 @@ GithubAppRecord {                    // camelCase on the wire
   name:             string,
   permissions:      { <name>: "read" | "write" | "admin" },
   missing_permissions: string[],     // for example "pull_requests:write"
+  installations: {                    // GAC-FR-XIKQ
+    account, url, suspended: boolean, missing_permissions: string[]
+  }[],
+  permissions_url:  string,          // where the owner changes the App's permissions
+  install_url:      string,          // where the App is installed on an account
   added_at:         timestamp,
   last_verified_at: timestamp | null,
   state:            "valid" | "invalid" | "unavailable"
@@ -73,6 +80,7 @@ AppToken { secret, slug }            // never crosses the IPC boundary
 needed permissions:
   pull_requests: write
   issues:        write
+  contents:      write    // read: create a pull request; write: mark a draft as ready
   checks:        read
   statuses:      read
 ```

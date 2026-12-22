@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import * as api from "../api";
 import { logWarn } from "../logging";
 import { FocusTrapDialog } from "./FocusTrapDialog";
@@ -31,12 +32,19 @@ const MAX_KEY_FILE_BYTES = 64 * 1024;
 const PERMISSION_NAMES: Record<string, string> = {
   pull_requests: "Pull requests",
   issues: "Issues",
+  contents: "Contents",
   checks: "Checks",
   statuses: "Commit statuses",
 };
 
 /** GHA-FR-KMMK: what the App needs. The backend checks the same list. */
-export const NEEDED_APP_PERMISSIONS = ["pull_requests:write", "issues:write", "checks:read", "statuses:read"];
+export const NEEDED_APP_PERMISSIONS = [
+  "pull_requests:write",
+  "issues:write",
+  "contents:write",
+  "checks:read",
+  "statuses:read",
+];
 
 function permissionText(permission: string): string {
   const [name, level] = permission.split(":");
@@ -74,14 +82,92 @@ function logAppFailure(message: string, e: unknown, fields: Record<string, unkno
   logWarn(["frontend", "remote"], message, { ...fields, error: appErrorMessage(e) });
 }
 
+/** One thing that stops agents, and the page of GitHub that solves it. */
+interface AppProblem {
+  text: string;
+  action: string;
+  url: string;
+}
+
+/** GHA-FR-SXSW: what stops agents from full use of the App. */
+export function appProblems(app: GithubAppRecord): AppProblem[] {
+  const list = (permissions: string[]) => permissions.map(permissionText).join(", ");
+  const problems: AppProblem[] = [];
+  if (app.missingPermissions.length > 0) {
+    problems.push({
+      text: `The App does not have: ${list(app.missingPermissions)}.`,
+      action: "Change permissions",
+      url: app.permissionsUrl,
+    });
+  }
+  if (app.installations.length === 0) {
+    problems.push({
+      text: "The App is not installed on an account, so agents act as you.",
+      action: "Install",
+      url: app.installUrl,
+    });
+  }
+  for (const installation of app.installations) {
+    // What the App itself lacks is said once, above.
+    const waiting = installation.missingPermissions.filter(
+      (permission) => !app.missingPermissions.includes(permission),
+    );
+    if (installation.suspended) {
+      problems.push({
+        text: `The installation on ${installation.account} is suspended.`,
+        action: "Open installation",
+        url: installation.url,
+      });
+    } else if (waiting.length > 0) {
+      problems.push({
+        text: `${installation.account} has not accepted: ${list(waiting)}.`,
+        action: "Review request",
+        url: installation.url,
+      });
+    }
+  }
+  return problems;
+}
+
+function AppProblems({ app }: { app: GithubAppRecord }) {
+  return (
+    <div className="github-apps__problems" data-testid="github-app-problems">
+      {appProblems(app).map((problem) => (
+        <div key={problem.text} className="t-ui-sm">
+          ⚠ {problem.text}{" "}
+          <button
+            className="btn btn--ghost btn--sm"
+            onClick={() => {
+              void openUrl(problem.url).catch((e: unknown) =>
+                logAppFailure("github app page could not open", e, { appRecordId: app.id }),
+              );
+            }}
+          >
+            {problem.action}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 interface AddAppDialogProps {
   onClose: () => void;
-  /** Resolves once the App is stored; rejects with a typed backend error. */
-  onAdd: (label: string, appId: string, privateKey: string, host: string) => Promise<void>;
+  /** Resolves with the stored App; rejects with a typed backend error. */
+  onAdd: (
+    label: string,
+    appId: string,
+    privateKey: string,
+    host: string,
+  ) => Promise<GithubAppRecord>;
+  /** Reads the App from GitHub again. */
+  onCheck: (id: string) => Promise<GithubAppRecord>;
 }
 
 /** GHA-FR-KMMK: the Add GitHub App dialog. */
-export function AddAppDialog({ onClose, onAdd }: AddAppDialogProps) {
+export function AddAppDialog({ onClose, onAdd, onCheck }: AddAppDialogProps) {
+  /** The stored App, while it has a problem. */
+  const [added, setAdded] = useState<GithubAppRecord | null>(null);
   const [host, setHost] = useState("");
   const [appId, setAppId] = useState("");
   const [privateKey, setPrivateKey] = useState("");
@@ -90,6 +176,13 @@ export function AddAppDialog({ onClose, onAdd }: AddAppDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const keyField = useRef<HTMLTextAreaElement>(null);
+  const checkButton = useRef<HTMLButtonElement>(null);
+
+  // The form and its focus are gone when the problems show.
+  const hasProblems = added !== null;
+  useEffect(() => {
+    if (hasProblems) checkButton.current?.focus();
+  }, [hasProblems]);
 
   const canAdd = appId.trim() !== "" && privateKey.trim() !== "" && !submitting;
 
@@ -98,8 +191,13 @@ export function AddAppDialog({ onClose, onAdd }: AddAppDialogProps) {
     setSubmitting(true);
     setError("");
     try {
-      await onAdd(label.trim(), appId.trim(), privateKey, host);
-      // The parent closes this dialog, which drops the key.
+      const app = await onAdd(label.trim(), appId.trim(), privateKey, host);
+      setPrivateKey("");
+      if (appProblems(app).length === 0) onClose();
+      else {
+        setAdded(app);
+        setSubmitting(false);
+      }
     } catch (e) {
       logAppFailure("github app add refused", e);
       setError(appErrorMessage(e));
@@ -109,6 +207,22 @@ export function AddAppDialog({ onClose, onAdd }: AddAppDialogProps) {
       // The Add control that had focus is disabled now, and the key is the
       // field to fill again.
       keyField.current?.focus();
+    }
+  };
+
+  const check = async () => {
+    if (added === null || submitting) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      const app = await onCheck(added.id);
+      if (appProblems(app).length === 0) onClose();
+      else setAdded(app);
+    } catch (e) {
+      logAppFailure("github app check failed", e, { appRecordId: added.id });
+      setError(appErrorMessage(e));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -143,106 +257,117 @@ export function AddAppDialog({ onClose, onAdd }: AddAppDialogProps) {
         <div className="modal__head">
           <Icon.Plus size={14} />
           <div className="modal__title" id="add-app-title">
-            Add GitHub App
+            {added === null ? "Add GitHub App" : `${added.label} is not ready yet`}
           </div>
           <button className="btn btn--ghost btn--icon btn--sm" aria-label="Close" onClick={onClose}>
             <Icon.X size={12} />
           </button>
         </div>
-        <div className="modal__body">
-          <div className="picker-field">
-            <label className="picker-field__label" htmlFor="gh-app-host">
-              Domain
-            </label>
-            <input
-              id="gh-app-host"
-              className="input input--mono"
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              placeholder={DEFAULT_GITHUB_HOST}
-              value={host}
-              onChange={(e) => setHost(e.target.value)}
-            />
+        {added !== null && (
+          <div className="modal__body">
+            <p className="t-p">
+              Synthesis stored the App, but agents cannot do all their work with it. Solve this on
+              GitHub, then check again.
+            </p>
+            <AppProblems app={added} />
           </div>
-
-          <div className="picker-field">
-            <label className="picker-field__label" htmlFor="gh-app-id">
-              App ID
-            </label>
-            <input
-              id="gh-app-id"
-              className="input input--mono"
-              inputMode="numeric"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="123456"
-              value={appId}
-              onChange={(e) => setAppId(e.target.value)}
-            />
+        )}
+        {added === null && (
+          <div className="modal__body">
+            <div className="picker-field">
+              <label className="picker-field__label" htmlFor="gh-app-host">
+                Domain
+              </label>
+              <input
+                id="gh-app-host"
+                className="input input--mono"
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                placeholder={DEFAULT_GITHUB_HOST}
+                value={host}
+                onChange={(e) => setHost(e.target.value)}
+              />
+            </div>
+  
+            <div className="picker-field">
+              <label className="picker-field__label" htmlFor="gh-app-id">
+                App ID
+              </label>
+              <input
+                id="gh-app-id"
+                className="input input--mono"
+                inputMode="numeric"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="123456"
+                value={appId}
+                onChange={(e) => setAppId(e.target.value)}
+              />
+            </div>
+  
+            <div className="picker-field">
+              <label className="picker-field__label" htmlFor="gh-app-key">
+                Private key
+              </label>
+              <textarea
+                ref={keyField}
+                id="gh-app-key"
+                className="textarea input--mono github-app__key"
+                rows={3}
+                autoComplete="off"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="Paste the key, or choose its .pem file"
+                value={privateKey}
+                onChange={(e) => setPrivateKey(e.target.value)}
+              />
+              <button
+                className="btn btn--default btn--sm"
+                style={{ alignSelf: "flex-start" }}
+                onClick={() => fileInput.current?.click()}
+              >
+                Choose .pem file
+              </button>
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".pem"
+                hidden
+                data-testid="gh-app-key-file"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  // The same file can be chosen again after a refusal.
+                  e.target.value = "";
+                  void readFile(file);
+                }}
+              />
+            </div>
+  
+            <div className="picker-field">
+              <label className="picker-field__label" htmlFor="gh-app-label">
+                Label (optional)
+              </label>
+              <input
+                id="gh-app-label"
+                className="input"
+                placeholder="Defaults to the App's name"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+              />
+            </div>
+  
+            <div className="t-ui-sm t-muted" data-testid="gh-app-permissions">
+              Install the App on your repositories, and give it these repository permissions:
+              <ul className="github-app__permissions">
+                {NEEDED_APP_PERMISSIONS.map((permission) => (
+                  <li key={permission}>{permissionText(permission)}</li>
+                ))}
+              </ul>
+            </div>
           </div>
-
-          <div className="picker-field">
-            <label className="picker-field__label" htmlFor="gh-app-key">
-              Private key
-            </label>
-            <textarea
-              ref={keyField}
-              id="gh-app-key"
-              className="textarea input--mono github-app__key"
-              rows={3}
-              autoComplete="off"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder="Paste the key, or choose its .pem file"
-              value={privateKey}
-              onChange={(e) => setPrivateKey(e.target.value)}
-            />
-            <button
-              className="btn btn--default btn--sm"
-              style={{ alignSelf: "flex-start" }}
-              onClick={() => fileInput.current?.click()}
-            >
-              Choose .pem file
-            </button>
-            <input
-              ref={fileInput}
-              type="file"
-              accept=".pem"
-              hidden
-              data-testid="gh-app-key-file"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                // The same file can be chosen again after a refusal.
-                e.target.value = "";
-                void readFile(file);
-              }}
-            />
-          </div>
-
-          <div className="picker-field">
-            <label className="picker-field__label" htmlFor="gh-app-label">
-              Label (optional)
-            </label>
-            <input
-              id="gh-app-label"
-              className="input"
-              placeholder="Defaults to the App's name"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-            />
-          </div>
-
-          <div className="t-ui-sm t-muted" data-testid="gh-app-permissions">
-            Install the App on your repositories, and give it these repository permissions:
-            <ul className="github-app__permissions">
-              {NEEDED_APP_PERMISSIONS.map((permission) => (
-                <li key={permission}>{permissionText(permission)}</li>
-              ))}
-            </ul>
-          </div>
-        </div>
+        )}
         {error && (
           <div className="github-app-dialog__error">
             <span className="picker-error" role="alert" data-testid="add-app-error">
@@ -252,11 +377,23 @@ export function AddAppDialog({ onClose, onAdd }: AddAppDialogProps) {
         )}
         <div className="modal__actions">
           <button className="btn btn--ghost" onClick={onClose}>
-            Cancel
+            {added === null ? "Cancel" : "Done"}
           </button>
-          <button className="btn btn--primary" disabled={!canAdd} onClick={() => void submit()}>
-            Add
-          </button>
+          {added === null ? (
+            <button className="btn btn--primary" disabled={!canAdd} onClick={() => void submit()}>
+              Add
+            </button>
+          ) : (
+            // Not `disabled`: that would drop the focus of the keyboard user.
+            <button
+              ref={checkButton}
+              className="btn btn--primary"
+              aria-disabled={submitting}
+              onClick={() => void check()}
+            >
+              {submitting ? "Checking…" : "Check again"}
+            </button>
+          )}
         </div>
       </FocusTrapDialog>
     </div>
@@ -304,12 +441,7 @@ function AppRow({
           {app.slug}[bot] · App {app.appId}
         </div>
         {host !== DEFAULT_GITHUB_HOST && <div className="t-ui-sm t-muted">{host}</div>}
-        {/* GHA-FR-SXSW */}
-        {app.missingPermissions.length > 0 && (
-          <div className="t-ui-sm" data-testid="github-app-missing">
-            ⚠ Missing on GitHub: {app.missingPermissions.map(permissionText).join(", ")}
-          </div>
-        )}
+        {appProblems(app).length > 0 && <AppProblems app={app} />}
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto" }}>
         <span className="t-meta" style={{ whiteSpace: "nowrap" }}>
@@ -478,10 +610,15 @@ export function GithubApps() {
           onAdd={async (label, appId, privateKey, host) => {
             const created = await api.addGithubApp(label, appId, privateKey, host);
             setApps((prev) => [...(prev ?? []), created]);
-            setAdding(false);
             // A list that could not be read is read again, so the new row does
             // not stand alone.
             if (loadError !== null) void load();
+            return created;
+          }}
+          onCheck={async (id) => {
+            const updated = await api.verifyGithubApp(id);
+            replace(updated);
+            return updated;
           }}
         />
       )}

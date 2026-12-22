@@ -21,8 +21,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::agentic::SecretString;
 use crate::github_tokens::{
-    host::stored_host, normalize_host, SecretStore, ERR_DUPLICATE_LABEL, ERR_GITHUB_UNREACHABLE,
-    ERR_KEYCHAIN_UNAVAILABLE,
+    github_web_base, host::stored_host, normalize_host, SecretStore, ERR_DUPLICATE_LABEL,
+    ERR_GITHUB_UNREACHABLE, ERR_KEYCHAIN_UNAVAILABLE,
 };
 use crate::global_settings::{now_iso8601, GlobalSettingsStore};
 use crate::log_fields;
@@ -32,7 +32,9 @@ mod api;
 pub mod commands;
 mod key;
 
-pub use api::{AppApiError, AppFacts, GithubAppApi, HttpGithubAppApi, Installation, MintedToken};
+pub use api::{
+    AppApiError, AppFacts, GithubAppApi, HttpGithubAppApi, Installation, InstalledOn, MintedToken,
+};
 use key::AppKey;
 
 /// GAC-FR-QPWD: the text is no usable RSA private key.
@@ -57,8 +59,15 @@ const RENEW_BELOW_SECS: i64 = 600;
 const NOT_INSTALLED_SECS: i64 = 300;
 
 /// GAC-FR-YBEK: what the pull request tools need, as GitHub names it.
-pub const NEEDED_PERMISSIONS: &[(&str, &str)] =
-    &[("pull_requests", "write"), ("issues", "write"), ("checks", "read"), ("statuses", "read")];
+/// Without `contents: read` GitHub refuses a new pull request with "not all refs
+/// are readable", and without `contents: write` an App cannot end a draft.
+pub const NEEDED_PERMISSIONS: &[(&str, &str)] = &[
+    ("pull_requests", "write"),
+    ("issues", "write"),
+    ("contents", "write"),
+    ("checks", "read"),
+    ("statuses", "read"),
+];
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -68,6 +77,17 @@ pub enum AppState {
     Invalid,
     /// Derived when the records are listed, never stored (GAC-FR-SUQS).
     Unavailable,
+}
+
+/// GAC-FR-XIKQ: one account that installed the App. GitHub gives a permission that
+/// was added to the App later only after the account accepts it.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AppInstallation {
+    pub account: String,
+    pub url: String,
+    pub suspended: bool,
+    pub missing_permissions: Vec<String>,
 }
 
 /// GAC-FR-ZDUZ: one App. It is the stored shape and the shape on the wire, and
@@ -86,7 +106,12 @@ pub struct GithubAppRecord {
     pub last_verified_at: Option<String>,
     pub state: AppState,
     pub missing_permissions: Vec<String>,
-    // The table stands last: TOML writes no plain value after a table.
+    /// Where the owner changes the permissions of the App.
+    pub permissions_url: String,
+    /// Where the App is installed on an account.
+    pub install_url: String,
+    // The tables stand last: TOML writes no plain value after a table.
+    pub installations: Vec<AppInstallation>,
     pub permissions: BTreeMap<String, String>,
 }
 
@@ -224,7 +249,25 @@ fn new_record_id() -> String {
     format!("gha-{nanos:x}-{:x}", COUNTER.fetch_add(1, Ordering::Relaxed))
 }
 
-fn apply_facts(record: &mut GithubAppRecord, facts: AppFacts) {
+fn apply_facts(record: &mut GithubAppRecord, facts: AppFacts, installed: Vec<InstalledOn>) {
+    let web = github_web_base(&stored_host(&record.host));
+    let owner = facts.organization.map_or(String::new(), |org| format!("/organizations/{org}"));
+    record.permissions_url = format!("{web}{owner}/settings/apps/{}/permissions", facts.slug);
+    record.install_url = format!("{web}/apps/{}/installations/new", facts.slug);
+    record.installations = installed
+        .into_iter()
+        .map(|on| AppInstallation {
+            // Only a page of the host itself is opened.
+            url: if on.url.starts_with(&format!("{web}/")) {
+                on.url
+            } else {
+                record.install_url.clone()
+            },
+            account: on.account,
+            suspended: on.suspended,
+            missing_permissions: missing_permissions(&on.permissions),
+        })
+        .collect();
     record.slug = facts.slug;
     record.name = facts.name;
     record.missing_permissions = missing_permissions(&facts.permissions);
@@ -278,6 +321,7 @@ pub fn add_app(
     }
     let jwt = key.request_token(app_id, (apps.clock)())?;
     let facts = apps.api.app(&host, &jwt).map_err(api_error)?;
+    let installed = apps.api.installations(&host, &jwt).map_err(api_error)?;
 
     let id = new_record_id();
     let mut record = GithubAppRecord {
@@ -292,7 +336,7 @@ pub fn add_app(
         added_at: now_iso8601(),
         ..GithubAppRecord::default()
     };
-    apply_facts(&mut record, facts);
+    apply_facts(&mut record, facts, installed);
     apps.secrets
         .set(&id, private_key.expose())
         .map_err(|_| ERR_KEYCHAIN_UNAVAILABLE.to_string())?;
@@ -320,8 +364,10 @@ pub fn verify_app(
         records.iter_mut().find(|r| r.id == id).ok_or_else(|| ERR_UNKNOWN_APP.to_string())?;
     apps.forget(id);
     let jwt = apps.key_of(id)?.request_token(record.app_id, (apps.clock)())?;
-    match apps.api.app(&stored_host(&record.host), &jwt) {
-        Ok(facts) => apply_facts(record, facts),
+    let host = stored_host(&record.host);
+    let read = apps.api.app(&host, &jwt);
+    match read.and_then(|facts| Ok((facts, apps.api.installations(&host, &jwt)?))) {
+        Ok((facts, installed)) => apply_facts(record, facts, installed),
         Err(AppApiError::Rejected) => {
             record.state = AppState::Invalid;
             record.last_verified_at = Some(now_iso8601());

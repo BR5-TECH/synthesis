@@ -106,6 +106,14 @@ export const GITHUB_TOKEN_ERRORS = {
   hostMismatch: "github_host_mismatch",
 } as const;
 
+/** One account that installed the App, with what it does not give the App. */
+export interface GithubAppInstallation {
+  account: string;
+  url: string;
+  suspended: boolean;
+  missingPermissions: string[];
+}
+
 /**
  * GAC-FR-ZDUZ: one GitHub App whose identity agents use for pull requests. It
  * mirrors `GithubAppRecord` in `src-tauri/src/github_apps.rs` and holds no key.
@@ -121,6 +129,11 @@ export interface GithubAppRecord {
   permissions: Record<string, string>;
   /** Each as `<name>:<level>`, for example `pull_requests:write`. */
   missingPermissions: string[];
+  installations: GithubAppInstallation[];
+  /** The page of GitHub where the App's permissions are changed. */
+  permissionsUrl: string;
+  /** The page of GitHub where the App is installed on an account. */
+  installUrl: string;
   addedAt: string;
   lastVerifiedAt: string | null;
   state: "valid" | "invalid" | "unavailable";

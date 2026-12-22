@@ -1,6 +1,6 @@
 //! The requests as GitHub gets them, against a local server.
 
-use super::super::api::{app_at, installation_at, mint_at, unix_seconds};
+use super::super::api::{app_at, installation_at, installations_at, mint_at, unix_seconds};
 use super::*;
 use crate::http::tests::{header_of, json_reply, Loopback};
 
@@ -85,4 +85,16 @@ fn a_renamed_repository_is_followed_with_the_credential() {
     assert_eq!(found, Some(Installation { id: 7, suspended: false }));
     let seen = server.requests();
     assert_eq!(header_of(&seen[1], "authorization").as_deref(), Some("Bearer the.jwt"));
+}
+
+// GAC-FR-XIKQ: the accounts of the App, as GitHub names them.
+#[test]
+fn the_installations_are_read_with_their_permissions() {
+    let body = r#"[{"account":{"login":"ann"},"html_url":"https://github.com/x","suspended_at":"2026-01-01T00:00:00Z","permissions":{"checks":"read"}}]"#;
+    let server = Loopback::serve(vec![json_reply(200, body), json_reply(500, "[]")]);
+    let found = installations_at(&server.url(""), &jwt()).unwrap();
+    assert_eq!((found.len(), found[0].account.as_str(), found[0].suspended), (1, "ann", true));
+    assert_eq!(found[0].permissions["checks"], "read");
+    assert!(matches!(installations_at(&server.url(""), &jwt()), Err(AppApiError::Unreachable)));
+    assert!(server.requests()[0].starts_with("GET /app/installations?per_page=100 "));
 }

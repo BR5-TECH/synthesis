@@ -61,6 +61,7 @@ pub(crate) struct FakeApi {
     pub(crate) lifetime: AtomicI64,
     pub(crate) clock: Arc<AtomicI64>,
     pub(crate) app_reads: AtomicI64,
+    pub(crate) accounts: Mutex<Result<Vec<InstalledOn>, AppApiError>>,
     pub(crate) lookups: Mutex<Vec<String>>,
     pub(crate) mints: Mutex<Vec<String>>,
     /// Runs inside each mint, for the tests of parallel reads.
@@ -83,6 +84,13 @@ impl GithubAppApi for Arc<FakeApi> {
     fn app(&self, _host: &str, _jwt: &SecretString) -> Result<AppFacts, AppApiError> {
         self.app_reads.fetch_add(1, AtomicOrdering::SeqCst);
         locked(&self.app).clone()
+    }
+    fn installations(
+        &self,
+        _host: &str,
+        _jwt: &SecretString,
+    ) -> Result<Vec<InstalledOn>, AppApiError> {
+        locked(&self.accounts).clone()
     }
     fn installation(
         &self,
@@ -123,6 +131,7 @@ pub(crate) fn facts(slug: &str) -> AppFacts {
             .iter()
             .map(|(name, level)| (name.to_string(), level.to_string()))
             .collect(),
+        organization: None,
     }
 }
 
@@ -143,6 +152,7 @@ pub(crate) fn harness() -> Harness {
         lifetime: AtomicI64::new(3600),
         clock: clock.clone(),
         app_reads: AtomicI64::new(0),
+        accounts: Mutex::new(Ok(Vec::new())),
         lookups: Mutex::default(),
         mints: Mutex::default(),
         in_mint: Mutex::default(),

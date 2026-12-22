@@ -91,9 +91,10 @@ fn missing_permissions_compare_the_levels() {
         missing_permissions(&granted(&[
             ("pull_requests", "read"),
             ("issues", "admin"),
+            ("contents", "read"),
             ("checks", "write"),
         ])),
-        vec!["pull_requests:write", "statuses:read"]
+        vec!["pull_requests:write", "contents:write", "statuses:read"]
     );
 }
 
@@ -223,11 +224,14 @@ fn the_wire_shape_is_the_one_of_the_frontend() {
         "appId",
         "host",
         "id",
+        "installUrl",
+        "installations",
         "label",
         "lastVerifiedAt",
         "missingPermissions",
         "name",
         "permissions",
+        "permissionsUrl",
         "slug",
         "state",
     ];
@@ -264,4 +268,44 @@ fn an_operation_logs_its_facts() {
     assert!(verify.contains_key("duration_ms"));
     let text = serde_json::to_string(&all).unwrap();
     assert!(!text.contains("PRIVATE") && !text.contains("log-label"));
+}
+
+// GAC-FR-XIKQ: an installation that did not accept a permission is named also where
+// the App itself is complete, and a later check sees that it is solved.
+#[test]
+fn an_installation_that_did_not_accept_is_named() {
+    let on = |account: &str, url: &str, permissions: BTreeMap<String, String>| InstalledOn {
+        account: account.into(),
+        url: url.into(),
+        suspended: false,
+        permissions,
+    };
+    let all = facts("x").permissions;
+    let mut old = all.clone();
+    old.insert("contents".into(), "read".into());
+    let h = harness();
+    let page = "https://github.com/settings/installations/7";
+    *locked(&h.api.accounts) =
+        Ok(vec![on("ann", page, old), on("bob", "https://evil.example/x", all.clone())]);
+    let record = h.add("42", "").unwrap();
+    assert!(record.missing_permissions.is_empty());
+    assert_eq!(record.installations[0].missing_permissions, ["contents:write"]);
+    assert_eq!(record.installations[0].url, page);
+    assert!(record.installations[1].missing_permissions.is_empty());
+    assert_eq!(record.installations[1].url, "https://github.com/apps/helper/installations/new");
+    assert_eq!(record.permissions_url, "https://github.com/settings/apps/helper/permissions");
+
+    *locked(&h.api.accounts) = Ok(vec![on("ann", page, all)]);
+    *locked(&h.api.app) = Ok(AppFacts { organization: Some("acme".into()), ..facts("helper") });
+    let record = verify_app(&h.store, &h.apps, &record.id).unwrap();
+    assert!(record.installations[0].missing_permissions.is_empty());
+    assert_eq!(
+        record.permissions_url,
+        "https://github.com/organizations/acme/settings/apps/helper/permissions"
+    );
+
+    // GAC-FR-IDRH: a failed read of the installations stores nothing.
+    *locked(&h.api.accounts) = Err(AppApiError::Unreachable);
+    assert_eq!(h.add("43", "").unwrap_err(), ERR_GITHUB_UNREACHABLE);
+    assert_eq!(h.vault.ids().len(), 1);
 }

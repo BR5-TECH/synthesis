@@ -17,6 +17,17 @@ pub struct AppFacts {
     pub slug: String,
     pub name: String,
     pub permissions: BTreeMap<String, String>,
+    /// The organization that owns the App, or `None` for a user.
+    pub organization: Option<String>,
+}
+
+/// One entry of `GET /app/installations`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct InstalledOn {
+    pub account: String,
+    pub url: String,
+    pub suspended: bool,
+    pub permissions: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +54,12 @@ pub enum AppApiError {
 
 pub trait GithubAppApi: Send + Sync {
     fn app(&self, host: &str, jwt: &SecretString) -> Result<AppFacts, AppApiError>;
+    /// The accounts that installed the App, up to 100.
+    fn installations(
+        &self,
+        host: &str,
+        jwt: &SecretString,
+    ) -> Result<Vec<InstalledOn>, AppApiError>;
     /// `Ok(None)` where the App is not installed on the repository.
     fn installation(
         &self,
@@ -66,6 +83,14 @@ pub struct HttpGithubAppApi;
 impl GithubAppApi for HttpGithubAppApi {
     fn app(&self, host: &str, jwt: &SecretString) -> Result<AppFacts, AppApiError> {
         app_at(&github_api_base(host), jwt)
+    }
+
+    fn installations(
+        &self,
+        host: &str,
+        jwt: &SecretString,
+    ) -> Result<Vec<InstalledOn>, AppApiError> {
+        installations_at(&github_api_base(host), jwt)
     }
 
     fn installation(
@@ -121,6 +146,28 @@ pub(super) fn app_at(api: &str, jwt: &SecretString) -> Result<AppFacts, AppApiEr
     facts_from(&body).ok_or(AppApiError::Unreachable)
 }
 
+pub(super) fn installations_at(
+    api: &str,
+    jwt: &SecretString,
+) -> Result<Vec<InstalledOn>, AppApiError> {
+    let url = format!("{api}/app/installations?per_page=100");
+    let (status, body) = send(Request::get(&url, TIMEOUT), jwt)?;
+    let rows = body.as_array().filter(|_| (200..300).contains(&status));
+    let text = |row: &Value, path: &str| {
+        row.pointer(path).and_then(Value::as_str).unwrap_or_default().to_string()
+    };
+    Ok(rows
+        .ok_or(AppApiError::Unreachable)?
+        .iter()
+        .map(|row| InstalledOn {
+            account: text(row, "/account/login"),
+            url: text(row, "/html_url"),
+            suspended: row.get("suspended_at").is_some_and(|at| !at.is_null()),
+            permissions: permissions_of(row),
+        })
+        .collect())
+}
+
 pub(super) fn installation_at(
     api: &str,
     jwt: &SecretString,
@@ -166,7 +213,15 @@ pub(super) fn mint_at(
 fn facts_from(body: &Value) -> Option<AppFacts> {
     let slug = body.get("slug")?.as_str()?.to_string();
     let name = body.get("name").and_then(Value::as_str).unwrap_or(&slug).to_string();
-    let permissions = body
+    let organization = (body.pointer("/owner/type").and_then(Value::as_str)
+        == Some("Organization"))
+    .then(|| body.pointer("/owner/login").and_then(Value::as_str).map(str::to_string))
+    .flatten();
+    Some(AppFacts { slug, name, permissions: permissions_of(body), organization })
+}
+
+fn permissions_of(value: &Value) -> BTreeMap<String, String> {
+    value
         .get("permissions")
         .and_then(Value::as_object)
         .map(|all| {
@@ -174,8 +229,7 @@ fn facts_from(body: &Value) -> Option<AppFacts> {
                 .filter_map(|(name, level)| Some((name.clone(), level.as_str()?.to_string())))
                 .collect()
         })
-        .unwrap_or_default();
-    Some(AppFacts { slug, name, permissions })
+        .unwrap_or_default()
 }
 
 /// The Unix time of `YYYY-MM-DDThh:mm:ssZ`, the one form GitHub writes.

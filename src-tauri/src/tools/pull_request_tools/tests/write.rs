@@ -79,3 +79,22 @@ fn a_run_writes_to_its_own_pull_request_alone() {
     let written = answer(&free, COMMENT_TOOL, json!({ "number": 8, "body": "a" }));
     assert!(matches!(written, ToolAnswer::Data(_)));
 }
+
+// PRT-FR-IUOR, PRT-FR-TLUW: GitHub does not let each App end a draft. The agent
+// learns what the author can do, and that its other change was made.
+#[test]
+fn an_app_that_cannot_mark_ready_says_so() {
+    let world = world();
+    let mut draft = pull(7, "feat/one");
+    draft["draft"] = json!(true);
+    world.get("/pulls/7", draft);
+    let no = || Err(GithubWriteFailure::Invalid("Resource not accessible by integration".into()));
+    *held(&world.writes) = vec![Ok(json!({})), no(), no()];
+    let text = refused(&world, UPDATE_TOOL, json!({ "title": "New", "ready": true }));
+    assert!(text.contains("write access to Contents") && text.contains("were changed"), "{text}");
+    let text = refused(&world, UPDATE_TOOL, json!({ "ready": true }));
+    assert!(!text.contains("were changed"), "{text}");
+    *held(&world.writes) = vec![Err(GithubWriteFailure::Invalid("Head is locked".into()))];
+    let text = refused(&world, UPDATE_TOOL, json!({ "ready": true }));
+    assert!(text.contains("Head is locked") && !text.contains("Contents"), "{text}");
+}

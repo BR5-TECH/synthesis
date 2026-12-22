@@ -4091,6 +4091,11 @@ const githubApps = [
     name: "Acme helper",
     permissions: { pull_requests: "write", issues: "write", statuses: "read" },
     missingPermissions: ["checks:read"],
+    installations: [
+      { account: "acme", url: "https://github.com/settings/installations/1", suspended: false, missingPermissions: ["checks:read", "contents:write"] },
+    ],
+    permissionsUrl: "https://github.com/settings/apps/acme-helper/permissions",
+    installUrl: "https://github.com/apps/acme-helper/installations/new",
     addedAt: "2026-12-20T08:00:00Z",
     lastVerifiedAt: "2026-12-20T08:00:00Z",
     state: "valid",

@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { appErrorMessage, GithubApps } from "./GithubApps";
+import { appErrorMessage, appProblems, GithubApps } from "./GithubApps";
 import { resetLogBufferForTest } from "../logging";
 import { otherCommand } from "../test/invokeMocks";
-import { GITHUB_APP_ERRORS, GITHUB_TOKEN_ERRORS, type GithubAppRecord } from "../types";
+import { GITHUB_APP_ERRORS, GITHUB_TOKEN_ERRORS, type GithubAppInstallation, type GithubAppRecord } from "../types";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -13,6 +13,19 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 const KEY = "-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----\n";
+
+const openUrlMock = vi.fn((_url: string) => Promise.resolve());
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: (url: string) => openUrlMock(url) }));
+
+function installation(over: Partial<GithubAppInstallation> = {}): GithubAppInstallation {
+  return {
+    account: "acme",
+    url: "https://github.com/settings/installations/7",
+    suspended: false,
+    missingPermissions: [],
+    ...over,
+  };
+}
 
 function app(over: Partial<GithubAppRecord> = {}): GithubAppRecord {
   return {
@@ -24,6 +37,9 @@ function app(over: Partial<GithubAppRecord> = {}): GithubAppRecord {
     name: "Acme helper",
     permissions: {},
     missingPermissions: [],
+    installations: [installation()],
+    permissionsUrl: "https://github.com/settings/apps/acme-helper/permissions",
+    installUrl: "https://github.com/apps/acme-helper/installations/new",
     addedAt: "2026-12-20T10:00:00Z",
     lastVerifiedAt: "2026-12-20T10:00:00Z",
     state: "valid",
@@ -46,6 +62,7 @@ const callsOf = (cmd: string) => invokeMock.mock.calls.filter(([name]) => name =
 beforeEach(() => {
   resetLogBufferForTest();
   invokeMock.mockReset();
+  openUrlMock.mockClear();
 });
 afterEach(() => {
   cleanup();
@@ -82,9 +99,9 @@ describe("the list of GitHub Apps", () => {
       expect(first).toHaveTextContent(text);
     }
     expect(first).not.toHaveTextContent("github.com");
-    expect(within(first).queryByTestId("github-app-missing")).toBeNull();
+    expect(within(first).queryByTestId("github-app-problems")).toBeNull();
     expect(second).toHaveTextContent("acme.ghe.com");
-    expect(within(second).getByTestId("github-app-missing")).toHaveTextContent(
+    expect(within(second).getByTestId("github-app-problems")).toHaveTextContent(
       "Pull requests: write, Checks: read",
     );
   });
@@ -158,6 +175,7 @@ describe("the Add GitHub App dialog", () => {
     for (const text of [
       "Pull requests: write",
       "Issues: write",
+      "Contents: write",
       "Checks: read",
       "Commit statuses: read",
     ]) {
@@ -237,5 +255,61 @@ describe("the Add GitHub App dialog", () => {
     const texts = codes.map((code) => appErrorMessage(code));
     expect(new Set(texts).size).toBe(codes.length);
     texts.forEach((text, i) => expect(text).not.toContain(codes[i]));
+  });
+
+  it("GHA-FR-DXUF: an App with a problem keeps the dialog open until it is solved", async () => {
+    const user = userEvent.setup();
+    let checked = app({ installations: [installation({ missingPermissions: ["contents:write"] })] });
+    backend([], { add_github_app: () => checked, verify_github_app: () => checked });
+    render(<GithubApps />);
+    const form = await openDialog(user);
+    await user.type(form.getByLabelText("App ID"), "42");
+    await user.click(form.getByLabelText("Private key"));
+    await user.paste(KEY);
+    await user.click(form.getByRole("button", { name: "Add" }));
+
+    const dialog = within(await screen.findByRole("dialog", { name: "Helper is not ready yet" }));
+    expect(dialog.getByTestId("github-app-problems")).toHaveTextContent(
+      "acme has not accepted: Contents: write.",
+    );
+    expect(dialog.queryByLabelText("Private key")).toBeNull();
+    expect(dialog.getByRole("button", { name: "Check again" })).toHaveFocus();
+    await user.click(dialog.getByRole("button", { name: "Review request" }));
+    expect(openUrlMock).toHaveBeenCalledWith("https://github.com/settings/installations/7");
+
+    await user.click(dialog.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(callsOf("verify_github_app")).toHaveLength(1));
+    // The check has ended when the button takes a click again.
+    await waitFor(() =>
+      expect(dialog.getByRole("button", { name: "Check again" })).toHaveAttribute(
+        "aria-disabled",
+        "false",
+      ),
+    );
+    expect(dialog.getByTestId("github-app-problems")).toHaveTextContent("acme has not accepted");
+    checked = app();
+    await user.click(dialog.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getAllByTestId("github-app-row")).toHaveLength(1);
+    expect(screen.queryByTestId("github-app-problems")).toBeNull();
+  });
+
+  it("GHA-FR-SXSW: each problem has its words and its page", () => {
+    const of = (over: Partial<GithubAppRecord>) =>
+      appProblems(app(over)).map((p) => [p.text, p.url.split("github.com/")[1]]);
+    expect(of({})).toEqual([]);
+    expect(of({ installations: [] })).toEqual([
+      ["The App is not installed on an account, so agents act as you.", "apps/acme-helper/installations/new"],
+    ]);
+    expect(of({ installations: [installation({ suspended: true })] })).toEqual([
+      ["The installation on acme is suspended.", "settings/installations/7"],
+    ]);
+    // What the App lacks is not said again for its installation.
+    expect(
+      of({
+        missingPermissions: ["checks:read"],
+        installations: [installation({ missingPermissions: ["checks:read"] })],
+      }),
+    ).toEqual([["The App does not have: Checks: read.", "settings/apps/acme-helper/permissions"]]);
   });
 });

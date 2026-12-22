@@ -288,7 +288,8 @@ impl<'a> Session<'a> {
             change.insert("body".into(), Value::from(body));
         }
         let secret = self.identity.secret.expose();
-        if !change.is_empty() {
+        let changed = !change.is_empty();
+        if changed {
             self.client
                 .patch_json(
                     secret,
@@ -306,9 +307,26 @@ impl<'a> Session<'a> {
                     "mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }",
                     &json!({ "id": status::text(&pull, "node_id") }),
                 )
-                .map_err(|failure| self.write_failed(failure))?;
+                .map_err(|failure| self.ready_failed(failure, number, changed))?;
         }
         self.status(number).map(Value::Object)
+    }
+
+    /// PRT-FR-IUOR: the refusal of `ready`. GitHub needs more from an App for it
+    /// than for the other changes, and says so only in general words.
+    fn ready_failed(&self, failure: GithubWriteFailure, number: u64, changed: bool) -> Refusal {
+        // The words of GitHub for a permission that an App lacks. Any other
+        // reason reaches the agent as it is.
+        let lacks = matches!(&failure, GithubWriteFailure::Invalid(reason) if reason.contains("not accessible by integration"));
+        let mut refusal = self.write_failed(failure);
+        if let (Actor::App(slug), true) = (&self.identity.actor, lacks) {
+            refusal.code = "app_cannot_mark_ready".to_string();
+            refusal.text = format!("GitHub does not let the GitHub App {slug} mark pull request {number} as ready. The author can do it on GitHub, or give the App write access to Contents. Do not try again.");
+        }
+        if changed {
+            refusal.text.push_str(" The title and the description that you gave were changed.");
+        }
+        refusal
     }
 
     /// PRT-FR-DSMJ.

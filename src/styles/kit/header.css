@@ -120,7 +120,8 @@
 .github-app-dialog > .modal__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .github-app-dialog__error { padding: 8px 16px; }
 .github-app-dialog__error,
-.github-apps__text { overflow-wrap: anywhere; }
+.github-apps__text,
+.github-apps__problems { overflow-wrap: anywhere; }
 .github-app__permissions { margin: 4px 0 0; padding-left: 18px; }
 .picker-radio-row { display:flex; gap:18px; }
 /* AII-FR-QDLW / AII-FR-PMZK: an agentic tab's single per-task section. It is

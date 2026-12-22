@@ -1,11 +1,15 @@
 //! What the author, another author and the machine do around a merge
 //! (GTE-FR-TNZF, GTE-FR-LMXV, GTE-FR-KBVN, GTE-FR-CZPM, GTE-FR-DQLR).
 //!
-//! The author's Merge goes through `merge_work_stream`, the production command,
+//! A pull run is handed off by the production pull reconcile,
 //! with the queue's own dispatch on. The tripwire of GTE-FR-YAEB holds what the
 //! queue offers, so a scenario drives the merge run through the scripted seam
 //! itself. Each act that drives the run rebinds the seam, so the dispatch
 //! assertions after it read the turns of that act alone.
+
+// Reason: these helpers belong to the scenario language of the pull run journeys and the
+// pull request end. Several have no caller until those journeys are written.
+#![allow(dead_code)]
 
 use std::path::Path;
 use std::sync::mpsc::{channel, Sender};
@@ -21,7 +25,7 @@ use super::scenario::bind;
 use super::script::TurnScript;
 use super::settings::guard;
 use crate::graduation::GraduationState;
-use crate::streams::{Reconciliation, StreamMergePublication, StreamMergeResult, StreamState};
+use crate::streams::{Reconciliation, StreamState};
 
 /// GSU-FR-GLVQ: how far the machine is set up to execute an agent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -207,65 +211,7 @@ impl TurnScript {
 }
 
 impl Outcome {
-    // -- the author's Merge ---------------------------------------------------
-
-    /// GTE-FR-TNZF: the author starts Merge on a publication. The answer is kept
-    /// for the assertions. A merge Git cannot settle moves the focus to the run
-    /// it was handed to, which waits `queued`.
-    pub(crate) fn merging(self, publication: StreamMergePublication) -> Self {
-        let stream_id = self.stream_id.clone();
-        self.merging_stream(&stream_id, publication)
-    }
-
-    /// GTE-FR-TNZF: the same request, naming a stream the scenario chose.
-    pub(crate) fn merging_stream(
-        self,
-        stream_id: &str,
-        publication: StreamMergePublication,
-    ) -> Self {
-        self.request_merge(stream_id, publication, false)
-    }
-
-    /// GTE-FR-TNZF: the same request, made while the project holds no Git
-    /// repository. The repository is back when the answer is read.
-    pub(crate) fn merging_without_a_repository(self, publication: StreamMergePublication) -> Self {
-        let stream_id = self.stream_id.clone();
-        self.request_merge(&stream_id, publication, true)
-    }
-
-    fn request_merge(
-        mut self,
-        stream_id: &str,
-        publication: StreamMergePublication,
-        hidden: bool,
-    ) -> Self {
-        self.live_before = Some(self.live_state());
-        self.tips_before = Some((self.branch_tip(), self.base_tip()));
-        let root = self.fx.root();
-        if hidden {
-            guard(&root)
-                .rename_path(root.join(".git"), ".git-hidden")
-                .expect("the repository is hidden");
-        }
-        let answer =
-            crate::streams::merge_work_stream_blocking(&self.fx.app, stream_id, publication);
-        if hidden {
-            guard(&root)
-                .rename_path(root.join(".git-hidden"), ".git")
-                .expect("the repository is back");
-        }
-        self.offered =
-            self.fx.app.state::<crate::graduation::driver::drive::SpawnTripwire>().take();
-        self.dispatch = super::super::ScriptedDispatch::new(Vec::new());
-        if let Ok(StreamMergeResult::Conflicted { run_id, .. }) = &answer {
-            self.previous = (self.run.id != "no-run").then(|| self.run.id.clone());
-            self.ctx = self.ctx.for_run(run_id, &self.stream_id, &self.worktree);
-            self.run = self.fx.reload(run_id);
-        }
-        self.merge_failure = answer.as_ref().err().and_then(|r| r.openspec().cloned());
-        self.merge_answer = Some(answer.map_err(String::from));
-        self
-    }
+    // -- a pull run ------------------------------------------------------------
 
     /// GTE-FR-LMXV: the id of the merge run the focus is on, where it is on one.
     pub(crate) fn merge_run_id(&self) -> Option<String> {
@@ -424,12 +370,6 @@ impl Outcome {
     /// GTE-FR-TNZF: an update of the stream holds the repository update guard.
     pub(crate) fn holding_the_update_guard_now(self) -> Self {
         self.ctx.hold_the_update_guard();
-        self
-    }
-
-    /// GTE-FR-TNZF: another merge check holds the repository update guard.
-    pub(crate) fn holding_another_merge_now(self) -> Self {
-        self.ctx.hold_the_guard_as(Reconciliation::Merge);
         self
     }
 

@@ -14,8 +14,8 @@ use crate::project_settings::factory_settings::{AutonomyLevel, MilestoneAutonomy
 use super::model::{
     ApprovalState, FactoryItem, FactoryItemKind, ItemStatus, LatestRun, ProofMark, RunPhase,
 };
-use super::store::{StateFile, TaskRecord};
-use super::waits::{queue_order, waits_on};
+use super::store::{AdhocRecord, StateFile};
+use super::waits::{queue_order_with, waits_on};
 
 /// What the status function reads of one run (`GRD-graduation.md`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -30,6 +30,8 @@ pub struct RunFact {
     pub stream_id: String,
     /// GRD-FR-MRNQ: a merge run.
     pub is_merge: bool,
+    /// RPR-FR-AWLL: the pull request this run ended in, as last read.
+    pub pull_request: Option<crate::graduation::RunPullRequest>,
     /// GXD-FR-HGSU: the agent that asked, where the run asks a question.
     pub asked_by: Option<String>,
     /// GXD-FR-HGSU: when the question was raised.
@@ -65,6 +67,9 @@ pub struct StatusInputs<'a> {
     pub paused: bool,
     /// SPL-FR-VSIM: the items whose milestone or release limit is reached.
     pub gated: &'a HashSet<String>,
+    /// FOR-FR-DQWM: the ids of the items whose issue is closed or whose Project
+    /// `Status` is `Done`.
+    pub done_on_tracker: &'a HashSet<String>,
 }
 
 /// The answer of the status function.
@@ -162,30 +167,25 @@ pub fn latest_run<'a>(
     })
 }
 
-/// FOR-FR-YIZH: the latest run of a task or a defect, on the terms of
-/// FOR-FR-BMDX. A feature, and an item with no run that counts, has none.
-fn latest_run_of(inputs: &StatusInputs<'_>, item: &Item) -> Option<LatestRun> {
-    if !matches!(item.kind, Kind::Task | Kind::Defect) {
-        return None;
-    }
-    let (run_id, run) = latest_run(inputs.store, &item.id, inputs.runs)?;
+/// FOR-FR-YIZH: the latest run of a task, a defect, or an ad-hoc item, on the
+/// terms of FOR-FR-BMDX. An item with no run that counts has none.
+fn latest_run_of(inputs: &StatusInputs<'_>, item_id: &str) -> Option<LatestRun> {
+    let (run_id, run) = latest_run(inputs.store, item_id, inputs.runs)?;
     Some(LatestRun {
         run_id,
         state: run.state,
         pass: run.pass.max(1),
         phase: run.phase,
         proof: run.proof,
+        pull_request: run.pull_request.as_ref().map(|pull_request| pull_request.state),
     })
 }
 
-/// FOR-FR-OANR: the merge run of a merge that Git could not settle has
-/// applied the merge.
-pub fn merge_run_completed(record: &TaskRecord, runs: &HashMap<String, RunFact>) -> bool {
-    record
-        .merge_run
-        .as_ref()
-        .and_then(|id| runs.get(id))
-        .is_some_and(|r| r.state == GraduationRunState::Completed)
+/// FOR-FR-FASX: the pull request of `run` reads `merged`.
+pub fn pull_request_merged(run: &RunFact) -> bool {
+    run.pull_request.as_ref().is_some_and(|pull_request| {
+        pull_request.state == crate::graduation::PullRequestState::Merged
+    })
 }
 
 /// FOR-FR-BMDX: the status a run gives its item.
@@ -198,6 +198,9 @@ fn status_of_run(run: &RunFact) -> Option<ItemStatus> {
         S::AwaitingAuthor if run.budget_spent => ItemStatus::Failed,
         S::AwaitingAuthor => ItemStatus::AwaitingAuthor,
         S::Failed => ItemStatus::Failed,
+        // FOR-FR-WXPU, FOR-FR-FASX: a completed run is `merged` where its pull
+        // request reads `merged`, and `awaiting_merge` in every other case.
+        S::Completed if pull_request_merged(run) => ItemStatus::Merged,
         S::Completed => ItemStatus::AwaitingMerge,
         S::Discarded => return None,
     })
@@ -212,10 +215,15 @@ fn base_status(
     state: Option<&ItemDeliveryState>,
     approvals: &HashMap<&str, ApprovalState>,
     feature: Option<&str>,
+    outside: &HashSet<&str>,
 ) -> Option<ItemStatus> {
     // FOR-FR-LAQQ: these take precedence, in this order.
     if state.is_some_and(|s| s.state == ItemState::Dropped) {
         return Some(ItemStatus::Dropped);
+    }
+    // FOR-FR-RBYU: work delivered outside the Factory is merged.
+    if outside.contains(item.id.as_str()) {
+        return Some(ItemStatus::Merged);
     }
     // FOR-FR-AZFH: a task that the plan reports done and that has no task
     // record is done outside the Factory. It is merged, also where it was
@@ -232,14 +240,65 @@ fn base_status(
         return Some(ItemStatus::NoChangeRequest);
     }
     // FOR-FR-WXPU: a merged branch is merged.
-    if record.is_some_and(|r| r.merged || merge_run_completed(r, inputs.runs)) {
+    if record.is_some_and(|r| r.merged) {
         return Some(ItemStatus::Merged);
     }
     latest_run(inputs.store, &item.id, inputs.runs).and_then(|(_, run)| status_of_run(run))
 }
 
+/// FOR-FR-HYDQ, FOR-FR-WXPU: the status of an ad-hoc item before its hold is
+/// read. It has no delivery state, no feature, and no outside delivery, and
+/// its change request is its draft, so only its approval, its merge, and its
+/// run decide.
+fn adhoc_base_status(
+    inputs: &StatusInputs<'_>,
+    adhoc: &AdhocRecord,
+    approvals: &HashMap<&str, ApprovalState>,
+) -> Option<ItemStatus> {
+    if approvals.get(adhoc.id.as_str()) != Some(&ApprovalState::Approved) {
+        return Some(ItemStatus::NotApproved);
+    }
+    let record = inputs.store.task(&adhoc.id);
+    if record.is_some_and(|r| r.merged) {
+        return Some(ItemStatus::Merged);
+    }
+    latest_run(inputs.store, &adhoc.id, inputs.runs).and_then(|(_, run)| status_of_run(run))
+}
+
+/// FOR-FR-VSBY: the ad-hoc item as a Factory item. It cites no HLD feature,
+/// so it is `off_hld`, and it is never delivered outside the Factory.
+fn adhoc_item(
+    inputs: &StatusInputs<'_>,
+    adhoc: &AdhocRecord,
+    approval: ApprovalState,
+    status: ItemStatus,
+    held_for: Vec<String>,
+) -> FactoryItem {
+    let record = inputs.store.task(&adhoc.id);
+    FactoryItem {
+        item_id: adhoc.id.clone(),
+        kind: FactoryItemKind::Adhoc,
+        name: Some(adhoc.name.clone()),
+        approval,
+        approved_at: inputs.store.approval(&adhoc.id).map(|a| a.at.clone()),
+        change_request: Some(ChangeRequestRef::Draft { draft_id: adhoc.draft_id.clone() }),
+        task_branch: record.and_then(|r| r.branch.clone()),
+        runs: record.map(|r| r.runs.clone()).unwrap_or_default(),
+        status,
+        waits_on: Vec::new(),
+        held_for,
+        hld: Vec::new(),
+        off_hld: true,
+        delivered_outside: false,
+        // FOR-FR-HYDQ: the level of an ad-hoc item is the project level.
+        level: inputs.project_level,
+        profiles: inputs.store.profiles_of(&adhoc.id),
+        latest_run: latest_run_of(inputs, &adhoc.id),
+    }
+}
+
 /// FOR-FR-BUXI to FOR-FR-RGWB, FOR-FR-SPOQ, FOR-FR-KOML: the statuses of the
-/// plan.
+/// plan and of the ad-hoc items.
 pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
     let doc = inputs.document;
     let hierarchy = Hierarchy::new(&doc.items);
@@ -249,6 +308,22 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
         hierarchy.ancestors(id).into_iter().find(|a| hierarchy.kind(a) == Some(Kind::Feature))
     };
 
+    // FOR-FR-DQWM: the features that GitHub reports as done, and the tasks and
+    // defects under them that have no task record.
+    let outside: HashSet<&str> = doc
+        .items
+        .iter()
+        .filter(|i| match i.kind {
+            Kind::Feature => inputs.done_on_tracker.contains(&i.id),
+            Kind::Task | Kind::Defect => {
+                inputs.store.task(&i.id).is_none()
+                    && feature_of(&i.id).is_some_and(|f| inputs.done_on_tracker.contains(f))
+            }
+            Kind::Milestone | Kind::Epic => false,
+        })
+        .map(|i| i.id.as_str())
+        .collect();
+
     let approvals: HashMap<&str, ApprovalState> = doc
         .items
         .iter()
@@ -257,6 +332,10 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
             let fp = inputs.fingerprints.get(&i.id).map(String::as_str);
             (i.id.as_str(), approval_state(inputs.store, &i.id, fp))
         })
+        .chain(inputs.store.adhoc.iter().map(|a| {
+            let fp = inputs.fingerprints.get(&a.id).map(String::as_str);
+            (a.id.as_str(), approval_state(inputs.store, &a.id, fp))
+        }))
         .collect();
 
     // Phase one: the status of each task and defect that its waits and its
@@ -267,16 +346,30 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
         .iter()
         .map(|i| {
             let state = states.get(i.id.as_str()).copied();
-            (i.id.as_str(), base_status(inputs, i, state, &approvals, feature_of(&i.id)))
+            (i.id.as_str(), base_status(inputs, i, state, &approvals, feature_of(&i.id), &outside))
         })
+        .chain(
+            inputs
+                .store
+                .adhoc
+                .iter()
+                .map(|a| (a.id.as_str(), adhoc_base_status(inputs, a, &approvals))),
+        )
         .collect();
 
     // FOR-FR-WXPU, FOR-FR-RGWB: whether an item that is waited on or held for
     // is merged or dropped. A container is when each task and defect under it
     // is; a container with none is when the plan reports it done or dropped.
     let finished = |id: &str| -> bool {
+        // FOR-FR-RBYU: work that GitHub reports as done is finished, also where
+        // the item holds no task or defect that says so.
+        if outside.contains(id) {
+            return true;
+        }
         match hierarchy.kind(id) {
-            None => true,
+            // An ad-hoc item is finished where it is merged; an id that the
+            // plan and the ad-hoc items do not hold ends the wait.
+            None => base.get(id).is_none_or(|b| b.is_some_and(ItemStatus::is_finished)),
             Some(Kind::Task | Kind::Defect) => {
                 base.get(id).copied().flatten().is_some_and(ItemStatus::is_finished)
             }
@@ -298,9 +391,14 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
     let mut held_for: HashMap<&str, Vec<String>> = HashMap::new();
     let mut holds_ended: HashSet<&str> = HashSet::new();
     let mut waits: HashMap<&str, Vec<String>> = HashMap::new();
-    for leaf in &leaves {
-        let id = leaf.id.as_str();
-        let waited = waits_on(doc, &hierarchy, id);
+    // FOR-FR-SJGA: an ad-hoc item waits on nothing.
+    let queued: Vec<(&str, bool)> = leaves
+        .iter()
+        .map(|l| (l.id.as_str(), false))
+        .chain(inputs.store.adhoc.iter().map(|a| (a.id.as_str(), true)))
+        .collect();
+    for (id, is_adhoc) in queued {
+        let waited = if is_adhoc { Vec::new() } else { waits_on(doc, &hierarchy, id) };
         let status = match base[id] {
             Some(s) => s,
             None => {
@@ -326,9 +424,17 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
     for feature in doc.items.iter().filter(|i| i.kind == Kind::Feature) {
         let id = feature.id.as_str();
         let under: Vec<&str> = hierarchy.leaves_under(id);
-        let status = if approvals.get(id) != Some(&ApprovalState::Approved) {
+        let dropped = states.get(id).is_some_and(|s| s.state == ItemState::Dropped);
+        let status = if outside.contains(id) {
+            // FOR-FR-RBYU: a feature delivered outside the Factory is not work.
+            if dropped {
+                ItemStatus::Dropped
+            } else {
+                ItemStatus::Merged
+            }
+        } else if approvals.get(id) != Some(&ApprovalState::Approved) {
             ItemStatus::NotApproved
-        } else if states.get(id).is_some_and(|s| s.state == ItemState::Dropped) {
+        } else if dropped {
             ItemStatus::Dropped
         } else if !under.is_empty()
             && under.iter().all(|l| statuses.get(l).is_some_and(|s| s.is_finished()))
@@ -341,7 +447,7 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
         waits.insert(id, waits_on(doc, &hierarchy, id));
     }
 
-    let items: Vec<FactoryItem> = doc
+    let mut items: Vec<FactoryItem> = doc
         .items
         .iter()
         .filter_map(|item| {
@@ -354,6 +460,7 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
             Some(FactoryItem {
                 item_id: item.id.clone(),
                 kind,
+                name: None,
                 approval,
                 approved_at: inputs.store.approval(id).map(|a| a.at.clone()),
                 change_request: change_request_of(item, state, inputs.store),
@@ -363,15 +470,31 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
                 waits_on: waits.remove(id).unwrap_or_default(),
                 held_for: held_for.remove(id).unwrap_or_default(),
                 off_hld: hld.is_empty(),
+                delivered_outside: outside.contains(id),
                 hld,
                 level: level_of(&hierarchy, id, inputs.project_level, inputs.milestone_levels),
                 profiles: inputs.store.profiles_of(id),
-                latest_run: latest_run_of(inputs, item),
+                latest_run: matches!(item.kind, Kind::Task | Kind::Defect)
+                    .then(|| latest_run_of(inputs, id))
+                    .flatten(),
             })
         })
         .collect();
+    // FOR-FR-VSBY: the ad-hoc items follow the plan items, in creation order.
+    for adhoc in &inputs.store.adhoc {
+        let id = adhoc.id.as_str();
+        items.push(adhoc_item(
+            inputs,
+            adhoc,
+            approvals[id],
+            statuses[id],
+            held_for.remove(id).unwrap_or_default(),
+        ));
+    }
 
-    let order = queue_order(doc);
+    // FOR-FR-TXHL, FOR-FR-SJGA: the queue order holds the ad-hoc items.
+    let adhoc_ids: Vec<String> = inputs.store.adhoc.iter().map(|a| a.id.clone()).collect();
+    let order = queue_order_with(doc, &adhoc_ids);
     let ready_at_gate = |id: &String| {
         items.iter().any(|i| {
             i.item_id == *id && i.status == ItemStatus::Ready && i.level == AutonomyLevel::NextGate

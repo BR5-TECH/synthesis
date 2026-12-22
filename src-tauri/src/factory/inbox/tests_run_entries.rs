@@ -175,19 +175,19 @@ fn a_short_note_text_is_the_whole_title() {
 }
 
 // DIB-FR-PGHP, DIB-FR-OTGI: every run of a Factory item counts, an older run
-// and the merge run included, because a note and a follow-up outlive their
-// run. A run of no Factory item makes no item.
+// included, because a note and a follow-up outlive their run. A run of no
+// Factory item makes no item.
 #[test]
 fn every_run_of_a_factory_item_counts_and_no_other_run() {
     let mut fx = Fx::new();
     let task = fx.store.tasks.iter_mut().find(|t| t.item_id == "t3").unwrap();
     task.runs.insert(0, "r3-old".into());
-    task.merge_run = Some("r3-merge".into());
+    task.runs.push("r3-new".into());
     let warning = |id: &str| note(id, Level::Warning, NoteState::New, "w", "2026-02-01T00:00:00Z");
     let proposed = |id: &str| follow_up(id, FState::Proposed, "2026-02-01T00:00:00Z");
     let map = HashMap::from([
         ("r3-old".to_string(), entries(vec![warning("n1")], vec![proposed("f1")])),
-        ("r3-merge".to_string(), entries(vec![warning("n1")], vec![proposed("f1")])),
+        ("r3-new".to_string(), entries(vec![warning("n1")], vec![proposed("f1")])),
         ("r9".to_string(), entries(vec![warning("n1")], vec![proposed("f1")])),
     ]);
     let items = fx.items_with(&map);
@@ -200,9 +200,9 @@ fn every_run_of_a_factory_item_counts_and_no_other_run() {
         ids,
         HashSet::from([
             "follow_up:r3-old:f1",
-            "follow_up:r3-merge:f1",
+            "follow_up:r3-new:f1",
             "agent_note:r3-old:n1",
-            "agent_note:r3-merge:n1",
+            "agent_note:r3-new:n1",
         ]),
         "r9 is a run of no Factory item"
     );

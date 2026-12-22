@@ -47,7 +47,7 @@ fn pst_ts34_a_close_schedules_housekeeping_before_it_unmounts() {
     );
 }
 
-/// PST-FR-CDYM / DRS-FR-ISPI: opening a project runs `ensure_gitignored`
+/// PST-FR-CDYM / FSA-FR-08: opening a project runs `ensure_gitignored`
 /// against the active worktree's `.synthesis/` folder, and **changing the
 /// active worktree does not**, a remount modifying no file of the project
 /// (PST-FR-14).
@@ -72,40 +72,6 @@ fn pst_ts_cdym_an_open_migrates_the_ignore_file_and_a_remount_does_not() {
         "PST-FR-14: and a remount writes no file of the project, so changing \
          the active worktree does not perform it",
     );
-    assert!(
-        source[activate..].contains("drafts_are_ignored"),
-        "DRS-FR-04: and an ignore rule this module does not own, still \
-         covering the drafts root, is reported rather than left silent",
-    );
-}
-
-/// DRS-FR-04: an ignore rule the author wrote, still covering the drafts
-/// root, is what the open reports — and a project Git ignores nothing in
-/// reports nothing.
-#[test]
-fn drs_ts_ispi_a_drafts_root_git_still_ignores_is_detected() {
-    let dir = tempfile::TempDir::new().unwrap();
-    let repo = git2::Repository::init(dir.path()).unwrap();
-    std::fs::create_dir_all(dir.path().join(".synthesis/drafts")).unwrap();
-    let root = crate::fs::RootFs::for_root(dir.path());
-    assert!(
-        !super::drafts_are_ignored(&root),
-        "a repository with no rule against it ignores nothing",
-    );
-
-    // The author's own rule, in the project's own ignore file — which this
-    // module neither reads nor rewrites.
-    std::fs::write(dir.path().join(".gitignore"), ".synthesis/drafts/\n").unwrap();
-    assert!(
-        super::drafts_are_ignored(&root),
-        "a rule anywhere Git reads one from is what decides it",
-    );
-    drop(repo);
-
-    // A content root in no repository excludes nothing, and is not a state
-    // to report.
-    let plain = tempfile::TempDir::new().unwrap();
-    assert!(!super::drafts_are_ignored(&crate::fs::RootFs::for_root(plain.path())));
 }
 
 /// PST-FR-14 / DAS-FR-21: a pass that fails leaves the open and the close

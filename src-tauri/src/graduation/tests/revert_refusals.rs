@@ -2,7 +2,7 @@
 //! GRD-FR-BLCR, GRD-FR-TMFL, GRD-FR-TXNE, GRD-FR-QCZF): the run, its queue and
 //! its record stay as they are, and one record tells the refusal by its code.
 
-use super::merge_handoff::commit_file;
+use super::git_support::commit_file;
 use super::*;
 
 /// A fixture whose loop does not start by itself, so nothing is dispatched

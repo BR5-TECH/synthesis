@@ -1,9 +1,7 @@
 //! What the proof step writes to the application log, and where a publish can
 //! start (`POD-proof-of-delivery.md` POD-FR-JFLC, POD-FR-FQXQ, POD-FR-LWJV).
 
-use super::super::merge_handoff::{conflicted_stream, handed_off};
 use super::*;
-use crate::streams::StreamMergePublication;
 
 /// A text that only the page of the test holds.
 const PAGE_MARK: &str = "jflc-page-text-7c1e";
@@ -125,29 +123,6 @@ fn a_completed_run_publishes_nothing() {
     assert_eq!(done.state, GraduationRunState::Completed);
     assert_eq!(done.proof.state, ProofState::Saved);
     assert!(!published(&done.id));
-}
-
-// POD-FR-LWJV, POD-FR-FQXQ: a merge run that completes makes no proof step,
-// with the step on, and publishes nothing.
-#[test]
-fn a_merge_run_makes_no_proof_step_and_publishes_nothing() {
-    let fx = fixture_with_proof(Some(true));
-    fx.allow_execution();
-    let stream = conflicted_stream(&fx);
-    let (run_id, _) = handed_off(&fx, &stream, StreamMergePublication::Uncommitted);
-    let run = fx.reload(&run_id);
-    let settling = Turn::work()
-        .writing("README.md", "settled readme\n")
-        .writing("both-new.txt", "settled new\n")
-        .writing("gone.txt", "kept\n");
-    let dispatch = ScriptedDispatch::new(vec![settling, Turn::ready()]);
-
-    let done = fx.drive(&run, dispatch.clone());
-
-    assert_eq!(done.state, GraduationRunState::Completed, "{done:?}");
-    assert_eq!(done.proof.state, ProofState::Off);
-    assert!(dispatch.of_part("proof").is_empty());
-    assert!(step_records(&done.id).is_empty());
 }
 
 /// The Rust source files under `src/`, with the test files left out.

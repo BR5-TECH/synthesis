@@ -1,16 +1,17 @@
-//! A merge run: the graduation run a conflict merge is handed to
+//! A pull run: the graduation run a conflicting pull is handed to
 //! (`GRD-graduation.md` GRD-FR-MRNQ and the requirements that follow it).
 //!
-//! A stream merge that Git settles on its own never reaches this module. One it
-//! cannot settle becomes a run that carries `merge` data. The run is the merge's
-//! only durable record. It reconciles the merge in a worktree of its own, seeded
-//! from the merge snapshot, and the result reaches the base branch only after a
-//! review has let it through.
+//! A pull that Git settles on its own never reaches this module. One it cannot
+//! settle becomes a run that carries `merge` data. The run is the pull's only
+//! durable record. It reconciles the pull in a worktree of its own, seeded from
+//! the merge snapshot, and the result reaches the local branch only after a
+//! review has let it through. No operation merges a stream into another branch
+//! (`RPR-run-pull-request.md` RPR-FR-SHYE).
 
 use super::*;
 use crate::project::OpenProject as _;
 use crate::project_scope::ProjectStores;
-use crate::streams::{StreamMergeConflict, StreamMergePublication};
+use crate::streams::StreamMergeConflict;
 
 /// GRL-FR-CZBT: how many passes one budget window of a merge run grants.
 ///
@@ -18,13 +19,14 @@ use crate::streams::{StreamMergeConflict, StreamMergePublication};
 /// budget is spent moves the window's floor and grants this many passes again.
 pub const MERGE_PASS_BUDGET: u32 = 2;
 
-/// How the result of an applied merge was published.
+/// How the result of an applied pull was published.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MergePublished {
-    /// Left unstaged in the base worktree.
+    /// Read only: a record of a merge run that applied a stream merge before
+    /// the local merge was removed (`RPR-run-pull-request.md` RPR-FR-SHYE).
     Uncommitted,
-    /// One merge commit on the base branch.
+    /// One merge commit on the local branch.
     Commit,
     /// GRD-FR-PRBZ: the local commits of a pull run, replayed onto its upstream.
     Rebased,
@@ -93,11 +95,12 @@ pub struct PullMergeSubject {
     pub strategy: crate::git::PullStrategy,
 }
 
-/// GRD-FR-KZPT: what a merge run pins and carries.
+/// GRD-FR-KZPT: what a pull run pins and carries.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraduationMergeData {
-    /// `Merge <stream name>`: the run's title. Never a draft name.
+    /// `Pull <upstream> into <branch>` or `Update <branch> from <default
+    /// branch>`: the run's title. Never a draft name.
     pub name: String,
     pub stream_branch: String,
     pub base_branch: String,
@@ -109,7 +112,6 @@ pub struct GraduationMergeData {
     pub merge_base: String,
     /// The merge snapshot commit.
     pub snapshot_commit: String,
-    pub publication: StreamMergePublication,
     /// Every path the Git merge changes against the base tip.
     #[serde(default)]
     pub changed_paths: Vec<String>,
@@ -138,7 +140,7 @@ pub struct GraduationMergeData {
     pub openspec_gate: bool,
 }
 
-/// What the stream merge handoff gives this module.
+/// What the pull handoff gives this module.
 #[derive(Clone, Debug)]
 pub struct MergeRunRequest {
     pub run_id: String,
@@ -151,17 +153,11 @@ pub struct MergeRunRequest {
     pub stream_tip: String,
     pub merge_base: String,
     pub snapshot_commit: String,
-    pub publication: StreamMergePublication,
     pub changed_paths: Vec<String>,
     pub unresolved_paths: Vec<String>,
     pub conflicts: Vec<StreamMergeConflict>,
-    /// GRD-FR-PLSB: the subject of a pull run, with the worktree's name.
-    pub pull: Option<(PullMergeSubject, String)>,
-}
-
-/// GRD-FR-VCTH: the title of a merge run.
-pub fn merge_title(stream_name: &str) -> String {
-    format!("Merge {stream_name}")
+    /// GRD-FR-PLSB: the subject of the pull run, with the worktree's name.
+    pub pull: (PullMergeSubject, String),
 }
 
 /// GRD-FR-VCTH: the title of a pull run from the upstream.
@@ -184,7 +180,7 @@ pub fn pull_subject_title(subject: &PullMergeSubject) -> String {
     }
 }
 
-/// GRD-FR-MRNQ: enqueue a merge run, durably, and tell every reader.
+/// GRD-FR-MRNQ: enqueue a pull run, durably, and tell every reader.
 ///
 /// The run enters `queued` like every run. It is not dispatched here: the caller
 /// offers the queue a dispatch once it has released the repository update guard,
@@ -199,32 +195,22 @@ pub fn enqueue_merge_run<R: tauri::Runtime>(
         return Err(ERR_NO_PROJECT_OPEN.to_string());
     }
 
-    let (title, prompt) = match &request.pull {
-        Some((subject, _)) => (
-            pull_subject_title(subject),
-            format!(
-                "Reconcile the pull of the {} {} into the local branch {} by {}.",
-                match subject.source {
-                    PullSource::Upstream => "upstream",
-                    PullSource::DefaultBranch => "default branch",
-                },
-                subject.upstream,
-                subject.branch,
-                subject.strategy.as_str()
-            ),
-        ),
-        None => (
-            merge_title(&request.stream_name),
-            format!(
-                "Reconcile the merge of the work stream \"{}\" (branch {}) into the branch {}.",
-                request.stream_name, request.stream_branch, request.base_branch
-            ),
-        ),
-    };
+    let (subject, worktree_name) = request.pull;
+    let title = pull_subject_title(&subject);
+    let prompt = format!(
+        "Reconcile the pull of the {} {} into the local branch {} by {}.",
+        match subject.source {
+            PullSource::Upstream => "upstream",
+            PullSource::DefaultBranch => "default branch",
+        },
+        subject.upstream,
+        subject.branch,
+        subject.strategy.as_str()
+    );
     // GRD-FR-PQKY: a pull run works for the worktree that holds its branch.
-    let direct_target = request.pull.as_ref().map(|(subject, worktree_name)| DirectTarget {
+    let direct_target = Some(DirectTarget {
         worktree_path: subject.worktree_path.clone(),
-        worktree_name: worktree_name.clone(),
+        worktree_name,
         branch: subject.branch.clone(),
     });
     let input = CapturedGraduationInput {
@@ -252,14 +238,13 @@ pub fn enqueue_merge_run<R: tauri::Runtime>(
         stream_tip: request.stream_tip,
         merge_base: request.merge_base,
         snapshot_commit: request.snapshot_commit,
-        publication: request.publication,
         changed_paths: request.changed_paths,
         unresolved_paths: request.unresolved_paths,
         conflicts: request.conflicts,
         restarts: Vec::new(),
         carried_commit: None,
         result: None,
-        pull: request.pull.map(|(subject, _)| subject),
+        pull: Some(subject),
         // OFP-FR-AQDH: the mode at the creation of the run, read once.
         openspec_gate: crate::openspec::OpenSpec::mode_active(
             app.open_project_state().and_then(|state| state.require_root().ok()).as_ref(),
@@ -274,7 +259,7 @@ pub fn enqueue_merge_run<R: tauri::Runtime>(
         app,
         &BUFFER,
         &[Domain::Backend],
-        "graduation enqueued a merge run",
+        "graduation enqueued a pull run",
         log_fields! {
             "run_id" => run.id.clone(),
             "stream_id" => run.stream_id.clone(),
@@ -296,37 +281,7 @@ impl GraduationRun {
     }
 }
 
-/// WKS-FR-BKBW: file away the `failed` merge runs of a stream whose merge landed
-/// after them, so the stream's row names no failure that is settled. The
-/// caller holds no store hold: each write takes it.
-pub fn archive_failed_merges<R: tauri::Runtime>(app: &tauri::AppHandle<R>, stream_id: &str) {
-    let Some(queue) = project_queue(app) else {
-        return;
-    };
-    let failed = queue.runs.iter().filter(|run| {
-        run.stream_id == stream_id
-            && run.is_merge()
-            && !run.is_pull()
-            && run.state == GraduationRunState::Failed
-            && !run.archived
-    });
-    for run in failed {
-        let (level, outcome) = match commands::set_archived(app, &run.id, true) {
-            Ok(_) => (crate::logging::LogLevel::Info, "archived".to_string()),
-            Err(reason) => (crate::logging::LogLevel::Warn, reason),
-        };
-        logging::log(
-            app,
-            &BUFFER,
-            level,
-            &[Domain::Backend],
-            "graduation filed away a failed merge run whose stream merged later",
-            log_fields! { "run_id" => run.id.clone(), "outcome" => outcome },
-        );
-    }
-}
-
-/// What one boundary record of a merge run says (GLG-FR-QNLC, GLG-FR-WYSP).
+/// What one boundary record of a pull run says (GLG-FR-QNLC, GLG-FR-WYSP).
 pub(crate) struct MergeBoundary<'a> {
     pub level: crate::logging::LogLevel,
     pub domains: &'a [Domain],

@@ -727,6 +727,7 @@ mod plan_chaining;
 mod plan_discussions;
 mod plan_reference_turns;
 mod plan_reference_units;
+mod plan_work_set;
 mod progress_update;
 mod project_bounds;
 mod prompt_cancel;

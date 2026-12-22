@@ -46,6 +46,9 @@ interface Props {
   /** FRG-FR-YHJH: the selected component, or null for Program. */
   component: string | null;
   onComponent: (name: string | null) => void;
+  /** WQU-FR-ZVNH: the work queue shows the features delivered outside the Factory. */
+  showDelivered: boolean;
+  onShowDelivered: (on: boolean) => void;
   targets: FactoryRouteTargets;
   now: Date;
   /** FRG-FR-ICHO: the split controls and the toggle of the Factory Floor column. */
@@ -68,6 +71,8 @@ export function FactoryRegion({
   selectedMilestone,
   component,
   onComponent,
+  showDelivered,
+  onShowDelivered,
   targets,
   now,
   floorControls,
@@ -207,6 +212,8 @@ export function FactoryRegion({
           milestoneName={milestoneName(queueId)}
           spend={queueSpend}
           keep={keepItem}
+          showDelivered={showDelivered}
+          onShowDelivered={onShowDelivered}
           onState={onState}
           onReload={reload}
           onRoute={route}

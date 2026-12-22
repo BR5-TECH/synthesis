@@ -56,9 +56,7 @@ fn create_follow_up_draft<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     follow_up: &FollowUp,
 ) -> Result<String, String> {
-    let root = crate::git::write_guard::off_main::project_root(app)?;
-    // DRS-FR-TMZX: the main branch write check of a draft write.
-    crate::git::write_guard::commands::require_active_branch_write(app, &root, "decide_follow_up")?;
+    let root = crate::git::write_guard::off_main::synthesis_root(app)?;
     let created = crate::drafts::create_draft_impl(&root, Some(&follow_up.title), None)?;
     let id = created.draft.id.clone();
     if let Err(error) =
@@ -78,7 +76,7 @@ fn create_follow_up_draft<R: tauri::Runtime>(
 /// taken back, so a retry makes no second draft. A draft that cannot be taken
 /// back is logged.
 fn discard_follow_up_draft<R: tauri::Runtime>(app: &tauri::AppHandle<R>, draft_id: &str) {
-    let removed = crate::git::write_guard::off_main::project_root(app).and_then(|root| {
+    let removed = crate::git::write_guard::off_main::synthesis_root(app).and_then(|root| {
         let store = crate::git::write_guard::off_main::project_store(app)?;
         crate::drafts::delete_draft_impl(&root, &store, draft_id)
     });

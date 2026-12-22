@@ -42,7 +42,7 @@ function streamSummary(id: string) {
       id,
       name: "editor-work",
       projectKey: "/Users/demo/dev/acme",
-      branch: "synthesis/stream/editor-work",
+      branch: "synthesis-work/stream/editor-work",
       baseBranch: "main",
       baseRevision: "a91bc04",
       worktreePath: "/tmp/editor-work",

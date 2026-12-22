@@ -6,7 +6,7 @@
  * that lives longer than one run. Runs execute in it and commit onto it.
  */
 
-import type { GraduationEscalation, GraduationRunState } from "./graduation";
+import type { GraduationEscalation, RunPullRequest } from "./graduation";
 
 /** WKS-FR-QMTV: what one stream is. */
 export interface WorkStream {
@@ -14,11 +14,11 @@ export interface WorkStream {
   projectKey: string;
   /** The author's own name for the stream. */
   name: string;
-  /** `synthesis/stream/<slug>`. */
+  /** `synthesis-work/stream/<slug>`. */
   branch: string;
   /** Absolute, under the application's short data root. */
   worktreePath: string;
-  /** The branch it was created from and merges back into. */
+  /** The branch it was created from. It is the target of its pull requests (RPR-FR-UDHT). */
   baseBranch: string;
   baseRevision: string;
   createdAt: string;
@@ -26,11 +26,8 @@ export interface WorkStream {
   busyRunId?: string | null;
   /** WKS-FR-AXRD: Git lists it but its directory has gone. */
   isMissing: boolean;
-  /**
-   * WKS-FR-KCTR: the stream is temporary. It is merged and deleted when its
-   * work is done. Absent on a record from a backend that predates the flag.
-   */
-  temporary?: boolean;
+  /** WKS-FR-IJNP: the newest pull request of the stream's runs (RPR-FR-LXUO). */
+  pullRequest?: RunPullRequest | null;
 }
 
 /** WKS-FR-SGCM: one stream as a listing reports it. */
@@ -53,81 +50,10 @@ export interface WorkStreamSummary {
   baseTipRevision: string;
   /** WKS-FR-UBGX: the first of the commits counted by `behindBase`. */
   missingCommits: StreamUpdateCommit[];
-  /**
-   * WKS-FR-KHJS: the stream's newest merge run that is not discarded and not
-   * archived, read from the run order index alone. Absent where it has none.
-   *
-   * A merge run is the one durable record of a merge Git could not settle, so
-   * a row renders its merge status from this and from nothing the surface
-   * attempted (WSS-FR-OFCU).
-   */
-  mergeRun?: StreamMergeRunLink | null;
   /** WKS-FR-SGCM: what this stream's last update did, or nothing. */
   update?: StreamUpdateRecord | null;
   /** WKS-FR-AIWE: the branch is gone and the working copy directory is not. */
   branchMissing: boolean;
-}
-
-/** WKS-FR-KHJS: where a stream's merge run stands, as a listing carries it. */
-export interface StreamMergeRunLink {
-  runId: string;
-  /** `Merge <stream name>`. */
-  name: string;
-  /** The run's own state. */
-  state: GraduationRunState;
-}
-
-/** WKS-FR-GKPX: how a merge lands on the base branch. */
-export type StreamMergePublication =
-  | { kind: "uncommitted" }
-  | { kind: "commit"; message: string };
-
-/** OAR-FR-SOFQ: one OpenSpec change that a merge archived on the stream branch. */
-export interface ArchivedChange {
-  change: string;
-  /** OAR-FR-XTLB: `<YYYY-MM-DD>-<change>`, the name of the archive folder. */
-  archivedAs: string;
-}
-
-/**
- * WKS-FR-QNHF: what `"merge work stream (id, publication)"` returns.
- *
- * The three kinds are different facts, so they are different shapes. A clean
- * merge and a stream that held nothing make no run. A conflict makes a merge
- * run, and the call names it.
- */
-export type StreamMergeResult =
-  | { kind: "nothing_to_merge" }
-  | {
-      kind: "merged";
-      /** Project-relative paths the merge wrote. */
-      mergedPaths: string[];
-      /** The merge commit, where the publication committed. */
-      commit?: string | null;
-      /** OAR-FR-SOFQ: the changes the merge archived, in archive order. */
-      archived: ArchivedChange[];
-    }
-  | {
-      kind: "conflicted";
-      /** The merge run the conflict was handed to. */
-      runId: string;
-      /** What Git could not settle. The base branch was not written. */
-      conflictedPaths: string[];
-      /** OAR-FR-SOFQ: the changes the merge archived, in archive order. */
-      archived: ArchivedChange[];
-    };
-
-/**
- * WSS-FR-XRHT: whether the stream's merge run stands in a state that keeps
- * another reconciliation from starting.
- *
- * Only `completed` and `failed` let go: every other state is a run that still
- * holds, or still asks for, the stream.
- */
-export function mergeRunBlocksStream(
-  link: StreamMergeRunLink | null | undefined,
-): boolean {
-  return Boolean(link) && link!.state !== "completed" && link!.state !== "failed";
 }
 
 /**
@@ -267,14 +193,9 @@ export function canUpdateStream(summary: WorkStreamSummary): boolean {
   );
 }
 
-/**
- * WSS-FR-XRHT: whether either reconciliation of this stream is in force.
- *
- * **Merge stream** and **Update stream** are both disabled while one is, because one
- * reconciliation of a stream is startable at a time.
- */
+/** WSS-FR-XRHT: whether an update of this stream is in force. */
 export function isReconciling(summary: WorkStreamSummary): boolean {
-  return mergeRunBlocksStream(summary.mergeRun) || isUpdateRunning(summary.update);
+  return isUpdateRunning(summary.update);
 }
 
 /**
@@ -333,7 +254,7 @@ export const STREAM_ERRORS = {
   mergeGuardHeld: "merge_guard_held",
   /** GRD-FR-JSBE: the application could not write the result. */
   mergeApplyFailed: "merge_apply_failed",
-  /** WKS-FR-BPGM: the image preflight refusals a conflicting merge answers with. */
+  /** the image preflight refusals a conflicting merge answers with. */
   vendorImageUnconfigured: "vendor_image_unconfigured",
   vendorImageInvalid: "vendor_image_invalid",
   vendorExecutionUnsupported: "vendor_execution_unsupported",
@@ -346,7 +267,7 @@ export const STREAM_ERRORS = {
   devcontainerCliMissing: "devcontainer_cli_missing",
   dockerCliRequired: "docker_cli_required",
   devcontainerAgentCliMissing: "devcontainer_agent_cli_missing",
-  /** WKS-FR-GKPX: a conflict a text turn cannot reconcile; nothing was written. */
+  /** a conflict a text turn cannot reconcile; nothing was written. */
   unsupportedConflict: "unsupported_conflict",
   /** GRB-FR-YPEX: the material an update turn reads could not be written. */
   artifactGenerationFailed: "artifact_generation_failed",
@@ -372,7 +293,7 @@ export const STREAM_ERRORS = {
 
 /** WKS-FR-MFDW: whether a branch is a work stream's. */
 export function isStreamBranch(branch: string): boolean {
-  return branch.startsWith("synthesis/stream/");
+  return branch.startsWith("synthesis-work/stream/");
 }
 
 /** WKS-FR-CYAG: whether a run is holding this stream. */

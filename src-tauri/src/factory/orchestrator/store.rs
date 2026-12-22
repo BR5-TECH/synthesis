@@ -91,15 +91,39 @@ pub struct TaskRecord {
     /// Each run id of the item, in start order.
     #[serde(default)]
     pub runs: Vec<String>,
-    /// FOR-FR-OANR: the merge run of a merge that Git could not settle.
-    #[serde(default)]
-    pub merge_run: Option<String>,
-    /// FOR-FR-OANR: the merge commit. Empty where the merge made no commit.
+    /// A merge commit that a record written before the pull request end held.
+    /// Read only: no operation writes it now.
     #[serde(default)]
     pub merge_commit: Option<String>,
-    /// FOR-FR-OANR: the task branch is merged.
+    /// FOR-FR-OANR: the pull request of the task branch read `merged`.
     #[serde(default)]
     pub merged: bool,
+    /// FOR-FR-BIPY: the pull request record, written once it reads `merged`.
+    #[serde(default)]
+    pub pull_request: Option<crate::graduation::RunPullRequest>,
+}
+
+/// FOR-FR-JZSS: one ad-hoc item. It has no plan item. Its change request is
+/// the draft `draft_id`; `openspec_change` is the change name that its run
+/// takes (FOR-FR-AIUJ).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdhocRecord {
+    pub id: String,
+    pub name: String,
+    pub draft_id: String,
+    #[serde(default)]
+    pub openspec_change: Option<String>,
+    pub created_at: String,
+}
+
+/// FOR-FR-VSBY: the prefix of the id of an ad-hoc item.
+pub const ADHOC_PREFIX: &str = "AH-";
+
+/// FOR-FR-VSBY: whether the id has the form of the id of an ad-hoc item.
+pub fn is_adhoc_id(id: &str) -> bool {
+    id.strip_prefix(ADHOC_PREFIX)
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// FOR-FR-KXZU: the whole Factory state of one project.
@@ -127,9 +151,29 @@ pub struct StateFile {
     pub holds: Vec<Hold>,
     #[serde(default)]
     pub queue_proposals: Vec<QueueProposal>,
+    /// FOR-FR-JZSS: the ad-hoc items, in creation order.
+    #[serde(default)]
+    pub adhoc: Vec<AdhocRecord>,
 }
 
 impl StateFile {
+    /// FOR-FR-JZSS: the ad-hoc item with this id.
+    pub fn adhoc_item(&self, item_id: &str) -> Option<&AdhocRecord> {
+        self.adhoc.iter().find(|a| a.id == item_id)
+    }
+
+    /// FOR-FR-JZSS: the id `AH-<n>` with the next number that no ad-hoc item
+    /// holds.
+    pub fn next_adhoc_id(&self) -> String {
+        let next = self
+            .adhoc
+            .iter()
+            .filter_map(|a| a.id.strip_prefix(ADHOC_PREFIX)?.parse::<u64>().ok())
+            .max()
+            .map_or(1, |n| n + 1);
+        format!("{ADHOC_PREFIX}{next}")
+    }
+
     pub fn approval(&self, item_id: &str) -> Option<&Approval> {
         self.approvals.iter().find(|a| a.item_id == item_id)
     }
@@ -163,12 +207,9 @@ impl StateFile {
         self.holds.iter().find(|h| h.item_id == item_id)
     }
 
-    /// The item whose task record holds the run, as a work run or a merge run.
+    /// The item whose task record holds the run.
     pub fn item_of_run(&self, run_id: &str) -> Option<&str> {
-        self.tasks
-            .iter()
-            .find(|t| t.runs.iter().any(|r| r == run_id) || t.merge_run.as_deref() == Some(run_id))
-            .map(|t| t.item_id.as_str())
+        self.tasks.iter().find(|t| t.runs.iter().any(|r| r == run_id)).map(|t| t.item_id.as_str())
     }
 
     /// HLI-FR-KMWT, FOR-FR-ZNDW: the latest text hash recorded for the HLD
@@ -278,13 +319,6 @@ pub fn start_lock_for(project_key: &str) -> Arc<Mutex<()>> {
 /// never create two tasks for one draft.
 pub fn publish_lock_for(project_key: &str) -> Arc<Mutex<()>> {
     lock_for(&format!("publish:{project_key}"))
-}
-
-/// FOR-FR-CIIC: the lock that each Factory merge of the project holds around
-/// its member writes and its main merge, so two merges never write the same
-/// repositories at the same time.
-pub fn merge_lock_for(project_key: &str) -> Arc<Mutex<()>> {
-    lock_for(&format!("merge:{project_key}"))
 }
 
 /// Read, change, and write the state under the project lock. A change that

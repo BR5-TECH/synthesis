@@ -350,7 +350,7 @@ pub(super) fn settle(
 /// what stands before the first colon. A reason that is not one of them keeps
 /// its whole text.
 fn typed_failure(reason: &str) -> String {
-    const TYPED: [&str; 14] = [
+    const TYPED: [&str; 15] = [
         ERR_NOT_A_GIT_REPOSITORY,
         ERR_UNKNOWN_STREAM,
         ERR_STREAM_BUSY,
@@ -364,9 +364,11 @@ fn typed_failure(reason: &str) -> String {
         ERR_UPDATE_IN_PROGRESS,
         ERR_UPDATE_CANCELLED,
         ERR_UPDATE_INTERRUPTED,
-        // WKS-FR-TSOA: a merge holding the repository update guard refuses an
-        // update with its own code, which the surface renders as itself.
+        // WKS-FR-TSOA: the apply of a pull run holding the repository update
+        // guard refuses an update with its own code, which the surface renders
+        // as itself.
         ERR_MERGE_IN_PROGRESS,
+        ERR_PULL_IN_PROGRESS,
     ];
     let code = reason.split(':').next().unwrap_or(reason).trim();
     if TYPED.contains(&code) {

@@ -67,7 +67,7 @@ describe("what an update rests on, in words (WSS-FR-ZMPC)", () => {
     ).toMatch(/already holds everything dev does/);
   });
 
-  it("WSS-FR-NPXC: a failed update reads its typed refusal as a sentence", () => {
+  it("a failed update reads its typed refusal as a sentence", () => {
     expect(
       updateStateSentence(updateRecord("failed", { failure: "stream_dirty" })),
     ).toMatch(/holds work that is not committed/);

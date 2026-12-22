@@ -34,7 +34,18 @@ export function taskLabels(state: FactoryState, plan: FactoryPlan | null): Map<s
   return labels;
 }
 
-/** The HLD citation and the short label of an item: `FA-5 T2`. */
+/**
+ * The name of an item: its plan name, else the name of an ad-hoc item
+ * (FOR-FR-VSBY, which has no plan item), else its id.
+ */
+export function itemName(plan: FactoryPlan | null, state: FactoryState | null, id: string): string {
+  return plan?.byId.get(id)?.name ?? state?.items.find((i) => i.itemId === id)?.name ?? id;
+}
+
+/** FRT-FR-AHWO / MGD-FR-CPMO: an ad-hoc item has no HLD citation, so it shows `AH-<n>` and the mark `off-HLD`. */
+export const isAdhoc = (item: FactoryItem | null | undefined): boolean => item?.kind === "adhoc";
+
+/** The HLD citation and the short label of an item: `FA-5 T2`. An ad-hoc item has the label `AH-<n>`. */
 export function citation(item: FactoryItem, label: string): string {
   return item.hld.length > 0 ? `${item.hld[0]} ${label}` : label;
 }

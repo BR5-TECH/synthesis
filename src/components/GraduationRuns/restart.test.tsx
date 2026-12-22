@@ -20,7 +20,7 @@ const streams = (ids: string[]): WorkStreamSummary[] =>
       id,
       name: id,
       projectKey: "/Users/demo/dev/acme",
-      branch: `synthesis/stream/${id}`,
+      branch: `synthesis-work/stream/${id}`,
       baseBranch: "main",
       baseRevision: "a91bc04",
       worktreePath: `/tmp/${id}`,

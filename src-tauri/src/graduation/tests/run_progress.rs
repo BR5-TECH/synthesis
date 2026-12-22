@@ -268,13 +268,12 @@ fn a_merge_runs_label_names_its_title_and_no_draft() {
     let mut run = fx.enqueue(&stream, "Prompt.");
     run.merge = Some(GraduationMergeData {
         name: "Merge editor".into(),
-        stream_branch: "synthesis/stream/editor".into(),
+        stream_branch: "synthesis-work/stream/editor".into(),
         base_branch: "main".into(),
         base_tip: "b".repeat(40),
         stream_tip: "c".repeat(40),
         merge_base: "a".repeat(40),
         snapshot_commit: "d".repeat(40),
-        publication: crate::streams::StreamMergePublication::Uncommitted,
         changed_paths: Vec::new(),
         unresolved_paths: Vec::new(),
         conflicts: Vec::new(),

@@ -36,21 +36,43 @@
 /* ---------- HLD editor ---------- */
 
 /* HLE-FR-WXMB: the outline at the leading side of the document column. */
-.hld-layout { flex: 1; min-height: 0; min-width: 0; display: flex; container: hld-layout / inline-size; }
+/* HLE-FR-ZXNE: the width of the outline. The editor sets it inline from the saved width. */
+.hld-layout {
+  --hld-outline-width: 264px;
+  flex: 1; min-height: 0; min-width: 0; display: flex; container: hld-layout / inline-size;
+}
 .hld-layout__row { flex: 1; min-height: 0; min-width: 0; display: flex; }
 /* The document keeps a readable width: the outline gives way first. */
 .hld-layout__doc { flex: 1; min-width: min(480px, 100%); min-height: 0; display: flex; flex-direction: column; position: relative; }
 .hld-outline {
-  flex: none; width: 264px; min-height: 0;
+  flex: none; width: var(--hld-outline-width); min-height: 0;
   display: flex; flex-direction: column;
   background: var(--bg-panel); border-right: 1px solid var(--border-1);
 }
-/* Short of room for the outline and a readable document, the outline narrows,
-   and then stands above the document with a part of the height. */
-@container hld-layout (max-width: 760px) {
-  .hld-outline { width: 200px; }
+/* HLE-FR-KQDM: the splitter between the outline and the document. It takes no
+   width of its own: it covers the last pixel of the outline and the first
+   pixels of the document. Its hairline thickens on hover and focus, as the
+   divider of the Git files column does. */
+.hld-splitter {
+  flex: none; position: relative; z-index: 1; width: 9px;
+  margin: 0 -8px 0 -1px; cursor: col-resize;
+  /* A touch drag moves the splitter and does not scroll the page. */
+  touch-action: none;
 }
-@container hld-layout (max-width: 680px) {
+/* A drag does not select the text that the pointer crosses. */
+.hld-layout[data-dragging="true"] { user-select: none; }
+.hld-splitter::before {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 0;
+  width: 1px; background: var(--border-1);
+}
+.hld-splitter:hover::before,
+.hld-splitter:focus-visible::before { width: 3px; background: var(--accent); }
+.hld-splitter:focus-visible { outline: none; }
+/* HLE-FR-CNSY, HLE-FR-DUSA: short of room for a readable document, the outline
+   stands above the document with a part of the height. The splitter is hidden
+   and the width has no effect. */
+@container hld-layout (width < 680px) {
+  .hld-splitter { display: none; }
   .hld-layout__row { flex-direction: column; }
   .hld-layout__row > .hld-outline {
     width: auto; max-height: 34%;

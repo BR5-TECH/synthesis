@@ -191,10 +191,11 @@ fn a_discard_of_the_blocking_run_releases_the_stream_and_keeps_the_run() {
     assert_eq!(kept.state, GraduationRunState::Discarded);
 }
 
-// WKS-FR-RVSU: a running merge and a running update keep the stream.
+// WKS-FR-RVSU: a running update keeps the stream.
 #[test]
-fn a_running_merge_or_update_keeps_the_stream() {
-    for kind in [Reconciliation::Merge, Reconciliation::Update] {
+fn a_running_update_keeps_the_stream() {
+    {
+        let kind = Reconciliation::Update;
         let fx = Fixture::new();
         let stream = fx.create("reconciling", None).expect("created");
         let state = fx.app.state::<StreamState>();
@@ -573,7 +574,7 @@ fn an_unrelated_branch_of_that_name_refuses_too() {
     let fx = Fixture::new();
     let repo = fx.repo();
     let head = repo.head().unwrap().peel_to_commit().unwrap();
-    repo.branch("synthesis/stream/taken-by-hand", &head, false).unwrap();
+    repo.branch("synthesis-work/stream/taken-by-hand", &head, false).unwrap();
 
     let refusal = fx.create("taken by hand", None).expect_err("refused");
 

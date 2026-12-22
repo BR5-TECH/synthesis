@@ -2,8 +2,7 @@
 //! Their source is the run record of each run of each Factory item (per
 //! `RNF-run-notes-and-follow-ups.md`). A note and a follow-up outlive the run
 //! that made them (RNF-FR-BTXR), so every run of the item counts, and not
-//! only its latest run: each run in start order, a discarded run included,
-//! and the merge run of the item.
+//! only its latest run: each run in start order, a discarded run included.
 
 use crate::factory::inbox::model::{InboxKind, ProposalRef};
 use crate::factory::orchestrator::model::FactoryItem;
@@ -35,15 +34,15 @@ impl RunEntries {
     }
 }
 
-/// The run ids of the item `item_id`: each run in start order, then its merge
-/// run. A run id comes one time only.
+/// The run ids of the item `item_id`: each run in start order. A run id comes
+/// one time only.
 pub fn run_ids_of(
     store: &crate::factory::orchestrator::store::StateFile,
     item_id: &str,
 ) -> Vec<String> {
     let Some(record) = store.task(item_id) else { return Vec::new() };
     let mut out: Vec<String> = Vec::new();
-    for id in record.runs.iter().chain(record.merge_run.iter()) {
+    for id in &record.runs {
         if !out.contains(id) {
             out.push(id.clone());
         }

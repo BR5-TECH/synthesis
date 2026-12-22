@@ -38,6 +38,7 @@ import {
 } from "../../test/diffViewFixtures";
 import { makeStubs, PROMPT, renderWorkspace } from "../../test/newArtifactFixtures";
 import { draftDocKey } from "../../state/documentTransport";
+import { setEditRedirectForTest } from "../../state/editRedirect";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -55,6 +56,9 @@ beforeEach(() => {
   clearAllDiscussionSessions();
   resetDiscussionFocus();
   invokeMock.mockReset();
+  // MBW-FR-NKWT: these tests are about the confirmation, which follows the
+  // choice to write the branch directly (EDR-FR-MZNT).
+  setEditRedirectForTest({ kind: "direct" });
 });
 afterEach(cleanup);
 

@@ -67,7 +67,7 @@ impl Fixture {
     fn tool_in(&self, thread_id: &str) -> ShowSurfaceTool<Mock> {
         ShowSurfaceTool::new(
             self.open.handle(),
-            crate::agent_conversations::OwnedRoots { worktree: self.root(), store: self.root() },
+            crate::agent_conversations::OwnedRoots::new(self.root(), self.root()),
             ConversationOrigin::stub_draft(thread_id.to_string(), self.draft_id.clone(), false),
             agent(),
             Arc::clone(&self.asked),
@@ -318,7 +318,7 @@ fn no_open_project_is_the_shared_refusal() {
     let root = crate::fs::RootFs::for_root(dir.path());
     let tool = ShowSurfaceTool::new(
         app.handle().clone(),
-        crate::agent_conversations::OwnedRoots { worktree: root.clone(), store: root },
+        crate::agent_conversations::OwnedRoots::new(root.clone(), root),
         ConversationOrigin::stub_draft("t", "d", false),
         agent(),
         Arc::new(AtomicBool::new(false)),

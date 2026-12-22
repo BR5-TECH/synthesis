@@ -33,10 +33,16 @@
 /* DSH-FR-PLRL: the labels sit above the axis, in one or two rows. */
 .dash-delivery__labels { position: relative; }
 
-/* DSH-FR-NNWM: one milestone. */
+/* DSH-FR-XEPT: a card is its button and its map control. The wrapper takes the
+   place and the width, and draws no box of its own. On the axis its left, top,
+   and width come from the inline style. */
+.dash-delivery__card { position: relative; }
+.dash-delivery__labels > .dash-delivery__card { position: absolute; }
+
+/* DSH-FR-NNWM: one milestone. It fills its wrapper. */
 .dash-delivery__milestone {
-  position: absolute;
   display: flex; flex-direction: column; gap: 3px;
+  width: 100%;
   box-sizing: border-box;
   padding: 6px 8px;
   border: 1px solid var(--border-1);
@@ -49,7 +55,8 @@
 /* DSH-FR-BBRC: the current milestone takes the accent border. */
 .dash-delivery__milestone[data-current="true"] { border-color: var(--accent); }
 
-.dash-delivery__name-line { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+/* DSH-FR-LYQP: the right padding keeps the name clear of the map control. */
+.dash-delivery__name-line { display: flex; align-items: baseline; gap: 6px; min-width: 0; padding-right: 24px; }
 .dash-delivery__glyph { flex: none; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .dash-delivery__glyph[data-state="drafting"] { color: var(--accent); }
 .dash-delivery__glyph[data-state="in_progress"] { color: var(--warn); }
@@ -149,4 +156,34 @@
   width: 20px; height: 0;
   border-top: 1px solid var(--border-2);
 }
-.dash-delivery__step .dash-delivery__milestone { position: static; width: 168px; }
+.dash-delivery__step .dash-delivery__card { width: 168px; }
+
+/* DSH-FR-XEPT, DSH-FR-LYQP: the map control floats at the top trailing corner of
+   its card, over the padding next to the name line, never over the due date or
+   the bar. It sits inside the scrolled content, so it stays at its card. The
+   pointer and the keyboard reveal it; the opacity hides it, so it stays in the
+   tab order. */
+.dash-delivery__map {
+  position: absolute; top: 4px; right: 4px;
+  display: inline-flex;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.dash-delivery__card:hover .dash-delivery__map,
+.dash-delivery__card:focus-within .dash-delivery__map { opacity: 1; }
+/* A device with no hover has no way to reveal the control, so it always shows. */
+@media (hover: none) {
+  .dash-delivery__map { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dash-delivery__map { transition: none; }
+}
+.dash-delivery__map-button {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; padding: 0;
+  border: 1px solid var(--border-1); border-radius: var(--r-sm);
+  background: var(--bg-canvas); color: var(--fg-3);
+  cursor: pointer;
+}
+.dash-delivery__map-button:hover { background: var(--bg-hover); color: var(--fg-1); }
+.dash-delivery__map-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

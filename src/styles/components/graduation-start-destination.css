@@ -27,7 +27,7 @@
 }
 .graduation-start__destination-option {
   min-width: 0;
-  /* The narrow side padding lets "Temporary stream" fit in bold. */
+  /* The narrow side padding lets "Factory work queue" fit in bold. */
   padding: 0 var(--sp-1);
   border: 0;
   background: none;

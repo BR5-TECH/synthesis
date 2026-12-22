@@ -21,7 +21,7 @@ import { mintAddress } from "./state/notificationAddress";
 import { NOTIFICATION_ACTIVATED } from "./events";
 import { resetLayoutPreferencesCache } from "./state/layoutPreferences";
 import { pickSelector } from "./test/selectors";
-import { makeMergeRun, makeQueue, makeRun } from "./test/graduationFixtures";
+import { makeQueue, makeRun } from "./test/graduationFixtures";
 import { resetPanelReveals } from "./state/panelReveal";
 import { resetLogBufferForTest } from "./logging";
 import {
@@ -619,21 +619,17 @@ describe("tab context menu through the shell (TAB-FR-32 / TAB-FR-37 / TAB-FR-39)
 });
 
 /**
- * CMW-FR-KRVP / WSS-FR-TQBN: the seam between the commit message window and the
- * merge it takes a message for.
- *
- * Both halves mock the other in their own suites, so this is the one place that
- * drives the whole route: a merge may spend three agent turns, and the defect
- * this covers was the window awaiting one and trapping the application behind a
- * scrim nothing could dismiss.
+ * WSS-FR-PLYQ, WSS-FR-AWRS: the seam between a stream row and the Runs panel.
+ * The row names the pull request of the stream's newest completed run, and its
+ * Open in Runs… control opens that run in the graduation section.
  */
-describe("a work stream merge started from the shell (CMW-FR-KRVP, WSS-FR-TQBN)", () => {
+describe("a work stream's pull request from the shell (WSS-FR-PLYQ, WSS-FR-AWRS)", () => {
   const streamSummary = {
     stream: {
       id: "w1",
       projectKey: "p",
       name: "test stream",
-      branch: "synthesis/stream/test-stream",
+      branch: "synthesis-work/stream/test-stream",
       worktreePath: "/store/w/w1",
       baseBranch: "main",
       baseRevision: "abc",
@@ -645,59 +641,11 @@ describe("a work stream merge started from the shell (CMW-FR-KRVP, WSS-FR-TQBN)"
     aheadOfBase: 2,
   };
 
-  const openMergeWindow = async () => {
-    await enterIde();
-    await userEvent.click(await screen.findByTestId("stream-selector"));
-    const menu = await screen.findByTestId("stream-menu");
-    await userEvent.click(within(menu).getByRole("button", { name: "Merge stream" }));
-    const row = await screen.findByTestId("stream-row-w1");
-    await userEvent.click(within(row).getByRole("button", { name: "Commit…" }));
-    return screen.findByRole("dialog");
-  };
-
-  it("CMW-FR-KRVP: confirming closes the window at once and starts the merge", async () => {
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === "list_work_streams") return [streamSummary];
-      // The merge call never answers, so the row is looked at while it is out.
-      if (cmd === "merge_work_stream") return new Promise(() => {});
-      return defaultInvoke(cmd, args);
-    });
-    render(<App />);
-    const dialog = await openMergeWindow();
-
-    // CMW-FR-ZDMT: it names the stream and counts no files it was never given.
-    expect(within(dialog).getByText(/Merge message · test stream/)).toBeInTheDocument();
-    expect(screen.queryByText(/Commit 0 files/)).toBeNull();
-
-    await userEvent.type(
-      within(dialog).getByLabelText("Commit message"),
-      "merge the specs",
-    );
-    await userEvent.click(within(dialog).getByRole("button", { name: /Merge/ }));
-
-    // The window is gone even though the merge has not answered, and the merge
-    // is running with the message it was given.
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    const merges = invokeMock.mock.calls.filter(([c]) => c === "merge_work_stream");
-    expect(merges).toHaveLength(1);
-    expect(merges[0][1]).toEqual({
-      streamId: "w1",
-      publication: { kind: "commit", message: "merge the specs" },
-    });
-    // WSS-FR-HGWL: and the stream says it is merging. The dropdown closed when
-    // the author moved into the window, so this is also what the merge looks
-    // like to someone coming back to it. The row offers no cancel for it.
-    await userEvent.click(await screen.findByTestId("stream-selector"));
-    const row = await screen.findByTestId("stream-row-w1");
-    expect(await within(row).findByRole("status")).toHaveTextContent(/Merging/);
-    expect(within(row).queryByRole("button", { name: /Cancel/ })).toBeNull();
-  });
-
-  it("WSS-FR-AWRS, GRU-FR-PAHN: Open in Runs opens the Runs panel on the graduation section with the merge run selected", async () => {
-    const mergeRun = makeMergeRun("m-77", "working", {
+  it("WSS-FR-AWRS, GRU-FR-PAHN: Open in Runs opens the Runs panel on the graduation section with the stream's completed run selected", async () => {
+    const completedRun = makeRun("m-77", "completed", {
       streamId: "w1",
       streamName: "test stream",
-      merge: { name: "Merge test stream" },
+      targetBranch: "main",
     });
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
       if (cmd === "list_work_streams")
@@ -707,11 +655,24 @@ describe("a work stream merge started from the shell (CMW-FR-KRVP, WSS-FR-TQBN)"
             behindBase: 0,
             baseTipRevision: "abc",
             missingCommits: [],
-            mergeRun: { runId: "m-77", name: "Merge test stream", state: "working" },
           },
         ];
       if (cmd === "list_graduation_queue")
-        return makeQueue([makeRun("r-1", "working"), mergeRun]);
+        return makeQueue([makeRun("r-1", "working"), completedRun]);
+      if (cmd === "get_run_pull_request")
+        return {
+          targetBranch: "main",
+          pullRequest: {
+            number: 5,
+            url: "https://github.com/acme/app/pull/5",
+            state: "open",
+            head: "synthesis-work/stream/test-stream",
+            base: "main",
+            createdAt: "2026-09-06T10:00:00Z",
+            stateCheckedAt: "2026-09-06T10:05:00Z",
+          },
+          prNote: null,
+        };
       if (cmd === "get_graduation_capacity")
         return { limit: "unlimited", inUse: 1, waitingForSlot: [] };
       return defaultInvoke(cmd, args);
@@ -720,33 +681,16 @@ describe("a work stream merge started from the shell (CMW-FR-KRVP, WSS-FR-TQBN)"
     await enterIde();
     await userEvent.click(await screen.findByTestId("stream-selector"));
     const row = await screen.findByTestId("stream-row-w1");
-    await userEvent.click(within(row).getByRole("button", { name: "Open in Runs…" }));
+    expect(await within(row).findByTestId("stream-pr-state-w1")).toHaveTextContent(
+      "Pull request #5 to main is open.",
+    );
+    await userEvent.click(within(row).getByRole("button", { name: /Open the run of test stream in Runs/ }));
 
     // The route is the one a `run` address takes: the panel shows Runs, its
     // graduation section is active, and the named run is the selected one.
     const region = await screen.findByLabelText("The selected run");
     await waitFor(() => expect(region).toHaveAttribute("data-run", "m-77"));
-    expect(within(region).getByText("Merge test stream")).toBeInTheDocument();
+    expect(within(region).getByText("Run m-77")).toBeInTheDocument();
     expect(screen.queryByTestId("stream-menu")).toBeNull();
-  });
-
-  it("CMW-FR-09, WSS-FR-TQBN: dismissing the window starts no merge", async () => {
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === "list_work_streams") return [streamSummary];
-      if (cmd === "merge_work_stream") return new Promise(() => {});
-      return defaultInvoke(cmd, args);
-    });
-    render(<App />);
-    const dialog = await openMergeWindow();
-    await userEvent.type(
-      within(dialog).getByLabelText("Commit message"),
-      "never sent",
-    );
-    await userEvent.keyboard("{Escape}");
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(
-      invokeMock.mock.calls.filter(([c]) => c === "merge_work_stream"),
-    ).toHaveLength(0);
   });
 });

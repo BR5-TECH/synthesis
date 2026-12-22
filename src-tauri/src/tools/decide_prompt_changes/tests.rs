@@ -144,7 +144,7 @@ impl Fixture {
             crate::tools::tests::authorized_turn_for(&self.open.handle(), &self.root(), &origin);
         DecidePromptChangesTool::new(
             self.open.handle(),
-            OwnedRoots { worktree: self.root(), store: self.root() },
+            OwnedRoots::new(self.root(), self.root()),
             origin,
             agent(),
             &turn,
@@ -300,7 +300,7 @@ fn a_turn_that_is_not_about_an_artifact_is_refused() {
     let root = crate::fs::RootFs::for_root(dir.path());
     let tool = DecidePromptChangesTool::new(
         app.handle().clone(),
-        OwnedRoots { worktree: root.clone(), store: root },
+        OwnedRoots::new(root.clone(), root),
         f.origin(),
         agent(),
         "turn-closed",
@@ -581,7 +581,7 @@ fn the_authority_rules_of_ddc_hold_for_a_file() {
     );
     let tool = DecidePromptChangesTool::new(
         handle,
-        OwnedRoots { worktree: f.root(), store: f.root() },
+        OwnedRoots::new(f.root(), f.root()),
         f.origin(),
         agent(),
         &turn,
@@ -659,7 +659,7 @@ impl Fixture {
     ) -> Result<DecideChangesOutput, CallRefusal> {
         let tool = DecidePromptChangesTool::new(
             self.open.handle(),
-            OwnedRoots { worktree: self.root(), store: self.root() },
+            OwnedRoots::new(self.root(), self.root()),
             self.origin(),
             agent(),
             turn,

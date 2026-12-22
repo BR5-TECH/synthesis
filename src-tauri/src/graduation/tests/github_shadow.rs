@@ -54,19 +54,6 @@ fn a_shadow_draft_is_admitted_to_graduation() {
     );
     assert!(refused.is_err());
     assert_eq!(fx.resolved_status(&draft), crate::drafts::DraftStatus::GithubShadow);
-    // GSU-FR-RNOM: a refused start asks for no graduation-start commit.
-    let root = crate::fs::RootFs::for_root(fx.root());
-    let graduation_events = || {
-        crate::storage_floor::commit::pending_events(&root)
-            .into_iter()
-            .filter(|(id, event, _)| {
-                id == &draft
-                    && *event == crate::storage_floor::commit::DraftEvent::GraduationStarted
-            })
-            .map(|(_, _, message)| message)
-            .collect::<Vec<_>>()
-    };
-    assert!(graduation_events().is_empty(), "a refused start commits nothing");
     let queue = crate::graduation::list_graduation_queue(fx.app.clone(), Default::default())
         .expect("the queue");
     assert!(queue.runs.is_empty(), "a refused start made no run");
@@ -84,9 +71,6 @@ fn a_shadow_draft_is_admitted_to_graduation() {
     .expect("a shadow draft starts like any other");
     assert_eq!(run.input.draft_id, draft);
     assert_eq!(run.input.prompt, "Make the login page load.\n");
-    // GSU-FR-RNOM / PST-FR-YWXF: an enqueued start asks for one
-    // graduation-start commit, named for the draft.
-    assert_eq!(graduation_events(), vec!["change: implement \"Fix the login page\"".to_string()]);
     // DRS-FR-JYIO: the graduation lock applies to it unchanged.
     assert!(crate::graduation::require_unlocked_draft(&fx.app, &draft).is_err());
 }

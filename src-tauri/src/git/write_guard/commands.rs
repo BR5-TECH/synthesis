@@ -52,7 +52,7 @@ impl WriteGuardState {
         Self::with_client(Box::new(OfflineGithub))
     }
 
-    /// The session memory, for the background writers (DRS-FR-MIYJ).
+    /// The session memory, for the background writers (GTC-FR-TTSV).
     pub fn session(&self) -> Arc<WriteGuardSession> {
         self.session.clone()
     }

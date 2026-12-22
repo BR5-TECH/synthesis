@@ -179,19 +179,6 @@ impl Outcome {
         self.fx.app.state::<Arc<WorkingCopyCli>>().inner().clone()
     }
 
-    /// OCR-FR-IDFC: the author starts an apply run of another change on the
-    /// stream, and it is driven under a script of its own. The focus moves to
-    /// it.
-    pub(crate) fn applying_another(mut self, change: &str, scripts: Vec<TurnScript>) -> Self {
-        let started = start_apply(self.name, &self.fx, &self.stream_id, change);
-        self.previous = Some(self.run.id.clone());
-        self.base = self.branch_tip();
-        self.ctx = self.ctx.for_run(&started.id, &self.stream_id, &self.worktree);
-        self.dispatch = bind(&self.ctx, scripts);
-        self.run = self.fx.drive(&started, self.dispatch.clone());
-        self
-    }
-
     /// OPU-FR-QXUE: the author answers the questions of the plan thread: an
     /// option for the first, words of their own for the second.
     pub(crate) fn answering_the_plan_questions(mut self) -> Self {
@@ -275,49 +262,5 @@ impl Outcome {
         assert_eq!(record(&self), before, "[{}] the refused Continue changed nothing", self.name);
         self.run = self.fx.reload(&self.run.id);
         self
-    }
-
-    /// OFP-FR-PQNS: the next `count` processes of `archive` time out.
-    pub(crate) fn timing_out_the_next_archives(self, count: usize) -> Self {
-        self.cli().time_out("archive", count);
-        self
-    }
-
-    /// OFP-FR-ETEN: the next `archive` process refuses the change with a
-    /// `status` entry of `cause`, and writes nothing.
-    pub(crate) fn refusing_the_next_archive(self, cause: &str) -> Self {
-        self.cli().refuse_archive(cause);
-        self
-    }
-
-    /// GRD-FR-EWTN: the author discards the repair run a merge notice started,
-    /// so the stream holds no run when the author merges again.
-    pub(crate) fn discarding_the_repair_run(self) -> Self {
-        let repair: Vec<String> = self
-            .repair_run_ids()
-            .into_iter()
-            .filter(|id| !self.fx.reload(id).state.is_terminal())
-            .collect();
-        assert_eq!(repair.len(), 1, "[{}] one repair run stands", self.name);
-        without_loop(&self.fx.app, || {
-            crate::graduation::discard_graduation_run(
-                self.fx.app.clone(),
-                repair[0].clone(),
-                Default::default(),
-            )
-        })
-        .unwrap_or_else(|reason| panic!("[{}] the discard was refused: {reason}", self.name));
-        self
-    }
-
-    /// The rework runs of the project, discarded ones included.
-    pub(super) fn repair_run_ids(&self) -> Vec<String> {
-        crate::graduation::queue::project_queue(&self.fx.app)
-            .map(|queue| queue.runs)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|run| run.is_change_rework())
-            .map(|run| run.id)
-            .collect()
     }
 }

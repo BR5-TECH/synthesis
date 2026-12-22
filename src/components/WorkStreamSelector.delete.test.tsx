@@ -47,7 +47,6 @@ function renderSelector() {
       activeBranch="main"
       onOpen={vi.fn()}
       onActivate={vi.fn(async () => ({ ok: true as const }))}
-      onRequestMergeCommit={vi.fn(async () => null as string | null)}
       onOpenChanges={vi.fn()}
       onOpenRun={vi.fn()}
     />,
@@ -121,11 +120,11 @@ describe("reading the uncommitted paths (WSS-FR-BRMT)", () => {
     expect(calls("delete_work_stream")).toHaveLength(0);
   });
 
-  it("WSS-FR-BRMT: a stream ahead of its base offers merging and reads no path", async () => {
+  it("WSS-FR-UFZP, WSS-FR-BRMT: a stream ahead of its base offers Delete anyway and reads no path first", async () => {
     backend([summary({}, { aheadOfBase: 2 })]);
     renderSelector();
     const row = await openDelete();
-    expect(within(row).getByRole("button", { name: "Merge instead" })).toBeEnabled();
+    expect(within(row).getByRole("button", { name: "Delete anyway" })).toBeEnabled();
     expect(calls("get_work_stream_uncommitted_paths")).toHaveLength(0);
   });
 });

@@ -237,6 +237,17 @@ export interface Tab {
   // A Diff tab deliberately leaves this unset: it owns no savable content, so
   // File -> Save is greyed out while it is active (SNV-FR-28 / CHG-FR-20).
   artifactId?: string;
+  /**
+   * EDR-FR-HVLA: the work stream whose working copy an Editor tab edits. With
+   * it, `artifactId` is the stream document key (`state/streamDocKey.ts`), and
+   * the same file of the active branch is another tab. The tab's label names
+   * the stream in words (EDR-FR-XKWB).
+   */
+  streamId?: string;
+  /** The name of that stream, kept for the label of a tab whose stream is removed. */
+  streamName?: string;
+  /** EDR-FR-SIZE: the stream of this tab is removed; the tab writes nothing. */
+  streamGone?: boolean;
   // CHG-FR-18: what a Diff tab renders. Present only on `kind: "diff"` tabs.
   diff?: DiffTarget;
   /**

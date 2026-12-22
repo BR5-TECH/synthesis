@@ -26,7 +26,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   emit: () => Promise.resolve(),
 }));
 
-const BRANCH = "synthesis/stream/editor-work";
+const BRANCH = "synthesis-work/stream/editor-work";
 
 let openPulls: () => Promise<PullRequestSummary[]>;
 let stack: () => Promise<BranchStack>;
@@ -52,7 +52,6 @@ async function openRow(streams = [summary({}, { aheadOfBase: 2 })]) {
       activeBranch="main"
       onOpen={vi.fn()}
       onActivate={vi.fn(async () => ({ ok: true as const }))}
-      onRequestMergeCommit={vi.fn(async () => null as string | null)}
       onOpenChanges={vi.fn()}
       onOpenRun={vi.fn()}
       onCreatePullRequest={onCreatePullRequest}

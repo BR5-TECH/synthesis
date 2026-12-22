@@ -996,3 +996,5 @@ export const TERMINALS_CHANGED = "terminals-changed";
 /** TRM-FR-LAZH: the panel reads the list again on each notice. */
 export const onTerminalsChanged = (handler: () => void): Promise<UnlistenFn> =>
   listenProject<{ projectId?: string }>(TERMINALS_CHANGED, () => handler());
+
+export * from "./eventsSynthesis";

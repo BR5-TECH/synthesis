@@ -70,6 +70,11 @@ pub struct ProjectState {
     /// WTC-FR-ZXRF: where the content root sits inside its worktree. Recorded at
     /// each mount, because a root that is gone cannot be asked.
     root_offset: Mutex<PathBuf>,
+    /// Where the `synthesis` branch stores drafts, notes and project
+    /// configuration: the hidden worktree, plus the project's offset inside it.
+    /// `None` while the project has no such branch, which keeps that storage in
+    /// the content root.
+    store_root: Mutex<Option<PathBuf>>,
     /// The instance governing this root (FSA-FR-21). Set with the root, so the
     /// pair `require_root` hands out is always internally consistent.
     access: Mutex<Option<Arc<crate::fs::FsAccess>>>,
@@ -155,6 +160,20 @@ impl ProjectState {
         }
     }
 
+    /// Name the folder that holds the `synthesis` branch storage, or `None` to
+    /// keep the storage in the content root.
+    pub fn set_store_root(&self, root: Option<PathBuf>) {
+        if let Ok(mut guard) = self.store_root.lock() {
+            *guard = root;
+        }
+    }
+
+    /// The folder that holds the `synthesis` branch storage, when the project
+    /// has the branch.
+    pub fn store_root(&self) -> Option<PathBuf> {
+        self.store_root.lock().ok().and_then(|guard| guard.clone())
+    }
+
     /// WTC-FR-ZXRF: where the content root sits inside its worktree.
     pub fn root_offset(&self) -> PathBuf {
         self.root_offset.lock().map(|guard| guard.clone()).unwrap_or_default()
@@ -189,6 +208,7 @@ impl ProjectState {
         if let Ok(mut guard) = self.anchor.lock() {
             *guard = None;
         }
+        self.set_store_root(None);
     }
 
     /// The current content root, or `None` when no project is open. Used where
@@ -233,6 +253,16 @@ impl ProjectState {
         Ok(crate::fs::RootFs::new(dir, access))
     }
 
+    /// The root that holds drafts, draft history, notes and the committed
+    /// project configuration: the `synthesis` branch worktree of the project,
+    /// or the content root where the project has no such branch.
+    ///
+    /// The returned root has a `.synthesis/` folder with the same layout as the
+    /// content root has, so a module joins its paths on it as before.
+    pub fn require_synthesis_root(&self) -> Result<crate::fs::RootFs, String> {
+        Ok(self.require_root()?.synthesis_root())
+    }
+
     /// The current root, or a typed "no project open" error string for the
     /// tree commands (ASC-FR-05 / PST-FR-07).
     pub fn require_root(&self) -> Result<crate::fs::RootFs, String> {
@@ -253,7 +283,7 @@ impl ProjectState {
                 // one thing FSA-FR-19 exists to make impossible.
                 "no filesystem access for the open project".to_string()
             })?;
-        Ok(crate::fs::RootFs::new(root, access))
+        Ok(crate::fs::RootFs::new(root, access).with_synthesis(self.store_root()))
     }
 }
 
@@ -471,12 +501,7 @@ pub fn remount_content_root<R: tauri::Runtime>(
     // the project watcher is. It is what keeps the Dashboard's Active
     // workstreams widget current when an external editor writes a prompt
     // (PST-FR-35).
-    if let Some(drafts_watcher) = app.try_project_store::<crate::draft_watcher::DraftsWatcher>() {
-        match project.require_root() {
-            Ok(rooted) => crate::draft_watcher::start_watching(app, &drafts_watcher, &rooted),
-            Err(_) => drafts_watcher.stop(),
-        }
-    }
+    remount_drafts_watcher(app, project);
     // BMI-FR-13 / BMI-FR-25: the BM25 indexes belong to the content root. The
     // outgoing root's are discarded rather than merged into the new one, and a
     // full build of the new root is requested. It runs in the background, so
@@ -508,20 +533,25 @@ pub fn remount_content_root<R: tauri::Runtime>(
     crate::mcp::on_content_root_mounted(app);
     // FOR-FR-MDXF / FOR-FR-VCOV: the Factory reads its state and the runs again.
     crate::factory::orchestrator::recompute::on_project_opened(app);
+    // The `synthesis` branch store: use, adopt, or migrate to the branch. It
+    // runs on a thread of its own and moves the storage root when it is done.
+    crate::synthesis_store::mount::on_content_root_mounted(app);
 }
 
-/// DRS-FR-04: whether Git still excludes the active worktree's drafts root.
+/// Mount the watch on the drafts root of the project's storage root.
 ///
-/// Asked of Git rather than of the ignore file this module writes, because the
-/// rule that excludes it may be anywhere Git reads one from. A content root in
-/// no repository excludes nothing, and is not a state to report.
-fn drafts_are_ignored(root: &crate::fs::RootFs) -> bool {
-    crate::changes::open_repo(root.path())
-        .ok()
-        .and_then(|repo| {
-            repo.status_should_ignore(Path::new(crate::storage_floor::DRAFTS_REL)).ok()
-        })
-        .unwrap_or(false)
+/// The drafts root is in the `synthesis` branch worktree once the project has
+/// the branch, so the watch is mounted again when the storage root moves.
+pub fn remount_drafts_watcher<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    project: &ProjectState,
+) {
+    if let Some(drafts_watcher) = app.try_project_store::<crate::draft_watcher::DraftsWatcher>() {
+        match project.require_synthesis_root() {
+            Ok(rooted) => crate::draft_watcher::start_watching(app, &drafts_watcher, &rooted),
+            Err(_) => drafts_watcher.stop(),
+        }
+    }
 }
 
 /// Mark `path` as the open project and (re)start the filesystem watcher on it.
@@ -545,12 +575,12 @@ fn activate_project<R: tauri::Runtime>(
     // PST-FR-CDYM: opening a project runs `ensure_gitignored` against the active
     // worktree's `.synthesis/` folder (FSA-FR-08), which removes an existing
     // project's `drafts/` ignore entry — the whole of the migration draft
-    // storage becoming committed asks for (per `DRS-draft-storage.md`
-    // DRS-FR-ISPI). It writes `<synthesis_dir>/.gitignore` and no other file, so
+    // storage becoming committed asks for (per
+    // FSA-FR-08). It writes `<synthesis_dir>/.gitignore` and no other file, so
     // not one draft file is read, deleted, moved, rewritten, staged, or
     // committed by it; the existing drafts reach the repository through the next
-    // ordinary commit of DRS-FR-QHHY rather than through a migration commit
-    // (DRS-FR-NRQQ). An **open** and not a remount, because changing the active
+    // ordinary commit of DRS-FR-QHHY rather than through a migration
+    // commit. An **open** and not a remount, because changing the active
     // worktree modifies no file of the project (PST-FR-14). Best-effort: a
     // project whose ignore file cannot be written still opens, exactly as one
     // whose scaffold is incomplete does.
@@ -563,26 +593,6 @@ fn activate_project<R: tauri::Runtime>(
                 &[crate::logging::Domain::Backend],
                 "the project ignore file could not be brought up to date",
                 crate::log_fields! { "reason" => e.to_string() },
-            );
-        }
-        // DRS-FR-04: no ignore rule covers the drafts root. The entry this
-        // module owns has just gone, but an ignore rule the author wrote — in
-        // the project's own `.gitignore`, in `.git/info/exclude`, or in their
-        // global excludes file — is theirs to remove and is not read or
-        // rewritten here. An ignored path is invisible to a working-tree status,
-        // so a draft-event commit of PST-FR-DQZT would silently carry no draft;
-        // this is what makes that state visible in the Logs panel instead of
-        // being reported as nothing to commit. The fact alone, and no pattern
-        // and no path of the author's.
-        if drafts_are_ignored(&rooted) {
-            crate::logging::log(
-                app,
-                &crate::logging::BUFFER,
-                crate::logging::LogLevel::Warn,
-                &[crate::logging::Domain::Backend],
-                "draft storage is still covered by an ignore rule, so no draft \
-                 will be committed",
-                crate::log_fields! { "folder" => crate::storage_floor::DRAFTS_REL },
             );
         }
     }

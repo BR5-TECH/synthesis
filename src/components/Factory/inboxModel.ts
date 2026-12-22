@@ -92,6 +92,20 @@ export function inboxRoute(item: InboxItem, index: HldIndex | null): FactoryRout
   }
 }
 
+/** INB-FR-OYWQ: `PR open`, `PR closed`, or `no PR`. Null where the answer carries no field. */
+function pullRequestWords(item: InboxItem): string | null {
+  switch (item.pullRequestState) {
+    case "open":
+      return "PR open";
+    case "closed":
+      return "PR closed";
+    case null:
+      return "no PR";
+    case undefined:
+      return null;
+  }
+}
+
 /**
  * DIB-FR-OVFP: the review verdict, the count of reviews, and the proof of a
  * merge row, in words. Empty for another kind, and for a field the answer
@@ -104,6 +118,7 @@ export function mergeFacts(item: InboxItem): string[] {
     item.reviewVerdict ? `review ${item.reviewVerdict}` : null,
     count !== null && count > 0 ? `${count} ${count === 1 ? "review" : "reviews"}` : null,
     item.proofAttached === true ? "proof attached" : item.proofAttached === false ? "no proof" : null,
+    pullRequestWords(item),
   ].filter((part): part is string => part !== null);
 }
 

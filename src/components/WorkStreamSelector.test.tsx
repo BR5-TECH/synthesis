@@ -45,6 +45,8 @@ function backend(
       if (name === undefined) throw new Error("unknown run");
       return { id: args?.runId, input: { draftName: name } };
     }
+    // WSS-FR-PLYQ: a row reads the runs of the project for its pull request.
+    if (cmd === "list_graduation_queue") return { projectKey: "p", runs: [] };
     if (cmd === "list_worktrees_and_branches")
       return { worktrees: [], branches: [{ name: "main" }, { name: "dev" }] };
     // WSS-FR-BRMT: opening a delete reads the stream's uncommitted paths.
@@ -57,7 +59,6 @@ const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd)
 
 function renderSelector(over: Partial<Parameters<typeof WorkStreamSelector>[0]> = {}) {
   const onActivate = vi.fn(async () => ({ ok: true as const }));
-  const onRequestMergeCommit = vi.fn(async () => null as string | null);
   const onOpenChanges = vi.fn();
   const onOpenRun = vi.fn();
   const onOpen = vi.fn();
@@ -67,13 +68,12 @@ function renderSelector(over: Partial<Parameters<typeof WorkStreamSelector>[0]> 
       activeBranch="main"
       onOpen={onOpen}
       onActivate={onActivate}
-      onRequestMergeCommit={onRequestMergeCommit}
       onOpenChanges={onOpenChanges}
       onOpenRun={onOpenRun}
       {...over}
     />,
   );
-  return { onActivate, onRequestMergeCommit, onOpenChanges, onOpen, onOpenRun };
+  return { onActivate, onOpenChanges, onOpen, onOpenRun };
 }
 
 const openMenu = async () => {
@@ -125,7 +125,7 @@ describe("the listing (WSS-FR-SOAS, WSS-FR-XZRD, WSS-FR-JBYF)", () => {
     renderSelector();
     const menu = await openMenu();
     expect(within(menu).getByText("editor work")).toBeInTheDocument();
-    expect(within(menu).getByText("synthesis/stream/editor-work")).toBeInTheDocument();
+    expect(within(menu).getByText("synthesis-work/stream/editor-work")).toBeInTheDocument();
     expect(
       within(menu).getByText("4 ahead of main · 0 behind · 2 queued"),
     ).toBeInTheDocument();
@@ -188,7 +188,6 @@ describe("a stream a run holds (WSS-FR-PSXK, WSS-FR-YCAL)", () => {
     expect(within(menu).queryByText(/g7/)).toBeNull();
     // The busy line REPLACES the actions, so nothing is offered that would be
     // refused rather than being offered disabled.
-    expect(within(menu).queryByRole("button", { name: "Merge stream" })).toBeNull();
     expect(within(menu).queryByRole("button", { name: "Delete stream" })).toBeNull();
   });
 
@@ -245,7 +244,7 @@ describe("a stream a run holds (WSS-FR-PSXK, WSS-FR-YCAL)", () => {
     const { onActivate } = renderSelector();
     const menu = await openMenu();
     expect(within(menu).getByText(/Missing/)).toBeInTheDocument();
-    for (const name of [/Delete stream/, /Merge stream/, /Update stream/]) {
+    for (const name of [/Delete stream/, /Update stream/]) {
       expect(within(menu).queryByRole("button", { name })).toBeNull();
     }
     expect(within(menu).getByRole("button", { name: "Create a PR" })).toBeDisabled();
@@ -294,7 +293,6 @@ describe("creating a stream (WSS-FR-PDFX, WSS-FR-XZRO, WSS-FR-CRJD)", () => {
     expect(calls("create_work_stream")[0][1]).toEqual({
       name: "docs pass",
       baseBranch: "main",
-      temporary: false,
     });
   });
 
@@ -333,87 +331,6 @@ describe("creating a stream (WSS-FR-PDFX, WSS-FR-XZRO, WSS-FR-CRJD)", () => {
   });
 });
 
-describe("merging a stream (WSS-FR-YPDA, WSS-FR-VMNV, WSS-FR-OMAP)", () => {
-  const openMerge = async () => {
-    const menu = await openMenu();
-    await userEvent.click(within(menu).getByRole("button", { name: "Merge stream" }));
-    return screen.findByTestId("stream-row-w1");
-  };
-
-  it("WSS-FR-YPDA: the confirmation names the branch, the commits and both routes", async () => {
-    backend([summary({}, { aheadOfBase: 4 })]);
-    renderSelector();
-    const row = await openMerge();
-    expect(row.textContent).toMatch(/Merge 4 commits from editor work into main/);
-    expect(within(row).getByRole("button", { name: "Leave uncommitted" })).toBeInTheDocument();
-    expect(within(row).getByRole("button", { name: "Commit…" })).toBeInTheDocument();
-  });
-
-  it("WSS-FR-VMNV: it says Git merges first, where a conflict goes, and that the base branch changes only after approval", async () => {
-    backend([summary({}, { aheadOfBase: 1 })]);
-    renderSelector();
-    const row = await openMerge();
-    expect(row.textContent).toMatch(/Git merges first/);
-    expect(row.textContent).toMatch(/completes at once and makes no run/);
-    expect(row.textContent).toMatch(/handed to a merge run named “Merge editor work” in the Runs panel/);
-    expect(row.textContent).toMatch(
-      /The base branch changes only after a review of the reconciled result has judged it ready/,
-    );
-  });
-
-  it("WSS-FR-YPDA: nothing is invoked until the confirmation is answered", async () => {
-    backend([summary({}, { aheadOfBase: 1 })]);
-    renderSelector();
-    await openMerge();
-    expect(calls("merge_work_stream")).toHaveLength(0);
-  });
-
-  it("WSS-FR-YPDA: the uncommitted route merges with that publication", async () => {
-    backend([summary({}, { aheadOfBase: 1 })]);
-    renderSelector();
-    const row = await openMerge();
-    await userEvent.click(within(row).getByRole("button", { name: "Leave uncommitted" }));
-    await waitFor(() => expect(calls("merge_work_stream")).toHaveLength(1));
-    expect(calls("merge_work_stream")[0][1]).toEqual({
-      streamId: "w1",
-      publication: { kind: "uncommitted" },
-    });
-  });
-
-  it("WSS-FR-YPDA / CMW-FR-07: the commit route asks the shell for the message window", async () => {
-    backend([summary({}, { aheadOfBase: 1 })]);
-    const { onRequestMergeCommit } = renderSelector();
-    const row = await openMerge();
-    await userEvent.click(within(row).getByRole("button", { name: "Commit…" }));
-    await waitFor(() =>
-      expect(onRequestMergeCommit).toHaveBeenCalledWith("w1", "editor work", undefined),
-    );
-    // The surface does not merge behind the window's back.
-    expect(calls("merge_work_stream")).toHaveLength(0);
-  });
-
-  it("WSS-FR-OMAP: a dirty refusal names every path and routes to Changes", async () => {
-    invokeMock.mockImplementation(async (cmd: string) => {
-      if (cmd === "list_work_streams") return [summary({}, { aheadOfBase: 1 })];
-      if (cmd === "merge_work_stream")
-        throw new Error(`${STREAM_ERRORS.dirty}: a.ts, b/c.md`);
-      return otherCommand(cmd);
-    });
-    const { onOpenChanges } = renderSelector();
-    const row = await openMerge();
-    await userEvent.click(within(row).getByRole("button", { name: "Leave uncommitted" }));
-
-    const alert = await within(row).findByRole("alert");
-    expect(alert.textContent).toMatch(/not committed/i);
-    expect(within(row).getByText("a.ts")).toBeInTheDocument();
-    expect(within(row).getByText("b/c.md")).toBeInTheDocument();
-    // It neither commits nor discards that work here.
-    await userEvent.click(within(row).getByRole("button", { name: "Open Commits" }));
-    expect(onOpenChanges).toHaveBeenCalled();
-    expect(calls("commit_paths")).toHaveLength(0);
-  });
-});
-
 describe("deleting a stream (WSS-FR-UFZP)", () => {
   const openDelete = async () => {
     const menu = await openMenu();
@@ -443,7 +360,7 @@ describe("deleting a stream (WSS-FR-UFZP)", () => {
     });
   });
 
-  it("WSS-FR-UFZP: an unmerged stream is warned about, says how many, and offers to merge", async () => {
+  it("WSS-FR-UFZP: an unmerged stream is warned about, says how many, and offers Delete anyway", async () => {
     backend([summary({}, { aheadOfBase: 3 })]);
     renderSelector();
     const row = await openDelete();
@@ -451,9 +368,8 @@ describe("deleting a stream (WSS-FR-UFZP)", () => {
       /holds 3 commits that main does not/,
     );
     expect(calls("delete_work_stream")).toHaveLength(0);
-
-    await userEvent.click(within(row).getByRole("button", { name: "Merge instead" }));
-    expect(row.textContent).toMatch(/Merge 3 commits/);
+    expect(within(row).queryByRole("button", { name: "Merge instead" })).toBeNull();
+    expect(within(row).getByRole("button", { name: "Delete anyway" })).toBeInTheDocument();
   });
 
   it("WSS-FR-UFZP: Delete anyway goes on to the path check and deletes with force", async () => {
@@ -511,6 +427,18 @@ describe("deleting a stream (WSS-FR-UFZP)", () => {
     await waitFor(() =>
       expect(within(row).getByRole("button", { name: "Cancel" })).toHaveFocus(),
     );
+  });
+
+  it("WSS-FR-RWLB: the confirmation of a stream takes the focus to its own row, and not to the first row", async () => {
+    backend([summary({ id: "w0", name: "first" }), summary()]);
+    renderSelector();
+    await openMenu();
+    const row = await screen.findByTestId("stream-row-w1");
+    within(row).getByRole("button", { name: "Delete stream" }).focus();
+    await userEvent.keyboard("{Enter}");
+
+    await within(row).findByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(row.contains(document.activeElement)).toBe(true));
   });
 
   it("WSS-FR-UFZP: Cancel on the unmerged warning removes nothing", async () => {

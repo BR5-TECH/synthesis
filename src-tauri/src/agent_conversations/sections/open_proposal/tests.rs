@@ -93,7 +93,7 @@ fn draft() -> Draft {
 
 impl Draft {
     fn roots(&self) -> Roots<'_> {
-        Roots { worktree: &self.root, store: &self.root }
+        Roots::new(&self.root, &self.root)
     }
 
     fn thread(&self) -> comments::Discussion {
@@ -249,7 +249,7 @@ fn an_artifact_target_reads_its_pending_proposal() {
         .into_iter()
         .find(|t| t.id == thread.id)
         .expect("thread");
-    let roots = Roots { worktree: &root, store: &root };
+    let roots = Roots::new(&root, &root);
     let body = discussion_state_text(roots, &thread, "");
     assert!(body.contains("The open proposal to prompts/review.md"), "{body}");
     assert!(body.contains(&format!(

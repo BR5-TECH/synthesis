@@ -159,7 +159,6 @@ where
     if let Some(created) = &created {
         // DCP-FR-ZDSP: the creation's "drafts changed" comes before this
         // module's own event.
-        crate::storage_floor::commit::offer_sink(app);
         drafts::announce(
             app,
             drafts::DraftChange::to(&created.draft.id, vec![created.file.clone()]),

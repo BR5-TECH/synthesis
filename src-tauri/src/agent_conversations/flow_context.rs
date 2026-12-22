@@ -114,7 +114,7 @@ pub(super) fn extend_flow_material<R: tauri::Runtime>(
 ) {
     let Some((section, doc)) = flow_section(sections) else { return };
     let document_chars = section.body.chars().count();
-    let mut drafts = crate::drafts::list_drafts_impl(roots.worktree).drafts;
+    let mut drafts = crate::drafts::list_drafts_impl(roots.synthesis).drafts;
     crate::drafts::attach_graduation(app, &mut drafts);
     let state = crate::flow_delivery::delivery_state(&doc, &drafts);
     let overlaps = crate::flow_overlap::overlaps(&doc);

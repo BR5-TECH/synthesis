@@ -23,10 +23,12 @@ The docked agent discussion of the Factory (per `docs/HLD.md` FA-14). On the Das
 15. **FFL-FR-PAJG** An agent comment that carries a plan proposal of `../tools/PPT-propose-plan-changes-tool.md` renders its summary row and review on the terms of `MPV-map-proposal-review.md`.
 16. **FFL-FR-OWSW** An agent comment that reports a pause of new runs renders one state row: a dot in the `--warn` tone, the word `paused`, and who paused. It offers **Resume new runs**, which invokes `"resume factory"`.
 17. **FFL-FR-SBBE** An agent reply that refuses an action the agent has no tool for, such as a start, an approval, or a merge, renders as an ordinary message. The column offers no control that performs that action on the agent's behalf.
-19. **FFL-FR-AUNT** The composer's placeholder reads `Ask about` and the subject of the surface, such as `Ask about the plan` on the Dashboard, `Ask about CR-2` in the change request tab, or `Ask about this merge` in the merge decision.
+19. **FFL-FR-AUNT** The composer's placeholder reads `Ask about` and the subject of the surface, such as `Ask about the plan` on the Dashboard, `Ask about CR-2` in the change request tab, or `Ask about this pull request` in the merge decision.
 20. **FFL-FR-FYTI** The voice area of `VOM-voice-mode.md` works in this column as in the draft's discussion column.
 21. **FFL-FR-SQHX** On the Dashboard, the column shows the Factory Floor thread of the project. Each other surface shows the thread of its own target, and a new target starts with no messages and the composer focused when the author opens it with **Discuss**.
 22. **FFL-FR-NPYF** The column logs each open of a factory discussion and each decision on a queue proposal through `LOG-logs.md`, with the target kind and the outcome, and with no message text.
+23. **FFL-FR-PLMV** An ad-hoc item (per `../core/FOR-factory-orchestrator.md` FOR-FR-VSBY) is the subject of the surfaces `run`, `failure`, and `merge` as a planned task is. Its chip in the "Sees" line reads `AH-<n>`, and it opens the run tab or the merge decision tab of the item.
+24. **FFL-FR-SMBD** On the Dashboard, the `runs` chip and the spend of the "Sees" line count the runs and the spend of ad-hoc items together with those of planned items. The column offers no control that creates an ad-hoc item.
 
 ## Wireframes
 ```

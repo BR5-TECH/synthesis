@@ -778,6 +778,15 @@ pub(super) const EXPECTED_TOOLS: [&str; 14] = [
     "show_surface",
 ];
 
+/// CVL-FR-HDQY: the tools that every turn on every target is attached after the
+/// plan tools: the two HLD read tools and `propose_new_change`. They come
+/// before the tools of the MCP servers.
+pub(super) const PLAN_WORK_TAIL: [&str; 3] = [
+    crate::tools::factory_tools::READ_HLD_FEATURE,
+    crate::tools::factory_tools::LIST_HLD_FEATURES,
+    crate::tools::propose_new_draft::NAME,
+];
+
 /// CVL-FR-08: the tool a **discussion** origin is attached beside the nine, and
 /// an anchored comment origin is attached not at all (ADQ-FR-LFDX).
 pub(super) const DISCUSSION_ONLY_TOOL: &str = crate::tools::ask_discussion_questions::NAME;

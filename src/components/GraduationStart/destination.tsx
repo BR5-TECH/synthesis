@@ -2,10 +2,10 @@
  * Where a graduation run works
  * (`../../../specifications/ui/GSD-graduation-start-dialog.md` GSD-FR-BZHW).
  *
- * One choice of four: an existing stream, a stream this dialog creates, a
- * temporary stream this dialog creates, and the worktree that is active when
- * the author confirms. Each choice shows only
- * its own fields.
+ * One choice of four: a running stream, a queue that starts after current work
+ * (a stream this dialog creates from the active branch), the factory work
+ * queue, and the worktree that is active when the author confirms. Each choice
+ * shows only its own fields.
  *
  * The four are one segmented toggle on one line, with four segments of equal
  * width. It is a radio group with a roving tab stop: the Tab key reaches the
@@ -15,7 +15,7 @@
 import { useRef } from "react";
 import type { KeyboardEvent } from "react";
 
-export type Destination = "stream" | "new" | "temporary" | "direct";
+export type Destination = "stream" | "new" | "factory" | "direct";
 
 /**
  * How a segment was chosen. A click (also Enter or Space) is a decision, so the
@@ -31,13 +31,15 @@ export interface DestinationChoiceProps {
   noStream: boolean;
   /** GSD-FR-AGPL: why Work directly is not offered, or null where it is. */
   directDisabledReason?: string | null;
+  /** GSD-FR-RRBM: why After current work is not offered, or null where it is. */
+  newDisabledReason?: string | null;
   onChange: (value: Destination, via: DestinationInput) => void;
 }
 
 const CHOICES: Array<{ value: Destination; label: string }> = [
-  { value: "stream", label: "Existing stream" },
-  { value: "new", label: "New stream" },
-  { value: "temporary", label: "Temporary stream" },
+  { value: "stream", label: "Running stream" },
+  { value: "new", label: "After current work" },
+  { value: "factory", label: "Factory work queue" },
   { value: "direct", label: "Work directly" },
 ];
 
@@ -46,6 +48,7 @@ export function DestinationChoice({
   disabled,
   noStream,
   directDisabledReason = null,
+  newDisabledReason = null,
   onChange,
 }: DestinationChoiceProps) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -54,6 +57,7 @@ export function DestinationChoice({
   const isDisabled = (choice: Destination) =>
     disabled ||
     (choice === "stream" && noStream) ||
+    (choice === "new" && newDisabledReason !== null) ||
     (choice === "direct" && directDisabledReason !== null);
 
   // The Tab key reaches the chosen segment. Where that one is disabled, it
@@ -125,7 +129,9 @@ export function DestinationChoice({
               title={
                 choice.value === "direct" && directDisabledReason
                   ? directDisabledReason
-                  : choice.label
+                  : choice.value === "new" && newDisabledReason
+                    ? newDisabledReason
+                    : choice.label
               }
               onClick={() => {
                 if (!active) onChange(choice.value, "click");
@@ -137,6 +143,12 @@ export function DestinationChoice({
           );
         })}
       </div>
+      {/* GSD-FR-RRBM: After current work states why it is disabled. */}
+      {newDisabledReason && (
+        <p className="t-ui-xs graduation-start__note" data-testid="graduation-new-reason">
+          {newDisabledReason}
+        </p>
+      )}
       {/* GSD-FR-AGPL: the disabled segment states why. */}
       {directDisabledReason && (
         <p className="t-ui-xs graduation-start__note" data-testid="graduation-direct-reason">

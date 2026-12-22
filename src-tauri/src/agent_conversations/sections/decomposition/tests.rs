@@ -41,7 +41,7 @@ impl Draft {
     }
 
     fn roots(&self) -> Roots<'_> {
-        Roots { worktree: &self.root, store: &self.root }
+        Roots::new(&self.root, &self.root)
     }
 
     fn propose(&self, name: &str, body: &str, position: i64) -> nd::NewDraftProposal {

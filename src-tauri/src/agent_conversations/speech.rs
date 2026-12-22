@@ -694,6 +694,7 @@ pub fn dispatch_speech_turn<R: tauri::Runtime>(
 ) -> Result<AgentTurn, String> {
     let key = project.anchor().ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())?;
     let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+    let synthesis = project.require_synthesis_root()?;
     let store = project.require_store()?;
     // AGC-FR-ANBX: the speaking author is the participant this machine writes
     // as. A speech is not refused for an identity that does not resolve: it is
@@ -710,7 +711,7 @@ pub fn dispatch_speech_turn<R: tauri::Runtime>(
     });
     dispatch_speech_impl(
         &app,
-        Roots { worktree: &root, store: &store },
+        Roots::new(&root, &store).with_synthesis(&synthesis),
         &key,
         &nickname,
         origin,
@@ -751,10 +752,11 @@ pub fn end_speech_turn<R: tauri::Runtime>(
         return Ok(end_speech_impl(&app, None, &speech_id, None));
     };
     let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+    let synthesis = project.require_synthesis_root()?;
     let store = project.require_store()?;
     Ok(end_speech_impl(
         &app,
-        Some(Roots { worktree: &root, store: &store }),
+        Some(Roots::new(&root, &store).with_synthesis(&synthesis)),
         &speech_id,
         Some(&comment_id),
     ))

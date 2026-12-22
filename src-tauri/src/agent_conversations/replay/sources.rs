@@ -47,7 +47,7 @@ impl Source {
         match self {
             Source::Worktree(path) => roots.worktree.sha256_file(path).ok(),
             Source::DraftPrompt(id) => {
-                let prompt = crate::drafts::read_draft_prompt(roots.worktree, id).ok()?;
+                let prompt = crate::drafts::read_draft_prompt(roots.synthesis, id).ok()?;
                 use sha2::{Digest, Sha256};
                 Some(format!("{:x}", Sha256::digest(prompt.content.as_bytes())))
             }

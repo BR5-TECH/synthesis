@@ -78,7 +78,7 @@ impl Fixture {
     fn tool(&self) -> RequestDocumentExportTool<Mock> {
         RequestDocumentExportTool::new(
             self.open.handle(),
-            crate::agent_conversations::OwnedRoots { worktree: self.root(), store: self.root() },
+            crate::agent_conversations::OwnedRoots::new(self.root(), self.root()),
             ConversationOrigin::stub_draft(self.thread_id.clone(), self.draft_id.clone(), false),
             agent(),
             Arc::clone(&self.requested),
@@ -265,7 +265,7 @@ fn a_missing_conversation_is_not_recorded() {
     let f = Fixture::new();
     let tool = RequestDocumentExportTool::new(
         f.open.handle(),
-        crate::agent_conversations::OwnedRoots { worktree: f.root(), store: f.root() },
+        crate::agent_conversations::OwnedRoots::new(f.root(), f.root()),
         ConversationOrigin::stub_draft("no-such-thread", f.draft_id.clone(), false),
         agent(),
         Arc::clone(&f.requested),
@@ -287,7 +287,7 @@ fn no_open_project_is_the_shared_refusal() {
     let root = crate::fs::RootFs::for_root(dir.path());
     let tool = RequestDocumentExportTool::new(
         app.handle().clone(),
-        crate::agent_conversations::OwnedRoots { worktree: root.clone(), store: root },
+        crate::agent_conversations::OwnedRoots::new(root.clone(), root),
         ConversationOrigin::stub_draft("t", "d", false),
         agent(),
         Arc::new(AtomicBool::new(false)),

@@ -262,6 +262,7 @@ describe("Appearance typography (GLS-FR-17, GLS-FR-18 – GLS-FR-21)", () => {
         selectionFollowsTab: true,
       graduationRailWidthFraction: 0.2,
       gitFilesWidthFraction: 0.3,
+      hldOutlineWidthPx: 264,
       editorZoomPercent: 100,
       },
       fonts: INSTALLED,

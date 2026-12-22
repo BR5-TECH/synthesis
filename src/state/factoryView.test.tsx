@@ -57,10 +57,10 @@ afterEach(cleanup);
 
 describe("factoryView", () => {
   it("DSH-FR-DFDW, FRG-FR-YHJH: a value that is not a string reads as unset", () => {
-    expect(readFactoryView({})).toEqual({ milestone: null, component: null });
+    expect(readFactoryView({})).toEqual({ milestone: null, component: null, showDelivered: false });
     expect(
       readFactoryView({ factoryView: { selectedMilestone: 3 as unknown as string, component: "x" } }),
-    ).toEqual({ milestone: null, component: "x" });
+    ).toEqual({ milestone: null, component: "x", showDelivered: false });
   });
 
   it("DSH-FR-DFDW, FRG-FR-YHJH: restores the view of the project, and a project change reads the other one", async () => {
@@ -99,6 +99,26 @@ describe("factoryView", () => {
     expect(JSON.stringify(invokeMock.mock.calls.filter((c) => c[0] === "save_layout_preferences").pop())).toContain(
       '"selectedMilestone":"m2"',
     );
+  });
+
+  it("WQU-FR-ZVNH: the Delivered outside choice is off at first, is saved when it changes, and is restored per project", async () => {
+    layouts["/b"] = { factoryView: { showDeliveredOutside: true } };
+    const { result, rerender } = renderHook(({ key }) => useFactoryView(key), { initialProps: { key: "/a" } });
+    await waitFor(() => expect(result.current.milestone).toBe("m1"));
+    expect(result.current.showDelivered).toBe(false);
+    act(() => result.current.setShowDelivered(true));
+    expect(result.current.showDelivered).toBe(true);
+    await waitFor(() =>
+      expect(invokeMock.mock.calls.some((c) => c[0] === "save_layout_preferences")).toBe(true),
+    );
+    // The other fields of the view stay as they were stored.
+    const saved = JSON.stringify(invokeMock.mock.calls.filter((c) => c[0] === "save_layout_preferences").pop());
+    expect(saved).toContain('"showDeliveredOutside":true');
+    expect(saved).toContain('"selectedMilestone":"m1"');
+    current = "/b";
+    rerender({ key: "/b" });
+    await waitFor(() => expect(result.current.showDelivered).toBe(true));
+    expect(result.current.milestone).toBeNull();
   });
 
   it("a failed save keeps the selection on screen and throws nothing", async () => {

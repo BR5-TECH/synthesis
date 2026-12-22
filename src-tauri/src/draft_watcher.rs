@@ -158,7 +158,7 @@ pub fn start_watching<R: tauri::Runtime>(
     watcher: &DraftsWatcher,
     root: &crate::fs::RootFs,
 ) {
-    let drafts_root = root.path().join(".synthesis").join("drafts");
+    let drafts_root = root.synthesis_root().path().join(".synthesis").join("drafts");
     // `file_info`, not a `Path` predicate: every disk read in this crate goes
     // through `FsAccess`, so a drafts root outside the allowlist is refused here
     // rather than watched.

@@ -276,6 +276,7 @@ fn dispatch_agent<R: tauri::Runtime>(
     let project = app.open_project_state().ok_or_else(no_project)?;
     let key = project.anchor().ok_or_else(no_project)?;
     let root = project.require_root().map_err(|_| no_project())?;
+    let synthesis = project.require_synthesis_root()?;
     let store = project.require_store()?;
     let origin = crate::agent_conversations::ConversationOrigin {
         discussion_id: turn.discussion_id.clone(),
@@ -284,7 +285,7 @@ fn dispatch_agent<R: tauri::Runtime>(
     };
     crate::agent_conversations::dispatch_impl(
         app,
-        crate::agent_conversations::Roots { worktree: &root, store: &store },
+        crate::agent_conversations::Roots::new(&root, &store).with_synthesis(&synthesis),
         &key,
         &turn.nickname,
         origin,

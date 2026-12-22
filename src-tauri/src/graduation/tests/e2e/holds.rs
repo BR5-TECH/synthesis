@@ -7,7 +7,6 @@
 //! off, so the production queue starts nothing and the scenario drives each
 //! run through the scripted seam.
 
-use super::merge_arrange::{as_one_commit, conflicted_merge};
 use super::scenario::{Scenario, Setting, TurnScript as Script};
 use crate::graduation::{GraduationInterruptionReason, GraduationRunState, ReviewSeverity};
 
@@ -196,47 +195,5 @@ fn the_discard_of_a_run_that_never_held_its_queue_removes_nothing() {
 }
 
 // ---------------------------------------------------------------------------
-// 40 — a failed merge run holds nothing
+// 40 — a failed run holds its queue until it is discarded
 // ---------------------------------------------------------------------------
-
-// GTE-FR-MRFT, GTE-FR-RZKC, GTE-FR-PFEO / GRD-FR-PUFC, GRD-FR-QCZF, WKS-FR-GKPX,
-// WKS-FR-KHJS: a merge run that failed holds neither the stream nor a slot. The
-// run behind it is offered a dispatch, the author merges the stream again while the
-// failed run stands, and the discard of the failed run removes no run. A
-// restart of a merge run stays refused. (`tests/hold.rs` holds the failed run
-// that keeps its queue.)
-#[cfg(unix)]
-#[test]
-fn a_failed_merge_run_frees_its_stream_for_a_run_and_a_new_merge() {
-    conflicted_merge("failed merge run")
-        .with_merge(as_one_commit())
-        .run()
-        .enqueuing_on_the_stream("behind", "Write the header.")
-        .turning_the_base_file_into_a_link("README.md")
-        .driving_the_merge(Vec::new())
-        .expect_state(GraduationRunState::Failed)
-        .expect_stream_released()
-        .expect_slot_held(false)
-        .expect_queue_offered_dispatch("behind")
-        .refusing_restart("run_state_not_permitted")
-        .discarded()
-        .expect_state(GraduationRunState::Discarded)
-        .expect_state_of("behind", GraduationRunState::Queued);
-
-    conflicted_merge("merge again after a failure")
-        .with_merge(as_one_commit())
-        .run()
-        .turning_the_base_file_into_a_link("README.md")
-        .driving_the_merge(Vec::new())
-        .expect_state(GraduationRunState::Failed)
-        .turning_the_base_link_into_a_file("README.md", "base side, again\n")
-        .merging(as_one_commit())
-        .expect_conflicted(&["README.md"])
-        .expect_state(GraduationRunState::Queued)
-        .expect_stream_row_merge_run(GraduationRunState::Queued)
-        .driving_the_merge(vec![
-            Script::reports_success().writes("README.md", "both sides\n"),
-            Script::answers_ready("Both intents stand."),
-        ])
-        .expect_state(GraduationRunState::Completed);
-}

@@ -77,10 +77,10 @@ impl Bed {
     /// branch, with its HEAD still on that branch.
     fn attached_checkout(&self, name: &str, path: &Path) {
         let commit = self.main.find_commit(self.head).unwrap();
-        self.main.branch(&format!("synthesis/review/{RUN}"), &commit, true).unwrap();
+        self.main.branch(&format!("synthesis-work/review/{RUN}"), &commit, true).unwrap();
         let reference = self
             .main
-            .find_branch(&format!("synthesis/review/{RUN}"), git2::BranchType::Local)
+            .find_branch(&format!("synthesis-work/review/{RUN}"), git2::BranchType::Local)
             .unwrap()
             .into_reference();
         let mut opts = git2::WorktreeAddOptions::new();
@@ -130,7 +130,7 @@ fn each_checkout_gets_a_new_path_and_the_reclaim_takes_it() {
     review.reclaim(&bed.fs, &bed.main).unwrap();
     assert!(!first.exists());
     assert!(bed.registrations().is_empty());
-    assert!(!bed.has_branch(&format!("synthesis/review/{RUN}")));
+    assert!(!bed.has_branch(&format!("synthesis-work/review/{RUN}")));
     assert!(!review.stands(&bed.fs, &bed.main));
     assert!(bed.home().join("run.toml").is_file(), "the run record stays");
 
@@ -148,7 +148,7 @@ fn a_pr_summary_checkout_has_its_own_names() {
     let name = path.file_name().unwrap().to_string_lossy().into_owned();
     assert!(name.starts_with("ps-") && is_checkout_name("ps", &name), "{name}");
     assert_eq!(bed.registrations(), vec![format!("{RUN}-{name}")]);
-    assert!(bed.has_branch(&format!("synthesis/pr-summary/{RUN}")));
+    assert!(bed.has_branch(&format!("synthesis-work/pr-summary/{RUN}")));
 
     bed.review().reclaim(&bed.fs, &bed.main).unwrap();
     assert!(path.is_dir(), "a review reclaim leaves the PR summary checkout");
@@ -156,7 +156,7 @@ fn a_pr_summary_checkout_has_its_own_names() {
     summary.reclaim(&bed.fs, &bed.main).unwrap();
     assert!(!path.exists());
     assert!(bed.registrations().is_empty());
-    assert!(!bed.has_branch(&format!("synthesis/pr-summary/{RUN}")));
+    assert!(!bed.has_branch(&format!("synthesis-work/pr-summary/{RUN}")));
 }
 
 // GRL-FR-PQLM: the reclaim takes the name without a nonce that earlier versions
@@ -179,7 +179,7 @@ fn the_reclaim_takes_the_legacy_name_and_every_nonced_checkout() {
         assert!(!gone.exists(), "{} is gone", gone.display());
     }
     assert!(bed.registrations().is_empty());
-    assert!(!bed.has_branch(&format!("synthesis/review/{RUN}")));
+    assert!(!bed.has_branch(&format!("synthesis-work/review/{RUN}")));
 }
 
 /// The recorded path of one row, and a file under it that must stay, from the

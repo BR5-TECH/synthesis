@@ -20,6 +20,7 @@ buildFolders = [
 ]
 graduationConcurrencyLimit = 2
 graduationPassBudget = 4
+graduationTotalTimeLimitMs = 36000000
 lineEndings = "lf"
 
 [delivery.createTypes]

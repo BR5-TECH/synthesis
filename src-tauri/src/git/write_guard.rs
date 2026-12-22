@@ -162,7 +162,7 @@ impl WriteGuardSession {
     }
 }
 
-/// The session the background writers read (DRS-FR-MIYJ). Set once at start,
+/// The session the background writers read (GTC-FR-TTSV). Set once at start,
 /// by [`install`]. A test build never sets it, so a test that does not ask for
 /// the check is not refused.
 static INSTALLED: OnceLock<Arc<WriteGuardSession>> = OnceLock::new();
@@ -420,7 +420,7 @@ pub(crate) fn confirm_write<S: LogSink + Clone + Send + 'static>(
     Ok(guard)
 }
 
-/// DRS-FR-MIYJ: the check of a background write, which must not wait on a
+/// GTC-FR-TTSV: the check of a background write, which must not wait on a
 /// network. It reads only what the session already knows, and the local
 /// default branch where GitHub's view was never read.
 ///
@@ -441,19 +441,6 @@ pub fn background_refusal(session: &WriteGuardSession, root: &Path) -> Option<&'
         return Some(ERR_MAIN_BRANCH_WRITE_UNCONFIRMED);
     }
     None
-}
-
-/// Record that GitHub protects `branch` in the repository of `root`, for a test
-/// that has no GitHub to read.
-#[cfg(test)]
-pub(crate) fn protect_for_test(session: &WriteGuardSession, root: &Path, branch: &str) {
-    let key = repository_key(root).expect("a repository");
-    session.with(&key, |memory| {
-        memory.protection.insert(
-            branch.to_string(),
-            ProtectionRead { protection: PROTECTION_PROTECTED, error: None },
-        )
-    });
 }
 
 /// Record a confirmation of `branch` in the repository of `root`, for a test

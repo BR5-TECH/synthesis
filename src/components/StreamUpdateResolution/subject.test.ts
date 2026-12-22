@@ -12,7 +12,6 @@ import { describe, expect, it } from "vitest";
 
 import { updateStateSentence, updateSubject } from "./subject";
 import {
-  mergeRunLink,
   summary,
   updateAskedOnce,
   updateRecord,
@@ -104,30 +103,8 @@ describe("when the row may offer Update (WSS-FR-HZVQ, WSS-FR-XRHT)", () => {
     ).toBe(false);
   });
 
-  it("WSS-FR-XRHT: a running update or a merge run that holds the stream makes it reconciling", () => {
+  it("WSS-FR-XRHT: a running update makes the stream reconciling", () => {
     expect(isReconciling(summary({}, { behindBase: 2 }))).toBe(false);
-    for (const state of [
-      "queued",
-      "working",
-      "reviewing",
-      "blocked",
-      "interrupted",
-      "awaiting_author",
-    ] as const) {
-      expect(
-        isReconciling(
-          summary({}, { behindBase: 2, mergeRun: mergeRunLink(state) }),
-        ),
-      ).toBe(true);
-    }
-    // A merge run that has completed or failed lets go of the stream.
-    for (const state of ["completed", "failed"] as const) {
-      expect(
-        isReconciling(
-          summary({}, { behindBase: 2, mergeRun: mergeRunLink(state) }),
-        ),
-      ).toBe(false);
-    }
     expect(
       isReconciling(
         summary({}, { behindBase: 2, update: updateRecord("running") }),

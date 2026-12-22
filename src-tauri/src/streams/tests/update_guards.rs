@@ -156,22 +156,20 @@ fn an_update_is_refused_while_a_run_holds_the_stream() {
     assert!(update_of(&fx, &stream.id).is_none(), "nothing was recorded");
 }
 
-// WKS-FR-TSOA: a merge and an update of one repository do not run together.
-// Each refuses while the other holds the repository update guard.
+// WKS-FR-TSOA: the apply of a pull run and an update of one repository do not
+// run together. An update refuses while the pull holds the repository update
+// guard, and settles its own record with that refusal.
 #[test]
-fn a_merge_and_an_update_refuse_while_the_other_holds_the_guard() {
+fn an_update_refuses_while_a_pull_holds_the_guard() {
     let fx = Fixture::new();
     let stream = stream_behind_its_base(&fx);
-    let other = fx.create("second", None).expect("created");
+    let first = fx.create("holds the guard", None).expect("created");
     let pinned = tip_of(&fx.repo(), &stream.base_branch).to_string();
     let state = fx.app.state::<StreamState>();
 
-    // A merge holds the guard, so an update of the same stream and of another
-    // one are both refused.
     {
-        let _held = state
-            .begin_repository_update(&stream.id, Reconciliation::Merge)
-            .expect("the merge hold");
+        let _held =
+            state.begin_repository_update(&first.id, Reconciliation::Pull).expect("the pull hold");
         let report = block_on(updating::run(
             &fx.app,
             &stream.id,
@@ -180,43 +178,13 @@ fn a_merge_and_an_update_refuse_while_the_other_holds_the_guard() {
             Vec::new(),
             ScriptedDispatch::new(Vec::new()),
         ));
-        assert_eq!(report.outcome.expect_err("refused"), ERR_MERGE_IN_PROGRESS);
+        assert_eq!(report.outcome.expect_err("refused"), ERR_PULL_IN_PROGRESS);
     }
 
-    // And with an update holding it, a merge of either stream is refused.
-    let _held =
-        state.begin_repository_update(&stream.id, Reconciliation::Update).expect("the update hold");
-    assert_eq!(
-        merge(&fx, &stream.id, StreamMergePublication::Uncommitted).expect_err("refused"),
-        ERR_UPDATE_IN_PROGRESS,
-    );
-    assert_eq!(
-        merge(&fx, &other.id, StreamMergePublication::Uncommitted).expect_err("refused"),
-        ERR_UPDATE_IN_PROGRESS,
-    );
-}
-
-// WKS-FR-TSOA: an update refused by the repository update guard settles its own
-// record rather than leaving it `running` for ever.
-#[test]
-fn a_reconciliation_refused_by_the_guard_settles_its_own_record() {
-    let fx = Fixture::new();
-    let first = fx.create("holds the guard", None).expect("created");
-    let second = stream_behind_its_base(&fx);
-    let state = fx.app.state::<StreamState>();
-    let _held = state.begin_repository_update(&first.id, Reconciliation::Update).expect("the hold");
-    assert_eq!(
-        merge(&fx, &second.id, StreamMergePublication::Uncommitted).expect_err("refused"),
-        ERR_UPDATE_IN_PROGRESS,
-    );
-
-    // And the same for an update refused by a merge holding the guard.
-    drop(_held);
-    let _held = state.begin_repository_update(&first.id, Reconciliation::Merge).expect("the hold");
-    let pinned = tip_of(&fx.repo(), &second.base_branch).to_string();
+    let _held = state.begin_repository_update(&first.id, Reconciliation::Pull).expect("the hold");
     let record = update_job_scripted(
         &fx,
-        &second,
+        &stream,
         StreamUpdateStrategy::MergeSource,
         &pinned,
         Vec::new(),
@@ -224,7 +192,7 @@ fn a_reconciliation_refused_by_the_guard_settles_its_own_record() {
     )
     .expect("started");
     assert_eq!(record.state, StreamUpdateState::Failed, "{record:?}");
-    assert_eq!(record.failure, ERR_MERGE_IN_PROGRESS);
+    assert_eq!(record.failure, ERR_PULL_IN_PROGRESS);
 }
 
 // WKS-FR-WEJK / GRB-FR-TXVL: `cancel_work_stream_update` reaches the update's

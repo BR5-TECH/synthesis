@@ -1,7 +1,7 @@
 /**
  * What a merge run says about itself, as pure functions
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-HDPQ,
- * GRU-FR-NWEC, GRU-FR-YSTV, GRU-FR-ELFZ, GRU-FR-WDWB, GRU-FR-DVWY,
+ * GRU-FR-YSTV, GRU-FR-ELFZ, GRU-FR-WDWB, GRU-FR-DVWY,
  * GRU-FR-DBUS, GRU-FR-QMWX, GRU-FR-BLSS).
  *
  * The component tests render the whole section; these pin the rules the
@@ -25,7 +25,6 @@ import {
   mergeRestartSentence,
   mergeResultSentence,
   MERGE_BRANCH_GONE_STATEMENT,
-  publicationSentence,
   runTitle,
   shortCommit,
 } from "./merge";
@@ -41,6 +40,13 @@ import {
   outcomeStatement,
   stageDescriptorsFor,
 } from "./stages";
+
+const PULL = {
+  branch: "main",
+  upstream: "origin/main",
+  worktreePath: "/work/acme",
+  strategy: "merge" as const,
+};
 
 describe("the title of a run (GRU-FR-HDPQ)", () => {
   it("GRU-FR-HDPQ: a merge run's title is merge.name and a draft run's is its draft's name", () => {
@@ -70,21 +76,22 @@ describe("the title of a run (GRU-FR-HDPQ)", () => {
   });
 });
 
-describe("provenance and publication (GRU-FR-NWEC)", () => {
-  it("GRU-FR-NWEC: the provenance names the stream, its branch and the base branch", () => {
-    const line = mergeProvenanceLine(makeMergeRun("m1"));
-    expect(line).toContain("editor-work");
-    expect(line).toContain("synthesis/stream/editor-work");
-    expect(line).toContain("“main”");
-  });
-
-  it("GRU-FR-NWEC: each publication choice reads in words", () => {
-    expect(publicationSentence({ kind: "uncommitted" })).toMatch(
-      /left uncommitted in the base worktree/,
+describe("provenance (GRU-FR-PRNW)", () => {
+  it("GRU-FR-PRNW: the provenance names the local branch, its source and the worktree", () => {
+    const line = mergeProvenanceLine(
+      makeMergeRun("m1", "working", {
+        merge: {
+          baseBranch: "main",
+          pull: {
+            branch: "main",
+            upstream: "origin/main",
+            worktreePath: "/work/acme",
+            strategy: "merge",
+          },
+        },
+      }),
     );
-    expect(publicationSentence({ kind: "commit", message: "x" })).toMatch(
-      /committed under the author's message/,
-    );
+    expect(line).toBe("Pulls “origin/main” into the local branch “main” in the worktree “/work/acme”.");
   });
 });
 
@@ -137,10 +144,11 @@ describe("stages and state words (GRU-FR-YSTV)", () => {
     expect(
       outcomeStatement(
         makeMergeRun("m1", "failed", {
+          merge: { pull: PULL },
           failure: { code: "merge_branch_moved", message: "raw", retryable: false },
         }),
       ),
-    ).toBe(MERGE_BRANCH_GONE_STATEMENT);
+    ).toMatch(/The local branch can no longer be read\. Nothing was written\./);
   });
 });
 
@@ -189,7 +197,7 @@ describe("paths, results and failures (RTL-FR-BOGV, GRU-FR-JRMA, GRU-FR-DBUS, GR
       },
     });
     expect(fateByPath(run.merge!)).toEqual({
-      "a.md": "dev: deleted · stream: unknown",
+      "a.md": "dev: deleted · source: unknown",
     });
   });
 
@@ -229,7 +237,7 @@ describe("paths, results and failures (RTL-FR-BOGV, GRU-FR-JRMA, GRU-FR-DBUS, GR
           blocker: { code: "merge_restart_failed", message: "raw", clearsBy: "", attempt: 1 },
         }),
       ) ?? "";
-    expect(statement).toMatch(/A branch moved, and the application could not restart the merge/);
+    expect(statement).toMatch(/The local branch moved, and the application could not restart the merge/);
     expect(statement).toMatch(/Nothing was written to either branch/);
     expect(statement).toMatch(/Continue tries the restart again/);
     expect(statement).not.toMatch(/apply/);
@@ -261,14 +269,14 @@ describe("paths, results and failures (RTL-FR-BOGV, GRU-FR-JRMA, GRU-FR-DBUS, GR
     expect(said()).toBeNull();
     expect(mergeRestartSentence(makeRun("r1", "working"))).toBeNull();
     expect(said(restart({ streamTip: "c" }))).toBe(
-      "“synthesis/stream/editor-work” got new commits, so the merge restarted on them and kept its earlier work.",
+      "“synthesis-work/stream/editor-work” got new commits, so the merge restarted on them and kept its earlier work.",
     );
     expect(said(restart({ baseTip: "c", redoPaths: ["x"] }))).toContain("1 path is done again.");
     expect(said(restart({ baseTip: "c", streamTip: "d" }))).toMatch(
-      /^“main” and “synthesis\/stream\/editor-work” got new commits/,
+      /^“main” and “synthesis-work\/stream\/editor-work” got new commits/,
     );
     const twice = said(restart({ baseTip: "c", redoPaths: ["x"] }), restart({ streamTip: "d" }));
-    expect(twice).toMatch(/^“synthesis\/stream\/editor-work” got/);
+    expect(twice).toMatch(/^“synthesis-work\/stream\/editor-work” got/);
     expect(twice).toMatch(/It restarted 2 times\.$/);
     expect(twice).not.toMatch(/done again/);
   });
@@ -283,18 +291,20 @@ describe("paths, results and failures (RTL-FR-BOGV, GRU-FR-JRMA, GRU-FR-DBUS, GR
 
   it("GRU-FR-QMWX: a conflict that needs Git says so and names no code", () => {
     const failed = makeMergeRun("m1", "failed", {
+      merge: { pull: PULL },
       failure: { code: "unsupported_conflict", message: "raw", retryable: false },
     });
     expect(failureStatement(failed)).toMatch(/Settle that conflict with Git/);
-    expect(failureStatement(failed)).toMatch(/Nothing was written to either branch/);
+    expect(failureStatement(failed)).toMatch(/Nothing was written\. Pull again\./);
     expect(failureStatement(failed)).not.toMatch(/unsupported_conflict|raw/);
   });
 
   it("GRU-FR-QMWX: merge_branch_moved reads the same as a failure and as a short form", () => {
     const failed = makeMergeRun("m1", "failed", {
+      merge: { pull: PULL },
       failure: { code: "merge_branch_moved", message: "raw", retryable: false },
     });
-    expect(failureStatement(failed)).toBe(MERGE_BRANCH_GONE_STATEMENT);
+    expect(failureStatement(failed)).toMatch(/The local branch can no longer be read/);
     expect(graduationErrorMessage("merge_branch_moved")).toBe(MERGE_BRANCH_GONE_STATEMENT);
     expect(graduationErrorMessage("Error: merge_branch_moved")).toBe(
       MERGE_BRANCH_GONE_STATEMENT,

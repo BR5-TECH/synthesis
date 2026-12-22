@@ -2,7 +2,7 @@
 //! (`FOR-factory-orchestrator.md`), with the fake tracker of
 //! `GDP-github-delivery-plan.md` and the fake seam.
 
-use super::model::{ApprovalState, QueueStep, StoriesSource};
+use super::model::{ApprovalState, FactoryItem, ItemStatus, QueueStep, StoriesSource};
 use super::ops_control::{apply_impl, get_state_impl};
 use super::ops_items::{approve_impl, link_change_request_impl, load_stories_impl};
 use super::plan::revision_of;
@@ -199,4 +199,65 @@ fn a_queue_change_writes_the_github_edits_in_step_order() {
     assert_eq!(defect.parent_id.as_deref(), Some("milestone-1"));
     assert!(plan.document.edges.iter().any(|e| e.from == "issue-4" && e.to == "issue-3"));
     assert_eq!(load(&home(&app).unwrap()).unwrap().approvals.len(), 3);
+}
+
+fn item_of_state(h: &Harness, fx: &FakeEffects, id: &str) -> FactoryItem {
+    let state = get_state_impl(&h.handle(), &BUFFER, fx).unwrap();
+    state.items.into_iter().find(|i| i.item_id == id).unwrap_or_else(|| panic!("no item {id}"))
+}
+
+/// The Project `Status` of the board entry of the issue `number`.
+fn set_project_status(h: &Harness, number: u64, status: &str) {
+    let mut s = h.fake.lock();
+    let id = format!("ITEM_{number}");
+    let entry = s.board.iter_mut().find(|(item, _, _)| *item == id).unwrap();
+    entry.1 = Some(status.into());
+}
+
+/// FOR-FR-RBYU, FOR-FR-DQWM: what the Factory says of the plan, where the
+/// feature `issue-2` is done on the tracker, read through the real path
+/// (`read_plan`, `Plan.done_on_tracker`, the state): the feature and its task
+/// are delivered outside the Factory and `merged`, the open defect is not, and
+/// the approval of the feature or of its task is refused with
+/// `delivered_outside`, so no approval is stored.
+fn assert_delivered_outside(h: &Harness, fx: &FakeEffects) {
+    for id in ["issue-2", "issue-3"] {
+        let item = item_of_state(h, fx, id);
+        assert!(item.delivered_outside, "{id}");
+        assert_eq!(item.status, ItemStatus::Merged, "{id}");
+        let err = approve_impl(&h.handle(), &BUFFER, fx, id, &revision(h, fx)).unwrap_err();
+        assert_eq!(err.code, "delivered_outside", "{id}");
+    }
+    let defect = item_of_state(h, fx, "issue-4");
+    assert!(!defect.delivered_outside, "an open defect is work");
+    assert_ne!(defect.status, ItemStatus::Merged);
+    assert!(load(&home(&h.handle()).unwrap()).unwrap().approvals.is_empty());
+}
+
+// FOR-FR-RBYU, FOR-FR-DQWM: a feature of a GitHub plan whose Project `Status`
+// is `Done` is delivered outside the Factory, with its tasks. While its
+// Status is open it is work, and the same approval is taken.
+#[test]
+fn a_feature_with_the_status_done_is_delivered_outside_the_factory() {
+    let h = github();
+    let fx = FakeEffects::default();
+    for id in ["issue-2", "issue-3", "issue-4"] {
+        let item = item_of_state(&h, &fx, id);
+        assert!(!item.delivered_outside, "{id} is open work");
+        assert_ne!(item.status, ItemStatus::Merged, "{id}");
+    }
+    set_project_status(&h, 2, "Done");
+    refresh(&h);
+    assert_delivered_outside(&h, &fx);
+}
+
+// FOR-FR-RBYU, FOR-FR-DQWM: a feature of a GitHub plan whose issue is closed is
+// delivered outside the Factory, whatever its Project `Status` is.
+#[test]
+fn a_feature_with_a_closed_issue_is_delivered_outside_the_factory() {
+    let h = github();
+    let fx = FakeEffects::default();
+    h.fake.lock().issues.iter_mut().find(|i| i.number == 2).unwrap().state = "closed".into();
+    refresh(&h);
+    assert_delivered_outside(&h, &fx);
 }

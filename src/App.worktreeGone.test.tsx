@@ -46,7 +46,7 @@ vi.mock("@tauri-apps/api/window", () => {
 const LINKED = {
   path: "/data/w/w1",
   name: "w1",
-  branch: "synthesis/stream/one",
+  branch: "synthesis-work/stream/one",
   headShortHash: "4f2a10c",
   isDetached: false,
   isActive: true,

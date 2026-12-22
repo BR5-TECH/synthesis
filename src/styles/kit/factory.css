@@ -125,8 +125,10 @@
 }
 .fac-lane:hover { background: var(--bg-hover); }
 .fac-lane:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
-.fac-lane[data-kind="defect"] { border: 1px dashed var(--border-2); }
+.fac-lane[data-kind="defect"], .fac-lane[data-kind="adhoc"] { border: 1px dashed var(--border-2); }
 .fac-lane[data-moved="true"] { background: var(--accent-soft); }
+/* WQU-FR-BQRD: a feature delivered outside the Factory reads as finished, not as work. */
+.fac-lane[data-delivered="true"] .fac-lane__name { color: var(--fg-3); }
 .fac-lane__ids { flex: none; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); min-width: 48px; }
 .fac-lane__name { flex: 1 1 96px; min-width: 96px; color: var(--fg-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* RMP-FR-VHAE: the name of a feature lane opens the full feature view. */

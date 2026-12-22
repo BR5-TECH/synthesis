@@ -249,7 +249,7 @@ describe("the main column", () => {
     const boxes = within(strip).getAllByRole("listitem");
     expect(boxes[0]).toHaveTextContent("Pass 1");
     expect(boxes[boxes.length - 1]).toHaveTextContent("Merge");
-    expect(boxes[boxes.length - 1]).toHaveTextContent("you decide");
+    expect(boxes[boxes.length - 1]).toHaveTextContent("no pull request yet");
     expect(within(boxes[boxes.length - 1]).queryByRole("button")).toBeNull();
     // The Merge box stands in the place of the end box, and there is one strip.
     expect(within(strip).queryByTestId("run-strip-end")).toBeNull();

@@ -7,8 +7,9 @@ use super::*;
 // Paths
 // ---------------------------------------------------------------------------
 
-pub(super) fn drafts_dir(root: &Path) -> PathBuf {
-    root.join(DRAFTS_REL)
+/// The drafts root, in the synthesis root that goes with `root` (SBS-FR-NDTZ).
+pub(super) fn drafts_dir(root: &fs::RootFs) -> PathBuf {
+    root.synthesis_root().join(DRAFTS_REL)
 }
 
 /// The typed "not found" every operation on the drafts root answers a path that

@@ -52,13 +52,12 @@ fn the_merge_data_is_camel_case_and_has_no_result_before_the_apply() {
     let merge = &before["merge"];
 
     assert_eq!(merge["name"], "Merge feature");
-    assert_eq!(merge["streamBranch"], "synthesis/stream/feature");
+    assert_eq!(merge["streamBranch"], "synthesis-work/stream/feature");
     assert_eq!(merge["baseBranch"], "main");
     assert_eq!(merge["baseTip"], "a".repeat(40));
     assert_eq!(merge["streamTip"], "b".repeat(40));
     assert_eq!(merge["mergeBase"], "c".repeat(40));
     assert_eq!(merge["snapshotCommit"], "d".repeat(40));
-    assert_eq!(merge["publication"], json!({ "kind": "commit", "message": "Land feature" }));
     assert_eq!(merge["changedPaths"], json!(["README.md", "src/call.rs", "src/queue.rs"]));
     assert_eq!(merge["unresolvedPaths"], json!(["src/queue.rs"]));
     assert_eq!(
@@ -181,13 +180,18 @@ fn a_saved_merge_run_is_marked_in_the_run_order_index() {
     assert!(entry(&merge.id).merge);
 }
 
-// GRD-FR-VCTH, GRD-FR-NHRY: a merge run's title is its merge name and never a
-// draft name, and the title is a function of the stream name.
+// GRD-FR-VCTH: the title of a pull run names its source and its branch, and a
+// title of an update names the default branch alone.
 #[test]
-fn the_title_of_a_merge_run_is_merge_and_the_stream_name() {
-    assert_eq!(crate::graduation::merge_title("feature"), "Merge feature");
-    assert_eq!(crate::graduation::merge_title("two words"), "Merge two words");
+fn the_title_of_a_pull_run_names_its_source_and_its_branch() {
+    assert_eq!(
+        crate::graduation::pull_title("origin/main", "feature"),
+        "Pull origin/main into feature"
+    );
+    assert_eq!(
+        crate::graduation::update_title("origin/main", "feature"),
+        "Update feature from main"
+    );
     let run = bare_merge_run();
-    assert_eq!(run.merge.as_ref().unwrap().name, crate::graduation::merge_title(&run.stream_name));
     assert_eq!(run.input.draft_name, "");
 }

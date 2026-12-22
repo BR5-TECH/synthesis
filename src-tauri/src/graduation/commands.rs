@@ -31,6 +31,8 @@ pub fn start_graduation<R: tauri::Runtime>(
     // GSU-FR-JBKZ: the stream must be one the project holds.
     let stream = crate::streams::stream_of(&app, &stream_id)
         .ok_or_else(|| ERR_UNKNOWN_STREAM.to_string())?;
+    // RPR-FR-TRNZ: a stream with no branch to target creates no run.
+    require_target_branch(&stream)?;
     // GSU-FR-MIVF, GSU-FR-MTDA: a propose start checks OpenSpec before the image.
     // OFP-FR-QLQJ: `openspec_mode_inactive` and `cli_unavailable` reject as an
     // `OpenSpecFailure`.
@@ -74,7 +76,6 @@ pub fn start_graduation<R: tauri::Runtime>(
     runs::save_run(&app, &mut run)?;
     // GSU-FR-RNOM: the run is enqueued, so the graduation-start draft commit is
     // asked for now and never for a refused start. Nothing waits for it.
-    commit_graduation_start(&app, &root, &draft_id, &record.draft.name);
     events::announce_queue(&app, &run);
     crate::drafts::announce(&app, crate::drafts::DraftChange::to(&draft_id, Vec::new()));
     dispatch_pending(&app);
@@ -662,6 +663,9 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
             None,
         );
         run.restarted_from_run_id = Some(discarded.id.clone());
+        // RPR-FR-UDHT: a restart on a stream's working copy joins that stream.
+        run.target_branch = crate::streams::stream_of(&app, &discarded.stream_id)
+            .and_then(|stream| require_target_branch(&stream).ok());
         crate::graduation::logs::initialize(&app, &mut run);
         runs::save_run(&app, &mut run)?;
         events::announce_queue(&app, &run);
@@ -670,6 +674,8 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
     }
     let stream = crate::streams::stream_of(&app, &stream_id)
         .ok_or_else(|| ERR_UNKNOWN_STREAM.to_string())?;
+    // RPR-FR-TRNZ: a stream with no branch to target creates no run.
+    require_target_branch(&stream)?;
     // GSU-FR-QSNE: a restart of a propose run checks the mode and the name afresh.
     if let Some(data) = discarded.openspec.as_ref() {
         openspec_start::preflight(&app, &stream, &data.change, false)?;
@@ -692,22 +698,6 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
     run.openspec = discarded.openspec.clone();
     crate::graduation::logs::initialize(&app, &mut run);
     runs::save_run(&app, &mut run)?;
-    // GSU-FR-RNOM: a restart that enqueues a run asks for the same commit a
-    // start does, against the worktree of the run's own project. A restart
-    // taken while no project or another project is open has no worktree of
-    // that project to commit into, and the run it enqueued stands without it.
-    // PST-FR-YWXF: the message carries the draft's current name, which a
-    // rename after the discard may have changed from the captured one.
-    let root = app
-        .open_project_state()
-        .and_then(|state| state.require_root().ok())
-        .filter(|_| queue::project_key(&app) == run.project_key);
-    if let Some(root) = root {
-        let name = crate::drafts::draft_record(&root, &run.input.draft_id)
-            .map(|record| record.name)
-            .unwrap_or_else(|_| run.input.draft_name.clone());
-        commit_graduation_start(&app, &root, &run.input.draft_id, &name);
-    }
     events::announce_queue(&app, &run);
     dispatch_pending(&app);
     Ok(run)
@@ -717,24 +707,20 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
 // Internals
 // ---------------------------------------------------------------------------
 
-/// GSU-FR-RNOM / `PST-project-storage.md` PST-FR-DQZT: ask for the
-/// graduation-start draft commit of the run's draft, against the active
-/// worktree. Returns at once and never fails the start.
-pub(super) fn commit_graduation_start<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    root: &crate::fs::RootFs,
-    draft_id: &str,
-    draft_name: &str,
-) where
-    tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
-{
-    crate::storage_floor::commit::offer_sink(app);
-    crate::drafts::git_storage::commit_event(
-        root,
-        draft_id,
-        draft_name,
-        crate::storage_floor::commit::DraftEvent::GraduationStarted,
-    );
+/// RPR-FR-DKQQ, RPR-FR-UDHT, RPR-FR-TRNZ: the branch a run of `stream` targets.
+///
+/// A run that joins a stream takes the `base_branch` of that stream, so every
+/// run of one stream ends in one pull request target. A stream a start creates
+/// takes the active worktree's branch as its `base_branch` (WKS-FR-PWNR), and
+/// the creation refuses a detached worktree with `base_branch_required`. A
+/// stream record that holds no branch gives the typed `target_branch_required`,
+/// and the caller creates no run.
+pub(crate) fn require_target_branch(stream: &crate::streams::WorkStream) -> Result<String, String> {
+    let branch = stream.base_branch.trim();
+    if branch.is_empty() {
+        return Err(ERR_TARGET_BRANCH_REQUIRED.to_string());
+    }
+    Ok(branch.to_string())
 }
 
 pub(super) fn new_run(
@@ -744,7 +730,7 @@ pub(super) fn new_run(
     standing_work: StandingWork,
     standing_work_message: Option<String>,
 ) -> GraduationRun {
-    build_run(
+    let mut run = build_run(
         project_key,
         stream.id.clone(),
         stream.name.clone(),
@@ -752,7 +738,10 @@ pub(super) fn new_run(
         input,
         standing_work,
         standing_work_message,
-    )
+    );
+    // RPR-FR-SRXY: recorded here once, and no later checkout changes it.
+    run.target_branch = require_target_branch(stream).ok();
+    run
 }
 
 /// GRD-FR-PZAK / GRD-FR-BSNI: a run in the state a fresh enqueue leaves it in,
@@ -786,6 +775,9 @@ pub(crate) fn build_run(
         // GRD-FR-HQPD / GRD-FR-RJFC: recorded once, and read at the dispatch.
         standing_work,
         standing_work_message,
+        target_branch: None,
+        pull_request: None,
+        pr_note: None,
         standing_work_outcome: None,
         input,
         base_commit: None,

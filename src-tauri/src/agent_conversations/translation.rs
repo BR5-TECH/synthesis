@@ -238,10 +238,11 @@ pub async fn translate_voice_transcript<R: tauri::Runtime>(
     // CMS-FR-NORF: a document id of any other form is refused.
     comments::require_document_id(&target)?;
     let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+    let synthesis = project.require_synthesis_root()?;
     let store = project.require_store()?;
     let log_sink = app.clone();
     crate::project_scope::context::spawn_blocking(move || {
-        let roots = Roots { worktree: &root, store: &store };
+        let roots = Roots::new(&root, &store).with_synthesis(&synthesis);
         translate_impl(&app, roots, &key, &text, &nicknames, &target)
     })
     .await

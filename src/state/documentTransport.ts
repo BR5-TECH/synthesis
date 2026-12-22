@@ -1,4 +1,6 @@
 import * as api from "../api";
+import { isStreamRemoved } from "./editRedirect";
+import { parseStreamDocKey } from "./streamDocKey";
 
 /**
  * How an `EditSessionStore` reads and writes the documents it holds state for.
@@ -31,13 +33,38 @@ export interface DocumentTransport {
    * has no branch guard to read (EDT-FR-QXEK), because no edit reaches it.
    */
   readonly readOnly?: boolean;
+  /**
+   * EDR-FR-JZVG: the store holds files of the code branch, so the first change
+   * on a main branch may be redirected to a stream.
+   */
+  readonly redirects?: boolean;
 }
 
-/** EXC-FR-WCOM / EDT-FR-31: the project's own artifacts. */
+/**
+ * EXC-FR-WCOM / EDT-FR-31: the project's own artifacts. A key of a stream
+ * document (`streamDocKey.ts`) loads and saves in the working copy of that
+ * stream (ERS-FR-DOWW, EDR-FR-PUCS, EDR-FR-DNJO).
+ */
 export const artifactTransport: DocumentTransport = {
-  load: (id) => api.loadArtifactContentsById(id),
-  save: (id, body) => api.saveArtifactContents(id, body),
+  load: (id) => {
+    const stream = parseStreamDocKey(id);
+    return stream
+      ? api.loadArtifactContentsById(stream.path, stream.streamId)
+      : api.loadArtifactContentsById(id);
+  },
+  save: (id, body) => {
+    const stream = parseStreamDocKey(id);
+    if (!stream) return api.saveArtifactContents(id, body);
+    // EDR-FR-SIZE: a tab of a removed stream writes nothing.
+    if (isStreamRemoved(stream.streamId)) {
+      return Promise.reject(
+        new Error("The stream of this tab is removed. Nothing is written. Copy the text out of the tab."),
+      );
+    }
+    return api.saveArtifactContents(stream.path, body, stream.streamId);
+  },
   watchesExternalChanges: true,
+  redirects: true,
 };
 
 /**

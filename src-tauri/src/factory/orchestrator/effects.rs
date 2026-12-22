@@ -1,5 +1,5 @@
 //! What the orchestrator asks of the other modules: the run states of
-//! `GRD-graduation.md`, the task branches and their merge through
+//! `GRD-graduation.md`, the task branches through
 //! `WKS-work-streams.md`, and the starts of `GRD-graduation.md` and
 //! `OCR-openspec-change-runs.md`.
 //!
@@ -13,7 +13,6 @@ use tauri::{AppHandle, Runtime};
 use crate::factory::FactoryError;
 use crate::graduation::{GraduationRun, GraduationRunState, StandingWork};
 use crate::project_scope::ProjectKey;
-use crate::streams::{MemberPointer, MemberWrite, StreamMergePublication, StreamMergeResult};
 
 use super::model::{ProofMark, RunPhase};
 use super::status::RunFact;
@@ -41,12 +40,14 @@ pub trait FactoryEffects<R: Runtime>: Send + Sync {
     /// Whether the work stream still exists.
     fn stream_exists(&self, app: &AppHandle<R>, stream_id: &str) -> bool;
 
-    /// FOR-FR-XJBO: `start_graduation` for a draft. Answers the run id.
+    /// FOR-FR-XJBO: `start_graduation` for a draft. `openspec_change` is the
+    /// change name of an ad-hoc item (FOR-FR-AIUJ). Answers the run id.
     fn start_draft_run(
         &self,
         app: &AppHandle<R>,
         draft_id: &str,
         stream_id: &str,
+        openspec_change: Option<&str>,
     ) -> Result<String, FactoryError>;
 
     /// FOR-FR-XJBO: the apply run of an OpenSpec change. Answers the run id.
@@ -56,43 +57,6 @@ pub trait FactoryEffects<R: Runtime>: Send + Sync {
         stream_id: &str,
         change: &str,
     ) -> Result<String, FactoryError>;
-
-    /// FOR-FR-CIIC, GSM-FR-CVLN: the main branch writes of a merge of the
-    /// stream, in merge order, the main repository last. It writes nothing.
-    fn plan_merge(
-        &self,
-        app: &AppHandle<R>,
-        stream_id: &str,
-    ) -> Result<Vec<MemberWrite>, FactoryError>;
-
-    /// GSM-FR-CVLN: the main branch write check of each write that is not
-    /// merged, before the first write.
-    fn check_merge_writes(
-        &self,
-        app: &AppHandle<R>,
-        stream_id: &str,
-        writes: &[MemberWrite],
-    ) -> Result<(), FactoryError>;
-
-    /// GSM-FR-ANVO: merge one submodule write. Answers the commit of its
-    /// branch after the merge.
-    fn merge_member(
-        &self,
-        app: &AppHandle<R>,
-        stream_id: &str,
-        write: &MemberWrite,
-        pointers: &[MemberPointer],
-    ) -> Result<String, FactoryError>;
-
-    /// FOR-FR-FASX: `merge_work_stream` with its main branch write check. The
-    /// merge records the pointer of each member that merged first.
-    fn merge(
-        &self,
-        app: &AppHandle<R>,
-        stream_id: &str,
-        publication: StreamMergePublication,
-        pointers: &[MemberPointer],
-    ) -> Result<StreamMergeResult, FactoryError>;
 
     /// FOR-FR-OANR: remove the task branch.
     fn remove_task_branch(&self, app: &AppHandle<R>, stream_id: &str) -> Result<(), FactoryError>;
@@ -117,6 +81,7 @@ pub fn fact_of(run: &GraduationRun) -> RunFact {
         restarted_from: run.restarted_from_run_id.clone(),
         stream_id: run.stream_id.clone(),
         is_merge: run.is_merge(),
+        pull_request: run.pull_request.clone(),
         asked_by: run.escalation.as_ref().and_then(|e| e.resume.as_ref()?.vendor.clone()),
         asked_at: run.escalation.as_ref().map(|e| e.raised_at.clone()),
         review_verdict: run.observability.passes.iter().rev().find_map(|pass| pass.verdict).map(
@@ -221,6 +186,7 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
         app: &AppHandle<R>,
         draft_id: &str,
         stream_id: &str,
+        openspec_change: Option<&str>,
     ) -> Result<String, FactoryError> {
         // A new task branch holds no standing work, so the run keeps it as it is.
         crate::graduation::start_graduation(
@@ -229,7 +195,7 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
             stream_id.to_string(),
             StandingWork::Keep,
             None,
-            None,
+            openspec_change.map(str::to_string),
             key(),
         )
         .map(|run| run.id)
@@ -244,53 +210,6 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
     ) -> Result<String, FactoryError> {
         crate::graduation::start_change_apply_in_process(app, stream_id, change)
             .map(|run| run.id)
-            .map_err(refusal)
-    }
-
-    fn plan_merge(
-        &self,
-        app: &AppHandle<R>,
-        stream_id: &str,
-    ) -> Result<Vec<MemberWrite>, FactoryError> {
-        crate::streams::plan_stream_merge(app, stream_id).map_err(|e| FactoryError::passed_on(&e))
-    }
-
-    fn check_merge_writes(
-        &self,
-        app: &AppHandle<R>,
-        stream_id: &str,
-        writes: &[MemberWrite],
-    ) -> Result<(), FactoryError> {
-        crate::streams::check_stream_merge_writes(app, stream_id, writes)
-            .map_err(|e| FactoryError::passed_on(&e))
-    }
-
-    fn merge_member(
-        &self,
-        app: &AppHandle<R>,
-        stream_id: &str,
-        write: &MemberWrite,
-        pointers: &[MemberPointer],
-    ) -> Result<String, FactoryError> {
-        crate::streams::merge_stream_member(app, stream_id, write, pointers)
-            .map_err(|e| FactoryError::passed_on(&e))
-    }
-
-    fn merge(
-        &self,
-        app: &AppHandle<R>,
-        stream_id: &str,
-        publication: StreamMergePublication,
-        pointers: &[MemberPointer],
-    ) -> Result<StreamMergeResult, FactoryError> {
-        // GSM-FR-ANVO: the main repository records the members directly
-        // inside it; a deeper member is recorded by its own parent.
-        let direct: Vec<(String, git2::Oid)> = pointers
-            .iter()
-            .filter(|p| p.parent.is_empty())
-            .filter_map(|p| git2::Oid::from_str(&p.commit).ok().map(|c| (p.repository.clone(), c)))
-            .collect();
-        crate::streams::merge_work_stream_pointed(app, stream_id, publication, &direct)
             .map_err(refusal)
     }
 

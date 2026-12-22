@@ -16,7 +16,7 @@ struct Case {
 
 fn data_of(fx: &Fixture, stream: WorkStream) -> Case {
     let snapshot = capture_snapshot(fx, &stream, RUN);
-    let data = merge_data_for(fx, &stream, &snapshot, StreamMergePublication::Uncommitted);
+    let data = merge_data_for(fx, &stream, &snapshot);
     Case { stream, data }
 }
 

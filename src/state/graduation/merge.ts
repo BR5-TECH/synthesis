@@ -1,24 +1,20 @@
 /**
- * What a merge run says about itself
+ * What a pull run says about itself
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-HDPQ,
- * GRU-FR-NWEC, GRU-FR-JRMA, GRU-FR-QMWX, GRU-FR-PRNW,
- * GRU-FR-PLFW).
+ * GRU-FR-JRMA, GRU-FR-QMWX, GRU-FR-PRNW, GRU-FR-PLFW).
  *
- * A merge run is a graduation run that carries `merge` data. It has no draft,
- * so every sentence here names the stream and the base branch and none names a
- * draft (GRU-FR-ZKYU). A pull run is a merge run with a `pull` subject, and it
- * names its local branch and its upstream instead. Pure functions of a run as
- * the backend reports it.
+ * A pull run is a graduation run that carries `merge` data with a `pull`
+ * subject. It has no draft, so every sentence here names the local branch and
+ * its source and none names a draft (GRU-FR-ZKYU). No operation merges a
+ * stream on the author's machine (per `../../../specifications/core/RPR-run-pull-request.md`
+ * RPR-FR-SHYE), so a stream merge has no sentence here. Pure functions of a run
+ * as the backend reports it.
  */
 
-import type {
-  GraduationMergeData,
-  GraduationMergePublication,
-  GraduationRun,
-} from "../../types/graduation";
+import type { GraduationMergeData, GraduationRun } from "../../types/graduation";
 import { changeRunTitle } from "./openspecRuns";
 
-/** GRD-FR-MRNQ: a run is a merge run when its record carries `merge` data. */
+/** GRD-FR-MRNQ: a run is a pull run when its record carries `merge` data. */
 export function isMergeRun(run: GraduationRun): boolean {
   return Boolean(run.merge);
 }
@@ -31,9 +27,9 @@ export function isPullRun(run: GraduationRun): boolean {
 /**
  * GRU-FR-HDPQ / GRU-FR-WEBM: the title of a run.
  *
- * A merge run's title is `merge.name`, and a PR summary run's is
+ * A pull run's title is `merge.name`, and a PR summary run's is
  * `prSummary.name` (`Summarize <head>`). A draft run's is its draft's name.
- * They are never mixed: neither a merge run nor a PR summary run names a draft.
+ * They are never mixed: neither a pull run nor a PR summary run names a draft.
  */
 export function runTitle(run: GraduationRun): string {
   // GRU-FR-HABG / OCR-FR-FZVF: an OpenSpec change run's title is
@@ -43,13 +39,12 @@ export function runTitle(run: GraduationRun): string {
   );
 }
 
-/** GRU-FR-QMWX: what a merge run that failed on `merge_branch_moved` states. */
+/**
+ * GRU-FR-QMWX / GRU-FR-EMNV: the short form of `merge_branch_moved`, where the
+ * text has no run to read the kind of pull from.
+ */
 export const MERGE_BRANCH_GONE_STATEMENT =
-  "The stream branch or the base branch can no longer be read. Nothing was written to either branch. Start the merge again from the work stream selector.";
-
-/** GRU-FR-QMWX: what a merge run that failed on `unsupported_conflict` states. */
-export const MERGE_NEEDS_GIT_STATEMENT =
-  "A branch moved, and its new commits conflict in a way that a text edit cannot settle, such as a symbolic link or a submodule. Settle that conflict with Git. Nothing was written to either branch. Then start the merge again from the work stream selector.";
+  "The local branch can no longer be read. Nothing was written. Pull again, or update again for a pull run from the default branch.";
 
 /** GRU-FR-PLFW: what a pull run that failed on `merge_branch_moved` states. */
 export const PULL_BRANCH_GONE_STATEMENT =
@@ -63,15 +58,15 @@ export const PULL_NEEDS_GIT_STATEMENT =
 export const PULL_TARGET_CHANGED_STATEMENT =
   "The worktree no longer holds the branch this pull was for. Nothing was written. Pull again.";
 
-/** GRU-FR-DBUS: what each blocker of a merge run's apply or restart states. */
+/** GRU-FR-DBUS: what each blocker of a pull run's apply or restart states. */
 export const MERGE_BLOCKER_SENTENCES: Record<string, string> = {
   merge_dirty_side:
-    "A working copy of the stream or of the base branch holds uncommitted changes, so the merge could not be applied.",
+    "A working copy holds uncommitted changes, so the pull could not be applied.",
   merge_guard_held:
-    "Another merge or update of the repository holds the repository, so the merge could not be applied.",
-  merge_apply_failed: "The application could not write the merge result.",
+    "Another update or pull holds the repository, so the pull could not be applied.",
+  merge_apply_failed: "The application could not write the pull result.",
   merge_restart_failed:
-    "A branch moved, and the application could not restart the merge on its new commits.",
+    "The local branch moved, and the application could not restart the merge on its new commits.",
   // GRU-FR-PLFW: a pull run's rebase that could not reproduce what it settled.
   pull_rebase_unsettled:
     "The rebase could not reproduce the reconciled result. A merge pull can take it: discard the run, then pull again and choose Merge.",
@@ -118,26 +113,16 @@ export function mergeBlockerTail(code: string): string {
     : MERGE_BLOCKER_TAIL;
 }
 
-/** GRU-FR-NWEC: the publication choice, in words. */
-export function publicationSentence(
-  publication: GraduationMergePublication,
-): string {
-  return publication.kind === "commit"
-    ? "The result is committed under the author's message."
-    : "The result is left uncommitted in the base worktree.";
-}
-
-/** GRU-FR-UKNC / GRU-FR-NWEC / GRU-FR-PRNW: the provenance line of a merge run. */
+/** GRU-FR-UKNC / GRU-FR-PRNW: the provenance line of a pull run. */
 export function mergeProvenanceLine(run: GraduationRun): string {
   const merge = run.merge!;
-  if (merge.pull) {
-    const worktree = run.directTarget?.worktreeName ?? merge.pull.worktreePath;
-    if (merge.pull.source === "default_branch") {
-      return `Updates the local branch “${merge.pull.branch}” from “${merge.pull.upstream}” in the worktree “${worktree}”.`;
-    }
-    return `Pulls “${merge.pull.upstream}” into the local branch “${merge.pull.branch}” in the worktree “${worktree}”.`;
+  const pull = merge.pull;
+  if (!pull) return `Pulls into the local branch “${merge.baseBranch}”.`;
+  const worktree = run.directTarget?.worktreeName ?? pull.worktreePath;
+  if (pull.source === "default_branch") {
+    return `Updates the local branch “${pull.branch}” from “${pull.upstream}” in the worktree “${worktree}”.`;
   }
-  return `Merges the work stream “${run.streamName}” (branch “${merge.streamBranch}”) into the base branch “${merge.baseBranch}”.`;
+  return `Pulls “${pull.upstream}” into the local branch “${pull.branch}” in the worktree “${worktree}”.`;
 }
 
 /** GRU-FR-PRNW: the strategy a pull run holds, in place of the publication. */
@@ -158,8 +143,8 @@ export function pullStrategySentence(run: GraduationRun): string | null {
  */
 export function fateByPath(merge: GraduationMergeData): Record<string, string> {
   const fates: Record<string, string> = {};
-  // RTL-FR-BOGV: a pull run has no stream, so it names its upstream.
-  const other = merge.pull?.upstream ?? "stream";
+  // RTL-FR-BOGV: a pull run names its upstream as the other side.
+  const other = merge.pull?.upstream ?? "source";
   for (const conflict of merge.conflicts) {
     fates[conflict.path] =
       `${merge.baseBranch}: ${conflict.baseChange || "unknown"} · ${other}: ${conflict.streamChange || "unknown"}`;
@@ -206,7 +191,7 @@ export function shortCommit(id: string): string {
 }
 
 /**
- * GRU-FR-JRMA: where the merge landed. Null before the run has a result, so a
+ * GRU-FR-JRMA: where the pull landed. Null before the run has a result, so a
  * run that is not `completed` renders none.
  */
 export function mergeResultSentence(run: GraduationRun): string | null {
@@ -222,13 +207,13 @@ export function mergeResultSentence(run: GraduationRun): string | null {
   if (merge.result.published === "commit") {
     return `Merged into ${merge.baseBranch} as a commit.`;
   }
-  return `Merged into ${merge.baseBranch} and left as an uncommitted change in the base worktree.`;
+  return `Merged into ${merge.baseBranch} and left as an uncommitted change in the worktree.`;
 }
 
 /**
  * GRU-FR-QYEE / GRU-FR-QMWX: the one line a failed run states.
  *
- * A merge run whose merge could not restart states why, in words this surface
+ * A pull run whose merge could not restart states why, in words this surface
  * owns, rather than the backend's own message.
  */
 export function failureStatement(run: GraduationRun): string {
@@ -240,12 +225,6 @@ export function failureStatement(run: GraduationRun): string {
   }
   if (run.merge?.pull && run.failure?.code === "pull_target_changed") {
     return againWords(run, PULL_TARGET_CHANGED_STATEMENT);
-  }
-  if (run.merge && run.failure?.code === "merge_branch_moved") {
-    return MERGE_BRANCH_GONE_STATEMENT;
-  }
-  if (run.merge && run.failure?.code === "unsupported_conflict") {
-    return MERGE_NEEDS_GIT_STATEMENT;
   }
   return run.failure?.message ?? "The run failed.";
 }

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Proof of delivery: Factory tweaks</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem;color:#1b1b1f}
+h1{font-size:1.6rem}h2{margin-top:2rem;border-bottom:1px solid #ccc;padding-bottom:.2rem}
+code{background:#f0f0f3;padding:0 .25em;border-radius:3px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+@media(max-width:700px){.pair{grid-template-columns:1fr}}
+.box h4{margin:.2rem 0}
+pre{background:#fafafa;border:1px solid #ccc;padding:.5rem;overflow:auto;font-size:12.5px;margin:0;white-space:pre-wrap}
+.before pre{border-left:4px solid #b00020}.after pre{border-left:4px solid #0a6b2d}
+.rm::before{content:"- ";font-weight:bold}.ad::before{content:"+ ";font-weight:bold}.cx::before{content:"  "}
+.rm{background:#fde8ea;display:block}.ad{background:#e3f6e8;display:block}.cx{display:block}
+.tag{font-weight:bold}
+</style>
+</head>
+<body>
+<h1>Factory tweaks: resizable HLD outline, done features out of the queue, map control on milestone cards, equal plan-work tools</h1>
+
+<h2>What the author asked for</h2>
+<p>Four improvements to the Factory:</p>
+<ol>
+<li>The author can drag the boundary of the HLD outline pane to change its width.</li>
+<li>A GitHub feature that is done (Project Status Done, or issue closed) is not work in the queue. It shows as work delivered outside the Factory.</li>
+<li>Each milestone card of the Dashboard Delivery widget has a small floating control that opens the delivery map. The card click keeps its meaning.</li>
+<li>Every conversation agent has the same tools to analyse the HLD against the plan, in a new project and in a project that already has GitHub items.</li>
+</ol>
+
+<h2>What the work did</h2>
+<ul>
+<li><b>HLD outline width.</b> The boundary is a vertical separator with an accessible name. The author drags it, or uses the arrow keys, Home, and End when it has focus. The width is limited to 180–480 px, and the document column keeps at least 480 px. It is clamped again when the layout changes size, saved when the gesture ends (<code>hld_outline_width_px</code>), and restored at the next start. In a layout narrower than 680 px the outline stacks above the document and the splitter is hidden.</li>
+<li><b>Done features in the work queue.</b> A feature of a GitHub plan is delivered outside the Factory when its issue is closed or its Project Status is Done. Tasks under it with no task record are treated the same way. These items are <code>merged</code>, never <code>ready</code>. They take no approval (the backend refuses with <code>delivered_outside</code>), do not count in <code>to approve</code> or in the inbox, and do not hold back items that wait on them. The queue hides their lanes. A muted line under the lanes says <code>N delivered outside the Factory</code>. A <code>Delivered outside</code> filter, saved per project, shows them as lanes with the badge "delivered outside the Factory" and with no chip, move, start, or approval. The <code>factory changed</code> event fires when this mark changes, so the queue updates on the existing refresh.</li>
+<li><b>Map control on milestone cards.</b> Each card has a small button "Open in delivery map". It shows on hover and on keyboard focus, and always shows on devices with no hover. It opens the Map tab on the Delivery lens with that milestone selected, through the existing request to show a delivery item. It does not select the card, and it does not change the scope of the queue or the spend line. The button sits beside the card button (not inside it), and the card name has right padding so the button does not cover content.</li>
+<li><b>Equal plan-work tools.</b> Every conversation turn, on every target and Factory surface, gets <code>read_file</code>, <code>read_hld_feature</code>, the new <code>list_hld_features</code>, <code>propose_new_change</code>, and the five plan tools where the delivery source allows them. A turn on an OpenSpec change gets <code>propose_new_openspec_change</code> instead of <code>propose_new_change</code>. Tools that act on Factory state only stay on the Factory surfaces. Every write stays a proposal. Ten prompts now have the same section "Plan work and the HLD" with the greenfield way and the brownfield way.</li>
+<li>The specifications (HLE, WQU, DSH, MDL, FRG, FOR, DIB, GSS, CVL, FTL, FDS, PND) are updated to match. The change touches 101 files, with new tests for each part.</li>
+</ul>
+
+<h2>Before and after</h2>
+
+<h3>1. HLD outline: a splitter between the outline and the document</h3>
+<p>File: <code>src/components/Editor/hld/HldLayout.tsx</code></p>
+<div class="pair">
+<div class="box before"><h4>Before</h4><pre><span class="cx">&lt;div className="hld-layout" data-outline={...}&gt;</span>
+<span class="cx">  &lt;div className="hld-layout__row"&gt;</span>
+<span class="cx">    {!hld.outlineHidden &amp;&amp; &lt;HldOutline hld={hld} /&gt;}</span>
+<span class="cx">    &lt;div className="hld-layout__doc"&gt;</span></pre></div>
+<div class="box after"><h4>After</h4><pre><span class="ad">&lt;div ref={layoutRef} className="hld-layout"</span>
+<span class="ad">     style={{"--hld-outline-width": `${outline.width}px`}}</span>
+<span class="cx">     data-outline={...}</span>
+<span class="ad">     data-dragging={outline.dragging ? "true" : undefined}&gt;</span>
+<span class="cx">  &lt;div className="hld-layout__row"&gt;</span>
+<span class="cx">    {!hld.outlineHidden &amp;&amp; &lt;HldOutline hld={hld} /&gt;}</span>
+<span class="ad">    {!hld.outlineHidden &amp;&amp; !outline.stacked &amp;&amp; &lt;OutlineSplitter outline={outline} /&gt;}</span>
+<span class="cx">    &lt;div className="hld-layout__doc"&gt;</span></pre></div>
+</div>
+<p>The bounds are in the new <code>outlineWidth.ts</code>: <code>MIN_OUTLINE_WIDTH = 180</code>, <code>MAX_OUTLINE_WIDTH = 480</code>, <code>MIN_DOCUMENT_WIDTH = 480</code>, key step 16 px, default 264 px.</p>
+
+<h3>2. Work queue: done features leave the lanes</h3>
+<p>File: <code>src/components/Factory/queueModel.ts</code> (lanes) and <code>src-tauri/src/factory/orchestrator/status.rs</code> (status)</p>
+<div class="pair">
+<div class="box before"><h4>Before</h4><pre><span class="cx">for (const { p } of features) {</span>
+<span class="cx">  const item = factory.get(p.id);</span>
+<span class="cx">  if (!item || !keep(item)) continue;</span>
+<span class="cx">  const chips = ...;  // lane for every feature</span>
+
+<span class="cx">// status.rs: base_status</span>
+<span class="cx">if state is Dropped =&gt; Dropped</span>
+<span class="cx">// then task done outside =&gt; merged</span></pre></div>
+<div class="box after"><h4>After</h4><pre><span class="cx">for (const { p } of features) {</span>
+<span class="cx">  const item = factory.get(p.id);</span>
+<span class="cx">  if (!item || !keep(item)) continue;</span>
+<span class="ad">  if (item.deliveredOutside) {</span>
+<span class="ad">    if (showDelivered) delivered.push({ ..., deliveredOutside: true, chips: [] });</span>
+<span class="ad">    continue;</span>
+<span class="ad">  }</span>
+<span class="cx">  const chips = ...;</span>
+
+<span class="cx">// status.rs: base_status</span>
+<span class="cx">if state is Dropped =&gt; Dropped</span>
+<span class="ad">if outside.contains(item.id) =&gt; Merged  // FOR-FR-RBYU</span></pre></div>
+</div>
+<p>The queue toolbar shows a <code>Delivered outside</code> toggle only where the milestone holds such a feature. A shown lane (<code>DeliveredLane.tsx</code>) has the name, the HLD ids, and the badge "delivered outside the Factory". It has no chip, drag, move, start, or approval.</p>
+
+<h3>3. Dashboard milestone card: a floating map control</h3>
+<p>Files: <code>src/components/DashboardDelivery.tsx</code>, <code>src/styles/kit/dashboard-delivery.css</code></p>
+<div class="pair">
+<div class="box before"><h4>Before</h4><pre><span class="cx">&lt;button className="dash-delivery__milestone"</span>
+<span class="cx">        onClick={() =&gt; onShow(milestone.itemId)}&gt;</span>
+<span class="cx">  ...card content...</span>
+<span class="cx">&lt;/button&gt;</span></pre></div>
+<div class="box after"><h4>After</h4><pre><span class="ad">&lt;div className="dash-delivery__card" style={style}&gt;</span>
+<span class="cx">  &lt;button className="dash-delivery__milestone"</span>
+<span class="cx">          onClick={() =&gt; onShow(milestone.itemId)}&gt;</span>
+<span class="cx">    ...card content...</span>
+<span class="cx">  &lt;/button&gt;</span>
+<span class="ad">  &lt;MapControl itemId={milestone.itemId} onOpenMap={onOpenMap} /&gt;</span>
+<span class="ad">&lt;/div&gt;   // aria-label and title: "Open in delivery map"</span></pre></div>
+</div>
+<p>The card click still calls the select action. The map control calls the existing show request (<code>show</code>), not the select action.</p>
+
+<h3>4. Every agent gets the plan-work tools</h3>
+<p>File: <code>src-tauri/src/agent_conversations/tool_wiring.rs</code>, and the ten prompts in <code>resources/prompts/</code></p>
+<div class="pair">
+<div class="box before"><h4>Before</h4><pre><span class="cx">// factory_turn_tools</span>
+<span class="cx">erase_tool(ftl::ReadHldFeatureTool::new(app.clone())),</span>
+<span class="cx">// ...Factory-only tools...</span>
+<span class="cx">tools.extend(plan_tools_for_turn(...));</span>
+<span class="cx">tools   // no read_file, no list_hld_features,</span>
+<span class="cx">        // no propose_new_change on this path</span></pre></div>
+<div class="box after"><h4>After</h4><pre><span class="cx">// factory_turn_tools</span>
+<span class="rm">erase_tool(ftl::ReadHldFeatureTool::new(app.clone())),</span>
+<span class="cx">// ...Factory-only tools...</span>
+<span class="cx">tools.extend(plan_tools_for_turn(...));</span>
+<span class="ad">tools.push(erase_tool(FileReadTool::new(app.clone(), session)));</span>
+<span class="ad">tools.extend(plan_work_tools(app, roots, origin, author, proposed));</span>
+<span class="ad">// plan_work_tools: read_hld_feature, list_hld_features,</span>
+<span class="ad">// and propose_new_change unless the turn is on an OpenSpec change</span></pre></div>
+</div>
+<p>Each prompt (for example <code>discuss-map.md</code>) gets the section "Plan work and the HLD". It has two parts: "From the HLD to a new plan" (read the HLD, search the plan first, propose milestones, features, and tasks that cite HLD features) and "From an existing plan to the HLD" (read issues, compare with <code>list_hld_features</code>, propose <code>modify_issue</code> rows that set <code>hld</code>, and report HLD features with no plan item and plan items with no HLD feature).</p>
+
+<h2>How it was checked</h2>
+<p><b>Verdict of the last review: ready.</b> Rationale, as recorded: both corrections from the first review are in. First, <code>plan_work_tools</code> and the scripted permitted sets no longer give <code>propose_new_change</code> to a turn on an OpenSpec change, which keeps <code>propose_new_openspec_change</code>. CVL-FR-HDQY, the CVL tool table, and PND are amended, and <code>plan_work_set.rs</code> and <code>change_target.rs</code> assert the exclusion. Second, each row of the check record has the times of its own status file and log. The record shows that the required checks passed: cargo fmt, clippy with <code>-D warnings</code>, cargo check, nextest (10304 passed), the test-file type check, pnpm build, pnpm test (16352 passed), and two one-worker area runs. The reviewer found no security problem and no defect.</p>
+<p><b>Findings:</b> none. <b>Decisions by the author during the work:</b> none were recorded.</p>
+<p>I did not run the checks again for this page. The numbers above come from the recorded review.</p>
+
+<h2>What was not done</h2>
+<ul>
+<li>No item of the request is recorded as left out.</li>
+<li>Not clear: <code>propose_new_change</code> is now given to turns that are not about a draft. On those turns it refuses with "not a draft conversation", and the prompts say so. This is a side effect that the author may want to confirm.</li>
+<li>Not clear: the work marks tasks with no task record under a done feature as delivered outside the Factory too. The request names only features.</li>
+</ul>
+</body>
+</html>

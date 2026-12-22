@@ -55,7 +55,7 @@ fn merge_gitignore_appends_in_required_order() {
     assert_eq!(lines, vec!["cache/", "local.toml", "proposals/"]);
 }
 
-/// FSA-FR-08 / DRS-FR-ISPI: the entries this module supersedes go — the ones
+/// FSA-FR-08: the entries this module supersedes go — the ones
 /// that ignore `drafts/`, and the unanchored spellings of the required
 /// entries — and every other byte of the file stays where it was: its order,
 /// its comments, and the line ending it carried.

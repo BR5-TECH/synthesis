@@ -4,9 +4,10 @@
 
 use serde_json::json;
 
-use super::merge_arrange::{as_one_commit, conflicted_merge};
+use super::pull_journeys::a_pull;
 use super::scenario::{Scenario, Setting, TurnScript as Script};
 use super::script::{check_carried, check_passed, check_unfinished, check_waived};
+use crate::git::PullStrategy;
 use crate::graduation::{
     GraduationEscalationOrigin, GraduationInterruptionReason, GraduationRunState, ReviewSeverity,
 };
@@ -302,20 +303,18 @@ fn a_kept_answer_waits_behind_a_lowered_pass_budget() {
         .expect_kept_answer(false);
 }
 
-// GRD-FR-HWKB, GRD-FR-VTQS, GRL-FR-ICGH: the same for a merge run. The checks
+// GRD-FR-HWKB, GRD-FR-VTQS, GRL-FR-ICGH: the same for a pull run. The checks
 // of the kept answer stand on the tree the turn left, so a file that changed
 // after it is named to the turn that takes the author's answer.
 #[test]
 fn a_kept_merge_escalation_keeps_the_tree_of_its_checks() {
-    let blocked = conflicted_merge("kept merge escalation")
-        .with_merge(as_one_commit())
-        .merge_work_turn(
-            Script::escalates(&["May the tmux tests fail?"])
-                .writes("README.md", "both sides\n")
-                .writes(REPORT, "tests: 100\n")
-                .leaving_its_container_running(),
-        )
+    let blocked = a_pull("kept merge escalation")
         .run()
+        .pulling_a_conflict(PullStrategy::Merge)
+        .driving_the_merge(vec![Script::escalates(&["May the tmux tests fail?"])
+            .writes("pull.md", "both sides\n")
+            .writes(REPORT, "tests: 100\n")
+            .leaving_its_container_running()])
         .expect_state(GraduationRunState::Blocked)
         .expect_blocker(BLOCKER)
         .expect_kept_answer(true);
@@ -342,14 +341,12 @@ fn a_kept_merge_escalation_keeps_the_tree_of_its_checks() {
 // merge restarts at the dispatch that carries the answers.
 #[test]
 fn a_kept_merge_escalation_is_asked_before_the_merge_restarts() {
-    conflicted_merge("kept merge escalation, moved tip")
-        .with_merge(as_one_commit())
-        .merge_work_turn(
-            Script::escalates(&["May the tmux tests fail?"])
-                .writes("README.md", "both sides\n")
-                .leaving_its_container_running(),
-        )
+    a_pull("kept merge escalation, moved tip")
         .run()
+        .pulling_a_conflict(PullStrategy::Merge)
+        .driving_the_merge(vec![Script::escalates(&["May the tmux tests fail?"])
+            .writes("pull.md", "both sides\n")
+            .leaving_its_container_running()])
         .expect_kept_answer(true)
         .moving_the_base_tip()
         .continued(vec![])
@@ -367,14 +364,12 @@ fn a_kept_merge_escalation_is_asked_before_the_merge_restarts() {
 // moved. The merge restarts before the review, with a work turn.
 #[test]
 fn a_kept_merge_success_restarts_when_a_tip_moved() {
-    conflicted_merge("kept merge success, moved tip")
-        .with_merge(as_one_commit())
-        .merge_work_turn(
-            Script::reports_success()
-                .writes("README.md", "both sides\n")
-                .leaving_its_container_running(),
-        )
+    a_pull("kept merge success, moved tip")
         .run()
+        .pulling_a_conflict(PullStrategy::Merge)
+        .driving_the_merge(vec![Script::reports_success()
+            .writes("pull.md", "both sides\n")
+            .leaving_its_container_running()])
         .expect_kept_answer(true)
         .moving_the_base_tip()
         .continued(vec![Script::reports_success(), ready()])

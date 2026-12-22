@@ -77,7 +77,7 @@ impl Fixture {
             crate::tools::tests::authorized_turn_for(&self.open.handle(), &self.root(), &origin);
         let tool = DecideDraftChangesTool::new(
             self.open.handle(),
-            crate::agent_conversations::OwnedRoots { worktree: self.root(), store: self.root() },
+            crate::agent_conversations::OwnedRoots::new(self.root(), self.root()),
             origin,
             agent(),
             &turn,
@@ -112,7 +112,7 @@ impl Fixture {
     ) -> Result<DecideChangesOutput, CallRefusal> {
         let tool = DecideDraftChangesTool::new(
             self.open.handle(),
-            crate::agent_conversations::OwnedRoots { worktree: self.root(), store: self.root() },
+            crate::agent_conversations::OwnedRoots::new(self.root(), self.root()),
             self.origin(),
             agent(),
             turn,
@@ -663,7 +663,7 @@ fn a_wrong_conversation_is_refused_before_malformed_arguments() {
     );
     let tool = DecideDraftChangesTool::new(
         f.open.handle(),
-        crate::agent_conversations::OwnedRoots { worktree: f.root(), store: f.root() },
+        crate::agent_conversations::OwnedRoots::new(f.root(), f.root()),
         ConversationOrigin::stub_artifact(f.thread_id.clone(), "spec.md", false),
         agent(),
         &turn,
@@ -740,7 +740,7 @@ fn two_concurrent_tool_calls_on_one_comment_decide_once() {
         .map(|turn| {
             let tool = DecideDraftChangesTool::new(
                 f.open.handle(),
-                crate::agent_conversations::OwnedRoots { worktree: f.root(), store: f.root() },
+                crate::agent_conversations::OwnedRoots::new(f.root(), f.root()),
                 f.origin(),
                 agent(),
                 &turn,
@@ -782,7 +782,7 @@ fn an_authority_refusal_logs_its_reason_and_never_the_instruction() {
     let tool = |turn: &str| {
         DecideDraftChangesTool::new(
             f.open.handle(),
-            crate::agent_conversations::OwnedRoots { worktree: f.root(), store: f.root() },
+            crate::agent_conversations::OwnedRoots::new(f.root(), f.root()),
             f.origin(),
             agent(),
             turn,

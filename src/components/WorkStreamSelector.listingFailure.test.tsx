@@ -59,7 +59,6 @@ function renderSelector() {
       activeBranch="main"
       onOpen={vi.fn()}
       onActivate={vi.fn(async () => ({ ok: true as const }))}
-      onRequestMergeCommit={vi.fn(async () => null)}
       onOpenChanges={vi.fn()}
       onOpenRun={vi.fn()}
     />,
@@ -212,7 +211,6 @@ describe("the newest listing answer renders alone (WSS-FR-GHCK)", () => {
         activeBranch="main"
         onOpen={vi.fn()}
         onActivate={vi.fn(async () => ({ ok: true as const }))}
-        onRequestMergeCommit={vi.fn(async () => null)}
         onOpenChanges={vi.fn()}
         onOpenRun={vi.fn()}
       />,

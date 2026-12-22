@@ -8,7 +8,7 @@ A remote agent cannot read or write the working copy of a run, because the worki
 ## Functional requirements
 1. **GBX-FR-QOAP** The exchange remote is the project's remote named `origin` when its URL is a GitHub repository (per `GHP-github-publication.md` GHP-FR-BXTU). A project without such a remote refuses the exchange with `exchange_no_remote`.
 2. **GBX-FR-LXZE** Every push, fetch, and delete goes over HTTPS with the secret that `GTS-github-token-storage.md` GTS-FR-13 resolves for the remote's host. A project that resolves no token refuses the exchange with `exchange_no_token`. The secret is in no URL, argument, log record, or error.
-3. **GBX-FR-WTHN** Each run has one **exchange branch**, `synthesis/exchange/<run_id>`. Only the run that owns it writes it from this application.
+3. **GBX-FR-WTHN** Each run has one **exchange branch**, `synthesis-work/exchange/<run_id>`. Only the run that owns it writes it from this application.
 4. **GBX-FR-MRUE** Before each turn, the executor makes a **snapshot commit** of the execution directory: its tree includes uncommitted changes, follows the run's ignore rules, and has HEAD as its only parent. It force-pushes the snapshot as the tip of the exchange branch.
 5. **GBX-FR-WDNS** The turn's `input` holds `exchange`: `{ repository_url, branch, base_commit }`. `repository_url` is the remote's HTTPS URL with no user info, `branch` is the exchange branch, and `base_commit` is the snapshot commit.
 6. **GBX-FR-UHQS** The response contract of an exchange turn tells the agent to push its work as commits on top of `base_commit` to `branch` before it answers, and never to rewrite the branch history.

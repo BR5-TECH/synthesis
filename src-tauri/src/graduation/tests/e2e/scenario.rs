@@ -27,7 +27,6 @@ pub(crate) use super::script::{finding, TurnScript};
 use super::settings::{guard, head_of, write_raw_setting, write_setting, write_setting_at};
 pub(crate) use super::settings::{set_setting, Setting};
 use crate::graduation::StandingWork;
-use crate::streams::StreamMergePublication;
 
 /// GTE-FR-BWKD: one journey, from arrangement to assertion.
 ///
@@ -53,8 +52,6 @@ pub(crate) struct Scenario {
     /// GTE-FR-LMXV: the scenario starts no draft run, so the stream holds the
     /// work the arrangement committed and nothing else.
     no_draft_run: bool,
-    /// GTE-FR-TNZF: the publication the scenario's Merge is started with.
-    merge: Option<StreamMergePublication>,
     /// GTE-FR-YCQW: streams whose claims fill project slots for the whole
     /// scenario.
     slot_holders: Vec<String>,
@@ -93,7 +90,6 @@ impl Scenario {
             others: Vec::new(),
             branch_commits: Vec::new(),
             no_draft_run: false,
-            merge: None,
             slot_holders: Vec::new(),
             change_start: None,
             probes: Vec::new(),
@@ -203,34 +199,6 @@ impl Scenario {
         self
     }
 
-    /// GTE-FR-TNZF: the author's Merge, started on the publication when the
-    /// scenario runs. A merge Git cannot settle is handed to a run, and the
-    /// scenario's merge turns drive it to rest. With no merge turn scripted the
-    /// run is left `queued`.
-    pub(crate) fn with_merge(mut self, publication: StreamMergePublication) -> Self {
-        self.no_draft_run = true;
-        self.merge = Some(publication);
-        self
-    }
-
-    /// GTE-FR-YCQW: a claim on another stream, held for the whole scenario, so
-    /// it takes one project slot.
-    pub(crate) fn with_slot_held_by(mut self, stream: &str) -> Self {
-        self.slot_holders.push(stream.to_string());
-        self
-    }
-
-    /// GTE-FR-RDPE: the answer of the next `merge_work` turn, in dispatch order.
-    pub(crate) fn merge_work_turn(self, script: TurnScript) -> Self {
-        self.work_turn(script)
-    }
-
-    /// GTE-FR-RDPE: the answer of the next `merge_review` turn, in dispatch
-    /// order.
-    pub(crate) fn merge_review_turn(self, script: TurnScript) -> Self {
-        self.review_turn(script)
-    }
-
     /// Script the next work turn.
     pub(crate) fn work_turn(mut self, script: TurnScript) -> Self {
         self.scripts.push(script);
@@ -265,7 +233,7 @@ impl Scenario {
             others: other_runs,
             branch_commits,
             no_draft_run,
-            merge,
+
             slot_holders,
             change_start,
             probes,
@@ -355,16 +323,16 @@ impl Scenario {
             let held = streams.entry(holder.clone()).or_insert_with(|| fx.stream(holder)).clone();
             fx.hold_stream(&held.id);
         }
-        let merging = merge.is_some() || no_draft_run;
-        let (dispatch, rested, pending) = if merging {
-            (ScriptedDispatch::new(Vec::new()), run, scripts)
+        let merging = no_draft_run;
+        let (dispatch, rested) = if merging {
+            (ScriptedDispatch::new(Vec::new()), run)
         } else {
             let dispatch = bind(&ctx, scripts);
             dispatch.script_probes(probes);
             let rested = fx.drive(&run, dispatch.clone());
-            (dispatch, rested, Vec::new())
+            (dispatch, rested)
         };
-        let outcome = Outcome {
+        Outcome {
             name,
             fx,
             ctx,
@@ -382,19 +350,6 @@ impl Scenario {
             attempt_before: None,
             live_before: None,
             offered: Vec::new(),
-            merge_answer: None,
-            merge_failure: None,
-        };
-        match merge {
-            Some(publication) => {
-                let started = outcome.merging(publication);
-                if pending.is_empty() || started.merge_run_id().is_none() {
-                    started
-                } else {
-                    started.driving_the_merge(pending)
-                }
-            }
-            None => outcome,
         }
     }
 }

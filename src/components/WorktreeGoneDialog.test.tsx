@@ -23,7 +23,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 const linked: WorktreeEntry = {
   path: "/data/w/w1",
   name: "w1",
-  branch: "synthesis/stream/one",
+  branch: "synthesis-work/stream/one",
   headShortHash: "abc1234",
   isDetached: false,
   isActive: true,

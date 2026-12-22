@@ -613,7 +613,7 @@ pub fn list_draft_history<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let root = project.require_root()?;
+    let root = project.require_synthesis_root()?;
     let store = project.require_store()?;
     // DHS-FR-18 / DHS-FR-21: never answer from a state that could not be
     // reconciled.
@@ -631,7 +631,7 @@ pub fn load_draft_history_entry<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let root = project.require_root()?;
+    let root = project.require_synthesis_root()?;
     let store = project.require_store()?;
     if let Some((draft_id, _, _)) = locate(&root, &entry_id) {
         reconcile(&app, &root, &store, &draft_id)?;

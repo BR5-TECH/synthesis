@@ -120,6 +120,18 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
     )
     .map_err(&refuse)?;
 
+    // RPR-FR-UDHT, RPR-FR-TRNZ: a direct run on a stream's working copy joins
+    // that stream and takes its `base_branch` as its target. A direct run on an
+    // ordinary worktree ends in no pull request and records none.
+    let target_branch = match preflight.stream.as_ref() {
+        Some(stream) => {
+            let record = crate::streams::stream_of(&app, &stream.stream_id)
+                .ok_or_else(|| refuse(ERR_UNKNOWN_STREAM.to_string()))?;
+            Some(commands::require_target_branch(&record).map_err(&refuse)?)
+        }
+        None => None,
+    };
+
     image_preflight(&app).map_err(&refuse)?;
 
     let input = CapturedGraduationInput {
@@ -146,11 +158,12 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
         StandingWork::Keep,
         None,
     );
+    // RPR-FR-SRXY: recorded here once, and no later checkout changes it.
+    run.target_branch = target_branch;
     crate::graduation::logs::initialize(&app, &mut run);
     runs::save_run(&app, &mut run).map_err(&refuse)?;
     // GSU-FR-RNOM: the run is enqueued, so the graduation-start draft commit is
     // asked for now and never for a refused start. Nothing waits for it.
-    commands::commit_graduation_start(&app, &root, &draft_id, &record.draft.name);
     logging::log_info(
         &app,
         &BUFFER,

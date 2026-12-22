@@ -3,76 +3,10 @@
 //! made leaves (`GRD-graduation.md` GRD-FR-XHSE, GRD-FR-KCZW, GRD-FR-BHHZ,
 //! GRD-FR-PZPW, GRD-FR-VVFL, GRD-FR-HYUN, GRD-FR-SQXC, GRD-FR-LXXH).
 
-use super::merge_handoff::*;
+use super::git_support::{commit_file, tip};
+use super::merge_restart_support::*;
 use super::*;
-use crate::streams::{MergeRestarted, StreamMergePublication};
-
-pub(super) fn as_commit() -> StreamMergePublication {
-    StreamMergePublication::Commit { message: "Land feature".into() }
-}
-
-pub(super) fn settling() -> Turn {
-    Turn::work()
-        .writing("README.md", "settled readme\n")
-        .writing("both-new.txt", "settled new\n")
-        .writing("gone.txt", "kept\n")
-}
-
-pub(super) fn merge_run(fx: &Fixture) -> (crate::streams::WorkStream, GraduationRun) {
-    fx.allow_execution();
-    let stream = conflicted_stream(fx);
-    let (run_id, _) = handed_off(fx, &stream, as_commit());
-    (stream, fx.reload(&run_id))
-}
-
-/// A run at rest on its questions, with all three conflicts settled.
-pub(super) fn resting_with_work(fx: &Fixture) -> (crate::streams::WorkStream, GraduationRun) {
-    let (stream, run) = merge_run(fx);
-    let mut asking = Turn::answering(Answer::Escalate(vec!["Which limit stands?".to_string()]));
-    for (path, text) in [
-        ("README.md", "settled readme\n"),
-        ("both-new.txt", "settled new\n"),
-        ("gone.txt", "kept\n"),
-    ] {
-        asking = asking.writing(path, text);
-    }
-    let paused = fx.drive(&run, ScriptedDispatch::new(vec![asking]));
-    assert_eq!(paused.state, GraduationRunState::AwaitingAuthor);
-    (stream, paused)
-}
-
-pub(super) fn answered(fx: &Fixture, run: &GraduationRun) -> GraduationRun {
-    fx.app.state::<GraduationState>().set_loop_enabled(false);
-    crate::graduation::answer_graduation_escalation(
-        fx.app.clone(),
-        run.id.clone(),
-        vec![GraduationEscalationAnswer {
-            position: 1,
-            answer: "The first one.".to_string(),
-            summary: "The first one".to_string(),
-            note: None,
-        }],
-        Default::default(),
-    )
-    .expect("the answers are accepted");
-    fx.app.state::<GraduationState>().set_loop_enabled(true);
-    fx.reload(&run.id)
-}
-
-pub(super) fn restarts(run: &GraduationRun) -> &[MergeRestart] {
-    &run.merge.as_ref().expect("merge data").restarts
-}
-
-pub(super) fn base_file(fx: &Fixture, path: &str) -> String {
-    std::fs::read_to_string(fx.root().join(path)).unwrap_or_default()
-}
-
-/// The parents of the base branch's head.
-pub(super) fn head_parents(fx: &Fixture) -> Vec<String> {
-    let repo = fx.repo();
-    let head = repo.head().unwrap().peel_to_commit().unwrap();
-    head.parent_ids().map(|id| id.to_string()).collect()
-}
+use crate::streams::MergeRestarted;
 
 // GRD-FR-XHSE, GRB-FR-VNKX, GXD-FR-BJYT, GRD-FR-KCZW, GRD-FR-SQXC, GRL-FR-TUOJ,
 // GRL-FR-TXEB: an answer given after a tip moved is accepted. The dispatch
@@ -82,14 +16,14 @@ pub(super) fn head_parents(fx: &Fixture) -> Vec<String> {
 #[test]
 fn an_answer_over_a_moved_tip_restarts_the_merge_and_reaches_the_work_turn() {
     let fx = Fixture::new();
-    let (stream, paused) = resting_with_work(&fx);
+    let (pulled, paused) = resting_with_work(&fx);
     let old = paused.merge.clone().unwrap();
     commit_file(&fx.repo(), "later.txt", "later\n", "the base moves");
-    let moved_to = tip(&fx.repo(), &stream.base_branch).to_string();
-    let before = live(&fx, &stream);
+    let moved_to = tip(&fx.repo(), &pulled.branch).to_string();
+    let before = live(&fx);
 
     let queued = answered(&fx, &paused);
-    assert_eq!(live(&fx, &stream), before, "the answer itself writes nothing");
+    assert_eq!(live(&fx), before, "the answer itself writes nothing");
     let dispatch = ScriptedDispatch::new(vec![Turn::work(), Turn::ready()]);
     let done = fx.drive(&queued, dispatch.clone());
 
@@ -279,13 +213,13 @@ fn a_restart_drops_what_is_about_the_old_tree() {
 #[test]
 fn the_redo_paths_of_a_restart_stay_until_a_review_judged_them() {
     let fx = Fixture::new();
-    let (stream, paused) = resting_with_work(&fx);
+    let (_, paused) = resting_with_work(&fx);
     commit_file(&fx.repo(), "README.md", "base side, again\n", "the base moves");
     let queued = answered(&fx, &paused);
-    let stream_root = stream.worktree();
+    let root = fx.root();
     let asking = Turn::answering(Answer::Escalate(vec!["And now?".to_string()])).doing(move || {
-        let repo = git2::Repository::open(&stream_root).unwrap();
-        commit_file(&repo, "both-new.txt", "stream new, again\n", "the stream moves");
+        let repo = git2::Repository::open(&root).unwrap();
+        commit_file(&repo, "both-new.txt", "base new, again\n", "the base moves again");
     });
     let paused = fx.drive(&queued, ScriptedDispatch::new(vec![asking]));
     assert_eq!(paused.state, GraduationRunState::AwaitingAuthor, "{paused:?}");
@@ -306,7 +240,7 @@ fn the_redo_paths_of_a_restart_stay_until_a_review_judged_them() {
 #[test]
 fn a_restart_that_a_stop_cut_in_two_is_finished_and_reverts_nothing() {
     let fx = Fixture::new();
-    let (stream, paused) = resting_with_work(&fx);
+    let (pulled, paused) = resting_with_work(&fx);
     commit_file(&fx.repo(), "later.txt", "later\n", "the base moves");
     std::fs::remove_file(fx.root().join("base-only.txt")).unwrap();
     commit_file(&fx.repo(), "later-too.txt", "more\n", "the base deletes a file");
@@ -337,7 +271,7 @@ fn a_restart_that_a_stop_cut_in_two_is_finished_and_reverts_nothing() {
     assert_eq!(base_file(&fx, "later-too.txt"), "more\n");
     assert!(!fx.root().join("base-only.txt").exists(), "the deletion of the base stands");
     assert_eq!(base_file(&fx, "README.md"), "settled readme\n");
-    assert_eq!(head_parents(&fx)[1], tip(&fx.repo(), &stream.branch).to_string());
+    assert_eq!(head_parents(&fx)[1], pulled.source_tip);
 }
 
 // GRD-FR-PZPW, GRL-FR-KYYW: files that the repository ignores stay in the merge
@@ -392,7 +326,7 @@ fn a_restart_that_fails_blocks_the_run_and_continue_tries_again() {
     let data = blocked.merge.as_ref().unwrap();
     assert_eq!((&data.base_tip, &data.snapshot_commit), (&old.base_tip, &old.snapshot_commit));
     assert!(data.restarts.is_empty());
-    assert!(blocked.holds_queue(), "a run at rest keeps its stream");
+    assert!(blocked.holds_queue(), "a run at rest keeps its queue");
 
     std::fs::write(&link, kept).unwrap();
     let continued = fx.continue_run(&blocked);
@@ -409,7 +343,8 @@ fn a_restart_that_fails_blocks_the_run_and_continue_tries_again() {
 #[test]
 fn a_read_of_the_queue_releases_a_stream_from_a_failed_merge_run() {
     let fx = Fixture::new();
-    let (stream, mut failed) = merge_run(&fx);
+    let (_, mut failed) = merge_run(&fx);
+    let stream = fx.stream("feature");
     let other = fx.stream("other");
     let resting = fx.enqueue(&other, "   ");
     let resting = fx.drive(&resting, ScriptedDispatch::new(Vec::new()));

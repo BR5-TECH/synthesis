@@ -315,7 +315,7 @@ export function makeMergeData(
 ): GraduationMergeData {
   return {
     name: "Merge editor-work",
-    streamBranch: "synthesis/stream/editor-work",
+    streamBranch: "synthesis-work/stream/editor-work",
     baseBranch: "main",
     baseTip: "b".repeat(40),
     streamTip: "c".repeat(40),

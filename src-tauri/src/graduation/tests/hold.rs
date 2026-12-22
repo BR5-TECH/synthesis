@@ -3,10 +3,8 @@
 //! (`GRD-graduation.md` GRD-FR-BNTC, GRD-FR-EGWS, GRD-FR-KKKN, GRD-FR-BSWV,
 //! GRD-FR-RKWQ, GRD-FR-QCZF, GRD-FR-EPWW).
 
-use super::merge_handoff::*;
 use super::*;
 use crate::project_settings::{GraduationConcurrency, ProjectConfig};
-use crate::streams::StreamMergePublication;
 
 /// A fixture whose loop does not start by itself, so nothing is dispatched
 /// behind a scenario's back.
@@ -316,37 +314,4 @@ fn a_failed_run_holds_its_queue_until_it_is_discarded() {
     .expect("discarded");
     assert_eq!(discarded.state, GraduationRunState::Discarded);
     assert!(crate::graduation::load_run(&fx.app, &behind.id).is_err());
-}
-
-// GRD-FR-QCZF, GRD-FR-EPWW, GRD-FR-KZPT: a merge run queued behind a discarded
-// run is removed with what it owns. The snapshot ref that kept its merge
-// reachable goes, and its stream's row no longer names it.
-#[test]
-fn a_merge_run_queued_behind_a_discarded_run_is_removed_with_what_it_owns() {
-    let fx = quiet_fixture();
-    fx.allow_execution();
-    let stream = conflicted_stream(&fx);
-    let (merge_id, _) = handed_off(&fx, &stream, StreamMergePublication::Uncommitted);
-    assert!(snapshot_ref_stands(&fx, &merge_id));
-    let held = fx.enqueue_for(&stream, "held", "d1");
-    // The draft run is moved ahead of the merge run, and it rests.
-    crate::graduation::reorder_graduation_run(
-        fx.app.clone(),
-        held.id.clone(),
-        1,
-        0,
-        Default::default(),
-    )
-    .expect("reordered");
-    rest(&fx, &held, GraduationRunState::AwaitingAuthor);
-
-    crate::graduation::discard_graduation_run(fx.app.clone(), held.id.clone(), Default::default())
-        .expect("discarded");
-
-    assert!(crate::graduation::load_run(&fx.app, &merge_id).is_err(), "the merge run is removed");
-    assert!(!snapshot_ref_stands(&fx, &merge_id), "its snapshot ref is removed");
-    assert!(
-        index_entries(&fx).iter().all(|entry| entry.run_id != merge_id),
-        "it left the run order"
-    );
 }

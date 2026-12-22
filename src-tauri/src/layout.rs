@@ -149,6 +149,9 @@ pub struct FactoryViewPreferences {
     pub component: Option<String>,
     /// FRG-FR-ICHO: the Factory Floor column is hidden.
     pub floor_hidden: Option<bool>,
+    /// WQU-FR-ZVNH: the work queue shows the features delivered outside the
+    /// Factory.
+    pub show_delivered_outside: Option<bool>,
 }
 
 /// SMP-FR-JVCU: the saved view of the Map tab. Every field is optional, and an
@@ -287,6 +290,7 @@ mod tests {
                 selected_milestone: Some("m1".to_string()),
                 component: None,
                 floor_hidden: Some(true),
+                show_delivered_outside: Some(true),
             }),
         }
     }
@@ -647,12 +651,14 @@ mod tests {
         let wire = serde_json::to_value(sample_prefs()).unwrap();
         assert_eq!(wire["factoryView"]["selectedMilestone"], serde_json::json!("m1"));
         assert_eq!(wire["factoryView"]["floorHidden"], serde_json::json!(true));
+        assert_eq!(wire["factoryView"]["showDeliveredOutside"], serde_json::json!(true));
         let read: LayoutPreferences =
             serde_json::from_str(r#"{ "factoryView": { "component": "server" } }"#).unwrap();
         let view = read.factory_view.unwrap();
         assert_eq!(view.component.as_deref(), Some("server"));
         assert_eq!(view.selected_milestone, None);
         assert_eq!(view.floor_hidden, None);
+        assert_eq!(view.show_delivered_outside, None);
     }
 
     #[test]

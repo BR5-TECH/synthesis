@@ -6,10 +6,10 @@
  * that lives longer than one graduation run. Runs execute in it and commit onto
  * it, so this control answers "which streams does this project hold, what is in
  * each, and which agent is busy in one?" — and it is where a stream is made,
- * merged back into the branch it came from, and removed. A merge Git settles
- * completes here at once. A merge Git cannot settle becomes a merge run, which
- * this surface shows the status of and opens in Runs (WSS-FR-OFCU,
- * WSS-FR-AWRS).
+ * brought up to its base branch, proposed as a pull request, and removed. A
+ * completed run ends in a pull request to the run's target branch, which each
+ * row names and whose state it says in words (WSS-FR-PLYQ). The row opens that
+ * run in Runs (WSS-FR-AWRS).
  *
  * It sits immediately after the worktree selector (WSS-FR-JVUF) because a
  * stream is a checkout of the same repository, and the author moves between the
@@ -24,18 +24,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
-import { runMainBranchWrite, WRITE_CANCELLED } from "../state/mainBranchWrite";
 import { onWorkStreamUpdateProgress, onWorkStreamsChanged } from "../events";
 import { logError, logInfo, logWarn } from "../logging";
 import { errorLogCode } from "../errorLogCode";
-import type {
-  StreamMergePublication,
-  StreamMergeResult,
-  StreamUpdateStrategy,
-  WorkStreamSummary,
-} from "../types";
+import type { StreamUpdateStrategy, WorkStreamSummary } from "../types";
 import { STREAM_ERRORS } from "../types";
-import { temporaryMergeMessage } from "../state/graduation";
 import { Icon } from "./icons";
 
 export interface WorkStreamSelectorProps {
@@ -57,19 +50,7 @@ export interface WorkStreamSelectorProps {
    * ordering has one implementation (per `WTS-worktree-selector.md` WTS-FR-22).
    */
   onActivate: (path: string) => Promise<{ ok: true } | { ok: false; error?: string }>;
-  /**
-   * WSS-FR-TQBN / CMW-FR-KRVP: the author chose to commit the merge, so the
-   * commit-message window opens with this stream. The shell owns that window,
-   * which answers with **the message alone** and closes at once; the merge is
-   * this surface's to start, to show and to report (WSS-FR-HGWL). The default
-   * message of a temporary stream travels with the request (WSS-FR-GQXN).
-   */
-  onRequestMergeCommit: (
-    streamId: string,
-    streamName: string,
-    defaultMessage?: string,
-  ) => Promise<string | null>;
-  /** WSS-FR-OMAP: route to the Changes panel, where uncommitted work is settled. */
+  /** WSS-FR-QSAF: route to the Changes panel, where uncommitted work is settled. */
   onOpenChanges?: () => void;
   /**
    * WSS-FR-AWRS: open the bottom panel on the Runs surface with its graduation
@@ -86,31 +67,18 @@ export interface WorkStreamSelectorProps {
 }
 
 import { StreamUpdateResolution, updateSubject } from "./StreamUpdateResolution";
-import {
-  ARCHIVE_REFUSAL_FRAME,
-  refusalText,
-  splitRefusal,
-} from "./WorkStreamSelector/refusals";
-import { noticeFailureOf, refusalString } from "../state/openspec/failureNotice";
-import { reportDockerSocketRefusal } from "../state/dockerSocketRefusal";
+import { refusalText, splitRefusal } from "./WorkStreamSelector/refusals";
 import { NewStreamDialog } from "./WorkStreamSelector/NewStreamDialog";
 import { StreamRow } from "./WorkStreamSelector/StreamRow";
-import { MergePrompt } from "./WorkStreamSelector/MergePrompt";
 import { RemovedNotice } from "./WorkStreamSelector/RemovedNotice";
 import { useRemovedNotices } from "./WorkStreamSelector/removedNotices";
 import { useMenuInWindow } from "./WorkStreamSelector/menuInWindow";
-import { useTemporaryStreams } from "./WorkStreamSelector/temporary";
+import { useStreamPullRequests } from "./WorkStreamSelector/pullRequests";
 import type { PullRequestSource } from "./CreatePullRequest/types";
 import { streamPullRequestSource } from "./WorkStreamSelector/pullRequestSource";
 import { streamsChromeLabel } from "./WorkStreamSelector/chromeLabel";
 import { openPullRequestFor, useOpenPullRequestList } from "../state/openPullRequests";
-import type {
-  MergeOutcome,
-  RowError,
-  RowSurface,
-  RunningMerge,
-  RunningUpdate,
-} from "./WorkStreamSelector/rows";
+import type { RowError, RowSurface, RunningUpdate } from "./WorkStreamSelector/rows";
 
 export { refusalText } from "./WorkStreamSelector/refusals";
 export { namedPaths } from "./WorkStreamSelector/rows";
@@ -120,7 +88,6 @@ export function WorkStreamSelector({
   activeBranch,
   onOpen,
   onActivate,
-  onRequestMergeCommit,
   onOpenChanges,
   onOpenRun,
   onCreatePullRequest,
@@ -136,22 +103,9 @@ export function WorkStreamSelector({
   const [surface, setSurface] = useState<RowSurface>({ kind: "none" });
   const [creating, setCreating] = useState(false);
   const [busyRow, setBusyRow] = useState<string | null>(null);
-  /** WSS-FR-HGWL: the merge calls this surface is waiting on, keyed by stream. */
-  const [merging, setMerging] = useState<Record<string, RunningMerge>>({});
-  /**
-   * WSS-FR-KMHD / WSS-FR-PLVE: what the last settled merge call of each stream
-   * answered. Kept until the dropdown closes or the author starts another merge,
-   * update or delete of that stream, and never read as a record.
-   */
-  const [outcomes, setOutcomes] = useState<Record<string, MergeOutcome>>({});
   /** WSS-FR-BDMU: the updates this surface has running, keyed by stream. */
   const [updating, setUpdating] = useState<Record<string, RunningUpdate>>({});
-  /** WSS-FR-OMAP: the complete path set a dirty side was refused with. */
-  const [dirtyRefusal, setDirtyRefusal] = useState<{
-    streamId: string;
-    paths: string[];
-  } | null>(null);
-  /** WSS-FR-QSAF: the same, for an update this surface started. */
+  /** WSS-FR-QSAF: the complete path set an update was refused with. */
   const [updateDirty, setUpdateDirty] = useState<{
     streamId: string;
     code: string;
@@ -168,11 +122,11 @@ export function WorkStreamSelector({
   const [resolvingStream, setResolvingStream] = useState<string | null>(null);
   /** True while a call the resolution window made is still out. */
   const [resolving, setResolving] = useState(false);
-  /** WSS-FR-NPXC: a refusal of a resolution action, in the window it was made from. */
+  /** a refusal of a resolution action, in the window it was made from. */
   const [resolveError, setResolveError] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  /** Whether this surface is still mounted, for the merges it is waiting on. */
+  /** Whether this surface is still mounted, for the calls it is waiting on. */
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -186,6 +140,8 @@ export function WorkStreamSelector({
   /** WSS-FR-UTJN: the newest listing failed. */
   const [listingFailed, setListingFailed] = useState(false);
   const removed = useRemovedNotices(open, streams);
+  /** WSS-FR-PLYQ / WSS-FR-LYHH: the pull request of each stream's newest completed run. */
+  const pullRequests = useStreamPullRequests(open, streams);
 
   const reload = useCallback(() => {
     if (!inRepository) {
@@ -199,9 +155,8 @@ export function WorkStreamSelector({
     api
       .listWorkStreams()
       .then((list) => {
-        // WSS-FR-GHCK: a merge run moves through many states, each of which
-        // asks for a listing, so an older answer that lands late must not
-        // overwrite a newer, and nothing changes after the unmount.
+        // WSS-FR-GHCK: an older answer that lands late must not overwrite a
+        // newer, and nothing changes after the unmount.
         if (!mounted.current || mine !== listingSeq.current) return;
         setStreams(list);
         setListingFailed(false);
@@ -228,8 +183,6 @@ export function WorkStreamSelector({
     for (const summary of streams ?? []) {
       const runId = summary.stream.busyRunId;
       if (!runId || draftReads.current.has(runId)) continue;
-      // A merge run has no draft, and its row names the merge run instead.
-      if (summary.mergeRun?.runId === runId) continue;
       draftReads.current.add(runId);
       api
         .getGraduationRun(runId)
@@ -278,47 +231,6 @@ export function WorkStreamSelector({
     };
   }, []);
 
-  /**
-   * WSS-FR-TCSB: a refusal of an automatic deletion, kept per stream. It stays
-   * on the row until the author starts another act on that stream, and it
-   * outlives the dropdown it would have been shown in.
-   */
-  const [deleteRefusals, setDeleteRefusals] = useState<Record<string, string>>({});
-
-  /**
-   * WSS-FR-KFSA / WSS-FR-NZRB / WSS-FR-TCSB: delete a temporary stream after its
-   * merge. The backend applies the rules of **Delete stream**, so a refusal
-   * deletes nothing and is shown on the stream's row.
-   */
-  const deleteTemporary = useCallback(
-    (summary: WorkStreamSummary, force: boolean) => {
-      const { id } = summary.stream;
-      logInfo(["frontend"], "a temporary stream is deleted after its merge", {
-        streamId: id,
-        force,
-      });
-      api
-        .deleteWorkStream(id, force, false)
-        .then(() => {
-          if (mounted.current) reload();
-        })
-        .catch((reason) => {
-          const text = String(reason instanceof Error ? reason.message : reason);
-          logWarn(["frontend"], "a temporary stream could not be deleted after its merge", {
-            streamId: id,
-            reason: splitRefusal(text)[0] || "unknown",
-          });
-          if (!mounted.current) return;
-          setDeleteRefusals((held) => ({ ...held, [id]: refusalText(text) }));
-          reload();
-        });
-    },
-    [reload],
-  );
-
-  /** WSS-FR-PRVK / WSS-FR-YHCT / WSS-FR-NZRB: the life of a temporary stream. */
-  const temporary = useTemporaryStreams(streams, deleteTemporary);
-
   // WSS-FR-XZRD: a click outside closes the dropdown, and so does Escape.
   useEffect(() => {
     if (!open) return;
@@ -340,14 +252,10 @@ export function WorkStreamSelector({
     setOpen(false);
     setSurface({ kind: "none" });
     setRowError(null);
-    setDirtyRefusal(null);
     setUpdateDirty(null);
     setUpdateStale(null);
-    // WSS-FR-KMHD: a settled merge's answer stays until the dropdown closes.
-    setOutcomes({});
-    // `merging` and `updating` are deliberately kept: each outlives the dropdown
-    // it was started from, and reopening must show it still running
-    // (WSS-FR-HGWL, WSS-FR-BDMU).
+    // `updating` is deliberately kept: it outlives the dropdown it was started
+    // from, and reopening must show it still running (WSS-FR-BDMU).
   };
 
   const live = streams ?? [];
@@ -388,169 +296,6 @@ export function WorkStreamSelector({
   if (!inRepository) return null;
 
   /**
-   * WSS-FR-HGWL: start a merge and show it while the call is out.
-   *
-   * The call answers once Git has settled the merge: at once for a merge Git
-   * settles, and after the handoff for one it cannot (WKS-FR-QNHF). The row
-   * carries the running state for the length of the call alone, and the call's
-   * answer for as long as the dropdown stays open. What a conflict became — the
-   * merge run — is read from the listing, never from this answer.
-   */
-  const startMerge = (
-    summary: WorkStreamSummary,
-    publication: StreamMergePublication,
-  ) => {
-    const id = summary.stream.id;
-    // WSS-FR-XRHT: one reconciliation of a stream is startable at a time.
-    // Without this a second start would replace the running call's entry and
-    // then delete it when it was refused.
-    if (merging[id] || updating[id]) return;
-    setSurface({ kind: "none" });
-    setRowError(null);
-    setDirtyRefusal(null);
-    setDeleteRefusals((held) => withoutKey(held, id));
-    setOutcomes((held) => withoutKey(held, id));
-    setMerging((live) => ({
-      ...live,
-      [id]: { streamName: summary.stream.name },
-    }));
-    logInfo(["frontend"], "work stream merge started", {
-      streamId: id,
-      publication: publication.kind,
-    });
-    // WSS-FR-DBGA / MBW-FR-YSMC: the base branch's guard, and a refusal of the
-    // backend answered with the confirmation.
-    runMainBranchWrite("merge_stream", () => api.mergeWorkStream(id, publication), {
-      branch: summary.stream.baseBranch,
-    })
-      .then((result) => {
-        if (!mounted.current) return;
-        settleMerge(id);
-        if (result === WRITE_CANCELLED) return;
-        acceptMergeResult(id, result);
-        if (summary.stream.temporary) {
-          afterTemporaryMerge(summary, result, publication);
-        }
-      })
-      .catch((reason) => {
-        if (!mounted.current) return;
-        settleMerge(id);
-        // OFN-FR-CBLG: a Retry merges again with the same publication.
-        reportRefusal(summary, reason, () => startMerge(summary, publication));
-      });
-  };
-
-  /**
-   * WSS-FR-KMHD / WSS-FR-PLVE: keep what the call answered on the row.
-   *
-   * A clean merge and a stream that held nothing make no run. A conflict made
-   * one, and the listing the settle reloaded names it.
-   */
-  const acceptMergeResult = (streamId: string, result: StreamMergeResult) => {
-    logInfo(["frontend"], "work stream merge answered", {
-      streamId,
-      kind: result.kind,
-      paths:
-        result.kind === "merged"
-          ? result.mergedPaths.length
-          : result.kind === "conflicted"
-            ? result.conflictedPaths.length
-            : 0,
-    });
-    setOutcomes((held) => ({ ...held, [streamId]: result }));
-  };
-
-  /**
-   * WSS-FR-KFSA / WSS-FR-NZRB: what a merge of a temporary stream answered.
-   *
-   * A merge Git settled, and a stream that held nothing, delete the stream now.
-   * The base branch holds no commit of the stream where the author left the
-   * result uncommitted, so that deletion is forced. A conflict became a merge
-   * run, and the stream is deleted when that run completes.
-   */
-  const afterTemporaryMerge = (
-    summary: WorkStreamSummary,
-    result: StreamMergeResult,
-    publication: StreamMergePublication,
-  ) => {
-    if (result.kind === "conflicted") {
-      temporary.followMergeRun(result.runId);
-      return;
-    }
-    temporary.remove(summary, result.kind === "merged" && publication.kind === "uncommitted");
-  };
-
-  /**
-   * WSS-FR-LWZB: **Yes** on the merge prompt opens the dropdown on the merge
-   * confirmation of the stream. The prompt shows only while no other overlay is
-   * open, so opening the dropdown closes none.
-   */
-  const confirmTemporaryMerge = (summary: WorkStreamSummary) => {
-    temporary.answerPrompt(summary.stream.id);
-    onOpen?.();
-    reload();
-    setRowError(null);
-    setDirtyRefusal(null);
-    setSurface({ kind: "merge", streamId: summary.stream.id });
-    setOpen(true);
-  };
-
-  /**
-   * WSS-FR-TQBN / SNV-FR-56: take the message, then start the merge.
-   *
-   * The dropdown closes first. The commit message window is a modal overlay of
-   * the main window (per `CMW-commit-message.md` CMW-FR-01), and a dropdown
-   * left open paints over its scrim — covering the window's own heading and
-   * putting stream rows in front of it as click targets.
-   */
-  const startMergeWithMessage = (summary: WorkStreamSummary) => {
-    const { id, name } = summary.stream;
-    close();
-    // WSS-FR-GQXN: a temporary stream proposes a message that lists its runs.
-    const proposal = summary.stream.temporary
-      ? defaultMergeMessage(summary)
-      : Promise.resolve(undefined);
-    void proposal
-      .then((defaultMessage) => onRequestMergeCommit(id, name, defaultMessage))
-      .then((message) => {
-        // CMW-FR-09: a dismissed window starts nothing.
-        if (!mounted.current || message === null) return;
-        startMerge(summary, { kind: "commit", message });
-      });
-  };
-
-  /**
-   * WSS-FR-GQXN: the default message of a temporary stream's merge, read from
-   * the project's runs when the window is asked for. A read that fails leaves
-   * the message empty, and the author writes it.
-   */
-  const defaultMergeMessage = (
-    summary: WorkStreamSummary,
-  ): Promise<string | undefined> =>
-    api
-      .listGraduationQueue()
-      .then((queue) => temporaryMergeMessage(queue.runs, summary.stream))
-      .catch((reason) => {
-        logWarn(["frontend"], "the runs of a temporary stream could not be read for its merge message", {
-          streamId: summary.stream.id,
-          reason: splitRefusal(String(reason))[0] || "unknown",
-        });
-        return undefined;
-      });
-
-  const settleMerge = (streamId: string) => {
-    // A merge outlives the surface that started it, so an answer arriving after
-    // this surface has gone reloads nothing and sets no state.
-    if (!mounted.current) return;
-    setMerging((live) => {
-      const next = { ...live };
-      delete next[streamId];
-      return next;
-    });
-    reload();
-  };
-
-  /**
    * WSS-FR-PMYA: drive an update that stopped.
    *
    * Each of these answers with the update's own record, so the row and the
@@ -588,41 +333,6 @@ export function WorkStreamSelector({
       });
   };
 
-  /** WSS-FR-NPXC: every typed refusal renders on the stream's own row. */
-  const reportRefusal = (summary: WorkStreamSummary, reason: unknown, retry: () => void) => {
-    const id = summary.stream.id;
-    const text = reason instanceof Error ? reason.message : refusalString(reason);
-    const [code, detail] = splitRefusal(text);
-    logWarn(["frontend"], "work stream merge refused", {
-      streamId: id,
-      reason: code || "unknown",
-    });
-    // GSD-FR-BXKR: a merge refused for a missing Docker socket raises the same
-    // Error toast a refused start does, and the row still states it.
-    if (code === STREAM_ERRORS.dockerSocketUnavailable) {
-      reportDockerSocketRefusal(detail);
-    }
-    // WSS-FR-OMAP: an uncommitted side is settled in the Changes panel, so the
-    // paths are named and the author is routed there — this surface neither
-    // commits nor discards their work.
-    if (code === STREAM_ERRORS.dirty || code === STREAM_ERRORS.baseDirty) {
-      setSurface({ kind: "merge", streamId: id });
-      setDirtyRefusal({ streamId: id, paths: detail ? detail.split(", ") : [] });
-      setOpen(true);
-      return;
-    }
-    // GRB-FR-MWTC: a cancellation reads as what the author did rather than as a
-    // failure they did not cause; `refusalText` carries that wording with every
-    // other typed refusal. WSS-FR-NTGC: an OpenSpec failure of the archive
-    // step renders its notice.
-    const failure = noticeFailureOf(reason);
-    setRowError(
-      failure
-        ? { id, text: ARCHIVE_REFUSAL_FRAME, failure: { failure, retry } }
-        : { id, text: refusalText(text) },
-    );
-  };
-
   /**
    * WSS-FR-WPGR: start an update with the revision the window displayed.
    *
@@ -636,10 +346,9 @@ export function WorkStreamSelector({
   ) => {
     const id = summary.stream.id;
     // WSS-FR-XRHT: one reconciliation of a stream is startable at a time.
-    if (updating[id] || merging[id]) return;
+    if (updating[id]) return;
     setSurface({ kind: "none" });
     setRowError(null);
-    setOutcomes((held) => withoutKey(held, id));
     setUpdateDirty(null);
     setUpdateStale(null);
     setUpdating((live) => ({
@@ -727,11 +436,11 @@ export function WorkStreamSelector({
   };
 
   const activate = async (summary: WorkStreamSummary) => {
-    // WSS-FR-YCAL / WSS-FR-HGWL: a busy stream is not selectable, and neither
-    // is one whose merge call is out. The row already says so, so this is the
-    // guard rather than the explanation.
+    // WSS-FR-YCAL: a busy stream is not selectable, and neither is one that is
+    // updating. The row already says so, so this is the guard rather than the
+    // explanation.
     if (summary.stream.busyRunId || summary.stream.isMissing) return;
-    if (merging[summary.stream.id] || updating[summary.stream.id]) return;
+    if (updating[summary.stream.id]) return;
     setBusyRow(summary.stream.id);
     const outcome = await onActivate(summary.stream.worktreePath);
     setBusyRow(null);
@@ -800,23 +509,11 @@ export function WorkStreamSelector({
                 summary={summary}
                 surface={surface}
                 busy={busyRow === summary.stream.id}
-                error={
-                  rowError?.id === summary.stream.id
-                    ? rowError.text
-                    : (deleteRefusals[summary.stream.id] ?? null)
-                }
-                failure={rowError?.id === summary.stream.id ? (rowError.failure ?? null) : null}
+                error={rowError?.id === summary.stream.id ? rowError.text : null}
                 busyDraftName={
                   draftNames[summary.stream.busyRunId ?? ""] ?? null
                 }
-                merge={merging[summary.stream.id] ?? null}
-                mergeOutcome={outcomes[summary.stream.id] ?? null}
                 update={updating[summary.stream.id] ?? null}
-                dirty={
-                  dirtyRefusal?.streamId === summary.stream.id
-                    ? dirtyRefusal.paths
-                    : null
-                }
                 updateDirty={
                   updateDirty?.streamId === summary.stream.id
                     ? { code: updateDirty.code, paths: updateDirty.paths }
@@ -830,46 +527,29 @@ export function WorkStreamSelector({
                 onActivate={() => void activate(summary)}
                 onOpenSurface={(next) => {
                   setRowError(null);
-                  setDeleteRefusals((held) => withoutKey(held, summary.stream.id));
-                  setDirtyRefusal(null);
                   setUpdateDirty(null);
                   setUpdateStale(null);
                   setSurface(next);
                 }}
-                onStartMerge={startMerge}
-                onStartMergeWithMessage={startMergeWithMessage}
                 onStartUpdate={startUpdate}
                 onCancelUpdate={cancelUpdate}
+                pullRequest={pullRequests[summary.stream.id]}
                 onOpenRun={(runId) => {
                   // WSS-FR-AWRS: the dropdown closes, and the run opens in
-                  // Runs. The surface acts on no run itself (WSS-FR-NRCQ).
-                  logInfo(["frontend"], "a merge run was opened in Runs", {
+                  // Runs. The surface acts on no run itself.
+                  logInfo(["frontend"], "a stream's run was opened in Runs", {
                     streamId: summary.stream.id,
                   });
                   close();
                   onOpenRun(runId);
-                }}
-                onLeave={() => {
-                  // WSS-FR-NTGC / SNV-FR-56: the merge notice opens the change
-                  // or its repair run behind the dropdown, so it closes first.
-                  logInfo(["frontend"], "a merge notice left the work stream selector", {
-                    streamId: summary.stream.id,
-                  });
-                  close();
                 }}
                 onResolveUpdate={() => {
                   setResolveError(null);
                   close();
                   setResolvingStream(summary.stream.id);
                 }}
-                onRefused={(text) => {
-                  // WSS-FR-KMHD: starting a delete of the stream ends the answer
-                  // of its last merge call.
-                  setOutcomes((held) => withoutKey(held, summary.stream.id));
-                  setRowError({ id: summary.stream.id, text });
-                }}
+                onRefused={(text) => setRowError({ id: summary.stream.id, text })}
                 onSettled={() => {
-                  setOutcomes((held) => withoutKey(held, summary.stream.id));
                   setSurface({ kind: "none" });
                   reload();
                 }}
@@ -962,15 +642,6 @@ export function WorkStreamSelector({
         />
       )}
 
-      {/* WSS-FR-YHCT / WSS-FR-LWZB: the merge prompt of a temporary stream. */}
-      {temporary.prompt && (
-        <MergePrompt
-          summary={temporary.prompt}
-          onYes={() => confirmTemporaryMerge(temporary.prompt!)}
-          onNo={() => temporary.answerPrompt(temporary.prompt!.stream.id)}
-        />
-      )}
-
       {creating && (
         <NewStreamDialog
           activeBranch={activeBranch ?? ""}
@@ -984,13 +655,4 @@ export function WorkStreamSelector({
       )}
     </div>
   );
-}
-
-
-/** A copy of a keyed record without one key. */
-function withoutKey<T>(held: Record<string, T>, key: string): Record<string, T> {
-  if (!(key in held)) return held;
-  const next = { ...held };
-  delete next[key];
-  return next;
 }

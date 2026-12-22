@@ -121,12 +121,18 @@ export function graduationErrorMessage(error: string): string {
       return detail
         ? `That stream holds ${detail} commits its base branch does not.`
         : "That stream holds commits its base branch does not.";
+    case "pull_request_not_applicable":
+      // RPR-FR-TPMQ: the run has no pull request end, or holds a pull request already.
+      return "This run has no pull request to create. It is not a completed stream run, or it holds an open or merged pull request already.";
     case "stream_has_runs":
       return "That stream still has runs that have not ended.";
     case "worktree_identity_changed":
       return "The checkout this was for is no longer the one you are in. Nothing was written.";
     case "direct_worktree_detached":
       return "The active worktree is not on a branch, so a run has no branch to work on.";
+    case "target_branch_required":
+      // RPR-FR-TRNZ / GSD-FR-RRBM: no branch is checked out, so no pull request target.
+      return "The active worktree is not on a branch, so the pull request has no target branch. Check a branch out, then start again. No run was created.";
     case "direct_branch_changed":
       return "The active worktree is on a different branch from the one you confirmed. Nothing was started.";
     case "direct_worktree_dirty":

@@ -11,6 +11,7 @@ import { logDebug, logInfo, logWarn } from "../logging";
 import type { Tab } from "../types";
 import { parseStrip, type ParsedTab } from "./workspaceSnapshot";
 import { factoryGone } from "./factoryRestore";
+import { pathOfDocKey } from "./streamDocKey";
 
 /** What the strip restores, or null when nothing comes back. */
 export interface RestoredStrip {
@@ -24,7 +25,9 @@ type Check = (tabs: Tab[]) => Promise<Set<string> | null>;
 const editorPath = (tab: Tab): string | null =>
   (tab.kind === undefined || tab.kind === "editor" || tab.kind === "flow") &&
   tab.artifactId
-    ? tab.artifactId
+    ? // TAB-FR-IUSZ: a tab of a stream is checked by its path, and a stream
+      // that is gone does not drop the tab (EDR-FR-SIZE).
+      pathOfDocKey(tab.artifactId)
     : null;
 
 /** Each check answers the ids of the tabs whose target is gone. */

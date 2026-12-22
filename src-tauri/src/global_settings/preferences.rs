@@ -602,6 +602,15 @@ pub struct AppPreferences {
     /// the default width rather than as a column of no width.
     #[serde(default = "git_files_width_default")]
     pub git_files_width_fraction: f64,
+    /// GSS-FR-TNXL: the width of the HLD outline pane of the Editor tab in
+    /// whole pixels, `264` when unset.
+    ///
+    /// User-global, and persisted without interpretation: its bounds and its
+    /// use are `../ui/HLE-hld-editor.md` HLE-FR-VWTB's. The serde default is
+    /// the field's own, so a record written before the field existed reads
+    /// back as the default width rather than as a pane of no width.
+    #[serde(default = "hld_outline_width_default")]
+    pub hld_outline_width_px: u32,
     /// GSS-FR-KKYO: the editor zoom level in percent, 100 when unset. The
     /// frontend reads and writes it (`EZM-editor-zoom.md` EZM-FR-VPYL). This
     /// module does not limit the range.
@@ -702,6 +711,11 @@ fn git_files_width_default() -> f64 {
     0.30
 }
 
+/// GSS-FR-TNXL: an outline the author has never resized is 264 pixels wide.
+fn hld_outline_width_default() -> u32 {
+    264
+}
+
 impl Default for AppPreferences {
     fn default() -> Self {
         Self {
@@ -721,6 +735,7 @@ impl Default for AppPreferences {
             docx_margins_mm: DocxMarginsMm::default(),
             graduation_rail_width_fraction: graduation_rail_width_default(),
             git_files_width_fraction: git_files_width_default(),
+            hld_outline_width_px: hld_outline_width_default(),
             editor_zoom_percent: editor_zoom_default(),
             editor_page_width_px: EDITOR_PAGE_WIDTH_DEFAULT,
             terminal_theme: TerminalThemePreference::default(),

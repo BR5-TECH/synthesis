@@ -470,7 +470,7 @@ impl Fixture {
     }
 
     fn roots(&self) -> crate::agent_conversations::OwnedRoots {
-        crate::agent_conversations::OwnedRoots { worktree: self.root(), store: self.root() }
+        crate::agent_conversations::OwnedRoots::new(self.root(), self.root())
     }
 
     fn tool(&self) -> AskDiscussionQuestionsTool<tauri::test::MockRuntime> {
@@ -623,10 +623,10 @@ fn a_closed_project_is_the_shared_refusal() {
     let open = closed_project();
     let tool = AskDiscussionQuestionsTool::new(
         open.handle().clone(),
-        crate::agent_conversations::OwnedRoots {
-            worktree: crate::fs::RootFs::for_root(&path),
-            store: crate::fs::RootFs::for_root(&path),
-        },
+        crate::agent_conversations::OwnedRoots::new(
+            crate::fs::RootFs::for_root(&path),
+            crate::fs::RootFs::for_root(&path),
+        ),
         ConversationOrigin::stub_draft("t", "d", false),
         agent(),
         std::sync::Arc::new(AtomicBool::new(false)),

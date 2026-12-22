@@ -56,46 +56,10 @@ use crate::agents::{self, Agent};
 use crate::ai_api::{self, reasoning_label, AiApiCall, AiApiIntegrations};
 use crate::comments::{self, Discussion, DiscussionTarget, Participant};
 
-/// The two roots a turn reads (AGC-FR-06, `CMS-comments-storage.md` CMS-FR-01).
-///
-/// `worktree` is the active worktree, which holds the material under discussion
-/// — an artifact, a draft's prompt, a note. `store` is the repository machine
-/// store, which holds the conversation itself and its attachments
-/// (`RMS-repository-machine-storage.md` RMS-FR-MVDU). They are carried as one
-/// value so no builder can read a conversation from a worktree, or material
-/// from a store, by picking the wrong parameter.
-#[derive(Clone, Copy)]
-pub struct Roots<'a> {
-    pub worktree: &'a crate::fs::RootFs,
-    pub store: &'a crate::fs::RootFs,
-}
+mod roots;
 
-/// [`Roots`] owned, for a value that outlives the call that built it — a turn's
-/// plan, and a tool bound to a conversation for the whole of a turn.
-#[derive(Clone)]
-pub struct OwnedRoots {
-    pub worktree: crate::fs::RootFs,
-    pub store: crate::fs::RootFs,
-}
+pub use roots::{OwnedRoots, Roots};
 
-impl OwnedRoots {
-    pub fn borrowed(&self) -> Roots<'_> {
-        Roots { worktree: &self.worktree, store: &self.store }
-    }
-}
-
-impl<'a> Roots<'a> {
-    /// The pair a test builds over one temporary directory, which serves as
-    /// both the worktree and the store.
-    #[cfg(test)]
-    pub fn same(root: &'a crate::fs::RootFs) -> Roots<'a> {
-        Roots { worktree: root, store: root }
-    }
-
-    pub fn owned(&self) -> OwnedRoots {
-        OwnedRoots { worktree: self.worktree.clone(), store: self.store.clone() }
-    }
-}
 use crate::global_settings::GlobalSettingsStore;
 use crate::log_fields;
 use crate::logging::{self, Domain, LogBuffer};
@@ -683,15 +647,6 @@ fn conversation_tools<R: tauri::Runtime>(
             author.clone(),
             Arc::clone(proposed),
         )));
-        // CVL-FR-08 / PND-FR-YFES: a draft turn can also propose one new draft
-        // of a decomposition. It ends the turn on the same flag (CVL-FR-15).
-        tools.push(erase_tool(crate::tools::propose_new_draft::ProposeNewDraftTool::new(
-            app.clone(),
-            roots.owned(),
-            origin.clone(),
-            author.clone(),
-            Arc::clone(proposed),
-        )));
     } else if origin.is_artifact() {
         tools.push(erase_tool(
             crate::tools::propose_prompt_changes::ProposePromptChangesTool::new(
@@ -778,6 +733,11 @@ fn conversation_tools<R: tauri::Runtime>(
     // CVL-FR-RWQB: the plan tools of every turn, while the delivery source
     // allows them. Decided at the start of this turn.
     tools.extend(plan_tools_for_turn(app, roots, origin, author, plan_card));
+    // CVL-FR-HDQY, PND-FR-YFES: the HLD read tools go to every turn, and
+    // `propose_new_change` to every turn except one on an OpenSpec change, which
+    // has `propose_new_openspec_change`. A call of `propose_new_change` outside a
+    // draft conversation is refused by the tool.
+    tools.extend(plan_work_tools(app, roots, origin, author, proposed));
     // CVL-FR-TJZI: the tools of the ready MCP servers of the project, last.
     tools.extend(crate::mcp::conversation_tools(app));
     tools
@@ -798,13 +758,14 @@ pub fn dispatch_agent_turn<R: tauri::Runtime>(
 ) -> Result<AgentTurn, String> {
     let key = project.anchor().ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())?;
     let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+    let synthesis = project.require_synthesis_root()?;
     // RMS-FR-HAJC: the store's own refusal, passed through rather than rewritten
     // as "no project open" — a project *is* open, and the two are different
     // things for the surface to say.
     let store = project.require_store()?;
     dispatch_impl(
         &app,
-        Roots { worktree: &root, store: &store },
+        Roots::new(&root, &store).with_synthesis(&synthesis),
         &key,
         &nickname,
         origin,
@@ -902,11 +863,12 @@ pub fn retry_agent_turn<R: tauri::Runtime>(
 ) -> Result<AgentTurn, String> {
     let key = project.anchor().ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())?;
     let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+    let synthesis = project.require_synthesis_root()?;
     // RMS-FR-HAJC: the store's own refusal, passed through rather than rewritten
     // as "no project open" — a project *is* open, and the two are different
     // things for the surface to say.
     let store = project.require_store()?;
-    retry_impl(&app, Roots { worktree: &root, store: &store }, &key, &turn_id)
+    retry_impl(&app, Roots::new(&root, &store).with_synthesis(&synthesis), &key, &turn_id)
 }
 
 /// AGC-FR-32's whole behaviour, reachable without the Tauri runtime.

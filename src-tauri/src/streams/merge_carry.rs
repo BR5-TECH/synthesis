@@ -42,7 +42,7 @@ pub struct CarriedMerge {
 pub enum MergeRestartFailure {
     /// A branch of the merge names no commit any more.
     BranchUnreadable,
-    /// The new conflict has no text to reconcile (WKS-FR-UCMR).
+    /// The new conflict has no text to reconcile.
     UnsupportedConflict,
     /// Git could not read or write. The typed text of the failure.
     Failed(String),

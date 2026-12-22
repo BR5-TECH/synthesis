@@ -48,6 +48,7 @@ pub(super) fn item(
     FactoryItem {
         item_id: id.into(),
         kind,
+        name: None,
         approval,
         approved_at: None,
         change_request: (kind != FactoryItemKind::Feature)
@@ -59,6 +60,7 @@ pub(super) fn item(
         held_for: Vec::new(),
         hld: vec!["A-1".into()],
         off_hld: false,
+        delivered_outside: false,
         level: AutonomyLevel::Step,
         profiles: ItemProfiles::default(),
         latest_run: None,
@@ -222,6 +224,30 @@ fn approvals_make_items_by_container() {
     let requests = items.iter().find(|i| i.kind == InboxKind::ChangeRequest).unwrap();
     assert_eq!(requests.id, "change_request:f1");
     assert_eq!(requests.item_ids, ["t5"]);
+}
+
+// DIB-FR-HNCP: a feature and a task that GitHub reports as done wait for no
+// approval and are not started, so a feature or a task with the approval
+// `proposed` makes no feature item, no change request item, and no batch start
+// item once it is delivered outside the Factory. The same items make them
+// before.
+#[test]
+fn work_delivered_outside_makes_no_approval_or_start_item() {
+    let mut fx = Fx::new();
+    fx.items[0].approval = ApprovalState::Proposed;
+    fx.items[5].approval = ApprovalState::Proposed;
+    let before = kinds(&fx.derive());
+    for kind in [InboxKind::Feature, InboxKind::ChangeRequest, InboxKind::BatchStart] {
+        assert!(before.contains(&kind), "{kind:?} is made by open work");
+    }
+    // The feature, the task that waits for an approval, and the ready task.
+    for index in [0, 4, 5] {
+        fx.items[index].delivered_outside = true;
+    }
+    let after = kinds(&fx.derive());
+    for kind in [InboxKind::Feature, InboxKind::ChangeRequest, InboxKind::BatchStart] {
+        assert!(!after.contains(&kind), "{kind:?} is made by work delivered outside: {after:?}");
+    }
 }
 
 // DIB-FR-WLAM: ready items at `step` or `batch` make a batch start; at

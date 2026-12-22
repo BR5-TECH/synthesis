@@ -62,6 +62,7 @@ const item = (
   heldFor: [],
   hld: [],
   offHld: false,
+  deliveredOutside: false,
   level: "step",
   profiles: { implementation: null, review: null },
   latestRun: null,

@@ -12,10 +12,10 @@ use super::hld::ChangeRequestRef;
 use super::inbox::model::InboxItem;
 use super::orchestrator::effects::LiveEffects;
 use super::orchestrator::model::{
-    AutonomyScope, FactoryItem, FactoryState, FeatureStories, Hold, MergeOutcome, MergePublication,
-    PauseReason, ProfileRole, ProposalDecision, QueueChange, QueuePreview, StartResult,
+    AutonomyScope, FactoryItem, FactoryState, FeatureStories, Hold, PauseReason, ProfileRole,
+    ProposalDecision, QueueChange, QueuePreview, StartResult,
 };
-use super::orchestrator::{merge, ops_control, ops_items, start};
+use super::orchestrator::{ops_adhoc, ops_control, ops_items, start};
 use super::spend::model::{Spend, SpendLimit, SpendScope};
 use super::FactoryError;
 
@@ -73,6 +73,19 @@ pub fn publish_change_request(
         &feature_id,
         &draft_id,
     )
+}
+
+/// FOR-FR-DQKL: `"add factory adhoc item (draft id, name, openspec change)"`.
+/// Only the author's surface calls it (FOR-FR-XWNB): no agent tool reaches it.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn add_factory_adhoc_item(
+    app: AppHandle,
+    draft_id: String,
+    name: String,
+    openspec_change: Option<String>,
+) -> Result<FactoryItem, FactoryError> {
+    ops_adhoc::add_adhoc_impl(&app, &BUFFER, &LiveEffects, &draft_id, &name, openspec_change)
 }
 
 /// FOR-FR-MSQP: `"set factory autonomy (scope, level)"`.
@@ -133,17 +146,6 @@ pub fn load_feature_stories(
     item_id: String,
 ) -> Result<FeatureStories, FactoryError> {
     ops_items::load_stories_impl(&app, &BUFFER, &item_id)
-}
-
-/// FOR-FR-FASX: `"merge factory task (item_id, publication)"`.
-#[project_scope_macros::project_scoped]
-#[project_scope_macros::blocking_command]
-pub fn merge_factory_task(
-    app: AppHandle,
-    item_id: String,
-    publication: MergePublication,
-) -> Result<MergeOutcome, FactoryError> {
-    merge::merge_impl(&app, &BUFFER, &LiveEffects, &item_id, publication)
 }
 
 /// FOR-FR-DBTP: `"preview queue change (change)"`.

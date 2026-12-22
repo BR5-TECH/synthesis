@@ -44,7 +44,7 @@ const stream = (
     id,
     name: id,
     projectKey: "/Users/demo/dev/acme",
-    branch: `synthesis/stream/${id}`,
+    branch: `synthesis-work/stream/${id}`,
     baseBranch: "main",
     baseRevision: "a91bc04",
     worktreePath: `/tmp/${id}`,
@@ -81,7 +81,7 @@ beforeEach(() => {
       return capacity;
     }
     if (command === "list_worktrees_and_branches") {
-      return { worktrees: [], branches: [{ name: "main" }] };
+      return { worktrees: [{ path: "/r", name: "r", branch: "main", isDetached: false, isActive: true }], branches: [{ name: "main" }] };
     }
     if (command === "create_work_stream") return { id: "made" };
     if (command === "start_graduation") return { id: "g-1" };
@@ -261,7 +261,8 @@ describe("a capacity that is not read", () => {
 
 describe("a new stream", () => {
   const chooseNew = async () => {
-    await userEvent.click(screen.getByRole("radio", { name: "New stream" }));
+    await userEvent.click(screen.getByRole("radio", { name: "After current work" }));
+    await screen.findByTestId("graduation-new-stream-branch");
     await userEvent.type(await screen.findByRole("textbox", { name: "Name" }), "fresh");
   };
 

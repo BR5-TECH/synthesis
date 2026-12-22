@@ -11,8 +11,6 @@ import type {
   AgentActivityPage,
   WorkStream,
   WorkStreamSummary,
-  StreamMergePublication,
-  StreamMergeResult,
   StreamUpdateRecord,
   StreamUpdateStrategy,
   EscalationAnswerInput,
@@ -22,6 +20,7 @@ import type {
   GraduationQueue,
   GraduationRun,
   ProofPage,
+  RunPullRequestStatus,
   PrSummaryMode,
   StandingWork,
   GraduationLogCursor,
@@ -43,14 +42,10 @@ import type {
 // with no reconciliation between them.
 
 /**
- * WKS-FR-KDXF / WKS-FR-KCTR: create a stream, or create nothing. A stream is
- * temporary only where the request says so.
+ * WKS-FR-KDXF: create a stream, or create nothing.
  */
-export const createWorkStream = (
-  name: string,
-  baseBranch?: string,
-  temporary = false,
-) => invoke<WorkStream>("create_work_stream", { name, baseBranch, temporary });
+export const createWorkStream = (name: string, baseBranch?: string) =>
+  invoke<WorkStream>("create_work_stream", { name, baseBranch });
 
 /** WKS-FR-SGCM: every live stream of the project, with what each holds. */
 export const listWorkStreams = () =>
@@ -67,21 +62,6 @@ export const dismissRemovedWorkStream = (streamId: string) =>
 /** WKS-FR-SGCM: one stream, or the typed `unknown_stream`. */
 export const getWorkStream = (streamId: string) =>
   invoke<WorkStream>("get_work_stream", { streamId });
-
-/**
- * WKS-FR-GKPX / WKS-FR-QNHF: merge a stream into the branch it was created
- * from.
- *
- * Git merges first. The call answers once that check settles, with one of
- * three kinds: `nothing_to_merge`, `merged` (applied at once, no run) or
- * `conflicted` (handed to a merge run, named by `runId`). It does not wait for
- * the turns of a merge run. What a merge run is doing is read from the run and
- * from the stream's `mergeRun` in the listing, never from this call.
- */
-export const mergeWorkStream = (
-  streamId: string,
-  publication: StreamMergePublication,
-) => invoke<StreamMergeResult>("merge_work_stream", { streamId, publication });
 
 // --- Work stream update (base branch → stream) -----------------------------
 //
@@ -457,3 +437,25 @@ export const unarchiveGraduationRun = (runId: string) =>
  */
 export const readAgentActivity = (runId: string, after?: number) =>
   invoke<AgentActivityPage>("read_agent_activity", { runId, after });
+
+// --- Run pull request (RPR-run-pull-request.md) ---------------------------
+//
+// A stream run ends in a pull request from the stream branch to the run's
+// target branch. The three operations answer with the run's target branch, its
+// pull request and its typed note.
+
+/** RPR-FR-INSP: the target branch, pull request and note of a run. Writes nothing. */
+export const getRunPullRequest = (runId: string) =>
+  invoke<RunPullRequestStatus>("get_run_pull_request", { runId });
+
+/** RPR-FR-ONCM: read the state of the run's pull request now. */
+export const refreshRunPullRequest = (runId: string) =>
+  invoke<RunPullRequestStatus>("refresh_run_pull_request", { runId });
+
+/**
+ * RPR-FR-TPMQ: run the pull request end again for a completed run that holds no
+ * open or merged pull request. The typed refusal `pull_request_not_applicable`
+ * answers any other run.
+ */
+export const createRunPullRequest = (runId: string) =>
+  invoke<RunPullRequestStatus>("create_run_pull_request", { runId });

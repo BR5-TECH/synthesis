@@ -286,7 +286,7 @@ PublicationChoice {               // saved in the attempt and the record (GHP-FR
 - `"publish note to github (note id, title, body, note publication choice)"` → `publish_note_to_github(note_id, title, body, choice)` → `NotePublicationOutcome` (GHP-FR-JGNI). Invoked by `../ui/NIP-note-issue-publication.md`.
 - `"open publication repository issue (url)"` → `open_publication_repository_issue(url)` (GHP-FR-MAMB). Invoked by `../ui/NIP-note-issue-publication.md`.
 
-Every command except `take_publication_metadata_startup_failure` errors with `no_project_open` when no project is open. Every command that takes a `draft_id` errors with `draft_not_found` when it names no draft in the active worktree.
+Every command except `take_publication_metadata_startup_failure` errors with `no_project_open` when no project is open. Every command that takes a `draft_id` errors with `draft_not_found` when it names no draft in the project.
 
 ### Events
 - `"draft publication changed"` — emitted whenever a draft's publication store changes. Payload: `{ draft_id }`. Consumed by `../ui/NAW-new-artifact.md`, `../ui/DFI-draft-information.md`, and `../ui/DRP-drafts-panel.md`.

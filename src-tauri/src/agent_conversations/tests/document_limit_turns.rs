@@ -87,8 +87,10 @@ fn a_compaction_call_reports_no_context() {
             Ok(ScriptedReply::answer("Done.")),
         ],
         // The window holds the comment prompt with its plan tools part
-        // (CVL-FR-JMEP), so the compaction point stays where it is described.
-        Some(19_800),
+        // (CVL-FR-JMEP) and its plan-work section (CVL-FR-NPZB), and the
+        // plan-work tools (CVL-FR-HDQY), so the compaction point stays where it
+        // is described.
+        Some(21_630),
         1,
     );
     // A fragment discussion opens its history with the fragment, which is the

@@ -172,22 +172,16 @@ fn a_run_at_rest_asks_for_no_stop_and_its_discard_does() {
     assert_eq!(stops(&fx), vec![stream.id.clone()]);
 }
 
-// GRD-FR-UESX, GRD-FR-PUFC: a merge run that fails holds its queue no more, so an
+// GRD-FR-UESX, GRD-FR-PUFC: a pull run that fails holds its queue no more, so an
 // idle queue's VM is asked to stop at the failure and not at the discard.
 #[test]
-fn a_merge_run_that_fails_asks_for_a_stop() {
+fn a_pull_run_that_fails_asks_for_a_stop() {
     let fx = quiet();
-    fx.allow_execution();
-    let stream = super::merge_handoff::conflicted_stream(&fx);
-    let (run_id, _) = super::merge_handoff::handed_off(
-        &fx,
-        &stream,
-        crate::streams::StreamMergePublication::Uncommitted,
-    );
+    let (_, run) = super::merge_restart_support::merge_run(&fx);
     fx.app.state::<GraduationState>().set_loop_enabled(false);
-    let run = put(&fx, &fx.reload(&run_id), S::Working);
+    let run = put(&fx, &run, S::Working);
     move_to(&fx, &run, S::Failed);
-    assert_eq!(stops(&fx), vec![stream.id.clone()]);
+    assert_eq!(stops(&fx), vec![run.queue_key()]);
 }
 
 // GRD-FR-UESX, GRD-FR-QCZF: the discard of a held run removes the runs queued

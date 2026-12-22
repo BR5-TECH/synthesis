@@ -27,8 +27,9 @@
 //! (`../tools/EAC-execute-agent-cli.md`), which this module supplies no vendor,
 //! model, effort, credential, or container argument to (GXD-FR-KXXB). It owns
 //! no branch and no working copy — those are `crate::streams`'
-//! (`WKS-work-streams.md`) — and it merges nothing into a base branch, which is
-//! `GRB-graduation-rebase.md`'s and happens at the author's request alone.
+//! (`WKS-work-streams.md`) — and it merges nothing into a base branch: the work of
+//! a stream reaches its target branch through a pull request
+//! (`RPR-run-pull-request.md`).
 
 use crate::project_scope::ProjectStores;
 use std::path::{Path, PathBuf};
@@ -70,6 +71,7 @@ mod permissions;
 pub mod plan_updates;
 mod pr_summary;
 pub mod proof;
+mod pull_request_end;
 mod queue;
 mod read_failure;
 mod record;
@@ -104,9 +106,9 @@ pub use live_turn::{LiveBackend, LiveTurn, PendingPermission, SteeringEntry};
 pub use log_commands::*;
 pub use logs::{GraduationLogIndexes, GraduationLogStream};
 pub use merge_run::{
-    archive_failed_merges, enqueue_merge_run, merge_title, pull_title, reclaim_ended_merge_run,
-    GraduationMergeData, GraduationMergeResult, MergePublished, MergeRestart, MergeRunRequest,
-    PullMergeSubject, PullSource, MERGE_PASS_BUDGET,
+    enqueue_merge_run, pull_title, reclaim_ended_merge_run, update_title, GraduationMergeData,
+    GraduationMergeResult, MergePublished, MergeRestart, MergeRunRequest, PullMergeSubject,
+    PullSource, MERGE_PASS_BUDGET,
 };
 pub(crate) use merge_run::{log_merge_boundary, MergeBoundary};
 pub use observability::{
@@ -115,9 +117,10 @@ pub use observability::{
 };
 pub use permissions::*;
 pub use pr_summary::*;
+pub use pull_request_end::*;
 pub use queue::{
-    agent_work_run_on_stream, draft_graduation, draft_graduation_stands, holder_of_queue,
-    latest_run_for, live_run_on_worktree, load_queue, merge_runs_by_stream, next_eligible,
+    agent_work_run_on_stream, any_run_active, draft_graduation, draft_graduation_stands,
+    holder_of_queue, latest_run_for, live_run_on_worktree, load_queue, next_eligible,
     position_in_queue, project_queue, queue_of, queued_counts_by_stream,
     require_no_running_graduation, require_unlocked_draft, slot_holders, streams_with_runs,
 };

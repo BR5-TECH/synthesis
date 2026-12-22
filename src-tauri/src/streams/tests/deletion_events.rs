@@ -69,14 +69,12 @@ fn a_refused_deletion_emits_nothing() {
     assert_eq!(count.load(Ordering::SeqCst), 0);
 }
 
-// WKS-FR-EIBC / `WSS-work-stream-selector.md` WSS-FR-UFZP: a merge left
-// uncommitted moves no branch, so the stream still counts as unmerged, and
-// only `force` removes it.
+// WKS-FR-EIBC: a stream whose pull request has not merged still counts as
+// unmerged, and only `force` removes it.
 #[test]
-fn force_deletes_a_stream_whose_merge_was_left_uncommitted() {
+fn force_deletes_a_stream_whose_commits_the_base_does_not_hold() {
     let fx = Fixture::new();
     let stream = stream_ahead(&fx, "merged-loose");
-    merge(&fx, &stream.id, StreamMergePublication::Uncommitted).expect("merged");
 
     let refusal =
         delete_work_stream(fx.app.clone(), stream.id.clone(), false, false, Default::default())

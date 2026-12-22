@@ -27,14 +27,23 @@ pub fn start_one<R: Runtime>(
     snapshot: &Snapshot,
     item_id: &str,
 ) -> Result<String, FactoryError> {
-    let item = snapshot.plan.item(item_id).ok_or_else(FactoryError::unknown_item)?;
-    let change_request = change_request_of(item, snapshot.plan.state(item_id), &snapshot.store)
-        .ok_or_else(|| {
-            FactoryError::new(
-                crate::factory::error::ERR_NO_CHANGE_REQUEST,
-                "The item has no change request.",
-            )
-        })?;
+    // FOR-FR-AIUJ: an ad-hoc item starts as a task does. Its change request is
+    // its draft, and its `openspec_change` is the change name of the run.
+    let adhoc = snapshot.store.adhoc_item(item_id);
+    let change_request = match adhoc {
+        Some(a) => Some(ChangeRequestRef::Draft { draft_id: a.draft_id.clone() }),
+        None => {
+            let item = snapshot.plan.item(item_id).ok_or_else(FactoryError::unknown_item)?;
+            change_request_of(item, snapshot.plan.state(item_id), &snapshot.store)
+        }
+    }
+    .ok_or_else(|| {
+        FactoryError::new(
+            crate::factory::error::ERR_NO_CHANGE_REQUEST,
+            "The item has no change request.",
+        )
+    })?;
+    let adhoc_change = adhoc.and_then(|a| a.openspec_change.as_deref());
     let current = super::store::load(&snapshot.home)?;
     let reuse = current
         .task(item_id)
@@ -49,6 +58,7 @@ pub fn start_one<R: Runtime>(
                 record.stream_id = Some(branch.stream_id.clone());
                 record.branch = Some(branch.branch.clone());
                 record.merged = false;
+                record.pull_request = None;
                 Ok(())
             })?;
             branch.stream_id
@@ -56,7 +66,7 @@ pub fn start_one<R: Runtime>(
     };
     let run_id = match &change_request {
         ChangeRequestRef::Draft { draft_id } => {
-            effects.start_draft_run(app, draft_id, &stream_id)?
+            effects.start_draft_run(app, draft_id, &stream_id, adhoc_change)?
         }
         ChangeRequestRef::Openspec { change } => {
             effects.start_change_run(app, &stream_id, change)?

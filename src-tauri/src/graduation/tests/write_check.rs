@@ -55,12 +55,6 @@ fn a_start_on_an_unconfirmed_main_branch_enqueues_nothing() {
         "{refused}"
     );
     assert_eq!(fx.queued_runs(), 0, "a refused start made no run");
-    let root = crate::fs::RootFs::for_root(fx.root());
-    let started =
-        crate::storage_floor::commit::pending_events(&root).into_iter().any(|(id, e, _)| {
-            id == draft && e == crate::storage_floor::commit::DraftEvent::GraduationStarted
-        });
-    assert!(!started, "a refused start asks for no commit");
 
     fx.confirm_main_write();
     assert!(start().is_ok(), "the confirmed branch takes the start");
@@ -244,6 +238,6 @@ fn a_revert_after_a_relaunch_runs_no_check() {
 
     assert_eq!(reverted.reverts.len(), 1);
     assert_eq!(reverted.reverts[0].branch, main);
-    let tip = super::merge_handoff::tip(&fx.repo(), &main).to_string();
+    let tip = super::git_support::tip(&fx.repo(), &main).to_string();
     assert_eq!(reverted.reverts[0].commit, tip, "the revert commit is on {main}");
 }

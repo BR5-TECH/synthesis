@@ -3,8 +3,7 @@
 //! (FOR-FR-XJBO), and of done work outside the Factory (FOR-FR-AZFH), with a
 //! fake seam (`FOR-factory-orchestrator.md`).
 
-use super::merge::merge_impl;
-use super::model::{AutonomyScope, Hold, ItemStatus, MergePublication, PauseReason, Refused};
+use super::model::{AutonomyScope, Hold, ItemStatus, PauseReason, Refused};
 use super::ops_control::{get_state_impl, pause_impl, set_autonomy_impl};
 use super::ops_items::{approve_impl, link_change_request_impl};
 use super::recompute::recompute_impl;
@@ -14,11 +13,9 @@ use super::tests_fake::{flow_harness, FakeEffects};
 use crate::delivery::github::tests::fake::{issue, Harness};
 use crate::factory::hld::ChangeRequestRef;
 use crate::factory::spend::model::{SpendLimit, SpendScope};
-use crate::factory::FactoryError;
 use crate::graduation::GraduationRunState as S;
 use crate::logging::BUFFER;
 use crate::project_settings::factory_settings::AutonomyLevel;
-use crate::streams::StreamMergeResult;
 
 fn rev(h: &Harness, fx: &FakeEffects) -> String {
     get_state_impl(&h.handle(), &BUFFER, fx).unwrap().plan_revision
@@ -183,7 +180,7 @@ fn one_pass_starts_each_ready_item() {
 // completed run makes no merge. After the author merges, the next pass starts
 // the item that waited on the merged one.
 #[test]
-fn next_gate_stops_at_the_merge_and_goes_on_after_it() {
+fn next_gate_stops_at_the_pull_request_and_goes_on_after_its_merge() {
     let h = flow_harness();
     let fx = FakeEffects::default();
     ready(&h, &fx);
@@ -194,15 +191,11 @@ fn next_gate_stops_at_the_merge_and_goes_on_after_it() {
     assert_eq!(status(&h, &fx, "t1"), ItemStatus::Running);
     fx.set_run("run-1", S::Completed);
     recompute_impl(&app, &BUFFER, &fx);
-    assert!(!fx.calls().iter().any(|c| c.starts_with("merge ")), "no merge by itself");
+    assert!(!fx.calls().iter().any(|c| c.starts_with("remove ")), "nothing merged by itself");
     assert_eq!(status(&h, &fx, "t1"), ItemStatus::AwaitingMerge);
     assert_eq!(status(&h, &fx, "t2"), ItemStatus::Waiting);
-    *fx.merge.lock().unwrap() = Some(Ok::<_, FactoryError>(StreamMergeResult::Merged {
-        merged_paths: vec![],
-        commit: Some("abc".into()),
-        archived: vec![],
-    }));
-    merge_impl(&app, &BUFFER, &fx, "t1", MergePublication::Commit).unwrap();
+    fx.runs.lock().unwrap().get_mut("run-1").unwrap().pull_request =
+        Some(super::tests_start::pull_request_in(crate::graduation::PullRequestState::Merged));
     recompute_impl(&app, &BUFFER, &fx);
     assert!(fx.calls().iter().any(|c| c.starts_with("change c-t2 on")), "{:?}", fx.calls());
     assert_eq!(status(&h, &fx, "t2"), ItemStatus::Running);

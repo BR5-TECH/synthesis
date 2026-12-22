@@ -121,11 +121,11 @@ describe("the words of the Create a PR window", () => {
           { name: "main", kind: "local", isCurrent: true },
           { name: "origin/main", kind: "remote", isCurrent: false },
           { name: "origin/HEAD", kind: "remote", isCurrent: false },
-          { name: "origin/synthesis/stream/x", kind: "remote", isCurrent: false },
+          { name: "origin/synthesis-work/stream/x", kind: "remote", isCurrent: false },
           { name: "feature", kind: "local", isCurrent: false },
         ],
         "feature",
       ),
-    ).toEqual(["main", "synthesis/stream/x"]);
+    ).toEqual(["main", "synthesis-work/stream/x"]);
   });
 });

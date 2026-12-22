@@ -26,6 +26,8 @@ pub fn carry_assignments(
     source: &crate::fs::RootFs,
     target: &crate::fs::RootFs,
 ) -> fsa::FsResult<Carried> {
+    // SBS-FR-MJRC: the file is in the synthesis root, which every worktree shares.
+    let (source, target) = (&source.synthesis_root(), &target.synthesis_root());
     let source_path = library_toml_path(source);
     let target_path = library_toml_path(target);
     let wanted = match source.read_bytes(&source_path) {

@@ -14,9 +14,10 @@ The backend of the decision inbox: one list of everything in the Factory that wa
 3. **DIB-FR-IJDO** A **failed run** item exists for each item in `failed` (per `FOR-factory-orchestrator.md` FOR-FR-BMDX). It names the run, the item, and the count of items that wait on that item.
 4. **DIB-FR-NVLC** A **cost gate** item exists while the Factory is paused with the reason `cost_gate` (per `SPL-spend-and-limits.md`). It names each scope whose limit is reached.
 5. **DIB-FR-OSKZ** A **feature** item exists for each plan proposal of `MPR-map-plan-proposals.md` that holds a waiting row. It also exists for each milestone that holds a feature in the approval state `proposed` or `scope_changed`, and names those features.
-6. **DIB-FR-UJNE** A **change request** item exists for each feature that holds a task or a defect with a change request in the approval state `proposed` or `scope_changed`. It names those items.
+6. **DIB-FR-UJNE** A **change request** item exists for each feature that holds a task or a defect with a change request in the approval state `proposed` or `scope_changed`. It names those items. An ad-hoc item makes no change request item.
 7. **DIB-FR-WLAM** A **batch start** item exists for each milestone that holds a `ready` item whose autonomy level is `step` or `batch`. It names those items. A `ready` item at the level `next_gate` makes no item, because the orchestrator starts it.
-8. **DIB-FR-OVFP** A **merge** item exists for each item in `awaiting_merge`. It names the run, and carries `review_verdict`, `review_count`, and `proof_attached` from the run record (per `POD-proof-of-delivery.md`). Items of other kinds leave these three fields out.
+7. **DIB-FR-HNCP** An item delivered outside the Factory (per `FOR-factory-orchestrator.md` FOR-FR-DQWM) makes no feature item, no change request item, and no batch start item, and no such item names it.
+8. **DIB-FR-OVFP** A **merge** item exists for each item in `awaiting_merge`: an item that waits for the pull request of its latest run to merge. It names the run, and carries `review_verdict`, `review_count`, `proof_attached` (per `POD-proof-of-delivery.md`), and `pull_request_state` (`open`, `closed`, or null) from the run record. Items of other kinds leave these fields out.
 9. **DIB-FR-EIXK** An **HLD hunk** item exists for each proposal of `../tools/PPC-propose-prompt-changes-tool.md` to an HLD file that holds a hunk that waits for a decision. It names the file and the count of such hunks.
 10. **DIB-FR-HEOW** A **queue proposal** item exists for each queue proposal of `FOR-factory-orchestrator.md` FOR-FR-STSU. It names the agent and the change.
 11. **DIB-FR-VTNS** One **HLD gaps** item exists while the gap analysis of `HLI-hld-index.md` HLI-FR-KMWT holds an unplanned feature or a feature changed since planned. It names both counts. It is a reminder and blocks nothing.
@@ -46,7 +47,7 @@ InboxItem {
                      // | "hld_gaps" | "agent_note"
   group,             // "blocks_work" | "approvals" | "merges" | "reminders"
   title,             // the name of the item, the feature, the milestone, or the file it is about
-  item_id,           // plan item id, or null
+  item_id,           // plan item id or ad-hoc item id, or null
   item_ids,          // the items it names, or empty
   feature_ids,       // HLD feature ids that those items cite
   run_id,            // or null

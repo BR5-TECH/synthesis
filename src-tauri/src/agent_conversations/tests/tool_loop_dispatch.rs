@@ -66,17 +66,14 @@ fn each_origin_kind_is_offered_the_nine_and_at_most_one_proposal_tool() {
 
 /// CVL-FR-08: the names one origin kind is offered, in the order
 /// `conversation_tools` pushes them — the nine, then the discussion tool where
-/// the origin is a discussion, then the proposal tool its store decides.
+/// the origin is a discussion, then the proposal tool its store decides, and
+/// last the plan-work tools of every origin (CVL-FR-HDQY).
 fn expected_tools(is_discussion: bool, proposal: Option<&'static str>) -> Vec<&'static str> {
     let mut names: Vec<&'static str> = EXPECTED_TOOLS.to_vec();
     if is_discussion {
         names.push(DISCUSSION_ONLY_TOOL);
     }
     names.extend(proposal);
-    // CVL-FR-08 / PND-FR-YFES: a draft turn is also offered the new-draft tool.
-    if proposal == Some(DRAFT_ONLY_TOOL) {
-        names.push(crate::tools::propose_new_draft::NAME);
-    }
     // CVL-FR-08 / PDM-FR-ZXQE: a draft turn and an artifact turn are also
     // offered the diagram tool, after the proposal tool of their store.
     if proposal.is_some() {
@@ -91,6 +88,9 @@ fn expected_tools(is_discussion: bool, proposal: Option<&'static str>) -> Vec<&'
             crate::tools::decide_prompt_changes::NAME
         }
     }));
+    // CVL-FR-HDQY / PND-FR-YFES: every turn is offered the two HLD read tools
+    // and the new-draft tool, after the tools of its store.
+    names.extend(PLAN_WORK_TAIL);
     names
 }
 

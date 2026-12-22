@@ -89,7 +89,7 @@ impl Fixture {
     /// The pair a conversation-bound tool holds: one temporary directory
     /// serving as both the worktree and the repository machine store.
     fn roots(&self) -> crate::agent_conversations::OwnedRoots {
-        crate::agent_conversations::OwnedRoots { worktree: self.root(), store: self.root() }
+        crate::agent_conversations::OwnedRoots::new(self.root(), self.root())
     }
 
     fn origin(&self) -> ConversationOrigin {
@@ -213,7 +213,7 @@ fn definition_is_identical_across_turns_agents_and_conversations() {
     let other = {
         AskUserCommentTool::new(
             two.handle(),
-            crate::agent_conversations::OwnedRoots { worktree: two.root(), store: two.root() },
+            crate::agent_conversations::OwnedRoots::new(two.root(), two.root()),
             ConversationOrigin::stub_draft("t-9", "d-9", false),
             Participant::Agent {
                 agent_id: "agent-2".into(),
@@ -501,7 +501,7 @@ fn an_append_that_fails_otherwise_is_a_retryable_other() {
     // every append failure that is not a resolution.
     let tool = AskUserCommentTool::new(
         fixture.handle(),
-        crate::agent_conversations::OwnedRoots { worktree: fixture.root(), store: fixture.root() },
+        crate::agent_conversations::OwnedRoots::new(fixture.root(), fixture.root()),
         ConversationOrigin::stub_artifact("thread-that-is-not-there", "a.md", true),
         agent(),
         Arc::clone(&fixture.asked),
@@ -533,7 +533,7 @@ fn with_no_project_open_the_shared_refusal_is_produced() {
     let closed = closed_project();
     let tool = AskUserCommentTool::new(
         closed.handle().clone(),
-        crate::agent_conversations::OwnedRoots { worktree: fixture.root(), store: fixture.root() },
+        crate::agent_conversations::OwnedRoots::new(fixture.root(), fixture.root()),
         fixture.origin(),
         agent(),
         Arc::clone(&fixture.asked),
@@ -579,14 +579,14 @@ fn two_turns_hold_their_own_instances_and_neither_sees_the_other() {
 
     let arch = AskUserCommentTool::new(
         fixture.handle(),
-        crate::agent_conversations::OwnedRoots { worktree: fixture.root(), store: fixture.root() },
+        crate::agent_conversations::OwnedRoots::new(fixture.root(), fixture.root()),
         fixture.origin(),
         agent(),
         Arc::clone(&arch_asked),
     );
     let sec = AskUserCommentTool::new(
         fixture.handle(),
-        crate::agent_conversations::OwnedRoots { worktree: fixture.root(), store: fixture.root() },
+        crate::agent_conversations::OwnedRoots::new(fixture.root(), fixture.root()),
         fixture.origin(),
         Participant::Agent {
             agent_id: "agent-2".into(),

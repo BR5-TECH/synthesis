@@ -93,7 +93,7 @@ impl Fixture {
     /// The pair a conversation-bound tool holds: one temporary directory
     /// serving as both the worktree and the repository machine store.
     fn roots(&self) -> crate::agent_conversations::OwnedRoots {
-        crate::agent_conversations::OwnedRoots { worktree: self.root(), store: self.root() }
+        crate::agent_conversations::OwnedRoots::new(self.root(), self.root())
     }
 
     fn origin(&self) -> ConversationOrigin {
@@ -580,10 +580,10 @@ fn with_no_project_open_it_gives_the_shared_refusal() {
     let elsewhere = TempDir::new().expect("tempdir");
     let tool = ProposeDraftChangesTool::new(
         closed.handle().clone(),
-        crate::agent_conversations::OwnedRoots {
-            worktree: crate::fs::RootFs::for_root(elsewhere.path()),
-            store: crate::fs::RootFs::for_root(elsewhere.path()),
-        },
+        crate::agent_conversations::OwnedRoots::new(
+            crate::fs::RootFs::for_root(elsewhere.path()),
+            crate::fs::RootFs::for_root(elsewhere.path()),
+        ),
         ConversationOrigin::stub_draft("t", "d", false),
         agent(),
         Arc::new(AtomicBool::new(false)),

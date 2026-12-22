@@ -329,7 +329,7 @@ fn an_invalid_branch_name_is_never_sent_to_github() {
     assert!(github.paths().iter().all(|path| !path.contains("a..b")));
 }
 
-// DRS-FR-MIYJ: the background check reads only the session and the local
+// GTC-FR-TTSV: the background check reads only the session and the local
 // repository, and holds the default branch until it is confirmed.
 #[test]
 fn the_background_check_holds_an_unconfirmed_default_branch() {

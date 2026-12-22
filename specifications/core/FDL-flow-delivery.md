@@ -8,7 +8,7 @@ The backend that tells the architect how far along a delivery plan is. It reads 
 ## Functional requirements
 1. **FDL-FR-AZQM** `load_flow_delivery_state(body)` first validates the body (per `FGV-flow-graph-validation.md` FGV-FR-02). A body with violations returns `flow_invalid` with the report and no state. An empty body returns an empty list.
 2. **FDL-FR-TTZZ** A leaf item's **draft** is the draft its `draftId` names. A leaf of a GitHub plan with no `draftId` takes the GitHub-shadow draft whose issue link has the host, owner, repository, and number of the leaf's issue (per `DRS-draft-storage.md` DRS-FR-XDWS). Otherwise it has no draft.
-3. **FDL-FR-BRAQ** A `draftId` that names no draft in the active worktree gives the item no draft and sets its `draft_missing` flag. The state of FDL-FR-VGZI is then taken as if the item had no `draftId`.
+3. **FDL-FR-BRAQ** A `draftId` that names no draft in the project gives the item no draft and sets its `draft_missing` flag. The state of FDL-FR-VGZI is then taken as if the item had no `draftId`.
 4. **FDL-FR-VGZI** A leaf item's state is: `not_started` with no draft; `dropped` when the draft is `archived`; `done` when the draft is `graduated`; `in_progress` when the draft's most recent run is not `completed`, `discarded`, or `failed`; and `drafting` in every other case.
 5. **FDL-FR-RMYL** A leaf item with a draft reports the draft's id, name, and status, and the id and state of the draft's most recent graduation run, or no run (per `DRS-draft-storage.md` DRS-FR-18).
 6. **FDL-FR-KWMT** A **work item** is a leaf item, or a container item that holds no item. A container that holds no item takes its state by the rules of a leaf with no draft (FDL-FR-VGZI, FDL-FR-YIAZ, FDL-FR-WPSZ).

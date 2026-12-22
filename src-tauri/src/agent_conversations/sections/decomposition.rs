@@ -32,7 +32,7 @@ pub(in crate::agent_conversations) fn new_draft_reads(
     if !has_reference {
         return NewDraftReads::new();
     }
-    crate::new_draft_proposals::list_impl(roots.worktree, draft_id)
+    crate::new_draft_proposals::list_impl(roots.synthesis, draft_id)
         .unwrap_or_default()
         .into_iter()
         .map(|p| (p.id.clone(), p))
@@ -116,11 +116,11 @@ pub(in crate::agent_conversations) fn decomposition_text_within(
         return None;
     };
     let (all, body) =
-        crate::new_draft_proposals::read_new_draft_proposals(roots.worktree, draft_id)?;
+        crate::new_draft_proposals::read_new_draft_proposals(roots.synthesis, draft_id)?;
     // AGC-FR-TIGM: the id of the decomposition and whether it is confirmed,
     // so the agent can confirm it on the author's instruction (DDC-FR-VEKP).
     let set_id = all.first().map(|p| p.set_id.as_str()).unwrap_or_default();
-    let confirmed = crate::drafts::read_draft_record(roots.worktree, draft_id)
+    let confirmed = crate::drafts::read_draft_record(roots.synthesis, draft_id)
         .map(|record| record.superseded.is_some())
         .unwrap_or(false);
     let status = if confirmed { "confirmed" } else { "not confirmed" };

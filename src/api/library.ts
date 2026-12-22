@@ -178,8 +178,8 @@ export const createTypedFile = (args: {
 
 // --- Artifact contents (artifacts.rs) -------------------------------------
 
-export const loadArtifactContentsById = (id: string) =>
-  invoke<ArtifactContents>("load_artifact_contents_by_id", { id });
+export const loadArtifactContentsById = (id: string, streamId?: string) =>
+  invoke<ArtifactContents>("load_artifact_contents_by_id", streamId ? { id, streamId } : { id });
 
 /**
  * PST-FR-08 / PST-FR-24: the stable key plus the routing hint for an id the UI
@@ -189,8 +189,11 @@ export const loadArtifactContentsById = (id: string) =>
 export const openArtifactById = (id: string) =>
   invoke<OpenedArtifact>("open_artifact_by_id", { id });
 
-export const saveArtifactContents = (id: string, body: string) =>
-  invoke<SaveResult>("save_artifact_contents", { id, body });
+export const saveArtifactContents = (id: string, body: string, streamId?: string) =>
+  invoke<SaveResult>(
+    "save_artifact_contents",
+    streamId ? { id, body, streamId } : { id, body },
+  );
 
 /**
  * FGV-FR-02: judge a body against the Flow schema and the graph's structural

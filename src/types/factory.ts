@@ -31,7 +31,8 @@ export type FactoryItemStatus =
   | "merged"
   | "dropped";
 
-export type FactoryItemKind = "feature" | "task" | "defect";
+/** FOR-FR-VSBY: `adhoc` is an item that the author adds with no plan item. Its id is `AH-<n>`. */
+export type FactoryItemKind = "feature" | "task" | "defect" | "adhoc";
 
 /** FOR-FR-VZGN: the change request of a task or a defect. */
 export type ChangeRequestRef =
@@ -45,6 +46,8 @@ export type FactoryProfileRole = "implementation" | "review";
 export interface FactoryItem {
   itemId: string;
   kind: FactoryItemKind;
+  /** FOR-FR-VSBY: the name of an ad-hoc item. Null for a plan item. Absent from an older backend's answer. */
+  name?: string | null;
   approval: FactoryApproval;
   approvedAt: string | null;
   changeRequest: ChangeRequestRef | null;
@@ -58,6 +61,8 @@ export interface FactoryItem {
   /** HLD feature ids the item cites, its own or its feature's. */
   hld: string[];
   offHld: boolean;
+  /** FOR-FR-DQWM: GitHub reports the item as done, so it is not work of the Factory. */
+  deliveredOutside: boolean;
   /** The effective autonomy level. */
   level: FactoryLevel;
   profiles: { implementation: string | null; review: string | null };
@@ -76,6 +81,8 @@ export interface FactoryLatestRun {
   pass: number;
   phase: FactoryRunPhase;
   proof: "attached" | "missing" | null;
+  /** FOR-FR-YIZH: the state of the pull request of the run (RPR-FR-AWLL), or null where it has none. */
+  pullRequest?: "open" | "merged" | "closed" | null;
 }
 
 /** FOR-FR-QJMR: who paused new runs. */
@@ -164,28 +171,6 @@ export interface QueuePreview {
   approvalsReset: string[];
 }
 
-/**
- * FOR-FR-CIIC / MGD-FR-XSUG: one main branch write of a merge, in the order of
- * the merge. A merge of no submodule has one entry.
- */
-export interface MergeWrite {
-  /** The project-relative root of the repository. `""` is the main repository. */
-  repository: string;
-  branch: string;
-  /** The count of changed files, where known. */
-  files: number | null;
-  state: "pending" | "merged" | "failed";
-  /** Why the write failed, in words. */
-  reason: string | null;
-}
-
-export type MergeOutcome =
-  | { result: "merged"; commit: string; writes: MergeWrite[] }
-  | { result: "conflicted"; mergeRunId: string; writes: MergeWrite[] }
-  | { result: "nothing_to_merge"; writes: MergeWrite[] };
-
-export type MergePublication = "commit" | "uncommitted";
-
 /** FOR-FR-EXVF. */
 export interface FeatureStories {
   text: string;
@@ -249,6 +234,8 @@ export interface InboxItem {
   reviewCount?: number | null;
   /** DIB-FR-OVFP / POD-FR-IRCO: on a merge item alone, whether the proof of delivery is saved. */
   proofAttached?: boolean | null;
+  /** DIB-FR-OVFP: on a merge item alone, the state of the pull request of the latest run. Null where it has none. */
+  pullRequestState?: "open" | "closed" | null;
   /**
    * DIB-FR-VRDP: RFC 3339 UTC. On a run question alone, the instant at which
    * the wait of the agent that asked ends, while it waits. Otherwise `null`.
@@ -325,9 +312,7 @@ export interface FactoryError {
   message: string;
   key?: string;
   report?: FlowValidationReport;
-  /** FOR-FR-CIIC: the writes of a merge refusal. */
-  writes?: MergeWrite[];
-  /** FOR-FR-UXLQ: on `main_branch_write_unconfirmed`, the guard of the branch that needs the confirmation. */
+  /** MBW-FR-YSMC: on `main_branch_write_unconfirmed`, the guard of the branch that needs the confirmation. */
   guard?: BranchWriteGuard | null;
 }
 

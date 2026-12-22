@@ -177,6 +177,16 @@ describe("the change request model", () => {
     expect(nextToApprove([item("a", "task")], "a")).toBeNull();
   });
 
+  it("CRA-FR-FNIK, FOR-FR-RBYU: a row that GitHub reports as done is not the next to approve", () => {
+    const rows: FactoryItem[] = [
+      item("a", "task", { approval: "proposed" }),
+      item("b", "task", { approval: "proposed", deliveredOutside: true }),
+      item("c", "task", { approval: "proposed" }),
+    ];
+    expect(nextToApprove(rows, "a")).toBe("c");
+    expect(nextToApprove([item("b", "task", { approval: "proposed", deliveredOutside: true })], null)).toBeNull();
+  });
+
   it("CRA-FR-BMKK, CRA-FR-BMYQ, CRA-FR-XXEZ: place, kind, and refusal words", () => {
     expect(crPath({ kind: "draft", draftId: "d1" })).toBe(".synthesis/drafts/d1");
     expect(crPath({ kind: "openspec", change: "add-x" })).toBe("openspec/changes/add-x");
@@ -239,7 +249,7 @@ describe("the run tab model", () => {
     expect(railBadge(makeRun("r", "reviewing"), null)).toBe("reviewing");
     expect(railBadge(makeRun("r", "proving"), null)).toBe("proving");
     expect(railBadge(makeRun("r", "failed"), null)).toBe("failed");
-    expect(railBadge(makeRun("r", "working"), item("t", "task", { status: "awaiting_merge" }))).toBe("merge");
+    expect(railBadge(makeRun("r", "working"), item("t", "task", { status: "awaiting_merge" }))).toBe("pull request");
     expect(railBadge(makeRun("r", "working"), null)).toBe("working");
   });
 
@@ -261,6 +271,19 @@ describe("the run tab model", () => {
       "waits for T1",
       "paused by the cost limit",
     ]);
+  });
+
+  it("FRT-FR-AHWO: the rail lists the run of an ad-hoc item in the rail of each milestone", () => {
+    const state = factoryState({
+      items: [item("AH-1", "adhoc", { runs: ["r1"], status: "running", name: "Fix" }), item("t1", "task", { runs: ["r2"], status: "running" })],
+      order: ["AH-1", "t1"],
+    });
+    const runs = new Map([
+      ["r1", makeRun("r1", "working")],
+      ["r2", makeRun("r2", "working")],
+    ]);
+    expect(railRows(state, plan(), "m2", runs, null).map((r) => r.run.id)).toEqual(["r1"]);
+    expect(railRows(state, plan(), "m1", runs, null).map((r) => r.run.id)).toEqual(["r1", "r2"]);
   });
 
   it("FRT-FR-VESF, FRT-FR-BJFY, FRT-FR-PZXM: failure, label, and headline", () => {

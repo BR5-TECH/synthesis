@@ -1,0 +1,10 @@
+/* The pull request lines of a stream row and of a run (RPR-FR-AWLL). */
+.stream-select__pull-request,
+.graduation__pull-request {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  font-size: var(--fs-ui-md);
+  color: var(--fg-2);
+}

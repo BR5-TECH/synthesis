@@ -1,4 +1,4 @@
-//! The merge notice of a stream merge whose archive step the CLI refused for
+//! The notice of a pull request end whose archive step the CLI refused for
 //! the content of a change (`OFP-openspec-failure-policy.md` OFP-FR-ETEN
 //! through OFP-FR-HMED, OFP-FR-IJYA), with the OpenSpec CLI faked and the
 //! repair run started on the production path.
@@ -63,7 +63,7 @@ pub(super) fn rework_runs(fx: &Fixture) -> Vec<GraduationRun> {
 
 // OFP-FR-ETEN, OFP-FR-EJPE, OFP-FR-XQDY, OFP-FR-FAHB, OFP-FR-HVHV,
 // OFP-FR-MQGG, OFP-FR-QLQJ, OFP-FR-ZDEE, OFP-FR-NJSO, OAR-FR-EUXZ,
-// OCR-FR-TWDK, WKS-FR-YTJY: an archive refused with a repair cause refuses
+// OCR-FR-TWDK: an archive refused with a repair cause refuses
 // the merge with `archive_failed` as an object, opens one discussion as the
 // Synthesis participant whose first comment is the notice text and the
 // diagnostics, starts one rework run in that thread with that text as its
@@ -100,7 +100,7 @@ fn a_repair_cause_opens_a_notice_and_starts_a_repair_run() {
     );
     assert_eq!(first.body, expected);
     assert!(first.body.starts_with(
-        "The stream merge could not archive the OpenSpec change \"add-logout\" (archive_spec_update_failed). Change the deltas of \"add-logout\""
+        "The pull request end could not archive the OpenSpec change \"add-logout\" (archive_spec_update_failed). Change the deltas of \"add-logout\""
     ));
 
     let runs = rework_runs(&fx);
@@ -162,7 +162,7 @@ fn assert_no_notice_text_logged() {
     for needle in [
         "Session Expiration",
         "Use ADDED",
-        "The stream merge could not archive",
+        "The pull request end could not archive",
         "Change the deltas",
         "The OpenSpec CLI reported",
     ] {
@@ -262,7 +262,7 @@ fn another_content_refusal_posts_a_notice_and_starts_no_run() {
     assert_eq!(failure.repair_refusal, None);
     let body = &discussions(&fx, &stream)[0].comments[0].body;
     assert!(
-        body.contains("(archive_target_exists). Nothing was merged. The OpenSpec CLI reported:")
+        body.contains("(archive_target_exists). Nothing was archived. The OpenSpec CLI reported:")
     );
     assert!(rework_runs(&fx).is_empty());
 
@@ -314,12 +314,8 @@ fn a_transient_archive_that_succeeds_on_the_second_try_merges() {
             Box::new(Archive::Succeed),
         ),
     );
-    fx.app.state::<GraduationState>().set_loop_enabled(false);
-    let merged =
-        crate::streams::merge_work_stream_blocking(&fx.app, &stream.id, commit_publication());
-    fx.app.state::<GraduationState>().set_loop_enabled(true);
-    let merged = merged.expect("the merge goes on");
-    assert!(matches!(merged, crate::streams::StreamMergeResult::Merged { .. }), "{merged:?}");
+    let archived = archive(&fx, &stream).expect("the end goes on");
+    assert_eq!(archived.len(), 1);
     assert_eq!(runner.archive_calls().len(), 2);
 }
 
@@ -358,11 +354,7 @@ fn the_notice_record_moves_with_the_change_at_its_archive() {
         .is_some());
 
     runner.inner.set("instructions", Ok(crate::openspec::tests::ok(ALL_DONE)));
-    fx.app.state::<GraduationState>().set_loop_enabled(false);
-    let merged =
-        crate::streams::merge_work_stream_blocking(&fx.app, &stream.id, commit_publication());
-    fx.app.state::<GraduationState>().set_loop_enabled(true);
-    merged.expect("the merge goes on");
+    archive(&fx, &stream).expect("the end goes on");
     assert!(crate::openspec_archive::read_notice_record(&records_store(&fx), &stream.id, CHANGE)
         .is_none());
     let moved = records_store(&fx)

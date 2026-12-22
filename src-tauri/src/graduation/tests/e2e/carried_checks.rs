@@ -9,9 +9,10 @@
 //! What a turn edits after a check in the same turn is the agent's to say
 //! (GRL-FR-SQWB).
 
-use super::merge_arrange::{as_one_commit, conflicted_merge};
+use super::pull_journeys::a_pull;
 use super::scenario::{Scenario, Setting, TurnScript as Script};
 use super::script::{check_carried, check_failed, check_passed, check_waived};
+use crate::git::PullStrategy;
 use crate::graduation::{GraduationRunState, ReviewSeverity};
 use serde_json::json;
 
@@ -90,17 +91,15 @@ fn the_answer_of_an_escalation_carries_every_check() {
         .expect_committed_paths(&["src/panel.ts"]);
 }
 
-// GRL-FR-KYYW, GTE-FR-QMVR: the same holds for a merge run.
+// GRL-FR-KYYW, GTE-FR-QMVR: the same holds for a pull run.
 #[test]
 fn a_merge_turn_that_takes_an_answer_carries_every_check() {
-    conflicted_merge("merge answer carries the checks")
-        .with_merge(as_one_commit())
-        .merge_work_turn(
-            Script::escalates(&["May the tmux tests fail?"])
-                .writes("README.md", "both sides\n")
-                .writes(REPORT, "tests: 100\n"),
-        )
+    a_pull("merge answer carries the checks")
         .run()
+        .pulling_a_conflict(PullStrategy::Merge)
+        .driving_the_merge(vec![Script::escalates(&["May the tmux tests fail?"])
+            .writes("pull.md", "both sides\n")
+            .writes(REPORT, "tests: 100\n")])
         .expect_state(GraduationRunState::AwaitingAuthor)
         .answered(
             &["Yes, they may fail."],

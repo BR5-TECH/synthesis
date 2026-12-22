@@ -1,10 +1,8 @@
 //! Landings: where the work of a completed run stands on a branch
-//! (`GRD-graduation.md` GRD-FR-PXQN, GRD-FR-UXXF, GRD-FR-BHFP;
-//! `WKS-work-streams.md` WKS-FR-JXPV).
+//! (`GRD-graduation.md` GRD-FR-PXQN, GRD-FR-BHFP).
 //!
 //! A landing names a branch and a commit that branch must reach. A direct run
-//! records one on its pinned branch when it completes. A stream run records one
-//! on the base branch when its stream merges into that branch. The list of the
+//! records one on its pinned branch when it completes. The list of the
 //! completed runs of a branch reads these landings against the branch tip, so a
 //! run whose landing commit the branch does not reach any more is not listed.
 //! A run with a revert commit that the branch reaches is not listed either
@@ -12,7 +10,6 @@
 
 use super::*;
 use crate::project_scope::context::JoinLogged;
-use crate::project_scope::ProjectStores;
 
 /// GRD-FR-PXQN: the work of a completed run is on a branch.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,86 +134,6 @@ pub(super) fn log_revert_refusal<R: tauri::Runtime>(
         "graduation run revert refused",
         log_fields! { "run_id" => run_id.to_string(), "code" => code },
     );
-}
-
-/// GRD-FR-UXXF / WKS-FR-JXPV: a stream merged into `base_branch` at `commit`.
-/// Each completed draft run and each completed apply run (OCR-FR-QMCG) of the
-/// stream with no landing on that branch records one. A rework run made no
-/// commit, so it records none.
-///
-/// A run that made no commit records none (GRD-FR-PXQN). The call is
-/// idempotent: a run that already has a landing on the branch keeps it, so a
-/// resumed apply records nothing twice. It returns how many runs recorded a
-/// landing. The caller holds no store hold: this takes it (GRD-FR-WSXA).
-pub fn record_stream_landings<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    stream_id: &str,
-    base_branch: &str,
-    commit: &str,
-) -> usize {
-    let state = app.try_project_store::<GraduationState>();
-    let _write = state.as_ref().map(|state| state.write_guard());
-    let (Ok(fs), Ok(base)) = (store::store_fs(app), store::store_base(app)) else {
-        logging::log_warn(
-            app,
-            &BUFFER,
-            &[Domain::Backend],
-            "graduation could not open the run store to record landings",
-            log_fields! { "stream_id" => stream_id.to_string() },
-        );
-        return 0;
-    };
-    let project_key = queue::project_key(app);
-    let index = store::read_queue_index(&fs, &base, &project_key);
-    let at = crate::notes::now_rfc3339();
-    let mut recorded = 0;
-    for entry in index.runs.iter().filter(|entry| {
-        entry.stream_id == stream_id
-            && entry.state == GraduationRunState::Completed
-            && !entry.merge
-            && !entry.pr_summary
-    }) {
-        let Ok(mut run) = runs::load_run(app, &entry.run_id) else {
-            logging::log_warn(
-                app,
-                &BUFFER,
-                &[Domain::Backend],
-                "graduation could not read a run to record its landing",
-                log_fields! { "run_id" => entry.run_id.clone() },
-            );
-            continue;
-        };
-        if !run.is_draft_run() || run.commits.is_empty() || run.landing_on(base_branch).is_some() {
-            continue;
-        }
-        run.landings.push(Landing {
-            branch: base_branch.to_string(),
-            commit: commit.to_string(),
-            at: at.clone(),
-        });
-        match runs::save_run(app, &mut run) {
-            Ok(()) => recorded += 1,
-            Err(reason) => logging::log_error(
-                app,
-                &BUFFER,
-                &[Domain::Backend],
-                "graduation could not record a landing",
-                log_fields! { "run_id" => run.id.clone(), "reason" => reason },
-            ),
-        }
-    }
-    logging::log_info(
-        app,
-        &BUFFER,
-        &[Domain::Backend],
-        "graduation recorded the landings of a stream merge",
-        log_fields! {
-            "stream_id" => stream_id.to_string(),
-            "branch" => base_branch.to_string(),
-            "runs" => recorded as i64,
-        },
-    );
-    recorded
 }
 
 /// GRD-FR-BHFP: each completed run with a landing on `branch` whose commit the

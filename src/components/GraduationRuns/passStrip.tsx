@@ -23,7 +23,7 @@ import {
   type PassView,
   type StepCounts,
 } from "../../state/graduation";
-import type { GraduationRun } from "../../types";
+import type { GraduationRun, RunPullRequestState } from "../../types";
 import { Icon } from "../icons";
 
 /** RTL-FR-FDNN: the Merge box that a host puts at the end. */
@@ -207,7 +207,11 @@ export function PassStrip({
       )}
       <li className="run-strip__item">
         {merge ? (
-          <MergeBox step={merge} reached={run.state === "completed"} />
+          <MergeBox
+            step={merge}
+            reached={run.state === "completed"}
+            pullRequest={run.pullRequest?.state ?? null}
+          />
         ) : (
           <div
             className="run-strip__box"
@@ -256,19 +260,43 @@ function proofWords(state: EntryState): string {
   }
 }
 
-/** FRT-FR-KFTA: the merge of a Factory task is the author's decision. */
-function MergeBox({ step, reached }: { step: MergeStep; reached: boolean }) {
+/** FRT-FR-KFTA: the words of the Merge box, from the state of the pull request of the run. */
+function mergeWords(pullRequest: RunPullRequestState | null): string {
+  switch (pullRequest) {
+    case "open":
+      return "pull request open";
+    case "merged":
+      return "pull request merged";
+    case "closed":
+      return "pull request closed";
+    case null:
+      return "no pull request yet";
+  }
+}
+
+/** FRT-FR-KFTA: a Factory task merges through its pull request, on GitHub. */
+function MergeBox({
+  step,
+  reached,
+  pullRequest,
+}: {
+  step: MergeStep;
+  reached: boolean;
+  pullRequest: RunPullRequestState | null;
+}) {
+  const merged = pullRequest === "merged";
   const inside = (
     <>
       <span className="run-strip__name">Merge</span>
-      <span className="run-strip__words">you decide</span>
+      <span className="run-strip__words">{mergeWords(pullRequest)}</span>
     </>
   );
   if (!step.onOpen) {
     return (
       <div
         className="run-strip__box"
-        data-started={reached ? "true" : "false"}
+        data-started={reached || merged ? "true" : "false"}
+        data-state={merged ? "done" : undefined}
         data-testid="run-strip-merge"
       >
         {inside}
@@ -280,7 +308,7 @@ function MergeBox({ step, reached }: { step: MergeStep; reached: boolean }) {
       type="button"
       className="run-strip__box"
       data-started="true"
-      data-state="question"
+      data-state={merged ? "done" : "question"}
       data-testid="run-strip-merge"
       onClick={step.onOpen}
     >

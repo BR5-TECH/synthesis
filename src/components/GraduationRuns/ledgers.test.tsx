@@ -133,7 +133,7 @@ describe("the conflicts ledger", () => {
     expect(region).toHaveTextContent("2 conflicts · 3 paths changed in all");
     expect(within(region).getAllByRole("listitem")).toHaveLength(2);
     expect(screen.getByTestId("run-conflict-C1")).toHaveTextContent(
-      "C1a.tssettlingmain: deleted · stream: updated",
+      "C1a.tssettlingmain: deleted · source: updated",
     );
     expect(screen.getByTestId("run-conflict-C2")).toHaveTextContent("unresolved");
     expect(region).toHaveTextContent("The agent reports these states until a review is ready.");

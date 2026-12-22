@@ -784,7 +784,7 @@ fn log_write<R: tauri::Runtime>(
 
 /// The open project's worktree, or `None` when no project is open.
 fn open_worktree(project: &ProjectState) -> Option<RootFs> {
-    project.require_root().ok()
+    project.require_synthesis_root().ok()
 }
 
 #[project_scope_macros::project_scoped]

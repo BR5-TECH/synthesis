@@ -90,11 +90,12 @@ fn first_request(h: &Harness, thread: &Discussion) -> AgentRequest {
     h.seam.requests().into_iter().next().expect("one request").0
 }
 
-// AGC-FR-05, AGC-FR-UOPJ, CVL-FR-LCSN, CVL-FR-06, MPR-FR-ZCAM: a Map turn is
-// answered under `discuss-map.md`, its prompt names the tags its builder emits,
-// it carries the gathering tools, `request_document_export`, and
-// `ask_discussion_questions`, no proposal or decision tool, and no plan tool
-// where the delivery source is not a GitHub Project.
+// AGC-FR-05, AGC-FR-UOPJ, CVL-FR-LCSN, CVL-FR-06, MPR-FR-ZCAM, CVL-FR-HDQY: a
+// Map turn is answered under `discuss-map.md`, its prompt names the tags its
+// builder emits, it carries the gathering tools, `request_document_export`,
+// `ask_discussion_questions`, the two HLD read tools, and
+// `propose_new_change`, no other proposal tool, no decision tool, and no plan
+// tool where the delivery source is not a GitHub Project.
 #[test]
 fn a_map_turn_uses_the_map_prompt_and_the_gathering_tools() {
     let h = Harness::new(vec![Ok("ok".into())]);
@@ -111,6 +112,9 @@ fn a_map_turn_uses_the_map_prompt_and_the_gathering_tools() {
         crate::tools::request_document_export::NAME,
         crate::tools::file_read::NAME,
         crate::tools::spec_search::NAME,
+        crate::tools::factory_tools::READ_HLD_FEATURE,
+        crate::tools::factory_tools::LIST_HLD_FEATURES,
+        crate::tools::propose_new_draft::NAME,
     ] {
         assert!(tools.iter().any(|t| t == name), "{name} missing from {tools:?}");
     }
@@ -118,7 +122,6 @@ fn a_map_turn_uses_the_map_prompt_and_the_gathering_tools() {
         crate::tools::propose_prompt_changes::NAME,
         crate::tools::propose_draft_changes::NAME,
         crate::tools::propose_change_edits::NAME,
-        crate::tools::propose_new_draft::NAME,
         crate::tools::decide_prompt_changes::NAME,
         crate::tools::decide_draft_changes::NAME,
         crate::tools::decide_change_edits::NAME,
@@ -237,7 +240,8 @@ fn rows() -> Vec<MapPlanRow> {
 #[test]
 fn the_input_holds_each_row_with_its_state() {
     let f = PlanFixture::new();
-    let roots = Roots { worktree: &f.h.root(), store: &f.store() };
+    let (worktree, store) = (f.h.root(), f.store());
+    let roots = Roots::new(&worktree, &store);
     let origin = f.origin();
     let empty = map_state_text(roots, &thread_of(roots.store, &f.discussion_id), "");
     assert!(empty.contains("Plan proposals of this discussion:\nnone\n"), "{empty}");
@@ -283,7 +287,8 @@ fn the_input_holds_each_row_with_its_state() {
 #[test]
 fn an_edited_row_shows_the_mark_and_no_text() {
     let f = PlanFixture::new();
-    let roots = Roots { worktree: &f.h.root(), store: &f.store() };
+    let (worktree, store) = (f.h.root(), f.store());
+    let roots = Roots::new(&worktree, &store);
     let origin = f.origin();
     let comment = ProposalComment {
         body: "Rows. <spoken>Rows.</spoken>".into(),
@@ -334,7 +339,8 @@ fn the_map_prompt_asks_for_complete_steps_and_explains_chaining() {
 #[test]
 fn an_accepted_issue_row_names_its_number() {
     let f = PlanFixture::new();
-    let roots = Roots { worktree: &f.h.root(), store: &f.store() };
+    let (worktree, store) = (f.h.root(), f.store());
+    let roots = Roots::new(&worktree, &store);
     let comment = ProposalComment {
         body: "Rows. <spoken>Rows.</spoken>".into(),
         author: agent("a1", "arch"),
@@ -382,7 +388,8 @@ fn the_plan_summary_comes_from_the_read_cache_and_makes_no_request() {
     let f = PlanFixture::new();
     f.h.fake.board_issue(crate::delivery::github::tests::fake::issue(7, Some("Idea")), None);
     f.refresh();
-    let roots = Roots { worktree: &f.h.root(), store: &f.store() };
+    let (worktree, store) = (f.h.root(), f.store());
+    let roots = Roots::new(&worktree, &store);
     let mut sections =
         build_input(roots, &f.origin(), &thread_of(roots.store, &f.discussion_id).comments[0].id);
     let before = sections[0].body.clone();
@@ -415,7 +422,8 @@ fn the_plan_summary_comes_from_the_read_cache_and_makes_no_request() {
 }
 
 fn plan_tool_names(f: &PlanFixture, origin: &ConversationOrigin) -> Vec<String> {
-    let roots = Roots { worktree: &f.h.root(), store: &f.store() };
+    let (worktree, store) = (f.h.root(), f.store());
+    let roots = Roots::new(&worktree, &store);
     let card = Arc::new(crate::tools::propose_plan_changes::PlanTurnCard::default());
     let author = agent("a1", "arch");
     let mut names: Vec<String> = crate::agent_conversations::tool_wiring::plan_tools_for_turn(

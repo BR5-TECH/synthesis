@@ -19,7 +19,6 @@ import { resetLogBufferForTest } from "../logging";
 import { forgetEveryDraft } from "../state/escalationDrafts";
 import { STREAM_ERRORS, type WorkStreamSummary } from "../types";
 import {
-  mergeRunLink,
   summary,
   updateAskedOnce,
   updateRecord,
@@ -64,7 +63,6 @@ function renderSelector() {
       activeBranch="some-other-branch"
       onOpen={vi.fn()}
       onActivate={vi.fn(async () => ({ ok: true as const }))}
-      onRequestMergeCommit={vi.fn(async () => null as string | null)}
       onOpenChanges={vi.fn()}
       onOpenRun={vi.fn()}
     />,
@@ -107,18 +105,17 @@ describe("the Update action on a stream row (WSS-FR-TKMB, WSS-FR-HZVQ)", () => {
       .filter((label) => label && /^(Merge stream|Create a PR|Update stream|Delete stream)$/.test(label));
 
     expect(labels).toEqual([
-      "Merge stream",
       "Create a PR",
       "Update stream",
       "Delete stream",
     ]);
   });
 
-  it("WSS-FR-TKMB: the four actions stand in one centered group", async () => {
+  it("WSS-FR-TKMB: the three actions stand in one centered group", async () => {
     const row = await openRow([behind({ aheadOfBase: 2 })]);
-    const group = within(row).getByTestId("stream-merge-w1").parentElement;
+    const group = within(row).getByTestId("stream-create-pr-w1").parentElement;
     expect(group).toHaveClass("stream-select__row-actions--idle");
-    expect(within(group as HTMLElement).getAllByRole("button")).toHaveLength(4);
+    expect(within(group as HTMLElement).getAllByRole("button")).toHaveLength(3);
   });
 
   it("WSS-FR-HZVQ: Update is enabled only where the stream is behind its base", async () => {
@@ -139,13 +136,6 @@ describe("the Update action on a stream row (WSS-FR-TKMB, WSS-FR-HZVQ)", () => {
 
     expect(disabled).toBeDisabled();
     expect(disabled).toHaveAttribute("title", expect.stringMatching(/queued/i));
-  });
-
-  it("WSS-FR-YPDA: Merge is disabled where the stream is ahead of its base by nothing", async () => {
-    const row = await openRow([behind({ aheadOfBase: 0 })]);
-
-    expect(within(row).getByTestId("stream-merge-w1")).toBeDisabled();
-    expect(within(row).getByTestId("stream-update-w1")).toBeEnabled();
   });
 });
 
@@ -319,7 +309,6 @@ describe("what an update refuses (WSS-FR-CJYE, WSS-FR-QSAF, WSS-FR-ZWCB)", () =>
         activeBranch="some-other-branch"
         onOpen={vi.fn()}
         onActivate={vi.fn(async () => ({ ok: true as const }))}
-        onRequestMergeCommit={vi.fn(async () => null as string | null)}
         onOpenChanges={onOpenChanges}
         onOpenRun={vi.fn()}
       />,
@@ -387,21 +376,11 @@ describe("an update that is running (WSS-FR-BDMU, WSS-FR-XRHT)", () => {
     expect(calls("discard_graduation_run")).toHaveLength(0);
   });
 
-  it("WSS-FR-XRHT: Merge and Update are both unavailable while either is running", async () => {
+  it("WSS-FR-XRHT: Update is unavailable while an update is running", async () => {
     const updatingRow = await openRow([
       behind({ aheadOfBase: 2, update: updateRecord("running") }),
     ]);
-    expect(within(updatingRow).queryByTestId("stream-merge-w1")).toBeNull();
     expect(within(updatingRow).queryByTestId("stream-update-w1")).toBeNull();
-
-    // WSS-FR-XRHT: a merge run that is not completed and not failed holds the
-    // stream's one reconciliation, so both actions are disabled.
-    cleanup();
-    const mergingRow = await openRow([
-      behind({ aheadOfBase: 2, mergeRun: mergeRunLink("queued") }),
-    ]);
-    expect(within(mergingRow).getByTestId("stream-merge-w1")).toBeDisabled();
-    expect(within(mergingRow).getByTestId("stream-update-w1")).toBeDisabled();
   });
 
   it("WSS-FR-BDMU: a settled report leaves no turn on the row, and another stream's is ignored", async () => {
@@ -539,17 +518,16 @@ describe("an update that stopped (WSS-FR-FVKO, WSS-FR-GTQL, WSS-FR-PMYA)", () =>
 
     const dialog = await screen.findByTestId("update-resolution");
     // WSS-FR-ZMPC: the direction an update reconciles in, base into stream.
-    expect(dialog.textContent).toMatch(/main into synthesis\/stream\/editor-work/);
+    expect(dialog.textContent).toMatch(/main into synthesis-work\/stream\/editor-work/);
     expect(dialog.textContent).toMatch(/Which design stands\?/);
     expect(
       within(dialog).getByTestId("update-resolution-paths").textContent,
     ).toMatch(/README\.md/);
   });
 
-  it("WSS-FR-PMYA: the window's actions reach the update operations and never merge or run operations", async () => {
+  it("WSS-FR-PMYA: the window's actions reach the update operations and never run or pull request operations", async () => {
     const row = await openRow([
       behind({
-        mergeRun: mergeRunLink("failed"),
         update: updateRecord("conflicted", {
           conflicts: [
             { path: "README.md", baseChange: "updated", streamChange: "updated" },
@@ -573,8 +551,7 @@ describe("an update that stopped (WSS-FR-FVKO, WSS-FR-GTQL, WSS-FR-PMYA)", () =>
       expect(calls("clear_work_stream_update")).toHaveLength(1),
     );
 
-    // Not one merge or graduation run operation was invoked.
-    expect(calls("merge_work_stream")).toHaveLength(0);
+    // Not one graduation run or pull request operation was invoked (WSS-FR-PMYA).
     expect(calls("continue_graduation_run")).toHaveLength(0);
     expect(calls("discard_graduation_run")).toHaveLength(0);
   });

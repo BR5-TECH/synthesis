@@ -16,7 +16,7 @@ use super::model::{ApprovalState, QueueChange, QueuePreview, QueueStep};
 use super::plan::{Plan, PlanSource};
 use super::snapshot::Snapshot;
 use super::status::approval_state;
-use super::waits::queue_order;
+use super::waits::queue_order_with;
 
 fn has_item(doc: &FlowDocument, id: &str) -> Result<(), FactoryError> {
     doc.items.iter().any(|i| i.id == id).then_some(()).ok_or_else(FactoryError::unknown_item)
@@ -106,14 +106,17 @@ pub fn preview(snapshot: &Snapshot, change: &QueueChange) -> Result<QueuePreview
         .items
         .iter()
         .filter(|i| i.approval == ApprovalState::Approved)
+        // FOR-FR-SJGA: a queue change names no ad-hoc item and resets none.
+        .filter(|i| i.kind != super::model::FactoryItemKind::Adhoc)
         .filter(|i| {
             let fp = fingerprints.get(&i.item_id).cloned().flatten();
             approval_state(&snapshot.store, &i.item_id, fp.as_deref()) != ApprovalState::Approved
         })
         .map(|i| i.item_id.clone())
         .collect();
+    let adhoc_ids: Vec<String> = snapshot.store.adhoc.iter().map(|a| a.id.clone()).collect();
     Ok(QueuePreview {
-        order: queue_order(&after),
+        order: queue_order_with(&after, &adhoc_ids),
         // FOR-FR-TNQM: every overlap after the change, so an empty change
         // answers the overlaps of the current plan.
         overlaps: after_overlaps,

@@ -382,7 +382,6 @@ fn the_update_record_stands_apart_from_the_merge_record() {
     // WKS-FR-SGCM: and the listing carries it.
     let summary = summary_of(&fx, &stream.id);
     assert_eq!(summary.update.as_ref().map(|r| r.state), Some(StreamUpdateState::Updated),);
-    assert!(summary.merge_run.is_none());
 }
 
 // WKS-FR-LRAV: clearing removes the update record and touches neither branch.

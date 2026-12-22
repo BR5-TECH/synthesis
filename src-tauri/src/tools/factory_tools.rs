@@ -2,7 +2,7 @@
 //! discussion. They are the Factory operations that the desktop uses, seen
 //! from an agent, and they hold no Factory logic of their own.
 //!
-//! The five read tools change nothing (FTL-FR-NCWT). `propose_queue_change`
+//! The six read tools change nothing (FTL-FR-NCWT). `propose_queue_change`
 //! records one queue proposal and appends one comment, and ends the turn
 //! (FTL-FR-MLYJ, FTL-FR-JQRI). `pause_factory_runs` pauses new runs and
 //! appends one comment (FTL-FR-YNUZ). No tool of the set approves, starts,
@@ -15,14 +15,16 @@ mod refusal;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_adhoc;
+#[cfg(test)]
 mod tests_facts;
 #[cfg(test)]
 mod tests_state;
 
 pub use queue::{PauseFactoryRunsTool, ProposeQueueChangeTool, StepArg};
 pub use reads::{
-    ReadFactoryInboxTool, ReadFactorySpendTool, ReadFactoryStateTool, ReadHldFeatureTool,
-    ReadRunFactsTool,
+    ListHldFeaturesTool, ReadFactoryInboxTool, ReadFactorySpendTool, ReadFactoryStateTool,
+    ReadHldFeatureTool, ReadRunFactsTool,
 };
 pub use refusal::FactoryToolRefusal;
 
@@ -30,16 +32,18 @@ pub use refusal::FactoryToolRefusal;
 pub const READ_FACTORY_STATE: &str = "read_factory_state";
 pub const READ_FACTORY_INBOX: &str = "read_factory_inbox";
 pub const READ_HLD_FEATURE: &str = "read_hld_feature";
+pub const LIST_HLD_FEATURES: &str = "list_hld_features";
 pub const READ_FACTORY_SPEND: &str = "read_factory_spend";
 pub const READ_RUN_FACTS: &str = "read_run_facts";
 pub const PROPOSE_QUEUE_CHANGE: &str = "propose_queue_change";
 pub const PAUSE_FACTORY_RUNS: &str = "pause_factory_runs";
 
 /// FTL-FR-VMCA: each name of the set, in contract order.
-pub const NAMES: [&str; 7] = [
+pub const NAMES: [&str; 8] = [
     READ_FACTORY_STATE,
     READ_FACTORY_INBOX,
     READ_HLD_FEATURE,
+    LIST_HLD_FEATURES,
     READ_FACTORY_SPEND,
     READ_RUN_FACTS,
     PROPOSE_QUEUE_CHANGE,
@@ -51,6 +55,7 @@ pub const READ_FACTORY_STATE_DESCRIPTION: &str = "Read the state of the Factory:
 pub const READ_FACTORY_INBOX_DESCRIPTION: &str =
     "Read the decision inbox: what waits for the author, in the order that the author sees it.";
 pub const READ_HLD_FEATURE_DESCRIPTION: &str = "Read one feature of the HLD by its id: its text, the plan items that deliver it, and whether it has a plan item.";
+pub const LIST_HLD_FEATURES_DESCRIPTION: &str = "List every feature of the HLD with its id, title, capability, and file, and whether it has a plan item or changed since it was planned. It also lists the plan items that cite no HLD feature. Use it to compare the HLD with the plan.";
 pub const READ_FACTORY_SPEND_DESCRIPTION: &str = "Read the spend of the project, a milestone, or a release: tokens, money where the vendor reports it, and the limit that the author set. There is no forecast.";
 pub const READ_RUN_FACTS_DESCRIPTION: &str = "Read the facts of one run: its state, its passes, the review verdicts, the questions and answers, and the changed paths with their line counts. It gives no source code and no diff.";
 pub const PROPOSE_QUEUE_CHANGE_DESCRIPTION: &str = "Propose a change to the work queue: move an item, add or remove a dependency edge, or set a priority or a release. To propose a new feature, task, defect, or milestone, use `propose_plan_changes`. The author decides the proposal. Your turn ends after this call.";

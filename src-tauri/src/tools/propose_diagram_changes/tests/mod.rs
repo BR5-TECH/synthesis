@@ -201,7 +201,7 @@ impl Fixture {
     /// The pair a conversation-bound tool holds: one temporary directory
     /// serving as both the worktree and the repository machine store.
     pub fn roots(&self) -> crate::agent_conversations::OwnedRoots {
-        crate::agent_conversations::OwnedRoots { worktree: self.root(), store: self.root() }
+        crate::agent_conversations::OwnedRoots::new(self.root(), self.root())
     }
 
     /// The path a call names: the draft's prompt, or the artifact.

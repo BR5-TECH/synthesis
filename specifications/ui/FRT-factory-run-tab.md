@@ -9,13 +9,13 @@ The tab where the author follows the runs of the Factory and decides what happen
 1. **FRT-FR-RMCU** The tab opens for one run from the decision inbox (per `INB-decision-inbox.md`), from the work queue (per `WQU-work-queue.md`), and from the Dashboard's Factory region (per `FRG-factory-region.md`). A second open of the same run focuses the open tab.
 2. **FRT-FR-BJFY** The tab's label is `Run` and the task's HLD citation and id. Its label is `Run … · failed` while the run is `failed` or rests on a spent pass budget.
 3. **FRT-FR-VPNQ** The **runs rail** at the leading edge lists the Factory runs of the selected run's milestone, from `"get factory state"`. Its header names the milestone and the slots in use of the concurrency limit, from `get_graduation_capacity`.
-4. **FRT-FR-RXBH** Each rail row shows a state badge, the task's HLD citation and id, its title, and one line with the pass, the phase, and the time in that phase. The badge reads `asks you`, `working`, `reviewing`, `proving`, `failed`, or `merge`.
+4. **FRT-FR-RXBH** Each rail row shows a state badge, the task's HLD citation and id, its title, and one line with the pass, the phase, and the time in that phase. The badge reads `asks you`, `working`, `reviewing`, `proving`, `failed`, or `pull request`.
 5. **FRT-FR-TTJR** A **Waiting** group under the rows lists the items of the milestone that wait, each with its reason in words: `held`, `starts after <task> merges`, `waits for <task>`, or `paused`.
 6. **FRT-FR-MZIA** Selecting a rail row shows that run in the main column. The rail and the tab re-read on `"factory changed"`, `"graduation queue changed"`, and `"graduation run changed"`.
 7. **FRT-FR-GMSZ** The main column's header names the task's title, its HLD citation, its id, and its task branch, and holds **Pause**, **Restart**, and **Discard** for the run.
 8. **FRT-FR-AYNV** **Pause** invokes `pause_graduation_run`, and **Discard** invokes `discard_graduation_run` after the confirmation of `GRU-graduation-runs.md`.
 9. **FRT-FR-LVGG** **Restart** starts a new run of the same task on its task branch through `"start factory runs (item_ids, hold)"`, after a confirmation that says the branch stays and the change request stays the same.
-10. **FRT-FR-KFTA** The run region of the tab holds the pass strip of `RTL-run-timeline.md`. The tab gives it a **Merge** box as its end (RTL-FR-FDNN), which reads `you decide`. Where the task waits for its merge, the box opens the merge decision (per `MGD-merge-decision.md`). The tab draws no strip of its own.
+10. **FRT-FR-KFTA** The run region of the tab holds the pass strip of `RTL-run-timeline.md`. The tab gives it a **Merge** box as its end (RTL-FR-FDNN), which reads `no pull request yet`, `pull request open`, `pull request merged`, or `pull request closed`. Where the task waits for its merge, the box opens the merge decision (per `MGD-merge-decision.md`). The tab draws no strip of its own.
 11. **FRT-FR-LNLO** A run in `awaiting_author` with an escalation renders the answering surface of `GEA-graduation-escalation-answering.md` in the run region, under the pass strip.
 12. **FRT-FR-HBBT** The answering surface carries **Ask @agent**, which shows the docked discussion and posts nothing. The docked discussion then names the question in its "Sees" line (per `FFL-factory-floor.md`).
 13. **FRT-FR-BJLJ** Where the newest agent message of the docked discussion names an option of the open question, the composer shows **Put option N in my answer**. It selects that option in the answering surface and adds the message as the note of the question. It submits nothing.
@@ -33,11 +33,12 @@ The tab where the author follows the runs of the Factory and decides what happen
 25. **FRT-FR-RQTO** The banner reads `"load factory spend (scope)"` when the tab opens and on `"factory changed"`.
 26. **FRT-FR-VCUS** The tab hosts the docked Factory discussion of the surface `run`, or `failure` while the failure view shows, with the run as its subject (per `FFL-factory-floor.md`).
 27. **FRT-FR-WNWQ** The tab logs each restart, discard, limit change, and resume through `LOG-logs.md`, with the run id and the outcome, and with no agent text.
+28. **FRT-FR-AHWO** A run of an ad-hoc item (per `../core/FOR-factory-orchestrator.md` FOR-FR-VSBY) shows `AH-<n>` and the mark `off-HLD` in place of the HLD citation and id, in the tab label, the rail row, and the header.
 
 ## Wireframes
 ```
 ┌ Runs · M2   3 of 3 slots ─┐ ┌ <task title>   FA-16 · T3 · task/<branch>  [Pause][Restart][Discard] ┐ ┌ Discussion ─┐
-│ ● asks you FA-16 T3 …     │ │ Pass 1 ✓ work · revise │ Pass 2 · awaiting author │ Review │ Proof │ Merge you decide │ │ Sees: run · │
+│ ● asks you FA-16 T3 …     │ │ Pass 1 ✓ work · revise │ Pass 2 · awaiting author │ Review │ Proof │ Merge no pull request yet │ │ Sees: run · │
 │   pass 2 · work · 12 min  │ │ ┌ question · implementation agent ───────────────────────────────┐   │ │ question ·  │
 │ ● working  FA-5 CR-2 …    │ │ │ <question>                                                     │   │ │ no source   │
 │ ● reviewing FA-5 CR-4 …   │ │ │ (1) <option>   (2) <option>                                    │   │ │ code        │

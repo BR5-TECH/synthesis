@@ -272,6 +272,7 @@ describe("query-mode toggles (SCH-FR-12 / SCH-FR-13 / SCH-FR-14)", () => {
         selectionFollowsTab: true,
       graduationRailWidthFraction: 0.2,
       gitFilesWidthFraction: 0.3,
+      hldOutlineWidthPx: 264,
       editorZoomPercent: 100,
       editorPageWidthPx: 820,
       });

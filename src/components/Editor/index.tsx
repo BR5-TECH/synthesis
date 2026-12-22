@@ -29,6 +29,8 @@ import type {
 } from "../../state/editHistory";
 import { EditSessionStore } from "../../state/editSessions";
 import { isMarkdownFile } from "../../state/syntaxHighlight";
+import { parseStreamDocKey } from "../../state/streamDocKey";
+import { takeEditorFocus } from "../../state/editRedirect";
 import { joinFrontmatter, splitFrontmatter } from "./frontmatter";
 import {
   bodyOffsetOfSelection,
@@ -57,9 +59,13 @@ export function Editor(props: EditorProps) {
   const fallback = useState(() => new EditSessionStore())[0];
   // EDT-FR-01/02: a real filesystem artifact loads/saves live via the backend.
   // Surfaces without a backend id (e.g. Dashboard canned rows) keep the mock.
+  // EDR-FR-HVLA: a file of a stream's working copy has no discussions of the
+  // branch's file, so its tab shows none and sends no discussion read for it.
+  const inStream = props.artifactId ? parseStreamDocKey(props.artifactId) !== null : false;
   return props.artifactId ? (
     <LiveEditor
       {...props}
+      {...(inStream ? { showComments: false, showActions: false } : {})}
       artifactId={props.artifactId}
       sessions={props.sessions ?? fallback}
     />
@@ -114,14 +120,16 @@ function LiveEditor({
   // the surface works on its own (embedded, or without the shell) rather than
   // relying on an ambient watcher. Ref-counted — the shell holds one too.
   useExternalChanges(sessions);
-  const doc = useArtifactDocument(artifactId, sessions);
+  const inStream = parseStreamDocKey(artifactId) !== null;
+  // EDR-FR-JZVG: a file of the code branch asks where its first change goes.
+  const doc = useArtifactDocument(artifactId, sessions, { redirect: !reader && !readOnly });
   /**
    * PCR-FR-16 / PCR-FR-27: the artifact's proposals, from the one reading per
    * artifact every surface here renders from. Subscribing is what takes the
    * reading and what makes this tab somewhere an arriving proposal can arrive.
    */
   // DTV-FR-THTI: a document of the collection has no proposals.
-  const promptProposals = usePromptProposals(reader ? null : artifactId);
+  const promptProposals = usePromptProposals(reader || inStream ? null : artifactId);
   const pendingProposal = promptProposals.find((p) => p.state === "pending");
   const session = doc.session;
 
@@ -398,6 +406,13 @@ function LiveEditor({
     setExpandOverride,
   });
   const { sourceRef, sourceHlRef, sourceWrapRef } = findGroup;
+  // EDR-FR-PUCS: after a redirect reloaded the file, focus is on the surface.
+  useEffect(() => {
+    if (!doc.loaded || !takeEditorFocus(artifactId)) return;
+    if (session.mode === "text") sourceRef.current?.focus();
+    else editor?.commands.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc.loaded, editor, artifactId]);
 
   // EDT-FR-LGQA / NAW-FR-TFFX: the headings of the document, for the table of
   // contents control in this tab's cluster.

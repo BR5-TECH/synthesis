@@ -101,11 +101,8 @@ pub(super) fn is_held(
     stream.is_busy()
         || live_runs.contains(&stream.id)
         || active_root.starts_with(crate::changes::canonicalize_lenient(&stream.worktree()))
-        || state.is_some_and(|state| {
-            state.has_update_job(&stream.id)
-                || state.is_merging(&stream.id)
-                || state.is_updating(&stream.id)
-        })
+        || state
+            .is_some_and(|state| state.has_update_job(&stream.id) || state.is_updating(&stream.id))
 }
 
 /// WKS-FR-APUE, WKS-FR-VYIW, WKS-FR-STSZ: remove one stream's record and what

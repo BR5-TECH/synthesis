@@ -5,7 +5,7 @@
 //! GXD-FR-PWYD).
 
 use super::*;
-use crate::streams::{StreamMergeConflict, StreamMergePublication};
+use crate::streams::StreamMergeConflict;
 
 /// A merge run record, on the production shape, with no store behind it.
 pub(super) fn bare_merge_run() -> GraduationRun {
@@ -19,6 +19,9 @@ pub(super) fn bare_merge_run() -> GraduationRun {
         project_key: "p".into(),
         state: GraduationRunState::Queued,
         standing_work: StandingWork::Keep,
+        target_branch: None,
+        pull_request: None,
+        pr_note: None,
         standing_work_message: None,
         standing_work_outcome: None,
         input: CapturedGraduationInput {
@@ -51,13 +54,12 @@ pub(super) fn bare_merge_run() -> GraduationRun {
         failure: None,
         merge: Some(GraduationMergeData {
             name: "Merge feature".into(),
-            stream_branch: "synthesis/stream/feature".into(),
+            stream_branch: "synthesis-work/stream/feature".into(),
             base_branch: "main".into(),
             base_tip: "a".repeat(40),
             stream_tip: "b".repeat(40),
             merge_base: "c".repeat(40),
             snapshot_commit: "d".repeat(40),
-            publication: StreamMergePublication::Commit { message: "Land feature".into() },
             changed_paths: vec!["README.md".into(), "src/call.rs".into(), "src/queue.rs".into()],
             unresolved_paths: vec!["src/queue.rs".into()],
             conflicts: vec![StreamMergeConflict {

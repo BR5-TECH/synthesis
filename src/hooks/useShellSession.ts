@@ -26,6 +26,7 @@ import { formatSectionAddress } from "../settingsWindow";
 import { isMacPlatform } from "../platform";
 import { noteSettingsInvoker } from "../state/settingsInvoker";
 import { noteEditContext } from "../state/mainBranchWrite";
+import { useEditRedirectTabs } from "./shell/useEditRedirectTabs";
 import type {
   NewFileSeed,
   NewFolderSeed,
@@ -36,10 +37,7 @@ import type {
   TabCloseScope,
   WorktreeEntry,
 } from "../types";
-import {
-  DASHBOARD_TAB,
-  conversationTabId,
-} from "./shell/tabRecords";
+import { DASHBOARD_TAB, conversationTabId } from "./shell/tabRecords";
 import { useBottomPanelSurface } from "./shell/useBottomPanelSurface";
 import { useDraftsRevision } from "./shell/useDraftsRevision";
 import { usePanelReveal } from "./shell/usePanelReveal";
@@ -51,10 +49,7 @@ import { createSaveActions } from "./shell/saveActions";
 import { useDeliveryShell } from "./shell/useDeliveryShell";
 import { createTabClosures } from "./shell/tabClosures";
 import { createOpenActions } from "./shell/openActions";
-import {
-  createTabStripActions,
-  eligibleMassCloseTargets,
-} from "./shell/tabStripActions";
+import { createTabStripActions, eligibleMassCloseTargets } from "./shell/tabStripActions";
 import { createNavigationActions } from "./shell/navigationActions";
 import { createDiscussionActions } from "./shell/discussionActions";
 import {
@@ -673,6 +668,10 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     screen, projectPath, tabs, activeTab, pinnedTabs, setTabs, setActiveTab, setPinnedTabs, sessions, flows,
   });
   usePanelSurfacePersistence(screen, projectPath, panelSurface, setPanelSurface);
+  // EDR-FR-JZVG / EDR-FR-SIZE: move an Editor tab to the stream the author chose.
+  useEditRedirectTabs({
+    tabs, setTabs, activateTab, setPinnedTabs, sessions, active: screen === "ide", projectPath,
+  });
 
   // TAB-FR-19: the strip follows `"project tree changed"` for the removed paths
   // it carries. Held through a ref and subscribed once, so the listener is not

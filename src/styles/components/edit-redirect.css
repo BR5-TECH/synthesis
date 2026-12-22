@@ -1,0 +1,25 @@
+/* EDR-edit-redirect.md: the choice dialog of the edit redirect. */
+.edit-redirect { width: min(560px, calc(100vw - 32px)); }
+.edit-redirect__branch {
+  font-family: var(--font-mono, monospace);
+  white-space: nowrap;
+}
+.edit-redirect__text { margin: 0 0 12px; }
+.edit-redirect__choices { border: 0; margin: 0; padding: 0; min-width: 0; }
+.edit-redirect__choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.edit-redirect__panel { margin: 6px 0 0 24px; }
+.edit-redirect__streams { list-style: none; padding: 0; }
+.edit-redirect__stream {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 4px 0;
+}
+.edit-redirect__stream-name { font-weight: 500; }
+.edit-redirect__error { color: var(--danger); margin: 8px 0 0; }

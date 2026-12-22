@@ -1,7 +1,7 @@
 /**
  * What a merge run says about itself, as pure functions
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-HDPQ,
- * GRU-FR-NWEC, GRU-FR-YSTV, GRU-FR-ELFZ, GRU-FR-WDWB, GRU-FR-DVWY,
+ * GRU-FR-YSTV, GRU-FR-ELFZ, GRU-FR-WDWB, GRU-FR-DVWY,
  * GRU-FR-DBUS, GRU-FR-QMWX, GRU-FR-BLSS).
  *
  * The component tests render the whole section; these pin the rules the
@@ -22,7 +22,6 @@ import {
   mergeProvenanceLine,
   mergeResultSentence,
   MERGE_BRANCH_MOVED_STATEMENT,
-  publicationSentence,
   runTitle,
   shortCommit,
 } from "./merge";
@@ -67,21 +66,22 @@ describe("the title of a run (GRU-FR-HDPQ)", () => {
   });
 });
 
-describe("provenance and publication (GRU-FR-NWEC)", () => {
-  it("GRU-FR-NWEC: the provenance names the stream, its branch and the base branch", () => {
-    const line = mergeProvenanceLine(makeMergeRun("m1"));
-    expect(line).toContain("editor-work");
-    expect(line).toContain("synthesis/stream/editor-work");
-    expect(line).toContain("“main”");
-  });
-
-  it("GRU-FR-NWEC: each publication choice reads in words", () => {
-    expect(publicationSentence({ kind: "uncommitted" })).toMatch(
-      /left uncommitted in the base worktree/,
+describe("provenance (GRU-FR-PRNW)", () => {
+  it("GRU-FR-PRNW: the provenance names the local branch, its source and the worktree", () => {
+    const line = mergeProvenanceLine(
+      makeMergeRun("m1", "working", {
+        merge: {
+          baseBranch: "main",
+          pull: {
+            branch: "main",
+            upstream: "origin/main",
+            worktreePath: "/work/acme",
+            strategy: "merge",
+          },
+        },
+      }),
     );
-    expect(publicationSentence({ kind: "commit", message: "x" })).toMatch(
-      /committed under the author's message/,
-    );
+    expect(line).toBe("Pulls “origin/main” into the local branch “main” in the worktree “/work/acme”.");
   });
 });
 
@@ -131,13 +131,19 @@ describe("stages and state words (GRU-FR-YSTV)", () => {
     expect(outcomeStatement(makeMergeRun("m1", "discarded"))).toMatch(
       /Nothing was written to either branch/,
     );
-    expect(
-      outcomeStatement(
-        makeMergeRun("m1", "failed", {
-          failure: { code: "merge_branch_moved", message: "raw", retryable: false },
-        }),
-      ),
-    ).toBe(MERGE_BRANCH_MOVED_STATEMENT);
+    expect(outcomeStatement(makeMergeRun("m1", "failed", {
+        merge: {
+          pull: {
+            branch: "main",
+            upstream: "origin/main",
+            worktreePath: "/work/acme",
+            strategy: "merge",
+          },
+        },
+        failure: { code: "merge_branch_moved", message: "raw", retryable: false },
+      }))).toMatch(
+      /The local branch moved after the pull was handed off\. Nothing was written\./,
+    );
   });
 });
 
@@ -186,7 +192,7 @@ describe("paths, results and failures (RTL-FR-BOGV, GRU-FR-JRMA, GRU-FR-DBUS, GR
       },
     });
     expect(fateByPath(run.merge!)).toEqual({
-      "a.md": "dev: deleted · stream: unknown",
+      "a.md": "dev: deleted · source: unknown",
     });
   });
 
@@ -221,9 +227,17 @@ describe("paths, results and failures (RTL-FR-BOGV, GRU-FR-JRMA, GRU-FR-DBUS, GR
 
   it("GRU-FR-QMWX, GRU-FR-EMNV: merge_branch_moved reads the same as a failure and as a refusal", () => {
     const failed = makeMergeRun("m1", "failed", {
-      failure: { code: "merge_branch_moved", message: "raw", retryable: false },
-    });
-    expect(failureStatement(failed)).toBe(MERGE_BRANCH_MOVED_STATEMENT);
+        merge: {
+          pull: {
+            branch: "main",
+            upstream: "origin/main",
+            worktreePath: "/work/acme",
+            strategy: "merge",
+          },
+        },
+        failure: { code: "merge_branch_moved", message: "raw", retryable: false },
+      });
+    expect(failureStatement(failed)).toMatch(/The local branch moved after the pull was handed off/);
     expect(graduationErrorMessage("merge_branch_moved")).toBe(MERGE_BRANCH_MOVED_STATEMENT);
     expect(graduationErrorMessage("Error: merge_branch_moved")).toBe(
       MERGE_BRANCH_MOVED_STATEMENT,

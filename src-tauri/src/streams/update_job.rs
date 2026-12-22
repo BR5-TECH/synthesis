@@ -166,7 +166,10 @@ fn update_blocking<R: tauri::Runtime>(
     // already held settles nothing of the work that holds it, so it never writes
     // over that work's record.
     let refused = report.outcome.as_ref().err().map(String::as_str);
-    if refused == Some(ERR_UPDATE_IN_PROGRESS) || refused == Some(ERR_MERGE_IN_PROGRESS) {
+    if refused == Some(ERR_UPDATE_IN_PROGRESS)
+        || refused == Some(ERR_MERGE_IN_PROGRESS)
+        || refused == Some(ERR_PULL_IN_PROGRESS)
+    {
         // The refusal is still the answer to *this* request, so it is recorded
         // rather than dropped: the record it would write over belongs to the
         // same stream only where the guard is held by that stream's own work.

@@ -29,7 +29,7 @@ const stream = (id: string, busy = false): WorkStreamSummary => ({
     id,
     name: id,
     projectKey: "~/dev/acme",
-    branch: `synthesis/stream/${id}`,
+    branch: `synthesis-work/stream/${id}`,
     baseBranch: "main",
     baseRevision: "a91bc04",
     worktreePath: `/tmp/${id}`,
@@ -412,12 +412,12 @@ describe("GitHub polling in the main window", () => {
       // GSD-FR-BZHW: the destination is asked first, for a shadow draft as for
       // any other.
       "direct",
+      "factory",
       "graduation-stream",
       "keep",
       "new",
       "standing-work-message-graduation-start",
       "stream",
-      "temporary",
     ]);
 
     // GIT-FR-FTHT: cancelling keeps the row and its Graduate.

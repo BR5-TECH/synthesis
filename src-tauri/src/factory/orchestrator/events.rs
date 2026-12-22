@@ -1,5 +1,6 @@
-//! FOR-FR-MDXF: `"factory changed"`, emitted where a status or the plan
-//! revision changed since the last emission of the project.
+//! FOR-FR-MDXF: `"factory changed"`, emitted where a status, the
+//! `delivered_outside` mark of an item, or the plan revision changed since the
+//! last emission of the project.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -25,6 +26,8 @@ struct ChangedPayload {
 pub struct Emitted {
     pub revision: String,
     pub statuses: Vec<(String, ItemStatus)>,
+    /// FOR-FR-DQWM: the ids of the items delivered outside the Factory.
+    pub delivered_outside: Vec<String>,
     pub paused: bool,
 }
 
@@ -33,6 +36,13 @@ impl Emitted {
         Emitted {
             revision: snapshot.plan.revision.clone(),
             statuses: snapshot.view.items.iter().map(|i| (i.item_id.clone(), i.status)).collect(),
+            delivered_outside: snapshot
+                .view
+                .items
+                .iter()
+                .filter(|i| i.delivered_outside)
+                .map(|i| i.item_id.clone())
+                .collect(),
             paused: snapshot.store.pause.is_some(),
         }
     }

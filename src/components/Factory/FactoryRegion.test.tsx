@@ -283,6 +283,25 @@ describe("Factory region: header", () => {
     expect(calls("load_factory_spend")).toContainEqual({ scope: { kind: "milestone", itemId: "m2" } });
   });
 
+  it("DSH-FR-MFWR, DSH-FR-DFDW, FRG-FR-QKQU: the map control of a milestone opens the map and leaves the spend scope and the selection as they are", async () => {
+    handlers.load_factory_spend = (args) => spend({ scope: args.scope as never });
+    const { onShowDeliveryItem } = renderDashboard();
+    const line = await screen.findByTestId("factory-spend");
+    await waitFor(() => expect(line).toHaveTextContent("· project"));
+    const reads = calls("load_factory_spend").length;
+    await userEvent.click(await screen.findByTestId("delivery-map-m2"));
+    expect(onShowDeliveryItem).toHaveBeenCalledWith("m2");
+    expect(screen.getByTestId("delivery-milestone-m2")).toHaveAttribute("aria-pressed", "false");
+    expect(document.querySelector('[data-selected="true"]')).toBeNull();
+    expect(screen.getByTestId("factory-spend")).toHaveTextContent("· project");
+    expect(calls("load_factory_spend")).toHaveLength(reads);
+    await userEvent.click(screen.getByTestId("delivery-milestone-m2"));
+    expect(screen.getByTestId("delivery-milestone-m2")).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() =>
+      expect(calls("load_factory_spend")).toContainEqual({ scope: { kind: "milestone", itemId: "m2" } }),
+    );
+  });
+
   it("FRG-FR-WTPW: a reached limit takes the danger tone and the words limit reached", async () => {
     handlers.load_factory_spend = (args) => spend({ scope: args.scope as never, limit: { money: 40, tokens: null }, reached: true });
     renderDashboard();

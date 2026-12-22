@@ -215,7 +215,6 @@ pub(super) fn merge_data_for(
     fx: &Fixture,
     stream: &WorkStream,
     snapshot: &merge_snapshot::Snapshot,
-    publication: StreamMergePublication,
 ) -> crate::graduation::GraduationMergeData {
     let repo = fx.repo();
     crate::graduation::GraduationMergeData {
@@ -226,7 +225,6 @@ pub(super) fn merge_data_for(
         stream_tip: tip_text(&repo, &stream.branch),
         merge_base: snapshot.merge_base.to_string(),
         snapshot_commit: snapshot.commit.to_string(),
-        publication,
         changed_paths: snapshot.changed_paths.clone(),
         unresolved_paths: snapshot.unresolved_paths.clone(),
         conflicts: snapshot.conflicts.clone(),
@@ -242,30 +240,6 @@ pub(super) fn blob_text(repo: &git2::Repository, commit: git2::Oid, path: &str) 
     let entry = tree.get_path(Path::new(path)).ok()?;
     let blob = repo.find_blob(entry.id()).ok()?;
     Some(String::from_utf8_lossy(blob.content()).into_owned())
-}
-
-/// The snapshot's tree with some top-level paths written over: a `Some` writes
-/// that content and a `None` removes the path. This is the tree a merge worktree
-/// settles into once a turn has resolved the conflicts.
-pub(super) fn settled_tree(
-    repo: &git2::Repository,
-    snapshot: git2::Oid,
-    edits: &[(&str, Option<&str>)],
-) -> git2::Oid {
-    let tree = repo.find_commit(snapshot).unwrap().tree().unwrap();
-    let mut builder = repo.treebuilder(Some(&tree)).expect("a builder");
-    for (path, content) in edits {
-        match content {
-            Some(content) => {
-                let blob = repo.blob(content.as_bytes()).unwrap();
-                builder.insert(path, blob, 0o100644).unwrap();
-            }
-            None => {
-                let _ = builder.remove(path);
-            }
-        }
-    }
-    builder.write().expect("a tree")
 }
 
 /// A run of a stream in the named state, on the production record shape.
@@ -285,6 +259,9 @@ pub(super) fn save_plain_run(
         project_key: key,
         state,
         standing_work: StandingWork::default(),
+        target_branch: None,
+        pull_request: None,
+        pr_note: None,
         standing_work_message: None,
         standing_work_outcome: None,
         input: CapturedGraduationInput {
@@ -340,52 +317,6 @@ pub(super) fn commit_bytes(repo: &git2::Repository, path: &str, bytes: &[u8], me
     commit_all(repo, message);
 }
 
-/// Put a symbolic link at a path of a working copy, replacing what stands there,
-/// and commit everything there.
-#[cfg(unix)]
-pub(super) fn commit_symlink(repo: &git2::Repository, path: &str, target: &str, message: &str) {
-    let workdir = repo.workdir().expect("a working copy").to_path_buf();
-    let link = workdir.join(path);
-    let _ = std::fs::remove_file(&link);
-    std::os::unix::fs::symlink(target, &link).unwrap();
-    commit_all(repo, message);
-}
-
-/// Record a submodule entry (a gitlink) at a path, naming `commit`, and commit
-/// it. The directory a submodule stands in is made, empty, so the working copy
-/// stays clean.
-pub(super) fn commit_gitlink(
-    repo: &git2::Repository,
-    path: &str,
-    commit: git2::Oid,
-    message: &str,
-) {
-    let workdir = repo.workdir().expect("a working copy").to_path_buf();
-    std::fs::create_dir_all(workdir.join(path)).unwrap();
-    let mut index = repo.index().expect("index");
-    index
-        .add(&git2::IndexEntry {
-            ctime: git2::IndexTime::new(0, 0),
-            mtime: git2::IndexTime::new(0, 0),
-            dev: 0,
-            ino: 0,
-            mode: 0o160000,
-            uid: 0,
-            gid: 0,
-            file_size: 0,
-            id: commit,
-            flags: 0,
-            flags_extended: 0,
-            path: path.as_bytes().to_vec(),
-        })
-        .expect("the gitlink is staged");
-    index.write().expect("write");
-    let tree = repo.find_tree(index.write_tree().expect("tree")).expect("tree");
-    let signature = repo.signature().expect("signature");
-    let head = repo.head().unwrap().peel_to_commit().unwrap();
-    repo.commit(Some("HEAD"), &signature, &signature, message, &tree, &[&head]).expect("commit");
-}
-
 /// Move a file inside a working copy and commit the move.
 pub(super) fn rename_file(repo: &git2::Repository, from: &str, to: &str, message: &str) {
     let workdir = repo.workdir().expect("a working copy").to_path_buf();
@@ -394,16 +325,6 @@ pub(super) fn rename_file(repo: &git2::Repository, from: &str, to: &str, message
     index.remove_path(Path::new(from)).expect("removed from the index");
     index.write().expect("write");
     commit_all(repo, message);
-}
-
-/// Every reference of the repository that stands in the private snapshot
-/// namespace.
-pub(super) fn snapshot_refs(repo: &git2::Repository) -> Vec<String> {
-    repo.references_glob("refs/synthesis/merge/*")
-        .expect("references")
-        .flatten()
-        .filter_map(|reference| reference.name().ok().map(str::to_string))
-        .collect()
 }
 
 /// The bytes a commit holds at a path.

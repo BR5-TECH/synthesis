@@ -334,7 +334,9 @@ pub fn derive(inputs: &InboxInputs<'_>) -> Vec<InboxItem> {
         entry.proposal_ref = Some(ProposalRef { kind: "plan", id: p.id.clone() });
         out.push(entry);
     }
-    let waiting_approval = |i: &&FactoryItem| i.approval != ApprovalState::Approved;
+    // DIB-FR-HNCP: work that GitHub reports as done waits for no approval.
+    let waiting_approval =
+        |i: &&FactoryItem| i.approval != ApprovalState::Approved && !i.delivered_outside;
     let features =
         inputs.items.iter().filter(|i| i.kind == FactoryItemKind::Feature).filter(waiting_approval);
     for (key, members) in
@@ -348,7 +350,11 @@ pub fn derive(inputs: &InboxInputs<'_>) -> Vec<InboxItem> {
     let requests = inputs
         .items
         .iter()
-        .filter(|i| i.kind != FactoryItemKind::Feature && i.change_request.is_some())
+        // DIB-FR-UJNE: an ad-hoc item makes no change request item.
+        .filter(|i| {
+            !matches!(i.kind, FactoryItemKind::Feature | FactoryItemKind::Adhoc)
+                && i.change_request.is_some()
+        })
         .filter(waiting_approval);
     for (key, members) in grouped(requests, |i| ancestor_of(&hierarchy, &i.item_id, Kind::Feature))
     {
@@ -357,10 +363,9 @@ pub fn derive(inputs: &InboxInputs<'_>) -> Vec<InboxItem> {
     }
 
     // DIB-FR-WLAM: the ready items that the author starts, by milestone.
-    let ready = inputs
-        .items
-        .iter()
-        .filter(|i| i.status == ItemStatus::Ready && i.level != AutonomyLevel::NextGate);
+    let ready = inputs.items.iter().filter(|i| {
+        i.status == ItemStatus::Ready && i.level != AutonomyLevel::NextGate && !i.delivered_outside
+    });
     for (key, members) in grouped(ready, |i| ancestor_of(&hierarchy, &i.item_id, Kind::Milestone)) {
         let since = since_of(inputs.store, &members, inputs.now);
         out.push(group_item(InboxKind::BatchStart, doc, key, &members, since));

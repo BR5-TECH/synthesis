@@ -324,11 +324,10 @@ fn a_pull_run_from_the_default_branch_is_titled_as_an_update() {
     let local = local_commit(&fx, &[("a.md", "x\n")], "local");
     let tip = default_commit(&fx, &default, &[("a.md", "y\n")], "upstream");
     let mut request = pull_request(&fx, local, tip, PullStrategy::Merge);
-    if let Some((subject, _)) = request.pull.as_mut() {
-        subject.branch = FEATURE.to_string();
-        subject.upstream = format!("origin/{default}");
-        subject.source = crate::graduation::PullSource::DefaultBranch;
-    }
+    let (subject, _) = &mut request.pull;
+    subject.branch = FEATURE.to_string();
+    subject.upstream = format!("origin/{default}");
+    subject.source = crate::graduation::PullSource::DefaultBranch;
 
     let run = crate::graduation::enqueue_merge_run(&fx.app, request).unwrap();
 

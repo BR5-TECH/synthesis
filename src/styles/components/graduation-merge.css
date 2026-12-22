@@ -1,8 +1,7 @@
-/* ---------- Merge run region (GRU-graduation-runs.md GRU-FR-NWEC,
-   GRU-FR-AJGM, GRU-FR-JRMA; GEA-graduation-escalation-answering.md
-   GEA-FR-WQZH) ----------
-   A merge run renders on the terms every run does. These rules add only what
-   it names beyond a draft run's region: the publication line, the paths Git
+/* ---------- Pull run region (GRU-graduation-runs.md GRU-FR-PRNW,
+   GRU-FR-JRMA; GEA-graduation-escalation-answering.md GEA-FR-WQZH) ----------
+   A pull run renders on the terms every run does. These rules add only what
+   it names beyond a draft run's region: the strategy line, the paths Git
    could not settle with what each side did to them, and the result. Every
    value is a token the section already uses, so no colour, icon or interaction
    of its own is introduced. */

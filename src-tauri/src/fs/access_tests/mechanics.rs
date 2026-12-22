@@ -328,7 +328,7 @@ fn fr8_ensure_gitignored_is_idempotent_and_line_exact() {
     }
 }
 
-/// FSA-FR-08 / DRS-FR-ISPI: an existing project's `drafts/` ignore entry is
+/// FSA-FR-08: an existing project's `drafts/` ignore entry is
 /// removed, in every spelling that ignores the folder, and every other line of
 /// the file is left exactly where it was.
 #[test]
@@ -360,7 +360,7 @@ fn fr8_ts_ispi_the_drafts_ignore_entry_is_removed_and_nothing_else_moves() {
         "/cache/\n/local.toml\n/proposals/\n!drafts/\n",
     );
 
-    // FSA-FR-08 / DRS-FR-ISPI: the migration writes `.gitignore` and no other
+    // FSA-FR-08: the migration writes `.gitignore` and no other
     // file, so a draft already on disk is not read, moved, or rewritten by it.
     let draft = syn.join("drafts/a-draft/files");
     fs::create_dir_all(&draft).unwrap();

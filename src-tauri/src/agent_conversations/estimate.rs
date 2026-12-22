@@ -49,7 +49,7 @@ pub fn estimate_impl<R: tauri::Runtime>(
         },
     };
     // AGC-FR-OBUA: no agent, or no provider, gives the default window.
-    let agent = agent_id.and_then(|id| agent_of(&store, project_key, roots.worktree, id));
+    let agent = agent_id.and_then(|id| agent_of(&store, project_key, roots.synthesis, id));
     let provider = ai_api::resolve_agent_provider(&store, project_key).ok();
     // With no agent or no provider there is no model, so no override of a
     // provider applies: the window is the default, with the stored percent.
@@ -226,10 +226,11 @@ pub fn estimate_discussion_context<R: tauri::Runtime>(
     // CMS-FR-NORF: a document id of any other form is refused.
     comments::require_document_id(&target)?;
     let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+    let synthesis = project.require_synthesis_root()?;
     let store = project.require_store()?;
     let context = estimate_impl(
         &app,
-        Roots { worktree: &root, store: &store },
+        Roots::new(&root, &store).with_synthesis(&synthesis),
         &key,
         target,
         discussion_id.as_deref(),

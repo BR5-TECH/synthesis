@@ -20,6 +20,8 @@ pub(super) fn announce<R: tauri::Runtime>(app: &tauri::AppHandle<R>, project_key
         WORK_STREAMS_CHANGED,
         StreamsChangedPayload { project_key: project_key.to_string() },
     );
+    // ERS-FR-JKOZ: a choice that names a stream that is gone is cleared.
+    crate::edit_redirect::on_work_streams_changed(app);
 }
 
 /// The store every operation here reads and writes.
@@ -53,13 +55,12 @@ pub(super) fn project_key<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Strin
     app.open_project_state().map(|state| state.slot_key()).unwrap_or_default()
 }
 
-/// WKS-FR-GKPX / WKS-FR-NRQT: whether a merge or an update of this stream is
-/// refused because a run of it has not ended.
+/// WKS-FR-NRQT: whether an update of this stream is refused because a run of it
+/// has not ended.
 ///
 /// A run that rests holds no stream, but it keeps a base commit and commits of
 /// its own, and a reconciliation that rewrote the branch under them would leave
-/// the run measuring its work against a revision the branch has left. A merge
-/// run is such a run: it stands on two pinned tips until it ends.
+/// the run measuring its work against a revision the branch has left.
 pub(super) fn stream_has_live_run<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     stream: &WorkStream,
@@ -179,8 +180,9 @@ pub fn create_work_stream<R: tauri::Runtime>(
         created_at: crate::notes::now_rfc3339(),
         busy_run_id: None,
         is_missing: false,
-        // WKS-FR-KCTR: an omitted flag makes a stream that is not temporary.
+        // an omitted flag makes a stream that is not temporary.
         temporary: temporary.unwrap_or(false),
+        pull_request: None,
     };
     if let Err(reason) = store::write_stream(&fs, &store, &stream) {
         return Err(fail_and_reclaim(&app, &fs, &main, &store, created, &stream_id, reason));
@@ -259,7 +261,7 @@ pub fn list_work_streams<R: tauri::Runtime>(
     let store = store(&app)?;
     let main = listing_repo(&app, &root)?;
     let key = project_key(&app);
-    // GRB-FR-UHFE: reclaim what a merge the application never finished left
+    // GRB-FR-UHFE: reclaim what an update the application never finished left
     // behind. A listing is where it belongs: it is the first thing every reader
     // of this module does, and reclaiming costs nothing when there is nothing
     // stranded.
@@ -273,9 +275,6 @@ pub fn list_work_streams<R: tauri::Runtime>(
     let counts = crate::graduation::store_base(&app)
         .map(|base| crate::graduation::queued_counts_by_stream(&fs, &base, &key))
         .unwrap_or_default();
-    let merge_runs = crate::graduation::store_base(&app)
-        .map(|base| crate::graduation::merge_runs_by_stream(&fs, &base, &key))
-        .unwrap_or_default();
     // FOR-FR-EHHU: a task branch of the Factory is not a stream of the author.
     let task_branches = crate::factory::orchestrator::task_branches::task_branch_streams(&app);
     Ok(store::list_streams(&fs, &store, &key)
@@ -288,12 +287,6 @@ pub fn list_work_streams<R: tauri::Runtime>(
             let (behind_base, base_tip_revision, missing_commits) =
                 update_git::behind_base(&main, &stream);
             let queued_run_count = counts.get(&stream.id).copied().unwrap_or(0);
-            // WKS-FR-KHJS: the stream's merge run, from the run order index.
-            let merge_run = merge_runs.get(&stream.id).map(|(run_id, state)| StreamMergeRunLink {
-                run_id: run_id.clone(),
-                name: crate::graduation::merge_title(&stream.name),
-                state: *state,
-            });
             let update = update_record::read_update(&fs, &store, &stream.id)
                 .filter(|record| record.project_key == key);
             // WKS-FR-AIWE: a stream with no directory is flagged missing instead.
@@ -305,7 +298,6 @@ pub fn list_work_streams<R: tauri::Runtime>(
                 behind_base,
                 base_tip_revision,
                 missing_commits,
-                merge_run,
                 update,
                 branch_missing,
             }
@@ -358,9 +350,10 @@ pub(super) fn refuse<R: tauri::Runtime>(
 /// working copy.
 ///
 /// The checks run in a fixed order: unknown stream, busy, has runs, active,
-/// unmerged (without `force`), dirty (without `discard_uncommitted`). `force`
-/// answers the unmerged check alone and `discard_uncommitted` the dirty check
-/// alone; neither reaches the three before them.
+/// unmerged (without `force`, and never for a stream whose pull request
+/// merged), dirty (without `discard_uncommitted`). `force` answers the unmerged
+/// check alone and `discard_uncommitted` the dirty check alone; neither reaches
+/// the three before them.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn delete_work_stream<R: tauri::Runtime>(
@@ -369,6 +362,33 @@ pub fn delete_work_stream<R: tauri::Runtime>(
     force: bool,
     discard_uncommitted: bool,
 ) -> Result<(), String> {
+    delete_stream_now(&app, &stream_id, force, discard_uncommitted)
+}
+
+/// RPR-FR-SRPD: whether the pull request recorded on the stream merged.
+///
+/// Read from the stream record, which holds the newest pull request of the
+/// stream's runs (RPR-FR-LXUO), and opens no run record.
+pub fn pull_request_merged(stream: &WorkStream) -> bool {
+    stream.pull_request.as_ref().is_some_and(|pull_request| {
+        pull_request.state == crate::graduation::PullRequestState::Merged
+    })
+}
+
+/// WKS-FR-EIBC: the removal itself, on the calling thread.
+///
+/// `delete_work_stream` is this function behind a command. The removal of
+/// RPR-FR-SRPD, which follows a merged pull request, calls it with `force` and
+/// `discard_uncommitted` false: the merged pull request answers the unmerged
+/// check, and every other refusal still holds.
+pub fn delete_stream_now<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    stream_id: &str,
+    force: bool,
+    discard_uncommitted: bool,
+) -> Result<(), String> {
+    let stream_id = stream_id.to_string();
+    let app = app.clone();
     let buffer = &crate::logging::BUFFER;
     let root = project_root(&app)?;
     let fs = store_fs(&app)?;
@@ -424,10 +444,11 @@ pub fn delete_work_stream<R: tauri::Runtime>(
         ));
     }
     // WKS-FR-EIBC: without force, a stream carrying unmerged commits is
-    // refused, and the refusal names how many. Counted with force too, so the
-    // record of a forced deletion says how many commits it dropped.
+    // refused, and the refusal names how many, unless its pull request merged
+    // (RPR-FR-SRPD). Counted with force too, so the record of a forced deletion
+    // says how many commits it dropped.
     let ahead = git::ahead_of_base(&main, &stream);
-    if !force && ahead > 0 {
+    if !force && ahead > 0 && !pull_request_merged(&stream) {
         return Err(refuse(
             &app,
             "work stream deletion refused",

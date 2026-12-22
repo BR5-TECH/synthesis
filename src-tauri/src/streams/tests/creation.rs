@@ -16,7 +16,7 @@ fn a_created_stream_records_its_branch_its_base_and_its_working_copy() {
 
     assert!(!stream.id.is_empty());
     assert_eq!(stream.name, "Editor work");
-    assert_eq!(stream.branch, "synthesis/stream/editor-work");
+    assert_eq!(stream.branch, "synthesis-work/stream/editor-work");
     assert!(!stream.base_revision.is_empty());
     assert_eq!(stream.busy_run_id, None);
     assert!(!stream.is_missing);
@@ -88,7 +88,7 @@ fn a_slug_has_no_hyphen_run_and_no_hyphen_at_its_ends() {
     assert_eq!(slug_of("café"), "caf");
     assert_eq!(slug_of("feature/PROJ 12"), "feature-proj-12");
     assert_eq!(slug_of("--lead--"), "lead");
-    assert_eq!(branch_name_for("Team/Editor"), "synthesis/stream/team-editor");
+    assert_eq!(branch_name_for("Team/Editor"), "synthesis-work/stream/team-editor");
 }
 
 // WKS-FR-KDXF: a cut that follows non-ASCII input stays on a character edge.
@@ -115,7 +115,7 @@ fn a_long_name_is_cut_to_the_slug_limit_without_a_trailing_separator() {
 // WKS-FR-MFDW: a stream's branch is recognisable as one.
 #[test]
 fn a_stream_branch_is_told_from_an_ordinary_branch() {
-    assert!(is_stream_branch("synthesis/stream/editor-work"));
+    assert!(is_stream_branch("synthesis-work/stream/editor-work"));
     assert!(!is_stream_branch("main"));
     assert!(!is_stream_branch("feature/editor-work"));
 }
@@ -262,9 +262,6 @@ fn every_operation_refuses_a_project_that_is_not_a_repository() {
             .expect_err("refused"),
         ERR_NOT_A_GIT_REPOSITORY
     );
-    let refused = merge_work_stream_blocking(&handle, "w1", StreamMergePublication::Uncommitted)
-        .expect_err("refused");
-    assert_eq!(refused, ERR_NOT_A_GIT_REPOSITORY);
     assert!(!canonical(store.path()).join("w").exists());
 }
 
@@ -362,7 +359,7 @@ fn a_creation_writes_nothing_into_the_project() {
     assert_eq!(statuses.len(), 0, "the project's worktree stayed clean");
 }
 
-// WKS-FR-KCTR, WKS-FR-ZMSE: a request that omits the flag makes a stream that
+// a request that omits the flag makes a stream that
 // is not temporary.
 #[test]
 fn a_stream_created_without_the_flag_is_not_temporary() {
@@ -373,7 +370,7 @@ fn a_stream_created_without_the_flag_is_not_temporary() {
     assert!(!read.temporary);
 }
 
-// WKS-FR-KCTR, WKS-FR-ZMSE, WKS-FR-VBDH: the flag is recorded, read back from
+// the flag is recorded, read back from
 // disk and reported by the listing.
 #[test]
 fn a_temporary_stream_records_the_flag_and_the_listing_reports_it() {
@@ -396,7 +393,7 @@ fn a_temporary_stream_records_the_flag_and_the_listing_reports_it() {
         .any(|summary| summary.stream.id == stream.id && summary.stream.temporary));
 }
 
-// WKS-FR-ZMSE: a record written before the flag existed reads as not temporary.
+// a record written before the flag existed reads as not temporary.
 #[test]
 fn a_record_without_the_flag_reads_as_not_temporary() {
     let json = r#"{"id":"s1","name":"old","branch":"b","worktreePath":"/w","baseBranch":"main","baseRevision":"abc","createdAt":"2025-01-01T00:00:00Z"}"#;

@@ -58,8 +58,12 @@ export function publishRefusal(reason: unknown): string {
   }
 }
 
-/** Whether a row waits for an approval of the author. */
+/**
+ * Whether a row waits for an approval of the author. A row that GitHub reports
+ * as done takes no approval (`FOR-factory-orchestrator.md` FOR-FR-RBYU).
+ */
 export const waitsForApproval = (item: FactoryItem): boolean => {
+  if (item.deliveredOutside) return false;
   const badge = crBadge(item);
   return badge === "to approve" || badge === "scope changed";
 };

@@ -74,7 +74,7 @@ pub fn store_draft_image<R: tauri::Runtime>(
     project: crate::project_scope::Scoped<'_, ProjectState>,
     sweeper: crate::project_scope::Scoped<'_, DraftAssetSweeper>,
 ) -> Result<DraftAsset, String> {
-    let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+    let root = project.require_synthesis_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
     // DAS-FR-25: the graduation lock reaches this module exactly as it reaches
     // the prompt — refused while a non-terminal run holds the draft, and
     // permanently against a graduated one, whose whole content is retained as
@@ -148,7 +148,7 @@ pub fn read_draft_image<R: tauri::Runtime>(
     path: String,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<DraftImageContent, String> {
-    let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+    let root = project.require_synthesis_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
     let result = read_image_impl(&root, &draft_id, &path);
     if let Err(error) = &result {
         log_debug(
@@ -175,7 +175,7 @@ pub fn discard_draft_image<R: tauri::Runtime>(
     project: crate::project_scope::Scoped<'_, ProjectState>,
     sweeper: crate::project_scope::Scoped<'_, DraftAssetSweeper>,
 ) -> Result<DraftAssetDiscarded, String> {
-    let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+    let root = project.require_synthesis_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
     // DRS-FR-QPSC: a GitHub-shadow draft refuses with its own reason first.
     crate::drafts::require_not_github_shadow(&root, &draft_id)?;
     crate::graduation::require_unlocked_draft(&app, &draft_id)?;
@@ -219,7 +219,7 @@ pub fn sweep_draft_assets<R: tauri::Runtime>(
     project: crate::project_scope::Scoped<'_, ProjectState>,
     sweeper: crate::project_scope::Scoped<'_, DraftAssetSweeper>,
 ) -> Result<DraftAssetSweepScheduled, String> {
-    let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+    let root = project.require_synthesis_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
     // DAS-FR-25: a sweep against a locked draft, or one whose `graduated` status
     // stands, deletes nothing. Resolved here, where the queue is reachable,
     // rather than inside the pass, and taken from the one refusal the draft's

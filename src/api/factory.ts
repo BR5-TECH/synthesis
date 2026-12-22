@@ -26,8 +26,6 @@ import type {
   HldIndex,
   HldTrace,
   InboxItem,
-  MergeOutcome,
-  MergePublication,
   QueueChange,
   QueuePreview,
   Spend,
@@ -81,10 +79,6 @@ export const setFactoryItemProfile = (
 export const loadFeatureStories = (itemId: string) =>
   invoke<FeatureStories>("load_feature_stories", { itemId });
 
-/** FOR-FR-FASX: `"merge factory task (item_id, publication)"`. */
-export const mergeFactoryTask = (itemId: string, publication: MergePublication) =>
-  invoke<MergeOutcome>("merge_factory_task", { itemId, publication });
-
 /** FOR-FR-DBTP: `"preview queue change (change)"`. */
 export const previewQueueChange = (change: QueueChange) =>
   invoke<QueuePreview>("preview_queue_change", { change });
@@ -137,3 +131,14 @@ export const getFactoryDiscussionContext = (
   target: FactoryDiscussionTarget,
   selection: FactorySelection,
 ) => invoke<FactorySees>("get_factory_discussion_context", { target, selection });
+
+/**
+ * GSD-FR-UQZH: `"add factory adhoc item (draft id, name, openspec change)"`. The
+ * draft start dialog adds the change as ad-hoc work for the factory and starts
+ * no run. `openspecChange` is the change name of a propose choice, or null.
+ */
+export const addFactoryAdhocItem = (
+  draftId: string,
+  name: string,
+  openspecChange: string | null = null,
+) => invoke<FactoryItem>("add_factory_adhoc_item", { draftId, name, openspecChange });

@@ -94,7 +94,8 @@ pub type FsResult<T> = Result<T, FsError>;
 // ---------------------------------------------------------------------------
 
 /// Walks upward from `start_path` until a directory containing
-/// `.synthesis/project.toml` is found. Returns that directory.
+/// `.synthesis/project.toml` or the store marker `.synthesis/store.toml`
+/// (SBS-FR-HQEU) is found. Returns that directory.
 ///
 /// Walks inclusive of `start_path` itself: if `start_path` is the project
 /// root, it is returned immediately.
@@ -110,8 +111,8 @@ pub fn discover_project_root<P: AsRef<Path>>(start_path: P) -> FsResult<PathBuf>
     // subdir of a real repo — except git requires the dir to exist; we don't
     // need that, the existence check is per-candidate below).
     for ancestor in start.ancestors() {
-        let candidate = ancestor.join(".synthesis").join("project.toml");
-        if candidate.is_file() {
+        let marker = ancestor.join(crate::synthesis_store::migration::MARKER_FILE);
+        if ancestor.join(".synthesis").join("project.toml").is_file() || marker.is_file() {
             return Ok(ancestor.to_path_buf());
         }
     }
@@ -378,13 +379,13 @@ const REQUIRED_GITIGNORE_ENTRIES: &[&str] = &["/cache/", "/local.toml", "/propos
 /// excludes more than the entry that supersedes it: `cache/` also excludes a
 /// drafts folder an author named `cache`, and `proposals/` excludes every
 /// draft's own `proposals/`. Removing them is part of the same migration the
-/// `drafts/` entry gets (per `DRS-draft-storage.md` DRS-FR-ISPI).
+/// `drafts/` entry gets (per `FSA-filesystem-access.md` FSA-FR-08).
 const SUPERSEDED_GITIGNORE_ENTRIES: &[&str] =
     &["cache/", "cache", "local.toml", "proposals/", "proposals"];
 
 /// FSA-FR-08: the entries that ignore `.synthesis/drafts/`, removed wherever an
 /// older project's ignore file still carries one (per `DRS-draft-storage.md`
-/// DRS-FR-ISPI).
+/// FSA-FR-08).
 ///
 /// These spellings all say the same thing to Git, and a project scaffolded by an
 /// earlier version of this application carries the first. A negation
@@ -420,7 +421,7 @@ fn is_superseded_entry(line: &str) -> bool {
 ///
 /// Every other line is returned **byte-for-byte**, in the order it was in and
 /// under the line ending it carried, so a migration touches the author's own
-/// entries and comments at no point (per `DRS-draft-storage.md` DRS-FR-ISPI). A
+/// entries and comments at no point (per `FSA-filesystem-access.md` FSA-FR-08). A
 /// CRLF file stays CRLF and a file with no trailing newline gains none, which a
 /// rebuild from `lines()` would silently undo. A file holding no such entry is
 /// returned unchanged, which is what keeps the ensure idempotent.

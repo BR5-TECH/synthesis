@@ -126,6 +126,11 @@ pub fn transition<R: tauri::Runtime>(
     if run.is_change_rework() && next.is_terminal() {
         crate::graduation::reclaim_ended_rework_run(app, run);
     }
+    // RPR-FR-SOHA: a run that completes starts the pull request end. It is the
+    // last step, so the end reads the record this change wrote.
+    if next == GraduationRunState::Completed {
+        super::pull_request_end::start_after_completion(app, run);
+    }
     Ok(())
 }
 

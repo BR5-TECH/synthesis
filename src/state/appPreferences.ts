@@ -85,6 +85,9 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   // GSS-FR-MSPQ / GIT-FR-FATV: a files column the author has never sized takes
   // 30 % of the Git panel's large view.
   gitFilesWidthFraction: 0.3,
+  // GSS-FR-TNXL / HLE-FR-ZXNE: an outline the author has never resized is 264
+  // pixels wide.
+  hldOutlineWidthPx: 264,
   // GSS-FR-KKYO / EZM-FR-SOZM: the editor zoom level starts at 100%.
   editorZoomPercent: 100,
   // GSS-FR-UYXH / EPW-FR-QGUZ: the page width starts at 820 pixels.

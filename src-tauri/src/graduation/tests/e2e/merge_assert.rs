@@ -5,11 +5,14 @@
 //! Every read comes from the repository, the run store or the queue, never from
 //! a value the loop returned.
 
+// Reason: these helpers belong to the scenario language of the pull run journeys and the
+// pull request end. Several have no caller until those journeys are written.
+#![allow(dead_code)]
+
 use tauri::Manager;
 
 use super::outcome::{sorted, Outcome};
-use crate::graduation::{GraduationMergeData, GraduationRunState};
-use crate::streams::StreamMergeResult;
+use crate::graduation::GraduationMergeData;
 
 impl Outcome {
     /// The merge data of the run in focus, read back from the run store.
@@ -22,81 +25,9 @@ impl Outcome {
 
     // -- the answer of the request (GTE-FR-TNZF) -------------------------------
 
-    fn answer(&self) -> &Result<StreamMergeResult, String> {
-        self.merge_answer
-            .as_ref()
-            .unwrap_or_else(|| panic!("[{}] no merge was requested", self.name))
-    }
-
-    /// WKS-FR-TVBM: the merge was clean and landed on the publication. The paths
-    /// are the ones it wrote, and a commit id is present where it committed.
-    pub(crate) fn expect_merged(self, paths: &[&str], committed: bool) -> Self {
-        match self.answer() {
-            Ok(StreamMergeResult::Merged { merged_paths, commit, .. }) => {
-                let mut held = merged_paths.clone();
-                held.sort();
-                assert_eq!(held, sorted(paths), "[{}] the paths the merge wrote", self.name);
-                assert_eq!(
-                    commit.is_some(),
-                    committed,
-                    "[{}] whether the merge made a commit",
-                    self.name
-                );
-            }
-            other => panic!("[{}] expected `merged`, the answer was {other:?}", self.name),
-        }
-        self
-    }
-
-    /// WKS-FR-FOTC: the stream holds nothing the base does not.
-    pub(crate) fn expect_nothing_to_merge(self) -> Self {
-        assert!(
-            matches!(self.answer(), Ok(StreamMergeResult::NothingToMerge)),
-            "[{}] expected `nothing_to_merge`, the answer was {:?}",
-            self.name,
-            self.answer()
-        );
-        self
-    }
-
-    /// WKS-FR-GKPX: Git could not settle these paths, and the answer names the
-    /// run the merge was handed to.
-    pub(crate) fn expect_conflicted(self, paths: &[&str]) -> Self {
-        match self.answer() {
-            Ok(StreamMergeResult::Conflicted { run_id, conflicted_paths, .. }) => {
-                let mut held = conflicted_paths.clone();
-                held.sort();
-                assert_eq!(held, sorted(paths), "[{}] the conflicted paths", self.name);
-                assert_eq!(
-                    run_id, &self.run.id,
-                    "[{}] the answer names the run in focus",
-                    self.name
-                );
-            }
-            other => panic!("[{}] expected `conflicted`, the answer was {other:?}", self.name),
-        }
-        self
-    }
-
-    /// GTE-FR-TNZF: the request was refused with the typed code.
-    pub(crate) fn expect_merge_refused(self, code: &str) -> Self {
-        match self.answer() {
-            Err(reason) => assert!(
-                reason.starts_with(code),
-                "[{}] the merge was refused with {reason:?}, not {code:?}",
-                self.name
-            ),
-            Ok(answer) => panic!(
-                "[{}] the merge was accepted ({answer:?}), but {code} was expected",
-                self.name
-            ),
-        }
-        self
-    }
-
     // -- no run, no leftovers (GTE-FR-TNZF) ----------------------------------------
 
-    /// WKS-FR-PZKD: the run store and the queue index hold no merge run, and the
+    /// the run store and the queue index hold no merge run, and the
     /// run store holds nothing a run did not make.
     pub(crate) fn expect_no_merge_run(self) -> Self {
         let queue =
@@ -158,7 +89,7 @@ impl Outcome {
             .expect("the branches")
             .flatten()
             .filter_map(|(branch, _)| branch.name().ok().flatten().map(str::to_string))
-            .filter(|name| name.starts_with("synthesis/merge-run/"))
+            .filter(|name| name.starts_with("synthesis-work/merge-run/"))
             .collect();
         assert!(scratch.is_empty(), "[{}] no scratch branch is left: {scratch:?}", self.name);
         let refs: Vec<String> = repo
@@ -186,7 +117,7 @@ impl Outcome {
             self.name
         );
         assert!(
-            repo.find_branch(&format!("synthesis/merge-run/{run}"), git2::BranchType::Local)
+            repo.find_branch(&format!("synthesis-work/merge-run/{run}"), git2::BranchType::Local)
                 .is_err(),
             "[{}] the scratch branch is gone",
             self.name
@@ -215,7 +146,7 @@ impl Outcome {
             self.name
         );
         assert!(
-            repo.find_branch(&format!("synthesis/merge-run/{run}"), git2::BranchType::Local)
+            repo.find_branch(&format!("synthesis-work/merge-run/{run}"), git2::BranchType::Local)
                 .is_ok(),
             "[{}] the scratch branch stands",
             self.name
@@ -340,20 +271,6 @@ impl Outcome {
         held_unresolved.sort();
         assert_eq!(held_changed, sorted(changed), "[{}] the changed paths", self.name);
         assert_eq!(held_unresolved, sorted(unresolved), "[{}] the unresolved paths", self.name);
-        self
-    }
-
-    /// GRD-FR-KZPT: the publication the author chose is recorded on the run.
-    pub(crate) fn expect_publication(
-        self,
-        publication: &crate::streams::StreamMergePublication,
-    ) -> Self {
-        assert_eq!(
-            &self.merge_data().publication,
-            publication,
-            "[{}] the recorded publication",
-            self.name
-        );
         self
     }
 
@@ -520,42 +437,7 @@ impl Outcome {
         self
     }
 
-    // -- the stream's row (WKS-FR-KHJS) ----------------------------------------------------
-
-    /// WKS-FR-KHJS: the stream's row in the listing carries its merge run and the
-    /// state of that run.
-    pub(crate) fn expect_stream_row_merge_run(self, state: GraduationRunState) -> Self {
-        let rows = crate::streams::list_work_streams(self.fx.app.clone(), Default::default())
-            .expect("the streams");
-        let row = rows
-            .into_iter()
-            .find(|row| row.stream.id == self.stream_id)
-            .unwrap_or_else(|| panic!("[{}] the stream is listed", self.name));
-        let link = row
-            .merge_run
-            .unwrap_or_else(|| panic!("[{}] the stream's row carries a merge run", self.name));
-        assert_eq!(link.run_id, self.run.id, "[{}] the row names the run", self.name);
-        assert_eq!(
-            link.name,
-            self.merge_data().name,
-            "[{}] the row carries the run's title",
-            self.name
-        );
-        assert_eq!(link.state, state, "[{}] the row carries the run's state", self.name);
-        self
-    }
-
-    /// WKS-FR-KHJS: a stream's row names no merge run.
-    pub(crate) fn expect_stream_row_without_a_merge_run(self) -> Self {
-        let rows = crate::streams::list_work_streams(self.fx.app.clone(), Default::default())
-            .expect("the streams");
-        let row = rows
-            .into_iter()
-            .find(|row| row.stream.id == self.stream_id)
-            .unwrap_or_else(|| panic!("[{}] the stream is listed", self.name));
-        assert!(row.merge_run.is_none(), "[{}] the row names no merge run", self.name);
-        self
-    }
+    // -- the stream's row ----------------------------------------------------
 
     /// GRD-FR-JSBE: the base working copy holds no part of the merge.
     pub(crate) fn expect_base_working_copy_clean(self) -> Self {
@@ -575,48 +457,13 @@ impl Outcome {
         self
     }
 
-    /// GRD-FR-BHCS: the queue and the single-run read both answer for the merge
-    /// run with its title and its merge data, as they do for every run.
-    pub(crate) fn expect_listings_carry_the_merge_run(self) -> Self {
-        let queue =
-            crate::graduation::list_graduation_queue(self.fx.app.clone(), Default::default())
-                .unwrap_or_else(|reason| {
-                    panic!("[{}] the queue was not readable: {reason}", self.name)
-                });
-        let listed = queue
-            .runs
-            .iter()
-            .find(|run| run.id == self.run.id)
-            .unwrap_or_else(|| panic!("[{}] the queue lists the merge run", self.name));
-        let single = crate::graduation::get_graduation_run(
-            self.fx.app.clone(),
-            self.run.id.clone(),
-            Default::default(),
-        )
-        .unwrap_or_else(|reason| panic!("[{}] the run was not readable: {reason}", self.name));
-        for run in [listed, &single] {
-            assert_eq!(
-                run.merge.as_ref().map(|data| data.name.clone()),
-                Some(self.merge_data().name),
-                "[{}] a listing carries the run's title",
-                self.name
-            );
-            assert_eq!(run.input.draft_id, "", "[{}] a listing carries no draft", self.name);
-        }
-        self
-    }
-
-    /// WKS-FR-HLGN: the repository update guard is free, so the next merge or
-    /// update is not refused.
+    /// WKS-FR-HLGN: the repository update guard is free, so the next update is
+    /// not refused.
     pub(crate) fn expect_the_guard_free(self) -> Self {
         let state = self.fx.app.state::<crate::streams::StreamState>();
-        assert!(
-            !state.is_merging(&self.stream_id) && !state.is_updating(&self.stream_id),
-            "[{}] neither a merge nor an update holds the guard",
-            self.name
-        );
+        assert!(!state.is_updating(&self.stream_id), "[{}] no update holds the guard", self.name);
         let hold = state
-            .begin_repository_update(&self.stream_id, crate::streams::Reconciliation::Merge)
+            .begin_repository_update(&self.stream_id, crate::streams::Reconciliation::Update)
             .unwrap_or_else(|reason| panic!("[{}] the guard was taken: {reason}", self.name));
         drop(hold);
         self

@@ -5,7 +5,7 @@
  * tests render it alone, with no backend.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { DeliveryWidget } from "./DashboardDelivery";
@@ -66,6 +66,35 @@ function renderWidget(milestones: DeliveryMilestone[]) {
   return { onShow };
 }
 
+function renderSelecting(milestones: DeliveryMilestone[]) {
+  const data: DeliveryMilestones = {
+    source: { kind: "file", flowId: "plans/workforce.flow", path: "plans/workforce.flow" },
+    planName: "Workforce",
+    milestones,
+    readAt: null,
+    stale: false,
+  };
+  const onShow = vi.fn<(itemId: string | null) => void>();
+  const onSelect = vi.fn<(itemId: string) => void>();
+  render(
+    <DeliveryWidget
+      state={{ data, error: null, loading: false, stale: false }}
+      today="2026-11-16"
+      onShow={onShow}
+      onSelect={onSelect}
+    />,
+  );
+  return { onShow, onSelect };
+}
+
+/** One card on the axis and one in the No date track. */
+const MIXED: DeliveryMilestone[] = [
+  milestone("ma", "2026-12-01"),
+  milestone("mb", "2027-01-15"),
+  milestone("mc", null),
+  milestone("md", null),
+];
+
 beforeEach(() => resetLogBufferForTest());
 afterEach(cleanup);
 
@@ -77,13 +106,13 @@ describe("a plan with no dated milestone (DSH-FR-NZXN, DSH-FR-HVOQ)", () => {
     expect(screen.queryByText("today")).toBeNull();
   });
 
-  it("DSH-FR-HVOQ: the track is the whole content, in plan order, with no No date label", () => {
+  it("DSH-FR-HVOQ, DSH-FR-XEPT: the track is the whole content, in plan order, with no No date label", () => {
     renderWidget(DATELESS);
     const track = screen.getByTestId("delivery-no-date");
     expect(within(track).queryByText("No date")).toBeNull();
     // DSH-FR-DNIU: the steps sit in runs of one release, so the steps are read by class.
     const steps = [...track.querySelectorAll<HTMLElement>(".dash-delivery__step")];
-    expect(steps.map((s) => within(s).getByRole("button").dataset.testid)).toEqual([
+    expect(steps.map((s) => within(s).getByTestId(/^delivery-milestone-/).dataset.testid)).toEqual([
       "delivery-milestone-m0",
       "delivery-milestone-m1",
       "delivery-milestone-m2",
@@ -122,6 +151,105 @@ describe("a plan with no dated milestone (DSH-FR-NZXN, DSH-FR-HVOQ)", () => {
     const track = screen.getByTestId("delivery-no-date");
     expect(within(track).getByText("No date")).toBeInTheDocument();
     expect(within(track).getByTestId("delivery-milestone-mb")).toBeInTheDocument();
+  });
+});
+
+describe("the map control of a card (DSH-FR-XEPT, DSH-FR-MFWR, DSH-FR-LYQP)", () => {
+  const CONTROL = "Open in delivery map";
+
+  it("DSH-FR-XEPT, DSH-FR-MFWR: each card, on the axis and in the No date track, has one control named Open in delivery map", () => {
+    renderSelecting(MIXED);
+    expect(screen.getAllByRole("button", { name: CONTROL })).toHaveLength(MIXED.length);
+    for (const m of MIXED) {
+      const control = screen.getByTestId(`delivery-map-${m.itemId}`);
+      expect(control).toHaveAccessibleName(CONTROL);
+      const card = screen.getByTestId(`delivery-milestone-${m.itemId}`);
+      // DSH-FR-XEPT: the card button and the control are siblings, and one wrapper holds both.
+      expect(card.contains(control)).toBe(false);
+      expect(control.parentElement?.parentElement).toBe(card.parentElement);
+      expect(within(card.parentElement as HTMLElement).getAllByRole("button")).toHaveLength(2);
+    }
+    expect(within(screen.getByTestId("delivery-scroller")).getAllByRole("button", { name: CONTROL })).toHaveLength(2);
+    expect(within(screen.getByTestId("delivery-no-date")).getAllByRole("button", { name: CONTROL })).toHaveLength(2);
+  });
+
+  it("DSH-FR-XEPT, DSH-FR-LYQP: the card button keeps its name, state, and test id, and the control adds no text to it", () => {
+    renderSelecting(MIXED);
+    const card = screen.getByTestId("delivery-milestone-mc");
+    expect(card).toHaveClass("dash-delivery__milestone");
+    expect(card).toHaveAttribute("aria-pressed", "false");
+    expect(card).toHaveTextContent("MC");
+    expect(card).not.toHaveTextContent(CONTROL);
+  });
+
+  it.each([
+    ["on the axis", "ma"],
+    ["in the No date track", "mc"],
+  ])("DSH-FR-MFWR, DSH-FR-DFDW: the control of a card %s opens that milestone in the map and does not select it", async (_where, id) => {
+    const { onShow, onSelect } = renderSelecting(MIXED);
+    await userEvent.click(screen.getByTestId(`delivery-map-${id}`));
+    expect(onShow).toHaveBeenCalledTimes(1);
+    expect(onShow).toHaveBeenCalledWith(id);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["on the axis", "mb"],
+    ["in the No date track", "md"],
+  ])("DSH-FR-DFDW, DSH-FR-MFWR: the card %s still selects its milestone and does not open the map", async (_where, id) => {
+    const { onShow, onSelect } = renderSelecting(MIXED);
+    await userEvent.click(screen.getByTestId(`delivery-milestone-${id}`));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith(id);
+    expect(onShow).not.toHaveBeenCalled();
+  });
+
+  it("DSH-FR-XEPT: the keyboard reaches each control right after its card, in the tab order", async () => {
+    renderSelecting([milestone("ma", "2026-12-01"), milestone("mc", null)]);
+    const order: string[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      await userEvent.tab();
+      order.push((document.activeElement as HTMLElement).dataset.testid ?? (document.activeElement?.textContent ?? ""));
+    }
+    expect(order).toEqual([
+      "Open in Map",
+      "delivery-milestone-ma",
+      "delivery-map-ma",
+      "delivery-milestone-mc",
+      "delivery-map-mc",
+    ]);
+  });
+
+  it("DSH-FR-MFWR: the control keeps no tabindex of -1, so it stays in the tab order", () => {
+    renderSelecting(MIXED);
+    for (const m of MIXED) {
+      expect(screen.getByTestId(`delivery-map-${m.itemId}`)).not.toHaveAttribute("tabindex");
+      expect(screen.getByTestId(`delivery-map-${m.itemId}`)).toHaveAttribute("type", "button");
+    }
+  });
+
+  it("DSH-FR-MFWR: the control carries the tooltip with the same words as its accessible name", () => {
+    renderSelecting(MIXED);
+    for (const m of MIXED) {
+      const control = screen.getByTestId(`delivery-map-${m.itemId}`);
+      expect(control).toHaveAttribute("title", CONTROL);
+      expect(control).toHaveAccessibleName(CONTROL);
+    }
+  });
+
+  it("DSH-FR-MFWR: Enter on the focused control opens the map and does not select", async () => {
+    const { onShow, onSelect } = renderSelecting(MIXED);
+    act(() => screen.getByTestId("delivery-map-mc").focus());
+    await userEvent.keyboard("{Enter}");
+    expect(onShow).toHaveBeenCalledWith("mc");
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("DSH-FR-MFWR: with no select handler the control still opens its own milestone and the card opens it too", async () => {
+    const { onShow } = renderWidget(MIXED);
+    await userEvent.click(screen.getByTestId("delivery-map-mb"));
+    expect(onShow).toHaveBeenCalledTimes(1);
+    expect(onShow).toHaveBeenLastCalledWith("mb");
   });
 });
 

@@ -38,9 +38,11 @@ fn names(request: &AgentRequest) -> Vec<String> {
 }
 
 // AGC-FR-05, CVL-FR-HIBK, FDS-FR-FEAD: a floor turn works under the floor
-// prompt. CVL-FR-ETSC, FDS-FR-BCFZ, FTL-FR-OOUJ, CVL-FR-TJZI: it has the
-// gathering tools but `read_file`, `ask_discussion_questions`, and the seven
-// Factory tools, and no proposal, decision, panel, export, or MCP tool.
+// prompt. CVL-FR-ETSC, CVL-FR-HDQY, FDS-FR-BCFZ, FTL-FR-OOUJ, CVL-FR-TJZI: it
+// has the gathering tools, `ask_discussion_questions`, the seven Factory tools
+// (the two HLD read tools among them), `read_file`, and `propose_new_change`,
+// and no other proposal tool, no decision tool, and no panel, export, or MCP
+// tool.
 // AGC-FR-HFLM, FDS-FR-VZME, CVL-FR-06: its material is the Sees list in
 // `factory_context`, and the prompt describes the tags it gets.
 #[test]
@@ -59,11 +61,12 @@ fn a_floor_turn_uses_the_floor_prompt_tools_and_context() {
         crate::tools::spec_search::NAME,
         crate::tools::draft_read::NAME,
         crate::tools::measure_document::NAME,
+        crate::tools::file_read::NAME,
+        crate::tools::propose_new_draft::NAME,
     ]) {
         assert!(tools.iter().any(|t| t == name), "{name} missing from {tools:?}");
     }
     for name in [
-        crate::tools::file_read::NAME,
         crate::tools::request_document_export::NAME,
         crate::tools::show_surface::NAME,
         crate::tools::propose_prompt_changes::NAME,

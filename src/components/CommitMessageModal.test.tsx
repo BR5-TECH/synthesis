@@ -698,114 +698,8 @@ describe("the settled file set (CMW-FR-YQTX)", () => {
   });
 });
 
-describe("the work-stream merge route (CMW-FR-KRVP / CMW-FR-ZDMT / CMW-FR-BZHM)", () => {
-  const renderMergeWindow = (
-    props: Partial<React.ComponentProps<typeof CommitMessageModal>> = {},
-  ) => {
-    const onMergeMessage = vi.fn();
-    const onClose = vi.fn();
-    render(
-      <CommitMessageModal
-        files={[]}
-        streamMerge={{ streamId: "w1", streamName: "editor work" }}
-        onClose={onClose}
-        onCommitted={vi.fn()}
-        onMergeMessage={onMergeMessage}
-        {...props}
-      />,
-    );
-    return { onMergeMessage, onClose };
-  };
-
-  it("CMW-FR-KRVP: the confirm hands the message over and invokes no operation", async () => {
-    invokeMock.mockImplementation(async () => undefined);
-    const { onMergeMessage } = renderMergeWindow();
-
-    await userEvent.type(
-      screen.getByLabelText("Commit message"),
-      "add graduation specs",
-    );
-    await userEvent.click(screen.getByRole("button", { name: /Merge/ }));
-
-    expect(onMergeMessage).toHaveBeenCalledWith("add graduation specs");
-    // The merge is the opening surface's to start, so this window reaches no
-    // backend operation at all.
-    expect(invokeMock).not.toHaveBeenCalled();
-  });
-
-  it("CMW-FR-KQLV: it opens with the default message it was handed, editable, and confirms it as it stands", async () => {
-    invokeMock.mockImplementation(async () => undefined);
-    const { onMergeMessage } = renderMergeWindow({
-      streamMerge: {
-        streamId: "w1",
-        streamName: "editor work",
-        defaultMessage: "- Fix tab order\n- Add run logs",
-      },
-    });
-
-    const field = screen.getByLabelText("Commit message");
-    expect(field).toHaveValue("- Fix tab order\n- Add run logs");
-    await userEvent.click(screen.getByRole("button", { name: /Merge/ }));
-    expect(onMergeMessage).toHaveBeenCalledWith("- Fix tab order\n- Add run logs");
-  });
-
-  it("CMW-FR-KQLV: it opens empty where no default message was handed, and the confirm is disabled", () => {
-    invokeMock.mockImplementation(async () => undefined);
-    renderMergeWindow();
-    expect(screen.getByLabelText("Commit message")).toHaveValue("");
-    expect(screen.getByRole("button", { name: /Merge/ })).toBeDisabled();
-  });
-
-  it("CMW-FR-ZDMT: it names the stream and reports no count of files", () => {
-    invokeMock.mockImplementation(async () => undefined);
-    renderMergeWindow();
-
-    expect(screen.getByText(/Merge message · editor work/)).toBeInTheDocument();
-    // A count of zero would describe a set the window was never given.
-    expect(screen.queryByText(/Commit 0 files/)).toBeNull();
-    expect(screen.queryByTestId("commit-files")).toBeNull();
-  });
-
-  it("CMW-FR-BZHM, CMW-FR-KRVP: confirming takes no in-flight state, so nothing here can lock the window", async () => {
-    invokeMock.mockImplementation(async () => undefined);
-    const { onClose } = renderMergeWindow();
-
-    await userEvent.type(screen.getByLabelText("Commit message"), "merge it");
-    await userEvent.click(screen.getByRole("button", { name: /Merge/ }));
-
-    // In production the parent unmounts this window as it takes the message
-    // (covered end to end in `App.test.tsx`). Rendered standalone, it is the
-    // probe for the thing that trapped the application: confirming must leave
-    // the controls live rather than disabling them for the merge's duration.
-    expect(screen.getByRole("button", { name: "Close" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
-    await userEvent.keyboard("{Escape}");
-    expect(onClose).toHaveBeenCalled();
-  });
-
-  it("CMW-FR-09: dismissing it hands over no message and starts nothing", async () => {
-    invokeMock.mockImplementation(async () => undefined);
-    const { onMergeMessage, onClose } = renderMergeWindow();
-
-    await userEvent.type(screen.getByLabelText("Commit message"), "never sent");
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-
-    expect(onClose).toHaveBeenCalled();
-    expect(onMergeMessage).not.toHaveBeenCalled();
-    expect(invokeMock).not.toHaveBeenCalled();
-  });
-
-  it("CMW-FR-05: it refuses an empty message exactly as the commit routes do", async () => {
-    invokeMock.mockImplementation(async () => undefined);
-    const { onMergeMessage } = renderMergeWindow();
-
-    expect(screen.getByRole("button", { name: /Merge/ })).toBeDisabled();
-    await userEvent.type(screen.getByLabelText("Commit message"), "   ");
-    expect(screen.getByRole("button", { name: /Merge/ })).toBeDisabled();
-    expect(onMergeMessage).not.toHaveBeenCalled();
-  });
-
-  it("CMW-FR-WKDP: a graduation start preflight never opens on it either", () => {
+describe("the graduation start route (CMW-FR-WKDP)", () => {
+  it("CMW-FR-WKDP: a graduation start preflight never opens on the inclusion step", () => {
     // It already carries every uncommitted path in the worktree it handed the
     // identity of over, so nothing is hidden from it to be asked about.
     invokeMock.mockImplementation(async () => undefined);
@@ -818,15 +712,6 @@ describe("the work-stream merge route (CMW-FR-KRVP / CMW-FR-ZDMT / CMW-FR-BZHM)"
         onCommitted={vi.fn()}
       />,
     );
-
-    expect(screen.queryByTestId("commit-inclusion")).toBeNull();
-    expect(screen.getByLabelText("Commit message")).toBeInTheDocument();
-  });
-
-  it("CMW-FR-WKDP: a stream merge never opens on the inclusion step", () => {
-    // There is no file set for a filter to have hidden anything from.
-    invokeMock.mockImplementation(async () => undefined);
-    renderMergeWindow({ hidden: [{ path: "src/main.rs", untracked: false }] });
 
     expect(screen.queryByTestId("commit-inclusion")).toBeNull();
     expect(screen.getByLabelText("Commit message")).toBeInTheDocument();

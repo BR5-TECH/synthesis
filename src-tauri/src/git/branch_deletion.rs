@@ -160,6 +160,10 @@ fn resolve<R: tauri::Runtime>(
 ) -> Result<Resolved, String> {
     let repo = changes::open_repo(root)?;
     let name = name.trim();
+    // The `synthesis` branch is storage: no deletion names it (SBS-FR-GSIT).
+    if crate::synthesis_store::is_store_branch_name(name) {
+        return Err(ERR_UNKNOWN_BRANCH.to_string());
+    }
     if name.is_empty() || repo.find_branch(name, BranchType::Local).is_err() {
         // A remote-tracking branch is a branch, only not one this deletes.
         if !name.is_empty() && repo.find_branch(name, BranchType::Remote).is_ok() {

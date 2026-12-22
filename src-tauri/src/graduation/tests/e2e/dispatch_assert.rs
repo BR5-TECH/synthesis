@@ -423,49 +423,17 @@ impl DispatchAssert {
 
     // -- the merge context of a merge run's turns (GTE-FR-RDPE) -------------------
 
-    fn merge_value(&self, key: &str) -> Option<serde_json::Value> {
-        self.seen.input.get("merge").and_then(|merge| merge.get(key)).cloned()
-    }
-
-    /// GRL-FR-TXEB: one scalar of the task's `merge` context.
-    pub(crate) fn merge_field(self, key: &str, value: &str) -> Self {
-        assert_eq!(
-            self.merge_value(key).as_ref().and_then(|v| v.as_str()),
-            Some(value),
-            "[{}] dispatch {} carries merge.{key}",
-            self.scenario,
-            self.index
-        );
-        self
-    }
-
-    /// GRL-FR-TXEB: one list of paths of the task's `merge` context.
-    pub(crate) fn merge_paths(self, key: &str, paths: &[&str]) -> Self {
-        let mut held: Vec<String> = self
-            .merge_value(key)
-            .and_then(|v| v.as_array().cloned())
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|v| v.as_str().map(str::to_string))
-            .collect();
-        held.sort();
-        let mut expected: Vec<String> = paths.iter().map(|p| p.to_string()).collect();
-        expected.sort();
-        assert_eq!(
-            held, expected,
-            "[{}] dispatch {} carries merge.{key}",
-            self.scenario, self.index
-        );
-        self
-    }
-
     /// GRL-FR-TXEB: what each side did to one unresolved path.
     pub(crate) fn merge_conflict(self, path: &str, base_change: &str, stream_change: &str) -> Self {
-        let held =
-            self.merge_value("conflicts").and_then(|v| v.as_array().cloned()).unwrap_or_default();
-        let found = held
-            .iter()
-            .find(|entry| entry.get("path").and_then(|v| v.as_str()) == Some(path))
+        let found = self
+            .seen
+            .input
+            .get("merge")
+            .and_then(|merge| merge.get("conflicts"))
+            .and_then(|conflicts| conflicts.as_array())
+            .and_then(|held| {
+                held.iter().find(|entry| entry.get("path").and_then(|v| v.as_str()) == Some(path))
+            })
             .unwrap_or_else(|| {
                 panic!("[{}] dispatch {} carries a conflict for {path}", self.scenario, self.index)
             });
@@ -478,70 +446,6 @@ impl DispatchAssert {
             "[{}] dispatch {} carries what each side did to {path}",
             self.scenario,
             self.index
-        );
-        self
-    }
-
-    /// GRL-FR-TXEB: a merge work turn carries no `reconciled_paths`, and an
-    /// ordinary turn carries no `merge` context at all.
-    pub(crate) fn merge_has_no(self, key: &str) -> Self {
-        assert!(
-            self.merge_value(key).is_none(),
-            "[{}] dispatch {} carries no merge.{key}",
-            self.scenario,
-            self.index
-        );
-        self
-    }
-
-    pub(crate) fn has_no_merge(self) -> Self {
-        assert!(
-            self.seen.input.get("merge").is_none(),
-            "[{}] dispatch {} carries no merge context",
-            self.scenario,
-            self.index
-        );
-        self
-    }
-
-    /// GRL-FR-GADT: the instruction is the merge work instruction, whole, and is
-    /// none of the other three.
-    pub(crate) fn merge_work_instruction(self) -> Self {
-        let expected = crate::graduation::driver::prompts::MERGE_WORK_PROMPT.as_str();
-        self.merge_instruction(expected)
-    }
-
-    /// GRL-FR-GADT: the instruction is the merge review instruction, whole, and
-    /// is none of the other three.
-    pub(crate) fn merge_review_instruction(self) -> Self {
-        let expected = crate::graduation::driver::prompts::MERGE_REVIEW_PROMPT.as_str();
-        self.merge_instruction(expected)
-    }
-
-    fn merge_instruction(self, expected: &str) -> Self {
-        use crate::graduation::driver::prompts as p;
-        assert_eq!(
-            self.seen.instruction, expected,
-            "[{}] dispatch {} instruction",
-            self.scenario, self.index
-        );
-        for other in [p::WORK_PROMPT.as_str(), p::REVIEW_PROMPT.as_str(), p::REBASE_PROMPT.as_str()]
-        {
-            assert_ne!(
-                self.seen.instruction, other,
-                "[{}] dispatch {} carries an instruction a merge run never compiles",
-                self.scenario, self.index
-            );
-        }
-        self
-    }
-
-    /// GXD-FR-MKTZ: neither merge turn carries a supplementary mount.
-    pub(crate) fn no_supplementary_mount(self) -> Self {
-        assert!(
-            !self.seen.semantic_mount,
-            "[{}] dispatch {} carries no supplementary mount",
-            self.scenario, self.index
         );
         self
     }

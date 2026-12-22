@@ -92,7 +92,7 @@ fn the_snapshot_names_the_merge_base_the_changed_paths_and_the_conflicts() {
     );
 }
 
-// GRB-FR-UHFE, GRB-FR-RMQC, WKS-FR-RAOM: capturing a snapshot moves no branch,
+// GRB-FR-UHFE, GRB-FR-RMQC: capturing a snapshot moves no branch,
 // writes neither working copy, registers no worktree, and adds the private ref
 // and nothing else.
 #[test]
@@ -163,7 +163,7 @@ fn the_pinned_tips_are_compared_with_both_branches() {
     let fx = Fixture::new();
     let stream = stream_with_three_conflicts(&fx);
     let snapshot = capture_snapshot(&fx, &stream, RUN);
-    let data = merge_data_for(&fx, &stream, &snapshot, StreamMergePublication::Uncommitted);
+    let data = merge_data_for(&fx, &stream, &snapshot);
     let before = observe(&fx, &stream);
 
     assert!(!merge_tips_moved(&fx.app, &data), "both tips stand");
@@ -186,7 +186,7 @@ fn a_base_branch_that_advanced_is_a_moved_tip() {
     let fx = Fixture::new();
     let stream = stream_with_three_conflicts(&fx);
     let snapshot = capture_snapshot(&fx, &stream, RUN);
-    let data = merge_data_for(&fx, &stream, &snapshot, StreamMergePublication::Uncommitted);
+    let data = merge_data_for(&fx, &stream, &snapshot);
 
     commit_file(&fx.repo(), "later.txt", "later\n", "base moves on");
 

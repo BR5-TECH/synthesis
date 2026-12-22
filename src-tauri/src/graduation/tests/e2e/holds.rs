@@ -7,7 +7,6 @@
 //! off, so the production queue starts nothing and the scenario drives each
 //! run through the scripted seam.
 
-use super::merge_arrange::{as_one_commit, conflicted_merge};
 use super::scenario::{Scenario, Setting, TurnScript as Script};
 use crate::graduation::{GraduationInterruptionReason, GraduationRunState, ReviewSeverity};
 
@@ -198,28 +197,3 @@ fn the_discard_of_a_run_that_never_held_its_queue_removes_nothing() {
 // ---------------------------------------------------------------------------
 // 40 — a failed run holds its queue until it is discarded
 // ---------------------------------------------------------------------------
-
-// GTE-FR-MRFT, GTE-FR-RZKC, GTE-FR-PFEO / GRD-FR-RKWQ, GRD-FR-KKKN, GRD-FR-ZAMI,
-// GRD-FR-QCZF: a merge run that failed on a moved tip holds the stream and no
-// slot. The run behind it takes no turn, the restart is refused, and the
-// author's discard releases the stream and removes the run behind it.
-#[test]
-fn a_failed_run_holds_its_queue_until_it_is_discarded() {
-    conflicted_merge("failed run")
-        .with_merge(as_one_commit())
-        .run()
-        .moving_the_base_tip()
-        .driving_the_merge(Vec::new())
-        .expect_state(GraduationRunState::Failed)
-        .expect_failure_code("merge_branch_moved")
-        .expect_stream_held()
-        .expect_slot_held(false)
-        .expect_slots_in_use(0)
-        .enqueuing_on_the_stream("behind", "Write the header.")
-        .expect_cannot_start("behind")
-        .refusing_restart("run_state_not_permitted")
-        .discarded()
-        .expect_state(GraduationRunState::Discarded)
-        .expect_stream_released()
-        .expect_run_removed("behind");
-}

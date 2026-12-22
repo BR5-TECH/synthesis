@@ -24,7 +24,7 @@ const stream = (id: string): WorkStreamSummary =>
       id,
       name: id,
       projectKey: "/Users/demo/dev/acme",
-      branch: `synthesis/stream/${id}`,
+      branch: `synthesis-work/stream/${id}`,
       baseBranch: "main",
       baseRevision: "a91bc04",
       worktreePath: `/tmp/${id}`,
@@ -70,7 +70,7 @@ beforeEach(() => {
       case "list_graduation_queue":
         return { projectKey: "/Users/demo/dev/acme", runs: [] };
       case "list_worktrees_and_branches":
-        return { worktrees: [], branches: [{ name: "main" }] };
+        return { worktrees: [{ path: "/r", name: "r", branch: "main", isDetached: false, isActive: true }], branches: [{ name: "main" }] };
       case "get_branch_write_guard":
         return { guarded: false };
       case "preflight_direct_graduation":
@@ -83,6 +83,8 @@ beforeEach(() => {
         };
       case "create_work_stream":
         return { id: "made", name: "made" };
+      case "add_factory_adhoc_item":
+        return { itemId: "adhoc-1" };
       case "open_settings_window":
         return undefined;
       case "start_graduation":
@@ -99,10 +101,11 @@ afterEach(cleanup);
 
 function draw(draftName = "Add Logout Button", draftId = "3f2a9c11") {
   const onStarted = vi.fn();
+  const onClose = vi.fn();
   render(
-    <GraduationStart draftId={draftId} draftName={draftName} onClose={vi.fn()} onStarted={onStarted} />,
+    <GraduationStart draftId={draftId} draftName={draftName} onClose={onClose} onStarted={onStarted} />,
   );
-  return { onStarted };
+  return { onStarted, onClose };
 }
 
 const confirm = () => screen.getByTestId("graduation-start-confirm");
@@ -217,9 +220,9 @@ describe("what the run makes while OpenSpec mode is active", () => {
   it("GSD-FR-AGPL: Propose OpenSpec change offers the three stream destinations and disables Work directly with the reason", async () => {
     draw();
     await settled();
-    expect(segment("Existing stream")).not.toBeDisabled();
-    expect(segment("New stream")).not.toBeDisabled();
-    expect(segment("Temporary stream")).not.toBeDisabled();
+    expect(segment("Running stream")).not.toBeDisabled();
+    expect(segment("After current work")).not.toBeDisabled();
+    expect(segment("Factory work queue")).not.toBeDisabled();
     expect(segment("Work directly")).toBeDisabled();
     expect(screen.getByTestId("graduation-direct-reason")).toHaveTextContent(DIRECT_PROPOSE_REASON);
   });
@@ -239,7 +242,7 @@ describe("what the run makes while OpenSpec mode is active", () => {
     await userEvent.click(segment("Implement directly"));
     await userEvent.click(segment("Work directly"));
     await userEvent.click(segment("Propose OpenSpec change"));
-    expect(segment("Existing stream")).toHaveAttribute("aria-checked", "true");
+    expect(segment("Running stream")).toHaveAttribute("aria-checked", "true");
   });
 
   it("GSD-FR-ZAFX: confirming Propose OpenSpec change invokes start_graduation with the change name, and the confirm names it", async () => {
@@ -260,7 +263,7 @@ describe("what the run makes while OpenSpec mode is active", () => {
   it("GSD-FR-ZAFX: Propose OpenSpec change on a new stream creates the stream first, then starts with the change name", async () => {
     const { onStarted } = draw();
     await settled();
-    await userEvent.click(segment("New stream"));
+    await userEvent.click(segment("After current work"));
     await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "made");
     // The confirm names the propose run, not the destination.
     expect(confirm().textContent).toBe("Propose OpenSpec change");
@@ -278,29 +281,40 @@ describe("what the run makes while OpenSpec mode is active", () => {
     const { onStarted } = draw();
     await settled();
     await userEvent.click(segment("Implement directly"));
-    // The confirm names the destination, Existing stream, and not the propose run.
+    // The confirm names the destination, Running stream, and not the propose run.
     expect(confirm().textContent).toBe("Implement");
     await userEvent.click(confirm());
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
     expect(calls("start_graduation")[0][1]).toMatchObject({ openspecChange: null });
   });
 
-  it("GSD-FR-ZAFX: the confirm of Propose OpenSpec change names the propose run on a temporary stream too", async () => {
-    draw();
+  it("GSD-FR-ZAFX, GSD-FR-UQZH: Propose OpenSpec change on the Factory work queue adds the item with the change name and starts no run", async () => {
+    const { onClose } = draw();
     await settled();
-    await userEvent.click(segment("Temporary stream"));
-    expect(segment("Temporary stream")).toHaveAttribute("aria-checked", "true");
-    expect(confirm().textContent).toBe("Propose OpenSpec change");
+    await userEvent.click(segment("Factory work queue"));
+    expect(segment("Factory work queue")).toHaveAttribute("aria-checked", "true");
+    // The confirm names what it does, which is adding to the queue.
+    expect(confirm().textContent).toBe("Add to the queue");
+    await userEvent.click(confirm());
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(calls("add_factory_adhoc_item")).toEqual([
+      [
+        "add_factory_adhoc_item",
+        { draftId: "3f2a9c11", name: "Add Logout Button", openspecChange: "add-logout-button-3f2a" },
+      ],
+    ]);
+    expect(calls("start_graduation")).toHaveLength(0);
+    expect(calls("create_work_stream")).toHaveLength(0);
   });
 
   it("GSD-FR-ZAFX / GSD-FR-BZHW: the confirm of Implement names each other destination", async () => {
     draw();
     await settled();
     await userEvent.click(segment("Implement directly"));
-    await userEvent.click(segment("New stream"));
+    await userEvent.click(segment("After current work"));
     expect(confirm().textContent).toBe("Create stream and implement");
-    await userEvent.click(segment("Temporary stream"));
-    expect(confirm().textContent).toBe("Create temporary stream and implement");
+    await userEvent.click(segment("Factory work queue"));
+    expect(confirm().textContent).toBe("Add to the queue");
     await userEvent.click(segment("Work directly"));
     await waitFor(() => expect(confirm()).not.toBeDisabled());
     expect(confirm().textContent).toBe("Implement here");
@@ -362,7 +376,7 @@ describe("a status that arrives late", () => {
     expect(confirm()).toBeDisabled();
     await userEvent.click(segment("Work directly"));
     answer(ACTIVE);
-    await waitFor(() => expect(segment("Existing stream")).toHaveAttribute("aria-checked", "true"));
+    await waitFor(() => expect(segment("Running stream")).toHaveAttribute("aria-checked", "true"));
     expect(segment("Work directly")).toBeDisabled();
   });
 });

@@ -129,6 +129,39 @@ pub(super) fn plan_tools_for_turn<R: tauri::Runtime>(
     ]
 }
 
+/// CVL-FR-HDQY: the tools of the plan-work set that no other rule attaches: the
+/// HLD read tools `read_hld_feature` and `list_hld_features`, and
+/// `propose_new_change`. Every turn is attached them, in this order, after the
+/// plan tools. `propose_new_change` is bound to this conversation, and refuses
+/// a call on a conversation that is not about a draft (PND-FR-YFES). A turn on
+/// an OpenSpec change is not attached it: `propose_new_openspec_change` does
+/// the same work there, and a stored call of `propose_new_change` must never
+/// read as a call of that tool (PVC-FR-HMJD). The other plan-work tools are
+/// `read_file` and the plan tools.
+pub(super) fn plan_work_tools<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    roots: Roots<'_>,
+    origin: &ConversationOrigin,
+    author: &Participant,
+    proposed: &Arc<AtomicBool>,
+) -> Vec<rig::tool::DynamicTool> {
+    use crate::tools::factory_tools as ftl;
+    let mut tools = vec![
+        erase_tool(ftl::ReadHldFeatureTool::new(app.clone())),
+        erase_tool(ftl::ListHldFeaturesTool::new(app.clone())),
+    ];
+    if !origin.is_change() {
+        tools.push(erase_tool(crate::tools::propose_new_draft::ProposeNewDraftTool::new(
+            app.clone(),
+            roots.owned(),
+            origin.clone(),
+            author.clone(),
+            Arc::clone(proposed),
+        )));
+    }
+    tools
+}
+
 /// The three signals that the turn-ending tools set when a contribution goes
 /// out (CVL-FR-15): a question, a set of discussion questions, or a proposal.
 /// [`conversation_tools`] gives each one to the tool that sets it.
@@ -141,13 +174,15 @@ pub(super) struct ContributionFlags<'a> {
     pub(super) plan_card: &'a Arc<crate::tools::propose_plan_changes::PlanTurnCard>,
 }
 
-/// CVL-FR-ETSC, CVL-FR-VLIN, CVL-FR-PWEK, FDS-FR-BCFZ: the tools of a turn on
-/// a `factory` target. The gathering tools of CVL-FR-08 except `read_file`,
-/// `ask_discussion_questions`, the Factory tools that the surface takes
-/// (FTL-FR-GDOQ), and the plan tools while the delivery source allows them.
-/// A turn of the `reconcile` surface also gets `propose_prompt_changes`, bound
-/// to the HLD files of the project. No proposal tool or decision tool of
-/// CVL-FR-08, no execution tool, and no MCP tool.
+/// CVL-FR-ETSC, CVL-FR-VLIN, CVL-FR-PWEK, CVL-FR-HDQY, FDS-FR-BCFZ: the tools of
+/// a turn on a `factory` target. The gathering tools of CVL-FR-08 except
+/// `read_file`, `ask_discussion_questions`, the Factory tools that the surface
+/// takes (FTL-FR-GDOQ), the plan tools while the delivery source allows them,
+/// and last the rest of the plan-work set: `read_file`, the two HLD read tools,
+/// and `propose_new_change`. A turn of the `reconcile` surface also gets
+/// `propose_prompt_changes`, bound to the HLD files of the project. No other
+/// proposal tool or decision tool of CVL-FR-08, no execution tool, and no MCP
+/// tool.
 // Each argument binds a different tool to this one turn, as in
 // `conversation_tools`.
 #[allow(clippy::too_many_arguments)]
@@ -192,10 +227,10 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
             author.clone(),
             Arc::clone(asked_questions),
         )),
-        // FTL-FR-OOUJ: the six Factory tools that each surface gets.
+        // FTL-FR-OOUJ: the five Factory tools that each surface gets. The HLD
+        // read tools go to every turn and follow the plan tools.
         erase_tool(ftl::ReadFactoryStateTool::new(app.clone())),
         erase_tool(ftl::ReadFactoryInboxTool::new(app.clone())),
-        erase_tool(ftl::ReadHldFeatureTool::new(app.clone())),
         erase_tool(ftl::ReadFactorySpendTool::new(app.clone())),
         erase_tool(ftl::ReadRunFactsTool::new(app.clone())),
         erase_tool(ftl::ProposeQueueChangeTool::new(
@@ -230,6 +265,9 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
     }
     // CVL-FR-VLIN, CVL-FR-RWQB: the plan tools, while the source allows them.
     tools.extend(plan_tools_for_turn(app, roots, origin, author, plan_card));
+    // CVL-FR-HDQY: the rest of the plan-work set, the same on every target.
+    tools.push(erase_tool(crate::tools::file_read::FileReadTool::new(app.clone(), session)));
+    tools.extend(plan_work_tools(app, roots, origin, author, proposed));
     tools
 }
 

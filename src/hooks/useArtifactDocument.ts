@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { neverRead, type EditSession, type EditSessionStore } from "../state/editSessions";
 import { primeEditGate } from "../state/mainBranchWrite";
+import { parseStreamDocKey } from "../state/streamDocKey";
 import { logError, logWarn } from "../logging";
 
 /**
@@ -78,7 +79,14 @@ export interface UseArtifactDocument {
 export function useArtifactDocument(
   artifactId: string,
   sessions: EditSessionStore,
+  /**
+   * EDR-FR-JZVG: `redirect` says that the first change of this file on a main
+   * branch asks where the edit goes. Only the Editor tab of a file of the code
+   * branch sets it.
+   */
+  options: { redirect?: boolean } = {},
 ): UseArtifactDocument {
+  const redirect = options.redirect === true;
   // Re-render this Editor whenever an observable field of ANY session changes —
   // notably one changed from outside the component, such as the flush a tab
   // close performs (EDT-FR-31). Buffer and history mutation deliberately does
@@ -91,8 +99,13 @@ export function useArtifactDocument(
   // all (EDT-FR-30).
   // EDT-FR-QXEK: the guard of the file's branch is read when the file opens.
   useEffect(() => {
-    if (!sessions.transport.readOnly) primeEditGate();
-  }, [artifactId, sessions]);
+    if (sessions.transport.readOnly) return;
+    primeEditGate({
+      key: artifactId,
+      redirectable: redirect && sessions.transport.redirects === true,
+      streamId: parseStreamDocKey(artifactId)?.streamId,
+    });
+  }, [artifactId, sessions, redirect]);
 
   useEffect(() => {
     const s = sessions.ensure(artifactId);

@@ -64,7 +64,7 @@ describe("whether the run will wait for its stream", () => {
       id: "s-1",
       name: "editor-work",
       projectKey: "/Users/demo/dev/acme",
-      branch: "synthesis/stream/s-1",
+      branch: "synthesis-work/stream/s-1",
       baseBranch: "main",
       baseRevision: "a91bc04",
       worktreePath: "/tmp/s-1",

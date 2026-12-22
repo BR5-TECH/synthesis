@@ -391,7 +391,7 @@ pub fn list_active_drafts(
     app: tauri::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Vec<ActiveDraftItem>, String> {
-    let Ok(root) = project.require_root() else {
+    let Ok(root) = project.require_synthesis_root() else {
         return Ok(Vec::new());
     };
     let mut drafts = crate::drafts::list_drafts_impl(&root).drafts;
@@ -477,7 +477,7 @@ fn agent_runs_impl<R: tauri::Runtime>(
         .ok_or_else(|| crate::graduation::ERR_NO_PROJECT_OPEN.to_string())?;
     let _ = &key;
     let mut items = agent_runs_from(&queue.runs, &HashMap::new());
-    if let Ok(root) = project.require_root() {
+    if let Ok(root) = project.require_synthesis_root() {
         for item in &mut items {
             // DRS-FR-38: read from the record rather than from anything the run
             // captured, so a draft renamed since the run started is named as it

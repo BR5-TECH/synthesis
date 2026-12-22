@@ -34,19 +34,24 @@ pub(super) struct Throwaway<'a> {
 
 impl<'a> Throwaway<'a> {
     /// GRL-FR-YKRI: the review checkouts of a run, on the scratch branch
-    /// `synthesis/review/<run-id>`.
+    /// `synthesis-work/review/<run-id>`.
     pub(super) fn review(base: StoreBase, run_id: &'a str) -> Self {
-        Self::new(base, run_id, crate::graduation::REVIEW_DIR, format!("synthesis/review/{run_id}"))
+        Self::new(
+            base,
+            run_id,
+            crate::graduation::REVIEW_DIR,
+            format!("synthesis-work/review/{run_id}"),
+        )
     }
 
     /// GRD-FR-XKGC: the PR summary checkouts of a run, on the scratch branch
-    /// `synthesis/pr-summary/<run-id>`.
+    /// `synthesis-work/pr-summary/<run-id>`.
     pub(super) fn pr_summary(base: StoreBase, run_id: &'a str) -> Self {
         Self::new(
             base,
             run_id,
             crate::graduation::PR_SUMMARY_DIR,
-            format!("synthesis/pr-summary/{run_id}"),
+            format!("synthesis-work/pr-summary/{run_id}"),
         )
     }
 

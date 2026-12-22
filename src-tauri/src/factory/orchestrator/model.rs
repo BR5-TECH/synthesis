@@ -64,6 +64,8 @@ pub enum FactoryItemKind {
     Feature,
     Task,
     Defect,
+    /// FOR-FR-VSBY: an item with no plan item.
+    Adhoc,
 }
 
 /// FOR-FR-KNKB: the agent profile override of each role, or `None`.
@@ -113,6 +115,8 @@ pub struct LatestRun {
     pub pass: u32,
     pub phase: RunPhase,
     pub proof: Option<ProofMark>,
+    /// FOR-FR-YIZH: the state of the pull request of the run, or `None`.
+    pub pull_request: Option<crate::graduation::PullRequestState>,
 }
 
 /// FOR contract surface `FactoryItem`.
@@ -121,6 +125,8 @@ pub struct LatestRun {
 pub struct FactoryItem {
     pub item_id: String,
     pub kind: FactoryItemKind,
+    /// FOR-FR-VSBY: the name of an ad-hoc item; `None` for a plan item.
+    pub name: Option<String>,
     pub approval: ApprovalState,
     pub approved_at: Option<String>,
     pub change_request: Option<ChangeRequestRef>,
@@ -131,6 +137,8 @@ pub struct FactoryItem {
     pub held_for: Vec<String>,
     pub hld: Vec<String>,
     pub off_hld: bool,
+    /// FOR-FR-DQWM: the item is delivered outside the Factory.
+    pub delivered_outside: bool,
     pub level: AutonomyLevel,
     pub profiles: ItemProfiles,
     /// FOR-FR-YIZH: `None` for a feature and for an item with no run.
@@ -290,48 +298,6 @@ pub struct QueuePreview {
     pub added_overlaps: Vec<Overlap>,
     pub removed_overlaps: Vec<Overlap>,
     pub approvals_reset: Vec<String>,
-}
-
-/// FOR contract surface `MergeOutcome`. FOR-FR-CIIC: each answer carries
-/// its writes.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "result", rename_all = "snake_case", rename_all_fields = "camelCase")]
-pub enum MergeOutcome {
-    Merged { commit: String, writes: Vec<MergeWrite> },
-    Conflicted { merge_run_id: String, writes: Vec<MergeWrite> },
-    NothingToMerge { writes: Vec<MergeWrite> },
-}
-
-/// FOR-FR-CIIC: the state of one main branch write of a merge.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum MergeWriteState {
-    Pending,
-    Merged,
-    Failed,
-}
-
-/// FOR-FR-CIIC: one main branch that a merge writes, in merge order.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MergeWrite {
-    /// GSM-FR-SFEI: the project-relative root of the member; `""` for the
-    /// main repository.
-    pub repository: String,
-    pub branch: String,
-    /// The count of changed files, where known.
-    pub files: Option<u32>,
-    pub state: MergeWriteState,
-    /// Why the write failed, in words.
-    pub reason: Option<String>,
-}
-
-/// FOR-FR-FASX: how a merge lands on the base branch.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum MergePublication {
-    Commit,
-    Uncommitted,
 }
 
 /// FOR-FR-JNZO: the decision on a queue proposal.

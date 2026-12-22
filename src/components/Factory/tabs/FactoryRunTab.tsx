@@ -43,7 +43,7 @@ import { budgetSpent, failureHeadline, railRows, showsFailure, tabLabel, waiters
 import { namedOptions, newestAgentMessage, openQuestion, putOption } from "./optionTransfer";
 import { RunRail } from "./RunRail";
 import { FailureView, LiveOutput } from "./RunParts";
-import { citation, profileOf, taskLabels } from "./tabModel";
+import { citation, isAdhoc, itemName, profileOf, taskLabels } from "./tabModel";
 import { useRunTabData } from "./useRunTabData";
 
 type RunTarget = Extract<FactoryTabTarget, { kind: "run" }>;
@@ -90,13 +90,13 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
   const item = state?.items.find((i) => i.runs.includes(selectedRunId)) ?? null;
   const labels = useMemo(() => (state ? taskLabels(state, plan) : new Map<string, string>()), [state, plan]);
   const label = (id: string) => labels.get(id) ?? id;
-  const titleOf = (id: string) => plan?.byId.get(id)?.name ?? id;
+  const titleOf = (id: string) => itemName(plan, state ?? null, id);
   const cite = item ? citation(item, label(item.itemId)) : "";
 
   // FRT-FR-BJFY: the label names the run of the tab, and says failed.
   const tabItem = state?.items.find((i) => i.runs.includes(target.runId)) ?? null;
   const tabRun = data.runs.get(target.runId) ?? null;
-  const label0 = tabLabel(tabItem ? citation(tabItem, label(tabItem.itemId)) : "", tabRun);
+  const label0 = tabLabel(tabItem ? citation(tabItem, label(tabItem.itemId)) : "", tabRun, isAdhoc(tabItem));
   useEffect(() => {
     if (tabItem) relabelFactoryTab(target, label0);
   }, [target, label0, tabItem]);
@@ -265,6 +265,8 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                 {failure && <span className="badge badge--danger">failed</span>}
                 <h2 className="fac-run__title">{item ? titleOf(item.itemId) : run.input?.draftName}</h2>
                 <span className="fac-run__meta">{[cite, item?.taskBranch].filter(Boolean).join(" · ")}</span>
+                {/* FRT-FR-AHWO: an ad-hoc item cites no HLD feature. */}
+                {isAdhoc(item) && <span className="badge badge--warn">off-HLD</span>}
                 <span className="fac-cr__spacer" />
                 <button type="button" className="btn btn--sm" disabled={busy || !canPause(run)} onClick={() => void act("Paused the run.", () => api.pauseGraduationRun(selectedRunId))}>
                   Pause

@@ -1,9 +1,9 @@
-//! The merge notice of a stream merge that its archive step refused for the
+//! The notice of a pull request end whose archive step the CLI refused for the
 //! content of a change (`OFP-openspec-failure-policy.md` OFP-FR-ETEN through
 //! OFP-FR-HMED).
 //!
-//! `merge_work_stream` calls it alone, after it has released the repository
-//! update guard and every other guard it holds: a run cannot claim the stream
+//! The pull request end calls it alone, after it has released every guard it
+//! holds: a run cannot claim the stream
 //! under the guard (WKS-FR-RQVM), and the graduation write guard that a start
 //! takes is not reentrant. The notice opens one whole-change discussion as the
 //! Synthesis participant, and for a repair cause it starts one rework run in
@@ -67,14 +67,15 @@ pub fn is_repair_cause(cause: &str) -> bool {
 /// OFP contract surface, fixed text: the notice text of `cause`, which for a
 /// repair cause is also the instruction of the repair run.
 pub fn notice_text(change: &str, cause: &str) -> String {
-    let head =
-        format!("The stream merge could not archive the OpenSpec change \"{change}\" ({cause}).");
+    let head = format!(
+        "The pull request end could not archive the OpenSpec change \"{change}\" ({cause})."
+    );
     if is_repair_cause(cause) {
         format!(
             "{head} Change the deltas of \"{change}\" so that they apply to the live specifications and the change validates with \"openspec validate {change} --strict\". The OpenSpec CLI reported:"
         )
     } else {
-        format!("{head} Nothing was merged. The OpenSpec CLI reported:")
+        format!("{head} Nothing was archived. The OpenSpec CLI reported:")
     }
 }
 

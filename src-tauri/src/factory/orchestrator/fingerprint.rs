@@ -16,7 +16,7 @@ use crate::fs::{EntryKind, RootFs};
 use super::model::{FeatureStories, StoriesSource};
 use super::plan::{Plan, PlanSource};
 use super::status::change_request_of;
-use super::store::StateFile;
+use super::store::{AdhocRecord, StateFile};
 
 /// The folder of the OpenSpec changes, relative to the project root.
 pub(super) const OPENSPEC_CHANGES: &str = "openspec/changes";
@@ -138,11 +138,23 @@ pub fn fingerprint_of(
     }
 }
 
-/// The scope fingerprint of each feature, task, and defect of the plan.
+/// FOR-FR-PGML: the scope fingerprint of an ad-hoc item: the sha256 of its
+/// name and the text of its draft.
+pub fn adhoc_fingerprint(root: &RootFs, adhoc: &AdhocRecord) -> String {
+    let draft = ChangeRequestRef::Draft { draft_id: adhoc.draft_id.clone() };
+    sha_of_parts(&[&adhoc.name, &change_request_hash(root, &draft)])
+}
+
+/// The scope fingerprint of each feature, task, defect, and ad-hoc item.
 pub fn fingerprints(root: &RootFs, plan: &Plan, store: &StateFile) -> HashMap<String, String> {
-    plan.document
+    let mut out: HashMap<String, String> = plan
+        .document
         .items
         .iter()
         .filter_map(|i| fingerprint_of(root, plan, store, i).map(|f| (i.id.clone(), f)))
-        .collect()
+        .collect();
+    for adhoc in &store.adhoc {
+        out.insert(adhoc.id.clone(), adhoc_fingerprint(root, adhoc));
+    }
+    out
 }

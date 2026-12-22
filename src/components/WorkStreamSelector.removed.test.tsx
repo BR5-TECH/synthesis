@@ -28,7 +28,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 const notice = (over: Partial<RemovedStreamNotice> = {}): RemovedStreamNotice => ({
   streamId: "w9",
   name: "Change proposals",
-  branch: "synthesis/stream/change-proposals",
+  branch: "synthesis-work/stream/change-proposals",
   branchSurvives: false,
   ...over,
 });
@@ -62,7 +62,6 @@ function renderSelector() {
       activeBranch="main"
       onOpen={vi.fn()}
       onActivate={vi.fn(async () => ({ ok: true as const }))}
-      onRequestMergeCommit={vi.fn(async () => null as string | null)}
       onOpenChanges={vi.fn()}
       onOpenRun={vi.fn()}
     />,
@@ -103,7 +102,7 @@ describe("the removed stream notices (WSS-FR-RPYH, WSS-FR-OSVE)", () => {
 
     const shown = await within(await openMenu()).findByTestId("stream-notice-w9");
 
-    expect(shown).toHaveTextContent("synthesis/stream/change-proposals");
+    expect(shown).toHaveTextContent("synthesis-work/stream/change-proposals");
     expect(shown).toHaveTextContent(/stays/);
   });
 
@@ -335,9 +334,9 @@ describe("the dropdown stays inside the window (WSS-FR-OSVE)", () => {
 
 describe("a name whose branch exists (WSS-FR-KPER)", () => {
   it("WSS-FR-KPER: the refusal names the branch and both ways out of it", () => {
-    const text = refusalText("stream_branch_exists: synthesis/stream/again");
+    const text = refusalText("stream_branch_exists: synthesis-work/stream/again");
 
-    expect(text).toContain("synthesis/stream/again");
+    expect(text).toContain("synthesis-work/stream/again");
     expect(text).toMatch(/another name/);
     expect(text).toMatch(/Git panel/);
   });
@@ -350,7 +349,7 @@ describe("a name whose branch exists (WSS-FR-KPER)", () => {
         return Promise.resolve({ worktrees: [], branches: [{ name: "main" }] });
       }
       if (cmd === "create_work_stream") {
-        return Promise.reject(new Error("stream_branch_exists: synthesis/stream/again"));
+        return Promise.reject(new Error("stream_branch_exists: synthesis-work/stream/again"));
       }
       return Promise.resolve(undefined);
     });
@@ -363,7 +362,7 @@ describe("a name whose branch exists (WSS-FR-KPER)", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: /Create/ }));
 
     expect(await within(dialog).findByText(/already exists/)).toHaveTextContent(
-      "synthesis/stream/again",
+      "synthesis-work/stream/again",
     );
   });
 });

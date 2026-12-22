@@ -499,9 +499,6 @@ impl CompletionSeam for ScriptedCompletion {
             .flat_map(|base| {
                 let mut with_draft = base.clone();
                 with_draft.push(crate::tools::propose_draft_changes::NAME);
-                // CVL-FR-08 / PND-FR-YFES: a draft turn can also propose one
-                // new draft of a decomposition.
-                with_draft.push(crate::tools::propose_new_draft::NAME);
                 // CVL-FR-08 / PDM-FR-ZXQE: the diagram tool follows.
                 with_draft.push(crate::tools::propose_diagram_changes::NAME);
                 // CVL-FR-08: the decision tool of the same store follows.
@@ -531,6 +528,21 @@ impl CompletionSeam for ScriptedCompletion {
                 with_plan.push(crate::tools::propose_plan_changes::NAME);
                 [set, with_plan]
             })
+            // CVL-FR-HDQY: and the rest of the plan-work set, on every target,
+            // after the plan tools: the two HLD read tools and
+            // `propose_new_change` (`read_file` is among the common set). A
+            // change turn has `propose_new_openspec_change` instead of it.
+            .map(|mut set| {
+                let change_turn = set.contains(&crate::tools::propose_new_change::NAME);
+                set.extend([
+                    crate::tools::factory_tools::READ_HLD_FEATURE,
+                    crate::tools::factory_tools::LIST_HLD_FEATURES,
+                ]);
+                if !change_turn {
+                    set.push(crate::tools::propose_new_draft::NAME);
+                }
+                set
+            })
             .collect();
         // CVL-FR-ETSC, CVL-FR-PWEK, CVL-FR-VLIN, FTL-FR-GDOQ: a factory turn
         // has a set of its own, then `pause_factory_runs` on a surface of the
@@ -552,7 +564,15 @@ impl CompletionSeam for ScriptedCompletion {
             crate::tools::ask_discussion_questions::NAME,
         ];
         let pause = crate::tools::factory_tools::PAUSE_FACTORY_RUNS;
-        factory.extend(crate::tools::factory_tools::NAMES.into_iter().filter(|n| *n != pause));
+        // FTL-FR-OOUJ: the five Factory tools; the HLD read tools follow the
+        // plan tools (CVL-FR-HDQY).
+        factory.extend([
+            crate::tools::factory_tools::READ_FACTORY_STATE,
+            crate::tools::factory_tools::READ_FACTORY_INBOX,
+            crate::tools::factory_tools::READ_FACTORY_SPEND,
+            crate::tools::factory_tools::READ_RUN_FACTS,
+            crate::tools::factory_tools::PROPOSE_QUEUE_CHANGE,
+        ]);
         let mut floor = factory.clone();
         floor.push(pause);
         let mut reconcile = factory.clone();
@@ -566,6 +586,17 @@ impl CompletionSeam for ScriptedCompletion {
                 crate::tools::plan_issue_read::milestones::NAME,
                 crate::tools::propose_plan_changes::NAME,
             ]);
+            // CVL-FR-HDQY: `read_file`, the two HLD read tools, and
+            // `propose_new_change` come last.
+            let tail = [
+                crate::tools::file_read::NAME,
+                crate::tools::factory_tools::READ_HLD_FEATURE,
+                crate::tools::factory_tools::LIST_HLD_FEATURES,
+                crate::tools::propose_new_draft::NAME,
+            ];
+            let mut set = set;
+            set.extend(tail);
+            with_plan.extend(tail);
             permitted.push(set);
             permitted.push(with_plan);
         }

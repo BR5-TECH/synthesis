@@ -102,11 +102,11 @@ fn a_remote_branch_has_no_upstream_no_worktree_and_is_never_current() {
 #[test]
 fn the_stream_that_owns_the_branch_is_carried_through_in_camel_case() {
     let f = WorktreeFixture::new();
-    f.branch("synthesis/stream/editor");
+    f.branch("synthesis-work/stream/editor");
 
     let info = information(
         &f,
-        "synthesis/stream/editor",
+        "synthesis-work/stream/editor",
         "local",
         Some(BranchStreamRef { stream_id: "w1".into(), stream_name: "Editor".into() }),
     )

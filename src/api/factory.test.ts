@@ -25,7 +25,6 @@ const KNOWN = new Set([
   "resume_factory",
   "set_factory_item_profile",
   "load_feature_stories",
-  "merge_factory_task",
   "preview_queue_change",
   "apply_queue_change",
   "decide_queue_proposal",
@@ -83,11 +82,6 @@ describe("Factory command wrappers", () => {
       { itemId: "t1", role: "review", profile: null },
     ],
     ["load_feature_stories", () => factory.loadFeatureStories("f1"), { itemId: "f1" }],
-    [
-      "merge_factory_task",
-      () => factory.mergeFactoryTask("t1", "commit"),
-      { itemId: "t1", publication: "commit" },
-    ],
     [
       "preview_queue_change",
       () => factory.previewQueueChange([{ kind: "set_priority", itemId: "t1", priority: "high" }]),

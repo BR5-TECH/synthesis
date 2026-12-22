@@ -1,4 +1,4 @@
-//! The changes a stream merge archives, and their order
+//! The changes the pull request end archives, and their order
 //! (`OAR-openspec-archive.md` OAR-FR-KGDP, OAR-FR-SURB), with the OpenSpec
 //! CLI faked.
 
@@ -6,12 +6,10 @@ use super::archive_support::*;
 use super::*;
 use crate::graduation::openspec_start::PHASE_PROPOSE;
 use crate::graduation::{PHASE_APPLY, PHASE_REWORK};
-use crate::streams::StreamMergeResult;
 
-/// The change names a merge of the stream archived, in archive order.
+/// The change names the archive step archived, in archive order.
 fn archived_names(fx: &Fixture, stream: &crate::streams::WorkStream) -> Vec<String> {
-    let result = merge(fx, stream, commit_publication()).expect("merged");
-    let StreamMergeResult::Merged { archived, .. } = result else { panic!("{result:?}") };
+    let archived = archive(fx, stream).expect("archived");
     archived.into_iter().map(|a| a.change).collect()
 }
 

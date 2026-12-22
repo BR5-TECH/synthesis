@@ -68,7 +68,6 @@ describe("the update from main control in the chrome (SNV-FR-32)", () => {
         onSwitchProject={() => {}}
         onBeforeSwitchProject={async () => true}
         onOpenAnother={() => {}}
-        onRequestMergeCommit={async () => null}
         onOpenChanges={() => {}}
         onOpenRun={() => {}}
         onOverlayOpening={() => {}}

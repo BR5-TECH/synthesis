@@ -214,17 +214,17 @@ describe("a request against a stale listing (GIT-FR-FZMS, GIT-FR-LNEI)", () => {
     await userEvent.click(screen.getByRole("tab", { name: "Commits" }));
 
     // A stream is created meanwhile, and a push of its branch is activated.
-    branches = [...branches, { name: "synthesis/stream/new", kind: "local", isCurrent: false }];
+    branches = [...branches, { name: "synthesis-work/stream/new", kind: "local", isCurrent: false }];
     await act(async () => {
       fireBranchesChanged();
     });
-    view.rerender(ui({ branch: "synthesis/stream/new", nonce: 1 }));
+    view.rerender(ui({ branch: "synthesis-work/stream/new", nonce: 1 }));
     await screen.findByTestId("git-transfer-output");
 
     await userEvent.click(screen.getByRole("tab", { name: "Branches" }));
     expect(
       await within(await screen.findByTestId("git-branches")).findByTestId("git-branch-selected"),
-    ).toHaveTextContent("synthesis/stream/new");
+    ).toHaveTextContent("synthesis-work/stream/new");
   });
 });
 

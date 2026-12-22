@@ -115,10 +115,20 @@ fn load_artifact_contents_impl(
     id: &str,
     tracker: &ContentTracker,
 ) -> Result<ArtifactContents, String> {
+    let contents = read_contents(root, id)?;
+    tracker.record(id, &contents.checksum);
+    Ok(contents)
+}
+
+/// The body and the checksum of `id` under `root`, with no baseline recorded.
+///
+/// `pub(crate)` because a redirected load (`ERS-edit-redirect-session.md`
+/// ERS-FR-CUIP) reads a stream's working copy on the same terms. The tracker
+/// belongs to the active worktree, so that load records nothing in it.
+pub(crate) fn read_contents(root: &fs::RootFs, id: &str) -> Result<ArtifactContents, String> {
     let path = fs::resolve_under(root, id).map_err(|e| e.to_string())?;
     let body = root.read_text(&path).map_err(|e| e.to_string())?;
     let checksum = fs::sha256_bytes(body.as_bytes());
-    tracker.record(id, &checksum);
     Ok(ArtifactContents { body, checksum })
 }
 
@@ -175,9 +185,14 @@ fn save_artifact_contents_impl(
 pub fn load_artifact_contents_by_id(
     app: tauri::AppHandle,
     id: String,
+    stream_id: Option<String>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     tracker: crate::project_scope::Scoped<'_, ContentTracker>,
 ) -> Result<ArtifactContents, String> {
+    // ERS-FR-DOWW: with a stream, the path resolves in the working copy of that stream.
+    if let Some(stream_id) = stream_id {
+        return crate::edit_redirect::load_in_stream(&app, &stream_id, &id);
+    }
     let root = project.require_root()?;
     // PST-FR-26: an `id` is a project-relative path (ASC-FR-13) and is checked
     // explicitly before any primitive runs, exactly as the mutation commands'
@@ -203,13 +218,18 @@ pub async fn save_artifact_contents<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     id: String,
     body: String,
+    stream_id: Option<String>,
 ) -> Result<SaveResult, String>
 where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
     // The check can read GitHub, so the command runs off the main thread.
     crate::git::write_guard::off_main::run_write(app, "save_artifact_contents", move |app| {
-        save_artifact_contents_blocking(&app, &id, &body)
+        match stream_id {
+            // ERS-FR-ZQIO: a save into a stream writes no main branch, so no check runs.
+            Some(stream_id) => crate::edit_redirect::save_in_stream(&app, &stream_id, &id, &body),
+            None => save_artifact_contents_blocking(&app, &id, &body),
+        }
     })
     .await
 }
@@ -288,6 +308,13 @@ pub(crate) fn save_validated_artifact(
     body: &str,
     tracker: &ContentTracker,
 ) -> Result<SaveResult, String> {
+    check_flow_body(root, id, body)?;
+    save_artifact_contents_impl(root, id, body, tracker)
+}
+
+/// PST-FR-28: the Flow schema check of `body` where `id` is a `flow`-typed
+/// artifact, and nothing for any other artifact.
+fn check_flow_body(root: &fs::RootFs, id: &str, body: &str) -> Result<(), String> {
     if resolved_type(root, id) == Some(scanning::ArtifactType::Flow) {
         let report = crate::flow_validation::validate(body);
         if !report.valid {
@@ -298,7 +325,28 @@ pub(crate) fn save_validated_artifact(
             return Err(crate::flow_validation::describe(&report));
         }
     }
-    save_artifact_contents_impl(root, id, body, tracker)
+    Ok(())
+}
+
+/// [`save_validated_artifact`] for a root that the content tracker does not
+/// watch: the same Flow check, the same line-ending rule and the same atomic
+/// write, with no baseline recorded.
+///
+/// A redirected save (`ERS-edit-redirect-session.md` ERS-FR-ZQIO) writes the
+/// working copy of a stream. The watcher observes the active worktree alone, so
+/// a baseline recorded for that write would only disagree with the file of the
+/// same path in the active worktree.
+pub(crate) fn save_validated_untracked(
+    root: &fs::RootFs,
+    id: &str,
+    body: &str,
+) -> Result<SaveResult, String> {
+    check_flow_body(root, id, body)?;
+    let path = fs::resolve_under(root, id).map_err(|e| e.to_string())?;
+    let body = project_settings::line_endings_for(root).normalize(body);
+    let checksum = fs::sha256_bytes(body.as_bytes());
+    root.write_text_atomic(&path, &body).map_err(|e| e.to_string())?;
+    Ok(SaveResult { checksum })
 }
 
 /// The kind hint the UI routes on (PST-FR-08 / PST-FR-12 / DSH-FR-06): a

@@ -848,8 +848,11 @@ fn nothing_an_author_can_reach_varies_the_retry_policy() {
     // one held recording again, and it carries none of these either.
     // `retry_map_plan_row` (MPR-FR-SKZQ) applies one failed plan row again, and
     // carries no attempt count or wait either.
-    const ASKS_AGAIN: [&str; 7] = [
+    // `retry_synthesis_sync` (SBY-FR-LRXU) asks the background push to run now and
+    // carries no delay, count or deadline.
+    const ASKS_AGAIN: [&str; 8] = [
         "retry_map_plan_row",
+        "retry_synthesis_sync",
         "retry_agent_turn",
         "retry_work_stream_update",
         "retry_draft_publication",

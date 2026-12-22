@@ -2,8 +2,9 @@
 //! review answers every finding that is open
 //! (`../../../../../specifications/infra/GTE-graduation-end-to-end-tests.md`).
 
-use super::merge_arrange::{as_one_commit, conflicted_merge};
+use super::pull_journeys::a_pull;
 use super::scenario::{finding, Scenario, Setting, TurnScript as Script};
+use crate::git::PullStrategy;
 use crate::graduation::tests::scripted_turn::{resolved, unresolved};
 use crate::graduation::{GraduationCheckpoint, GraduationRunState, ReviewSeverity};
 use crate::tools::agent_exec::protocol::EnvelopeInvalid;
@@ -475,15 +476,15 @@ fn a_run_recorded_without_a_findings_ledger_goes_on() {
 // the open findings, and its review turns the open findings alone.
 #[test]
 fn a_merge_run_tracks_its_findings_and_its_conflicts() {
-    conflicted_merge("merge re-check")
-        .with_merge(as_one_commit())
-        .merge_work_turn(Script::reports_success().writes("README.md", "both sides\n"))
-        .merge_review_turn(Script::answers_revise(ReviewSeverity::Minor, "A line is long."))
-        .merge_work_turn(Script::reports_success())
-        .merge_review_turn(
-            Script::answers_revise_with(Vec::new()).rechecks(vec![unresolved("R1.1", NOTE)]),
-        )
+    a_pull("merge re-check")
         .run()
+        .pulling_a_conflict(PullStrategy::Merge)
+        .driving_the_merge(vec![
+            Script::reports_success().writes("pull.md", "both sides\n"),
+            Script::answers_revise(ReviewSeverity::Minor, "A line is long."),
+            Script::reports_success(),
+            Script::answers_revise_with(Vec::new()).rechecks(vec![unresolved("R1.1", NOTE)]),
+        ])
         .expect_state(GraduationRunState::AwaitingAuthor)
         .expect_rest_reason("pass_budget_exhausted", 2)
         .expect_dispatch(0, |d| d.part("merge_work").addressable(&["C1"]))
@@ -497,14 +498,16 @@ fn a_merge_run_tracks_its_findings_and_its_conflicts() {
 // its session and checkout, and still carries the merge.
 #[test]
 fn a_wrong_recheck_of_a_merge_review_is_corrected() {
-    let outcome = conflicted_merge("merge re-check corrected")
-        .with_merge(as_one_commit())
-        .merge_work_turn(Script::reports_success().writes("README.md", "both sides\n"))
-        .merge_review_turn(Script::answers_revise(ReviewSeverity::Major, "The limit is lost."))
-        .merge_work_turn(Script::reports_success())
-        .merge_review_turn(Script::answers_ready("Fine.").rechecks(Vec::new()).leaves_a_session())
-        .merge_review_turn(Script::answers_ready("Both intents stand."))
-        .run();
+    let outcome = a_pull("merge re-check corrected")
+        .run()
+        .pulling_a_conflict(PullStrategy::Merge)
+        .driving_the_merge(vec![
+            Script::reports_success().writes("pull.md", "both sides\n"),
+            Script::answers_revise(ReviewSeverity::Major, "The limit is lost."),
+            Script::reports_success(),
+            Script::answers_ready("Fine.").rechecks(Vec::new()).leaves_a_session(),
+            Script::answers_ready("Both intents stand."),
+        ]);
     let checkout = outcome.dispatches()[3].directory.clone();
     outcome
         .expect_state(GraduationRunState::Completed)
@@ -513,7 +516,7 @@ fn a_wrong_recheck_of_a_merge_review_is_corrected() {
                 .directory(&checkout)
                 .resumes_session("s1")
                 .open_findings(&["R1.1"])
-                .merge_conflict("README.md", "updated", "updated")
+                .merge_conflict("pull.md", "updated", "updated")
         })
         .expect_findings(&[("R1.1", "resolved", 0)]);
 }
@@ -523,13 +526,15 @@ fn a_wrong_recheck_of_a_merge_review_is_corrected() {
 // the pass record, and the application's own finding gets the next ID.
 #[test]
 fn a_replaced_merge_review_keeps_its_recheck() {
-    let outcome = conflicted_merge("marker after a re-check")
-        .with_merge(as_one_commit())
-        .merge_work_turn(Script::reports_success())
-        .merge_review_turn(Script::answers_revise(ReviewSeverity::Major, "The limit is lost."))
-        .merge_work_turn(Script::reports_success())
-        .merge_review_turn(Script::answers_ready("Both intents stand."))
+    let outcome = a_pull("marker after a re-check")
         .run()
+        .pulling_a_conflict(PullStrategy::Merge)
+        .driving_the_merge(vec![
+            Script::reports_success(),
+            Script::answers_revise(ReviewSeverity::Major, "The limit is lost."),
+            Script::reports_success(),
+            Script::answers_ready("Both intents stand."),
+        ])
         .expect_state(GraduationRunState::AwaitingAuthor)
         .expect_findings(&[("R1.1", "resolved", 0), ("R2.1", "open", 0)]);
     let last = outcome.run.observability.passes.last().unwrap().clone();

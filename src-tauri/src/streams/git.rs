@@ -219,7 +219,7 @@ pub(super) fn ahead_of_base(main: &git2::Repository, stream: &WorkStream) -> u32
     main.graph_ahead_behind(head, base).map(|(ahead, _)| ahead as u32).unwrap_or(0)
 }
 
-/// WKS-FR-UZHT / WKS-FR-JVLM / `GRB-graduation-rebase.md` GRB-FR-QIHE: the
+/// WKS-FR-JVLM / `GRB-graduation-rebase.md` GRB-FR-QIHE: the
 /// uncommitted paths a worktree holds.
 ///
 /// The complete set, so a refusal can name all of it rather than the first

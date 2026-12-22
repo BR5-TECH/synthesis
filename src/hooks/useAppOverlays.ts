@@ -27,6 +27,10 @@ import {
   setMainBranchWriteOpening,
   WRITE_CANCELLED,
 } from "../state/mainBranchWrite";
+import {
+  dismissEditRedirectRequest,
+  setEditRedirectOpening,
+} from "../state/editRedirectRequests";
 import { useSettingsWindows } from "./useSettingsWindows";
 import { usePullRequestWindow } from "./usePullRequestWindow";
 import type { useShellSession } from "./useShellSession";
@@ -80,10 +84,13 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
    * Held here beside the roster's open state for the same reason.
    */
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
-  /** Closes both chrome dropdowns that the shell holds the open state of. */
+  /** SSC-FR-KDZY / SNV-FR-56: whether the synthesis status panel is mounted. */
+  const [synthesisStatusOpen, setSynthesisStatusOpen] = useState(false);
+  /** Closes every chrome dropdown that the shell holds the open state of. */
   const closeChromeDropdowns = () => {
     setAgentsRosterOpen(false);
     setThemeMenuOpen(false);
+    setSynthesisStatusOpen(false);
   };
   /**
    * TAB-FR-32 / SNV-FR-56: the tab context menu's open state.
@@ -240,53 +247,6 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     settle: (outcome: CommitOutcome | null) => void;
   }
   const [commitWindow, setCommitWindow] = useState<PendingCommit | null>(null);
-  /**
-   * CMW-FR-KRVP / WSS-FR-TQBN: the same window, opened by a work stream's merge
-   * confirmation to take the message the merge commit is made under.
-   *
-   * A second mount rather than a third field on `PendingCommit`, because the
-   * two routes settle differently: this one answers with **the message alone**
-   * and closes no Diff tab. It starts no merge and waits for none — the merge
-   * is the selector's, which is where it is shown and stopped (WSS-FR-HGWL).
-   */
-  interface PendingStreamMerge {
-    streamId: string;
-    streamName: string;
-    /** CMW-FR-KQLV: the message the window opens with. */
-    defaultMessage?: string;
-    settle: (message: string | null) => void;
-  }
-  const [streamMergeWindow, setStreamMergeWindow] =
-    useState<PendingStreamMerge | null>(null);
-  // Mirrored in a ref for the reason the commit window's is: a caller left
-  // unsettled is a promise the selector awaits forever.
-  const streamMergeRef = useRef<PendingStreamMerge | null>(null);
-  const requestMergeCommit = (
-    streamId: string,
-    streamName: string,
-    defaultMessage?: string,
-  ) =>
-    new Promise<string | null>((settle) => {
-      // CMW-FR-01 / SNV-FR-56: opening this window closes every overlay the
-      // shell owns, exactly as `openCommitWindow` does. The work stream
-      // dropdown is not one of them — its open state is its own — so the
-      // selector closes it before it asks for this window (per
-      // `WorkStreamSelector.tsx`), which is what keeps it from painting over
-      // this modal's scrim.
-      closeSiblingOverlays();
-      // Re-opening while one is outstanding settles the previous caller rather
-      // than abandoning it.
-      streamMergeRef.current?.settle(null);
-      const pending = { streamId, streamName, defaultMessage, settle };
-      streamMergeRef.current = pending;
-      setStreamMergeWindow(pending);
-    });
-  const settleStreamMergeWindow = (message: string | null) => {
-    const pending = streamMergeRef.current;
-    streamMergeRef.current = null;
-    setStreamMergeWindow(null);
-    pending?.settle(message);
-  };
   /**
    * GRH-FR-ODLT / GRU-FR-BLSS: the run the Runs panel should select, set when the
    * author arrived from somewhere that named one. Cleared once the panel has
@@ -533,7 +493,6 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     closeSiblingOverlays();
     dismissCommitWindow();
     dismissRollbackWindow();
-    if (streamMergeRef.current) settleStreamMergeWindow(null);
     closeChromeDropdowns();
     // The project switcher and the work stream selector keep their open state
     // to themselves and close on a pointer press outside them. A pull returns
@@ -547,7 +506,6 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     closeSiblingOverlays();
     dismissCommitWindow();
     dismissRollbackWindow();
-    if (streamMergeRef.current) settleStreamMergeWindow(null);
     closeChromeDropdowns();
     document.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     setUpdateFromMain(worktreePath);
@@ -568,6 +526,8 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     pullRequest.dismissPullRequestWindow();
     // MBW-FR-GYVD: the main branch write confirmation is an overlay too.
     dismissMainBranchWrite();
+    // EDR-FR-BNWF: so is the choice of where an edit goes.
+    dismissEditRedirectRequest();
   };
 
   /**
@@ -580,7 +540,6 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     closeSiblingOverlays();
     dismissCommitWindow();
     dismissRollbackWindow();
-    if (streamMergeRef.current) settleStreamMergeWindow(null);
     closeChromeDropdowns();
     document.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
   };
@@ -595,7 +554,6 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
       closeSiblingOverlays();
       dismissCommitWindow();
       dismissRollbackWindow();
-      if (streamMergeRef.current) settleStreamMergeWindow(null);
       closeChromeDropdowns();
     },
     requestToken: () =>
@@ -612,7 +570,6 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
       closeSiblingOverlays();
       dismissCommitWindow();
       dismissRollbackWindow();
-      if (streamMergeRef.current) settleStreamMergeWindow(null);
       closeChromeDropdowns();
       let answered = false;
       const pending: PendingGraduationStart = {
@@ -672,7 +629,6 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     closeSiblingOverlays();
     dismissCommitWindow();
     dismissRollbackWindow();
-    if (streamMergeRef.current) settleStreamMergeWindow(null);
     closeChromeDropdowns();
   };
   useEffect(() => {
@@ -681,12 +637,15 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     setExportDialogOpening(() => openingDiagramEditor.current());
     // MBW-FR-GYVD / SNV-FR-56: the confirmation closes every other overlay.
     setMainBranchWriteOpening(() => openingDiagramEditor.current());
+    // EDR-FR-BNWF / SNV-FR-56: the edit redirect choice closes every other overlay.
+    setEditRedirectOpening(() => openingDiagramEditor.current());
     // SNV-FR-56: a dialog of the shared `Modal` closes the shell's overlays.
     setModalOpening(() => openingModal.current());
     return () => {
       setDiagramEditorOpening(null);
       setExportDialogOpening(null);
       setMainBranchWriteOpening(null);
+      setEditRedirectOpening(null);
       setModalOpening(null);
     };
   }, []);
@@ -694,9 +653,6 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
   const openCommitWindow = (files: CommitFile[], hidden: CommitFile[]) =>
     new Promise<CommitOutcome | null>((resolve) => {
       closeSiblingOverlays();
-      streamMergeRef.current?.settle(null);
-      setStreamMergeWindow(null);
-      streamMergeRef.current = null;
       commitRef.current?.settle(null);
       committingRef.current = false;
       const pending = { files, hidden, settle: resolve };
@@ -713,6 +669,8 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     setAgentsRosterOpen,
     themeMenuOpen,
     setThemeMenuOpen,
+    synthesisStatusOpen,
+    setSynthesisStatusOpen,
     closeChromeDropdowns,
     tabMenu,
     setTabMenu,
@@ -721,9 +679,6 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     openTokenPicker,
     dismissTokenPicker,
     commitWindow,
-    streamMergeWindow,
-    settleStreamMergeWindow,
-    requestMergeCommit,
     selectGraduationRun,
     setSelectGraduationRun,
     selectGitBranch,

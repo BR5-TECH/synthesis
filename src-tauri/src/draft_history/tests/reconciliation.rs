@@ -398,32 +398,3 @@ fn the_event_carries_an_entry_when_one_becomes_visible_and_null_when_one_is_with
     assert_eq!(events.len(), 1);
     assert_eq!(events[0]["entry"]["seq"], 3);
 }
-
-/// Every draft event queued for the fixture's draft.
-fn draft_events(f: &Fixture) -> usize {
-    crate::storage_floor::commit::pending_events(&f.root)
-        .into_iter()
-        .filter(|(id, _, _)| id == &f.draft_id)
-        .count()
-}
-
-// PST-FR-DQZT / DHS-FR-02 / DHS-FR-20 / DHS-FR-19: neither a rolled-forward nor a
-// rolled-back acceptance raises a draft event.
-#[test]
-fn a_reconciled_acceptance_raises_no_draft_event() {
-    let f = Fixture::new();
-    f.write_prompt(ORIGINAL_TEXT);
-    let proposal = f.propose(PROPOSED);
-    interrupt(&f, &proposal, Phase::Committed);
-    let before = draft_events(&f);
-    assert!(matches!(f.reconcile().expect("rolled forward"), Reconciliation::RolledForward { .. }));
-    assert_eq!(draft_events(&f), before);
-
-    let g = Fixture::new();
-    g.write_prompt(ORIGINAL_TEXT);
-    let proposal = g.propose(PROPOSED);
-    interrupt(&g, &proposal, Phase::Prepared);
-    let before = draft_events(&g);
-    assert_eq!(g.reconcile().expect("rolled back"), Reconciliation::RolledBack);
-    assert_eq!(draft_events(&g), before);
-}

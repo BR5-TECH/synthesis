@@ -45,6 +45,7 @@ const EVENT_NAMES: &[&str] = &[
     notifications::NOTIFICATION_ACTIVATED,
     graduation::GRADUATION_QUEUE_CHANGED,
     streams::WORK_STREAMS_CHANGED,
+    edit_redirect::EDIT_REDIRECT_CHANGED,
     graduation::GRADUATION_RUN_CHANGED,
     draft_watcher::DRAFT_PROMPT_CHANGED,
     dashboard::DASHBOARD_RECENTLY_EDITED_CHANGED,

@@ -197,12 +197,16 @@ fn every_prompt_tells_the_agent_it_may_gather_without_naming_a_tool() {
         // prompts tell an agent it may offer a rewrite, so they are the ones with
         // any reason to name a tool — and leaving them out of this loop would
         // exempt the very files the check exists for.
+        //
+        // CVL-FR-NPZB: the one section "Plan work and the HLD" names the tools
+        // of the plan-work set, so it is the one part left out of this check.
+        let prose = super::plan_work_set::without_plan_work_section(template).to_lowercase();
         for tool in EXPECTED_TOOLS.iter().copied().chain([
             DRAFT_ONLY_TOOL,
             ARTIFACT_ONLY_TOOL,
             DISCUSSION_ONLY_TOOL,
         ]) {
-            assert!(!lower.contains(tool), "{name} names the tool {tool}");
+            assert!(!prose.contains(tool), "{name} names the tool {tool}");
         }
         for parameter in [
             "`query`",
@@ -216,7 +220,7 @@ fn every_prompt_tells_the_agent_it_may_gather_without_naming_a_tool() {
             "`content`",
             "`rationale`",
         ] {
-            assert!(!lower.contains(parameter), "{name} describes the parameter {parameter}",);
+            assert!(!prose.contains(parameter), "{name} describes the parameter {parameter}",);
         }
     }
     // CVL-FR-MZTK: the draft discussion prompt states the working method the

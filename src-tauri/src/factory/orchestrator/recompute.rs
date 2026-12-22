@@ -17,7 +17,7 @@ use crate::logging::{log_warn, Domain, LogBuffer, BUFFER};
 use super::effects::{FactoryEffects, LiveEffects};
 use super::events::emit_if_changed;
 use super::snapshot::{adopt_runs, Snapshot};
-use super::status::merge_run_completed;
+use super::status::{latest_run, pull_request_merged};
 use super::store::{home, update};
 
 /// The state of the passes of one project.
@@ -111,8 +111,8 @@ fn schedule_live<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// FOR-FR-VCOV, FOR-FR-OANR: bring the task records up to the run store: a
-/// run of the record that the record does not list, and a merge that its
-/// merge run applied. Answers the task branches that a merge run merged.
+/// run of the record that the record does not list, and a pull request that
+/// reads `merged`. Answers the task branches whose pull request merged.
 fn settle_records<R: Runtime>(
     app: &AppHandle<R>,
     effects: &dyn FactoryEffects<R>,
@@ -122,12 +122,24 @@ fn settle_records<R: Runtime>(
     update(&home, |state| {
         adopt_runs(state, &runs);
         let mut merged = Vec::new();
-        for record in &mut state.tasks {
-            if !record.merged && merge_run_completed(record, &runs) {
-                record.merged = true;
-                if let Some(stream) = record.stream_id.clone() {
-                    merged.push((record.item_id.clone(), stream));
-                }
+        let ids: Vec<String> = state.tasks.iter().map(|record| record.item_id.clone()).collect();
+        for item_id in ids {
+            let Some(record) = state.task(&item_id) else { continue };
+            if record.merged {
+                continue;
+            }
+            // FOR-FR-FASX: the pull request of the latest run decides.
+            let Some((_, run)) = latest_run(state, &item_id, &runs) else { continue };
+            if !pull_request_merged(run) {
+                continue;
+            }
+            let pull_request = run.pull_request.clone();
+            let record = state.task_mut(&item_id);
+            record.merged = true;
+            // FOR-FR-BIPY: the pull request record is kept once it reads merged.
+            record.pull_request = pull_request;
+            if let Some(stream) = record.stream_id.clone() {
+                merged.push((item_id.clone(), stream));
             }
         }
         Ok(merged)
@@ -152,10 +164,15 @@ pub fn recompute_impl<R: Runtime>(
     match settle_records(app, effects) {
         Ok(merged) => {
             for (item_id, stream) in merged {
-                // RCN-FR-EBQW: a merge that its merge run applied waits for
-                // Reconcile too.
+                // RCN-FR-EBQW: a merge of a pull request waits for Reconcile.
                 crate::factory::reconcile::add_pending_merge(app, buffer, &item_id);
-                let removed = effects.remove_task_branch(app, &stream).and_then(|()| {
+                // RPR-FR-SRPD may have removed the stream already.
+                let removed = if effects.stream_exists(app, &stream) {
+                    effects.remove_task_branch(app, &stream)
+                } else {
+                    Ok(())
+                }
+                .and_then(|()| {
                     update(&home(app)?, |state| {
                         let record = state.task_mut(&item_id);
                         record.stream_id = None;

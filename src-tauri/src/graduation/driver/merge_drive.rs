@@ -1,11 +1,11 @@
-//! The parts of the loop that belong to a merge run alone
+//! The parts of the loop that belong to a pull run alone
 //! (`GRD-graduation.md` GRD-FR-XHSE, GRD-FR-AQNW, GRD-FR-JSBE).
 //!
-//! A merge run drives the same loop as every run: a work turn, a review turn and
+//! A pull run drives the same loop as every run: a work turn, a review turn and
 //! a bounded number of passes. What differs is where it stands and what a `ready`
 //! review leads to. It stands in a worktree of its own, seeded from the merge
-//! snapshot, and a `ready` review leads to the **apply** of the merge onto the
-//! base branch, which is guarded by the pinned tips and by the repository update
+//! snapshot, and a `ready` review leads to the **apply** of the pull onto the
+//! local branch, which is guarded by the pinned tip and by the repository update
 //! guard. This module holds those differences so `drive.rs` reads as the loop.
 
 use std::path::PathBuf;
@@ -19,7 +19,7 @@ use crate::graduation::{
     MergePublished, ReviewFinding,
 };
 use crate::logging::LogLevel;
-use crate::streams::{MergeApplyFailure, StreamMergePublication, ERR_MERGE_BRANCH_MOVED};
+use crate::streams::{MergeApplyFailure, ERR_MERGE_BRANCH_MOVED};
 
 /// GRD-FR-PRBZ: a pull run's rebase could not reproduce the settled tree.
 pub(crate) const ERR_PULL_REBASE_UNSETTLED: &str = "pull_rebase_unsettled";
@@ -92,7 +92,7 @@ pub(super) fn fail_branch_moved<R: tauri::Runtime>(
     } else if run.is_pull() {
         "The local branch this pull was pinned to has moved. Nothing was written. Pull again."
     } else {
-        "A branch this merge was pinned to has moved. Nothing was written. Start Merge again from the work stream."
+        "A branch this run was pinned to has moved. Nothing was written. Discard the run."
     };
     end_failed(app, run, ERR_MERGE_BRANCH_MOVED, message);
 }
@@ -130,9 +130,6 @@ pub(super) fn prepare<R: tauri::Runtime>(
     // applied is a completed run, whatever stopped the loop before the state
     // moved. Applying it again would find its own result in the base worktree.
     if run.merge.as_ref().is_some_and(|data| data.result.is_some()) {
-        // GRD-FR-UXXF: a loop that stopped between the apply and the landings
-        // records them now. A run that has its landing keeps it.
-        record_merge_landings(app, run);
         let _ = transitions::enter_stage(
             app,
             run,
@@ -187,24 +184,6 @@ pub(super) fn prepare<R: tauri::Runtime>(
     Some(worktree)
 }
 
-/// GRD-FR-UXXF: the landings of a stream merge that a merge run applied.
-///
-/// The commit is the merge commit, or the pinned base tip for an `uncommitted`
-/// publication. A pull run is not the merge of a stream, so it records none.
-fn record_merge_landings<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &GraduationRun) {
-    let Some(data) = run.merge.as_ref() else {
-        return;
-    };
-    let Some(result) = data.result.as_ref() else {
-        return;
-    };
-    if data.pull.is_some() {
-        return;
-    }
-    let commit = result.commit.clone().unwrap_or_else(|| data.base_tip.clone());
-    crate::graduation::record_stream_landings(app, &run.stream_id, &data.base_branch, &commit);
-}
-
 /// GRD-FR-JSBE: the apply, resumed alone.
 ///
 /// The run stands in the review stage while it applies, so the stage and the
@@ -231,7 +210,7 @@ pub(super) fn apply_again<R: tauri::Runtime>(
     finish_merge(app, run, worktree)
 }
 
-/// GRD-FR-AQNW: a `ready` review leads to the apply of the merge.
+/// GRD-FR-AQNW: a `ready` review leads to the apply of the pull.
 ///
 /// The tree applied is the tree the review stood in: the one derivation of the
 /// run's change set over the merge snapshot (GRL-FR-XNQU).
@@ -256,10 +235,9 @@ pub(super) fn finish_merge<R: tauri::Runtime>(
     };
 
     // GRD-FR-PAPX: a pull run lands on its local branch through the safe landing.
-    let applied = match data.pull.as_ref() {
-        Some(_) => crate::streams::apply_pull_run(app, &data, tree),
-        None => crate::streams::apply_merge_run(app, &run.stream_id, &data, tree),
-    };
+    // A record of a merge run that no pull made has nothing to land: it is
+    // refused as a run that is not a pull run.
+    let applied = crate::streams::apply_pull_run(app, &data, tree);
     match applied {
         Ok(applied) => {
             run.merge = run.merge.take().map(|mut merge| {
@@ -268,10 +246,10 @@ pub(super) fn finish_merge<R: tauri::Runtime>(
                     .as_ref()
                     .is_some_and(|pull| pull.strategy == crate::git::PullStrategy::Rebase);
                 merge.result = Some(GraduationMergeResult {
-                    published: match &merge.publication {
-                        _ if rebased => MergePublished::Rebased,
-                        StreamMergePublication::Uncommitted => MergePublished::Uncommitted,
-                        StreamMergePublication::Commit { .. } => MergePublished::Commit,
+                    published: if rebased {
+                        MergePublished::Rebased
+                    } else {
+                        MergePublished::Commit
                     },
                     commit: applied.commit.clone(),
                     merged_paths: applied.merged_paths.clone(),
@@ -288,9 +266,6 @@ pub(super) fn finish_merge<R: tauri::Runtime>(
             // the merge has reached the base branch, and a loop that stopped now
             // completes the run rather than applying the merge a second time.
             let _ = crate::graduation::save_run_logged(app, run, "merge_drive::finish_merge");
-            // GRD-FR-UXXF: the stream's completed draft runs land on the base
-            // branch in the operation that applied the merge.
-            record_merge_landings(app, run);
             let _ = transitions::enter_stage(
                 app,
                 run,

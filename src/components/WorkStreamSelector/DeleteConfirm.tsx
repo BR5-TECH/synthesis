@@ -3,9 +3,9 @@
  * (`../../../specifications/ui/WSS-work-stream-selector.md` WSS-FR-UFZP,
  * WSS-FR-BRMT, WSS-FR-NHCV, WSS-FR-PKQD).
  *
- * For a stream holding commits its base branch does not, the confirmation
- * says how many and offers to merge instead or to delete anyway. **Delete
- * anyway** goes on to the same path check and passes `force`. The
+ * For a stream whose pull request has not merged and that holds commits its
+ * base branch does not, the confirmation says how many and offers **Delete
+ * anyway**. **Delete anyway** goes on to the same path check and passes `force`. The
  * confirmation first reads the stream's uncommitted paths. It
  * warns where there are any, and it names the discard on its confirm action.
  * It carries no way to remove a stream that a run holds, that has a
@@ -43,13 +43,14 @@ export function DeleteConfirm({
   onCancel,
   onRefused,
   onSettled,
-  onMergeInstead,
+  pullRequestMerged = false,
 }: {
   summary: WorkStreamSummary;
   onCancel: () => void;
   onRefused: (text: string) => void;
   onSettled: () => void;
-  onMergeInstead: () => void;
+  /** WSS-FR-UFZP: the pull request of the stream's run merged, so no commit is lost. */
+  pullRequestMerged?: boolean;
 }) {
   const { stream, aheadOfBase } = summary;
   // WSS-FR-UFZP: the author chose to lose the unmerged commits.
@@ -57,8 +58,8 @@ export function DeleteConfirm({
   const warningRef = useFirstControlFocus();
 
   // WSS-FR-UFZP: a stream carrying commits its base does not hold is warned
-  // about first. Merging keeps them; deleting anyway passes `force`.
-  if (aheadOfBase > 0 && !anyway) {
+  // about first. Deleting anyway passes `force`.
+  if (aheadOfBase > 0 && !anyway && !pullRequestMerged) {
     return (
       <div className="stream-select__confirm" role="group" ref={warningRef}>
         <p role="alert">
@@ -69,9 +70,6 @@ export function DeleteConfirm({
         <div className="modal__actions">
           <button className="btn btn--ghost btn--sm" onClick={onCancel}>
             Cancel
-          </button>
-          <button className="btn btn--default btn--sm" onClick={onMergeInstead}>
-            Merge instead
           </button>
           <button
             className="btn btn--danger btn--sm"

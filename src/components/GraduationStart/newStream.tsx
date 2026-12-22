@@ -1,53 +1,40 @@
 /**
- * The fields of **New stream** inside the start dialog
- * (`../../../specifications/ui/GSD-graduation-start-dialog.md` GSD-FR-QGTC).
+ * The fields of **After current work** and of **Factory work queue** inside the
+ * start dialog
+ * (`../../../specifications/ui/GSD-graduation-start-dialog.md` GSD-FR-QGTC,
+ * GSD-FR-JCLL, GSD-FR-OCXC, GSD-FR-RRBM, GSD-FR-UQZH, GSD-FR-KLQD,
+ * GSD-FR-YCOM, GSD-FR-WJHN).
  *
- * A name and the branch the stream is created from, on the terms of
- * `WSS-work-stream-selector.md` WSS-FR-XZRO, without a second overlay.
+ * Both ask a name, whose placeholder is the draft's name and which an empty
+ * field leaves to that name. After current work names the branch checked out in
+ * the active worktree, read only, because the run starts from it and its pull
+ * request targets it. Factory work queue states that the choice approves the
+ * item for the factory.
  */
 
 /** GSD-FR-YCOM: the id of the line that says the branches could not be read. */
 export const BRANCHES_FAILED_ID = "graduation-new-stream-branches-failed";
 
-export interface NewStreamFieldsProps {
+export interface NameFieldProps {
   name: string;
   onName: (name: string) => void;
-  branch: string;
-  onBranch: (branch: string) => void;
-  branches: string[];
-  /** GSD-FR-YCOM: the branches could not be read. */
-  branchesFailed?: boolean;
+  /** GSD-FR-WJHN: the draft's name, which an empty field takes. */
+  placeholder: string;
   nameError: string | null;
   disabled: boolean;
   nameRef: React.RefObject<HTMLInputElement | null>;
-  /**
-   * GSD-FR-WJHN / GSD-FR-XNPD: set for a temporary stream. The placeholder is
-   * the name an empty field takes.
-   */
-  temporary?: { placeholder: string } | null;
 }
 
-export function NewStreamFields({
-  name,
-  onName,
-  branch,
-  onBranch,
-  branches,
-  branchesFailed = false,
-  nameError,
-  disabled,
-  nameRef,
-  temporary = null,
-}: NewStreamFieldsProps) {
+function NameField({ name, onName, placeholder, nameError, disabled, nameRef }: NameFieldProps) {
   return (
-    <div data-testid="graduation-new-stream">
+    <>
       <label className="picker-field">
         <span className="picker-field__label">Name</span>
         <input
           className="input"
           ref={nameRef}
           value={name}
-          placeholder={temporary?.placeholder}
+          placeholder={placeholder}
           disabled={disabled}
           aria-invalid={nameError ? true : undefined}
           aria-describedby={nameError ? "graduation-new-stream-error" : undefined}
@@ -64,22 +51,32 @@ export function NewStreamFields({
           {nameError}
         </p>
       )}
-      <label className="picker-field">
-        <span className="picker-field__label">Created from</span>
-        <select
-          className="select"
-          value={branch}
-          disabled={disabled}
-          aria-describedby={branchesFailed ? BRANCHES_FAILED_ID : undefined}
-          onChange={(event) => onBranch(event.target.value)}
-        >
-          {branches.map((entry) => (
-            <option key={entry} value={entry}>
-              {entry}
-            </option>
-          ))}
-        </select>
-      </label>
+    </>
+  );
+}
+
+export interface NewStreamFieldsProps extends NameFieldProps {
+  /** The branch checked out in the active worktree, or null while none is known. */
+  branch: string | null;
+  /** GSD-FR-YCOM: the branches could not be read. */
+  branchesFailed?: boolean;
+}
+
+/** **After current work**: a name, and the branch the run starts from. */
+export function NewStreamFields({
+  branch,
+  branchesFailed = false,
+  ...name
+}: NewStreamFieldsProps) {
+  return (
+    <div data-testid="graduation-new-stream">
+      <NameField {...name} />
+      {branch && (
+        <p className="t-ui-xs graduation-start__note" data-testid="graduation-new-stream-branch">
+          The run starts from <strong>{branch}</strong>. The pull request will target{" "}
+          <strong>{branch}</strong>.
+        </p>
+      )}
       {branchesFailed && (
         <p
           className="stream-select__error"
@@ -90,20 +87,23 @@ export function NewStreamFields({
           The branches could not be read.
         </p>
       )}
-      {/* GSD-FR-YCOM: no run starts while no base branch is known. */}
-      {branch !== "" && (
-        <p className="t-ui-xs graduation-start__note">
-          The stream is free, so the run starts at once.
-        </p>
-      )}
-      {/* GSD-FR-XNPD */}
-      {temporary && (
-        <p className="t-ui-xs graduation-start__note" data-testid="graduation-temporary-note">
-          This stream is temporary. When all its work is done, you are asked to
-          merge it into {branch || "the branch it is created from"}, and it is
-          deleted after the merge.
-        </p>
-      )}
+      {/* GSD-FR-OCXC: the run is queued, and starts when a slot is free. */}
+      <p className="t-ui-xs graduation-start__note" data-testid="graduation-new-stream-queued">
+        The run is queued and starts in queue order when a project slot is free.
+      </p>
+    </div>
+  );
+}
+
+/** **Factory work queue**: a name, and what the choice does. */
+export function FactoryFields(name: NameFieldProps) {
+  return (
+    <div data-testid="graduation-factory">
+      <NameField {...name} />
+      {/* GSD-FR-KLQD */}
+      <p className="t-ui-xs graduation-start__note" data-testid="graduation-factory-note">
+        This choice approves the item for the factory. It shows in the work queue.
+      </p>
     </div>
   );
 }

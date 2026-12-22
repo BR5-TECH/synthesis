@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Proof of delivery: drafts on the synthesis branch, runs end in a pull request</title>
+<style>
+  body { font-family: system-ui, sans-serif; line-height: 1.5; max-width: 62rem; margin: 2rem auto; padding: 0 1rem; color: #1b1f24; background: #fff; }
+  h1 { font-size: 1.6rem; margin-bottom: .25rem; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; border-bottom: 2px solid #d0d7de; padding-bottom: .2rem; }
+  h3 { font-size: 1rem; margin-bottom: .3rem; }
+  .meta { color: #57606a; font-size: .9rem; }
+  code { font-family: ui-monospace, monospace; background: #f0f2f4; padding: 0 .2rem; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin: .5rem 0 1.25rem; }
+  @media (max-width: 800px) { .pair { grid-template-columns: 1fr; } }
+  .box { border: 1px solid #8c959f; border-radius: 4px; overflow: hidden; }
+  .box .label { font-weight: bold; font-size: .85rem; padding: .25rem .5rem; background: #eaeef2; border-bottom: 1px solid #8c959f; }
+  pre { margin: 0; padding: .5rem; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
+  .rm { background: #ffebe9; }
+  .add { background: #dafbe1; }
+  .ctx { color: #57606a; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { border: 1px solid #d0d7de; padding: .3rem .5rem; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  .note { border-left: 4px solid #0969da; background: #f6f8fa; padding: .4rem .75rem; margin: .75rem 0; }
+</style>
+</head>
+<body>
+
+<h1>Drafts now live on a hidden <code>synthesis</code> branch, and a run ends in a pull request</h1>
+<p class="meta">Draft: Streamlining UX. Stream: Factory tweaks. Base commit <code>81b3fb83</code>, work commit <code>5c5cc967</code>. The change touches 542 files (17,087 lines added, 18,875 removed). Most of them are specifications, Rust modules with their tests, and React components with their tests.</p>
+
+<h2>1. What the author asked for</h2>
+<p><strong>Change 1.</strong> Move everything that is specific to <code>.synthesis</code> (drafts, draft history, notes, committed project config) to an orphan Git branch named <code>synthesis</code>. The application reads and writes it through one hidden linked worktree. It commits and pushes in the background, never force-pushes, and never changes the author's working tree or index. Stream and run branches must move to a name that does not collide with <code>synthesis</code>. A mandatory, resumable migration moves the existing content.</p>
+<p><strong>Change 2.</strong> Let the author stay on <code>main</code>. A change is planned in a draft, then implemented in a stream, and it ends in a pull request to the branch the author was on. The author can assign a change to the running stream, to a queue that starts after the current work, or to the factory work queue (which gets a new ad-hoc item kind). The local "Merge stream" action and merge runs are removed. An edit of a code-branch file on a protected branch asks where it goes: a new stream, an in-flight stream, or a direct write.</p>
+
+<h2>2. What the work did</h2>
+<ul>
+  <li><strong>Orphan <code>synthesis</code> branch as storage.</strong> Drafts, draft history, notes, agents, <code>project.toml</code> and <code>library.toml</code> live on <code>synthesis</code>. Cache, <code>local.toml</code>, logs and similar data stay local and ignored. Proofs, skills, OpenSpec changes and live specifications stay on the author's branch. The author gets one draft hierarchy for the whole project, the same from every worktree and stream. (New module <code>src-tauri/src/synthesis_store/</code>; spec <code>SBS</code>.)</li>
+  <li><strong>Hidden worktree.</strong> The application owns one linked worktree for the branch. It is absent from the worktree selector and from every list of branches that can be checked out. <code>.synthesis/</code> is ignored on the author's branch, except <code>proofs/</code> and <code>skills/</code>.</li>
+  <li><strong>Background commit and push.</strong> Draft and note changes are committed to <code>synthesis</code> and pushed with a debounce, in the background, and are retried after a failure. A failure never blocks the author's action. There is no force-push, and a diverged remote is left for ordinary Git handling. No remote, no commits, a bare repository, and a project outside Git stay a silent no-op. (<code>synthesis_store/sync.rs</code>; spec <code>SBY</code>.)</li>
+  <li><strong>Migration.</strong> On project open, the migration adopts a remote <code>synthesis</code> branch if one exists. Otherwise it moves the existing <code>.synthesis</code> content, removes it from the author's branch in one commit, and renames existing streams. It can resume after an interruption. When it cannot run, it states why and what the author must do, and the drafts stay readable. It refuses while a run is active or a merge is in progress. (<code>synthesis_store/migration.rs</code>; spec <code>SBM</code>.)</li>
+  <li><strong>New branch prefix.</strong> Stream and run branches use <code>synthesis-work/</code> instead of <code>synthesis/</code>, for example <code>synthesis-work/stream/&lt;slug&gt;</code>.</li>
+  <li><strong>Run ends in a pull request.</strong> A run records the branch that is checked out at its start as the stream's base and PR target, and it takes a snapshot of the prompt. A completed run ends in one pull request to that target, created once even after a retry. In OpenSpec mode the change is archived on the stream first. The run and the stream row show the PR state (open, merged, closed). The stream is removed after its PR merges and stays when the PR is closed without a merge. (<code>graduation/pull_request_end.rs</code>; spec <code>RPR</code>.)</li>
+  <li><strong>No local stream merge.</strong> The <strong>Merge stream</strong> action, merge runs and the merge-run code paths are removed. <strong>Update stream</strong> stays.</li>
+  <li><strong>Three assignment targets.</strong> The start dialog lets the author assign a change to the running stream, to a queue that starts after the current work, or to the factory work queue.</li>
+  <li><strong>Ad-hoc factory items.</strong> The factory work queue has a new item kind <code>adhoc</code> (id <code>AH-&lt;n&gt;</code>) with no plan item. The author's assignment is its approval. Only the author's surface can add one: no agent tool reaches it. (<code>factory/orchestrator/ops_adhoc.rs</code>.)</li>
+  <li><strong>Edit redirect on a protected branch.</strong> The first edit of a code-branch file on a protected or main branch opens a dialog with three choices: a new stream, an in-flight stream, or a direct write. A redirected edit is written in the chosen stream's working copy. The editor tab names the stream, and the author stays on the active branch and worktree. (<code>edit_redirect.rs</code>, <code>EditRedirectDialog.tsx</code>; specs <code>ERS</code>, <code>EDR</code>.)</li>
+  <li><strong>Status in words.</strong> The top chrome shows the migration state and the pending or failed push state of <code>synthesis</code>. The Runs surface shows the target branch and the PR state. (<code>SynthesisStatusControl.tsx</code>; spec <code>SSC</code>.)</li>
+  <li><strong>Specifications.</strong> About 100 specifications are updated. Seven are new: SBS, SBY, SBM, RPR, ERS, EDR and SSC.</li>
+</ul>
+
+<h2>3. Before and after</h2>
+<p class="meta">The excerpts are shortened. "Removed" lines carry a minus sign and the word "removed". "Added" lines carry a plus sign and the word "added".</p>
+
+<h3>3.1 Stream branch names (spec WKS-FR-KDXF)</h3>
+<div class="pair">
+  <div class="box"><div class="label">Before</div><pre class="rm">− removed: creates the branch `synthesis/stream/&lt;slug&gt;` from `base_branch`, creates a linked worktree on that branch, and records the stream.</pre></div>
+  <div class="box"><div class="label">After</div><pre class="add">+ added: creates the branch `synthesis-work/stream/&lt;slug&gt;` from `base_branch`, creates a linked worktree on that branch, and records the stream.</pre></div>
+</div>
+
+<h3>3.2 What a stream does with its finished work (spec WKS intent)</h3>
+<div class="pair">
+  <div class="box"><div class="label">Before</div><pre class="rm">− removed: ... updates it from its base branch while the work continues, merges it into that branch when the work is complete, and removes it. ... A merge is an operation the author starts. It first archives, on the stream branch, each OpenSpec change that the stream built ... A merge Git cannot resolve becomes a **merge run** ...</pre></div>
+  <div class="box"><div class="label">After</div><pre class="add">+ added: ... updates it from its base branch while the work continues, and removes it. The work of a stream reaches the branch it targets through a pull request (per `RPR-run-pull-request.md`), never through a local merge. A stream is removed after its pull request merges, and it stays when its pull request closes with no merge.</pre></div>
+</div>
+
+<h3>3.3 The stream row in the selector (<code>StreamRow.tsx</code>)</h3>
+<div class="pair">
+  <div class="box"><div class="label">Before</div><pre><span class="ctx">  * A row offers</span>
+<span class="rm">− removed: **Merge stream**, **Create a PR**, **Update stream** and
+− removed: **Delete stream** in that order ...
+− removed: Merge takes the stream into its base branch; Update brings the
+− removed: base branch into the stream.</span>
+<span class="rm">− removed: import { MergeConfirm } from "./MergeConfirm";
+− removed: import { MergeStatus } from "./MergeStatus";</span></pre></div>
+  <div class="box"><div class="label">After</div><pre><span class="ctx">  * A row offers</span>
+<span class="add">+ added: **Create a PR**, **Update stream** and **Delete stream** in that
++ added: order ... No operation merges a stream on the author's machine: the
++ added: pull request of a run is the one route by which stream work reaches
++ added: its target branch (RPR-FR-SHYE).</span>
+<span class="add">+ added: import { PullRequestLine } from "./PullRequestLine";</span></pre></div>
+</div>
+
+<h3>3.4 Factory item kinds (<code>src/types/factory.ts</code>)</h3>
+<div class="pair">
+  <div class="box"><div class="label">Before</div><pre class="rm">− removed: export type FactoryItemKind = "feature" | "task" | "defect";</pre></div>
+  <div class="box"><div class="label">After</div><pre class="add">+ added: /** FOR-FR-VSBY: `adhoc` is an item that the author adds with no plan item. Its id is `AH-&lt;n&gt;`. */
++ added: export type FactoryItemKind = "feature" | "task" | "defect" | "adhoc";
++ added: pullRequest?: "open" | "merged" | "closed" | null;</pre></div>
+</div>
+
+<h3>3.5 Writes that need the main-branch confirmation (<code>wording.ts</code>)</h3>
+<div class="pair">
+  <div class="box"><div class="label">Before</div><pre class="rm">− removed: case "merge_stream":
+− removed:   return `You asked to merge a stream into ${branch}.`;
+− removed: case "merge_factory_task":
+− removed:   return `You asked to merge a Factory task. The merge writes to ${branch}.`;</pre></div>
+  <div class="box"><div class="label">After</div><pre><span class="ctx">  case "start_direct_run": ...
+  case "publish_proof": ...</span>
+<span class="add">+ added: (the two merge cases do not exist any more)</span></pre></div>
+</div>
+
+<h3>3.6 Where <code>.synthesis</code> content lives (spec PST-FR-02, project scaffold)</h3>
+<div class="pair">
+  <div class="box"><div class="label">Before</div><pre class="rm">− removed: scaffolds `target_path/.synthesis/` with: `project.toml`, `artifacts/`,
+− removed: `playbooks/`, `workstreams/`, `roles/`, `notes/`, `.gitignore`, `cache/`,
+− removed: `drafts/`, `local.toml`. ... The `drafts/` folder is the committed home of the drafts.</pre></div>
+  <div class="box"><div class="label">After</div><pre class="add">+ added: It writes `project.toml`, `notes/`, and `drafts/` in the synthesis root.
++ added: It writes `artifacts/`, `playbooks/`, `workstreams/`, `roles/`, `.gitignore`,
++ added: `cache/`, and `local.toml` in the content root.
++ added: (PST-FR-JQXR) ... `create_project` first creates the `synthesis` branch
++ added: and the hidden worktree when they do not exist.</pre></div>
+</div>
+
+<h3>3.7 Reads of artifacts through a stream (spec PST contract)</h3>
+<div class="pair">
+  <div class="box"><div class="label">Before</div><pre class="rm">− removed: `load_artifact_contents_by_id(id)`
+− removed: `save_artifact_contents(id, body)`</pre></div>
+  <div class="box"><div class="label">After</div><pre class="add">+ added: `load_artifact_contents_by_id(id, streamId?)`
++ added: `save_artifact_contents(id, body, streamId?)`
++ added: (the optional `streamId` is defined by ERS-FR-DOWW)</pre></div>
+</div>
+
+<h2>4. How it was checked</h2>
+<h3>Review</h3>
+<p><strong>Verdict: ready.</strong> Findings: none.</p>
+<p>The review rationale, in short:</p>
+<ul>
+  <li>The correction of pass 3 is in place. After the store mounts, <code>consumers::remount</code> clears and rebuilds the candidate store and the attribution baseline, rebuilds the library index with the fresh root, re-runs the MCP reconcile (and logs a warning if it fails), and requests one Documents refresh. Both mount paths call it.</li>
+  <li>A new test, <code>the_mount_gives_the_library_and_the_mcp_servers_the_store_root</code>, checks the library index, the baseline and the MCP reconcile against the store root.</li>
+  <li>The check record holds every required check: <code>cargo fmt</code>, Clippy, <code>cargo check</code>, nextest, <code>pnpm build</code>, the test typecheck, <code>pnpm test</code> and the single-worker CI run. Every check passed except nextest.</li>
+  <li>In nextest, only 14 tests of <code>terminals::tmux::real_tests</code> fail. The sandbox has no tmux 3.2 or later, and the author waived these tests (decision 5).</li>
+  <li>The reviewer searched the change for an oversized source file, a direct <code>std::fs</code> call outside tests, a force-push, a leftover merge-stream path, a leftover <code>synthesis/</code> prefix outside the legacy-migration tests, and hidden authored work. It found none.</li>
+</ul>
+
+<h3>Decisions of the author</h3>
+<table>
+  <thead><tr><th>#</th><th>Question</th><th>Answer</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Scope of the run</td><td>Attempt everything in one run, and accept that it may need many revise passes.</td></tr>
+    <tr><td>2</td><td>Namespace for stream and run branches</td><td>Use <code>synthesis-work/</code> for every one of them.</td></tr>
+    <tr><td>3</td><td>What to do when no PR can be made (no remote, not GitHub, no token)</td><td>Push only: push the stream branch when a remote exists, and the author opens the PR by hand.</td></tr>
+    <tr><td>4</td><td>Migration while a run is active or a merge is in progress</td><td>Refuse to start, say why and what to do. Rename idle streams.</td></tr>
+    <tr><td>5</td><td>14 tmux test failures caused by the sandbox</td><td>Accept them as caused by the environment, and waive the nextest check.</td></tr>
+  </tbody>
+</table>
+
+<h2>5. What was not done</h2>
+<ul>
+  <li><strong>The nextest check is not green.</strong> 14 tests in <code>terminals::tmux::real_tests</code> fail because the sandbox has no tmux 3.2 or later. The author waived this. These tests did not run against the change in a suitable environment.</li>
+  <li><strong>No PR without a GitHub remote.</strong> By decision 3, a project with no remote, a non-GitHub remote, or no token gets a push-only end. The author opens the PR by hand. This differs from the request, which says a completed run "ends in a pull request".</li>
+  <li><strong>Migration refuses while work is active.</strong> By decision 4, migration does not start while a run is active or a merge is in progress. The request asks for atomic and resumable migration. It does not name this refusal.</li>
+  <li><strong>Not shown in this page:</strong> the record of a run of the application in a real window. The review text and the check record name only the automated checks. The change holds no screenshot or manual test of the running UI, so how the new dialogs and status text look and behave live is not shown here.</li>
+  <li>Nothing else is known to be missing. The change is very large (542 files), and this page shows only a few representative excerpts. The diff holds the rest.</li>
+</ul>
+
+</body>
+</html>

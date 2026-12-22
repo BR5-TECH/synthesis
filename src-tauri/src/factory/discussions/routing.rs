@@ -88,6 +88,7 @@ pub fn dispatch_slot_turn<R: Runtime>(
     let slot = surface.slot();
     let project = app.open_project_state().ok_or_else(|| "no_project_open".to_string())?;
     let worktree = project.require_root()?;
+    let synthesis = project.require_synthesis_root()?;
     let store = project.require_store()?;
     let key = project.slot_key();
     drop(project);
@@ -96,7 +97,7 @@ pub fn dispatch_slot_turn<R: Runtime>(
         None => Err(FAIL_SLOT_AGENT_UNAVAILABLE.to_string()),
         Some(agent) => crate::agent_conversations::dispatch_impl(
             app,
-            crate::agent_conversations::Roots { worktree: &worktree, store: &store },
+            crate::agent_conversations::Roots::new(&worktree, &store).with_synthesis(&synthesis),
             &key,
             &agent.nickname,
             crate::agent_conversations::ConversationOrigin::of(discussion),

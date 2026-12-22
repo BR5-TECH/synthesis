@@ -46,24 +46,6 @@ impl WorkingCopyCli {
         self.queue(subcommand, (0..count).map(|_| stalled()).collect());
     }
 
-    /// The next `archive` process refuses the change with a `status` entry of
-    /// `cause`, as the CLI refuses deltas that do not apply, and writes nothing.
-    pub(crate) fn refuse_archive(&self, cause: &str) {
-        let stdout = format!(
-            r#"{{ "archive": null, "status": [ {{ "severity": "error", "code": "{cause}",
-                "message": "MODIFIED \"Session Expiration\" not found in auth",
-                "fix": "Use ADDED for a new requirement" }} ] }}"#
-        );
-        self.queue(
-            "archive",
-            vec![Ok(ProcessOutput {
-                exit_status: Some(1),
-                stdout: stdout.into_bytes(),
-                stderr: Vec::new(),
-            })],
-        );
-    }
-
     fn queue(&self, subcommand: &str, answers: Vec<Answer>) {
         self.queued.lock().unwrap().entry(subcommand.to_string()).or_default().extend(answers);
     }

@@ -177,25 +177,12 @@ fn a_direct_start_reads_past_the_application_owned_storage() {
 
     // GSU-FR-SZTZ: the start uses the same reading, so only the author's own
     // work refuses it, and a refused start asks for no commit (GSU-FR-RNOM).
-    let root = crate::fs::RootFs::for_root(fx.root());
-    let graduation_events = || {
-        crate::storage_floor::commit::pending_events(&root)
-            .into_iter()
-            .filter(|(id, event, _)| {
-                id == &draft
-                    && *event == crate::storage_floor::commit::DraftEvent::GraduationStarted
-            })
-            .map(|(_, _, message)| message)
-            .collect::<Vec<_>>()
-    };
     let refused = fx.start_direct(&draft).unwrap_err();
     assert_eq!(refused, format!("{ERR_DIRECT_WORKTREE_DIRTY}: a.txt"));
-    assert!(graduation_events().is_empty(), "a refused start commits nothing");
 
     // GSU-FR-RNOM / PST-FR-YWXF: an enqueued start asks for one commit.
     std::fs::remove_file(fx.root().join("a.txt")).unwrap();
     fx.start_direct(&draft).expect("the draft storage does not refuse it");
-    assert_eq!(graduation_events(), vec!["change: implement \"direct\"".to_string()]);
 }
 
 /// GSU-FR-MZGD: a worktree that is a stream's working copy says which stream.
@@ -446,19 +433,19 @@ fn a_direct_run_on_a_stream_worktree_is_a_run_of_that_stream() {
 }
 
 /// WKS-FR-YSUB: a direct run on a stream's working copy is refused the claim
-/// while a merge check of that stream holds the repository update guard, and
-/// stays queued. A merge of a stream that holds such a run is refused.
+/// while an update of that stream holds the repository update guard, and stays
+/// queued.
 #[test]
-fn a_direct_run_on_a_stream_worktree_yields_to_a_merge_and_holds_one_off() {
+fn a_direct_run_on_a_stream_worktree_yields_to_an_update() {
     let fx = tripwire_fixture();
     let stream = fx.stream("editor");
     let direct = fx.direct_in(&stream.worktree(), &stream.branch, Some(&stream), "work", "d1");
 
-    // A merge check of the stream holds the guard: the claim is refused and the
-    // run waits.
+    // An update of the stream holds the guard: the claim is refused and the run
+    // waits.
     let state = fx.app.state::<crate::streams::StreamState>();
     let hold = state
-        .begin_repository_update(&stream.id, crate::streams::Reconciliation::Merge)
+        .begin_repository_update(&stream.id, crate::streams::Reconciliation::Update)
         .expect("the hold");
     assert_eq!(
         crate::streams::claim_stream(&fx.app, &stream.id, &direct.id).unwrap_err(),
@@ -472,15 +459,6 @@ fn a_direct_run_on_a_stream_worktree_yields_to_a_merge_and_holds_one_off() {
     let busy = crate::streams::stream_of(&fx.app, &stream.id).unwrap();
     assert_eq!(busy.busy_run_id.as_deref(), Some(direct.id.as_str()));
     crate::streams::release_stream(&fx.app, &stream.id, &direct.id).unwrap();
-
-    // A merge of the stream is refused while the direct run has not ended.
-    let refused = crate::streams::merge_work_stream_blocking(
-        &fx.app,
-        &stream.id,
-        crate::streams::StreamMergePublication::Uncommitted,
-    )
-    .unwrap_err();
-    assert!(refused.to_string().starts_with(crate::streams::ERR_STREAM_BUSY), "{refused}");
 }
 
 /// GRD-FR-KKKN: stream runs and direct runs share the project's limit, and a

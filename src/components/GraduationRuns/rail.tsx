@@ -16,7 +16,13 @@
 import { PanelEmptyState, PanelFilteredState } from "../PanelEmptyState";
 import { SelectorRow } from "../SelectorRow";
 import { Icon } from "../icons";
-import { runTitle, stateLabelOf, targetName } from "../../state/graduation";
+import {
+  hasPullRequestEnd,
+  railPullRequestWords,
+  runTitle,
+  stateLabelOf,
+  targetName,
+} from "../../state/graduation";
 import {
   holdsAStream,
   isArchived,
@@ -200,6 +206,17 @@ function RailRow({
           <span className="graduation__stream t-meta">{targetName(run)}</span>
           {position && <span className="graduation__matched">{position}</span>}
         </span>
+        {/* GRH-FR-NWBA: the target branch of a stream run, and, once it
+            completed, whether its pull request is open, merged or closed, or
+            that none was made. Both come from the run in the listing. */}
+        {hasPullRequestEnd(run) && run.targetBranch && (
+          <span className="graduation__row-meta t-meta" data-testid="graduation-row-target">
+            <span title={run.targetBranch}>To {run.targetBranch}</span>
+            {railPullRequestWords(run) && (
+              <span data-testid="graduation-row-pr">{railPullRequestWords(run)}</span>
+            )}
+          </span>
+        )}
       </button>
       <RowActions
         run={run}

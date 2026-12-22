@@ -4,7 +4,7 @@
  * and the items of the milestone that wait, each with its reason in words.
  */
 import type { GraduationCapacity } from "../../../types";
-import { citation } from "./tabModel";
+import { citation, isAdhoc } from "./tabModel";
 import { railBadge, railBadgeClass, railLine, type RailRow, type WaitingRow } from "./frtModel";
 
 export function RunRail({
@@ -56,6 +56,7 @@ export function RunRail({
                 <span className="fac-run__row-head">
                   <span className={railBadgeClass(badge)}>{badge}</span>
                   <span className="fac-run__cite">{citation(item, label(item.itemId))}</span>
+                  {isAdhoc(item) && <span className="badge badge--warn">off-HLD</span>}
                 </span>
                 <span className="fac-run__row-title">{titleOf(item.itemId)}</span>
                 <span className="fac-run__row-line">{railLine(run, now)}</span>
@@ -72,6 +73,7 @@ export function RunRail({
               <span className="fac-run__row-head">
                 <span className="badge">{w.badge}</span>
                 <span className="fac-run__cite">{citation(w.item, label(w.item.itemId))}</span>
+                {isAdhoc(w.item) && <span className="badge badge--warn">off-HLD</span>}
               </span>
               <span className="fac-run__row-title">{titleOf(w.item.itemId)}</span>
               <span className="fac-run__row-line">{w.reason}</span>

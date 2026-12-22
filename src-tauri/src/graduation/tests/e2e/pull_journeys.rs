@@ -100,11 +100,6 @@ impl Outcome {
         assert_eq!(merge.base_tip, local.to_string());
         assert_eq!(merge.stream_tip, remote.to_string());
         assert_eq!(merge.unresolved_paths, vec!["pull.md".to_string()]);
-        assert!(matches!(
-            &merge.publication,
-            crate::streams::StreamMergePublication::Commit { message }
-                if message == &format!("Merge origin/{branch} into {branch}")
-        ));
         let root = crate::changes::canonicalize_lenient(&self.fx.root());
         let target = run.direct_target.as_ref().expect("a direct target");
         assert_eq!(

@@ -76,6 +76,7 @@ export function TabContextMenu({
   onCloseTab,
   onDismiss,
   terminal,
+  onChangeEditTarget,
 }: {
   menu: TabMenuState;
   /** What the menu is about, for its accessible name. */
@@ -96,6 +97,8 @@ export function TabContextMenu({
   onDismiss: (restoreFocus: boolean) => void;
   /** TAB-FR-YUOZ: present on a Terminal tab alone. */
   terminal?: TerminalTabMenu;
+  /** EDR-FR-OQTG: present on a redirected Editor tab alone. */
+  onChangeEditTarget?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   /** TRM-FR-QXIY: the open Theme submenu, anchored to the Theme entry. */
@@ -316,6 +319,13 @@ export function TabContextMenu({
               onClose={closeSubmenu}
             />
           )}
+          <div className="menu-sep" role="separator" />
+        </>
+      )}
+      {/* EDR-FR-OQTG: a redirected tab carries **Change where edits go**. */}
+      {onChangeEditTarget && (
+        <>
+          {item("change-edit-target", "Change where edits go", <Icon.Tag size={12} aria-hidden="true" />, false, false, onChangeEditTarget)}
           <div className="menu-sep" role="separator" />
         </>
       )}

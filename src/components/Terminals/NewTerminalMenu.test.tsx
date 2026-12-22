@@ -38,7 +38,7 @@ afterEach(() => {
 const stream = target({
   target: { kind: "work_stream", streamId: "st" },
   name: "auth",
-  branch: "synthesis/stream/auth",
+  branch: "synthesis-work/stream/auth",
   isActiveWorktree: false,
   busyRunId: "run-7",
   kinds: [
@@ -110,7 +110,7 @@ describe("New terminal menu", () => {
       "Codex",
       "alpha, main, worktree",
       "beta, feat/b, worktree",
-      "auth, synthesis/stream/auth, work stream, busy",
+      "auth, synthesis-work/stream/auth, work stream, busy",
       "zeta, z, work stream",
     ]);
     expect(within(topMenu()).getAllByRole("separator")).toHaveLength(1);
@@ -118,7 +118,7 @@ describe("New terminal menu", () => {
     const sep = within(topMenu()).getByRole("separator");
     expect(sep.previousElementSibling).toBe(activeSection());
     expect(submenuEntry(/^beta/)).toHaveTextContent("feat/b · worktree");
-    expect(submenuEntry(/^auth/)).toHaveTextContent("synthesis/stream/auth · work stream");
+    expect(submenuEntry(/^auth/)).toHaveTextContent("synthesis-work/stream/auth · work stream");
     // The branch shows also where it is the same as the name.
     expect(submenuEntry(/^zeta/)).toHaveTextContent("z · work stream");
     expect(submenuEntry(/^auth/)).toHaveAttribute("aria-haspopup", "menu");

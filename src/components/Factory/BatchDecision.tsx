@@ -32,7 +32,7 @@ import {
   type HoldChoice,
 } from "./tabs/btdModel";
 import { FactoryFloorColumn } from "./floor/FactoryFloorColumn";
-import { citation, overlapsAmong, profileOf, taskLabels, edgesAmong } from "./tabs/tabModel";
+import { citation, itemName, overlapsAmong, profileOf, taskLabels, edgesAmong } from "./tabs/tabModel";
 import { useCrTitles } from "./tabs/useCrTitles";
 import { useFactoryLoad } from "./useFactoryLoad";
 
@@ -101,7 +101,8 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
   const labels = useMemo(() => (state.data ? taskLabels(state.data, plan.data) : new Map<string, string>()), [state.data, plan.data]);
   const label = (id: string) => labels.get(id) ?? id;
   const titles = useCrTitles(rows);
-  const titleOf = (id: string) => titles.get(id) ?? plan.data?.byId.get(id)?.name ?? id;
+  // FOR-FR-VSBY: an ad-hoc item has the name that the author gave it.
+  const titleOf = (id: string) => rows.find((r) => r.itemId === id && r.kind === "adhoc")?.name ?? titles.get(id) ?? itemName(plan.data, state.data, id);
   const overlaps = useMemo(
     () => overlapsAmong(preview.data?.overlaps ?? [], ids, edgesAmong(plan.data, ids), state.data?.order ?? []),
     [preview.data, ids, plan.data, state.data],
@@ -238,7 +239,7 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
                       </label>
                       <label className="fac-btd__choice">
                         <input type="radio" name={key} checked={choice === "run"} onChange={() => pick("run")} />
-                        Run both, resolve with a merge run
+                        Run both, resolve in the pull requests
                       </label>
                     </div>
                   );

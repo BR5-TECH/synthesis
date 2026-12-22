@@ -129,7 +129,7 @@ describe("the boxes of the strip", () => {
     const onOpen = vi.fn();
     const waiting = strip(runAt("working", [makePass()]), { mergeStep: { onOpen: null } });
     expect(screen.queryByTestId("run-strip-end")).toBeNull();
-    expect(box("merge")).toHaveTextContent("Mergeyou decide");
+    expect(box("merge")).toHaveTextContent("Mergeno pull request yet");
     expect(box("merge").tagName).toBe("DIV");
     waiting.unmount();
 
@@ -142,6 +142,27 @@ describe("the boxes of the strip", () => {
     strip(runAt("completed", [makePass({ verdict: "ready" })]), { mergeStep: { onOpen } });
     await userEvent.click(screen.getByRole("button", { name: /Merge/ }));
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("FRT-FR-KFTA: the Merge box says the state of the pull request in words", () => {
+    const words = (["open", "merged", "closed"] as const).map((state) => {
+      const run = runAt("completed", [makePass({ verdict: "ready" })]);
+      const { unmount } = strip(
+        {
+          ...run,
+          pullRequest: { number: 1, url: "u", state, head: "h", base: "b", createdAt: "x", stateCheckedAt: "x" },
+        },
+        { mergeStep: { onOpen: null } },
+      );
+      const held = box("merge").textContent;
+      unmount();
+      return held;
+    });
+    expect(words).toEqual([
+      "Mergepull request open",
+      "Mergepull request merged",
+      "Mergepull request closed",
+    ]);
   });
 
   it("RTL-FR-FDNN: a merge run ends with its own merge, also where the host has a Merge box", () => {

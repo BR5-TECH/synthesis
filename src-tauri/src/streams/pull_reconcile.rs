@@ -402,11 +402,10 @@ fn hand_off<R: tauri::Runtime>(
         stream_tip: up.remote.to_string(),
         merge_base: snapshot.merge_base.to_string(),
         snapshot_commit: snapshot.commit.to_string(),
-        publication: StreamMergePublication::Commit { message: merge_message(up) },
         changed_paths: snapshot.changed_paths.clone(),
         unresolved_paths: snapshot.unresolved_paths.clone(),
         conflicts: snapshot.conflicts.clone(),
-        pull: Some((
+        pull: (
             PullMergeSubject {
                 branch: up.branch.clone(),
                 upstream: up.upstream.clone(),
@@ -415,7 +414,7 @@ fn hand_off<R: tauri::Runtime>(
                 strategy,
             },
             entry.name.clone(),
-        )),
+        ),
     };
     match crate::graduation::enqueue_merge_run(app, request) {
         Ok(run) => {

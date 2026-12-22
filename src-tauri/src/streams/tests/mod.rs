@@ -290,18 +290,6 @@ impl crate::graduation::driver::GraduationDispatch<tauri::test::MockRuntime> for
     }
 }
 
-/// The request of a merge on the production path.
-///
-/// A merge that Git settles needs no turn, and one it cannot settle is handed to
-/// a merge run, so the request never dispatches an agent.
-fn merge(
-    fx: &Fixture,
-    stream_id: &str,
-    publication: StreamMergePublication,
-) -> Result<StreamMergeResult, String> {
-    merge_work_stream_blocking(&fx.app, stream_id, publication).map_err(String::from)
-}
-
 fn worktree_names(repo: &git2::Repository) -> Vec<String> {
     repo.worktrees()
         .map(|list| list.iter().filter_map(|n| n.ok().flatten().map(str::to_string)).collect())
@@ -395,18 +383,12 @@ mod deletion;
 mod deletion_events;
 mod deletion_guards;
 mod listing;
-mod merge_apply_tests;
-mod merge_clean;
-mod merge_listing;
-mod merge_refusals;
-mod merge_second_request;
-mod merge_shapes;
 mod merge_snapshot_shapes;
 mod merge_snapshot_tests;
 mod merge_support;
-mod merge_unsupported;
 mod pull_apply_tests;
 mod pull_reconcile;
+mod pull_request_removal;
 mod pull_support;
 mod push_checkout;
 mod removal;

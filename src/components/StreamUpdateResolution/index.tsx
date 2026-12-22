@@ -12,8 +12,7 @@
  * It is dismissible on purpose (WSS-FR-KDVU): answering the question means
  * reading the files the update could not settle, and a window the author cannot
  * put down would block the decision it asks for. The row that opened it opens
- * it again. It never renders a merge: a merge is a merge run, handled in Runs
- * (WSS-FR-NRCQ).
+ * it again. It never renders a merge: a merge is a merge run, handled in Runs.
  */
 
 import { isImeComposing } from "../../imeComposition";
@@ -39,7 +38,7 @@ export interface StreamUpdateResolutionProps {
   subject: ResolutionSubject;
   /** True while a call this window made is still out. */
   busy: boolean;
-  /** WSS-FR-NPXC: a refusal of an action made here, in the words the author reads. */
+  /** a refusal of an action made here, in the words the author reads. */
   error: string | null;
   onClose: () => void;
   /**

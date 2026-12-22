@@ -22,7 +22,7 @@ pub(super) const MARKER_DELETED_SIDE: &str = "this side";
 /// The branch a throwaway checkout stands on, so the worktree registration has
 /// a reference of its own and never borrows the stream's.
 fn scratch_branch(attempt_id: &str) -> String {
-    format!("synthesis/merge/{attempt_id}")
+    format!("synthesis-work/merge/{attempt_id}")
 }
 
 /// What one staged attempt holds.

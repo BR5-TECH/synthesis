@@ -1,6 +1,6 @@
 /**
  * The typed refusals of a work stream operation, in words
- * (`../../../specifications/ui/WSS-work-stream-selector.md` WSS-FR-NPXC).
+ * (`../../../specifications/ui/WSS-work-stream-selector.md`).
  *
  * Every refusal the backend answers with is a code the author never sees. This
  * is the one place that turns one into a sentence, so a row, a window and a
@@ -25,11 +25,11 @@ export function refusalText(text: string): string {
   const [code, detail] = splitRefusal(text);
   const archive = archiveRefusalText(code, detail);
   if (archive !== null) return archive;
-  // GSU-FR-RQDS / WSS-FR-NPXC: the path is the refusal's detail, so the sentence
+  // GSU-FR-RQDS: the path is the refusal's detail, so the sentence
   // names it rather than appending it.
   if (code === STREAM_ERRORS.dockerSocketUnavailable) {
     const where = detail ? `at ${detail}` : "at the configured path";
-    return `The Docker socket is not available ${where}, so a conflicting merge cannot be handed off. Start Docker or restore the socket at that path, or correct the Docker-in-Docker socket path in Project settings, in the Docker section. Nothing was written.`;
+    return `The Docker socket is not available ${where}, so a conflicting update cannot be handed off. Start Docker or restore the socket at that path, or correct the Docker-in-Docker socket path in Project settings, in the Docker section. Nothing was written.`;
   }
   // WKS-FR-HRUZ, WSS-FR-KPER: the branch is the refusal's detail.
   if (code === STREAM_ERRORS.branchExists) {
@@ -56,33 +56,25 @@ export function refusalText(text: string): string {
     [STREAM_ERRORS.active]:
       "This stream is the active worktree. Open another worktree first.",
     [STREAM_ERRORS.mergeInProgress]:
-      "This repository is already merging or updating a stream.",
-    [STREAM_ERRORS.mergeBranchMoved]:
-      "The stream branch or the base branch moved after the merge was handed off. Nothing was written to either branch. Start the merge again.",
-    [STREAM_ERRORS.mergeDirtySide]:
-      "A working copy of the stream or of the base branch holds uncommitted changes, so the merge could not be applied. Nothing was written.",
-    [STREAM_ERRORS.mergeGuardHeld]:
-      "Another merge or update of the repository holds the repository. Nothing was written.",
-    [STREAM_ERRORS.mergeApplyFailed]:
-      "The application could not write the merge result. Nothing was written.",
+      "Another operation holds this repository's streams right now. Try again when it ends.",
     [STREAM_ERRORS.vendorImageUnconfigured]:
-      "This project has no agent image configured for the active agent, so a conflicting merge cannot be handed off. Nothing was written.",
+      "This project has no agent image configured for the active agent, so a conflicting update cannot be handed off. Nothing was written.",
     [STREAM_ERRORS.vendorImageInvalid]:
-      "This project's agent image cannot carry a run, so a conflicting merge cannot be handed off. Nothing was written.",
+      "This project's agent image cannot carry a run, so a conflicting update cannot be handed off. Nothing was written.",
     [STREAM_ERRORS.vendorExecutionUnsupported]:
-      "The active agent cannot be executed in a container, so a conflicting merge cannot be handed off. Nothing was written.",
+      "The active agent cannot be executed in a container, so a conflicting update cannot be handed off. Nothing was written.",
     [STREAM_ERRORS.dockerBackendUnverified]:
-      "The machine's Docker backend has not been verified, so a conflicting merge cannot be handed off. Nothing was written.",
+      "The machine's Docker backend has not been verified, so a conflicting update cannot be handed off. Nothing was written.",
     [STREAM_ERRORS.devcontainerConfigMissing]:
-      "This project selects no devcontainer.json, so a conflicting merge cannot be handed off. Nothing was written.",
+      "This project selects no devcontainer.json, so a conflicting update cannot be handed off. Nothing was written.",
     [STREAM_ERRORS.devcontainerConfigInvalid]:
-      "This project's devcontainer.json is not valid, so a conflicting merge cannot be handed off. Nothing was written.",
+      "This project's devcontainer.json is not valid, so a conflicting update cannot be handed off. Nothing was written.",
     [STREAM_ERRORS.devcontainerCliMissing]:
-      "The dev container CLI is not verified, so a conflicting merge cannot be handed off. Nothing was written.",
+      "The dev container CLI is not verified, so a conflicting update cannot be handed off. Nothing was written.",
     [STREAM_ERRORS.dockerCliRequired]:
-      "No Docker CLI was found for the dev container, so a conflicting merge cannot be handed off. Nothing was written.",
+      "No Docker CLI was found for the dev container, so a conflicting update cannot be handed off. Nothing was written.",
     [STREAM_ERRORS.devcontainerAgentCliMissing]:
-      "The dev container does not hold the active agent's CLI, so a conflicting merge cannot be handed off. Nothing was written.",
+      "The dev container does not hold the active agent's CLI, so a conflicting update cannot be handed off. Nothing was written.",
     [STREAM_ERRORS.unsupportedConflict]:
       "Git found a conflict that a text edit cannot settle, such as a symbolic link, a submodule, or a path that is a file on one side and a directory on the other. Settle it with Git. Nothing was written.",
     [STREAM_ERRORS.artifactGenerationFailed]:
@@ -114,12 +106,12 @@ const PENDING_KIND: Record<string, string> = {
 };
 
 /**
- * WSS-FR-NTGC: the frame sentence of a merge refused by its archive step.
- * Archive commits of changes before the refused one stay on the stream
- * (OAR-FR-OQVF).
+ * RPR-FR-DOAV: the frame sentence of a pull request end refused by its archive
+ * step. Archive commits of changes before the refused one stay on the stream
+ * (OAR-FR-OQVF), and the target branch is never written (RPR-FR-QQZA).
  */
 export const ARCHIVE_REFUSAL_FRAME =
-  "The base branch did not move, and the archive commits stay on the stream.";
+  "The target branch did not move, and the archive commits stay on the stream.";
 
 /** Join the parts of a list as a sentence does. */
 function listed(parts: string[]): string {
@@ -128,7 +120,7 @@ function listed(parts: string[]): string {
 }
 
 /**
- * WSS-FR-NTGC: a merge refused by its archive step. `change_has_pending`
+ * RPR-FR-DOAV: a pull request end refused by its archive step. `change_has_pending`
  * names the change and each kind of pending item; its detail is
  * `<change>: <kinds>` (OAR-FR-BEIK). `change_not_archivable` and
  * `archive_failed` render the failure notice of `OFN-openspec-failure-notices.md`
@@ -155,5 +147,5 @@ function archiveRefusalText(code: string, detail: string | null): string | null 
     .filter((k) => k !== "")
     .map((k) => PENDING_KIND[k] ?? k);
   const what = kinds.length > 0 ? listed(kinds) : "an item that is not decided";
-  return `The OpenSpec change ${name} holds ${what}. Decide ${kinds.length > 1 ? "them" : "it"} first, then merge again. ${ARCHIVE_REFUSAL_FRAME}`;
+  return `The OpenSpec change ${name} holds ${what}. Decide ${kinds.length > 1 ? "them" : "it"} first, then create the pull request again. ${ARCHIVE_REFUSAL_FRAME}`;
 }

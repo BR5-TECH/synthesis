@@ -261,8 +261,11 @@ fn library_toml_path(root: &Path) -> std::path::PathBuf {
 
 /// Load the stored assignments. A missing file is the empty set, not an error
 /// (the file is created on demand — it is not part of the project scaffold).
+///
+/// `library.toml` is in the synthesis root (SBS-FR-NDTZ).
 pub fn load_assignments(root: &crate::fs::RootFs) -> LibraryAssignments {
-    match root.read_toml::<LibraryAssignments>(library_toml_path(root)) {
+    let root = root.synthesis_root();
+    match root.read_toml::<LibraryAssignments>(library_toml_path(&root)) {
         Ok(a) => a,
         Err(fsa::FsError::NotFound { .. }) => LibraryAssignments::default(),
         // A malformed/unreadable attribution file must not blow up the whole
@@ -273,7 +276,8 @@ pub fn load_assignments(root: &crate::fs::RootFs) -> LibraryAssignments {
 
 /// Persist assignments via the FSA atomic-write primitive (ASC-FR-12).
 fn save_assignments(root: &crate::fs::RootFs, value: &LibraryAssignments) -> fsa::FsResult<()> {
-    root.write_toml_atomic(library_toml_path(root), value)
+    let root = root.synthesis_root();
+    root.write_toml_atomic(library_toml_path(&root), value)
 }
 
 /// Record a user override (ASC-FR-05). `scope = file` tags exactly `path`;
@@ -796,7 +800,7 @@ impl AttributionBaseline {
     /// about what "the checksum of this file" means. An unreadable file records
     /// `None`, leaving the next event to read as external.
     pub fn record_from_disk(&self, root: &crate::fs::RootFs) {
-        self.adopt(root.sha256_file(LIBRARY_TOML_REL).ok());
+        self.adopt(root.synthesis_root().sha256_file(LIBRARY_TOML_REL).ok());
     }
 
     /// The recorded baseline, if any.

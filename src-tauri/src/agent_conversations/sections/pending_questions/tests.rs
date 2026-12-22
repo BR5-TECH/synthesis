@@ -93,7 +93,7 @@ fn fixture() -> Fixture {
 
 impl Fixture {
     fn roots(&self) -> Roots<'_> {
-        Roots { worktree: &self.root, store: &self.root }
+        Roots::new(&self.root, &self.root)
     }
 
     fn reserve(&self) {

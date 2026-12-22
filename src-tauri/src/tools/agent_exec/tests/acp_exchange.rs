@@ -15,7 +15,7 @@ use crate::git_exchange::{ExchangeEndpoint, ExchangeError, ExchangeRemote};
 use crate::tools::agent_exec::exchange_turn::ExchangeScope;
 
 const RUN_ID: &str = "run-7";
-const BRANCH: &str = "synthesis/exchange/run-7";
+const BRANCH: &str = "synthesis-work/exchange/run-7";
 
 /// A `git_branch` backend that serves the `work` and `review` stages, and
 /// file access to the working copy of `f`.

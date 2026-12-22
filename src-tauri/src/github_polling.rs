@@ -526,6 +526,9 @@ pub async fn poll_github_ready_tasks(app: tauri::AppHandle) -> Result<GithubPoll
 }
 
 pub(crate) fn poll_impl<R: Runtime>(app: &AppHandle<R>) -> Result<GithubPollingView, String> {
+    // RPR-FR-ONCM: each tick of the poll also reads the pull requests of runs.
+    // The read runs on a thread of its own and adds no timer.
+    crate::graduation::refresh_open_pull_requests_in_background(app);
     let begun = match begin_poll(app)? {
         Ok(begun) => begun,
         Err(view) => return Ok(view),
@@ -637,7 +640,6 @@ pub(crate) fn finish_poll<R: Runtime>(
 /// (PST-FR-DQZT), so the claim offers the committer its sink and nothing more.
 fn settle_claim<R: Runtime>(app: &AppHandle<R>, _root: &RootFs, outcome: &claims::ClaimOutcome) {
     if outcome.created {
-        crate::storage_floor::commit::offer_sink(app);
         crate::drafts::announce_drafts_changed(app, &outcome.result.draft_id);
     }
 }

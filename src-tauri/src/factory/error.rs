@@ -17,6 +17,8 @@ pub const ERR_SETTINGS_UNAVAILABLE: &str = "settings_unavailable";
 pub const ERR_STALE_PLAN: &str = "stale_plan";
 /// FOR-FR-QIHM, FOR-FR-SDXP, FOR-FR-KNKB.
 pub const ERR_NOT_APPROVABLE: &str = "not_approvable";
+/// FOR-FR-RBYU.
+pub const ERR_DELIVERED_OUTSIDE: &str = "delivered_outside";
 /// FOR-FR-QIHM.
 pub const ERR_NO_CHANGE_REQUEST: &str = "no_change_request";
 /// The item is not in the plan.
@@ -35,13 +37,19 @@ pub const ERR_UNKNOWN_PROPOSAL: &str = "unknown_proposal";
 pub const ERR_NOT_A_FEATURE: &str = "not_a_feature";
 /// FOR-FR-HUXS: the OpenSpec change of a link is not in the project.
 pub const ERR_UNKNOWN_CHANGE: &str = "unknown_change";
-/// FOR-FR-HUXS: the draft of a link is not in the project.
+/// FOR-FR-HUXS, FOR-FR-YOFQ: the draft of a link is not in the project.
 pub const ERR_UNKNOWN_DRAFT: &str = "unknown_draft";
 /// FOR-FR-NVRM: the plan is not on GitHub, so a change request has no task
 /// to be published as.
 pub const ERR_PUBLISH_UNSUPPORTED: &str = "publish_unsupported";
 /// FOR-FR-JWAH: the task is created and its draft link failed.
 pub const ERR_LINK_FAILED: &str = "link_failed";
+/// FOR-FR-YOFQ: the name of an ad-hoc item is blank.
+pub const ERR_BLANK_NAME: &str = "blank_name";
+/// FOR-FR-YOFQ: the OpenSpec change name of an ad-hoc item is not valid.
+pub const ERR_INVALID_CHANGE_NAME: &str = "invalid_change_name";
+/// FOR-FR-VSBY: the draft is already the change request of an ad-hoc item.
+pub const ERR_DRAFT_ALREADY_ADHOC: &str = "draft_already_adhoc";
 /// A refusal of another module whose reason holds no code.
 pub const ERR_REFUSED: &str = "refused";
 /// FOR-FR-NBWQ, SPL-FR-NCAH: the Factory state or the spend records could not
@@ -62,25 +70,22 @@ pub struct FactoryError {
     /// `flow_invalid`: the report of `FGV-flow-graph-validation.md`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub report: Option<crate::flow_validation::ValidationReport>,
-    /// FOR-FR-CIIC, FOR-FR-UXLQ: the parts of a merge refusal, as the
-    /// fields `writes` and `guard` of the error. Boxed, so the error stays
-    /// small on every other path.
+    /// MBW-FR-YSMC, FOR-FR-JWAH: the parts of a refusal beside its code, as
+    /// the fields `guard` and `itemId` of the error. Boxed, so the error
+    /// stays small on every other path.
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub merge: Option<Box<MergeRefusal>>,
 }
 
-/// The parts of a refusal beside its code: those of a merge refusal, and the
-/// item of `link_failed`.
+/// The parts of a refusal beside its code: the guard of a main branch write,
+/// and the item of `link_failed`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MergeRefusal {
     /// FOR-FR-JWAH: the item id of the new task, on `link_failed`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub item_id: Option<String>,
-    /// FOR-FR-CIIC: the writes of the merge.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub writes: Option<Vec<crate::factory::orchestrator::model::MergeWrite>>,
-    /// FOR-FR-UXLQ, MBW-FR-YSMC: the guard of the branch that needs the
+    /// MBW-FR-YSMC: the guard of the branch that needs the
     /// confirmation, on `main_branch_write_unconfirmed`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guard: Option<crate::git::write_guard::BranchWriteGuard>,
@@ -97,13 +102,6 @@ impl FactoryError {
         }
     }
 
-    /// FOR-FR-CIIC: the refusal of a merge, with the writes of the merge.
-    pub fn with_writes(self, writes: Vec<crate::factory::orchestrator::model::MergeWrite>) -> Self {
-        let mut merge = self.merge.unwrap_or_default();
-        merge.writes = Some(writes);
-        Self { merge: Some(merge), ..self }
-    }
-
     /// FOR-FR-JWAH: the refusal names the item id of a new task.
     pub fn with_item_id(self, item_id: &str) -> Self {
         let mut merge = self.merge.unwrap_or_default();
@@ -116,12 +114,7 @@ impl FactoryError {
         self.merge.as_ref()?.item_id.as_deref()
     }
 
-    /// FOR-FR-CIIC: the writes of a merge refusal.
-    pub fn writes(&self) -> Option<&[crate::factory::orchestrator::model::MergeWrite]> {
-        self.merge.as_ref()?.writes.as_deref()
-    }
-
-    /// FOR-FR-UXLQ: the guard of a refused write.
+    /// MBW-FR-YSMC: the guard of a refused write.
     pub fn guard(&self) -> Option<&crate::git::write_guard::BranchWriteGuard> {
         self.merge.as_ref()?.guard.as_ref()
     }
@@ -187,7 +180,7 @@ impl FactoryError {
         let is_code = !head.is_empty()
             && head.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
         let code = if is_code { head } else { ERR_REFUSED };
-        // FOR-FR-UXLQ: the refusal of the write check carries its guard as
+        // MBW-FR-YSMC: the refusal of the write check carries its guard as
         // JSON after the code (GTC-FR-JWOL).
         let guard = (code == ERR_MAIN_BRANCH_WRITE_UNCONFIRMED)
             .then(|| reason.split_once(": "))

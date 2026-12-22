@@ -45,6 +45,7 @@ pub mod draft_history;
 pub mod draft_proposals;
 pub mod draft_watcher;
 pub mod drafts;
+pub mod edit_redirect;
 pub mod embeddings;
 pub mod factory;
 pub mod flow_delivery;
@@ -98,6 +99,7 @@ pub mod stamp;
 pub mod statistics;
 pub mod storage_floor;
 pub mod streams;
+pub mod synthesis_store;
 pub mod terminals;
 pub mod text_hunks;
 pub mod tls;
@@ -129,7 +131,7 @@ pub fn tmux_server_main() -> Option<i32> {
     terminals::tmux::agent::server_main_from_args()
 }
 
-/// GTC-FR-YWRZ / DRS-FR-MIYJ: the managed write guard, with its session
+/// GTC-FR-YWRZ / GTC-FR-TTSV: the managed write guard, with its session
 /// installed for the background writers.
 fn main_branch_write_guard() -> git::write_guard::commands::WriteGuardState {
     let state = git::write_guard::commands::WriteGuardState::default();
@@ -158,7 +160,7 @@ pub fn run() {
         .manage(github_tokens::GithubTokens::default())
         // GTC-FR-TTSV / GTC-FR-YWRZ: the session memory of the main branch
         // write guard. The background draft-event committer reads the same
-        // memory (DRS-FR-MIYJ).
+        // memory (GTC-FR-TTSV).
         .manage(main_branch_write_guard())
         // AIC-FR-03 / AIC-FR-04: the filesystem probe detection and
         // verification use, and the bounded child-process runner that asks a
@@ -470,10 +472,12 @@ pub fn run() {
             terminals::commands::set_terminal_label,
             terminals::commands::set_terminal_theme,
             terminals::commands::close_terminal,
+            edit_redirect::get_edit_redirect,
+            edit_redirect::set_edit_redirect,
+            edit_redirect::clear_edit_redirect,
             streams::list_removed_work_streams,
             streams::dismiss_removed_work_stream,
             streams::get_work_stream,
-            streams::merge_work_stream,
             streams::update_work_stream,
             streams::get_work_stream_update,
             streams::answer_work_stream_update_escalation,
@@ -481,6 +485,9 @@ pub fn run() {
             streams::clear_work_stream_update,
             streams::cancel_work_stream_update,
             streams::delete_work_stream,
+            synthesis_store::commands::get_synthesis_status,
+            synthesis_store::commands::retry_synthesis_sync,
+            synthesis_store::commands::start_synthesis_migration,
             streams::get_work_stream_uncommitted_paths,
             graduation::start_graduation,
             graduation::start_direct_graduation,
@@ -494,6 +501,9 @@ pub fn run() {
             graduation::preflight_direct_graduation,
             graduation::list_graduation_queue,
             graduation::get_graduation_run,
+            graduation::get_run_pull_request,
+            graduation::refresh_run_pull_request,
+            graduation::create_run_pull_request,
             graduation::get_graduation_capacity,
             graduation::read_graduation_logs,
             graduation::get_draft_graduation,
@@ -585,13 +595,13 @@ pub fn run() {
             factory::commands_orchestrator::revoke_factory_approval,
             factory::commands_orchestrator::link_change_request,
             factory::commands_orchestrator::publish_change_request,
+            factory::commands_orchestrator::add_factory_adhoc_item,
             factory::commands_orchestrator::set_factory_autonomy,
             factory::commands_orchestrator::start_factory_runs,
             factory::commands_orchestrator::pause_factory,
             factory::commands_orchestrator::resume_factory,
             factory::commands_orchestrator::set_factory_item_profile,
             factory::commands_orchestrator::load_feature_stories,
-            factory::commands_orchestrator::merge_factory_task,
             factory::commands_orchestrator::preview_queue_change,
             factory::commands_orchestrator::apply_queue_change,
             factory::commands_orchestrator::decide_queue_proposal,

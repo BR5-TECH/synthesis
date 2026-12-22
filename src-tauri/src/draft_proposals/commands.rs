@@ -35,7 +35,7 @@ pub fn list_draft_change_proposals<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let root = project.require_root()?;
+    let root = project.require_synthesis_root()?;
     let repo_store = project.require_store()?;
     crate::draft_history::reconcile(&app, &root, &repo_store, &draft_id)?;
     list_proposals_impl(&root, &draft_id)
@@ -49,7 +49,7 @@ pub fn load_draft_change_proposal_hunks(
     proposal_id: String,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<ProposalHunks, String> {
-    let root = project.require_root()?;
+    let root = project.require_synthesis_root()?;
     load_hunks_impl(&root, &proposal_id)
 }
 
@@ -67,11 +67,6 @@ pub fn accept_draft_change_hunk<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    // DCP-FR-WGBN: the main branch write check, before the hunk is applied.
-    crate::git::write_guard::commands::require_project_branch_write(
-        &app,
-        "accept_draft_change_hunk",
-    )?;
     decide_hunk(app, proposal_id, Some(hunk_id), Decision::Accept, feedback, store, project)
 }
 
@@ -90,12 +85,7 @@ pub fn accept_draft_change_hunks<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    // DCP-FR-WGBN: the main branch write check, before any hunk is applied.
-    crate::git::write_guard::commands::require_project_branch_write(
-        &app,
-        "accept_draft_change_hunks",
-    )?;
-    let root = project.require_root()?;
+    let root = project.require_synthesis_root()?;
     let repo_store = project.require_store()?;
     let by = comments::acting_participant(&store, &project)?;
     let outcome = accept_hunks_in_process(
@@ -157,7 +147,7 @@ fn decide_hunk<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let root = project.require_root()?;
+    let root = project.require_synthesis_root()?;
     let repo_store = project.require_store()?;
     let by = comments::acting_participant(&store, &project)?;
     decide_hunk_in_process(
@@ -186,7 +176,7 @@ pub fn set_draft_change_hunk_discussing<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let root = project.require_root()?;
+    let root = project.require_synthesis_root()?;
     hold_hunk_in_process(&app, &root, &proposal_id, &hunk_id, discussing)
 }
 
@@ -280,7 +270,7 @@ pub fn edit_draft_change_hunk<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let root = project.require_root()?;
+    let root = project.require_synthesis_root()?;
     edit_hunk_impl(&root, &proposal_id, &hunk_id, &after, &baseline_checksum)
         .inspect_err(|e| log_refusal(&app, "edit_hunk", e))
 }
@@ -297,7 +287,7 @@ pub fn decline_draft_change_proposal<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    let root = project.require_root()?;
+    let root = project.require_synthesis_root()?;
     let repo_store = project.require_store()?;
     let by = comments::acting_participant(&store, &project)?;
     let Decided { proposal, comment_id, origin_kind, comment_failed } = decide(

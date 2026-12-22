@@ -217,10 +217,11 @@ fn the_document_language_reads_the_proposal_or_the_fragment_file() {
 }
 
 // AGC-FR-05 / CVL-FR-FGGI / CVL-FR-EZKH / CVL-FR-PEFM / CVL-FR-XHKB / RCA-FR-KZIJ /
-// CVL-FR-06: a whole-change turn is
-// answered under `discuss-change.md`, carries the change tools and
-// `ask_discussion_questions`, no other proposal tool, and its prompt names the
-// tags its builder emits.
+// CVL-FR-06 / CVL-FR-HDQY: a whole-change turn is
+// answered under `discuss-change.md`, carries the change tools,
+// `ask_discussion_questions`, and the plan-work tools (the two HLD read tools),
+// no other proposal tool and no `propose_new_change` of the draft
+// decomposition, and its prompt names the tags its builder emits.
 #[test]
 fn a_whole_change_turn_uses_the_change_prompt_and_tools() {
     let h = Harness::new(vec![Ok("ok".into())]);
@@ -240,6 +241,8 @@ fn a_whole_change_turn_uses_the_change_prompt_and_tools() {
         crate::tools::ask_discussion_questions::NAME,
         crate::tools::ask_user_comment::NAME,
         crate::tools::request_document_export::NAME,
+        crate::tools::factory_tools::READ_HLD_FEATURE,
+        crate::tools::factory_tools::LIST_HLD_FEATURES,
     ] {
         assert!(tools.iter().any(|t| t == name), "{name} missing from {tools:?}");
     }
@@ -248,6 +251,9 @@ fn a_whole_change_turn_uses_the_change_prompt_and_tools() {
         crate::tools::propose_draft_changes::NAME,
         crate::tools::decide_prompt_changes::NAME,
         crate::tools::decide_draft_changes::NAME,
+        // CVL-FR-HDQY: the draft decomposition tool has the name that the
+        // legacy table maps to the OpenSpec tool, so a change turn is not
+        // offered it (PVC-FR-HMJD).
         crate::tools::propose_new_draft::NAME,
     ] {
         assert!(!tools.iter().any(|t| t == name), "{name} offered on a change turn");
@@ -282,6 +288,8 @@ fn a_change_fragment_turn_uses_the_comment_prompt() {
     assert!(tools.iter().any(|t| t == crate::tools::propose_change_edits::NAME));
     // CVL-FR-PEFM: a fragment turn on a change has the split tool too.
     assert!(tools.iter().any(|t| t == crate::tools::propose_new_change::NAME));
+    // CVL-FR-HDQY: and not the draft tool of the same name in the legacy table.
+    assert!(!tools.iter().any(|t| t == crate::tools::propose_new_draft::NAME));
     // CVL-FR-XHKB / RCA-FR-KZIJ: and the request tool, with a fragment too.
     assert!(tools.iter().any(|t| t == crate::tools::request_change_action::NAME));
     assert!(!tools.iter().any(|t| t == crate::tools::ask_discussion_questions::NAME));

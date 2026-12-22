@@ -26,7 +26,12 @@ import {
   runTitle,
 } from "../../state/graduation";
 import type { RunAction } from "../../state/graduation/runState";
-import type { GraduationQueue, GraduationRun, OpenSpecFailure } from "../../types";
+import type {
+  GraduationQueue,
+  GraduationRun,
+  OpenSpecFailure,
+  RunPullRequestStatus,
+} from "../../types";
 import { OpenSpecFailureNotice } from "../OpenSpecFailureNotice";
 import { RestartRegionControl } from "./restart";
 import { openOpenSpecChange } from "../../state/openspec/changeRoutes";
@@ -79,6 +84,8 @@ export interface RunActionRowProps {
   /** GRT-FR-AMHS: the rail's Restart asks this run's confirmation to open. */
   openRestart: boolean;
   onRestartOpened: () => void;
+  /** GRU-FR-QHZO / GRU-FR-DSAJ: the answer of a create or a refresh of the pull request. */
+  onPullRequestStatus?: (status: RunPullRequestStatus) => void;
 }
 
 export function RunActionRow({
@@ -93,6 +100,7 @@ export function RunActionRow({
   pressedRef,
   openRestart,
   onRestartOpened,
+  onPullRequestStatus,
 }: RunActionRowProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   const refusalRef = useRef<HTMLDivElement & HTMLParagraphElement>(null);
@@ -194,6 +202,47 @@ export function RunActionRow({
                   }
                 >
                   {isResume(run) ? "Resume" : "Continue"}
+                </button>
+              );
+            case "create-pr":
+              // GRU-FR-QHZO: the pull request end runs again, and a refusal
+              // renders beside this row (GRU-FR-KQPE).
+              return (
+                <button
+                  key={action}
+                  type="button"
+                  className="btn btn--sm btn--default"
+                  data-action={action}
+                  disabled={busy}
+                  onClick={() =>
+                    act(
+                      "Created the pull request.",
+                      () => api.createRunPullRequest(run.id).then(onPullRequestStatus),
+                      from(action),
+                    )
+                  }
+                >
+                  Create pull request
+                </button>
+              );
+            case "refresh-pr":
+              // GRU-FR-DSAJ: one read of the state now.
+              return (
+                <button
+                  key={action}
+                  type="button"
+                  className="btn btn--sm btn--default"
+                  data-action={action}
+                  disabled={busy}
+                  onClick={() =>
+                    act(
+                      "Read the state of the pull request.",
+                      () => api.refreshRunPullRequest(run.id).then(onPullRequestStatus),
+                      from(action),
+                    )
+                  }
+                >
+                  Refresh pull request
                 </button>
               );
             case "revert":

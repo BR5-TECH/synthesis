@@ -68,6 +68,8 @@ function Harness({
       milestoneName={milestoneId === "m1" ? "Beta" : milestoneId}
       spend={{ data: spend({ limit: { money: 120, tokens: null } }), error: null, loading: false, stale: false }}
       keep={() => true}
+      showDelivered={false}
+      onShowDelivered={() => undefined}
       onState={setState}
       onReload={onReload}
       onRoute={onRoute as never}
@@ -101,7 +103,7 @@ describe("WorkQueue: lanes", () => {
     const f1 = screen.getByTestId("queue-lane-f1");
     expect(within(f1).getByText("FA-1")).toBeInTheDocument();
     expect(within(f1).getByText("Card capture")).toBeInTheDocument();
-    expect(screen.getByTestId("queue-chip-t1")).toHaveTextContent("T1 merge");
+    expect(screen.getByTestId("queue-chip-t1")).toHaveTextContent("T1 no PR");
     expect(screen.getByTestId("queue-chip-t1")).toHaveAttribute("data-tone", "accent");
     expect(screen.getByTestId("queue-chip-t2")).toHaveTextContent("T2 waits T1");
     expect(within(screen.getByTestId("queue-lane-f2")).getByRole("button", { name: "to approve" })).toBeInTheDocument();

@@ -41,7 +41,7 @@ const stream = (id: string): WorkStreamSummary => ({
     id,
     name: id,
     projectKey: "/Users/demo/dev/acme",
-    branch: `synthesis/stream/${id}`,
+    branch: `synthesis-work/stream/${id}`,
     baseBranch: "main",
     baseRevision: "a91bc04",
     worktreePath: `/tmp/${id}`,
@@ -159,10 +159,10 @@ describe("the words of the start (PVC-FR-ZQRE)", () => {
     await screen.findByTestId("graduation-destination");
     expect(screen.getByRole("dialog", { name: "Implement “artifact-window”" })).toBeInTheDocument();
     expect(graduate().textContent).toBe("Implement");
-    await userEvent.click(radio("New stream"));
+    await userEvent.click(radio("After current work"));
     expect(graduate().textContent).toBe("Create stream and implement");
-    await userEvent.click(radio("Temporary stream"));
-    expect(graduate().textContent).toBe("Create temporary stream and implement");
+    await userEvent.click(radio("Factory work queue"));
+    expect(graduate().textContent).toBe("Add to the queue");
     await userEvent.click(radio("Work directly"));
     // Wait for the direct section, so the absence check reads the dialog
     // after the choice has rendered.
@@ -176,9 +176,9 @@ describe("where the run works", () => {
   it("GSD-FR-BZHW: the destination is one choice of four, resting on an existing stream", async () => {
     draw();
     await screen.findByTestId("graduation-destination");
-    expect(radio("Existing stream")).toBeChecked();
-    expect(radio("New stream")).not.toBeChecked();
-    expect(radio("Temporary stream")).not.toBeChecked();
+    expect(radio("Running stream")).toBeChecked();
+    expect(radio("After current work")).not.toBeChecked();
+    expect(radio("Factory work queue")).not.toBeChecked();
     expect(radio("Work directly")).not.toBeChecked();
     expect(graduate()).toHaveTextContent("Implement");
   });
@@ -190,7 +190,7 @@ describe("where the run works", () => {
     expect(screen.queryByTestId("graduation-new-stream")).toBeNull();
     expect(screen.queryByTestId("graduation-direct")).toBeNull();
 
-    await userEvent.click(radio("New stream"));
+    await userEvent.click(radio("After current work"));
     expect(screen.getByTestId("graduation-new-stream")).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Work stream" })).toBeNull();
     expect(graduate()).toHaveTextContent("Create stream and implement");
@@ -204,11 +204,11 @@ describe("where the run works", () => {
   it("GSD-FR-BZHW, GSD-FR-WMTD: the arrow keys walk all four segments and keep focus in the toggle", async () => {
     draw();
     await openWithFocusSettled();
-    act(() => radio("Existing stream").focus());
-    for (const next of ["New stream", "Temporary stream", "Work directly", "Existing stream"]) {
+    act(() => radio("Running stream").focus());
+    for (const next of ["After current work", "Factory work queue", "Work directly", "Running stream"]) {
       await userEvent.keyboard("{ArrowRight}");
       expect(radio(next)).toBeChecked();
-      // New stream and Temporary stream ask a name, and the arrow keys must
+      // After current work and Factory work queue ask a name, and the arrow keys must
       // not lose focus to it.
       expect(radio(next)).toHaveFocus();
     }
@@ -224,19 +224,19 @@ describe("where the run works", () => {
     await userEvent.keyboard(" ");
     expect(radio("Work directly")).toBeChecked();
     expect(radio("Work directly")).toHaveFocus();
-    act(() => radio("New stream").focus());
+    act(() => radio("After current work").focus());
     await userEvent.keyboard(" ");
-    expect(radio("New stream")).toBeChecked();
+    expect(radio("After current work")).toBeChecked();
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus();
-    await screen.findByRole("combobox", { name: "Created from" });
+    await screen.findByTestId("graduation-new-stream-branch");
   });
 
-  it("GSD-FR-LDGM: a project with no stream rests on New stream, and the other two stay offered", async () => {
+  it("GSD-FR-LDGM: a project with no stream rests on After current work, and the other two stay offered", async () => {
     streams = [];
     draw();
     await screen.findByTestId("graduation-start-no-streams");
-    expect(radio("New stream")).toBeChecked();
-    expect(radio("Existing stream")).toBeDisabled();
+    expect(radio("After current work")).toBeChecked();
+    expect(radio("Running stream")).toBeDisabled();
     expect(radio("Work directly")).toBeEnabled();
   });
 });
@@ -390,7 +390,7 @@ describe("working directly", () => {
     await screen.findByTestId("graduation-direct-target");
     await userEvent.click(graduate());
     expect(graduate()).toHaveAttribute("aria-disabled", "true");
-    expect(radio("New stream")).toBeDisabled();
+    expect(radio("After current work")).toBeDisabled();
     await userEvent.click(graduate());
     expect(calls("start_direct_graduation")).toHaveLength(1);
     release({ id: "g-1" });
@@ -398,32 +398,30 @@ describe("working directly", () => {
 });
 
 describe("a stream the dialog creates", () => {
-  it("GSD-FR-QGTC: it asks a name and the branch, pre-filled with the active worktree's", async () => {
+  it("GSD-FR-QGTC, GSD-FR-JCLL, GSD-FR-WJHN: it asks a name and names the active worktree's branch, read only", async () => {
     draw();
     await screen.findByTestId("graduation-destination");
-    await userEvent.click(radio("New stream"));
-    const branch = await screen.findByRole("combobox", { name: "Created from" });
-    await waitFor(() => expect(branch).toHaveValue("main"));
+    await userEvent.click(radio("After current work"));
+    const branch = await screen.findByTestId("graduation-new-stream-branch");
+    expect(branch).toHaveTextContent("The run starts from main. The pull request will target main.");
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus();
     // The stream is free, so no standing-work choice is asked.
     expect(screen.queryByTestId("standing-work-choice")).toBeNull();
-    expect(graduate()).toBeDisabled();
+    // An empty name takes the draft's name, so the confirm is available.
+    await waitFor(() => expect(graduate()).toBeEnabled());
   });
 
   it("GSD-FR-QGTC: confirming creates the stream and then starts the run on it", async () => {
     const { onStarted } = draw();
     await screen.findByTestId("graduation-destination");
-    await userEvent.click(radio("New stream"));
-    await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "Created from" })).toHaveValue("main"),
-    );
+    await userEvent.click(radio("After current work"));
+    await screen.findByTestId("graduation-new-stream-branch");
     await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "fresh");
     await userEvent.click(graduate());
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
     expect(calls("create_work_stream")[0][1]).toEqual({
       name: "fresh",
       baseBranch: "main",
-      temporary: false,
     });
     expect(calls("start_graduation")[0][1]).toEqual({
       draftId: "d-1",
@@ -442,7 +440,8 @@ describe("a stream the dialog creates", () => {
     createRefusal = "stream_name_taken";
     const { onStarted } = draw();
     await screen.findByTestId("graduation-destination");
-    await userEvent.click(radio("New stream"));
+    await userEvent.click(radio("After current work"));
+    await screen.findByTestId("graduation-new-stream-branch");
     await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "editor-work");
     await userEvent.click(graduate());
     const refusal = await screen.findByTestId("graduation-new-stream-error");
@@ -460,7 +459,8 @@ describe("a stream the dialog creates", () => {
   it("GSD-FR-TZGT, GSD-FR-JYRP: a refused start keeps the stream, selects it, and a retry makes no second stream", async () => {
     const { onStarted } = draw();
     await screen.findByTestId("graduation-destination");
-    await userEvent.click(radio("New stream"));
+    await userEvent.click(radio("After current work"));
+    await screen.findByTestId("graduation-new-stream-branch");
     await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "fresh");
     startRefusal = "vendor_image_unconfigured";
     await userEvent.click(graduate());
@@ -469,7 +469,7 @@ describe("a stream the dialog creates", () => {
       /no agent image/,
     );
     // The stream stands, is listed, and is the one selected.
-    await waitFor(() => expect(radio("Existing stream")).toBeChecked());
+    await waitFor(() => expect(radio("Running stream")).toBeChecked());
     const picker = screen.getByRole("combobox", { name: "Work stream" });
     expect(picker).toHaveValue("fresh");
     expect(within(picker).getAllByRole("option").map((o) => o.textContent)).toContain(

@@ -23,7 +23,7 @@ fn repair_failure() -> OpenSpecFailure {
     failure
 }
 
-/// The notice of [`repair_failure`], given as `merge_work_stream` gives it.
+/// The notice of [`repair_failure`], given as the pull request end gives it.
 fn give(fx: &Fixture, stream: &WorkStream) -> crate::openspec_archive::MergeNotice {
     fx.app.state::<GraduationState>().set_loop_enabled(false);
     let notice =

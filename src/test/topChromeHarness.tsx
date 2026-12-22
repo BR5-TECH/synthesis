@@ -48,7 +48,6 @@ export function Harness({
         onSwitchProject={() => {}}
         onBeforeSwitchProject={onBeforeSwitchProject}
         onOpenAnother={() => {}}
-        onRequestMergeCommit={async () => null}
         onOpenChanges={() => {}}
         onOpenRun={() => {}}
         // NAW-FR-01: in the app this closes the status bar's in-flight

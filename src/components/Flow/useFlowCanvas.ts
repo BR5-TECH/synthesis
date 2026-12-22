@@ -92,7 +92,7 @@ export function useFlowCanvas({
   // EDT-FR-UPNU: the guard of the file's branch is read when the Flow opens.
   // A plan binding writes no file.
   useEffect(() => {
-    if (source.mode === "file") primeEditGate();
+    if (source.mode === "file") primeEditGate(null);
   }, [flowId, source.mode]);
 
   /** MDL-FR-WMGU: while the host keeps the canvas inert, no edit affordance acts. */

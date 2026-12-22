@@ -112,9 +112,6 @@ pub(super) fn pull_data(
         stream_tip: remote.to_string(),
         merge_base: String::new(),
         snapshot_commit: String::new(),
-        publication: StreamMergePublication::Commit {
-            message: format!("Merge {upstream} into {branch}"),
-        },
         changed_paths: Vec::new(),
         unresolved_paths: unresolved.iter().map(|p| p.to_string()).collect(),
         conflicts: Vec::new(),
@@ -150,10 +147,9 @@ pub(super) fn pull_request(
         stream_tip: data.stream_tip,
         merge_base: String::new(),
         snapshot_commit: String::new(),
-        publication: data.publication,
         changed_paths: Vec::new(),
         unresolved_paths: data.unresolved_paths,
         conflicts: Vec::new(),
-        pull: Some((subject, "repo".to_string())),
+        pull: (subject, "repo".to_string()),
     }
 }

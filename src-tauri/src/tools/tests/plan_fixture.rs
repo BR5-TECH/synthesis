@@ -80,7 +80,7 @@ impl PlanFixture {
     }
 
     pub fn roots(&self) -> OwnedRoots {
-        OwnedRoots { worktree: self.h.root(), store: self.store() }
+        OwnedRoots::new(self.h.root(), self.store())
     }
 
     /// The origin of a turn of the Map thread.

@@ -580,11 +580,11 @@ fn the_prompt_path_survives_a_round_trip_through_the_record() {
     assert_eq!(read_record(root, &id).unwrap().prompt_path, None);
 }
 
-// DRS-FR-TMZX: a draft command that would write into an unconfirmed main
-// branch is refused with the typed refusal and writes nothing. A confirmation
-// of the branch lets it through.
+// DRS-FR-TMZX: a draft command runs no main branch write check. A draft is
+// created on a main branch that nobody confirmed, because the write goes into
+// the synthesis root and never into the author's branch.
 #[test]
-fn creating_a_draft_on_an_unconfirmed_main_branch_writes_nothing() {
+fn creating_a_draft_on_an_unconfirmed_main_branch_is_not_refused() {
     use tauri::Manager;
     let dir = project();
     let repo = git2::Repository::init(dir.path()).unwrap();
@@ -607,21 +607,11 @@ fn creating_a_draft_on_an_unconfirmed_main_branch_writes_nothing() {
     app.manage(crate::global_settings::GlobalSettingsStore::in_memory());
     app.manage(crate::github_tokens::GithubTokens::default());
     app.state::<ProjectState>().set_root(dir.path().to_path_buf());
-    let create = || {
-        tauri::async_runtime::block_on(create_draft(
-            Some("spec".into()),
-            None,
-            app.handle().clone(),
-            Default::default(),
-        ))
-    };
-
-    let refused = create().unwrap_err();
-    assert!(refused.starts_with(crate::git::ERR_MAIN_BRANCH_WRITE_UNCONFIRMED), "{refused}");
-    assert!(!dir.path().join(DRAFTS_REL).exists(), "nothing is written");
-
-    let session = app.state::<crate::git::write_guard::commands::WriteGuardState>().session();
-    let branch = crate::git::write_guard::branch_at(dir.path()).expect("a branch");
-    crate::git::write_guard::confirm_for_test(&session, dir.path(), &branch);
-    assert!(create().is_ok(), "the confirmed branch takes the draft");
+    let created = tauri::async_runtime::block_on(create_draft(
+        Some("spec".into()),
+        None,
+        app.handle().clone(),
+        Default::default(),
+    ));
+    assert!(created.is_ok(), "{created:?}");
 }

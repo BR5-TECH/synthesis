@@ -156,7 +156,7 @@ describe("the batch decision", () => {
     const line = await screen.findByTestId("btd-overlap-t1>t2");
     expect(line).toHaveTextContent("T1 and T2 have no edge, but both change src/eligibility.rs.");
     expect(within(line).getByRole("radio", { name: "Hold T2 until T1 merges" })).toBeChecked();
-    await userEvent.click(within(line).getByRole("radio", { name: "Run both, resolve with a merge run" }));
+    await userEvent.click(within(line).getByRole("radio", { name: "Run both, resolve in the pull requests" }));
     // One slot is free: T1 takes it, and T2 waits for a slot.
     expect(screen.getByTestId("btd-row-t2")).toHaveTextContent("when a slot is free");
   });
@@ -226,11 +226,11 @@ describe("the batch decision", () => {
   it("BTD-FR-ICUG: the facts are read again on factory changed, and the hold choices stay", async () => {
     await openModal();
     const line = await screen.findByTestId("btd-overlap-t1>t2");
-    await userEvent.click(within(line).getByRole("radio", { name: "Run both, resolve with a merge run" }));
+    await userEvent.click(within(line).getByRole("radio", { name: "Run both, resolve in the pull requests" }));
     const reads = calls("get_graduation_capacity").length;
     act(() => emit("factory-changed", { revision: "rev-1" }));
     await waitFor(() => expect(calls("get_graduation_capacity").length).toBeGreaterThan(reads));
-    expect(within(screen.getByTestId("btd-overlap-t1>t2")).getByRole("radio", { name: "Run both, resolve with a merge run" })).toBeChecked();
+    expect(within(screen.getByTestId("btd-overlap-t1>t2")).getByRole("radio", { name: "Run both, resolve in the pull requests" })).toBeChecked();
   });
 
   it("BTD-FR-UKLN, BTD-FR-YIZK: one change request is named in the title and starts with Start", async () => {

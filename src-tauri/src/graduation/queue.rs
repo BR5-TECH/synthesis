@@ -110,36 +110,6 @@ pub fn queued_counts_by_stream(
     counts
 }
 
-/// WKS-FR-KHJS: each stream's newest merge run that is neither discarded nor
-/// archived, with its state.
-///
-/// Read from the run order index alone, like the depth of a queue
-/// (WKS-FR-YBST): a stream listing opens no run record.
-pub fn merge_runs_by_stream(
-    fs: &fsa::FsAccess,
-    base: &StoreBase,
-    project_key: &str,
-) -> std::collections::BTreeMap<String, (String, GraduationRunState)> {
-    let mut found: std::collections::BTreeMap<String, (String, GraduationRunState)> =
-        std::collections::BTreeMap::new();
-    // The order runs earliest to latest, so the last entry of a stream is its
-    // newest.
-    for entry in store::read_queue_index(fs, base, project_key).runs {
-        // GRD-FR-PQKY: a pull run carries a worktree, and is never a stream's
-        // merge run.
-        if !entry.merge
-            || entry.archived
-            || entry.stream_id.is_empty()
-            || !entry.worktree_path.is_empty()
-            || entry.state == GraduationRunState::Discarded
-        {
-            continue;
-        }
-        found.insert(entry.stream_id.clone(), (entry.run_id, entry.state));
-    }
-    found
-}
-
 /// The queues the project's runs belong to, in the order they first appear.
 pub fn streams_with_runs(queue: &GraduationQueue) -> Vec<String> {
     let mut seen: Vec<String> = Vec::new();
@@ -326,6 +296,16 @@ pub fn require_unlocked_draft<R: tauri::Runtime>(
         return Err(ERR_DRAFT_LOCKED.to_string());
     }
     Ok(())
+}
+
+/// Whether any run of the open project is at work or holds a queue.
+///
+/// The migration to the `synthesis` branch asks it, because a branch rename must
+/// not happen under a running agent.
+pub fn any_run_active<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    project_queue(app).is_some_and(|queue| {
+        queue.runs.iter().any(|run| run.state.is_agent_work() || run.state.holds_queue())
+    })
 }
 
 #[cfg(test)]

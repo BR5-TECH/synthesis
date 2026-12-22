@@ -10,6 +10,10 @@
 //! queues an event while another thread holds the listener table, so a listener
 //! can run after the apply, or not at all.
 
+// Reason: these helpers belong to the scenario language of the pull run journeys and the
+// pull request end. Several have no caller until those journeys are written.
+#![allow(dead_code)]
+
 use tauri::Manager;
 
 use super::hooks::{log_path, TurnContext};
@@ -40,7 +44,7 @@ impl TurnContext {
         let directory =
             crate::graduation::store_base(&self.app).expect("the run store").merge_worktree(run);
         let scratch_branch = repo
-            .find_branch(&format!("synthesis/merge-run/{run}"), git2::BranchType::Local)
+            .find_branch(&format!("synthesis-work/merge-run/{run}"), git2::BranchType::Local)
             .is_ok();
         let snapshot_ref = repo.find_reference(&format!("refs/synthesis/merge/{run}")).is_ok();
         let registration = crate::streams::registers_worktree(&repo, &format!("{run}-mw"));

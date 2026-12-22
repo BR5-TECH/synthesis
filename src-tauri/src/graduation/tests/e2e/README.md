@@ -89,14 +89,17 @@ The language stands in several files, each under a thousand lines:
 | `outcome.rs` | `Outcome`, the record and dispatch assertions |
 | `repository_assert.rs` | the repository assertions |
 | `acts.rs` | the acts on a resting run, the repairs and the refusals |
-| `reconcile.rs` | the update requests, their refusals and their assertions, and the base branch arrangement both languages share |
-| `merge_arrange.rs` | what a merge scenario commits before it acts, and the record of what both branches and both working copies held |
-| `merge_acts.rs` | the author's Merge, driving the merge run, another author's commits, the apply obstructions and the relaunch |
-| `merge_assert.rs` | the assertions on the answer of a merge, on the run it was handed to, and on what it wrote |
+| `reconcile.rs` | the update requests, their refusals and their assertions, and the base branch arrangement |
+| `merge_arrange.rs` | the commits an arrangement makes on a branch, and the record of what both branches and both working copies hold |
+| `merge_acts.rs` | driving a pull run, another author's commits, the apply obstructions and the relaunch |
+| `merge_assert.rs` | the assertions on a pull run and on what it wrote |
+| `merge_hooks.rs` | what a turn of a pull run does at a moment of the apply |
+| `pull_journeys.rs` | `a_pull`, the pull that Git cannot settle and the assertions on it |
+| `update_journeys.rs` | the update from the default branch that Git cannot settle |
 | `dispatch_assert.rs` | `DispatchAssert`, the assertions on one recorded dispatch |
 | `openspec_cli.rs` | the fake OpenSpec CLI that answers from the working copy and records every process |
 | `openspec_arrange.rs` | OpenSpec mode, the changes a stream holds, the OpenSpec run starts, and the acts on an OpenSpec run |
-| `openspec_assert.rs` | the assertions on the CLI processes, the waits, the image probe, the plan rest, the proposal, the archive and the merge notice |
+| `openspec_assert.rs` | the assertions on the CLI processes, the waits, the image probe, the plan rest and the proposal |
 
 ### Arrange
 
@@ -116,8 +119,6 @@ The language stands in several files, each under a thousand lines:
 | `with_run_on_stream(label, stream, prompt)` | A second run, enqueued with auto-start off. |
 | `with_stream_commit(path, content)` / `with_base_commit(path, content)` | A commit on the stream's branch, or on the branch the stream was created from, made as another author makes it (GTE-FR-TNZF). |
 | `without_a_draft_run()` | The scenario starts no draft run, so its stream holds what the arrangement committed and the focus names no run. |
-| `with_merge(publication)` | The author's Merge, started when the scenario runs (GTE-FR-TNZF). A merge Git cannot settle is handed to a run, and the scenario's merge turns drive it. With none scripted the run stays `queued`. |
-| `with_slot_held_by(stream)` | A claim on another stream for the whole scenario, so it takes one project slot (GTE-FR-YCQW). |
 
 ### Script
 
@@ -212,63 +213,66 @@ the production commands and jobs, with its semantic turns scripted on the same
 seam:
 
 - `committing_on_the_base(path, content)`, `pinning_the_base()`,
-  `dirtying_the_base(path, content)`, `dirtying_the_stream(path, content)` —
-  what the base branch and both working copies hold before the request.
+  `dirtying_the_stream(path, content)` — what the base branch and the working
+  copies hold before the request.
 - `updated(strategy, scripts)`, `update_answered(answers, scripts)`,
   `update_retried(scripts)` — the author's update, answers and retry.
 - `refusing_update_retry(code)`, `refusing_update_answers(answers, code)` — a
   refused request starts nothing and moves neither branch.
 
-### The merge language
+### The pull run language
 
-A merge of a stream into its base branch is a graduation run when Git cannot
-settle it (GTE-FR-QVHM). The scenario starts it as the author does, through
-`merge_work_stream`, and drives the merge run through the same scripted seam
-(GTE-FR-TNZF to GTE-FR-DQLR). `merge_work_turn(script)` and
-`merge_review_turn(script)` append to the same list as `work_turn` and
-`review_turn`: the loop decides which part comes next.
+A pull, or an update from the default branch, that Git cannot settle is a pull
+run (GTE-FR-QVHM). The scenario reconciles through the production command, and
+drives the pull run through the same scripted seam (GTE-FR-TNZF to
+GTE-FR-DQLR). The scripts of the pull run go into one list, in dispatch order:
+the loop decides which part comes next.
 
 ```rust
-conflicted_merge("one merge pass")                 // arrange: both branches changed README.md
-    .with_merge(as_one_commit())                   // the author's Merge
-    .merge_work_turn(Script::reports_success().writes("README.md", "both sides\n"))
-    .merge_review_turn(Script::answers_ready("Both intents stand."))
-    .run()                                         // hand off, then drive the run to rest
+a_pull("pull run, merge")                          // arrange: no draft run, execution allowed
+    .run()
+    .pulling_a_conflict(PullStrategy::Merge)       // the author's pull: both sides rewrote pull.md
+    .driving_the_merge(vec![                       // script, and drive the pull run to rest
+        Script::reports_success().writes("pull.md", "both sides\n"),
+        Script::answers_ready("Both sides stand."),
+    ])
     .expect_state(GraduationRunState::Completed)
-    .expect_base_holds_the_merge_commit("Merge the feature stream")
-    .expect_dispatch(0, |d| d.part("merge_work").merge_paths("unresolved_paths", &["README.md"]));
+    .expect_merge_result("commit", true, &["pull.md"])
+    .expect_the_pull_merged()
+    .expect_project_file("pull.md", "both sides\n");
 ```
 
-The acts that make and drive a merge run:
+The acts that make and drive a pull run:
 
-- `merging(publication)` — the author's Merge. The answer is kept, and a
-  `conflicted` answer moves the focus to the run, which waits `queued`. The
-  queue's own offer of a dispatch is held by the tripwire of GTE-FR-YAEB and
-  kept for `expect_queue_offered_the_merge_run`. `merging_stream(id,
-  publication)` and `merging_without_a_repository(publication)` name the
-  stream or hide the repository.
-- `driving_the_merge(scripts)` — the merge run in focus is driven through the
+- `pulling_a_conflict(strategy)` and `updating_a_conflict_from_main(strategy)` —
+  the author's pull, or the author's update from the default branch. The focus
+  moves to the pull run, which waits `queued`. The queue's own offer of a
+  dispatch is held by the tripwire of GTE-FR-YAEB and kept for
+  `expect_queue_offered_the_merge_run`.
+- `driving_the_merge(scripts)` — the pull run in focus is driven through the
   scripted seam. `expect_the_merge_cannot_start()` asserts that the stream or
   the project's slots refuse it.
 - `continued`, `answered`, `discarded`, `refusing_continue`,
-  `refusing_answers`, `refusing_restart` and `refusing_revert` act on a merge
+  `refusing_answers`, `refusing_restart` and `refusing_revert` act on a pull
   run as on every run.
-- `moving_the_base_tip()`, `moving_the_stream_tip()`,
-  `committing_on_the_stream(path, content)` — another author commits.
+- `committing_on_the_project_branch(path, content)`, `moving_the_base_tip()`,
+  `moving_the_stream_tip()`, `committing_on_the_stream(path, content)` —
+  another author commits on the project's branch, or on the scenario's own
+  stream.
 - `relaunching()` — no claim of the old process stands, and the first read of
   the queue and of the streams happens. `stranding_what_the_run_owned()` puts
   the merge worktree and the snapshot ref of an ended run back, as a crash
   between the end of the run and its cleanup leaves them.
-- `holding_the_update_guard_now()`, `holding_another_merge_now()`,
-  `releasing_the_guard()`, `cleaning_the_base(path)`,
-  `cleaning_the_stream(path)`, `releasing_the_base_index()` — what makes an
-  apply obstruction and what removes it.
+- `holding_the_update_guard_now()`, `releasing_the_guard()`,
+  `cleaning_the_base(path)`, `cleaning_the_stream(path)`,
+  `releasing_the_base_index()` — what makes an apply obstruction and what
+  removes it.
 - `setting_the_machine_up_to(stage)`, `checking_out(branch)`,
   `releasing_the_held_slots()`, `turning_auto_start_off()`,
   `offering_the_queue_a_dispatch()`, `archiving()` and
   `reordering_the_merge_run(from, to)`.
 
-The hooks a merge turn may carry: `checking_the_live_trees_stand()`,
+The hooks a turn of a pull run may carry: `checking_the_live_trees_stand()`,
 `holding_the_stream_and_a_slot(state)`, `moving_the_base_tip_meanwhile()`,
 `moving_the_stream_tip_meanwhile()`, `dirtying_the_base_meanwhile(path,
 content)`, `dirtying_the_stream_meanwhile(path, content)`,
@@ -281,24 +285,24 @@ dispatch seam, so it lands between the record and the apply. An act or a hook
 never waits for a Tauri event, because `emit` only queues an event while another
 thread holds the listener table.
 
-The assertions on a merge: `expect_merged`, `expect_nothing_to_merge`,
-`expect_conflicted` and `expect_merge_refused` read the answer.
-`expect_no_merge_run` and `expect_no_merge_leftovers` read the run store, the
-queue index and the repository. `expect_live_state_unchanged` compares both
-branch heads and both working copies with what they held when the merge was
-started. `expect_merge_run_named`, `expect_merge_snapshot`,
-`expect_merge_paths`, `expect_publication`, `expect_listings_carry_the_merge_run`
-and `expect_stream_row_merge_run` read the run the merge was handed to.
-`expect_merge_workspace_standing` and `expect_merge_workspace_reclaimed` read
-the merge worktree, its registration, the scratch branch and the snapshot ref.
-`expect_merge_result`, `expect_base_holds_the_merge_commit`,
-`expect_base_working_copy_holds` and `expect_base_branch_at_the_pinned_tip`
-read what the apply wrote. `expect_failure_code`, `expect_slots_in_use`,
-`expect_waiting_for_a_slot`, `expect_queue_offered_the_merge_run` and
-`expect_queue_offered_nothing` read the failure, the project's slots and the
-queue. A dispatch of a merge turn is read with `merge_field`, `merge_paths`,
-`merge_conflict`, `merge_has_no`, `merge_work_instruction`,
-`merge_review_instruction`, `no_supplementary_mount` and `directory_held`.
+The assertions on a pull run: `expect_a_queued_pull_run`,
+`expect_the_pull_merged`, `expect_the_pull_rebased`,
+`expect_the_branch_at_its_local_tip` and `expect_project_file` read the run and
+the project's branch. `expect_no_merge_run` and `expect_no_merge_leftovers` read
+the run store, the queue index and the repository. `expect_merge_run_named` and
+`expect_merge_paths` read the pull run. `expect_merge_workspace_standing` and
+`expect_merge_workspace_reclaimed` read the merge worktree, its registration,
+the scratch branch and the snapshot ref. `expect_merge_result`,
+`expect_base_holds_the_merge_commit`, `expect_base_working_copy_holds` and
+`expect_base_branch_at_the_pinned_tip` read what the apply wrote.
+`expect_failure_code`, `expect_slots_in_use`, `expect_waiting_for_a_slot`,
+`expect_queue_offered_the_merge_run` and `expect_queue_offered_nothing` read the
+failure, the project's slots and the queue. A dispatch of a pull run turn is
+read with `merge_conflict` and `directory_held`.
+
+`expect_live_state_unchanged` and `expect_merge_snapshot` compare with a record
+of both branches and both working copies (`Outcome::live_before`). No act takes
+that record, so a journey must set it before it uses one of them.
 
 `rewriting_checkpoint(edit)` puts the record into a shape an older build wrote,
 so a journey can prove what this build does with a record it did not create.
@@ -338,7 +342,7 @@ The reconciliation: `expect_update_state`, `expect_update_failure`,
 `expect_update_unsettled`, `expect_update_under_a_new_attempt`,
 `expect_no_update_record`,
 `expect_reconciliation_refused`, `expect_branches_unchanged`,
-`expect_stream_branch_unchanged`, `expect_base_branch_unchanged`, `expect_base_head_message_contains`,
+`expect_base_branch_unchanged`,
 `expect_base_holds` and `expect_stream_contains_base`.
 
 The dispatches: `expect_dispatch_order`, `expect_dispatch_count`, and
@@ -346,7 +350,7 @@ The dispatches: `expect_dispatch_order`, `expect_dispatch_count`, and
 `pass`, `turn_kind`, `directory`, `directory_is_not`, `instruction`, `field`,
 `field_contains`, `has_no_field`, `escalation_answers`, `execution_timeout_ms`,
 `changed_paths`, `hidden_paths`, `list_len`, `decision_answers`, `resumes_session`,
-`resumes_no_session`, `semantic_turn` and the merge reads above.
+`resumes_no_session`, `semantic_turn` and the pull run reads above.
 
 ### The OpenSpec language
 
@@ -370,13 +374,11 @@ production record shape, as every draft run is. An apply run and a rework run
 start through their production commands with the queue's own dispatch off.
 
 The answer `gives_plan_update(reason, questions)` is the plan update of an
-apply run's work turn. The acts: `applying_another(name, scripts)`,
-`continuing_with_image_probes(answers, scripts)`,
-`answering_the_plan_questions()`, `answering_one_of_the_plan_questions()`,
-`refusing_continue_and_changing_nothing(code)`,
-`refusing_the_next_archive(cause)`, `timing_out_the_next_archives(count)` and
-`discarding_the_repair_run()`. A scenario fails at its end where the fake CLI
-met a read that no journey makes.
+apply run's work turn. The acts: `continuing_with_image_probes(answers,
+scripts)`, `answering_the_plan_questions()`,
+`answering_one_of_the_plan_questions()` and
+`refusing_continue_and_changing_nothing(code)`. A scenario fails at its end
+where the fake CLI met a read that no journey makes.
 
 The assertions: `expect_cli_processes`, `expect_cli_read_the_directory_of`,
 `expect_waits`, `expect_blocker_cause`, `expect_blocker_detail`,
@@ -384,11 +386,7 @@ The assertions: `expect_cli_processes`, `expect_cli_read_the_directory_of`,
 `expect_draft_graduated_into`, `expect_turns_stood_off_the_stream`,
 `expect_work_turns_stood_in_the_stream`, `expect_one_change_edit_proposal`,
 `expect_reviews_stood_in_checkouts_of_the_rework`, `expect_proposal_hunks_of`,
-`expect_stream_untouched`, `expect_plan_rest`, `expect_no_plan_answers`,
-`expect_changes_archived`, `expect_archive_commits_before_the_merge`,
-`expect_merge_notice`, `expect_no_merge_notice`,
-`expect_refusal_carries_the_notice_record`, `expect_refusal_without_a_notice`,
-`expect_queue_offered_the_repair_run_alone` and `expect_queue_offered_no_run`.
+`expect_stream_untouched`, `expect_plan_rest` and `expect_no_plan_answers`.
 A dispatch reads `openspec_validation` and `apply_progress`.
 
 ## Adding a journey
@@ -422,7 +420,6 @@ control is the thing to add.
 | 7 | One corrected review, then a second invalid verdict blocks the run | `a_second_unreadable_verdict_blocks_the_run_with_the_named_code`, `one_unreadable_verdict_is_asked_again_and_the_run_goes_on` |
 | 8 | Cancellation, `execution_timeout` and `launch_failed` each rest the run with its reason | `a_cancelled_turn_commits_its_work_as_abandoned_and_keeps_the_stream`, `a_timed_out_turn_rests_the_run_rather_than_failing_it`, `a_turn_that_could_not_be_launched_rests_the_run_and_ends_nothing`, `a_sandbox_that_could_not_start_names_its_cause`, `sequential_runs_on_a_stream_name_the_stream_as_their_sandbox_scope`, `a_timeout_names_the_limit_it_was_dispatched_under`, `a_timeout_that_wrote_nothing_says_nothing_was_committed`, `a_timeout_whose_stop_cannot_be_logged_rests_on_the_log_failure` |
 | 9 | A stopped run resumes from its checkpoint without repeating a pass | `a_stopped_run_resumes_from_its_checkpoint_without_repeating_a_pass`, `a_run_that_blocked_in_the_review_resumes_in_the_review`, `a_run_recorded_before_the_window_existed_resets_on_the_first_continue` |
-| 10 | The binary mock refuses bad arguments and stdin, and replays a valid protocol response, for Claude Code and for a Codex event stream | `binary_protocol.rs`, five tests |
 | 11 | A spent pass budget rests the run with its stream and slot held, and Continue resets only that budget | `a_spent_pass_budget_rests_the_run_and_continue_resets_only_that_budget`, `a_wider_pass_budget_grants_more_passes_before_the_run_rests`, `continue_leaves_the_window_alone_for_a_run_resting_on_something_else` |
 | 12 | The author's pause is kept as the reason, and Continue resumes at the phase that stopped | `an_author_pause_mid_work_rests_the_run_and_continue_resumes_it`, `an_author_pause_during_the_review_resumes_at_the_review`, `the_review_resume_point_is_spent_once_the_review_has_run`, `a_turn_that_finishes_as_the_author_pauses_still_rests_paused`, `a_timeout_after_an_earlier_pause_is_not_called_a_pause`, `a_pause_that_races_the_time_limit_reads_as_the_pause`, `a_shutdown_that_races_an_exit_reads_as_the_shutdown` |
 | 13 | A shutdown, a project change and a relaunch each stop the running turn and name themselves | `an_application_shutdown_stops_the_turn_and_names_itself`, `a_project_change_during_the_review_resumes_at_the_review`, `a_shutdown_leaves_a_blocked_run_on_another_stream_blocked`, `a_run_abandoned_by_a_relaunch_rests_as_execution_abandoned`, `an_application_shutdown_during_the_review_resumes_at_the_review`, `a_review_abandoned_by_a_relaunch_resumes_at_the_review` |
@@ -440,30 +437,17 @@ control is the thing to add.
 | 25 | A verdict that breaks its own shape is asked again; mixed severities are a revision | `a_verdict_that_breaks_its_own_shape_is_refused_and_asked_again`, `one_minor_and_one_major_finding_are_a_revision` |
 | 26 | A graduated stream is updated clean, conflicted, escalated, bounded, cancelled, refused and stale, and no run claims it meanwhile | `a_clean_base_change_updates_the_stream_with_no_semantic_turn`, `a_stream_already_holding_the_base_updates_nothing`, `a_conflicting_update_spends_one_semantic_turn_and_lands_what_it_settled`, `an_escalated_update_is_answered_and_the_answers_reach_the_next_turn`, `three_semantic_turns_that_settle_nothing_leave_the_update_conflicted_and_a_retry_grants_three_more`, `a_cancelled_update_moves_neither_branch`, `an_update_whose_turns_cannot_be_launched_fails_and_may_be_retried`, `an_update_is_refused_while_a_blocked_run_holds_the_stream`, `a_run_cannot_claim_a_stream_an_update_is_rewriting`, `an_update_pinned_to_a_base_revision_the_branch_has_left_writes_nothing`, `an_update_is_refused_while_the_stream_holds_a_resting_run`, `answers_and_retries_are_refused_while_the_stream_holds_a_live_run`, `an_update_is_accepted_beside_a_discarded_run_and_a_run_of_another_stream` |
 | 27 | A setting changed during one semantic turn reaches the next, and the turn runs under the stage limit alone | `a_setting_changed_during_one_semantic_turn_reaches_the_next`, `a_semantic_turn_runs_under_the_stage_limit_alone` |
-| 28 | A clean merge and a stream with nothing to merge finish with no run, and a refused merge writes nothing | `a_clean_merge_commits_once_and_leaves_no_run`, `a_clean_uncommitted_merge_leaves_the_result_unstaged_and_no_run`, `a_stream_with_nothing_to_merge_reports_it_and_writes_nothing`, `a_merge_refused_for_a_dirty_side_writes_nothing`, `a_merge_refused_while_the_stream_holds_a_run_writes_nothing`, `a_merge_refused_while_the_update_guard_is_held_writes_nothing`, `a_merge_refused_for_what_it_cannot_reach_writes_nothing`, `a_clean_merge_needs_no_agent_and_no_image` |
-| 29 | A conflict hands off to one queued Merge run, both branches and working copies unchanged, and a refused preflight makes none | `a_conflict_hands_off_to_one_queued_merge_run_and_writes_nothing`, `the_handoff_records_an_uncommitted_publication`, `a_refused_image_preflight_creates_no_run_and_writes_nothing` |
-| 30 | Findings reach the next merge work turn, a ready review applies once, and a marker left counts as a critical finding | `a_ready_merge_review_applies_the_merge_after_one_pass_and_no_further_turn`, `a_revise_merge_review_sends_its_findings_whole_into_the_next_merge_work_turn`, `a_single_minor_finding_of_a_merge_review_still_starts_another_pass`, `a_ready_review_over_a_result_with_a_marker_is_replaced_by_a_critical_finding`, `an_ordinary_run_carries_no_merge_context_and_no_merge_instruction` |
-| 31 | A merge run waits for a free slot, shares its stream's queue, and keeps the stream and the slot at rest | `a_merge_run_holds_the_stream_and_a_slot_while_it_works_and_keeps_both_at_rest`, `a_merge_run_waits_for_a_free_project_slot_when_the_limit_is_full`, `a_wider_limit_offers_the_merge_run_a_dispatch_beside_another_stream`, `a_run_behind_a_merge_run_waits_until_the_merge_run_rests`, `a_second_merge_is_refused_while_the_stream_holds_a_merge_run` |
-| 32 | Two passes, then awaiting_author with stream and slot kept; Continue adds two passes; discard reclaims and writes no branch | `a_merge_run_takes_two_passes_whatever_the_project_budget_and_then_rests`, `continue_adds_two_passes_and_resumes_the_same_merge_worktree`, `continue_again_after_a_second_exhaustion_grants_two_more_passes`, `discarding_a_resting_merge_run_reclaims_what_it_owns_and_writes_no_branch` |
-| 33 | A moved tip fails the run at a dispatch or at the apply, and refuses Continue and an answer, writing nothing | `a_base_tip_that_moved_before_the_first_dispatch_fails_the_run`, `a_stream_tip_that_moved_before_the_first_dispatch_fails_the_run`, `continue_and_an_answer_are_refused_when_a_tip_moved`, `continue_after_a_spent_budget_is_refused_when_the_base_tip_moved`, `a_tip_that_moves_during_a_turn_fails_the_run_at_the_next_dispatch`, `a_tip_that_moves_before_the_apply_fails_the_run_and_writes_nothing` |
-| 34 | Uncommitted and commit publication; a dirty side, a held guard and a failing write block at the apply phase | `a_commit_publication_makes_one_merge_commit_with_both_pinned_tips_as_parents`, `an_uncommitted_publication_leaves_the_result_unstaged_in_the_base_working_copy`, `a_dirty_base_blocks_the_apply_and_continue_retries_it_alone`, `a_dirty_stream_blocks_the_apply_and_continue_retries_it`, `a_held_update_guard_blocks_the_apply_and_continue_retries_it`, `a_failing_write_blocks_the_apply_and_continue_retries_it`, `a_merge_run_names_the_stream_as_its_sandbox_scope` |
-| 35 | Nothing is durable before the handoff, a stopped run is interrupted and resumable after it, and an ended run is reclaimed | `a_relaunch_before_the_handoff_leaves_nothing_durable`, `a_working_merge_run_found_after_a_relaunch_rests_interrupted_and_continue_resumes_it`, `a_reviewing_merge_run_found_after_a_relaunch_rests_interrupted_and_continue_resumes_at_the_review`, `the_first_queue_read_reclaims_what_an_ended_merge_run_left`, `a_merge_review_that_could_not_launch_resumes_at_the_review` |
-| 36 | An escalation is answered into its phase, pause and discard behave as for every run, restart and revert are refused | `an_escalation_of_a_merge_work_turn_is_answered_into_the_work_turn`, `an_escalation_of_a_merge_review_turn_is_answered_into_a_fresh_review`, `a_pause_rests_a_merge_run_and_continue_resumes_the_phase_that_stopped`, `a_discard_during_a_merge_turn_writes_nothing_and_reclaims_what_the_run_owned`, `restart_and_revert_are_refused_for_a_merge_run`, `auto_start_reorder_and_archive_apply_to_a_merge_run`, `a_discard_of_a_working_merge_run_reclaims_nothing_until_the_turn_has_returned`, `a_discard_of_a_reviewing_merge_run_reclaims_nothing_until_the_turn_has_returned`, `a_discard_of_a_resting_merge_run_reclaims_at_once`, `a_discard_between_the_verdict_and_the_apply_applies_nothing`, `a_pause_between_the_verdict_and_the_apply_applies_nothing`, `a_ready_verdict_that_arrives_with_a_discard_or_a_pause_applies_nothing`, `a_lost_apply_record_does_not_undo_a_completed_apply` |
-| 37 | The turns of a merge run are attributed as work and review turns, the apply is a commit record, and no statistic line is written | `the_turns_of_a_merge_run_are_attributed_as_work_and_review_turns`, `a_blocked_apply_writes_no_apply_record_and_the_retry_writes_one`, `a_merge_run_writes_no_statistic_line` |
 | 38 | A run at rest keeps its queue and its slot in every resting state and across a relaunch, and Continue takes no new claim | `a_run_at_rest_keeps_its_queue_and_its_slot_in_every_resting_state`, `a_hold_survives_a_relaunch`, `continue_takes_no_new_claim_on_a_full_limit` |
 | 39 | A discard, and a revert of a run at rest, remove the queued runs behind the run; the run ahead stays; a run that never held its queue removes nothing | `a_discard_removes_the_queued_runs_behind_it_and_keeps_the_run_ahead`, `a_revert_of_an_interrupted_run_removes_the_queued_runs_behind_it`, `the_discard_of_a_run_that_never_held_its_queue_removes_nothing` |
-| 40 | A failed run holds its queue and no slot until the author discards it, refuses a restart, and the discard removes the runs behind it | `a_failed_run_holds_its_queue_until_it_is_discarded` |
-| 41 | A spent total time rests the run for the author with its work committed and its stream and slot held, and Continue resets the used time alone | `a_spent_total_time_rests_the_run_and_continue_resets_only_the_used_time`, `a_review_stopped_by_the_total_time_resumes_at_the_review`, `a_run_with_no_total_time_left_dispatches_no_turn`, `continue_after_a_spent_pass_budget_keeps_the_used_time`, `the_shared_timeout_and_retry_budget_reach_no_graduation_turn`, `a_merge_run_rests_on_its_total_time_limit`, `continue_from_the_total_time_limit_keeps_the_pass_budget`, `a_pause_that_races_the_total_time_reads_as_the_pause`, `a_run_with_no_time_left_for_the_review_rests_before_it` |, `an_answer_gives_the_turn_that_takes_it_the_whole_total_time`
+| 41 | A spent total time rests the run for the author with its work committed and its stream and slot held, and Continue resets the used time alone | `a_spent_total_time_rests_the_run_and_continue_resets_only_the_used_time`, `a_review_stopped_by_the_total_time_resumes_at_the_review`, `a_run_with_no_total_time_left_dispatches_no_turn`, `continue_after_a_spent_pass_budget_keeps_the_used_time`, `the_shared_timeout_and_retry_budget_reach_no_graduation_turn`, `continue_from_the_total_time_limit_keeps_the_pass_budget`, `a_pause_that_races_the_total_time_reads_as_the_pause`, `a_run_with_no_time_left_for_the_review_rests_before_it` |, `an_answer_gives_the_turn_that_takes_it_the_whole_total_time`
 | 42 | A diverged pull Git cannot settle is handed to a pull run; its apply lands a merge commit or a replayed chain on the local branch; an unsettled rebase blocks at the apply; a changed target or a moved local branch fails the run | `a_diverged_pull_git_cannot_settle_is_handed_to_a_queued_pull_run`, `a_merge_pull_run_lands_one_merge_commit`, `a_rebase_pull_run_replays_the_local_commit_onto_the_upstream`, `a_rebase_the_replay_cannot_reproduce_blocks_at_the_apply`, `a_worktree_that_left_the_branch_fails_the_pull_run`, `a_local_branch_that_moved_fails_the_pull_run` |
 | 42a | An update from the default branch that Git cannot settle is handed to a pull run titled as an update, whose apply lands one merge commit of the default ref | `an_update_git_cannot_settle_is_handed_to_a_queued_update_run`, `an_update_run_lands_one_merge_commit_from_the_default_branch` |
-| 43 | A refused answer is asked again once in its own session, a second refusal rests the run with one commit, an uncorrectable refusal stops at once, and a correction stopped by a pause or a launch error is sent after Continue, a review correction after Continue in a new review checkout, and a correction keeps the check record of the turn it corrects | `a_refused_work_answer_is_corrected_in_its_session`, `a_second_refused_answer_rests_the_run_with_one_commit`, `an_uncorrectable_refusal_stops_at_once`, `a_refused_review_answer_is_corrected_in_the_review_session`, `a_correction_does_not_raise_the_verdict_refusal_count`, `a_paused_correction_is_sent_after_continue`, `a_correction_that_could_not_launch_is_sent_after_continue`, `a_correction_that_cannot_resume_settles_the_refused_turn`, `a_refused_merge_work_answer_is_corrected`, `a_correction_answered_from_a_fresh_session_is_discarded`, `a_pause_during_the_refused_turn_keeps_the_correction`, `a_correction_sent_after_continue_is_not_corrected_again`, `a_work_turn_drops_a_pending_review_correction`, `a_refused_merge_review_answer_is_corrected`, `a_review_correction_after_continue_stands_in_a_new_checkout`, `a_review_correction_after_continue_that_cannot_resume_settles_the_refused_turn`, `a_paused_correction_keeps_the_check_record_for_the_review` |
-| 44 | A red, unfinished or missing check record gets one check correction in its session and one escalate correction, then rests on checks not passed, unreviewed and uncommitted; a waiver that names a recorded decision passes; Continue starts a new gate episode; a paused, shut down, abandoned or time-bound gate step is sent after Continue; a merge work answer passes the same gate, and a merge run passes the whole gate; an escalate correction that answers green still rests; an escalation that is not recorded is a missing record; an unreadable check correction is asked again and then escalated; the turn after the answers starts a new episode; no log names a check or its command | `a_red_check_gets_one_check_correction_and_one_escalate_correction_then_rests`, `an_unfinished_check_and_a_missing_record_are_corrected_before_the_review`, `a_red_check_waived_by_a_recorded_decision_passes_the_gate`, `continue_from_checks_not_passed_starts_a_new_gate_episode`, `a_paused_check_correction_is_sent_after_continue`, `a_check_correction_with_no_total_time_left_rests_and_keeps_the_gate`, `a_check_correction_the_vendor_cannot_resume_runs_as_a_fresh_turn`, `a_merge_work_answer_passes_the_same_gate`, `a_green_success_from_the_escalate_correction_still_rests_the_run`, `an_escalation_that_is_not_recorded_is_gated_as_a_missing_record`, `a_pause_during_the_continued_turn_keeps_its_check_correction`, `a_check_correction_abandoned_by_a_relaunch_is_sent_again_after_continue`, `a_stopped_escalate_correction_is_sent_again_after_continue`, `continue_from_a_total_time_rest_sends_the_saved_escalate_correction`, `a_checks_rest_with_no_time_left_keeps_the_continued_correction_through_a_time_rest`, `no_log_names_a_check_or_its_command`, `a_merge_run_passes_the_whole_gate_and_is_applied_after_continue`, `an_unreadable_check_correction_is_asked_again_and_then_escalated`, `a_red_answer_after_a_gate_escalation_gets_a_check_correction` |
+| 43 | A refused answer is asked again once in its own session, a second refusal rests the run with one commit, an uncorrectable refusal stops at once, and a correction stopped by a pause or a launch error is sent after Continue, a review correction after Continue in a new review checkout, and a correction keeps the check record of the turn it corrects | `a_refused_work_answer_is_corrected_in_its_session`, `a_second_refused_answer_rests_the_run_with_one_commit`, `an_uncorrectable_refusal_stops_at_once`, `a_refused_review_answer_is_corrected_in_the_review_session`, `a_correction_does_not_raise_the_verdict_refusal_count`, `a_paused_correction_is_sent_after_continue`, `a_correction_that_could_not_launch_is_sent_after_continue`, `a_correction_that_cannot_resume_settles_the_refused_turn`, `a_correction_answered_from_a_fresh_session_is_discarded`, `a_pause_during_the_refused_turn_keeps_the_correction`, `a_correction_sent_after_continue_is_not_corrected_again`, `a_work_turn_drops_a_pending_review_correction`, `a_review_correction_after_continue_stands_in_a_new_checkout`, `a_review_correction_after_continue_that_cannot_resume_settles_the_refused_turn`, `a_paused_correction_keeps_the_check_record_for_the_review` |
+| 44 | A red, unfinished or missing check record gets one check correction in its session and one escalate correction, then rests on checks not passed, unreviewed and uncommitted; a waiver that names a recorded decision passes; Continue starts a new gate episode; a paused, shut down, abandoned or time-bound gate step is sent after Continue; a merge work answer passes the same gate, and a merge run passes the whole gate; an escalate correction that answers green still rests; an escalation that is not recorded is a missing record; an unreadable check correction is asked again and then escalated; the turn after the answers starts a new episode; no log names a check or its command | `a_red_check_gets_one_check_correction_and_one_escalate_correction_then_rests`, `an_unfinished_check_and_a_missing_record_are_corrected_before_the_review`, `a_red_check_waived_by_a_recorded_decision_passes_the_gate`, `continue_from_checks_not_passed_starts_a_new_gate_episode`, `a_paused_check_correction_is_sent_after_continue`, `a_check_correction_with_no_total_time_left_rests_and_keeps_the_gate`, `a_check_correction_the_vendor_cannot_resume_runs_as_a_fresh_turn`, `a_green_success_from_the_escalate_correction_still_rests_the_run`, `an_escalation_that_is_not_recorded_is_gated_as_a_missing_record`, `a_pause_during_the_continued_turn_keeps_its_check_correction`, `a_check_correction_abandoned_by_a_relaunch_is_sent_again_after_continue`, `a_stopped_escalate_correction_is_sent_again_after_continue`, `continue_from_a_total_time_rest_sends_the_saved_escalate_correction`, `a_checks_rest_with_no_time_left_keeps_the_continued_correction_through_a_time_rest`, `no_log_names_a_check_or_its_command`, `an_unreadable_check_correction_is_asked_again_and_then_escalated`, `a_red_answer_after_a_gate_escalation_gets_a_check_correction` |
 | 45 | Every answer enters the run's decision ledger and every later turn carries it; a repeated question adds an entry; a work turn carries the findings of the earlier passes | `every_later_turn_carries_the_whole_decision_ledger`, `a_repeated_question_adds_a_new_ledger_entry`, `a_refused_answer_set_adds_no_ledger_entry`, `a_work_turn_carries_the_findings_of_the_earlier_passes` |
 | 46 | A propose run writes its change, the validate gate reads it as valid in the review checkout before the review, and one commit holds the change files alone | `a_propose_run_writes_its_change_and_commits_the_change_files_alone`, `a_change_the_validate_gate_reads_as_invalid_goes_to_another_pass` |
 | 47 | A `ready` rework review records one change edit proposal with the hunks of each changed file, and no branch and no working copy is written | `a_ready_rework_records_one_change_edit_proposal_and_writes_no_branch` |
 | 48 | The task counts of an apply run are read from `instructions apply` over the working copy, one commit lands, a plan update rests the run and Continue carries the answers | `an_apply_run_reads_its_task_counts_from_the_working_copy_and_lands_one_commit`, `a_plan_update_rests_the_run_and_continue_carries_the_answers`, `continue_with_one_of_two_plan_questions_answered_is_refused` |
-| 49 | A merge makes one archive commit for each landed change, in archive order, before the merge, and the merge result names each change | `a_merge_archives_each_landed_change_before_it_merges` |
-| 50 | An archive refused for a repair cause refuses the merge with one notice and one repair run, the same change files give no second notice, and new change files give a new one; another content cause gives a notice with no run, and a transient failure gives none | `an_archive_refused_for_a_repair_cause_gives_one_notice_and_one_repair_run`, `an_archive_refused_for_another_content_cause_gives_a_notice_and_no_repair_run`, `an_archive_that_times_out_twice_refuses_the_merge_with_no_notice` |
 | 51 | A CLI step runs once more after one recorded wait of 2000 ms, and two timeouts block the run with its diagnostics | `a_cli_step_that_times_out_once_runs_again_after_one_recorded_wait`, `a_cli_step_that_times_out_twice_blocks_the_run_with_its_diagnostics` |
 | 52 | A passing image probe is kept in the checkpoint and not run again, and a missing CLI blocks the run before the first turn | `a_passing_image_probe_is_kept_in_the_checkpoint_and_not_run_again`, `an_image_with_no_cli_blocks_the_run_before_the_first_turn` |
 | 53 | A Continue made while the stopped turn still stops starts no second loop: the run waits in the queue, the stopped loop records its commit and no state, and its end offers the run a dispatch | `a_resume_while_the_paused_turn_still_stops_starts_no_second_loop`, `a_continue_after_a_shutdown_waits_for_the_stopped_loop`, `a_turn_that_finishes_after_pause_and_continue_takes_nothing_of_its_answer`, `a_stopped_turn_that_wrote_nothing_changes_nothing_of_the_continued_run`, `a_stopped_loop_does_not_start_the_next_pass_of_a_continued_run`, `a_resume_while_the_paused_review_still_stops_resumes_at_the_review`, `the_next_run_of_a_queue_waits_for_the_discarded_runs_loop` |

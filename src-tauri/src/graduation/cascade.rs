@@ -101,7 +101,7 @@ pub(super) fn remove_runs<R: tauri::Runtime>(
 ///
 /// The queue of the discarded run changed. Each removed run's draft is an active
 /// draft again, so the Drafts panel and every open tab re-read it
-/// (DRS-FR-CFJJ). A removed merge run leaves its stream's row (WKS-FR-KHJS). No
+/// (DRS-FR-CFJJ). A removed merge run leaves its stream's row. No
 /// notification is raised: a removed run enters no state.
 pub(super) fn announce_removed<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,

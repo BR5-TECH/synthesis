@@ -7,7 +7,7 @@
 //! are committed. A file holds persona fields only (PSS-FR-AGKY): no id (the
 //! file name is the id), no timestamp, no provider, no URL, and no key.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
@@ -64,12 +64,12 @@ pub struct ProjectAgentFiles {
     pub skipped: Vec<String>,
 }
 
-/// `<worktree>/.synthesis/agents`.
-fn agents_dir(root: &Path) -> PathBuf {
-    root.join(".synthesis").join(AGENTS_DIR)
+/// `<synthesis root>/.synthesis/agents` (SBS-FR-NDTZ).
+fn agents_dir(root: &RootFs) -> PathBuf {
+    root.synthesis_root().path().join(".synthesis").join(AGENTS_DIR)
 }
 
-fn agent_path(root: &Path, id: &str) -> PathBuf {
+fn agent_path(root: &RootFs, id: &str) -> PathBuf {
     agents_dir(root).join(format!("{id}.{EXTENSION}"))
 }
 

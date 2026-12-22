@@ -1,16 +1,16 @@
-//! The OpenSpec archive at a stream merge (`OAR-openspec-archive.md`).
+//! The OpenSpec archive at the pull request end of a run
+//! (`OAR-openspec-archive.md`).
 //!
-//! When a work stream merges into its base branch, each OpenSpec change that
-//! the stream built is archived on the stream branch first, with one commit
-//! for each change, so the base branch gets the built code, the updated live
-//! specifications, and the archived change in one merge. The application runs
-//! `openspec archive`, not an agent, and only for a change whose tasks are all
-//! done and whose discussion holds nothing that the author did not decide.
+//! When a run of a work stream ends in a pull request, each OpenSpec change
+//! that the stream built is archived on the stream branch first, with one
+//! commit for each change, so the pull request carries the built code, the
+//! updated live specifications, and the archived change together. The
+//! application runs `openspec archive`, not an agent, and only for a change
+//! whose tasks are all done and whose discussion holds nothing that the author
+//! did not decide.
 //!
-//! `merge_work_stream` is the one caller, under its repository update guard
-//! (OAR-FR-SEQU). This module registers no Tauri command, and the step is a
-//! part of the operation `Merging <stream name>` of that call, with no
-//! operation of its own (OAR-FR-VSSH).
+//! The pull request end of `RPR-run-pull-request.md` is the one caller
+//! (OAR-FR-SEQU). This module registers no Tauri command.
 //!
 //! OAR-FR-EZNX: every file read and write goes through `crate::fs`, every Git
 //! read and write through `crate::git`, and nothing reaches the network.
@@ -70,7 +70,7 @@ pub(crate) fn refuse_not_archivable(change: &str, reason: &str) -> Refusal {
     failure.into()
 }
 
-/// OAR contract surface `ArchivedChange`, in `StreamMergeResult.archived`.
+/// OAR contract surface `ArchivedChange`, as the archive step returns it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ArchivedChange {
@@ -88,36 +88,30 @@ pub(crate) struct ArchiveContext<'a, R: tauri::Runtime> {
     pub(crate) at: RootFs,
 }
 
-/// OAR-FR-KGDP, OAR-FR-SURB: the changes to archive of a stream merge, in
+/// OAR-FR-KGDP, OAR-FR-SURB: the changes to archive of a pull request end, in
 /// archive order: each change that a completed apply run of the stream names,
-/// with no revert on the stream branch and no landing on the base branch, and
-/// whose folder `openspec/changes/<change>/` stands in the working copy.
+/// with no revert on the stream branch, and whose folder `openspec/changes/<change>/` stands in the working copy.
 pub fn changes_to_archive<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     stream: &crate::streams::WorkStream,
     at: &RootFs,
 ) -> Vec<String> {
-    crate::graduation::stream_archive_candidates(
-        app,
-        &stream.id,
-        &stream.branch,
-        &stream.base_branch,
-    )
-    .into_iter()
-    .map(|candidate| candidate.change)
-    .filter(|change| crate::openspec::change::valid_change_name(change))
-    .filter(|change| {
-        at.file_info(at.path().join("openspec/changes").join(change))
-            .is_ok_and(|info| info.kind == crate::fs::EntryKind::Dir)
-    })
-    .collect()
+    crate::graduation::stream_archive_candidates(app, &stream.id, &stream.branch)
+        .into_iter()
+        .map(|candidate| candidate.change)
+        .filter(|change| crate::openspec::change::valid_change_name(change))
+        .filter(|change| {
+            at.file_info(at.path().join("openspec/changes").join(change))
+                .is_ok_and(|info| info.kind == crate::fs::EntryKind::Dir)
+        })
+        .collect()
 }
 
 /// The code of a WARN record where the CLI wrote a path that the archive
 /// commit does not hold (OAR-FR-BLBJ).
 pub const CODE_ARCHIVE_WROTE_OUTSIDE: &str = "archive_wrote_outside";
 
-/// OAR-FR-BLBJ, WKS-FR-UZHT: the working copy was clean at the check, and the
+/// OAR-FR-BLBJ, WKS-FR-JVLM: the working copy was clean at the check, and the
 /// archive commit holds exactly the paths below its three folders. A path that
 /// still differs from the branch head after the commit is a write of the CLI
 /// outside them. The commit stays (OAR-FR-OQVF), the path stays as the CLI
@@ -147,14 +141,14 @@ fn refuse_writes_outside<R: tauri::Runtime>(
     Err(format!("{}: {}", crate::streams::ERR_STREAM_DIRTY, left.join(", ")))
 }
 
-/// OAR-FR-SEQU: the archive step of a stream merge, in the stream's working
-/// copy. It answers the changes it archived, in archive order, or the typed
-/// refusal of the merge. A refusal after an archive commit keeps that commit
-/// (OAR-FR-OQVF) and carries its own code alone (OAR-FR-SOFQ).
+/// OAR-FR-SEQU: the archive step of the pull request end, in the stream's
+/// working copy. It answers the changes it archived, in archive order, or the
+/// typed refusal of the end. A refusal after an archive commit keeps that
+/// commit (OAR-FR-OQVF) and carries its own code alone (OAR-FR-SOFQ).
 ///
-/// The caller holds the repository update guard, has checked that both sides
-/// are clean, and has found that the stream holds commits that its base
-/// branch does not.
+/// The step starts only while the working copy holds no uncommitted path, and
+/// refuses with `stream_dirty` otherwise. A stream with no change to archive
+/// starts no process and writes nothing (OAR-FR-LZLW).
 pub fn archive_stream_changes<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     stream: &crate::streams::WorkStream,
@@ -165,7 +159,7 @@ pub fn archive_stream_changes<R: tauri::Runtime>(
     let at = match crate::openspec::change::working_copy(app, &location) {
         Ok(at) => at,
         // A working copy that cannot be governed holds no change folder this
-        // step can see, so it archives nothing and the merge goes on.
+        // step can see, so it archives nothing and the end goes on.
         Err(error) => {
             logging::log_warn(
                 app,
@@ -181,6 +175,20 @@ pub fn archive_stream_changes<R: tauri::Runtime>(
     let changes = changes_to_archive(app, stream, &at);
     if changes.is_empty() {
         return Ok(Vec::new());
+    }
+    // OAR-FR-SEQU: the step starts only on a clean working copy. A directory
+    // that has gone is `stream_missing`, because a tree nothing can open
+    // reports no uncommitted path (WKS-FR-ETKW).
+    if !crate::fs::probe_is_dir(&stream.worktree()) {
+        return Err(Refusal::from(crate::streams::ERR_STREAM_MISSING.to_string()));
+    }
+    let dirty = crate::streams::uncommitted_paths_of(&stream.worktree());
+    if !dirty.is_empty() {
+        return Err(Refusal::from(format!(
+            "{}: {}",
+            crate::streams::ERR_STREAM_DIRTY,
+            dirty.join(", ")
+        )));
     }
     let active = app.open_project_state().and_then(|p| p.require_root().ok());
     let cx = ArchiveContext { app, stream_id: &stream.id, active, at };

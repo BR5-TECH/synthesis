@@ -66,7 +66,7 @@ impl Change {
     }
 
     fn roots(&self) -> Roots<'_> {
-        Roots { worktree: &self.store, store: &self.store }
+        Roots::new(&self.store, &self.store)
     }
 
     fn record(&self, action: ChangeAction) -> car::ChangeActionRequest {

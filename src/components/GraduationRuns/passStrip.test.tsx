@@ -65,24 +65,43 @@ const known = (pass: number, counts: StepCounts) => new Map([[pass, counts]]);
 const second = makePass({ pass: 2, startedAt: "2026-09-06T09:20:00Z" });
 
 describe("the boxes of the strip", () => {
-  it("RTL-FR-OREM, RTL-FR-FZHV, RTL-FR-UEBR: a list of the passes, the started ones apart from the others", () => {
+  it("RTL-FR-OREM, RTL-FR-GVKW, RTL-FR-FZHV, RTL-FR-UEBR: a list of the passes made, the count of those left, and the end", () => {
     strip(runAt("working", [revised(1, ["R1.1", "R1.2"]), second]));
     const list = screen.getByRole("list", { name: "Passes" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(list).getAllByRole("listitem")).toHaveLength(4);
     expect(box("pass-1")).toHaveTextContent("Pass 112 minwork done2 findings");
     expect(box("pass-2")).toHaveTextContent("Pass 210 minwork workingreview next");
-    expect(box("pass-3")).toHaveTextContent("Pass 3if the review asks again");
-    expect(box("pass-4")).toHaveTextContent("Pass 4 · lastonly if the review asks again");
+    // A pass that the run may never make has no box.
+    expect(screen.queryByTestId("run-strip-pass-3")).toBeNull();
+    expect(box("left")).toHaveTextContent(/^2 passes left$/);
     expect(box("end")).toHaveTextContent("Doneafter a ready review");
-    expect(["pass-1", "pass-2", "pass-3", "end"].map((name) => box(name).dataset.started)).toEqual([
+    expect(["pass-1", "pass-2", "end"].map((name) => box(name).dataset.started)).toEqual([
       "true",
       "true",
-      "false",
       "false",
     ]);
     // What has not started has no bar and is no control.
-    expect(bar("pass-3")).toEqual([]);
+    expect(bar("end")).toEqual([]);
     expect(within(list).getAllByRole("button")).toHaveLength(2);
+  });
+
+  it("RTL-FR-GVKW, RTL-FR-OREM: one pass is one word, and the last pass says that it is the last", () => {
+    const { unmount } = strip(runAt("working", [revised(1), revised(2), makePass({ pass: 3 })]));
+    expect(box("left")).toHaveTextContent(/^1 pass left$/);
+    unmount();
+    strip(runAt("working", [revised(1), revised(2), revised(3), makePass({ pass: 4 })]));
+    expect(box("pass-4")).toHaveTextContent("Pass 4 · last");
+    expect(screen.queryByTestId("run-strip-left")).toBeNull();
+  });
+
+  it("RTL-FR-GVKW: a merge run counts the passes that are left the same way", () => {
+    const merge = makeMergeRun("m1", "working", {
+      observability: makeObservability({ currentStage: "working", passes: [makePass()] }),
+      checkpoint: { pass: 1, passFloor: 1, passLimit: 3 },
+    });
+    strip(merge);
+    expect(screen.queryByTestId("run-strip-pass-2")).toBeNull();
+    expect(box("left")).toHaveTextContent(/^2 passes left$/);
   });
 
   it("RTL-FR-OREM: before the first dispatch one box for pass 1 says so", () => {

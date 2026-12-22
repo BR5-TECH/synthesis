@@ -23,6 +23,7 @@ import {
   entryStateLabel,
   hasBegun,
   passSentence,
+  passesLeft,
   passViews,
   phaseWords,
   proofEntryState,
@@ -296,31 +297,34 @@ describe("the passes in order", () => {
       (held) => `${held.pass}${held.view ? "*" : ""}${held.last ? " last" : ""}`,
     );
 
-  it("RTL-FR-OREM: the strip shows the passes of the budget window", () => {
-    expect(strip(at("working", "working", [revised(1), makePass({ pass: 2 })]))).toEqual([
-      "1*",
-      "2*",
-      "3",
-      "4 last",
-    ]);
+  const left = (run: ReturnType<typeof makeRun>) => passesLeft(run, passViews(run));
+
+  it("RTL-FR-OREM, RTL-FR-GVKW: the strip ends with the pass the run is on, and counts the ones that are left", () => {
+    const run = at("working", "working", [revised(1), makePass({ pass: 2 })]);
+    expect(strip(run)).toEqual(["1*", "2*"]);
+    expect(left(run)).toBe(2);
+    const last = at("reviewing", "review", [1, 2, 3].map((pass) => revised(pass)).concat(makePass({ pass: 4 })));
+    expect(strip(last)).toEqual(["1*", "2*", "3*", "4* last"]);
+    expect(left(last)).toBe(0);
     // A Continue gave the run a new window.
     const again = [1, 2, 3].map((pass) => revised(pass));
-    expect(
-      strip(
-        at("working", "working", [...again, makePass({ pass: 4 })], {
-          checkpoint: { passFloor: 4, passLimit: 6 },
-        }),
-      ),
-    ).toEqual(["4*", "5", "6 last"]);
+    const continued = at("working", "working", [...again, makePass({ pass: 4 })], {
+      checkpoint: { passFloor: 4, passLimit: 6 },
+    });
+    expect(strip(continued)).toEqual(["4*"]);
+    expect(left(continued)).toBe(2);
   });
 
-  it("RTL-FR-OREM: a run that ended shows no pass after the last one it made", () => {
+  it("RTL-FR-GVKW: no pass is left after an end or a ready review, and one that rests can make another", () => {
     const passes = [makePass({ status: "passed", verdict: "ready" })];
     for (const state of ["completed", "failed", "discarded"] as const) {
-      expect(strip(at(state, "done", passes))).toEqual(["1*"]);
+      expect(left(at(state, "done", passes))).toBe(0);
+      expect(left(at(state, "done"))).toBe(0);
     }
-    // One that rests can still make another.
-    expect(strip(at("awaiting_author", "review", [revised(1)]))).toHaveLength(4);
+    expect(left(at("reviewing", "review", passes))).toBe(0);
+    expect(left(at("reviewing", "review", [revised(1, [], { advisory: true })]))).toBe(0);
+    expect(left(at("awaiting_author", "review", [revised(1)]))).toBe(3);
+    expect(left(at("interrupted", "working"))).toBe(3);
   });
 
   it("RTL-FR-OREM: a window of one pass names no last pass, and the pass of the run always shows", () => {
@@ -330,7 +334,12 @@ describe("the passes in order", () => {
       "1*",
       "2*",
     ]);
-    expect(strip(makeRun("r1", "queued", { observability: makeObservability({ passes: [] }) }))).toEqual(["1"]);
+    const queued = makeRun("r1", "queued", {
+      observability: makeObservability({ passes: [] }),
+      checkpoint: { passFloor: 1, passLimit: 4 },
+    });
+    expect(strip(queued)).toEqual(["1"]);
+    expect(left(queued)).toBe(0);
   });
 
   it("RTL-FR-FZHV: a pass that waits in the queue with no record has not begun", () => {

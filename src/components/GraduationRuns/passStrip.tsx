@@ -1,11 +1,11 @@
 /**
- * The pass strip: the budget of a run at a glance
+ * The pass strip: the passes of a run, and what is left of its budget
  * (`../../../specifications/ui/RTL-run-timeline.md` RTL-FR-OREM through
  * RTL-FR-PEZC).
  *
- * One box for each pass of the budget window, then the proof, then the end. A
- * box says what it shows in words, and a pass that has started is a control
- * that opens that pass in the timeline.
+ * One box for each pass up to the present one, the count of the passes that are
+ * left, then the proof, then the end. A box says what it shows in words, and a
+ * pass that has started is a control that opens that pass in the timeline.
  */
 
 import {
@@ -15,6 +15,7 @@ import {
   findingsWord,
   hasBegun,
   minutesLabel,
+  passesLeft,
   phaseWords,
   proofEntryState,
   reviewFindingCount,
@@ -132,6 +133,7 @@ export function PassStrip({
   mergeStep,
 }: PassStripProps) {
   const passes = stripPasses(run, views);
+  const left = passesLeft(run, views);
   const proof = proofEntryState(run);
   const end = endEntryState(run, views);
   // RTL-FR-FDNN: a merge run ends with its own merge, whatever the host is, and
@@ -143,13 +145,11 @@ export function PassStrip({
         const name = `Pass ${pass}${last ? " · last" : ""}`;
         // A pass that waits in the queue again has no record yet.
         if (!view || !hasBegun(view)) {
-          const words =
-            view || views.length === 0 ? "not started" : last ? "only if the review asks again" : "if the review asks again";
           return (
             <li key={`pass-${pass}`} className="run-strip__item">
               <div className="run-strip__box" data-started="false" data-testid={`run-strip-pass-${pass}`}>
                 <span className="run-strip__name">{name}</span>
-                <span className="run-strip__words">{words}</span>
+                <span className="run-strip__words">not started</span>
               </div>
             </li>
           );
@@ -194,6 +194,11 @@ export function PassStrip({
           </li>
         );
       })}
+      {left > 0 && (
+        <li className="run-strip__left" data-testid="run-strip-left">
+          {left === 1 ? "1 pass left" : `${left} passes left`}
+        </li>
+      )}
       {proof && (
         <li className="run-strip__item">
           <div

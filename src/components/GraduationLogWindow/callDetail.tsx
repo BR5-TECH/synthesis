@@ -6,7 +6,7 @@
  * Every text is untrusted, and renders as escaped plain text (GLW-FR-SHAF).
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 
 import { readGraduationCallDetail } from "../../api";
 import { logDebug } from "../../logging";
@@ -61,8 +61,19 @@ function Output({ detail, row }: { detail: GraduationCallDetail; row: Graduation
   );
 }
 
-export function CallDetail({ scope, row }: { scope: RowScope; row: GraduationLogRow }) {
+export function CallDetail({
+  scope,
+  row,
+  onDrawn,
+}: {
+  scope: RowScope;
+  row: GraduationLogRow;
+  onDrawn?: () => void;
+}) {
   const [detail, setDetail] = useState<GraduationCallDetail | null>(null);
+  useLayoutEffect(() => {
+    if (detail) onDrawn?.();
+  }, [detail, onDrawn]);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const { runId, phaseId, pass } = scope;

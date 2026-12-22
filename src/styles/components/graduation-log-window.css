@@ -287,6 +287,10 @@ button.glw-step__head:hover { background: var(--bg-hover); }
 }
 .glw-call__outcome[data-outcome="running"] { color: var(--fg-1); font-weight: var(--fw-medium); }
 .glw-call__outcome[data-outcome="failed"] { color: var(--danger); font-weight: var(--fw-medium); }
+/* The hover background takes some contrast away in the dark theme. */
+.glw-call__line:hover .glw-call__outcome[data-outcome="failed"] {
+  color: color-mix(in srgb, var(--danger) 85%, var(--fg-1));
+}
 .glw-call__outcome[data-outcome="stopped"], .glw-call__outcome[data-outcome="no_result"] {
   color: var(--log-warn);
   font-weight: var(--fw-medium);

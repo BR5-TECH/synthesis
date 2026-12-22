@@ -57,6 +57,8 @@ export interface LogRowProps {
   /** GLW-FR-SGIN: the row stands on its own, away from the call it belongs to. */
   alone?: boolean;
   protocol?: boolean;
+  /** Told when an open row drew what it read, which changes its height. */
+  onDrawn?: () => void;
 }
 
 /** GLW-FR-QUOL: the time of a call that runs, which advances without a read. */
@@ -108,7 +110,7 @@ const linesWord = (count: number | null | undefined) => (count === 1 ? "1 line" 
 
 const entriesWord = (count: number) => (count === 1 ? "1 entry" : `${count} entries`);
 
-function CallRow({ row, call, scope, open, protocol }: LogRowProps & { call: GraduationLogRowCall }) {
+function CallRow({ row, call, scope, open, protocol, onDrawn }: LogRowProps & { call: GraduationLogRowCall }) {
   const panel = useId();
   const expanded = open.opened.has(row.sequence);
   return (
@@ -140,14 +142,22 @@ function CallRow({ row, call, scope, open, protocol }: LogRowProps & { call: Gra
       </button>
       {expanded && (
         <div id={panel} className="glw-call__body">
-          <CallDetail scope={scope} row={row} />
+          <CallDetail scope={scope} row={row} onDrawn={onDrawn} />
           {call.childCount > 0 && (
             <SubagentRows
               scope={scope}
               parent={row}
               protocol={protocol ?? false}
+              onDrawn={onDrawn}
               render={(child) => (
-                <LogRow key={child.sequence} row={child} scope={scope} open={open} protocol={protocol} />
+                <LogRow
+                  key={child.sequence}
+                  row={child}
+                  scope={scope}
+                  open={open}
+                  protocol={protocol}
+                  onDrawn={onDrawn}
+                />
               )}
             />
           )}

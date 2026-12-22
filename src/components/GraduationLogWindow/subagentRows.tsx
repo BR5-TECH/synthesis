@@ -3,7 +3,7 @@
  * (`../../../specifications/ui/GLW-graduation-log-window.md` GLW-FR-BZBG).
  */
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { readGraduationLogRows } from "../../api";
 import { logDebug } from "../../logging";
@@ -23,17 +23,23 @@ export function SubagentRows({
   scope,
   parent,
   protocol,
+  onDrawn,
   render,
 }: {
   scope: RowScope;
   parent: GraduationLogRow;
   protocol: boolean;
+  onDrawn?: () => void;
   render: (row: GraduationLogRow) => ReactNode;
 }) {
   const [held, setHeld] = useState<Held | null>(null);
   const [failed, setFailed] = useState(false);
   const heldRef = useRef(held);
   heldRef.current = held;
+  // The place of the reader is put right before the change is seen.
+  useLayoutEffect(() => {
+    if (held) onDrawn?.();
+  }, [held, onDrawn]);
   const { runId, phaseId, pass } = scope;
   const passKey = JSON.stringify(pass);
   const { sequence, updatedSequence } = parent;

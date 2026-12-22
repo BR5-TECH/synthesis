@@ -296,7 +296,10 @@ describe("the time strip of a turn that goes on", () => {
 });
 
 describe("the reader's place", () => {
-  /** Rows of 20px and headers of 36px, in the order in which they stand. */
+  /**
+   * Rows of 20px and headers of 36px, in the order in which they stand. A row
+   * holds the rows of its subagent, under its own 20px.
+   */
   function layOut(viewport: HTMLElement) {
     const anchors = () => [...viewport.querySelectorAll<HTMLElement>("[data-anchor]")];
     const height = (node: HTMLElement) => (node.dataset.anchor?.startsWith("row-") ? 20 : 36);
@@ -306,7 +309,8 @@ describe("the reader's place", () => {
       if (this === viewport) return rect(0, 100);
       let top = -viewport.scrollTop;
       for (const node of anchors()) {
-        if (node === this) return rect(top, height(node));
+        const inside = [...node.querySelectorAll<HTMLElement>("[data-anchor]")];
+        if (node === this) return rect(top, inside.reduce((sum, row) => sum + height(row), height(node)));
         top += height(node);
       }
       return rect(0, 0);
@@ -357,6 +361,62 @@ describe("the reader's place", () => {
     await userEvent.click(screen.getByRole("button", { name: "All" }));
     await screen.findByText("m40");
     await waitFor(() => expect(topOf("row-20")).toBe(before));
+  });
+
+  it("GLW-FR-UAXV, GLW-FR-KEXN: showing and hiding the protocol events keeps the row of a subagent where it is", async () => {
+    const event = (n: number) => makeLogRow(n, `p${n}`, { type: "protocol", kind: "diagnostic" });
+    const rows = [
+      ...many(1, 9, () => "Check"),
+      makeCallRow(10, { tool: "Agent", title: "Look around", childCount: 30 }, { step: "Check" }),
+      ...many(100, 120, () => "Check"),
+    ];
+    const children = many(20, 49, () => "Check");
+    let answerChildren = () => {};
+    backend.outline = () => planned();
+    backend.answer = async (args) => {
+      const shown = args.protocol === true;
+      if (args.parent) {
+        // The rows of the subagent arrive after the rows around it.
+        await new Promise<void>((resolve) => {
+          answerChildren = resolve;
+        });
+        return makeRowPage({ status: "available", rows: shown ? [event(15), event(16), ...children] : children });
+      }
+      if (args.filter !== "all") return makeRowPage({ status: "available", rows: rows.slice(0, 3) });
+      return makeRowPage({ status: "available", rows: shown ? [event(0), ...rows] : rows });
+    };
+    draw({ run: liveRun() });
+    await screen.findByText("m120");
+    const viewport = screen.getByTestId("glw-viewport");
+    const topOf = layOut(viewport);
+    await userEvent.click(screen.getByRole("button", { name: /^Agent, Look around/ }));
+    await act(async () => answerChildren());
+    await screen.findByText("m49");
+    act(() => scrollTo(viewport, 440));
+    const seen = "row-30";
+    const before = topOf(seen);
+    expect(before).toBeGreaterThanOrEqual(0);
+    expect(before).toBeLessThan(100);
+
+    const press = async (name: string) => {
+      await userEvent.click(screen.getByRole("button", { name }));
+      await waitFor(() => expect(screen.queryByText("m30")).toBeNull());
+      await waitFor(() => expect(screen.queryByText("m120")).not.toBeNull());
+      // The browser puts the viewport at its start while it holds few rows.
+      act(() => {
+        viewport.scrollTop = 0;
+      });
+      await act(async () => answerChildren());
+      await screen.findByText("m30");
+      expect(topOf(seen)).toBe(before);
+      expect(viewport).toHaveAttribute("data-following", "false");
+    };
+    await press("Show the protocol events");
+    await press("Hide the protocol events");
+
+    await userEvent.click(screen.getByRole("button", { name: "Calls" }));
+    await waitFor(() => expect(screen.queryByText("m120")).toBeNull());
+    await press("Show the protocol events");
   });
 });
 

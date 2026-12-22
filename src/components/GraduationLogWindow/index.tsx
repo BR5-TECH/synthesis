@@ -114,15 +114,18 @@ export function GraduationLogWindow({
   // What a control opens is a reason to hold the viewport where it is.
   const holdRef = useRef<(key: string) => void>(() => {});
   const calls = useOpenCalls(useCallback((sequence: number) => holdRef.current(`row-${sequence}`), []));
+  // What a row reads for itself changes its height after the rows are drawn.
+  const [drawn, setDrawn] = useState(0);
+  const onDrawn = useCallback(() => setDrawn((count) => count + 1), []);
   const view = useViewport({
     scope: viewportScope,
-    content: [state.rows, state.loadingOlder, outline, stepsSet, autoStep, calls.opened],
+    content: [state.rows, state.loadingOlder, outline, stepsSet, autoStep, calls.opened, drawn],
     onNearStart: loadOlder,
   });
   const { following, bring, putBack, hold } = view;
   holdRef.current = hold;
   leaveWholeLog.current = () => {
-    if (!narrowed) left.current = view.place();
+    if (!narrowed) left.current ??= view.place();
   };
   const { reset: resetCalls } = calls;
   useEffect(() => {
@@ -204,7 +207,7 @@ export function GraduationLogWindow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [run.id, stage.id, entryKey],
   );
-  const rowProps = { scope, open: calls, alone: narrowed, protocol };
+  const rowProps = { scope, open: calls, alone: narrowed, protocol, onDrawn };
   const entryLabel =
     selected?.kind === "run_level" ? "The run-level entry" : (selected?.label ?? "This phase");
   const stateView = ViewportState({
@@ -346,6 +349,8 @@ export function GraduationLogWindow({
                 aria-pressed={protocolShown}
                 aria-label={protocolShown ? "Hide the protocol events" : "Show the protocol events"}
                 onClick={() => {
+                  // The log is read anew, and the reader keeps their place.
+                  leaveWholeLog.current();
                   setProtocol(!protocolShown);
                   if (!protocolShown) setFilter("all");
                 }}

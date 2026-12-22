@@ -15,6 +15,8 @@ const OLDER_TRIGGER_PX = 48;
 interface Anchor {
   key: string;
   top: number;
+  /** The row that this one stands in, for a row of a subagent. */
+  within?: Anchor;
 }
 
 /** Where the reader stands: at the end, or at a row that stands at `top`. */
@@ -42,33 +44,53 @@ export interface Viewport {
 const topOf = (node: Element) => node.getBoundingClientRect().top;
 
 /** Where one element stands now. */
-const placed = (viewport: HTMLElement, node: HTMLElement): Anchor => ({
-  key: node.dataset.anchor as string,
-  top: topOf(node) - topOf(viewport),
-});
+function placed(viewport: HTMLElement, node: HTMLElement): Anchor {
+  const outer = node.parentElement?.closest<HTMLElement>("[data-anchor]");
+  return {
+    key: node.dataset.anchor as string,
+    top: topOf(node) - topOf(viewport),
+    ...(outer && viewport.contains(outer) ? { within: placed(viewport, outer) } : {}),
+  };
+}
 
 /**
  * The first row in sight, or the first header where no row is. A row comes
  * first, because an older page puts its rows between a header and the row that
- * the reader looks at.
+ * the reader looks at. Of a row that began above the edge and the rows of its
+ * subagent, one of the latter is what the reader looks at. A protocol event
+ * comes last of the rows, because one control hides them all (GLW-FR-UAXV).
  */
 function anchorOf(viewport: HTMLElement): Anchor | null {
   const { top, bottom } = viewport.getBoundingClientRect();
   let header: HTMLElement | null = null;
+  let around: HTMLElement | null = null;
+  let event: HTMLElement | null = null;
   for (const node of viewport.querySelectorAll<HTMLElement>("[data-anchor]")) {
     const place = node.getBoundingClientRect();
     if (place.bottom <= top) continue;
     if (place.top >= bottom) break;
-    if (node.dataset.anchor?.startsWith("row-")) return placed(viewport, node);
-    header ??= node;
+    if (!node.dataset.anchor?.startsWith("row-")) header ??= node;
+    else if (node.dataset.type === "protocol") event ??= node;
+    else if (place.top < top && node.querySelector("[data-anchor]")) around = node;
+    else return placed(viewport, node);
   }
-  return header ? placed(viewport, header) : null;
+  const node = around ?? event ?? header;
+  return node ? placed(viewport, node) : null;
 }
 
 const find = (viewport: HTMLElement, key: string) =>
   [...viewport.querySelectorAll<HTMLElement>("[data-anchor]")].find(
     (node) => node.dataset.anchor === key,
   );
+
+/** The element of an anchor, or of the row around it while its own is not there. */
+function findNearest(viewport: HTMLElement, at: Anchor): { node: HTMLElement; at: Anchor } | null {
+  for (let next: Anchor | undefined = at; next; next = next.within) {
+    const node = find(viewport, next.key);
+    if (node) return { node, at: next };
+  }
+  return null;
+}
 
 export function useViewport({
   scope,
@@ -85,7 +107,9 @@ export function useViewport({
   const [following, setFollowing] = useState(true);
   const anchor = useRef<Anchor | null>(null);
   /** What to bring into view. With `top`, it goes back to where it stood. */
-  const wanted = useRef<{ key: string; top: number | null } | null>(null);
+  const wanted = useRef<Anchor | { key: string; top: null } | null>(null);
+  /** A new place to go back to is a reason of its own to look for it. */
+  const [asked, setAsked] = useState(0);
   const held = useRef(false);
   /** Where the hook itself scrolled to, so its own scroll event is known. */
   const own = useRef<number | null>(null);
@@ -103,16 +127,22 @@ export function useViewport({
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node) return;
-    const target = wanted.current ? find(node, wanted.current.key) : undefined;
-    if (wanted.current && target) {
-      const { top } = wanted.current;
-      wanted.current = null;
-      if (top !== null) {
-        node.scrollTop += topOf(target) - topOf(node) - top;
-        anchor.current = placed(node, target);
+    const back = wanted.current;
+    if (back && back.top !== null) {
+      const near = findNearest(node, back);
+      if (near) {
+        // The rows of a subagent are read after the row around them, so the
+        // place is kept until its own row is there.
+        if (near.at === back) wanted.current = null;
+        node.scrollTop += topOf(near.node) - topOf(node) - near.at.top;
+        anchor.current = placed(node, near.node);
         own.current = node.scrollTop;
         return;
       }
+    }
+    const target = back && back.top === null ? find(node, back.key) : undefined;
+    if (target) {
+      wanted.current = null;
       target.scrollIntoView?.({ block: "start" });
       // The keyboard goes on from the place that was asked for.
       const control = target.matches("button") ? target : target.querySelector<HTMLElement>("button");
@@ -127,15 +157,14 @@ export function useViewport({
       own.current = node.scrollTop;
       return;
     }
-    const at = anchor.current;
-    const seen = at ? find(node, at.key) : undefined;
-    if (at && seen) {
-      const moved = topOf(seen) - topOf(node) - at.top;
+    const seen = anchor.current && findNearest(node, anchor.current);
+    if (seen) {
+      const moved = topOf(seen.node) - topOf(node) - seen.at.top;
       if (moved !== 0) {
         node.scrollTop += moved;
         own.current = node.scrollTop;
       }
-      anchor.current = placed(node, seen);
+      anchor.current = placed(node, seen.node);
     } else anchor.current = anchorOf(node);
     if (held.current) {
       held.current = false;
@@ -145,7 +174,7 @@ export function useViewport({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [following, ...content]);
+  }, [following, asked, ...content]);
 
   const onScroll = useCallback(() => {
     const node = ref.current;
@@ -177,17 +206,24 @@ export function useViewport({
   }, []);
 
   const place = useCallback(
-    (): ReaderPlace => ({ following, at: ref.current ? anchorOf(ref.current) : null }),
+    (): ReaderPlace => {
+      // A place that is still waited for is where the reader stands.
+      const back = wanted.current;
+      if (back && back.top !== null) return { following, at: back };
+      return { following, at: ref.current ? anchorOf(ref.current) : null };
+    },
     [following],
   );
   const putBack = useCallback((back: ReaderPlace) => {
     if (back.following || !back.at) return;
     wanted.current = back.at;
     setFollowing(false);
+    setAsked((count) => count + 1);
   }, []);
 
   const hold = useCallback((key: string) => {
     held.current = true;
+    wanted.current = null;
     const node = ref.current && find(ref.current, key);
     if (ref.current && node) anchor.current = placed(ref.current, node);
   }, []);

@@ -360,6 +360,8 @@ fn both_backends_render_the_same_helper_container() {
     assert_eq!(host.network_mode.as_deref(), Some("none"));
     assert_eq!(host.security_opt, Some(spec.security_options()));
     assert_eq!(host.auto_remove, Some(true));
+    // EAC-FR-JXRC: both backends start the init process.
+    assert_eq!(host.init, Some(true));
     assert_eq!(host.extra_hosts, None);
     assert_eq!(host.cap_drop, Some(vec!["ALL".to_string()]));
     assert_eq!(host.group_add, None);

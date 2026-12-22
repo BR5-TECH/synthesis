@@ -11,7 +11,7 @@ use super::{
     observer_of, pull, volumes, BuildVolume, CancellationToken, FinalEventWatch, PullEnd,
     SocketGroupProbe, StreamCapture, StreamChannel, CONTROL_TIMEOUT, PULL_TIMEOUT,
 };
-use super::{BoxFuture, DockerRuntime, RunRequest, RuntimeError, RuntimeOutcome};
+use super::{BoxFuture, ContainerRemoval, DockerRuntime, RunRequest, RuntimeError, RuntimeOutcome};
 use crate::agentic::SecretString;
 
 /// EAC-FR-38, EAC-FR-17: what one image inspection says. A 404 is an image
@@ -91,6 +91,8 @@ pub(crate) fn engine_config(
         extra_hosts: (!spec.extra_hosts.is_empty()).then(|| spec.extra_hosts.clone()),
         // EAC-FR-26: removed when the agent exits, exactly as `--rm`.
         auto_remove: Some(true),
+        // EAC-FR-JXRC: the init process reaps orphans, exactly as `--init`.
+        init: Some(true),
         ..Default::default()
     };
 
@@ -383,19 +385,20 @@ impl DockerRuntime for BollardDocker {
         })
     }
 
-    fn remove_container<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
+    fn remove_container<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<ContainerRemoval, RuntimeError>> {
         Box::pin(async move {
             let docker = self.connect()?;
             let options = bollard::query_parameters::RemoveContainerOptionsBuilder::default()
                 .force(true)
                 .build();
             match docker.remove_container(name, Some(options)).await {
-                Ok(()) => Ok(()),
-                // Already gone — `auto_remove` took it — which is the outcome
-                // this asks for.
-                Err(bollard::errors::Error::DockerResponseServerError {
-                    status_code: 404, ..
-                }) => Ok(()),
+                Ok(()) => Ok(ContainerRemoval::Gone),
+                Err(bollard::errors::Error::DockerResponseServerError { status_code, message }) => {
+                    refused_removal(status_code, message)
+                }
                 Err(e) => Err(RuntimeError::LaunchFailed(e.to_string())),
             }
         })
@@ -444,6 +447,20 @@ impl DockerRuntime for BollardDocker {
     }
 }
 
+/// EAC-FR-26, EAC-FR-QMVT: what a removal that the daemon did not accept says
+/// of the container. Already gone, because `auto_remove` took it, is the
+/// outcome the removal asks for, and `auto_remove` can still be at work on it.
+pub(crate) fn refused_removal(
+    status_code: u16,
+    message: String,
+) -> Result<ContainerRemoval, RuntimeError> {
+    match status_code {
+        404 => Ok(ContainerRemoval::Gone),
+        409 if super::removal_in_progress(&message) => Ok(ContainerRemoval::InProgress),
+        _ => Err(RuntimeError::LaunchFailed(message)),
+    }
+}
+
 /// One volume call, bounded so an unresponsive daemon cannot wedge a launch.
 #[cfg(not(test))]
 async fn control<T>(
@@ -476,7 +493,10 @@ impl DockerRuntime for BollardDocker {
         Box::pin(async move { Err(RuntimeError::Unavailable) })
     }
 
-    fn remove_container<'a>(&'a self, _name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
+    fn remove_container<'a>(
+        &'a self,
+        _name: &'a str,
+    ) -> BoxFuture<'a, Result<ContainerRemoval, RuntimeError>> {
         Box::pin(async move { Err(RuntimeError::Unavailable) })
     }
 }

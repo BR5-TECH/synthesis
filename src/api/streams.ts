@@ -16,6 +16,7 @@ import type {
   StreamUpdateRecord,
   StreamUpdateStrategy,
   EscalationAnswerInput,
+  FollowUpDecision,
   DirectGraduationPreflight,
   GraduationCapacity,
   GraduationQueue,
@@ -337,6 +338,21 @@ export const steerGraduationTurn = (runId: string, text: string, mode: SteeringM
  */
 export const withdrawGraduationSteering = (runId: string, steeringId: string) =>
   invoke<SteeringEntry>("withdraw_graduation_steering", { runId, steeringId });
+
+/**
+ * RNF-FR-SNBO: acknowledge one note of a run agent. Refused with
+ * `unknown_note` or `run_not_found`.
+ */
+export const acknowledgeAgentNote = (runId: string, noteId: string) =>
+  invoke<GraduationRun>("acknowledge_agent_note", { runId, noteId });
+
+/**
+ * RNF-FR-DWOT: accept or dismiss one follow-up of a run agent. Refused with
+ * `unknown_follow_up`, `follow_up_decided`, `run_not_found`, or a typed error
+ * of the draft storage (RNF-FR-ALUP).
+ */
+export const decideFollowUp = (runId: string, followUpId: string, decision: FollowUpDecision) =>
+  invoke<GraduationRun>("decide_follow_up", { runId, followUpId, decision });
 
 /** GRD-FR-BLCR: revert the commits one completed run made, as new commits. */
 export const revertGraduationRun = (runId: string) =>

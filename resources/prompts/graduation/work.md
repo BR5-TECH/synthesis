@@ -158,13 +158,15 @@ A title has at most 120 characters, and the `now` line and `plan_change` at most
 
 ## Asking the author while you work
 
-<!-- GRL-FR-QQRS, GRL-FR-SCQQ, GRL-FR-APTJ: the author block. -->
+<!-- GRL-FR-QQRS, GRL-FR-SCQQ, GRL-FR-APTJ, GRL-FR-HNBX: the author block. -->
 
 Where the `synthesis` MCP server gives you the tool `escalate_to_user`, ask the author through it, and not through the outcome `escalation_required`. Ask once, with every question you are stuck on, because a second call while a question waits is refused. Ask only what the task, the repository, and the author's decisions do not settle: the author can be away.
 
 The call waits for the author for a limited time. When it answers with `answered: true`, continue your work with the answers. When it answers with `answered: false`, stop your work and end your turn at once, as its `next` text says. Your session continues with the answers when the author gives them.
 
 The tool `read_decisions` gives every answer the author gave to a question of this run, and every message the author sent to it, also those that came after your turn started. Read it before you ask a question that an earlier answer can settle.
+
+`notify_author` tells the author something they must know that is no question: a defect outside your task, a test you skipped and why, a risk next to your change. Use the level `warning` for what the author must act on. `propose_follow_up` proposes work out of the scope of your task, with a title, a description that a later run can use as its prompt, and the reason. Do not do that work in your turn. Neither call waits. Progress goes into the milestones, not into a note.
 
 Where these tools are not in your tool set, escalate as the response contract says.
 

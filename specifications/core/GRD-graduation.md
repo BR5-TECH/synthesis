@@ -74,7 +74,7 @@ The backend module that turns a finished draft prompt into committed work. A dra
 33. **GRD-FR-KVNZ** Every behaviour of this module is exercisable on a machine with no container runtime, no agentic CLI, no provider credential and no network. The state machine, the queues, the ordering rules, the refusals and the record are reached through the dispatch seam of `GXD-graduation-execution.md` alone.
 34. **GRD-FR-WKMD** A run rests `awaiting_author` on an escalation, a review that did not settle, a spent pass budget (`../ai/GRL-graduation-loop.md` GRL-FR-XBUE), a spent total time (GRD-FR-SKLO), checks that did not pass (GRD-FR-PYJN), a plan rest (`OPU-openspec-plan-updates.md` OPU-FR-UOYJ), or a repeated blocker (GRL-FR-QZFB). Each other rest keeps its reason and holds no escalation. Every such run keeps its queue and project slot (GRD-FR-BNTC).
 35. **GRD-FR-KQLD** `answer_graduation_escalation` appends the accepted answers to the run's decision ledger (per `GXD-graduation-execution.md` GXD-FR-NWSL). The ledger is part of the run record that every run read returns, survives a relaunch, an interruption, a resume and a Continue, and ends when the run completes or is discarded.
-35. **GRD-FR-GGNZ** The run record carries `steering`, the run's steering log (per `RST-run-steering.md` RST-FR-VYNG), `live_turn` (per `GXD-graduation-execution.md` GXD-FR-LTVQ), and `pending_permissions` (GXD-FR-PQRM). Every run read returns them. A stored run without them reads an empty log, a null `live_turn`, and no pending permission.
+35. **GRD-FR-GGNZ** The run record carries `steering`, the run's steering log (per `RST-run-steering.md` RST-FR-VYNG), `live_turn` (per `GXD-graduation-execution.md` GXD-FR-LTVQ), `pending_permissions` (GXD-FR-PQRM), and `agent_notes` and `follow_ups` (per `RNF-run-notes-and-follow-ups.md` RNF-FR-HEJN). Every run read returns them. A stored run without them reads an empty log, a null `live_turn`, no pending permission, and no note or follow-up.
 35. **GRD-FR-AZER** A run that GRD-FR-XVUD moves to `interrupted` holds no `live_turn` and no pending permission after the move, and its `queued` steering entries are `undelivered` (per `RST-run-steering.md` RST-FR-KCPL).
 
 34. **GRD-FR-UTTX** A run records its **used total time**: the sum, in milliseconds, of the execution time of every turn it dispatched. Time the run spends `queued`, `awaiting_author`, `blocked` or `interrupted` is not added, and nor is the time a turn waits for an answer to a live escalation (per `GXD-graduation-execution.md` GXD-FR-WWDJ). A turn stopped at its effective timeout adds at least that timeout. The run record stores the value, so it survives an application restart.
@@ -301,6 +301,8 @@ GraduationRun {
   steering,                      // SteeringEntry[] of RST-run-steering.md; GRD-FR-GGNZ
   live_turn,                     // LiveTurn | null; GXD-FR-LTVQ
   pending_permissions,           // PendingPermission[] of GXD-graduation-execution.md; GXD-FR-PQRM
+  agent_notes,                   // AgentNote[] of RNF-run-notes-and-follow-ups.md; RNF-FR-HEJN
+  follow_ups,                    // FollowUp[] of RNF-run-notes-and-follow-ups.md; RNF-FR-HEJN
   blocker?,                      // what blocks it and the act that clears it; an OpenSpec blocker also holds
                                  //   its cause, its detail (the CLI state of `cli_unavailable` and
                                  //   `openspec_image_cli_unavailable`), and its diagnostics (OFP-openspec-failure-policy.md OFP-FR-TBHX)

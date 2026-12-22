@@ -221,7 +221,9 @@ export type InboxKind =
   | "hld_hunk"
   | "queue_proposal"
   | "merge"
-  | "hld_gaps";
+  | "hld_gaps"
+  | "follow_up"
+  | "agent_note";
 
 /** DIB-FR-JBAS. */
 export type InboxGroup = "blocks_work" | "approvals" | "merges" | "reminders";
@@ -236,7 +238,8 @@ export interface InboxItem {
   itemIds: string[];
   featureIds: string[];
   runId: string | null;
-  proposalRef: { kind: "plan" | "prompt" | "queue"; id: string } | null;
+  /** DIB-FR-PGHP / DIB-FR-OTGI: a follow-up and an agent note name their id here. */
+  proposalRef: { kind: "plan" | "prompt" | "queue" | "follow_up" | "note"; id: string } | null;
   askedBy: string | null;
   waitingCount: number;
   since: string;

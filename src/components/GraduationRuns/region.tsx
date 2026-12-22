@@ -86,6 +86,7 @@ import type { MergeStep } from "./passStrip";
 import { ProgressLine } from "./progressLine";
 import { PrSummaryResult } from "./prSummary";
 import { ProofLine } from "./proofLine";
+import { RunNotes } from "./runNotes";
 import { RunSteering } from "./runSteering";
 import { RunTimeline } from "./runTimeline";
 
@@ -247,6 +248,17 @@ export function RunRegion({
       <RunEscalationForm run={run} busy={busy} onAnswered={onAnswered} nowMs={nowMs} />
       {escalationAside}
     </>
+  );
+  // GRU-FR-LKDU / GRU-FR-HFOJ: the agent notes and the follow-ups stand above
+  // the Escalations log. Keyed by run, so no refusal or open description goes
+  // from one run to the next.
+  const notes = (
+    <RunNotes
+      key={`notes:${run.id}`}
+      run={run}
+      onChanged={onAnswered}
+      onOpenDraft={onOpenDraft}
+    />
   );
   // GRU-FR-NQLG: keyed by run, so another run starts collapsed.
   const decisions = <EscalationsLog key={`escalations:${run.id}`} run={run} />;
@@ -490,7 +502,12 @@ export function RunRegion({
           reviewProfile={reviewProfile}
           between={steering}
           question={escalation}
-          side={<RunPathLists run={run} />}
+          side={
+            <>
+              <RunPathLists run={run} />
+              {notes}
+            </>
+          }
           escalations={decisions}
           // GRU-FR-PXCW / GRU-FR-HZLV: the tasks and the checks of an apply run.
           workDetail={
@@ -518,6 +535,7 @@ export function RunRegion({
           />
           {/* GRU-FR-AQKZ: a PR summary run shows no change set. */}
           {!summaryRun && <RunPathLists run={run} />}
+          {notes}
           {decisions}
           {end}
         </>

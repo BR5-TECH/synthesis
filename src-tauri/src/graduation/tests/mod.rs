@@ -92,6 +92,7 @@ mod propose_run;
 mod revert_commits;
 mod revert_refusals;
 mod review_checkout;
+mod run_notes;
 mod run_order_writes;
 mod run_progress;
 mod run_summary;

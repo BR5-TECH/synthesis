@@ -38,6 +38,30 @@ impl Reads {
             }
         }
     }
+
+    /// Read one source that `adapters` share with `read`. Each adapter keeps
+    /// the time of the read, and each keeps its error kind where it failed.
+    pub fn timed_shared<T>(
+        &mut self,
+        adapters: &[&'static str],
+        read: impl FnOnce() -> Result<T, &'static str>,
+    ) -> Option<T> {
+        let started = Instant::now();
+        let result = read();
+        let elapsed = started.elapsed();
+        for adapter in adapters {
+            *self.durations.entry(adapter).or_default() += elapsed;
+        }
+        match result {
+            Ok(value) => Some(value),
+            Err(kind) => {
+                for adapter in adapters {
+                    self.faults.insert(adapter, kind);
+                }
+                None
+            }
+        }
+    }
 }
 
 /// DIB-FR-IJHY, DIB-FR-VUWC: the outcome of one adapter in one call.

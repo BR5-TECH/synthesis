@@ -24,7 +24,7 @@
 import { deliveryIsGithub } from "./mock-delivery";
 import { NOT_HANDLED } from "./mock-github-polling";
 import { createGithubTask } from "./mock-github-plan";
-import { T7_LIVE_UNTIL, T7_RESTS } from "./mock-factory-runs";
+import { T7_LIVE_UNTIL, T7_RESTS, runNoteInboxRows } from "./mock-factory-runs";
 
 /** The names of the drafts of `mock-core.ts` that a change request can publish. */
 const DRAFT_NAMES: Record<string, string> = { "d-2": "Comments export" };
@@ -294,6 +294,8 @@ function inbox() {
       });
     }
   }
+  // DIB-FR-PGHP / DIB-FR-WQQN: a proposed follow-up of run-t7, after the queue proposals.
+  rows.push(...runNoteInboxRows("follow_up"));
   rows.push(
     {
       id: "m:t1",
@@ -324,6 +326,8 @@ function inbox() {
       since: minutesAgo(300),
     },
   );
+  // DIB-FR-OTGI / DIB-FR-WQQN: a warning of run-t7 that waits, the last kind.
+  rows.push(...runNoteInboxRows("agent_note"));
   return rows;
 }
 

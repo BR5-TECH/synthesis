@@ -16,7 +16,7 @@ use crate::fs::{FsError, RootFs};
 use crate::graduation::{GraduationRun, GraduationRunState};
 use crate::project::OpenProject as _;
 
-use super::adapters::{live_question_of, LiveQuestion};
+use super::adapters::{live_question_of, run_ids_of, LiveQuestion, RunEntries};
 use super::model::{GapFact, HunkFact, PlanProposalFact};
 
 /// DIB-FR-OSKZ: each plan proposal of the project that holds a waiting row.
@@ -117,6 +117,45 @@ pub fn live_questions<R: Runtime>(
                 }
             }
             // A run that has no record holds no escalation.
+            Err(FsError::NotFound { .. }) => {}
+            Err(e) => return Err(e.kind_name()),
+        }
+    }
+    Ok(out)
+}
+
+/// DIB-FR-PGHP, DIB-FR-OTGI: the notes and the follow-ups of each run record
+/// of each Factory item, by run id. Every run of the item counts, a
+/// discarded run and the merge run included, because a note and a follow-up
+/// outlive their run (RNF-FR-BTXR). A record that holds neither is left out.
+pub fn run_entries<R: Runtime>(
+    app: &AppHandle<R>,
+    snapshot: &Snapshot,
+) -> Result<HashMap<String, RunEntries>, &'static str> {
+    let ids: Vec<String> = snapshot
+        .view
+        .items
+        .iter()
+        .flat_map(|item| run_ids_of(&snapshot.store, &item.item_id))
+        .collect();
+    let mut out = HashMap::new();
+    if ids.is_empty() {
+        return Ok(out);
+    }
+    let fs = crate::graduation::store_fs(app).map_err(|_| "no_store")?;
+    let base = crate::graduation::store_base(app).map_err(|_| "no_store")?;
+    for run_id in ids {
+        if out.contains_key(&run_id) {
+            continue;
+        }
+        match fs.read_toml::<GraduationRun>(base.record(&run_id)) {
+            Ok(run) => {
+                let entries = RunEntries::of(&run);
+                if !entries.is_empty() {
+                    out.insert(run_id, entries);
+                }
+            }
+            // A run that has no record holds no note and no follow-up.
             Err(FsError::NotFound { .. }) => {}
             Err(e) => return Err(e.kind_name()),
         }

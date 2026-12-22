@@ -5,6 +5,7 @@
 import type { FactoryRoute } from "../../state/factoryRoutes";
 import { minutesLeft, minutesLeftWords } from "../../state/graduation/liveEscalation";
 import type { HldIndex, InboxGroup, InboxItem, InboxKind } from "../../types";
+import { followUpEntryId, noteEntryId } from "../../state/graduation/runEntries";
 
 /** INB-FR-OGRH: the group headings, in order. */
 export const GROUPS: readonly { group: InboxGroup; label: string }[] = [
@@ -28,6 +29,8 @@ export const KIND_LOOK: Readonly<Record<InboxKind, { badge: string; tone: Tone; 
   hld_hunk: { badge: "HLD hunks", tone: null, action: "Review" },
   queue_proposal: { badge: "queue", tone: null, action: "Review" },
   hld_gaps: { badge: "HLD gaps", tone: null, action: "Review" },
+  follow_up: { badge: "follow-up", tone: null, action: "Review" },
+  agent_note: { badge: "note", tone: "warn", action: "Open" },
 };
 
 /** INB-FR-XWKE: a group shows this many rows before `N more`. */
@@ -40,7 +43,7 @@ function hldFileFor(item: InboxItem, index: HldIndex | null): string | null {
   return named?.path ?? files[0]?.path ?? null;
 }
 
-/** INB-FR-MMGR / INB-FR-LFYP: the surface that a row opens. */
+/** INB-FR-MMGR / INB-FR-LFYP / INB-FR-XMNU: the surface that a row opens. */
 export function inboxRoute(item: InboxItem, index: HldIndex | null): FactoryRoute | null {
   switch (item.kind) {
     case "run_question":
@@ -72,6 +75,20 @@ export function inboxRoute(item: InboxItem, index: HldIndex | null): FactoryRout
     }
     case "queue_proposal":
       return { kind: "queue_proposal", proposalId: item.proposalRef?.id ?? null };
+    case "follow_up":
+    case "agent_note": {
+      // INB-FR-XMNU: the run tab of the run, with the entry in view.
+      const ref = item.proposalRef;
+      const entry =
+        item.kind === "follow_up" && ref?.kind === "follow_up"
+          ? followUpEntryId(ref.id)
+          : item.kind === "agent_note" && ref?.kind === "note"
+            ? noteEntryId(ref.id)
+            : null;
+      return entry
+        ? { kind: "run", runId: item.runId, view: "run", entry }
+        : { kind: "run", runId: item.runId, view: "run" };
+    }
   }
 }
 

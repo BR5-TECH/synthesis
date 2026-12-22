@@ -48,6 +48,8 @@ AuthorDesk {                                      // bound to one run by the cal
   question_wait_ms: integer,                      // how long an escalation call waits (EAC-FR-QFQT)
   escalate(EscalateToUserArgs) → ToolCall,        // ESU-escalate-to-user-tool.md, the tool form
   read_decisions() → DecisionsView                // RDC-read-decisions-tool.md
+  notify(level, text) → { id } | refusal          // NAT-notify-author-tool.md
+  propose_follow_up(FollowUpArgs) → { id } | refusal   // PFU-propose-follow-up-tool.md
 }
 
 SandboxScope { queue_key: string }   // a stream id, or "worktree:<path>" for a direct run outside a stream
@@ -534,7 +536,7 @@ InteractiveProcess {   // owned by the caller until it ends
 53. **EAC-FR-DWGS** The durable sink receives an activity **only where its kind is a safe kind**: `started`, `message`, `milestone`, `tool_call`, `tool_result`, `command`, `file_change`, `retry`, `usage`, `finished`, `error`, or `diagnostic`. A `finished` activity of the executor channel is delivered after the run ends and before the call is reported as complete (EAC-FR-THUT).
 54. **EAC-FR-IRKZ** An activity of the kind `invocation`, `task`, `reasoning`, or `unrecognized` is **never delivered to a durable sink**. `DurableActivity` has no payload field, so the verbatim event, the serialized task, the generated invocation, and every full tool argument and result stay out of it. The activity sink of EAC-FR-32 still receives every kind unchanged.
 56. **EAC-FR-HRTK** Where the turn kind is `work`, `review`, `merge_work`, or `merge_review` and the launch is a Docker, dev container, or sandbox launch of a CLI vendor, the executor **attaches the served tools**: the milestone tools of `MLT-milestone-tool.md`, bound to one milestone state for this launch alone. A `semantic_rebase` turn, a `pr_maintenance` turn, and a protocol agent turn attach none.
-56. **EAC-FR-KQQR** Where such a launch's request also carries an `author_desk`, the served tools also hold the **author tools** `escalate_to_user` (`ESU-escalate-to-user-tool.md` ESU-FR-PPLP) and `read_decisions` (`RDC-read-decisions-tool.md`), bound to that desk.
+56. **EAC-FR-KQQR** Where such a launch's request also carries an `author_desk`, the served tools also hold the **author tools** `escalate_to_user` (`ESU-escalate-to-user-tool.md` ESU-FR-PPLP), `read_decisions` (`RDC-read-decisions-tool.md`), `notify_author` (`NAT-notify-author-tool.md`), and `propose_follow_up` (`PFU-propose-follow-up-tool.md`), bound to that desk.
 56. **EAC-FR-MGZO** The milestone state of a launch starts as the request's `milestone_seed`, or as an empty list with no `now` where the seed is null. The executor stores no state between launches.
 56. **EAC-FR-SJWU** The milestone tools of a launch are bound to the request's `addressable_ids`, which the caller gives (per `../core/GXD-graduation-execution.md` GXD-FR-HAQW). The executor reads no meaning into an ID.
 56. **EAC-FR-QOWE** Before it creates the container or the process, the executor asks the agent MCP endpoint for a launch grant (per `../core/AME-agent-mcp-endpoint.md` AME-FR-XLJK). Where the endpoint is unavailable, the launch attaches no served tools and no milestone reminder, logs one `WARN` record, and otherwise runs as it would.

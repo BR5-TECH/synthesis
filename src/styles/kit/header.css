@@ -108,6 +108,21 @@
 .picker-or::before, .picker-or::after { content: ""; flex:1; height:1px; background: var(--border-1); }
 .picker-field { display:flex; flex-direction:column; gap:4px; margin-bottom: 8px; }
 .picker-field__label { font-size: var(--fs-ui-xs); color: var(--fg-3); text-transform: uppercase; letter-spacing: var(--ls-caps); font-weight: 600; }
+/* GHA-FR-XHSD: a pasted private key shows as dots. A password input cannot
+   take it, because it drops the line breaks of the key. */
+.github-app__key { -webkit-text-security: disc; resize: none; }
+/* The dialog is taller than the smallest Settings window once an error shows,
+   so its body scrolls, and its title, error, and actions stay in view. */
+.modal.github-app-dialog { display: flex; flex-direction: column; max-height: calc(100vh - 48px); }
+.github-app-dialog > .modal__head,
+.github-app-dialog > .modal__actions,
+.github-app-dialog__error { flex: none; }
+.github-app-dialog > .modal__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.github-app-dialog__error { padding: 8px 16px; }
+.github-app-dialog__error,
+.github-apps__text,
+.github-apps__problems { overflow-wrap: anywhere; }
+.github-app__permissions { margin: 4px 0 0; padding-left: 18px; }
 .picker-radio-row { display:flex; gap:18px; }
 /* AII-FR-QDLW / AII-FR-PMZK: an agentic tab's single per-task section. It is
    closed until the author opens it and sits below both default selectors, and

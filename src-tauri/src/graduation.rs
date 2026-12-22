@@ -71,6 +71,7 @@ mod permissions;
 pub mod plan_updates;
 mod pr_summary;
 pub mod proof;
+mod pull_request_desk;
 mod pull_request_end;
 mod queue;
 mod read_failure;

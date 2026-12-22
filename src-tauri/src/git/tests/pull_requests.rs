@@ -678,3 +678,24 @@ fn no_secret_reaches_a_returned_error_a_payload_or_the_log_buffer() {
     let failed = records_for(buffer, "pull request read failed");
     assert_eq!(failed.len(), 4, "every error path is reported, handled ones included");
 }
+
+// PRT-FR-IUOR: a GraphQL call goes to the GraphQL address of the host with the
+// credential. GitHub reports a refused mutation with the status 200, and that
+// is a failure with its reason.
+#[test]
+fn a_graphql_call_reaches_the_address_of_the_host() {
+    use crate::git::pull_requests::client::{graphql_data, HostedGithubPullRequests};
+    use crate::http::tests::{header_of, json_reply, Loopback};
+    let server = Loopback::serve(vec![json_reply(200, r#"{"data":{"a":1}}"#)]);
+    let client = HostedGithubPullRequests::at(&server.url("/api/v3"), &server.url("/api/graphql"));
+    let answer = client.graphql(SECRET, "mutation x", &json!({ "id": "PR_7" }));
+    assert_eq!(answer, Ok(json!({ "a": 1 })));
+    let seen = server.requests();
+    assert!(seen[0].starts_with("POST /api/graphql "), "{}", seen[0]);
+    assert_eq!(header_of(&seen[0], "authorization"), Some(format!("Bearer {SECRET}")));
+    assert!(seen[0].contains(r#""variables":{"id":"PR_7"}"#), "{}", seen[0]);
+
+    let refused = graphql_data(json!({ "data": null, "errors": [{ "message": "No access" }] }));
+    assert_eq!(refused, Err(GithubWriteFailure::Invalid("No access".into())));
+    assert_eq!(graphql_data(json!({})), Err(GithubWriteFailure::Unreachable));
+}

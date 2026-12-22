@@ -195,6 +195,7 @@ async fn execute<R: tauri::Runtime>(
         steering: None,
         permissions: None,
         author_desk: None,
+        pull_request_desk: None,
         exchange: None,
         // GXD-FR-SHNW / EAC-FR-QYBJ: a stream update is not a graduation run,
         // so it names no sandbox scope and launches through Docker.

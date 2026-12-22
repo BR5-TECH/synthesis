@@ -88,6 +88,7 @@ mod pr_summary_turn;
 mod prompts;
 mod proof_of_delivery;
 mod propose_run;
+mod pull_request_desk;
 mod pull_request_end;
 mod pull_request_state;
 mod pull_request_support;
@@ -487,6 +488,7 @@ struct Seen {
     result_contract: Option<crate::tools::agent_exec::protocol::ResultContract>,
     /// GXD-FR-NCCQ: the question wait of the author desk the dispatch carried.
     question_wait: Option<std::time::Duration>,
+    pull_requests: Option<crate::tools::pull_request_tools::Binding>,
     /// GXD-FR-HAQW: what the turn's milestone items may name.
     addressable_ids: Vec<String>,
 }
@@ -686,6 +688,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
             project_key: project_key.to_string(),
             result_contract: request.task.result_contract,
             question_wait: request.author_desk.as_ref().map(|desk| desk.question_wait()),
+            pull_requests: request.pull_request_desk.as_ref().map(|desk| desk.binding.clone()),
             addressable_ids: request.addressable_ids.clone(),
         });
 

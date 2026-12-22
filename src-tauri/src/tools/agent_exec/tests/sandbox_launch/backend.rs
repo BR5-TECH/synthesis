@@ -63,6 +63,7 @@ fn launch_with(
             steering: None,
             permissions: None,
             author_desk: None,
+            pull_request_desk: None,
             exchange: None,
             sandbox_scope: scope(),
             turn_kind: TurnKind::Work,

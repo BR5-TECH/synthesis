@@ -26,6 +26,7 @@ import type {
   DiscussionTarget,
   ProjectAgent,
   ProjectSkill,
+  GithubAppRecord,
   GithubTokenBinding,
   GithubTokenRecord,
   ProjectAgenticIntegration,
@@ -85,6 +86,33 @@ export const getProjectGithubTokenBinding = () =>
 /** GTS-FR-11: point the open project at a stored token. */
 export const setProjectGithubTokenBinding = (tokenId: string) =>
   invoke<GithubTokenBinding>("set_project_github_token_binding", { tokenId });
+
+// --- GitHub Apps for agents (github_apps.rs) ------------------------------
+
+/** GAC-FR-SUQS: the stored Apps. It makes no network request. */
+export const listGithubApps = () => invoke<GithubAppRecord[]>("list_github_apps");
+
+/**
+ * GAC-FR-IDRH: check the App ID and the key with GitHub, then store them. The
+ * key goes into the keychain, and no command gives it back.
+ */
+export const addGithubApp = (
+  label: string,
+  appId: string,
+  privateKey: string,
+  host: string,
+) => invoke<GithubAppRecord>("add_github_app", { label, appId, privateKey, host });
+
+/** GAC-FR-VLOJ: read the App from GitHub again. */
+export const verifyGithubApp = (id: string) =>
+  invoke<GithubAppRecord>("verify_github_app", { id });
+
+export const renameGithubApp = (id: string, label: string) =>
+  invoke<GithubAppRecord>("rename_github_app", { id, label });
+
+/** GAC-FR-LCZS: remove the key and the record. */
+export const removeGithubApp = (id: string) =>
+  invoke<void>("remove_github_app", { id });
 
 // --- Agentic integrations (agentic.rs) ------------------------------------
 

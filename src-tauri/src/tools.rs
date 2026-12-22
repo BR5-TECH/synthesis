@@ -76,6 +76,7 @@ pub mod propose_new_change;
 pub mod propose_new_draft;
 pub mod propose_plan_changes;
 pub mod propose_prompt_changes;
+pub mod pull_request_tools;
 pub mod read_graduation_file;
 pub mod refusals;
 pub mod request_change_action;

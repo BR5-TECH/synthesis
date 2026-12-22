@@ -256,6 +256,9 @@ sqlite-vec = "0.1.9"
 # by.
 rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12"] }
 rustls-native-certs = "0.8"
+# GAC-FR-ZREH: the RS256 signature of a GitHub App request. It is the crypto
+# library that `rustls` above already links, and it brings no host library.
+ring = "0.17"
 webpki-root-certs = "1"
 # AAP-FR-DTJA: the one HTTP client library of the application's own requests.
 # It is the version `rig-reqwest`, `rmcp`, and `openrouter-rs` use, so the

@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { GITHUB_TOKEN_ERRORS } from "../types";
+import { NEEDED_APP_PERMISSIONS } from "../components/GithubApps";
+import { GITHUB_APP_ERRORS, GITHUB_TOKEN_ERRORS } from "../types";
 
 /**
  * The GitHub typed errors are a cross-process contract kept as two hand-written
@@ -68,5 +69,22 @@ describe("GitHub typed-error parity across the IPC boundary", () => {
           `GITHUB_TOKEN_ERRORS — the UI would render it as a raw slug`,
       ).toBe(true);
     }
+  });
+});
+
+describe("GitHub App typed-error parity across the IPC boundary", () => {
+  it("GAC-FR-TIIW, GHA-FR-TUGA: both sides declare the same codes", () => {
+    const source = readFileSync(resolve(process.cwd(), "src-tauri/src/github_apps.rs"), "utf8");
+    const declared = [...source.matchAll(/pub const ERR_[A-Z_]+: &str = "([^"]+)";/g)];
+    expect(declared.map(([, wire]) => wire).sort()).toEqual(
+      Object.values(GITHUB_APP_ERRORS).slice().sort(),
+    );
+  });
+
+  it("GAC-FR-YBEK, GHA-FR-KMMK: the dialog lists the permissions that the backend checks", () => {
+    const source = readFileSync(resolve(process.cwd(), "src-tauri/src/github_apps.rs"), "utf8");
+    const list = source.split("pub const NEEDED_PERMISSIONS")[1].split(";")[0];
+    const needed = [...list.matchAll(/\("(\w+)", "(\w+)"\)/g)].map(([, name, level]) => `${name}:${level}`);
+    expect(needed).toEqual(NEEDED_APP_PERMISSIONS);
   });
 });

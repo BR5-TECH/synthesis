@@ -105,6 +105,10 @@ fn each_of_the_four_instructions_carries_the_author_block() {
             "Each answer of a `synthesis` tool carries `author_messages_waiting`. Where it \
              is more than 0, call `read_author_messages` and follow the messages before you \
              continue: they come from the author and can change your task.",
+            // GRL-FR-NBEC: the pull request tools.
+            "Where the pull request tools are in your tool set",
+            "The application opens the pull request by itself when the run is complete",
+            "Create one only where the task or the author asks for it",
         ] {
             assert!(block.contains(needed), "{name} author block lacks `{needed}`");
         }

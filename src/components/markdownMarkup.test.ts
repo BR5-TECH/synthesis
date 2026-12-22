@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * HTML comments on the WYSIWYG surface: the parse into breaks, alignment, and
  * chips, the serialisation back, the rendered elements, the toolbar commands,

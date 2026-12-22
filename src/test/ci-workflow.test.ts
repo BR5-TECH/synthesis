@@ -232,8 +232,9 @@ describe("CIP-FR-VRPM, CIP-FR-WKIN: the ui-tests areas", () => {
 
   // The same names, in the same order, as the Vitest projects of
   // CIP-FR-RDCY. A name that is not a project would run no test file.
-  it("CIP-FR-VRPM, CIP-FR-RDCY: is a matrix of the three areas", () => {
+  it("CIP-FR-VRPM, CIP-FR-RDCY: is a matrix of the four areas", () => {
     expect(job().strategy.matrix.area).toEqual([
+      "logic",
       "editor and documents",
       "components",
       "app and state",

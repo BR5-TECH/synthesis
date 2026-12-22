@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Links of a rich surface can be followed (`EDT-editor.md` EDT-FR-YHKG to EDT-FR-QBIE).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "@tiptap/react";

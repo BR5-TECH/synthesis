@@ -24,7 +24,7 @@ env:
 jobs:
   # Verifies src/** — the unit tests of the frontend definition of done in
   # CLAUDE.md. The runner has 2 vCPUs, so Vitest runs 1 worker, and the full
-  # suite takes about 15 min in one job. The matrix runs the 3 areas of the
+  # suite takes about 15 min in one job. The matrix runs the 4 areas of the
   # suite in parallel. Each area is a Vitest project (src/test/testAreas.ts),
   # and its name is in the check name. `ui` runs the other two commands.
   ui-tests:
@@ -34,7 +34,7 @@ jobs:
       # Each area reports its failures, also when a different area fails.
       fail-fast: false
       matrix:
-        area: [editor and documents, components, app and state]
+        area: [logic, editor and documents, components, app and state]
     steps:
       - uses: actions/checkout@v4
 

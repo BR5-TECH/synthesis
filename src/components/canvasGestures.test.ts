@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The wheel and the touchpad over a canvas (`FLO-flow.md` FLO-FR-MGJH,
  * FLO-FR-MFPM, FLO-FR-TFHG; `SMZ-specification-map-zoom.md` SMZ-FR-DLES).

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The words of an apply run at rest on a plan rest
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-FZCN,

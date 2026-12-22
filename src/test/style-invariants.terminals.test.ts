@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /** What the terminal row menu styles must hold, which jsdom cannot see (`TRM-terminals.md`). */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";

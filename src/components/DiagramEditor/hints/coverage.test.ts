@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * EDT-FR-QJJP, EDT-FR-DUSC: the hint sets against the bundled Mermaid version.
  *

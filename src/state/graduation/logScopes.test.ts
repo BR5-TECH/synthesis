@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
 import { makeLogs, makeObservability, makeRun } from "../../test/graduationFixtures";

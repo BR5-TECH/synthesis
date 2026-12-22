@@ -11,6 +11,7 @@ The three layers of the project's automated tests, and the rules that decide whe
 3. **TLR-FR-NJUP** The `ci` nextest profile of `src-tauri/` runs every test that is not ignored, in all three layers.
 4. **TLR-FR-GDWK** A nextest setup script builds the `agentic-cli-mock` executable one time before the tests that launch it, and does not run when the run selects none of them. A test never starts a build. It fails with the build command in its message when the executable is absent.
    - *Why:* Each test is its own process, so each of these tests would start a build and wait for the same lock.
+5. **TLR-FR-UHCA** The test that takes every Markdown document of the repository through the editor and back is an L3 test. It runs only when the `CI` variable is set.
 
 ## Contract surface
 

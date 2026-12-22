@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // The rename and the theme change of a terminal (`TRM-terminals.md`
 // TRM-FR-LIRN, TRM-FR-QXIY, TRM-FR-LNOZ).
 import { beforeEach, describe, expect, it, vi } from "vitest";

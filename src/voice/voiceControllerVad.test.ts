@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * VAD sessions in the controller (`VOM-voice-mode.md`): opening, closing,
  * utterances, the gate, and the surfaces.

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Where an entry of the timeline goes when it is brought into view
  * (`../../../specifications/ui/RTL-run-timeline.md` RTL-FR-PEZC, RTL-FR-NVFD).

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The saved state of the Create a PR window, per head branch
  * (`../../specifications/ui/CPR-create-pull-request.md` CPR-FR-JOIG,

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The stylesheet half of the page width (`EPW-editor-page-width.md`). jsdom
  * loads no stylesheet, so these read the real CSS as text, as

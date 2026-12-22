@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * DPN-FR-AREM: the Documents panel keeps its filter text and the folders the
  * user toggled per project, saves them after a short pause, and restores them

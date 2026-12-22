@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The sentences an update's row and window are both written from
  * (`../../../specifications/ui/WSS-work-stream-selector.md` WSS-FR-GTQL,

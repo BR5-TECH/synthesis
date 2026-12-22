@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Voice mode and the chosen devices (`VOM-voice-mode.md` VOM-FR-GIES,
  * VOM-FR-IQNQ, VOM-FR-EPBL).

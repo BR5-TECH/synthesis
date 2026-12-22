@@ -2,9 +2,8 @@
  * Where a graduation run works
  * (`../../../specifications/ui/GSD-graduation-start-dialog.md` GSD-FR-BZHW).
  *
- * One choice of four: a running stream, a queue that starts after current work
- * (a stream this dialog creates from the active branch), the factory work
- * queue, and the worktree that is active when the author confirms. Each choice
+ * One choice of four: a new stream that this dialog creates from the active
+ * branch, a running stream, the factory work queue, and the worktree that is active when the author confirms. Each choice
  * shows only its own fields.
  *
  * The four are one segmented toggle on one line, with four segments of equal
@@ -31,14 +30,14 @@ export interface DestinationChoiceProps {
   noStream: boolean;
   /** GSD-FR-AGPL: why Work directly is not offered, or null where it is. */
   directDisabledReason?: string | null;
-  /** GSD-FR-RRBM: why After current work is not offered, or null where it is. */
+  /** GSD-FR-RRBM: why New stream is not offered, or null where it is. */
   newDisabledReason?: string | null;
   onChange: (value: Destination, via: DestinationInput) => void;
 }
 
 const CHOICES: Array<{ value: Destination; label: string }> = [
+  { value: "new", label: "New stream" },
   { value: "stream", label: "Running stream" },
-  { value: "new", label: "After current work" },
   { value: "factory", label: "Factory work queue" },
   { value: "direct", label: "Work directly" },
 ];
@@ -143,7 +142,7 @@ export function DestinationChoice({
           );
         })}
       </div>
-      {/* GSD-FR-RRBM: After current work states why it is disabled. */}
+      {/* GSD-FR-RRBM: New stream states why it is disabled. */}
       {newDisabledReason && (
         <p className="t-ui-xs graduation-start__note" data-testid="graduation-new-reason">
           {newDisabledReason}

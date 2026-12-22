@@ -17,7 +17,8 @@
 /* EDT-FR-NKGX, EDT-FR-KMSI: the edges that resize each overlay sit across its
    border, so the overlay does not clip them. */
 .modal.diagram-editor,
-.modal.diagram-viewer { overflow: visible; }
+.modal.diagram-viewer,
+.modal.proof-overlay { overflow: visible; }
 /* EDT-FR-HGAZ: the dialog takes the focus after a press on a part that takes
    no focus. */
 .modal.diagram-overlay:focus { outline: none; }

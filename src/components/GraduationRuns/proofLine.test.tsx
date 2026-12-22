@@ -1,9 +1,10 @@
 /**
  * GRU-FR-DRXO / GRU-FR-UZRE / GRU-FR-GEAT / GRU-FR-IHCV / GRU-FR-YSTV: the
  * proof line of a run, the `proving` state, and the restricted proof viewer.
+ * GRU-FR-BWXD / GRU-FR-WPBK / GRU-FR-OKZJ / GRU-FR-ROBY: the proof overlay.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { invoke } from "@tauri-apps/api/core";
@@ -13,6 +14,8 @@ import { actionsFor, conditionSentence, isWorking, stageDescriptorsFor, stateLab
 import { makeRun } from "../../test/graduationFixtures";
 import { holdsQueue, isAgentWork } from "../../types";
 import { restrictedProofDocument, proofSize, PROOF_CSP } from "../ProofViewer";
+import { resetProofOverlayForTest } from "../../state/proofOverlay";
+import { ProofOverlayHost } from "../ProofOverlay";
 import { missingReason, ProofLine, proofRefusal } from "./proofLine";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -22,6 +25,7 @@ let answers: Record<string, () => Promise<unknown>>;
 
 beforeEach(() => {
   resetLogBufferForTest();
+  resetProofOverlayForTest();
   answers = {};
   invoked.mockReset();
   invoked.mockImplementation((command: string) => {
@@ -96,14 +100,17 @@ describe("ProofLine", () => {
     expect(await screen.findByTestId("graduation-proof-refusal")).toHaveTextContent("Another run holds the queue");
   });
 
-  it("GRU-FR-GEAT: a saved proof shows its size, and Open proof reads read_proof into a sandboxed frame", async () => {
+  it("GRU-FR-GEAT, GRU-FR-BWXD: a saved proof shows its size, and Open proof shows the page of read_proof in the proof overlay, in a sandboxed frame", async () => {
     answers.read_proof = () =>
       Promise.resolve({ path: ".synthesis/proofs/r1.html", html: "<html><head></head><body>Done</body></html>", size: 2048 });
     render(
-      <ProofLine
-        run={makeRun("r1", "completed", { proof: { state: "saved", path: ".synthesis/proofs/r1.html", commit: "c1", size: 2048 } })}
-        onChanged={() => {}}
-      />,
+      <>
+        <ProofLine
+          run={makeRun("r1", "completed", { proof: { state: "saved", path: ".synthesis/proofs/r1.html", commit: "c1", size: 2048 } })}
+          onChanged={() => {}}
+        />
+        <ProofOverlayHost />
+      </>,
     );
     expect(screen.getByTestId("graduation-proof")).toHaveTextContent("Proof of delivery · 2.0 KB");
     await userEvent.click(screen.getByRole("button", { name: "Open proof" }));
@@ -112,15 +119,70 @@ describe("ProofLine", () => {
     expect(frame.getAttribute("sandbox")).toBe("");
     expect(frame.getAttribute("srcdoc")).toContain(PROOF_CSP);
     expect(screen.getByTestId("proof-viewer")).toHaveTextContent("Scripts and network loads are off.");
-    await userEvent.click(screen.getByRole("button", { name: "Close proof" }));
-    expect(screen.queryByTestId("proof-viewer")).toBeNull();
+    const overlay = screen.getByRole("dialog", { name: "Proof of delivery · Run r1" });
+    expect(overlay).toContainElement(frame);
+    expect(overlay).toHaveTextContent("2.0 KB");
+    expect(screen.getByTestId("graduation-proof")).not.toContainElement(frame);
+  });
+
+  it.each([
+    { way: "Escape", shift: false, stop: 0 },
+    { way: "Close", shift: true, stop: 1 },
+  ])("GRU-FR-WPBK, GRU-FR-OKZJ: the overlay keeps the focus on Close and the page, and $way closes it and gives the focus back", async ({ way, shift, stop }) => {
+    answers.read_proof = () => Promise.resolve({ path: "p", html: "<p>Done</p>", size: 10 });
+    render(
+      <>
+        <ProofLine run={makeRun("r1", "completed", { proof: { state: "saved", size: 10 } })} onChanged={() => {}} />
+        <ProofOverlayHost />
+      </>,
+    );
+    const open = screen.getByRole("button", { name: "Open proof" });
+    await userEvent.click(open);
+    const close = await screen.findByRole("button", { name: "Close" });
+    await waitFor(() => expect(close).toHaveFocus());
+    await userEvent.tab({ shift });
+    expect(screen.getByTestId("proof-viewer-frame")).toHaveFocus();
+    // A browser moves Tab out of the frame to the stop beside it.
+    const stops = screen.getByRole("dialog").querySelectorAll<HTMLElement>('span[tabindex="0"]');
+    act(() => stops[stop].focus());
+    expect(close).toHaveFocus();
+    if (way === "Escape") await userEvent.keyboard("{Escape}");
+    else await userEvent.click(close);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(open).toHaveFocus();
+  });
+
+  it.each([
+    { name: "a new line", remount: true },
+    { name: "the same line", remount: false },
+  ])("GRU-FR-ROBY: a page whose read ends after another run is selected opens no overlay, with $name", async ({ remount }) => {
+    let finish: (page: unknown) => void = () => {};
+    answers.read_proof = () => new Promise((resolve) => (finish = resolve));
+    const line = (id: string) => (
+      <>
+        <ProofLine key={remount ? id : "line"} run={makeRun(id, "completed", { proof: { state: "saved", size: 10 } })} onChanged={() => {}} />
+        <ProofOverlayHost />
+      </>
+    );
+    const { rerender } = render(line("r1"));
+    await userEvent.click(screen.getByRole("button", { name: "Open proof" }));
+    rerender(line("r2"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Open proof" })).toBeEnabled());
+    await act(async () => finish({ path: "p", html: "<p>Done</p>", size: 10 }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("GRU-FR-GEAT: a refused read shows its reason in words", async () => {
     answers.read_proof = () => Promise.reject({ code: "proof_not_saved", message: "x" });
-    render(<ProofLine run={makeRun("r1", "completed", { proof: { state: "saved", size: 10 } })} onChanged={() => {}} />);
+    render(
+      <>
+        <ProofLine run={makeRun("r1", "completed", { proof: { state: "saved", size: 10 } })} onChanged={() => {}} />
+        <ProofOverlayHost />
+      </>,
+    );
     await userEvent.click(screen.getByRole("button", { name: "Open proof" }));
     expect(await screen.findByTestId("graduation-proof-refusal")).toHaveTextContent("The proof is not saved.");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 

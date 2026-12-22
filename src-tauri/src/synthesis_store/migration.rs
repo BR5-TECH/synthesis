@@ -22,10 +22,14 @@
 //! 4. `copy`: the moved set goes into the hidden worktree, each file checked
 //!    by its hash;
 //! 5. `commit_store`: one commit on the branch holds the copy;
-//! 6. `remove_from_author_branch`: one commit on the author's branch removes
-//!    the moved paths. The author's other changes are not touched;
-//! 7. `local_ignore`: the local `.synthesis/` folder ignores itself;
-//! 8. `cleanup`: the verified copies leave the content root.
+//! 6. `local_ignore`: the local `.synthesis/` folder ignores itself, unless the
+//!    author's branch tracks its ignore file;
+//! 7. `cleanup`: the verified copies that Git does not track leave the content
+//!    root.
+//!
+//! No step commits on a branch of the author, and no step changes the author's
+//! index or a tracked file (SBM-FR-CSNE). What a branch tracks stays there until
+//! the author asks for its removal ([`super::old_copies`]).
 
 use std::path::{Path, PathBuf};
 
@@ -53,6 +57,9 @@ const JOURNAL_STEP_KEY: &str = "step";
 const JOURNAL_DONE: &str = "done";
 
 /// The steps in order. The journal names the last one that completed.
+///
+/// `remove_from_author_branch` is not run. A journal of another version of the
+/// application can name it, and the resume needs its place (SBM-FR-DUKG).
 const STEPS: [&str; 8] = [
     "rename_refs",
     "create_branch",
@@ -178,11 +185,9 @@ pub fn preflight(input: &Input<'_>) -> Result<(), MigrationBlocker> {
             "Finish or stop it, then try again.",
         ));
     }
-    if input.run_active {
-        return Err(run_active_blocker());
-    }
-    // After the commit on the author's branch, the moved files are untracked
-    // copies that the cleanup step removes. They are not a change to protect.
+    // A journal that names the removal commit (SBM-FR-DUKG) leaves the moved
+    // files as untracked copies that the cleanup step removes. They are not a
+    // change to protect.
     if !journal_reached(input.content, input.journal, "remove_from_author_branch")
         && has_uncommitted_changes(input)
     {
@@ -191,6 +196,9 @@ pub fn preflight(input: &Input<'_>) -> Result<(), MigrationBlocker> {
             "Drafts, notes or settings under .synthesis have uncommitted changes.",
             "Commit or stash the changes under .synthesis, then try again.",
         ));
+    }
+    if input.run_active {
+        return Err(run_active_blocker());
     }
     Ok(())
 }
@@ -253,31 +261,18 @@ pub fn migrate(input: &Input<'_>) -> Result<(), MigrationBlocker> {
     })?;
     complete(input, "commit_store")?;
 
-    begin(input, "Removing the moved files from your branch");
-    remove_from_author_branch(input).map_err(|e| failed(&e))?;
-    complete(input, "remove_from_author_branch")?;
-
     begin(input, "Hiding the local storage folder");
-    repo::ensure_local_ignore(access).map_err(|e| failed(&e))?;
-    write_marker(access).map_err(|e| failed(&e))?;
+    repo::settle_local_files(access, input.author, input.offset, repo::Settle::Replace)
+        .map_err(|e| failed(&e))?;
     complete(input, "local_ignore")?;
 
     begin(input, "Removing the copies from your checkout");
-    cleanup(access, &store, &copied);
+    cleanup(input, &store, &copied).map_err(|e| failed(&e))?;
     complete(input, "cleanup")?;
 
     complete(input, JOURNAL_DONE)?;
     clear_journal(input.content, input.journal);
     Ok(())
-}
-
-/// The marker file that tells the project discovery that a folder is a project
-/// whose configuration lives on the `synthesis` branch.
-pub const MARKER_FILE: &str = ".synthesis/store.toml";
-
-/// Write the marker of a project that stores on the branch.
-pub fn write_marker(content: &RootFs) -> Result<(), String> {
-    content.write_text_atomic(MARKER_FILE, "branch = \"synthesis\"\n").map_err(|e| e.to_string())
 }
 
 /// Name the step that starts, in words, for the author.
@@ -288,6 +283,11 @@ fn begin(input: &Input<'_>, words: &str) {
 /// Record a step that completed. A write that fails stops the migration: the
 /// next open then resumes from the step before it.
 fn complete(input: &Input<'_>, key: &str) -> Result<(), MigrationBlocker> {
+    // A resume runs each step again. It never moves the journal back, because the
+    // place of an earlier run decides what the preflight checks (SBM-FR-DUKG).
+    if key != JOURNAL_DONE && journal_reached(input.content, input.journal, key) {
+        return Ok(());
+    }
     write_journal(input.content, input.journal, key).map_err(|e| failed(&e))
 }
 
@@ -523,59 +523,21 @@ fn copy_entry(
 }
 
 // ---------------------------------------------------------------------------
-// Step 6: remove the moved paths from the author's branch
+// Step 7: clean up
 // ---------------------------------------------------------------------------
 
-/// Make one commit on the author's branch that removes the moved paths, and
-/// drop their entries from the author's index. The author's other staged and
-/// unstaged changes stay as they are.
-pub(in crate::synthesis_store) fn remove_from_author_branch(
-    input: &Input<'_>,
-) -> Result<(), String> {
-    let repo = input.author;
-    let head = repo.head().map_err(|e| e.to_string())?;
-    let commit = head.peel_to_commit().map_err(|e| e.to_string())?;
-    let tree = commit.tree().map_err(|e| e.to_string())?;
-    let mut scratch = git2::Index::new().map_err(|e| e.to_string())?;
-    scratch.read_tree(&tree).map_err(|e| e.to_string())?;
-    let moved: Vec<String> = scratch
-        .iter()
-        .filter_map(|entry| String::from_utf8(entry.path).ok())
-        .filter(|path| is_moved_path(input.offset, path))
-        .collect();
-    if moved.is_empty() {
-        return Ok(());
-    }
-    for path in &moved {
-        scratch.remove_path(Path::new(path)).map_err(|e| e.to_string())?;
-    }
-    let new_tree_id = scratch.write_tree_to(repo).map_err(|e| e.to_string())?;
-    let new_tree = repo.find_tree(new_tree_id).map_err(|e| e.to_string())?;
-    let signature = repo::signature_of(repo)?;
-    repo.commit(
-        Some("HEAD"),
-        &signature,
-        &signature,
-        "synthesis: move drafts, notes and settings to the synthesis branch",
-        &new_tree,
-        &[&commit],
-    )
-    .map_err(|e| e.to_string())?;
-    let mut index = repo.index().map_err(|e| e.to_string())?;
-    for path in &moved {
-        let _ = index.remove_path(Path::new(path));
-    }
-    index.write().map_err(|e| e.to_string())
-}
-
-// ---------------------------------------------------------------------------
-// Step 8: clean up
-// ---------------------------------------------------------------------------
-
-/// Delete each verified copy from the content root. A file that changed after
-/// the copy stays where it is.
-fn cleanup(content: &RootFs, store: &RootFs, copied: &[Copied]) {
+/// Delete each verified copy from the content root. A file that the author's
+/// index holds stays, so the checkout shows no change. A file that changed after
+/// the copy stays too.
+fn cleanup(input: &Input<'_>, store: &RootFs, copied: &[Copied]) -> Result<(), String> {
+    let content = input.content;
+    let mut index = input.author.index().map_err(|e| format!("index: {e}"))?;
+    index.read(false).map_err(|e| format!("index: {e}"))?;
     for entry in copied {
+        let relative = entry.source.strip_prefix(content.path()).unwrap_or(&entry.source);
+        if repo::index_holds(&index, &input.offset.join(relative)) {
+            continue;
+        }
         // The two Git files of the drafts root are written again on the branch
         // by the application, so their bytes may differ from the source.
         let regenerated = entry
@@ -597,6 +559,7 @@ fn cleanup(content: &RootFs, store: &RootFs, copied: &[Copied]) {
         let dir = content.path().join(format!(".synthesis/{item}"));
         remove_empty_dirs(content, &dir);
     }
+    Ok(())
 }
 
 /// Remove a directory tree that holds no file.

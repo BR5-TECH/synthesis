@@ -8,7 +8,9 @@ use tauri::{Listener, Manager};
 
 use super::*;
 use crate::project::ProjectState;
-use crate::synthesis_store::migration::tests::{legacy_world, tracked};
+use crate::synthesis_store::migration::tests::{
+    commit_the_removal, legacy_world, remove_identity, tracked,
+};
 use crate::synthesis_store::repo::{create_orphan_branch, ensure_worktree, local_tip};
 use crate::synthesis_store::tests::{add_bare_remote, init_repo, World};
 use crate::synthesis_store::{journal_path_in, MigrationBlocker};
@@ -16,11 +18,11 @@ use crate::synthesis_store::{journal_path_in, MigrationBlocker};
 const DRAFT: &str = ".synthesis/drafts/Core/1a0773af064-0000-5406e765/draft.toml";
 
 /// A mock application with the project of `world` open.
-struct Opened {
-    app: tauri::App<tauri::test::MockRuntime>,
+pub(crate) struct Opened {
+    pub app: tauri::App<tauri::test::MockRuntime>,
 }
 
-fn open(world: &World) -> Opened {
+pub(crate) fn open(world: &World) -> Opened {
     let app = tauri::test::mock_app();
     let access = crate::fs::FsAccess::builder()
         .allow_root(&world.repo_path)
@@ -36,19 +38,19 @@ fn open(world: &World) -> Opened {
 }
 
 impl Opened {
-    fn project(&self) -> tauri::State<'_, ProjectState> {
+    pub fn project(&self) -> tauri::State<'_, ProjectState> {
         self.app.state::<ProjectState>()
     }
 
-    fn mount(&self, world: &World) {
+    pub fn mount(&self, world: &World) {
         mount_with_base(self.app.handle(), Some(world.base.clone()));
     }
 
-    fn status(&self) -> super::super::status::SynthesisStatus {
+    pub fn status(&self) -> super::super::status::SynthesisStatus {
         self.app.state::<SynthesisState>().status()
     }
 
-    fn stop(&self) {
+    pub fn stop(&self) {
         self.app.state::<SynthesisState>().install_worker(None);
     }
 }
@@ -83,14 +85,12 @@ fn a_journal_after_the_branch_resumes_and_moves_the_drafts() {
     opened.mount(&world);
     opened.stop();
 
-    assert_eq!(
-        tracked(&world.repo(), ".synthesis/"),
-        vec![".synthesis/proofs/run/proof.md".to_string()],
-        "the moved paths left the author's branch"
+    assert!(
+        tracked(&world.repo(), ".synthesis/").contains(&DRAFT.to_string()),
+        "the author's branch is not changed"
     );
     let store_root = opened.project().store_root().expect("the storage root is the worktree");
     assert!(store_root.join(DRAFT).exists(), "the drafts are readable in the storage root");
-    assert!(!world.repo_path.join(DRAFT).exists());
     assert!(!journal_exists(&world));
     assert_eq!(opened.status().migration.state, MigrationPhase::Done);
 }
@@ -115,12 +115,10 @@ fn a_blocked_resume_keeps_the_content_root_as_the_storage_root() {
     assert!(journal_exists(&world), "the journal stays for the next open");
 }
 
-// SBM-FR-XHIC: the interruption came after the commit on the author's branch.
-// The moved files are untracked copies, and the resume removes them.
-#[test]
-fn a_journal_after_the_removal_commit_resumes_and_cleans_up() {
-    let world = legacy_world();
-    stop_after_the_branch(&world);
+/// The state that another version of the application leaves after its removal
+/// commit: the copy is stored and the moved files are untracked.
+fn stop_after_the_removal_commit(world: &World) {
+    stop_after_the_branch(world);
     let primary = world.repo();
     let store_dir = world.store_dir();
     ensure_worktree(world.content.access(), &primary, &store_dir).unwrap();
@@ -128,22 +126,16 @@ fn a_journal_after_the_removal_commit_resumes_and_cleans_up() {
     migration::copy_moved_set(&world.content, &store).unwrap();
     crate::drafts::git_storage::ensure_git_files(&store).unwrap();
     crate::synthesis_store::sync::commit_all(&repo::open_store(&store_dir).unwrap()).unwrap();
-    let journal = journal_path_in(&world.base, &world.repo_path);
-    let noop = |_: &str| {};
-    let renamed = |_: &[(String, String)]| {};
-    let input = Input {
-        content: &world.content,
-        offset: std::path::Path::new(""),
-        primary: &primary,
-        author: &primary,
-        store_dir: &store_dir,
-        journal: &journal,
-        run_active: false,
-        progress: &noop,
-        on_renamed: &renamed,
-    };
-    migration::remove_from_author_branch(&input).unwrap();
-    write_journal(&world, "remove_from_author_branch");
+    commit_the_removal(world);
+    write_journal(world, "remove_from_author_branch");
+}
+
+// SBM-FR-XHIC, SBM-FR-DUKG: the journal names the removal commit.
+// The moved files are untracked copies, and the resume removes them.
+#[test]
+fn a_journal_after_the_removal_commit_resumes_and_cleans_up() {
+    let world = legacy_world();
+    stop_after_the_removal_commit(&world);
     assert!(world.repo_path.join(DRAFT).exists(), "the copy is still in the checkout");
     let opened = open(&world);
 
@@ -154,6 +146,32 @@ fn a_journal_after_the_removal_commit_resumes_and_cleans_up() {
     assert!(opened.project().store_root().is_some());
     assert!(!journal_exists(&world));
     assert_eq!(opened.status().migration.state, MigrationPhase::Done);
+}
+
+// SBM-FR-DUKG: a resume that stops keeps its place, so the next one is not
+// blocked by the untracked copies.
+#[test]
+fn a_resume_after_the_removal_commit_can_stop_and_resume_again() {
+    let world = legacy_world();
+    stop_after_the_removal_commit(&world);
+    // A copy that the store does not hold yet needs a commit, and so an author.
+    world.write(".synthesis/notes/late.md", "late\n");
+    remove_identity(&world);
+    let opened = open(&world);
+    opened.mount(&world);
+    let blocker = opened.status().migration.blocker.expect("blocked");
+    assert_eq!(blocker.code, migration::NO_IDENTITY);
+    let mut config = world.repo().config().unwrap();
+    config.set_str("user.name", "Test Author").unwrap();
+    config.set_str("user.email", "test@example.com").unwrap();
+
+    opened.mount(&world);
+    opened.stop();
+
+    let migration = opened.status().migration;
+    assert_eq!((migration.state, migration.blocker), (MigrationPhase::Done, None));
+    let store_root = opened.project().store_root().expect("the store root is set");
+    assert!(store_root.join(".synthesis/notes/late.md").exists());
 }
 
 // SBM-FR-XHIC: a journal that names `done` is a leftover. It is removed and the
@@ -231,8 +249,8 @@ fn a_request_during_a_mount_is_kept_and_runs_once_after_it() {
 }
 
 // SBM-FR-WQNB, SBM-FR-OTGP, SBM-FR-FMOA: two mounts that start together on a
-// legacy repository move the content once. The author's branch gets one removal
-// commit, the store root is set, and no blocker shows.
+// legacy repository copy the content once. The author's branch does not move, the
+// store root is set, and no blocker shows.
 #[test]
 fn two_mounts_at_once_move_the_drafts_once_and_show_no_blocker() {
     let world = legacy_world();
@@ -254,12 +272,9 @@ fn two_mounts_at_once_move_the_drafts_once_and_show_no_blocker() {
     opened.stop();
 
     let repo = world.repo();
-    let head = repo.head().unwrap().peel_to_commit().unwrap();
-    assert_eq!(head.parent(0).unwrap().id(), before, "one removal commit");
-    assert!(head.message().unwrap_or("").starts_with("synthesis: move"));
+    assert_eq!(repo.head().unwrap().peel_to_commit().unwrap().id(), before);
     let store_root = opened.project().store_root().expect("the store root is set");
     assert!(store_root.join(DRAFT).exists(), "the drafts are in the store root");
-    assert!(!world.repo_path.join(DRAFT).exists());
     let status = opened.status();
     assert_eq!(status.migration.state, MigrationPhase::Done);
     assert!(status.migration.blocker.is_none());
@@ -335,7 +350,6 @@ fn the_mount_gives_the_library_and_the_mcp_servers_the_store_root() {
     opened.stop();
 
     let after = opened.project().require_root().unwrap();
-    assert!(!world.repo_path.join(".synthesis/library.toml").exists(), "the file moved");
     assert!(
         candidates.index(&after).assignments.assignments.contains_key("src/main.rs"),
         "the index of the fresh root resolves the override"

@@ -236,6 +236,7 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
         state.set(self.app, |status| {
             status.migration.state = MigrationPhase::None;
             status.migration.blocker = None;
+            status.migration.old_copies = None;
             status.sync = SyncState {
                 state: SyncPhase::Unavailable,
                 reason: Some(reason.to_string()),
@@ -262,6 +263,7 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
             status.migration.state = MigrationPhase::Blocked;
             status.migration.step = None;
             status.migration.blocker = Some(blocker);
+            status.migration.old_copies = None;
             status.sync = SyncState {
                 state: SyncPhase::Unavailable,
                 reason: Some(
@@ -437,12 +439,12 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
     ) {
         let store_root = super::store_root_in(store_dir, offset);
         let store = content.rerooted(store_root.clone());
-        let prepared = content
-            .access()
-            .create_dir(store.path())
-            .map_err(|e| e.to_string())
-            .and_then(|()| repo::ensure_local_ignore(content))
-            .and_then(|()| migration::write_marker(content))
+        let prepared = repo::ensure_dir(content.access(), store.path())
+            .and_then(|()| {
+                let author =
+                    git2::Repository::discover(content.path()).map_err(|e| repo::git_code(&e))?;
+                repo::settle_local_files(content, &author, offset, repo::Settle::Replace)
+            })
             .and_then(|()| crate::drafts::git_storage::ensure_git_files(&store));
         if let Err(reason) = prepared {
             self.record(
@@ -487,6 +489,7 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
                 ..SyncState::default()
             };
         });
+        super::old_copies::refresh(self.app);
     }
 }
 
@@ -539,4 +542,4 @@ pub fn open_store_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<Pa
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

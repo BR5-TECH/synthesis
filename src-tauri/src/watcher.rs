@@ -310,6 +310,8 @@ pub fn start_watching<R: tauri::Runtime>(
             );
             if changes_count > changed.len() {
                 crate::embeddings::note_root_tip_check(&app_handle);
+                // SBM-FR-HAUC: the code branch can have lost its old copies.
+                crate::synthesis_store::old_copies::note_refs_changed(&app_handle);
             }
             if changes_count > 0 {
                 let _ = app_handle.emit_project(

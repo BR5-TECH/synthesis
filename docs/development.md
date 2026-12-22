@@ -220,7 +220,8 @@ nowhere else.
 
 A locally built vendor image therefore does not become the image the application
 runs. The executor runs the image that the open project names for the vendor in
-`.synthesis/project.toml`, under `[dockerImages.<vendor>]`. It has no fallback to
+`.synthesis/project.toml` of the `synthesis` branch, under
+`[dockerImages.<vendor>]`. It has no fallback to
 a shipped image. A local build runs only when a project names it there.
 
 ### `task tests`
@@ -424,7 +425,7 @@ The repository contains two Claude Code skills for this process, in `.claude/ski
 | `api/` | The OpenAPI description of the server. |
 | `fixtures/` | Test fixtures that the frontend and the backend share. |
 | `docs/` | The architecture and development documentation. |
-| `.synthesis/` | The Synthesis data of this repository. The project uses its own application. |
+| `.synthesis/` | The proofs of delivery of this repository. The project uses its own application, and its drafts, notes, and settings are on the `synthesis` branch. |
 
 ## Recommended IDE setup
 

@@ -162,8 +162,6 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
     run.target_branch = target_branch;
     crate::graduation::logs::initialize(&app, &mut run);
     runs::save_run(&app, &mut run).map_err(&refuse)?;
-    // GSU-FR-RNOM: the run is enqueued, so the graduation-start draft commit is
-    // asked for now and never for a refused start. Nothing waits for it.
     logging::log_info(
         &app,
         &BUFFER,
@@ -176,6 +174,7 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
     );
     events::announce_queue(&app, &run);
     crate::drafts::announce(&app, crate::drafts::DraftChange::to(&draft_id, Vec::new()));
+    crate::synthesis_store::state::share_draft(&app, &draft_id);
     scheduler::dispatch_pending(&app);
     Ok(run)
 }

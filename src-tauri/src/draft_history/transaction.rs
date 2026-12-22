@@ -327,6 +327,8 @@ where
     // produced second — so a surface redrawing on the proposal (which its own
     // command announces after this returns) already holds both.
     drafts::announce(app, drafts::DraftChange::to(draft_id, vec![prompt.clone()]));
+    // SBY-FR-XOMT: the acceptance is a decision, so the draft is shared.
+    crate::synthesis_store::state::share_draft(app, draft_id);
     // DHS-FR-22: one event per entry that became exposed, oldest first — the
     // `Original` this acceptance settled, where it settled one, and then the
     // version it produced.
@@ -594,6 +596,7 @@ where
         Phase::Committed => {
             append_decision(app, store, &journal)?;
             finish(root, &hist, &journal);
+            crate::synthesis_store::state::share_draft(app, draft_id);
             log_recovery(app, "roll_forward", draft_id, &journal, "comment re-appended");
             Ok(Reconciliation::RolledForward {
                 proposal_id: journal.proposal_id.clone(),

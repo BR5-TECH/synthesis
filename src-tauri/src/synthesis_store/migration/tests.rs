@@ -34,10 +34,7 @@ pub(crate) fn legacy_world() -> World {
     world.write(".synthesis/library.toml", "x = 1\n");
     world.write(".synthesis/agents/a.toml", "id = 'a'\n");
     world.write(".synthesis/notes/n.md", "note\n");
-    world.write(
-        ".synthesis/drafts/.gitignore",
-        &format!("{}\n", crate::drafts::git_storage::legacy_history_entry()),
-    );
+    world.write(".synthesis/drafts/.gitignore", "**/history/\n");
     world.write(".synthesis/drafts/Core/1a0773af064-0000-5406e765/draft.toml", "id = 'd1'\n");
     world.write(".synthesis/drafts/Core/1a0773af064-0000-5406e765/files/Prompt.md", "prompt\n");
     world
@@ -147,7 +144,8 @@ fn the_migration_copies_everything_and_changes_nothing_on_the_authors_branch() {
     assert!(world.repo_path.join(".synthesis/project.toml").exists());
     assert!(!world.repo_path.join(private).exists());
     assert_eq!(std::fs::read_to_string(world.store_dir().join(private)).unwrap(), "private\n");
-    // Everything, history included, is on the branch.
+    // Everything is on the branch, except the history, which is in the store
+    // folder alone (SBY-FR-SDKU).
     let store = open_store(&world.store_dir()).unwrap();
     let on_branch = tracked(&store, ".synthesis/");
     for expected in [
@@ -157,7 +155,6 @@ fn the_migration_copies_everything_and_changes_nothing_on_the_authors_branch() {
         ".synthesis/notes/n.md",
         ".synthesis/drafts/Core/1a0773af064-0000-5406e765/draft.toml",
         ".synthesis/drafts/Core/1a0773af064-0000-5406e765/files/Prompt.md",
-        ".synthesis/drafts/Core/1a0773af064-0000-5406e765/history/log.jsonl",
     ] {
         assert!(on_branch.contains(&expected.to_string()), "{expected} is on the branch");
     }
@@ -172,6 +169,9 @@ fn the_migration_copies_everything_and_changes_nothing_on_the_authors_branch() {
             assert_eq!(bytes(&store, path), bytes(&repo, path), "{path}");
         }
     }
+    let history = ".synthesis/drafts/Core/1a0773af064-0000-5406e765/history/log.jsonl";
+    assert!(!on_branch.contains(&history.to_string()));
+    assert!(world.store_dir().join(history).exists());
     // Machine-local data stays local and is not on the branch.
     assert!(!on_branch.iter().any(|path| path.contains("local.toml")));
     assert!(world.repo_path.join(".synthesis/local.toml").exists());
@@ -512,4 +512,34 @@ fn a_missing_git_identity_blocks_the_commit_step_with_an_action_and_loses_nothin
         tracked_now.contains(&".synthesis/project.toml".to_string()),
         "the author's branch is not changed"
     );
+}
+
+// SBM-FR-TGYW: another project of the repository holds unfinished text in the
+// same worktree. The migration of this project does not commit it.
+#[test]
+fn a_migration_does_not_commit_the_held_draft_of_another_project() {
+    use crate::synthesis_store::sync::tests::write_in;
+    let world = World::new();
+    let draft = ".synthesis/drafts/1a0773af064-0000-5406e765";
+    world.write(&format!("apps/two/{draft}/draft.toml"), "two\n");
+    world.commit_all("the second project");
+    let primary = world.repo();
+    let (store_dir, journal) = (world.store_dir(), journal_path_in(&world.base, &world.repo_path));
+    repo::create_orphan_branch(&primary).unwrap();
+    repo::ensure_worktree(world.content.access(), &primary, &store_dir).unwrap();
+    let held = "apps/one/.synthesis/drafts/1a202e764bb-0000-f7386e1a/files/p.md";
+    write_in(&store_dir, held, "unfinished\n");
+    let content = world.content.rerooted(world.repo_path.join("apps/two"));
+    let noop = |_: &str| {};
+    let renamed = |_: &[(String, String)]| {};
+    let mut base = input(&world, &primary, &store_dir, &journal, &noop, &renamed);
+    base.content = &content;
+    base.offset = Path::new("apps/two");
+
+    migrate(&base).expect("migration");
+
+    let stored = tracked(&open_store(&store_dir).unwrap(), "apps/");
+    assert!(stored.contains(&format!("apps/two/{draft}/draft.toml")));
+    assert!(!stored.iter().any(|path| path.starts_with("apps/one")));
+    assert!(store_dir.join(held).exists());
 }

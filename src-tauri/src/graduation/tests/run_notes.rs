@@ -140,7 +140,9 @@ fn a_follow_up_is_dismissed_or_accepted_as_a_draft() {
     let desk = desk(&fx, &run);
     desk.propose_follow_up(follow_up("cache")).unwrap();
     desk.propose_follow_up(follow_up("index")).unwrap();
+    let shares = crate::synthesis_store::tests::ShareLog::install(&fx.app);
     let dismissed = decide(&fx, &run.id, "f1", FollowUpDecision::Dismiss).expect("dismissed");
+    assert!(shares.take().is_empty());
     assert_eq!(dismissed.follow_ups[0].state, FollowUpState::Dismissed);
     assert!(dismissed.follow_ups[0].draft_id.is_none());
     assert!(dismissed.follow_ups[0].decided_at.is_some());
@@ -150,6 +152,8 @@ fn a_follow_up_is_dismissed_or_accepted_as_a_draft() {
     assert_eq!(entry.state, FollowUpState::Accepted);
     assert!(entry.change_request_feature_id.is_none(), "no Factory item");
     let draft_id = entry.draft_id.clone().expect("a draft");
+    // SBY-FR-XOMT: the accepted draft is shared.
+    assert_eq!(shares.take(), [draft_id.as_str()]);
     let access = fx.app.state::<crate::fs::FsAccessState>().get().unwrap();
     let root = crate::fs::RootFs::new(fx.root(), access);
     let record = crate::drafts::draft_record(&root, &draft_id).expect("the draft");

@@ -113,3 +113,19 @@ fn no_new_draft_operation_writes_a_statistics_line_or_holds_a_timer() {
         assert!(!source.contains("tokio::time") && !source.contains("thread::sleep"), "a timer");
     }
 }
+
+// SBY-FR-XOMT: an accepted new draft is shared, and a confirmed decomposition
+// shares the draft that it supersedes.
+#[test]
+fn an_accepted_draft_and_a_superseded_draft_are_shared() {
+    let f = Fixture::new();
+    let shares = crate::synthesis_store::tests::ShareLog::install(&f.handle());
+    let p = f.record("relay-auth", "The auth part.\n", 1, 1).unwrap();
+    assert!(shares.take().is_empty());
+
+    let created = f.decide(&p.id, NewDraftDecision::Accept, None).unwrap().created_draft.unwrap();
+    assert_eq!(shares.take(), [created.id]);
+
+    f.confirm().unwrap();
+    assert_eq!(shares.take(), [f.draft_id.as_str()]);
+}

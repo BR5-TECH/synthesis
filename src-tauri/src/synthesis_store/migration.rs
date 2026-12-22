@@ -252,7 +252,11 @@ pub fn migrate(input: &Input<'_>) -> Result<(), MigrationBlocker> {
     begin(input, "Saving the copy on the synthesis branch");
     let store_repo = repo::open_store(input.store_dir).map_err(|e| failed(&e))?;
     crate::drafts::git_storage::ensure_git_files(&store).map_err(|e| failed(&e))?;
-    super::sync::commit_all(&store_repo).map_err(|reason| {
+    // Another project of this repository can have held drafts in the same
+    // worktree. The author did not share them, so this commit names the drafts of
+    // this project alone.
+    let shares = super::shares::Shares::of_project(input.offset);
+    super::shares::commit_shared(&store_repo, &shares).map_err(|reason| {
         if reason == super::sync::REASON_NO_IDENTITY {
             no_identity_blocker()
         } else {

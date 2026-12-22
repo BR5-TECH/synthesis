@@ -10,6 +10,8 @@
 //!
 //! - [`repo`] makes and finds the branch and the hidden worktree;
 //! - [`status`] holds what the author is told about migration and the push;
+//! - [`shares`] chooses what a commit holds, so that an unfinished draft stays
+//!   on the machine;
 //! - [`sync`] commits and pushes the branch in the background;
 //! - [`migration`] moves the existing `.synthesis` content onto the branch;
 //! - [`old_copies`] counts what the code branch still tracks of the moved
@@ -32,6 +34,7 @@ pub mod migration;
 pub mod mount;
 pub mod old_copies;
 pub mod repo;
+pub mod shares;
 pub mod state;
 pub mod status;
 pub mod sync;
@@ -117,7 +120,7 @@ pub fn store_root_in(store_dir: &Path, offset: &Path) -> PathBuf {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(test)]
 mod routing_tests;

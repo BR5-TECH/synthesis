@@ -81,6 +81,7 @@ where
     let record = drafts::mark_draft_superseded(root, draft_id, marker)
         .map_err(|e| typed_reason(&e).to_string())?;
     drafts::announce_drafts_changed(app, draft_id);
+    crate::synthesis_store::state::share_draft(app, draft_id);
 
     // DCP-FR-QINH: one human comment into the thread of the newest decided
     // proposal. A failed append leaves the confirmation standing.

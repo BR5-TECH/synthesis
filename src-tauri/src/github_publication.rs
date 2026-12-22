@@ -959,6 +959,7 @@ fn settle<R: tauri::Runtime>(
                 },
             );
             announce(app, draft_id);
+            crate::synthesis_store::state::share_draft(app, draft_id);
             Ok(PublicationOutcome::Published { record })
         }
         Ok(recovery) => {

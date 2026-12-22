@@ -74,10 +74,11 @@ pub fn start_graduation<R: tauri::Runtime>(
     // so a run that has emitted nothing still has two readable ones.
     crate::graduation::logs::initialize(&app, &mut run);
     runs::save_run(&app, &mut run)?;
-    // GSU-FR-RNOM: the run is enqueued, so the graduation-start draft commit is
-    // asked for now and never for a refused start. Nothing waits for it.
+    // GSU-FR-RNOM: the run is enqueued, so the share of the draft is asked
+    // for now and never for a refused start. Nothing waits for it.
     events::announce_queue(&app, &run);
     crate::drafts::announce(&app, crate::drafts::DraftChange::to(&draft_id, Vec::new()));
+    crate::synthesis_store::state::share_draft(&app, &draft_id);
     dispatch_pending(&app);
     Ok(run)
 }
@@ -669,6 +670,7 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
         crate::graduation::logs::initialize(&app, &mut run);
         runs::save_run(&app, &mut run)?;
         events::announce_queue(&app, &run);
+        crate::synthesis_store::state::share_draft(&app, &run.input.draft_id);
         dispatch_pending(&app);
         return Ok(run);
     }
@@ -699,6 +701,7 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
     crate::graduation::logs::initialize(&app, &mut run);
     runs::save_run(&app, &mut run)?;
     events::announce_queue(&app, &run);
+    crate::synthesis_store::state::share_draft(&app, &run.input.draft_id);
     dispatch_pending(&app);
     Ok(run)
 }

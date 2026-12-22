@@ -161,3 +161,67 @@ fn a_refused_start_keeps_the_stream_that_stood_before_it() {
     let listed = crate::streams::list_work_streams(fx.app.clone(), Default::default()).unwrap();
     assert!(listed.iter().any(|summary| summary.stream.id == stream.id));
 }
+
+// SBY-FR-XOMT, GSU-FR-RNOM: a direct start and a restart share the draft. A
+// refused start shares nothing.
+#[test]
+fn a_start_and_a_restart_share_the_draft() {
+    let fx = Fixture::new();
+    fx.allow_execution();
+    fx.app.state::<GraduationState>().set_loop_enabled(false);
+    let shares = crate::synthesis_store::tests::ShareLog::install(&fx.app);
+    let draft = fx.committed_draft("direct");
+    assert!(fx.start_direct("no-such-draft").is_err());
+    assert!(shares.take().is_empty());
+
+    let run = fx.start_direct(&draft).expect("a direct run");
+    assert_eq!(shares.take(), [draft.as_str()]);
+
+    crate::graduation::discard_graduation_run(fx.app.clone(), run.id.clone(), Default::default())
+        .unwrap();
+    crate::graduation::restart_graduation_run(
+        fx.app.clone(),
+        run.id,
+        String::new(),
+        StandingWork::Keep,
+        None,
+        Default::default(),
+    )
+    .expect("restarted");
+    assert_eq!(shares.take(), [draft.as_str()]);
+}
+
+// SBY-FR-XOMT, SBY-FR-VNAE: a change of the status shares the draft. A plain
+// save, a creation, and a rename share nothing.
+#[test]
+fn a_status_change_shares_the_draft_and_a_save_does_not() {
+    use crate::drafts;
+    let fx = Fixture::new();
+    let shares = crate::synthesis_store::tests::ShareLog::install(&fx.app);
+    let draft = fx.draft("plain");
+    let root = crate::fs::RootFs::for_root(fx.root());
+    let prompt = drafts::read_draft_prompt(&root, &draft).unwrap().prompt_path;
+    let file = prompt.rsplit('/').next().unwrap().to_string();
+    let (app, id) = (fx.app.clone(), draft.clone());
+    tauri::async_runtime::block_on(async move {
+        let text = "typed\n".to_string();
+        drafts::save_draft_file_contents(id.clone(), file, text, app.clone(), Default::default())
+            .await
+            .expect("saved");
+        drafts::rename_draft(id, "renamed".into(), app.clone(), Default::default())
+            .await
+            .expect("renamed");
+        drafts::create_draft(Some("new".into()), None, app, Default::default())
+            .await
+            .expect("created");
+    });
+    assert!(shares.take().is_empty());
+
+    let (app, id) = (fx.app.clone(), draft.clone());
+    tauri::async_runtime::block_on(async move {
+        drafts::set_draft_status(id, drafts::DraftStatus::Archived, app, Default::default())
+            .await
+            .expect("archived");
+    });
+    assert_eq!(shares.take(), [draft.as_str()]);
+}

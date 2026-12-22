@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use git2::{BranchType, IndexAddOption, Oid, Repository, RepositoryState};
 
 use super::repo::{open_store, signature_of};
+use super::shares::{changes_held, commit_shared, Shares};
 use super::status::{SyncPhase, SyncState};
 use super::BRANCH;
 use crate::log_fields;
@@ -197,6 +198,8 @@ pub enum JoinOutcome {
     Merged,
     /// Git could not merge. The merge state stays in the hidden worktree.
     Conflict,
+    /// The remote changes a draft that is held here. Nothing moved.
+    Waiting,
 }
 
 /// Join `refs/remotes/<remote>/synthesis` into the local branch, in the hidden
@@ -208,7 +211,7 @@ pub enum JoinOutcome {
 /// dirty and the remote changes it, the join fails, and the next tick commits
 /// the file and tries again.
 pub fn join_remote(repo: &Repository, remote_name: &str) -> Result<JoinOutcome, String> {
-    commit_all(repo)?;
+    let pass = commit_shared(repo, &Shares::default())?;
     let theirs = repo
         .find_reference(&format!("refs/remotes/{remote_name}/{BRANCH}"))
         .map_err(|e| format!("remote branch: {e}"))?;
@@ -217,6 +220,9 @@ pub fn join_remote(repo: &Repository, remote_name: &str) -> Result<JoinOutcome, 
     let (analysis, _) = repo.merge_analysis(&[&annotated]).map_err(|e| format!("analysis: {e}"))?;
     if analysis.is_up_to_date() {
         return Ok(JoinOutcome::UpToDate);
+    }
+    if changes_held(repo, annotated.id(), &pass.held).map_err(|e| format!("held drafts: {e}"))? {
+        return Ok(JoinOutcome::Waiting);
     }
     if analysis.is_fast_forward() {
         fast_forward_safely(repo, annotated.id())?;
@@ -278,6 +284,8 @@ pub enum PushEnd {
     Failed(String),
     /// Git could not merge the remote branch. The step waits for the author.
     Conflict,
+    /// The remote changes a held draft. The step waits for a share.
+    Waiting,
 }
 
 /// One push step: push, and when the remote refused for a diverged branch, fetch,
@@ -327,6 +335,7 @@ fn push_attempt(store_dir: &Path, remote_name: &str, token: Option<&str>) -> Pus
     }
     match join_remote(&repo, remote_name) {
         Ok(JoinOutcome::Conflict) => return PushEnd::Conflict,
+        Ok(JoinOutcome::Waiting) => return PushEnd::Waiting,
         Ok(_) => {}
         Err(_) => return PushEnd::Failed("other".to_string()),
     }
@@ -342,6 +351,10 @@ fn push_attempt(store_dir: &Path, remote_name: &str, token: Option<&str>) -> Pus
 pub enum Msg {
     /// A file under the storage root changed.
     Changed,
+    /// Share one draft now.
+    Share(String),
+    /// Share every held draft now.
+    ShareAll,
     /// Try the push now.
     Retry,
     /// End the thread.
@@ -360,6 +373,16 @@ impl Worker {
         let _ = self.sender.send(Msg::Changed);
     }
 
+    /// Commit one draft now, then push. Never blocks and never fails.
+    pub fn share(&self, draft_id: &str) {
+        let _ = self.sender.send(Msg::Share(draft_id.to_string()));
+    }
+
+    /// Commit every held draft now, then push.
+    pub fn share_all(&self) {
+        let _ = self.sender.send(Msg::ShareAll);
+    }
+
     /// Ask for a push now.
     pub fn retry(&self) {
         let _ = self.sender.send(Msg::Retry);
@@ -368,6 +391,15 @@ impl Worker {
     /// End the thread.
     pub fn stop(&self) {
         let _ = self.sender.send(Msg::Stop);
+    }
+}
+
+#[cfg(test)]
+impl Worker {
+    /// A handle with no thread, and the messages that it is sent.
+    pub(crate) fn recording() -> (Worker, mpsc::Receiver<Msg>) {
+        let (sender, receiver) = mpsc::channel();
+        (Worker { sender }, receiver)
     }
 }
 
@@ -405,12 +437,51 @@ fn now_rfc3339() -> String {
     crate::notes::timestamps::now_rfc3339()
 }
 
+/// The state that the thread published last, with the count of held drafts.
+struct Board<H: Host> {
+    host: H,
+    last: SyncState,
+    held: u32,
+}
+
+impl<H: Host> Board<H> {
+    fn publish(&mut self, state: SyncState) {
+        self.last = SyncState { held_drafts: self.held, ..state };
+        self.host.publish(self.last.clone());
+    }
+
+    /// Whether the last state stands until an attempt succeeds (SBY-FR-FBSE).
+    fn waits(&self) -> bool {
+        matches!(self.last.state, SyncPhase::Failed | SyncPhase::Conflict | SyncPhase::Waiting)
+    }
+
+    /// Publish after a pass that owes no push. A state that waits for something
+    /// else stays, and every other state is `synced`.
+    fn publish_idle(&mut self) {
+        let last = self.last.clone();
+        self.publish(if self.waits() {
+            last
+        } else {
+            state_of(SyncPhase::Synced, last.last_attempt_at)
+        });
+    }
+}
+
+fn state_of(state: SyncPhase, last_attempt_at: Option<String>) -> SyncState {
+    SyncState { state, last_attempt_at, ..SyncState::default() }
+}
+
 fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
     let WorkerConfig { store_dir, remote_name, timing } = config;
+    let mut board = Board { host, last: SyncState::default(), held: 0 };
+    let mut shares = Shares::default();
     let mut commit_at: Option<Instant> = None;
     let mut push_at: Option<Instant> = None;
     let mut failures: u32 = 0;
     let mut halted_by_conflict = false;
+    // The first pass always pushes: that step also fetches what the remote
+    // holds (SBY-FR-BGEY).
+    let mut first = true;
     loop {
         let deadline = [commit_at, push_at].into_iter().flatten().min();
         let received = match deadline {
@@ -422,6 +493,14 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
             Ok(Msg::Changed) => {
                 commit_at = Some(Instant::now() + timing.commit_debounce);
             }
+            Ok(Msg::Share(id)) => {
+                shares.add(id);
+                commit_at = Some(Instant::now());
+            }
+            Ok(Msg::ShareAll) => {
+                shares.add_all();
+                commit_at = Some(Instant::now());
+            }
             Ok(Msg::Retry) => {
                 halted_by_conflict = false;
                 failures = 0;
@@ -432,38 +511,53 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
         let now = Instant::now();
         if commit_at.is_some_and(|at| at <= now) {
             commit_at = None;
-            match open_store(&store_dir).and_then(|repo| commit_all(&repo)) {
-                Ok(outcome) => {
-                    if outcome == CommitOutcome::Committed {
-                        host.record(
-                            logging::LogLevel::Debug,
+            match open_store(&store_dir).and_then(|repo| commit_shared(&repo, &shares)) {
+                Ok(pass) => {
+                    shares = Shares::default();
+                    // A pass that commits shows that the merge state ended
+                    // (SBY-FR-NDLS), so the push that it stopped is owed.
+                    if std::mem::take(&mut halted_by_conflict) {
+                        first = true;
+                        board.last = SyncState::default();
+                    }
+                    board.held = u32::try_from(pass.held.len()).unwrap_or(u32::MAX);
+                    let committed = pass.outcome == CommitOutcome::Committed;
+                    if committed {
+                        board.host.record(
+                            logging::LogLevel::Info,
                             "synthesis branch committed",
-                            log_fields! {},
+                            log_fields! { "held_drafts" => board.held },
                         );
                     }
-                    if remote_name.is_some() && !halted_by_conflict {
-                        push_at.get_or_insert(Instant::now() + timing.push_debounce);
+                    if let Some(remote) = remote_name.as_deref().filter(|_| !halted_by_conflict) {
+                        let owed =
+                            push_at.is_none() && (first || pending_of(&store_dir, remote) > 0);
+                        if committed || owed {
+                            push_at = Some(Instant::now() + timing.push_debounce);
+                        }
+                        first = false;
+                        if push_at.is_none() || board.waits() {
+                            board.publish_idle();
+                        }
                     }
                 }
                 Err(reason) if reason == REASON_CONFLICT => {
                     halted_by_conflict = true;
-                    host.publish(conflict_state(&store_dir, remote_name.as_deref()));
+                    board.publish(conflict_state(&store_dir, remote_name.as_deref()));
                     continue;
                 }
                 Err(reason) if reason == REASON_NO_IDENTITY => {
-                    host.publish(SyncState {
-                        state: SyncPhase::Unavailable,
-                        pending_commits: 0,
+                    board.publish(SyncState {
                         reason: Some(REASON_NO_IDENTITY.to_string()),
-                        last_attempt_at: Some(now_rfc3339()),
+                        ..state_of(SyncPhase::Unavailable, Some(now_rfc3339()))
                     });
                     continue;
                 }
                 Err(_) => {
                     failures += 1;
                     commit_at = Some(Instant::now() + timing.backoff(failures));
-                    host.publish(failed_state(&store_dir, remote_name.as_deref(), "other"));
-                    host.record(
+                    board.publish(failed_state(&store_dir, remote_name.as_deref(), "other"));
+                    board.host.record(
                         logging::LogLevel::Warn,
                         "synthesis branch commit failed",
                         log_fields! { "failures" => failures },
@@ -473,11 +567,9 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
             }
         }
         let Some(remote) = remote_name.as_deref() else {
-            host.publish(SyncState {
-                state: SyncPhase::LocalOnly,
-                pending_commits: 0,
+            board.publish(SyncState {
                 reason: Some("no_remote".to_string()),
-                last_attempt_at: Some(now_rfc3339()),
+                ..state_of(SyncPhase::LocalOnly, Some(now_rfc3339()))
             });
             push_at = None;
             continue;
@@ -488,50 +580,54 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
         }
         if push_at.is_some_and(|at| at <= Instant::now()) {
             push_at = None;
-            host.publish(SyncState {
-                state: SyncPhase::Pushing,
+            board.publish(SyncState {
                 pending_commits: pending_of(&store_dir, remote),
-                reason: None,
-                last_attempt_at: Some(now_rfc3339()),
+                ..state_of(SyncPhase::Pushing, Some(now_rfc3339()))
             });
-            let token = host.token();
+            let token = board.host.token();
             match push_step(&store_dir, remote, token.as_deref()) {
                 PushEnd::Synced => {
                     failures = 0;
-                    host.publish(SyncState {
-                        state: SyncPhase::Synced,
-                        pending_commits: 0,
-                        reason: None,
-                        last_attempt_at: Some(now_rfc3339()),
-                    });
+                    board.publish(state_of(SyncPhase::Synced, Some(now_rfc3339())));
                 }
                 PushEnd::Conflict => {
                     halted_by_conflict = true;
-                    host.publish(conflict_state(&store_dir, Some(remote)));
-                    host.record(
+                    board.publish(conflict_state(&store_dir, Some(remote)));
+                    board.host.record(
                         logging::LogLevel::Warn,
                         "synthesis branch has a conflict",
+                        log_fields! {},
+                    );
+                }
+                PushEnd::Waiting => {
+                    failures = 0;
+                    push_at = Some(Instant::now() + timing.retry_max);
+                    board.publish(SyncState {
+                        pending_commits: pending_of(&store_dir, remote),
+                        ..state_of(SyncPhase::Waiting, Some(now_rfc3339()))
+                    });
+                    board.host.record(
+                        logging::LogLevel::Info,
+                        "synthesis branch waits for a share of a held draft",
                         log_fields! {},
                     );
                 }
                 PushEnd::Failed(reason) => {
                     failures += 1;
                     push_at = Some(Instant::now() + timing.backoff(failures));
-                    host.publish(failed_state(&store_dir, Some(remote), &reason));
-                    host.record(
+                    board.publish(failed_state(&store_dir, Some(remote), &reason));
+                    board.host.record(
                         logging::LogLevel::Warn,
                         "synthesis branch push failed",
                         log_fields! { "reason" => reason, "failures" => failures },
                     );
                 }
             }
-        } else if push_at.is_some() {
-            host.publish(SyncState {
-                state: SyncPhase::Pending,
-                pending_commits: pending_of(&store_dir, remote),
-                reason: None,
-                last_attempt_at: None,
-            });
+        } else if push_at.is_some() && !board.waits() {
+            let pending_commits = pending_of(&store_dir, remote);
+            if pending_commits > 0 {
+                board.publish(SyncState { pending_commits, ..state_of(SyncPhase::Pending, None) });
+            }
         }
     }
 }
@@ -542,19 +638,17 @@ fn pending_of(store_dir: &Path, remote: &str) -> u32 {
 
 fn failed_state(store_dir: &Path, remote: Option<&str>, reason: &str) -> SyncState {
     SyncState {
-        state: SyncPhase::Failed,
         pending_commits: remote.map(|name| pending_of(store_dir, name)).unwrap_or(0),
         reason: Some(reason.to_string()),
-        last_attempt_at: Some(now_rfc3339()),
+        ..state_of(SyncPhase::Failed, Some(now_rfc3339()))
     }
 }
 
 fn conflict_state(store_dir: &Path, remote: Option<&str>) -> SyncState {
     SyncState {
-        state: SyncPhase::Conflict,
         pending_commits: remote.map(|name| pending_of(store_dir, name)).unwrap_or(0),
         reason: Some(REASON_CONFLICT.to_string()),
-        last_attempt_at: Some(now_rfc3339()),
+        ..state_of(SyncPhase::Conflict, Some(now_rfc3339()))
     }
 }
 
@@ -562,4 +656,4 @@ fn conflict_state(store_dir: &Path, remote: Option<&str>) -> SyncState {
 pub const DOMAINS: &[Domain] = &[Domain::Backend, Domain::Remote];
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

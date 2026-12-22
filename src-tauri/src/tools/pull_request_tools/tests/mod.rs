@@ -110,7 +110,6 @@ pub(super) fn binding(access: Access) -> Binding {
         own_branch: "feat/one".into(),
         default_base: Some("main".into()),
         access,
-        own_only: true,
     }
 }
 

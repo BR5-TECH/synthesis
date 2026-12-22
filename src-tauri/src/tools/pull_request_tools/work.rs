@@ -137,7 +137,7 @@ impl<'a> Session<'a> {
     /// PRT-FR-JOPI: the pull request, where this launch can write to it.
     fn writable(&self, number: u64) -> Result<Value, Refusal> {
         let pull = self.pull(number)?;
-        if self.desk.binding.own_only && !status::is_of_branch(&pull, self.own_branch()) {
+        if !status::is_of_branch(&pull, self.own_branch()) {
             return Err(Refusal::new(
                 "not_own_pull_request",
                 format!(
@@ -332,8 +332,6 @@ impl<'a> Session<'a> {
     /// PRT-FR-DSMJ.
     fn comment(&self, comment: Comment, trace: &mut Trace) -> Result<Value, Refusal> {
         let number = self.number(comment.number, trace)?;
-        // Read also where every pull request can be written to: the comments
-        // path takes the number of an issue as well.
         self.writable(number)?;
         let path = match comment.reply_to {
             Some(id) => format!("{}/pulls/{number}/comments/{id}/replies", self.path),

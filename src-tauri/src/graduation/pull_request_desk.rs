@@ -42,7 +42,6 @@ pub(crate) fn binding_for<R: tauri::Runtime>(
             TurnKind::Work | TurnKind::MergeWork => Access::Full,
             _ => Access::Read,
         },
-        own_only: true,
     })
 }
 

@@ -56,8 +56,6 @@ pub struct Binding {
     /// `None` is the default branch of the repository.
     pub default_base: Option<String>,
     pub access: Access,
-    /// PRT-FR-JOPI: a write reaches the pull request of the own branch alone.
-    pub own_only: bool,
 }
 
 /// PRT-FR-ZZUX: who a call acts as.

@@ -40,7 +40,7 @@ Five tools that let an agent on a coding-agent CLI work on a pull request: creat
 ### Change
 21. **PRT-FR-IUOR** `update_pull_request` takes at least one of `title`, `body`, and `ready: true`. It replaces the title and the body as given, on the limits of PRT-FR-OSZO. `ready` marks a draft as ready for review, and changes nothing on a pull request that is no draft.
 22. **PRT-FR-DSMJ** `comment_on_pull_request` writes `body`, 1 to 60000 characters that are not all white space, as a comment. With `reply_to`, the id of a review comment, it writes a reply in the thread of that comment.
-23. **PRT-FR-JOPI** `update_pull_request` and `comment_on_pull_request` of a run's launch are refused for a pull request whose head is not the own branch of the same repository. The two read tools take any number.
+23. **PRT-FR-JOPI** `update_pull_request` and `comment_on_pull_request` are refused for a pull request whose head is not the own branch of the same repository. The two read tools take any number.
 24. **PRT-FR-YUIE** `update_pull_request` is refused for a pull request that is not open.
 
 ### Every call

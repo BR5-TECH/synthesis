@@ -74,10 +74,6 @@ fn a_run_writes_to_its_own_pull_request_alone() {
         assert_eq!(done(&world, GET_TOOL, json!({ "number": number }))["number"], number);
     }
     assert!(world.changes().is_empty());
-
-    let free = tools_with(&world, Binding { own_only: false, ..binding(Access::Full) });
-    let written = answer(&free, COMMENT_TOOL, json!({ "number": 8, "body": "a" }));
-    assert!(matches!(written, ToolAnswer::Data(_)));
 }
 
 // PRT-FR-IUOR, PRT-FR-TLUW: GitHub does not let each App end a draft. The agent

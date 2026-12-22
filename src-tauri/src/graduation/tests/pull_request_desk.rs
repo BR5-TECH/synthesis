@@ -26,7 +26,6 @@ fn work_gets_the_full_set_and_review_the_read_set() {
         assert_eq!(desk.own_branch, stream.branch);
         assert_eq!(desk.default_base.as_deref(), Some("release"));
         assert_eq!(desk.project_key, run.project_key);
-        assert!(desk.own_only);
     }
 }
 

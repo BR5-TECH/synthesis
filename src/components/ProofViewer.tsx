@@ -1,3 +1,5 @@
+import type { Ref } from "react";
+
 /**
  * The restricted proof viewer (`MGD-merge-decision.md` MGD-FR-FCUO,
  * `GRU-graduation-runs.md` GRU-FR-GEAT): the proof of delivery of a run in a
@@ -72,6 +74,7 @@ export function ProofViewer({
   html,
   title,
   onLink,
+  frameRef,
 }: {
   html: string;
   title: string;
@@ -81,10 +84,13 @@ export function ProofViewer({
    * the page still runs no script and loads nothing from the network.
    */
   onLink?: (href: string) => void;
+  /** The frame, for a surface that moves the focus to the page. */
+  frameRef?: Ref<HTMLIFrameElement>;
 }) {
   const attach = (frame: HTMLIFrameElement | null) => {
+    if (!onLink) return;
     const doc = frame?.contentDocument;
-    if (!doc || !onLink) return;
+    if (!doc) return;
     doc.addEventListener("click", (event) => {
       const href = linkOfClick(event);
       if (href !== null) onLink(href);
@@ -94,6 +100,7 @@ export function ProofViewer({
     <div className="proof-viewer" data-testid="proof-viewer">
       <p className="proof-viewer__note">This page is agent output. Scripts and network loads are off.</p>
       <iframe
+        ref={frameRef}
         className="proof-viewer__frame"
         title={title}
         sandbox={onLink ? "allow-same-origin" : ""}

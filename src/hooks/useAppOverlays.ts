@@ -13,6 +13,7 @@
  * nothing will ever resolve.
  */
 import { closeExportDialog, setExportDialogOpening } from "../state/exportDialog";
+import { closeProofOverlay, setProofOverlayOpening } from "../state/proofOverlay";
 import { setModalOpening } from "../state/modalOpening";
 import { configureRunRoute } from "../state/graduation/runRoute";
 import { useEffect, useRef, useState } from "react";
@@ -131,6 +132,8 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     setDiagnosticsOpen(false);
     closeDiagramEditor("window");
     closeExportDialog("window");
+    // GRU-FR-ROBY: the proof overlay closes with its window too.
+    closeProofOverlay("window");
   }, [s.screen, s.projectPath]);
 
   /**
@@ -192,6 +195,8 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     closeDiagramEditor("other-overlay");
     // EXD-FR-XNLZ: and the Export dialog.
     closeExportDialog("other-overlay");
+    // GRU-FR-ROBY: and the proof overlay.
+    closeProofOverlay("other-overlay");
   };
 
 
@@ -635,6 +640,8 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     setDiagramEditorOpening(() => openingDiagramEditor.current());
     // EXD-FR-XNLZ / SNV-FR-56: the Export dialog closes every other overlay.
     setExportDialogOpening(() => openingDiagramEditor.current());
+    // GRU-FR-ROBY / SNV-FR-56: the proof overlay closes every other overlay.
+    setProofOverlayOpening(() => openingDiagramEditor.current());
     // MBW-FR-GYVD / SNV-FR-56: the confirmation closes every other overlay.
     setMainBranchWriteOpening(() => openingDiagramEditor.current());
     // EDR-FR-BNWF / SNV-FR-56: the edit redirect choice closes every other overlay.
@@ -644,6 +651,7 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     return () => {
       setDiagramEditorOpening(null);
       setExportDialogOpening(null);
+      setProofOverlayOpening(null);
       setMainBranchWriteOpening(null);
       setEditRedirectOpening(null);
       setModalOpening(null);

@@ -63,14 +63,56 @@ Two shortcuts worth taking:
 Leave the extended mock in place when you're done — it's a shared asset, and the next verification
 starts further along because of it.
 
+## Find the browser
+
+Playwright is in a different place on each kind of machine. Run this first, before you look for it
+anywhere else:
+
+```
+command -v playwright; echo "$PLAYWRIGHT_BROWSERS_PATH"
+```
+
+**Both print a path: use the installed Playwright.** This is the case in the agent images, where
+graduation runs usually work. The image carries Playwright and Chromium (AVI-FR-16), and the
+variable names the folder of the browser. There are no Playwright MCP tools, no npx cache, and no
+`chromium` command on the path, so a search for those finds nothing and proves nothing. Drive the
+browser from an `.mjs` script:
+
+```js
+import { execSync } from "node:child_process";
+const root = execSync("npm root -g").toString().trim();
+const { chromium } = await import(`${root}/playwright/index.mjs`);
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+await page.goto("http://localhost:5199");
+await page.getByText(/acme/).first().click();
+```
+
+Give no `executablePath`: this Playwright and this browser have matching versions. Write the script
+to a temporary folder outside the repository. For one picture of one page, `playwright screenshot --browser chromium <url>
+<file>` is enough. Do not install another Playwright or another browser.
+
+**One of them is empty, or the import fails: use the Playwright MCP tools**, or the npx script of the
+next section. This is the usual case on a developer machine. The `~/.claude/plugins` and
+`~/Library/Caches` paths there are for this case only. A project's own dev container can have
+neither kind of Playwright: then there is no browser, and the next paragraph applies.
+
+**Before you report that there is no browser**, run the command above and try each way that applies.
+The report gives the commands that you ran and their errors. A browser that is missing or does not
+start is a fault of the environment, and it goes to the author as a question. It is not a reason to
+skip the verification.
+
 ## Always headless
+
+The script above already runs headless. The checks of the MCP files and the npx script below are only
+for a machine that uses the MCP tools.
 
 **Drive the browser headless unless the user explicitly asks to watch it.** A verification run is
 machine-checked measurement, not a demo: a window stealing focus interrupts whoever is at the
 keyboard, and nothing about a visible window makes the findings better. Screenshots come back the
 same either way.
 
-Headless is a property of **how the Playwright server was launched**, not a per-call option — an
+With the MCP tools, headless is a property of **how the Playwright server was launched**, not a per-call option — an
 agent already connected to a headed server cannot switch mid-run, and telling it to "run headless"
 achieves nothing. So check before you spawn:
 

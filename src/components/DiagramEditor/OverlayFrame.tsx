@@ -53,6 +53,8 @@ export interface OverlayFrameProps {
    * keeps the focus where it is.
    */
   selectable?: string;
+  /** The Close control, for an overlay that moves the focus to it. */
+  closeRef?: RefObject<HTMLButtonElement | null>;
   /** Controls of the title bar that come before the Close control. */
   controls?: ReactNode;
   /** The Close control or Escape closes the overlay (EDT-FR-SRXG, EDT-FR-ELUJ). */
@@ -74,6 +76,7 @@ export function OverlayFrame({
   scrimTestId,
   home,
   selectable,
+  closeRef: closeButtonRef,
   controls,
   onClose,
   onKeyDown,
@@ -231,6 +234,7 @@ export function OverlayFrame({
           <div className="diagram-overlay__controls">
             {controls}
             <button
+              ref={closeButtonRef}
               type="button"
               className="btn btn--ghost btn--icon btn--sm"
               aria-label="Close"

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The PR summary runs the Create a PR window follows, and the combine of run
  * summaries (`../../specifications/ui/CPR-create-pull-request.md`).

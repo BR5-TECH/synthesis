@@ -181,8 +181,11 @@ fn an_update_with_no_open_proposal_is_refused() {
     assert!(f.proposals().is_empty());
 }
 
-// PDC-FR-UOBH / PDC-FR-DBFT / PDC-FR-SNUK: the entry refusals, each naming the
-// place of the update it is about, and each writing nothing.
+// PDC-FR-UOBH / PDC-FR-DBFT / PDC-FR-SNUK / PDC-FR-VSMM / PDC-FR-15: the entry
+// refusals, each naming the place of the update it is about, and each writing
+// nothing. A change or an added replacement that leaves its text as it is is
+// one of them. A refused update leaves the turn running, so the model can
+// correct the update.
 #[test]
 fn entry_refusals_name_the_place_of_the_update() {
     let (f, first, second) = with_two_changes();
@@ -194,6 +197,19 @@ fn entry_refusals_name_the_place_of_the_update() {
         (vec![ok(), entry("withdraw", Some("nope"), None, None)], UPDATE_NO_SUCH_CHANGE, 2, 2),
         (vec![entry("withdraw", Some(&second), None, None)], UPDATE_CHANGE_SETTLED, 1, 1),
         (vec![ok(), entry("withdraw", Some(&first), None, None)], UPDATE_NAMED_TWICE, 2, 2),
+        (
+            vec![entry("change", Some(&first), Some("original"), Some("original"))],
+            PROPOSAL_NO_CHANGE,
+            1,
+            1,
+        ),
+        (vec![entry("add", None, Some("Spec"), Some("Spec"))], PROPOSAL_NO_CHANGE, 1, 1),
+        (
+            vec![entry("change", Some(&first), Some("not there"), Some("x"))],
+            PROPOSAL_TEXT_NOT_FOUND,
+            1,
+            1,
+        ),
     ];
     let before = f.hunks_of_the_one_proposal();
     let comments = f.discussion().comments.len();
@@ -202,6 +218,7 @@ fn entry_refusals_name_the_place_of_the_update() {
         assert_eq!(refusal, ToolRefusal::InvalidUpdateAt { message, at, of });
         assert!(refusal.to_string().starts_with(&format!("Update {at} of {of}: ")));
         assert!(refusal.retryable());
+        assert!(!f.proposed.load(Ordering::SeqCst), "the turn runs on");
     }
     // PDC-FR-VUTJ: all or nothing.
     assert_eq!(f.hunks_of_the_one_proposal(), before);
@@ -250,16 +267,6 @@ fn a_placement_refusal_names_the_update() {
     // A change of the hunk itself may cover its own text.
     f.call(updating(vec![entry("change", Some(&first), Some("original."), Some("first."))]))
         .expect("a change may widen its own text");
-}
-
-// PDC-FR-VSMM: a change that leaves its text as it is is refused.
-#[test]
-fn a_change_to_the_same_text_is_refused() {
-    let (f, first, _) = with_two_changes();
-    let refusal = f
-        .call(updating(vec![entry("change", Some(&first), Some("original"), Some("original"))]))
-        .expect_err("refused");
-    assert_eq!(refusal, ToolRefusal::InvalidUpdateAt { message: PROPOSAL_NO_CHANGE, at: 1, of: 1 });
 }
 
 // PDC-FR-ZQOH: an update appends a comment, so its rationale needs a spoken part.
@@ -329,25 +336,4 @@ fn an_update_with_another_path_is_refused() {
     call.path = "other.md".into();
     assert_eq!(f.call(call), Err(ToolRefusal::ProposalPathMissing));
     assert_eq!(f.proposals()[0].counts.withdrawn, 0);
-}
-
-// PDC-FR-VSMM: an added replacement that leaves its text as it is is refused
-// as a change is.
-#[test]
-fn an_add_to_the_same_text_is_refused() {
-    let (f, _, _) = with_two_changes();
-    let refusal = f
-        .call(updating(vec![entry("add", None, Some("Spec"), Some("Spec"))]))
-        .expect_err("refused");
-    assert_eq!(refusal, ToolRefusal::InvalidUpdateAt { message: PROPOSAL_NO_CHANGE, at: 1, of: 1 });
-}
-
-// PDC-FR-15: a refused update ends nothing — the turn runs on, so the model
-// can correct the update.
-#[test]
-fn a_refused_update_leaves_the_turn_running() {
-    let (f, first, _) = with_two_changes();
-    f.call(updating(vec![entry("change", Some(&first), Some("not there"), Some("x"))]))
-        .expect_err("refused");
-    assert!(!f.proposed.load(Ordering::SeqCst));
 }

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * EDT-FR-VCOH, EDT-FR-LLBU, EDT-FR-CCBX, EDT-FR-APAL, EDT-FR-EKEZ: inline code
  * in the WYSIWYG surface is auto-paired. A backtick opens a span at once, a

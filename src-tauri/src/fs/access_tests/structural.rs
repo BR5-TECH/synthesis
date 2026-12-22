@@ -81,6 +81,9 @@ fn no_backend_module_reaches_the_filesystem_outside_the_helper() {
         ("git_exchange/test_support.rs", "clear"),
         ("git_exchange/test_support.rs", "link"),
         ("git_exchange/test_support.rs", "absent"),
+        // The path check of the mock CLI that the tests of two modules launch. It
+        // is compiled for tests alone and reads nothing.
+        ("tools/agent_exec/mock_binary.rs", "mock_binary"),
     ];
 
     /// Spellings that reach the filesystem. Path-shaped *method* calls are in

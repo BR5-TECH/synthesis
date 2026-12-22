@@ -154,13 +154,19 @@ fn the_status_names_are_stored_and_repaired_to_unset() {
 }
 
 /// PSS-FR-TXBB: the pending claims are a project-local list; a write carries
-/// every other project-local section through.
+/// every other project-local section through. A claim with no shadow draft yet
+/// stores no draft id, and the wire shape carries it as `null`.
 #[test]
 fn the_pending_claims_are_project_local_and_merge_into_the_store() {
     let (dir, root) = fresh();
     assert!(load_github_pending_claims_from(&root).is_empty(), "a missing list reads as empty");
     save_drafts_panel_state_to(&root, drafts_state(DraftsStatusFilter::Archived, "x", &["UI"]))
         .unwrap();
+
+    let json = serde_json::to_value(claim(4, None)).unwrap();
+    assert_eq!(json["draftId"], serde_json::Value::Null);
+    assert_eq!(json["issueNumber"], 4);
+    assert_eq!(json["claimedAt"], "2026-10-02T09:00:00Z");
 
     let claims = vec![claim(4, None), claim(5, Some("d-5"))];
     save_github_pending_claims_to(&root, &claims).unwrap();
@@ -229,17 +235,4 @@ claimedAt = "2026-10-02T09:00:00Z"
     std::fs::write(dir.path().join(".synthesis/local.toml"), "github_pending_claims = 3\n")
         .unwrap();
     assert!(load_github_pending_claims_from(&root).is_empty());
-}
-
-/// PSS-FR-TXBB: a claim with no shadow draft yet stores no draft id, and the
-/// wire shape carries it as `null`.
-#[test]
-fn a_claim_without_a_draft_round_trips() {
-    let (_dir, root) = fresh();
-    save_github_pending_claims_to(&root, &[claim(4, None)]).unwrap();
-    assert_eq!(load_github_pending_claims_from(&root), vec![claim(4, None)]);
-    let json = serde_json::to_value(claim(4, None)).unwrap();
-    assert_eq!(json["draftId"], serde_json::Value::Null);
-    assert_eq!(json["issueNumber"], 4);
-    assert_eq!(json["claimedAt"], "2026-10-02T09:00:00Z");
 }

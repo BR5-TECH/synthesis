@@ -130,19 +130,23 @@ describe("the raise of an interrupted graduation run", () => {
     );
   });
 
-  it.each(["author_pause", "application_shutdown", "project_changed"] as const)(
-    "GRU-FR-BLSS, NTF-FR-24: a run stopped on %s raises nothing",
-    async (reason) => {
-      run = interrupted(reason);
-      render(<App />);
-      await enterIde();
-      act(() => fireBusEvent("graduation-run-changed", { runId: "r1" }));
-      await waitFor(() => expect(calls("get_graduation_run").length).toBeGreaterThan(0));
-      // The read answered, and nothing was raised on it.
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(posts()).toHaveLength(0);
-    },
-  );
+  it("GRU-FR-BLSS, NTF-FR-24: a run stopped on author_pause, application_shutdown, or project_changed raises nothing", async () => {
+    render(<App />);
+    await enterIde();
+    const stopped = async (runId: string, reason: GraduationInterruptionReason) => {
+      run = { ...interrupted(reason), id: runId };
+      const reads = calls("get_graduation_run").length;
+      act(() => fireBusEvent("graduation-run-changed", { runId }));
+      await waitFor(() => expect(calls("get_graduation_run").length).toBeGreaterThan(reads));
+    };
+    await stopped("r1", "author_pause");
+    await stopped("r2", "application_shutdown");
+    await stopped("r3", "project_changed");
+    // The reads answered: a stop that raises is the first and only thing posted.
+    await stopped("r4", "execution_timeout");
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0].key).toBe("r4:interrupted");
+  });
 });
 
 describe("the raise of a run that stays in its rest", () => {

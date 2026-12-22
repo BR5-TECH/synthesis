@@ -5,12 +5,6 @@
 use super::*;
 use base64::Engine;
 
-fn mtime_gap() {
-    // The refresh reads a file again only when its size or modification time
-    // moved, so a rewrite of the same size needs the clock to tick.
-    std::thread::sleep(std::time::Duration::from_millis(1100));
-}
-
 // DCL-FR-NCBQ: `read_document` returns the current text, name, format, and
 // revision of a Markdown or text document, by id alone.
 #[test]
@@ -189,8 +183,7 @@ fn pdf_text_is_cached_per_revision() {
     assert_eq!(indexed[0].text, Some(Ok("first text".to_string())));
     assert_eq!(docs.collection.extraction_count(), 1, "one extraction for one revision");
 
-    mtime_gap();
-    std::fs::write(&file, "second text!").unwrap();
+    docs.rewrite(&file, "second text!");
     // Without any refresh in between, the next read sees the new content.
     assert_eq!(read(), "second text!");
     assert_eq!(docs.collection.extraction_count(), 2);

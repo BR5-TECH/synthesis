@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * A proposed text drawn in a real editing surface
  * (`../../../specifications/ui/DCR-draft-change-review.md` DCR-FR-02,

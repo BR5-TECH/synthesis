@@ -7,13 +7,6 @@ use super::*;
 // ---- Store: recent projects ----------------------------------------
 
 #[test]
-fn fresh_store_lists_no_recents() {
-    // GSS-FR-01, GSS-FR-05: fresh machine -> empty list (no demo seed).
-    let store = GlobalSettingsStore::in_memory();
-    assert!(store.list_recent_projects().unwrap().is_empty());
-}
-
-#[test]
 fn record_recent_project_is_mru_upsert() {
     // GSS-FR-10: recording an open inserts it most-recent-first; recording
     // an already-present path moves it to the front without duplicating.
@@ -39,27 +32,18 @@ fn record_recent_project_is_mru_upsert() {
 }
 
 #[test]
-fn record_recent_project_preserves_pinned_on_reopen() {
-    let store = GlobalSettingsStore::in_memory();
-    store.replace_recents(vec![entry("alpha", "2026-01-01T00:00:00Z", true, false)]);
-    store.record_recent_project("alpha", "~/dev/alpha").unwrap();
-    let list = store.list_recent_projects().unwrap();
-    assert_eq!(list.len(), 1);
-    assert!(list[0].pinned, "reopening a pinned project keeps it pinned");
-}
-
-#[test]
-fn record_recent_project_clears_stale_missing_flag_on_reopen() {
-    // A pinned entry previously flagged `missing` (its project was gone);
-    // reopening it means it exists again, so `missing` must clear while
-    // `pinned` is preserved.
-    let store = GlobalSettingsStore::in_memory();
-    store.replace_recents(vec![entry("alpha", "2026-01-01T00:00:00Z", true, true)]);
-    store.record_recent_project("alpha", "~/dev/alpha").unwrap();
-    let list = store.list_recent_projects().unwrap();
-    assert_eq!(list.len(), 1);
-    assert!(list[0].pinned, "pinned must be preserved");
-    assert!(!list[0].missing, "reopening a missing project clears the flag");
+fn record_recent_project_keeps_the_pin_and_clears_the_missing_flag_on_reopen() {
+    // Reopening a pinned project keeps it pinned. A project that was flagged
+    // `missing` exists again, so the flag clears.
+    for missing in [false, true] {
+        let store = GlobalSettingsStore::in_memory();
+        store.replace_recents(vec![entry("alpha", "2026-01-01T00:00:00Z", true, missing)]);
+        store.record_recent_project("alpha", "~/dev/alpha").unwrap();
+        let list = store.list_recent_projects().unwrap();
+        assert_eq!(list.len(), 1, "missing: {missing}");
+        assert!(list[0].pinned, "pinned must be preserved, missing: {missing}");
+        assert!(!list[0].missing, "reopening clears the flag, missing: {missing}");
+    }
 }
 
 #[test]
@@ -161,7 +145,8 @@ fn prune_and_cap_applied_through_store_listing() {
 #[test]
 fn store_methods_return_defaults_and_never_panic_on_fresh_store() {
     // GSS-FR-13 posture: every read yields a typed value (defaults) rather
-    // than panicking.
+    // than panicking. GSS-FR-01, GSS-FR-05: a fresh machine has an empty list
+    // of recents, with no demo seed.
     let store = GlobalSettingsStore::in_memory();
     assert_eq!(store.load_app_preferences().unwrap().theme, Theme::System);
     assert!(store.list_recent_projects().unwrap().is_empty());

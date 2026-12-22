@@ -231,8 +231,9 @@ describe("CIP-FR-VRPM, CIP-FR-WKIN: the ui-tests areas", () => {
 
   // The same names, in the same order, as the Vitest projects of
   // CIP-FR-RDCY. A name that is not a project would run no test file.
-  it("CIP-FR-VRPM, CIP-FR-RDCY: is a matrix of the three areas", () => {
+  it("CIP-FR-VRPM, CIP-FR-RDCY: is a matrix of the four areas", () => {
     expect(job().strategy.matrix.area).toEqual([
+      "logic",
       "editor and documents",
       "components",
       "app and state",
@@ -287,9 +288,7 @@ describe("CIP-FR-09 backend system dependencies", () => {
 
   it("installs them before any cargo invocation", () => {
     const script = runScripts("backend");
-    expect(script.indexOf("apt-get install")).toBeLessThan(
-      script.indexOf("cargo check"),
-    );
+    expect(script.indexOf("apt-get install")).toBeLessThan(script.search(/^\s*cargo /m));
   });
 });
 
@@ -482,12 +481,14 @@ describe("CIP-FR-11 ambient git config independence", () => {
 });
 
 describe("CIP-FR-12 backend lane checks", () => {
-  it("runs cargo check then cargo nextest run", () => {
-    const script = runScripts("backend");
-    expect(script.indexOf("cargo check")).toBeGreaterThanOrEqual(0);
-    expect(script.indexOf("cargo nextest run")).toBeGreaterThan(
-      script.indexOf("cargo check"),
-    );
+  it("runs all test layers after Clippy", () => {
+    // Complete lines, so a filter added to the command is a failure.
+    const lines = runScripts("backend")
+      .split("\n")
+      .map((line) => line.trim());
+    const clippy = lines.indexOf("cargo clippy --all-targets -- -D warnings");
+    expect(clippy).toBeGreaterThanOrEqual(0);
+    expect(lines.indexOf("cargo nextest run --profile ci")).toBeGreaterThan(clippy);
   });
 
   // Normalised, so rewriting the value as `./src-tauri` — semantically
@@ -528,6 +529,31 @@ describe("CIP-FR-13 and CIP-FR-20 Rust lane caching", () => {
    */
   it.each(CACHED_LANES)("%s keys its cache on the pin", (lane) => {
     expect(String(cacheStepOf(lane)?.with?.key)).toContain(PIN);
+  });
+});
+
+describe("CIP-FR-JXQD the cache of the backend lane comes from main", () => {
+  const warm = workflowsByFile.get("rust-cache.yml");
+  // A different step, variable, or job id gives a different key or a different
+  // build. Each pull request then compiles every dependency, and no check fails.
+  it("prepares the build with the steps, the variables, and the job id of the lane", () => {
+    expect(triggersOf(warm).push).toEqual({ branches: ["main"] });
+    expect(warm.env).toEqual(workflow.env);
+    const before = stepsOf("backend").slice(
+      0,
+      stepsOf("backend").findIndex((step) => step.name === "Cargo fmt"),
+    );
+    const plain = (steps: Step[]) =>
+      steps.map(({ id, ...step }) =>
+        step.uses?.startsWith("Swatinem/")
+          ? { uses: step.uses, with: { ...step.with, "save-if": undefined } }
+          : { id, ...step },
+      );
+    expect(plain(warm.jobs.backend.steps.slice(0, -1))).toEqual(plain(before));
+  });
+
+  it("only the workflow of main saves it", () => {
+    expect(cacheStepOf("backend")?.with?.["save-if"]).toBe(false);
   });
 });
 
@@ -619,19 +645,18 @@ describe("CIP-FR-MRCZ microsandbox runtime cache", () => {
 });
 
 describe("CIP-FR-19 mock lane checks", () => {
-  it("runs cargo check then cargo nextest run from the mock crate", () => {
+  it("runs cargo nextest run after Clippy from the mock crate", () => {
     const script = runScripts("mock");
-    expect(script.indexOf("cargo check")).toBeGreaterThanOrEqual(0);
-    expect(script.indexOf("cargo nextest run")).toBeGreaterThan(
-      script.indexOf("cargo check"),
-    );
+    const clippy = script.indexOf("cargo clippy");
+    expect(clippy).toBeGreaterThanOrEqual(0);
+    expect(script.indexOf("cargo nextest run")).toBeGreaterThan(clippy);
     expect(workingDirOf("mock")).toBe("tools/agentic-cli-mock");
   });
 
   // The committed lock file is the sole source of dependency versions; without
   // --locked a lock that disagrees with Cargo.toml is regenerated on the runner
   // instead of failing the lane.
-  it.each(["cargo check", "cargo nextest run"])("passes --locked to %s", (command) => {
+  it.each(["cargo clippy", "cargo nextest run"])("passes --locked to %s", (command) => {
     expect(runScripts("mock")).toContain(`${command} --locked`);
   });
 

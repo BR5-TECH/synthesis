@@ -4,7 +4,7 @@
 use serde_json::{json, Value};
 
 use super::model::{parse_valid, EdgeType, Hierarchy, Kind, WaitGraph};
-use super::tests::{codes, doc, edge, item, CANONICAL};
+use super::tests::{codes, doc, edge, item, shared, CANONICAL};
 use super::*;
 
 /// A valid skeleton: milestone m1 > features f1, f2, f3, each with one task
@@ -103,15 +103,12 @@ fn dangling_parents_and_containment_cycles() {
 #[test]
 fn hierarchy_table() {
     let kinds = ["milestone", "epic", "feature", "task", "defect"];
-    let permitted: &[(&str, &[&str])] = &[
-        ("milestone", &["top"]),
-        ("epic", &["top", "milestone"]),
-        ("feature", &["top", "milestone", "epic"]),
-        ("task", &["top", "milestone", "epic", "feature"]),
-        ("defect", &["top", "milestone", "epic", "feature"]),
-    ];
-    for (kind, allowed) in permitted {
-        for container in ["top", "milestone", "epic", "feature"] {
+    let table = shared("parents");
+    assert_eq!(table.iter().map(|row| row["kind"].as_str().unwrap()).collect::<Vec<_>>(), kinds);
+    for row in &table {
+        let kind = row["kind"].as_str().unwrap();
+        let allowed = row["allowed"].as_array().unwrap();
+        for container in ["top"].into_iter().chain(kinds) {
             let mut items = vec![];
             let parent = if container == "top" {
                 None
@@ -121,17 +118,19 @@ fn hierarchy_table() {
             };
             items.push(item("x", kind, parent));
             let report = validate(&doc(Value::Array(items), json!([])));
-            let refused = report
-                .violations
-                .iter()
-                .any(|v| v.code == "invalid_parent_kind" && v.element_id.as_deref() == Some("x"));
-            assert_eq!(refused, !allowed.contains(&container), "{kind} in {container}");
-            if allowed.contains(&container) {
-                assert!(report.valid, "{kind} in {container}: {:?}", report.violations);
-            }
+            let got: Vec<_> =
+                report.violations.iter().map(|v| (v.code, v.element_id.as_deref())).collect();
+            // FGV-FR-13: a leaf holds nothing, so an item in it has no parent.
+            let expected = if allowed.contains(&json!(container)) {
+                vec![]
+            } else if matches!(container, "task" | "defect") {
+                vec![("dangling_parent", Some("x"))]
+            } else {
+                vec![("invalid_parent_kind", Some("x"))]
+            };
+            assert_eq!(got, expected, "{kind} in {container}");
         }
     }
-    assert_eq!(kinds.len(), permitted.len());
 }
 
 /// FGV-FR-YHFX: a kind in a container of its own rank is refused, and the
@@ -171,60 +170,26 @@ fn edges_within_a_lineage() {
     );
 }
 
-/// FGV-FR-PMTY: a direct cycle flags each of its edges.
+/// FGV-FR-PMTY, FGV-FR-10, FGV-FR-11, FGV-FR-KBLT: the plans that the editor's
+/// own cycle check reads too. A cycle flags each of its `blocks` edges and no
+/// other edge, it can run through the hierarchy, and an empty container counts
+/// as a leaf. An edge that another rule refuses is not on a cycle.
 #[test]
-fn direct_dependency_cycle() {
-    let body = plan(json!([
-        edge("e1", "t1", "t2", "blocks"),
-        edge("e2", "t2", "t3", "blocks"),
-        edge("e3", "t3", "t1", "blocks"),
-    ]));
-    assert_eq!(
-        edge_codes(&body),
-        vec![
-            ("dependency_cycle", "e1".into()),
-            ("dependency_cycle", "e2".into()),
-            ("dependency_cycle", "e3".into()),
-        ]
-    );
-}
-
-/// FGV-FR-PMTY: a cycle that runs through the hierarchy. `t1` (in `f1`) blocks
-/// the feature `f2`, and `t2` (in `f2`) blocks the feature `f1`: each task waits
-/// for the other.
-#[test]
-fn dependency_cycle_through_the_hierarchy() {
-    let body = plan(json!([edge("e1", "t1", "f2", "blocks"), edge("e2", "t2", "f1", "blocks")]));
-    assert_eq!(
-        edge_codes(&body),
-        vec![("dependency_cycle", "e1".into()), ("dependency_cycle", "e2".into())]
-    );
-
-    // The same shape that does not close: f1 blocks f2, and t2 blocks t3.
-    let body = plan(json!([edge("e1", "f1", "f2", "blocks"), edge("e2", "t2", "t3", "blocks")]));
-    assert!(validate(&body).valid, "{:?}", validate(&body).violations);
-
-    // A blocks edge out of a container into a sibling's leaf, and back to the
-    // container, closes.
-    let body = plan(json!([edge("e1", "f1", "t2", "blocks"), edge("e2", "t2", "f1", "relates")]));
-    assert!(edge_codes(&body).iter().any(|(c, _)| *c == "duplicate_edge"));
-    let body = plan(json!([edge("e1", "f1", "t2", "blocks"), edge("e2", "f2", "t1", "blocks")]));
-    assert_eq!(
-        edge_codes(&body),
-        vec![("dependency_cycle", "e1".into()), ("dependency_cycle", "e2".into())]
-    );
-}
-
-/// FGV-FR-PMTY: only the edges on the cycle are flagged, not the ones that lead
-/// into it.
-#[test]
-fn only_cycle_edges_are_flagged() {
-    let body = plan(json!([
-        edge("e0", "t3", "t1", "blocks"),
-        edge("e1", "t1", "t2", "blocks"),
-        edge("e2", "t2", "t1", "relates"),
-    ]));
-    assert!(edge_codes(&body).iter().all(|(c, _)| *c != "dependency_cycle"));
+fn the_shared_edge_cases_hold() {
+    let base = shared("plan");
+    for case in shared("edges") {
+        let mut items = base.clone();
+        items.extend(case["items"].as_array().unwrap().iter().cloned());
+        let body = doc(Value::Array(items), case["edges"].clone());
+        let expected: Vec<(&str, String)> = case["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| (e["code"].as_str().unwrap(), e["edgeId"].as_str().unwrap().to_string()))
+            .collect();
+        assert_eq!(edge_codes(&body), expected, "{}", case["name"]);
+        assert_eq!(validate(&body).violations.len(), expected.len(), "{}", case["name"]);
+    }
 }
 
 /// FGV-FR-CTFX.
@@ -301,41 +266,6 @@ fn wait_graph_orders_leaves_through_containers() {
     assert!(graph.cycle_edges().is_empty());
     assert_eq!(hierarchy.leaves_under("m1"), vec!["t1", "t2", "t3"]);
     assert_eq!(hierarchy.ancestors("t1"), vec!["f1", "m1"]);
-}
-
-/// FGV-FR-PMTY: a container that holds no leaf counts as a leaf, so a ring of
-/// empty milestones that block each other is a cycle.
-#[test]
-fn empty_containers_in_a_ring_are_a_cycle() {
-    let body = doc(
-        json!([
-            item("m1", "milestone", None),
-            item("m2", "milestone", None),
-            item("m3", "milestone", None)
-        ]),
-        json!([
-            edge("e1", "m1", "m2", "blocks"),
-            edge("e2", "m2", "m3", "blocks"),
-            edge("e3", "m3", "m1", "blocks")
-        ]),
-    );
-    assert_eq!(
-        edge_codes(&body),
-        vec![
-            ("dependency_cycle", "e1".into()),
-            ("dependency_cycle", "e2".into()),
-            ("dependency_cycle", "e3".into()),
-        ]
-    );
-    let open_chain = doc(
-        json!([
-            item("m1", "milestone", None),
-            item("m2", "milestone", None),
-            item("m3", "milestone", None)
-        ]),
-        json!([edge("e1", "m1", "m2", "blocks"), edge("e2", "m2", "m3", "blocks")]),
-    );
-    assert!(validate(&open_chain).valid);
 }
 
 /// FGV-FR-08 / FGV-FR-01: `deliverable` is no item kind any more, so a

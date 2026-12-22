@@ -32,55 +32,42 @@ fn create_file_impl_creates_an_empty_untyped_file_and_returns_its_node() {
 }
 
 #[test]
-fn create_file_impl_rejects_a_collision_without_truncating_the_existing_file() {
-    // PST-FR-26: a second creation of the same name is a typed error and the
-    // existing content survives — the guard has to precede the atomic write,
-    // which would otherwise replace the file wholesale.
+fn create_file_impl_rejects_a_taken_name_and_leaves_the_entry_as_it_is() {
+    // PST-FR-26: a file or a folder that has the name is a typed error, and its
+    // content stays. The guard has to precede the atomic write, which would
+    // otherwise replace the file wholesale.
     let dir = tempfile::TempDir::new().unwrap();
     let root = &crate::fs::RootFs::for_root(dir.path());
     std::fs::write(root.join("notes.txt"), b"existing content").unwrap();
-
-    let err = create_file_impl(root, None, "notes.txt").unwrap_err();
-
-    assert!(err.contains("already exists"), "unexpected error: {err}");
-    assert_eq!(std::fs::read_to_string(root.join("notes.txt")).unwrap(), "existing content");
-}
-
-#[test]
-fn create_file_impl_rejects_a_name_an_existing_folder_occupies() {
-    // PST-FR-26: a folder occupying the destination name collides just as a
-    // file does, and the folder's contents are untouched.
-    let dir = tempfile::TempDir::new().unwrap();
-    let root = &crate::fs::RootFs::for_root(dir.path());
     std::fs::create_dir_all(root.join("docs")).unwrap();
     std::fs::write(root.join("docs/keep.md"), b"keep").unwrap();
 
-    assert!(create_file_impl(root, None, "docs").is_err());
+    for (name, kept, content) in
+        [("notes.txt", "notes.txt", "existing content"), ("docs", "docs/keep.md", "keep")]
+    {
+        let err = create_file_impl(root, None, name).unwrap_err();
 
-    assert!(root.join("docs").is_dir());
-    assert_eq!(std::fs::read_to_string(root.join("docs/keep.md")).unwrap(), "keep");
+        assert!(err.contains("already exists"), "{name}: unexpected error: {err}");
+        assert_eq!(std::fs::read_to_string(root.join(kept)).unwrap(), content, "{name}");
+    }
 }
 
 #[test]
-fn create_file_impl_accepts_an_extensionless_name_and_a_dotfile_verbatim() {
+fn create_file_impl_uses_the_name_verbatim_at_the_project_root() {
     // PST-FR-26 / NFI-FR-05: the name is the complete basename. No extension
-    // is required, appended, or privileged.
+    // is required, appended, or privileged. An unset location is the project
+    // root.
     let dir = tempfile::TempDir::new().unwrap();
     let root = &crate::fs::RootFs::for_root(dir.path());
 
-    let makefile = create_file_impl(root, None, "Makefile").unwrap();
-    let gitignore = create_file_impl(root, None, ".gitignore").unwrap();
-    let tarball = create_file_impl(root, None, "notes.tar.gz").unwrap();
+    for name in ["Makefile", ".gitignore", "notes.tar.gz", "package.json"] {
+        let node = create_file_impl(root, None, name).unwrap();
 
-    assert!(root.join("Makefile").is_file());
-    assert!(root.join(".gitignore").is_file());
-    assert!(root.join("notes.tar.gz").is_file());
-    assert_eq!(makefile.name, "Makefile");
-    assert_eq!(gitignore.name, ".gitignore");
-    assert_eq!(tarball.name, "notes.tar.gz");
-    // Nothing was appended to any of them.
-    assert!(!root.join("Makefile.md").exists());
-    assert!(!root.join(".gitignore.md").exists());
+        assert!(root.join(name).is_file(), "{name}");
+        assert_eq!(node.name, name);
+        assert_eq!(node.path, name);
+        assert!(!root.join(format!("{name}.md")).exists(), "{name}: nothing was appended");
+    }
 }
 
 #[test]
@@ -112,18 +99,6 @@ fn create_file_impl_rejects_a_location_escaping_the_root() {
     assert!(create_file_impl(root, Some("../evil"), "x.ts").is_err());
 
     assert!(!dir.path().join("evil").exists());
-}
-
-#[test]
-fn create_file_impl_with_no_location_creates_at_the_project_root() {
-    // PST-FR-26: an unset location is the project root.
-    let dir = tempfile::TempDir::new().unwrap();
-    let root = &crate::fs::RootFs::for_root(dir.path());
-
-    let node = create_file_impl(root, None, "package.json").unwrap();
-
-    assert!(root.join("package.json").is_file());
-    assert_eq!(node.path, "package.json");
 }
 
 #[test]

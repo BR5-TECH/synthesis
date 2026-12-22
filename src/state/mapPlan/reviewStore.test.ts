@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The shared review state of the plan proposals of the Map tab
  * (`MPV-map-proposal-review.md` MPV-FR-CZDO, `DBR-delivery-board.md`). The

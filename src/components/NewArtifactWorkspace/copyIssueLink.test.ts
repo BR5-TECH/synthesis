@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The clipboard write of the publication tag's copy part
  * (`../../../specifications/ui/NAW-new-artifact.md` NAW-FR-KVFM, NAW-FR-ZBZH,

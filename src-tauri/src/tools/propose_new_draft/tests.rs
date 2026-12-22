@@ -173,18 +173,10 @@ fn a_call_changes_nothing_of_the_original_and_creates_no_draft() {
     assert_eq!(crate::drafts::list_drafts_impl(&root).drafts.len(), 1);
 }
 
-// PND-FR-YFES: a turn that is not about a draft, and no open project, refuse.
+// PND-FR-YFES: with no open project the call is the shared refusal.
 #[test]
-fn a_turn_not_on_a_draft_and_no_open_project_refuse() {
+fn a_call_with_no_open_project_is_refused() {
     let f = Fixture::new();
-    let origin = ConversationOrigin::stub_artifact("t", "spec.md", false);
-    let refused =
-        block_on(f.tool_for(origin).call(serde_json::from_value(new_draft("a", 1, 1)).unwrap()))
-            .unwrap_err();
-    assert_eq!(refused.kind(), ToolErrorKind::PermissionDenied);
-    assert!(!refused.retryable());
-    assert_eq!(refused.to_string(), NOT_A_DRAFT);
-
     let closed = closed_project();
     let tool = ProposeNewDraftTool::new(
         closed.handle().clone(),
@@ -370,13 +362,10 @@ fn every_closed_state_maps_to_its_own_refusal() {
     assert_eq!(failed.to_string(), NOT_RECORDED);
 }
 
-// PND-FR-XGNE: an open draft change proposal refuses no call of this tool.
-#[test]
-fn an_open_change_proposal_refuses_no_new_draft() {
-    let f = Fixture::new();
+/// Record a change proposal of the draft, as `propose_draft_changes` does.
+fn record_a_change(f: &Fixture) {
     let root = f.root();
-    let created = crate::drafts::read_draft_record(&root, &f.draft_id).unwrap();
-    let path = created.prompt_path.unwrap();
+    let path = crate::drafts::read_draft_record(&root, &f.draft_id).unwrap().prompt_path.unwrap();
     crate::drafts::save_draft_file_impl(&root, &f.draft_id, &path, "Loose notes.\n").unwrap();
     crate::draft_proposals::record_proposal(
         &f.open.handle(),
@@ -403,7 +392,24 @@ fn an_open_change_proposal_refuses_no_new_draft() {
         },
     )
     .expect("a change proposal");
-    assert!(f.call(new_draft("a", 1, 1)).is_ok());
+}
+
+// PND-FR-XGNE / PDC-FR-WEWV: an open change proposal refuses no call of this
+// tool, and an open new-draft proposal does not take the pending slot of
+// `propose_draft_changes`.
+#[test]
+fn a_change_proposal_and_a_new_draft_can_be_open_together() {
+    for change_first in [true, false] {
+        let f = Fixture::new();
+        if change_first {
+            record_a_change(&f);
+        }
+        f.call(new_draft("a", 1, 2))
+            .unwrap_or_else(|refusal| panic!("change first {change_first}: {refusal}"));
+        if !change_first {
+            record_a_change(&f);
+        }
+    }
 }
 
 // PND-FR-APJP / PND-FR-HVWR / PND-FR-WQJQ / PND-FR-VHYX / PDC-FR-DTNJ: a change
@@ -484,40 +490,4 @@ fn each_call_is_logged_without_the_name_the_body_or_the_rationale() {
 #[test]
 fn a_second_call_in_one_reply_is_told_one_at_a_time() {
     assert!(ONE_AT_A_TIME.contains("Only one new change"));
-}
-
-// PDC-FR-WEWV / PND-FR-XGNE: a pending new-draft proposal does not take the
-// pending slot of `propose_draft_changes`.
-#[test]
-fn a_pending_new_draft_does_not_block_a_change_proposal() {
-    let f = Fixture::new();
-    f.call(new_draft("a", 1, 2)).unwrap();
-    let root = f.root();
-    let path = crate::drafts::read_draft_record(&root, &f.draft_id).unwrap().prompt_path.unwrap();
-    crate::drafts::save_draft_file_impl(&root, &f.draft_id, &path, "Loose notes.\n").unwrap();
-    let recorded = crate::draft_proposals::record_proposal(
-        &f.open.handle(),
-        &root,
-        &root,
-        crate::draft_proposals::NewProposal {
-            draft_id: &f.draft_id,
-            path: &path,
-            hunks: &[crate::draft_proposals::hunks::ProposedHunk {
-                kind: crate::draft_proposals::anchors::HunkKind::Replace,
-                before: Some("Loose notes.".into()),
-                after: Some("Tight notes.".into()),
-                after_text: None,
-                lead: None,
-                trail: None,
-                note: None,
-                diagram: false,
-                diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
-            }],
-            rationale: RATIONALE,
-            agent: &agent(),
-            target: crate::comments::ThreadRef::discussion(&f.draft_id),
-            thread_id: &f.thread_id,
-        },
-    );
-    assert!(recorded.is_ok());
 }

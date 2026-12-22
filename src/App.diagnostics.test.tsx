@@ -260,7 +260,7 @@ function invokeCommands(): string[] {
 const diagnosticsDialog = () => screen.queryByRole("dialog", { name: "Diagnostics" });
 
 describe("Diagnostics panel", () => {
-  it("DGN-FR-LJMU, DGN-FR-VFQL, PPK-FR-ZVRY: the Help entry opens the panel over the Project picker and leaves it unchanged", async () => {
+  it("DGN-FR-LJMU, DGN-FR-VFQL, DGN-FR-PDEX, DGN-FR-WGRD, DGN-FR-ENCK, PPK-FR-ZVRY: the Help entry opens one panel over the Project picker and leaves it unchanged, and a panel opened again runs the checks again", async () => {
     render(<App />);
     await screen.findByText("acme");
     const gitUrl = screen.getByPlaceholderText("git@github.com:org/repo.git");
@@ -271,25 +271,33 @@ describe("Diagnostics panel", () => {
     const dialog = await screen.findByRole("dialog", { name: "Diagnostics" });
     expect(dialog.closest(".app")).not.toBeNull();
     expect(await screen.findByText("0.1.0")).toBeInTheDocument();
-    expect(invokeCommands()).toContain("run_diagnostics");
+    const runs = () => invokeCommands().filter((c) => c === "run_diagnostics");
+    expect(runs()).toHaveLength(1);
+
+    // DGN-FR-PDEX: a second activation opens no second panel and runs nothing.
+    await fireMenu("menu:diagnostics");
+    expect(screen.getAllByRole("dialog", { name: "Diagnostics" })).toHaveLength(1);
+    expect(runs()).toHaveLength(1);
+
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(diagnosticsDialog()).toBeNull();
     expect(screen.getByPlaceholderText("git@github.com:org/repo.git")).toHaveValue("https://example.com/repo.git");
+
+    // DGN-FR-ENCK: a panel opened again keeps no earlier result.
+    let finish: (value: unknown) => void = () => {};
+    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) =>
+      cmd === "run_diagnostics" ? new Promise((resolve) => (finish = resolve)) : defaultInvoke(cmd, args),
+    );
+    await fireMenu("menu:diagnostics");
+    expect(await screen.findByText("Running checks…")).toBeInTheDocument();
+    expect(screen.queryByText("0.1.0")).toBeNull();
+    expect(runs()).toHaveLength(2);
+    await act(async () => finish([]));
+    await userEvent.keyboard("{Escape}");
+    expect(diagnosticsDialog()).toBeNull();
   });
 
-  it("DGN-FR-PDEX: a second activation while the panel is open opens no second panel and runs nothing again", async () => {
-    render(<App />);
-    await screen.findByText("acme");
-    await fireMenu("menu:diagnostics");
-    await screen.findByText("0.1.0");
-
-    await fireMenu("menu:diagnostics");
-
-    expect(screen.getAllByRole("dialog", { name: "Diagnostics" })).toHaveLength(1);
-    expect(invokeCommands().filter((c) => c === "run_diagnostics")).toHaveLength(1);
-  });
-
-  it("SNV-FR-MRGA, SNV-FR-56, DGN-FR-VFQL: in the main window, the panel closes another overlay and another overlay closes it", async () => {
+  it("SNV-FR-MRGA, SNV-FR-56, DGN-FR-VFQL, DGN-FR-WGRD: in the main window, the panel closes another overlay, another overlay closes it, and it closes when the project closes", async () => {
     render(<App />);
     await enterIde();
     await fireMenu("menu:new-file");
@@ -302,6 +310,12 @@ describe("Diagnostics panel", () => {
     await fireMenu("menu:about");
     await screen.findByRole("dialog", { name: "About Synthesis" });
     expect(diagnosticsDialog()).toBeNull();
+
+    await fireMenu("menu:diagnostics");
+    await screen.findByRole("dialog", { name: "Diagnostics" });
+    await fireMenu("menu:close-project");
+    await screen.findByText("acme");
+    await waitFor(() => expect(diagnosticsDialog()).toBeNull());
   });
 
   it("DGN-FR-VFQL: while the panel is open a Find activation does nothing to the Editor behind it", async () => {
@@ -314,39 +328,5 @@ describe("Diagnostics panel", () => {
 
     await fireMenu("menu:find");
     expect(screen.queryByTestId("find-panel")).not.toBeInTheDocument();
-  });
-
-  it("DGN-FR-WGRD: the panel closes when the project closes and the picker returns", async () => {
-    render(<App />);
-    await enterIde();
-    await fireMenu("menu:diagnostics");
-    await screen.findByRole("dialog", { name: "Diagnostics" });
-
-    await fireMenu("menu:close-project");
-
-    await screen.findByText("acme");
-    await waitFor(() => expect(diagnosticsDialog()).toBeNull());
-  });
-});
-
-describe("Diagnostics panel lifetime", () => {
-  it("DGN-FR-WGRD, DGN-FR-ENCK: a panel opened again runs the checks again and keeps no earlier result", async () => {
-    render(<App />);
-    await screen.findByText("acme");
-    await fireMenu("menu:diagnostics");
-    await screen.findByText("0.1.0");
-    await userEvent.keyboard("{Escape}");
-    expect(diagnosticsDialog()).toBeNull();
-
-    let finish: (value: unknown) => void = () => {};
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) =>
-      cmd === "run_diagnostics" ? new Promise((resolve) => (finish = resolve)) : defaultInvoke(cmd, args),
-    );
-    await fireMenu("menu:diagnostics");
-
-    expect(await screen.findByText("Running checks…")).toBeInTheDocument();
-    expect(screen.queryByText("0.1.0")).toBeNull();
-    expect(invokeCommands().filter((c) => c === "run_diagnostics")).toHaveLength(2);
-    await act(async () => finish([]));
   });
 });

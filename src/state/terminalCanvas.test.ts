@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // The text size of a terminal over pixel ratio changes, a lost canvas state, and a discarded drawing surface
 // (`TRM-terminals.md` TRM-FR-KZPU, TRM-FR-LXHQ, TRM-FR-LNOZ).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

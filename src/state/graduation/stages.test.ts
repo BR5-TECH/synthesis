@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The pass a surface reports, and the sentence it builds the row around
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-PNVX,

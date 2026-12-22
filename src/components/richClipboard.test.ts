@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The clipboard flavours of a copy or a cut from a WYSIWYG surface
  * (EDT-FR-PAZL to EDT-FR-XTBS).

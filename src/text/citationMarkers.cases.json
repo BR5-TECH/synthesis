@@ -1,0 +1,22 @@
+[
+  {"text": "See this \ue200cite\ue202turn0search1\ue202turn0search2\ue201.", "stripped": "See this."},
+  {"text": "route. \ue200cite\ue202turn0search1\ue202turn0search2\ue201 Next", "stripped": "route. Next"},
+  {"text": "tabs \t \t\ue200cite\ue202turn0search1\ue202turn0search2\ue201!", "stripped": "tabs!"},
+  {"text": "\ue200cite\ue202turn0search1\ue202turn0search2\ue201 leading", "stripped": " leading"},
+  {"text": "kept line\n\ue200cite\ue202turn0search1\ue202turn0search2\ue201", "stripped": "kept line\n"},
+  {"text": "nbsp\u00a0\ue200cite\ue202turn0search1\ue202turn0search2\ue201", "stripped": "nbsp\u00a0"},
+  {"text": "a \ue200cite\ue202turn0search1\ue202turn0search2\ue201 \ue200cite\ue202turn0search1\ue202turn0search2\ue201.", "stripped": "a."},
+  {"text": "\u65e5\u672c\u8a9e \ue200cite\ue202turn0search1\ue202turn0search2\ue201\u3002\ud83d\ude42", "stripped": "\u65e5\u672c\u8a9e\u3002\ud83d\ude42"},
+  {"text": "  \t\ue200cite\ue202turn0search1\ue202turn0search2\ue201", "stripped": ""},
+  {"text": "\ue200cite\ue202turn0search1\ue202turn0search2\ue201", "stripped": ""},
+  {"text": "a \ue200b \ue200c\ue201 d", "stripped": "a b d"},
+  {"text": "a \ue200cite\ue202turn0", "stripped": "a citeturn0"},
+  {"text": "stray\ue201 close", "stripped": "stray close"},
+  {"text": "\ue201first", "stripped": "first"},
+  {"text": "edges \ue1ff\ue2ff\ue300", "stripped": "edges \ue1ff\ue300"},
+  {"text": "x \ue200cite\ue202turn0search1\ue202turn0search2\ue201 y \ue200z", "stripped": "x y z"},
+  {"text": "", "stripped": ""},
+  {"text": "plain prose", "stripped": "plain prose"},
+  {"text": "\u65e5\u672c\u8a9e \ud83d\ude42", "stripped": "\u65e5\u672c\u8a9e \ud83d\ude42"},
+  {"text": "\ue1ff and \ue300", "stripped": "\ue1ff and \ue300"}
+]

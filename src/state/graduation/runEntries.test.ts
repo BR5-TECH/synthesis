@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * INB-FR-XMNU: the entry ids of the agent notes and the follow-ups of a run.
  */

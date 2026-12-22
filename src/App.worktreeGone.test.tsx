@@ -129,29 +129,24 @@ async function openOnLinkedWorktree() {
 }
 
 describe("a gone active worktree", () => {
-  it("WTS-FR-WIFO: a healthy linked worktree raises nothing", async () => {
+  it("WTS-FR-WIFO, WTS-FR-BIOJ, WTS-FR-YKSZ, WTS-FR-FEEK: a healthy worktree raises nothing, coming back to a gone one raises the dialog, a refused Switch shows its error there, and Switch moves to the primary worktree", async () => {
     await openOnLinkedWorktree();
-
     expect(screen.queryByTestId("worktree-gone-dialog")).toBeNull();
-  });
-
-  it("WTS-FR-WIFO, WTS-FR-BIOJ: coming back to the window raises the dialog", async () => {
-    await openOnLinkedWorktree();
 
     await removeAndComeBack();
-
     const dialog = await screen.findByTestId("worktree-gone-dialog");
     expect(dialog).toHaveTextContent("w1");
     expect(screen.getByRole("button", { name: "Switch to main" })).toBeInTheDocument();
-  });
 
-  it("WTS-FR-YKSZ, WTS-FR-FEEK: Switch moves to the primary worktree, and the dialog goes", async () => {
-    await openOnLinkedWorktree();
-    await removeAndComeBack();
-    await screen.findByTestId("worktree-gone-dialog");
-
+    disk.refusal = "not a git repository";
     await userEvent.click(screen.getByTestId("worktree-gone-switch"));
+    expect(await screen.findByTestId("worktree-gone-error")).toHaveTextContent(
+      "not a git repository",
+    );
+    expect(screen.getByTestId("worktree-gone-dialog")).toBeInTheDocument();
 
+    disk.refusal = null;
+    await userEvent.click(screen.getByTestId("worktree-gone-switch"));
     await waitFor(() => expect(screen.queryByTestId("worktree-gone-dialog")).toBeNull());
     expect(called("leave_gone_worktree")).toBe(true);
     expect(called("activate_worktree")).toBe(false);
@@ -167,20 +162,6 @@ describe("a gone active worktree", () => {
     await waitFor(() => expect(called("close_project")).toBe(true));
     await waitFor(() => expect(screen.queryByTestId("worktree-gone-dialog")).toBeNull());
     expect(isActiveRootGone()).toBe(false);
-  });
-
-  it("WTS-FR-YKSZ: a refused leave renders its error in the dialog", async () => {
-    await openOnLinkedWorktree();
-    await removeAndComeBack();
-    await screen.findByTestId("worktree-gone-dialog");
-    disk.refusal = "not a git repository";
-
-    await userEvent.click(screen.getByTestId("worktree-gone-switch"));
-
-    expect(await screen.findByTestId("worktree-gone-error")).toHaveTextContent(
-      "not a git repository",
-    );
-    expect(screen.getByTestId("worktree-gone-dialog")).toBeInTheDocument();
   });
 
   it("WTS-FR-FEEK: Switch on a worktree that came back closes the dialog and leaves nothing", async () => {

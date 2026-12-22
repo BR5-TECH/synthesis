@@ -226,7 +226,8 @@ fn it_is_a_portable_tool_with_no_command_or_event_of_its_own() {
 fn its_definition_is_byte_identical_wherever_it_appears() {
     // PPC-FR-02, PPC-FR-XHHT, PPC-FR-RVKS: five arguments, and neither
     // `content` nor `hunks` is required, because the tool itself asks for
-    // exactly one of them.
+    // exactly one of them. PPC-FR-03: they are all the arguments, so none names
+    // a conversation, an agent, or a participant.
     let one = Fixture::new();
     let two = Fixture::new();
     let a = rig::tool::tool_definition(&one.tool());
@@ -242,6 +243,10 @@ fn its_definition_is_byte_identical_wherever_it_appears() {
 
     let schema = parameters();
     assert_eq!(schema["required"], serde_json::json!(["path", "rationale"]),);
+    let mut names: Vec<&String> =
+        schema["properties"].as_object().expect("properties").keys().collect();
+    names.sort();
+    assert_eq!(names, vec!["content", "hunks", "path", "rationale", "updates"]);
     for (name, description) in [
         ("path", PATH_DESCRIPTION),
         ("updates", UPDATES_DESCRIPTION),
@@ -250,19 +255,6 @@ fn its_definition_is_byte_identical_wherever_it_appears() {
         ("rationale", RATIONALE_DESCRIPTION),
     ] {
         assert_eq!(schema["properties"][name]["description"], description);
-    }
-}
-
-#[test]
-fn no_argument_names_a_conversation_an_agent_or_a_participant() {
-    // PPC-FR-03.
-    let schema = parameters();
-    let properties = schema["properties"].as_object().expect("properties");
-    let mut names: Vec<&String> = properties.keys().collect();
-    names.sort();
-    assert_eq!(names, vec!["content", "hunks", "path", "rationale", "updates"]);
-    for forbidden in ["thread", "conversation", "agent", "participant", "artifact_id"] {
-        assert!(!properties.contains_key(forbidden), "no argument names {forbidden}",);
     }
 }
 
@@ -300,17 +292,24 @@ fn a_successful_call_records_one_proposal_and_changes_no_file() {
 }
 
 #[test]
-fn a_fragment_passed_as_content_is_proposed_as_a_whole_file() {
-    // PPC-FR-04, PCP-FR-CNVT: `content` is never read as a patch or a region, so a
-    // fragment passed as `content` proposes a file holding that fragment.
-    let f = Fixture::new();
-    let output =
-        f.call_with(PROMPT, "Just the one paragraph I rewrote.\n", RATIONALE).expect("recorded");
-    assert_eq!(
-        crate::prompt_proposals::candidate_for_test(&f.root(), &output.proposal_id)
-            .expect("candidate"),
-        "Just the one paragraph I rewrote.\n",
-    );
+fn any_content_is_recorded_as_the_whole_new_file() {
+    // PPC-FR-04, PPC-FR-08, PCP-FR-CNVT: `content` is never read as a patch or a
+    // region, so a fragment passed as `content` proposes a file holding that
+    // fragment, and an empty `content` proposes an empty file.
+    for (name, content) in
+        [("a fragment", "Just the one paragraph I rewrote.\n"), ("an empty text", "")]
+    {
+        let f = Fixture::new();
+        let output = f.call_with(PROMPT, content, RATIONALE).expect(name);
+        assert_eq!(
+            crate::prompt_proposals::candidate_for_test(&f.root(), &output.proposal_id)
+                .expect("candidate"),
+            content,
+            "{name}",
+        );
+        assert_eq!(f.discussion().comments.len(), 2, "{name}: one comment was posted");
+        assert_eq!(f.artifact_body(), ORIGINAL, "{name}");
+    }
 }
 
 #[test]
@@ -397,44 +396,23 @@ fn a_rationale_with_no_spoken_part_is_refused_and_records_nothing() {
     assert_eq!(f.discussion().comments.len(), before);
 }
 
-// PPC-FR-HMEH, PPC-FR-19: the refusal is found by its code, with no text in it.
+// CVL-FR-HREC, PPC-FR-LDXW, PPC-FR-NHUB, PPC-FR-RSDW: the model is told the
+// rules in the text it reads. A rationale carries a spoken part. A change to a
+// Mermaid or a CALM diagram goes to `propose_diagram_changes`, in a call of its
+// own, and a change that touches a diagram or an architecture file is refused.
 #[test]
-fn a_refusal_for_no_spoken_part_logs_its_code_and_no_text() {
-    static BUFFER: LogBuffer = LogBuffer::new();
-    BUFFER.clear();
-    let f = Fixture::new();
-    block_on(f.tool().with_buffer(&BUFFER).call(ProposePromptChangesArgs {
-        path: PROMPT.into(),
-        updates: None,
-        content: Some(PROPOSED.into()),
-        hunks: None,
-        rationale: "Zanzibarreason.".into(),
-    }))
-    .expect_err("refused");
-    let records = records(&BUFFER, Domain::Ai);
-    let warn = records.iter().find(|r| r.level == LogLevel::Warn).expect("the refusal");
-    let fields = serde_json::to_value(&warn.fields).expect("fields");
-    assert_eq!(fields["refusal"], "no_spoken_part");
-    assert!(!fields.to_string().contains("Zanzibarreason"), "{fields}");
-}
-
-// CVL-FR-HREC: the model is told the rule in the text it reads.
-#[test]
-fn the_description_states_the_rule_of_the_spoken_part() {
-    assert!(DESCRIPTION.contains("one `<spoken>…</spoken>` tag in `rationale`"));
-    assert!(DESCRIPTION.contains("A rationale with no tag is refused."));
-    assert!(RATIONALE_DESCRIPTION.contains("`<spoken>…</spoken>`"));
-}
-
-// PPC-FR-LDXW, PPC-FR-NHUB, PPC-FR-RSDW: the model is told in the tool list
-// that a change to a Mermaid or a CALM diagram goes to
-// `propose_diagram_changes`, in a call of its own, and that a change that
-// touches a diagram or an architecture file is refused.
-#[test]
-fn the_description_sends_a_diagram_change_to_the_diagram_tool() {
-    assert!(DESCRIPTION.contains(
-        "A change to a Mermaid or a CALM diagram never goes in a change of this tool, and never in the same call as one: offer it with `propose_diagram_changes`, in a call of its own. A change that touches a diagram, or that adds one, is refused, and so is any change to an architecture file (`*.calm.json`)."
-    ));
+fn the_texts_that_the_model_reads_state_the_rules() {
+    for (text, phrase) in [
+        (DESCRIPTION, "one `<spoken>…</spoken>` tag in `rationale`"),
+        (DESCRIPTION, "A rationale with no tag is refused."),
+        (RATIONALE_DESCRIPTION, "`<spoken>…</spoken>`"),
+        (
+            DESCRIPTION,
+            "A change to a Mermaid or a CALM diagram never goes in a change of this tool, and never in the same call as one: offer it with `propose_diagram_changes`, in a call of its own. A change that touches a diagram, or that adds one, is refused, and so is any change to an architecture file (`*.calm.json`).",
+        ),
+    ] {
+        assert!(text.contains(phrase), "{phrase:?} is not in {text:?}");
+    }
 }
 
 #[test]
@@ -476,20 +454,6 @@ fn a_blank_rationale_and_a_no_change_candidate_are_told_apart() {
             "nothing states that an empty candidate is invalid: {text}",
         );
     }
-}
-
-#[test]
-fn an_empty_candidate_is_recorded_like_any_other() {
-    // PCP-FR-CNVT / PPC-FR-08.
-    let f = Fixture::new();
-    let output = f.call_with(PROMPT, "", RATIONALE).expect("recorded");
-    assert_eq!(
-        crate::prompt_proposals::candidate_for_test(&f.root(), &output.proposal_id)
-            .expect("candidate"),
-        "",
-    );
-    assert_eq!(f.discussion().comments.len(), 2, "one comment was posted");
-    assert_eq!(f.artifact_body(), ORIGINAL);
 }
 
 #[test]

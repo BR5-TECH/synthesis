@@ -161,16 +161,20 @@ afterEach(() => {
 });
 
 describe("GitHub polling in the main window", () => {
-  it("GIT-FR-CVSB: the launch poll runs with the Git panel hidden", async () => {
+  it("GIT-FR-CVSB, NTF-FR-VALU, NTF-FR-JLXL, NTF-FR-24: the launch poll runs with the Git panel hidden, a change with no new issue raises nothing, and new issues raise with the github-ready-tasks key and the bottom/git address", async () => {
     render(<App />);
     await enterIde();
     await waitFor(() => expect(calls("poll_github_ready_tasks")).toHaveLength(1));
     expect(screen.queryByTestId("ready-tasks")).toBeNull();
-  });
 
-  it("NTF-FR-JLXL / NTF-FR-24: new issues raise once with the github-ready-tasks key and the bottom/git address", async () => {
-    render(<App />);
-    await enterIde();
+    // NTF-FR-VALU: the view is read again, so the event was heard.
+    const reads = calls("get_github_polling_state").length;
+    act(() => fireBusEvent("github-polling-changed", { newIssues: [] }));
+    await waitFor(() =>
+      expect(calls("get_github_polling_state").length).toBeGreaterThan(reads),
+    );
+    expect(posts()).toHaveLength(0);
+
     act(() =>
       fireBusEvent("github-polling-changed", {
         newIssues: [
@@ -186,9 +190,18 @@ describe("GitHub polling in the main window", () => {
     expect(posted.payload).toBe(
       mintAddress("~/dev/acme", activeWorktreePath, { kind: "bottom", surface: "git" }),
     );
+
+    // More than three new issues name their count.
+    act(() =>
+      fireBusEvent("github-polling-changed", {
+        newIssues: [1, 2, 3, 4, 5].map((n) => ({ issueNumber: n, title: `T${n}` })),
+      }),
+    );
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts()[1].body).toBe("5 new ready tasks");
   });
 
-  it("NTF-FR-JLXL, NTF-FR-WMBD, NTF-FR-KTRQ: with the main window focused the raise is an Info toast and posts nothing", async () => {
+  it("NTF-FR-JLXL, NTF-FR-WMBD, NTF-FR-KTRQ, NTF-FR-FNXO: with the main window focused the raise is an Info toast and posts nothing, and a click on it opens the Git panel", async () => {
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     render(<App />);
     await enterIde();
@@ -202,34 +215,12 @@ describe("GitHub polling in the main window", () => {
     expect(toast).toHaveAttribute("role", "status");
     expect(toast).toHaveAttribute("data-key", "github-ready-tasks");
     expect(posts()).toHaveLength(0);
-  });
 
-  it("NTF-FR-FNXO: a click on the toast opens the Git panel and the toast goes away", async () => {
-    vi.spyOn(document, "hasFocus").mockReturnValue(true);
-    render(<App />);
-    await enterIde();
-    act(() =>
-      fireBusEvent("github-polling-changed", {
-        newIssues: [{ issueNumber: 42, title: "Add retry" }],
-      }),
-    );
-    await userEvent.click(await screen.findByTestId("notification-toast-target"));
+    await userEvent.click(screen.getByTestId("notification-toast-target"));
     await waitFor(() =>
       expect(screen.queryByTestId("notification-toast")).toBeNull(),
     );
     expect(await screen.findByRole("tab", { name: /Ready tasks/ })).toBeInTheDocument();
-  });
-
-  it("NTF-FR-JLXL: more than three new issues name their count", async () => {
-    render(<App />);
-    await enterIde();
-    act(() =>
-      fireBusEvent("github-polling-changed", {
-        newIssues: [1, 2, 3, 4, 5].map((n) => ({ issueNumber: n, title: `T${n}` })),
-      }),
-    );
-    await waitFor(() => expect(posts()).toHaveLength(1));
-    expect(posts()[0].body).toBe("5 new ready tasks");
   });
 
   it("GIT-FR-AKYZ, NTF-FR-UZGZ, NTF-FR-RNGG, NTF-FR-24: a configuration that becomes invalid raises one Error under its key, addressed to the section, and naming the missing status and the Project", async () => {
@@ -313,17 +304,6 @@ describe("GitHub polling in the main window", () => {
     await waitFor(() => expect(screen.queryByTestId("notification-toast")).toBeNull());
   });
 
-  it("NTF-FR-VALU: a change with no new issue raises nothing", async () => {
-    render(<App />);
-    await enterIde();
-    act(() => fireBusEvent("github-polling-changed", { newIssues: [] }));
-    // The view is re-read, so the event was heard.
-    await waitFor(() =>
-      expect(calls("get_github_polling_state").length).toBeGreaterThan(1),
-    );
-    expect(posts()).toHaveLength(0);
-  });
-
   it("GIT-FR-NQTZ / GSD-FR-QMTF: Claim and implement opens the shell's start dialog, then acknowledges", async () => {
     render(<App />);
     await enterIde();
@@ -355,7 +335,7 @@ describe("GitHub polling in the main window", () => {
     expect(after).not.toContain("claim_github_task");
   });
 
-  it("NTF-FR-JLXL: two polls with new issues raise twice under one key, and one raise per event with the Git panel open", async () => {
+  it("NTF-FR-JLXL: polls with new issues raise one time per event under one key, also with the Git panel open", async () => {
     render(<App />);
     await enterIde();
     // The Ready tasks section mounted too, so a second subscriber would show.
@@ -375,16 +355,19 @@ describe("GitHub polling in the main window", () => {
       }),
     );
     await waitFor(() => expect(posts()).toHaveLength(2));
-    // Let any late duplicate land before counting.
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
-    expect(posts()).toHaveLength(2);
+    // A third raise comes after any late duplicate of the first two.
+    act(() =>
+      fireBusEvent("github-polling-changed", {
+        newIssues: [{ issueNumber: 51, title: "Cache it" }],
+      }),
+    );
+    await waitFor(() => expect(posts().some((p) => p.body === "Cache it")).toBe(true));
     expect(posts().map((p) => p.key)).toEqual([
       "github-ready-tasks",
       "github-ready-tasks",
+      "github-ready-tasks",
     ]);
-    expect(posts().map((p) => p.body)).toEqual(["Add retry", "Fix login"]);
+    expect(posts().map((p) => p.body)).toEqual(["Add retry", "Fix login", "Cache it"]);
   });
 
   it("GIT-FR-FTHT / GSD-FR-LXAF: a shadow draft's dialog asks the same questions; cancel or a refused start keeps the row and its Graduate", async () => {

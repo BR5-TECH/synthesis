@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /** What the voice styles must hold, which jsdom cannot see (`VOM-voice-mode.md`). */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";

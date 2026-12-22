@@ -155,47 +155,73 @@ fn a_repeated_text_is_refused_with_its_place_and_the_correction() {
     }
 }
 
-// PPC-FR-DLHS: an empty list, text not found, overlapping hunks, and a context
-// over its bound are each refused, name the place where there is one, and
-// record nothing.
+// PPC-FR-DLHS, PPC-FR-KWQB, PPC-FR-08: an empty list, text not found,
+// overlapping hunks, a `lead`, a `trail`, or both over 200 characters, and
+// hunks that change nothing are each their own refusal. A refusal names its
+// place where there is one, tells the model which context to shorten, and
+// records nothing.
 #[test]
 fn each_hunk_refusal_names_its_place_and_records_nothing() {
     let f = Fixture::new();
     let long = "x".repeat(201);
+    let first = || hunk("# Review", "# Read");
+    let long_lead = with_lead(hunk("The original", "An"), &long);
+    let long_trail = with_trail(hunk("The original", "An"), &long);
+    let long_both = with_trail(long_lead.clone(), &long);
+    let second_of_two = |message| ToolRefusal::InvalidArgumentsAt { message, at: 2, of: 2 };
     let cases = vec![
-        (Vec::new(), ToolRefusal::InvalidArguments(PROPOSAL_NO_HUNKS)),
+        ("no hunk", Vec::new(), ToolRefusal::InvalidArguments(PROPOSAL_NO_HUNKS), ""),
         (
-            vec![hunk("# Review", "# Read"), hunk("Not in the file.", "x")],
-            ToolRefusal::InvalidArgumentsAt { message: PROPOSAL_TEXT_NOT_FOUND, at: 2, of: 2 },
+            "text not found",
+            vec![first(), hunk("Not in the file.", "x")],
+            second_of_two(PROPOSAL_TEXT_NOT_FOUND),
+            "Edit 2 of 2",
         ),
         (
+            "overlap",
             vec![hunk("The original", "An"), hunk("original three", "x")],
-            ToolRefusal::InvalidArgumentsAt { message: PROPOSAL_HUNKS_OVERLAP, at: 2, of: 2 },
+            second_of_two(PROPOSAL_HUNKS_OVERLAP),
+            "Edit 2 of 2",
         ),
         (
-            vec![with_lead(hunk("The original", "An"), &long)],
+            "long lead",
+            vec![long_lead],
             ToolRefusal::InvalidArgumentsAt { message: PROPOSAL_LEAD_TOO_LONG, at: 1, of: 1 },
+            "Shorten `lead`",
+        ),
+        (
+            "long trail",
+            vec![first(), long_trail],
+            second_of_two(PROPOSAL_TRAIL_TOO_LONG),
+            "Shorten `trail`",
+        ),
+        (
+            "long lead and trail",
+            vec![first(), long_both],
+            second_of_two(PROPOSAL_LEAD_AND_TRAIL_TOO_LONG),
+            "Shorten both",
+        ),
+        (
+            "no change",
+            vec![hunk("The original", "The original")],
+            ToolRefusal::InvalidArguments(PROPOSAL_NO_CHANGE),
+            "",
         ),
     ];
-    for (hunks, expected) in cases {
-        let refusal = f.call_hunks(hunks).expect_err("refused");
-        assert_eq!(refusal, expected);
-        assert_eq!(refusal.kind(), ToolErrorKind::InvalidArgs);
-        assert!(refusal.retryable());
-        assert!(f.proposals().is_empty());
-        assert!(!f.proposed.load(Ordering::SeqCst));
+    for (name, hunks, expected, phrase) in cases {
+        let refusal = f.call_hunks(hunks).expect_err(name);
+        assert_eq!(refusal, expected, "{name}");
+        assert_eq!(refusal.kind(), ToolErrorKind::InvalidArgs, "{name}");
+        assert!(refusal.retryable(), "{name}");
+        let text = refusal.to_string();
+        if let ToolRefusal::InvalidArgumentsAt { at, of, .. } = expected {
+            assert!(text.starts_with(&format!("Edit {at} of {of}")), "{name}: {text}");
+        }
+        assert!(text.contains(phrase), "{name}: {text}");
+        assert!(f.proposals().is_empty(), "{name}");
+        assert!(!f.proposed.load(Ordering::SeqCst), "{name}");
+        assert_eq!(f.artifact_body(), ORIGINAL, "{name}: the artifact is untouched");
     }
-    assert_eq!(f.artifact_body(), ORIGINAL);
-}
-
-// PPC-FR-08: a candidate built from hunks that changes nothing is the
-// no-change refusal.
-#[test]
-fn hunks_that_change_nothing_are_the_no_change_refusal() {
-    let f = Fixture::new();
-    let refusal = f.call_hunks(vec![hunk("The original", "The original")]).expect_err("refused");
-    assert_eq!(refusal, ToolRefusal::InvalidArguments(PROPOSAL_NO_CHANGE));
-    assert!(f.proposals().is_empty());
 }
 
 // PPC-FR-RJCA: hunks resolve against a CRLF file on disk after line endings are
@@ -207,35 +233,6 @@ fn hunks_resolve_against_a_crlf_file() {
     let output = f.call_hunks(to_proposed()).expect("recorded");
     let built = f.candidate_of(&output.proposal_id);
     assert_eq!(built.replace("\r\n", "\n"), PROPOSED);
-}
-
-// PPC-FR-19: a hunk refusal is logged with its reason and its place, and no
-// text of the hunks.
-#[test]
-fn a_hunk_refusal_is_logged_with_its_place_and_no_text() {
-    static BUFFER: LogBuffer = LogBuffer::new();
-    BUFFER.clear();
-    let f = Fixture::new();
-    let tool = f.tool().with_buffer(&BUFFER);
-    block_on(tool.call(ProposePromptChangesArgs {
-        path: PROMPT.into(),
-        updates: None,
-        content: None,
-        hunks: Some(vec![hunk("# Review", "# Read"), hunk("Not in the file.", "secret words")]),
-        rationale: RATIONALE.into(),
-    }))
-    .expect_err("refused");
-    let records = records(&BUFFER, Domain::Ai);
-    let warn = records.iter().find(|r| r.level == LogLevel::Warn).expect("the refusal");
-    let fields = serde_json::to_value(&warn.fields).expect("fields");
-    assert_eq!(fields["refusal"], "text_not_found");
-    assert_eq!(fields["refusalAt"], 2);
-    assert_eq!(fields["form"], "hunks");
-    assert_eq!(fields["hunks"], 2);
-    let whole = format!("{} {}", warn.message, fields);
-    for text in ["Not in the file.", "secret words", "# Read", RATIONALE] {
-        assert!(!whole.contains(text), "no hunk text: {whole}");
-    }
 }
 
 // PPC-FR-19: a recorded hunk proposal is logged at INFO with the path, the
@@ -279,34 +276,6 @@ fn the_hunk_item_publishes_lead_and_trail() {
     assert!(DESCRIPTION.contains("`hunks`") && DESCRIPTION.contains("`lead`"));
 }
 
-// PPC-FR-KWQB: a `trail` alone and both contexts over 200 characters are their
-// own refusals, each with its place, and nothing is recorded.
-#[test]
-fn a_long_trail_and_two_long_contexts_are_named_as_such() {
-    let f = Fixture::new();
-    let long = "x".repeat(201);
-    let cases = [
-        (with_trail(hunk("The original", "An"), &long), PROPOSAL_TRAIL_TOO_LONG, "Shorten `trail`"),
-        (
-            with_trail(with_lead(hunk("The original", "An"), &long), &long),
-            PROPOSAL_LEAD_AND_TRAIL_TOO_LONG,
-            "Shorten both",
-        ),
-    ];
-    for (hunk, message, correction) in cases {
-        let refusal =
-            f.call_hunks(vec![self::hunk("# Review", "# Read"), hunk]).expect_err("refused");
-        assert_eq!(refusal, ToolRefusal::InvalidArgumentsAt { message, at: 2, of: 2 });
-        assert_eq!(refusal.kind(), ToolErrorKind::InvalidArgs);
-        assert!(refusal.retryable());
-        let text = refusal.to_string();
-        assert!(text.starts_with("Edit 2 of 2") && text.contains(correction), "{text}");
-        assert!(f.proposals().is_empty());
-        assert!(!f.proposed.load(Ordering::SeqCst));
-        assert_eq!(f.artifact_body(), ORIGINAL, "the artifact is untouched");
-    }
-}
-
 // PPC-FR-KWQB: the three refusal texts are the spec's own, word for word.
 #[test]
 fn the_three_context_refusals_are_the_spec_text() {
@@ -318,36 +287,46 @@ fn the_three_context_refusals_are_the_spec_text() {
     }
 }
 
-// PPC-FR-19, PPC-FR-KWQB: each side is logged under its own code, with the
-// place and no text of the context.
+// PPC-FR-19, PPC-FR-KWQB, PPC-FR-HMEH: each refusal is logged under its own
+// code, with the form, the count of hunks, and the place where there is one,
+// and with no text of the hunks or of the rationale.
 #[test]
-fn each_context_refusal_is_logged_under_its_own_code() {
+fn each_hunk_refusal_is_logged_under_its_own_code_and_with_no_text() {
     static BUFFER: LogBuffer = LogBuffer::new();
     let f = Fixture::new();
     let long = "secret".repeat(40);
+    let long_lead = with_lead(hunk("The original", "An"), &long);
+    let long_trail = with_trail(hunk("The original", "An"), &long);
+    let long_both = with_trail(long_lead.clone(), &long);
+    let not_found = vec![hunk("# Review", "# Read"), hunk("Not in the file.", "secret words")];
     let cases = [
-        (with_lead(hunk("The original", "An"), &long), "lead_too_long"),
-        (with_trail(hunk("The original", "An"), &long), "trail_too_long"),
-        (
-            with_trail(with_lead(hunk("The original", "An"), &long), &long),
-            "lead_and_trail_too_long",
-        ),
+        (not_found, RATIONALE, "text_not_found", Some(2)),
+        (vec![long_lead], RATIONALE, "lead_too_long", Some(1)),
+        (vec![long_trail], RATIONALE, "trail_too_long", Some(1)),
+        (vec![long_both], RATIONALE, "lead_and_trail_too_long", Some(1)),
+        (to_proposed(), "Zanzibarreason.", "no_spoken_part", None),
     ];
-    for (hunk, code) in cases {
+    for (hunks, rationale, code, at) in cases {
         BUFFER.clear();
+        let count = hunks.len();
         block_on(f.tool().with_buffer(&BUFFER).call(ProposePromptChangesArgs {
             path: PROMPT.into(),
             updates: None,
             content: None,
-            hunks: Some(vec![hunk]),
-            rationale: RATIONALE.into(),
+            hunks: Some(hunks),
+            rationale: rationale.into(),
         }))
-        .expect_err("refused");
+        .expect_err(code);
         let records = records(&BUFFER, Domain::Ai);
         let warn = records.iter().find(|r| r.level == LogLevel::Warn).expect("the refusal");
         let fields = serde_json::to_value(&warn.fields).expect("fields");
         assert_eq!(fields["refusal"], code);
-        assert_eq!(fields["refusalAt"], 1);
-        assert!(!format!("{} {}", warn.message, fields).contains("secret"));
+        assert_eq!(fields["refusalAt"], serde_json::json!(at), "{code}");
+        assert_eq!(fields["form"], "hunks", "{code}");
+        assert_eq!(fields["hunks"], count, "{code}");
+        let whole = format!("{} {}", warn.message, fields);
+        for text in ["Not in the file.", "secret", "# Read", "A better opening.", rationale] {
+            assert!(!whole.contains(text), "{code}: no text of the call: {whole}");
+        }
     }
 }

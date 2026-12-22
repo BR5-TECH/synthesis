@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * What a container measures of itself for the automatic layout
  * (`../../../specifications/ui/MDL-map-delivery-lens.md` MDL-FR-ECPZ;

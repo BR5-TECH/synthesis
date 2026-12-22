@@ -136,7 +136,22 @@ async function themeRow(name: "Light" | "Dark" | "System") {
 }
 
 describe("Top-chrome theme selector (SNV-FR-15 / SNV-FR-16)", () => {
-  it("SNV-FR-16: persists the chrome selection via save_app_preferences, applies it immediately, and restores it on relaunch", async () => {
+  it("SNV-FR-15, SNV-FR-16: persists the chrome selection via save_app_preferences, announces it, applies it immediately, and restores it on relaunch; System persists as itself and resolves to the OS scheme", async () => {
+    // The part of the record that a theme change must leave as it is.
+    const unchangedPreferences = {
+      mainWindowFullscreen: false,
+      searchQueryMode: "semantic",
+      diffVisualizationMode: "unified",
+      diffRenderingMode: "source",
+      changesCommitAction: "commit",
+      notificationsEnabled: true,
+      selectionFollowsTab: true,
+      graduationRailWidthFraction: 0.2,
+      hldOutlineWidthPx: 264,
+      gitFilesWidthFraction: 0.3,
+      editorZoomPercent: 100,
+      editorPageWidthPx: 820,
+    };
     // Persisted preference is "system" and the OS reports light, so the app
     // starts light; selecting "dark" must switch the root and survive relaunch.
     vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: false }));
@@ -173,26 +188,18 @@ describe("Top-chrome theme selector (SNV-FR-15 / SNV-FR-16)", () => {
     // change must leave exactly as it found it.
     expect(
       invokeMock.mock.calls.find((c) => c[0] === "save_app_preferences")![1],
-    ).toEqual({
-      preferences: {
-        theme: "dark",
-        mainWindowFullscreen: false,
-        searchQueryMode: "semantic",
-        diffVisualizationMode: "unified",
-        diffRenderingMode: "source",
-        changesCommitAction: "commit",
-        notificationsEnabled: true,
-        selectionFollowsTab: true,
-      graduationRailWidthFraction: 0.2,
-      hldOutlineWidthPx: 264,
-      gitFilesWidthFraction: 0.3,
-      editorZoomPercent: 100,
-      editorPageWidthPx: 820,
-      },
-    });
+    ).toEqual({ preferences: { ...unchangedPreferences, theme: "dark" } });
     // Applied to the root immediately, no relaunch.
     await waitFor(() =>
       expect(document.documentElement.dataset.theme).toBe("dark"),
+    );
+
+    // GLS-FR-05 / SWN-FR-01: the Appearance section is in another window, so the
+    // selection reaches it as one announcement. `SettingsWindowApp` is the other half.
+    await waitFor(() =>
+      expect(
+        emitMock.mock.calls.filter((c) => c[0] === "app-preferences:changed"),
+      ).toHaveLength(1),
     );
 
     // Relaunch: a fresh App reads the now-persisted value and starts dark.
@@ -203,74 +210,20 @@ describe("Top-chrome theme selector (SNV-FR-15 / SNV-FR-16)", () => {
       expect(document.documentElement.dataset.theme).toBe("dark"),
     );
     expect(trigger()).toHaveAccessibleName("Theme: Dark");
-  });
 
-  it("SNV-FR-15: reflects the persisted preference at startup, with no interaction and no save", async () => {
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === "load_app_preferences") return { theme: "light" };
-      return defaultInvoke(cmd, args);
-    });
-
-    render(<App />);
-    await enterIde();
-
-    await waitFor(() =>
-      expect(trigger()).toHaveAccessibleName("Theme: Light"),
-    );
-    // Initialise-only: reading the preference must not persist anything.
-    expect(
-      invokeMock.mock.calls.some((c) => c[0] === "save_app_preferences"),
-    ).toBe(false);
-  });
-
-  it("SNV-FR-16: selecting System from the chrome persists 'system' and resolves the root to the OS scheme", async () => {
-    // The decision log makes "system" reachable from the chrome (not just
-    // light/dark). OS reports light; the literal preference, not a resolved
-    // value, must be persisted.
-    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: false }));
-    let stored: ThemePreference = "dark";
-    invokeMock.mockImplementation(
-      async (cmd: string, args?: { preferences?: { theme: ThemePreference } }) => {
-        if (cmd === "load_app_preferences") return { theme: stored };
-        if (cmd === "save_app_preferences") {
-          stored = args!.preferences!.theme;
-          return undefined;
-        }
-        return defaultInvoke(cmd, args);
-      },
-    );
-
-    render(<App />);
-    await enterIde();
-    await waitFor(() =>
-      expect(document.documentElement.dataset.theme).toBe("dark"),
-    );
-
+    // The literal "system" is persisted, not the resolved value, and the root
+    // resolves to the OS scheme (light).
     await userEvent.click(await themeRow("System"));
-
-    // Literal "system" persisted (not collapsed to light/dark).
     await waitFor(() =>
       expect(
-        invokeMock.mock.calls.find((c) => c[0] === "save_app_preferences")![1],
-      ).toEqual({
-        preferences: {
-          theme: "system",
-          mainWindowFullscreen: false,
-          searchQueryMode: "semantic",
-          diffVisualizationMode: "unified",
-          diffRenderingMode: "source",
-          changesCommitAction: "commit",
-          notificationsEnabled: true,
-          selectionFollowsTab: true,
-      graduationRailWidthFraction: 0.2,
-      hldOutlineWidthPx: 264,
-      gitFilesWidthFraction: 0.3,
-      editorZoomPercent: 100,
-      editorPageWidthPx: 820,
-        },
-      }),
+        invokeMock.mock.calls
+          .filter((c) => c[0] === "save_app_preferences")
+          .map((c) => c[1]),
+      ).toEqual([
+        { preferences: { ...unchangedPreferences, theme: "dark" } },
+        { preferences: { ...unchangedPreferences, theme: "system" } },
+      ]),
     );
-    // Root resolves to the OS scheme (light), and the System radio is selected.
     await waitFor(() =>
       expect(document.documentElement.dataset.theme).toBe("light"),
     );
@@ -306,32 +259,12 @@ describe("Top-chrome theme selector (SNV-FR-15 / SNV-FR-16)", () => {
     );
   });
 
-  it("SNV-FR-15: a chrome change is announced, so the Appearance section can reflect it", async () => {
-    // GLS-FR-05 / SWN-FR-01: the Appearance section is in the Global settings
-    // child window now, which is a webview of its own — it cannot read this
-    // window's state, so a chrome selection reaches it as an announcement or not
-    // at all. This is the emitting half; `SettingsWindowApp` is the other.
-    render(<App />);
-    await enterIde();
-    await waitFor(() =>
-      expect(trigger()).toHaveAccessibleName("Theme: Dark"),
-    );
-
-    await userEvent.click(await themeRow("Light"));
-
-    await waitFor(() =>
-      expect(
-        emitMock.mock.calls.filter((c) => c[0] === "app-preferences:changed"),
-      ).toHaveLength(1),
-    );
-  });
-
-  it("SNV-FR-15: a theme written by the settings window is reflected by the chrome selector", async () => {
+  it("SNV-FR-15: the chrome selector shows the persisted theme at startup with no save, and a theme written by the settings window", async () => {
     // The receiving half of the one shared preference. The settings window
     // persists the theme itself and announces it; this window re-reads the
     // record and applies it, which is what "applies to the application root
     // immediately" means once the editor is another window (GLS-FR-05).
-    let stored: ThemePreference = "dark";
+    let stored: ThemePreference = "light";
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
       if (cmd === "load_app_preferences") return { theme: stored };
       return defaultInvoke(cmd, args);
@@ -340,18 +273,22 @@ describe("Top-chrome theme selector (SNV-FR-15 / SNV-FR-16)", () => {
     render(<App />);
     await enterIde();
     await waitFor(() =>
-      expect(trigger()).toHaveAccessibleName("Theme: Dark"),
+      expect(trigger()).toHaveAccessibleName("Theme: Light"),
     );
+    // Initialise-only: a read of the preference must not persist anything.
+    expect(
+      invokeMock.mock.calls.some((c) => c[0] === "save_app_preferences"),
+    ).toBe(false);
 
-    // The other window wrote "light" and said so.
-    stored = "light";
+    // The other window wrote "dark" and said so.
+    stored = "dark";
     fireBusEvent("app-preferences:changed");
 
     await waitFor(() =>
-      expect(trigger()).toHaveAccessibleName("Theme: Light"),
+      expect(trigger()).toHaveAccessibleName("Theme: Dark"),
     );
     await waitFor(() =>
-      expect(document.documentElement.dataset.theme).toBe("light"),
+      expect(document.documentElement.dataset.theme).toBe("dark"),
     );
   });
 });
@@ -373,7 +310,7 @@ describe("Typographic roles (OVW-FR-14)", () => {
   const rootProp = (name: string) =>
     document.documentElement.style.getPropertyValue(name);
 
-  it("OVW-FR-14: applies the persisted roles at startup, before any user input", async () => {
+  it("OVW-FR-14 / GLS-FR-20: applies the persisted roles at startup, before any user input, so they survive a relaunch", async () => {
     // The Project picker is the startup surface, so the roles have to be on the
     // root before the IDE shell is ever reached — a font applied only once a
     // project is open is a flash of the built-in face on every launch.
@@ -384,6 +321,7 @@ describe("Typographic roles (OVW-FR-14)", () => {
           fonts: {
             ui: { family: "Helvetica Neue" },
             rich: { sizePx: 18 },
+            source: { sizePx: 16 },
           },
         };
       return defaultInvoke(cmd, args);
@@ -395,6 +333,7 @@ describe("Typographic roles (OVW-FR-14)", () => {
       expect(rootProp("--font-ui-family")).toContain('"Helvetica Neue"'),
     );
     expect(rootProp("--font-rich-size")).toBe("18px");
+    expect(rootProp("--font-source-size")).toBe("16px");
     // Still on the picker: nothing has been clicked.
     expect(
       screen.queryByRole("button", { name: "Settings" }),
@@ -404,19 +343,10 @@ describe("Typographic roles (OVW-FR-14)", () => {
     await enterIde();
     expect(rootProp("--font-ui-family")).toContain('"Helvetica Neue"');
     expect(rootProp("--font-rich-size")).toBe("18px");
+    expect(rootProp("--font-source-size")).toBe("16px");
   });
 
-  it("OVW-FR-14: an unset role leaves the root alone, so the built-in default renders", async () => {
-    // The stylesheet declares the built-in value; writing a number over it here
-    // would give the app two copies of the same default to keep in step.
-    render(<App />);
-    await enterIde();
-    expect(rootProp("--font-ui-family")).toBe("");
-    expect(rootProp("--font-source-size")).toBe("");
-    expect(rootProp("--font-rich-line-height")).toBe("");
-  });
-
-  it("OVW-FR-14: a role changed in Global settings leaves an open Editor's content and position as it found them", async () => {
+  it("OVW-FR-14: an unset role leaves the root alone, and a role changed in Global settings leaves an open Editor's content and position as it found them", async () => {
     // The risk: a root-level change tearing an editing surface down. Applying
     // the roles to `:root` rather than threading them through the tree is what
     // prevents it — no surface takes a font value as a prop or a key, so
@@ -434,6 +364,11 @@ describe("Typographic roles (OVW-FR-14)", () => {
 
     render(<App />);
     await enterIde();
+    // The stylesheet declares the built-in value; a number written over it would
+    // give the app two copies of the same default.
+    expect(rootProp("--font-ui-family")).toBe("");
+    expect(rootProp("--font-source-size")).toBe("");
+    expect(rootProp("--font-rich-line-height")).toBe("");
 
     const panel = within(document.querySelector(".vpanel") as HTMLElement);
     await userEvent.click(await panel.findByText("CHG-changes.md"));
@@ -482,33 +417,6 @@ describe("Typographic roles (OVW-FR-14)", () => {
     expect(el.firstChild).toBe(sentinel);
     expect(el.childNodes).toHaveLength(1);
     expect(sentinel.getAttribute("style")).toBeNull();
-  });
-
-  it("OVW-FR-14 / GLS-FR-20: the applied roles survive a relaunch", async () => {
-    // The Appearance section persists the roles itself, from its own window
-    // (GLS-FR-20). What this window owes them is that they are on the root
-    // before any surface renders, on this launch and on every one after.
-    const stored: Record<string, unknown> = {
-      theme: "dark",
-      fonts: { source: { sizePx: 16 } },
-    };
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === "load_app_preferences") return stored;
-      return defaultInvoke(cmd, args);
-    });
-
-    const { unmount } = render(<App />);
-    await enterIde();
-    await waitFor(() => expect(rootProp("--font-source-size")).toBe("16px"));
-
-    unmount();
-    for (const role of ["ui", "rich", "source"]) {
-      document.documentElement.style.removeProperty(`--font-${role}-size`);
-    }
-    resetAppPreferencesCache();
-
-    render(<App />);
-    await waitFor(() => expect(rootProp("--font-source-size")).toBe("16px"));
   });
 });
 

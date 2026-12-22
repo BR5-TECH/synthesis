@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * EFR-FR-NGUE: the text a read-only view shows, read from its DOM
  * (`../../specifications/ui/EFR-editor-find-replace.md`).

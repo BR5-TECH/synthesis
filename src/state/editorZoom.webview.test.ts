@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * EZM-FR-CFWK: the webview's own zoom keys and gestures stay off, so nothing
  * zooms the whole window. They are off unless a window turns them on, so this

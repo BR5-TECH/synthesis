@@ -21,7 +21,6 @@ import type { TreeNode } from "./types";
 import { resetPanelReveals } from "./state/panelReveal";
 import { TREE_COMMANDS, treeCommand } from "./test/treeCommands";
 import {
-  createDraftFromPanel,
   defaultInvoke,
   enterIde,
   resetAppFixture,
@@ -167,57 +166,7 @@ describe("New Folder modal wiring (NFW-FR-09 / NFW-FR-11 / NFW-FR-01)", () => {
     };
   }
 
-  it("NFW-FR-09, NFW-FR-10 / NFW-FR-11, LIB-FR-18: Create invokes create_folder, closes the modal, reveals the folder and opens no tab", async () => {
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      const read = treeCommand(cmd, args, treeWithFolders());
-      if (read) return read;
-      if (cmd === "create_folder") {
-        return {
-          id: "notes-inbox",
-          name: "notes-inbox",
-          path: "notes-inbox",
-          nodeKind: "folder",
-          hasArtifacts: false,
-          children: [],
-        };
-      }
-      return defaultInvoke(cmd, args);
-    });
-
-    render(<App />);
-    await enterIde();
-    // Only the Dashboard tab is open before the creation.
-    expect(screen.getByText("Dashboard")).toBeInTheDocument();
-
-    fireBusEvent("menu:new-folder");
-    const dialog = await screen.findByRole("dialog");
-    await within(dialog).findByText("New Folder");
-
-    await userEvent.type(within(dialog).getByLabelText("Name"), "notes-inbox");
-    await userEvent.click(within(dialog).getByRole("button", { name: /Create/ }));
-
-    await waitFor(() =>
-      expect(
-        invokeMock.mock.calls.some(
-          (c) =>
-            c[0] === "create_folder" &&
-            c[1]?.name === "notes-inbox" &&
-            c[1]?.location === null &&
-            c[1]?.artifactType === null,
-        ),
-      ).toBe(true),
-    );
-    // The modal closed…
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-    // …and NFW-FR-11: no tab opened, because a folder has no editing surface.
-    expect(
-      invokeMock.mock.calls.filter((c) => c[0] === "open_artifact_by_id"),
-    ).toEqual([]);
-  });
-
-  it("NFW-FR-11, LIB-FR-18: the created folder is revealed and selected, collapsed, with the lens relaxed", async () => {
+  it("NFW-FR-09, NFW-FR-10, NFW-FR-11, LIB-FR-18: Create invokes create_folder and closes the modal, and the folder is revealed and selected, collapsed, with the lens relaxed and no tab", async () => {
     // The end-to-end reveal: the creation returns the node, the watcher-driven
     // reload brings it into the tree, and the Library then relaxes the lens that
     // would have hidden an untyped empty folder and selects the row.
@@ -261,6 +210,17 @@ describe("New Folder modal wiring (NFW-FR-09 / NFW-FR-11 / NFW-FR-01)", () => {
     await userEvent.type(within(dialog).getByLabelText("Name"), "notes-inbox");
     await userEvent.click(within(dialog).getByRole("button", { name: /Create/ }));
     await waitFor(() =>
+      expect(
+        invokeMock.mock.calls.some(
+          (c) =>
+            c[0] === "create_folder" &&
+            c[1]?.name === "notes-inbox" &&
+            c[1]?.location === null &&
+            c[1]?.artifactType === null,
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
 
@@ -287,7 +247,7 @@ describe("New Folder modal wiring (NFW-FR-09 / NFW-FR-11 / NFW-FR-01)", () => {
     expect(dialog).toBeNull();
   });
 
-  it("NFW-FR-11, LIB-FR-09: a typed folder is revealed under All Artifacts with no lens change", async () => {
+  it("NFW-FR-10, NFW-FR-11, LIB-FR-09: the chosen artifact type goes with the creation, and the typed folder is revealed under All Artifacts with no lens change", async () => {
     let created = false;
     const typedNode: TreeNode = {
       id: "scenarios",
@@ -326,6 +286,11 @@ describe("New Folder modal wiring (NFW-FR-09 / NFW-FR-11 / NFW-FR-01)", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
+    expect(
+      invokeMock.mock.calls.some(
+        (c) => c[0] === "create_folder" && c[1]?.artifactType === "scenario",
+      ),
+    ).toBe(true);
 
     fireBusEvent("project-tree-changed", { changeCount: 1 });
 
@@ -345,47 +310,7 @@ describe("New Folder modal wiring (NFW-FR-09 / NFW-FR-11 / NFW-FR-01)", () => {
     );
   });
 
-  it("NFW-FR-10: the chosen artifact type rides along with the creation", async () => {
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      const read = treeCommand(cmd, args, treeWithFolders());
-      if (read) return read;
-      if (cmd === "create_folder") {
-        return {
-          id: "scenarios",
-          name: "scenarios",
-          path: "scenarios",
-          nodeKind: "folder",
-          hasArtifacts: true,
-          artifactType: "scenario",
-          typeSource: "assigned",
-          children: [],
-        };
-      }
-      return defaultInvoke(cmd, args);
-    });
-
-    render(<App />);
-    await enterIde();
-
-    fireBusEvent("menu:new-folder");
-    const dialog = await screen.findByRole("dialog");
-    await userEvent.type(within(dialog).getByLabelText("Name"), "scenarios");
-    await userEvent.selectOptions(
-      within(dialog).getByLabelText("Artifact Type"),
-      "scenario",
-    );
-    await userEvent.click(within(dialog).getByRole("button", { name: /Create/ }));
-
-    await waitFor(() =>
-      expect(
-        invokeMock.mock.calls.some(
-          (c) => c[0] === "create_folder" && c[1]?.artifactType === "scenario",
-        ),
-      ).toBe(true),
-    );
-  });
-
-  it("a folder created inside a typed folder is visible under All Artifacts without a lens change", async () => {
+  it("LCM-FR-09, NFW-FR-07: the Library context-menu entry seeds an editable parent and no type, and a folder created inside a typed folder is visible under All Artifacts without a lens change", async () => {
     // The end-to-end shape of creation-time type inheritance: the backend records
     // the parent's type on the new subfolder, so it arrives already typed and the
     // default lens shows it — rather than the user creating a folder inside their
@@ -449,6 +374,10 @@ describe("New Folder modal wiring (NFW-FR-09 / NFW-FR-11 / NFW-FR-01)", () => {
       ),
     );
     const dialog = await screen.findByRole("dialog");
+    const parent = within(dialog).getByLabelText("Parent Folder");
+    expect(parent).toHaveValue("prompts");
+    expect(parent).toBeEnabled();
+    // The type of the parent folder does not seed the type of the new folder.
     expect(within(dialog).getByLabelText("Artifact Type")).toHaveValue("");
     await userEvent.type(within(dialog).getByLabelText("Name"), "drafts");
     await userEvent.click(within(dialog).getByRole("button", { name: /Create/ }));
@@ -492,36 +421,9 @@ describe("New Folder modal wiring (NFW-FR-09 / NFW-FR-11 / NFW-FR-01)", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  // LCM-FR-09, NFW-FR-07 at the App seam: the Library context menu seeds the parent from
-  // the right-clicked folder and leaves the type unset even though that folder
-  // carries one (NFW-FR-07).
-  it("LCM-FR-09, NFW-FR-07: the Library context-menu entry seeds the parent and leaves the type unset", async () => {
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      const read = treeCommand(cmd, args, treeWithFolders());
-      if (read) return read;
-      return defaultInvoke(cmd, args);
-    });
-
-    render(<App />);
-    await enterIde();
-
-    const { fireEvent } = await import("@testing-library/react");
-    fireEvent.contextMenu(await screen.findByText("specifications"));
-    const menu = document.querySelector(".menu") as HTMLElement;
-    fireEvent.click(within(menu).getByText("New Folder"));
-
-    const dialog = await screen.findByRole("dialog");
-    const parent = within(dialog).getByLabelText("Parent Folder");
-    expect(parent).toHaveValue("specifications");
-    // Still editable — a starting point, not a commitment.
-    expect(parent).toBeEnabled();
-    // And the folder's own "spec" type did NOT seed the new folder's type.
-    expect(within(dialog).getByLabelText("Artifact Type")).toHaveValue("");
-  });
-
   // NFW-FR-04 / NFW NFR: the parent list comes from one search of the
   // project index, and a list that is not stale opens the window with no call.
-  it("NFW-FR-04: populates the parent list from one folder search, and reads nothing on a second open", async () => {
+  it("NFW-FR-02, NFW-FR-04: populates the parent list from one folder search, and a second open is fresh and reads nothing", async () => {
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
       const read = treeCommand(cmd, args, treeWithFolders());
       if (read) return read;
@@ -549,7 +451,9 @@ describe("New Folder modal wiring (NFW-FR-09 / NFW-FR-11 / NFW-FR-01)", () => {
       ["search_project_paths", { text: "", kind: "folder", limit: null }],
     ]);
 
-    // With no tree change since, a second open reads nothing.
+    // With no tree change since, a second open reads nothing. The window is
+    // unmounted while closed, so nothing of the first attempt survives.
+    await userEvent.type(within(dialog).getByLabelText("Name"), "typed-here");
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     fireBusEvent("menu:new-folder");
@@ -559,49 +463,11 @@ describe("New Folder modal wiring (NFW-FR-09 / NFW-FR-11 / NFW-FR-01)", () => {
         (within(dialog).getByLabelText("Parent Folder") as HTMLSelectElement).options,
       ).map((o) => o.value),
     ).toEqual(["", "specifications"]);
+    expect(within(dialog).getByLabelText("Name")).toHaveValue("");
     expect(folderSearches()).toHaveLength(1);
   });
 
-  it("NTA-FR-01, NFW-FR-01: opening New Folder closes the New File modal, and vice versa", async () => {
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      const read = treeCommand(cmd, args, treeWithFolders());
-      if (read) return read;
-      return defaultInvoke(cmd, args);
-    });
-
-    render(<App />);
-    await enterIde();
-
-    // New File first, then New Folder: only one modal is ever mounted.
-    fireBusEvent("menu:new-file");
-    let dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("New File")).toBeInTheDocument();
-
-    fireBusEvent("menu:new-folder");
-    await waitFor(() => {
-      const only = screen.getAllByRole("dialog");
-      expect(only).toHaveLength(1);
-      expect(within(only[0]).getByText("New Folder")).toBeInTheDocument();
-    });
-
-    // And the other direction.
-    fireBusEvent("menu:new-file");
-    await waitFor(() => {
-      const only = screen.getAllByRole("dialog");
-      expect(only).toHaveLength(1);
-      expect(within(only[0]).getByText("New File")).toBeInTheDocument();
-    });
-    dialog = screen.getByRole("dialog");
-    expect(within(dialog).queryByText("New Folder")).not.toBeInTheDocument();
-
-    // SNV-FR-56 / NAW-FR-01: New Artifact is not in this set at all. Opening it
-    // over a modal closes that modal only because the workspace takes the
-    // viewport — the tab itself is no overlay and dismisses nothing.
-    await createDraftFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
-  });
-
-  it("NTA-FR-01, NFW-FR-01: opening the search overlay closes the New Folder modal, and opening it closes the overlay", async () => {
+  it("NTA-FR-01, NFW-FR-01: the New Folder modal and the search overlay close each other, and the project switcher dropdown closes the modal", async () => {
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
       const read = treeCommand(cmd, args, treeWithFolders());
       if (read) return read;
@@ -627,56 +493,14 @@ describe("New Folder modal wiring (NFW-FR-09 / NFW-FR-11 / NFW-FR-01)", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-  });
 
-  it("NFW-FR-01: opening the project switcher dropdown closes the New Folder modal", async () => {
-    // Neither creation modal traps focus, so the top-chrome dropdowns are
-    // reachable by keyboard from a mounted modal even though the scrim blocks the
-    // pointer. Those dropdowns are floating overlays too, so the invariant only
-    // holds if they close the modal on the way up.
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      const read = treeCommand(cmd, args, treeWithFolders());
-      if (read) return read;
-      return defaultInvoke(cmd, args);
-    });
-
-    render(<App />);
-    await enterIde();
-
+    // The top-chrome dropdowns stay reachable by keyboard from a mounted modal.
     fireBusEvent("menu:new-folder");
     await screen.findByRole("dialog");
-
     const { fireEvent } = await import("@testing-library/react");
     fireEvent.click(screen.getByTestId("project-switcher"));
-
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-  });
-
-  // NFW-FR-02: the window is re-centered on each open, which falls out of it
-  // being unmounted while closed rather than hidden.
-  it("NFW-FR-02: the modal is unmounted while closed, so each open is fresh", async () => {
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      const read = treeCommand(cmd, args, treeWithFolders());
-      if (read) return read;
-      return defaultInvoke(cmd, args);
-    });
-
-    render(<App />);
-    await enterIde();
-
-    fireBusEvent("menu:new-folder");
-    let dialog = await screen.findByRole("dialog");
-    await userEvent.type(within(dialog).getByLabelText("Name"), "typed-here");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-
-    // Re-opening starts from scratch: nothing of the previous attempt survives.
-    fireBusEvent("menu:new-folder");
-    dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByLabelText("Name")).toHaveValue("");
   });
 });

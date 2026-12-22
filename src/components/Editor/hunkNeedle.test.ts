@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * DCR-FR-LGHZ / DCR-FR-TSNW: a proposed change is found in a document built by
  * the real Editor, whatever Markdown the change quotes.

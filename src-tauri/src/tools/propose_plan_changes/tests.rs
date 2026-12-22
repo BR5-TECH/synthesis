@@ -189,6 +189,9 @@ fn the_description_and_the_schema_are_fixed() {
     assert!(DESCRIPTION.contains("Propose one complete step in one call"));
     assert!(DESCRIPTION.contains("A step of 5 to 10 related rows is normal."));
     assert!(!DESCRIPTION.contains("propose one step"));
+    assert!(DESCRIPTION.contains("every row that the step needs, up to 20"));
+    assert!(DESCRIPTION.contains("Do not split one step into several calls of a few rows"));
+    assert!(!DESCRIPTION.contains("Do not propose all work at once"));
     assert!(DESCRIPTION.contains("send `updates` in place of `rows`"));
     // PPT-FR-AUED: the agent knows that the author may edit a row.
     assert!(DESCRIPTION.contains("The author may edit the fields of a row before they accept it."));
@@ -278,16 +281,20 @@ fn only_a_turn_with_a_plan_can_call_the_tool() {
     assert!(!f.carded());
 }
 
-// PPT-FR-PMQL: 1 to 20 rows, each with its own key and an op. One call records
-// one proposal.
+// PPT-FR-PMQL, PPT-FR-MROW: 1 to 20 rows, each with its own key and an op.
+// Milestone rows count toward the 20. One call records one proposal.
 #[test]
 fn a_call_carries_one_to_twenty_rows_with_their_own_keys() {
     let f = Fixture::new();
     let twenty: Vec<Value> = (0..20).map(|n| draft(&format!("k{n}"))).collect();
     let twenty_one: Vec<Value> = (0..21).map(|n| draft(&format!("k{n}"))).collect();
+    let milestones: Vec<Value> = (0..21)
+        .map(|n| json!({ "key": format!("m{n}"), "op": "create_milestone", "title": format!("M{n}") }))
+        .collect();
     let cases = [
         json!([]),
         json!(twenty_one),
+        json!(milestones),
         json!([draft("a"), draft("a")]),
         json!([draft(" "), draft("b")]),
         json!([{ "key": "a", "op": "rename_issue" }]),

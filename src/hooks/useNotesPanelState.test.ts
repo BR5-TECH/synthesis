@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // The Notes panel's persisted selector position and filter text (NTS-FR-09 /
 // NTS-FR-13 / PSS-FR-19).
 //

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The new-draft store and its raise (`DCR-draft-change-review.md`
  * DCR-FR-RDLK, DCR-FR-QQLE).

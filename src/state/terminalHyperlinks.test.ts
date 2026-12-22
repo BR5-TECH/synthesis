@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // The addresses of OSC 8 hyperlinks in terminal output (`TRM-terminals.md` TRM-FR-QMVZ, TRM-FR-LNOZ).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {

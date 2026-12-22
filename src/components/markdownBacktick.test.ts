@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * EDT-FR-FDGH, EDT-FR-XTGK, EDT-FR-FKJP: the surface acts on the backtick key
  * itself, literal backticks still go in where a literal one is meant, and the

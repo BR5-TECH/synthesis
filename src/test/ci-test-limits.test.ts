@@ -79,8 +79,13 @@ describe("CIP-FR-VITB nextest stops a test that runs past its limit", () => {
   // An override may give one named test a longer limit. Without
   // `terminate-after`, nextest only reports a slow test and never stops it.
   // Every `slow-timeout` is one inline table, so this check sees each of them.
-  it.each(NEXTEST_CRATES)("%s has no override that removes the limit", (crate) => {
+  it.each(NEXTEST_CRATES)("CIP-FR-QBZV: %s has no override that removes the limit", (crate) => {
     const config = nextestConfigOf(crate);
+    // A profile other than the default one sets no limit of its own.
+    for (const table of config.split(/^(?=\s*\[)/m)) {
+      if (/^\s*\[+profile\.default\b/.test(table)) continue;
+      expect(table).not.toMatch(/slow-timeout|fail-fast/);
+    }
     expect(config, "a slow-timeout in a dotted key or a sub-table").not.toMatch(
       /slow-timeout\s*\.|\[[^\]]*slow-timeout[^\]]*\]/,
     );
@@ -92,14 +97,16 @@ describe("CIP-FR-VITB nextest stops a test that runs past its limit", () => {
     }
   });
 
-  // A profile or a config file chosen on the command line, or fail-fast turned
-  // on, would replace the limits above for that run.
-  it.each(RUST_LANES)("%s runs nextest with the default profile and config", (lane) => {
-    for (const step of stepsOf(lane)) {
-      expect(withoutComments(step.run ?? "")).not.toMatch(
-        /--profile|--config-file|--fail-fast|--no-tests=pass/,
-      );
-    }
+  // A config file chosen on the command line, or fail-fast turned on, would
+  // replace the limits above for that run. So would a profile with a limit of
+  // its own.
+  it.each(RUST_LANES)("CIP-FR-QBZV: %s keeps the limits of the default profile", (lane) => {
+    const script = stepsOf(lane)
+      .map((step) => withoutComments(step.run ?? ""))
+      .join("\n");
+    expect(script).not.toMatch(/--config-file|--fail-fast|--no-tests=pass/);
+    const profiles = [...script.matchAll(/(?:--profile|\s-P)[ =]?(\S+)/g)].map((m) => m[1]);
+    expect(profiles).toEqual(lane === "backend" ? ["ci"] : []);
   });
 
   it("sets no NEXTEST_ variable in the workflow", () => {

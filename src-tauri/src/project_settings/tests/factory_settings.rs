@@ -87,8 +87,9 @@ fn the_factory_settings_round_trip_in_their_own_table() {
     assert_eq!(load_factory_settings_from(&root).unwrap().hld_paths, Some(Vec::new()));
 }
 
-/// PSS-FR-YIKN: a save is refused whole with the key of the value that is
-/// not valid, and writes nothing.
+/// PSS-FR-YIKN, PSS-FR-BDKK: a save is refused whole with the key of the value
+/// that is not valid, and writes nothing. A milestone level that names an empty
+/// item id is one of them.
 #[test]
 fn a_save_with_a_value_that_is_not_valid_is_refused_whole() {
     let (dir, root) = fresh();
@@ -159,8 +160,18 @@ fn a_save_with_a_value_that_is_not_valid_is_refused_whole() {
         (
             FactorySettingsRecord {
                 milestone_autonomy: vec![MilestoneAutonomy {
-                    item_id: " ".into(),
+                    item_id: "  ".into(),
                     level: AutonomyLevel::Batch,
+                }],
+                ..custom()
+            },
+            "milestoneAutonomy",
+        ),
+        (
+            FactorySettingsRecord {
+                milestone_autonomy: vec![MilestoneAutonomy {
+                    item_id: "".into(),
+                    level: AutonomyLevel::Step,
                 }],
                 ..custom()
             },
@@ -171,32 +182,6 @@ fn a_save_with_a_value_that_is_not_valid_is_refused_whole() {
         match save_factory_settings_to(&root, &record) {
             Err(FactorySaveError::Invalid(refusal)) => assert_eq!(refusal.key, key, "{record:?}"),
             other => panic!("{record:?} was not refused: {other:?}"),
-        }
-        assert_eq!(project_toml(&dir), "lineEndings = \"crlf\"\n", "nothing is written");
-    }
-}
-
-/// PSS-FR-BDKK: a milestone level that names an empty item id is refused with
-/// `factory_settings_invalid` and the key `milestoneAutonomy`, and writes
-/// nothing.
-#[test]
-fn a_milestone_level_with_an_empty_item_id_is_refused() {
-    let (dir, root) = fresh();
-    write_toml(&dir, "lineEndings = \"crlf\"\n");
-    for item_id in ["", "  "] {
-        let record = FactorySettingsRecord {
-            milestone_autonomy: vec![MilestoneAutonomy {
-                item_id: item_id.into(),
-                level: AutonomyLevel::Step,
-            }],
-            ..custom()
-        };
-        match save_factory_settings_to(&root, &record) {
-            Err(FactorySaveError::Invalid(refusal)) => {
-                assert_eq!(refusal.key, MILESTONE_AUTONOMY_KEY);
-                assert_eq!(refusal.key, "milestoneAutonomy");
-            }
-            other => panic!("{item_id:?} was not refused: {other:?}"),
         }
         assert_eq!(project_toml(&dir), "lineEndings = \"crlf\"\n", "nothing is written");
     }

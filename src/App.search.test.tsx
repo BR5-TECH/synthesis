@@ -279,7 +279,7 @@ describe("the key of the search overlay (SCH-FR-BMTH, SCH-FR-PGIB)", () => {
 
   const viewAll = () => screen.queryByRole("button", { name: /View all results/i });
 
-  it("SCH-FR-BMTH, SCH-FR-PGIB: on macOS, Cmd+K opens the overlay with the focus in the input, and closes it again", async () => {
+  it("SCH-FR-BMTH, SCH-FR-PGIB: on macOS, Ctrl+K stays with the focused field, and Cmd+K opens the overlay with the focus in the input, and closes it again", async () => {
     pinPlatform("MacIntel");
     render(<App />);
     await enterIde();
@@ -289,6 +289,14 @@ describe("the key of the search overlay (SCH-FR-BMTH, SCH-FR-PGIB)", () => {
     document.body.appendChild(other);
     try {
       other.focus();
+      const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true, cancelable: true });
+      act(() => {
+        other.dispatchEvent(event);
+      });
+      // The kill-line key of the field is not taken.
+      expect(event.defaultPrevented).toBe(false);
+      expect(viewAll()).not.toBeInTheDocument();
+      expect(other).toHaveFocus();
 
       await userEvent.keyboard("{Meta>}k{/Meta}");
       expect(await screen.findByRole("button", { name: /View all results/i })).toBeInTheDocument();
@@ -304,46 +312,20 @@ describe("the key of the search overlay (SCH-FR-BMTH, SCH-FR-PGIB)", () => {
     }
   });
 
-  it("SCH-FR-BMTH: on macOS, Ctrl+K does not open the overlay and stays with the focused field", async () => {
-    pinPlatform("MacIntel");
-    render(<App />);
-    await enterIde();
-    const other = document.createElement("textarea");
-    document.body.appendChild(other);
-    try {
-      other.focus();
-      const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true, cancelable: true });
-      act(() => {
-        other.dispatchEvent(event);
-      });
-      // The kill-line key of the field is not taken.
-      expect(event.defaultPrevented).toBe(false);
-      expect(viewAll()).not.toBeInTheDocument();
-      expect(other).toHaveFocus();
-    } finally {
-      other.remove();
-    }
-  });
-
-  it("SCH-FR-BMTH, SCH-FR-PGIB: on Windows and Linux, Ctrl+K opens the overlay with the focus in the input", async () => {
-    pinPlatform("Linux x86_64");
+  it("SCH-FR-BMTH, SCH-FR-PGIB: on Windows and Linux, Cmd+K does not open the overlay, and Ctrl+K opens it with the focus in the input", async () => {
+    pinPlatform("Win32");
     render(<App />);
     await enterIde();
     const input = screen.getByPlaceholderText(/Search artifacts/i);
     (document.activeElement as HTMLElement | null)?.blur();
 
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+    expect(viewAll()).not.toBeInTheDocument();
+
+    // The platform is read on each key press.
+    pinPlatform("Linux x86_64");
     await userEvent.keyboard("{Control>}k{/Control}");
     expect(await screen.findByRole("button", { name: /View all results/i })).toBeInTheDocument();
     await waitFor(() => expect(input).toHaveFocus());
-  });
-
-  it("SCH-FR-BMTH: on Windows and Linux, Cmd+K does not open the overlay", async () => {
-    pinPlatform("Win32");
-    render(<App />);
-    await enterIde();
-    (document.activeElement as HTMLElement | null)?.blur();
-
-    await userEvent.keyboard("{Meta>}k{/Meta}");
-    expect(viewAll()).not.toBeInTheDocument();
   });
 });

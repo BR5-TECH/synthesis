@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The in-app tab indication (`NTF-notifications.md` NTF-FR-26 through
  * NTF-FR-36).

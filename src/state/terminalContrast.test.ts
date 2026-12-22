@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // The minimum contrast of drawn terminal text (`TRM-terminals.md` TRM-FR-DLJP, TRM-FR-LNOZ).
 import { describe, expect, it, vi } from "vitest";
 import { TERMINAL_THEMES } from "./terminalThemes";

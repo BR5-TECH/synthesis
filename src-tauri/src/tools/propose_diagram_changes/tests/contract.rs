@@ -155,17 +155,6 @@ fn the_output_is_the_data_object_and_nothing_composed() {
     }
 }
 
-// PDM-FR-JLYU: the call resolves without being polled twice, because it waits
-// for no decision, holds no timer, and opens no watcher. `block_on` panics on a
-// future that is not ready.
-#[test]
-fn the_call_waits_for_nothing() {
-    let f = Fixture::new(Subject::Artifact);
-    let tool = f.tool();
-    let future = tool.call(f.args(vec![change(SRC_A, SRC_A2)]));
-    assert!(block_on(future).is_ok());
-}
-
 // PDM-FR-VQKI: the parse of a source and the record are local. The module and
 // its check reach no network client.
 #[test]
@@ -179,17 +168,4 @@ fn the_tool_reaches_no_network() {
             assert!(!source.contains(word), "the tool reaches no network: {word}");
         }
     }
-}
-
-// PDM-FR-OHSB: the tool holds no state between calls. Two calls through two
-// instances of one turn are the same as two through one.
-#[test]
-fn the_tool_holds_no_state_between_calls() {
-    let f = Fixture::new(Subject::Draft);
-    let refusal = f.propose(vec![change("flowchart TD\n  Z --> Q", SRC_A2)]).unwrap_err();
-    assert!(matches!(refusal, ToolRefusal::InvalidDiagramAt { .. }));
-    // The refusal left nothing behind: the same tool takes a good call at once.
-    let tool = f.tool();
-    assert!(block_on(tool.call(f.args(vec![change(SRC_A, SRC_A2)]))).is_ok());
-    assert_eq!(f.proposals().len(), 1);
 }

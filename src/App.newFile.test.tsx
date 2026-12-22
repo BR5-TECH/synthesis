@@ -179,7 +179,7 @@ describe("New File modal wiring (NFI-FR-09 / NFI-FR-12 / NFI-FR-01)", () => {
    * shape alone: the reveal, the selection, the lens relaxation and the routing
    * are four separate claims of NFI-FR-12 that an argument assertion cannot see.
    */
-  it("NFI-FR-11, NFI-FR-12, ESH-FR-ATDS, LIB-FR-18: an untyped file opens as plain text in an Editor tab and is revealed with the lens relaxed", async () => {
+  it("NFI-FR-09, NFI-FR-10, NFI-FR-11, NFI-FR-12, ESH-FR-ATDS, LIB-FR-18: an untyped file opens as plain text in an Editor tab and is revealed with the lens relaxed", async () => {
     let created = false;
     const node: TreeNode = {
       id: "package.json",
@@ -273,7 +273,7 @@ describe("New File modal wiring (NFI-FR-09 / NFI-FR-12 / NFI-FR-01)", () => {
    * carrying that folder's type by inheritance — so it opens in an Editor tab and
    * is revealed under the unchanged All Artifacts lens.
    */
-  it("NFI-FR-11, NFI-FR-12, ASC-FR-06, LIB-FR-03, FLO-FR-04: a file inheriting its folder's type opens in an Editor tab with no lens change", async () => {
+  it("NFI-FR-07, NFI-FR-11, NFI-FR-12, LCM-FR-10, ASC-FR-06, LIB-FR-03, FLO-FR-04: the Library context-menu entry seeds an editable location, and a file inheriting its folder's type opens in an Editor tab with no lens change", async () => {
     let created = false;
     const inherited: TreeNode = {
       id: "specifications/NFI-new-file.md",
@@ -314,6 +314,15 @@ describe("New File modal wiring (NFI-FR-09 / NFI-FR-12 / NFI-FR-01)", () => {
       ),
     );
     const dialog = await screen.findByRole("dialog");
+    // NFI-FR-07: seeded, and still editable.
+    const location = within(dialog).getByLabelText("Location");
+    expect(location).toHaveValue("specifications");
+    expect(location).toBeEnabled();
+    // NFI-FR-03: the folder's own "spec" type seeds nothing, because there is no
+    // type control at all.
+    expect(
+      within(dialog).queryByLabelText("Artifact Type"),
+    ).not.toBeInTheDocument();
     await userEvent.type(
       within(dialog).getByLabelText("Name"),
       "NFI-new-file.md",
@@ -396,37 +405,9 @@ describe("New File modal wiring (NFI-FR-09 / NFI-FR-12 / NFI-FR-01)", () => {
     ).not.toBeInTheDocument();
   });
 
-  // NFI-FR-07, LCM-FR-10 at the App seam: the Library context menu seeds the location from
-  // the right-clicked folder and leaves it editable (NFI-FR-07).
-  it("NFI-FR-07, LCM-FR-10: the Library context-menu entry seeds the location and leaves it editable", async () => {
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      const read = treeCommand(cmd, args, treeWithFolders());
-      if (read) return read;
-      return defaultInvoke(cmd, args);
-    });
-
-    render(<App />);
-    await enterIde();
-
-    fireEvent.contextMenu(await screen.findByText("specifications"));
-    const menu = document.querySelector(".menu") as HTMLElement;
-    fireEvent.click(within(menu).getByText("New File"));
-
-    const dialog = await screen.findByRole("dialog");
-    const location = within(dialog).getByLabelText("Location");
-    expect(location).toHaveValue("specifications");
-    // Still editable — a starting point, not a commitment (NFI-FR-07).
-    expect(location).toBeEnabled();
-    // NFI-FR-03: the folder's own "spec" type seeds nothing, because there is no
-    // type control at all.
-    expect(
-      within(dialog).queryByLabelText("Artifact Type"),
-    ).not.toBeInTheDocument();
-  });
-
   // NFI-FR-04 / NFI NFR: the location list comes from one search of the
   // project index, and a list that is not stale opens the window with no call.
-  it("NFI-FR-04: populates the location list from one folder search, and reads nothing on a second open", async () => {
+  it("NFI-FR-02, NFI-FR-04: populates the location list from one folder search, and a second open is fresh and reads nothing", async () => {
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
       const read = treeCommand(cmd, args, treeWithFolders());
       if (read) return read;
@@ -454,7 +435,9 @@ describe("New File modal wiring (NFI-FR-09 / NFI-FR-12 / NFI-FR-01)", () => {
       ["search_project_paths", { text: "", kind: "folder", limit: null }],
     ]);
 
-    // With no tree change since, a second open reads nothing.
+    // With no tree change since, a second open reads nothing. The window is
+    // unmounted while closed, so nothing of the first attempt survives.
+    await userEvent.type(within(dialog).getByLabelText("Name"), "typed-here.ts");
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     fireBusEvent("menu:new-file");
@@ -464,13 +447,14 @@ describe("New File modal wiring (NFI-FR-09 / NFI-FR-12 / NFI-FR-01)", () => {
         (within(dialog).getByLabelText("Location") as HTMLSelectElement).options,
       ).map((o) => o.value),
     ).toEqual(["", "specifications"]);
+    expect(within(dialog).getByLabelText("Name")).toHaveValue("");
     expect(folderSearches()).toHaveLength(1);
   });
 
   // NTA-FR-01, NFI-FR-01 / NFW-FR-01 / NTA-FR-01: the three creation windows are one
   // floating overlay each, so opening any of them closes whichever of the other
   // two is up rather than coexisting with it.
-  it("NTA-FR-01, NFI-FR-01 / NFW-FR-01 / NTA-FR-01: the three creation modals are mutually exclusive", async () => {
+  it("NTA-FR-01, NFI-FR-01, NFW-FR-01: the three creation modals are mutually exclusive, and New File with the search overlay and the project switcher", async () => {
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
       const read = treeCommand(cmd, args, treeWithFolders());
       if (read) return read;
@@ -498,82 +482,28 @@ describe("New File modal wiring (NFI-FR-09 / NFI-FR-12 / NFI-FR-01)", () => {
     await onlyModal("New Artifact");
     fireBusEvent("menu:new-file");
     await onlyModal("New File");
-  });
+    fireBusEvent("menu:new-folder");
+    await onlyModal("New Folder");
+    fireBusEvent("menu:new-file");
+    await onlyModal("New File");
 
-  it("NTA-FR-01, NFI-FR-01: opening the search overlay closes the New File modal, and opening it closes the overlay", async () => {
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      const read = treeCommand(cmd, args, treeWithFolders());
-      if (read) return read;
-      return defaultInvoke(cmd, args);
-    });
-
-    render(<App />);
-    await enterIde();
-
-    // Overlay → modal.
-    await userEvent.click(
-      screen.getByPlaceholderText("Search artifacts, flows, runs…"),
+    // The top-chrome dropdowns stay reachable by keyboard while a modal is up.
+    // They are floating overlays too, so they close the modal on the way in.
+    fireEvent.click(screen.getByTestId("project-switcher"));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
+
+    // Overlay → modal, then modal → overlay.
+    const search = screen.getByPlaceholderText("Search artifacts, flows, runs…");
+    await userEvent.click(search);
     expect(document.querySelector(".search-overlay")).toBeInTheDocument();
     fireBusEvent("menu:new-file");
     await screen.findByRole("dialog");
     expect(document.querySelector(".search-overlay")).not.toBeInTheDocument();
-
-    // Modal → overlay.
-    await userEvent.click(
-      screen.getByPlaceholderText("Search artifacts, flows, runs…"),
-    );
+    await userEvent.click(search);
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-  });
-
-  it("NFI-FR-01: opening the project switcher dropdown closes the New File modal", async () => {
-    // The modal does not trap focus, so the top-chrome dropdowns stay reachable
-    // by keyboard while it is up. They are floating overlays too, so the
-    // invariant holds only if they close the modal on the way in.
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      const read = treeCommand(cmd, args, treeWithFolders());
-      if (read) return read;
-      return defaultInvoke(cmd, args);
-    });
-
-    render(<App />);
-    await enterIde();
-
-    fireBusEvent("menu:new-file");
-    await screen.findByRole("dialog");
-
-    fireEvent.click(screen.getByTestId("project-switcher"));
-
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-  });
-
-  // NFI-FR-02: the window is re-centered on each open, which falls out of it
-  // being unmounted while closed rather than hidden.
-  it("NFI-FR-02: the modal is unmounted while closed, so each open is fresh", async () => {
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      const read = treeCommand(cmd, args, treeWithFolders());
-      if (read) return read;
-      return defaultInvoke(cmd, args);
-    });
-
-    render(<App />);
-    await enterIde();
-
-    fireBusEvent("menu:new-file");
-    let dialog = await screen.findByRole("dialog");
-    await userEvent.type(within(dialog).getByLabelText("Name"), "typed-here.ts");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-
-    // Re-opening starts from scratch: nothing of the previous attempt survives.
-    fireBusEvent("menu:new-file");
-    dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByLabelText("Name")).toHaveValue("");
   });
 });

@@ -196,24 +196,7 @@ describe("Library Notes action scopes the Notes panel without opening a tab (LCM
 // exercised — and it is the derivation that decides whether the backend is
 // asked for a real entity id or for a display label.
 describe("the Notes panel binds to the active tab's entity id (NTS-FR-02)", () => {
-  it("asks for the artifact's id, not its label", async () => {
-    render(<App />);
-    await enterIde();
-
-    // Open a real artifact from the Library, then switch to Notes.
-    await userEvent.click(await screen.findByText("CHG-changes.md"));
-    await userEvent.click(screen.getByRole("button", { name: "Notes" }));
-
-    await waitFor(() =>
-      expect(invokeMock).toHaveBeenCalledWith("list_notes_for_entity", {
-        // The path-derived id (ASC-FR-13). The basename alone would name no
-        // note's scope, and two files can share one.
-        entityId: "specifications/ui/CHG-changes.md",
-      }),
-    );
-  });
-
-  it("falls back to project-wide on a tab that owns no artifact", async () => {
+  it("NTS-FR-02: is project-wide on a tab that owns no artifact, and asks for the artifact's id, not its label, on an Editor tab", async () => {
     render(<App />);
     await enterIde();
 
@@ -228,6 +211,19 @@ describe("the Notes panel binds to the active tab's entity id (NTS-FR-02)", () =
     expect(selectorButton("Notes scope", "entity")).toHaveAttribute(
       "aria-label",
       "Current artifact",
+    );
+
+    // Open a real artifact from the Library, then switch to Notes.
+    await userEvent.click(screen.getByRole("button", { name: "Project" }));
+    await userEvent.click(await screen.findByText("CHG-changes.md"));
+    await userEvent.click(screen.getByRole("button", { name: "Notes" }));
+
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("list_notes_for_entity", {
+        // The path-derived id (ASC-FR-13). The basename alone would name no
+        // note's scope, and two files can share one.
+        entityId: "specifications/ui/CHG-changes.md",
+      }),
     );
   });
 
@@ -296,21 +292,6 @@ function treeWithSpecForNotes(): TreeNode {
 // ---------------------------------------------------------------------------
 
 describe("Changes vertical panel (CHG-FR-01)", () => {
-  it("is reachable from the activity bar, and is not the surface a project opens on", async () => {
-    render(<App />);
-    await enterIde();
-
-    // OVW-FR-05: the Project panel is the initially active vertical-panel surface.
-    expect(screen.getByText("Project")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Refresh")).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Commits" }));
-
-    expect(await screen.findByLabelText("Refresh")).toBeInTheDocument();
-    // The panel replaced the previously active surface rather than stacking.
-    expect(screen.queryByLabelText("Rescan project tree")).not.toBeInTheDocument();
-  });
-
   /**
    * LIB-FR-06 against the real `VPanel`, not a stand-in. `VPanel` renders the
    * three surfaces from one branch, so choosing Changes unmounts the Library —
@@ -319,9 +300,13 @@ describe("Changes vertical panel (CHG-FR-01)", () => {
    * the test author wrote it; this pins the actual wiring, so moving the hook
    * inside the `library` branch fails here even though it still type-checks.
    */
-  it("keeps the Library's expanded folders across a surface switch (LIB-FR-06)", async () => {
+  it("CHG-FR-01, OVW-FR-05, LIB-FR-06: Changes is reachable from the activity bar and not the first surface, and a switch to it keeps the Library's expanded folders", async () => {
     render(<App />);
     await enterIde();
+
+    // OVW-FR-05: the Project panel is the initially active vertical-panel surface.
+    expect(screen.getByText("Project")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Refresh")).not.toBeInTheDocument();
 
     // The fixture's persisted state lists `specifications/ui` as expanded, so
     // its child is visible under the default lens.
@@ -335,6 +320,8 @@ describe("Changes vertical panel (CHG-FR-01)", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Commits" }));
     expect(await screen.findByLabelText("Refresh")).toBeInTheDocument();
+    // The panel replaced the previously active surface rather than stacking.
+    expect(screen.queryByLabelText("Rescan project tree")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Project" }));
 
     // Back on the Library: `ui` is still collapsed. If the state lived inside
@@ -344,22 +331,7 @@ describe("Changes vertical panel (CHG-FR-01)", () => {
     expect(within(panel()).queryByText("CHG-changes.md")).not.toBeInTheDocument();
   });
 
-  it("opens a Diff tab in the main viewport when a changed file is clicked (CHG-FR-13, CHG-FR-18)", async () => {
-    render(<App />);
-    await enterIde();
-    await userEvent.click(screen.getByRole("button", { name: "Commits" }));
-
-    await userEvent.click(await screen.findByText("CHG-changes.md"));
-
-    // The diff renders in the viewport, derived from the original the tab
-    // fetched and the target it holds an editing session on.
-    expect(await screen.findByText("a new line")).toBeInTheDocument();
-    expect(
-      invokeMock.mock.calls.filter((c) => c[0] === "get_file_revisions"),
-    ).toHaveLength(1);
-  });
-
-  it("coexists with an Editor tab on the same artifact and greys out Save (CHG-FR-20)", async () => {
+  it("CHG-FR-13, CHG-FR-18, CHG-FR-20: a click on a changed file opens a Diff tab beside the Editor tab of the same artifact", async () => {
     render(<App />);
     await enterIde();
 
@@ -380,7 +352,12 @@ describe("Changes vertical panel (CHG-FR-01)", () => {
     // Now open the same artifact's diff from the Changes panel.
     await userEvent.click(screen.getByRole("button", { name: "Commits" }));
     await userEvent.click(await panel().findByText("CHG-changes.md"));
-    await screen.findByText("a new line");
+    // The diff renders in the viewport, derived from the original the tab
+    // fetched and the target it holds an editing session on.
+    expect(await screen.findByText("a new line")).toBeInTheDocument();
+    expect(
+      invokeMock.mock.calls.filter((c) => c[0] === "get_file_revisions"),
+    ).toHaveLength(1);
 
     // TAB-FR-06 / DFV-FR-05: the Diff tab was ADDED, not swapped in for the
     // Editor tab — the single-tab-per-artifact rule does not apply to it.
@@ -465,27 +442,20 @@ describe("Dashboard tab and Home affordance (SNV-FR-09 / SNV-FR-41 / TAB-FR-08)"
     );
   };
 
-  // SNV-FR-09.
-  it("shows the Dashboard once, with no Home affordance beside it, while its tab is open", async () => {
-    render(<App />);
-    await enterIde();
-
-    // Exactly one entry, and it is the tab — carrying its label and its own
-    // close control (TAB-FR-08), with no icon-only twin at the head of the strip.
-    expect(strip()).toEqual([dashboardTab(true, true)]);
-  });
-
-  // TAB-FR-08, SNV-FR-09.
-  it("closes the Dashboard tab, leaves other tabs open, and puts the Home affordance in its place", async () => {
+  it("SNV-FR-09, SNV-FR-41, TAB-FR-08, TAB-FR-16: beside another tab the Dashboard closes into the Home affordance, reopens in the leading position, and is inert again when it stands alone", async () => {
     render(<App />);
     await enterIde();
     await openEditorTab();
+    expect(strip()).toEqual([dashboardTab(false), editorTab(true)]);
 
-    await userEvent.click(screen.getByTestId("close-dashboard"));
+    // TAB-FR-16: a second tab makes the close control live.
+    const close = screen.getByTestId("close-dashboard");
+    expect(close).not.toHaveAttribute("aria-disabled");
+    expect(close).toHaveAttribute("title", "Close Dashboard");
+    await userEvent.click(close);
 
-    // The Dashboard tab is gone and the affordance stands in its place at the
-    // head of the strip; the Editor tab is untouched, still focused, and still
-    // rendering its artifact.
+    // The affordance stands in the place of the Dashboard tab; the Editor tab
+    // is untouched, still focused, and still rendering its artifact.
     expect(strip()).toEqual([HOME, editorTab(true)]);
     expect(
       await screen.findByRole("button", { name: "Edit as Markdown source" }),
@@ -494,6 +464,21 @@ describe("Dashboard tab and Home affordance (SNV-FR-09 / SNV-FR-41 / TAB-FR-08)"
     expect(
       invokeMock.mock.calls.filter((c) => c[0] === "save_artifact_contents"),
     ).toEqual([]);
+
+    // Leading position, focused, and no affordance beside its own tab.
+    await userEvent.click(screen.getByTestId("home-affordance"));
+    expect(strip()).toEqual([dashboardTab(true), editorTab(false)]);
+    expect(await screen.findByText("Recently edited")).toBeInTheDocument();
+
+    // The enablement follows the strip: alone again, the control is inert.
+    await userEvent.click(
+      screen.getByTestId("close-art:specifications/ui/CHG-changes.md"),
+    );
+    await waitFor(() => expect(strip()).toEqual([dashboardTab(true, true)]));
+    expect(screen.getByTestId("close-dashboard")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   // DSH-FR-12 / NAW-FR-03 / TAB-FR-17: the Active workstreams route, both halves.
@@ -562,28 +547,13 @@ describe("Dashboard tab and Home affordance (SNV-FR-09 / SNV-FR-41 / TAB-FR-08)"
     ).toEqual([]);
   });
 
-  // SNV-FR-09, SNV-FR-41 / TAB-FR-08.
-  it("reopens the Dashboard in the leading position, focused, and drops the affordance", async () => {
-    render(<App />);
-    await enterIde();
-    await openEditorTab();
-    await userEvent.click(screen.getByTestId("close-dashboard"));
-
-    await userEvent.click(screen.getByTestId("home-affordance"));
-
-    // Leading position — ahead of the tab that was already open — focused, and
-    // the affordance is gone rather than sitting beside its own tab.
-    expect(strip()).toEqual([dashboardTab(true), editorTab(false)]);
-    expect(await screen.findByText("Recently edited")).toBeInTheDocument();
-  });
-
-  // TAB-FR-16, TAB-FR-08 / DSH-FR-02: the Dashboard alone in the strip carries a greyed-out
-  // close control, so the one route to an empty strip is shut. Clicking it
-  // closes nothing rather than closing-and-reopening.
-  it("greys out the Dashboard's close control while it is the only open tab", async () => {
+  it("SNV-FR-09, TAB-FR-08, TAB-FR-16, DSH-FR-02: shows the Dashboard once with no Home affordance, and greys out its close control while it is the only open tab", async () => {
     render(<App />);
     await enterIde();
 
+    // Exactly one entry, and it is the tab, with no icon-only twin at the head
+    // of the strip.
+    expect(strip()).toEqual([dashboardTab(true, true)]);
     const close = screen.getByTestId("close-dashboard");
     expect(close).toHaveAttribute("aria-disabled", "true");
     expect(close).toHaveAttribute(
@@ -591,45 +561,11 @@ describe("Dashboard tab and Home affordance (SNV-FR-09 / SNV-FR-41 / TAB-FR-08)"
       "Dashboard stays open while it is the only tab",
     );
 
+    // A click closes nothing rather than closing-and-reopening.
     await userEvent.click(close);
 
     expect(strip()).toEqual([dashboardTab(true, true)]);
     expect(await screen.findByText("Recently edited")).toBeInTheDocument();
-  });
-
-  // The other half of TAB-FR-16, TAB-FR-08: opening a second tab makes the control live
-  // again, and closing the Dashboard then leaves that tab alone in the strip.
-  it("re-enables the Dashboard's close control once another tab is open", async () => {
-    render(<App />);
-    await enterIde();
-    await openEditorTab();
-
-    const close = screen.getByTestId("close-dashboard");
-    expect(close).not.toHaveAttribute("aria-disabled");
-    expect(close).toHaveAttribute("title", "Close Dashboard");
-
-    await userEvent.click(close);
-    expect(strip()).toEqual([HOME, editorTab(true)]);
-  });
-
-  // The transition the other two tests miss between them: the Dashboard's
-  // control is live beside another tab and goes inert again when that tab
-  // closes, so enablement tracks the strip rather than being decided once.
-  it("returns the Dashboard's close control to inert when the strip shrinks back to it", async () => {
-    render(<App />);
-    await enterIde();
-    await openEditorTab();
-    expect(strip()).toEqual([dashboardTab(false), editorTab(true)]);
-
-    await userEvent.click(
-      screen.getByTestId("close-art:specifications/ui/CHG-changes.md"),
-    );
-
-    await waitFor(() => expect(strip()).toEqual([dashboardTab(true, true)]));
-    expect(screen.getByTestId("close-dashboard")).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
   });
 
   // TAB-FR-15, SNV-FR-09 / DSH-FR-10: with the Dashboard closed and one Editor tab left,

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * DCR-FR-05 / DCR-FR-06: a proposed change is found in the **rendered**
  * document, though its text was copied from the **source**.

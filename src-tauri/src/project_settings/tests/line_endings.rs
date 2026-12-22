@@ -40,17 +40,8 @@ fn an_unconfigured_project_reports_lf_and_a_change_round_trips_in_project_toml()
         !dir.path().join(".synthesis/local.toml").exists(),
         "and not in the gitignored per-machine store"
     );
-}
-
-#[test]
-fn project_toml_is_not_gitignored_the_way_local_toml_is() {
-    // PSS-FR-02 vs PSS-FR-03: `project.toml` is committed. Writing it must
-    // not drag in the ignore file that keeps `local.toml` out of the repo —
-    // that ignore rule is `local.toml`-specific and lives in `.gitignore`
-    // only because the local store put it there.
-    let dir = TempDir::new().unwrap();
-    save_project_config_to(&crate::fs::RootFs::for_root(dir.path()), ProjectConfig::default())
-        .unwrap();
+    // PSS-FR-02 vs PSS-FR-03: `project.toml` is committed, so its write must
+    // not bring in the ignore file that keeps `local.toml` out of the repo.
     assert!(
         !dir.path().join(".synthesis/.gitignore").exists(),
         "a public write must not create the local store's ignore file"
@@ -96,22 +87,6 @@ fn saving_the_convention_preserves_every_other_project_public_section() {
     );
 }
 
-#[test]
-fn a_malformed_project_config_is_a_typed_error_unlike_the_local_store() {
-    // PSS-FR-10: project-public damage is surfaced, where project-local
-    // damage is repaired silently.
-    let dir = TempDir::new().unwrap();
-    std::fs::create_dir_all(dir.path().join(".synthesis")).unwrap();
-    std::fs::write(dir.path().join(".synthesis/project.toml"), "not = [valid").unwrap();
-    assert_eq!(
-        load_project_config_from(&crate::fs::RootFs::for_root(dir.path())).unwrap_err(),
-        ERR_MALFORMED_PROJECT_CONFIG
-    );
-    // PST-FR-23: a save must not fail over it, though — the write path falls
-    // back to the default rather than costing the user their edit.
-    assert_eq!(line_endings_for(&crate::fs::RootFs::for_root(dir.path())), LineEndings::Lf);
-}
-
 /// The `WARN` records that name why `project.toml` could not be read.
 fn unreadable_config_causes() -> Vec<serde_json::Value> {
     let filter: crate::logging::LogFilter = serde_json::from_value(serde_json::json!({})).unwrap();
@@ -125,9 +100,10 @@ fn unreadable_config_causes() -> Vec<serde_json::Value> {
         .collect()
 }
 
-// PSS-FR-10: a `project.toml` that cannot be read for an I/O cause has the one
-// typed error too, and the record tells it apart from a parse failure. An
-// absent file is the defaults and records nothing.
+// PSS-FR-10: project-public damage is surfaced as a typed error, where
+// project-local damage is repaired silently. A `project.toml` that cannot be read
+// for an I/O cause has the one typed error too, and the record tells it apart
+// from a parse failure. An absent file is the defaults and records nothing.
 #[test]
 fn an_unreadable_project_config_records_its_cause() {
     let dir = TempDir::new().unwrap();
@@ -147,6 +123,9 @@ fn an_unreadable_project_config_records_its_cause() {
         unreadable_config_causes(),
         vec![serde_json::json!("io"), serde_json::json!("parse")]
     );
+    // PST-FR-23: a save must not fail over it, though — the write path falls
+    // back to the default rather than costing the user their edit.
+    assert_eq!(line_endings_for(&root), LineEndings::Lf);
 }
 
 #[test]

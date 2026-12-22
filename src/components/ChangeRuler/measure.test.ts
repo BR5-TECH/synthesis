@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The geometry of the change ruler
  * (`../../../specifications/ui/CRL-change-ruler.md`).

@@ -344,18 +344,6 @@ fn a_change_cannot_take_the_title_of_a_kept_milestone_row() {
     assert_eq!(create_milestone_fields(&f.row("m")).title, "Delta");
 }
 
-// PPT-FR-MROW: milestone rows count toward the 20 rows of a call.
-#[test]
-fn milestone_rows_count_toward_twenty() {
-    let f = Fixture::new();
-    let rows: Vec<Value> =
-        (0..21).map(|n| new_milestone(&format!("m{n}"), &format!("M{n}"))).collect();
-    assert_eq!(refused(f.rows(json!(rows))).code, "bad_rows");
-    let rows: Vec<Value> =
-        (0..20).map(|n| new_milestone(&format!("m{n}"), &format!("M{n}"))).collect();
-    assert_eq!(f.rows(json!(rows)).unwrap(), json!({ "proposed": true, "rows": 20 }));
-}
-
 // PPT-FR-FFML: the description names the new ops, `milestone_row`, and the
 // close rule, and the schema describes each milestone field.
 #[test]

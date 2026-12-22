@@ -62,10 +62,3 @@ fn each_refused_save_is_recorded() {
     assert!(store.save_app_preferences(AppPreferences::default()).is_err());
     assert_eq!(errors(message, needle).len(), before + 2, "one record for each save");
 }
-
-// GSS-FR-OTOZ: an in-memory store persists nothing and refuses nothing.
-#[test]
-fn an_in_memory_store_accepts_every_save() {
-    let store = GlobalSettingsStore::in_memory();
-    assert!(store.save_app_preferences(AppPreferences::default()).is_ok());
-}

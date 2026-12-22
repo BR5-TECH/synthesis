@@ -305,10 +305,17 @@ fn no_argument_reaches_a_draft_the_turn_was_not_asked_about() {
 // PDC-FR-05 / DCP-FR-12 — a proposal changes no file (PDC-FR-04, side effects)
 // ---------------------------------------------------------------------------
 
+// PDC-FR-10: `block_on` polls the call one time and fails when the call is not
+// ready, so this also proves that the call waits for no decision.
+// PDC-FR-14: the output is the fact of the proposal, with no identity and no
+// part of the candidate.
 #[test]
 fn a_successful_call_records_a_proposal_and_writes_no_file_of_the_draft() {
     let f = Fixture::new();
-    assert_eq!(f.call(good()).expect("proposed"), ProposeDraftChangesOutput { proposed: true },);
+    let output = f.call(good()).expect("proposed");
+    assert_eq!(output, ProposeDraftChangesOutput { proposed: true });
+    let json = serde_json::to_value(&output).expect("serialises");
+    assert_eq!(json, serde_json::json!({ "proposed": true }));
 
     assert_eq!(f.file_body(), ORIGINAL, "the draft file is untouched");
     let proposals = f.proposals();
@@ -493,22 +500,6 @@ fn a_resolved_conversation_refuses_permanently_and_records_nothing() {
 }
 
 // ---------------------------------------------------------------------------
-// PDC-FR-10 — it records and returns (PDC-FR-10)
-// ---------------------------------------------------------------------------
-
-#[test]
-fn the_call_resolves_without_being_polled_because_it_waits_for_nothing() {
-    let f = Fixture::new();
-    // The future is ready on construction: nothing here awaits a decision, holds
-    // a timer, or opens a watcher.
-    let tool = f.tool();
-    let future = tool.call(good());
-    let outcome = block_on(future);
-    assert!(outcome.is_ok());
-    assert_eq!(f.proposals().len(), 1);
-}
-
-// ---------------------------------------------------------------------------
 // CMS-FR-60, CMS-FR-41, CMS-FR-65 / CMT-FR-48 — the comment (PDC-FR-12, PDC-FR-13)
 // ---------------------------------------------------------------------------
 
@@ -550,22 +541,6 @@ fn the_comment_is_the_rationale_and_one_reference_by_the_agent() {
             posted.body,
         );
     }
-}
-
-// ---------------------------------------------------------------------------
-// PDC-FR-14 — the output (PDC-FR-14)
-// ---------------------------------------------------------------------------
-
-#[test]
-fn the_output_is_the_fact_of_the_proposal_and_carries_nothing_of_it() {
-    let f = Fixture::new();
-    let output = f.call(good()).expect("proposed");
-    let json = serde_json::to_value(&output).expect("serialises");
-    assert_eq!(json, serde_json::json!({ "proposed": true }));
-
-    let text = json.to_string();
-    assert!(!text.contains(&f.proposals()[0].id), "no identity");
-    assert!(!text.contains("better opening"), "no part of the candidate");
 }
 
 // ---------------------------------------------------------------------------

@@ -32,4 +32,4 @@ A diagram is optional. Where the author asks for a visual summary, a Mermaid dia
 
 ## Where the report goes
 
-Give the report in your comment. Where the author wants to keep it, offer to write it into a document of the project, as a proposal that the author decides.
+Give the report in your comment. Where the author wants to keep it and your turn has a tool that edits a document of the project, offer to write it there, as a proposal that the author decides. In a Factory discussion only the HLD files can be edited, and a report does not belong in the HLD.

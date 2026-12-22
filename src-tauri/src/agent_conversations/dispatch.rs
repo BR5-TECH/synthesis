@@ -666,8 +666,10 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         Some(GroupRole::Synthesis) => vec![comments::Attachment::Synthesis],
         _ => Vec::new(),
     };
-    // CVL-FR-YNJS: a Map turn that can propose plan changes takes more rounds.
+    // CVL-FR-YNJS: a factory turn, and a turn that can propose plan changes,
+    // take more rounds.
     let max_model_calls = max_model_calls(
+        origin.is_factory(),
         tools.iter().any(|t| t.definition().name == crate::tools::propose_plan_changes::NAME),
     );
     // ERP-FR-OPRO: the agent's own earlier exchanges, planned once the tools are

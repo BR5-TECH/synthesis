@@ -15,6 +15,8 @@
  * `?factoryMergePartial` refuses it after the first of two writes, and
  * `?factoryMergeSubmodule` refuses the first merge with the guard of the
  * submodule `vendor/ui-kit` (FOR-FR-UXLQ), then merges two writes.
+ * `?factoryStart` adds two start proposals to the Floor thread (FFL-FR-MFIK):
+ * one with ready, waiting and unknown items, and one with no ready item.
  */
 
 import { NOT_HANDLED } from "./mock-github-polling";
@@ -45,6 +47,11 @@ function thread(target: any, comments: any[] = []) {
   return t;
 }
 
+/** FFL-FR-MFIK: an agent comment that carries a start proposal. */
+function startComment(id: string, body: string, itemIds: string[]) {
+  return { id, author: FOREMAN, body, quotes: [], attachments: [{ kind: "runStartProposal", itemIds }], createdAt: AT };
+}
+
 thread({ kind: "factory", surface: "floor", subject: null }, [
   { id: "c-0", author: ME, body: "Can T3 start before T2 merges?", quotes: [], attachments: [], createdAt: AT },
   {
@@ -56,6 +63,12 @@ thread({ kind: "factory", surface: "floor", subject: null }, [
     createdAt: AT,
     toolCalls: [{ tool: "pause_factory_runs", keyInput: null, state: "done" }],
   },
+  ...(flag("factoryStart")
+    ? [
+        startComment("c-2", "The payout change request can start now.", ["t8", "t2", "gone-item-with-a-long-identifier-that-is-not-in-the-plan"]),
+        startComment("c-3", "This one is next.", ["t2"]),
+      ]
+    : []),
 ]);
 thread({ kind: "factory", surface: "reconcile", subject: null }, [
   {

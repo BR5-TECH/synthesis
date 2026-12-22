@@ -71,7 +71,7 @@ fn recorded(plan: &Plan) -> Vec<(String, String)> {
         .collect()
 }
 
-/// MPR-FR-HNNV: a `new_draft` row of a discussion of the Factory surface
+/// MPR-FR-HNNV: a `new_draft` row with no item, of a discussion of the Factory surface
 /// `feature` or `change_request` records its draft as an unpublished change
 /// request of the subject. A row of a Map thread and of the `floor` surface
 /// records nothing.
@@ -97,4 +97,60 @@ fn a_draft_row_of_a_feature_discussion_is_a_change_request_of_the_feature() {
     let map = record(&plan, vec![draft_row("m", "M", "y")]);
     accept(&plan, &map, "m").unwrap();
     assert_eq!(recorded(&plan), expected, "the floor and a Map thread record nothing");
+}
+
+/// MPR-FR-HNNV, MPR-FR-FKSW, FOR-FR-IHWP: the item of the row decides, and not
+/// the subject `issue-2` of the discussion: a feature records the draft, and a task takes it as its
+/// change request. A task that has one keeps it, and the accept and the draft
+/// stay.
+#[test]
+fn a_draft_row_becomes_a_change_request_of_the_item_that_it_names() {
+    use crate::comments::FactorySurface;
+    let plan = setup();
+    let origin = factory_discussion(&plan, FactorySurface::Feature);
+    let named = |key: &str, id: &str| {
+        let mut row = draft_row(key, key, "What the system must do.\n");
+        let RowFields::NewDraft(fields) = &mut row.fields else { unreachable!() };
+        fields.item = Some(ChangeItem { id: id.into(), name: "Item".into() });
+        row
+    };
+    let rows = vec![named("a", "issue-2"), named("b", "issue-3"), named("c", "issue-3")];
+    let proposal = record_map_plan_proposal(&plan.app(), &origin, rows, comment()).unwrap();
+    let accepted = |key: &str| {
+        let decided = accept_row(&plan.app(), origin.discussion_id(), &proposal.id, key).unwrap();
+        let row = row_of(&decided, key);
+        assert_eq!(row.state, RowState::Accepted, "{key}");
+        row.result.clone().unwrap().draft_id.unwrap()
+    };
+    let linked = || {
+        let state = crate::factory::orchestrator::ops_control::get_state_impl(
+            &plan.app(),
+            &crate::logging::BUFFER,
+            &crate::factory::orchestrator::effects::LiveEffects,
+        )
+        .unwrap();
+        let task = state.items.into_iter().find(|i| i.item_id == "issue-3").unwrap();
+        serde_json::to_value(task.change_request).unwrap()
+    };
+    let of_feature = accepted("a");
+    assert_eq!(recorded(&plan), [("issue-2".to_string(), of_feature)]);
+    let of_task = accepted("b");
+    let link = linked();
+    assert!(link.to_string().contains(&of_task), "{link}");
+    let extra = accepted("c");
+    assert_eq!(linked(), link, "the task keeps its change request");
+    assert!(crate::drafts::draft_record(&plan.h.root(), &extra).is_ok());
+    assert_eq!(recorded(&plan).len(), 1);
+    for (id, code) in
+        [("issue-3", "not_approvable"), ("issue-1", "not_approvable"), ("issue-99", "unknown_item")]
+    {
+        let refused = crate::factory::orchestrator::ops_publish::attach_change_request(
+            &plan.app(),
+            &crate::logging::BUFFER,
+            &crate::factory::orchestrator::effects::LiveEffects,
+            id,
+            &extra,
+        );
+        assert_eq!(refused.unwrap_err().code, code, "{id}");
+    }
 }

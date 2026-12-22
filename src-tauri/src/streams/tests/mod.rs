@@ -393,5 +393,6 @@ mod pull_request_removal;
 mod pull_support;
 mod push_checkout;
 mod removal;
+mod task_stream;
 mod update_flow;
 mod update_guards;

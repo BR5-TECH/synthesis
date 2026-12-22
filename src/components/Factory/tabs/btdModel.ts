@@ -134,6 +134,8 @@ export function refusalWords(reason: string): string {
       return "The work of the task is done.";
     case "dropped":
       return "The task was dropped from the plan.";
+    case "base_diverged":
+      return "Your branch and its remote branch both have new commits. Pull, then start again.";
     default:
       return `The start was refused (${reason}).`;
   }

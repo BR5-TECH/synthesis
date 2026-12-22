@@ -28,7 +28,7 @@ A request of the author can start at any level. "Customers wait too long for ref
 4. **Write the HLD features.** Follow the format of `references/feature-format.md` exactly: the HLD index finds a feature only by that format. One feature is one decision. Give each feature a new ID that no HLD file holds.
 5. **Add the technical features.** Name the components, the interfaces, the data, and the qualities that each feature needs. Read `references/technical-features.md`.
 6. **State the open decisions.** A question that the author must answer before the work can start goes to the open decisions of the HLD. Do not decide it alone.
-7. **Offer the edit.** In the discussion of an HLD file, offer each change as a hunk with the tool for text edits (`propose_prompt_changes`). The author decides each hunk. Where your turn has no tool that edits the file, for example on the Factory Floor, write the new text in your reply and tell the author to open the discussion of the HLD file.
+7. **Offer the edit.** Offer each change as a hunk with the tool for text edits (`propose_prompt_changes`). You have it in the discussion of an HLD file and in each Factory discussion. The author decides each hunk. Where your turn has no tool that edits the file, write the new text in your reply and tell the author to open the discussion of the HLD file.
 8. **Check the result.** Read `references/hld-review.md` and tell the author what the change does to the plan: new features that no plan item cites yet, and changed features whose plan items need a new review.
 
 ## Reference files

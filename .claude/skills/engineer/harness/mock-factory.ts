@@ -536,6 +536,13 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       changed();
       return result;
     }
+    case "restart_factory_item": {
+      // FOR-FR-EMCT: the task runs again on its task branch.
+      if (state.paused) return Promise.reject({ code: "paused", message: "New runs are paused." });
+      setItem(a.itemId, { status: "running" });
+      changed();
+      return { runId: "run-restarted" };
+    }
     case "merge_factory_task":
       return { result: "nothing_to_merge", writes: [{ repository: "", branch: "main", files: 0, state: "merged", reason: null }] };
     case "preview_queue_change":

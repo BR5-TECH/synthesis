@@ -128,7 +128,10 @@ pub struct FlowDeliveryState {
 fn run_is_open(state: GraduationRunState) -> bool {
     !matches!(
         state,
-        GraduationRunState::Completed | GraduationRunState::Discarded | GraduationRunState::Failed
+        GraduationRunState::Completed
+            | GraduationRunState::Waiting
+            | GraduationRunState::Discarded
+            | GraduationRunState::Failed
     )
 }
 

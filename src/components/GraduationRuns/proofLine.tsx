@@ -11,6 +11,7 @@ import { PROVING_SENTENCE, runTitle } from "../../state/graduation";
 import { openProofOverlay } from "../../state/proofOverlay";
 import type { GraduationRun } from "../../types";
 import { proofSize } from "../ProofViewer";
+import { isDoneState } from "../../types/graduation";
 
 /** POD-FR-VSOX: why the page is missing, in words. */
 export function missingReason(error: string | null | undefined): string {
@@ -89,7 +90,7 @@ export function ProofLine({ run, onChanged }: { run: GraduationRun; onChanged: (
   if (!proof || proof.state === "off" || proof.state === "pending") return null;
 
   if (proof.state === "missing") {
-    if (run.state !== "completed") return null;
+    if (!isDoneState(run.state)) return null;
     const again = async () => {
       setBusy(true);
       setRefusal(null);

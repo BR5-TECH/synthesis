@@ -6,6 +6,7 @@
  * a state name or an elapsed time: a surface renders what the record says.
  */
 
+import type { AssistRestReason, RunAssist } from "./assist";
 import type { GraduationObservability } from "./graduationObservability";
 import type { GraduationLogStream } from "./graduationLogs";
 import type { CliDiagnostic, DraftOpenspecChange, GraduationOpenspec } from "./openspec";
@@ -16,7 +17,7 @@ import type {
   ReviewFindingKind,
 } from "./planUpdates";
 
-/** GRD-FR-QJHM: the ten states a run stands in. */
+/** GRD-FR-QJHM: the eleven states a run stands in. */
 export type GraduationRunState =
   /** Waiting for its stream. */
   | "queued"
@@ -32,6 +33,8 @@ export type GraduationRunState =
   | "blocked"
   /** Stopped, or resting on a retryable failure. */
   | "interrupted"
+  /** GRD-FR-WTGN: the work is done; its pull request is made or open. */
+  | "waiting"
   /** Terminal: the work is committed on the stream. */
   | "completed"
   /** Terminal. */
@@ -59,6 +62,7 @@ export const QUEUE_HOLDING_STATES: readonly GraduationRunState[] = [
   "blocked",
   "awaiting_author",
   "interrupted",
+  "waiting",
   "failed",
 ];
 
@@ -228,7 +232,11 @@ export interface GraduationBlocker {
  * an escalation or a blocker. A run with a rest is not a run whose pass budget
  * is spent.
  */
-export type GraduationRestReason = "total_time_limit" | "checks_not_passed" | PlanRestReason;
+export type GraduationRestReason =
+  | "total_time_limit"
+  | "checks_not_passed"
+  | AssistRestReason
+  | PlanRestReason;
 
 /** GRL-FR-CPXI / GRL-FR-TYRV: why the check gate refused a work answer. */
 export type GraduationCheckCause =
@@ -837,6 +845,8 @@ export interface GraduationRun {
   steering?: SteeringEntry[];
   /** GRD-FR-GGNZ: present while a turn of the run is dispatched. */
   liveTurn?: LiveTurn | null;
+  /** AWK-FR-BVSO: assisted work on the pull request of the run. */
+  assist?: RunAssist | null;
   /** GRD-FR-AZER: the permission requests that wait for the author. */
   pendingPermissions?: PendingPermission[];
   /**
@@ -945,4 +955,19 @@ export function holdsQueue(state: GraduationRunState): boolean {
 /** Whether a run in this state is working, reviewing or blocked on its work. */
 export function isAgentWork(state: GraduationRunState): boolean {
   return AGENT_WORK_STATES.includes(state);
+}
+
+/** GRD-FR-DPQX: whether a run in this state has done its work. */
+export function isDoneState(state: GraduationRunState): boolean {
+  return state === "completed" || state === "waiting";
+}
+
+/**
+ * GRD-FR-DPQX: whether the work of a run is done: it is `completed` or
+ * `waiting`, or a maintainer attempt works on its pull request.
+ */
+export function isWorkDone(run: GraduationRun): boolean {
+  if (isDoneState(run.state)) return true;
+  if (isTerminalRun(run.state)) return false;
+  return Boolean(run.assist?.attempt) || (run.rest?.reason.startsWith("assist_") ?? false);
 }

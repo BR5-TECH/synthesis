@@ -50,6 +50,7 @@ pub mod statistics;
 mod answers;
 mod archive_candidates;
 mod arrangement;
+pub(crate) mod assist;
 mod cascade;
 pub mod change_runs;
 mod commands;
@@ -94,6 +95,7 @@ mod write_check;
 
 pub use archive_candidates::{stream_archive_candidates, ArchiveCandidate};
 pub use arrangement::*;
+pub use assist::*;
 pub use change_runs::*;
 pub use commands::*;
 pub use commit::*;

@@ -28,6 +28,7 @@ import type { DraftMatches, MenuAnchor, TreeItem } from "./draftsTree";
 import type { DraftsPanel as DraftsPanelState } from "../hooks/useDraftsPanelState";
 import { isGithubShadow } from "../types";
 import type { DraftFolder, DraftSummary } from "../types";
+import { isDoneState } from "../types/graduation";
 
 /** DRP-FR-NPZO: why an entry of a GitHub-shadow row is disabled. */
 const SHADOW_REASON =
@@ -584,7 +585,7 @@ export function makeRowRenderers(ctx: DraftRowContext) {
                 {/* DRP-FR-YGOU: a completed propose run's draft opens the
                     change it wrote, on its stream. */}
                 {draft.graduation.openspecChange &&
-                  draft.graduation.state === "completed" &&
+                  isDoneState(draft.graduation.state) &&
                   menuEntry("Open OpenSpec change", <Icon.Diff size={12} />, () => {
                     const change = draft.graduation!.openspecChange!;
                     setOverlay(null);

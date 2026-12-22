@@ -9,6 +9,7 @@ import * as api from "../../api";
 import type { DraftGraduation } from "../../types";
 import { onGraduationRunChanged } from "../../events";
 import { isTerminalRun } from "../../state/graduation";
+import { isWorkDone } from "../../types/graduation";
 
 export function useDraftGraduation(draftId: string, draftsRevision: number) {
   /**
@@ -33,7 +34,7 @@ export function useDraftGraduation(draftId: string, draftsRevision: number) {
           ? {
               runId: run.id,
               state: run.state,
-              locked: !isTerminalRun(run.state),
+              locked: !isTerminalRun(run.state) && !isWorkDone(run),
               graduated: run.commits.length > 0 && run.state !== "discarded",
               // NAW-FR-XDDQ / DRS-FR-VHMB: the change a propose run writes.
               openspecChange:

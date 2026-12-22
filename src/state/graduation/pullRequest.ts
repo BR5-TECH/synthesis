@@ -100,12 +100,14 @@ export function pushOnlyRowLine(note: PullRequestNote, target: string): string {
 }
 
 /**
- * GRH-FR-NWBA: what the rail row of a `completed` stream run says about its
- * pull request, from the run itself. Null for a run with no pull request end,
- * and for a run that is not `completed`.
+ * GRH-FR-NWBA: what the rail row of a `completed` or `waiting` stream run says
+ * about its pull request, from the run itself. Null for a run with no pull
+ * request end, and for a run in another state.
  */
 export function railPullRequestWords(run: GraduationRun): string | null {
-  if (run.state !== "completed" || !hasPullRequestEnd(run)) return null;
+  if ((run.state !== "completed" && run.state !== "waiting") || !hasPullRequestEnd(run)) {
+    return null;
+  }
   if (run.pullRequest) {
     return `Pull request #${run.pullRequest.number} ${pullRequestStateWords(run.pullRequest.state)}`;
   }

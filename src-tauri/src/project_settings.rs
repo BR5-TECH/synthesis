@@ -29,6 +29,7 @@ use crate::project::ProjectState;
 
 pub mod agent_environment;
 pub mod ai_image_checks;
+pub mod assisted_work;
 pub mod build_folders;
 pub mod build_seam;
 pub mod concurrency;
@@ -343,6 +344,13 @@ pub struct ProjectConfig {
     /// PSS-FR-JFCB: the question wait, in milliseconds.
     #[serde(default, deserialize_with = "explicit_option")]
     pub graduation_question_wait_ms: Option<Option<i64>>,
+    /// PSS-FR-WQKD: whether assisted work is on. The three states are
+    /// `execution_timeout_ms`'s.
+    #[serde(default, deserialize_with = "explicit_option")]
+    pub assisted_work: Option<Option<bool>>,
+    /// PSS-FR-WQKD: the maintainer attempts for one pull request.
+    #[serde(default, deserialize_with = "explicit_option")]
+    pub assist_attempts: Option<Option<i64>>,
     /// PSS-FR-IMDN: `auto` or `off`. Always present on read; on a write an
     /// absent value leaves the setting as it stands (PSS-FR-HVUZ).
     #[serde(default)]

@@ -22,6 +22,7 @@ pub(super) fn bare_merge_run() -> GraduationRun {
         target_branch: None,
         pull_request: None,
         pr_note: None,
+        assist: None,
         standing_work_message: None,
         standing_work_outcome: None,
         input: CapturedGraduationInput {

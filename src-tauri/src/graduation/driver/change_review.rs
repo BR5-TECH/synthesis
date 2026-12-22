@@ -28,7 +28,7 @@ pub async fn apply_progress<R: tauri::Runtime>(
     run: &mut GraduationRun,
     checkout: &Path,
 ) -> Result<Option<ApplyInstructions>, ()> {
-    if !run.is_change_apply() {
+    if !run.applies_change() {
         return Ok(None);
     }
     let Some(change) = run.openspec.as_ref().map(|data| data.change.clone()) else {
@@ -102,7 +102,7 @@ pub fn gate_change_verdict(
     validation: Option<&ChangeValidation>,
     progress: Option<&ApplyInstructions>,
 ) -> ReviewVerdict {
-    if !ends_as_ready || !run.is_change_run() {
+    if !ends_as_ready || !run.is_change_run() || run.ruling_openspec().is_none() {
         return verdict;
     }
     let Some(data) = run.openspec.as_ref() else {

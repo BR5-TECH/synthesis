@@ -181,9 +181,7 @@ pub(crate) fn branch_completed_runs_blocking<R: tauri::Runtime>(
     let candidates = index
         .runs
         .iter()
-        .filter(|entry| {
-            entry.state == GraduationRunState::Completed && !entry.merge && !entry.pr_summary
-        })
+        .filter(|entry| entry.work_is_done() && !entry.merge && !entry.pr_summary)
         .filter_map(|entry| match store::read_run_record(&fs, &base, &entry.run_id) {
             Ok(run) => Some(run),
             Err(_) => {
@@ -223,7 +221,7 @@ pub(crate) fn completed_runs_on(
     };
     let mut listed: Vec<BranchCompletedRun> = runs
         .into_iter()
-        .filter(|run| run.state == GraduationRunState::Completed && run.is_draft_run())
+        .filter(|run| run.work_is_done() && run.is_draft_run())
         .filter_map(|run| {
             let landing = run.landing_on(branch)?.clone();
             if !reaches(&landing.commit) {

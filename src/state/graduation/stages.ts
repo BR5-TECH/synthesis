@@ -29,6 +29,7 @@ import type {
 } from "../../types/graduationObservability";
 import { hasReadableProgress } from "../../types/graduationObservability";
 import type { ProgressStage, ProgressTransition, StageCondition } from "../runProgress";
+import { assistRestHeadline, waitReasonWords } from "./assist";
 
 /**
  * GRU-FR-IZKI: the **four** stages of a run, in order, as data.
@@ -214,6 +215,11 @@ export function conditionSentence(
       // says the shape rather than repeating a code in it.
       if (run.blocker) return "Stopped twice on the same thing";
       {
+        // GRU-FR-CMXR: a rest of assisted work states its reason.
+        const assist = assistRestHeadline(run);
+        if (assist) return assist;
+      }
+      {
         // GRU-FR-WKTL: a run at rest on the total time limit says that limit
         // and the time it used. It spent no pass budget, so it states none.
         const rest = totalTimeLimitRestOf(run);
@@ -240,6 +246,8 @@ export function conditionSentence(
       return run.blocker ? `Blocked — ${blockerSentence(run.blocker)}` : "Blocked";
     case "interrupted":
       return interruptionSentence(run);
+    case "waiting":
+      return waitingSentence(run);
     case "completed":
       return isMergeRun(run) ? "Merged" : "Done";
     case "discarded":
@@ -251,6 +259,14 @@ export function conditionSentence(
 
 /** GRU-FR-DRXO / GRU-FR-IHCV: the words of a proof step that runs. */
 export const PROVING_SENTENCE = "Making the proof of delivery";
+
+/** GRU-FR-PWAT: why a waiting run waits, as its headline. */
+function waitingSentence(run: GraduationRun): string {
+  const reason = run.assist?.waitReason;
+  if (!reason) return "Waiting for the pull request";
+  const words = waitReasonWords(reason);
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 /** GRU-FR-FZCN: the decision line, with the spend where there is one. */
 function spentSentence(budget: number | null): string {
@@ -422,6 +438,7 @@ export function outcomeStatement(run: GraduationRun): string | null {
     }
   }
   switch (run.state) {
+    case "waiting":
     case "completed":
       return run.commits.length === 1
         ? "Made one commit on the work stream."

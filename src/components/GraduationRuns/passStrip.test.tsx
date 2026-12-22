@@ -171,6 +171,11 @@ describe("the boxes of the strip", () => {
     expect(box("end")).toHaveTextContent("Donethe run is complete");
     done.unmount();
 
+    // GRU-FR-HNQE: a run that waits for its pull request is not complete.
+    const waits = strip(runAt("waiting", [ready]));
+    expect(box("end")).toHaveTextContent("Donethe pull request waits");
+    waits.unmount();
+
     strip(runAt("failed", [makePass()]));
     expect(box("end")).toHaveTextContent("Endedthe run failed");
   });

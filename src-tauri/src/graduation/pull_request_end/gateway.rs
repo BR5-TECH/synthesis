@@ -18,6 +18,7 @@ use crate::git::pull_requests::{
     get_pull_request_detail_reported, list_pull_requests_reported, PullRequestAccess,
 };
 use crate::git::{CreatedPullRequest, GithubAccess, PullRequestDetail, PullRequestSummary};
+use crate::graduation::{FailedCheck, MaintenanceComment, MaintenanceReview, PullRequestRead};
 use crate::logging::BUFFER;
 use crate::project_scope::ProjectStores;
 
@@ -40,6 +41,33 @@ pub(crate) struct Site {
     pub(crate) project_key: String,
 }
 
+/// The answer of an operation that a scripted gateway does not give.
+const ERR_UNSUPPORTED: &str = "gateway_operation_unsupported";
+
+/// AWK-FR-AUXP: the tips of two branches on the remote.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RemoteTips {
+    pub(crate) head: String,
+    pub(crate) base: String,
+}
+
+/// AWK-FR-QZLN: one read of a pull request, with its state word.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct WatchAnswer {
+    pub(crate) state: String,
+    pub(crate) read: PullRequestRead,
+}
+
+/// AWK-FR-IOWZ: the texts of an attempt. Other people and tools wrote them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct MaintenanceTexts {
+    /// One log excerpt for each asked check, in the same order.
+    pub(crate) logs: Vec<String>,
+    pub(crate) reviews: Vec<MaintenanceReview>,
+    pub(crate) comments: Vec<MaintenanceComment>,
+    pub(crate) truncated: bool,
+}
+
 /// The remote operations of the pull request end.
 pub(crate) trait PullRequestGateway<R: tauri::Runtime>: Send + Sync {
     /// GTC-FR-YHDU: push the local branch `branch` to the primary remote. Never
@@ -60,6 +88,47 @@ pub(crate) trait PullRequestGateway<R: tauri::Runtime>: Send + Sync {
         site: &Site,
         number: u64,
     ) -> Result<PullRequestDetail, String>;
+
+    /// AWK-FR-KRNE: why assisted work cannot run here, or `None`.
+    fn assist_unavailable(&self, _app: &tauri::AppHandle<R>, _site: &Site) -> Option<String> {
+        None
+    }
+
+    /// AWK-FR-AUXP: fetch the remote branches, then answer the tips of `head`
+    /// and `base`.
+    fn fetch_tips(
+        &self,
+        _app: &tauri::AppHandle<R>,
+        _site: &Site,
+        _head: &str,
+        _base: &str,
+    ) -> Result<RemoteTips, String> {
+        Err(ERR_UNSUPPORTED.to_string())
+    }
+
+    /// AWK-FR-QZLN: the state, the head, the target, the checks and the
+    /// decisions of one pull request.
+    fn watch_read(
+        &self,
+        _app: &tauri::AppHandle<R>,
+        _site: &Site,
+        _number: u64,
+    ) -> Result<WatchAnswer, String> {
+        Err(ERR_UNSUPPORTED.to_string())
+    }
+
+    /// AWK-FR-IOWZ: the log excerpts of `checks`, and, where `reviews`, the
+    /// review texts of one pull request.
+    fn maintenance_texts(
+        &self,
+        _app: &tauri::AppHandle<R>,
+        _site: &Site,
+        _number: u64,
+        _checks: &[FailedCheck],
+        _reviews: bool,
+    ) -> Result<MaintenanceTexts, String> {
+        Err(ERR_UNSUPPORTED.to_string())
+    }
 
     /// GTC-FR-MMFM: open one pull request.
     fn create(
@@ -156,6 +225,40 @@ impl<R: tauri::Runtime> PullRequestGateway<R> for LiveGateway {
         with_access(app, site, |access| {
             get_pull_request_detail_reported(app, &BUFFER, access, number)
         })?
+    }
+
+    fn assist_unavailable(&self, app: &tauri::AppHandle<R>, site: &Site) -> Option<String> {
+        crate::graduation::assist::remote::unavailable(app, site).map(str::to_string)
+    }
+
+    fn fetch_tips(
+        &self,
+        app: &tauri::AppHandle<R>,
+        site: &Site,
+        head: &str,
+        base: &str,
+    ) -> Result<RemoteTips, String> {
+        crate::graduation::assist::remote::fetch_tips(app, site, head, base)
+    }
+
+    fn watch_read(
+        &self,
+        app: &tauri::AppHandle<R>,
+        site: &Site,
+        number: u64,
+    ) -> Result<WatchAnswer, String> {
+        crate::graduation::assist::remote::watch_read(app, site, number)
+    }
+
+    fn maintenance_texts(
+        &self,
+        app: &tauri::AppHandle<R>,
+        site: &Site,
+        number: u64,
+        checks: &[FailedCheck],
+        reviews: bool,
+    ) -> Result<MaintenanceTexts, String> {
+        crate::graduation::assist::remote::maintenance_texts(app, site, number, checks, reviews)
     }
 
     fn create(

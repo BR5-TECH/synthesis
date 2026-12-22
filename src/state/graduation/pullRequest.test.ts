@@ -80,7 +80,8 @@ describe("the words (GRU-FR-KWNI, GRU-FR-DLMZ, GRU-FR-RSNM, WSS-FR-PXYB)", () =>
 });
 
 describe("the rail (GRH-FR-NWBA)", () => {
-  it("GRH-FR-NWBA: only a completed stream run says anything about its pull request", () => {
+  it("GRH-FR-NWBA: only a completed or waiting stream run says anything about its pull request", () => {
+    expect(railPullRequestWords(makeRun("r1", "waiting", { pullRequest: pr() }))).toBe("Pull request #7 open");
     expect(railPullRequestWords(makeRun("r1", "completed", { pullRequest: pr({ state: "merged" }) }))).toBe(
       "Pull request #7 merged",
     );
@@ -92,8 +93,9 @@ describe("the rail (GRH-FR-NWBA)", () => {
 });
 
 describe("the actions (GRU-FR-QHZO, GRU-FR-DSAJ, GRU-FR-UFPW)", () => {
-  it("GRU-FR-DSAJ: a held pull request offers Refresh, and Create only where it closed", () => {
-    expect(actionsFor(makeRun("r1", "completed", { pullRequest: pr() }))).toEqual(["open-draft", "refresh-pr"]);
+  it("GRU-FR-DSAJ, GRU-FR-HNQE, GRU-FR-KTBD: a held pull request offers Refresh, and Create only where it closed", () => {
+    const waiting = makeRun("r1", "waiting", { pullRequest: pr() });
+    expect(actionsFor(waiting)).toEqual(["open-draft", "refresh-pr", "stop-assistance"]);
     expect(actionsFor(makeRun("r1", "completed", { pullRequest: pr({ state: "closed" }) }))).toEqual([
       "open-draft",
       "create-pr",

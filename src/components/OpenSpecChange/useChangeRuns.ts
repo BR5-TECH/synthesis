@@ -31,6 +31,7 @@ import { rereadChangeActionRequests } from "../../state/openspec/changeActionReq
 import { useChangeProposals } from "../../state/openspec/changeProposals";
 import { isTerminalRun, type GraduationRun } from "../../types";
 import { startRefusal, type StartRefusal } from "./changeRunStart";
+import { isWorkDone } from "../../types/graduation";
 
 /** OCW-FR-JHAB: the newest apply run or rework run of the change on this stream. */
 export function newestChangeRun(
@@ -57,7 +58,10 @@ export function activeChangeRun(
   return (
     runs.find(
       (run) =>
-        run.streamId === streamId && run.openspec?.change === change && !isTerminalRun(run.state),
+        run.streamId === streamId &&
+        run.openspec?.change === change &&
+        !isTerminalRun(run.state) &&
+        !isWorkDone(run),
     ) ?? null
   );
 }

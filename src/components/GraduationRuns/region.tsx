@@ -86,11 +86,13 @@ import { ConflictsLedger } from "./conflictsLedger";
 import type { MergeStep } from "./passStrip";
 import { ProgressLine } from "./progressLine";
 import { PrSummaryResult } from "./prSummary";
+import { AssistanceLine } from "./assistance";
 import { RunPullRequestLines, useRunPullRequest } from "./pullRequest";
 import { ProofLine } from "./proofLine";
 import { RunNotes } from "./runNotes";
 import { RunSteering } from "./runSteering";
 import { RunTimeline } from "./runTimeline";
+import { isWorkDone } from "../../types/graduation";
 
 /**
  * GRU-FR-BRJS: the states whose own paragraph already says what the run is
@@ -268,7 +270,7 @@ export function RunRegion({
   const decisions = <EscalationsLog key={`escalations:${run.id}`} run={run} />;
   const end = (
     <>
-      {run.state === "completed" && commitSummary(run) && (
+      {isWorkDone(run) && commitSummary(run) && (
         <p className="graduation__outcome" data-testid="graduation-commits">
           {commitSummary(run)}
         </p>
@@ -318,6 +320,7 @@ export function RunRegion({
       {/* GRU-FR-KWNI / GRU-FR-DLMZ / GRU-FR-RSNM / GRU-FR-UFPW: the target
           branch, and the pull request or why none was made. */}
       <RunPullRequestLines run={pullRequest.shown} unreadable={pullRequest.unreadable} />
+      <AssistanceLine run={pullRequest.shown} />
       {/* GRU-FR-PRNW: the strategy a pull run holds. */}
       <MergePublication run={run} />
       <MergeRestartLine run={run} />

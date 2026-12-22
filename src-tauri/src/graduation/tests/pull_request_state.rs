@@ -140,14 +140,16 @@ fn a_failed_read_keeps_the_last_state() {
     assert_eq!(*events.lock().unwrap(), 0);
 }
 
-// RPR-FR-ONCM: the poll of GitHub reads each open pull request in the
-// background, and a change of state emits `graduation run changed` for the run.
-// A read that finds no change writes nothing and emits nothing.
+// RPR-FR-ONCM, AWK-FR-BVSO: the poll of GitHub reads each open pull request in
+// the background, and a change of state emits `graduation run changed` for the
+// run. A read that finds no change writes nothing and emits nothing.
 #[test]
 fn the_poll_reads_open_pull_requests_and_a_change_emits_an_event() {
     let fx = Fixture::new();
     fx.app.manage(crate::github_polling::GithubPollingState::default());
     let (_stream, run, remote) = ended_in_pull_request(&fx);
+    // The first read of a waiting run records why it waits.
+    let _ = crate::github_polling::poll_impl(&fx.app);
     let events = run_events(&fx, &run.id);
     let before = fx.reload(&run.id);
 

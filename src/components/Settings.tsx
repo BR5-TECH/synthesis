@@ -11,6 +11,7 @@ import { GithubPollingSection } from "./GithubPollingSection";
 import { DeliverySettingsSection } from "./DeliverySettingsSection";
 import { FactorySettingsSection } from "./FactorySettingsSection";
 import { GithubPublicationSettingsGroup } from "./GithubPublicationSettings";
+import { AssistedWorkSettings } from "./AssistedWorkSettings";
 import { GraduationSettingsSection } from "./GraduationSettingsSection";
 import { GraduationStageClis } from "./GraduationStageClis";
 import {
@@ -481,6 +482,9 @@ export function Settings({
               rows. They persist at once, outside the sweep (SET-FR-NCSF). */}
           <GraduationStageClis />
           <GraduationSettingsSection />
+          {/* SET-FR-QDJW through SET-FR-BZEV: assisted work. It persists at
+              once, outside the sweep. */}
+          <AssistedWorkSettings />
         </>
       )}
 

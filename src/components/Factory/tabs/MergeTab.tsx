@@ -29,6 +29,7 @@ import { refusalWords } from "./btdModel";
 import { MergeDecisionBar } from "./MergeDecisionBar";
 import { publishWithConfirmation } from "./mergeFlow";
 import {
+  assistWords,
   closedElsewhere,
   factLine,
   mergedLine,
@@ -314,6 +315,7 @@ export function MergeTab({ target }: { target: MergeTarget }) {
               pullRequest={pullRequest}
               note={status?.prNote ?? null}
               facts={factLine({ taskBranch: head, base, commits: run.data ? run.data.commits.length : null, run: run.data })}
+              assistLine={assistWords(run.data)}
               mergedLine={mergedLine(base, unblocks)}
               readFailed={readFailed ?? (read.error && status ? READ_FAILED_LINE : null)}
               busy={busy}

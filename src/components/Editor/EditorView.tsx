@@ -196,6 +196,8 @@ export function EditorView(props: EditorViewProps) {
   const { editor, selectedImage, removeSelectedImage, takeSourceImage } =
     props.surfaceGroup;
   const { placedHunks, focusedPlaced, focusHunkFromBody } = props.hunkGroup;
+  // EDT-FR-UPNU: an editor of the synthesis root holds no change.
+  const guarded = !props.sessions.transport.writesSynthesis;
   const {
     artifactId,
     artifactName,
@@ -398,7 +400,7 @@ export function EditorView(props: EditorViewProps) {
         // de-indentation is not something EDT-FR-38 asks for.
         if (e.shiftKey) return;
         e.preventDefault();
-        if (holdEdit()) return;
+        if (guarded && holdEdit()) return;
         const el = e.currentTarget;
         const unit = indentUnit(session.indentation);
         const { selectionStart, selectionEnd, value } = el;
@@ -428,7 +430,7 @@ export function EditorView(props: EditorViewProps) {
         // DTV-FR-THTI: a read-only surface applies no change, from any source.
         if (blocked) return;
         // EDT-FR-QXEK: a held change is not applied; the value stays as it was.
-        if (holdEdit()) return;
+        if (guarded && holdEdit()) return;
         applySourceText(e.target.value);
         // EDT-FR-22: source edits share the artifact's single history.
         noteEdit(e.target.value, "text", "source");
@@ -467,7 +469,7 @@ export function EditorView(props: EditorViewProps) {
           onExpand={() => setExpandOverride(true)}
           onMinimize={() => setExpandOverride(false)}
           onChange={(v) => {
-            if (blocked || holdEdit()) return;
+            if (blocked || (guarded && holdEdit())) return;
             applyFm(v);
             // EDT-FR-22: frontmatter edits share the artifact's single history.
             noteEdit(

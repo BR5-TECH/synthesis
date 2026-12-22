@@ -216,11 +216,9 @@ export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
     }
     setCreating(null);
     if (!outcome.ok) {
-      if (outcome.error !== null) {
-        const error = `The change was not created. ${outcome.error}`;
-        setDraftErrors((prev) => ({ ...prev, [id]: error }));
-        logWarn(["frontend"], "flow task draft not created", { flow: flowId ?? "", item: id });
-      }
+      const error = `The change was not created. ${outcome.error}`;
+      setDraftErrors((prev) => ({ ...prev, [id]: error }));
+      logWarn(["frontend"], "flow task draft not created", { flow: flowId ?? "", item: id });
       return;
     }
     const draft = outcome.draft;

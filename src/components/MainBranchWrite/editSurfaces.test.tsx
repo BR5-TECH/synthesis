@@ -8,7 +8,9 @@
  * state, never for a time.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+import type { Editor as TiptapEditor } from "@tiptap/react";
 
 import { MainBranchWriteHost } from ".";
 import { Editor } from "../Editor";
@@ -17,6 +19,7 @@ import {
   currentMainBranchWrite,
   holdEdit,
   isEditGateReading,
+  isEditHeld,
   primeEditGate,
 } from "../../state/mainBranchWrite";
 import { resetLogBufferForTest } from "../../logging";
@@ -37,7 +40,12 @@ import {
   typeInto,
 } from "../../test/diffViewFixtures";
 import { makeStubs, PROMPT, renderWorkspace } from "../../test/newArtifactFixtures";
-import { draftDocKey } from "../../state/documentTransport";
+import {
+  artifactTransport,
+  draftDocKey,
+  type DocumentTransport,
+} from "../../state/documentTransport";
+import { draftTemplateTransport } from "../../state/draftTemplate";
 import { setEditRedirectForTest } from "../../state/editRedirect";
 
 const invokeMock = vi.fn();
@@ -136,24 +144,58 @@ describe("each editing surface holds its first change (EDT-FR-QXEK, EDT-FR-UPNU)
     typeInto(targetCell("two held"), "two applied");
     expect(sessions.get("notes.md")?.buffer).toBe("one\ntwo applied\nthree\n");
   });
+});
 
-  it("EDT-FR-UPNU: the draft prompt editor of the New Artifact tab does not take the first change, shows the confirmation, and takes the next change after a confirm", async () => {
-    scriptedReads(mainGuard());
+describe("an editing surface of the synthesis root holds no change (EDT-FR-UPNU)", () => {
+  it("EDT-FR-UPNU, MBW-FR-QWNS: the draft prompt editor takes the first change and reads no guard, also while the gate of a file on main holds", async () => {
+    const reads = scriptedReads(mainGuard());
+    // A project file was open before, so the one gate of the window holds.
+    primeEditGate();
+    await gateRead();
     makeStubs(invokeMock).stub();
     const { drafts } = renderWorkspace();
     render(<MainBranchWriteHost />);
     fireEvent.click(await screen.findByRole("button", { name: "Edit as Markdown source" }));
     const source = screen.getByLabelText("Markdown source") as HTMLTextAreaElement;
+    const next = `${source.value}typed\n`;
+
+    fireEvent.change(source, { target: { value: next } });
+    expect(source.value).toBe(next);
+    expect(drafts.docs.get(draftDocKey("d1", PROMPT))?.buffer).toBe(next);
+    source.setSelectionRange(next.length, next.length);
+    fireEvent.keyDown(source, { key: "Tab" });
+    expect(source.value.length).toBeGreaterThan(next.length);
+    expect(currentMainBranchWrite()).toBeNull();
+    expect(reads.reads).toHaveLength(1);
+    // The draft did not open the gate for the project's files.
+    expect(isEditHeld()).toBe(true);
+  });
+
+  it("EDT-FR-UPNU, MBW-FR-QWNS: the rich surface of a synthesis store takes the first change, and the one of a file store holds it", async () => {
+    const reads = scriptedReads(mainGuard());
+    invokeMock.mockImplementation((cmd: string) => otherCommand(cmd));
+    primeEditGate();
     await gateRead();
-    const before = source.value;
+    const typed = async (transport: DocumentTransport) => {
+      const sessions = new EditSessionStore(
+        { ...transport, load: async () => ({ body: "first\n", checksum: "ck1" }), save: async () => ({ checksum: "ck2" }) },
+        false,
+      );
+      const view = render(<Editor artifactId="d1/a.md" artifactName="a.md" sessions={sessions} />);
+      const surface = await screen.findByLabelText("artifact body");
+      await waitFor(() => expect(surface).toHaveTextContent("first"));
+      await gateRead();
+      const rich = surface.querySelector(".ProseMirror") ?? surface;
+      const { editor } = rich as unknown as { editor: TiptapEditor };
+      act(() => void editor.commands.insertContent("typed "));
+      const text = editor.getText();
+      view.unmount();
+      return text;
+    };
 
-    fireEvent.change(source, { target: { value: `${before}held\n` } });
-    await confirmDialog();
-    expect(source.value).toBe(before);
-
-    await confirmWrite();
-    fireEvent.change(source, { target: { value: `${before}applied\n` } });
-    expect(source.value).toBe(`${before}applied\n`);
-    expect(drafts.docs.get(draftDocKey("d1", PROMPT))?.buffer).toBe(`${before}applied\n`);
+    expect(await typed(draftTemplateTransport)).toContain("typed");
+    // The one read is the prime above.
+    expect(reads.reads).toHaveLength(1);
+    expect(await typed(artifactTransport)).not.toContain("typed");
   });
 });

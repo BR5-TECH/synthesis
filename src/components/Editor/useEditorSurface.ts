@@ -36,6 +36,11 @@ import type { EditSession } from "../../state/editSessions/types";
 
 export interface EditorSurfaceDeps {
   session: EditSession;
+  /**
+   * EDT-FR-UPNU: whether a change of the author can write a main branch, so
+   * that the first one waits for the confirmation.
+   */
+  guarded: boolean;
   mode: EditMode;
   imageHost: EditorImageHost | undefined;
   imageHostRef: RefObject<EditorImageHost | undefined>;
@@ -60,6 +65,7 @@ export interface EditorSurfaceDeps {
 export function useEditorSurface(deps: EditorSurfaceDeps) {
   const {
     session,
+    guarded,
     mode,
     imageHost,
     imageHostRef,
@@ -189,7 +195,8 @@ export function useEditorSurface(deps: EditorSurfaceDeps) {
       // proposed deletion marks both.
       HunkDecorations,
       // EDT-FR-QXEK: the first change on an unconfirmed main branch is held.
-      MainBranchEditGate,
+      // EDT-FR-UPNU: a store of the synthesis root holds none.
+      ...(guarded ? [MainBranchEditGate] : []),
     ], { linkHost: () => linkHostRef.current }),
     // The ProseMirror node carries the `doc` class so the existing document
     // typography (.doc h1/p/ul/blockquote/code…) styles the WYSIWYG content.

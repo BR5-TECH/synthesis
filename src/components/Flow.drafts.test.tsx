@@ -108,22 +108,17 @@ describe("Create draft (FLO-FR-NRBV)", () => {
     expect(flows.get("plans/payments.flow")!.dirty).toBe(false);
   });
 
-  it("FLO-FR-NRBV: a creation the shell's route refuses stores nothing and shows its error; a cancelled one shows nothing", async () => {
+  it("FLO-FR-NRBV: a creation the shell's route refuses stores nothing and shows its error", async () => {
     const b = flowBackend(twoTasks());
     const onCreateDraft = vi
-      .fn<(name: string) => Promise<{ ok: false; error: string | null }>>()
-      .mockResolvedValueOnce({ ok: false, error: "The name is in use." })
-      .mockResolvedValueOnce({ ok: false, error: null });
+      .fn<(name: string) => Promise<{ ok: false; error: string }>>()
+      .mockResolvedValueOnce({ ok: false, error: "The name is in use." });
     const onOpenDraft = vi.fn();
     const { flows } = await renderFlow(b, { onCreateDraft, onOpenDraft });
 
     await userEvent.click(createDraftOf("t1"));
     expect(await within(itemEl("t1")).findByRole("alert")).toHaveTextContent("The name is in use.");
-    await userEvent.click(createDraftOf("t2"));
-    await waitFor(() => expect(onCreateDraft).toHaveBeenCalledTimes(2));
-    expect(within(itemEl("t2")).queryByRole("alert")).toBeNull();
     expect(findItem(planOf(flows), "t1")!.draftId).toBeUndefined();
-    expect(findItem(planOf(flows), "t2")!.draftId).toBeUndefined();
     expect(onOpenDraft).not.toHaveBeenCalled();
     expect(callsOf(b, "create_draft")).toEqual([]);
   });

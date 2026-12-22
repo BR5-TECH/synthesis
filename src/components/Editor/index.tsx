@@ -290,6 +290,7 @@ function LiveEditor({
   const linkHostRef = useEditorLinkHost(artifactId, linkPlace, linkHost);
   const surfaceGroup = useEditorSurface({
     session,
+    guarded: !sessions.transport.writesSynthesis,
     mode,
     imageHost,
     imageHostRef,

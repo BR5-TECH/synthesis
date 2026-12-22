@@ -48,6 +48,7 @@ import {
   folderParent,
 } from "./DraftsPanel";
 import { resetPanelReveals } from "../state/panelReveal";
+import { mainGuard, scriptedReads } from "../test/mainBranchWriteFixtures";
 
 /** Every `invoke` of one operation, in the order they were made. */
 const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd);
@@ -122,7 +123,8 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
     expect(screen.getByText("button-lens")).toBeInTheDocument();
   });
 
-  it("DRP-FR-30: a moved folder arrives expanded if it was expanded", async () => {
+  it("DRP-FR-30, DRP-FR-MKCP: a moved folder arrives expanded if it was expanded, with no guard read on a main branch", async () => {
+    const reads = scriptedReads(mainGuard());
     let tree = nested();
     invokeMock.mockImplementation(async (cmd, args) => {
       if (cmd === "list_drafts") return tree;
@@ -153,6 +155,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
     fireEvent.drop(folderRow("backend"));
 
     await waitFor(() => expect(calls("move_drafts_folder")).toHaveLength(1));
+    expect(reads.reads).toEqual([]);
     await waitFor(() =>
       expect(folderRow("Components")).toHaveAttribute("aria-expanded", "true"),
     );

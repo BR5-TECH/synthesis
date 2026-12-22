@@ -13,7 +13,11 @@ import type {
   GraduationEscalation,
   GraduationLogIndexes,
   GraduationLogPage,
+  GraduationLogOutline,
   GraduationLogPageEntry,
+  GraduationLogRow,
+  GraduationLogRowCall,
+  GraduationLogRowPage,
   GraduationLogStream,
   GraduationMergeData,
   PrSummaryData,
@@ -399,5 +403,89 @@ export function makePrSummaryRun(
       result: null,
       ...prSummary,
     },
+  };
+}
+
+/** GRS-FR-DZFW: one row of a log. A `message` is a message, any other kind an event. */
+export function makeLogRow(
+  sequence: number,
+  text: string,
+  over: Partial<GraduationLogRow> = {},
+): GraduationLogRow {
+  const kind = over.kind ?? "message";
+  return {
+    sequence,
+    updatedSequence: sequence,
+    at: "2026-09-06T09:04:31Z",
+    type: kind === "message" ? "message" : "event",
+    kind,
+    text,
+    step: null,
+    parent: null,
+    call: null,
+    ...over,
+  };
+}
+
+/** GRS-FR-DZFW: the row of one call. */
+export function makeCallRow(
+  sequence: number,
+  call: Partial<GraduationLogRowCall> = {},
+  over: Partial<GraduationLogRow> = {},
+): GraduationLogRow {
+  return makeLogRow(sequence, "", {
+    type: "call",
+    kind: "tool_call",
+    call: {
+      tool: "Bash",
+      title: "Run the tests",
+      target: "pnpm test",
+      outcome: "finished",
+      endedAt: "2026-09-06T09:04:34Z",
+      childCount: 0,
+      detail: "kept",
+      ...call,
+    },
+    ...over,
+  });
+}
+
+/** GRS contract surface: one page of rows. */
+export function makeRowPage(over: Partial<GraduationLogRowPage> = {}): GraduationLogRowPage {
+  const newest = Math.max(0, ...(over.rows ?? []).map((row) => row.updatedSequence));
+  const latestSequence = over.latestSequence ?? newest;
+  return {
+    runId: "r1",
+    phaseId: "working",
+    scope: { kind: "pass", pass: 1 },
+    rows: [],
+    olderCursor: null,
+    matchedTotal: 0,
+    nextAfter: latestSequence,
+    oldestReached: true,
+    latestSequence,
+    status: "empty",
+    search: "not_requested",
+    failure: null,
+    ...over,
+  };
+}
+
+/** GRS-FR-MOSR: the outline of a scope whose agent gave no plan. */
+export function makeOutline(over: Partial<GraduationLogOutline> = {}): GraduationLogOutline {
+  return {
+    runId: "r1",
+    phaseId: "working",
+    scope: { kind: "pass", pass: 1 },
+    startedAt: null,
+    endedAt: null,
+    steps: [],
+    spans: [],
+    protocolCount: 0,
+    live: true,
+    latestSequence: 0,
+    status: "available",
+    failure: null,
+    ...over,
   };
 }

@@ -1,17 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { makeActivityEntry, makeLogPage } from "../../test/graduationFixtures";
+import { makeCallRow, makeLogRow, makeRowPage } from "../../test/graduationFixtures";
 import {
   WORKING,
   draw,
   installLogBackend,
   measure,
+  placeAnchors,
   workingRun,
   type LogBackend,
 } from "../../test/graduationLogWindowHarness";
-import type { GraduationLogCursor, GraduationLogPage } from "../../types";
+import type { GraduationLogCursor, GraduationLogRowPage } from "../../types";
 import { PAGE_LIMIT } from "./useLogScope";
 import { GraduationLogWindow } from ".";
 import { resetLogBufferForTest } from "../../logging";
@@ -27,6 +28,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   cleanup();
   resetLogBufferForTest();
 });
@@ -43,15 +45,15 @@ describe("the graduation log window", () => {
     const older = before(10);
     backend.answer = (args) =>
       args.cursor
-        ? makeLogPage({
+        ? makeRowPage({
             status: "available",
-            entries: [makeActivityEntry(9, "older")],
+            rows: [makeLogRow(9, "older")],
             oldestReached: true,
             olderCursor: null,
           })
-        : makeLogPage({
+        : makeRowPage({
             status: "available",
-            entries: [makeActivityEntry(10, "newer")],
+            rows: [makeLogRow(10, "newer")],
             oldestReached: false,
             olderCursor: older,
           });
@@ -64,7 +66,7 @@ describe("the graduation log window", () => {
     await waitFor(() => expect(screen.getByText("older")).toBeInTheDocument());
     // GLW-FR-RQEV: merged in ascending order and never duplicated.
     const rows = screen.getAllByTestId("glw-row");
-    expect(rows.map((row) => row.querySelector(".runs-line__msg")?.textContent)).toEqual([
+    expect(rows.map((row) => row.querySelector(".glw-message__text")?.textContent)).toEqual([
       "older",
       "newer",
     ]);
@@ -74,27 +76,26 @@ describe("the graduation log window", () => {
   });
 
   it("GLW-FR-TCQP, GLW-FR-UZAB: an older page keeps the reader in place and is its own indication", async () => {
-    let releaseOlder: ((page: GraduationLogPage) => void) | null = null;
+    let releaseOlder: ((page: GraduationLogRowPage) => void) | null = null;
     backend.answer = (args) =>
       args.cursor
-        ? new Promise<GraduationLogPage>((resolve) => {
+        ? new Promise<GraduationLogRowPage>((resolve) => {
             releaseOlder = resolve;
           })
-        : makeLogPage({
+        : makeRowPage({
             status: "available",
-            entries: [makeActivityEntry(10, "newer")],
+            rows: [makeLogRow(10, "newer")],
             oldestReached: false,
             olderCursor: before(10),
           });
     draw();
     await screen.findByText("newer");
     const viewport = screen.getByTestId("glw-viewport");
-    let height = 200;
-    Object.defineProperty(viewport, "scrollHeight", {
-      get: () => height,
-      configurable: true,
-    });
-    Object.defineProperty(viewport, "clientHeight", { value: 100, configurable: true });
+    measure(viewport, { height: 200 });
+    // The row that the reader looks at stands 10px below the edge of the
+    // viewport, less what they scrolled. An older row above it adds 120px.
+    let above = 30;
+    placeAnchors(viewport, () => above);
     viewport.scrollTop = 20;
     act(() => viewport.dispatchEvent(new Event("scroll", { bubbles: true })));
 
@@ -109,12 +110,12 @@ describe("the graduation log window", () => {
 
     // GLW-FR-TCQP: the rows that arrive go above what the reader is looking at,
     // and the scroll offset moves by exactly the height they added.
-    height = 320;
+    above = 150;
     await act(async () => {
       releaseOlder?.(
-        makeLogPage({
+        makeRowPage({
           status: "available",
-          entries: [makeActivityEntry(9, "older")],
+          rows: [makeLogRow(9, "older")],
           oldestReached: true,
           olderCursor: null,
         }),
@@ -129,15 +130,15 @@ describe("the graduation log window", () => {
     backend.answer = (args) => {
       if (args.cursor && fail) throw new Error("log_stream_unreadable");
       if (args.cursor) {
-        return makeLogPage({
+        return makeRowPage({
           status: "available",
-          entries: [makeActivityEntry(9, "older")],
+          rows: [makeLogRow(9, "older")],
           oldestReached: true,
         });
       }
-      return makeLogPage({
+      return makeRowPage({
         status: "available",
-        entries: [makeActivityEntry(10, "newer")],
+        rows: [makeLogRow(10, "newer")],
         oldestReached: false,
         olderCursor: before(10),
       });
@@ -153,11 +154,92 @@ describe("the graduation log window", () => {
     await waitFor(() => expect(screen.getByText("older")).toBeInTheDocument());
   });
 
+  it("GLW-FR-RQEV, GLW-FR-VRTC: a change that arrives before its row is not lost to an older page", async () => {
+    let release: ((page: GraduationLogRowPage) => void) | null = null;
+    const call = (outcome: "running" | "failed", updatedSequence: number) =>
+      makeCallRow(2, { outcome, exitCode: outcome === "failed" ? 7 : null }, { updatedSequence });
+    backend.answer = (args) => {
+      const cursor = args.cursor as { direction: string } | null;
+      if (cursor?.direction === "before") {
+        return new Promise<GraduationLogRowPage>((resolve) => {
+          release = resolve;
+        });
+      }
+      return cursor
+        ? makeRowPage({ status: "available", latestSequence: 20, rows: [call("failed", 20)] })
+        : makeRowPage({
+            status: "available",
+            latestSequence: 15,
+            rows: [makeLogRow(10, "newer")],
+            oldestReached: false,
+            olderCursor: before(10),
+          });
+    };
+    draw();
+    await screen.findByText("newer");
+    act(() => {
+      screen.getByTestId("glw-viewport").dispatchEvent(new Event("scroll", { bubbles: true }));
+    });
+    await waitFor(() => expect(release).not.toBeNull());
+    await backend.appended({ runId: "r1", stream: "activity", latestSequence: 20 });
+    // The row stands before what is held, so it is not shown yet.
+    expect(screen.getAllByTestId("glw-row")).toHaveLength(1);
+    await act(async () => {
+      release?.(makeRowPage({ status: "available", latestSequence: 15, rows: [call("running", 2)] }));
+    });
+    expect(await screen.findByText("exit 7")).toBeInTheDocument();
+    expect(screen.queryByText("running")).toBeNull();
+  });
+
+  it("GLW-FR-DAAN, GLW-FR-ZPUH: a change of the run's state reads every held row again, page by page", async () => {
+    let ended = false;
+    const page = (args: Record<string, unknown>) => {
+      const cursor = args.cursor as { direction: string } | null;
+      if (cursor?.direction === "after") return makeRowPage({ status: "available", latestSequence: 10 });
+      return cursor
+        ? makeRowPage({
+            status: "available",
+            latestSequence: 10,
+            rows: [makeCallRow(2, { outcome: ended ? "no_result" : "running", endedAt: null })],
+          })
+        : makeRowPage({
+            status: "available",
+            latestSequence: 10,
+            rows: [makeLogRow(10, "newer")],
+            oldestReached: false,
+            olderCursor: before(10),
+          });
+    };
+    backend.answer = page;
+    const view = draw();
+    await screen.findByText("newer");
+    act(() => {
+      screen.getByTestId("glw-viewport").dispatchEvent(new Event("scroll", { bubbles: true }));
+    });
+    await screen.findByText("running");
+    ended = true;
+    view.redraw({ run: workingRun({ state: "interrupted" }) });
+    expect(await screen.findByText("no result")).toBeInTheDocument();
+    expect(screen.getAllByTestId("glw-row")).toHaveLength(2);
+  });
+
+  it("GLW-FR-OOYK: a selection that ends outside the window does not close it, and a press there does", async () => {
+    const { onClose } = draw();
+    const overlay = await screen.findByTestId("graduation-log-window");
+    const scrim = overlay.parentElement as HTMLElement;
+    fireEvent.mouseDown(screen.getByTestId("glw-search"));
+    fireEvent.click(scrim);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.mouseDown(scrim);
+    fireEvent.click(scrim);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("GLW-FR-QDWA: it stops asking once a page reports it holds the oldest record", async () => {
     backend.answer = () =>
-      makeLogPage({
+      makeRowPage({
         status: "available",
-        entries: [makeActivityEntry(1, "only")],
+        rows: [makeLogRow(1, "only")],
         oldestReached: true,
         olderCursor: null,
       });
@@ -172,11 +254,11 @@ describe("the graduation log window", () => {
   it("GLW-FR-LUQI, GLW-FR-KKUM: an append is read back under the window's own cursor", async () => {
     backend.answer = (args) =>
       args.cursor
-        ? makeLogPage({
+        ? makeRowPage({
             status: "available",
-            entries: [makeActivityEntry(11, "arrived")],
+            rows: [makeLogRow(11, "arrived")],
           })
-        : makeLogPage({ status: "available", entries: [makeActivityEntry(10, "held")] });
+        : makeRowPage({ status: "available", rows: [makeLogRow(10, "held")] });
     draw();
     await screen.findByText("held");
     await backend.appended({ runId: "r1", stream: "activity", latestSequence: 11 });
@@ -186,7 +268,7 @@ describe("the graduation log window", () => {
   });
 
   it("GLW-FR-HCOI, GLW-FR-GZWN: an append of the structured stream is ignored", async () => {
-    backend.answer = () => makeLogPage({ status: "available", entries: [makeActivityEntry(1, "held")] });
+    backend.answer = () => makeRowPage({ status: "available", rows: [makeLogRow(1, "held")] });
     draw();
     await screen.findByText("held");
     const before = backend.reads().length;
@@ -195,7 +277,7 @@ describe("the graduation log window", () => {
   });
 
   it("GLW-FR-KTWX: scrolling away releases follow, and only the labelled control resumes it", async () => {
-    backend.answer = () => makeLogPage({ status: "available", entries: [makeActivityEntry(1, "line")] });
+    backend.answer = () => makeRowPage({ status: "available", rows: [makeLogRow(1, "line")] });
     draw();
     await screen.findByText("line");
     const viewport = screen.getByTestId("glw-viewport");
@@ -225,8 +307,8 @@ describe("the graduation log window", () => {
     let height = 300;
     backend.answer = (args) =>
       args.cursor
-        ? makeLogPage({ status: "available", entries: [makeActivityEntry(11, "arrived")] })
-        : makeLogPage({ status: "available", entries: [makeActivityEntry(10, "held")] });
+        ? makeRowPage({ status: "available", rows: [makeLogRow(11, "arrived")] })
+        : makeRowPage({ status: "available", rows: [makeLogRow(10, "held")] });
     draw();
     await screen.findByText("held");
     const viewport = screen.getByTestId("glw-viewport");
@@ -241,8 +323,8 @@ describe("the graduation log window", () => {
   it("GLW-FR-KVXI: a record that arrives while follow is off does not move the reader", async () => {
     backend.answer = (args) =>
       args.cursor
-        ? makeLogPage({ status: "available", entries: [makeActivityEntry(11, "arrived")] })
-        : makeLogPage({ status: "available", entries: [makeActivityEntry(10, "held")] });
+        ? makeRowPage({ status: "available", rows: [makeLogRow(11, "arrived")] })
+        : makeRowPage({ status: "available", rows: [makeLogRow(10, "held")] });
     draw();
     await screen.findByText("held");
     const viewport = screen.getByTestId("glw-viewport");
@@ -270,7 +352,7 @@ describe("the graduation log window", () => {
     expect(overlay.querySelector(".modal__head")).not.toBeNull();
     expect(overlay.querySelector(".modal__title")).not.toBeNull();
     for (const button of within(overlay).getAllByRole("button")) {
-      expect(button.className).toMatch(/\b(btn|glw__pass)\b/);
+      expect(button.className).toMatch(/\b(btn|icon-btn|dds-ratio__option|glw__pass)\b/);
     }
     // No colour, font, or spacing written into the markup: every treatment is
     // the stylesheet's, so both themes come free.
@@ -280,29 +362,29 @@ describe("the graduation log window", () => {
   });
 
   it("GLW-FR-NFLN: an answer for a scope the reader has left is discarded", async () => {
-    let releaseFirst: ((page: GraduationLogPage) => void) | null = null;
+    let releaseFirst: ((page: GraduationLogRowPage) => void) | null = null;
     backend.answer = (args) => {
       const scope = args.pass as { kind: string; pass?: number };
       if (scope.kind === "pass" && scope.pass === 2) {
-        return new Promise<GraduationLogPage>((resolve) => {
+        return new Promise<GraduationLogRowPage>((resolve) => {
           releaseFirst = resolve;
         });
       }
-      return makeLogPage({
+      return makeRowPage({
         status: "available",
-        entries: [makeActivityEntry(2, "pass one output")],
+        rows: [makeLogRow(2, "pass one output")],
       });
     };
     draw();
     await waitFor(() => expect(backend.reads()).toHaveLength(1));
-    await userEvent.click(screen.getByRole("button", { name: "Pass 1" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Pass 1/ }));
     await screen.findByText("pass one output");
     // The read of the scope the reader left now answers, late.
     await act(async () => {
       releaseFirst?.(
-        makeLogPage({
+        makeRowPage({
           status: "available",
-          entries: [makeActivityEntry(9, "stale pass two output")],
+          rows: [makeLogRow(9, "stale pass two output")],
         }),
       );
     });
@@ -311,15 +393,15 @@ describe("the graduation log window", () => {
   });
 
   it("GLW-FR-NFLN: a stale older page is discarded and does not release the new scope's guard", async () => {
-    const releases: Array<(page: GraduationLogPage) => void> = [];
+    const releases: Array<(page: GraduationLogRowPage) => void> = [];
     backend.answer = (args) => {
       if (args.cursor) {
-        return new Promise<GraduationLogPage>((resolve) => releases.push(resolve));
+        return new Promise<GraduationLogRowPage>((resolve) => releases.push(resolve));
       }
       const scope = args.pass as { kind: string; pass?: number };
-      return makeLogPage({
+      return makeRowPage({
         status: "available",
-        entries: [makeActivityEntry(scope.pass === 1 ? 20 : 10, `page of ${scope.pass}`)],
+        rows: [makeLogRow(scope.pass === 1 ? 20 : 10, `page of ${scope.pass}`)],
         oldestReached: false,
         olderCursor: {
           runId: "r1",
@@ -336,13 +418,13 @@ describe("the graduation log window", () => {
     await waitFor(() => expect(releases).toHaveLength(1));
 
     // The reader leaves that scope while the older page is still in flight.
-    await userEvent.click(screen.getByRole("button", { name: "Pass 1" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Pass 1/ }));
     await screen.findByText("page of 1");
     await act(async () => {
       releases[0](
-        makeLogPage({
+        makeRowPage({
           status: "available",
-          entries: [makeActivityEntry(9, "stale older page")],
+          rows: [makeLogRow(9, "stale older page")],
           oldestReached: true,
         }),
       );
@@ -354,9 +436,9 @@ describe("the graduation log window", () => {
     await waitFor(() => expect(releases).toHaveLength(2));
     await act(async () => {
       releases[1](
-        makeLogPage({
+        makeRowPage({
           status: "available",
-          entries: [makeActivityEntry(19, "its own older page")],
+          rows: [makeLogRow(19, "its own older page")],
           oldestReached: true,
         }),
       );
@@ -370,14 +452,14 @@ describe("the graduation log window", () => {
     draw();
     const list = await screen.findByTestId("glw-pass-list");
     // The window opened on pass 2, which is the entry the reader stands on.
-    const opened = within(list).getByRole("button", { name: "Pass 2" });
+    const opened = within(list).getByRole("button", { name: /^Pass 2/ });
     opened.focus();
     await waitFor(() => expect(backend.reads()).toHaveLength(1));
 
     await userEvent.keyboard("{ArrowUp}");
     await waitFor(() => expect(backend.reads()).toHaveLength(2));
     expect(backend.reads()[1].pass).toEqual({ kind: "pass", pass: 1 });
-    expect(within(list).getByRole("button", { name: "Pass 1" })).toHaveFocus();
+    expect(within(list).getByRole("button", { name: /^Pass 1/ })).toHaveFocus();
 
     await userEvent.keyboard("{ArrowDown}{ArrowDown}");
     await waitFor(() => expect(backend.reads()).toHaveLength(4));
@@ -431,10 +513,10 @@ describe("the graduation log window", () => {
   it("GLW-FR-ZPUH: every read the window makes is bounded to one page", async () => {
     backend.answer = (args) =>
       args.cursor
-        ? makeLogPage({ status: "available", entries: [makeActivityEntry(9, "older")] })
-        : makeLogPage({
+        ? makeRowPage({ status: "available", rows: [makeLogRow(9, "older")] })
+        : makeRowPage({
             status: "available",
-            entries: [makeActivityEntry(10, "newer")],
+            rows: [makeLogRow(10, "newer")],
             oldestReached: false,
             olderCursor: before(10),
           });
@@ -454,7 +536,7 @@ describe("the graduation log window", () => {
   });
 
   it("GLW-FR-KWHL: changing the scope releases follow to its opening position", async () => {
-    backend.answer = () => makeLogPage({ status: "available", entries: [makeActivityEntry(1, "line")] });
+    backend.answer = () => makeRowPage({ status: "available", rows: [makeLogRow(1, "line")] });
     draw();
     await screen.findByText("line");
     const viewport = screen.getByTestId("glw-viewport");
@@ -465,7 +547,7 @@ describe("the graduation log window", () => {
     expect(viewport).toHaveAttribute("data-following", "false");
 
     // A new scope opens at its end, following, exactly as the window itself did.
-    await userEvent.click(screen.getByRole("button", { name: "Pass 1" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Pass 1/ }));
     await waitFor(() =>
       expect(screen.getByTestId("glw-viewport")).toHaveAttribute(
         "data-following",
@@ -491,15 +573,15 @@ describe("the graduation log window", () => {
   it("GLW-FR-RQEV: pages that overlap hold no record twice and stay in sequence order", async () => {
     backend.answer = (args) =>
       args.cursor
-        ? makeLogPage({
+        ? makeRowPage({
             status: "available",
             // The older page overlaps the newest one by a record.
-            entries: [makeActivityEntry(8, "eight"), makeActivityEntry(9, "nine")],
+            rows: [makeLogRow(8, "eight"), makeLogRow(9, "nine")],
             oldestReached: true,
           })
-        : makeLogPage({
+        : makeRowPage({
             status: "available",
-            entries: [makeActivityEntry(9, "nine"), makeActivityEntry(10, "ten")],
+            rows: [makeLogRow(9, "nine"), makeLogRow(10, "ten")],
             oldestReached: false,
             olderCursor: before(9),
           });
@@ -513,16 +595,16 @@ describe("the graduation log window", () => {
     await waitFor(() => expect(screen.getByText("eight")).toBeInTheDocument());
     const rows = screen
       .getAllByTestId("glw-row")
-      .map((row) => row.querySelector(".runs-line__msg")?.textContent);
+      .map((row) => row.querySelector(".glw-message__text")?.textContent);
     expect(rows).toEqual(["eight", "nine", "ten"]);
   });
 
   it("GLW-FR-LUQI, GLW-FR-GZWN: an append that lands before the first page is read after it rather than lost", async () => {
-    let releaseFirst: ((page: GraduationLogPage) => void) | null = null;
+    let releaseFirst: ((page: GraduationLogRowPage) => void) | null = null;
     backend.answer = (args) =>
       args.cursor
-        ? makeLogPage({ status: "available", entries: [makeActivityEntry(11, "arrived")] })
-        : new Promise<GraduationLogPage>((resolve) => {
+        ? makeRowPage({ status: "available", rows: [makeLogRow(11, "arrived")] })
+        : new Promise<GraduationLogRowPage>((resolve) => {
             releaseFirst = resolve;
           });
     draw();
@@ -533,7 +615,7 @@ describe("the graduation log window", () => {
     expect(backend.reads()).toHaveLength(1);
     await act(async () => {
       releaseFirst?.(
-        makeLogPage({ status: "available", entries: [makeActivityEntry(10, "held")] }),
+        makeRowPage({ status: "available", rows: [makeLogRow(10, "held")] }),
       );
     });
     await waitFor(() => expect(screen.getByText("arrived")).toBeInTheDocument());
@@ -547,7 +629,7 @@ describe("the graduation log window", () => {
     const controls = [
       screen.getByRole("button", { name: "Close" }),
       screen.getByTestId("glw-search"),
-      screen.getByRole("button", { name: "Pass 1" }),
+      screen.getByRole("button", { name: /^Pass 1/ }),
       screen.getByTestId("glw-follow"),
     ];
     for (const control of controls) {
@@ -569,9 +651,9 @@ describe("the graduation log window", () => {
 
   it("GLW-FR-QDWA: once the beginning is on screen the window says so", async () => {
     backend.answer = () =>
-      makeLogPage({
+      makeRowPage({
         status: "available",
-        entries: [makeActivityEntry(1, "the first line")],
+        rows: [makeLogRow(1, "the first line")],
         oldestReached: true,
         olderCursor: null,
       });
@@ -582,7 +664,7 @@ describe("the graduation log window", () => {
     );
   });
 
-  it("GLW-FR-OPQQ, GLW-FR-TIKK: the read is the only operation, and no session log is reached", async () => {
+  it("GLW-FR-OPQQ, GLW-FR-TIKK: every operation is a read, and no session log is reached", async () => {
     draw();
     await waitFor(() => expect(backend.reads()).toHaveLength(1));
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
@@ -592,6 +674,6 @@ describe("the graduation log window", () => {
     const commands = backend
       .commands()
       .filter((command) => command !== "append_log_records");
-    expect(new Set(commands)).toEqual(new Set(["read_graduation_logs"]));
+    expect(new Set(commands)).toEqual(new Set(["read_graduation_log_rows", "read_graduation_log_outline"]));
   });
 });

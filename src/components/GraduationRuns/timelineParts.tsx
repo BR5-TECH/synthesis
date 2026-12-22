@@ -119,7 +119,10 @@ export function LogControl({
       aria-disabled={reason ? true : undefined}
       title={reason ?? undefined}
       data-testid={`run-timeline-log-${stageId}`}
-      onClick={() => {
+      onClick={(event) => {
+        // GLW-FR-OOYK: WebKit does not focus a button on a click, and the log
+        // window returns the focus to where it was when it opened.
+        event.currentTarget.focus();
         if (!reason) onActivateStage(stageId, pass);
       }}
     >

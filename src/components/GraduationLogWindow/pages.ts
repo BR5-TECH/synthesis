@@ -1,21 +1,21 @@
 /**
- * Which pages and which records belong to the selected scope
- * (`../../../specifications/ui/GLW-graduation-log-window.md` GLW-FR-VRTC).
+ * Which pages belong to the selected scope, and how pages merge
+ * (`../../../specifications/ui/GLW-graduation-log-window.md` GLW-FR-VRTC,
+ * GLW-FR-RQEV).
  *
  * The backend scopes every read. The window still checks what came back, so a
- * page for another run, phase, scope, or stream, and a record that carries
- * another run, phase, or pass, never reaches the viewport.
+ * page for another run, phase, or scope never reaches the viewport.
  */
 
 import type { LogScopeEntry } from "../../state/graduation/logScopes";
 import { scopeOf } from "../../state/graduation/logScopes";
 import type {
-  GraduationLogPage,
-  GraduationLogPageEntry,
+  GraduationLogPassScope,
+  GraduationLogRow,
   GraduationLogStream,
 } from "../../types";
 
-/** GLW-FR-FPUX / GLW-FR-HCOI: the one stream the window reads and names. */
+/** GLW-FR-FPUX / GLW-FR-HCOI: the one stream whose growth the window acts on. */
 export const ACTIVITY_STREAM: GraduationLogStream = "activity";
 
 export interface PageScope {
@@ -24,52 +24,38 @@ export interface PageScope {
   entry: LogScopeEntry | null;
 }
 
-/** GLW-FR-VRTC: whether a page answers for the selected run, phase, scope, and the activity stream. */
-export function pageIsFor(page: GraduationLogPage, scope: PageScope): boolean {
+/** GLW-FR-VRTC: whether an answer is for the selected run, phase, and scope. */
+export function answersFor(
+  answer: { runId: string; phaseId: string; scope: GraduationLogPassScope },
+  scope: PageScope,
+): boolean {
   if (!scope.entry) return false;
-  if (page.runId !== scope.runId) return false;
-  if (page.phaseId !== scope.phaseId) return false;
-  if (page.stream !== ACTIVITY_STREAM) return false;
+  if (answer.runId !== scope.runId || answer.phaseId !== scope.phaseId) return false;
   const wanted = scopeOf(scope.entry);
-  if (page.scope.kind !== wanted.kind) return false;
+  if (answer.scope.kind !== wanted.kind) return false;
   return (
     wanted.kind !== "pass" ||
-    (page.scope.kind === "pass" && page.scope.pass === wanted.pass)
+    (answer.scope.kind === "pass" && answer.scope.pass === wanted.pass)
   );
 }
 
 /**
- * GLW-FR-VRTC: whether one record belongs to the selection.
- *
- * A record that does not carry a field is judged on the fields it does carry.
+ * GLW-FR-RQEV: rows merge in ascending sequence order and never duplicate. Of
+ * two readings of one row, the one with the later change stays. Where both are
+ * of the same change, the arriving one stays, unless its page is older than what
+ * is held (GLW-FR-VRTC).
  */
-export function recordBelongs(
-  entry: GraduationLogPageEntry,
-  scope: PageScope,
-): boolean {
-  const { record } = entry;
-  if (record.run_id !== undefined && record.run_id !== scope.runId) return false;
-  if (record.phase_id !== undefined && record.phase_id !== scope.phaseId) {
-    return false;
+export function mergeRows(
+  held: readonly GraduationLogRow[],
+  arriving: readonly GraduationLogRow[],
+  replaces = true,
+): GraduationLogRow[] {
+  if (arriving.length === 0) return held as GraduationLogRow[];
+  const bySequence = new Map(held.map((row) => [row.sequence, row]));
+  for (const row of arriving) {
+    const before = bySequence.get(row.sequence);
+    const later = before ? row.updatedSequence - before.updatedSequence : 1;
+    if (later > 0 || (later === 0 && replaces)) bySequence.set(row.sequence, row);
   }
-  if (record.pass !== undefined && scope.entry) {
-    const expected = scope.entry.kind === "run_level" ? null : scope.entry.pass;
-    if (record.pass !== expected) return false;
-  }
-  return true;
-}
-
-/**
- * GLW-FR-VRTC: the page with only the records of the selection, or null where
- * the page answers for another selection altogether.
- */
-export function acceptPage(
-  page: GraduationLogPage,
-  scope: PageScope,
-): GraduationLogPage | null {
-  if (!pageIsFor(page, scope)) return null;
-  return {
-    ...page,
-    entries: (page.entries ?? []).filter((entry) => recordBelongs(entry, scope)),
-  };
+  return [...bySequence.values()].sort((a, b) => a.sequence - b.sequence);
 }

@@ -47,6 +47,7 @@ import { FLOW_PLAN_BODY, flowPlanInvoke, validateFlowPlan } from "./mock-flow-pl
 import { deliveryInvoke } from "./mock-delivery";
 import { factoryInvoke } from "./mock-factory";
 import { factoryRunInvoke, factoryRunSeeds } from "./mock-factory-runs";
+import { installRunLogHooks, readCallDetail, readOutline, readRows, runLogRun, runLogSeeds } from "./mock-run-log";
 import { timelineActivitySeeds, timelineRunSeeds } from "./mock-run-timeline";
 import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke } from "./mock-factory-surfaces";
 import { factoryDecideInvoke } from "./mock-factory-decide";
@@ -8564,6 +8565,19 @@ for (const [runId, seeds] of Object.entries(timelineActivitySeeds())) {
   syncGraduationLogIndex(runId);
 }
 
+// GLW-graduation-log-window.md: a run whose log holds each kind of row. See mock-run-log.ts.
+graduationRuns.push(runLogRun(graduationRuns.find((r) => r.id === "rt-merge") as any) as any);
+graduationActivity["rl-merge"] = runLogSeeds();
+syncGraduationLogIndex("rl-merge");
+installRunLogHooks(graduationActivity["rl-merge"], () => {
+  syncGraduationLogIndex("rl-merge");
+  (globalThis as any).__fireBusEvent?.("graduation-log-records-appended", {
+    runId: "rl-merge",
+    stream: "activity",
+    latestSequence: graduationActivity["rl-merge"].length,
+  });
+});
+
 (globalThis as Record<string, unknown>).__appendGraduationActivity = (
   runId: string,
   phaseId: string,
@@ -10653,6 +10667,13 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return { ...findRun(String(a.runId ?? "")) };
     case "read_graduation_logs":
       return readGraduationActivity(a);
+    // GRS-FR-DZFW, GRS-FR-MOSR, GRS-FR-XLMB: see mock-run-log.ts.
+    case "read_graduation_log_rows":
+      return readRows(graduationActivity[a.runId] ?? [], a);
+    case "read_graduation_log_outline":
+      return readOutline(graduationActivity[a.runId] ?? [], a);
+    case "read_graduation_call_detail":
+      return readCallDetail(graduationActivity[a.runId] ?? [], a);
     // GRD-FR-GRHC: the limit, the slots held, and the queued runs that wait for
     // a slot alone. The limit is the one the Graduation section saved.
     case "get_graduation_capacity": {

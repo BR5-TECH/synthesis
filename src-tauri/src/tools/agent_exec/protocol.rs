@@ -166,6 +166,23 @@ pub fn mask_secrets(text: &str, secrets: &[&str]) -> String {
     text
 }
 
+/// EAC-FR-29: each secret, and beside it the spelling it has inside a JSON
+/// string where that differs.
+///
+/// Both CLIs write their events as JSON. A key with a line break in it stands
+/// there with the two characters of the escape, so its raw form alone would not
+/// match it.
+pub fn with_json_spellings(secrets: impl Iterator<Item = String>) -> Vec<String> {
+    secrets
+        .flat_map(|secret| {
+            let quoted = serde_json::Value::from(secret.as_str()).to_string();
+            let spelled = quoted[1..quoted.len() - 1].to_string();
+            let escaped = (spelled != secret).then_some(spelled);
+            std::iter::once(secret).chain(escaped)
+        })
+        .collect()
+}
+
 /// The longest secret in a set, in bytes.
 ///
 /// What an incremental masker has to hold back across a delivery boundary: a

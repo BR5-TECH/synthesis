@@ -3,7 +3,7 @@
 **Spec code:** `GRS`
 
 ## Intent
-The private, durable record of what the agents of a graduation run did, kept per run so that an author can read it while a phase is working and after the run has moved on. It exists because a graduation turn is minutes or hours of work inside a container nobody can see into, and the two accounts that already exist answer different questions: `AGV-agent-activity.md` holds a session-lifetime, memory-bounded stream that is evicted, forgotten, and lost on relaunch, and `GOB-graduation-observability.md` holds the run's own account of its passes without a line of what any of them did. This module holds **two append-only streams per run**: the **activity stream**, which is the safe normalized agent activity the executor reports, and the **structured stream**, which holds the graduation observability records. Each is written into the run's own directory under the application's private storage. Every record names the run, the phase, and the pass it belongs to, so a surface selects a run, a phase, and a pass without reading the text. The activity stream holds a kind and a bounded one-line summary for each record and never holds task input, internal reasoning, raw CLI output, or a full tool payload. Persistence here is **mandatory**: a record that cannot be written stops the agent work rather than being dropped, because activity that vanishes silently is worse than a run that stops and says why. Out of scope: how the activity stream is rendered, searched, and followed on screen, which is `../ui/GLW-graduation-log-window.md`'s; the run's state machine, its queues, and its interruption record, which are `GRD-graduation.md`'s and which this module reports into rather than decides; what the structured records mean, which is `GOB-graduation-observability.md`'s; the normalization and the masking of the activity, which are `../tools/EAC-execute-agent-cli.md`'s and are done before a record reaches this module; and the application's own session diagnostic buffer, which is `LGC-logging.md`'s and is neither read nor written here.
+The private, durable record of what the agents of a graduation run did, kept per run so that an author can read it while a phase is working and after the run has moved on. It exists because a graduation turn is minutes or hours of work inside a container nobody can see into, and the two accounts that already exist answer different questions: `AGV-agent-activity.md` holds a session-lifetime, memory-bounded stream that is evicted, forgotten, and lost on relaunch, and `GOB-graduation-observability.md` holds the run's own account of its passes without a line of what any of them did. This module holds **two append-only streams per run**: the **activity stream**, which is the safe normalized agent activity the executor reports, and the **structured stream**, which holds the graduation observability records. Each is written into the run's own directory under the application's private storage. Every record names the run, the phase, and the pass it belongs to, so a surface selects a run, a phase, and a pass without reading the text. The activity stream holds a kind and a bounded one-line summary for each record, the text of a message, and the facts of a call. It never holds task input, internal reasoning, or a raw event. The command, the output, and the patch of a call are its **detail**, which a third file holds, and which is read one call at a time. This module joins the records of a call into one row, so no surface joins them again. Persistence here is **mandatory**: a record that cannot be written stops the agent work rather than being dropped, because activity that vanishes silently is worse than a run that stops and says why. Out of scope: how the activity stream is rendered, searched, and followed on screen, which is `../ui/GLW-graduation-log-window.md`'s; the run's state machine, its queues, and its interruption record, which are `GRD-graduation.md`'s and which this module reports into rather than decides; what the structured records mean, which is `GOB-graduation-observability.md`'s; the normalization and the masking of the activity, which are `../tools/EAC-execute-agent-cli.md`'s and are done before a record reaches this module; and the application's own session diagnostic buffer, which is `LGC-logging.md`'s and is neither read nor written here.
 
 ## Contract surface
 
@@ -14,9 +14,10 @@ The module owns two files per run, the indexes and the persistence status those 
 ```text
 short_data_dir()/g/<run-id>/logs/activity.jsonl     safe normalized agent activity, one JSON object per line
 short_data_dir()/g/<run-id>/logs/structured.jsonl   structured observability records, one per line
+short_data_dir()/g/<run-id>/logs/detail.jsonl       the detail of the calls, one JSON object per line
 ```
 
-Both files sit beside the run's `run.toml` in the run's own directory (per `GRD-graduation.md` GRD-FR-OSCG) and outside every checkout that run owns. Nothing here is written into a project's repository, into its `.synthesis/`, into a graduation or implementation worktree, or into Git history. All access is through `FSA-filesystem-access.md` rather than through a bare filesystem call.
+The files sit beside the run's `run.toml` in the run's own directory (per `GRD-graduation.md` GRD-FR-OSCG) and outside every checkout that run owns. Nothing here is written into a project's repository, into its `.synthesis/`, into a graduation or implementation worktree, or into Git history. All access is through `FSA-filesystem-access.md` rather than through a bare filesystem call.
 
 ### The streams
 
@@ -43,11 +44,31 @@ GraduationActivityRecord {
   producer,         // the component that emitted it (GRS-FR-NUXT)
   channel,          // "stdout" | "stderr" | "executor"
   kind,             // one of the safe kinds of GRS-FR-WJIA
-  summary           // one line, masked, bounded by EAC-FR-32
+  summary,          // one line, masked, bounded by EAC-FR-32
+  turn?,            // the execution that reported it
+  text?,            // the text of a message, where the summary does not hold all of it
+  parent_call_id?,  // the call that started the subagent the activity belongs to
+  call?,            // CallFacts of ../tools/EAC-execute-agent-cli.md
+  detail?           // { offset, length } in detail.jsonl, or { not_kept: true }
 }
 ```
 
-The record has no payload field, no task field, no reasoning field, and no raw output field.
+A field with a question mark is absent from the line where it holds nothing. The record has no payload field, no task field, and no reasoning field.
+
+### The detail record
+
+```
+GraduationCallDetailRecord {
+  record_id,        // of the activity record that points to it
+  input,            // CutText or null: the command, or the arguments of the call
+  output,           // CutText or null
+  patch             // CallPatch or null
+}
+
+CutText   { text, cut }                       // cut: bool, true where the middle was left out
+CallPatch { lines: [{ kind, old, new, text }], cut }
+                    // kind: "hunk" | "context" | "add" | "del"; old and new: line number or null
+```
 
 ### The structured record
 
@@ -200,6 +221,70 @@ GraduationLogSearchResult =
   | "search_no_match"    // the query matched none
 ```
 
+### The rows, the outline, and the detail
+
+```
+read_graduation_log_rows(run_id, phase_id, pass, cursor, limit, query, filter, protocol, parent) -> GraduationLogRowPage
+
+GraduationLogRowFilter = "all" | "messages" | "calls" | "problems"
+
+GraduationLogRow {
+  sequence,          // of the record that began the row; its identity in the run
+  updated_sequence,  // of the newest record that changed it
+  at,                // of the record that began it
+  type,              // "message" | "call" | "event" | "protocol"
+  kind,              // the kind of the record that began it
+  text,              // the text of a message; the summary of any other row
+  step,              // the title of the step that owns it, or null
+  parent,            // { sequence, label } of the call it belongs to, or null
+  call: {            // null for a row that is no call
+    tool, title, target,
+    outcome,         // "running" | "ok" | "finished" | "failed" | "stopped" | "no_result"
+    exit_code, added, removed,
+    ended_at,        // null where the call has no end
+    child_count,     // the rows of its subagent
+    detail           // "kept" | "not_kept" | "none"
+  }
+}
+
+GraduationLogRowPage {
+  run_id, phase_id, scope,
+  rows,              // ascending by sequence
+  older_cursor,      // as in GraduationLogPage
+  matched_total,     // rows, not records
+  next_after,        // the sequence for the next "after" read
+  oldest_reached, latest_sequence, status, search, failure
+}
+
+read_graduation_log_outline(run_id, phase_id, pass) -> GraduationLogOutline
+
+GraduationLogOutline {
+  run_id, phase_id, scope,
+  started_at, ended_at,      // of the first and of the newest record, or null
+  steps: [{
+    title,                   // null for the rows from before the first step
+    status,                  // "pending" | "in_progress" | "done" | "skipped" | "dropped"
+    call_count,
+    duration_ms,             // the time it was in progress and is no more
+    active_since,            // null where it is not in progress
+    first_sequence           // of its first row, or null where it holds none
+  }],
+  spans: [{ sequence, step, tool, title, target, outcome, exit_code, started_at, ended_at }],
+  protocol_count,
+  live,                      // bool: a turn of the scope goes on
+  latest_sequence, status, failure
+}
+
+read_graduation_call_detail(run_id, phase_id, pass, sequence) -> GraduationCallDetail
+
+GraduationCallDetail {
+  sequence,
+  state,             // "kept" | "not_kept" | "none"
+  input, output,     // CutText or null
+  patch              // CallPatch or null
+}
+```
+
 ### The sinks
 
 Two run-scoped sinks, constructed against one run identifier and the scope its records belong to, and handed to the producer rather than the producer being told a run identifier:
@@ -210,6 +295,10 @@ Two run-scoped sinks, constructed against one run identifier and the scope its r
 ### Tauri commands
 
 - `"read graduation logs (run id, phase id, pass, stream, cursor, limit, query, kinds)"` → `read_graduation_logs(run_id, phase_id, pass, stream, cursor, limit, query, kinds)` → one `GraduationLogPage`. `pass` is the `GraduationLogPassScope` above. `kinds` is a list of activity kinds or null (GRS-FR-RNKT). Read-only, and it writes nothing to either file.
+
+- `"read graduation log rows (run id, phase id, pass, cursor, limit, query, filter, protocol, parent)"` → `read_graduation_log_rows` → one `GraduationLogRowPage`. Read-only.
+- `"read graduation log outline (run id, phase id, pass)"` → `read_graduation_log_outline` → one `GraduationLogOutline`. Read-only.
+- `"read graduation call detail (run id, phase id, pass, sequence)"` → `read_graduation_call_detail` → one `GraduationCallDetail`. Read-only.
 
 ### Events (Tauri event bus)
 
@@ -226,6 +315,8 @@ Two run-scoped sinks, constructed against one run identifier and the scope its r
 
 `read_graduation_logs` returns `no_project_open`, `run_not_found`, `unknown_phase` naming the value it was given, `unknown_stream` naming the value it was given, `unknown_scope` naming a pass scope kind it does not hold, `kinds_not_for_stream` where a read of the structured stream names `kinds`, and `cursor_not_for_this_scope` where a cursor names another run or another stream. It returns no error for a scope that holds no record and none for a query that matches none: each is a status of the page.
 
+The three reads of rows, outline, and detail return `no_project_open`, `run_not_found`, `unknown_phase`, `unknown_scope`, and `cursor_not_for_this_scope` on the same terms. `read_graduation_log_rows` returns `unknown_filter` naming the value it was given, and `read_graduation_call_detail` returns `unknown_call` where the scope holds no call at that sequence.
+
 Both append operations return one `GraduationLogFailure`.
 
 ### Where each concern of this feature is specified
@@ -239,6 +330,7 @@ This module owns the storage, and the behaviour around it is settled across the 
 - **Phase visibility, and the phase a transition record carries** — GRS-FR-BSJQ, GRS-FR-EPPM.
 - **The run-level scope, and the records whose `pass` is null** — GRS-FR-JXRV, GRS-FR-NKZP, GRS-FR-TQAO, GRS-FR-BWQK, GRS-FR-HVUJ, GRS-FR-EMTV, and `../ui/GLW-graduation-log-window.md` GLW-FR-CQXJ, GLW-FR-DDXJ, GLW-FR-DKWB.
 - **Reads, cursors, paging, statuses, and search** — GRS-FR-PQVK, GRS-FR-RZXA, GRS-FR-UEIL, GRS-FR-GSUY, GRS-FR-DYPS, GRS-FR-OWDT, GRS-FR-CTQI, GRS-FR-IQUA, GRS-FR-NSGX, GRS-FR-THZA, GRS-FR-OYIC, GRS-FR-WRAS, GRS-FR-RNKT.
+- **Rows, the outline, and the detail of a call** — GRS-FR-DZFW, GRS-FR-MOSR, GRS-FR-XLMB; `../tools/EAC-execute-agent-cli.md` EAC-FR-XVPD.
 - **Durability, backpressure, recovery, idempotency, and corruption** — GRS-FR-RGPN, GRS-FR-CYAP, GRS-FR-KQHY, GRS-FR-MXDJ, GRS-FR-MQEQ, GRS-FR-KYWE, GRS-FR-EYNU.
 - **Mandatory persistence, the interruption it causes, and the same-pass Continue** — GRS-FR-EIXS, GRS-FR-DDSB, GRS-FR-OVCO, GRS-FR-ITWJ, and `GRD-graduation.md` GRD-FR-IKVE.
 - **Retention, and the exclusion of the bounds that govern other records** — GRS-FR-JQOO, GRS-FR-FORV, GRS-FR-NFLO; `GRD-graduation.md` GRD-FR-OSCG; `AGV-agent-activity.md` AGV-FR-XLZI, AGV-FR-EFNP, AGV-FR-VZBU; `../ui/RUN-runs.md` RUN-FR-DTJO, RUN-FR-GTEU, RUN-FR-MVTX.
@@ -250,13 +342,16 @@ This module owns the storage, and the behaviour around it is settled across the 
 
 ## Functional requirements
 
-1. **GRS-FR-MABD** Every graduation run owns **two append-only JSONL files** in its own run directory: `logs/activity.jsonl` for the safe normalized agent activity and `logs/structured.jsonl` for structured graduation observability records. One line is one JSON object, and a line is never rewritten, reordered, or removed.
+1. **GRS-FR-MABD** Every graduation run owns **two append-only JSONL streams** in its own run directory: `logs/activity.jsonl` for the safe normalized agent activity and `logs/structured.jsonl` for structured graduation observability records. One line is one JSON object, and a line is never rewritten, reordered, or removed.
 2. **GRS-FR-KDOY** Both files are created when the run's private log storage is **initialized**, which happens once, in the durable write that creates the run record, so a run that has emitted nothing still has two readable streams.
 3. **GRS-FR-LXGT** The files live under `FSA-filesystem-access.md::short_data_dir()` in the run's own directory and **never in the repository, in a project's `.synthesis/`, in a graduation or implementation worktree, or in Git history**, and every read and write of them goes through `FSA-filesystem-access.md` rather than through a bare filesystem call.
 4. **GRS-FR-CGSP** `run.toml` keeps the run state, the **log indexes**, and the **latest persistence status**, and it holds **no log payload**: no activity summary, no structured field value, and no excerpt of either.
 5. **GRS-FR-MEPZ** Every record of either stream carries `schema_version`, `record_id`, `sequence`, `at`, `run_id`, `phase_id`, `pass`, `origin`, and `producer`. `phase_id` is exactly one of the four progress-bar ids of `GOB-graduation-observability.md`: `queued`, `working`, `review`, and `done`.
-6. **GRS-FR-JAPO** An **activity** record additionally carries `channel`, `kind`, and `summary`. `channel` is `stdout`, `stderr`, or `executor`. `kind` is one of the safe kinds of GRS-FR-WJIA. `summary` is one masked line.
-7. **GRS-FR-SQGZ** An activity record holds **no other field** than the attribution of GRS-FR-MEPZ and the three fields of GRS-FR-JAPO. It holds no payload, no task input, no reasoning text, no invocation text, no raw CLI output, and no full tool argument or result.
+6. **GRS-FR-JAPO** An **activity** record additionally carries `channel`, `kind`, and `summary`. `channel` is `stdout`, `stderr`, or `executor`. `kind` is one of the safe kinds of GRS-FR-WJIA. `summary` is one masked line. It can carry `turn`, `text`, `parent_call_id`, `call`, and `detail`, each as the executor delivered it.
+7. **GRS-FR-SQGZ** An activity record holds **no other field** than the attribution of GRS-FR-MEPZ and the fields of GRS-FR-JAPO. It holds no payload, no task input, no reasoning text, no invocation text, and no raw event. A command, an output, and a patch stand in the detail file alone, beyond the one line that `call` holds.
+7. **GRS-FR-XSRH** The detail of a call is appended to `logs/detail.jsonl` **before** the activity record that points to it. The file is created by its first append. It is append-only and it is retained as the two streams are (GRS-FR-FORV).
+7. **GRS-FR-VSYG** A detail that cannot be written **stops nothing**. The activity record then says that its detail was not kept, a `WARN` log record names the run and the error kind, and the run goes on. The mandatory persistence of GRS-FR-EIXS covers the two streams alone.
+7. **GRS-FR-TWLF** A record without the optional fields stays valid and readable. A log that holds none of them reads as events and messages, and no record of it is lost, joined, or guessed at.
 8. **GRS-FR-WJIA** The activity stream accepts a record of these **safe kinds** alone: `started`, `message`, `milestone`, `tool_call`, `tool_result`, `command`, `file_change`, `retry`, `usage`, `finished`, `error`, `diagnostic`, `plan`, `steering`, `permission_request`, `permission_decision`, and `exchange`. A record of any other kind is refused before it reaches the file. A `milestone` record's summary is one milestone snapshot of at most 40960 characters (per `../tools/EAC-execute-agent-cli.md` EAC-FR-ZNBD).
 9. **GRS-FR-VZUZ** The kinds `invocation`, `task`, `reasoning`, and `unrecognized` are **excluded kinds**. An excluded kind is never persisted and never rendered, because it carries task input, invocation contents, internal reasoning, or an unread raw protocol line. Excluding it leaves the live Agent Output stream of `AGV-agent-activity.md` unchanged.
 10. **GRS-FR-RDJP** Only an agent turn writes an activity record. A work turn, a review turn, a clarification judgement, and a semantic merge turn produce activity, attributed by the producer table above. A queue wait, a commit, and a stage transition produce none.
@@ -293,7 +388,7 @@ This module owns the storage, and the behaviour around it is settled across the 
 34. **GRS-FR-NFLO** The rule that a discarded run is **forgotten** by `AGV-agent-activity.md` AGV-FR-12 governs that module's own in-memory stream alone and reaches neither file here: a discarded run's logs are read exactly as a completed run's are.
 35. **GRS-FR-YXVY** Activity passes the **existing credential and session-identity masking** of `../tools/EAC-execute-agent-cli.md` EAC-FR-29 **before it reaches** `activity.jsonl`. This module applies **no second masking rule of its own** and inspects, masks, and rewrites nothing.
 36. **GRS-FR-JWBW** It nevertheless **never writes an unredacted credential, session identity, login directory, or model transcript**: it accepts activity from the executor's masked durable delivery path and from no other, and it reads no vendor session-state directory (per `../tools/EAC-execute-agent-cli.md` EAC-FR-31). It refuses an excluded kind (GRS-FR-VZUZ) as a second defence.
-37. **GRS-FR-PQVK** The module provides **four typed operations and no other route to either stream**: `read_graduation_logs(run_id, phase_id, pass, stream, cursor, limit, query, kinds)`, `append_graduation_activity_record(record)`, `append_graduation_structured_record(record)`, and the event `"graduation log records appended"` carrying `{ run_id, stream, latest_sequence }` and no record content. **Every read, every append, every change event, and every search request names `run_id` and `stream`**, and a read additionally names the selected `phase_id` and the pass scope. Nothing writes either file by another path, and no operation anywhere reads one without naming both.
+37. **GRS-FR-PQVK** The module provides **these typed operations and no other route to its files**: `read_graduation_logs`, `read_graduation_log_rows`, `read_graduation_log_outline`, `read_graduation_call_detail`, the two append operations, and the event `"graduation log records appended"`. Every read names the run, the phase, and the pass scope. A read of rows, of the outline, or of a detail answers from the activity stream alone.
 38. **GRS-FR-JXRV** **A record's scope is its persisted `pass` and nothing else.** A record whose `pass` is a number belongs to that pass. A record whose `pass` is `null` belongs to the **run-level scope**. This module assigns no run-level record to a pass, reads no phase-entry interval to place one, and returns no pass a record was not written with.
 39. **GRS-FR-NKZP** **A read whose scope names one pass returns that pass's own records alone** — every record whose persisted `pass` is that number. **A read whose scope is `{ kind: "run_level" }` returns the run-level records alone** — every record whose persisted `pass` is `null`. Neither scope returns a record of the other.
 40. **GRS-FR-TQAO** **Authoritative phase visibility narrows every scope alike.** A record is returned only where its persisted `phase_id` equals the phase the read names (GRS-FR-BSJQ). A run-level record of another phase is absent from the run-level scope of the phase being read, and a pass that never entered that phase holds no record there.
@@ -310,7 +405,7 @@ This module owns the storage, and the behaviour around it is settled across the 
 51. **GRS-FR-IQUA** `empty` means the **selected run, phase, pass, and stream hold no record**. It is never returned for a read that failed and never for a stream that could not be accessed.
 52. **GRS-FR-NSGX** A search that matches nothing carries its own `search_no_match` result beside a status the scope's own records settle, so a query with no hit is never reported as the scope being empty and never as the **other** stream holding nothing.
 53. **GRS-FR-THZA** `persistence_failed` carries the **typed persistence failure and the run's interruption state**, so a surface can say that output stopped rather than that a run produced none.
-54. **GRS-FR-OYIC** **Activity search matches the `kind` and the `summary` of a record**, which are the texts `../ui/GLW-graduation-log-window.md` GLW-FR-KHGP renders on every row. **Structured search matches the `event` and every structured field of a record.** Search is **case-insensitive substring** search, this surface having no other mode defined for it, and the selected stream is part of every search request. A search never matches a field the window does not display.
+54. **GRS-FR-OYIC** **An activity search of `read_graduation_logs` matches the `kind` and the `summary` of a record**. A search of rows is GRS-FR-CKGK's. **Structured search matches the `event` and every structured field of a record.** Search is **case-insensitive substring** search, this surface having no other mode defined for it, and the selected stream is part of every search request.
 55. **GRS-FR-WRAS** A record is **readable as soon as its append is acknowledged**. A read made while the turn that produced the record is still running returns it, so a surface shows activity before the turn, the phase, or the run changes state.
 56. **GRS-FR-UCZL** `"graduation log records appended"` is emitted **after** records become durable, carrying `{ run_id, stream, latest_sequence }` and **no record content**, so a consumer re-reads under its own cursor rather than rendering an event.
 57. **GRS-FR-KCAK** The event names a **stream**: there is no form of it saying only that a run's logs changed, because a consumer told that much would have to re-read both streams to learn which grew.
@@ -323,10 +418,25 @@ This module owns the storage, and the behaviour around it is settled across the 
 63. **GRS-FR-RNKT** `read_graduation_logs` takes `kinds`, a list of activity kinds or null. A read of the activity stream that names kinds returns only the records of those kinds. The kinds narrow the scope as the phase does (GRS-FR-TQAO): the status, `matched_total`, the cursors, and the paging read the narrowed set.
    - *Why:* A search matches summary text, so a search for `milestone` also finds a message that says the word.
 63. **GRS-FR-XWHD** A null or empty `kinds` narrows nothing. A read of the structured stream that names `kinds` is refused with `kinds_not_for_stream`.
+63. **GRS-FR-DZFW** `read_graduation_log_rows` answers with **one row for each call**, and one for each other activity record of the scope that is no `milestone` record. The start, the end, and each later change of a call are one row at the sequence of its start.
+63. **GRS-FR-QUOL** Records join by `call.id` inside one `turn`, and by nothing else. No pair is made from the order of the records. An end whose start is not in the scope is a row of its own.
+    - *Why:* Parallel calls end in any order, and a vendor can use an ID again in its next turn.
+63. **GRS-FR-EUHL** A call that went to the background ends with its `settled` record, which gives the outcome and the end. Its first answer ends nothing. For every other call, a `settled` record changes nothing.
+63. **GRS-FR-CVXF** A call with no end is `no_result` where its turn has ended: the executor recorded the end of the turn, a later record of the scope names another `turn`, or no turn of the scope runs. A proof turn is a turn of the working phase. Otherwise it is `running`. A call that ended with no error is `finished` where it is marked `shell`, and `ok` otherwise.
+63. **GRS-FR-VIUD** A row is of the type `protocol` where its kind is `diagnostic`, `usage`, or `started`, or where its call is marked `protocol`. It is returned where the request sets `protocol` and the filter is `all`. A search also returns a `stderr` line that matches.
+63. **GRS-FR-BZBG** A row whose record names a `parent_call_id` in the scope belongs to that call. A read without a query and with the filter `all` leaves such rows out, unless `parent` names their call. A read with `parent` returns the rows of that call alone. The call counts them in `child_count`.
+63. **GRS-FR-UAXV** The **step** of a row is the milestone that was in progress when the row began, by the newest `milestone` record before it. Where several were, it is the one that started last. Where none was, it is the last one that was in progress. A row of a subagent has the step of its call.
+63. **GRS-FR-YFXO** The filter `messages` keeps messages, and `calls` keeps calls and the events of the kinds `tool_call`, `tool_result`, `command`, and `file_change`. `problems` keeps the calls that are `failed`, `stopped`, or `no_result`, and the events `error` and `retry`. Each reads the whole scope, subagents included.
+63. **GRS-FR-CKGK** A search of rows is case-insensitive substring search over the texts a row shows: the text of a message; the tool, the title, and the target of a call; the kind and the text of an event. It matches no detail. `matched_total` counts rows.
+63. **GRS-FR-ENAT** An `after` cursor returns each row whose `updated_sequence` is later than it, also a row that began before it. The earliest changes come first where the limit cuts them. `next_after` is the sequence that the next such read names. A `before` cursor and an absent cursor read the rows by `sequence`.
+63. **GRS-FR-MOSR** `read_graduation_log_outline` answers for the **whole scope**: the steps with their calls and their time, one span for each call that belongs to no subagent and is not `protocol`, and the count of the protocol rows. It carries no message, no output, and no patch.
+63. **GRS-FR-NBJD** The steps stand in the order of the newest `milestone` record. A step that an earlier one named, that owns a row, and that the newest does not hold has the status `dropped`, and stands before the first step whose rows began after its own, or after the last one whose rows began before. The time of a step is its time in progress while a turn ran.
+63. **GRS-FR-XLMB** `read_graduation_call_detail` answers for one call: the input that its start kept, and the output and the patch that its end kept. A detail that the file no longer gives reads as `not_kept`.
 
 ## Non-functional requirements
+- The detail file is bounded for each call and not for the run. No read of a page or of an outline opens it.
 - A read resolves its scope through the index segments, so opening a phase and a pass of a run that has written a million lines costs the page rather than the file.
 - Appending never blocks the container's pipe from being drained beyond the bound backpressure sets: the writer's queue is what absorbs a burst, and a producer that must wait waits on the queue rather than on the disk for each line.
 - Nothing here is a diagnostic channel and nothing here is a memory cache. `LGC-logging.md` holds the application's session diagnostics and `AGV-agent-activity.md` holds a run's in-memory stream; both are bounded and discarded, and this module is neither.
-- Both files are plain JSONL, so a run's whole output is readable with ordinary tools when the application is not running.
+- The files are plain JSONL, so a run's whole output is readable with ordinary tools when the application is not running.
 - Every behaviour here is exercisable with no container runtime, no agentic CLI, and no provider credential, the sinks being fed by whatever the caller hands them.

@@ -277,3 +277,17 @@ fn the_documents_instance_follows_the_sources_and_outlives_a_worktree_change() {
     state.discard_documents();
     assert!(state.documents().is_none());
 }
+
+// FSA-FR-UKAE, FSA-FR-LTYY: a read-only instance reads a range. A link is not
+// followed.
+#[cfg(unix)]
+#[test]
+fn a_read_only_instance_reads_a_range_of_a_regular_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    std::fs::write(root.join("a.txt"), "twelve bytes").unwrap();
+    std::os::unix::fs::symlink(root.join("a.txt"), root.join("link.txt")).unwrap();
+    let access = FsAccess::builder().read_only_folder(&root).build().unwrap();
+    assert_eq!(access.read_range(root.join("a.txt"), 0, 6).unwrap(), b"twelve");
+    assert!(access.read_range(root.join("link.txt"), 0, 6).is_err());
+}

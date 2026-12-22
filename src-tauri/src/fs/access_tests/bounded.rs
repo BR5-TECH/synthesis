@@ -219,3 +219,22 @@ fn a_source_becoming_grantable_builds_a_new_instance() {
     state.install_documents(&files, &[]);
     assert!(state.documents().is_some(), "an install after a discard builds again");
 }
+
+// FSA-FR-LTYY: a range gives its own bytes, and one that the file does not
+// hold gives none.
+#[test]
+fn a_range_gives_its_own_bytes_or_is_refused() {
+    let (_tmp, access, root) = rooted();
+    write_raw(&root.join("a.txt"), "twelve bytes");
+    let range = |offset, length| access.read_range(root.join("a.txt"), offset, length);
+    assert_eq!(range(7, 5).unwrap(), b"bytes");
+    assert_eq!(range(12, 0).unwrap(), b"");
+    for (offset, length) in [(7, 6), (13, 0), (u64::MAX, 1), (0, u64::MAX)] {
+        assert!(matches!(range(offset, length), Err(FsError::Io(_))), "{offset} {length}");
+    }
+    assert!(matches!(
+        access.read_range(root.join("missing.txt"), 0, 1),
+        Err(FsError::NotFound { .. })
+    ));
+    assert!(matches!(access.read_range(&root, 0, 1), Err(FsError::NotRegular { .. })));
+}

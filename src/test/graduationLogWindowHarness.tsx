@@ -16,14 +16,19 @@ import { listen } from "@tauri-apps/api/event";
 import { GRADUATION_LOG_RECORDS_APPENDED } from "../events";
 import { resetLogBufferForTest } from "../logging";
 import type { ProgressStage } from "../state/runProgress";
-import type { GraduationLogPage, GraduationRun } from "../types";
+import type {
+  GraduationCallDetail,
+  GraduationLogOutline,
+  GraduationLogRowPage,
+  GraduationRun,
+} from "../types";
 import { GraduationLogWindow } from "../components/GraduationLogWindow";
 import {
-  makeLogPage,
   makeLogs,
   makeObservability,
+  makeOutline,
+  makeRowPage,
   makeRun,
-  pageForRead,
 } from "./graduationFixtures";
 
 export const WORKING: ProgressStage = { id: "working", label: "Working" };
@@ -31,15 +36,21 @@ export const REVIEW: ProgressStage = { id: "review", label: "Review" };
 
 export type Answer = (
   args: Record<string, unknown>,
-) => GraduationLogPage | Promise<GraduationLogPage>;
+) => GraduationLogRowPage | Promise<GraduationLogRowPage>;
 
 export interface LogBackend {
-  /** What the backend answers for one read. */
+  /** What the backend answers for one read of rows. */
   answer: Answer;
+  /** What it answers for the outline of the scope. */
+  outline: (args: Record<string, unknown>) => GraduationLogOutline | Promise<GraduationLogOutline>;
+  /** What it answers for the detail of a call. */
+  detail: (args: Record<string, unknown>) => GraduationCallDetail | Promise<GraduationCallDetail>;
   /** True where a test hands the page over exactly as it built it. */
   raw: boolean;
-  /** The arguments of every `read_graduation_logs` the test provoked. */
+  /** The arguments of every read of rows of the log itself that the test provoked. */
   reads(): Array<Record<string, unknown>>;
+  /** The arguments of every call of one command. */
+  calls(command: string): Array<Record<string, unknown>>;
   /** Every command the test provoked, in order. */
   commands(): string[];
   /** Tell the window that a stream of a run grew, as the backend does. */
@@ -60,13 +71,23 @@ export function installLogBackend(): LogBackend {
   resetLogBufferForTest();
 
   const handlers = new Set<(event: { payload: unknown }) => void>();
+  /** An answer names the selection that the read asked for (GLW-FR-VRTC). */
+  const named = (args: Record<string, unknown>) =>
+    ({ runId: args.runId, phaseId: args.phaseId, scope: args.pass }) as Pick<
+      GraduationLogRowPage,
+      "runId" | "phaseId" | "scope"
+    >;
+  const calls = (command: string) =>
+    invoked.mock.calls
+      .filter(([name]) => name === command)
+      .map(([, args]) => (args ?? {}) as Record<string, unknown>);
   const backend: LogBackend = {
-    answer: () => makeLogPage(),
+    answer: () => makeRowPage(),
+    outline: () => makeOutline(),
+    detail: (args) => ({ sequence: Number(args.sequence), state: "none" }),
     raw: false,
-    reads: () =>
-      invoked.mock.calls
-        .filter(([command]) => command === "read_graduation_logs")
-        .map(([, args]) => args as Record<string, unknown>),
+    calls,
+    reads: () => calls("read_graduation_log_rows").filter((args) => (args.parent ?? null) === null),
     commands: () => invoked.mock.calls.map(([command]) => command as string),
     appended: async (payload) => {
       await act(async () => {
@@ -87,11 +108,15 @@ export function installLogBackend(): LogBackend {
 
   invoked.mockImplementation((async (command: string, args?: unknown) => {
     if (command === "append_log_records") return undefined;
-    if (command === "read_graduation_logs") {
-      const request = (args ?? {}) as Record<string, unknown>;
+    const request = (args ?? {}) as Record<string, unknown>;
+    if (command === "read_graduation_log_rows") {
       const page = await backend.answer(request);
-      return backend.raw ? page : pageForRead(request, page);
+      return backend.raw ? page : { ...page, ...named(request) };
     }
+    if (command === "read_graduation_log_outline") {
+      return { ...(await backend.outline(request)), ...named(request) };
+    }
+    if (command === "read_graduation_call_detail") return backend.detail(request);
     throw new Error(`unexpected command ${command}`);
   }) as never);
   return backend;
@@ -150,15 +175,22 @@ export function draw(
   props: Partial<Parameters<typeof GraduationLogWindow>[0]> = {},
 ) {
   const onClose = props.onClose ?? vi.fn();
-  const view = render(
+  const element = (over: typeof props) => (
     <GraduationLogWindow
-      run={props.run ?? workingRun()}
-      stage={props.stage ?? WORKING}
+      run={over.run ?? workingRun()}
+      stage={over.stage ?? WORKING}
+      pass={over.pass}
       onClose={onClose}
-      returnFocus={props.returnFocus ?? null}
-    />,
+      returnFocus={over.returnFocus ?? null}
+    />
   );
-  return { onClose, ...view };
+  const view = render(element(props));
+  return {
+    onClose,
+    ...view,
+    /** Hand the open window other props, as its host does. */
+    redraw: (over: typeof props) => view.rerender(element({ ...props, ...over })),
+  };
 }
 
 /** The pass number a read asked for, or null for the run-level scope. */
@@ -169,8 +201,11 @@ export function passOf(args: Record<string, unknown>): number | null {
 
 /** The labels of the entries of the pass list, in order. */
 export function entryNames(list: HTMLElement): string[] {
-  return Array.from(list.querySelectorAll("button")).map(
-    (button) => button.getAttribute("aria-label") ?? "",
+  return Array.from(list.querySelectorAll<HTMLElement>("[data-entry]")).map(
+    (entry) =>
+      entry.dataset.entry === "run-level"
+        ? (entry.getAttribute("aria-label") ?? "")
+        : (entry.querySelector(".glw__pass-name")?.textContent ?? ""),
   );
 }
 
@@ -196,4 +231,18 @@ export function measure(
 export function scrollTo(viewport: HTMLElement, top: number): void {
   viewport.scrollTop = top;
   fireEvent.scroll(viewport);
+}
+
+/**
+ * Give the row `row-10` a place in the content of the viewport, and every other
+ * row none. `offset` is the height of what stands above it. jsdom lays nothing
+ * out, so this is what a real layout would report.
+ */
+export function placeAnchors(viewport: HTMLElement, offset: () => number, key = "row-10"): void {
+  const rect = (top: number, height: number) => ({ top, bottom: top + height }) as DOMRect;
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this === viewport) return rect(0, 100);
+    const own = (this as HTMLElement).dataset?.anchor === key;
+    return own ? rect(offset() - viewport.scrollTop, 20) : rect(-1000, 0);
+  });
 }

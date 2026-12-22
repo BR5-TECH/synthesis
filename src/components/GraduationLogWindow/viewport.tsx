@@ -1,15 +1,14 @@
 /**
  * What stands where the activity would be
  * (`../../../specifications/ui/GLW-graduation-log-window.md` GLW-FR-NMOD,
- * GLW-FR-NYQF, GLW-FR-OATU, GLW-FR-VJNK, GLW-FR-KHGP).
+ * GLW-FR-NYQF, GLW-FR-OATU, GLW-FR-VJNK).
  *
  * The five states are rendered distinctly, none as any of the others, and none
  * of them says that the run produced no output.
  */
 
-import type { GraduationLogFailure, GraduationLogPageEntry } from "../../types";
-import { ActivityLine } from "../AgentActivityLine";
-import { activityRow } from "./records";
+import type { GraduationLogFailure } from "../../types";
+import type { LogScopeState } from "./useLogScope";
 
 export function LoadingState() {
   return (
@@ -95,28 +94,56 @@ export function NoMatchState({ query }: { query: string }) {
   );
 }
 
-/**
- * GLW-FR-KHGP / GLW-FR-JOIG: one row of three parts, with no expansion and no
- * other part. The summary is escaped plain text (GLW-FR-SHAF).
- */
-function ActivityRowView({ entry }: { entry: GraduationLogPageEntry }) {
-  const row = activityRow(entry);
+/** GLW-FR-DIBR: the filter keeps no row of this entry. It is not an empty entry. */
+export function NoFilteredRowState() {
   return (
-    <div data-testid="glw-row" data-sequence={row.sequence}>
-      <ActivityLine at={row.at} kind={row.kind}>
-        <span className="runs-line__msg">{row.summary}</span>
-      </ActivityLine>
-    </div>
+    <p className="glw__state" data-testid="glw-none-filtered">
+      No row of this entry is of this kind.
+    </p>
   );
 }
 
-export function LogRows({ entries }: { entries: GraduationLogPageEntry[] }) {
+/** GLW-FR-UAXV: every row of the entry is one that is hidden. */
+export function ProtocolOnlyState({ entryLabel }: { entryLabel: string }) {
   return (
-    <>
-      {entries.map((entry) => {
-        const row = activityRow(entry);
-        return <ActivityRowView key={row.sequence} entry={entry} />;
-      })}
-    </>
+    <p className="glw__state" data-testid="glw-protocol-only">
+      {entryLabel} holds protocol events alone.
+    </p>
   );
+}
+
+/** GLW-FR-NMOD: what stands in place of the rows, or null where rows are shown. */
+export function ViewportState({
+  entryLabel,
+  query,
+  narrowed,
+  state,
+  onRetry,
+}: {
+  entryLabel: string;
+  query: string;
+  /** Whether a filter keeps some rows out. */
+  narrowed: boolean;
+  state: LogScopeState;
+  onRetry: () => void;
+}) {
+  if (state.loading && state.rows.length === 0) return <LoadingState />;
+  if (state.readError) {
+    return (
+      <>
+        <UnavailableState failure={null} message={state.readError} />
+        <button type="button" className="btn btn--ghost btn--sm" onClick={onRetry}>
+          Try again
+        </button>
+      </>
+    );
+  }
+  if (state.status === "persistence_failed") {
+    return <PersistenceFailureState failure={state.failure} />;
+  }
+  if (state.status === "unavailable") return <UnavailableState failure={state.failure} />;
+  if (state.search === "search_no_match") return <NoMatchState query={query} />;
+  if (state.rows.length > 0) return null;
+  if (state.status !== "available") return <EmptyState entryLabel={entryLabel} />;
+  return narrowed ? <NoFilteredRowState /> : <ProtocolOnlyState entryLabel={entryLabel} />;
 }

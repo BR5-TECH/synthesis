@@ -23,10 +23,14 @@ use super::events::announce_log_records;
 use super::observability::GraduationVisualStage;
 use super::{GraduationInterruptionReason, GraduationRun};
 
+pub mod detail;
 pub mod index;
 pub mod milestone_seed;
+pub mod outline;
 pub mod read;
 pub mod records;
+pub mod row_read;
+pub mod rows;
 pub mod writer;
 
 pub use index::{
@@ -532,6 +536,7 @@ pub fn activity_record(
     producer: GraduationLogProducer,
     pass: Option<u32>,
     activity: &crate::tools::agent_exec::DurableActivity,
+    detail: Option<records::DetailRef>,
 ) -> Option<GraduationActivityRecord> {
     if !crate::tools::agent_exec::is_safe_kind(activity.kind) || !producer.writes_activity() {
         return None;
@@ -551,7 +556,16 @@ pub fn activity_record(
         },
         channel: activity.channel.to_string(),
         kind: activity.kind.to_string(),
-        summary: crate::tools::agent_exec::descriptor::summary_line(&activity.summary),
+        summary: if activity.kind == rows::KIND_MILESTONE {
+            crate::tools::agent_exec::descriptor::milestone_summary(&activity.summary)
+        } else {
+            crate::tools::agent_exec::descriptor::summary_line(&activity.summary)
+        },
+        turn: Some(activity.turn.clone()).filter(|turn| !turn.is_empty()),
+        text: activity.text.clone(),
+        parent_call_id: activity.parent_call_id.clone(),
+        call: activity.call.clone(),
+        detail,
     })
 }
 
@@ -592,6 +606,34 @@ impl<R: tauri::Runtime> GraduationActivitySink<R> {
             seed: run.logs.clone(),
         }
     }
+
+    /// GRS-FR-XSRH / GRS-FR-VSYG: keep the detail of a call before the record
+    /// that points to it. A detail that cannot be kept stops nothing.
+    fn keep_detail(
+        &self,
+        activity: &crate::tools::agent_exec::DurableActivity,
+        detail: &crate::tools::agent_exec::descriptor::call::CallDetail,
+    ) -> records::DetailRef {
+        let not_kept = |error_kind: &str| {
+            logging::log_warn(
+                &self.app,
+                &crate::logging::BUFFER,
+                &[Domain::Backend],
+                "graduation could not keep the detail of a call",
+                log_fields! {
+                    "run_id" => self.run_id.clone(),
+                    "error_kind" => error_kind.to_string(),
+                },
+            );
+            records::DetailRef::NotKept { not_kept: true }
+        };
+        let (Ok(fs), Ok(paths)) = (super::store_fs(&self.app), paths_for(&self.app, &self.run_id))
+        else {
+            return not_kept("storage_unavailable");
+        };
+        detail::append(&fs, &paths, &activity.record_id, detail)
+            .unwrap_or_else(|error| not_kept(error.kind_name()))
+    }
 }
 
 impl<R: tauri::Runtime> crate::tools::agent_exec::DurableOutputSink for GraduationActivitySink<R> {
@@ -599,7 +641,9 @@ impl<R: tauri::Runtime> crate::tools::agent_exec::DurableOutputSink for Graduati
         &self,
         activity: crate::tools::agent_exec::DurableActivity,
     ) -> Result<(), crate::tools::agent_exec::DurableOutputFailure> {
-        let Some(record) = activity_record(&self.run_id, self.producer, Some(self.pass), &activity)
+        let detail = activity.detail.as_ref().map(|detail| self.keep_detail(&activity, detail));
+        let Some(record) =
+            activity_record(&self.run_id, self.producer, Some(self.pass), &activity, detail)
         else {
             // GRS-FR-VZUZ: an excluded kind is refused before it reaches the
             // file. The executor never sends one, so this is the second defence.

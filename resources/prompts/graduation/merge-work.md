@@ -12,7 +12,7 @@
   GRL-FR-BNDD and GRL-FR-VHIS: the recorded decisions are binding, and the findings of
   earlier passes are probably fixed already.
 
-  GRL-FR-VDCP, GRL-FR-CNMP, GRL-FR-MQFB, GRL-FR-ZHHX and GRL-FR-LKLE: narrow checks while
+  GRL-FR-VDCP, GRL-FR-GLWY, GRL-FR-TYCS, GRL-FR-CNMP, GRL-FR-MQFB, GRL-FR-ZHHX and GRL-FR-LKLE: narrow checks while
   working, the full checks once at the end, each one recorded in the check folder as soon as
   it ends, long commands in the foreground, no wait for a command the tool moved to the
   background, and no command of one project named here.
@@ -97,7 +97,8 @@ After your last edit, run the project's **full** checks **once**: every check it
 **Record each full check in `.synthesis-checks/`** at the root of the working copy. The review after you runs no check. It reads this record, so a check you did not record is a check the review counts as not run.
 
 - Run each full check as a command of its own, not several checks in one command.
-- Write the output of each check to `.synthesis-checks/logs/<name>.log`, for example `<command> 2>&1 | tee .synthesis-checks/logs/<name>.log`, and keep its exit status (`${PIPESTATUS[0]}`).
+- Write the output of each check to `.synthesis-checks/logs/<name>.log`, and run it with `set -o pipefail`, for example `set -o pipefail; <command> 2>&1 | tee .synthesis-checks/logs/<name>.log`. Add `| tail -40` where the output is long. Your tool then reports the exit status of the check itself.
+- Put no other command after the check in the same call, and do not pipe it to a command that stops early, such as `head`. Each of these hides or changes the exit status, and the author then sees a failed check as a success.
 - **As soon as a check ends, add its entry to `.synthesis-checks/report.md`**: the command, its exit status, its start and end time, and its summary line — the count of tests that passed and failed, or the first error. Do not keep the entries for the end. A turn that stops early then still leaves the entry of each check that ended.
 - A check that did not end gets an entry that says it is not finished, with its start time.
 - The application empties the folder before your turn, unless an earlier turn of this run left a record that you can use. Your input then carries `input.earlier_checks`. It also keeps the folder for a turn that carries `input.correction` or `input.check_correction`, so that turn continues the record of the turn before it. It commits nothing in the folder.
@@ -109,6 +110,8 @@ After your last edit, run the project's **full** checks **once**: every check it
 - No file changed since the check ran, or the project's own instructions do not require this check for the files that changed. The files that changed are the `changed_paths` that `input.earlier_checks` gives for the check, and every file you edit in your turn. Where `changed_paths_omitted` is above zero, the list is not complete and the entry does not count.
 
 Run every other required check. A change to code, to a test or to build configuration needs the checks of that part again. Where you are not sure, run the check. A check that counts this way is a **carried check**: write `Carried: yes` in its entry, and set `carried` to `true` on it in `result.checks`. This holds also for a turn that carries `input.check_correction` and `input.earlier_checks`: a check of the turn before it that you do not run again is a carried check. Never set `carried` on a check that you ran in this turn.
+
+**Give each shell command a short description**, where your tool takes one: a few words that say what it is for, such as "Run the frontend tests". The author reads it in the log of your turn.
 
 **Run a long command in the foreground**, with the longest timeout your tool allows. Never start a background job and wait for it with a sleep loop, `pgrep`, `until grep` or any other poll. **Your turn ends at your answer.** Nothing tells you after your answer that a background job ended, and a job that still runs then stops with your turn, so its result is lost.
 

@@ -123,6 +123,9 @@ fn each_field_has_its_wire_name_and_its_default() {
         assert_eq!(&default[*key], unset, "the default of {key}");
         assert_eq!(&changed[*key], stored, "the stored value of {key}");
     }
+    // The reader turns an unknown sensitivity into the default, so a changed
+    // name for the third value would pass without a sign.
+    assert_eq!(json!(VoiceVadSensitivity::Low), json!("low"));
 
     let read: AppPreferences = serde_json::from_value(changed).unwrap();
     assert_eq!(read, every_field_changed());
@@ -228,6 +231,7 @@ fn a_whole_record_write_of_one_field_carries_every_other_field_through() {
         ("an outline width out of range", |p| p.hld_outline_width_px = 900),
         ("a zoom out of range", |p| p.editor_zoom_percent = 900),
         ("a VAD silence out of range", |p| p.voice_vad_silence_ms = 90_000),
+        ("the low VAD sensitivity", |p| p.voice_vad_sensitivity = VoiceVadSensitivity::Low),
         ("a font that is not installed", |p| {
             p.fonts.source.size_px = Some(400.0);
             p.fonts.source.family = Some("A Font Nobody Has".into());

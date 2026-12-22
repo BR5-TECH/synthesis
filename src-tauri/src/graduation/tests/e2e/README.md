@@ -487,7 +487,7 @@ this table never names, each fail it (GTE-FR-CSEH).
 - The conversation loop's shared retry budget and execution timeout, which
   `agent_conversations/tests/project_bounds.rs` proves.
 
-One test is not instant: `binary_protocol.rs` builds `agentic-cli-mock` when the
-executable is not there yet, which is a `cargo build` rather than a scripted
-turn. It is built rather than skipped, because a test that quietly does nothing
-when its double is missing reports success for a run that verified nothing.
+`binary_protocol.rs` and `protocol_runs.rs` launch `agentic-cli-mock`. A nextest
+setup script builds it one time before them (TLR-FR-GDWK). When the executable
+is absent, these tests fail instead of a silent skip, because a skipped test
+reports success for a run that verified nothing.

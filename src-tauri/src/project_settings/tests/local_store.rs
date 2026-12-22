@@ -33,7 +33,12 @@ const LOCAL_SAVES: &[(&str, LocalSave)] = &[
     ("drafts panel", |root| {
         save_drafts_panel_state_to(root, drafts_state(DraftsStatusFilter::All, "d", &["UI"]))
     }),
-    ("publication remote", |root| save_publication_remote_selection_to(root, None)),
+    ("publication remote", |root| {
+        save_publication_remote_selection_to(
+            root,
+            Some(PublicationRemoteSelection { name: "origin".into(), url: "https://h/r".into() }),
+        )
+    }),
     ("docker in docker", |root| {
         save_docker_in_docker_settings_to(
             root,
@@ -41,7 +46,21 @@ const LOCAL_SAVES: &[(&str, LocalSave)] = &[
         )
     }),
     ("agent environment", |root| write_agent_environment_to(root, &AgentEnvironment::default())),
-    ("github pending claims", |root| save_github_pending_claims_to(root, &[])),
+    ("github pending claims", |root| {
+        save_github_pending_claims_to(
+            root,
+            &[GithubPendingClaim {
+                repository_host: "github.com".into(),
+                repository_owner: "o".into(),
+                repository_name: "r".into(),
+                issue_number: 4,
+                issue_url: "https://github.com/o/r/issues/4".into(),
+                project_node_id: "P".into(),
+                draft_id: None,
+                claimed_at: "2026-07-01T00:00:00Z".into(),
+            }],
+        )
+    }),
     ("devcontainer probe", |root| write_devcontainer_probe_to(root, &DevcontainerProbe::default())),
     ("ai image checks", |root| {
         save_ai_image_check(

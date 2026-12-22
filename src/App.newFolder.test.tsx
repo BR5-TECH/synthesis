@@ -21,7 +21,6 @@ import type { TreeNode } from "./types";
 import { resetPanelReveals } from "./state/panelReveal";
 import { TREE_COMMANDS, treeCommand } from "./test/treeCommands";
 import {
-  createDraftFromPanel,
   defaultInvoke,
   enterIde,
   resetAppFixture,

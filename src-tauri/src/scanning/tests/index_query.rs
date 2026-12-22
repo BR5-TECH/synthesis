@@ -126,7 +126,9 @@ fn filter_nests_matches_under_their_ancestors() {
     // Under All artifacts, the untyped `src/lib.rs` is not a match.
     let typed = index.filter("lib", Lens::Named(LensName::AllArtifacts), 100);
     assert_eq!(names(&typed.root), vec!["specifications"]);
-    // A type lens with no match drops the folder.
+    // A type lens keeps a text match of its type, and drops a folder with none.
+    let specs = index.filter("lib", Lens::Type(ArtifactType::Spec), 100);
+    assert_eq!(names(&specs.root), vec!["specifications"]);
     assert!(index.filter("lib", Lens::Type(ArtifactType::Skill), 100).root.is_empty());
     // A folder with its own assignment matches by its own name.
     let notes = index.filter("notes", Lens::Named(LensName::AllArtifacts), 100);

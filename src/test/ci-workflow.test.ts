@@ -62,18 +62,17 @@ describe("CIP-FR-01 workflow identity", () => {
 
   /**
    * CIP-FR-01 makes this the only *pull-request verification* workflow, not the
-   * only file in the directory. Code scanning reports checks of its own
-   * (CQL-FR-WMRD), and publication is a separate workflow that reports
+   * only file in the directory: publication is a separate workflow that reports
    * no pull-request check (CIP-FR-24). Asserted over every file present, so a
    * workflow that started reporting a check on a pull request — a second check
    * name that branch protection knows nothing about — fails here.
    */
-  it("CQL-FR-WMRD: only it and code scanning run on a pull request", () => {
+  it("is the only workflow that runs on a pull request", () => {
     const reportsAPullRequestCheck = WORKFLOW_FILES.filter((file) => {
       const on = triggersOf(workflowsByFile.get(file)) ?? {};
       return "pull_request" in on || "pull_request_target" in on;
     });
-    expect(reportsAPullRequestCheck).toEqual(["ci.yml", "codeql.yml"]);
+    expect(reportsAPullRequestCheck).toEqual(["ci.yml"]);
   });
 
   // Two workflows sharing a name would collide on check names.

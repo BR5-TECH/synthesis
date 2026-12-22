@@ -135,8 +135,8 @@ fn concurrent_launches_over_real_processes_stay_separate() {
     assert_eq!(right.response.expect("envelope").outcome, AgentOutcome::Failure);
 }
 
-/// The mock is where ACM-FR-02 says it is, and the suite builds it rather than
-/// skipping when it is not.
+/// The mock is where ACM-FR-02 says it is, where the nextest setup script
+/// builds it (TLR-FR-GDWK). The test fails when it is absent.
 #[test]
 fn the_mock_is_located_at_the_documented_path() {
     let binary = mock_binary();

@@ -33,9 +33,6 @@ export interface BranchWriteGuard {
 
 /** MBW-FR-DBGA: the writes the confirmation names. */
 export type MainBranchWriteKind =
-  | "create_draft"
-  | "delete_draft"
-  | "change_drafts"
   | "accept_change"
   | "create_artifact"
   | "rename_item"
@@ -44,7 +41,6 @@ export type MainBranchWriteKind =
   | "edit_file"
   | "commit"
   | "push"
-  | "start_graduation"
   | "start_direct_run"
   /** MGD-FR-MSOM: the publish of a proof of delivery. */
   | "publish_proof";

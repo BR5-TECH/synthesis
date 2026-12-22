@@ -15,7 +15,6 @@ import type { MutableRefObject } from "react";
 
 import * as api from "../api";
 import { inlineFailureText } from "./draftsFailures";
-import { runMainBranchWrite, WRITE_CANCELLED } from "../state/mainBranchWrite";
 import {
   ancestorsOf,
   folderJoin,
@@ -63,13 +62,9 @@ export interface DraftActionDeps {
 }
 
 /**
- * DRS-FR-TMZX / MBW-FR-YSMC: a change of the drafts root writes into the
- * active worktree, so it reads the branch write guard first and answers a
- * refusal of the backend with the confirmation.
+ * DRP-FR-MKCP / MBW-FR-QWNS: every action here writes the `synthesis` branch
+ * alone (DRS-FR-TMZX), so none reads the branch write guard.
  */
-export const changeDrafts = <T,>(invoke: () => Promise<T>) =>
-  runMainBranchWrite("change_drafts", invoke);
-
 export function createDraftActions(deps: DraftActionDeps) {
   const {
     panel,
@@ -102,16 +97,11 @@ export function createDraftActions(deps: DraftActionDeps) {
 
   const doDeleteDraft = async (draft: DraftSummary) => {
     setOverlay(null);
-    let deleted = false;
     const ok = await run(`draft:${draft.id}`, async () => {
-      // DRP-FR-MKCP: the guard is read first, and nothing is deleted until the
-      // author confirms a write to a main branch.
-      const result = await runMainBranchWrite("delete_draft", () => api.deleteDraft(draft.id));
-      if (result === WRITE_CANCELLED) return;
-      deleted = true;
+      await api.deleteDraft(draft.id);
       onDraftDeleted(draft.id);
     });
-    if (ok && deleted) setAnnouncement(`${draft.name} deleted.`);
+    if (ok) setAnnouncement(`${draft.name} deleted.`);
   };
 
   /**
@@ -122,16 +112,11 @@ export function createDraftActions(deps: DraftActionDeps) {
    */
   const toggleArchived = async (draft: DraftSummary) => {
     setOverlay(null);
-    let changed = false;
     const ok = await run(`draft:${draft.id}`, async () => {
-      const result = await changeDrafts(() =>
-        api.setDraftStatus(draft.id, draft.status === "archived" ? "active" : "archived"),
-      );
-      if (result === WRITE_CANCELLED) return;
-      changed = true;
+      await api.setDraftStatus(draft.id, draft.status === "archived" ? "active" : "archived");
       onDraftChanged();
     });
-    if (ok && changed)
+    if (ok)
       setAnnouncement(
         `${draft.name} ${draft.status === "archived" ? "restored" : "archived"}.`,
       );
@@ -167,8 +152,7 @@ export function createDraftActions(deps: DraftActionDeps) {
         return;
       }
       try {
-        const updated = await changeDrafts(() => api.renameDraft(inline.id, value));
-        if (updated === WRITE_CANCELLED) return;
+        const updated = await api.renameDraft(inline.id, value);
         closeInline();
         onDraftRenamed(inline.id, updated.name);
         setSelected(`draft:${inline.id}`);
@@ -195,8 +179,7 @@ export function createDraftActions(deps: DraftActionDeps) {
         return;
       }
       try {
-        const renamed = await changeDrafts(() => api.renameDraftsFolder(inline.path, value));
-        if (renamed === WRITE_CANCELLED) return;
+        const renamed = await api.renameDraftsFolder(inline.path, value);
         closeInline();
         // DRP-FR-24: a rename moves nothing — the folder keeps its parent, its
         // subtree and its expansion. Expansion is keyed by path, so it has to
@@ -213,8 +196,7 @@ export function createDraftActions(deps: DraftActionDeps) {
     }
 
     try {
-      const created = await changeDrafts(() => api.createDraftsFolder(inline.parent, value));
-      if (created === WRITE_CANCELLED) return;
+      const created = await api.createDraftsFolder(inline.parent, value);
       closeInline();
       // DRP-FR-23: a committed folder is revealed in the tree, expanded and
       // empty, and becomes the selection.
@@ -233,11 +215,10 @@ export function createDraftActions(deps: DraftActionDeps) {
     const childDrafts = drafts.filter((d) => (d.folder ?? ROOT) === path);
     const childDirs = childFolders.get(path) ?? [];
     const parent = folderParent(path);
-    let removed = false;
     const ok = await run(`folder:${path}`, async () => {
-      removed = (await changeDrafts(() => api.deleteDraftsFolder(path))) !== WRITE_CANCELLED;
+      await api.deleteDraftsFolder(path);
     });
-    if (!ok || !removed) return;
+    if (!ok) return;
     // DRP-FR-30 / DRP-FR-25: every direct child moved up to `parent`, so the
     // expansion of each — and of everything beneath it — has to move with it,
     // for the reason a rename's does: expansion is keyed by path.

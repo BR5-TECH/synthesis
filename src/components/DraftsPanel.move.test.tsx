@@ -43,6 +43,7 @@ import {
   renderPanel,
 } from "../test/draftsPanelFixtures";
 import { resetPanelReveals } from "../state/panelReveal";
+import { mainGuard, scriptedReads } from "../test/mainBranchWriteFixtures";
 import { DRAG_TYPE, DRAG_ZONE_ATTRIBUTE } from "./draftsTree";
 
 /** Every `invoke` of one operation, in the order they were made. */
@@ -99,7 +100,8 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
     }
   });
 
-  it("DRP-FR-27, DRP-FR-30: dragging a draft onto a folder highlights it and moves the draft", async () => {
+  it("DRP-FR-27, DRP-FR-30, DRP-FR-MKCP: dragging a draft onto a folder highlights it and moves the draft, with no guard read on a main branch", async () => {
+    const reads = scriptedReads(mainGuard());
     invokeMock.mockImplementation(async (cmd) =>
       cmd === "list_drafts" ? nested() : undefined,
     );
@@ -125,6 +127,7 @@ describe("Drafts panel (DRP-drafts-panel.md)", () => {
     );
     expect(calls("move_draft_to_folder")).toHaveLength(1);
     expect(onDraftChanged).toHaveBeenCalled();
+    expect(reads.reads).toEqual([]);
   });
 
   it("DRP-FR-27, DRP-FR-30: a drop into the folder a draft already sits in is refused", async () => {

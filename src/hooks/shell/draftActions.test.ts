@@ -15,13 +15,6 @@ vi.mock("../../logging", async (original) => ({
 
 import { logWarn } from "../../logging";
 import { DraftSessionStore } from "../../state/draftSessions";
-import {
-  currentMainBranchWrite,
-  NOT_MAIN_GUARD,
-  setBranchWriteGuardReadsForTest,
-  settleMainBranchWrite,
-} from "../../state/mainBranchWrite";
-import type { BranchWriteGuard } from "../../types";
 import { createDraftTabActions } from "./draftActions";
 
 /** The actions over a strip that a test can watch. */
@@ -67,23 +60,6 @@ describe("createNamedDraft (FLO-FR-NRBV)", () => {
     expect(deps.setTabs).not.toHaveBeenCalled();
     expect(deps.activateTab).not.toHaveBeenCalled();
     expect(deps.bumpDrafts).toHaveBeenCalledTimes(1);
-  });
-
-  it("FLO-FR-NRBV, MBW-FR-RMCO: a main branch write the author cancels creates nothing and returns no error", async () => {
-    const main: BranchWriteGuard = { ...NOT_MAIN_GUARD, branch: "main", isMain: true, isDefault: true };
-    setBranchWriteGuardReadsForTest({
-      read: () => Promise.resolve(main),
-      confirm: () => Promise.resolve({ ...main, confirmed: true }),
-    });
-    const { deps, createNamedDraft } = actions();
-
-    const outcome = createNamedDraft("Tokenize");
-    await vi.waitFor(() => expect(currentMainBranchWrite()).not.toBeNull());
-    settleMainBranchWrite(false);
-
-    await expect(outcome).resolves.toEqual({ ok: false, error: null });
-    expect(calls("create_draft")).toEqual([]);
-    expect(deps.setTabs).not.toHaveBeenCalled();
   });
 
   it("FLO-FR-NRBV: a refused creation returns the refusal's text, and logs its code alone", async () => {

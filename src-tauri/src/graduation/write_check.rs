@@ -2,102 +2,87 @@
 //! GRD-FR-WJLO, GRD-FR-MOWZ).
 //!
 //! A start, a restart, and a direct start run the check of `GTC-git.md`
-//! GTC-FR-JWOL before they enqueue anything. The check covers the branch of the
-//! active worktree, which takes the draft storage commit of the start, and the
-//! pinned branch of a direct run. The later commits of the run, and the apply
-//! of a merge run, run no check (GRD-FR-MOWZ): the author decided at the start.
+//! GTC-FR-JWOL before they enqueue anything. The check covers the one branch
+//! that the run commits to: the branch of its stream, or the pinned branch of a
+//! direct run. The branch of the active worktree is not checked, because the
+//! draft of the run is stored on the `synthesis` branch. The later commits of
+//! the run, and the apply of a merge run, run no check (GRD-FR-MOWZ): the
+//! author decided at the start.
 
 use super::*;
+use crate::git::write_guard::commands::{prime_branch_guard, require_branch_write};
 use crate::project::OpenProject as _;
 
-/// GRD-FR-WJLO: check the branches a start of a run of `project_key` writes
-/// to. The active worktree is checked only when it is a worktree of that
-/// project, because only then does it take the draft storage commit.
-pub(super) fn require_start_write<R: tauri::Runtime>(
+/// The checkout that the guard of a direct run is read from: the open project,
+/// or the pinned worktree when no project is open.
+fn direct_checkout<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    project_key: &str,
-    pinned: Option<&DirectTarget>,
+    worktree_path: &str,
+) -> std::path::PathBuf {
+    app.open_project_state()
+        .and_then(|state| state.require_root().ok())
+        .map(|root| root.to_path_buf())
+        .unwrap_or_else(|| std::path::PathBuf::from(worktree_path))
+}
+
+/// GRD-FR-WJLO: check the stream branch that a run on `stream` commits to.
+pub(super) fn require_stream_write<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    stream: &crate::streams::WorkStream,
     operation: &str,
 ) -> Result<(), String>
 where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
-    let root = app
-        .open_project_state()
-        .and_then(|state| state.require_root().ok())
-        .filter(|_| queue::project_key(app) == project_key);
-    if let Some(root) = root.as_ref() {
-        crate::git::write_guard::commands::require_active_branch_write(app, root, operation)?;
-    }
-    if let Some(target) = pinned {
-        let active = root.as_deref().and_then(crate::git::write_guard::branch_at);
-        if active.as_deref() != Some(target.branch.as_str()) {
-            let at = Path::new(&target.worktree_path);
-            crate::git::write_guard::commands::require_branch_write(
-                app,
-                root.as_deref().unwrap_or(at),
-                Some(&target.branch),
-                operation,
-            )?;
-        }
-    }
-    Ok(())
+    require_branch_write(app, &stream.worktree(), Some(&stream.branch), operation)
 }
 
-/// GRD-FR-WJLO: read the guards that [`require_start_write`] checks, before a
-/// start takes the write lock of the graduation state (the prime runs first in
-/// each start command). A read can reach GitHub,
+/// GRD-FR-WJLO: check the branch that a direct run is pinned to.
+pub(super) fn require_direct_write<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    target: &DirectTarget,
+    operation: &str,
+) -> Result<(), String>
+where
+    tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
+{
+    let at = direct_checkout(app, &target.worktree_path);
+    require_branch_write(app, &at, Some(&target.branch), operation)
+}
+
+/// GRD-FR-WJLO: read the guard that [`require_direct_write`] checks, before a
+/// start takes the write lock of the graduation state. A read can reach GitHub,
 /// and a slow read must hold no other graduation command. The check under the
 /// lock then answers from the session memory. It refuses nothing.
-pub(super) fn prime_start_write<R: tauri::Runtime>(
+pub(super) fn prime_direct_write<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    project_key: &str,
-    pinned: Option<(&str, &str)>,
+    worktree_path: &str,
+    branch: &str,
 ) where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
-    use crate::git::write_guard::{branch_at, commands::prime_branch_guard};
-    let root = app
-        .open_project_state()
-        .and_then(|state| state.require_root().ok())
-        .filter(|_| queue::project_key(app) == project_key);
-    if let Some(root) = root.as_ref() {
-        prime_branch_guard(app, root, branch_at(root).as_deref());
-    }
-    if let Some((worktree_path, branch)) = pinned {
-        let at = root.as_deref().unwrap_or(Path::new(worktree_path));
-        prime_branch_guard(app, at, Some(branch));
-    }
+    prime_branch_guard(app, &direct_checkout(app, worktree_path), Some(branch));
 }
 
-/// GRD-FR-WJLO: [`prime_start_write`] for a restart of the run `run_id`, before
-/// the write lock. The restart reads the run again under the lock.
-pub(super) fn prime_restart_write<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run_id: &str)
-where
+/// GRD-FR-WJLO: read the guard that a restart of the run `run_id` checks,
+/// before the write lock. `stream_id` is the stream the restart names. The
+/// restart reads the run again under the lock.
+pub(super) fn prime_restart_write<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    stream_id: &str,
+) where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
     let Ok(run) = runs::load_run(app, run_id) else {
         return;
     };
-    // GRD-FR-WJLO: a run with no draft writes to its stream branch alone.
+    // OCR-FR-SAVO: a run with no draft restarts on its own stream.
     if run.is_change_run() {
         change_runs::prime_stream_write(app, &run.stream_id);
-        return;
+    } else if let Some(target) = run.direct_target.as_ref() {
+        prime_direct_write(app, &target.worktree_path, &target.branch);
+    } else {
+        change_runs::prime_stream_write(app, stream_id);
     }
-    let pinned = run.direct_target.as_ref();
-    let pinned = pinned.map(|target| (target.worktree_path.as_str(), target.branch.as_str()));
-    prime_start_write(app, &run.project_key, pinned);
-}
-
-/// GRD-FR-WJLO: the check of a restart of `discarded`, on the branches the
-/// new run writes to.
-pub(super) fn require_restart_write<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    discarded: &GraduationRun,
-) -> Result<(), String>
-where
-    tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
-{
-    let pinned = discarded.direct_target.as_ref();
-    require_start_write(app, &discarded.project_key, pinned, "restart_graduation_run")
 }

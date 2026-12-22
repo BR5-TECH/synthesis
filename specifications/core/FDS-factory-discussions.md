@@ -1,6 +1,7 @@
 # Factory discussions
 
 **Spec code:** `FDS`
+**HLD:** FA-14, DR-3
 
 ## Intent
 The backend of the agent threads that sit beside each Factory surface. The author drives the Factory by talking to an agent: on the Dashboard this thread is the **Factory Floor**, and each other Factory surface (the roadmap proposal, a feature, a change request, a batch, a run, a failure, a merge, and Reconcile) has a thread of its own. A thread is a project-level discussion with the owner kind `factory`, so it uses the same records, turns, agent groups, and skills as each other discussion. Each thread has a **role slot** that names the agent that answers it, and it shows what that agent sees. One agent is enough: a new project fills each slot with the default agent of the author. A Factory agent only proposes. It has no access to the source code and no shell. Out of scope: the HLD editor, whose thread is the artifact discussion of the HLD file (per `../ui/HLE-hld-editor.md`), and the tools themselves (per `../tools/FTL-factory-tools.md`).

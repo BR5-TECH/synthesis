@@ -1,6 +1,7 @@
 # Specification map zoom
 
 **Spec code:** `SMZ`
+**HLD:** DL-4
 
 ## Intent
 The architect moves over the specification map by panning and by semantic zoom: each zoom step reveals one level deeper in the index, and no level ever renders below readable type. This spec owns the canvas of the Map tab (`SMP-specification-map.md`), the detail level and scale, the first-paint framing, the zoom controls, the legend, and the focused-subtree view with its breadcrumb. Out of scope: a "fit the whole graph" zoom that shrinks type below the scale window.

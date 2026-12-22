@@ -1,6 +1,7 @@
 # Run timeline
 
 **Spec code:** `RTL`
+**HLD:** GR-4
 
 ## Intent
 The part of the run region that shows how one pass of an implementation run leads to the next. A **pass strip** gives the passes of the run, and what is left of its budget, at a glance. The **timeline** under it opens the current pass into its steps and shows its review as the review works. The **findings ledger** beside it says where each review finding stands, from the review that raised it to the review that found it fixed. In a pull run, a **conflicts ledger** does the same for the paths that Git could not merge. The author reads one account of the run in the Runs panel (per `GRU-graduation-runs.md`) and in the Factory run tab (per `FRT-factory-run-tab.md`). Out of scope: the state and the actions of a run, the answers to its questions, the logs, and the wording of a stop, which other specs own; and a PR summary run, which has no pass.

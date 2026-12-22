@@ -1,6 +1,7 @@
 # Server relay boundary
 
 **Spec code:** `SRB`
+**HLD:** RM-1, RM-6
 
 ## Intent
 The transport half of the Synthesis server. It is the boundary at which an IDE worker and a remote client meet: it authenticates a worker connection, holds which worker exposes which projects, holds which client connection is attached to which worker, and routes traffic between the two. It knows nothing about what it carries — every application message between a worker and a client is encrypted end to end, and the relay reads none of it. This specification owns the boundary, the routing state, and the ports through which a transport adapter drives them, so that the WebSocket transport reaches a relay whose state model is already decided and already tested. Out of scope: the WebSocket routes, their upgrade handling, the frame schemas, message limits, and ordering, which are `WSK-websocket.md`'s; the registration and session protocol, reconnect, and handle lifecycle, which are `RSN-remote-session.md`'s; and relay-side user storage, project ownership, collaboration membership, and application authorization, which the relay holds in no form.

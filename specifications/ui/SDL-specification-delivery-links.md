@@ -1,6 +1,7 @@
 # Specification delivery links
 
 **Spec code:** `SDL`
+**HLD:** DL-4
 
 ## Intent
 The two lenses of the Map tab (`SMP-specification-map.md`) show two sides of one project: the Delivery lens (`MDL-map-delivery-lens.md`) shows the work that is planned, and the Specifications lens shows what the specifications hold and how complete each part is. This spec ties the two together. The architect moves from a delivery item to the specifications it delivers, and from a specification to the plan items that deliver it. The architect also sees which specified work no plan item covers yet. The links come from what the plan already holds, which is each item's references and footprint, so there is no second set of links to keep up to date. New work that starts from a specification goes into the delivery as a task, so it is kept, and it is synced wherever the delivery lives. Out of scope: an edit of a specification from the map, and links for a project that has no delivery.

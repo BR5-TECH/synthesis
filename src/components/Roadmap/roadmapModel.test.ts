@@ -114,7 +114,7 @@ describe("groups and lines", () => {
   });
 
   it("RMP-FR-ZKNO: the coverage and the decision count", () => {
-    expect(coverageLine(hldIndex(), gaps())).toBe("3 of 4 HLD features planned");
+    expect(coverageLine(hldIndex(), gaps())).toBe("3 of 4 HLD features planned or specified");
     expect(coverageLine(null, gaps())).toBeNull();
     const cards = featureCards([proposal([issue("a", {}), issue("b", {}, { state: "rejected" })])]);
     expect(decidedLine(cards)).toBe("1 of 2 decided");

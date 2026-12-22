@@ -1,6 +1,7 @@
 # Git
 
 **Spec code:** `GIT`
+**HLD:** ST-4, ST-5, GH-2
 
 ## Intent
 Bottom-panel surface for the Git work that is line-shaped and wide: the commit log of the active worktree with the files and diffs read out of each commit, the branch listing with each branch's changes against its base, checkout, branch information and confirmed deletion, the pull-request list with each pull request's description and full conversation, the **Logs** section whose push/pull output area every transfer streams into, the merge-or-rebase dialog a diverged pull opens, the top-chrome **Push** control that starts a push from anywhere in the main window, and the **Ready tasks** section where the author claims GitHub Tasks that are ready to start and graduates them (per `../core/GPP-github-polling.md`). The v1 interactive loop (author in Synthesis → commit → external agent picks up artifacts from the repo) makes Git operations first-class in v1, and this content — commit messages, hashes, branch names, transfer output — is wide and line-shaped, so it lives in the bottom panel per the placement rule. Out of scope: authoring a commit, which belongs to the Commits panel and the commit message window it opens (`CHG-changes.md`, `CMW-commit-message.md`); this panel offers no working-tree listing and no way to select what a commit carries.

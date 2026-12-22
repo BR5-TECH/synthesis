@@ -1,6 +1,7 @@
 # Skill search tool
 
 **Spec code:** `SST`
+**HLD:** KN-2
 
 ## Intent
 The tool an agent reaches for when it has been given a job and does not know whether a skill for it is available. It takes the agent's own description of what it is trying to do, ranks every skill available to that agent against that description — the built-in skills of the application, the synthesis skills that the agent's persona does not turn off, and the project skills that it selects — and hands back the best few by name, description, ecosystem, and path so the agent can load the one it chose and follow it. Ranking is what makes the tool worth having over a directory listing: an agent that must pick one skill out of forty cannot read forty bodies, and a skill's own description is the sentence it wrote to be chosen by, so a relevance query over descriptions answers "which skill is for this?" in one call. Everything it knows comes from `../core/DSL-dynamic-skills-loading.md`, whose registry and BM25 index it is the first consumer of; it enumerates nothing itself and applies no eligibility rule of its own. Out of scope: reading a skill's body, which is `LSK-load-skill-tool.md`'s once this one has named the skill; listing the whole set, which is `SLT-skill-list-tool.md`'s; deciding whether to follow a skill that was found, which is the model's alone; and running one, which nothing in this group does.

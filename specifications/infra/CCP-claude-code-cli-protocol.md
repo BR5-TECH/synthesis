@@ -1,6 +1,7 @@
 # Claude Code CLI protocol
 
 **Spec code:** `CCP`
+**HLD:** GR-6
 
 ## Intent
 The wire contract for driving the Claude Code CLI non-interactively: the exact argument vector, the bytes that go on stdin, the document that comes back on stdout, the exit statuses, and the session identity that lets one turn continue another. It exists because `../tools/EAC-execute-agent-cli.md` treats an agentic CLI as an instrument and needs a contract it can generate and parse without guessing, and because a vendor upgrade should be a change to one pinned protocol rather than a change to the executor. This spec is the sole authority on how Claude Code is invoked and how its answer is extracted. It describes one vendor and no other: it names no flag, output format, credential, or session mechanism belonging to any other agentic CLI, it depends on no other vendor's protocol, and nothing stated here is transferable to one — a reader must not carry any element of this grammar to a different vendor, and a change made here affects no other vendor's contract. Out of scope: launching a container, mounting anything into one, bounding a run, or normalizing a result, all of which are `../tools/EAC-execute-agent-cli.md`'s; the image this CLI is installed in and the manifest that pins it, which are `AVI-agent-vendor-images.md`'s; resolving which vendor, model, or reasoning effort a project uses, which is `../core/AIC-agentic-integrations.md`'s; and the meaning of the task and response documents themselves, which is the executor's protocol rather than the vendor's.

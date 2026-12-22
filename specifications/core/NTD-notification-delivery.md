@@ -1,6 +1,7 @@
 # Notification delivery
 
 **Spec code:** `NTD`
+**HLD:** TR-3
 
 ## Intent
 The backend facility that puts a short message in front of the author through the operating system's own notification centre, and reports back when they act on one. It exists because the application is often not the window the author is looking at — a long agent run finishes while they are reading mail, or asks a question while they are in another project — and the only mechanism that reaches them there belongs to the OS rather than to any surface of this application. Every notification carries the application's own name and icon and is presented the same way, whatever raised it, so the author learns one look and trusts it. Delivery is deliberately thin: this module posts, replaces, withdraws, and reports activation, and it decides nothing — whether a message is worth sending, what it should say, and where the author should land are all `../ui/NTF-notifications.md`'s. Out of scope: rendering anything inside the application, since everything this module shows is drawn by the OS; interpreting the payload a notification carries, which travels through opaque; keeping any record of what was posted, so there is no history to query and nothing survives a relaunch; and registering a URL scheme, a protocol handler, or any other means by which a process outside this application could address it — a payload reaches this module only from within the running application and leaves it only into the same.

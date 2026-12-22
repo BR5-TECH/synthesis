@@ -1,6 +1,7 @@
 # Documents collection
 
 **Spec code:** `DCL`
+**HLD:** KN-3
 
 ## Intent
 The backend owner of the **Documents collection**: the reference documents a user selects for a project — PDF, Markdown, and text files, wherever they live on the machine — so that the user and conversational agents can read them. The collection has two kinds of source: the files and folders the user selects, and the files and folders of the active worktree that carry the Document artifact type (`ASC-artifact-scanning.md` ASC-FR-JWPH). It stores **references to selected files and folders** and nothing else, and it reads the typed ones from `.synthesis/library.toml`. It never copies, edits, moves, or deletes a source. It discovers the supported documents behind the references, keeps them current as the files change, feeds the `documents` index of `BMI-bm25-indexing.md`, and serves their content to the viewers and to the two document tools, and to the discussions of a document. Out of scope: the panel and the viewers (`../ui/DPN-documents-panel.md`, `../ui/DTV-document-text-viewer.md`, `../ui/PDV-pdf-viewer.md`); the tools (`../tools/SDT-search-documents-tool.md`, `../tools/GDT-get-document-tool.md`); OCR of scanned PDFs; and writing to any document.

@@ -1,6 +1,7 @@
 # Graduation start dialog
 
 **Spec code:** `GSD`
+**HLD:** FA-15, GR-5
 
 ## Intent
 The one surface a graduation run is started from. A draft's **Implement** action opens it, and so does a claim of a ready GitHub Task, and it asks what a run cannot start without: where the run works. The author chooses a **running stream**, whose queue the run joins; **After current work**, which creates a stream from the branch checked out now and queues the run on it; the **Factory work queue**, which adds the change as ad-hoc work for the factory; or **Work directly** in the worktree that is active at confirmation. A stream run starts from the branch checked out now, and its pull request will target that branch (per `../core/RPR-run-pull-request.md`). Where a stream run must wait, either because the stream is busy or because the project-wide limit of graduation runs is full, the dialog also asks what the run does with work standing uncommitted there when its turn comes. Every answer travels with the run, so a run that waits behind another one needs no further decision before it starts. Out of scope: what the run then does, which is `../core/GRD-graduation.md`'s and is watched in `GRU-graduation-runs.md`; the streams themselves, which are `WSS-work-stream-selector.md`'s; the ad-hoc item the factory work queue holds, which is `../core/FOR-factory-orchestrator.md`'s; and the checks a start makes before a run exists, which are `../core/GSU-graduation-start.md`'s.

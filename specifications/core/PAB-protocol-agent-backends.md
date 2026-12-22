@@ -1,6 +1,7 @@
 # Protocol agent backends
 
 **Spec code:** `PAB`
+**HLD:** GR-6
 
 ## Intent
 A protocol agent backend is an execution agent that Synthesis reaches through an open agent protocol, not through a coding-agent CLI that it launches itself. Two protocols are supported: **A2A**, the Agent2Agent protocol, for a remote agent that publishes an Agent Card, and **ACP**, the Agent Client Protocol, for an agent that Synthesis holds a session with over stdio in a container, over a WebSocket, or over streamable HTTP. This module is the registry of these backends. It stores each backend the author adds, verifies that it answers as the protocol says, keeps its credential in the application secret vault, and says which graduation stage each backend can serve. The author binds a backend to the Work or the Review stage of a project (per `AIC-agentic-integrations.md` AIC-FR-STRK), so an implementation run can hand its turns to a remote agent with matching capabilities. The authentication model is a tagged union: it holds **none** and a **static bearer secret**, and a later method is one more variant that changes no stored record. Out of scope: running a turn, which `../tools/EAA-execute-a2a-agent.md` and `../tools/EAP-execute-acp-agent.md` do; moving code between the working copy and a remote agent, which `GBX-git-branch-exchange.md` does; the model and the reasoning effort of a backend, which the remote agent chooses itself; and the coding-agent CLIs, which `AIC-agentic-integrations.md` holds.

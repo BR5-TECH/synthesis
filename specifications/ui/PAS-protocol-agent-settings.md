@@ -1,6 +1,7 @@
 # Protocol agent settings
 
 **Spec code:** `PAS`
+**HLD:** GR-6
 
 ## Intent
 Protocol agent settings is where the author adds, verifies, and shapes the protocol agent backends that implementation runs can hand turns to: a remote A2A agent found by its URL, or an ACP agent reached over a WebSocket, over streamable HTTP, or through a container this application starts. It is a part of the Global settings **Agentic AI** section, below the CLI tabs (per `AII-ai-integrations.md`), because a backend is one more answer to "which agent does this work". The author sees what a backend can do before they depend on it: the Agent Card's skills, or the ACP agent's own description. They say which stage each backend serves, how code reaches it, and whether its permission requests come to them. Out of scope: binding a backend to a project's stage, which `SET-project-settings.md` owns; and what a running turn shows, which `RSG-run-steering.md` owns.

@@ -1,6 +1,7 @@
 # BM25 indexing
 
 **Spec code:** `BMI`
+**HLD:** WS-5, KN-1
 
 ## Intent
 The project's ranked-retrieval substrate: a set of in-memory BM25 indexes — one per artifact type, one for drafts, one for the notes the author has written down, one for the skills an agent may invoke, and one for the reference documents the user selected — kept continuously in agreement with what is on disk. It exists so that an AI integration asking "which specs and skills bear on worktree teardown?" gets a short list of the most relevant passages instead of a whole-project text sweep — a question of relevance rather than of matching, which the literal modes of the universal search bar (`SCC-search.md`) do not answer. Indexing is invisible infrastructure: it runs on project open and on every filesystem change thereafter, reports itself through the status bar and the session log, and needs no decision from the user. BM25 indexing has no setting, no toggle, and no manual rebuild, and it persists nothing, since an index is rebuilt from disk rather than stored. The optional vector index that improves the ranking of specifications and documents, with its settings and its persisted store, is `EMB-embeddings-index.md`. Out of scope: the universal search bar and everything it renders; and the AI integrations that will consume this, which choose their own queries and are specified elsewhere.

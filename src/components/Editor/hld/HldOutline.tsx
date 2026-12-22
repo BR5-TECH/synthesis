@@ -9,7 +9,7 @@ import { useState } from "react";
 
 import type { HldFeature, HldFile } from "../../../types";
 import { Icon } from "../../icons";
-import { duplicatesOf, featureDot, fileName, gapBadges, outlineOf, unplannedCount } from "./hldModel";
+import { duplicatesOf, featureDot, fileName, gapBadges, isSpecified, outlineOf, unplannedCount } from "./hldModel";
 import type { HldEditor } from "./useHldEditor";
 
 function FeatureRow({ hld, file, feature }: { hld: HldEditor; file: HldFile; feature: HldFeature }) {
@@ -43,6 +43,11 @@ function FeatureRow({ hld, file, feature }: { hld: HldEditor; file: HldFile; fea
             {b}
           </span>
         ))}
+        {isSpecified(hld.gaps.data, feature.id) && (
+          <span className="badge" title="No plan item cites this feature, and a specification states it">
+            specified
+          </span>
+        )}
         {others.length > 0 && (
           <span className="badge badge--danger" title={`Also at ${others.join(", ")}`}>
             duplicate ID
@@ -139,7 +144,7 @@ export function HldOutline({ hld }: { hld: HldEditor }) {
           <span className="dot dot--active" aria-hidden="true" /> planned
           <span className="dot hld-outline__legend-live" aria-hidden="true" /> in runs
           <span className="hld-outline__unplanned">
-            {unplanned} {unplanned === 1 ? "feature has" : "features have"} no plan item
+            {unplanned} {unplanned === 1 ? "feature is" : "features are"} not planned
           </span>
         </p>
         <button type="button" className="btn btn--primary btn--sm hld-outline__decompose" onClick={hld.decompose}>

@@ -1,6 +1,7 @@
 # Draft search tool
 
 **Spec code:** `DST`
+**HLD:** KN-1
 
 ## Intent
 The tool an agent reaches for when it needs to know what this project is *planning* rather than what it has already decided. It takes the agent's own description of a topic, ranks the drafts of the project against the prompts they currently hold, and hands back the best few by draft id, each carrying the passage inside it that matched, so the agent can tell from the excerpt alone whether that planned work bears on the question in hand. It exists because a draft is a decision in the making — an agent asked about a specification three unpublished prompts already anticipate cannot find those three by guessing, and a recommendation made without them argues for work the author has already planned. It ranks over **current live prompts alone**: a draft's accepted history is review provenance, a record of what the author settled and moved on from, and an agent that recommended on the strength of a superseded version would be recommending against the draft's own past. Everything it knows comes from `../core/BMI-bm25-indexing.md`'s `drafts` index, and every draft it names is resolved through `../core/DRS-draft-storage.md` before it is returned. Out of scope: reading a prompt in full, which is `RDT-read-draft-tool.md`'s once this one has named the draft; searching anything the project holds that is not a draft's live prompt; reading, offering, or making any change to a draft; and deciding whether a draft that was found actually bears on the job in hand, which is the model's alone.

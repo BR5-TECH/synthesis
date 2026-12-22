@@ -1,6 +1,7 @@
 # Plan issue read tools
 
 **Spec code:** `PIR`
+**HLD:** FA-2, DL-1
 
 ## Intent
 The four tools that an agent in a discussion uses to read the delivery plan: `list_plan_issues`, `search_plan_issues`, and `read_plan_issue` read the issues of the selected GitHub Project that are part of the plan, and no other issue of the repository; `list_plan_milestones` reads the milestones of the polling repository, with the count of plan issues of each. They reuse the project token, the selected Project, and the read path of `../core/GDP-github-delivery-plan.md`. They are the agent's eyes for gap analysis between a design document and the plan, and for a check of what the plan holds before the agent proposes an issue from any discussion. They write nothing. Out of scope: proposing a change, which is `PPT-propose-plan-changes-tool.md`; and reading the design document, which `RFT-read-file-tool.md` does.

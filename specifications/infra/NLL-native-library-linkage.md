@@ -1,6 +1,7 @@
 # Native library linkage
 
 **Spec code:** `NLL`
+**HLD:** none
 
 ## Intent
 The rule for how the macOS desktop executable gets the native libraries its Rust dependencies need. On macOS, every such library is compiled into the executable. The executable loads only operating-system libraries at run time. The bundle is signed with the hardened runtime, which notifications need (per `../core/NTD-notification-delivery.md` NTD-FR-ZGHA). Library validation then refuses every library that is not a system library and not inside the bundle, and dyld stops the application at launch. A `-sys` crate that is free to choose links what the build host has installed, for example a Homebrew dylib. The bundle then cannot start, also on the machine that built it. This specification makes the result independent of the build host, and gives the build a check that refuses a bundle that cannot start. Out of scope: Linux and Windows, where each `-sys` crate links native libraries as it decides; code signing with a developer identity, and notarization.

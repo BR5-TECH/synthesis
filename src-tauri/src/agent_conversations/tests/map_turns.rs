@@ -114,6 +114,7 @@ fn a_map_turn_uses_the_map_prompt_and_the_gathering_tools() {
         crate::tools::spec_search::NAME,
         crate::tools::factory_tools::READ_HLD_FEATURE,
         crate::tools::factory_tools::LIST_HLD_FEATURES,
+        crate::tools::factory_tools::LIST_SPECIFICATIONS,
         crate::tools::propose_new_draft::NAME,
     ] {
         assert!(tools.iter().any(|t| t == name), "{name} missing from {tools:?}");

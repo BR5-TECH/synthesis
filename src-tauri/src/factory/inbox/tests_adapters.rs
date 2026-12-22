@@ -380,6 +380,10 @@ fn an_unreadable_source_logs_one_warning_and_the_list_still_answers() {
     let fx = FakeEffects::default();
     let read = list_impl(&h.handle(), &LOG, &fx).unwrap();
     assert!(read.iter().any(|i| i.kind == InboxKind::HldGaps), "A-9 is unplanned");
+    // HLI-FR-KMWT: a specification that cites A-9 closes the gap.
+    h.write("specifications/a.md", "# Alpha\n**HLD:** A-9\n");
+    let read = list_impl(&h.handle(), &LOG, &fx).unwrap();
+    assert!(!read.iter().any(|i| i.kind == InboxKind::HldGaps), "A-9 is specified");
     assert!(!records(&LOG).iter().any(|r| r.message == ADAPTER_FAILED));
     h.root().write_bytes_atomic("docs/HLD.md", &[0xff, 0xfe, 0x41]).unwrap();
     let items = list_impl(&h.handle(), &LOG, &fx).unwrap();

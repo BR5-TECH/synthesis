@@ -1,6 +1,7 @@
 # Synthesis migration
 
 **Spec code:** `SBM`
+**HLD:** DR-1
 
 ## Intent
 Copies a project's existing `.synthesis/` content from the author's checkout to the `synthesis` branch (`SBS-synthesis-branch-storage.md`), or adopts a `synthesis` branch that the remote already holds. The migration is mandatory, starts on project open, and renames existing stream branches to the `synthesis-work/` prefix. It is atomic in effect: each step is journaled, resumable, and verified, and no draft, note, or history entry is lost or made unreadable. When it cannot run, the application says why and what the author must do. It makes no commit on an author branch. Old copies that a branch still tracks stay there until the author asks for a branch that removes them. Out of scope: the debounced commit and push after the move (`SBY-synthesis-branch-sync.md`).

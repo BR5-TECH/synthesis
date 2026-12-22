@@ -84,6 +84,14 @@
 -->
 
 **Spec code:** `XXX`
+**HLD:** none
+
+<!--
+  The HLD line names the features of docs/HLD.md that this spec states, each
+  one by its ID, separated by commas. It is `none` for a spec that needs no HLD
+  feature, for example a CI spec. Name a feature only where the spec states a
+  part of it. `spec_check.py --hld` lists the specs with no HLD line.
+-->
 
 ## Intent
 <!--

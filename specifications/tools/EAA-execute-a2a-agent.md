@@ -1,6 +1,7 @@
 # Execute A2A agent
 
 **Spec code:** `EAA`
+**HLD:** GR-6
 
 ## Intent
 The executor that runs one turn on a remote agent through the Agent2Agent protocol (A2A), version 1.0, over its JSON-RPC binding with streaming. A graduation turn whose stage is bound to an `a2a` backend (per `../core/PAB-protocol-agent-backends.md`) reaches it through `EAC-execute-agent-cli.md`'s single entry point. It returns the same result that a CLI turn returns, so the graduation loop treats a remote turn as it treats a container turn. The remote agent cannot see the working copy, so its code moves through a branch on the project remote (per `../core/GBX-git-branch-exchange.md`). Out of scope: the registry and the Agent Card check, which `../core/PAB-protocol-agent-backends.md` owns; push notifications, the gRPC and HTTP+JSON bindings, and the extended Agent Card, which no turn uses.

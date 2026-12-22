@@ -1,6 +1,7 @@
 # Document export
 
 **Spec code:** `DXP`
+**HLD:** DC-2
 
 ## Intent
 The backend owner of the **export of a DOC artifact** to a `.pdf` or a `.docx` file. An author who writes a document in the IDE must give it to people who do not use the IDE, so the backend converts the saved Markdown file to a portable format with the same visual result the rich editor shows: diagrams as images, vertical breaks as space, aligned blocks as aligned, and an optional metadata table from the frontmatter. This module also owns the **export requests** that the agent tool `../tools/RDX-request-document-export-tool.md` records, and their outcome. Out of scope: the Export dialog and the request card (`../ui/EXD-export-dialog.md`); the save dialog itself (`FSA-filesystem-access.md` `browse_for_save_path`); and how the rich editor reads the markers (`../ui/EDT-editor.md`).

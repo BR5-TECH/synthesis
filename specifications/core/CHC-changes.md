@@ -1,6 +1,7 @@
 # Changes
 
 **Spec code:** `CHC`
+**HLD:** ST-4
 
 ## Intent
 Backend module that computes what has changed in the project's Git repositories — the main repository and its submodules (per `GSM-git-submodules.md`) — and hands it to the Commits panel (`../ui/CHG-changes.md`) as a flat, fully-annotated change set. It answers two questions — what is modified but not yet committed, and what the current branch introduces relative to a target branch — and enriches every entry with the per-file line-count summary and the artifact-type classification the panel needs to group, tag, and filter without a second round-trip. It composes the classifier of `ASC-artifact-scanning.md` so a changed file carries exactly the type it carries in the Project panel, and it watches the repository so the panel stays live. Out of scope: this module is strictly read-only and exposes no way to alter the repository; every mutating Git operation the Commits panel performs — the commit it makes, the push that follows, and the rollback that returns a selection to `HEAD` — and the diff payload a Diff tab renders, all belong to `GTC-git.md`.

@@ -1,6 +1,7 @@
 # Change version history
 
 **Spec code:** `CVH`
+**HLD:** OS-2
 
 ## Intent
 The version history of one OpenSpec change on a work stream, read from Git. A change lives in the stream's working copy and every settled revision of it reaches the stream branch as a commit: the propose run's commits, one commit for each closed edit proposal (per `CEP-change-edit-proposals.md` CEP-FR-FOJW), the apply run's ticks of `tasks.md`, and any commit the author makes by hand. So the branch already holds every version the author can want to read back, and this module keeps no second record of it. A **version** is a commit of the stream branch that changes a file of the change folder, and a version reads as the change folder held at that commit. It exists because a change is refined over many turns, and an author who accepts an edit must be able to see what the change said before and compare the two, as a draft's History does for a prompt (per `DHS-draft-history.md`). Out of scope: rendering the versions and the comparison, which is `../ui/OCW-openspec-change-workspace.md`'s; the commits themselves, which the modules that make them own; and the history of any file outside the change folder, which `HIS-history.md` serves.

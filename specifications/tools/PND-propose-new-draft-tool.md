@@ -1,6 +1,7 @@
 # Propose new draft tool
 
 **Spec code:** `PND`
+**HLD:** DR-6
 
 ## Intent
 The tool an agent uses when the draft under discussion is too big and the author has decided to **decompose** it: to replace it with two or more new drafts that do the same job one after another. Each call **proposes one new draft**: its name, its full prompt, its position N, and the total M of new drafts that the agent expects at that time. The proposal is recorded beside the original draft and posted into the conversation as one comment of the agent, and the author accepts, rejects, or discusses it on the card that the comment carries (`../ui/DCR-draft-change-review.md`). **Nothing is created until the author accepts**, and the agent opens the next proposal only after the author decided the open one, so each new draft can use the author's decisions and comments on the drafts before it. While a proposal is open, the agent changes or withdraws it with an update, on the update rules of `PDC-propose-draft-changes-tool.md` (PDC-FR-DTNJ). Only the author ends the decomposition (`../core/DCP-draft-change-proposals.md` DCP-FR-VLLP); this tool cannot end it. Out of scope: deciding a proposal, which is the author's on the card or the author's instruction to `DDC-decide-draft-changes-tool.md`; creating the draft, which `../core/DCP-draft-change-proposals.md` does on acceptance; and changing the original draft's prompt, which this tool never does.

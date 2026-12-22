@@ -1,6 +1,7 @@
 # Filesystem access
 
 **Spec code:** `FSA`
+**HLD:** TR-2
 
 ## Intent
 The shared filesystem primitive every other core module sits on, and the single interface through which the backend touches a disk. It is a configured object rather than a loose collection of functions: an instance is built when a session begins, carrying the allowlist of directories that session may reach and the policy it applies to symbolic links, and every read, write, listing, and structural mutation is a method on it. That shape is what makes isolation enforceable rather than advisory — a module cannot reach outside the allowlist by composing a path, because there is no unguarded primitive to compose it into. On top of that guard sit the operations the rest of the backend needs: directory listing, whole-file reads, atomic writes, file metadata, file creation and opening, copy, rename, delete, SHA-256 content checksumming, project ignore-file bookkeeping, and project-root discovery. A third, read-only profile reaches the paths a user selected for the Documents collection (`DCL-documents-collection.md`) and nothing else. The UI never imports these primitives directly; higher-level core modules wrap them into Tauri commands.

@@ -1,6 +1,7 @@
 # Specification search tool
 
 **Spec code:** `SPS`
+**HLD:** KN-1
 
 ## Intent
 The tool an agent reaches for when it needs to know what this project has already decided about a topic. It takes the agent's own description of that topic, ranks the project's specifications against it, and hands back the best few by path, each carrying the passage inside it that matched, so the agent can tell from the excerpt alone whether the file is worth reading whole. It exists because a project's specifications are its accumulated decisions and an agent asked to change behaviour three of them already constrain cannot find those three by guessing filenames — a relevance query over the text answers "what bears on this?" in one call, which a filename listing cannot. Everything it knows comes from the `spec` index of `../core/BMI-bm25-indexing.md`, ranked through `../core/EMB-embeddings-index.md`'s `hybrid_search`: BM25 and vector ranks fused by Reciprocal Rank Fusion when embeddings are ready, and BM25 alone when they are not. What counts as a specification is `../core/ASC-artifact-scanning.md`'s classification rather than any rule of this tool's. Out of scope: reading a specification in full, which is `RFT-read-file-tool.md`'s once this one has named it; searching anything the project holds that is not a specification; writing, editing, or creating one; and deciding whether a specification that was found actually governs the job in hand, which is the model's alone.

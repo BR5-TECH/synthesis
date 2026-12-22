@@ -29,6 +29,13 @@ SKIP_DIRS = frozenset({"node_modules", "dist", "target"})
 
 # SPC-FR-MPSM: exactly one such line per spec, three capital letters.
 CODE_RE = re.compile(r"^\*\*Spec code:\*\*\s*`([A-Z]{3})`\s*$", re.M)
+# SPC-FR-XDSR: the HLD line of a spec, and the features of the HLD. The rules
+# are those of HLI-FR-WWII and HLI-FR-MJIS.
+HLD_FILE = os.path.join("docs", "HLD.md")
+HLD_LINE_RE = re.compile(r"^\*\*HLD:\*\*(.*)$", re.M)
+HLD_FEATURE_RE = re.compile(
+    r"^(?:[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\*\*(?=[^\n]*?\*\*)| {0,3}#{3,6}[ \t]+)"
+    r"(?=[^\s*]*-)(?=[^\s*]*\d)([^\s*]+)[ \t]+[^\s*.]", re.M)
 # SPC-FR-NZLK: a definition is a numbered list item, anchored at line start.
 # Only a requirement is definable; a `-TS-` token is therefore always an
 # unresolved citation, which is what retires the identifier kind for good.
@@ -191,6 +198,12 @@ def load_corpus(root, violations):
                 "a specification carries no Test scenarios section; "
                 "tag the tests with the requirement ids they verify"))
 
+        head = text.split("\n## ", 1)[0]
+        line = HLD_LINE_RE.search(head)
+        hld = None if line is None else [
+            part for part in (p.strip().strip("`") for p in line.group(1).split(","))
+            if part.lower() not in ("", "none")]
+
         ids = set()
         for match in DEF_RE.finditer(text):
             found, kind, suffix = match.group(1), match.group(2), match.group(3)
@@ -211,7 +224,7 @@ def load_corpus(root, violations):
                                             "%s is defined more than once" % ident))
                 continue
             ids.add(ident)
-        specs[code] = {"path": rel, "ids": ids}
+        specs[code] = {"path": rel, "ids": ids, "hld": hld}
     return specs
 
 
@@ -252,6 +265,40 @@ def check_citations(root, specs, violations, in_code=None):
                         "%s: %s declares %s but defines no such id"
                         % (ident, spec["path"], code)))
     return distinct, total
+
+
+def hld_features(root):
+    """The feature IDs of docs/HLD.md in file order, or None with no such file."""
+    path = os.path.join(root, HLD_FILE)
+    if not os.path.isfile(path):
+        return None
+    return list(dict.fromkeys(HLD_FEATURE_RE.findall(strip_fences(read(path)))))
+
+
+def check_hld(specs, features, violations):
+    """SPC-FR-XDSR: each ID of an HLD line names a feature of the HLD."""
+    if features is None:
+        return
+    for spec in specs.values():
+        for ident in spec["hld"] or []:
+            if ident not in features:
+                violations.append(Violation(
+                    "unknown-hld", spec["path"], None,
+                    "%s names no feature of %s" % (ident, HLD_FILE)))
+
+
+def report_hld(specs, features):
+    """SPC-FR-JSJK: what each side does not say of the other, as candidates."""
+    missing = sorted(s["path"] for s in specs.values() if s["hld"] is None)
+    cited = {ident for s in specs.values() for ident in s["hld"] or []}
+    unspecified = [f for f in features or [] if f not in cited]
+    for path in missing:
+        print("%-15s %s: has no HLD line" % ("hld-missing", path))
+    for ident in unspecified:
+        print("%-15s %s: no spec cites %s" % ("hld-unspecified", HLD_FILE, ident))
+    print("hld links: %d specs with no HLD line, %d of %d HLD features with no spec "
+          "(candidates, not violations)"
+          % (len(missing), len(unspecified), len(features or [])))
 
 
 # SPC-FR-LQTV: the two layer-alignment rules, reported as candidates rather
@@ -454,7 +501,7 @@ def report_coverage(specs, in_code):
 
 
 def main(argv):
-    flags = ("--layers", "--coverage", "--concision")
+    flags = ("--layers", "--coverage", "--concision", "--hld")
     unknown = [a for a in argv[1:] if a.startswith("-") and a not in flags]
     if unknown:
         print("unknown option %s; expected any of %s"
@@ -472,6 +519,8 @@ def main(argv):
     in_code = set()
     specs = load_corpus(root, violations)
     distinct, total = check_citations(root, specs, violations, in_code)
+    features = hld_features(root)
+    check_hld(specs, features, violations)
 
     for violation in sorted(violations, key=Violation.sort_key):
         print(violation.render())
@@ -482,6 +531,8 @@ def main(argv):
         report_coverage(specs, in_code)
     if concision:
         report_concision(root, specs)
+    if "--hld" in argv:
+        report_hld(specs, features)
 
     defined = sum(len(s["ids"]) for s in specs.values())
     uncited = sum(1 for s in specs.values() for i in s["ids"] if i not in in_code)

@@ -1,6 +1,7 @@
 # Specification map edges
 
 **Spec code:** `SME`
+**HLD:** DL-4
 
 ## Intent
 Dependency edges show how the areas of the specification map depend on each other, so the architect sees coupling and broken citations before they plan a change. This spec owns the aggregation of spec-to-spec dependencies to the level the map shows, the limits and weight classes of the edges, the active and unresolved styles, and the **dependencies** toggle. Node geometry is owned by `SMN-specification-map-nodes.md`, and the levels by `SMZ-specification-map-zoom.md`.

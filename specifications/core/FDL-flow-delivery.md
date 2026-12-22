@@ -1,6 +1,7 @@
 # Flow delivery
 
 **Spec code:** `FDL`
+**HLD:** DL-2
 
 ## Intent
 The backend that tells the architect how far along a delivery plan is. It reads a Flow document (`FGV-flow-graph-validation.md`) together with the project's drafts and graduation runs, and returns the state of every item, the draft each task is worked in, and which items are blocked by work that is not done. For a plan held on GitHub (`GDP-github-delivery-plan.md`) it also reads each item's tracker facts: whether the issue is closed and where it stands on the Project board. It also answers the reverse question for a draft: which plan items it belongs to. It exists because a plan only gives end-to-end visibility when its state comes from the work itself, not from a status the author must keep up to date by hand. The module only reads. A blocked item is reported, and nothing here starts, stops, or refuses a run. Out of scope: the schema, which is `FGV-flow-graph-validation.md`'s; the overlap of footprints, which is `FOA-flow-overlap-analysis.md`'s; the tracker facts, which `GDP-github-delivery-plan.md` reads and this module only uses; and every graduation decision, which stays `GRD-graduation.md`'s.

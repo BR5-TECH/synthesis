@@ -1,6 +1,7 @@
 # MCP tool
 
 **Spec code:** `MCT`
+**HLD:** KN-5
 
 ## Intent
 An **MCP tool** is a tool of one of the project's MCP servers, lent to a conversation agent for one turn. The server gives its name, its description, and its parameter schema, and the server does the work. The application translates each part into the form of a `rig` tool definition, sends the call to the server, and translates the result into text that the model reads. This lets an agent reach the systems the project already uses, with the same tool loop it uses for the tools of the application (per `../ai/CVL-conversation-loop.md` CVL-FR-TJZI). This is the fourth tool class of `TLC-tool-conventions.md` (TLC-FR-WOBX). The server records, the connections, and the sign-in are `../core/MCS-mcp-server-connections.md`'s. Out of scope: MCP resources and prompts, and a confirmation of the author before a call.

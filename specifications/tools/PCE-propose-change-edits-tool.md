@@ -1,6 +1,7 @@
 # Propose change edits tool
 
 **Spec code:** `PCE`
+**HLD:** OS-2
 
 ## Intent
 The tool an agent in an OpenSpec change discussion uses to offer the author edits to the change. One call records one proposal of anchored hunks across the files of the change, or updates the open one, and the author decides each hunk in the text it changes (per `../core/CEP-change-edit-proposals.md`). An OpenSpec change must stay coherent across its proposal, its deltas, its design, and its tasks, so the tool takes hunks of several files in one proposal. It is `PPC-propose-prompt-changes-tool.md` for a change: the same hunk rules, the same updates, the same one act of proposal and comment. Out of scope: deciding a hunk, which `DCE-decide-change-edits-tool.md` does on the author's word; and any file outside the change.

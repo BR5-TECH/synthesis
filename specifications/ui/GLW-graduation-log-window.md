@@ -1,6 +1,7 @@
 # Graduation log window
 
 **Spec code:** `GLW`
+**HLD:** GR-4
 
 ## Intent
 The modal overlay an author opens from a graduation phase to read what the agent did in that phase. It is a readable record of the work, and not a list of raw events. It answers four questions without a reading of each row: which step the agent is on and what it did in the steps before, what failed, where the time went, and what one call ran and what came back. One call is one row, with its outcome and its duration. The rows stand under the steps of the agent's own plan. The window shows persisted rows while the phase is still running, and the rows of earlier passes after the run has moved on. It shows no task input and no internal reasoning. It is bound to **one run**: the run whose phase was clicked, and no other. Out of scope: how the stream is written, joined into rows, searched, and recovered, which is `../core/GRS-graduation-run-log-storage.md`'s; which phases of a run may be opened, which is `GRU-graduation-runs.md`'s; the run's state and its controls, which this window never changes; the raw events, which the agent-output section of `RUN-runs.md` shows; and a live tail of the output of a command that still runs.

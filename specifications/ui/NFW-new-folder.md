@@ -1,6 +1,7 @@
 # New Folder
 
 **Spec code:** `NFW`
+**HLD:** WS-3
 
 ## Intent
 The modal surface for creating a new folder in the open project: the user picks a parent folder, names the folder, optionally associates it with an artifact type, and confirms to create it on disk. The optional type association is what makes this more than a bare directory creation — the chosen type becomes the folder's folder-scope assignment, so every file the user later puts inside it resolves to that type by inheritance instead of being tagged one by one. It is the single creation experience behind both the File menu's **New Folder** item (`SNV-shell-navigation.md` SNV-FR-24) and the Project context menu's folder-scoped **New Folder** entry (`LCM-library-context-menu.md` LCM-FR-09), so a folder is born the same way regardless of where the user started. Out of scope: creating a chain of nested folders in one action, moving or copying existing files into the new folder, and re-typing a folder after the fact — that last belongs to the context menu's **Artifact Type** submenu (`LCM-library-context-menu.md` LCM-FR-04).

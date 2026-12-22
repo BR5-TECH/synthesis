@@ -1,6 +1,7 @@
 # Change edit proposals
 
 **Spec code:** `CEP`
+**HLD:** OS-2
 
 ## Intent
 The persistence home for the **edits an agent proposes to an OpenSpec change**: an ordered set of anchored hunks across the files of one change, offered in that change's discussion and held until the author decides each of them. An OpenSpec change is several files that must agree with one another, so one revision can touch the proposal, a delta, and the tasks together. One proposal holds all of its hunks, so that the author confirms every edit as OpenSpec's own update does, but in the text each edit belongs to. A change lives on a work stream (per `OSM-openspec-mode.md` OSM-FR-MFVN), so an accepted hunk writes its file in the stream's working copy at once, and one commit on the stream branch holds the accepted hunks of a proposal when the proposal closes. The hunk model, the decisions, the updates, and the decision comment are those of `PCP-prompt-change-proposals.md`, applied to a change in place of one file. Out of scope: composing a proposal, which is `../tools/PCE-propose-change-edits-tool.md`'s, for the result of a rework run `OCR-openspec-change-runs.md`'s, and for a plan update of an apply run `OPU-openspec-plan-updates.md`'s; deciding by tool, which is `../tools/DCE-decide-change-edits-tool.md`'s; the review surface, which is `../ui/OCW-openspec-change-workspace.md`'s; and a change in a worktree that is not a stream, which holds no proposal.

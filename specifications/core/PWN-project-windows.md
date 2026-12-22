@@ -1,6 +1,7 @@
 # Project windows
 
 **Spec code:** `PWN`
+**HLD:** WS-7, WS-8, WS-9
 
 ## Intent
 The backend registry of open project windows. Each open project has its own OS window, and this module keeps the ordered list of those windows, creates them, activates them, closes them, and publishes the list to every window. It defines the project id, the identity that every command and event serving one project carries, so that the state of one project never reaches another. It owns the needs-attention flag of a window and the macOS tab title. Out of scope: the screens the windows draw, which `../ui/PJT-project-tabs.md` owns; opening, resolving, and storing a project, which `PST-project-storage.md` owns; and any persisted set of open windows, because none is persisted.

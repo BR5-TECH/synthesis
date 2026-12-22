@@ -830,6 +830,8 @@ export interface GraduationRun {
   /** GRD-FR-SKLO: present while the run is at rest on the total time limit. */
   rest?: GraduationRest | null;
   restartedFromRunId?: string | null;
+  /** GRD-FR-VKEN: the completed run that this send-back run corrects. */
+  sentBackFromRunId?: string | null;
   failure?: GraduationFailure | null;
   /** GRD-FR-GGNZ: the steering log of the run. */
   steering?: SteeringEntry[];

@@ -544,4 +544,15 @@ describe("restarting a discarded OpenSpec change run", () => {
       standingWorkMessage: null,
     });
   });
+
+  it("GRT-FR-XCAF: the confirmation of a send-back run states the same text, asks no stream, and sends the run's stream", async () => {
+    const onRestarted = confirmOf({ ...changeRun("apply", "discarded"), openspec: null, sentBackFromRunId: "r0" });
+    await userEvent.click(screen.getByTestId("graduation-restart"));
+    const confirm = await screen.findByTestId("graduation-restart-confirm");
+    expect(confirm).toHaveTextContent("It corrects the same work there, with the same text that you wrote.");
+    expect(within(confirm).queryByRole("combobox")).toBeNull();
+    await userEvent.click(within(confirm).getByRole("button", { name: "Restart run" }));
+    await waitFor(() => expect(onRestarted).toHaveBeenCalled());
+    expect(calls("restart_graduation_run")[0][1]).toMatchObject({ runId: "r1", streamId: "s-7" });
+  });
 });

@@ -141,17 +141,17 @@ export function MergeTab({ target }: { target: MergeTarget }) {
   };
 
   // MGD-FR-MWJB.
-  const sendBack = async () => {
+  const sendBack = async (instruction: string) => {
     setBusy(true);
     try {
-      const result = await api.startFactoryRuns([itemId], []);
-      const refused = result.refused.find((r) => r.itemId === itemId);
-      logInfo(["frontend"], "factory task sent back", { ...fields, outcome: refused ? refused.reason : "started" });
-      if (refused) showFactoryRefusal("Not sent back", refused.reason);
-      else showFactoryDone("Sent back. A new run of the task starts.");
+      await api.sendBackFactoryItem(itemId, instruction);
+      logInfo(["frontend"], "factory task sent back", { ...fields, outcome: "started" });
+      showFactoryDone("Sent back. A new run corrects the work.");
+      return true;
     } catch (e) {
       logWarn(["frontend"], "factory task send back refused", { ...fields, outcome: factoryErrorCode(e) });
       showFactoryRefusal("Not sent back", e);
+      return false;
     } finally {
       setBusy(false);
       state.refresh();
@@ -319,7 +319,7 @@ export function MergeTab({ target }: { target: MergeTarget }) {
               onOpenPullRequest={setLink}
               onCreate={() => void createPullRequest()}
               onRefresh={() => void refreshState()}
-              onSendBack={() => void sendBack()}
+              onSendBack={sendBack}
               onPublish={() => void publish()}
             />
           )}

@@ -77,7 +77,8 @@ export function RestartRegionControl({
   // GRT-FR-NPDC: a discarded direct run restarts where it was pinned, so it
   // asks for no stream and no standing-work choice. GRT-FR-GLLN: neither does
   // a discarded OpenSpec change run, which restarts on its own stream.
-  const direct = Boolean(run.directTarget) || isChangeRun(run);
+  // GRT-FR-XCAF: nor does a discarded send-back run.
+  const direct = Boolean(run.directTarget) || isChangeRun(run) || Boolean(run.sentBackFromRunId);
   const occupied =
     !direct && isOccupied(streams.find((s) => s.stream.id === streamId));
   const commits = occupied && standingWorkCommits(standingWork);

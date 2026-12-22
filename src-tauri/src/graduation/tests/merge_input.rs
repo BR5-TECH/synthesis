@@ -53,6 +53,7 @@ pub(super) fn bare_merge_run() -> GraduationRun {
         blocker: None,
         interruption: None,
         restarted_from_run_id: None,
+        sent_back_from_run_id: None,
         failure: None,
         merge: Some(GraduationMergeData {
             name: "Merge feature".into(),

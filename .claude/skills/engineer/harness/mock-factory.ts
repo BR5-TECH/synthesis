@@ -547,6 +547,15 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       changed();
       return { runId: "run-restarted" };
     }
+    case "send_back_factory_item": {
+      // FOR-FR-KDSM: a new run corrects the work on the task branch.
+      const it = state.items.find((i: Item) => i.itemId === a.itemId);
+      if (state.paused) return Promise.reject({ code: "paused", message: "New runs are paused." });
+      if (it?.status !== "awaiting_merge") return Promise.reject({ code: it?.status ?? "unknown_item", message: "The task does not wait for its merge." });
+      setItem(a.itemId, { status: "running" });
+      changed();
+      return { runId: "run-sent-back" };
+    }
     case "merge_factory_task":
       return { result: "nothing_to_merge", writes: [{ repository: "", branch: "main", files: 0, state: "merged", reason: null }] };
     case "preview_queue_change":

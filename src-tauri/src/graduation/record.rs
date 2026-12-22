@@ -562,6 +562,9 @@ pub struct GraduationRun {
     /// GRD-FR-ZAMI: the discarded run this one was restarted from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restarted_from_run_id: Option<String>,
+    /// GRD-FR-VKEN: the completed run that this send-back run corrects.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent_back_from_run_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<GraduationFailure>,
     /// GRD-FR-MRNQ: what a merge run pins and carries. Present on a merge run
@@ -746,6 +749,7 @@ impl GraduationRun {
             blocker: None,
             interruption: None,
             restarted_from_run_id: None,
+            sent_back_from_run_id: None,
             failure: None,
             merge: None,
             pr_summary: None,

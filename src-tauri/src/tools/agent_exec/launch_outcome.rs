@@ -146,45 +146,80 @@ pub(super) fn docker_cli_launch_failure(
     )
 }
 
-/// EAC-FR-26: how many times a removal is asked for before it is reported as
-/// not confirmed, and the pause between two attempts.
+/// EAC-FR-26, EAC-FR-QMVT: how many refusals of a removal are taken before it
+/// is reported as not confirmed, and the pause before it is asked for again.
 const REMOVE_ATTEMPTS: usize = 3;
 const REMOVE_RETRY_PAUSE: Duration = Duration::from_millis(500);
 
+/// EAC-FR-QMVT: how long a removal that is in progress is waited for. A
+/// container that holds many files takes seconds to go.
+pub(super) const REMOVE_IN_PROGRESS_BOUND: Duration = Duration::from_secs(30);
+
 /// EAC-FR-26: remove the container, and ask again where the runtime refused.
-/// A refusal can be short-lived, such as a removal that is already in progress.
+///
+/// EAC-FR-QMVT: a removal that is already in progress is not a refusal. It is
+/// asked for until the container is gone or the bound ends.
 pub(super) async fn remove_confirmed<S, R>(sink: &S, runtime: &R, name: &str) -> bool
 where
     S: LogSink + Clone + Send + Sync + 'static,
     R: DockerRuntime + ?Sized,
 {
-    for attempt in 1..=REMOVE_ATTEMPTS {
+    let mut refusals = 0;
+    let mut waiting_since: Option<tokio::time::Instant> = None;
+    loop {
         let refusal = match runtime.remove_container(name).await {
-            Ok(()) => return true,
-            Err(error) => error,
+            Ok(runtime::ContainerRemoval::Gone) => return true,
+            Ok(runtime::ContainerRemoval::InProgress) => None,
+            Err(refusal) => Some(refusal),
         };
-        // The kind of refusal and no text of it: the runtime's own words stay
-        // out of the log.
-        logging::log_warn(
-            sink,
-            &BUFFER,
-            &[Domain::Ai, Domain::Backend],
-            "agent container removal was refused",
-            log_fields! {
-                "container" => name,
-                "attempt" => attempt as i64,
-                "kind" => match refusal {
-                    RuntimeError::Unavailable => "runtime_unavailable",
-                    RuntimeError::ImageUnavailable => "image_unavailable",
-                    RuntimeError::LaunchFailed(_) => "refused",
+        if let Some(refusal) = refusal {
+            refusals += 1;
+            // The kind of refusal and no text of it: the runtime's own words
+            // stay out of the log.
+            logging::log_warn(
+                sink,
+                &BUFFER,
+                &[Domain::Ai, Domain::Backend],
+                "agent container removal was refused",
+                log_fields! {
+                    "container" => name,
+                    "attempt" => refusals as i64,
+                    "kind" => match refusal {
+                        RuntimeError::LaunchFailed(_) => "refused",
+                        other => other.kind(),
+                    },
                 },
-            },
-        );
-        if attempt < REMOVE_ATTEMPTS {
-            tokio::time::sleep(REMOVE_RETRY_PAUSE).await;
+            );
+            if refusals >= REMOVE_ATTEMPTS {
+                return false;
+            }
+        } else {
+            let since = *waiting_since.get_or_insert_with(|| {
+                logging::log_info(
+                    sink,
+                    &BUFFER,
+                    &[Domain::Ai, Domain::Backend],
+                    "agent container removal is in progress",
+                    log_fields! { "container" => name },
+                );
+                tokio::time::Instant::now()
+            });
+            if since.elapsed() >= REMOVE_IN_PROGRESS_BOUND {
+                logging::log_warn(
+                    sink,
+                    &BUFFER,
+                    &[Domain::Ai, Domain::Backend],
+                    "agent container removal did not end in its time",
+                    log_fields! {
+                        "container" => name,
+                        "limit_ms" => REMOVE_IN_PROGRESS_BOUND.as_millis() as i64,
+                    },
+                );
+                return false;
+            }
         }
+        tokio::time::sleep(REMOVE_RETRY_PAUSE).await;
     }
-    false
 }
 
 /// EAC-FR-30: the result of a resume that cannot continue its session. No

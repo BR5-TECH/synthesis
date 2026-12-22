@@ -125,6 +125,7 @@ fn the_docker_example_asserts_the_runtime_and_vendor_vectors_together() {
     let vector = [
         "run",
         "--rm",
+        "--init",
         "--interactive",
         "--name",
         "synthesis-agent-4242-1700000000000000000-0",

@@ -227,16 +227,26 @@ fn a_failed_removal_after_the_stop_is_reported() {
     }));
 }
 
-// EAC-FR-26, GRD-FR-PDNY: `docker rm --force` confirms a removal on success
-// and where the container is already gone. Any other refusal is not a
+// EAC-FR-26, EAC-FR-QMVT, GRD-FR-PDNY: `docker rm --force` confirms a removal
+// on success and where the container is already gone. A removal that Docker
+// already does is in progress, in the words of Docker 29. Any other refusal is not a
 // confirmed removal, because the container can still run with its mounts.
 #[test]
 fn a_removal_is_confirmed_only_where_the_container_is_gone() {
-    use crate::tools::agent_exec::runtime::removal_outcome;
-    assert_eq!(removal_outcome(true, b""), Ok(()));
-    assert_eq!(removal_outcome(false, b"Error: No such container: synthesis-x\n"), Ok(()));
+    use ContainerRemoval::{Gone, InProgress};
+    assert_eq!(removal_outcome(true, b""), Ok(Gone));
+    assert_eq!(removal_outcome(false, b"Error: No such container: synthesis-x\n"), Ok(Gone));
     assert_eq!(
-        removal_outcome(false, b"Error response from daemon: removal already in progress\n"),
-        Err("Error response from daemon: removal already in progress".to_string())
+        removal_outcome(
+            false,
+            b"Error response from daemon: removal of container synthesis-x is already in progress\n"
+        ),
+        Ok(InProgress)
     );
+    for other in ["permission denied", "an update of synthesis-x is already in progress"] {
+        assert_eq!(
+            removal_outcome(false, format!("{other}\n").as_bytes()),
+            Err(RuntimeError::LaunchFailed(other.to_string()))
+        );
+    }
 }

@@ -219,7 +219,8 @@ fn a_container_left_running_after_pause_and_resume_blocks_the_run() {
         .expect_dispatch_order(&["work", "review"]);
 }
 
-// GRD-FR-PDNY: the same rest where nothing moved the run on after the pause.
+// GRD-FR-PDNY, GRD-FR-HWKB: the same rest where nothing moved the run on after
+// the pause. A cancelled turn has no answer to keep, so it runs again.
 #[test]
 fn a_container_left_running_after_a_pause_blocks_the_run() {
     Scenario::named("container left running after a pause")
@@ -232,7 +233,14 @@ fn a_container_left_running_after_a_pause_blocks_the_run() {
         .run()
         .expect_state(GraduationRunState::Blocked)
         .expect_blocker("agent_container_running")
-        .expect_commits(0);
+        .expect_commits(0)
+        .expect_kept_answer(false)
+        .continued(vec![
+            Script::reports_success().writes("src/panel.ts", "2\n"),
+            Script::answers_ready("The work answers the prompt."),
+        ])
+        .expect_state(GraduationRunState::Completed)
+        .expect_dispatch_order(&["work", "review"]);
 }
 
 // GRD-FR-PDNY: a discarded run stays discarded, whatever its container did.
@@ -305,7 +313,7 @@ fn the_next_run_of_a_queue_waits_for_the_discarded_runs_loop() {
     assert_eq!(lines(&seen), vec!["next claimed: false".to_string()]);
 }
 
-// GRD-FR-PDNY, GRL-FR-XSFA: a refused answer whose container the executor
+// GRD-FR-PDNY, GRD-FR-HWKB, GRL-FR-XSFA: a refused answer whose container the executor
 // could not confirm removed is not corrected. No second turn starts beside a
 // container that may still run, and the run rests on that container.
 #[test]
@@ -320,7 +328,13 @@ fn a_refused_answer_with_its_container_left_running_is_not_corrected() {
         .expect_state(GraduationRunState::Blocked)
         .expect_blocker("agent_container_running")
         .expect_dispatch_count(1)
-        .expect_commits(0);
+        .expect_commits(0)
+        .expect_kept_answer(false)
+        .continued(vec![
+            Script::reports_success(),
+            Script::answers_ready("The work answers the prompt."),
+        ])
+        .expect_dispatch_order(&["work", "review"]);
 }
 
 // GRD-FR-PDNY, EAC-FR-ZVRP, GRD-FR-IKVE: a turn that ends on a log stream

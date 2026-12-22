@@ -15,8 +15,10 @@ use super::{
 };
 use crate::tools::agent_exec::protocol::{decode_envelope, EnvelopeInvalid, ResultContract};
 
+mod calls;
 mod strict;
 
+pub use calls::parts;
 pub use strict::{output_schema, strip_optional_nulls, to_strict};
 
 /// The specification this module transcribes (EAC-FR-10's `protocol_spec`).
@@ -362,6 +364,8 @@ const ITEM_MCP_TOOL_CALL: &str = "mcp_tool_call";
 const ITEM_WEB_SEARCH: &str = "web_search";
 const ITEM_TODO_LIST: &str = "todo_list";
 const ITEM_COLLAB_TOOL_CALL: &str = "collab_tool_call";
+/// CDX-FR-FSCK: the wrapper of the items of one tool.
+const ITEM_TOOL_CALL: &str = "tool_call";
 const ITEM_ERROR: &str = "error";
 
 /// CDX-FR-28: one line of the event stream, read as an activity.
@@ -481,6 +485,10 @@ fn item_activity(
         ITEM_TODO_LIST => {
             let items = item.get("items").and_then(Value::as_array).map(Vec::len).unwrap_or(0);
             (ActivityKind::ToolResult, format!("todo list · {items} items"))
+        }
+        ITEM_TOOL_CALL => {
+            let tool = item.get("tool").and_then(Value::as_str).unwrap_or("?");
+            (ActivityKind::Diagnostic, format!("tool call · {tool}"))
         }
         ITEM_ERROR => (ActivityKind::Error, text("message").unwrap_or_default()),
         other => (ActivityKind::Unrecognized, other.to_string()),

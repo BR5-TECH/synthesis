@@ -54,12 +54,15 @@ pub(super) struct LaunchObserver<'a, S: LogSink + Clone + Send + Sync + 'static>
     pub(super) milestones: Option<Arc<crate::tools::milestone_tool::MilestoneTools>>,
     pub(super) vendor: String,
     pub(super) container: String,
+    /// EAC-FR-XVPD: the value every durable activity of this launch carries.
+    pub(super) turn: String,
+    /// EAC-FR-MMBY: where the CLI sees the execution directory.
+    pub(super) workspace: Option<String>,
     /// One per channel, holding the tail of an unterminated piece.
     pub(super) carry: std::sync::Mutex<(Vec<u8>, Vec<u8>)>,
 }
 
 impl<'a, S: LogSink + Clone + Send + Sync + 'static> LaunchObserver<'a, S> {
-    /// Emit one activity to every reader of this run.
     /// EAC-FR-34 / EAC-FR-29: the invocation and the task, as two activities
     /// of the executor channel. Each summary is cut from the masked text, so a
     /// cut never shows what the mask hides.
@@ -92,7 +95,22 @@ impl<'a, S: LogSink + Clone + Send + Sync + 'static> LaunchObserver<'a, S> {
         });
     }
 
+    /// Emit one activity to every reader of this run.
     pub(super) fn emit(&self, event: AgentActivityEvent) {
+        self.emit_live(&event);
+        if let Some(durable) = self.durable {
+            // EAC-FR-ZNBD: a milestone snapshot keeps its own, larger bound.
+            let summary = if event.kind == descriptor::ActivityKind::Milestone.as_str() {
+                descriptor::milestone_summary(&event.summary)
+            } else {
+                descriptor::summary_line(&event.summary)
+            };
+            self.deliver_durable(durable, self.durable_activity(&event, event.kind, summary));
+        }
+    }
+
+    /// The log record and the live sink of one activity (EAC-FR-32).
+    fn emit_live(&self, event: &AgentActivityEvent) {
         // A record per event, at DEBUG. The level is what lets a reader who is
         // chasing something else raise the floor and put a chatty run back in
         // the background, without the run having to be less observable
@@ -120,19 +138,63 @@ impl<'a, S: LogSink + Clone + Send + Sync + 'static> LaunchObserver<'a, S> {
         if let Some(sink) = self.sink {
             sink.activity(event.clone());
         }
-        if let Some(durable) = self.durable {
-            self.deliver_durable(durable, &event);
+    }
+
+    /// One durable activity of `event`, with no fact of a call.
+    fn durable_activity(
+        &self,
+        event: &AgentActivityEvent,
+        kind: &'static str,
+        summary: String,
+    ) -> DurableActivity {
+        DurableActivity {
+            record_id: crate::notes::new_note_id(),
+            at: event.at.clone(),
+            channel: event.channel,
+            kind,
+            summary,
+            turn: self.turn.clone(),
+            text: None,
+            parent_call_id: None,
+            call: None,
+            detail: None,
+        }
+    }
+
+    /// EAC-FR-XVPD: one block of a vendor event as a durable activity. Its
+    /// texts are masked.
+    fn durable_part(
+        &self,
+        event: &AgentActivityEvent,
+        part: descriptor::call::ActivityPart,
+    ) -> DurableActivity {
+        let mut call = part.call;
+        // EAC-FR-MMBY: a path of the working copy stands relative to it.
+        if let (Some(workspace), Some(target)) =
+            (self.workspace.as_deref(), call.as_mut().and_then(|call| call.target.as_mut()))
+        {
+            *target = descriptor::call::relative_to(target, workspace);
+        }
+        DurableActivity {
+            text: part.text,
+            parent_call_id: part.parent_call_id,
+            call,
+            detail: part.detail,
+            ..self.durable_activity(
+                event,
+                part.kind.as_str(),
+                descriptor::summary_line(&part.summary),
+            )
         }
     }
 
     /// EAC-FR-DWGS / EAC-FR-IRKZ / EAC-FR-CXUE: hand one safe activity to the
     /// durable sink and wait for its answer.
     ///
-    /// An excluded kind goes no further than this check, and what is built
-    /// here has no payload field. The first failure cancels the run through the
+    /// An excluded kind goes no further than this check. The first failure cancels the run through the
     /// linked token and ends delivery (EAC-FR-DUTR, EAC-FR-CPEP).
-    fn deliver_durable(&self, durable: &Arc<dyn DurableOutputSink>, event: &AgentActivityEvent) {
-        if !is_safe_kind(event.kind) {
+    fn deliver_durable(&self, durable: &Arc<dyn DurableOutputSink>, activity: DurableActivity) {
+        if !is_safe_kind(activity.kind) {
             return;
         }
         {
@@ -144,18 +206,6 @@ impl<'a, S: LogSink + Clone + Send + Sync + 'static> LaunchObserver<'a, S> {
                 return;
             }
         }
-        let activity = DurableActivity {
-            record_id: crate::notes::new_note_id(),
-            at: event.at.clone(),
-            channel: event.channel,
-            kind: event.kind,
-            // EAC-FR-ZNBD: a milestone snapshot keeps its own, larger bound.
-            summary: if event.kind == descriptor::ActivityKind::Milestone.as_str() {
-                descriptor::milestone_summary(&event.summary)
-            } else {
-                descriptor::summary_line(&event.summary)
-            },
-        };
         if let Err(failure) = durable.record(activity) {
             logging::log_error(
                 &self.log,
@@ -201,14 +251,29 @@ impl<'a, S: LogSink + Clone + Send + Sync + 'static> LaunchObserver<'a, S> {
             runtime::StreamChannel::Stdout => self.descriptor.activity(&masked),
         };
         let (payload, payload_truncated) = bounded_payload(&masked);
-        self.emit(AgentActivityEvent {
+        let event = AgentActivityEvent {
             at: crate::notes::now_rfc3339(),
             channel: channel.as_str(),
             kind: read.kind.as_str(),
-            summary: read.summary,
+            summary: read.summary.clone(),
             payload,
             payload_truncated,
-        });
+        };
+        self.emit_live(&event);
+        let Some(durable) = self.durable else { return };
+        // EAC-FR-XVPD / EAC-FR-CNAK: the parts are read from the whole masked
+        // line. The payload above is cut, and a cut event does not parse.
+        let parts = match channel {
+            runtime::StreamChannel::Stderr => {
+                vec![descriptor::call::ActivityPart::plain(read.kind, read.summary)]
+            }
+            runtime::StreamChannel::Stdout => {
+                self.descriptor.parts(&masked, &read, &|text| self.mask(text))
+            }
+        };
+        for part in parts {
+            self.deliver_durable(durable, self.durable_part(&event, part));
+        }
     }
 
     /// EAC-FR-ZNBD / EAC-FR-RGWY: each milestone snapshot the served tools

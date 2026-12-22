@@ -19,8 +19,6 @@ import { readStylesheet } from "../../test/readStylesheet";
  */
 
 const CSS = readStylesheet("components.css");
-/** The Agent Output row's own rules, which the window's rows take. */
-const KIT = readStylesheet("kit.css");
 
 /** The declarations of one rule, by selector. */
 function rule(selector: string, sheet: string = CSS): string {
@@ -37,11 +35,27 @@ describe("the log window's layout (GLW-FR-SNDH)", () => {
     expect(viewport).toMatch(/overflow-x:\s*hidden/);
   });
 
-  it("GLW-FR-SNDH, GLW-FR-KHGP: a long summary wraps rather than widening the region", () => {
-    // A row is the Agent Output row, so its summary takes that row's own rule.
-    const text = rule(".runs-line__msg", KIT);
-    expect(text).toMatch(/white-space:\s*pre-wrap/);
-    expect(text).toMatch(/word-break:\s*break-word/);
+  it("GLW-FR-SNDH, GLW-FR-XSRH, GLW-FR-CVXF: a message and a detail wrap rather than widen the region", () => {
+    for (const selector of [".glw-message__text", ".glw-detail__input, .glw-detail__text"]) {
+      expect(rule(selector)).toMatch(/white-space:\s*pre-wrap/);
+      expect(rule(selector)).toMatch(/overflow-wrap:\s*anywhere/);
+    }
+  });
+
+  it("GLW-FR-VSYG: a command that does not fit is cut with an ellipsis, in a row of one line", () => {
+    const target = rule(".glw-call__target");
+    expect(target).toMatch(/text-overflow:\s*ellipsis/);
+    expect(target).toMatch(/white-space:\s*nowrap/);
+    expect(rule(".glw-call__line", CSS.slice(CSS.indexOf(".glw-call { margin-left")))).toMatch(/height:\s*28px/);
+  });
+
+  it("GLW-FR-SLEK: a normal result has no colour of its own, and no text takes the colours that are too light for it", () => {
+    const at = CSS.indexOf("Graduation log window (GLW-graduation-log-window.md)");
+    const own = CSS.slice(at, CSS.indexOf("RPV-FR-LQUP / RPV-FR-TZBL"));
+    expect(own).not.toMatch(/data-outcome="(ok|finished)"/);
+    expect(own).not.toMatch(/[^-]color:\s*var\(--(live|ok|fg-4)\)/);
+    // Every colour is a token.
+    expect(own).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(/);
   });
 
   it("GLW-FR-FPUX: the stylesheet holds no rule of a stream toggle or of the old row parts", () => {

@@ -61,6 +61,8 @@ mod volumes;
 pub use cancel::CancellationToken;
 use capture::read_bounded;
 pub(in crate::tools::agent_exec) use capture::StreamCapture;
+#[cfg(test)]
+pub(crate) use engine::refused_removal;
 pub use engine::BollardDocker;
 pub(crate) use engine::{engine_config, engine_env};
 pub use volumes::BuildVolume;
@@ -176,6 +178,16 @@ impl RuntimeError {
     }
 }
 
+/// EAC-FR-26, EAC-FR-QMVT: what the runtime answers to one removal that it did
+/// not refuse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContainerRemoval {
+    /// The container is gone.
+    Gone,
+    /// The runtime already removes the container, which still exists.
+    InProgress,
+}
+
 /// EAC-FR-GRVN: how one pull of a configured image ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PullEnd {
@@ -260,7 +272,10 @@ pub trait DockerRuntime: Send + Sync {
     /// out. `--rm` covers a clean exit; a killed client does not necessarily
     /// take the container with it, so removal is asked for explicitly and
     /// waited on.
-    fn remove_container<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>>;
+    fn remove_container<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<ContainerRemoval, RuntimeError>>;
 
     /// EAC-FR-GKSW: the group the Docker socket has in a container of the
     /// launch image. A seam that runs no helper container reads none, and the
@@ -634,14 +649,16 @@ impl DockerRuntime for HostDockerCli {
         })
     }
 
-    fn remove_container<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
+    fn remove_container<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<ContainerRemoval, RuntimeError>> {
         Box::pin(async move {
             // `--force` because the container may still be running, and
             // removing one that is already gone is a success rather than a
             // failure to report — `--rm` may well have got there first.
             let output = self.control(&["rm", "--force", name]).await?;
             removal_outcome(output.status.success(), &output.stderr)
-                .map_err(RuntimeError::LaunchFailed)
         })
     }
 
@@ -670,16 +687,31 @@ impl DockerRuntime for HostDockerCli {
 }
 
 /// EAC-FR-26: what one `docker rm --force` answered. A container that is
-/// already gone is removed. Every other refusal is a removal that is not
-/// confirmed, because the container can still run with its mounts.
-pub(crate) fn removal_outcome(success: bool, stderr: &[u8]) -> Result<(), String> {
+/// already gone is removed, and EAC-FR-QMVT: one that is on its way out is not
+/// refused. Every other answer is a removal that is not confirmed, because the
+/// container can still run with its mounts.
+pub(crate) fn removal_outcome(
+    success: bool,
+    stderr: &[u8],
+) -> Result<ContainerRemoval, RuntimeError> {
     let text = String::from_utf8_lossy(stderr);
     let lower = text.to_lowercase();
     // Docker says "No such container"; Podman says "no container with name or ID".
     if success || lower.contains("no such container") || lower.contains("no container with") {
-        return Ok(());
+        return Ok(ContainerRemoval::Gone);
     }
-    Err(text.trim().to_string())
+    if removal_in_progress(&text) {
+        return Ok(ContainerRemoval::InProgress);
+    }
+    Err(RuntimeError::LaunchFailed(text.trim().to_string()))
+}
+
+/// EAC-FR-QMVT: whether the runtime says that it already removes the
+/// container. Docker's words are "removal of container X is already in
+/// progress".
+pub(crate) fn removal_in_progress(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    lower.contains("removal") && lower.contains("already in progress")
 }
 
 /// EAC-FR-17: read the answer of `image inspect`. Only an answer that names

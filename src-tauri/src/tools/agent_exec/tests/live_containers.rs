@@ -39,7 +39,10 @@ impl DockerRuntime for WatchingRegistry {
         *self.live_at_run.lock().unwrap() = live_containers::production().names();
         self.inner.run(request)
     }
-    fn remove_container<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
+    fn remove_container<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<ContainerRemoval, RuntimeError>> {
         self.inner.remove_container(name)
     }
 }

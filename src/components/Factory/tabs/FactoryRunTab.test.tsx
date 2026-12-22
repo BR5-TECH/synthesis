@@ -36,7 +36,7 @@ import {
 } from "../../../state/factoryTabs";
 import { resetToasts } from "../../../state/toasts";
 import { factoryState, hldIndex, item, PLAN_DOC, spend } from "../../../test/factoryFixtures";
-import { makeRun } from "../../../test/graduationFixtures";
+import { makeCallRow, makeLogRow, makeLogs, makeObservability, makeRowPage, makeRun } from "../../../test/graduationFixtures";
 import type { Discussion, FactoryState, FactoryTabTarget, GraduationRun, Spend } from "../../../types";
 import { FactoryTabView } from "./FactoryTabView";
 
@@ -333,6 +333,43 @@ describe("the main column", () => {
     const live = await screen.findByTestId("frt-live");
     await waitFor(() => expect(live).toHaveTextContent("sandbox: microsandbox · writes task/fa16-t2"));
     expect(live).toHaveTextContent("Live output · pass 1");
+  });
+
+  it("FRT-FR-QSTC, GLW-FR-KHGP: the live output shows the rows of the log, and a call in it opens", async () => {
+    runs[1] = makeRun("r2", "working", {
+      observability: makeObservability({
+        stageHistory: [{ from: "queued", to: "working", pass: 1, at: "2026-12-20T09:00:00Z", reason: "work_started" }],
+      }),
+      logs: makeLogs({ activity: [{ phaseId: "working", pass: 1 }] }),
+    });
+    const answer = invokeMock.getMockImplementation();
+    invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
+      if (cmd === "read_graduation_log_rows") {
+        return Promise.resolve(
+          makeRowPage({
+            runId: "r2",
+            status: "available",
+            rows: [makeLogRow(1, "Testing."), makeCallRow(2, { outcome: "failed", exitCode: 1 })],
+          }),
+        );
+      }
+      if (cmd === "read_graduation_call_detail") {
+        return Promise.resolve({ sequence: 2, state: "kept", output: { text: "FAIL", cut: false } });
+      }
+      return answer?.(cmd, args);
+    });
+    renderTab("r2");
+    const live = await screen.findByTestId("frt-live");
+    expect(await within(live).findByText("Testing.")).toBeInTheDocument();
+    // The newest page of the current phase, with no protocol event.
+    expect(calls("read_graduation_log_rows")[0]).toMatchObject({
+      phaseId: "working",
+      pass: { kind: "pass", pass: 1 },
+      filter: "all",
+      protocol: false,
+    });
+    await userEvent.click(within(live).getByRole("button", { name: /^Bash, Run the tests, .*exit 1/ }));
+    expect(await within(live).findByText("FAIL")).toBeInTheDocument();
   });
 
   it("FRT-FR-VESF, FRT-FR-PZXM, FRT-FR-XAWL, FRT-FR-JAYF, FRT-FR-BAOS: a failed run shows the failure view in place of the live output", async () => {

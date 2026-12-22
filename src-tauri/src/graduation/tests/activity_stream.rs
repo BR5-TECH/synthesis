@@ -18,6 +18,7 @@ fn activity(kind: &'static str, summary: &str) -> DurableActivity {
         channel: "stdout",
         kind,
         summary: summary.to_string(),
+        ..DurableActivity::default()
     }
 }
 
@@ -79,7 +80,8 @@ fn only_a_safe_kind_of_an_agent_turn_becomes_a_record() {
                 "g1",
                 GraduationLogProducer::WorkTurn,
                 Some(1),
-                &activity(kind, "x")
+                &activity(kind, "x"),
+                None
             )
             .is_some(),
             "{kind} is a safe kind"
@@ -91,7 +93,8 @@ fn only_a_safe_kind_of_an_agent_turn_becomes_a_record() {
                 "g1",
                 GraduationLogProducer::WorkTurn,
                 Some(1),
-                &activity(kind, "x")
+                &activity(kind, "x"),
+                None
             )
             .is_none(),
             "{kind} is excluded"
@@ -103,7 +106,7 @@ fn only_a_safe_kind_of_an_agent_turn_becomes_a_record() {
         GraduationLogProducer::StageTransition,
     ] {
         assert!(
-            logs::activity_record("g1", producer, None, &activity("message", "x")).is_none(),
+            logs::activity_record("g1", producer, None, &activity("message", "x"), None).is_none(),
             "{producer:?} is no agent turn"
         );
     }
@@ -118,6 +121,7 @@ fn a_record_is_attributed_by_its_producer_and_a_run_level_record_names_the_execu
         GraduationLogProducer::WorkTurn,
         Some(2),
         &activity("message", "a"),
+        None,
     )
     .expect("a record");
     assert_eq!(work.attribution.phase_id, "working");
@@ -130,6 +134,7 @@ fn a_record_is_attributed_by_its_producer_and_a_run_level_record_names_the_execu
         GraduationLogProducer::ReviewTurn,
         Some(1),
         &activity("message", "a"),
+        None,
     )
     .expect("a record");
     assert_eq!(review.attribution.phase_id, "review");
@@ -139,11 +144,33 @@ fn a_record_is_attributed_by_its_producer_and_a_run_level_record_names_the_execu
         GraduationLogProducer::SemanticMergeTurn,
         Some(3),
         &activity("message", "a"),
+        None,
     )
     .expect("a record");
     assert_eq!(merge.attribution.phase_id, "done");
     assert_eq!(merge.attribution.pass, None, "a semantic merge turn stands in no pass");
     assert_eq!(serde_json::to_value(merge.attribution.origin).unwrap(), "executor");
+}
+
+/// GRS-FR-WJIA — a milestone snapshot is longer than a summary line, and it is
+/// kept whole up to its own bound. A cut snapshot gives a reader no step.
+#[test]
+fn a_milestone_snapshot_is_kept_whole() {
+    let kept = |kind, text: &str| {
+        logs::activity_record(
+            "g1",
+            GraduationLogProducer::WorkTurn,
+            Some(1),
+            &activity(kind, text),
+            None,
+        )
+        .expect("a record")
+        .summary
+    };
+    let snapshot = format!("{{\"event\":\"milestones\",\"title\":\"{}\"}}", "x".repeat(5000));
+    assert_eq!(kept("milestone", &snapshot), snapshot);
+    assert_eq!(kept("milestone", &"y".repeat(50_000)).chars().count(), 40_960);
+    assert_eq!(kept("message", &snapshot).chars().count(), 301);
 }
 
 /// GRS-FR-SQGZ — a summary is one line whatever reached the sink.
@@ -155,6 +182,7 @@ fn a_summary_is_one_bounded_line() {
         GraduationLogProducer::WorkTurn,
         Some(1),
         &activity("message", &long),
+        None,
     )
     .expect("a record");
     assert!(!record.summary.contains('\n') && !record.summary.contains('\t'));

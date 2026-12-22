@@ -212,6 +212,8 @@ The same `Script` answers, effects and hooks serve a merge run. Two chain stages
 56  protocol agent runs       an ACP run answers a permission and takes steering, an A2A run exchanges code through a served repository
 58  open finding re-check     each finding keeps one ID, a later review answers each open one, a wrong re-check is corrected once
                               and then asked afresh, the findings that stand reach the next pass and the rest
+59  kept answer               the answer of a completed work turn whose container was left is settled at Continue with no second
+                              turn, its questions reach the author, a review and a stopped turn run again
 ```
 
 ## Non-functional requirements

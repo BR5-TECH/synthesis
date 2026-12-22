@@ -60,6 +60,7 @@ mod live_index;
 mod live_permissions;
 mod log_read_command;
 mod log_reads;
+mod log_rows;
 mod logs;
 mod loop_account;
 mod loop_claims;
@@ -755,6 +756,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                     channel,
                     kind,
                     summary: summary.to_string(),
+                    ..Default::default()
                 }) {
                     durable_failure = Some(failure);
                 }
@@ -790,7 +792,10 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
             let (outcome, result, escalation) = match turn.answer {
                 Answer::Unlaunchable(error) => return Err(error),
                 Answer::Process(process_outcome) => {
-                    return Ok(execution(process_outcome, None, turn.session));
+                    return Ok(AgentExecution {
+                        container_removed: !turn.leaves_container,
+                        ..execution(process_outcome, None, turn.session)
+                    });
                 }
                 Answer::Refused(reason) => {
                     return Ok(AgentExecution {
@@ -924,6 +929,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                 session.vendor = turn.vendor.clone();
             }
             completed.duration_ms = turn.duration_ms;
+            completed.container_removed = !turn.leaves_container;
             Ok(completed)
         })
     }

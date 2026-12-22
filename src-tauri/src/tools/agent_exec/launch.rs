@@ -612,14 +612,14 @@ impl AgentCliExecutor {
         // session identities. Assembled once and used by every masked thing
         // below it, so the observer and the failure excerpt cannot come to
         // disagree about what a record may say.
-        let secrets: Vec<String> = env
-            .iter()
-            .filter(|(name, _)| masked_env.contains(name.as_str()))
-            .map(|(_, value)| value.expose().to_string())
-            .chain(masked_paths.iter().cloned())
-            .chain(std::iter::once(assigned_session_id.clone()))
-            .chain(resume_session.map(str::to_string))
-            .collect();
+        let secrets = protocol::with_json_spellings(
+            env.iter()
+                .filter(|(name, _)| masked_env.contains(name.as_str()))
+                .map(|(_, value)| value.expose().to_string())
+                .chain(masked_paths.iter().cloned())
+                .chain(std::iter::once(assigned_session_id.clone()))
+                .chain(resume_session.map(str::to_string)),
+        );
 
         logging::log_info(
             sink,
@@ -682,6 +682,8 @@ impl AgentCliExecutor {
             milestones: served.as_ref().map(|served| served.tools.clone()),
             vendor: vendor.clone(),
             container: container_name.clone(),
+            turn: crate::notes::new_note_id(),
+            workspace: Some(workspace.clone()),
             carry: std::sync::Mutex::new((Vec::new(), Vec::new())),
         };
 

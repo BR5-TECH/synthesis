@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { makeActivityEntry, makeLogPage, makeLogs, makeObservability, makeRun } from "../../test/graduationFixtures";
+import { makeLogRow, makeRowPage, makeLogs, makeObservability, makeRun } from "../../test/graduationFixtures";
 import {
   REVIEW,
   WORKING,
@@ -14,7 +14,7 @@ import {
   workingRun,
   type LogBackend,
 } from "../../test/graduationLogWindowHarness";
-import type { GraduationLogPage } from "../../types";
+import type { GraduationLogRowPage } from "../../types";
 import { GraduationLogWindow } from ".";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -43,10 +43,10 @@ function firstTurn() {
 describe("the graduation log window, read while a phase runs", () => {
   it("GLW-FR-RQLV, GRS-FR-WRAS: rows already durable show at once, while the phase is still running", async () => {
     backend.answer = () =>
-      makeLogPage({
+      makeRowPage({
         status: "available",
         latestSequence: 2,
-        entries: [makeActivityEntry(1, "first row"), makeActivityEntry(2, "second row")],
+        rows: [makeLogRow(1, "first row"), makeLogRow(2, "second row")],
       });
     draw({ run: firstTurn() });
     expect(await screen.findByText("second row")).toBeInTheDocument();
@@ -59,8 +59,8 @@ describe("the graduation log window, read while a phase runs", () => {
   it("GLW-FR-RQLV, GLW-FR-GZWN: an append shows new rows while the run state and the phase stay as they were", async () => {
     backend.answer = (args) =>
       args.cursor
-        ? makeLogPage({ status: "available", entries: [makeActivityEntry(3, "streamed row")] })
-        : makeLogPage({ status: "available", entries: [makeActivityEntry(2, "held row")] });
+        ? makeRowPage({ status: "available", rows: [makeLogRow(3, "streamed row")] })
+        : makeRowPage({ status: "available", rows: [makeLogRow(2, "held row")] });
     // The run record is handed over once and never changes: no phase change,
     // no new turn, and no change of run state reaches the window.
     const target = workingRun();
@@ -76,7 +76,6 @@ describe("the graduation log window, read while a phase runs", () => {
     expect(after).toMatchObject({
       runId: "r1",
       phaseId: "working",
-      stream: "activity",
       pass: { kind: "pass", pass: 2 },
       cursor: { direction: "after", sequence: 2, stream: "activity" },
     });
@@ -84,7 +83,7 @@ describe("the graduation log window, read while a phase runs", () => {
 
   it("GLW-FR-GZWN, GLW-FR-HCOI: an append of another run or of the structured stream is ignored", async () => {
     backend.answer = () =>
-      makeLogPage({ status: "available", entries: [makeActivityEntry(2, "held row")] });
+      makeRowPage({ status: "available", rows: [makeLogRow(2, "held row")] });
     draw();
     await screen.findByText("held row");
     await backend.appended({ runId: "r2", stream: "activity", latestSequence: 9 });
@@ -95,8 +94,8 @@ describe("the graduation log window, read while a phase runs", () => {
   it("GLW-FR-GZWN: an append is read whether or not the opened phase is the run's current one", async () => {
     backend.answer = (args) =>
       args.cursor
-        ? makeLogPage({ status: "available", entries: [makeActivityEntry(6, "late review row")] })
-        : makeLogPage({ status: "available", entries: [makeActivityEntry(5, "review row")] });
+        ? makeRowPage({ status: "available", rows: [makeLogRow(6, "late review row")] })
+        : makeRowPage({ status: "available", rows: [makeLogRow(5, "review row")] });
     // The run stands in the working phase and the window reads the review.
     draw({ run: revisedRun(), stage: REVIEW });
     await screen.findByText("review row");
@@ -106,11 +105,11 @@ describe("the graduation log window, read while a phase runs", () => {
   });
 
   it("GLW-FR-GZWN: an append that arrives while the first page is in flight is read after that page lands", async () => {
-    let release: (page: GraduationLogPage) => void = () => {};
+    let release: (page: GraduationLogRowPage) => void = () => {};
     backend.answer = (args) =>
       args.cursor
-        ? makeLogPage({ status: "available", entries: [makeActivityEntry(11, "arrived row")] })
-        : new Promise<GraduationLogPage>((resolve) => {
+        ? makeRowPage({ status: "available", rows: [makeLogRow(11, "arrived row")] })
+        : new Promise<GraduationLogRowPage>((resolve) => {
             release = resolve;
           });
     draw();
@@ -118,7 +117,7 @@ describe("the graduation log window, read while a phase runs", () => {
     await backend.appended({ runId: "r1", stream: "activity", latestSequence: 11 });
     expect(backend.reads()).toHaveLength(1);
     await act(async () => {
-      release(makeLogPage({ status: "available", entries: [makeActivityEntry(10, "held row")] }));
+      release(makeRowPage({ status: "available", rows: [makeLogRow(10, "held row")] }));
     });
     expect(await screen.findByText("arrived row")).toBeInTheDocument();
     expect(screen.getByText("held row")).toBeInTheDocument();
@@ -127,10 +126,11 @@ describe("the graduation log window, read while a phase runs", () => {
 
   it("GLW-FR-GZWN: closing the window stops it listening", async () => {
     backend.answer = () =>
-      makeLogPage({ status: "available", entries: [makeActivityEntry(2, "held row")] });
+      makeRowPage({ status: "available", rows: [makeLogRow(2, "held row")] });
     const view = draw();
     await screen.findByText("held row");
-    await waitFor(() => expect(backend.listeners()).toBe(1));
+    // The rows and the outline each listen.
+    await waitFor(() => expect(backend.listeners()).toBe(2));
     view.unmount();
     await waitFor(() => expect(backend.listeners()).toBe(0));
     await backend.appended({ runId: "r1", stream: "activity", latestSequence: 3 });
@@ -141,11 +141,11 @@ describe("the graduation log window, read while a phase runs", () => {
 describe("the graduation log window, read after a relaunch", () => {
   it("GLW-FR-THAX, GLW-FR-RQLV: a window opened from fresh mocks renders what the read returns, with no event and no earlier session", async () => {
     const persisted = [
-      makeActivityEntry(1, "persisted before the relaunch", { kind: "message" }),
-      makeActivityEntry(2, "also persisted", { kind: "finished" }),
+      makeLogRow(1, "persisted before the relaunch", { kind: "message" }),
+      makeLogRow(2, "also persisted", { kind: "finished" }),
     ];
     backend.answer = () =>
-      makeLogPage({ status: "available", latestSequence: 2, entries: persisted });
+      makeRowPage({ status: "available", latestSequence: 2, rows: persisted });
     draw();
     await screen.findByText("also persisted");
     cleanup();
@@ -153,14 +153,15 @@ describe("the graduation log window, read after a relaunch", () => {
     // A new session: every mock, store, and handler is new.
     backend = installLogBackend();
     backend.answer = () =>
-      makeLogPage({ status: "available", latestSequence: 2, entries: persisted });
+      makeRowPage({ status: "available", latestSequence: 2, rows: persisted });
     draw();
     expect(await screen.findByText("persisted before the relaunch")).toBeInTheDocument();
     expect(screen.getByText("also persisted")).toBeInTheDocument();
     expect(backend.reads()).toHaveLength(1);
     expect(backend.reads()[0].cursor ?? null).toBeNull();
     expect(backend.commands().filter((c) => c !== "append_log_records")).toEqual([
-      "read_graduation_logs",
+      "read_graduation_log_rows",
+      "read_graduation_log_outline",
     ]);
   });
 });
@@ -174,7 +175,6 @@ describe("the review phase after the run returns to working", () => {
     expect(entryNames(screen.getByTestId("glw-pass-list"))).toEqual(["Pass 1", "Pass 2"]);
     expect(backend.reads()[0]).toMatchObject({
       phaseId: "review",
-      stream: "activity",
       pass: { kind: "pass", pass: 1 },
     });
   });
@@ -182,9 +182,9 @@ describe("the review phase after the run returns to working", () => {
   it("GLW-FR-JMXD, GLW-FR-EUTW: each listed pass reads and shows only its own rows", async () => {
     backend.answer = (args) => {
       const pass = passOf(args);
-      return makeLogPage({
+      return makeRowPage({
         status: "available",
-        entries: [makeActivityEntry(pass === 2 ? 20 : 10, `review of pass ${pass}`)],
+        rows: [makeLogRow(pass === 2 ? 20 : 10, `review of pass ${pass}`)],
       });
     };
     const target = revisedRun({
@@ -197,10 +197,10 @@ describe("the review phase after the run returns to working", () => {
     });
     draw({ run: target, stage: REVIEW });
     expect(await screen.findByText("review of pass 2")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Pass 1" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Pass 1/ }));
     expect(await screen.findByText("review of pass 1")).toBeInTheDocument();
     expect(screen.queryByText("review of pass 2")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Pass 2" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Pass 2/ }));
     expect(await screen.findByText("review of pass 2")).toBeInTheDocument();
     expect(screen.queryByText("review of pass 1")).not.toBeInTheDocument();
     expect(backend.reads().map((read) => [read.phaseId, passOf(read)])).toEqual([
@@ -244,7 +244,7 @@ describe("the review phase after the run returns to working", () => {
 
 describe("what the window refuses to show", () => {
   /** A backend that ignores the read's scope and answers with this page. */
-  function answerWith(page: GraduationLogPage) {
+  function answerWith(page: GraduationLogRowPage) {
     backend.raw = true;
     backend.answer = () => page;
   }
@@ -254,12 +254,11 @@ describe("what the window refuses to show", () => {
     ["phase", { phaseId: "review" }],
     ["pass", { scope: { kind: "pass", pass: 1 } as const }],
     ["scope kind", { scope: { kind: "run_level" } as const }],
-    ["stream", { stream: "structured" as const }],
-  ])("GLW-FR-VRTC, GLW-FR-HCOI: a page for another %s is not shown", async (_name, over) => {
+  ])("GLW-FR-VRTC: a page for another %s is not shown", async (_name, over) => {
     answerWith(
-      makeLogPage({
+      makeRowPage({
         status: "available",
-        entries: [makeActivityEntry(1, "foreign row")],
+        rows: [makeLogRow(1, "foreign row")],
         scope: { kind: "pass", pass: 3 },
         phaseId: "working",
         ...over,
@@ -271,11 +270,11 @@ describe("what the window refuses to show", () => {
     expect(screen.queryByText("foreign row")).not.toBeInTheDocument();
   });
 
-  it("GLW-FR-VRTC, GLW-FR-NFLN: a page that names the activity stream, run, phase, and pass is shown", async () => {
+  it("GLW-FR-VRTC, GLW-FR-NFLN: a page that names the run, the phase, and the pass is shown", async () => {
     answerWith(
-      makeLogPage({
+      makeRowPage({
         status: "available",
-        entries: [makeActivityEntry(1, "own row", { pass: 3 })],
+        rows: [makeLogRow(1, "own row")],
         scope: { kind: "pass", pass: 3 },
         phaseId: "working",
       }),
@@ -284,83 +283,37 @@ describe("what the window refuses to show", () => {
     expect(await screen.findByText("own row")).toBeInTheDocument();
   });
 
-  it("GLW-FR-VRTC, GLW-FR-FCVA: a record of another run, phase, or pass in an accepted page is not shown", async () => {
-    answerWith(
-      makeLogPage({
-        status: "available",
-        scope: { kind: "pass", pass: 3 },
-        phaseId: "working",
-        entries: [
-          makeActivityEntry(1, "mine", { pass: 3 }),
-          makeActivityEntry(2, "other run", { pass: 3, run_id: "r2" }),
-          makeActivityEntry(3, "other phase", { pass: 3, phase_id: "review" }),
-          makeActivityEntry(4, "other pass", { pass: 2 }),
-          makeActivityEntry(5, "run level", { pass: null }),
-        ],
-      }),
-    );
-    draw({ run: revisedRun(), stage: WORKING });
-    expect(await screen.findByText("mine")).toBeInTheDocument();
-    for (const other of ["other run", "other phase", "other pass", "run level"]) {
-      expect(screen.queryByText(other)).not.toBeInTheDocument();
-    }
-    expect(screen.getAllByTestId("glw-row")).toHaveLength(1);
-  });
-
-  it("GLW-FR-VRTC, GLW-FR-CQXJ: the run-level entry shows only run-level records of its phase", async () => {
-    backend.raw = true;
-    backend.answer = () =>
-      makeLogPage({
-        status: "available",
-        scope: { kind: "run_level" },
-        phaseId: "working",
-        entries: [
-          makeActivityEntry(1, "run-level mine", { pass: null }),
-          makeActivityEntry(2, "a pass row", { pass: 2 }),
-          makeActivityEntry(3, "run-level of another phase", { pass: null, phase_id: "queued" }),
-        ],
-      });
-    draw({
-      run: workingRun({
-        logs: makeLogs({ activity: [{ phaseId: "working", pass: null }] }),
-      }),
-    });
-    expect(await screen.findByText("run-level mine")).toBeInTheDocument();
-    expect(screen.queryByText("a pass row")).not.toBeInTheDocument();
-    expect(screen.queryByText("run-level of another phase")).not.toBeInTheDocument();
-  });
-
   it("GLW-FR-VRTC, GLW-FR-RQEV: an append holds no row twice and a stale read does not replace the newest count", async () => {
     let appends = 0;
     backend.answer = (args) => {
       if (!args.cursor) {
-        return makeLogPage({
+        return makeRowPage({
           status: "available",
           search: "matched",
           latestSequence: 2,
           matchedTotal: 2,
-          entries: [makeActivityEntry(1, "one"), makeActivityEntry(2, "two")],
+          rows: [makeLogRow(1, "one"), makeLogRow(2, "two")],
         });
       }
       appends += 1;
       return appends === 1
-        ? makeLogPage({
+        ? makeRowPage({
             status: "available",
             search: "matched",
             latestSequence: 4,
             matchedTotal: 4,
-            entries: [
-              makeActivityEntry(2, "two"),
-              makeActivityEntry(3, "three"),
-              makeActivityEntry(4, "four"),
+            rows: [
+              makeLogRow(2, "two"),
+              makeLogRow(3, "three"),
+              makeLogRow(4, "four"),
             ],
           })
-        : makeLogPage({
+        : makeRowPage({
             status: "available",
             search: "matched",
             latestSequence: 3,
             matchedTotal: 3,
-            entries: [makeActivityEntry(2, "two"), makeActivityEntry(3, "three")],
+            rows: [makeLogRow(2, "two"), makeLogRow(3, "three")],
           });
     };
     draw({ run: revisedRun(), stage: WORKING });
@@ -391,13 +344,13 @@ describe("what the window refuses to show", () => {
   it("GLW-FR-RQEV: rows that arrive out of order are held in ascending sequence order", async () => {
     backend.answer = (args) =>
       args.cursor
-        ? makeLogPage({
+        ? makeRowPage({
             status: "available",
-            entries: [makeActivityEntry(12, "twelve"), makeActivityEntry(11, "eleven")],
+            rows: [makeLogRow(12, "twelve"), makeLogRow(11, "eleven")],
           })
-        : makeLogPage({
+        : makeRowPage({
             status: "available",
-            entries: [makeActivityEntry(10, "ten")],
+            rows: [makeLogRow(10, "ten")],
           });
     draw();
     await screen.findByText("ten");
@@ -405,16 +358,16 @@ describe("what the window refuses to show", () => {
     await screen.findByText("twelve");
     const order = screen
       .getAllByTestId("glw-row")
-      .map((row) => row.querySelector(".runs-line__msg")?.textContent);
+      .map((row) => row.querySelector(".glw-message__text")?.textContent);
     expect(order).toEqual(["ten", "eleven", "twelve"]);
   });
 
   it("GLW-FR-FCVA, GLW-FR-NFLN: two windows of two runs hold no row of each other", async () => {
     backend.answer = (args) =>
-      makeLogPage({
+      makeRowPage({
         status: "available",
-        entries: [
-          makeActivityEntry(1, `row of ${String(args.runId)}`, { run_id: String(args.runId) }),
+        rows: [
+          makeLogRow(1, `row of ${String(args.runId)}`),
         ],
       });
     const view = render(

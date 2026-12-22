@@ -43,6 +43,8 @@ fn observer_for<'a>(
         milestones: tools,
         vendor: "test".to_string(),
         container: "synthesis-agent-test".to_string(),
+        turn: String::new(),
+        workspace: None,
         carry: StdMutex::new((Vec::new(), Vec::new())),
     }
 }
@@ -457,8 +459,11 @@ impl DockerRuntime for CallingRuntime {
         })
     }
 
-    fn remove_container<'a>(&'a self, _name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
-        Box::pin(async { Ok(()) })
+    fn remove_container<'a>(
+        &'a self,
+        _name: &'a str,
+    ) -> BoxFuture<'a, Result<ContainerRemoval, RuntimeError>> {
+        Box::pin(async { Ok(ContainerRemoval::Gone) })
     }
 }
 

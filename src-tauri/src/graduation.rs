@@ -63,6 +63,7 @@ mod idle_sandbox;
 mod landings;
 pub mod live_escalation;
 pub mod live_turn;
+mod log_commands;
 mod merge_run;
 pub mod openspec_start;
 mod permissions;
@@ -100,6 +101,7 @@ pub use events::{
 pub use findings::*;
 pub use landings::*;
 pub use live_turn::{LiveBackend, LiveTurn, PendingPermission, SteeringEntry};
+pub use log_commands::*;
 pub use logs::{GraduationLogIndexes, GraduationLogStream};
 pub use merge_run::{
     archive_failed_merges, enqueue_merge_run, merge_title, pull_title, reclaim_ended_merge_run,

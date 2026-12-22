@@ -6,6 +6,7 @@
 //! The loop then adds the commit of its stopped turn and writes no state.
 
 use super::*;
+use crate::graduation::KeptAnswer;
 use crate::project_scope::ProjectStores;
 
 /// The stored run, where a command moved it on since the loop's copy was
@@ -119,9 +120,13 @@ pub(super) const AGENT_CONTAINER_RUNNING: &str = "agent_container_running";
 ///
 /// The record is read again under the store's hold, and the loop's copy is
 /// replaced with what was written, so the loop goes on from the stored rest.
+///
+/// GRD-FR-HWKB: `answer` is the answer of a completed work turn. It is kept
+/// only where no command moved or stopped the run while the turn ran.
 pub(super) fn rest_on_running_container<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
+    answer: Option<KeptAnswer>,
 ) {
     // POD-FR-HERX: a run stopped in `proving` resumes at the proof step.
     let resume_part = phases::resume_part_of(run.state).unwrap_or(phases::PART_WORK);
@@ -160,13 +165,38 @@ pub(super) fn rest_on_running_container<R: tauri::Runtime>(
     if !run.logs.persistence.is_healthy() {
         fresh.logs.persistence = run.logs.persistence.clone();
     }
+    let answer = answer.filter(|answer| {
+        let keeps = fresh.state == run.state;
+        if !keeps {
+            logging::log_info(
+                app,
+                &crate::logging::BUFFER,
+                &[Domain::Ai, Domain::Backend],
+                "graduation did not keep an answer: a command stopped its turn",
+                log_fields! {
+                    "run_id" => run.id.clone(),
+                    "stored_state" => fresh.state.as_str().to_string(),
+                    "escalation" => answer.escalates(),
+                },
+            );
+        }
+        keeps
+    });
+    let clears_by = if answer.is_some() {
+        "Stop the agent container the application log names, then continue the run. The answer of the agent is kept."
+    } else {
+        "Stop the agent container the application log names, then continue the run."
+    };
+    if let Some(answer) = answer {
+        super::kept_answer::keep(app, run, &mut fresh, answer);
+    }
     super::turns::note_blocked(app, &mut fresh, AGENT_CONTAINER_RUNNING);
     let _ = transitions::block(
         app,
         &mut fresh,
         AGENT_CONTAINER_RUNNING,
         "The container of the stopped turn could not be removed, so it may still write in the working copy.",
-        "Stop the agent container the application log names, then continue the run.",
+        clears_by,
         resume_part,
     );
     *run = fresh;

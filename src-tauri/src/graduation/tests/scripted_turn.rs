@@ -45,6 +45,15 @@ pub(super) enum Answer {
     Unlaunchable(AgentExecutionError),
 }
 
+/// What a scripted agent does with the author desk of its turn.
+pub(super) type DeskAct = Box<
+    dyn Fn(
+            std::sync::Arc<dyn crate::tools::author_tools::AuthorDesk>,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>
+        + Send
+        + Sync,
+>;
+
 /// One scripted turn: what it writes, what it then answers.
 pub(super) struct Turn {
     pub(super) writes: Vec<(String, String)>,
@@ -55,6 +64,9 @@ pub(super) struct Turn {
     pub(super) answer: Answer,
     /// Something to do inside the turn — cancel the run, move a branch.
     pub(super) side_effect: Option<Box<dyn Fn() + Send + Sync>>,
+    /// GXD-FR-NCCQ: what the agent does with the author desk of its turn, as
+    /// an agent that calls the author tools does.
+    pub(super) desk_act: Option<DeskAct>,
     /// Something to do once the verdict of this review is durable.
     pub(super) after_verdict: Option<Box<dyn Fn() + Send + Sync>>,
     /// The id of the resumable vendor session the answer carries, if any.
@@ -71,7 +83,7 @@ pub(super) struct Turn {
     /// while it ran, as an agent that finished at the same moment does.
     pub(super) ignores_cancellation: bool,
     /// GRD-FR-PDNY: whether the executor could not confirm the turn's
-    /// container removed once the turn was stopped.
+    /// container removed when the turn ended.
     pub(super) leaves_container: bool,
     /// GRD-FR-UTTX: the execution time the executor reports for a turn that
     /// completed, so a scenario can spend the run's total time.
@@ -90,6 +102,7 @@ impl Turn {
             removed_dirs: Vec::new(),
             answer,
             side_effect: None,
+            desk_act: None,
             after_verdict: None,
             session: None,
             continuation: None,
@@ -224,6 +237,20 @@ impl Turn {
         self
     }
 
+    /// GXD-FR-NCCQ: the agent calls the author tools of its turn.
+    pub(super) fn with_desk(
+        mut self,
+        act: impl Fn(
+                std::sync::Arc<dyn crate::tools::author_tools::AuthorDesk>,
+            ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>
+            + Send
+            + Sync
+            + 'static,
+    ) -> Self {
+        self.desk_act = Some(Box::new(act));
+        self
+    }
+
     pub(super) fn doing(mut self, side_effect: impl Fn() + Send + Sync + 'static) -> Self {
         self.side_effect = Some(Box::new(side_effect));
         self
@@ -232,6 +259,38 @@ impl Turn {
     pub(super) fn after_the_verdict(mut self, act: impl Fn() + Send + Sync + 'static) -> Self {
         self.after_verdict = Some(Box::new(act));
         self
+    }
+}
+
+/// A turn of the scripted agent that ended with `process_outcome`.
+pub(super) fn execution(
+    process_outcome: ProcessOutcome,
+    response: Option<AgentResponseEnvelope>,
+    session: Option<String>,
+) -> AgentExecution {
+    // A process that was stopped has no exit code, and one that exited with an
+    // error has a code other than zero, as the real executor reports them.
+    let exit_code = match process_outcome {
+        ProcessOutcome::NonZeroExit => Some(1),
+        ProcessOutcome::Timeout | ProcessOutcome::Cancelled | ProcessOutcome::Terminated => None,
+        _ => Some(0),
+    };
+    AgentExecution {
+        process_outcome,
+        exit_code,
+        response,
+        stdout: CapturedStream::default(),
+        stderr: CapturedStream::default(),
+        duration_ms: 0,
+        resume_unavailable: false,
+        refusal: None,
+        vendor_failure: None,
+        session: session.map(|id| SessionRef {
+            session_id: Some(id),
+            continuation_token: None,
+            vendor: None,
+        }),
+        container_removed: true,
     }
 }
 

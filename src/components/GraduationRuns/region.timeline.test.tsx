@@ -5,10 +5,11 @@
  * `../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-BRJS).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import {
+  makeEscalation,
   makeLogs,
   makeMergeRun,
   makeObservability,
@@ -106,6 +107,54 @@ describe("what the region puts in the timeline", () => {
     }
   });
 
+  it("GRU-FR-LKDU, GRU-FR-HFOJ: the Agent notes stand below the escalation and above the Escalations log, and the Follow-ups below the notes", async () => {
+    const region = await serve(
+      makeRun("r1", "working", {
+        checkpoint: {
+          changedPaths: ["src/a.ts"],
+          decisions: [
+            { question: "Which unit?", answer: "Record", origin: "work", pass: 1 } as never,
+          ],
+        },
+        agentNotes: [
+          { id: "n1", level: "warning", text: "A risk.", turnKind: "work", pass: 1, at: "2026-09-06T09:05:00Z", state: "new" },
+        ],
+        followUps: [
+          {
+            id: "f1",
+            kind: "defect",
+            title: "A defect",
+            description: "d",
+            reason: "r",
+            turnKind: "work",
+            pass: 1,
+            at: "2026-09-06T09:05:00Z",
+            state: "proposed",
+          },
+        ],
+      } as never),
+    );
+    const side = region.querySelector(".run-timeline__side") as HTMLElement;
+    const order = [
+      "graduation-changes",
+      "graduation-agent-notes",
+      "graduation-follow-ups",
+      "graduation-escalations-log",
+    ].map((id) => within(side).getByTestId(id));
+    for (let at = 1; at < order.length; at += 1) {
+      expect(
+        order[at - 1].compareDocumentPosition(order[at]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    expect(screen.getAllByTestId("graduation-agent-notes")).toHaveLength(1);
+  });
+
+  it("GRU-FR-LKDU, GRU-FR-HFOJ: a run with no note and no follow-up shows neither list", async () => {
+    await serve(makeRun("r1", "working"));
+    expect(screen.queryByTestId("graduation-agent-notes")).toBeNull();
+    expect(screen.queryByTestId("graduation-follow-ups")).toBeNull();
+  });
+
   it("RTL-FR-GJAC, GRU-FR-DRXO: the proof line stands in the entry of the proof", async () => {
     await serve(
       makeRun("r1", "proving", {
@@ -189,6 +238,68 @@ describe("the log of an earlier pass", () => {
     await userEvent.click(screen.getByRole("button", { name: "Log of pass 1 work" }));
     const list = within(await screen.findByTestId("glw-pass-list"));
     expect(list.getByRole("button", { current: true })).toHaveTextContent("Pass 1");
+  });
+});
+
+describe("the question of a run", () => {
+  const settle = steps([milestone("Settle", "in_progress", item("Gate", "in_progress"))]);
+  const step = async () => (await screen.findByText("Gate")).closest("li")!;
+  const answer = async () => {
+    await userEvent.click(await screen.findByRole("radio", { name: "By segment" }));
+    await userEvent.click(screen.getByTestId("discussion-questions-submit"));
+  };
+
+  it("RTL-FR-HJEI, RTL-FR-THRT: it is answered at its step, and the answer is then in the Escalations log", async () => {
+    put("r1", "working", 1, settle);
+    await serve(makeRun("r1", "awaiting_author", { escalation: makeEscalation() }));
+    const at = await step();
+    expect(at).toContainElement(screen.getByTestId("graduation-escalation"));
+    expect(screen.getAllByTestId("graduation-escalation")).toHaveLength(1);
+
+    backend.queue = makeQueue([
+      makeRun("r1", "working", {
+        checkpoint: {
+          decisions: [
+            { question: "Which unit?", answer: "By segment", origin: "work", pass: 1 } as never,
+          ],
+        },
+      }),
+    ]);
+    await answer();
+    await waitFor(() => expect(screen.queryByTestId("run-timeline-question")).toBeNull());
+    expect(screen.queryByTestId("run-open-question")).toBeNull();
+    expect(screen.getByTestId("graduation-escalations-log")).toHaveTextContent("1 decision");
+  });
+
+  it("RTL-FR-HJEI, GEA-FR-TEMG: a refused answer stays at the step with its alert", async () => {
+    backend.refusals.answer_graduation_escalation = "run_state_not_permitted";
+    put("r1", "working", 1, settle);
+    await serve(makeRun("r1", "awaiting_author", { escalation: makeEscalation() }));
+    const at = await step();
+    await answer();
+    expect(await within(at).findByRole("alert")).toBeInTheDocument();
+    expect(within(at).getByRole("radio", { name: "By segment" })).toBeChecked();
+    expect(screen.getByTestId("run-open-question")).toBeInTheDocument();
+  });
+
+  it("RTL-FR-HJEI, GEA-FR-WQZH: the question of a merge run stands at its step, with its paths and its publication", async () => {
+    put("m1", "working", 1, settle);
+    await serve(makeMergeRun("m1", "awaiting_author", { escalation: makeEscalation() }));
+    const at = await step();
+    expect(within(at).getByTestId("graduation-merge-context")).toHaveTextContent("GRD-graduation.md");
+    expect(screen.getAllByTestId("graduation-escalation")).toHaveLength(1);
+  });
+
+  it("RTL-FR-JGVW, GRU-FR-FZCN: a run at a version this build does not recognise still asks its question, once", async () => {
+    await serve(
+      makeRun("r1", "awaiting_author", {
+        escalation: makeEscalation(),
+        observability: makeObservability({ observabilityVersion: 2 as 1 }),
+      }),
+    );
+    expect(await screen.findAllByTestId("graduation-escalation")).toHaveLength(1);
+    expect(screen.queryByTestId("run-timeline")).toBeNull();
+    expect(screen.queryByTestId("run-open-question")).toBeNull();
   });
 });
 

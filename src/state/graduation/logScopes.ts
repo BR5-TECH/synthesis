@@ -16,6 +16,7 @@ import type {
 } from "../../types";
 import { isTerminalRun } from "../../types";
 import { hasReadableProgress } from "../../types/graduationObservability";
+import { turnHasEnded } from "./currentTurn";
 import type { ProgressStage } from "../runProgress";
 
 /** GLW-FR-CKLZ / GLW-FR-RVKT: one entry of the window's pass list. */
@@ -219,4 +220,44 @@ export function openingEntry(
   }
   if (runLevel) return runLevel;
   return passes.length > 0 ? passes[passes.length - 1] : null;
+}
+
+/** GLW-FR-CKLZ: what the pass list says of one pass in one phase. */
+export interface PassPhaseFacts {
+  /** When the pass first entered the phase, or null where that is not known. */
+  startedAt: string | null;
+  /** How long it was there, or null while that is not known. */
+  spentMs: number | null;
+  /** The pass is in the phase now, and its turn goes on. */
+  live: boolean;
+}
+
+/**
+ * GLW-FR-CKLZ / GLW-FR-OMZA: when a pass was in a phase, from the run's stage
+ * history alone. A pass can enter a phase more than once.
+ */
+export function passPhaseFacts(
+  run: GraduationRun,
+  phaseId: string,
+  pass: number,
+  nowMs: number,
+): PassPhaseFacts {
+  const moves = hasReadableProgress(run.observability)
+    ? (run.observability.stageHistory ?? [])
+    : [];
+  const working = !turnHasEnded(run);
+  let startedAt: string | null = null;
+  let spentMs: number | null = null;
+  let live = false;
+  moves.forEach((move, at) => {
+    if (move.to !== phaseId || move.pass !== pass) return;
+    const from = Date.parse(move.at);
+    const left = moves[at + 1];
+    live = !left && working;
+    if (Number.isNaN(from)) return;
+    startedAt ??= move.at;
+    const to = left ? Date.parse(left.at) : working ? nowMs : Date.parse(run.updatedAt);
+    if (!Number.isNaN(to)) spentMs = (spentMs ?? 0) + Math.max(0, to - from);
+  });
+  return { startedAt, spentMs, live };
 }

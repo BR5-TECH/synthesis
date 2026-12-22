@@ -274,7 +274,10 @@ impl DockerRuntime for PullingRuntime {
         self.inner.run(request)
     }
 
-    fn remove_container<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
+    fn remove_container<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<ContainerRemoval, RuntimeError>> {
         self.inner.remove_container(name)
     }
 }
@@ -377,6 +380,7 @@ fn launch_with(
             stage_overrides: None,
             steering: None,
             permissions: None,
+            author_desk: None,
             exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,

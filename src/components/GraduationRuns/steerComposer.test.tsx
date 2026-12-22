@@ -2,7 +2,7 @@
  * The steer composer, the pending rows, and the Author steering section
  * (`../../../specifications/ui/RSG-run-steering.md` RSG-FR-CHUQ, RSG-FR-ZRVF,
  * RSG-FR-SMOD, RSG-FR-PLXY, RSG-FR-XAEI, RSG-FR-FWUN, RSG-FR-ERBM,
- * RSG-FR-OMHT; `GRU-graduation-runs.md` GRU-FR-UEYS, GRU-FR-XGJH).
+ * RSG-FR-OMHT, RSG-FR-MOJT; `GRU-graduation-runs.md` GRU-FR-UEYS, GRU-FR-XGJH).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -285,6 +285,97 @@ describe("a live CLI turn (RSG-FR-XAEI)", () => {
   it("RSG-FR-XAEI: a steerable turn shows no such line", () => {
     render(<RunSteering run={live()} onAnswered={() => {}} />);
     expect(screen.queryByTestId("graduation-steering-cli")).toBeNull();
+  });
+});
+
+describe("a CLI turn whose agent reads the messages (RSG-FR-MOJT)", () => {
+  const onRead: LiveTurn = { ...cliTurn, steerable: true, delivery: "on_read" };
+
+  it("RSG-FR-MOJT, RSG-FR-XAEI: the composer shows one Send button, the hint, and no muted CLI line", () => {
+    render(<RunSteering run={live({ liveTurn: onRead })} onAnswered={() => {}} />);
+    expect(screen.getByRole("textbox", { name: "Message to the agent" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Send/ })).toHaveClass("btn--primary");
+    expect(screen.queryByRole("button", { name: /Send now/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Send after current step/ })).toBeNull();
+    expect(screen.getByTestId("graduation-steer-on-read")).toHaveTextContent(
+      "The agent reads the message at its next tool call.",
+    );
+    expect(screen.queryByTestId("graduation-steering-cli")).toBeNull();
+  });
+
+  it("RSG-FR-MOJT: Send and Ctrl+Enter send the mode after_step", async () => {
+    render(<RunSteering run={live({ liveTurn: onRead })} onAnswered={() => {}} />);
+    const field = screen.getByRole("textbox", { name: "Message to the agent" });
+    await userEvent.type(field, "Use the new parser");
+    fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+    await waitFor(() => expect(steerCalls()).toHaveLength(1));
+    expect(steerCalls()[0][1]).toMatchObject({ mode: "after_step" });
+    await waitFor(() => expect(field).toHaveValue(""));
+    await userEvent.type(field, "Then the docs");
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Send/ })).toBeEnabled());
+    fireEvent.keyDown(field, { key: "Enter", ctrlKey: true, metaKey: true });
+    await waitFor(() => expect(steerCalls()).toHaveLength(2));
+    expect(steerCalls()[1][1]).toMatchObject({ mode: "after_step" });
+  });
+
+  it.each([
+    ["with no delivery", acpTurn],
+    ["with the delivery prompt", { ...acpTurn, delivery: "prompt" } as LiveTurn],
+  ])("RSG-FR-CHUQ, RSG-FR-MOJT: a protocol turn %s keeps the two buttons", (_, liveTurn) => {
+    render(<RunSteering run={live({ liveTurn })} onAnswered={() => {}} />);
+    expect(screen.getByRole("button", { name: /Send now/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Send after current step/ })).toBeInTheDocument();
+    expect(screen.queryByTestId("graduation-steer-on-read")).toBeNull();
+  });
+
+  it("RSG-FR-MOJT: the hint is under the field, and Send names its keys", () => {
+    render(<RunSteering run={live({ liveTurn: onRead })} onAnswered={() => {}} />);
+    const hint = screen.getByTestId("graduation-steer-on-read");
+    expect(field().compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Send/ })).toHaveAttribute("aria-keyshortcuts");
+  });
+
+  it("RSG-FR-MOJT, RSG-FR-SMOD: Send is disabled with no text, past 8000 characters, and while a send is outstanding", async () => {
+    let settle: (value: SteeringEntry) => void = () => {};
+    steer = () => new Promise((resolve) => (settle = resolve));
+    render(<RunSteering run={live({ liveTurn: onRead })} onAnswered={() => {}} />);
+    const send = () => screen.getByRole("button", { name: /^Send/ });
+    expect(send()).toBeDisabled();
+    fireEvent.change(field(), { target: { value: "a".repeat(8001) } });
+    expect(send()).toBeDisabled();
+    fireEvent.change(field(), { target: { value: "Use the new parser" } });
+    expect(send()).toBeEnabled();
+    fireEvent.click(send());
+    expect(send()).toBeDisabled();
+    await act(async () => settle(entry({ id: "st-9" })));
+    await waitFor(() => expect(field()).toHaveValue(""));
+  });
+
+  it("RSG-FR-MOJT, RSG-FR-PLXY: a refusal keeps the text and the one Send button", async () => {
+    steer = () => Promise.reject("no_live_turn");
+    render(<RunSteering run={live({ liveTurn: onRead })} onAnswered={() => {}} />);
+    fireEvent.change(field(), { target: { value: "Rename the module" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+    expect(await screen.findByTestId("graduation-steer-refusal")).toBeInTheDocument();
+    expect(field()).toHaveValue("Rename the module");
+    expect(screen.getByRole("button", { name: /^Send/ })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /Send now/ })).toBeNull();
+  });
+
+  it("RSG-FR-MOJT, RSG-FR-XAEI: a CLI turn whose tools attach swaps the muted line for the composer", () => {
+    const { rerender } = render(<RunSteering run={live({ liveTurn: cliTurn })} onAnswered={() => {}} />);
+    expect(screen.getByTestId("graduation-steering-cli")).toBeInTheDocument();
+    rerender(<RunSteering run={live({ liveTurn: onRead })} onAnswered={() => {}} />);
+    expect(screen.queryByTestId("graduation-steering-cli")).toBeNull();
+    expect(screen.getByTestId("graduation-steer-on-read")).toBeInTheDocument();
+  });
+
+  it("RSG-FR-MOJT: after a send, focus goes back to the field, not to the body", async () => {
+    render(<RunSteering run={live({ liveTurn: onRead })} onAnswered={() => {}} />);
+    await userEvent.type(field(), "Use the new parser");
+    await userEvent.click(screen.getByRole("button", { name: /^Send/ }));
+    await waitFor(() => expect(field()).toHaveValue(""));
+    await waitFor(() => expect(field()).toHaveFocus());
   });
 });
 

@@ -12,6 +12,7 @@ import type { PassRecord } from "../../types/graduationObservability";
 import { hasReadableProgress } from "../../types/graduationObservability";
 import { runFindings, severityCounts, type RunFinding, type SpeakingSteps } from "./findings";
 import type { TurnSteps } from "./snapshot";
+import { holdsOpenToolEscalation } from "./liveEscalation";
 import { interruptionCause, passOf, stageDescriptorsFor } from "./stages";
 import { isPlanRestRecord } from "./planRest";
 
@@ -129,13 +130,12 @@ function phaseStoodIn(run: GraduationRun): PhaseKind | null {
   return stage === "working" ? "work" : null;
 }
 
-/** How a run that does not work rests in the phase it stands in. */
+/** How a run that does not work, and asks nothing, rests in the phase it stands in. */
 function restState(run: GraduationRun): EntryState {
   switch (run.state) {
     case "queued":
       return "waiting";
     case "awaiting_author":
-      if (run.escalation) return "question";
       return run.blocker ? "blocked" : "stopped";
     case "blocked":
       return "blocked";
@@ -161,20 +161,27 @@ function verdictState(verdict: "ready" | "advisory" | "revise"): EntryState {
   return verdict === "revise" ? "revise" : "done";
 }
 
+/**
+ * GEA-FR-KMVR, RTL-FR-HJEI: the phase of the turn whose question waits, or null.
+ * The run rests on it, or its turn asked and still runs (GRU-FR-TWVA).
+ */
+export function askingPhase(run: GraduationRun): PhaseKind | null {
+  if (!run.escalation) return null;
+  if (run.state !== "awaiting_author" && !holdsOpenToolEscalation(run)) return null;
+  return run.escalation.origin === "review" ? "review" : "work";
+}
+
 function currentStates(
   run: GraduationRun,
   verdict: PassView["verdict"],
 ): { work: EntryState; review: EntryState } {
+  const asking = askingPhase(run);
+  if (asking === "work") return { work: "question", review: "waiting" };
+  if (asking === "review") return { work: "done", review: "question" };
   if (run.state === "working") return { work: "working", review: "waiting" };
   if (run.state === "reviewing") return { work: "done", review: "working" };
-  if (verdict !== null && !run.escalation) return { work: "done", review: verdictState(verdict) };
-  // GEA-FR-KMVR: the turn that asked is the one its escalation names.
-  const phase =
-    run.state === "awaiting_author" && run.escalation
-      ? run.escalation.origin === "review"
-        ? "review"
-        : "work"
-      : phaseStoodIn(run);
+  if (verdict !== null) return { work: "done", review: verdictState(verdict) };
+  const phase = phaseStoodIn(run);
   if (phase === null) return { work: "waiting", review: "waiting" };
   const rest = restState(run);
   return phase === "work"
@@ -223,29 +230,35 @@ export function hasBegun(view: PassView): boolean {
   return view.record !== null || view.work !== "waiting" || view.review !== "waiting";
 }
 
-/** RTL-FR-OREM: one place of the budget window. */
+/** RTL-FR-OREM: one box of the strip. */
 export interface StripPass {
   pass: number;
-  /** Null for a pass that has not started. */
+  /** Null before the first dispatch. */
   view: PassView | null;
   /** The last pass of a window of two or more. */
   last: boolean;
 }
 
-/** RTL-FR-OREM: the passes of the budget window, and the pass the run is on. */
+/** RTL-FR-OREM: the passes from the floor of the budget window to the present one. */
 export function stripPasses(run: GraduationRun, views: readonly PassView[]): StripPass[] {
   const floor = Math.max(1, run.checkpoint?.passFloor ?? 1);
   const limit = Math.max(floor, run.checkpoint?.passLimit ?? 0);
   const now = views[views.length - 1]?.pass ?? floor;
   const first = Math.min(floor, now);
-  // A run that ended makes no other pass.
-  const ended = ["completed", "failed", "discarded"].includes(run.state);
-  const end = ended ? now : Math.max(limit, now);
-  return Array.from({ length: end - first + 1 }, (_, at) => first + at).map((pass) => ({
+  return Array.from({ length: now - first + 1 }, (_, at) => first + at).map((pass) => ({
     pass,
     view: views.find((view) => view.pass === pass) ?? null,
     last: pass === limit && limit > floor,
   }));
+}
+
+/** RTL-FR-GVKW: how many passes the run can still make after the present one. */
+export function passesLeft(run: GraduationRun, views: readonly PassView[]): number {
+  const view = views[views.length - 1];
+  if (!view || ["completed", "failed", "discarded"].includes(run.state)) return 0;
+  // Such a review sends the run to its end.
+  if (view.verdict === "ready" || view.verdict === "advisory") return 0;
+  return Math.max(0, (run.checkpoint?.passLimit ?? 0) - view.pass);
 }
 
 /** RTL-FR-SFJU: whether the budget holds no pass after `pass`. */

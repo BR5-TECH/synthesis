@@ -39,8 +39,35 @@ pub enum LiveBackend {
 pub struct LiveTurn {
     pub turn_kind: String,
     pub backend: LiveBackend,
-    /// RST: true for a protocol agent backend.
+    /// RST / GXD-FR-IOWL: true for a protocol agent backend, and for a CLI
+    /// turn whose launch attached the author tools.
     pub steerable: bool,
+    /// GXD-FR-IOWL: how a steering message reaches the agent.
+    #[serde(default)]
+    pub delivery: SteeringDelivery,
+}
+
+/// GXD-FR-IOWL: `prompt` for a protocol agent backend, which takes a new
+/// prompt, and `on_read` for a CLI, whose agent reads the messages with
+/// `read_author_messages` (RST-FR-PPUU).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SteeringDelivery {
+    #[default]
+    Prompt,
+    OnRead,
+}
+
+impl LiveTurn {
+    /// GXD-FR-IOWL / RST-FR-PPUU: a CLI turn with the author tools is
+    /// steerable, and its messages are delivered when the agent reads them.
+    pub fn with_author_desk(mut self) -> Self {
+        if matches!(self.backend, LiveBackend::Cli { .. }) {
+            self.steerable = true;
+            self.delivery = SteeringDelivery::OnRead;
+        }
+        self
+    }
 }
 
 /// GXD-FR-PQRM: one option of a pending permission.
@@ -140,6 +167,28 @@ pub fn end(run_id: &str, generation: u64) -> bool {
     false
 }
 
+/// RST-FR-PPUU / GXD-FR-IOWL: the launch of the dispatch with `generation`
+/// attached the author tools, so its CLI turn takes steering on read. `false`,
+/// and nothing changes, where the live turn is of another dispatch or is no
+/// CLI turn.
+pub fn steer_on_read(run_id: &str, generation: u64) -> bool {
+    let mut held = live();
+    let Some(entry) = held.get_mut(run_id).filter(|e| e.generation == generation) else {
+        return false;
+    };
+    if !matches!(entry.turn.backend, LiveBackend::Cli { .. }) || entry.turn.steerable {
+        return false;
+    }
+    entry.turn = entry.turn.clone().with_author_desk();
+    true
+}
+
+/// GXD-FR-IOWL: the live turn of `run_id` is of the dispatch with
+/// `generation`.
+pub fn is_of(run_id: &str, generation: u64) -> bool {
+    live().get(run_id).is_some_and(|entry| entry.generation == generation)
+}
+
 /// GXD-FR-LTVQ: a turn of `run_id` is live in this process.
 pub fn is_live(run_id: &str) -> bool {
     live().contains_key(run_id)
@@ -171,6 +220,11 @@ pub fn overlay(run: &mut GraduationRun) {
             GraduationStageCondition::Waiting
         };
     }
+    drop(held);
+    // GXD-FR-QPXW / GOB-FR-PFRX: the tool-form escalation of the live turn.
+    super::live_escalation::overlay(run);
+    // RNF-FR-MGHE: the notes and the follow-ups of the run's agents.
+    super::run_notes::overlay(run);
 }
 
 /// GXD-FR-DMEX: answer one pending permission with `option_id`.
@@ -312,6 +366,11 @@ pub fn live_turn_for<R: tauri::Runtime>(
             }
         }
     };
-    let steerable = matches!(backend, LiveBackend::Protocol { .. });
-    Some(LiveTurn { turn_kind: turn_kind.as_str().to_string(), backend, steerable })
+    // GXD-FR-IOWL: a CLI turn takes messages on read, and only once its
+    // launch attaches the author tools (`steer_on_read`).
+    let (steerable, delivery) = match backend {
+        LiveBackend::Protocol { .. } => (true, SteeringDelivery::Prompt),
+        LiveBackend::Cli { .. } => (false, SteeringDelivery::OnRead),
+    };
+    Some(LiveTurn { turn_kind: turn_kind.as_str().to_string(), backend, steerable, delivery })
 }

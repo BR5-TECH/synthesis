@@ -30,6 +30,7 @@ use serde::Deserialize;
 
 use super::protocol::{AgentResponseEnvelope, EnvelopeInvalid, ResultContract};
 
+pub mod call;
 pub mod claude_code;
 pub mod codex;
 mod container;
@@ -477,6 +478,9 @@ pub struct ArgvRequest<'a> {
     /// EAC-FR-PSOV: the endpoint URL of the served tools, where the launch
     /// attaches them.
     pub served_tools_url: Option<&'a str>,
+    /// EAC-FR-QFQT: the MCP tool timeout of the served tools, in milliseconds,
+    /// where the launch attaches the author tools.
+    pub served_tool_timeout_ms: Option<u64>,
 }
 
 /// EAC-FR-BOXF / EAC-FR-VTLG: one fixed file a vendor's argument vector names.
@@ -520,6 +524,8 @@ type Extractor = fn(&ExtractContext<'_>) -> Result<Extracted, EnvelopeInvalid>;
 type EffortSupported = fn(&str) -> bool;
 /// One line of this vendor's stdout, read as an activity (EAC-FR-33).
 type ActivityReader = fn(&str, TextFilter<'_>) -> VendorActivity;
+/// EAC-FR-XVPD: the parts of one line, or `None` where the line is one part.
+type PartsReader = fn(&str, TextFilter<'_>) -> Option<Vec<call::ActivityPart>>;
 
 /// What a reader does to each agent text block before it composes a summary
 /// from it. The identity filter reads the line as it came (EAC-FR-33).
@@ -548,6 +554,7 @@ pub struct VendorExecutionDescriptor {
     /// protocol defines it (CCP-FR-NJKA, CDX-FR-16).
     failure_reader: fn(&str) -> Option<String>,
     activity: ActivityReader,
+    parts: PartsReader,
     /// EAC-FR-19's ordered positions, as data.
     pub response_sources: &'static [ResponseSource],
     pub session_source: SessionSource,
@@ -609,6 +616,7 @@ pub static CLAUDE_CODE: VendorExecutionDescriptor = VendorExecutionDescriptor {
     session_reader: claude_code::reported_session,
     failure_reader: claude_code::reported_failure,
     activity: claude_code::activity_filtered,
+    parts: claude_code::parts,
     // CCP-FR-09: the schema-validated object first, the text form second.
     response_sources: &[
         ResponseSource::JsonObjectField { key: "structured_output" },
@@ -643,6 +651,7 @@ pub static CODEX: VendorExecutionDescriptor = VendorExecutionDescriptor {
     session_reader: codex::reported_session,
     failure_reader: codex::reported_failure,
     activity: codex::activity_filtered,
+    parts: codex::parts,
     // CDX-FR-12: exactly one position.
     response_sources: &[ResponseSource::JsonlLastItem {
         event_type: "item.completed",
@@ -669,7 +678,7 @@ pub static CODEX: VendorExecutionDescriptor = VendorExecutionDescriptor {
 /// at the end of its vector, in that order.
 fn with_claude_reminder(mut args: Vec<String>, request: &ArgvRequest<'_>) -> Vec<String> {
     if let Some(url) = request.served_tools_url {
-        args.extend(claude_code::served_tools_args(url));
+        args.extend(claude_code::served_tools_args_with(url, request.served_tool_timeout_ms));
     }
     if request.milestone_reminder {
         args.extend(claude_code::milestone_reminder_args());
@@ -704,6 +713,7 @@ impl VendorExecutionDescriptor {
             result_contract,
             milestone_reminder: false,
             served_tools_url: None,
+            served_tool_timeout_ms: None,
         })
     }
 
@@ -797,6 +807,20 @@ impl VendorExecutionDescriptor {
     /// an event must not make a run go quiet.
     pub fn activity(&self, line: &str) -> VendorActivity {
         (self.activity)(line, &|text| text.to_string())
+    }
+
+    /// EAC-FR-XVPD: what one line of this vendor's stdout is for a durable
+    /// sink: one part for each block, with the facts of its call. A line that
+    /// the vendor's reading of calls does not cover is one part, as `read` has
+    /// it. Each decoded text goes through `mask` (EAC-FR-29).
+    pub fn parts(
+        &self,
+        line: &str,
+        read: &VendorActivity,
+        mask: TextFilter<'_>,
+    ) -> Vec<call::ActivityPart> {
+        (self.parts)(line, mask)
+            .unwrap_or_else(|| vec![call::ActivityPart::plain(read.kind, read.summary.clone())])
     }
 
     /// EAC-FR-33: the same reading, with each agent text block passed through

@@ -24,7 +24,7 @@ import {
 } from "../../state/graduation";
 import type { GraduationRun } from "../../types";
 import { Icon } from "../icons";
-import { StepList } from "./timelineWork";
+import { StepList, type TurnQuestion } from "./timelineWork";
 
 /** RTL-FR-OSCH: what the review of a turn that works says of one finding. */
 export type RecheckState = "waiting" | "checking" | "checked";
@@ -78,9 +78,19 @@ export interface ReviewBodyProps {
   profile?: string | null;
   /** RTL-FR-BEPU: the line that stands under the active step. */
   nowLine?: ReactNode;
+  /** RTL-FR-HJEI: the question that this review asked. */
+  question?: TurnQuestion | null;
 }
 
-export function ReviewBody({ run, view, steps, nowMs, profile, nowLine }: ReviewBodyProps) {
+export function ReviewBody({
+  run,
+  view,
+  steps,
+  nowMs,
+  profile,
+  nowLine,
+  question,
+}: ReviewBodyProps) {
   return (
     <>
       {profile && (
@@ -88,13 +98,21 @@ export function ReviewBody({ run, view, steps, nowMs, profile, nowLine }: Review
           Review profile: {profile}
         </p>
       )}
-      {view.verdict !== null ? (
+      {view.review === "question" ? (
+        <AskedReview
+          live={run.state === "reviewing"}
+          view={view}
+          steps={steps}
+          nowMs={nowMs}
+          question={question ?? null}
+        />
+      ) : view.verdict !== null ? (
         <Verdict run={run} view={view} />
       ) : view.review === "working" ? (
         <LiveReview run={run} view={view} steps={steps} nowMs={nowMs} nowLine={nowLine} />
       ) : view.review === "waiting" ? (
         <NotStarted run={run} />
-      ) : view.review === "question" ? null : (
+      ) : (
         <p className="run-tl__note">The review gave no verdict.</p>
       )}
     </>
@@ -110,6 +128,39 @@ function NotStarted({ run }: { run: GraduationRun }) {
         ? "Reads all of the work."
         : `Re-checks ${open === 1 ? "1 open finding" : `${open} open findings`}, then the rest of the work.`}
     </p>
+  );
+}
+
+/** RTL-FR-UUFI, RTL-FR-HJEI: a review that asked the author: its steps, and the question. */
+function AskedReview({
+  live,
+  view,
+  steps,
+  nowMs,
+  question,
+}: {
+  /** GRU-FR-TWVA: whether the turn that asked still runs. */
+  live: boolean;
+  view: PassView;
+  steps: TurnSteps | null;
+  nowMs: number;
+  question: ReviewBodyProps["question"] | null;
+}) {
+  const place = question?.place ?? null;
+  return (
+    <>
+      {steps && (
+        <StepList
+          steps={steps}
+          live={live}
+          nowMs={nowMs}
+          pass={-view.pass}
+          question={question && place ? { ...question, place } : null}
+          label={`Steps of the review of pass ${view.pass}`}
+        />
+      )}
+      {!place && question?.card}
+    </>
   );
 }
 

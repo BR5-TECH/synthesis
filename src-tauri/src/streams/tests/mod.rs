@@ -383,6 +383,7 @@ mod deletion;
 mod deletion_events;
 mod deletion_guards;
 mod listing;
+mod merge_carry_tests;
 mod merge_snapshot_shapes;
 mod merge_snapshot_tests;
 mod merge_support;

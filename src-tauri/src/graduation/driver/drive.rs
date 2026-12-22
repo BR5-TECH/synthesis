@@ -9,7 +9,6 @@ use super::*;
 use crate::graduation::logs::{self, GraduationLogLevel, GraduationLogProducer, StructuredEvent};
 #[cfg(test)]
 use crate::project_scope::ProjectStores;
-use std::path::PathBuf;
 
 /// What the loop does after a turn.
 pub(super) enum Step {
@@ -485,13 +484,16 @@ fn release_review_checkout<R: tauri::Runtime>(
 async fn review_turn<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
-    worktree: &PathBuf,
+    worktree: &std::path::Path,
     cancellation: &CancellationToken,
     dispatch: &dyn seams::GraduationDispatch<R>,
 ) -> Step {
-    // GRD-FR-XHSE: a merge run checks its pinned tips before every dispatch.
-    if merge_drive::moved(app, run) {
-        return Step::Stop;
+    // GRD-FR-XHSE: a merge run checks its pinned tips before every dispatch. A
+    // restart goes on with a work turn (GRD-FR-VVFL).
+    match merge_restart::check_tips(app, run, worktree, merge_restart::Phase::Review) {
+        merge_restart::Tips::Stand => {}
+        merge_restart::Tips::Restarted => return Step::Continue,
+        merge_restart::Tips::Stopped => return Step::Stop,
     }
     // GRL-FR-WOBK: a run with no total time left does not enter the review.
     let bounds = settings::LoopSettings::read(app);
@@ -525,6 +527,14 @@ async fn review_turn<R: tauri::Runtime>(
     // GRL-FR-ZFMZ: the specs validation of a merge review, for the gate.
     let mut specs: Option<crate::openspec::ProjectValidation>;
     let (verdict, summary) = loop {
+        // GRD-FR-XHSE: a review that is asked again is a dispatch of its own.
+        if run.checkpoint.verdict_refusals > 0 {
+            match merge_restart::check_tips(app, run, worktree, merge_restart::Phase::Review) {
+                merge_restart::Tips::Stand => {}
+                merge_restart::Tips::Restarted => return Step::Continue,
+                merge_restart::Tips::Stopped => return Step::Stop,
+            }
+        }
         let settings = settings_for_dispatch(app, run, phases::PART_REVIEW);
         // A budget the author lowered while the work turn ran rests the run,
         // exactly as it does before a work turn. The review's own bound below
@@ -663,6 +673,7 @@ async fn review_turn<R: tauri::Runtime>(
         let (outcome, bound) = match corrected {
             Corrected::Settle(outcome, bound) => (*outcome, bound),
             Corrected::Stopped => return Step::Stop,
+            Corrected::Restarted => return Step::Continue,
         };
         let execution = match settle_execution(
             app,

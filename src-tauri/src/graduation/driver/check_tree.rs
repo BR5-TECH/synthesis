@@ -132,6 +132,19 @@ pub(super) fn for_turn<R: tauri::Runtime>(
     entries
 }
 
+/// The tree that a completed answer sets its check trees to.
+pub(super) enum AnswerTree {
+    /// The working copy as it stands, because the turn just ended.
+    Now,
+    /// GRD-FR-VTQS: the tree kept with the answer, or `None` where none was.
+    Kept(Option<String>),
+}
+
+/// GRD-FR-HWKB: the tree of the working copy as a turn left it.
+pub(super) fn left_by_turn(worktree: &Path, run: &GraduationRun) -> Result<String, String> {
+    WorkingTree::read(worktree, run).map(|now| now.tree.to_string())
+}
+
 /// GRL-FR-ICGH: the check trees after a completed answer. `names` is what the
 /// answer says of its checks, or `None` for a recorded escalation. The caller
 /// saves the run.
@@ -140,14 +153,21 @@ pub(super) fn after_answer<R: tauri::Runtime>(
     run: &mut GraduationRun,
     worktree: &Path,
     names: Option<&CheckNames>,
+    tree: &AnswerTree,
 ) {
     let ran = names.map(|names| names.ran.as_slice()).unwrap_or_default();
     let held = run.checkpoint.check_trees.is_some();
     if ran.is_empty() && (held || names.is_some()) {
         return;
     }
-    let tree = match WorkingTree::read(worktree, run) {
-        Ok(now) => now.tree.to_string(),
+    let read = match tree {
+        AnswerTree::Now => left_by_turn(worktree, run),
+        AnswerTree::Kept(Some(tree)) => Ok(tree.clone()),
+        // The failed read was logged when the answer was kept.
+        AnswerTree::Kept(None) => return,
+    };
+    let tree = match read {
+        Ok(tree) => tree,
         Err(reason) => {
             logging::log_warn(
                 app,

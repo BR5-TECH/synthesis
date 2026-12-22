@@ -55,6 +55,7 @@ fn a_resumed_codex_turn_uses_its_own_grammar() {
                 "required_args": [
                     { "value": "run" },
                     { "value": "--rm" },
+                    { "value": "--init" },
                     { "value": "--interactive" },
                     { "value": "exec" },
                     { "value": "resume" },

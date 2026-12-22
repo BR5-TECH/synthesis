@@ -185,10 +185,11 @@ describe("CIP-FR-EEVU Vitest runs every test and hook under a limit", () => {
 
   // Vitest reads a limit of 0 or less as no limit at all.
   it("lets no test remove its limit", () => {
+    // Until a deletion is committed, Git can still list the deleted file.
     const files = [
       ...(tracked("src/**/*.test.ts") ?? []),
       ...(tracked("src/**/*.test.tsx") ?? []),
-    ];
+    ].filter((file) => existsSync(resolve(ROOT, file)));
     expect(files.length).toBeGreaterThan(100);
     const removal =
       /vi\.setConfig|\b(testTimeout|hookTimeout|teardownTimeout)\b|timeout:\s*(0|-\d|Infinity)\b|^\s*\},\s*(0|-\d+|Infinity)\s*\);?\s*$/m;

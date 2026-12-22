@@ -20,7 +20,7 @@ fn fixed() -> String {
 }
 
 fn update(tools: &MilestoneTools, arguments: Value) -> ToolAnswer {
-    tools.call(UPDATE_TOOL, arguments).expect("a tool of the set")
+    tools.answer(UPDATE_TOOL, arguments).expect("a tool of the set")
 }
 
 fn data(answer: ToolAnswer) -> Value {
@@ -60,7 +60,7 @@ fn the_tool_set_is_two_fixed_tools() {
         json!(["pending", "in_progress", "done", "skipped"])
     );
     assert!(definitions[0]["description"].as_str().unwrap().contains("whole milestone list"));
-    assert!(tools.call("other", json!({})).is_none(), "no other tool is served");
+    assert!(tools.answer("other", json!({})).is_none(), "no other tool is served");
 }
 
 // MLT-FR-TARN, MLT-FR-FTBN: a launch with no seed starts empty, and a read
@@ -68,7 +68,7 @@ fn the_tool_set_is_two_fixed_tools() {
 #[test]
 fn a_launch_without_a_seed_starts_empty() {
     let tools = MilestoneTools::new(None, Vec::new());
-    let read = data(tools.call(READ_TOOL, json!({})).unwrap());
+    let read = data(tools.answer(READ_TOOL, json!({})).unwrap());
     assert_eq!(read, json!({ "revision": 0, "plan_change": null, "milestones": [], "now": null }));
     assert!(tools.take_snapshots().is_empty());
 }
@@ -457,7 +457,7 @@ fn a_seed_of_an_earlier_launch_is_continued() {
 
     let gone = r#"{"event":"milestones","schema":2,"revision":4,"plan_change":null,"milestones":[{"title":"A","status":"pending","since":"2026-12-21T09:00:00Z","items":[{"title":"a","status":"pending","since":"2026-12-21T09:00:00Z","addresses":["R1.1"]}]}],"now":null}"#;
     let tools = MilestoneTools::new(state_of_snapshot(gone), vec!["R1.2".into()]);
-    let read = data(tools.call(READ_TOOL, json!({})).unwrap());
+    let read = data(tools.answer(READ_TOOL, json!({})).unwrap());
     assert_eq!(read["milestones"][0]["items"][0]["addresses"], json!(["R1.1"]));
     let named = json!({ "title": "a", "status": "done", "addresses": ["R1.1"] });
     let call = json!({ "milestones": [{ "title": "A", "status": "pending", "items": [named] }] });

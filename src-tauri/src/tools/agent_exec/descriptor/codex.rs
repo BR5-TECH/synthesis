@@ -15,8 +15,10 @@ use super::{
 };
 use crate::tools::agent_exec::protocol::{decode_envelope, EnvelopeInvalid, ResultContract};
 
+mod calls;
 mod strict;
 
+pub use calls::parts;
 pub use strict::{output_schema, strip_optional_nulls, to_strict};
 
 /// The specification this module transcribes (EAC-FR-10's `protocol_spec`).
@@ -66,6 +68,8 @@ pub fn output_schema_file(contract: ResultContract) -> &'static str {
 /// CDX-FR-VKSF: the two overrides of the served tools.
 const SERVED_URL_KEY: &str = "mcp_servers.synthesis.url";
 const SERVED_TOKEN_KEY: &str = "mcp_servers.synthesis.bearer_token_env_var";
+/// CDX-FR-CNGP: the tool timeout of the served tools, in seconds.
+const SERVED_TIMEOUT_KEY: &str = "mcp_servers.synthesis.tool_timeout_sec";
 
 /// CDX-FR-OQVA: an override hook runs without stored trust only with this.
 const HOOK_TRUST_BYPASS_FLAG: &str = "--dangerously-bypass-hook-trust";
@@ -129,6 +133,12 @@ fn conditional_elements(request: &ArgvRequest<'_>) -> Vec<String> {
     if let Some(url) = request.served_tools_url.filter(|url| is_safe_override_value(url)) {
         args.extend(config_override(SERVED_URL_KEY, url));
         args.extend(config_override(SERVED_TOKEN_KEY, crate::agent_mcp::TOKEN_ENV));
+        // CDX-FR-CNGP: the tool timeout of a launch with the author tools. A
+        // long wait costs tokens on Codex (CDX-FR-YAIQ).
+        if let Some(timeout_ms) = request.served_tool_timeout_ms {
+            args.push("-c".into());
+            args.push(format!("{SERVED_TIMEOUT_KEY}={}", timeout_ms.div_ceil(1000)));
+        }
     }
     // CDX-FR-06 / CDX-FR-07.
     if let Some(model) = request.model_id.filter(|m| !m.is_empty()) {
@@ -354,6 +364,8 @@ const ITEM_MCP_TOOL_CALL: &str = "mcp_tool_call";
 const ITEM_WEB_SEARCH: &str = "web_search";
 const ITEM_TODO_LIST: &str = "todo_list";
 const ITEM_COLLAB_TOOL_CALL: &str = "collab_tool_call";
+/// CDX-FR-FSCK: the wrapper of the items of one tool.
+const ITEM_TOOL_CALL: &str = "tool_call";
 const ITEM_ERROR: &str = "error";
 
 /// CDX-FR-28: one line of the event stream, read as an activity.
@@ -473,6 +485,10 @@ fn item_activity(
         ITEM_TODO_LIST => {
             let items = item.get("items").and_then(Value::as_array).map(Vec::len).unwrap_or(0);
             (ActivityKind::ToolResult, format!("todo list · {items} items"))
+        }
+        ITEM_TOOL_CALL => {
+            let tool = item.get("tool").and_then(Value::as_str).unwrap_or("?");
+            (ActivityKind::Diagnostic, format!("tool call · {tool}"))
         }
         ITEM_ERROR => (ActivityKind::Error, text("message").unwrap_or_default()),
         other => (ActivityKind::Unrecognized, other.to_string()),

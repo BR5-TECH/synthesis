@@ -41,6 +41,7 @@ mod check_folder;
 mod check_gate_continue;
 mod check_gate_contract;
 mod checkout_paths;
+mod cli_steering;
 mod collaborators;
 mod commit_retitle;
 mod decision_ledger;
@@ -55,10 +56,12 @@ mod github_shadow;
 mod hold;
 mod idle_sandbox;
 mod landings;
+mod live_escalation;
 mod live_index;
 mod live_permissions;
 mod log_read_command;
 mod log_reads;
+mod log_rows;
 mod logs;
 mod loop_account;
 mod loop_claims;
@@ -66,6 +69,9 @@ mod loop_driven;
 mod merge_input;
 mod merge_prompts;
 mod merge_records;
+mod merge_restart_edges;
+mod merge_restart_run;
+mod merge_restart_support;
 mod milestone_prompts;
 mod openspec_archive;
 mod openspec_archive_candidates;
@@ -88,6 +94,7 @@ mod pull_request_support;
 mod revert_commits;
 mod revert_refusals;
 mod review_checkout;
+mod run_notes;
 mod run_order_writes;
 mod run_progress;
 mod run_summary;
@@ -104,7 +111,7 @@ mod target_branch;
 mod write_check;
 
 use collaborators::{EveryKeyIsThere, EverythingIsThere, NoCli};
-use scripted_turn::{agent_form, read_git_state, Answer, Turn};
+use scripted_turn::{agent_form, execution, read_git_state, Answer, Turn};
 
 type Runtime = tauri::test::MockRuntime;
 
@@ -478,6 +485,8 @@ struct Seen {
     project_key: String,
     /// EAC-FR-43: the result contract the task named.
     result_contract: Option<crate::tools::agent_exec::protocol::ResultContract>,
+    /// GXD-FR-NCCQ: the question wait of the author desk the dispatch carried.
+    question_wait: Option<std::time::Duration>,
     /// GXD-FR-HAQW: what the turn's milestone items may name.
     addressable_ids: Vec<String>,
 }
@@ -676,6 +685,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
             exchange_run: request.exchange.as_ref().map(|scope| scope.run_id.clone()),
             project_key: project_key.to_string(),
             result_contract: request.task.result_contract,
+            question_wait: request.author_desk.as_ref().map(|desk| desk.question_wait()),
             addressable_ids: request.addressable_ids.clone(),
         });
 
@@ -714,6 +724,9 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
             if let Some(side_effect) = turn.side_effect.as_ref() {
                 side_effect();
             }
+            if let (Some(act), Some(desk)) = (turn.desk_act.as_ref(), request.author_desk.clone()) {
+                act(desk).await;
+            }
             // EAC-FR-32 / EAC-FR-34 / EAC-FR-VSNM: the executor reports what it
             // did through the sinks it was given. The live sink receives every
             // kind with its payload. The durable sink receives the safe kinds
@@ -744,6 +757,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                     channel,
                     kind,
                     summary: summary.to_string(),
+                    ..Default::default()
                 }) {
                     durable_failure = Some(failure);
                 }
@@ -779,7 +793,10 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
             let (outcome, result, escalation) = match turn.answer {
                 Answer::Unlaunchable(error) => return Err(error),
                 Answer::Process(process_outcome) => {
-                    return Ok(execution(process_outcome, None, turn.session));
+                    return Ok(AgentExecution {
+                        container_removed: !turn.leaves_container,
+                        ..execution(process_outcome, None, turn.session)
+                    });
                 }
                 Answer::Refused(reason) => {
                     return Ok(AgentExecution {
@@ -913,6 +930,7 @@ impl crate::graduation::driver::GraduationDispatch<Runtime> for ScriptedDispatch
                 session.vendor = turn.vendor.clone();
             }
             completed.duration_ms = turn.duration_ms;
+            completed.container_removed = !turn.leaves_container;
             Ok(completed)
         })
     }
@@ -935,36 +953,5 @@ fn object_of(value: serde_json::Value) -> Option<serde_json::Map<String, serde_j
     match value {
         serde_json::Value::Object(map) => Some(map),
         _ => None,
-    }
-}
-
-fn execution(
-    process_outcome: ProcessOutcome,
-    response: Option<AgentResponseEnvelope>,
-    session: Option<String>,
-) -> AgentExecution {
-    // A process that was stopped has no exit code, and one that exited with an
-    // error has a code other than zero, as the real executor reports them.
-    let exit_code = match process_outcome {
-        ProcessOutcome::NonZeroExit => Some(1),
-        ProcessOutcome::Timeout | ProcessOutcome::Cancelled | ProcessOutcome::Terminated => None,
-        _ => Some(0),
-    };
-    AgentExecution {
-        process_outcome,
-        exit_code,
-        response,
-        stdout: CapturedStream::default(),
-        stderr: CapturedStream::default(),
-        duration_ms: 0,
-        resume_unavailable: false,
-        refusal: None,
-        vendor_failure: None,
-        session: session.map(|id| SessionRef {
-            session_id: Some(id),
-            continuation_token: None,
-            vendor: None,
-        }),
-        container_removed: true,
     }
 }

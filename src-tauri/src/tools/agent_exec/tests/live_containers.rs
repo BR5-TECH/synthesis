@@ -39,7 +39,10 @@ impl DockerRuntime for WatchingRegistry {
         *self.live_at_run.lock().unwrap() = live_containers::production().names();
         self.inner.run(request)
     }
-    fn remove_container<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
+    fn remove_container<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<ContainerRemoval, RuntimeError>> {
         self.inner.remove_container(name)
     }
 }
@@ -61,6 +64,7 @@ fn a_container_is_live_while_its_run_is_in_flight() {
             stage_overrides: None,
             steering: None,
             permissions: None,
+            author_desk: None,
             exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
@@ -133,6 +137,7 @@ fn a_launch_after_the_exit_removal_starts_no_container() {
             stage_overrides: None,
             steering: None,
             permissions: None,
+            author_desk: None,
             exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,

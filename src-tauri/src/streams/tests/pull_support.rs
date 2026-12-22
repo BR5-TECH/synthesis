@@ -115,6 +115,8 @@ pub(super) fn pull_data(
         changed_paths: Vec::new(),
         unresolved_paths: unresolved.iter().map(|p| p.to_string()).collect(),
         conflicts: Vec::new(),
+        restarts: Vec::new(),
+        carried_commit: None,
         result: None,
         pull: Some(crate::graduation::PullMergeSubject {
             branch,

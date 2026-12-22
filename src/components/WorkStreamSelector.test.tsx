@@ -429,6 +429,18 @@ describe("deleting a stream (WSS-FR-UFZP)", () => {
     );
   });
 
+  it("WSS-FR-RWLB: the confirmation of a stream takes the focus to its own row, and not to the first row", async () => {
+    backend([summary({ id: "w0", name: "first" }), summary()]);
+    renderSelector();
+    await openMenu();
+    const row = await screen.findByTestId("stream-row-w1");
+    within(row).getByRole("button", { name: "Delete stream" }).focus();
+    await userEvent.keyboard("{Enter}");
+
+    await within(row).findByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(row.contains(document.activeElement)).toBe(true));
+  });
+
   it("WSS-FR-UFZP: Cancel on the unmerged warning removes nothing", async () => {
     backend([summary({}, { aheadOfBase: 2 })]);
     renderSelector();

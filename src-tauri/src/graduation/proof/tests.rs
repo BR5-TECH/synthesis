@@ -161,6 +161,8 @@ fn merge_data(pull: Option<PullMergeSubject>) -> GraduationMergeData {
         changed_paths: Vec::new(),
         unresolved_paths: Vec::new(),
         conflicts: Vec::new(),
+        restarts: Vec::new(),
+        carried_commit: None,
         result: None,
         pull,
         openspec_gate: false,

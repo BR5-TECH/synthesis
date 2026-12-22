@@ -1,6 +1,7 @@
-//! DIB-FR-RPGJ, DIB-FR-YWOK, DIB-FR-IJHY, DIB-FR-ECNU: `list_factory_inbox`
-//! and `"factory inbox changed"`. The sources are read from the machine, so
-//! the list answers with no network request beyond what the plan read needs.
+//! DIB-FR-RPGJ, DIB-FR-YWOK, DIB-FR-IJHY, DIB-FR-VUWC, DIB-FR-ECNU:
+//! `list_factory_inbox` and `"factory inbox changed"`. The sources are read
+//! from the machine, so the list answers with no network request beyond what
+//! the plan read needs.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, OnceLock};
@@ -8,81 +9,48 @@ use std::sync::{Mutex, OnceLock};
 use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
-use crate::factory::hld::analysis::{gaps, PlanView};
-use crate::factory::hld::index::read_index;
 use crate::factory::orchestrator::effects::FactoryEffects;
 use crate::factory::orchestrator::oplog::Op;
 use crate::factory::orchestrator::snapshot::Snapshot;
 use crate::factory::FactoryError;
-use crate::fs::RootFs;
-use crate::logging::LogBuffer;
-use crate::project::OpenProject as _;
+use crate::logging::{log_warn, Domain, LogBuffer, BUFFER};
 use crate::project_scope::events::EmitToProject as _;
 
-use super::model::{derive, GapFact, HunkFact, InboxInputs, InboxItem, PlanProposalFact};
+use super::adapters::{self, AdapterInputs};
+use super::assemble::{assemble, AdapterReport, Assembled, Reads};
+use super::model::{InboxInputs, InboxItem};
+use super::reads;
 
 /// DIB-FR-YWOK: `"factory inbox changed"`, payload `{ count }`.
 pub const FACTORY_INBOX_CHANGED: &str = "factory-inbox-changed";
+
+/// DIB-FR-VUWC: the message of the record of an adapter that did not read.
+pub const ADAPTER_FAILED: &str = "factory inbox adapter failed";
 
 #[derive(Clone, Serialize)]
 struct InboxChanged {
     count: usize,
 }
 
-/// DIB-FR-OSKZ: each plan proposal of the project that holds a waiting row.
-fn plan_proposals(store: &RootFs) -> Vec<PlanProposalFact> {
-    let Ok(dir) = crate::comments::map_proposals_dir(store) else { return Vec::new() };
-    let Ok(entries) = store.list_dir(&dir) else { return Vec::new() };
-    let mut out: Vec<PlanProposalFact> = entries
-        .into_iter()
-        .filter(|e| e.name.ends_with(".json"))
-        .filter_map(|e| store.read_text(dir.join(&e.name)).ok())
-        .filter_map(|text| serde_json::from_str::<crate::map_plan::MapPlanProposal>(&text).ok())
-        .filter(|p| p.rows.iter().any(|r| r.state == crate::map_plan::RowState::Waiting))
-        .map(|p| PlanProposalFact { id: p.id, created_at: p.created_at })
-        .collect();
-    out.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
-    out
-}
-
-/// DIB-FR-EIXK: the pending proposals to the HLD files, with the count of
-/// hunks that wait for a decision. DIB-FR-FSBB: each names the
-/// project-relative path of its HLD file, as the settings give it.
-fn hld_hunks(root: &RootFs, paths: &[String]) -> Vec<HunkFact> {
-    paths
-        .iter()
-        .filter_map(|path| crate::prompt_proposals::pending_for(root, path).map(|p| (path, p)))
-        .map(|(path, p)| HunkFact {
-            waiting: p.counts.pending + p.counts.discussing,
-            proposal_id: p.id,
-            path: path.clone(),
-            created_at: p.created_at,
+/// DIB-FR-RPGJ, DIB-FR-YAIQ: the inbox of the snapshot, and what each
+/// adapter did to make it.
+pub fn assembled_of<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Assembled {
+    let mut read = Reads::default();
+    let (hunks, gap) = read.timed(adapters::HLD, || reads::hld(snapshot)).unwrap_or_default();
+    let proposals =
+        read.timed(adapters::APPROVALS, || reads::plan_proposals(app)).unwrap_or_default();
+    let live = read
+        .timed(adapters::RUN_QUESTIONS, || reads::live_questions(app, snapshot))
+        .unwrap_or_default();
+    // DIB-FR-VUWC: the two adapters read the same run records, so a read that
+    // fails removes the items of both.
+    let entries = read
+        .timed_shared(&[adapters::FOLLOW_UPS, adapters::AGENT_NOTES], || {
+            reads::run_entries(app, snapshot)
         })
-        .collect()
-}
-
-/// DIB-FR-RPGJ: the inbox of the snapshot.
-pub fn inbox_of<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Vec<InboxItem> {
-    let (index, _) = read_index(&snapshot.root, &snapshot.settings);
-    let paths: Vec<String> =
-        index.files.iter().filter(|f| !f.missing).map(|f| f.path.clone()).collect();
-    let facts = crate::factory::orchestrator::facts::OrchestratorFacts::of(snapshot);
-    let found = gaps(
-        &index,
-        &PlanView { document: &snapshot.plan.document, states: &snapshot.plan.states },
-        &facts,
-    );
-    let gap = GapFact {
-        unplanned: found.unplanned,
-        changed: found.changed_since_planned.into_iter().map(|c| c.feature_id).collect(),
-    };
-    let proposals = app
-        .open_project_state()
-        .and_then(|p| p.require_store().ok())
-        .map(|store| plan_proposals(&store))
         .unwrap_or_default();
     let now = crate::notes::now_rfc3339();
-    derive(&InboxInputs {
+    let inputs = InboxInputs {
         document: &snapshot.plan.document,
         items: &snapshot.view.items,
         store: &snapshot.store,
@@ -90,19 +58,42 @@ pub fn inbox_of<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Vec<Inbo
         pause: snapshot.store.pause.as_ref(),
         reached: &snapshot.reached,
         plan_proposals: &proposals,
-        hunks: &hld_hunks(&snapshot.root, &paths),
+        hunks: &hunks,
         gaps: &gap,
         queue_proposals: &snapshot.store.queue_proposals,
         now: &now,
-    })
+    };
+    assemble(&AdapterInputs { base: &inputs, live_questions: &live, run_entries: &entries }, &read)
 }
 
-/// DIB-FR-IJHY: the count of items of each kind.
-fn counts(items: &[InboxItem]) -> BTreeMap<String, serde_json::Value> {
+/// DIB-FR-RPGJ: the inbox of the snapshot.
+pub fn inbox_of<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Vec<InboxItem> {
+    assembled_of(app, snapshot).items
+}
+
+/// DIB-FR-VUWC: the fields of the record of one adapter that did not read.
+/// They name the adapter and the error kind, and no item.
+fn fault_fields(report: &AdapterReport) -> Option<crate::logging::Fields> {
+    let kind = report.fault?;
+    Some(crate::log_fields! { "adapter" => report.name, "error_kind" => kind })
+}
+
+/// DIB-FR-IJHY: the prefix of the field of the duration of one adapter.
+pub const ADAPTER_MS_PREFIX: &str = "ms_";
+
+/// DIB-FR-IJHY: the count of items of each kind, the count of all items, and
+/// the duration of each adapter.
+fn counts(assembled: &Assembled) -> BTreeMap<String, serde_json::Value> {
     let mut map: BTreeMap<String, serde_json::Value> = BTreeMap::new();
-    for item in items {
+    for item in &assembled.items {
         let entry = map.entry(item.kind.as_str().to_string()).or_insert(0.into());
         *entry = (entry.as_u64().unwrap_or(0) + 1).into();
+    }
+    map.insert("items".into(), assembled.items.len().into());
+    // LGC-FR-04: the fields are flat, so each adapter has a field of its own.
+    for report in &assembled.reports {
+        let ms = report.duration.as_millis() as u64;
+        map.insert(format!("{ADAPTER_MS_PREFIX}{}", report.name), ms.into());
     }
     map
 }
@@ -115,23 +106,31 @@ pub fn list_impl<R: Runtime>(
 ) -> Result<Vec<InboxItem>, FactoryError> {
     let op = Op::start(app, buffer, "list_factory_inbox");
     let snapshot = Snapshot::take(app, effects).map_err(|e| op.refuse(e))?;
-    let items = inbox_of(app, &snapshot);
-    let mut fields = counts(&items);
-    fields.insert("items".into(), items.len().into());
-    op.done(fields);
-    Ok(items)
+    let assembled = assembled_of(app, &snapshot);
+    for fields in assembled.reports.iter().filter_map(fault_fields) {
+        op.note(ADAPTER_FAILED, fields);
+    }
+    op.done(counts(&assembled));
+    Ok(assembled.items)
 }
 
 /// What one item says for DIB-FR-YWOK: its id, its items, its run, its
-/// title, and its count. The instant of an item that waits since the call is
-/// not part of it.
-type Entry = (String, Vec<String>, Option<String>, String, usize);
+/// title, its count, and the end of its live wait. The instant of an item
+/// that waits since the call is not part of it.
+type Entry = (String, Vec<String>, Option<String>, String, usize, Option<String>);
 
 fn signature(items: &[InboxItem]) -> Vec<Entry> {
     items
         .iter()
         .map(|i| {
-            (i.id.clone(), i.item_ids.clone(), i.run_id.clone(), i.title.clone(), i.waiting_count)
+            (
+                i.id.clone(),
+                i.item_ids.clone(),
+                i.run_id.clone(),
+                i.title.clone(),
+                i.waiting_count,
+                i.live_until.clone(),
+            )
         })
         .collect()
 }
@@ -141,7 +140,11 @@ fn signature(items: &[InboxItem]) -> Vec<Entry> {
 pub fn emit_if_changed<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> bool {
     type Last = Mutex<HashMap<String, Vec<Entry>>>;
     static LAST: OnceLock<Last> = OnceLock::new();
-    let items = inbox_of(app, snapshot);
+    let assembled = assembled_of(app, snapshot);
+    for fields in assembled.reports.iter().filter_map(fault_fields) {
+        log_warn(app, &BUFFER, &[Domain::Backend], ADAPTER_FAILED, fields);
+    }
+    let items = assembled.items;
     let now = signature(&items);
     let changed = {
         let mut map = LAST

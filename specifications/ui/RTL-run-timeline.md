@@ -3,12 +3,12 @@
 **Spec code:** `RTL`
 
 ## Intent
-The part of the run region that shows how one pass of an implementation run leads to the next. A **pass strip** gives the whole budget at a glance. The **timeline** under it opens the current pass into its steps and shows its review as the review works. The **findings ledger** beside it says where each review finding stands, from the review that raised it to the review that found it fixed. In a pull run, a **conflicts ledger** does the same for the paths that Git could not merge. The author reads one account of the run in the Runs panel (per `GRU-graduation-runs.md`) and in the Factory run tab (per `FRT-factory-run-tab.md`). Out of scope: the state and the actions of a run, the answers to its questions, the logs, and the wording of a stop, which other specs own; and a PR summary run, which has no pass.
+The part of the run region that shows how one pass of an implementation run leads to the next. A **pass strip** gives the passes of the run, and what is left of its budget, at a glance. The **timeline** under it opens the current pass into its steps and shows its review as the review works. The **findings ledger** beside it says where each review finding stands, from the review that raised it to the review that found it fixed. In a pull run, a **conflicts ledger** does the same for the paths that Git could not merge. The author reads one account of the run in the Runs panel (per `GRU-graduation-runs.md`) and in the Factory run tab (per `FRT-factory-run-tab.md`). Out of scope: the state and the actions of a run, the answers to its questions, the logs, and the wording of a stop, which other specs own; and a PR summary run, which has no pass.
 
 ## Functional requirements
 
 ### The whole
-1. **RTL-FR-GIHW** The run region of every run but a PR summary run holds the pass strip at its full width. Under it, the timeline stands beside a side column with the conflicts ledger, the findings ledger, the path lists, and the Escalations log, in this order. A part with nothing to show takes no space.
+1. **RTL-FR-GIHW** The run region of every run but a PR summary run holds the pass strip at its full width. Under it, the timeline stands beside a side column with the conflicts ledger, the findings ledger, the path lists, the line of an open question, and the Escalations log, in this order. A part with nothing to show takes no space.
 2. **RTL-FR-YTEV** The timeline takes the width that the side column leaves, and at least 600px. The side column takes at least 340px. Where the region cannot hold both, the side column goes below the timeline.
 3. **RTL-FR-JGVW** A run whose observability record is at a version this build does not recognise shows no strip, no timeline, and no findings ledger. Everything else about the run still renders (per `GRU-graduation-runs.md` GRU-FR-CKOB).
 4. **RTL-FR-RLOW** The user-visible text of these parts says **step** for a milestone and for an item of `../tools/MLT-milestone-tool.md`.
@@ -22,7 +22,9 @@ The part of the run region that shows how one pass of an implementation run lead
 9. **RTL-FR-AALI** The end of a run has the `done` label of the same stage labels. A pull run ends as **Pulled**, or as **Updated** where its source is the default branch. A run that ended without its result reads the label of those stage labels for it, and a pull run reads **Not pulled** or **Not updated**. Where the label is **Done**, a run that failed or was discarded reads **Ended**.
 
 ### Pass strip
-10. **RTL-FR-OREM** The pass strip shows one box for each pass of the run's budget window, from its floor to its limit, and always the pass the run is on. For a run that has ended, it shows no pass after the last one that the run made. Before the first dispatch it shows one box for pass 1. The last pass of a window of two or more says that it is the last.
+10. **RTL-FR-OREM** The pass strip shows one box for each pass from the floor of the run's budget window to the pass the run is on, and always that pass. It shows no box for a later pass. Before the first dispatch it shows one box for pass 1. The last pass of a window of two or more says that it is the last.
+    - *Why:* A pass that the run may never make is no part of the run, so it has no box.
+11. **RTL-FR-GVKW** After the pass boxes, the strip states in words how many passes the budget still holds after the pass the run is on, for example "3 passes left". It states nothing where none is left, before the first dispatch, after a `ready` review or an advisory end, and for a run that has ended.
 11. **RTL-FR-FDNN** After the passes, the strip shows a **Proof** box where the run's proof step is not off, and one end box. The end box has the label of RTL-FR-AALI. A host can give a **Merge** box in its place for a run that is not a pull run and that did not end as failed or discarded (per `FRT-factory-run-tab.md` FRT-FR-KFTA).
 12. **RTL-FR-FZHV** The box of a pass that has started shows the pass number, its duration, a bar with a work part and a review part, and one line under the bar. A pass that has not started, a proof, and an end that is not reached are dashed boxes with no bar.
 13. **RTL-FR-FWCT** The work part of the bar is complete where the work turn ended, live while it works, and stopped where the run stopped in it. While the pass is the current one and its steps are known, that part is divided by the done, the active, and the waiting steps.
@@ -47,15 +49,15 @@ The part of the run region that shows how one pass of an implementation run lead
 28. **RTL-FR-PDYN** The work of a pass that started with open findings names them in one line: the ID and the severity of each. They are the findings that the latest review before it left open.
 29. **RTL-FR-GJOL** A milestone shows its state, its title, the ID of each finding and conflict that its items address, once each in ID order, and its step count where it has items. A milestone whose items are all done or skipped is folded, and the author can open it.
 30. **RTL-FR-QHCK** An item shows its state, its title, and the IDs it addresses. An active item, and an active milestone with no active item, shows how long it has been active, in whole minutes, with "under 1 min" below one minute.
-31. **RTL-FR-MQEN** The states of a step are **waiting**, **active**, **done**, and **skipped**. Where the turn has ended, a step that was active reads **not finished**, and a step that was waiting reads **not started**.
+31. **RTL-FR-MQEN** The states of a step are **waiting**, **active**, **done**, and **skipped**. Where the turn has ended, a step that was active reads **not finished**, and a step that was waiting reads **not started**. The step at the anchor of a question is the exception (RTL-FR-NXED).
 32. **RTL-FR-UHIU** In a list of more than 8 milestones, the leading done and skipped ones fold into one row: "N done", or "N done or skipped" where one is skipped. The row is a control that opens and closes them, and it stays as set while the run stays selected.
-33. **RTL-FR-BEPU** While the current turn works, its **now line** stands under its first active item, else under its first active milestone, else under the title of its phase. The text of the line is that of `GRU-graduation-runs.md` GRU-FR-NPQY.
+33. **RTL-FR-BEPU** While the current turn works and no question of it waits, its **now line** stands under its first active item, else under its first active milestone, else under the title of its phase. The text of the line is that of `GRU-graduation-runs.md` GRU-FR-NPQY.
 34. **RTL-FR-EUKG** From revision 2 on, the work states the revision of its steps and the `plan_change` that made it. A step whose title is not in the revision before has the mark "new in revision N". A step of the revision before that is gone shows once, struck, with "dropped in revision N".
 35. **RTL-FR-MMTM** The marks of RTL-FR-EUKG compare the newest snapshot with the newest one of an earlier revision among the 20 newest snapshots of the turn. Where none of them is of an earlier revision, no step has a mark.
 36. **RTL-FR-DARU** The work of the current pass of an apply run also shows the task sentence and the check state of `GRU-graduation-runs.md` GRU-FR-PXCW and GRU-FR-HZLV.
 
 ### The review of a pass
-37. **RTL-FR-UUFI** A review that has not started states how many open findings it re-checks and that it then reads the rest of the work. One that ended without a verdict says so.
+37. **RTL-FR-UUFI** A review that has not started states how many open findings it re-checks and that it then reads the rest of the work. One that ended without a verdict says so. One that asked the author shows the steps of its turn.
 38. **RTL-FR-OSCH** A review that works shows one row for each finding that was open when it started: its ID, its description on one line, and **waiting**, **checking**, or **checked**, from the item of the review turn that addresses it. No row says that a finding is resolved.
     - *Why:* The verdict is one answer at the end of the turn, so nothing is known of a result before it.
 39. **RTL-FR-HPTU** Under those rows, a review that works shows the other steps of its turn as RTL-FR-GJOL does, and a box that says that the verdict is pending and what each verdict leads to. It shows no new finding.
@@ -76,20 +78,28 @@ The part of the run region that shows how one pass of an implementation run lead
 50. **RTL-FR-XUCR** The state of a conflict is **settling**, **settled**, or **in plan** by the rules of RTL-FR-FZZP over the work turn of the current pass, and **unresolved** where no item of pass 1 addresses it. In a later pass, it shows no state. After a `ready` review it is **reviewed**. Until then, the ledger says that the agent reports these states.
 
 ### Reads
-51. **RTL-FR-OWMG** The steps of a turn are read as the newest `milestone` record of its phase and pass, through `read_graduation_logs` with `kinds` set to `milestone` and `limit` set to 1. Those of the current pass are read when the run is selected, when its state, phase, or pass changes, and, for the turn that works, on an append event of GRU-FR-QKSY of `GRU-graduation-runs.md`.
+51. **RTL-FR-OWMG** The steps of a turn are read as the newest `milestone` record of its phase and pass, through `read_graduation_logs` with `kinds` set to `milestone` and `limit` set to 1. Those of the work turn of the current pass, and of its review turn while that works or its question waits, are read when the run is selected, when its state, phase, or pass changes, and, for the turn that works, on an append event of GRU-FR-QKSY of `GRU-graduation-runs.md`.
 52. **RTL-FR-WLNG** The snapshots of RTL-FR-MMTM are one more read with `limit` set to 20, made when the revision of the shown steps changes. The steps of an earlier pass are read when the author opens it, and are kept while the run stays selected.
 53. **RTL-FR-COWN** A summary that does not read as a milestone snapshot is ignored and is never an error. A read that fails leaves the view as it was, and a read that returns what is shown changes nothing on screen.
 54. **RTL-FR-ATYO** The findings and their states are read from the run record alone. No finding is read from a log.
-55. **RTL-FR-QAMA** The times of these parts advance once a minute without a read, only while a turn of the selected run works.
+55. **RTL-FR-QAMA** The times of these parts advance once a minute without a read, only while a turn of the selected run works or its question waits.
 56. **RTL-FR-DMRK** When the selection moves to another run, nothing that these parts drew for the run before stays, however often it moves and however many records the activity stream appends.
 57. **RTL-FR-STKO** Opening a pass and a read that fails are `DEBUG` log records with the run id, the phase, and the pass. No record holds a title, a finding, or an ID of one.
 
+### The question of a run
+58. **RTL-FR-HJEI** A run that waits for an answer, at rest or while its turn still runs (per `GRU-graduation-runs.md` GRU-FR-TWVA), shows the answering surface of `GEA-graduation-escalation-answering.md` in the timeline, in one card at the **anchor** of the question, and at no other place of the region. The anchor is the first active item of the newest snapshot of the turn that asked, else its first active milestone, else the phase of that turn.
+    - *Why:* The step that the agent worked on is most of the context of its question.
+59. **RTL-FR-NXED** The step at the anchor has the question mark in the place of its own mark, and reads "asked here" with the time since the question. With no such step, the phase states that time. Every other step keeps the state of RTL-FR-MQEN, so a turn that has ended shows none as active.
+60. **RTL-FR-WUSB** The milestone that holds the anchor stays open, so no fold hides the card. What a host adds to the answering surface stands in the card, under it. From the moment the author enters the card, it stays where it is until the question goes, so no read takes the focus or a sent answer from it.
+61. **RTL-FR-NKIR** While a question waits, one line above the Escalations log shows the first question and the count of the others. It is a control that brings the card into view. The box of the strip whose phase asked does the same.
+62. **RTL-FR-THRT** After an accepted answer, the card and the line go, and the answer is in the Escalations log.
+
 ## Wireframes
 ```
-┌ Pass 1 ──── 14 min ┐ ┌ Pass 2 ───── 9 min ┐ ┌ Pass 3 · last ┄┄┄┄┄┐ ┌ Done ┄┄┄┄┄┄┐
-│ ━━━━━━━━━━━ ━━━━━  │ │ ━━━━ ━━ ┄┄┄ ┄┄┄┄┄  │ ┆ if the review     ┆ ┆ after a    ┆
-│ work done  4 findings│ │ work 4/15     next │ ┆ asks again        ┆ ┆ ready      ┆
-└────────────────────┘ └────────────────────┘ └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘ └┄┄┄┄┄┄┄┄┄┄┄┄┘
+┌ Pass 1 ────── 14 min ┐ ┌ Pass 2 ───── 9 min ┐               ┌ Done ┄┄┄┄┄┄┐
+│ ━━━━━━━━━━━ ━━━━━    │ │ ━━━━ ━━ ┄┄┄ ┄┄┄┄┄  │  1 pass left  ┆ after a    ┆
+│ work done 4 findings │ │ work 4/15     next │               ┆ ready      ┆
+└──────────────────────┘ └────────────────────┘               └┄┄┄┄┄┄┄┄┄┄┄┄┘
 ┌ Passes and steps ───────────────────────────────┐ ┌ Findings ── 4 from 1 review ┐
 │ ✓ Queued                                  [Log] │ │ ━━━━━━ ━━ ━━━━━━━━          │
 │ ↻ Pass 1  asked for a revision           14 min │ │ 1 fixing · 3 in plan        │
@@ -130,6 +140,20 @@ The part of the run region that shows how one pass of an implementation run lead
 │   ┌ R2.1  The gate runs twice  major   gate.ts ┐│
 │   │ Correction: Call the gate once.            ││
 │   └────────────────────────────────────────────┘│
+```
+```
+│ ◇ Pass 2 · work   waiting for you         [Log] │
+│   ✓ Read the project rules                  3/3 │
+│   ‖ Add the identity blocker     R1.1       1/3 │
+│     ✓ Add it to the blocker list   R1.1         │
+│     ◇ Describe the gate   R1.1  asked here 3 min│
+│     ┌──────────────────────────────────────────┐│
+│     │ Work turn            Question 1 of 1     ││
+│     │ Should a run with no identity fail?      ││
+│     │ ( ) Fail when queued                     ││
+│     │ ( ) Wait in the queue           [Submit] ││
+│     └──────────────────────────────────────────┘│
+│     ○ Add the scenarios             not started │
 ```
 - Layout notes: the timeline and each ledger are cards on the canvas tone with a one-pixel edge, and the strip boxes have the same edge. The boxes of the strip share the width and wrap where they do not fit. Marks sit in one column, and the line that joins them is one pixel. An item is indented under its milestone. Nothing scrolls sideways at any width. All colours and sizes are tokens of the design system, in both themes.
 

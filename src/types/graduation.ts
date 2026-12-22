@@ -50,6 +50,7 @@ export const TERMINAL_RUN_STATES: readonly GraduationRunState[] = [
  * GRD-FR-BNTC: the states in which a run holds its queue. A run holds it from
  * its first dispatch until it is completed or discarded, so a run at rest holds
  * it as a run at work does, and a failed run holds it until it is discarded.
+ * `holdsItsQueue` names the kinds of run that a failure frees.
  */
 export const QUEUE_HOLDING_STATES: readonly GraduationRunState[] = [
   "working",
@@ -111,12 +112,27 @@ export interface EscalationAnswerInput {
   note?: string;
 }
 
+/**
+ * ESU-FR-PPLP: how the agent raised an escalation. `envelope` is the
+ * `escalation_required` answer of a turn, `result` is the `escalate_to_user`
+ * field of a review result, and `tool` is a call of the served escalation
+ * tool while the turn runs.
+ */
+export type GraduationEscalationRoute = "envelope" | "result" | "tool";
+
 /** GXD-FR-HGSU: what a run in `awaiting_author` is waiting for. */
 export interface GraduationEscalation {
   reason: string;
   questions: GraduationEscalationQuestion[];
   origin: GraduationEscalationOrigin;
   raisedAt: string;
+  /** How the agent raised it. Absent means `envelope`. */
+  route?: GraduationEscalationRoute;
+  /**
+   * GXD-FR-QPXW / GXD-FR-SDJY: RFC 3339 UTC. The instant at which the wait of
+   * a tool-form escalation ends. Present only while the agent's call waits.
+   */
+  liveUntil?: string;
 }
 
 /** GRL-FR-VIAT: how serious a finding is. */
@@ -499,13 +515,27 @@ export interface GraduationMergeConflict {
 export interface GraduationMergeResult {
   /**
    * Whether the result was left uncommitted, committed, or — for a pull run's
-   * rebase — replayed onto the upstream (GRD-FR-PRBZ).
+   * rebase — replayed onto the upstream (GRD-FR-PRBZ). `already_merged` is a
+   * run whose base branch got the stream some other way (GRD-FR-YQXE).
    */
-  published: "uncommitted" | "commit" | "rebased";
+  published: "uncommitted" | "commit" | "rebased" | "already_merged";
   /** The merge commit, where the publication committed, or the rebased tip. */
   commit?: string | null;
   /** Project-relative. */
   mergedPaths: string[];
+}
+
+/** GRD-FR-SQXC: one restart of the merge on the tips that stood then. */
+export interface GraduationMergeRestart {
+  at: string;
+  /** The pass that follows the restart. */
+  pass: number;
+  previousBaseTip: string;
+  previousStreamTip: string;
+  baseTip: string;
+  streamTip: string;
+  /** Project-relative: the paths that lost the work of the run. */
+  redoPaths: string[];
 }
 
 /**
@@ -530,6 +560,8 @@ export interface GraduationMergeData {
   /** The paths Git could not merge. */
   unresolvedPaths: string[];
   conflicts: GraduationMergeConflict[];
+  /** GRD-FR-SQXC: oldest first. A record without the field reads as none. */
+  restarts?: GraduationMergeRestart[];
   /** Written when the merge is applied (GRD-FR-AQNW). */
   result?: GraduationMergeResult | null;
   /** GRD-FR-PLSB: present on a pull run alone. */
@@ -630,6 +662,12 @@ export interface LiveTurn {
   backend: LiveBackend;
   /** RSG-FR-CHUQ: true while the turn can take steering. */
   steerable: boolean;
+  /**
+   * GXD-FR-IOWL / RSG-FR-MOJT: `prompt` for a protocol agent backend, and
+   * `on_read` for a CLI whose agent reads the messages at its next tool call.
+   * A record of an earlier version holds none, which reads as `prompt`.
+   */
+  delivery?: "prompt" | "on_read";
 }
 
 /** GXD-FR-PQRM: one option of a pending permission, in the agent's order. */
@@ -668,6 +706,56 @@ export interface SteeringEntry {
   pass: number;
   submittedAt: string;
   deliveredAt?: string | null;
+}
+
+/** RNF contract surface: the level of an agent note. */
+export type AgentNoteLevel = "info" | "warning";
+
+/** RNF-FR-SNBO: the states of an agent note. */
+export type AgentNoteState = "new" | "acknowledged";
+
+/** RNF contract surface: `AgentNote`, one note of a run agent (RNF-FR-MJFJ). */
+export interface AgentNote {
+  /** RNF-FR-HNES: `n1`, `n2`, … */
+  id: string;
+  level: AgentNoteLevel;
+  /** Text of an agent. Every surface renders it as escaped text. */
+  text: string;
+  turnKind: string;
+  pass: number;
+  /** RFC 3339 UTC. */
+  at: string;
+  state: AgentNoteState;
+  acknowledgedAt?: string | null;
+}
+
+/** RNF contract surface: the kind of a follow-up. */
+export type FollowUpKind = "task" | "defect";
+
+/** RNF-FR-DWOT: the states of a follow-up. */
+export type FollowUpState = "proposed" | "accepted" | "dismissed";
+
+/** RNF contract surface: `FollowUpDecision`. */
+export type FollowUpDecision = "accept" | "dismiss";
+
+/** RNF contract surface: `FollowUp`, one follow-up a run agent proposes (RNF-FR-MJFJ). */
+export interface FollowUp {
+  /** RNF-FR-HNES: `f1`, `f2`, … */
+  id: string;
+  kind: FollowUpKind;
+  title: string;
+  description: string;
+  reason: string;
+  turnKind: string;
+  pass: number;
+  /** RFC 3339 UTC. */
+  at: string;
+  state: FollowUpState;
+  decidedAt?: string | null;
+  /** RNF-FR-OBWT: the draft that the accept created. */
+  draftId?: string | null;
+  /** RNF-FR-GWOJ: the feature that the draft is a change request of. */
+  changeRequestFeatureId?: string | null;
 }
 
 export interface GraduationRun {
@@ -749,6 +837,13 @@ export interface GraduationRun {
   liveTurn?: LiveTurn | null;
   /** GRD-FR-AZER: the permission requests that wait for the author. */
   pendingPermissions?: PendingPermission[];
+  /**
+   * RNF-FR-HEJN: the notes of the run agents, in the order of arrival. The
+   * backend always sends the list; an older fixture can leave it out.
+   */
+  agentNotes?: AgentNote[];
+  /** RNF-FR-HEJN: the follow-ups of the run agents, in the order of arrival. */
+  followUps?: FollowUp[];
   createdAt: string;
   updatedAt: string;
 }

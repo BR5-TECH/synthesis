@@ -218,6 +218,14 @@ pub fn record_escalation<R: tauri::Runtime>(
         origin,
         raised_at: crate::notes::now_rfc3339(),
         resume,
+        // ESU-FR-KQQR: a Review turn escalates through its result, every other
+        // turn through its envelope.
+        route: if origin == GraduationEscalationOrigin::Review {
+            GraduationEscalationRoute::Result
+        } else {
+            GraduationEscalationRoute::Envelope
+        },
+        live_until: None,
     });
     // A caller that goes on after a failed save still has it logged.
     save_run_logged(app, run, "record_escalation")

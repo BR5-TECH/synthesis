@@ -26,6 +26,7 @@ mod git;
 mod lookup;
 mod merge;
 mod merge_apply;
+mod merge_carry;
 mod merge_snapshot;
 mod pull_apply;
 mod pull_reconcile;
@@ -48,6 +49,7 @@ pub use conflict_types::{StreamMergeConflict, StreamMergeDecision, SEMANTIC_REBA
 pub use default_update::{read_default_branch_update, update_from_default_branch_blocking};
 pub use lookup::{live_streams, stream_at_path, stream_by_id, stream_on_branch};
 pub use merge_apply::{merge_tips_moved, MergeApplied, MergeApplyFailure};
+pub use merge_carry::{restart_merge, CarriedMerge, MergeRestartFailure, MergeRestarted};
 pub(crate) use merge_snapshot::{has_ref as has_snapshot_ref, release_ref as release_snapshot_ref};
 pub use pull_apply::apply_pull_run;
 pub use pull_reconcile::{begin_pull, reconcile_pull_blocking};
@@ -95,8 +97,8 @@ pub const ERR_MERGE_IN_PROGRESS: &str = "merge_in_progress";
 /// path that is a file on one side and a directory on the other. The merge is
 /// refused at the check, and nothing is written.
 pub const ERR_UNSUPPORTED_CONFLICT: &str = "unsupported_conflict";
-/// A merge run's pinned tip is not the tip of its branch any more. The run does
-/// not resume and does not apply, and nothing was written.
+/// GRD-FR-LXXH: a branch of a merge run moved and can no longer be read, so the
+/// merge cannot restart on it. Nothing was written.
 pub const ERR_MERGE_BRANCH_MOVED: &str = "merge_branch_moved";
 /// GRB-FR-YPEX: the bundle a semantic turn reads could not be written.
 pub const ERR_ARTIFACT_GENERATION_FAILED: &str = "artifact_generation_failed";
@@ -373,6 +375,38 @@ pub fn release_stream<R: tauri::Runtime>(
     }
     stream.busy_run_id = None;
     store::write_stream(&fs, &store, &stream)
+}
+
+/// GRD-FR-XAUK: release each stream that names one of `run_ids` as its holder.
+/// Answers how many streams were released.
+pub fn release_streams_of<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_ids: &std::collections::BTreeSet<&str>,
+) -> usize {
+    if run_ids.is_empty() {
+        return 0;
+    }
+    let mut released = 0;
+    for stream in live_streams(app) {
+        let Some(run_id) = stream.busy_run_id.as_deref().filter(|id| run_ids.contains(id)) else {
+            continue;
+        };
+        match release_stream(app, &stream.id, run_id) {
+            Ok(()) => released += 1,
+            Err(reason) => crate::logging::log_warn(
+                app,
+                &crate::logging::BUFFER,
+                &[crate::logging::Domain::Backend],
+                "work stream could not be released from an ended run",
+                crate::log_fields! {
+                    "stream_id" => stream.id.clone(),
+                    "run_id" => run_id.to_string(),
+                    "reason" => reason,
+                },
+            ),
+        }
+    }
+    released
 }
 
 /// RPR-FR-LXUO, WKS-FR-IJNP: write the newest pull request of a stream's runs

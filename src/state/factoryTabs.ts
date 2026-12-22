@@ -16,7 +16,7 @@ import type { FactoryDiscussionTarget, FactoryTabTarget } from "../types";
 import { openBatchDecision } from "./batchDecision";
 import { setComposerBody } from "./discussionSession";
 import { requestPendingFocus } from "./discussionFocus";
-import { routeFactory, type FactoryRoute, type FactoryRouteTargets } from "./factoryRoutes";
+import { routeFactory, type FactoryRoute, type FactoryRouteTargets, type RunTabView } from "./factoryRoutes";
 import { featureOf, loadFactoryPlan } from "./factoryPlan";
 import { requestTabView } from "./factoryTabRequests";
 import { requestQueueProposalFocus } from "./queueProposalFocus";
@@ -154,7 +154,7 @@ export function factoryTabRoutes(
     openRoadmap: (itemId) => void openRoadmapProposal(itemId),
     openPlanFeature: (itemId) => openFactoryTab({ kind: "plan_feature", itemId }),
     openChangeRequest: (itemId) => void openChangeRequestTab(itemId),
-    openRunTab: (runId, view) => openRunTab(runId, view),
+    openRunTab: (runId, view, entry) => openRunTab(runId, view, entry),
     openBatch: (itemIds) => openBatchDecision(itemIds),
     openMerge: (itemId) => openFactoryTab({ kind: "merge", itemId }),
     openReconcile: () => openFactoryTab({ kind: "reconcile" }),
@@ -191,11 +191,21 @@ export function openFeatureChangeRequests(featureId: string, rowId: string | nul
   openFactoryTab(target);
 }
 
-/** FRT-FR-RMCU: open the run tab of one run, or focus the open one, on one view. */
-export function openRunTab(runId: string, view: "question" | "failure" | "cost_gate" | "run" = "run"): void {
+/**
+ * FRT-FR-RMCU: open the run tab of one run, or focus the open one, on one view.
+ * INB-FR-XMNU: an `entry` names a note or a follow-up that the tab brings into view.
+ */
+export function openRunTab(runId: string, view: RunTabView = "run", entry?: string): void {
   const target: FactoryTabTarget = { kind: "run", runId };
-  requestTabView(factoryTabId(target), view);
+  const tabId = factoryTabId(target);
+  if (entry) requestTabView(runEntryRequestId(tabId), entry);
+  requestTabView(tabId, view);
   openFactoryTab(target);
+}
+
+/** INB-FR-XMNU: the request id that carries the entry a run tab brings into view. */
+export function runEntryRequestId(tabId: string): string {
+  return `${tabId}#entry`;
 }
 /** FDS-FR-WLNJ: the target of the roadmap discussion of a subject. */
 export function roadmapTarget(subject: string | null): FactoryDiscussionTarget {

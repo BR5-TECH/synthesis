@@ -114,7 +114,7 @@ struct Observed {
 }
 
 /// The events of the steering log.
-fn collect_events(fx: &Fixture) -> Arc<Mutex<Vec<serde_json::Value>>> {
+pub(super) fn collect_events(fx: &Fixture) -> Arc<Mutex<Vec<serde_json::Value>>> {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let sink = seen.clone();
     fx.app.listen(GRADUATION_STEERING_CHANGED, move |event| {
@@ -171,6 +171,7 @@ fn a_live_protocol_turn_keeps_a_steering_log() {
                 turn_kind: "review".into(),
                 backend: LiveBackend::Cli { vendor: "claude_code".into() },
                 steerable: false,
+                delivery: Default::default(),
             },
         );
         seen.lock().unwrap().review_refusal =

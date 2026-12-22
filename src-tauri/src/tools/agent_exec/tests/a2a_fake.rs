@@ -366,6 +366,7 @@ pub(super) fn run_a2a(
         stage_overrides: None,
         steering: None,
         permissions: None,
+        author_desk: None,
         exchange: Some(a2a_scope(f)),
         sandbox_scope: None,
         turn_kind: TurnKind::Work,

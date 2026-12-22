@@ -54,14 +54,16 @@ fn the_git_writes_run_the_check() {
     assert!(!fetch.contains("write_guard"), "a fetch runs no check");
 }
 
-// DRS-FR-TMZX, DCP-FR-WGBN: a write into the synthesis root runs no main branch
-// write check, in any command of the drafts or of the draft proposals.
+// DRS-FR-TMZX, DCP-FR-WGBN, RNF-FR-OBWT: a write into the synthesis root runs no
+// main branch write check, in any command of the drafts or of the draft
+// proposals, or in the accept of a follow-up of a run.
 #[test]
 fn no_draft_write_runs_the_check() {
     for source in [
         include_str!("../../drafts/commands.rs"),
         include_str!("../../draft_proposals/commands.rs"),
         include_str!("../../new_draft_proposals/commands.rs"),
+        include_str!("../../graduation/run_notes_commands.rs"),
     ] {
         for check in
             ["require_active_branch_write", "require_project_branch_write", "require_draft_write"]

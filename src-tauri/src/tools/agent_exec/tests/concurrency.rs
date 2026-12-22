@@ -88,6 +88,7 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
                     stage_overrides: None,
                     steering: None,
                     permissions: None,
+                    author_desk: None,
                     exchange: None,
                     sandbox_scope: None,
                     turn_kind: super::super::TurnKind::Work,
@@ -108,6 +109,7 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
                     stage_overrides: None,
                     steering: None,
                     permissions: None,
+                    author_desk: None,
                     exchange: None,
                     sandbox_scope: None,
                     turn_kind: super::super::TurnKind::Work,
@@ -175,6 +177,7 @@ fn concurrent_requests_cannot_cross_contaminate() {
                     stage_overrides: None,
                     steering: None,
                     permissions: None,
+                    author_desk: None,
                     exchange: None,
                     sandbox_scope: None,
                     turn_kind: super::super::TurnKind::Work,
@@ -195,6 +198,7 @@ fn concurrent_requests_cannot_cross_contaminate() {
                     stage_overrides: None,
                     steering: None,
                     permissions: None,
+                    author_desk: None,
                     exchange: None,
                     sandbox_scope: None,
                     turn_kind: super::super::TurnKind::Work,
@@ -547,6 +551,7 @@ fn every_parameter_is_a_descriptor_or_a_named_constant() {
     ] {
         for flag in [
             "--rm",
+            "--init",
             "--interactive",
             "--name",
             "--network",
@@ -756,6 +761,7 @@ fn codexs_two_vectors_are_the_ordered_sequences_cdx_defines() {
         result_contract: Some(ResultContract::WorkResult),
         milestone_reminder: true,
         served_tools_url: None,
+        served_tool_timeout_ms: None,
     });
     for forbidden in [
         "--sandbox",

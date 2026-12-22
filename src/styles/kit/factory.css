@@ -88,9 +88,13 @@
 .fac-inbox__row[data-selected="true"] { background: var(--bg-hover); box-shadow: var(--shadow-focus); }
 .fac-inbox__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .fac-inbox__meta {
+  display: flex; min-width: 0;
   font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  white-space: pre;
 }
+.fac-inbox__meta-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* INB-FR-FBQS: the wait of the agent is cut last, never first. */
+.fac-inbox__meta-wait { flex: none; }
 .fac-inbox__more {
   align-self: flex-start;
   padding: 4px 8px; border: 0; background: none;

@@ -206,7 +206,9 @@ export type InboxKind =
   | "hld_hunk"
   | "queue_proposal"
   | "merge"
-  | "hld_gaps";
+  | "hld_gaps"
+  | "follow_up"
+  | "agent_note";
 
 /** DIB-FR-JBAS. */
 export type InboxGroup = "blocks_work" | "approvals" | "merges" | "reminders";
@@ -221,7 +223,8 @@ export interface InboxItem {
   itemIds: string[];
   featureIds: string[];
   runId: string | null;
-  proposalRef: { kind: "plan" | "prompt" | "queue"; id: string } | null;
+  /** DIB-FR-PGHP / DIB-FR-OTGI: a follow-up and an agent note name their id here. */
+  proposalRef: { kind: "plan" | "prompt" | "queue" | "follow_up" | "note"; id: string } | null;
   askedBy: string | null;
   waitingCount: number;
   since: string;
@@ -233,6 +236,11 @@ export interface InboxItem {
   proofAttached?: boolean | null;
   /** DIB-FR-OVFP: on a merge item alone, the state of the pull request of the latest run. Null where it has none. */
   pullRequestState?: "open" | "closed" | null;
+  /**
+   * DIB-FR-VRDP: RFC 3339 UTC. On a run question alone, the instant at which
+   * the wait of the agent that asked ends, while it waits. Otherwise `null`.
+   */
+  liveUntil?: string | null;
 }
 
 /** SPL contract surface: the scope of a spend or a limit. */

@@ -94,6 +94,8 @@ fn claude_codes_generated_invocation_is_exactly_the_descriptor() {
     let mut expected: Vec<String> = vec![
         "run".to_string(),
         "--rm".into(),
+        // EAC-FR-JXRC: the init process that reaps orphans.
+        "--init".into(),
         "--interactive".into(),
         "--name".into(),
         name,
@@ -345,6 +347,7 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
             stage_overrides: None,
             steering: None,
             permissions: None,
+            author_desk: None,
             exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
@@ -403,6 +406,7 @@ fn an_unavailable_credential_prevents_the_launch_without_disclosing_anything() {
             stage_overrides: None,
             steering: None,
             permissions: None,
+            author_desk: None,
             exchange: None,
             sandbox_scope: None,
             turn_kind: super::super::TurnKind::Work,
@@ -443,6 +447,7 @@ fn an_unusable_execution_directory_is_refused_before_launch() {
                 stage_overrides: None,
                 steering: None,
                 permissions: None,
+                author_desk: None,
                 exchange: None,
                 sandbox_scope: None,
                 turn_kind: super::super::TurnKind::Work,

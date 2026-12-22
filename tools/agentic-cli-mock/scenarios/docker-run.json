@@ -11,6 +11,10 @@
         "value": "--rm"
       },
       {
+        "name": "init-process",
+        "value": "--init"
+      },
+      {
         "name": "stdin-attached",
         "value": "--interactive"
       },

@@ -61,6 +61,13 @@ export interface ProjectConfig {
    */
   graduationTotalTimeLimitMs?: number | null;
   /**
+   * PSS-FR-JFCB: how long a turn waits inside an escalation call for the
+   * author's answer, in milliseconds. A whole multiple of 300,000 from 0 to
+   * 7,200,000. 0 means that the call does not wait. `null` is the unset
+   * state, which takes the default of 30 minutes.
+   */
+  graduationQuestionWaitMs?: number | null;
+  /**
    * PSS-FR-IMDN: `auto` or `off`; a read always names it, and `auto` while the
    * project stores none.
    */
@@ -95,6 +102,7 @@ export interface ProjectConfigPatch {
   graduationPassBudget?: number | null;
   graduationStageTimeLimitMs?: number | null;
   graduationTotalTimeLimitMs?: number | null;
+  graduationQuestionWaitMs?: number | null;
   /** PSS-FR-HVUZ: omitted leaves it as stored; `auto` removes the key. */
   openspecMode?: OpenSpecModeSetting;
 }

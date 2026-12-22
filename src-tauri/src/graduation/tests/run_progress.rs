@@ -277,6 +277,8 @@ fn a_merge_runs_label_names_its_title_and_no_draft() {
         changed_paths: Vec::new(),
         unresolved_paths: Vec::new(),
         conflicts: Vec::new(),
+        restarts: Vec::new(),
+        carried_commit: None,
         result: None,
         pull: None,
         openspec_gate: false,

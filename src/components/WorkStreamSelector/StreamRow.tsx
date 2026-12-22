@@ -103,7 +103,11 @@ export function StreamRow({
   // A surface that closes removes the control that held the focus. The row then
   // takes the focus, so it does not fall to the page. A row that mounts takes
   // nothing: only a change of these states does.
-  const focusStates = [error, surface.kind] as const;
+  // The surface is shared by every row, so a row reads only its own: another
+  // row's confirmation moves no focus here.
+  const ownSurface =
+    surface.kind !== "none" && surface.streamId === stream.id ? surface.kind : "none";
+  const focusStates = [error, ownSurface] as const;
   const lastFocusStates = useRef<readonly unknown[]>(focusStates);
   useEffect(() => {
     const changed = focusStates.some((value, at) => value !== lastFocusStates.current[at]);
@@ -115,7 +119,7 @@ export function StreamRow({
     rowRef.current.focus({ preventScroll: true });
     // The states above are the dependencies.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [error, surface.kind]);
+  }, [error, ownSurface]);
   const held = Boolean(stream.busyRunId);
   const missing = stream.isMissing;
   // WSS-FR-PSXK / WSS-FR-OQYG: both disable the row's acts, and each says why

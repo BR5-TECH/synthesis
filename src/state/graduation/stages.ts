@@ -10,7 +10,7 @@ import type {
 } from "../../types/graduation";
 import { passBoundOf } from "../../types/graduation";
 import { blockerSentence } from "./blockers";
-import { failureStatement, isMergeRun } from "./merge";
+import { alreadyMergedSentence, failureStatement, isMergeRun } from "./merge";
 import { changeRunOutcome, changeRunStageWord, changeRunStages } from "./openspecRuns";
 import { isPrSummaryRun, PR_SUMMARY_STAGES } from "./prSummary";
 import {
@@ -21,6 +21,7 @@ import {
 } from "./rest";
 import { SLOT_WAIT_HEADLINE } from "./slotWait";
 import { PERMISSION_WAIT_WORDS, waitsForPermission } from "./liveTurn";
+import { toolEscalationSentence } from "./liveEscalation";
 import { planRestHeadline, planRestOf } from "./planRest";
 import type {
   GraduationObservability,
@@ -157,7 +158,12 @@ export function conditionSentence(
   run: GraduationRun,
   queuePosition?: number | null,
   waitsForProjectSlot = false,
+  nowMs: number = Date.now(),
 ): string {
+  // GRU-FR-APOD: a turn that waits inside its escalation call says so, with
+  // the whole minutes left, in the place of the words of its stage.
+  const toolEscalation = toolEscalationSentence(run, nowMs);
+  if (toolEscalation !== null) return withPermissionWait(run, toolEscalation);
   switch (run.state) {
     case "queued":
       {
@@ -406,7 +412,7 @@ export function outcomeStatement(run: GraduationRun): string | null {
   if (run.merge) {
     switch (run.state) {
       case "completed":
-        return `Merged into ${run.merge.baseBranch}.`;
+        return alreadyMergedSentence(run) ?? `Merged into ${run.merge.baseBranch}.`;
       case "discarded":
         return "Discarded. Nothing was written to either branch.";
       case "failed":

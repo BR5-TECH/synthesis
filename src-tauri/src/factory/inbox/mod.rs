@@ -1,9 +1,19 @@
 //! `DIB-decision-inbox.md`: one list of everything in the Factory that waits
 //! for the author, derived from the modules that own each decision. It is
-//! never a second source of truth.
+//! never a second source of truth. Each source feeds the list through one
+//! inbound adapter (`adapters`); the core (`assemble`) makes the list.
 
+pub mod adapters;
+pub mod assemble;
 pub mod model;
 pub mod ops;
+mod reads;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_adapters;
+#[cfg(test)]
+mod tests_follow_up_change_request;
+#[cfg(test)]
+mod tests_run_entries;

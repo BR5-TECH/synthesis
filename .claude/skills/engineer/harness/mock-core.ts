@@ -47,6 +47,7 @@ import { FLOW_PLAN_BODY, flowPlanInvoke, validateFlowPlan } from "./mock-flow-pl
 import { deliveryInvoke } from "./mock-delivery";
 import { factoryInvoke } from "./mock-factory";
 import { factoryRunInvoke, factoryRunSeeds } from "./mock-factory-runs";
+import { installRunLogHooks, readCallDetail, readOutline, readRows, runLogRun, runLogSeeds } from "./mock-run-log";
 import { timelineActivitySeeds, timelineRunSeeds } from "./mock-run-timeline";
 import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke } from "./mock-factory-surfaces";
 import { factoryDecideInvoke } from "./mock-factory-decide";
@@ -91,6 +92,22 @@ function harnessFlag(name: string): boolean {
 /** The value of a `?name=value` flag, or null when it carries none. */
 function harnessValue(name: string): string | null {
   return new URLSearchParams(location.search).get(name);
+}
+
+/**
+ * RSG-FR-MOJT / RSG-FR-XAEI: the live CLI turn of `?steerCli=on_read` (a
+ * steerable turn whose agent reads each message at its next tool call) or
+ * `?steerCli=off` (a CLI turn that takes no steering). Null without the flag.
+ */
+export function cliLiveTurn(): Record<string, unknown> | null {
+  const mode = harnessValue("steerCli");
+  if (mode !== "on_read" && mode !== "off") return null;
+  return {
+    turnKind: "work",
+    backend: { kind: "cli", vendor: "claude_code" },
+    steerable: mode === "on_read",
+    delivery: mode === "on_read" ? "on_read" : "prompt",
+  };
 }
 
 /* --- Voice AI (VOP-voice-ai-providers.md) --------------------------------- */
@@ -5334,6 +5351,7 @@ let projectConfig: {
   graduationPassBudget: number | null;
   graduationStageTimeLimitMs: number | null;
   graduationTotalTimeLimitMs: number | null;
+  graduationQuestionWaitMs: number | null;
   openspecMode: "auto" | "off";
 } = {
   openspecMode: "auto",
@@ -5356,6 +5374,18 @@ let projectConfig: {
   graduationPassBudget: null,
   graduationStageTimeLimitMs: null,
   graduationTotalTimeLimitMs: null,
+  // PSS-FR-JFCB: the question wait. Unset shows the default of 30 min. Seed a
+  // value in minutes at http://localhost:5199/?questionWait=0 or ?questionWait=45.
+  graduationQuestionWaitMs: (() => {
+    const seeded =
+      typeof location === "undefined"
+        ? null
+        : new URLSearchParams(location.search).get("questionWait");
+    const minutes = Number(seeded);
+    return seeded !== null && Number.isInteger(minutes) && minutes >= 0 && minutes <= 120 && minutes % 5 === 0
+      ? minutes * 60_000
+      : null;
+  })(),
 };
 /**
  * PSS-FR-LFUZ: the check of one graduation loop setting in a save payload.
@@ -5367,6 +5397,7 @@ function graduationLoopRefusal(patch: Record<string, unknown>): string | null {
     ["graduationPassBudget", "graduation_pass_budget_invalid", 1, 10, 1],
     ["graduationStageTimeLimitMs", "graduation_stage_time_limit_invalid", halfHour, 96 * halfHour, halfHour],
     ["graduationTotalTimeLimitMs", "graduation_total_time_limit_invalid", halfHour, 192 * halfHour, halfHour],
+    ["graduationQuestionWaitMs", "graduation_question_wait_invalid", 0, 7_200_000, 300_000],
   ];
   for (const [key, code, min, max, step] of checks) {
     const value = patch[key];
@@ -7439,6 +7470,28 @@ graduationRuns.push(makeStreamRun(OPENSPEC_DEMO_RUN_FIELDS));
 graduationRuns.push(makeStreamRun(reworkRunFields()), makeStreamRun(applyRunFields()));
 // FRT-factory-run-tab.md / GRU-FR-DRXO..IHCV: the runs of the Factory stand-in. See mock-factory-runs.ts.
 graduationRuns.push(...factoryRunSeeds(makeStreamRun));
+/**
+ * UI audit knob: change a seeded run from the console, then publish the change
+ * as the backend does. For example, a long question on a live escalation:
+ *
+ *   window.__mockEditGraduationRun("run-t7", (run) => {
+ *     run.escalation.questions[0].question = "…".repeat(40);
+ *   })
+ */
+(globalThis as Record<string, unknown>).__mockEditGraduationRun = (
+  runId: string,
+  edit: (run: any) => void,
+) => {
+  const run = graduationRuns.find((r: any) => r.id === runId);
+  if (!run) return false;
+  // A fresh copy, so each nested object the edit touches is a new reference,
+  // as it is after a real read.
+  const copy = structuredClone(run);
+  edit(copy);
+  Object.assign(run, copy);
+  graduationChanged(run, { keepObservability: true });
+  return true;
+};
 (drafts as any[]).push({ ...OPENSPEC_DEMO_DRAFT });
 draftRecords[OPENSPEC_DEMO_DRAFT_ID] = { ...OPENSPEC_DEMO_RECORD };
 draftFiles[OPENSPEC_DEMO_DRAFT_ID] = [String(OPENSPEC_DEMO_RECORD.promptPath)];
@@ -7472,7 +7525,11 @@ graduationRuns.push(
     // RSG-FR-JKVA / RSG-FR-YKGB: its turn runs on an ACP backend and waits
     // for two permissions. `answer_graduation_permission` answers them; an
     // option id with `stale` in it is refused as no longer pending.
-    liveTurn: {
+    // RSG-FR-MOJT / RSG-FR-XAEI: `?steerCli=on_read` runs the turn on Claude
+    // Code with `delivery: "on_read"` (one Send button), and `?steerCli=off`
+    // on a CLI that is not steerable (the muted line). The Factory run
+    // `run-t7` takes the same live turn.
+    liveTurn: cliLiveTurn() ?? {
       turnKind: "work",
       backend: {
         kind: "protocol",
@@ -7482,6 +7539,7 @@ graduationRuns.push(
         transport: "acp_websocket",
       },
       steerable: true,
+      delivery: "prompt",
     },
     pendingPermissions: [
       {
@@ -7893,6 +7951,20 @@ graduationRuns.push(
     streamName: "spec-split",
     state: "working",
     workTurns: 1,
+    // GRU-FR-SUVY: `main` moved while the run worked, so the merge restarted.
+    merge: {
+      restarts: [
+        {
+          at: "2026-09-06T09:20:00Z",
+          pass: 1,
+          previousBaseTip: "9".repeat(40),
+          previousStreamTip: "c".repeat(40),
+          baseTip: "b".repeat(40),
+          streamTip: "c".repeat(40),
+          redoPaths: ["src/styles/components.css"],
+        },
+      ],
+    },
     checkpoint: {
       pass: 1,
       changedPaths: ["specifications/ui/TAB-tab-strip.md"],
@@ -8093,6 +8165,8 @@ function mergeRunHolds(streamId: string) {
 
 // WSS-FR-GBWE: with `?mergeRunFailed`, the newest merge run of docs-refresh
 // (s-4) is `failed`, so the row's failed-merge-run wording is reachable.
+// GRU-FR-QMWX: the failure is `merge_branch_moved`, or the code of the value:
+// `?mergeRunFailed=unsupported_conflict`.
 if (harnessFlag("mergeRunFailed")) {
   graduationRuns.push(
     makeMergeRunSeed({
@@ -8101,6 +8175,11 @@ if (harnessFlag("mergeRunFailed")) {
       streamName: "docs-refresh",
       state: "failed",
       workTurns: 1,
+      failure: {
+        code: harnessValue("mergeRunFailed") || "merge_branch_moved",
+        message: "The merge could not restart.",
+        retryable: false,
+      },
       merge: {
         name: "Merge docs-refresh",
         streamBranch: "synthesis/stream/docs-refresh",
@@ -8506,6 +8585,19 @@ for (const [runId, seeds] of Object.entries(timelineActivitySeeds())) {
   graduationActivity[runId] = seeds;
   syncGraduationLogIndex(runId);
 }
+
+// GLW-graduation-log-window.md: a run whose log holds each kind of row. See mock-run-log.ts.
+graduationRuns.push(runLogRun(graduationRuns.find((r) => r.id === "rt-merge") as any) as any);
+graduationActivity["rl-merge"] = runLogSeeds();
+syncGraduationLogIndex("rl-merge");
+installRunLogHooks(graduationActivity["rl-merge"], () => {
+  syncGraduationLogIndex("rl-merge");
+  (globalThis as any).__fireBusEvent?.("graduation-log-records-appended", {
+    runId: "rl-merge",
+    stream: "activity",
+    latestSequence: graduationActivity["rl-merge"].length,
+  });
+});
 
 (globalThis as Record<string, unknown>).__appendGraduationActivity = (
   runId: string,
@@ -9326,7 +9418,23 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   const factory = factoryInvoke(cmd, a);
   if (factory !== NOT_HANDLED) return factory;
   // POD-proof-of-delivery.md: the proof commands of the seeded Factory runs.
-  const factoryRun = factoryRunInvoke(cmd, a, graduationRuns);
+  // RNF-run-notes-and-follow-ups.md: the agent note and follow-up commands.
+  const factoryRun = factoryRunInvoke(cmd, a, graduationRuns, {
+    createDraft: (name, prompt) => {
+      const id = `d-fu-${nextDraftId++}`;
+      const at = new Date().toISOString();
+      const file = primaryFileName(name);
+      const record = { id, name, promptPath: file, status: "active", createdAt: at, updatedAt: at };
+      draftRecords[id] = record;
+      draftFiles[id] = [file];
+      draftBodies[file] = prompt;
+      draftHistories[id] = [];
+      drafts.unshift({ id, name, status: "active", folder: "", updatedAt: at } as any);
+      fireBus("drafts-changed", { draftId: id });
+      return record;
+    },
+    changed: (run) => graduationChanged(run, { keepObservability: true }),
+  });
   if (factoryRun !== NOT_HANDLED) return factoryRun;
   // FLO-flow.md / DMS-delivery-machine-state.md: the delivery plan's state,
   // its overlaps, and the per-machine layout of each scope.
@@ -9574,6 +9682,10 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           patch.graduationTotalTimeLimitMs === undefined
             ? projectConfig.graduationTotalTimeLimitMs
             : patch.graduationTotalTimeLimitMs,
+        graduationQuestionWaitMs:
+          patch.graduationQuestionWaitMs === undefined
+            ? projectConfig.graduationQuestionWaitMs
+            : patch.graduationQuestionWaitMs,
         // PSS-FR-HVUZ: omitted leaves it as stored; `auto` and `off` store it.
         openspecMode: patch.openspecMode === "off" ? "off" : patch.openspecMode === "auto" ? "auto" : projectConfig.openspecMode,
       };
@@ -10444,7 +10556,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      *                                             the call answers `conflicted`
      *   http://localhost:5199/?mergeDelay      -> the call stays out for 4s, so
      *                                             the running state is visible
-     *   http://localhost:5199/?mergeRefused=merge_branch_moved
+     *   http://localhost:5199/?mergeRefused=unsupported_conflict
      *   http://localhost:5199/?mergeArchives   -> a merged or conflicted answer
      *                                             names two archived OpenSpec
      *                                             changes (WSS-FR-BFJZ)
@@ -10576,6 +10688,13 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return { ...findRun(String(a.runId ?? "")) };
     case "read_graduation_logs":
       return readGraduationActivity(a);
+    // GRS-FR-DZFW, GRS-FR-MOSR, GRS-FR-XLMB: see mock-run-log.ts.
+    case "read_graduation_log_rows":
+      return readRows(graduationActivity[a.runId] ?? [], a);
+    case "read_graduation_log_outline":
+      return readOutline(graduationActivity[a.runId] ?? [], a);
+    case "read_graduation_call_detail":
+      return readCallDetail(graduationActivity[a.runId] ?? [], a);
     // GRD-FR-GRHC: the limit, the slots held, and the queued runs that wait for
     // a slot alone. The limit is the one the Graduation section saved.
     case "get_graduation_capacity": {
@@ -10853,9 +10972,16 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         // eslint-disable-next-line no-throw-literal
         throw "run_state_not_permitted";
       }
+      // GXD-FR-QPXW: an answer to a live tool-form escalation reaches the turn
+      // that still runs, so the run keeps its state.
+      const toolForm =
+        run.escalation?.route === "tool" && ["working", "reviewing"].includes(run.state);
       run.escalation = null;
-      run.state = "running";
-      return graduationChanged(run);
+      if (!toolForm) run.state = "running";
+      // The turn goes on in the same pass, so its stage row and passes stay;
+      // only the stage stops to wait.
+      if (toolForm && run.observability) run.observability.stageCondition = "active";
+      return graduationChanged(run, { keepObservability: toolForm });
     }
     /*
      * GXD-FR-DMEX / RSG-FR-VQDN: answer one pending permission. An option id

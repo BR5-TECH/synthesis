@@ -48,6 +48,8 @@ pub(super) fn bare_merge_run() -> GraduationRun {
         steering: Vec::new(),
         live_turn: None,
         pending_permissions: Vec::new(),
+        agent_notes: Vec::new(),
+        follow_ups: Vec::new(),
         blocker: None,
         interruption: None,
         restarted_from_run_id: None,
@@ -67,6 +69,8 @@ pub(super) fn bare_merge_run() -> GraduationRun {
                 base_change: "updated".into(),
                 stream_change: "deleted".into(),
             }],
+            restarts: Vec::new(),
+            carried_commit: None,
             result: None,
             pull: None,
             openspec_gate: false,
@@ -330,6 +334,7 @@ fn a_merge_run_still_reads_the_time_limits() {
         stage_time_limit_ms: 3_600_000,
         total_time_limit_ms: 5_400_000,
         pass_budget: 9,
+        question_wait_ms: 0,
     };
     let merge = bare_merge_run();
     assert_eq!(settings.turn_bound(merge.turn_time_used_ms).limit_ms, 3_600_000);

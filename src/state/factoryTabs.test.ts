@@ -24,9 +24,11 @@ import {
   relabelFactoryTab,
   resetFactoryTabsForTest,
   routeFactoryFromTab,
+  runEntryRequestId,
   takeHldRequest,
   type FactoryShellRoutes,
 } from "./factoryTabs";
+import { resetTabViewsForTest, takeTabView } from "./factoryTabRequests";
 import { resetToasts, visibleToasts } from "./toasts";
 import { parseTab, serializeStrip } from "./workspaceSnapshot";
 import { factoryState } from "../test/factoryFixtures";
@@ -45,6 +47,7 @@ let routes: { [K in keyof FactoryShellRoutes]: ReturnType<typeof vi.fn> };
 
 beforeEach(() => {
   resetFactoryTabsForTest();
+  resetTabViewsForTest();
   resetToasts();
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string) =>
@@ -186,6 +189,17 @@ describe("Factory routes", () => {
     expect(routes.openTab).toHaveBeenCalledWith({ kind: "plan_feature", itemId: "f1" }, "Feature");
     expect(routes.openTab).toHaveBeenCalledWith({ kind: "run", runId: "r1" }, "Run");
     expect(routes.openRun).not.toHaveBeenCalled();
+  });
+
+  it("INB-FR-XMNU, FRT-FR-RMCU: a run route with an entry opens the run tab with a request for its view and one for the entry", () => {
+    const tabId = factoryTabId({ kind: "run", runId: "r1" });
+    routeFactoryFromTab({ kind: "run", runId: "r1", view: "run", entry: "follow_up:f1" });
+    expect(routes.openTab).toHaveBeenCalledWith({ kind: "run", runId: "r1" }, "Run");
+    expect(takeTabView(tabId)).toBe("run");
+    expect(takeTabView(runEntryRequestId(tabId))).toBe("follow_up:f1");
+    routeFactoryFromTab({ kind: "run", runId: "r1", view: "question" });
+    expect(takeTabView(tabId)).toBe("question");
+    expect(takeTabView(runEntryRequestId(tabId))).toBeNull();
   });
 
   it("WQU-FR-HFMJ: the add flow goes to the shell with the kind, or shows the milestone where the shell has no add flow", () => {

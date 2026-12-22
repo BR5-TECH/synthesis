@@ -3,8 +3,8 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 
 import {
-  makeActivityEntry,
-  makeLogPage,
+  makeLogRow,
+  makeRowPage,
   makeLogs,
   makeObservability,
 } from "../../test/graduationFixtures";
@@ -16,7 +16,7 @@ import {
   workingRun,
   type LogBackend,
 } from "../../test/graduationLogWindowHarness";
-import type { GraduationLogPage } from "../../types";
+import type { GraduationLogRowPage } from "../../types";
 import type { GraduationObservability } from "../../types/graduationObservability";
 import { SEARCH_DEBOUNCE_MS } from ".";
 
@@ -39,20 +39,14 @@ afterEach(() => {
 describe("the graduation log window: identity and scope", () => {
   it("GLW-FR-OMZA, GLW-FR-BLWH: it names its run and its phase, and holds no run selector", async () => {
     draw();
-    expect(await screen.findByTestId("glw-title")).toHaveTextContent("Run r1 · Working");
+    expect(await screen.findByTestId("glw-title")).toHaveTextContent("Run r1 Working");
     expect(
       screen.getByRole("dialog", {
         name: /Agent activity of Run r1, phase Working/,
       }),
     ).toBeInTheDocument();
     const overlay = screen.getByTestId("graduation-log-window");
-    expect(within(overlay).getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "",
-      "Pass 1",
-      "Pass 2",
-      "Run-level",
-      "Following",
-    ]);
+    expect(entryNames(screen.getByTestId("glw-pass-list"))).toEqual(["Pass 1", "Pass 2", RUN_LEVEL]);
     expect(within(overlay).queryAllByRole("combobox")).toHaveLength(0);
     expect(within(overlay).queryAllByRole("listbox")).toHaveLength(0);
     expect(overlay.textContent).not.toMatch(/Run r2/);
@@ -87,23 +81,23 @@ describe("the graduation log window: identity and scope", () => {
     expect(screen.queryByRole("button", { name: /^(Source|Structured)$/ })).toBeNull();
     expect(screen.queryByTestId("glw-stream-toggle")).toBeNull();
     expect(screen.queryByRole("group", { name: /stream/i })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Pass 1" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Pass 1/ }));
     await userEvent.click(screen.getByRole("button", { name: RUN_LEVEL }));
     await waitFor(() => expect(backend.reads()).toHaveLength(3));
-    for (const read of backend.reads()) expect(read.stream).toBe("activity");
+    // A read of rows has no stream to name: its rows are of the activity stream.
+    for (const read of backend.reads()) expect(read).not.toHaveProperty("stream");
   });
 
-  it("GLW-FR-HCOI, GLW-FR-FCVA, GLW-FR-DKWB: every read and every search names the run, the phase, the scope, and the activity stream", async () => {
+  it("GLW-FR-FCVA, GLW-FR-DKWB: every read and every search names the run, the phase, and the scope", async () => {
     draw();
     await waitFor(() => expect(backend.reads()).toHaveLength(1));
-    await userEvent.click(screen.getByRole("button", { name: "Pass 1" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Pass 1/ }));
     await userEvent.type(screen.getByTestId("glw-search"), "gate");
     await waitFor(() => expect(backend.reads().some((read) => read.query)).toBe(true));
     expect(backend.reads().length).toBeGreaterThanOrEqual(3);
     for (const read of backend.reads()) {
       expect(read.runId).toBe("r1");
       expect(read.phaseId).toBe("working");
-      expect(read.stream).toBe("activity");
       expect(read.pass).toBeTruthy();
     }
   });
@@ -114,7 +108,6 @@ describe("the graduation log window: identity and scope", () => {
     expect(backend.reads()[0]).toMatchObject({
       runId: "r1",
       phaseId: "working",
-      stream: "activity",
       pass: { kind: "pass", pass: 2 },
     });
   });
@@ -138,7 +131,7 @@ describe("the graduation log window: identity and scope", () => {
     const names = entryNames(list);
     expect(names).toEqual(["Pass 1", "Pass 2", RUN_LEVEL]);
     expect(new Set(names).size).toBe(names.length);
-    const labels = within(list).getAllByRole("button").map((b) => b.textContent);
+    const labels = [...list.querySelectorAll(".glw__pass-name")].map((name) => name.textContent);
     expect(labels).toEqual(["Pass 1", "Pass 2", "Run-level"]);
   });
 
@@ -164,7 +157,7 @@ describe("the graduation log window: identity and scope", () => {
     });
     await waitFor(() => expect(backend.reads()).toHaveLength(1));
     expect(entryNames(screen.getByTestId("glw-pass-list"))).toEqual(["Pass 1", "Pass 2"]);
-    await userEvent.click(screen.getByRole("button", { name: "Pass 2" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Pass 2/ }));
     await waitFor(() => expect(backend.reads()).toHaveLength(2));
     expect(backend.reads()[1].pass).toEqual({ kind: "pass", pass: 2 });
   });
@@ -267,9 +260,9 @@ describe("the graduation log window: search", () => {
 
   it("GLW-FR-IMKM, GLW-FR-KBZE: a search names the scope and states the whole scope's count", async () => {
     backend.answer = (args) =>
-      makeLogPage({
+      makeRowPage({
         status: "available",
-        entries: args.query ? [makeActivityEntry(1, "escalate_to_user")] : [],
+        rows: args.query ? [makeLogRow(1, "escalate_to_user")] : [],
         matchedTotal: args.query ? 4 : 0,
         search: args.query ? "matched" : "not_requested",
       });
@@ -282,7 +275,7 @@ describe("the graduation log window: search", () => {
     const last = backend.reads()[backend.reads().length - 1];
     expect(last).toMatchObject({
       query: "escalate",
-      stream: "activity",
+      filter: "all",
       pass: { kind: "pass", pass: 2 },
     });
     // The count is the whole scope's, though the page holds one row.
@@ -291,9 +284,9 @@ describe("the graduation log window: search", () => {
 
   it("GLW-FR-KBZE: a single match reads as one match", async () => {
     backend.answer = (args) =>
-      makeLogPage({
+      makeRowPage({
         status: "available",
-        entries: args.query ? [makeActivityEntry(1, "only one")] : [],
+        rows: args.query ? [makeLogRow(1, "only one")] : [],
         matchedTotal: args.query ? 1 : 0,
         search: args.query ? "matched" : "not_requested",
       });
@@ -307,11 +300,11 @@ describe("the graduation log window: search", () => {
 
   it("GLW-FR-KEXN: clearing the search returns the viewport to the unfiltered rows", async () => {
     backend.answer = (args) =>
-      makeLogPage({
+      makeRowPage({
         status: "available",
-        entries: args.query
-          ? [makeActivityEntry(2, "matched row")]
-          : [makeActivityEntry(1, "every row")],
+        rows: args.query
+          ? [makeLogRow(2, "matched row")]
+          : [makeLogRow(1, "every row")],
         matchedTotal: args.query ? 1 : 0,
         search: args.query ? "matched" : "not_requested",
       });
@@ -328,11 +321,11 @@ describe("the graduation log window: search", () => {
     // A backend that answers with a row whose summary lacks the query. The
     // window shows what the read returned and filters nothing on its own.
     backend.answer = () =>
-      makeLogPage({
+      makeRowPage({
         status: "available",
         search: "matched",
         matchedTotal: 1,
-        entries: [makeActivityEntry(1, "row from the backend", { origin: "needle" })],
+        rows: [makeLogRow(1, "row from the backend")],
       });
     draw();
     await userEvent.type(screen.getByTestId("glw-search"), "needle");
@@ -349,16 +342,16 @@ describe("the graduation log window: search", () => {
 
 describe("the graduation log window: the five states", () => {
   it("GLW-FR-NMOD: loading shows while a read is in flight and nothing is held", async () => {
-    let release: (page: GraduationLogPage) => void = () => {};
+    let release: (page: GraduationLogRowPage) => void = () => {};
     backend.answer = () =>
-      new Promise<GraduationLogPage>((resolve) => {
+      new Promise<GraduationLogRowPage>((resolve) => {
         release = resolve;
       });
     draw();
     expect(await screen.findByTestId("glw-loading")).toBeInTheDocument();
     expect(screen.queryByTestId("glw-empty")).not.toBeInTheDocument();
     await act(async () => {
-      release(makeLogPage({ status: "available", entries: [makeActivityEntry(1, "arrived")] }));
+      release(makeRowPage({ status: "available", rows: [makeLogRow(1, "arrived")] }));
     });
     expect(await screen.findByText("arrived")).toBeInTheDocument();
     expect(screen.queryByTestId("glw-loading")).not.toBeInTheDocument();
@@ -366,9 +359,9 @@ describe("the graduation log window: the five states", () => {
 
   it("GLW-FR-NMOD, GLW-FR-NYQF: a search with no match is not the empty state", async () => {
     backend.answer = (args) =>
-      makeLogPage({
+      makeRowPage({
         status: "available",
-        entries: [],
+        rows: [],
         matchedTotal: 0,
         search: args.query ? "search_no_match" : "not_requested",
       });
@@ -379,7 +372,7 @@ describe("the graduation log window: the five states", () => {
   });
 
   it("GLW-FR-NYQF, GLW-FR-NMOD: the empty state names the entry, mentions no other stream, and never says the run produced no output", async () => {
-    backend.answer = () => makeLogPage({ status: "empty", entries: [] });
+    backend.answer = () => makeRowPage({ status: "empty", rows: [] });
     draw();
     const empty = await screen.findByTestId("glw-empty");
     expect(empty).toHaveTextContent("Pass 2 holds no agent activity yet.");
@@ -389,7 +382,7 @@ describe("the graduation log window: the five states", () => {
   });
 
   it("GLW-FR-NYQF, GLW-FR-DDXJ: an empty run-level entry says so in words", async () => {
-    backend.answer = () => makeLogPage({ status: "empty", entries: [] });
+    backend.answer = () => makeRowPage({ status: "empty", rows: [] });
     draw();
     await userEvent.click(await screen.findByRole("button", { name: RUN_LEVEL }));
     await waitFor(() =>
@@ -401,7 +394,7 @@ describe("the graduation log window: the five states", () => {
 
   it("GLW-FR-VJNK, GLW-FR-NMOD: an unreadable stream states the typed read failure and how far it got", async () => {
     backend.answer = () =>
-      makeLogPage({
+      makeRowPage({
         status: "unavailable",
         failure: {
           kind: "read",
@@ -426,7 +419,7 @@ describe("the graduation log window: the five states", () => {
 
   it("GLW-FR-OATU, GLW-FR-VJNK: a persistence failure says the run stopped and offers no control on it", async () => {
     backend.answer = () =>
-      makeLogPage({
+      makeRowPage({
         status: "persistence_failed",
         failure: {
           kind: "write",
@@ -461,7 +454,7 @@ describe("the graduation log window: the five states", () => {
     let fail = true;
     backend.answer = () => {
       if (fail) throw new Error("no_project_open");
-      return makeLogPage({ status: "available", entries: [makeActivityEntry(1, "recovered")] });
+      return makeRowPage({ status: "available", rows: [makeLogRow(1, "recovered")] });
     };
     draw();
     await screen.findByTestId("glw-unavailable");

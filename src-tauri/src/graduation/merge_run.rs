@@ -30,6 +30,26 @@ pub enum MergePublished {
     Commit,
     /// GRD-FR-PRBZ: the local commits of a pull run, replayed onto its upstream.
     Rebased,
+    /// GRD-FR-YQXE: a restart found the stream on the base branch, so the run
+    /// wrote nothing.
+    AlreadyMerged,
+}
+
+/// GRD-FR-SQXC: one restart of the merge on the tips that stood then.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeRestart {
+    /// RFC 3339 UTC.
+    pub at: String,
+    /// The pass that follows the restart.
+    pub pass: u32,
+    pub previous_base_tip: String,
+    pub previous_stream_tip: String,
+    pub base_tip: String,
+    pub stream_tip: String,
+    /// GRD-FR-BHHZ: the paths that lost the work of the run.
+    #[serde(default)]
+    pub redo_paths: Vec<String>,
 }
 
 /// GRD-FR-AQNW: what an applied merge wrote.
@@ -100,6 +120,13 @@ pub struct GraduationMergeData {
     pub unresolved_paths: Vec<String>,
     #[serde(default)]
     pub conflicts: Vec<StreamMergeConflict>,
+    /// GRD-FR-SQXC: the restarts of the merge, oldest first.
+    #[serde(default)]
+    pub restarts: Vec<MergeRestart>,
+    /// GRD-FR-PZPW: the commit of a carried tree that the merge worktree does
+    /// not hold yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carried_commit: Option<String>,
     /// Written when the merge is applied (GRD-FR-AQNW).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<GraduationMergeResult>,
@@ -214,6 +241,8 @@ pub fn enqueue_merge_run<R: tauri::Runtime>(
         changed_paths: request.changed_paths,
         unresolved_paths: request.unresolved_paths,
         conflicts: request.conflicts,
+        restarts: Vec::new(),
+        carried_commit: None,
         result: None,
         pull: Some(subject),
         // OFP-FR-AQDH: the mode at the creation of the run, read once.
@@ -257,7 +286,8 @@ pub(crate) struct MergeBoundary<'a> {
     pub level: crate::logging::LogLevel,
     pub domains: &'a [Domain],
     pub message: &'a str,
-    /// Which boundary: `dispatch`, `tip_check`, `apply` or `cleanup`.
+    /// Which boundary: `dispatch`, `tip_check`, `restart`, `apply` or
+    /// `cleanup`.
     pub boundary: &'a str,
     /// What the boundary found, in the words of GLG-FR-QNLC.
     pub outcome: &'a str,

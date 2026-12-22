@@ -327,6 +327,8 @@ pub(super) fn settle(
                 origin: crate::graduation::GraduationEscalationOrigin::SemanticMerge,
                 raised_at: record.updated_at.clone(),
                 resume: None,
+                route: Default::default(),
+                live_until: None,
             });
         }
         Err(reason) => {

@@ -5,6 +5,7 @@ import {
   awaitsLiveSegment,
   hasRunLevelEntry,
   openingEntry,
+  passPhaseFacts,
   passesInPhase,
   scopeEntries,
   scopeKey,
@@ -296,5 +297,52 @@ describe("whether a log append can open a stage", () => {
       observability: makeObservability({ observabilityVersion: 2 as 1 }),
     });
     expect(awaitsLiveSegment(run)).toBe(false);
+  });
+});
+
+describe("the time of a pass in a phase", () => {
+  const minute = (n: number) => `2026-12-21T10:${String(n).padStart(2, "0")}:00Z`;
+  const now = Date.parse(minute(50));
+  const move = (from: string, to: string, pass: number, at: string) =>
+    ({ from, to, pass, at, reason: "x" }) as never;
+  const facts = (state: Parameters<typeof makeRun>[1], moves: never[], pass: number) =>
+    passPhaseFacts(
+      makeRun("r1", state, {
+        updatedAt: minute(40),
+        observability: makeObservability({ stageHistory: moves }),
+      }),
+      "working",
+      pass,
+      now,
+    );
+  const MOVES = [
+    move("queued", "working", 1, minute(0)),
+    move("working", "review", 1, minute(10)),
+    // The review sent the plan back, so pass 1 works again.
+    move("review", "working", 1, minute(12)),
+    move("working", "review", 1, minute(15)),
+    move("review", "working", 2, minute(20)),
+  ];
+
+  it("GLW-FR-CKLZ: a pass that entered the phase twice spent both times there", () => {
+    expect(facts("working", MOVES, 1)).toEqual({
+      startedAt: minute(0),
+      spentMs: 13 * 60_000,
+      live: false,
+    });
+  });
+
+  it("GLW-FR-CKLZ: the pass that works counts up to now, and one that rests up to its last change", () => {
+    expect(facts("working", MOVES, 2)).toEqual({ startedAt: minute(20), spentMs: 30 * 60_000, live: true });
+    expect(facts("interrupted", MOVES, 2)).toEqual({ startedAt: minute(20), spentMs: 20 * 60_000, live: false });
+  });
+
+  it("GLW-FR-OMZA: a time that does not read is not known, and a pass that never entered has none", () => {
+    expect(facts("working", [move("queued", "working", 1, "soon")], 1)).toEqual({
+      startedAt: null,
+      spentMs: null,
+      live: true,
+    });
+    expect(facts("working", MOVES, 3)).toEqual({ startedAt: null, spentMs: null, live: false });
   });
 });

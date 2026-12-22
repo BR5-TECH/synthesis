@@ -108,6 +108,47 @@ pub(crate) fn ensure<R: tauri::Runtime>(
     Ok(target)
 }
 
+/// Where the merge worktree of a merge run stands. `None` for any other run.
+pub(super) fn path_of<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run: &GraduationRun,
+) -> Option<PathBuf> {
+    run.merge.as_ref()?;
+    Some(crate::graduation::store_base(app).ok()?.merge_worktree(&run.id))
+}
+
+/// GRD-FR-PZPW: bring the merge worktree to a carried tree, on its snapshot.
+///
+/// Every path the repository does not ignore then stands as the carried tree
+/// holds it, and `HEAD` and the index stand at the snapshot, as [`ensure`]
+/// leaves them. A write that stopped half way is finished by the next one.
+/// Answers the paths that differ from the snapshot.
+pub(super) fn write_carried(
+    worktree: &std::path::Path,
+    snapshot_commit: &str,
+    carried_commit: &str,
+) -> Result<Vec<String>, String> {
+    let write = || -> Result<(git2::Repository, git2::Oid, git2::Oid), git2::Error> {
+        let repo = git2::Repository::open(worktree)?;
+        let snapshot = repo.find_commit(git2::Oid::from_str(snapshot_commit)?)?.tree_id();
+        let carried = repo.find_commit(git2::Oid::from_str(carried_commit)?)?.tree_id();
+        let mut builder = git2::build::CheckoutBuilder::new();
+        builder.force().remove_untracked(true);
+        repo.checkout_tree(repo.find_tree(carried)?.as_object(), Some(&mut builder))?;
+        repo.set_head_detached(git2::Oid::from_str(snapshot_commit)?)?;
+        let mut index = repo.index()?;
+        index.read_tree(&repo.find_tree(snapshot)?)?;
+        index.write()?;
+        drop(index);
+        Ok((repo, snapshot, carried))
+    };
+    // The check folder is ignored by a line of the repository's own, so the
+    // record of the checks stays (GRL-FR-LXWU).
+    checks_folder::ensure_excluded(worktree)?;
+    let (repo, snapshot, carried) = write().map_err(|e| e.to_string())?;
+    crate::graduation::commit::paths_between(&repo, snapshot, carried)
+}
+
 /// GRD-FR-KZPT: remove the merge worktree, its registration, its scratch branch
 /// and the private ref that keeps the snapshot reachable.
 ///

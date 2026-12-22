@@ -151,7 +151,8 @@ pub(super) async fn drive<R: tauri::Runtime>(
     }
     match corrected {
         Corrected::Settle(outcome, bound) => settle(app, run, *outcome, bound),
-        Corrected::Stopped => {}
+        // Only a merge run restarts its merge.
+        Corrected::Stopped | Corrected::Restarted => {}
     }
 }
 
@@ -309,7 +310,7 @@ fn settle<R: tauri::Runtime>(
         if let Err(AgentExecutionError::DurableOutputFailed(failure)) = &outcome {
             logs::note_durable_failure(app, run, failure);
         }
-        super::moved_on::rest_on_running_container(app, run);
+        super::moved_on::rest_on_running_container(app, run, None);
         return;
     }
     // GRD-FR-HRXA: a run a later command moved on keeps the state that command

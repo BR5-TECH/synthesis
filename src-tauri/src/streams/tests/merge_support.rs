@@ -228,10 +228,35 @@ pub(super) fn merge_data_for(
         changed_paths: snapshot.changed_paths.clone(),
         unresolved_paths: snapshot.unresolved_paths.clone(),
         conflicts: snapshot.conflicts.clone(),
+        restarts: Vec::new(),
+        carried_commit: None,
         result: None,
         pull: None,
         openspec_gate: false,
     }
+}
+
+/// The tree of the commit `snapshot` with `edits` over it, each one a file at
+/// the root: its new content, or `None` to delete it.
+pub(super) fn settled_tree(
+    repo: &git2::Repository,
+    snapshot: git2::Oid,
+    edits: &[(&str, Option<&str>)],
+) -> git2::Oid {
+    let tree = repo.find_commit(snapshot).unwrap().tree().unwrap();
+    let mut builder = repo.treebuilder(Some(&tree)).expect("a builder");
+    for (path, content) in edits {
+        match content {
+            Some(content) => {
+                let blob = repo.blob(content.as_bytes()).unwrap();
+                builder.insert(path, blob, 0o100644).unwrap();
+            }
+            None => {
+                let _ = builder.remove(path);
+            }
+        }
+    }
+    builder.write().expect("a tree")
 }
 
 /// The content of one path in a commit, if the commit holds it.
@@ -288,6 +313,8 @@ pub(super) fn save_plain_run(
         steering: Vec::new(),
         live_turn: None,
         pending_permissions: Vec::new(),
+        agent_notes: Vec::new(),
+        follow_ups: Vec::new(),
         blocker: None,
         interruption: None,
         restarted_from_run_id: None,

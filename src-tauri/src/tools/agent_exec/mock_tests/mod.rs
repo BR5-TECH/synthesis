@@ -225,10 +225,13 @@ impl DockerRuntime for MockDockerRuntime {
         })
     }
 
-    fn remove_container<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
+    fn remove_container<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<ContainerRemoval, RuntimeError>> {
         Box::pin(async move {
             self.removed.lock().unwrap().push(name.to_string());
-            Ok(())
+            Ok(ContainerRemoval::Gone)
         })
     }
 }
@@ -258,6 +261,7 @@ fn required_args(vendor: &str, extra_vendor_args: &[&str]) -> Vec<serde_json::Va
     let mut values: Vec<&str> = vec![
         "run",
         "--rm",
+        "--init",
         "--interactive",
         "--network",
         "bridge",
@@ -388,6 +392,7 @@ fn drive_with(
             stage_overrides: None,
             steering: None,
             permissions: None,
+            author_desk: None,
             exchange: None,
             sandbox_scope: None,
             turn_kind: super::TurnKind::Work,

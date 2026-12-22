@@ -350,6 +350,12 @@ impl Outcome {
         self
     }
 
+    /// GRD-FR-SQXC: how many times the merge restarted.
+    pub(crate) fn expect_restarts(self, count: usize) -> Self {
+        assert_eq!(self.merge_data().restarts.len(), count, "[{}] the restarts", self.name);
+        self
+    }
+
     /// GRD-FR-BHCS: a merge run records no result until it is `completed`.
     pub(crate) fn expect_no_merge_result(self) -> Self {
         assert!(

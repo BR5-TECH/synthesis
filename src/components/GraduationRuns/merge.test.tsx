@@ -621,8 +621,39 @@ describe("a blocked apply (GRU-FR-DBUS)", () => {
   });
 });
 
-describe("a branch that moved (GRU-FR-QMWX, GRU-FR-EMNV)", () => {
-  it("GRU-FR-QMWX: a pull run failed on merge_branch_moved says the local branch moved, that nothing was written, and to pull again", async () => {
+describe("a branch that moved (GRU-FR-SUVY, GRU-FR-QMWX, GRU-FR-EMNV)", () => {
+  const restart = {
+    at: "2026-09-06T10:00:00Z",
+    pass: 1,
+    previousBaseTip: "1".repeat(40),
+    previousStreamTip: "2".repeat(40),
+    baseTip: "3".repeat(40),
+    streamTip: "2".repeat(40),
+    redoPaths: ["a.md", "b.md"],
+  };
+
+  it("GRU-FR-SUVY: a run that restarted says which branch moved, that the work is kept, and what is done again", async () => {
+    await serve(makeMergeRun("m1", "working", { merge: { pull: PULL, restarts: [restart] } }));
+
+    expect(screen.getByTestId("graduation-merge-restart")).toHaveTextContent(
+      "“main” got new commits, so the pull restarted on them and kept its earlier work. 2 paths are done again.",
+    );
+  });
+
+  it.each(["queued", "awaiting_author", "blocked", "completed", "failed"] as const)(
+    "GRU-FR-SUVY: a %s run that restarted keeps the line",
+    async (state) => {
+      await serve(makeMergeRun("m1", state, { merge: { pull: PULL, restarts: [restart] } }), true);
+      expect(screen.getByTestId("graduation-merge-restart")).toBeInTheDocument();
+    },
+  );
+
+  it("GRU-FR-SUVY: a run whose branches did not move has no such line", async () => {
+    await serve(makeMergeRun("m1", "working", { merge: { pull: PULL } }));
+    expect(screen.queryByTestId("graduation-merge-restart")).toBeNull();
+  });
+
+  it("GRU-FR-QMWX: a pull run whose local branch is gone says so, that nothing was written, and to pull again", async () => {
     await serve(
       makeMergeRun("m1", "failed", {
         merge: { pull: PULL },
@@ -636,7 +667,7 @@ describe("a branch that moved (GRU-FR-QMWX, GRU-FR-EMNV)", () => {
     );
 
     const failure = screen.getByTestId("graduation-failure");
-    expect(failure.textContent).toMatch(/local branch moved after the pull was handed off/);
+    expect(failure.textContent).toMatch(/local branch can no longer be read/);
     expect(failure.textContent).toMatch(/Nothing was written/);
     expect(failure.textContent).toMatch(/Pull again/);
     expect(failure.textContent).not.toMatch(/internal text/);
@@ -647,17 +678,31 @@ describe("a branch that moved (GRU-FR-QMWX, GRU-FR-EMNV)", () => {
     expect(buttons).toEqual(["Discard run"]);
   });
 
-  it("GRU-FR-EMNV: a Continue refused with merge_branch_moved renders inline, keeps the state and keeps Discard run", async () => {
-    refusals.continue_graduation_run = "merge_branch_moved";
-    await serve(makeMergeRun("m1", "interrupted"));
+  it("GRU-FR-QYEE, GRU-FR-HKBD: a failed merge run does not say that the runs behind it wait for its discard", async () => {
+    queue = makeQueue([makeMergeRun("m1", "failed"), makeRun("r2", "queued")]);
+    await openAll();
+    await userEvent.click(await screen.findByRole("button", { name: "Merge editor-work" }));
+
+    await screen.findByTestId("graduation-failure");
+    expect(screen.queryByTestId("graduation-failed-hold")).toBeNull();
+    await userEvent.click(within(region()).getByRole("button", { name: "Discard run" }));
+    await waitFor(() => expect(commands()).toContain("discard_graduation_run"));
+    expect(screen.queryByTestId("graduation-removal-confirm")).toBeNull();
+  });
+
+  it("GRU-FR-EMNV: Continue of a resting merge run is offered and sends the request", async () => {
+    await serve(makeMergeRun("m1", "interrupted", { merge: { pull: PULL } }));
     await userEvent.click(within(region()).getByRole("button", { name: /Continue|Resume/ }));
 
-    const refusal = await screen.findByTestId("graduation-action-refusal");
-    expect(refusal.textContent).toMatch(/local branch moved after the pull was handed off/);
-    expect(refusal.textContent).toMatch(/Nothing was written/);
-    // The run keeps the state it had.
-    expect(screen.getByTestId("graduation-state")).toHaveTextContent("Interrupted");
-    expect(within(region()).getByRole("button", { name: "Discard run" })).toBeInTheDocument();
+    await waitFor(() => expect(commands()).toContain("continue_graduation_run"));
+    // The queue is read again once the request was answered.
+    await waitFor(() => {
+      const names = commands();
+      expect(names.lastIndexOf("list_graduation_queue")).toBeGreaterThan(
+        names.indexOf("continue_graduation_run"),
+      );
+    });
+    expect(screen.queryByTestId("graduation-action-refusal")).toBeNull();
   });
 });
 
@@ -738,21 +783,39 @@ describe("the escalation of a merge run (GEA-FR-MRDK, GEA-FR-WQZH, GEA-FR-HBCF)"
     expect(within(region()).getByRole("radio", { name: /By record/ })).toBeChecked();
   });
 
-  it("GEA-FR-HBCF, GEA-FR-TEMG: an answer refused with merge_branch_moved says a branch moved and keeps every answer", async () => {
-    refusals.answer_graduation_escalation = "merge_branch_moved";
+  it("GEA-FR-HBCF, GRU-FR-SUVY: after the accepted answers the run states the restart, and the block is gone", async () => {
     await serve(asking());
     await userEvent.click(within(region()).getByRole("radio", { name: /By segment/ }));
     await userEvent.click(within(region()).getByTestId("discussion-questions-submit"));
+    await waitFor(() => expect(commands()).toContain("answer_graduation_escalation"));
 
-    // GEA-FR-TEMG: the refusal stands inline at the foot of the question block.
-    const alert = await within(screen.getByTestId("graduation-escalation")).findByRole("alert");
-    expect(alert.textContent).toMatch(/local branch moved after the pull was handed off/);
-    expect(alert.textContent).toMatch(/Nothing was written/);
-    // Every entered answer stays, every question stays reachable, and the run
-    // still waits on the author with Discard run on offer.
-    expect(within(region()).getByRole("radio", { name: /By segment/ })).toBeChecked();
-    expect(screen.getByTestId("graduation-state")).toHaveTextContent("Waiting on you");
-    expect(within(region()).getByRole("button", { name: "Discard run" })).toBeInTheDocument();
+    queue = makeQueue([
+      makeMergeRun("m1", "working", {
+        merge: {
+          pull: PULL,
+          restarts: [
+            {
+              at: "2026-09-06T10:00:00Z",
+              pass: 1,
+              previousBaseTip: "1".repeat(40),
+              previousStreamTip: "2".repeat(40),
+              baseTip: "3".repeat(40),
+              streamTip: "2".repeat(40),
+              redoPaths: [],
+            },
+          ],
+        },
+      }),
+    ]);
+    const handlers = listened.mock.calls
+      .filter(([name]) => name === "graduation-run-changed")
+      .map(([, handler]) => handler as (event: { payload: unknown }) => void);
+    for (const handler of handlers) handler({ payload: {} });
+
+    expect(await screen.findByTestId("graduation-merge-restart")).toHaveTextContent(
+      "“main” got new commits",
+    );
+    expect(screen.queryByTestId("graduation-escalation")).toBeNull();
   });
 });
 

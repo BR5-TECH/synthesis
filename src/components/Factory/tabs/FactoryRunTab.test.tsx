@@ -27,10 +27,16 @@ import { resetAgentRegistry } from "../../../state/agentRegistry";
 import { factoryColumn, patchDiscussionRail, resetDiscussionColumns } from "../../../state/discussionColumn";
 import { forgetEveryDraft, recallAnswer } from "../../../state/escalationDrafts";
 import { requestTabView, resetTabViewsForTest } from "../../../state/factoryTabRequests";
-import { configureFactoryShell, factoryTabId, resetFactoryTabsForTest, type FactoryShellRoutes } from "../../../state/factoryTabs";
+import {
+  configureFactoryShell,
+  factoryTabId,
+  openRunTab,
+  resetFactoryTabsForTest,
+  type FactoryShellRoutes,
+} from "../../../state/factoryTabs";
 import { resetToasts } from "../../../state/toasts";
 import { factoryState, hldIndex, item, PLAN_DOC, spend } from "../../../test/factoryFixtures";
-import { makeRun } from "../../../test/graduationFixtures";
+import { makeCallRow, makeLogRow, makeLogs, makeObservability, makeRowPage, makeRun } from "../../../test/graduationFixtures";
 import type { Discussion, FactoryState, FactoryTabTarget, GraduationRun, Spend } from "../../../types";
 import { FactoryTabView } from "./FactoryTabView";
 
@@ -167,6 +173,15 @@ afterEach(cleanup);
 const target = (runId: string): FactoryTabTarget => ({ kind: "run", runId });
 const renderTab = (runId = "r1") => render(<FactoryTabView target={target(runId)} />);
 
+/** Lets every queued promise and the effects of their renders run. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 3; i += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+}
+
 describe("the rail", () => {
   it("FRT-FR-RMCU, FRT-FR-BJFY: the tab opens on its run, and its label names the task, and failed where it failed", async () => {
     renderTab("r1");
@@ -255,10 +270,44 @@ describe("the main column", () => {
     renderTab();
     expect(await screen.findByTestId("graduation-escalation")).toHaveTextContent("Where does the state live?");
     const aside = screen.getByTestId("frt-answer-aside");
+    // RTL-FR-HJEI, RTL-FR-WUSB: both stand in the card of the timeline.
+    const card = within(screen.getByTestId("run-timeline")).getByTestId("run-timeline-question");
+    expect(card).toContainElement(screen.getByTestId("graduation-escalation"));
+    expect(card.lastElementChild).toBe(aside);
     expect(aside).toHaveTextContent("The run continues from its checkpoint. Your answer is saved in the run record.");
     await userEvent.click(within(aside).getByRole("button", { name: /^Ask @/ }));
     expect(screen.getByTestId("frt-discussion")).toBeVisible();
     expect(calls("add_comment")).toHaveLength(0);
+  });
+
+  it("FRT-FR-LNLO, GRU-FR-TWVA: a working run with an open tool-form escalation renders the answering surface in the run timeline", async () => {
+    // GXD-FR-SDJY: the wait ended, so the escalation is open and not live, and
+    // nothing here depends on the clock.
+    runs[1] = makeRun("r2", "working", { escalation: { ...ESCALATION, route: "tool" } as never });
+    discussions = [
+      {
+        id: "d2",
+        target: { kind: "factory", surface: "run", subject: "r2" },
+        fragmentTarget: null,
+        comments: [{ id: "c2", author: { kind: "agent", agentId: "a1", handle: "architect" }, body: "Option 1 is simpler.", quotes: [], attachments: [], createdAt: "2026-12-20T10:01:00Z" }],
+        resolved: false,
+        createdAt: "x",
+        updatedAt: "x",
+      } as unknown as Discussion,
+    ];
+    renderTab("r2");
+    const escalation = await screen.findByTestId("graduation-escalation");
+    expect(escalation).toHaveTextContent("Where does the state live?");
+    const strip = screen.getByTestId("run-pass-strip");
+    expect(strip.compareDocumentPosition(escalation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // FRT-FR-HBBT / FRT-FR-ZYLZ: the aside follows it, as for a run at rest.
+    expect(screen.getByTestId("frt-answer-aside")).toHaveTextContent(
+      "The run continues from its checkpoint. Your answer is saved in the run record.",
+    );
+    // FRT-FR-BJLJ: the open question is offered to the docked discussion too.
+    expect(await screen.findByRole("button", { name: "Put option 1 in my answer" })).toBeInTheDocument();
+    // GRU-FR-TWVA: the run keeps the controls of its state.
+    expect(within(screen.getByTestId("frt-head")).getByRole("button", { name: "Pause" })).toBeEnabled();
   });
 
   it("FRT-FR-BJLJ: an agent message that names an option puts it in the answer, with the message as the note", async () => {
@@ -284,6 +333,43 @@ describe("the main column", () => {
     const live = await screen.findByTestId("frt-live");
     await waitFor(() => expect(live).toHaveTextContent("sandbox: microsandbox · writes task/fa16-t2"));
     expect(live).toHaveTextContent("Live output · pass 1");
+  });
+
+  it("FRT-FR-QSTC, GLW-FR-KHGP: the live output shows the rows of the log, and a call in it opens", async () => {
+    runs[1] = makeRun("r2", "working", {
+      observability: makeObservability({
+        stageHistory: [{ from: "queued", to: "working", pass: 1, at: "2026-12-20T09:00:00Z", reason: "work_started" }],
+      }),
+      logs: makeLogs({ activity: [{ phaseId: "working", pass: 1 }] }),
+    });
+    const answer = invokeMock.getMockImplementation();
+    invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
+      if (cmd === "read_graduation_log_rows") {
+        return Promise.resolve(
+          makeRowPage({
+            runId: "r2",
+            status: "available",
+            rows: [makeLogRow(1, "Testing."), makeCallRow(2, { outcome: "failed", exitCode: 1 })],
+          }),
+        );
+      }
+      if (cmd === "read_graduation_call_detail") {
+        return Promise.resolve({ sequence: 2, state: "kept", output: { text: "FAIL", cut: false } });
+      }
+      return answer?.(cmd, args);
+    });
+    renderTab("r2");
+    const live = await screen.findByTestId("frt-live");
+    expect(await within(live).findByText("Testing.")).toBeInTheDocument();
+    // The newest page of the current phase, with no protocol event.
+    expect(calls("read_graduation_log_rows")[0]).toMatchObject({
+      phaseId: "working",
+      pass: { kind: "pass", pass: 1 },
+      filter: "all",
+      protocol: false,
+    });
+    await userEvent.click(within(live).getByRole("button", { name: /^Bash, Run the tests, .*exit 1/ }));
+    expect(await within(live).findByText("FAIL")).toBeInTheDocument();
   });
 
   it("FRT-FR-VESF, FRT-FR-PZXM, FRT-FR-XAWL, FRT-FR-JAYF, FRT-FR-BAOS: a failed run shows the failure view in place of the live output", async () => {
@@ -391,5 +477,74 @@ describe("the cost gate and the discussion", () => {
     await waitFor(() =>
       expect(calls("get_factory_discussion_context")).toContainEqual(expect.objectContaining({ target: { kind: "factory", surface: "failure", subject: "r3" } })),
     );
+  });
+});
+
+describe("an entry of the inbox", () => {
+  const NOTES = {
+    agentNotes: [
+      { id: "n1", level: "warning", text: "A risk.", turnKind: "work", pass: 1, at: "2026-12-20T09:00:00Z", state: "new" },
+    ],
+    followUps: [
+      {
+        id: "f1",
+        kind: "task",
+        title: "A task",
+        description: "d",
+        reason: "r",
+        turnKind: "work",
+        pass: 1,
+        at: "2026-12-20T09:00:00Z",
+        state: "proposed",
+      },
+    ],
+  };
+
+  it("INB-FR-XMNU: an open that names a note brings its row into view with the focus, and a later request moves it to a follow-up", async () => {
+    runs[1] = makeRun("r2", "working", NOTES as never);
+    openRunTab("r2", "run", "note:n1");
+    renderTab("r2");
+    const note = await screen.findByTestId("graduation-agent-note-n1");
+    await waitFor(() => expect(note).toHaveFocus());
+    act(() => openRunTab("r2", "run", "follow_up:f1"));
+    await waitFor(() => expect(screen.getByTestId("graduation-follow-up-f1")).toHaveFocus());
+    // A read of the run again moves the focus nowhere.
+    const reads = calls("list_graduation_queue").length;
+    const elsewhere = screen.getByTestId("graduation-agent-note-n1");
+    act(() => elsewhere.focus());
+    runs[1] = makeRun("r2", "working", {
+      ...NOTES,
+      agentNotes: [...NOTES.agentNotes, { ...NOTES.agentNotes[0], id: "n2", text: "Marker." }],
+    } as never);
+    act(() => emit("graduation-run-changed", { runId: "r2", state: "working" }));
+    await screen.findByTestId("graduation-agent-note-n2");
+    await settle();
+    expect(calls("list_graduation_queue").length).toBeGreaterThan(reads);
+    expect(elsewhere).toHaveFocus();
+  });
+
+  it("INB-FR-XMNU: a tab that holds an older read reads the run once more, and the new entry takes the focus", async () => {
+    renderTab("r2");
+    await screen.findByTestId("frt-region");
+    // The note comes after the tab read the run, with no run event.
+    runs[1] = makeRun("r2", "working", NOTES as never);
+    act(() => openRunTab("r2", "run", "note:n1"));
+    const note = await screen.findByTestId("graduation-agent-note-n1");
+    await waitFor(() => expect(note).toHaveFocus());
+  });
+
+  it("INB-FR-XMNU: an entry that the run does not hold after one more read ends the request, so a later read that adds it takes no focus", async () => {
+    openRunTab("r2", "run", "note:n1");
+    renderTab("r2");
+    await screen.findByTestId("frt-region");
+    // The read once more finds no entry either, and ends the request.
+    await waitFor(() => expect(calls("list_graduation_queue").length).toBeGreaterThanOrEqual(2));
+    await settle();
+    runs[1] = makeRun("r2", "working", NOTES as never);
+    act(() => emit("graduation-run-changed", { runId: "r2", state: "working" }));
+    const note = await screen.findByTestId("graduation-agent-note-n1");
+    // The effects of that render have run before the check.
+    await settle();
+    expect(note).not.toHaveFocus();
   });
 });

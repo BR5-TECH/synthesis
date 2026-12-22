@@ -483,6 +483,13 @@ impl<R: tauri::Runtime> SteeringInbox for GraduationSteeringInbox<R> {
     }
 }
 
+/// RAM-FR-QBZZ: how many entries of the run's steering log wait to be read.
+pub(crate) fn queued_count(run_id: &str) -> usize {
+    logs().get(run_id).map_or(0, |log| {
+        log.entries.iter().filter(|e| e.state == STATE_QUEUED && !log.is_staged(&e.id)).count()
+    })
+}
+
 /// RST-FR-ADRQ: the delivered entries of the log, in delivery order, for the
 /// structured input of a turn. The order is the delivery sequence. An entry
 /// of an earlier version has none: it comes first, in the order of its

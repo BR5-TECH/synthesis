@@ -3,7 +3,7 @@
 **Spec code:** `AME`
 
 ## Intent
-The one MCP endpoint that the application serves to the agentic CLIs it launches. An agent runs in a container or a micro VM and reaches the application only through its stdin and stdout, so it cannot tell the application anything while its turn runs. This endpoint gives it a channel back: an HTTP MCP server on this machine that serves the tools of one launch, such as the milestone tool of `../tools/MLT-milestone-tool.md`, to that launch alone. Each launch gets its own token, and the endpoint answers a request only for a launch that still runs.
+The one MCP endpoint that the application serves to the agentic CLIs it launches. An agent runs in a container or a micro VM and reaches the application only through its stdin and stdout, so it cannot tell the application anything while its turn runs. This endpoint gives it a channel back: an HTTP MCP server on this machine that serves the tools of one launch, such as the milestone tool of `../tools/MLT-milestone-tool.md` and the author tools of `../tools/EAC-execute-agent-cli.md` EAC-FR-HRTK, to that launch alone. A tool can hold its answer while it waits for the author, so an agent can ask a question and get the answer in the same call. Each launch gets its own token, and the endpoint answers a request only for a launch that still runs.
 
 ## Functional requirements
 1. **AME-FR-UAKL** The application runs at most one endpoint per process. It starts the endpoint at the first launch that attaches served tools (per `../tools/EAC-execute-agent-cli.md` EAC-FR-HRTK), and the endpoint runs until the process ends.
@@ -20,6 +20,11 @@ The one MCP endpoint that the application serves to the agentic CLIs it launches
 11. **AME-FR-QVGE** A request body over 64 KiB gets `413` and reaches no tool. A body that is not one valid JSON-RPC message gets a JSON-RPC `-32700` or `-32600` error.
 11. **AME-FR-JQSB** The endpoint holds at most 64 connections at one time and closes a connection past that number at once. The head and the body of one request each have 10 seconds. A body that takes longer gets `408`, and a head that takes longer closes the connection.
 11. **AME-FR-VQKD** After an accept fails, the endpoint waits 100 milliseconds before the next accept, and it logs one `WARN` record for each run of failed accepts. On Linux, where no `docker0` address exists at start, it logs one `INFO` record.
+11. **AME-FR-WAOV** A served tool can answer a call with a **waiting answer** in place of a result. The endpoint then holds the response of that request open, applies the next requests of the grant, and sends the tool result when the tool gives it. The endpoint sets no limit on that time.
+11. **AME-FR-CEML** A waiting call does not hold the order of the requests of its grant (AME-FR-XLJK) while it waits.
+11. **AME-FR-BCTT** A waiting call logs one record when it ends, with the tool name, how it ended (`answered`, `grant_ended`, or `connection_closed`), and the waited time. The record holds no argument and no answer.
+11. **AME-FR-GMVJ** When a grant ends while one of its calls waits, the endpoint answers that call with a tool result with `isError: true` and the text `The turn has ended.`, where the connection is still open. A waiting call whose connection closes is dropped, and its tool is told so.
+11. **AME-FR-KABK** A waiting call holds one of the connections of AME-FR-JQSB. The time limits of AME-FR-JQSB apply to the head and the body of the request alone, and not to the time the tool takes to answer.
 12. **AME-FR-WIPR** The endpoint keeps no MCP session state beyond the grant. It sets no `Mcp-Session-Id` header and accepts a request with or without one.
 13. **AME-FR-NWWL** The endpoint logs its start with the port and the addresses, a failed start with its cause, each refused request with its reason code (`unauthorized`, `too_large`, `timed_out`, `too_many_connections`, `malformed`, `unknown_method`, `unknown_tool`), and each tool call with the tool name and whether the tool accepted it. No record holds a token, a request body, or tool arguments.
 
@@ -39,6 +44,18 @@ EndpointHandle {
 LaunchGrant {                           // ends when dropped (AME-FR-BYBK)
   token: SecretString
 }
+
+ServedTools {                           // the tools of one grant (AME-FR-XLJK)
+  definitions() → ToolDefinition[]
+  call(name, arguments) → ToolCall | unknown_tool
+  dropped(call_id)                      // a waiting call whose connection closed (AME-FR-GMVJ)
+}
+
+ToolCall =
+    { ready: ToolAnswer }
+  | { waiting: call_id, answer: Future<ToolAnswer> }   // AME-FR-WAOV
+
+ToolAnswer = { data: Value } | { refused: string }
 
 EndpointUnavailable { cause: string }   // AME-FR-AYEH
 ```
@@ -62,5 +79,5 @@ GET  /mcp → 405
 
 ## Non-functional requirements
 - Docker Desktop on macOS and the microsandbox VM reach a listener on `127.0.0.1` of this machine through their host aliases `host.docker.internal` and `host.microsandbox.internal`.
-- A tool call is answered within a few milliseconds, so the agent does not wait for the author's screen.
+- A tool call that does not wait is answered within a few milliseconds, so the agent does not wait for the author's screen.
 - No other process on this machine can call a tool without the token of a live grant.

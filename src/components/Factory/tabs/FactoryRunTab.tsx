@@ -11,12 +11,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import * as api from "../../../api";
-import { logInfo, logWarn } from "../../../logging";
+import { logDebug, logInfo, logWarn } from "../../../logging";
 import { useProjectAgents } from "../../../state/agentRegistry";
 import { factoryColumn, factoryKindColumn } from "../../../state/discussionColumn";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import { takeTabView, useTabViewVersion } from "../../../state/factoryTabRequests";
-import { factoryTabId, openChangeRequestTab, openFactoryTab, openHldFile, relabelFactoryTab } from "../../../state/factoryTabs";
+import {
+  factoryTabId,
+  openChangeRequestTab,
+  openFactoryTab,
+  openHldFile,
+  relabelFactoryTab,
+  runEntryRequestId,
+} from "../../../state/factoryTabs";
 import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
 import {
   canPause,
@@ -26,6 +33,7 @@ import {
   stageDescriptorsFor,
 } from "../../../state/graduation";
 import { stagesWithLogAccess } from "../../../state/graduation/logScopes";
+import { entryElement } from "../../../state/graduation/runEntries";
 import { announceModalOpening } from "../../../state/modalOpening";
 import { refusalString } from "../../../state/openspec/failureNotice";
 import type { FactoryDiscussionTarget, FactoryTabTarget, GraduationRun } from "../../../types";
@@ -35,6 +43,7 @@ import { gridTemplate } from "../../DraftDiscussion/ratio";
 import { nicknameOf } from "../../Editor/hld/useHldEditor";
 import { GraduationLogWindow } from "../../GraduationLogWindow";
 import type { PressedAction, RunAct } from "../../GraduationRuns/actionRow";
+import { bringIntoView } from "../../GraduationRuns/bringIntoView";
 import { RunRegion } from "../../GraduationRuns/region";
 import { refusalWords } from "./btdModel";
 import { CostGate } from "./CostGate";
@@ -50,6 +59,19 @@ type RunTarget = Extract<FactoryTabTarget, { kind: "run" }>;
 
 /** FRT-FR-ZYLZ. */
 export const CONTINUE_LINE = "The run continues from its checkpoint. Your answer is saved in the run record.";
+
+/**
+ * INB-FR-XMNU: the foot bar of the run region is sticky and can be taller than
+ * the scroll padding where its actions wrap. A row that ends under it is
+ * scrolled up by the part that the foot covers.
+ */
+function clearOfFoot(node: HTMLElement): void {
+  const scroller = node.closest<HTMLElement>(".fac-run__scroll");
+  const foot = scroller?.querySelector<HTMLElement>(".graduation__foot");
+  if (!scroller || !foot) return;
+  const covered = node.getBoundingClientRect().bottom - foot.getBoundingClientRect().top;
+  if (covered > 0) scroller.scrollTop += covered + 8;
+}
 
 export function FactoryRunTab({ target }: { target: RunTarget }) {
   const tabId = factoryTabId(target);
@@ -74,11 +96,15 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
 
   // FRT-FR-RMCU: an open focuses the tab on its view, also where the tab is open.
   const version = useTabViewVersion();
+  // INB-FR-XMNU: the note or the follow-up that an open asks to bring into view.
+  const [entry, setEntry] = useState<string | null>(null);
   useEffect(() => {
     const view = takeTabView(tabId);
-    if (!view) return;
+    const asked = takeTabView(runEntryRequestId(tabId));
+    if (!view && !asked) return;
     setSelectedRunId(target.runId);
     if (view === "cost_gate") setGateKey((n) => n + 1);
+    if (asked) setEntry(asked);
   }, [tabId, target.runId, version]);
   useEffect(() => {
     setConfirming(null);
@@ -87,6 +113,31 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
   }, [selectedRunId]);
 
   const run = data.runs.get(selectedRunId) ?? null;
+  // INB-FR-XMNU: the entry comes into view, and takes the focus, once the
+  // region shows it. A run that is not read yet keeps the request.
+  const reread = useRef<string | null>(null);
+  const [rereads, setRereads] = useState(0);
+  const { reloadRuns } = data;
+  useEffect(() => {
+    if (!entry || selectedRunId !== target.runId || !run) return;
+    const node = entryElement(regionRef.current, entry);
+    // A tab that holds an older read of the run reads it once more, because
+    // the inbox can name an entry that came after that read.
+    if (!node && reread.current !== entry) {
+      reread.current = entry;
+      void reloadRuns().finally(() => setRereads((n) => n + 1));
+      return;
+    }
+    // A run that does not hold the entry after that read ends the request,
+    // so a later read that adds it takes no focus the author did not ask for.
+    reread.current = null;
+    setEntry(null);
+    if (!node) return;
+    bringIntoView(node, true);
+    clearOfFoot(node);
+    node.focus({ preventScroll: true });
+    logDebug(["frontend"], "run tab entry brought into view", { runId: selectedRunId });
+  }, [entry, run, selectedRunId, target.runId, reloadRuns, rereads]);
   const item = state?.items.find((i) => i.runs.includes(selectedRunId)) ?? null;
   const labels = useMemo(() => (state ? taskLabels(state, plan) : new Map<string, string>()), [state, plan]);
   const label = (id: string) => labels.get(id) ?? id;

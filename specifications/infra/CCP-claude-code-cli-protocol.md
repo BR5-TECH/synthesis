@@ -36,7 +36,7 @@ Every requirement below traces to one of these, all accessed **2026-08-16** exce
 | Get structured output from agents | `https://code.claude.com/docs/en/agent-sdk/structured-outputs` |
 | Hooks reference | `https://code.claude.com/docs/en/hooks` (accessed **2026-11-08**) |
 | Connect Claude Code to tools via MCP | `https://code.claude.com/docs/en/mcp` |
-| Direct observation at `2.1.353` | probe runs of `--mcp-config` and of hook input in a subagent, recorded in CCP-FR-GIKN and CCP-FR-RATJ |
+| Direct observation at `2.1.353` | probe runs of `--mcp-config`, of hook input in a subagent, and of a tool answer held open, recorded in CCP-FR-GIKN, CCP-FR-RATJ, CCP-FR-XWPN, and CCP-FR-ZOMV |
 | `claude --help` at `2.1.233` | the installed binary |
 | Direct observation at `2.1.233` | two probe runs, recorded in CCP-FR-06 and CCP-FR-11 |
 
@@ -68,7 +68,10 @@ Generated in this exact order. No element is ever omitted except where marked co
 
 ```
 {"mcpServers":{"synthesis":{"type":"http","url":"<endpoint-url>","headers":{"Authorization":"Bearer ${SYNTHESIS_MCP_TOKEN}"}}}}
+{"mcpServers":{"synthesis":{"type":"http","url":"<endpoint-url>","headers":{"Authorization":"Bearer ${SYNTHESIS_MCP_TOKEN}"},"timeout":<milliseconds>}}}
 ```
+
+The second form is the one of a launch that attaches the author tools (CCP-FR-XWPN).
 
 `<milestone-reminder>` is one inline JSON settings object, fixed text compiled into the binary:
 
@@ -95,6 +98,17 @@ The event types observed at `2.1.233`:
 | `assistant` | — | what the agent produced: `message.content` blocks of `text`, `thinking`, and `tool_use` |
 | `user` | — | what came back: `message.content` blocks of `tool_result` |
 | `result` | as below | the turn ended, and the document extraction reads |
+
+Observed in the runs of `2.1.233` to `2.1.325`, and read for the facts of a call:
+
+| Event | Fields read |
+|---|---|
+| `assistant` / `user` | `parent_tool_use_id`: the call that started the subagent, or null |
+| `tool_use` block | `id`, `name`, `input` |
+| `tool_result` block | `tool_use_id`, `is_error`, `content`: a string or a list of `text` blocks |
+| `user` with a `tool_result` | `tool_use_result.structuredPatch`: the hunks of an edit; absent for most calls of a subagent |
+| `system` / `task_started` | `tool_use_id`, `is_backgrounded` |
+| `system` / `task_notification` | `tool_use_id`, `status`: `completed`, `failed`, or `stopped` |
 
 ### The result event
 
@@ -186,9 +200,16 @@ Nothing else is required. This CLI needs no configuration file mount and no logi
    - *Why:* The single-document format writes nothing until the process exits, which is exactly the silence `../tools/EAC-execute-agent-cli.md` EAC-FR-32 exists to prevent.
 26. **CCP-FR-26** `--verbose` is always present, the pinned CLI refusing `--print` together with `--output-format stream-json` without it. Verified directly at `2.1.233`: the same invocation without the flag answers `When using --print, --output-format=stream-json requires --verbose` and exits without running. It is a precondition of the format rather than a request for more output.
 27. **CCP-FR-27** Each line of the event stream is readable as one thing the agent did, for a reader watching the turn (`../tools/EAC-execute-agent-cli.md` EAC-FR-33). The vocabulary this protocol reads for that purpose is: `system`/`init` as the turn starting, naming the model and how many tools it can reach; `system`/`api_retry` as a retry, naming the attempt, the ceiling, the status, and the error — the single most useful line this CLI writes when a run is going nowhere, because a wrong or expired credential is a series of these and then a failure, and without them the whole delay looks like thinking; an `assistant` or `user` event read through its content blocks, where `text` is what the agent wrote, `thinking` is its reasoning, `tool_use` is a tool call naming the tool and what it is about, and `tool_result` is what came back and whether it failed; and the `result` event as the turn ending, carrying its subtype, its turn count, and its duration, and read as a failure where `is_error` is true. Nothing in this reading decides an outcome — extraction is CCP-FR-09's and is not affected by it — and an event outside this vocabulary is reported as unread rather than dropped.
+27. **CCP-FR-TVTX** A `tool_use` block starts a call and the `tool_result` block with its `tool_use_id` ends it. The title is `input.description`. The target is the command, the path, the pattern, the URL, or the query of `input`. A `cd <directory> &&` at the start of a command is left out of the target.
+27. **CCP-FR-TJHN** The content of a failed `Bash` result starts with the line `Exit code N` (observed), and that number is the exit status of the call. A `Bash` call is marked `shell`.
+27. **CCP-FR-JREQ** A `task_started` event with `is_backgrounded` true moves its call to the background, and the `task_notification` event with the same `tool_use_id` settles it. The answer that the CLI gives in between ends no work (observed).
+27. **CCP-FR-QEMZ** The patch of an edit is `tool_use_result.structuredPatch` where the event holds it. Otherwise it is made from `old_string` and `new_string`, or from `content`, of the call's input, and it then names no line number.
+27. **CCP-FR-JYEX** The calls of the milestone tool, the `ToolSearch` call that loads deferred tools, and the `StructuredOutput` call are marked `protocol`. A `text` block of a `user` event is not a text of the agent, and it reaches a durable sink as a `diagnostic`.
 28. **CCP-FR-28** Where the task names a result contract, that contract's schema document stands at the envelope schema's `result` position beside the null that position already admits, and nothing else about the envelope schema changes. The null stays because it is the **envelope's** rule rather than the contract's — an outcome other than `success` carries no result — and a position that dropped it would refuse a correctly reported failure inside the run, leaving the agent no shape to move to but an invented verdict. The CLI then validates the whole answer — the envelope and the result body together — and re-prompts the agent on a mismatch, so an answer written to the wrong shape is corrected **inside** the turn rather than refused by the caller after the turn is paid for. This is what the position is for: the agent works with a tool set of its own, and where one of those tools takes findings of its own shape, an unenforced `result` invites an answer written in that tool's field names — a whole turn's work refused for a renamed field the agent was never told about. The rule of CCP-FR-07 holds at this position exactly as it holds above it: the document states no constraint the caller's own validation does not enforce and none more freely than it does, and a rule the document cannot express faithfully stays with the caller (per `../tools/EAC-execute-agent-cli.md` EAC-FR-44) rather than being approximated here. Where the task names no contract the position holds a free-form object, and the schema is the envelope's alone.
 28. **CCP-FR-WZJS** A launch that carries the milestone reminder (`../tools/EAC-execute-agent-cli.md` EAC-FR-WBIF) ends its argument vector with `--settings <milestone-reminder>`, in a fresh turn and in a resumed turn. The settings object holds one `PostToolUse` hook for every tool, and its command runs the reminder script with the event `PostToolUse`. A launch without the reminder carries no `--settings`.
     - *Why:* the Hooks reference states that a `PostToolUse` hook's `additionalContext` reaches the model after the tool call, so the reminder arrives next to the agent's newest work.
+28. **CCP-FR-XWPN** A launch that attaches the author tools (`../tools/EAC-execute-agent-cli.md` EAC-FR-QFQT) carries the key `timeout`, in milliseconds, on the `synthesis` server of `<served-tools>`. At `2.1.353`, a call held open with no such key ends after about 60 seconds with `The operation timed out.`, and a call held open with it waits up to its value (observed).
+28. **CCP-FR-ZOMV** At `2.1.353`, `MCP_TOOL_TIMEOUT` in the environment does not extend a call held open past 300 seconds: the CLI ends it with `sent no response or progress for 300s` (observed). The executor sets no `MCP_TOOL_TIMEOUT`.
 28. **CCP-FR-GIKN** A launch that attaches the served tools (`../tools/EAC-execute-agent-cli.md` EAC-FR-HRTK) carries `--mcp-config <served-tools>`, in a fresh turn and in a resumed turn. A launch without them carries no `--mcp-config`. At the observed version, the `system`/`init` event lists the server `synthesis` as `connected` (observed).
 28. **CCP-FR-EYEB** `--strict-mcp-config` is never generated, so the MCP servers of the working tree's `.mcp.json` (CCP-FR-22) connect beside the server `synthesis`.
 28. **CCP-FR-RATJ** At the observed version, the CLI defers the tools of an MCP server: the agent loads one with the `ToolSearch` tool before its first call, and the stream shows the call as a `tool_use` named `mcp__synthesis__<tool>` (observed). The hook input of a tool call in a subagent holds `agent_id`, and that of the main agent does not (observed).

@@ -56,12 +56,18 @@ The wire contract for driving the Codex CLI non-interactively: the exact argumen
 35. **CDX-FR-WJZY** The reminder hook's command runs `/opt/synthesis/vendor/milestone-reminder.sh` with the event `PreToolUse` (per `../tools/EAC-execute-agent-cli.md` EAC-FR-AXJP). The script holds nothing that the task supplies.
 35. **CDX-FR-VKSF** A launch that attaches the served tools (`../tools/EAC-execute-agent-cli.md` EAC-FR-HRTK) carries the two `mcp_servers.synthesis` overrides of the contract surface, in a fresh turn and in a resumed turn. A launch without them carries neither. The CLI reads the token from `SYNTHESIS_MCP_TOKEN` in its environment.
 35. **CDX-FR-ACFG** At `0.179.0`, a call of a served tool is an `mcp_tool_call` item with `server` `synthesis`, the tool name, and its `arguments` (observed).
+35. **CDX-FR-CNGP** A launch that attaches the author tools (`../tools/EAC-execute-agent-cli.md` EAC-FR-QFQT) carries `-c mcp_servers.synthesis.tool_timeout_sec=<seconds>`, in a fresh turn and in a resumed turn. At `0.179.0`, a call of a served tool whose answer is held open runs in the background of the turn, the model calls the built-in `wait` tool until it ends, and the result then reaches the model (observed).
+35. **CDX-FR-YAIQ** At `0.179.0`, with `tool_timeout_sec` at 2100, a call held open for 2040 seconds is answered. Meanwhile the model calls `wait` 156 times, and the turn uses 3.57 million input tokens, 3.55 million of them cached (observed). A long question wait therefore costs tokens on Codex.
 35. **CDX-FR-BZEO** At `0.179.0`, a `PreToolUse` hook fires for a call of a served tool, and its input's `tool_name` is `mcp__synthesis__<tool>` (observed).
 36. **CDX-FR-RJPF** The descriptor's final event is a stdout line whose `type` is `turn.completed` or `turn.failed`. At the observed version, that line is the last line that a turn writes (observed).
 37. **CDX-FR-SDOV** The CLI accepts six reasoning-effort identifiers: `low`, `medium`, `high`, `xhigh`, `max`, and `ultra`. They are the levels of the contract surface's effort table, in that order.
 38. **CDX-FR-OOCJ** Each model declares its own ladder of effort levels, which is a subset of the six of CDX-FR-SDOV. The CLI accepts a level that the model does not declare and reports no error (observed: `gpt-6-luna` with `ultra`). So the CLI never refuses an unsupported level, and a caller that needs the ladder enforces it.
 39. **CDX-FR-BQNL** `codex debug models` prints the model catalog as one JSON document `{"models":[...]}` on stdout and exits `0`, also with an empty `CODEX_HOME` (observed). The fields read are those of the contract surface's model-listing table. A model whose `visibility` is not `list` is not offered.
 40. **CDX-FR-28** Each line of the event stream is readable as one thing the agent did, for a reader watching the turn (`../tools/EAC-execute-agent-cli.md` EAC-FR-33). The reading uses the activity vocabulary of the contract surface. Nothing in this reading decides an outcome, and an event or item type outside that vocabulary is reported as unread rather than dropped.
+40. **CDX-FR-RXWF** An item of the type `command_execution`, `file_change`, `mcp_tool_call`, `collab_tool_call`, or `web_search` is a call. `item.started` starts it and `item.completed` with the same `item.id` ends it. An item that only completes starts and ends at once. The IDs begin again at `item_0` in each turn, also in a resumed one (observed at `0.179.0`).
+40. **CDX-FR-VGBS** The exit status of a command is its `exit_code`, and its output is `aggregated_output` (observed). The shell wrapper `<shell> -lc '…'` is left out of the command that a reader sees. A command is marked `shell`. This CLI gives no description, so a command has no title.
+40. **CDX-FR-BJOB** A `file_change` names its paths and how each changed. It holds no patch and no line count (observed), so its detail is the list of paths.
+40. **CDX-FR-FSCK** A call of the milestone tool is marked `protocol`. At `0.179.0`, a `tool_call` item with `tool` `exec` wraps the other items of a turn (observed). It is a diagnostic and no call.
 
 ## Contract surface
 
@@ -116,6 +122,7 @@ exec
 -c hooks.PreToolUse=<reminder-hook>                            # only when the launch carries the milestone reminder
 -c mcp_servers.synthesis.url="<endpoint-url>"                  # only when the launch attaches the served tools
 -c mcp_servers.synthesis.bearer_token_env_var="SYNTHESIS_MCP_TOKEN"   # only when the launch attaches the served tools
+-c mcp_servers.synthesis.tool_timeout_sec=<seconds>            # only when the launch attaches the author tools
 --model <model_id>                                             # only when a model resolved
 -c model_reasoning_effort="<effort_id>"                        # only when an effort resolved
 -
@@ -146,6 +153,7 @@ resume
 -c hooks.PreToolUse=<reminder-hook>                            # only when the launch carries the milestone reminder
 -c mcp_servers.synthesis.url="<endpoint-url>"                  # only when the launch attaches the served tools
 -c mcp_servers.synthesis.bearer_token_env_var="SYNTHESIS_MCP_TOKEN"   # only when the launch attaches the served tools
+-c mcp_servers.synthesis.tool_timeout_sec=<seconds>            # only when the launch attaches the author tools
 --model <model_id>                                             # only when a model resolved
 -c model_reasoning_effort="<effort_id>"                        # only when an effort resolved
 <session_id>
@@ -200,7 +208,7 @@ JSON Lines: one JSON object per line, each carrying a `type`. The event and item
 | `item.started` / `item.updated` / `item.completed` | `item.id`, `item.type`, and the fields of that item type |
 | `error` | `message` |
 
-Item types that appear: `agent_message` (`text`), `reasoning` (`text`), `command_execution` (`command`, `aggregated_output`, `exit_code`, `status`), `file_change` (`changes[]`, `status`), `mcp_tool_call` (`server`, `tool`, `arguments`, `result`, `error`, `status`), `collab_tool_call` (`tool`, `receiver_thread_ids`, `status`), `web_search` (`query`), `todo_list` (`items[]`), and `error` (`message`).
+Item types that appear: `agent_message` (`text`), `reasoning` (`text`), `command_execution` (`command`, `aggregated_output`, `exit_code`, `status`), `file_change` (`changes[]`, `status`), `mcp_tool_call` (`server`, `tool`, `arguments`, `result`, `error`, `status`), `collab_tool_call` (`tool`, `receiver_thread_ids`, `status`), `web_search` (`query`), `todo_list` (`items[]`), `tool_call` (`tool`), and `error` (`message`).
 
 ### The activity vocabulary
 
@@ -218,6 +226,7 @@ Item types that appear: `agent_message` (`text`), `reasoning` (`text`), `command
 | `collab_tool_call` | the collaboration tool and how many agents it reaches |
 | `web_search` | the query |
 | `todo_list` | how many items the list holds |
+| `tool_call` | the wrapper of the tool that the items after it belong to, as a diagnostic |
 | item `error` | its message |
 
 An `item.started` or `item.updated` is the same item mid-flight, and a reader sees it as unfinished.

@@ -16,6 +16,7 @@
 
 import { useMemo, type MutableRefObject, type ReactNode } from "react";
 
+import { useCountdownClock } from "../../hooks/useCountdownClock";
 import { logInfo } from "../../logging";
 import { formatSectionAddress } from "../../settingsWindow";
 import {
@@ -61,6 +62,8 @@ import {
   changeRunPhase,
   checkStateOf,
   tasksSentence,
+  holdsOpenToolEscalation,
+  liveUntilOf,
 } from "../../state/graduation";
 import { useApplyProgress } from "../../state/openspec/applyProgress";
 import { stagesWithLogAccess } from "../../state/graduation/logScopes";
@@ -77,7 +80,7 @@ import { ChecksNotPassedRest } from "./checksRest";
 import { PlanRestNotice } from "./planRest";
 import { RunEscalationForm } from "./escalation";
 import { EscalationsLog } from "./escalationsLog";
-import { MergePublication, MergeResult } from "./merge";
+import { MergePublication, MergeRestartLine, MergeResult } from "./merge";
 import { RunPathLists } from "./changeSet";
 import { ConflictsLedger } from "./conflictsLedger";
 import type { MergeStep } from "./passStrip";
@@ -85,6 +88,7 @@ import { ProgressLine } from "./progressLine";
 import { PrSummaryResult } from "./prSummary";
 import { RunPullRequestLines, useRunPullRequest } from "./pullRequest";
 import { ProofLine } from "./proofLine";
+import { RunNotes } from "./runNotes";
 import { RunSteering } from "./runSteering";
 import { RunTimeline } from "./runTimeline";
 
@@ -148,6 +152,7 @@ function conditionLine(
   run: GraduationRun,
   queue: GraduationQueue | null,
   capacity: GraduationCapacity | null,
+  nowMs: number,
 ): string | null {
   // GRU-FR-QYEE: the failure of a failed run is a paragraph of its own.
   if (run.state === "failed") return null;
@@ -159,7 +164,19 @@ function conditionLine(
     run,
     queue ? aheadOf(queue, run.id) : null,
     waitsForSlot(run, capacity),
+    nowMs,
   );
+}
+
+/**
+ * GRU-FR-XKCB / GRU-FR-TWVA: whether the answering surface renders. A run
+ * that rests on its escalation offers it, and so does a turn that holds an
+ * open tool-form escalation. A record that still names questions while some
+ * other turn runs offers no answer to them.
+ */
+function offersAnswer(run: GraduationRun): boolean {
+  if (!run.escalation) return false;
+  return run.state === "awaiting_author" || holdsOpenToolEscalation(run);
 }
 
 export function RunRegion({
@@ -198,6 +215,9 @@ export function RunRegion({
     surface: "graduation_run_tasks",
   });
   const checkState = checkStateOf(run);
+  // GRU-FR-APOD: the state sentence counts the whole minutes left of a live
+  // wait, so the region renders again each minute while one runs.
+  const nowMs = useCountdownClock([liveUntilOf(run)]);
   // GRU-FR-LBPR: an OpenSpec blocker is stated in its failure notice. A
   // reload gives a new run object with the same blocker, so the failure is
   // read once for each blocker, by its content, and its notice appears once
@@ -213,7 +233,7 @@ export function RunRegion({
   // timeline, and a PR summary run has a stage row.
   const summaryRun = isPrSummaryRun(run);
   const timeline = !summaryRun && hasReadableProgress(run.observability);
-  const condition = conditionLine(run, queue, capacity);
+  const condition = conditionLine(run, queue, capacity, nowMs);
   const steering = (
     // GRU-FR-UEYS: keyed by run and by name. A sibling keyed by the run id alone
     // would share the key, and React then keeps one run's part in another's.
@@ -225,11 +245,24 @@ export function RunRegion({
   // and the fields are one surface: questions the author cannot answer are a run
   // nothing can release. GRU-FR-XKCB: only while the run waits on the author, so
   // a record that still names questions while a turn runs offers no answer.
-  const escalation = run.escalation && run.state === "awaiting_author" && (
+  // GRU-FR-TWVA: a turn that holds an open tool-form escalation offers it too,
+  // and keeps every control of its state.
+  const escalation = offersAnswer(run) && (
     <>
-      <RunEscalationForm run={run} busy={busy} onAnswered={onAnswered} />
+      <RunEscalationForm run={run} busy={busy} onAnswered={onAnswered} nowMs={nowMs} />
       {escalationAside}
     </>
+  );
+  // GRU-FR-LKDU / GRU-FR-HFOJ: the agent notes and the follow-ups stand above
+  // the Escalations log. Keyed by run, so no refusal or open description goes
+  // from one run to the next.
+  const notes = (
+    <RunNotes
+      key={`notes:${run.id}`}
+      run={run}
+      onChanged={onAnswered}
+      onOpenDraft={onOpenDraft}
+    />
   );
   // GRU-FR-NQLG: keyed by run, so another run starts collapsed.
   const decisions = <EscalationsLog key={`escalations:${run.id}`} run={run} />;
@@ -287,6 +320,7 @@ export function RunRegion({
       <RunPullRequestLines run={pullRequest.shown} unreadable={pullRequest.unreadable} />
       {/* GRU-FR-PRNW: the strategy a pull run holds. */}
       <MergePublication run={run} />
+      <MergeRestartLine run={run} />
       {/* GRU-FR-PFBY: a queued direct run whose pinned branch is not checked
           out says which branch it waits for. */}
       {targetHoldStatement(run) && (
@@ -322,6 +356,7 @@ export function RunRegion({
               run,
               queue ? aheadOf(queue, run.id) : null,
               waitsForSlot(run, capacity),
+              nowMs,
             )}
             iterationLabel={iterationLabel(run)}
             history={stageHistory(run)}
@@ -472,18 +507,15 @@ export function RunRegion({
           onActivateStage={onActivateStage}
           mergeStep={mergeStep}
           reviewProfile={reviewProfile}
-          between={
-            <>
-              {steering}
-              {escalation}
-            </>
-          }
+          between={steering}
+          question={escalation}
           side={
             <>
               <RunPathLists run={run} />
-              {decisions}
+              {notes}
             </>
           }
+          escalations={decisions}
           // GRU-FR-PXCW / GRU-FR-HZLV: the tasks and the checks of an apply run.
           workDetail={
             phase === "apply" ? (
@@ -510,6 +542,7 @@ export function RunRegion({
           />
           {/* GRU-FR-AQKZ: a PR summary run shows no change set. */}
           {!summaryRun && <RunPathLists run={run} />}
+          {notes}
           {decisions}
           {end}
         </>

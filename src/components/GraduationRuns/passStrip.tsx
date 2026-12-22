@@ -19,6 +19,7 @@ import {
   proofEntryState,
   reviewFindingCount,
   stripPasses,
+  turnHasEnded,
   type EntryState,
   type PassView,
   type StepCounts,
@@ -48,7 +49,8 @@ export interface PassStripProps {
 export function passDuration(run: GraduationRun, view: PassView, nowMs: number): string | null {
   const started = Date.parse(view.record?.startedAt ?? "");
   if (Number.isNaN(started)) return null;
-  const works = view.current && (view.work === "working" || view.review === "working");
+  // A turn that waits for an answer still runs (GRU-FR-TWVA).
+  const works = view.current && !turnHasEnded(run);
   const ended = Date.parse(view.record?.endedAt ?? (works ? "" : (run.updatedAt ?? "")));
   return minutesLabel(started, Number.isNaN(ended) ? nowMs : ended);
 }

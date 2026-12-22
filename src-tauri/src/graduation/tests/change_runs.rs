@@ -424,7 +424,7 @@ fn a_start_with_no_project_open_is_refused_first() {
 
 /// Point the stream's record at the project's own branch, so the write check
 /// of its runs is the main branch check (GTC-FR-JWOL).
-fn on_the_main_branch(fx: &Fixture, stream: &crate::streams::WorkStream) {
+pub(super) fn on_the_main_branch(fx: &Fixture, stream: &crate::streams::WorkStream) {
     let root = fx.app.state::<crate::streams::StreamState>().root().expect("the stream root");
     let record = crate::streams::StreamStore::new(root).record(&stream.id);
     let text = std::fs::read_to_string(&record).expect("the record");

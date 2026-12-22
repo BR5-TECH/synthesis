@@ -43,13 +43,13 @@ describe("the main branch write confirmation (MBW-main-branch-write.md)", () => 
     host();
     const write = vi.fn(async () => "written");
     let result: unknown;
-    const run = runMainBranchWrite("create_draft", write).then((value) => {
+    const run = runMainBranchWrite("create_artifact", write).then((value) => {
       result = value;
     });
 
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("main is the default branch of this repository.");
-    expect(dialog).toHaveTextContent("You asked to create a change. The change is committed to main.");
+    expect(dialog).toHaveTextContent("You asked to create an artifact. The artifact is written to main.");
     expect(write).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Confirm write to main" }));
     await act(async () => {
@@ -159,7 +159,7 @@ describe("the main branch write confirmation (MBW-main-branch-write.md)", () => 
     const stop = onNewWorktreeRequested(() => branchField.focus());
     const open = async () => {
       opener.focus();
-      const run = runMainBranchWrite("create_draft", vi.fn(async () => undefined));
+      const run = runMainBranchWrite("create_artifact", vi.fn(async () => undefined));
       await screen.findByRole("dialog");
       return { run };
     };
@@ -248,7 +248,7 @@ describe("the main branch write confirmation (MBW-main-branch-write.md)", () => 
     host();
     const write = vi.fn(async () => "done");
     let result: unknown;
-    const run = runMainBranchWrite("delete_draft", write).then((value) => {
+    const run = runMainBranchWrite("delete_artifact", write).then((value) => {
       result = value;
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("no project open");
@@ -320,7 +320,7 @@ describe("the main branch write confirmation (MBW-main-branch-write.md)", () => 
   it("MBW-FR-PJTG: a cancel is logged with the branch and the kind of write", async () => {
     scriptedReads(mainGuard());
     host();
-    const run = ensureMainBranchWrite("delete_draft");
+    const run = ensureMainBranchWrite("delete_artifact");
     await screen.findByRole("dialog");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await act(async () => {
@@ -329,7 +329,7 @@ describe("the main branch write confirmation (MBW-main-branch-write.md)", () => 
     expect(logged).toContainEqual({
       level: "INFO",
       message: "main branch write confirmation cancelled",
-      fields: { branch: "main", write: "delete_draft", surface: "dialog" },
+      fields: { branch: "main", write: "delete_artifact", surface: "dialog" },
     });
   });
 

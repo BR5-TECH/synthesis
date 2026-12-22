@@ -99,7 +99,7 @@ export function useArtifactDocument(
   // all (EDT-FR-30).
   // EDT-FR-QXEK: the guard of the file's branch is read when the file opens.
   useEffect(() => {
-    if (sessions.transport.readOnly) return;
+    if (sessions.transport.readOnly || sessions.transport.writesSynthesis) return;
     primeEditGate({
       key: artifactId,
       redirectable: redirect && sessions.transport.redirects === true,

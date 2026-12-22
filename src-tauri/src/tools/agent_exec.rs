@@ -60,6 +60,8 @@ pub use live_turn::{
 
 // The parts this file was split into. They hold no surface of their own: every
 // item they carry is named through this module, exactly as before.
+mod build_folders;
+mod container_run;
 mod credential;
 mod devcontainer_launch;
 pub mod devcontainer_pool;
@@ -278,6 +280,9 @@ pub struct AgentExecutionRequest {
     /// the served tools starts from. Not an exception to EAC-FR-02: it is the
     /// caller's own record of its turn, shown back to the agent.
     pub milestone_seed: Option<crate::tools::milestone_tool::MilestoneState>,
+    /// EAC-FR-SJWU / GXD-FR-HAQW: the IDs an item of the milestone tool may
+    /// name in `addresses`. The executor reads no meaning into them.
+    pub addressable_ids: Vec<String>,
 }
 
 /// EAC-FR-IRRD: the closed set of turn kinds a caller may name.
@@ -609,6 +614,9 @@ pub struct LaunchContext<'a> {
     /// application before the container exists. A task field, an instruction or
     /// an agent output has no route into it.
     pub docker_in_docker: DockerInDockerLaunch,
+    /// EAC-FR-BRBW: the project's build folders (PSS-FR-FYLN), read by the
+    /// application on the same terms.
+    pub build_folders: &'a [String],
     /// EAC-FR-GOAR: the dev container of the project, where its agent
     /// environment is one. An `Err` is a start failure (DVC-FR-ATEO).
     pub devcontainer: Option<Result<DevcontainerLaunch, String>>,

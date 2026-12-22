@@ -164,6 +164,7 @@ fn the_plan_findings_comment_keeps_the_order_of_the_verdict() {
     let stream = change_stream(&fx, "editor");
     let run = apply_run(&fx, &stream);
     let review = Turn::answering(Answer::Verdict(ReviewVerdict {
+        prior_findings: Vec::new(),
         verdict: ReviewOutcome::Revise,
         rationale: "The plan cannot be built.".into(),
         findings: vec![
@@ -229,6 +230,7 @@ fn a_ready_verdict_with_a_plan_finding_gets_no_plan_correction_turn() {
     let work = Turn::work()
         .writing(&change_path("tasks.md"), "- [x] Add the button\n- [x] Wire the call\n");
     let ready = Turn::answering(Answer::Verdict(ReviewVerdict {
+        prior_findings: Vec::new(),
         verdict: ReviewOutcome::Ready,
         rationale: "The work is done.".into(),
         findings: vec![finding(FindingKind::Plan, ReviewSeverity::Minor, "The task text")],

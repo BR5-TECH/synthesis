@@ -82,6 +82,7 @@ fn a_stopped_run_with_exit_125_is_not_launch_failed() {
             socket_group: StdMutex::new(None),
             socket_probes: StdMutex::new(Vec::new()),
             socket_cancels_seen: StdMutex::new(Vec::new()),
+            volumes: Default::default(),
         });
         let outcome = run(&harness, runtime.clone(), task("go"))
             .unwrap_or_else(|e| panic!("{end:?}: not a launch failure, got {e:?}"));

@@ -1,51 +1,3 @@
-/* The act this finding asks for, set under the finding it belongs to rather
-   than beside it: it is what the next turn was told about **this** problem, and
-   an indent is what says so without a heading over every one of them. */
-.graduation__finding-fix { padding-left: var(--sp-2); }
-/* GRU-FR-43 / GRU-FR-34: the one control an account can hold — the correction
-   the findings above it are composed from. It carries the caret the iteration
-   rows already carry, so the author reads it as another thing that opens rather
-   than as a new kind of control (GRU-FR-36), and its text stands on the
-   account's own left edge like every heading there.
-
-   It is deliberately **not** set in the headings' face and size. A closed
-   disclosure says the same kind of thing a heading says, and one that reads as a
-   heading pairs itself with whatever text follows it — which, on a row carrying
-   two accounts, is the account beneath rather than anything this control opens.
-   The block boundary is what settles that (`.graduation__account-block`); this
-   is the second, quieter half of it, and changing the face to match the headings
-   would put the whole weight back on the border alone. */
-.graduation__revision-toggle {
-  display: block;
-  position: relative;
-  margin-top: var(--sp-1);
-  padding: 0;
-  background: none;
-  border: none;
-  border-radius: var(--r-sm);
-  font: inherit;
-  font-size: var(--fs-ui-2xs);
-  color: var(--fg-3);
-  text-align: left;
-  cursor: pointer;
-}
-.graduation__revision-toggle:hover { color: var(--fg-2); }
-.graduation__revision-toggle:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-/* GRU-FR-43: this heading is one of the account's headings, so its **text**
-   stands on the same left edge as the other two. The caret is the mark that
-   says the heading opens rather than part of what it says, so it goes in the
-   gutter the account's own leading padding already holds — set flush left in
-   it, which is exactly `--sp-3` wide. Laid out in the flow it pushed this one
-   heading in by its own width and read as a step in a flush column. */
-.graduation__revision-caret {
-  position: absolute;
-  left: calc(-1 * var(--sp-3));
-  width: var(--sp-3);
-}
-
 /* GRU-FR-06: the in-place warning is a bordered block that never collapses and
    is legible at the panel's smallest supported height. */
 .graduation__warning {
@@ -365,16 +317,8 @@
    which code above, the turn's own words beneath. The two stack rather than
    running together, a code and a paragraph on one line reading as one sentence
    that begins with a label. */
-.graduation__blocker-pass,
 .graduation__blocker-report {
   display: block;
-}
-.graduation__blocker-pass {
-  color: var(--fg-3);
-  /* GRU-FR-50: the code is agent-authored and unbounded like the message beside
-     it, so it wraps rather than widening the panel. */
-  overflow-wrap: anywhere;
-  word-break: break-word;
 }
 /* GRU-FR-48: one turn's report is set apart from the next, on the terms the
    findings list already uses. A turn's own message carries blank lines under
@@ -753,60 +697,6 @@
   font-size: var(--fs-ui-2xs);
   color: var(--fg-3);
 }
-
-/* GRU-FR-MCYF: a wide region sets the path lists and the pass history side by
-   side, so the width beside a long list is not left empty. A narrow one stacks
-   them. The query reads the region's content box, so its width is the
-   region's 880px less the 12px of padding on each side. */
-.graduation__columns,
-.graduation__columns-paths {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-/* GRU-FR-ZPTE: the boundary between the two columns. It stands only where
-   they stand side by side. A hit area wider than the rule it draws, because a
-   one-pixel target is one nobody can hit, and the area is the room between the
-   columns too. */
-/* GRU-FR-KWRB: the paths column's share where the author has set none. The
-   section writes the stored share over it, on the element itself. */
-.graduation__columns { --graduation-paths: 30%; }
-.graduation__columns-divider { display: none; }
-@container (min-width: 856px) {
-  /* GRU-FR-KWRB: the paths column takes the author's fraction of the columns'
-     width, 30 % unless they set another, and the pass history the rest. */
-  .graduation__columns[data-split="true"] {
-    display: grid;
-    grid-template-columns: minmax(0, var(--graduation-paths, 30%)) auto minmax(0, 1fr);
-    column-gap: 0;
-    align-items: start;
-  }
-  .graduation__columns[data-split="true"] > .graduation__columns-divider {
-    display: block;
-    align-self: stretch;
-    position: relative;
-    width: 17px;
-    min-height: 24px;
-    cursor: col-resize;
-  }
-}
-.graduation__columns-divider::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 8px;
-  width: 1px;
-  background: var(--border-1);
-}
-.graduation__columns-divider:hover::before,
-.graduation__columns-divider:focus-visible::before {
-  left: 7px;
-  width: 3px;
-  background: var(--accent);
-}
-.graduation__columns-divider:focus-visible { outline: none; }
 
 /* GRU-FR-OZAR: the action row is a foot bar pinned to the bottom edge of the
    region. `margin-top: auto` holds it at the foot of a short region; sticky

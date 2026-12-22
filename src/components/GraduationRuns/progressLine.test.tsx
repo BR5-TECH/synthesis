@@ -4,9 +4,9 @@
  * GRU-FR-SOIJ, GRU-FR-QKSY).
  *
  * What is asserted here is what the line reads, when it reads again, what it
- * keeps, and what it renders. The read rules it shares with the milestone list
- * (`useTurnRead`) are asserted here for the line, and in `milestones.test.tsx`
- * for the list.
+ * keeps, and what it renders. The read rules it shares with the steps of the
+ * run timeline (`useTurnRead`) are asserted here for the line, and with the
+ * timeline for the steps.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Profiler } from "react";
@@ -382,7 +382,7 @@ describe("the progress line", () => {
     await screen.findByText("Step B");
   });
 
-  it("GRU-FR-YMMF, GRU-FR-TBNE: a new turn starts with no line and reads its own phase", async () => {
+  it("GRU-FR-YMMF, GRU-FR-TBNE, GRU-FR-RVEQ: a new turn starts with no line and reads its own phase", async () => {
     messages = { r1: "Working step" };
     const { rerender } = render(<ProgressLine run={working()} />);
     await screen.findByText("Working step");
@@ -392,7 +392,7 @@ describe("the progress line", () => {
     );
     expect(screen.queryByTestId("graduation-progress")).toBeNull();
     await waitFor(() =>
-      expect(lastMessageRead()).toMatchObject({ phaseId: "reviewing", pass: { kind: "pass", pass: 1 } }),
+      expect(lastMessageRead()).toMatchObject({ phaseId: "review", pass: { kind: "pass", pass: 1 } }),
     );
   });
 
@@ -494,15 +494,14 @@ describe("the progress line in the run region", () => {
       .getAllByTestId("graduation-row")
       .find((r) => r.getAttribute("aria-label")?.endsWith(id))!;
 
-  it("GRU-FR-NPQY, GRU-FR-SOIJ, GRU-FR-AFSW: one line at most, under the list, of the selected run alone", async () => {
+  it("GRU-FR-NPQY, GRU-FR-SOIJ, RTL-FR-BEPU, RTL-FR-DMRK: one line at most, under the active step, of the selected run alone", async () => {
     messages = { r1: "r1 now", r2: "r2 now" };
     milestones = { r1: [plan] };
     mount([makeRun("r1", "working", turn), makeRun("r2", "working", turn), makeRun("r3", "queued")]);
     const region = await screen.findByRole("region", { name: "The selected run" });
     await waitFor(() => expect(region.dataset.run).toBe("r1"));
-    const list = await screen.findByTestId("graduation-milestones");
-    const line = await screen.findByText("r1 now");
-    expect(list.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const step = await screen.findByTestId("run-timeline-milestone");
+    expect(await within(step).findByText("r1 now")).toBeInTheDocument();
 
     // GRU-FR-QKSY: an append refreshes the line and reloads no listing.
     const listings = () =>
@@ -527,8 +526,9 @@ describe("the progress line in the run region", () => {
       await screen.findByText(`${id} now`);
       expect(screen.getAllByTestId("graduation-progress")).toHaveLength(1);
       if (id === "r2") {
-        // GRU-FR-NPQY: the line shows also where no plan stands.
-        expect(screen.queryByTestId("graduation-milestones")).toBeNull();
+        // GRU-FR-NPQY: the line shows also where the agent gave no steps.
+        expect(screen.queryByTestId("run-timeline-milestone")).toBeNull();
+        expect(screen.getByTestId("run-timeline-work")).toHaveTextContent("r2 now");
         expect(screen.queryByText("r1 now")).toBeNull();
       }
     }

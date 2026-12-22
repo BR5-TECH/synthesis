@@ -15,6 +15,7 @@ import {
   pathTotal,
   type PathNode,
 } from "../../state/graduation";
+import type { GraduationRun } from "../../types";
 import { Icon } from "../icons";
 
 export interface PathListSectionProps {
@@ -25,12 +26,12 @@ export interface PathListSectionProps {
   omitted?: number;
   testId: string;
   /**
-   * GRU-FR-AJGM: what each path is annotated with, by path — what either side
+   * GEA-FR-WQZH: what each path is annotated with, by path — what either side
    * of a merge did to it. Read text, so a path carrying one opens nothing.
    */
   annotations?: Readonly<Record<string, string>>;
-  /** GRU-FR-AJGM: words after the count in the heading, such as how many paths in all. */
-  suffix?: string;
+  /** GEA-FR-WQZH: a list that a question is about names its paths at once. */
+  startsOpen?: boolean;
 }
 
 export function PathListSection({
@@ -39,11 +40,11 @@ export function PathListSection({
   omitted,
   testId,
   annotations,
-  suffix,
+  startsOpen = false,
 }: PathListSectionProps) {
-  // GRU-FR-NUCJ: a list is open when its run is first selected. The parent
-  // keys this section by run, so another run starts open again.
-  const [open, setOpen] = useState(true);
+  // GRU-FR-NUCJ: a list is closed when its run is first selected. The parent
+  // keys this section by run, so another run starts closed again.
+  const [open, setOpen] = useState(startsOpen);
   const tree = useMemo(() => buildPathTree(paths), [paths]);
   // Counted from the tree, so the heading and every folder agree on a list
   // that names one path twice.
@@ -71,7 +72,6 @@ export function PathListSection({
           {open ? <Icon.Caret size={12} /> : <Icon.CaretRight size={12} />}
         </span>
         {label} · {pathCount(total)}
-        {suffix ?? ""}
       </button>
       {open && (
         <div className="graduation__paths">
@@ -177,6 +177,40 @@ function PathLevel({
         );
       })}
     </ul>
+  );
+}
+
+/** One empty list, so a run with no paths gives its section a stable input. */
+const NO_PATHS: readonly string[] = [];
+
+/**
+ * GRU-FR-RRNN, GRU-FR-WJHV: what the run changed against its base commit, and
+ * the authored work that an ignore rule hides, which no commit holds. Keyed by
+ * run, so another run's lists open by their own rule (GRU-FR-NUCJ).
+ */
+export function RunPathLists({ run }: { run: GraduationRun }) {
+  const changed = run.checkpoint?.changedPaths ?? NO_PATHS;
+  const hidden = run.checkpoint?.hiddenPaths ?? NO_PATHS;
+  return (
+    <>
+      {changed.length > 0 && (
+        <PathListSection
+          key={`changed-${run.id}`}
+          label="Changed"
+          paths={changed}
+          testId="graduation-changes"
+        />
+      )}
+      {hidden.length > 0 && (
+        <PathListSection
+          key={`hidden-${run.id}`}
+          label="Hidden by ignore rules"
+          paths={hidden}
+          omitted={run.checkpoint?.hiddenPathsOmitted ?? undefined}
+          testId="graduation-hidden"
+        />
+      )}
+    </>
   );
 }
 

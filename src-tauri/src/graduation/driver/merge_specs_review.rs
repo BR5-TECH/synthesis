@@ -111,11 +111,14 @@ pub fn gate_merge_verdict(
     };
     let capability = item.id.clone();
     ReviewVerdict {
+        // GRL-FR-YRJE: the re-check of the agent's verdict stands.
+        prior_findings: verdict.prior_findings,
         verdict: ReviewOutcome::Revise,
         rationale: format!(
             "The OpenSpec specification {capability} of the merged tree does not pass `openspec validate --specs --strict`, so the merge cannot be applied."
         ),
         findings: vec![ReviewFinding {
+            id: None,
             // OPU-FR-EPXL: a finding the application writes has the kind `work`.
             kind: None,
             severity: ReviewSeverity::Critical,
@@ -158,7 +161,12 @@ mod tests {
     }
 
     fn ready() -> ReviewVerdict {
-        ReviewVerdict { verdict: ReviewOutcome::Ready, rationale: "Fine.".into(), findings: vec![] }
+        ReviewVerdict {
+            verdict: ReviewOutcome::Ready,
+            rationale: "Fine.".into(),
+            findings: vec![],
+            prior_findings: vec![],
+        }
     }
 
     fn item(id: &str, valid: bool) -> ProjectValidationItem {
@@ -209,9 +217,11 @@ mod tests {
         assert_eq!(gate_merge_verdict(&merge_run(), ready(), Some(&valid)), ready());
         assert_eq!(gate_merge_verdict(&merge_run(), ready(), None), ready());
         let revise = ReviewVerdict {
+            prior_findings: Vec::new(),
             verdict: ReviewOutcome::Revise,
             rationale: "Lost a line.".into(),
             findings: vec![ReviewFinding {
+                id: None,
                 kind: None,
                 severity: ReviewSeverity::Major,
                 description: "The retry flag is gone.".into(),

@@ -35,12 +35,10 @@ import {
   budgetSpent,
   costGateLine,
   failureHeadline,
-  passStrip,
   railBadge,
   railRows,
   showsFailure,
   tabLabel,
-  verdictRows,
   waitingRows,
 } from "./frtModel";
 import { layout } from "./EdgeDiagram";
@@ -265,15 +263,7 @@ describe("the run tab model", () => {
     ]);
   });
 
-  it("FRT-FR-KFTA: one step for each pass, then Review, Proof, Merge in words", () => {
-    const run = makeRun("r", "awaiting_author", { observability: { observabilityVersion: 1, currentStage: "working", stageCondition: "waiting", stageHistory: [], passes }, checkpoint: { pass: 2 } });
-    const steps = passStrip(run);
-    expect(steps.map((s) => s.name)).toEqual(["Pass 1", "Pass 2 · work", "Review", "Proof", "Merge"]);
-    expect(steps[1].words).toBe("awaiting author");
-    expect(steps[4].words).toBe("you decide");
-  });
-
-  it("FRT-FR-VESF, FRT-FR-BJFY, FRT-FR-PZXM, FRT-FR-XAWL: failure, label, headline, and verdicts", () => {
+  it("FRT-FR-VESF, FRT-FR-BJFY, FRT-FR-PZXM: failure, label, and headline", () => {
     const spent = makeRun("r", "awaiting_author");
     expect(budgetSpent(spent)).toBe(true);
     expect(showsFailure(spent)).toBe(true);
@@ -283,8 +273,6 @@ describe("the run tab model", () => {
     const headline = failureHeadline(spent, ["FA-7 T3", "D-4"]);
     expect(headline).toContain("did not end inside the pass budget");
     expect(headline).toContain("Nothing is merged. 2 tasks wait: FA-7 T3, D-4. Other runs continue.");
-    const run = makeRun("r", "failed", { observability: { observabilityVersion: 1, currentStage: "working", stageCondition: "stopped", stageHistory: [], passes } });
-    expect(verdictRows(run)).toEqual([{ pass: 1, verdict: "revise", findings: 1, first: "Order not stable" }]);
   });
 
   it("FRT-FR-HQHM: the cost gate names the scope, the spend, the limit, and the runs in flight", () => {

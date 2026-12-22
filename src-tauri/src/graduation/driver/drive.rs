@@ -4,6 +4,7 @@ use super::corrections::{self, Corrected};
 use super::dispatch::TurnRequest;
 use super::stops::Stop;
 use super::turns::*;
+use super::verdicts::*;
 use super::*;
 use crate::graduation::logs::{self, GraduationLogLevel, GraduationLogProducer, StructuredEvent};
 #[cfg(test)]
@@ -611,6 +612,8 @@ async fn review_turn<R: tauri::Runtime>(
             );
         }
         input.checks = Some(checks);
+        // GRL-FR-ZTQI: read here, so an edit made while the run rested counts.
+        input.reported_checks = super::check_tree::reported(worktree, run);
         // GRL-FR-CDNI, GRL-FR-KDYL: a propose run's change is validated in this
         // checkout before the review turn, which reads the result as evidence.
         match openspec_review::validation(app, run, &checkout).await {
@@ -679,18 +682,22 @@ async fn review_turn<R: tauri::Runtime>(
         // on its own after it, so a bad summary never refuses a verdict.
         // OPU-FR-EPXL: a `plan` finding counts only in an apply review.
         if let Some(verdict) =
-            read_verdict(&execution).map(|v| super::plan_turns::normalized(run, v))
+            read_verdict(run, &execution).map(|v| super::plan_turns::normalized(run, v))
         {
             let summary = read_run_summary(app, run, &verdict, &execution);
             break (verdict, summary);
         }
+        // GRL-FR-HXQP: a wrong re-check of the open findings has a name of its
+        // own, also where no correction turn ran for it.
+        let refusal = prior_refusal(run, &execution).map_or("unreadable", |r| r.as_str());
         run.checkpoint.verdict_refusals += 1;
         if !logs::emit(
             app,
             run,
             StructuredEvent::new(GraduationLogProducer::ReviewTurn, "review verdict refused")
                 .at_level(GraduationLogLevel::Warn)
-                .with("refusals", run.checkpoint.verdict_refusals),
+                .with("refusals", run.checkpoint.verdict_refusals)
+                .with("refusal", refusal),
         ) {
             return Step::Stop;
         }
@@ -702,6 +709,7 @@ async fn review_turn<R: tauri::Runtime>(
             log_fields! {
                 "run_id" => run.id.clone(),
                 "refusals" => run.checkpoint.verdict_refusals as i64,
+                "refusal" => refusal,
             },
         );
         let _ = crate::graduation::save_run_logged(app, run, "drive::review_turn");
@@ -725,6 +733,7 @@ async fn review_turn<R: tauri::Runtime>(
     // GRL-FR-QZFB: the review got past what blocked it, so a later block on
     // another condition is a first attempt rather than a second.
     transitions::clear_block_count(run);
+    let unresolved = verdict.prior_findings.iter().filter(|p| p.is_unresolved()).count();
     if !logs::emit(
         app,
         run,
@@ -736,26 +745,29 @@ async fn review_turn<R: tauri::Runtime>(
                     ReviewOutcome::Revise => "revise",
                 },
             )
-            .with("findings", verdict.findings.len() as u64),
+            .with("findings", verdict.findings.len() as u64)
+            .with("resolved", (verdict.prior_findings.len() - unresolved) as u64)
+            .with("unresolved", unresolved as u64),
     ) {
         return Step::Stop;
     }
     // GXD-FR-TBOW: the record is durable, and the verdict has had no effect yet.
     dispatch.review_verdict_recorded();
 
-    // GRL-FR-UQNV: two findings or fewer, all minor, end the loop as `ready`
-    // does. They are recorded as advisory remarks and no further turn is
+    // GRL-FR-UQNV: two findings or fewer, new and unresolved ones together,
+    // all minor, end the loop as `ready` does. They are recorded as advisory remarks and no further turn is
     // composed.
     //
     // GRL-FR-MRVK: the rule does not apply to a merge review. Every `revise`
     // verdict of one starts another pass or rests the run for the author.
     // OPU-FR-FDCW: nor to a verdict that holds a `plan` finding.
     let plans = super::plan_turns::holds_plan_finding(run, &verdict);
+    let standing = run.checkpoint.standing_severities(&verdict);
     let advisory = !run.is_merge()
         && !plans
         && verdict.verdict == ReviewOutcome::Revise
-        && verdict.findings.len() <= 2
-        && verdict.findings.iter().all(|f| f.severity == ReviewSeverity::Minor);
+        && standing.len() <= 2
+        && standing.iter().all(|severity| *severity == ReviewSeverity::Minor);
     // GRL-FR-HSZD: a change that does not validate never ends the loop.
     let ends_as_ready = verdict.verdict == ReviewOutcome::Ready || advisory;
     let gated =
@@ -780,24 +792,31 @@ async fn review_turn<R: tauri::Runtime>(
         gated
     };
     let replaced = gated != verdict;
-    let verdict = gated;
-    let advisory = advisory && !replaced;
-    if replaced {
-        let _ = logs::emit(
+    // The record is written before the verdict changes the run, so a log that
+    // cannot be written leaves nothing of the verdict behind (GRL-FR-PUSL).
+    if replaced
+        && !logs::emit(
             app,
             run,
             StructuredEvent::new(GraduationLogProducer::ReviewTurn, "openspec review replaced")
                 .at_level(GraduationLogLevel::Warn)
                 .with("findings", 1u64),
-        );
+        )
+    {
+        return Step::Stop;
     }
-
+    let mut verdict = gated;
+    let advisory = advisory && !replaced;
+    // GRL-FR-PUSL: the statuses and the new IDs join the run here, and the
+    // write that records the verdict below saves them with it.
+    let pass = run.pass();
+    run.checkpoint.record_findings(pass, &mut verdict, advisory);
     // OPU-FR-FDCW: plan findings start no pass, and get a plan correction turn.
     if plans {
         return super::plan_turns::route_plan_findings(app, run, &verdict);
     }
     if verdict.verdict == ReviewOutcome::Ready || advisory {
-        run.observability.settle_pass(&verdict, None, crate::notes::now_rfc3339());
+        run.observability.settle_pass(&verdict, advisory, None, crate::notes::now_rfc3339());
         // GRD-FR-AQNW: the counterpart of the commit of a draft run, for a merge
         // run, is the apply of the merge onto the base branch.
         if run.is_merge() {
@@ -828,15 +847,15 @@ async fn review_turn<R: tauri::Runtime>(
 /// does not.
 ///
 /// A merge run reaches this from a `ready` review too, where the apply found a
-/// conflict marker the review missed (GRL-FR-NDHW).
+/// conflict marker the review missed (GRL-FR-NDHW). The findings of `verdict`
+/// are in the findings ledger already.
 pub(super) fn revise_or_rest<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
     verdict: &ReviewVerdict,
 ) -> Step {
-    // GRL-FR-GQAB: the findings travel whole into the next work turn, in the
-    // order the review returned them.
-    let instruction = compose_instruction(verdict);
+    // GRL-FR-GQAB: the open findings travel whole into the next work turn.
+    let instruction = compose_instruction(run.checkpoint.open_findings());
     // GXD-FR-WRVH: the findings join the run's review history, with the pass of
     // the review that found them.
     let pass = run.pass();
@@ -846,7 +865,8 @@ pub(super) fn revise_or_rest<R: tauri::Runtime>(
             .iter()
             .map(|finding| ReviewHistoryEntry { pass, finding: finding.clone() }),
     );
-    run.observability.settle_pass(verdict, Some(instruction.clone()), crate::notes::now_rfc3339());
+    let at = crate::notes::now_rfc3339();
+    run.observability.settle_pass(verdict, false, Some(instruction.clone()), at);
     run.checkpoint.loop_instruction = Some(instruction);
 
     if run.pass() >= run.checkpoint.pass_limit.max(1) {

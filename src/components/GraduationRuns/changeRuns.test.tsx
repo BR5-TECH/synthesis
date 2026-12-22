@@ -135,8 +135,9 @@ function row(run: GraduationRun) {
   );
 }
 
-const labels = () =>
-  [...document.querySelectorAll(".run-progress__label")].map((el) => el.textContent);
+/** What the timeline names, in order: the queue, the two phases, and the end. */
+const titles = () =>
+  [...screen.getByTestId("run-timeline").querySelectorAll(".run-tl__title")].map((el) => el.textContent);
 
 const ALL_STATES: GraduationRunState[] = [
   "queued",
@@ -150,37 +151,38 @@ const ALL_STATES: GraduationRunState[] = [
   "discarded",
 ];
 
-describe("the stage row of an OpenSpec change run", () => {
-  it("GRU-FR-SOFY, GOB-FR-CAXV: an apply run's stages are Queued, Tasks, Verify, and Landed", () => {
+describe("the timeline of an OpenSpec change run", () => {
+  it("GRU-FR-SOFY, GOB-FR-CAXV, RTL-FR-GZJJ: an apply run's timeline names Queued, tasks, verify, and Landed", () => {
     region(changeRun("apply", "reviewing", { observability: makeObservability({ currentStage: "review" }) }));
-    expect(labels()).toEqual(["Queued", "Tasks", "Verify", "Landed"]);
+    expect(titles()).toEqual(["Queued", "Pass 1 · tasks", "Pass 1 · verify", "Landed"]);
   });
 
-  it("GRU-FR-SOFY, GOB-FR-CAXV: a rework run's stages are Queued, Reworking, Reviewing, and Proposed", () => {
+  it("GRU-FR-SOFY, GOB-FR-CAXV, RTL-FR-GZJJ: a rework run's timeline names Queued, reworking, reviewing, and Proposed", () => {
     region(changeRun("rework", "working"));
-    expect(labels()).toEqual(["Queued", "Reworking", "Reviewing", "Proposed"]);
+    expect(titles()).toEqual(["Queued", "Pass 1 · reworking", "Pass 1 · reviewing", "Proposed"]);
   });
 
-  it("GOB-FR-CAXV: a stopped done stage reads Not landed for an apply run and Not proposed for a rework run", () => {
+  it("GOB-FR-CAXV, RTL-FR-AALI: the end reads Not landed for an apply run and Not proposed for a rework run", () => {
     const stopped = makeObservability({ currentStage: "done", stageCondition: "stopped" });
     region(changeRun("apply", "discarded", { observability: stopped }));
-    expect(labels()).toEqual(["Queued", "Tasks", "Verify", "Not landed"]);
+    expect(titles().slice(-1)).toEqual(["Not landed"]);
+    expect(screen.getByTestId("run-strip-end")).toHaveTextContent("Not landed");
     cleanup();
     region(changeRun("rework", "discarded", { observability: stopped }));
-    expect(labels()).toEqual(["Queued", "Reworking", "Reviewing", "Not proposed"]);
+    expect(titles().slice(-1)).toEqual(["Not proposed"]);
   });
 
-  it("GOB-FR-CAXV: a working rework run's sentence says Reworking with its pass, never Working", async () => {
+  it("GOB-FR-CAXV, GRU-FR-BRJS: a working rework run's sentence says Reworking with its pass, never Working", async () => {
     region(changeRun("rework", "working"));
-    const row = screen.getByTestId("run-progress");
+    const row = screen.getByTestId("graduation-condition");
     expect(row).toHaveTextContent(/Reworking · pass 1 of/);
     expect(calls("read_apply_progress")).toHaveLength(0);
   });
 
-  it("GRU-FR-PXCW: the Tasks stage of a working apply run states the task counts and the next open task", async () => {
+  it("GRU-FR-PXCW, RTL-FR-DARU: the work of a working apply run states the task counts and the next open task", async () => {
     region(changeRun("apply", "working"));
     await waitFor(() =>
-      expect(screen.getByTestId("run-progress")).toHaveTextContent("2 of 4 tasks · next: Add the logout route"),
+      expect(screen.getByTestId("graduation-tasks")).toHaveTextContent("2 of 4 tasks · next: Add the logout route"),
     );
     expect(calls("read_apply_progress")[0][1]).toEqual({ streamId: "s-7", change: CHANGE });
   });
@@ -192,36 +194,33 @@ describe("the stage row of an OpenSpec change run", () => {
     act(() => emit("graduation-run-changed", { runId: "other", state: "working" }));
     act(() => emit("graduation-run-changed", { runId: "r1", state: "working" }));
     await waitFor(() =>
-      expect(screen.getByTestId("run-progress")).toHaveTextContent("3 of 4 tasks · next: Test the route"),
+      expect(screen.getByTestId("graduation-tasks")).toHaveTextContent("3 of 4 tasks · next: Test the route"),
     );
     expect(calls("read_apply_progress")).toHaveLength(2);
   });
 
-  it("GRU-FR-PXCW, OFN-FR-QZEC: a read that fails after a read that succeeded puts the stage back on its ordinary sentence, with the short form of its notice", async () => {
+  it("GRU-FR-PXCW, OFN-FR-QZEC: a read that fails after a read that succeeded takes the counts away and shows the short form of its notice", async () => {
     region(changeRun("apply", "working"));
     await waitFor(() =>
-      expect(screen.getByTestId("run-progress")).toHaveTextContent("2 of 4 tasks · next: Add the logout route"),
+      expect(screen.getByTestId("graduation-tasks")).toHaveTextContent("2 of 4 tasks · next: Add the logout route"),
     );
     progress = { reject: "cli_failed" };
     act(() => emit("graduation-run-changed", { runId: "r1", state: "working" }));
-    await waitFor(() => expect(screen.getByTestId("run-progress")).not.toHaveTextContent("of 4 tasks"));
+    await waitFor(() => expect(screen.queryByTestId("graduation-tasks")).toBeNull());
     expect(calls("read_apply_progress")).toHaveLength(2);
-    expect(screen.getByTestId("run-progress")).toHaveTextContent(/Tasks · pass 1 of/);
-    const note = screen.getByTestId("run-progress-note");
+    expect(screen.getByTestId("graduation-condition")).toHaveTextContent(/Tasks · pass 1 of/);
+    const note = screen.getByTestId("graduation-tasks-failure");
     expect(note.textContent).toBe("The OpenSpec CLI stopped before it answered, also after one more try.");
-    expect(note).toHaveAttribute("title", note.textContent);
-    // The stage keeps its ordinary sentence, and the short form stands apart.
-    expect(
-      screen.getByTestId("run-progress").querySelector(".run-progress__stage[data-status='current'] .run-progress__condition"),
-    ).not.toHaveTextContent("stopped before it answered");
+    // It stands in the work of the pass, and the condition line stays as it was.
+    expect(screen.getByTestId("run-timeline-work")).toContainElement(note);
+    expect(screen.getByTestId("graduation-condition")).not.toHaveTextContent("stopped before it answered");
     // OFN-FR-QZEC: the short form has no action and no Details.
     expect(screen.queryByTestId("openspec-failure-notice")).toBeNull();
     // A read that answers again takes the short form away.
     progress = { state: "ready", total: 4, complete: 3, nextTask: "Test it", missingArtifacts: [] };
     act(() => emit("graduation-run-changed", { runId: "r1", state: "working" }));
-    await waitFor(() => expect(screen.getByTestId("run-progress")).toHaveTextContent("3 of 4 tasks"));
-    expect(screen.getByTestId("run-progress")).not.toHaveTextContent("stopped before it answered");
-    expect(screen.queryByTestId("run-progress-note")).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("graduation-tasks")).toHaveTextContent("3 of 4 tasks"));
+    expect(screen.queryByTestId("graduation-tasks-failure")).toBeNull();
   });
 
   it("GRU-FR-LBPR, OFN-FR-EPIG, OFN-FR-DPIJ, OFN-FR-HEVB: a run at rest on the image probe states its blocker once, in its notice, with Open Docker settings and no Retry", async () => {
@@ -332,17 +331,17 @@ describe("the stage row of an OpenSpec change run", () => {
     );
   });
 
-  it("GRU-FR-HZLV: the detail slot states checks running while a work turn is in flight", () => {
+  it("GRU-FR-HZLV, RTL-FR-DARU: the work of the pass states checks running while a work turn is in flight", () => {
     region(changeRun("apply", "working"));
     expect(screen.getByTestId("graduation-check-state")).toHaveTextContent("checks running");
   });
 
-  it("GRU-FR-HZLV: the detail slot states correcting checks while the checkpoint holds a check gate", () => {
+  it("GRU-FR-HZLV, RTL-FR-DARU: the work of the pass states correcting checks while the checkpoint holds a check gate", () => {
     region(changeRun("apply", "working", { checkpoint: { checkGate: { cause: "red", next: "correct" } } }));
     expect(screen.getByTestId("graduation-check-state")).toHaveTextContent("correcting checks");
   });
 
-  it("GRU-FR-HZLV: the detail slot states checks red while the run rests on checks_not_passed", () => {
+  it("GRU-FR-HZLV, RTL-FR-DARU: the work of the pass states checks red while the run rests on checks_not_passed", () => {
     region(
       changeRun("apply", "awaiting_author", {
         rest: { reason: "checks_not_passed", cause: "checks_failed", checks: [] } as never,
@@ -401,7 +400,7 @@ describe("the region of an OpenSpec change run", () => {
     });
     run.openspec = { ...run.openspec!, proposalId: "p-1" };
     region(run);
-    expect(screen.getByTestId("run-progress")).toHaveTextContent(
+    expect(screen.getByTestId("graduation-condition")).toHaveTextContent(
       "The result is a proposal in the discussion of the OpenSpec change.",
     );
     expect(screen.queryByTestId("graduation-commits")).toBeNull();
@@ -413,7 +412,7 @@ describe("the region of an OpenSpec change run", () => {
         observability: makeObservability({ currentStage: "done", stageCondition: "complete" }),
       }),
     );
-    expect(screen.getByTestId("run-progress")).toHaveTextContent("The rework pass found nothing to change.");
+    expect(screen.getByTestId("graduation-condition")).toHaveTextContent("The rework pass found nothing to change.");
   });
 
   it.each([

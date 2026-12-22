@@ -7,7 +7,7 @@ Run steering is the part of an implementation run's region (per `GRU-graduation-
 
 ## Functional requirements
 1. **RSG-FR-JKVA** While the run record holds a `live_turn`, the run steering part shows a **backend chip** as its first row (per `GRU-graduation-runs.md` GRU-FR-UEYS). It reads the stage and the backend: for example `Work · Claude Code`, or `Review · ACP · Gemini coder (WebSocket)`, with `A2A` in place of the transport for an A2A backend.
-2. **RSG-FR-CHUQ** While `live_turn.steerable` is true, the region shows the **steer composer** directly under the progress line: a multi-line text field with the placeholder "Tell the agent what to change…", a **Send after current step** button, and a **Send now** button, which is the primary button.
+2. **RSG-FR-CHUQ** While `live_turn.steerable` is true, the region shows the **steer composer**, above the timeline of the run: a multi-line text field with the placeholder "Tell the agent what to change…", a **Send after current step** button, and a **Send now** button, which is the primary button.
 3. **RSG-FR-ZRVF** **Send now** invokes "steer graduation turn" with the mode `interrupt`, and **Send after current step** with the mode `after_step`. Ctrl+Enter (Cmd+Enter on macOS) is **Send now**, and Shift+Ctrl+Enter (Shift+Cmd+Enter) is **Send after current step**.
 4. **RSG-FR-SMOD** Both buttons are disabled while the trimmed text is empty or longer than 8000 characters, and while a send is outstanding. A counter shows the length once the text passes 7000 characters. A successful send clears the field.
 5. **RSG-FR-PLXY** A refused send keeps the text in the field and renders the refusal inline under it, in words: the turn ended before the message could be sent, or this turn cannot take messages.
@@ -24,10 +24,10 @@ Run steering is the part of an implementation run's region (per `GRU-graduation-
 
 ```
 │ "Editor scroll fix"  ·  stream: editor-work                       │
-│ ●────────●────────○────────○                                      │
-│ Working · pass 1 of 2 · Work · ACP · Gemini coder (WebSocket)     │
-│ ✓ Read the spec  ● Write the code  ○ Run the checks               │
-│ Now  Editing src/parser.rs…                                       │
+│ Working · pass 1 of 2                                             │
+│ ┌ Pass 1 ─────────┐ ┌ Pass 2 · last ┄┄┐ ┌ Done ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐ │
+│ └─────────────────┘ └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘ └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘ │
+│ Work · ACP · Gemini coder (WebSocket)                             │
 │ ┌ The agent asks for permission ─────────────────────────────────┐│
 │ │ Run "pnpm test" · execute                                      ││
 │ │ [ Allow once ]  [ Always allow ]  [ Reject ]                   ││
@@ -40,7 +40,7 @@ Run steering is the part of an implementation run's region (per `GRU-graduation-
 │ ▸ Author steering · 2                                             │
 ```
 
-- Layout notes: the composer and the cards sit between the progress line and the path lists, at the region's full width. The composer's field grows to six lines and then scrolls. The cards and the pending rows do not push the action row off the region; the region scrolls.
+- Layout notes: the composer and the cards sit between the pass strip and the timeline, at the region's full width, so a request for permission is in view when the author selects the run. The composer's field grows to six lines and then scrolls. The cards and the pending rows do not push the action row off the region; the region scrolls.
 
 ## UI contract boundary
 

@@ -25,10 +25,16 @@ impl ReviewSeverity {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewFinding {
+    /// GRL-FR-FZAB: `R<pass>.<n>`, given by the application when it records the
+    /// verdict. Absent on a finding recorded before findings had an ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub severity: ReviewSeverity,
     pub description: String,
-    /// Project-relative; may name a path that does not exist yet.
-    #[serde(default)]
+    /// Project-relative; may name a path that does not exist yet. An agent
+    /// answers with the snake_case name of its contract, and with `null` for
+    /// none (EAC-FR-44).
+    #[serde(default, alias = "affected_files", deserialize_with = "null_as_empty")]
     pub affected_files: Vec<String>,
     /// Directly actionable by the next work turn.
     pub correction: String,
@@ -52,6 +58,35 @@ impl ReviewFinding {
     }
 }
 
+/// GRL-FR-AXSN: what a review says about one open finding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PriorStatus {
+    Resolved,
+    Unresolved,
+}
+
+/// GRL-FR-AXSN: the re-check of one open finding.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PriorCheck {
+    /// An ID of `input.open_findings`.
+    pub id: String,
+    pub status: PriorStatus,
+    /// What is still wrong, where the finding is unresolved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// EAC-FR-ZVUW: a `null` list is the empty list.
+fn null_as_empty<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
+}
+
 /// GRL-FR-VIAT: what a review turn answers with.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -60,9 +95,12 @@ pub struct ReviewVerdict {
     pub verdict: ReviewOutcome,
     /// Never blank.
     pub rationale: String,
-    /// Empty for `ready`; at least one for `revise`.
+    /// New findings alone; empty for `ready`.
     #[serde(default)]
     pub findings: Vec<ReviewFinding>,
+    /// GRL-FR-AXSN: one entry for each open finding of the input, in its order.
+    #[serde(default, alias = "prior_findings", deserialize_with = "null_as_empty")]
+    pub prior_findings: Vec<PriorCheck>,
 }
 
 /// GRL-FR-VIAT: the two verdicts.

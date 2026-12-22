@@ -2,10 +2,12 @@
 
 use super::*;
 
+mod checks;
 mod ledger;
 mod proof;
 mod rest;
 mod review;
+pub use checks::*;
 pub use ledger::*;
 pub use proof::*;
 pub use rest::*;
@@ -419,6 +421,10 @@ pub struct GraduationCheckpoint {
     /// revision, in order, each with its pass. Append-only.
     #[serde(default)]
     pub review_history: Vec<ReviewHistoryEntry>,
+    /// GXD-FR-MCKO: the findings ledger. A record without it has none open
+    /// (GXD-FR-HAAE).
+    #[serde(default)]
+    pub findings: Vec<FindingRecord>,
     /// GRL-FR-TVXI: consecutive unreadable verdicts.
     #[serde(default)]
     pub verdict_refusals: u32,
@@ -465,6 +471,15 @@ pub struct GraduationCheckpoint {
     /// names is dispatched.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_gate: Option<GraduationCheckGate>,
+    /// GRL-FR-ICGH / GXD-FR-KUHG: the Git trees the check record stands for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_trees: Option<CheckTrees>,
+    /// GRL-FR-XWOU: the digest of the report the open episode started with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_report: Option<String>,
+    /// GRL-FR-ZTQI / GXD-FR-KUHG: the checks the accepted answer reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reported_checks: Option<CheckNames>,
     /// OFP-FR-WACS: the OpenSpec CLI version the image probe found.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub openspec_image_cli: Option<OpenSpecImageCli>,
@@ -490,6 +505,9 @@ pub struct GraduationAnswerCorrection {
     pub reason: String,
     /// The session the refused turn ran in.
     pub resume: GraduationResumeRef,
+    /// GRL-FR-OFRC: what was wrong with the `prior_findings` of the answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prior_findings: Option<PriorFindingsRefusal>,
 }
 
 // ---------------------------------------------------------------------------

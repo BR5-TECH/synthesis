@@ -72,6 +72,7 @@ fn run_keeping(
             durable_output: Some(durable),
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
 }
@@ -146,6 +147,7 @@ fn the_excluded_kinds_stay_out_of_the_durable_sink_and_in_the_live_one() {
             durable_output: Some(durable.clone()),
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .expect("runs");

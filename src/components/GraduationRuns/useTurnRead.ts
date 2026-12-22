@@ -1,23 +1,24 @@
 /**
- * One read of the persisted activity stream for a run's current turn, kept
- * fresh while the run works
+ * One read of the persisted activity stream for one turn of a run, kept fresh
+ * while that turn works
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-TBNE,
- * GRU-FR-ZCTP, GRU-FR-ELDK, GRU-FR-QKSY, GRU-FR-YMMF).
+ * GRU-FR-QKSY, GRU-FR-YMMF; `../../../specifications/ui/RTL-run-timeline.md`
+ * RTL-FR-OWMG, RTL-FR-COWN).
  *
- * The milestone list and the progress line both read through this hook, so
- * they read again at the same moments and keep what they show on a failed read.
+ * The steps of the timeline and the progress line both read through this hook,
+ * so they read again at the same moments and keep what they show on a failed
+ * read.
  */
 
 import { useEffect, useState } from "react";
 
 import { onGraduationLogRecordsAppended } from "../../events";
 import { logDebug } from "../../logging";
-import { currentTurnOf } from "../../state/graduation";
+import { currentTurnOf, turnHasEnded, type TurnRef } from "../../state/graduation";
 import type { GraduationRun } from "../../types";
-import { TERMINAL_RUN_STATES as TERMINAL } from "../../types";
 
 /**
- * GRU-FR-ELDK / GRU-FR-YMMF: a page that says the stream could not be read. A
+ * RTL-FR-COWN / GRU-FR-YMMF: a page that says the stream could not be read. A
  * reader throws it, so the held value stays, and the log names the status.
  */
 export class TurnReadUnavailable extends Error {
@@ -31,14 +32,15 @@ export class TurnReadUnavailable extends Error {
 export type TurnReader<T> = (runId: string, phaseId: string, pass: number) => Promise<T>;
 
 /**
- * GRU-FR-ZCTP / GRU-FR-YMMF: the value `reader` gives for the run's current turn.
+ * RTL-FR-OWMG / GRU-FR-YMMF: the value `reader` gives for one turn of the run:
+ * the current one, or the one that `of` names. A null `of` reads nothing.
  *
- * Read when the run is selected, when its state, phase or pass changes, and on
- * an append of the activity stream while the run is not terminal. A read that
- * fails leaves the value as it was (GRU-FR-ELDK). A read that returns a value
- * `same` as the held one changes nothing on screen. One read runs at a time,
- * and an append that arrives during it asks for one more. `what` names the
- * value in the debug log of a failed read.
+ * Read when the run is selected, when its state, phase or pass changes, and,
+ * while that turn works, on an append of the activity stream. A read that fails
+ * leaves the value as it was (RTL-FR-COWN). A read that returns a value `same`
+ * as the held one changes nothing on screen. One read runs at a time, and an
+ * append that arrives during it asks for one more. `what` names the value in
+ * the debug log of a failed read.
  *
  * `reader` and `same` must be stable (module-level functions).
  */
@@ -47,12 +49,15 @@ export function useTurnRead<T>(
   reader: TurnReader<T>,
   same: (a: T, b: T) => boolean,
   what: string,
+  of?: TurnRef | null,
 ): T | null {
-  const turn = currentTurnOf(run);
+  const now = currentTurnOf(run);
+  const turn = of === undefined ? now : of;
   const runId = run.id;
   const phaseId = turn?.phaseId ?? null;
   const pass = turn?.pass ?? null;
-  const terminal = (TERMINAL as readonly string[]).includes(run.state);
+  // Only the turn that works appends records to its own steps.
+  const live = !turnHasEnded(run) && phaseId === now?.phaseId && pass === now?.pass;
   const [held, setHeld] = useState<{ key: string; value: T } | null>(null);
   const key = `${runId}|${phaseId}|${pass}`;
 
@@ -72,7 +77,7 @@ export function useTurnRead<T>(
       void reader(runId, phaseId, pass)
         .then((value) => {
           if (cancelled) return;
-          // GRU-FR-ZCTP: a read that returns what is held changes nothing on
+          // RTL-FR-COWN: a read that returns what is held changes nothing on
           // screen. An agent that streams appends many records each second.
           setHeld((prev) =>
             prev !== null && prev.key === key && same(prev.value, value)
@@ -101,7 +106,7 @@ export function useTurnRead<T>(
     };
     read();
     let unlisten: (() => void) | null = null;
-    if (!terminal) {
+    if (live) {
       void onGraduationLogRecordsAppended((payload) => {
         if (payload.runId === runId && payload.stream === "activity") read();
       }).then((off) => {
@@ -114,8 +119,8 @@ export function useTurnRead<T>(
       unlisten?.();
     };
     // `run.state` is in the list on purpose: a state change that keeps the
-    // phase and the pass still reads again (GRU-FR-ZCTP).
-  }, [runId, phaseId, pass, run.state, terminal, key, reader, same, what]);
+    // phase and the pass still reads again (RTL-FR-OWMG).
+  }, [runId, phaseId, pass, run.state, live, key, reader, same, what]);
 
   // GRU-FR-TBNE: a new turn starts empty, so what was read for another turn is
   // never shown.

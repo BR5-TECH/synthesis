@@ -161,7 +161,7 @@ fn fullscreen_flag_survives_a_relaunch_and_is_not_per_project() {
     );
 }
 
-// GSS-FR-20, GSS-FR-34, GSS-FR-QDNV: every editor of the record leaves the
+// GSS-FR-20, GSS-FR-34: every editor of the record leaves the
 // others' fields standing.
 #[test]
 fn a_whole_record_write_of_one_field_carries_the_other_through() {
@@ -205,8 +205,6 @@ fn a_whole_record_write_of_one_field_carries_the_other_through() {
             // dropped it would read back at 0.20 and pass a weaker
             // assertion than the one below.
             graduation_rail_width_fraction: 0.28,
-            // Non-default for the same reason (GSS-FR-QDNV).
-            graduation_paths_width_fraction: 0.44,
             // Non-default for the same reason (GSS-FR-MSPQ).
             git_files_width_fraction: 0.37,
             // Non-default for the same reason (GSS-FR-KKYO).
@@ -369,7 +367,6 @@ fn a_whole_record_write_of_one_field_carries_the_other_through() {
     assert!(after_follow.notifications_enabled);
     assert_eq!(after_follow.fonts.rich.family.as_deref(), Some("Georgia"));
     assert_eq!(after_follow.graduation_rail_width_fraction, 0.28);
-    assert_eq!(after_follow.graduation_paths_width_fraction, 0.44);
     assert_eq!(after_follow.git_files_width_fraction, 0.37);
     assert_eq!(after_follow.editor_zoom_percent, 137);
     assert_eq!(after_follow.editor_page_width_px, 1240);
@@ -382,7 +379,6 @@ fn a_whole_record_write_of_one_field_carries_the_other_through() {
     store.save_app_preferences(editing).unwrap();
     let after_rail = store.load_app_preferences().unwrap();
     assert_eq!(after_rail.graduation_rail_width_fraction, 0.11);
-    assert_eq!(after_rail.graduation_paths_width_fraction, 0.44);
     assert_eq!(after_rail.theme, Theme::Dark);
     assert_eq!(after_rail.search_query_mode, SearchQueryMode::SmartCase);
     assert_eq!(after_rail.diff_visualization_mode, DiffVisualizationMode::Final);
@@ -397,18 +393,6 @@ fn a_whole_record_write_of_one_field_carries_the_other_through() {
         "a rail-width write must disturb none of the record's other editors"
     );
 
-    // GSS-FR-20 / GSS-FR-QDNV: the run region's paths-column write is an
-    // editor too. Compared whole, so a field it drops fails here.
-    let mut editing = store.load_app_preferences().unwrap();
-    editing.graduation_paths_width_fraction = 0.52;
-    store.save_app_preferences(editing).unwrap();
-    let after_paths = store.load_app_preferences().unwrap();
-    assert_eq!(
-        after_paths,
-        AppPreferences { graduation_paths_width_fraction: 0.52, ..after_rail.clone() },
-        "a paths-width write must disturb none of the record's other editors"
-    );
-
     // GSS-FR-20 / GSS-FR-MSPQ: the Git panel's files-column write is an editor
     // too. Compared whole, so a field it drops fails here.
     let mut editing = store.load_app_preferences().unwrap();
@@ -416,7 +400,7 @@ fn a_whole_record_write_of_one_field_carries_the_other_through() {
     store.save_app_preferences(editing).unwrap();
     assert_eq!(
         store.load_app_preferences().unwrap(),
-        AppPreferences { git_files_width_fraction: 0.61, ..after_paths.clone() },
+        AppPreferences { git_files_width_fraction: 0.61, ..after_rail.clone() },
         "a files-width write must disturb none of the record's other editors"
     );
 }

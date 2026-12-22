@@ -397,9 +397,12 @@ describe("the reload after a steering change (RSG-FR-OMHT)", () => {
     render(<GraduationRuns />);
     const region = await vi.waitFor(() => screen.getByRole("region", { name: "The selected run" }));
     await vi.waitFor(() => expect(region.dataset.run).toBe("r1"));
-    const progress = await vi.waitFor(() => screen.getByText("Editing the parser"));
+    await vi.waitFor(() => screen.getByText("Editing the parser"));
     const composer = await vi.waitFor(() => within(region).getByTestId("graduation-steer-composer"));
-    expect(progress.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const strip = within(region).getByTestId("run-pass-strip");
+    const timeline = within(region).getByTestId("run-timeline");
+    expect(strip.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(composer.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(region).getAllByTestId("graduation-steering-pending")).toHaveLength(1);
     fireEvent.change(within(region).getByRole("textbox"), { target: { value: "Half written" } });
 

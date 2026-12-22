@@ -46,13 +46,6 @@
 .fac-qp__notice { margin: 0; font-size: var(--fs-ui-xs); color: var(--warn); }
 .fac-qp__actions { display: flex; gap: var(--sp-1); flex-wrap: wrap; }
 
-/* MGD-FR-WNWC: the Merge step of the run tab opens the merge decision. */
-.fac-run__step-open {
-  display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; background: none;
-  text-align: left; cursor: pointer; color: inherit; font: inherit;
-}
-.fac-run__step-open:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
-.fac-run__step-open:hover .fac-run__step-words { color: var(--accent); }
 
 /* ---------- Merge decision ---------- */
 

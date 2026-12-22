@@ -429,8 +429,8 @@ impl ResultContract {
 /// EAC-FR-44: the `review_verdict` document.
 ///
 /// Draft-07, like the envelope schema it is placed inside (CCP-FR-28). It admits
-/// exactly three answers and no other: a `ready` verdict carrying no finding, a
-/// `revise` verdict carrying at least one, and an `escalate_to_user` request in
+/// exactly three answers and no other: a `ready` verdict carrying no new finding,
+/// a `revise` verdict, and an `escalate_to_user` request in
 /// place of a verdict.
 ///
 /// **It states what the application's own validation states, and no rule more
@@ -456,6 +456,14 @@ pub const REVIEW_VERDICT_SCHEMA: &str = concat!(
     r#""verdict":{"type":"string","enum":["ready"]},"#,
     r#""rationale":{"type":"string","minLength":1,"pattern":"\\S"},"#,
     r#""findings":{"type":"array","maxItems":0},"#,
+    // EAC-FR-ZVUW: the re-check of the open findings. Whether it answers each
+    // one, and an unresolved entry beside `ready`, stay with the caller.
+    r#""prior_findings":{"type":["array","null"],"items":{"#,
+    r#""type":"object","additionalProperties":false,"properties":{"#,
+    r#""id":{"type":"string","minLength":1},"#,
+    r#""status":{"type":"string","enum":["resolved","unresolved"]},"#,
+    r#""note":{"type":["string","null"]}},"#,
+    r#""required":["id","status"]}},"#,
     // EAC-FR-ZWYE: the optional run summary of GRL-FR-FRNJ, on a `ready`
     // verdict alone, with a closed field set. The caller drops a summary that
     // breaks the rules and keeps the verdict (GRL-FR-ECES).
@@ -467,7 +475,15 @@ pub const REVIEW_VERDICT_SCHEMA: &str = concat!(
     r#"{"type":"object","additionalProperties":false,"properties":{"#,
     r#""verdict":{"type":"string","enum":["revise"]},"#,
     r#""rationale":{"type":"string","minLength":1,"pattern":"\\S"},"#,
-    r#""findings":{"type":"array","minItems":1,"items":{"#,
+    // EAC-FR-ZVUW: the same re-check. A `revise` with nothing to correct stays
+    // with the caller, because an unresolved entry is enough.
+    r#""prior_findings":{"type":["array","null"],"items":{"#,
+    r#""type":"object","additionalProperties":false,"properties":{"#,
+    r#""id":{"type":"string","minLength":1},"#,
+    r#""status":{"type":"string","enum":["resolved","unresolved"]},"#,
+    r#""note":{"type":["string","null"]}},"#,
+    r#""required":["id","status"]}},"#,
+    r#""findings":{"type":"array","items":{"#,
     r#""type":"object","additionalProperties":false,"properties":{"#,
     r#""severity":{"type":"string","enum":["critical","major","minor"]},"#,
     r#""description":{"type":"string","minLength":1,"pattern":"\\S"},"#,
@@ -593,7 +609,8 @@ pub const WORK_RESULT_SCHEMA: &str = concat!(
     r#""command":{"type":"string","minLength":1,"maxLength":1024,"pattern":"\\S"},"#,
     r#""finished":{"type":"boolean"},"#,
     r#""exit_status":{"type":["integer","null"]},"#,
-    r#""waived_by":{"type":"integer","minimum":1}},"#,
+    r#""waived_by":{"type":"integer","minimum":1},"#,
+    r#""carried":{"type":"boolean"}},"#,
     r#""required":["name","command","finished","exit_status"]}},"#,
     r#""no_checks_reason":{"type":"string","minLength":1,"maxLength":1024,"pattern":"\\S"}},"#,
     r#""required":["checks"]}"#,

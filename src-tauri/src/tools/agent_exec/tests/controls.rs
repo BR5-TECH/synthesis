@@ -108,6 +108,7 @@ fn a_directory_outside_the_allowlist_is_refused_by_the_guard() {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .unwrap_err();
@@ -163,6 +164,7 @@ fn an_unmountable_directory_is_refused_through_the_executor() {
             fs: &fs,
             images: &TEST_IMAGES,
             docker_in_docker: Default::default(),
+            build_folders: &[],
             devcontainer: None,
         },
         AgentExecutionRequest {
@@ -179,6 +181,7 @@ fn an_unmountable_directory_is_refused_through_the_executor() {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .unwrap_err();
@@ -246,6 +249,7 @@ fn an_a2a_backend_of_another_major_version_is_refused_before_launch() {
             fs: &harness.fs,
             images: &TEST_IMAGES,
             docker_in_docker: Default::default(),
+            build_folders: &[],
             devcontainer: None,
         },
         AgentExecutionRequest {
@@ -262,6 +266,7 @@ fn an_a2a_backend_of_another_major_version_is_refused_before_launch() {
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ))
     .unwrap_err();
@@ -605,6 +610,7 @@ fn the_mock_docker_scenario_matches_what_production_generates() {
                 read_only: false,
             },
         ],
+        volumes: Vec::new(),
         groups: vec![],
         extra_hosts: vec![],
         env_names: vec![descriptor::CLAUDE_TOKEN_ENV.to_string()],

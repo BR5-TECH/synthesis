@@ -291,3 +291,23 @@ fn a_failed_specs_validation_carries_its_cause_and_diagnostic() {
     assert_eq!(blocker.diagnostics[0].message, "Error: cannot read specs");
     assert_eq!(runner.inner.calls_of("validate"), 2, "the validation ran once more");
 }
+
+// GRL-FR-YRJE, GRL-FR-ZFMZ: a second review whose `ready` the gate replaces
+// keeps its re-check: the first finding is resolved, and the gate raises a new
+// one.
+#[test]
+fn a_replaced_ready_of_a_later_merge_review_keeps_its_recheck() {
+    let (fx, _, run) = openspec_merge_run(Ok(ProcessOutput {
+        exit_status: Some(1),
+        stdout: INVALID_SPECS.into(),
+        stderr: Vec::new(),
+    }));
+    let settling = || Turn::work().writing("README.md", "both sides\n");
+    let turns = vec![settling(), Turn::ready(), settling(), Turn::ready()];
+    let run = fx.drive(&run, ScriptedDispatch::new(turns));
+    assert_eq!(run.state, GraduationRunState::AwaitingAuthor);
+    let held: Vec<_> = run.checkpoint.findings.iter().map(|r| (r.id(), r.status)).collect();
+    assert_eq!(held, [("R1.1", FindingStatus::Resolved), ("R2.1", FindingStatus::Open)]);
+    let last = run.observability.passes.last().unwrap();
+    assert_eq!(last.prior_findings, [scripted_turn::resolved("R1.1")]);
+}

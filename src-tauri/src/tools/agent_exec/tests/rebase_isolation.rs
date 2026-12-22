@@ -21,6 +21,7 @@ fn eac_ts51_both_backends_render_one_specification() {
             target: "/host/worktree".to_string(),
             read_only: false,
         }],
+        volumes: Vec::new(),
         groups: vec![],
         extra_hosts: vec![],
         env_names: vec![],
@@ -630,6 +631,7 @@ fn eac_ts56_a_semantic_rebase_execution_writes_no_content_into_the_log() {
                 host_path: bundle,
             }),
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ));
     let ours = records_for_container(&container_of(&runtime));

@@ -63,6 +63,7 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
         socket_group: StdMutex::new(None),
         socket_probes: StdMutex::new(Vec::new()),
         socket_cancels_seen: StdMutex::new(Vec::new()),
+        volumes: Default::default(),
     });
     let executor = Arc::new(
         AgentCliExecutor::new(shared.clone()).with_session_state_root(claude.sessions_root()),
@@ -97,6 +98,7 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
                     durable_output: None,
                     supplementary_mount: None,
                     milestone_seed: None,
+                    addressable_ids: Vec::new(),
                 },
             ),
             executor.execute_agent_cli(
@@ -116,6 +118,7 @@ fn one_executor_driving_two_launches_keeps_them_separate() {
                     durable_output: None,
                     supplementary_mount: None,
                     milestone_seed: None,
+                    addressable_ids: Vec::new(),
                 },
             )
         )
@@ -182,6 +185,7 @@ fn concurrent_requests_cannot_cross_contaminate() {
                     durable_output: None,
                     supplementary_mount: None,
                     milestone_seed: None,
+                    addressable_ids: Vec::new(),
                 },
             ),
             codex_executor.execute_agent_cli(
@@ -201,6 +205,7 @@ fn concurrent_requests_cannot_cross_contaminate() {
                     durable_output: None,
                     supplementary_mount: None,
                     milestone_seed: None,
+                    addressable_ids: Vec::new(),
                 },
             )
         )
@@ -284,6 +289,7 @@ fn log_records_name_the_launch_without_carrying_anything_sensitive() {
         socket_group: StdMutex::new(None),
         socket_probes: StdMutex::new(Vec::new()),
         socket_cancels_seen: StdMutex::new(Vec::new()),
+        volumes: Default::default(),
     });
     let mut refused_task = task("go");
     refused_task.resume = Some(SessionRef {

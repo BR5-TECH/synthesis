@@ -3,11 +3,12 @@
 
 use std::sync::Mutex;
 
+use super::super::scripted_turn::agent_form;
 use super::super::{Answer, Turn};
 use super::hooks::TurnContext;
 use super::settings::Setting;
 use crate::graduation::{
-    GraduationInterruptionReason, GraduationLogStream, ReviewFinding, ReviewOutcome,
+    GraduationInterruptionReason, GraduationLogStream, PriorCheck, ReviewFinding, ReviewOutcome,
     ReviewSeverity, ReviewVerdict,
 };
 use crate::tools::agent_exec::protocol::{
@@ -111,10 +112,34 @@ impl TurnScript {
         findings: Vec<ReviewFinding>,
     ) -> Self {
         Self::of(Answer::Verdict(ReviewVerdict {
+            prior_findings: Vec::new(),
             verdict,
             rationale: rationale.to_string(),
             findings,
         }))
+    }
+
+    /// GRL-FR-AXSN: what this verdict says of each open finding, in place of the
+    /// `resolved` that a verdict gives where the script says nothing.
+    pub(crate) fn rechecks(mut self, checks: Vec<PriorCheck>) -> Self {
+        let Answer::Verdict(verdict) = &mut self.inner.answer else {
+            panic!("only a verdict re-checks a finding");
+        };
+        verdict.prior_findings = checks;
+        self.inner.scripts_recheck = true;
+        self
+    }
+
+    /// GRL-FR-AXSN: this verdict has no `prior_findings` at all, as the answer
+    /// of an agent that overlooked the field.
+    pub(crate) fn leaving_out_the_recheck(mut self) -> Self {
+        let Answer::Verdict(verdict) = &self.inner.answer else {
+            panic!("only a verdict re-checks a finding");
+        };
+        let mut raw = agent_form(verdict);
+        raw.as_object_mut().expect("an object").remove("prior_findings");
+        self.inner.answer = Answer::RawResult(raw);
+        self
     }
 
     /// GRL-FR-TVXI: a `result` object of a shape the loop cannot read.
@@ -350,6 +375,7 @@ impl TurnScript {
 /// A review finding at the named severity.
 pub(crate) fn finding(severity: ReviewSeverity, description: &str) -> ReviewFinding {
     ReviewFinding {
+        id: None,
         kind: None,
         severity,
         description: description.to_string(),
@@ -377,6 +403,12 @@ pub(crate) fn check_unfinished(name: &str) -> serde_json::Value {
 pub(crate) fn check_waived(name: &str, status: i64, position: u64) -> serde_json::Value {
     let mut record = check_failed(name, status);
     record["waived_by"] = serde_json::json!(position);
+    record
+}
+
+/// GRL-FR-NWIV: `record` as a check that an earlier turn ran.
+pub(crate) fn check_carried(mut record: serde_json::Value) -> serde_json::Value {
+    record["carried"] = serde_json::json!(true);
     record
 }
 

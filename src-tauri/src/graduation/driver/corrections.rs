@@ -1,6 +1,6 @@
 //! A refused answer asked again, once, in the session of the turn that gave it
 //! (`GRL-graduation-loop.md` GRL-FR-QKDC, GRL-FR-MZHT, GRL-FR-JVNB,
-//! GRL-FR-PTCE, GRL-FR-HWLD, GRL-FR-NSEY).
+//! GRL-FR-PTCE, GRL-FR-HWLD, GRL-FR-NSEY, GRL-FR-HXQP).
 //!
 //! The agent did the work and only its answer failed, so the turn is told what
 //! to send again rather than lost. The first outcome is never settled where a
@@ -11,13 +11,22 @@ use super::dispatch::{execute, TurnRequest};
 use super::drive::settings_for_dispatch;
 use super::settings::TurnBound;
 use super::turns::{cancellation_reason_of, discarded_meanwhile};
+use super::verdicts::prior_refusal;
 use super::*;
 use crate::graduation::logs::{self, GraduationLogLevel, GraduationLogProducer, StructuredEvent};
-use crate::graduation::{GraduationAnswerCorrection, GraduationResumeRef};
+use crate::graduation::{GraduationAnswerCorrection, GraduationResumeRef, PriorRefusal};
 use crate::tools::agent_exec::protocol::EnvelopeInvalid;
 
-/// GRL-FR-MZHT: each correctable refusal and its section of `refusals.md`. No
-/// other refusal is correctable.
+/// GRL-FR-MZHT, GRL-FR-HXQP: the correctable refusals of a review's re-check of
+/// the open findings. The envelope of such an answer is valid, so the executor
+/// does not refuse it: this module reads it against the run.
+const PRIOR_SECTIONS: &[(&str, &str)] = &[
+    (PriorRefusal::MISMATCH, "answer_prior_findings"),
+    (PriorRefusal::UNRESOLVED_READY, "answer_prior_unresolved"),
+];
+
+/// GRL-FR-MZHT: each correctable refusal of an envelope and its section of
+/// `refusals.md`. No other refusal of one is correctable.
 const SECTIONS: &[(EnvelopeInvalid, &str)] = &[
     (EnvelopeInvalid::NotFound, "answer_missing"),
     (EnvelopeInvalid::Malformed, "answer_malformed"),
@@ -32,12 +41,17 @@ const SECTIONS: &[(EnvelopeInvalid, &str)] = &[
 /// GRL-FR-MZHT: the `refusals.md` section a refusal is corrected with, or
 /// `None` where the refusal is not correctable.
 pub fn correction_section(reason: &str) -> Option<&'static str> {
-    SECTIONS.iter().find(|(refusal, _)| refusal.as_str() == reason).map(|(_, section)| *section)
+    let envelope = SECTIONS.iter().map(|(refusal, section)| (refusal.as_str(), *section));
+    envelope
+        .chain(PRIOR_SECTIONS.iter().copied())
+        .find(|(refusal, _)| *refusal == reason)
+        .map(|(_, section)| section)
 }
 
 /// GRL-FR-MZHT: every section a correction can name, without repeats.
 pub fn correction_sections() -> Vec<&'static str> {
-    let mut sections: Vec<&'static str> = SECTIONS.iter().map(|(_, s)| *s).collect();
+    let mut sections: Vec<&'static str> =
+        SECTIONS.iter().map(|(_, s)| *s).chain(PRIOR_SECTIONS.iter().map(|(_, s)| *s)).collect();
     sections.dedup();
     sections
 }
@@ -76,7 +90,7 @@ pub(super) async fn execute_with_correction<R: tauri::Runtime>(
     }
 
     let outcome = execute(app, run, turn, cancellation, dispatch).await;
-    let Some(pending) = correctable(part, &outcome) else {
+    let Some(pending) = correctable(run, part, &outcome) else {
         return Corrected::Settle(Box::new(outcome), bound);
     };
     // GRD-FR-EWTN: nothing is saved over a discarded run.
@@ -182,20 +196,26 @@ fn pending_for(run: &mut GraduationRun, part: &str) -> Option<GraduationAnswerCo
 
 /// GRL-FR-QKDC: the correction a refused outcome gets, where it gets one.
 fn correctable(
+    run: &GraduationRun,
     part: &str,
     outcome: &Result<AgentExecution, AgentExecutionError>,
 ) -> Option<GraduationAnswerCorrection> {
     let execution = outcome.as_ref().ok()?;
-    if execution.process_outcome != ProcessOutcome::InvalidStructuredOutput {
+    // GRL-FR-HXQP: a review whose answer is a verdict with a wrong re-check.
+    let prior = (part == phases::PART_REVIEW).then(|| prior_refusal(run, execution)).flatten();
+    if prior.is_none() && execution.process_outcome != ProcessOutcome::InvalidStructuredOutput {
         return None;
     }
     // GRD-FR-PDNY: no turn is corrected beside a container that may still run.
     if !execution.container_removed {
         return None;
     }
-    let reason = execution.refusal?.as_str();
+    let reason = match &prior {
+        Some(refusal) => refusal.as_str(),
+        None => execution.refusal?.as_str(),
+    };
     correction_section(reason)?;
-    let session = execution.session.as_ref()?;
+    let session = super::work_turn::session_of(execution)?;
     let session_id = session.session_id.clone().filter(|id| !id.is_empty())?;
     Some(GraduationAnswerCorrection {
         part: part.to_string(),
@@ -205,6 +225,10 @@ fn correctable(
             continuation_token: session.continuation_token.clone(),
             vendor: session.vendor.clone(),
         },
+        prior_findings: match prior {
+            Some(PriorRefusal::Mismatch(refusal)) => Some(refusal),
+            _ => None,
+        },
     })
 }
 
@@ -213,6 +237,8 @@ fn correctable(
 fn apply(turn: &mut TurnRequest<'_>, pending: &GraduationAnswerCorrection) {
     turn.input.correction = correction_section(&pending.reason)
         .and_then(|section| prompts::prompt_section(&prompts::REFUSALS, section));
+    // GRL-FR-OFRC: what was wrong with the re-check, by ID.
+    turn.input.prior_findings_refusal.clone_from(&pending.prior_findings);
     // GRL-FR-IPNO: an answer correction changes no file, so it never carries a
     // check correction beside it.
     turn.input.check_correction = None;
@@ -260,11 +286,17 @@ fn end_correction<R: tauri::Runtime>(
 /// GRL-FR-PTCE: the outcome of the refused turn, rebuilt from a correction
 /// whose answer is discarded.
 fn as_refused(execution: AgentExecution, pending: &GraduationAnswerCorrection) -> AgentExecution {
+    // GRL-FR-HXQP: a refused re-check has a valid envelope and no verdict that
+    // the loop can read, so it reads as a completed turn with no verdict.
+    let refusal = refusal_of(&pending.reason);
     AgentExecution {
-        process_outcome: ProcessOutcome::InvalidStructuredOutput,
+        process_outcome: match refusal {
+            Some(_) => ProcessOutcome::InvalidStructuredOutput,
+            None => ProcessOutcome::Completed,
+        },
         exit_code: Some(0),
         response: None,
-        refusal: refusal_of(&pending.reason),
+        refusal,
         session: None,
         ..execution
     }

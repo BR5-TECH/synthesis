@@ -84,6 +84,7 @@ pub(super) fn updating() -> Turn {
 
 pub(super) fn finding(kind: FindingKind, severity: ReviewSeverity, text: &str) -> ReviewFinding {
     ReviewFinding {
+        id: None,
         kind: Some(kind),
         severity,
         description: format!("{text} is wrong."),
@@ -95,6 +96,7 @@ pub(super) fn finding(kind: FindingKind, severity: ReviewSeverity, text: &str) -
 /// A review that finds the plan wrong, beside one finding about the work.
 pub(super) fn plan_review() -> Turn {
     Turn::answering(Answer::Verdict(ReviewVerdict {
+        prior_findings: Vec::new(),
         verdict: ReviewOutcome::Revise,
         rationale: "The plan cannot be built.".into(),
         findings: vec![
@@ -518,6 +520,7 @@ fn a_minor_plan_finding_is_not_advisory() {
     let stream = change_stream(&fx, "editor");
     let run = apply_run(&fx, &stream);
     let minor = Turn::answering(Answer::Verdict(ReviewVerdict {
+        prior_findings: Vec::new(),
         verdict: ReviewOutcome::Revise,
         rationale: "A small plan fault.".into(),
         findings: vec![finding(FindingKind::Plan, ReviewSeverity::Minor, "The task text")],
@@ -537,6 +540,7 @@ fn a_plan_finding_of_another_run_is_read_as_work() {
     let stream = fx.stream("editor");
     let run = fx.enqueue(&stream, "Add the empty state.");
     let minor = Turn::answering(Answer::Verdict(ReviewVerdict {
+        prior_findings: Vec::new(),
         verdict: ReviewOutcome::Revise,
         rationale: "Small things.".into(),
         findings: vec![finding(FindingKind::Plan, ReviewSeverity::Minor, "The wording")],

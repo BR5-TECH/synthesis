@@ -130,6 +130,12 @@ pub struct PassRecord {
     pub rationale: Option<String>,
     #[serde(default)]
     pub findings: Vec<ReviewFinding>,
+    /// GOB-FR-BWWN: the review's re-check of the findings that were open.
+    #[serde(default)]
+    pub prior_findings: Vec<PriorCheck>,
+    /// GOB-FR-BWWN: the verdict was `revise` and ended the loop as `ready`.
+    #[serde(default)]
+    pub advisory: bool,
     /// What the following turn was told, whole.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_instruction: Option<String>,
@@ -231,10 +237,26 @@ impl GraduationObservability {
             verdict: None,
             rationale: None,
             findings: Vec::new(),
+            prior_findings: Vec::new(),
+            advisory: false,
             next_instruction: None,
             started_at: at,
             ended_at: None,
         });
+    }
+
+    /// OPU-FR-FDCW: record what a review said about a pass that stays open,
+    /// because the verdict starts no other. A later review of the same pass
+    /// writes over it, and the findings ledger keeps every finding.
+    pub fn note_verdict(&mut self, verdict: &ReviewVerdict) {
+        let Some(record) = self.passes.last_mut() else {
+            return;
+        };
+        record.verdict = Some(verdict.verdict);
+        record.rationale = Some(verdict.rationale.clone());
+        record.findings = verdict.findings.clone();
+        record.prior_findings = verdict.prior_findings.clone();
+        record.advisory = false;
     }
 
     /// GOB-FR-ABRE / GOB-FR-DKCJ: record what the review decided about the pass
@@ -242,9 +264,11 @@ impl GraduationObservability {
     pub fn settle_pass(
         &mut self,
         verdict: &ReviewVerdict,
+        advisory: bool,
         next_instruction: Option<String>,
         at: String,
     ) {
+        self.note_verdict(verdict);
         let Some(record) = self.passes.last_mut() else {
             return;
         };
@@ -252,9 +276,7 @@ impl GraduationObservability {
             ReviewOutcome::Ready => PassStatus::Passed,
             ReviewOutcome::Revise => PassStatus::Failed,
         };
-        record.verdict = Some(verdict.verdict);
-        record.rationale = Some(verdict.rationale.clone());
-        record.findings = verdict.findings.clone();
+        record.advisory = advisory;
         record.next_instruction = next_instruction;
         record.ended_at = Some(at);
     }

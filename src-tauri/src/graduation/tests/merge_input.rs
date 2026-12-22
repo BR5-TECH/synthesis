@@ -120,6 +120,28 @@ fn a_merge_work_input_carries_the_merge_context() {
     assert!(merge.reconciled_paths.is_none(), "only a review is told what was reconciled");
 }
 
+// GRL-FR-TDYL, GRL-FR-TXEB: each conflict has the ID of its position, the same
+// in both turn kinds and in a later pass.
+#[test]
+fn each_conflict_has_the_id_of_its_position() {
+    let mut run = bare_merge_run();
+    let data = run.merge.as_mut().unwrap();
+    let mut second = data.conflicts[0].clone();
+    second.path = "src/zone.rs".into();
+    data.conflicts.push(second);
+    for pass in [1, 2] {
+        run.checkpoint.pass = pass;
+        for part in [driver::PART_WORK, driver::PART_REVIEW] {
+            let input = driver::compose_input(&run, part, driver::PURPOSE_GENERATE);
+            let held: Vec<(String, String)> =
+                input.merge.unwrap().conflicts.into_iter().map(|c| (c.id, c.path)).collect();
+            let expected = [("C1", "src/queue.rs"), ("C2", "src/zone.rs")]
+                .map(|(id, path)| (id.to_string(), path.to_string()));
+            assert_eq!(held, expected, "{part} of pass {pass}");
+        }
+    }
+}
+
 // GRL-FR-TXEB: a review turn of a merge run is `merge_review` and its context
 // also holds `reconciled_paths`: the paths the work changed beyond the
 // unresolved ones.

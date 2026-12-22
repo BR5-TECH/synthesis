@@ -74,13 +74,22 @@ pub(super) fn attach<S>(
 where
     S: LogSink + Clone + Send + 'static,
 {
-    let served =
-        start(sink, request.turn_kind.announces_milestones(), request.milestone_seed.clone())?;
+    let served = start(
+        sink,
+        request.turn_kind.announces_milestones(),
+        request.milestone_seed.clone(),
+        request.addressable_ids.clone(),
+    )?;
     add_token(sink, &served, env_names, env, masked_env);
     Some(served)
 }
 
-fn start<S>(sink: &S, attaches: bool, seed: Option<MilestoneState>) -> Option<Served>
+fn start<S>(
+    sink: &S,
+    attaches: bool,
+    seed: Option<MilestoneState>,
+    addressable: Vec<String>,
+) -> Option<Served>
 where
     S: LogSink + Clone + Send + 'static,
 {
@@ -88,7 +97,7 @@ where
         return None;
     }
     let started = agent_mcp::agent_mcp_endpoint().and_then(|endpoint| {
-        let tools = Arc::new(MilestoneTools::new(seed));
+        let tools = Arc::new(MilestoneTools::new(seed, addressable));
         let grant = endpoint.grant(tools.clone())?;
         Ok(Served { grant, tools, port: endpoint.port() })
     });
@@ -156,7 +165,7 @@ mod tests {
     // passed; the token of the grant takes its place, named once and masked.
     #[test]
     fn the_token_replaces_a_caller_variable_of_its_name() {
-        let served = start(&Unpublished, true, None).expect("the endpoint runs");
+        let served = start(&Unpublished, true, None, Vec::new()).expect("the endpoint runs");
         let name = agent_mcp::TOKEN_ENV.to_string();
         let mut names = vec!["A".to_string(), name.clone()];
         let mut env = BTreeMap::from([
@@ -173,6 +182,6 @@ mod tests {
     // EAC-FR-HRTK: a turn that attaches no served tools gets no grant.
     #[test]
     fn a_turn_without_served_tools_gets_no_grant() {
-        assert!(start(&Unpublished, false, None).is_none());
+        assert!(start(&Unpublished, false, None, Vec::new()).is_none());
     }
 }

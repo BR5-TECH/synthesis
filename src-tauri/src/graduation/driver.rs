@@ -36,6 +36,7 @@ use super::{
 
 pub mod change_review;
 pub mod check_gate;
+pub mod check_tree;
 pub mod checks_folder;
 mod claim;
 #[cfg(test)]
@@ -68,6 +69,7 @@ pub mod task_input;
 mod throwaway_checkout;
 pub mod time_budget;
 pub mod turns;
+pub(crate) mod verdicts;
 mod work_turn;
 
 #[cfg(test)]

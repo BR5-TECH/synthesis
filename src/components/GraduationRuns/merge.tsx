@@ -1,13 +1,13 @@
 /**
  * What a merge run's region says that a draft run's does not
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-NWEC,
- * GRU-FR-AJGM, GRU-FR-JRMA, and
+ * GRU-FR-JRMA, and
  * `../../../specifications/ui/GEA-graduation-escalation-answering.md`
  * GEA-FR-WQZH).
  *
- * Three small parts: the publication choice the run holds, the paths the merge
- * changes with the ones Git could not settle named, and — once the run is
- * `completed` — the result that landed. Every text here is read text: a path
+ * Two small parts: the publication choice the run holds, and — once the run is
+ * `completed` — the result that landed. The conflicts stand in the conflicts
+ * ledger (`conflictsLedger.tsx`). Every text here is read text: a path
  * opens nothing, and the author's commit message renders as escaped text
  * (GRU-FR-MRPE).
  */
@@ -55,37 +55,6 @@ export function MergePublication({
         </>
       )}
     </p>
-  );
-}
-
-/**
- * GRU-FR-AJGM: the paths Git could not settle, each with what either side did
- * to it, and how many paths the merge changes in all.
- */
-export function MergePaths({ run }: { run: GraduationRun }) {
-  const merge = run.merge;
-  if (!merge) return null;
-  const unresolved = merge.unresolvedPaths ?? [];
-  const changed = merge.changedPaths?.length ?? 0;
-  const inAll = `${changed} ${changed === 1 ? "path" : "paths"} changed in all`;
-  if (unresolved.length === 0) {
-    return (
-      <p className="t-meta" data-testid="graduation-merge-changed">
-        Git settled every path. {inAll}.
-      </p>
-    );
-  }
-  return (
-    <PathListSection
-      // Keyed by run, so another run's list opens by its own rule
-      // (GRU-FR-NUCJ).
-      key={`unresolved-${run.id}`}
-      label="Unresolved"
-      paths={unresolved}
-      annotations={fateByPath(merge)}
-      suffix={` · ${inAll}`}
-      testId="graduation-unresolved"
-    />
   );
 }
 
@@ -146,6 +115,7 @@ export function MergeEscalationContext({ run }: { run: GraduationRun }) {
           label="Paths the merge asks about"
           paths={unresolved}
           annotations={fateByPath(merge)}
+          startsOpen
           testId="graduation-escalation-paths"
         />
       )}

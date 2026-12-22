@@ -90,6 +90,7 @@ pub(super) fn probe_spec(image: &str, command: ProbeCommand) -> ContainerSpec {
         host_gid,
         workdir: "/".to_string(),
         mounts: Vec::new(),
+        volumes: Vec::new(),
         groups: Vec::new(),
         extra_hosts: Vec::new(),
         env_names: Vec::new(),

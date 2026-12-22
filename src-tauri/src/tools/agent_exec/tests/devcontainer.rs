@@ -179,6 +179,7 @@ fn run_dev_with(
             durable_output: None,
             supplementary_mount: None,
             milestone_seed: None,
+            addressable_ids: Vec::new(),
         },
     ));
     let calls = recording.calls.lock().unwrap().clone();
@@ -192,6 +193,21 @@ fn scope() -> Option<SandboxScope> {
 
 fn lines(path: &Path) -> Vec<String> {
     std::fs::read_to_string(path).unwrap().lines().map(str::to_string).collect()
+}
+
+// EAC-FR-BRBW: a dev container uses no build folder volume.
+#[cfg(unix)]
+#[test]
+fn a_dev_container_turn_asks_for_no_build_volume() {
+    let mut harness = harness_for("claude_code");
+    harness.build_folders = vec!["target".to_string()];
+    let dir = tempfile::tempdir().unwrap();
+    let docker = fake_docker(dir.path(), &valid_claude_stdout(), 0);
+    let run = run_dev(&harness, Some(Ok(launch(docker))), scope(), None, CancellationToken::new());
+    run.result.expect("the turn runs");
+    assert!(run.docker_runtime.volumes.is_untouched());
+    assert!(!lines(&dir.path().join("args")).iter().any(|a| a.contains("synthesis-build-")));
+    build_folder_volumes::assert_noted_unused();
 }
 
 // EAC-FR-GOAR / DVC-FR-LKRY / DVC-FR-DCQG: the turn runs as one exec in the

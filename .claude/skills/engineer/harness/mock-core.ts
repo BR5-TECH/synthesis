@@ -166,6 +166,18 @@ function mockVoiceRecord(provider: string) {
   };
 }
 
+let oldCopiesBranch: string | undefined;
+
+function mockSynthesisStatus() {
+  const oldCopies = new URLSearchParams(window.location.search).has("oldcopies")
+    ? { base: "origin/main", count: 234, branch: oldCopiesBranch }
+    : undefined;
+  return {
+    migration: { state: "done", oldCopies },
+    sync: { state: "synced", pendingCommits: 0 },
+  };
+}
+
 function mockVoiceIntegrations() {
   return {
     active: voiceActive,
@@ -9479,6 +9491,13 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   });
   if (decomposition !== NOT_HANDLED) return decomposition;
   switch (cmd) {
+    // SSC-synthesis-status-chrome.md. `?oldcopies` starts with a project whose
+    // code branch still tracks old copies, so that the top chrome shows them.
+    case "get_synthesis_status":
+      return mockSynthesisStatus();
+    case "remove_old_synthesis_copies":
+      oldCopiesBranch = "remove-old-synthesis-copies";
+      return mockSynthesisStatus();
     // VOP-voice-ai-providers.md. `?voice` starts with a verified Custom provider
     // on llama.cpp, so that the composer shows the Voice button as enabled.
     case "list_voice_ai_integrations":

@@ -111,7 +111,7 @@ pub fn discover_project_root<P: AsRef<Path>>(start_path: P) -> FsResult<PathBuf>
     // subdir of a real repo — except git requires the dir to exist; we don't
     // need that, the existence check is per-candidate below).
     for ancestor in start.ancestors() {
-        let marker = ancestor.join(crate::synthesis_store::migration::MARKER_FILE);
+        let marker = ancestor.join(crate::synthesis_store::repo::MARKER_FILE);
         if ancestor.join(".synthesis").join("project.toml").is_file() || marker.is_file() {
             return Ok(ancestor.to_path_buf());
         }

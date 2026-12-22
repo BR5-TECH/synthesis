@@ -33,11 +33,70 @@ fn the_hidden_worktree_is_made_once_and_made_again_when_its_folder_is_gone() {
     assert!(open_store(&dir).is_ok());
 }
 
+fn settle(world: &World, how: Settle) {
+    settle_local_files(&world.content, &world.repo(), Path::new(""), how).unwrap();
+}
+
+fn read(world: &World, rel: &str) -> Option<String> {
+    std::fs::read_to_string(world.repo_path.join(rel)).ok()
+}
+
+// SBS-FR-QEZD, SBS-FR-HDRM: a tracked ignore file stays as it is, and the marker
+// that nothing would ignore goes. After the file leaves the index, both files
+// are written.
+#[test]
+fn a_tracked_ignore_file_is_not_changed_and_leaves_no_marker() {
+    let world = World::new();
+    world.write(".synthesis/.gitignore", "/cache/\n");
+    world.commit_all("tracked ignore");
+    world.write(MARKER_FILE, "branch = \"synthesis\"\n");
+
+    settle(&world, Settle::Replace);
+
+    assert_eq!(read(&world, ".synthesis/.gitignore").as_deref(), Some("/cache/\n"));
+    assert_eq!(read(&world, MARKER_FILE), None);
+
+    std::fs::remove_file(world.repo_path.join(".synthesis/.gitignore")).unwrap();
+    world.commit_all("removed");
+    settle(&world, Settle::KeepOther);
+
+    assert_eq!(read(&world, ".synthesis/.gitignore").as_deref(), Some(LOCAL_IGNORE));
+    assert_eq!(read(&world, MARKER_FILE).as_deref(), Some("branch = \"synthesis\"\n"));
+}
+
+// SBS-FR-LXOM: a checkout writes the file before the index names it.
+#[test]
+fn an_ignore_file_with_other_rules_is_replaced_by_a_mount_only() {
+    let world = World::new();
+    world.write(".synthesis/.gitignore", "/cache/\n");
+
+    settle(&world, Settle::KeepOther);
+    assert_eq!(read(&world, ".synthesis/.gitignore").as_deref(), Some("/cache/\n"));
+    assert_eq!(read(&world, MARKER_FILE), None);
+
+    settle(&world, Settle::Replace);
+    assert_eq!(read(&world, ".synthesis/.gitignore").as_deref(), Some(LOCAL_IGNORE));
+    assert!(read(&world, MARKER_FILE).is_some());
+}
+
+// SBS-FR-QEZD, SBS-FR-PCHW: the index is asked at the root offset.
+#[test]
+fn a_co_located_project_asks_the_index_at_its_own_folder() {
+    let world = World::new();
+    world.write("apps/web/.synthesis/.gitignore", "/cache/\n");
+    world.commit_all("co-located");
+    let content = world.content.rerooted(world.repo_path.join("apps/web"));
+
+    settle_local_files(&content, &world.repo(), Path::new("apps/web"), Settle::Replace).unwrap();
+
+    assert_eq!(read(&world, "apps/web/.synthesis/.gitignore").as_deref(), Some("/cache/\n"));
+}
+
 // SBS-FR-WZPD, SBS-FR-BVKS, SBS-FR-RMVH:
 #[test]
 fn the_local_ignore_hides_the_folder_and_keeps_proofs_and_skills_visible() {
     let world = World::new();
-    ensure_local_ignore(&world.content).unwrap();
+    settle(&world, Settle::Replace);
     world.write(".synthesis/drafts/x/draft.toml", "id = 'x'\n");
     world.write(".synthesis/local.toml", "a = 1\n");
     world.write(".synthesis/proofs/run/proof.md", "proof\n");
@@ -46,9 +105,11 @@ fn the_local_ignore_hides_the_folder_and_keeps_proofs_and_skills_visible() {
     assert!(ignored(".synthesis/drafts/x/draft.toml"));
     assert!(ignored(".synthesis/local.toml"));
     assert!(ignored(".synthesis/.gitignore"));
+    assert!(ignored(MARKER_FILE));
     assert!(!ignored(".synthesis/proofs/run/proof.md"));
+    assert!(!ignored(".synthesis/skills/review/SKILL.md"));
     // A second call changes nothing.
-    ensure_local_ignore(&world.content).unwrap();
+    settle(&world, Settle::Replace);
 }
 
 // SBY-FR-HUFX:

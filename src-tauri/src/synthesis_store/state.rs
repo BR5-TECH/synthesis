@@ -14,6 +14,8 @@ pub struct SynthesisState {
     worker: Mutex<Option<Worker>>,
     watch: Mutex<Option<StoreWatch>>,
     gate: Mutex<MountGate>,
+    /// The last count of the old copies on the code branch.
+    pub(in crate::synthesis_store) old_copies: super::old_copies::Cache,
 }
 
 /// Whether a mount runs, and whether another one is due after it

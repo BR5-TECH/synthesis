@@ -78,6 +78,29 @@ fn the_author_tools_make_a_cli_turn_steerable_on_read() {
     assert_eq!(read.delivery, SteeringDelivery::Prompt);
 }
 
+// GXD-FR-LTVQ, GXD-FR-IOWL: the live turn of a CLI dispatch has the delivery
+// `on_read`, and is not steerable before its launch attaches the author tools.
+#[test]
+fn a_cli_dispatch_has_the_delivery_on_read_and_is_not_steerable_yet() {
+    let fx = Fixture::new();
+    fx.allow_execution_for(crate::agentic::AgenticRecord {
+        vendor: "codex".into(),
+        binary_path: Some("/opt/agents/codex".into()),
+        path_origin: crate::agentic::PathOrigin::Detected,
+        ..crate::agentic::AgenticRecord::default()
+    });
+    let turn = live_turn::live_turn_for(
+        &fx.app,
+        &fx.project_key(),
+        crate::tools::agent_exec::TurnKind::Work,
+        None,
+    )
+    .expect("the dispatch resolves");
+    assert!(matches!(turn.backend, LiveBackend::Cli { ref vendor } if vendor == "codex"));
+    assert!(!turn.steerable);
+    assert_eq!(turn.delivery, SteeringDelivery::OnRead);
+}
+
 // RST-FR-BXLC, RST-FR-PPUU, GXD-FR-IOWL, RAM-FR-XCUS, RAM-FR-HVHK,
 // RAM-FR-QBZZ, RAM-FR-HFPG, RST-FR-ANKF: a live CLI turn refuses steering
 // until its launch attaches the author tools; the change is on the record

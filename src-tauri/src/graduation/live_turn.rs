@@ -366,11 +366,11 @@ pub fn live_turn_for<R: tauri::Runtime>(
             }
         }
     };
-    let steerable = matches!(backend, LiveBackend::Protocol { .. });
-    Some(LiveTurn {
-        turn_kind: turn_kind.as_str().to_string(),
-        backend,
-        steerable,
-        delivery: SteeringDelivery::Prompt,
-    })
+    // GXD-FR-IOWL: a CLI turn takes messages on read, and only once its
+    // launch attaches the author tools (`steer_on_read`).
+    let (steerable, delivery) = match backend {
+        LiveBackend::Protocol { .. } => (true, SteeringDelivery::Prompt),
+        LiveBackend::Cli { .. } => (false, SteeringDelivery::OnRead),
+    };
+    Some(LiveTurn { turn_kind: turn_kind.as_str().to_string(), backend, steerable, delivery })
 }

@@ -327,6 +327,8 @@ export interface ActiveToolCall {
  * corrected (AGT-FR-13, AGT-FR-19).
  */
 export const AGENT_ERRORS = {
+  cardInvalid: "card_invalid",
+  cardGenerationFailed: "card_generation_failed",
   nicknameEmpty: "nickname_empty",
   nicknameInvalid: "nickname_invalid",
   /** The nickname is the reserved `@all` handle (AGR-FR-04, AGT-FR-41). */

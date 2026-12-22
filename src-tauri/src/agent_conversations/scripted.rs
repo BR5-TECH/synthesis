@@ -399,12 +399,37 @@ impl CompletionSeam for ScriptedCompletion {
         // offers no tool on the same terms.
         let translation_instructions =
             crate::prompts::instruction_text(super::translation::TRANSLATE_PROMPT_TEMPLATE);
+        // AGR-FR-CMVS: nor is the call that writes an agent card.
+        let card_instructions =
+            crate::prompts::instruction_text(super::agent_cards::AGENT_CARD_PROMPT_TEMPLATE);
         let is_compaction = request.instructions == compaction_instructions
-            || request.instructions == translation_instructions;
+            || request.instructions == translation_instructions
+            || request.instructions == card_instructions;
         if is_compaction {
             assert!(
                 request.tools.is_empty() && request.native_tools.is_empty(),
                 "a compaction or translation call offers no tool",
+            );
+        }
+        // DLG-FR-DKCH: a turn that holds the delegation tool has its rules
+        // after the compiled prompt, and no other turn has them.
+        let delegation_rules = format!(
+            "\n\n{}",
+            crate::prompts::instruction_text(super::delegate_tool::DELEGATION_PROMPT_TEMPLATE)
+        );
+        let delegates =
+            request.tools.iter().any(|t| t.name == super::delegate_tool::DELEGATE_TOOL_NAME);
+        let compiled = request.instructions.strip_suffix(&delegation_rules);
+        assert_eq!(compiled.is_some(), delegates, "the delegation rules go with the tool");
+        let instructions = compiled.unwrap_or(&request.instructions);
+        // DLG-FR-WRDE, DLG-FR-BUIU: the turn of a sub-agent has its own prompt
+        // and no tool outside the list.
+        let is_sub_agent =
+            carries_template(instructions, super::sub_agent::SUB_AGENT_PROMPT_TEMPLATE);
+        if is_sub_agent {
+            assert!(
+                request.tools.iter().all(|t| super::sub_agent::sub_agent_may_use(&t.name)),
+                "a sub-agent is offered only its own tools",
             );
         }
         // CVL-FR-03: any of the compiled prompts satisfies this; which of them a
@@ -423,9 +448,9 @@ impl CompletionSeam for ScriptedCompletion {
             crate::factory::discussions::FACTORY_RECONCILE_PROMPT_TEMPLATE,
         ]
         .iter()
-        .any(|template| carries_template(&request.instructions, template));
+        .any(|template| carries_template(instructions, template));
         assert!(
-            is_compaction || carries_a_compiled_prompt,
+            is_compaction || is_sub_agent || carries_a_compiled_prompt,
             "every request reaching a model carries the compiled prompt",
         );
         // CVL-FR-08: every request reaching a model offers the eight, in order, so
@@ -439,7 +464,14 @@ impl CompletionSeam for ScriptedCompletion {
         // nine or the nine followed by one proposal tool and never anything
         // else — which is what stops a tool being added to a turn without
         // anybody deciding it should be.
-        let mut offered: Vec<&str> = request.tools.iter().map(|tool| tool.name.as_str()).collect();
+        // DLG-FR-DJSK: `delegate_tasks` stands before the MCP tools where the
+        // turn can delegate, so it is left out of the sets below.
+        let mut offered: Vec<&str> = request
+            .tools
+            .iter()
+            .map(|tool| tool.name.as_str())
+            .filter(|name| *name != super::delegate_tool::DELEGATE_TOOL_NAME)
+            .collect();
         // CVL-FR-TJZI: the MCP tools of the project come after every tool of
         // the application, and the rules below hold for what comes before them.
         let first_mcp =
@@ -601,7 +633,7 @@ impl CompletionSeam for ScriptedCompletion {
             permitted.push(with_plan);
         }
         assert!(
-            is_compaction || permitted.contains(&offered),
+            is_compaction || is_sub_agent || permitted.contains(&offered),
             "every request offers the twelve, then `ask_discussion_questions` on a discussion, then at most one proposal tool, and nothing else: {offered:?}",
         );
         // CVL-FR-30: asserted on every dispatch the suite makes rather than in

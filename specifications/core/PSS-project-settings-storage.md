@@ -145,6 +145,10 @@ Agent group settings (per `../ui/SET-project-settings.md` SET-FR-WOSJ, SET-FR-AG
 - `"load agent group settings"` → `load_agent_group_settings` → `AgentGroupSettings`, with the switch on and the timeout 60 when nothing was written
 - `"save agent group settings"` → `save_agent_group_settings(settings)` → `AgentGroupSettings`, or the typed error `join_timeout_out_of_range` (PSS-FR-CQML)
 
+Delegation settings (per `../ui/SET-project-settings.md` SET-FR-GHNK; stored in the user-global per-project slot, PSS-FR-PARJ):
+- `"load delegation settings"` → `load_delegation_settings` → `DelegationSettings { time_limit_secs }`, 300 when nothing was written
+- `"save delegation settings"` → `save_delegation_settings(settings)` → `DelegationSettings`, or the typed error `time_limit_out_of_range` (PSS-FR-RBDQ)
+
 Docker-in-Docker (per `../ui/SET-project-settings.md` SET-FR-21; project-local scope):
 - `"load docker in docker settings"` → `load_docker_in_docker_settings`
 - `"save docker in docker settings"` → `save_docker_in_docker_settings`
@@ -286,6 +290,7 @@ The registry reads `list_installed_plugins` and `list_agent_adapters` are owned 
 60. **PSS-FR-MTJE** The application reads the Docker-in-Docker settings through one internal function that returns the stored values and the effective socket path: the stored path, or `default_socket_path` when the stored path is empty. `GSU-graduation-start.md` (GSU-FR-RQDS) and the graduation driver, which hands the settings to the executor (per `../tools/EAC-execute-agent-cli.md` EAC-FR-DKRS), are its callers. The function is not a Tauri command. The model, a task field and an agent output have no route to it.
 61. **PSS-FR-CQML** The project has **agent group settings**: a switch, on by default, and a join timeout in seconds, 60 by default. A value that was saved stays as it was saved. "load agent group settings" and "save agent group settings" read and write them. A save refuses a timeout below 5 or above 600.
 62. **PSS-FR-PARJ** Agent group settings are stored in the user-global per-project slot (per `GSS-global-settings-storage.md` GSS-FR-ARIP) and never in a file of the project. A project that is cloned to another machine starts with the switch on.
+63. **PSS-FR-RBDQ** The project has a **delegation time limit** in whole seconds, 300 by default. A save refuses a value below 30 or above 3600. It is stored in the user-global per-project slot and never in a file of the project.
 
 ## Non-functional requirements
 - All project settings load on project open without network access.

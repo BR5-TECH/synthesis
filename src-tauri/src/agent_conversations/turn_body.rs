@@ -96,43 +96,15 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
     turns: &TurnRegistry,
     plan: &TurnPlan,
 ) -> Result<comments::Discussion, TurnEnd> {
-    // AGC-FR-25: a slot, not a refusal. The turn is already `running` and
-    // already reported by the time this waits. Recorded because the wait is
-    // otherwise indistinguishable from a slow model: a turn that sat behind
-    // three others explains a latency the provider had nothing to do with.
-    if turns.permits_available() == 0 {
-        logging::log_debug(
-            app,
-            turns.buffer(),
-            &[Domain::Ai],
-            "agent turn waiting for a call slot",
-            log_fields! { "turnId" => &plan.turn_id, "concurrency" => turns.concurrency() },
-        );
-    }
-    let _slot = turns.take_slot(&plan.turn_id);
-    check_cancelled(plan)?;
-
-    // AGC-FR-24: the turn holds a slot, so it is running and is reported. The
-    // operation names the discussion it belongs to (PRG-FR-KXQW), so the status
-    // bar reveals the conversation through `revealDiscussion`.
-    report_turn_running(app, turns, plan);
-
-    // AGC-FR-12: a turn for which neither `artifact` nor `discussion_history`
-    // could be produced fails `context_unavailable` and contributes nothing.
-    if !has_material(&plan.request.input) {
-        logging::log_warn(
-            app,
-            turns.buffer(),
-            &[Domain::Ai],
-            "agent turn has no material to send",
-            log_fields! {
-                "turnId" => &plan.turn_id,
-                "originKind" => plan.origin.kind().as_str(),
-                "discussionId" => plan.origin.discussion_id(),
-            },
-        );
-        return Err(TurnEnd::Failed(FAIL_CONTEXT_UNAVAILABLE));
-    }
+    // DLG-FR-VAXG: a sub-agent waits for a slot of the delegation and not for
+    // one of AGC-FR-25, which its waiting parent gave up.
+    let (_slot, _sub_agent_slot, time_limit) = match &plan.sub_agent {
+        Some(task) => {
+            let (slot, limit) = task.start_work(app, store, &plan.project_key, &plan.cancelled)?;
+            (None, Some(slot), Some(limit))
+        }
+        None => (Some(wait_for_call_slot(app, turns, plan)?), None, None),
+    };
 
     // AGC-FR-14: the provider the project resolved to at dispatch, with the
     // agent's own model and reasoning. The provider's stored model and
@@ -237,7 +209,11 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
     // exceeded it.
     // CVL-FR-PDXK: the bounds are read before the turn and bound it whole, so a
     // provider or a project that raised its turn timeout raises this turn's.
-    let bounds = turns.bounds_for_turn(app, endpoint.turn_timeout_ms);
+    let mut bounds = turns.bounds_for_turn(app, endpoint.turn_timeout_ms);
+    // DLG-FR-GIZG: the time limit of the task bounds a sub-agent turn.
+    if let Some(limit) = time_limit {
+        bounds.timeout = limit;
+    }
     // AGC-FR-URXV: the deadline starts here, once the turn holds its slot, and
     // the turn record carries it. CVL-FR-SZDM: a steering message restarts it,
     // so every read below takes it as it stands now.
@@ -685,6 +661,12 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         return Err(TurnEnd::Failed(FAIL_EMPTY_REPLY));
     }
 
+    // DLG-FR-APWG: a sub-agent's reply is its result, and never a comment.
+    if let Some(task) = &plan.sub_agent {
+        task.keep_answer(&answer);
+        return Err(TurnEnd::Advised);
+    }
+
     // AGC-FR-20: a cancellation that arrived while the model was answering
     // contributes nothing. The claim is what makes that a decision rather than a
     // race: past it, no cancellation can terminate this turn, so the state the
@@ -762,6 +744,52 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         );
         TurnEnd::Failed(failure)
     })
+}
+
+/// AGC-FR-25: take a call slot, and report the turn as running.
+fn wait_for_call_slot<'a, R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    turns: &'a TurnRegistry,
+    plan: &TurnPlan,
+) -> Result<slots::TurnSlot<'a>, TurnEnd> {
+    // AGC-FR-25: a slot, not a refusal. The turn is already `running` and
+    // already reported by the time this waits. Recorded because the wait is
+    // otherwise indistinguishable from a slow model: a turn that sat behind
+    // three others explains a latency the provider had nothing to do with.
+    if turns.permits_available() == 0 {
+        logging::log_debug(
+            app,
+            turns.buffer(),
+            &[Domain::Ai],
+            "agent turn waiting for a call slot",
+            log_fields! { "turnId" => &plan.turn_id, "concurrency" => turns.concurrency() },
+        );
+    }
+    let slot = turns.take_slot(&plan.turn_id);
+    check_cancelled(plan)?;
+
+    // AGC-FR-24: the turn holds a slot, so it is running and is reported. The
+    // operation names the discussion it belongs to (PRG-FR-KXQW), so the status
+    // bar reveals the conversation through `revealDiscussion`.
+    report_turn_running(app, turns, plan);
+
+    // AGC-FR-12: a turn for which neither `artifact` nor `discussion_history`
+    // could be produced fails `context_unavailable` and contributes nothing.
+    if !has_material(&plan.request.input) {
+        logging::log_warn(
+            app,
+            turns.buffer(),
+            &[Domain::Ai],
+            "agent turn has no material to send",
+            log_fields! {
+                "turnId" => &plan.turn_id,
+                "originKind" => plan.origin.kind().as_str(),
+                "discussionId" => plan.origin.discussion_id(),
+            },
+        );
+        return Err(TurnEnd::Failed(FAIL_CONTEXT_UNAVAILABLE));
+    }
+    Ok(slot)
 }
 
 /// CVL-FR-16: the whole-turn deadline expired. One record, wherever the loop

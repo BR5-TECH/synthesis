@@ -136,7 +136,7 @@ pub fn estimate_impl<R: tauri::Runtime>(
         &origin.target,
         language,
     );
-    let prompt = compile_prompt_spoken(
+    let mut prompt = compile_prompt_spoken(
         origin.kind(),
         instructions,
         title,
@@ -167,7 +167,28 @@ pub fn estimate_impl<R: tauri::Runtime>(
             agent.as_ref().map(|a| a.disabled_skills.clone()).unwrap_or_default(),
         ),
     );
-    let definitions: Vec<_> = tools.iter().map(|tool| tool.definition()).collect();
+    let mut definitions: Vec<_> = tools.iter().map(|tool| tool.definition()).collect();
+    // DLG-FR-DJSK, DLG-FR-TBQN: the parts that a delegating turn adds. A roster
+    // that does not read adds none, as at dispatch.
+    let others = match &agent {
+        Some(a) => {
+            other_ready_agents(&store, project_key, roots, &a.nickname).unwrap_or_else(|error| {
+                logging::log_warn(
+                    app,
+                    app.project_store::<TurnRegistry>().buffer(),
+                    &[Domain::Ai],
+                    "the roster for delegation could not be read",
+                    log_fields! { "error" => error },
+                );
+                Vec::new()
+            })
+        }
+        None => Vec::new(),
+    };
+    if !others.is_empty() {
+        prompt = with_delegation_rules(prompt);
+        definitions.push(delegate_definition());
+    }
     // ERP-FR-GDLV: the replay a turn of this agent would carry, selected on
     // the same terms and changing no entry.
     let instructions = instruction_tokens(&prompt, &definitions);
@@ -191,6 +212,10 @@ pub fn estimate_impl<R: tauri::Runtime>(
         }
         _ => ReplayPlan::default(),
     };
+    // After the replay plan, as at dispatch.
+    if !others.is_empty() {
+        sections.push(delegation_agents_section(&others));
+    }
     // AGC-FR-OBUA: tool results are 0 before any turn, and the current comment
     // is empty (AGC-FR-JFBZ).
     let mut split = split_of_sections(instructions, &sections);

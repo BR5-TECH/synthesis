@@ -219,6 +219,14 @@ fn a_failed_cleanup_deletes_nothing_and_reports_the_typed_error() {
     let root = &crate::fs::RootFs::for_root(dir.path());
     let note = create(root, NoteScope::Project, "a note", "2025-03-04T10:00:00Z");
     let thread = discuss(root, &note.id, "opening");
+    let delegation = crate::delegation::record::Delegation {
+        id: "d-1".into(),
+        discussion_id: thread.clone(),
+        turn_id: "turn-1".into(),
+        coordinator: "arch".into(),
+        created_at: "2025-03-04T10:00:00Z".into(),
+        tasks: Vec::new(),
+    };
 
     // The note's conversation folder sits inside `notes/`; making the parent
     // read-only is what stops the recursive removal.
@@ -244,6 +252,8 @@ fn a_failed_cleanup_deletes_nothing_and_reports_the_typed_error() {
     let still = crate::comments::note_discussion_of(root, &note.id).expect("the discussion");
     assert_eq!(still.id, thread);
     assert_eq!(still.comments.len(), 1, "holding every comment it held");
+    // DLG-FR-RWCA: the discussion that stays takes new delegation records.
+    crate::delegation::record::save(root, &delegation).expect("a record");
 
     // And the retry, with the fault cleared, completes both steps.
     delete_note_in(root, root, &note.id).unwrap();

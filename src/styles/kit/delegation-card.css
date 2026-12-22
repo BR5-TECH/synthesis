@@ -1,0 +1,108 @@
+/* DLC-FR-IHFP: the delegation card. A quiet framed list in the message list:
+   the agent in mono, the task, the state as a word, the time, and Cancel. */
+.delegation {
+  margin-top: var(--sp-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--r-md);
+  padding: var(--sp-2);
+  font-size: var(--fs-ui-sm, 12px);
+  color: var(--fg-2);
+  container-type: inline-size;
+  flex: none;
+}
+.delegation__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.delegation__heading {
+  font-weight: var(--fw-medium, 500);
+  color: var(--fg-1);
+}
+.delegation__count {
+  font-weight: normal;
+  color: var(--fg-2);
+}
+.delegation__tasks {
+  list-style: none;
+  margin: var(--sp-1) 0 0;
+  padding: 0;
+}
+.delegation__task + .delegation__task {
+  border-top: 1px solid var(--border-1);
+}
+.delegation__line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(4ch, auto) minmax(7ch, auto);
+  column-gap: var(--sp-2);
+  align-items: center;
+  min-height: 28px;
+}
+.delegation__toggle {
+  min-width: 0;
+  white-space: nowrap;
+}
+.delegation__toggle > * {
+  flex: none;
+}
+.delegation__agent {
+  font-family: var(--font-mono, monospace);
+  color: var(--fg-1);
+}
+.delegation__toggle > .delegation__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-2);
+}
+.delegation__time {
+  font-family: var(--font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.delegation__action {
+  justify-self: end;
+}
+/* The word carries the state; the colour only repeats it. */
+.delegation__task[data-state="working"] .delegation__state {
+  color: var(--fg-1);
+  font-weight: var(--fw-medium, 500);
+}
+.delegation__task[data-state="failed"] .delegation__state,
+.delegation__reason,
+.delegation__error {
+  color: var(--danger, var(--fg-1));
+}
+/* The detail scrolls inside itself at a bounded height. */
+.delegation__detail {
+  max-height: 240px;
+  overflow: auto;
+  padding: 0 0 var(--sp-2) var(--sp-4, 16px);
+}
+.delegation__reason,
+.delegation__empty,
+.delegation__error {
+  margin: var(--sp-1) 0 0;
+}
+.delegation__result {
+  margin: var(--sp-2) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  color: var(--fg-1);
+  -webkit-user-select: text;
+  user-select: text;
+}
+/* In a narrow margin the title takes a line of its own. */
+@container (max-width: 340px) {
+  .delegation__line {
+    grid-template-columns: auto auto 1fr;
+    row-gap: var(--sp-1);
+    padding: var(--sp-1) 0;
+  }
+  .delegation__toggle {
+    grid-column: 1 / -1;
+  }
+}

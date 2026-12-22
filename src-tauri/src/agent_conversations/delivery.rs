@@ -339,6 +339,12 @@ pub(super) fn finish<R: tauri::Runtime>(
         // terminal event for one turn.
         return;
     };
+    // DLG-FR-OAMJ: the turn of a sub-agent settles nothing of its discussion.
+    // Its parent reads how it ended from the delegation.
+    if turn.hidden {
+        log_turn_ended(app, turns.buffer(), &turn, counts);
+        return;
+    }
     // AGC-FR-31: entered before the terminal event is published, so the event
     // carrying `retry_permitted` and the query a remounted surface reads cannot
     // disagree about whether an offer stands.
@@ -435,4 +441,28 @@ impl TurnRegistry {
         }
         same
     }
+}
+
+/// AGC-FR-YBJC: register the tool list source of `plan`. An advisor turn
+/// appends no comment, so it registers none.
+pub(super) fn register_tool_source<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: &TurnPlan) {
+    if role_of(plan) == Some(GroupRole::Advisor) || plan.sub_agent.is_some() {
+        return;
+    }
+    let captured = crate::project_scope::context::current();
+    let app = app.clone();
+    let turn_id = plan.turn_id.clone();
+    let source: comments::ToolListSource = Arc::new(move || {
+        crate::project_scope::context::run_captured(captured.clone(), || {
+            let turns = app.project_store::<TurnRegistry>();
+            let (calls, appending) = turns.contribution_calls_of(&turn_id);
+            contribution_tool_calls(&calls, appending.as_deref())
+        })
+    });
+    comments::set_turn_tool_source(
+        plan.origin.discussion_id(),
+        &plan.author,
+        &plan.turn_id,
+        source,
+    );
 }

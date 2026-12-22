@@ -353,6 +353,11 @@ fn the_prompt_is_compiled_in_and_nothing_can_reach_it() {
         assert_eq!(factory.matches(factory_prompt).count(), 1, "{factory_prompt} is named once");
         assert!(factory.contains(&include));
     }
+    // AGR-FR-CMVS: the prompt of an agent card, and DLG-FR-TIRL, DLG-FR-DKCH:
+    // the two prompts of delegation.
+    for delegation_prompt in ["agent-card.md", "delegation.md", "sub-agent.md"] {
+        expected.push(delegation_prompt.to_string());
+    }
     expected.sort();
     assert_eq!(on_disk, expected, "the prompts directory holds something else");
     let compaction = include_str!("../compaction.rs");
@@ -461,6 +466,7 @@ fn a_dispatched_turn_carries_its_agents_title_in_the_prompt_it_works_under() {
             model_id: "m".into(),
             instructions: "Argue about structure.".into(),
             reasoning: Some(ReasoningChoice::Effort { effort: "high".into() }),
+            card: None,
         },
     )
     .expect("retitle");

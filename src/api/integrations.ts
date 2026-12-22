@@ -478,6 +478,11 @@ export const createAgent = (scope: AgentScope, draft: AgentDraft) =>
 export const updateAgent = (scope: AgentScope, id: string, draft: AgentDraft) =>
   invoke<Agent>("update_agent", { scope, id, draft });
 
+/** AGR-FR-NBRZ: make a new card for one agent and store it, over an edited one
+ * too. Answers when the model has answered. */
+export const regenerateAgentCard = (scope: AgentScope, id: string) =>
+  invoke<Agent>("regenerate_agent_card", { scope, id });
+
 /**
  * AGR-FR-11: remove one definition of the scope, cancelling any turn it has in
  * flight. Idempotent. Returns the agents of that scope as they stand afterwards.

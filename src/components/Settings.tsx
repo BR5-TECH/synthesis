@@ -5,6 +5,7 @@ import { TokenIdentityLine, tokenErrorMessage } from "./GithubTokens";
 import { ProjectAiIntegrations } from "./AiIntegrations";
 import { ProjectAgents, type AgentEditorRequest } from "./Agents";
 import { ProjectAgentGroupSettings } from "./ProjectAgentGroupSettings";
+import { ProjectDelegationSettings } from "./ProjectDelegationSettings";
 import { DraftTemplateSection } from "./DraftTemplateSection";
 import { OpenSpecImageRequirement, OpenSpecSection } from "./OpenSpecSection";
 import { GithubPollingSection } from "./GithubPollingSection";
@@ -434,6 +435,8 @@ export function Settings({
           {/* SET-FR-WOSJ, SET-FR-AGRZ, SET-FR-VUHW: the agent group switch and
               the join timeout. They persist at once like everything else here. */}
           <ProjectAgentGroupSettings />
+          {/* SET-FR-GHNK: the delegation time limit, saved at once too. */}
+          <ProjectDelegationSettings />
           <ProjectAgents
             editorRequest={agentEditorRequest}
             onEditorRequestHandled={onAgentEditorRequestHandled}

@@ -108,7 +108,8 @@ function backend(over: Partial<Backend> = {}): Backend {
       case "create_agent":
       case "update_agent": {
         const { draft, id } = args as { draft: AgentDraft; id?: string };
-        return Promise.resolve(agent({ ...draft, id: id ?? "new" }));
+        const { card: _card, ...fields } = draft;
+        return Promise.resolve(agent({ ...fields, id: id ?? "new" }));
       }
       default:
         return Promise.reject(new Error(`unexpected invoke ${cmd}`));

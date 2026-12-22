@@ -48,7 +48,9 @@ pub fn cancel_impl<R: tauri::Runtime>(
     // `finish`, so the one lifecycle line the turn leaves is recorded here too.
     // Whether it reached the model is read from the registry's own flag rather
     // than assumed: a turn abandoned mid-call did reach one.
-    record_refinement_lifecycle(app, &turn, reached_model);
+    if !turn.hidden {
+        record_refinement_lifecycle(app, &turn, reached_model);
+    }
     if let Some(operation) = operation {
         progress::terminate_and_publish(
             app,
@@ -166,6 +168,11 @@ pub fn cancel_all_turns<R: tauri::Runtime>(
     turns: &TurnRegistry,
     progress_registry: &ProgressRegistry,
 ) {
+    // DLG-FR-PIGN: delegated work does not outlive the project, so each live
+    // task reads interrupted before its turn is cancelled.
+    if let Some(delegations) = app.try_project_store::<crate::delegation::Delegations>() {
+        delegations.interrupt_all();
+    }
     // AGC-FR-PMWQ: the monitors stop first, so a synthesis turn that a monitor
     // registers after this reads is in the list below or sees its flag.
     let monitors = turns.cancel_group_monitors();

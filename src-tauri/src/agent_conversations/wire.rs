@@ -405,6 +405,9 @@ pub struct AgentTurn {
     /// joined call of the advisors tool. Empty on every other turn.
     #[serde(default)]
     pub advisor_rounds: Vec<crate::comments::AdvisorRound>,
+    /// DLG-FR-UILG: the turn of a sub-agent. No surface sees it.
+    #[serde(skip)]
+    pub hidden: bool,
 }
 
 /// AGC-FR-AIQM: the part a turn plays in an agent group.

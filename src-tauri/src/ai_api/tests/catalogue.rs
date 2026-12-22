@@ -231,6 +231,7 @@ fn a_catalogue_agrees_with_what_an_agents_availability_is_computed_from() {
             created_at: "2026-01-01T00:00:00Z".into(),
             updated_at: "2026-01-01T00:00:00Z".into(),
             reasoning: None,
+            card: Default::default(),
         };
         let backend = availability_of(&h.store, "", &agent);
         assert_eq!(backend, *expected, "backend verdict for {label}");

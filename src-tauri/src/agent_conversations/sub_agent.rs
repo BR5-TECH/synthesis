@@ -20,7 +20,7 @@ const CUT_LINE: &str = "\n[The result was cut at 6000 characters.]";
 
 /// DLG-FR-WRDE, DLG-FR-LTNE: the only tools, besides MCP tools, that a
 /// sub-agent is attached.
-pub(super) const SUB_AGENT_TOOLS: [&str; 24] = [
+pub(super) const SUB_AGENT_TOOLS: [&str; 25] = [
     crate::tools::spec_search::NAME,
     crate::tools::file_read::NAME,
     crate::tools::draft_search::NAME,
@@ -41,6 +41,7 @@ pub(super) const SUB_AGENT_TOOLS: [&str; 24] = [
     crate::tools::plan_issue_read::milestones::NAME,
     crate::tools::factory_tools::READ_HLD_FEATURE,
     crate::tools::factory_tools::LIST_HLD_FEATURES,
+    crate::tools::factory_tools::LIST_SPECIFICATIONS,
     crate::tools::factory_tools::READ_FACTORY_STATE,
     crate::tools::factory_tools::READ_FACTORY_INBOX,
     crate::tools::factory_tools::READ_FACTORY_SPEND,
@@ -51,7 +52,7 @@ pub(super) const SUB_AGENT_TOOLS: [&str; 24] = [
 /// does not get. Each tool of such a turn stands in one of the two lists, and
 /// the test of the tool sets keeps it so.
 #[cfg(test)]
-pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 19] = [
+pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 20] = [
     crate::tools::ask_user_comment::NAME,
     crate::tools::ask_discussion_questions::NAME,
     crate::tools::request_document_export::NAME,
@@ -68,6 +69,7 @@ pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 19] = [
     crate::tools::decide_change_edits::NAME,
     crate::tools::request_change_action::NAME,
     crate::tools::factory_tools::PROPOSE_QUEUE_CHANGE,
+    crate::tools::factory_tools::PROPOSE_RUN_START,
     crate::tools::factory_tools::PAUSE_FACTORY_RUNS,
     "ask_advisors",
     super::delegate_tool::DELEGATE_TOOL_NAME,

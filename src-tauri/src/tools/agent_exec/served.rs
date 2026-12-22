@@ -118,6 +118,10 @@ where
         // tools where the request carries a desk.
         let launch = Arc::new(LaunchTools { milestones: tools.clone(), desk: desk.clone() });
         let grant = endpoint.grant(launch)?;
+        // RST-FR-PPUU: the desk learns that its tools reach the agent.
+        if let Some(desk) = desk.as_ref() {
+            desk.tools_attached();
+        }
         Ok(Served { grant, tools, desk, port: endpoint.port() })
     });
     match started {

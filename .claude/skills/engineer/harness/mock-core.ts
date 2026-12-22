@@ -94,6 +94,22 @@ function harnessValue(name: string): string | null {
   return new URLSearchParams(location.search).get(name);
 }
 
+/**
+ * RSG-FR-MOJT / RSG-FR-XAEI: the live CLI turn of `?steerCli=on_read` (a
+ * steerable turn whose agent reads each message at its next tool call) or
+ * `?steerCli=off` (a CLI turn that takes no steering). Null without the flag.
+ */
+export function cliLiveTurn(): Record<string, unknown> | null {
+  const mode = harnessValue("steerCli");
+  if (mode !== "on_read" && mode !== "off") return null;
+  return {
+    turnKind: "work",
+    backend: { kind: "cli", vendor: "claude_code" },
+    steerable: mode === "on_read",
+    delivery: mode === "on_read" ? "on_read" : "prompt",
+  };
+}
+
 /* --- Voice AI (VOP-voice-ai-providers.md) --------------------------------- */
 
 // Which providers are verified, and which one is active. Verify, Activate, and
@@ -7509,7 +7525,11 @@ graduationRuns.push(
     // RSG-FR-JKVA / RSG-FR-YKGB: its turn runs on an ACP backend and waits
     // for two permissions. `answer_graduation_permission` answers them; an
     // option id with `stale` in it is refused as no longer pending.
-    liveTurn: {
+    // RSG-FR-MOJT / RSG-FR-XAEI: `?steerCli=on_read` runs the turn on Claude
+    // Code with `delivery: "on_read"` (one Send button), and `?steerCli=off`
+    // on a CLI that is not steerable (the muted line). The Factory run
+    // `run-t7` takes the same live turn.
+    liveTurn: cliLiveTurn() ?? {
       turnKind: "work",
       backend: {
         kind: "protocol",
@@ -7519,6 +7539,7 @@ graduationRuns.push(
         transport: "acp_websocket",
       },
       steerable: true,
+      delivery: "prompt",
     },
     pendingPermissions: [
       {

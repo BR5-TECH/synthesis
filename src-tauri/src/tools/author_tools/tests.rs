@@ -17,6 +17,7 @@ struct FakeDesk {
     clock: WaitClock,
     notes: Mutex<Vec<(NoteLevel, String)>>,
     follow_ups: Mutex<Vec<FollowUpArgs>>,
+    messages: Mutex<Vec<AuthorMessage>>,
 }
 
 impl FakeDesk {
@@ -30,6 +31,7 @@ impl FakeDesk {
             clock: WaitClock::default(),
             notes: Mutex::new(Vec::new()),
             follow_ups: Mutex::new(Vec::new()),
+            messages: Mutex::new(Vec::new()),
         }
     }
 }
@@ -54,6 +56,14 @@ impl AuthorDesk for FakeDesk {
 
     fn read_decisions(&self) -> Option<DecisionsView> {
         self.decisions.clone()
+    }
+
+    fn read_messages(&self) -> Vec<AuthorMessage> {
+        std::mem::take(&mut *self.messages.lock().unwrap())
+    }
+
+    fn messages_waiting(&self) -> usize {
+        self.messages.lock().unwrap().len()
     }
 
     fn notify(&self, level: NoteLevel, text: String) -> Result<String, String> {
@@ -109,11 +119,11 @@ fn names(tools: &LaunchTools) -> Vec<String> {
     tools.definitions().iter().map(|d| d["name"].as_str().unwrap_or_default().to_string()).collect()
 }
 
-// EAC-FR-KQQR, ESU-FR-PPLP, RDC-FR-CQJV: a launch with a desk serves the
-// milestone tools and the two author tools, with the fixed text; a launch
-// without one serves the milestone tools alone.
+// EAC-FR-KQQR, ESU-FR-PPLP, RDC-FR-CQJV, RAM-FR-AYMX: a launch with a desk
+// serves the milestone tools and the five author tools; a launch without one
+// serves the milestone tools alone.
 #[test]
-fn a_desk_adds_the_two_author_tools_with_their_fixed_text() {
+fn a_desk_adds_the_author_tools() {
     let with = tools(Some(Arc::new(FakeDesk::ending(EscalationEnd::WaitEnded))));
     assert_eq!(
         names(&with),
@@ -123,19 +133,26 @@ fn a_desk_adds_the_two_author_tools_with_their_fixed_text() {
             "escalate_to_user",
             "notify_author",
             "propose_follow_up",
+            "read_author_messages",
             "read_decisions"
         ]
     );
     let definitions = with.definitions();
     assert_eq!(definitions[2]["description"], ESCALATE_DESCRIPTION);
-    assert_eq!(definitions[5]["description"], READ_DECISIONS_DESCRIPTION);
+    assert_eq!(definitions[6]["description"], READ_DECISIONS_DESCRIPTION);
     assert_eq!(definitions[2]["inputSchema"]["additionalProperties"], false);
     assert_eq!(definitions[2]["inputSchema"]["properties"]["questions"]["maxItems"], 8);
-    assert_eq!(definitions[5]["inputSchema"]["properties"], json!({}));
+    assert_eq!(definitions[6]["inputSchema"]["properties"], json!({}));
+    assert_eq!(definitions[5]["description"], READ_MESSAGES_DESCRIPTION);
+    assert_eq!(
+        definitions[5]["inputSchema"],
+        json!({ "type": "object", "additionalProperties": false, "properties": {} })
+    );
     let without = tools(None);
     assert_eq!(names(&without), ["update_milestones", "read_milestones"]);
     assert!(without.call(ESCALATE_TOOL, question_args()).is_none());
     assert!(without.call(READ_DECISIONS_TOOL, json!({})).is_none());
+    assert!(without.call(READ_MESSAGES_TOOL, json!({})).is_none());
     assert!(without.call(NOTIFY_TOOL, json!({ "level": "info", "text": "T" })).is_none());
     let follow_args = json!({ "kind": "task", "title": "t", "description": "d", "reason": "r" });
     assert!(without.call(FOLLOW_UP_TOOL, follow_args).is_none());
@@ -180,7 +197,7 @@ fn a_wait_that_ends_answers_the_next_text() {
     else {
         panic!("data")
     };
-    assert_eq!(data, json!({ "answered": false, "next": NEXT_TEXT }));
+    assert_eq!(data, json!({ "answered": false, "next": NEXT_TEXT, "author_messages_waiting": 0 }));
 }
 
 // AME-FR-GMVJ: a turn that ends while the call waits answers an error result.
@@ -278,7 +295,8 @@ fn read_decisions_answers_the_view_or_refuses() {
         data,
         json!({
             "decisions": [{ "question": "Q?", "answer": "A", "summary": "S", "note": "N", "turn": "work", "pass": 1 }],
-            "author_steering": [{ "text": "T", "turn": "work", "pass": 1 }]
+            "author_steering": [{ "text": "T", "turn": "work", "pass": 1 }],
+            "author_messages_waiting": 0
         })
     );
     let refused = block_on(tools.call(READ_DECISIONS_TOOL, json!({ "all": true })).unwrap());
@@ -408,7 +426,10 @@ fn notify_and_follow_up_record_through_the_desk_and_answer_at_once() {
         .call(NOTIFY_TOOL, json!({ "level": "warning", "text": "  Line one\nLine two " }))
         .unwrap();
     assert!(matches!(call, ToolCall::Ready(_)), "it never waits");
-    assert_eq!(block_on(call), ToolAnswer::Data(json!({ "id": "n1" })));
+    assert_eq!(
+        block_on(call),
+        ToolAnswer::Data(json!({ "id": "n1", "author_messages_waiting": 0 }))
+    );
     assert_eq!(
         desk.notes.lock().unwrap()[0],
         (NoteLevel::Warning, "Line one\nLine two".to_string())
@@ -419,7 +440,10 @@ fn notify_and_follow_up_record_through_the_desk_and_answer_at_once() {
             json!({ "kind": "defect", "title": " Fix the cache ", "description": "Do it.", "reason": "Not in scope." }),
         )
         .unwrap();
-    assert_eq!(block_on(call), ToolAnswer::Data(json!({ "id": "f1" })));
+    assert_eq!(
+        block_on(call),
+        ToolAnswer::Data(json!({ "id": "f1", "author_messages_waiting": 0 }))
+    );
     let recorded = desk.follow_ups.lock().unwrap()[0].clone();
     assert_eq!(
         (recorded.kind, recorded.title.as_str()),
@@ -488,4 +512,68 @@ fn a_tab_and_a_crlf_line_break_are_kept_as_text() {
     )
     .is_err());
     assert!(read_note(json!({ "level": "info", "text": "a\rb" })).is_err(), "a lone CR is refused");
+}
+
+// RAM-FR-AYMX, RAM-FR-XDDL, RAM-FR-QNOJ, RAM-FR-QBZZ: `read_author_messages`
+// answers what the desk gives, at once; a call with arguments is refused and
+// recorded; every object answer of a launch with a desk counts the messages
+// that wait, and a refusal carries no count.
+#[test]
+fn read_author_messages_answers_the_waiting_messages_once() {
+    let desk = Arc::new(FakeDesk::ending(EscalationEnd::WaitEnded));
+    let message = |id: &str, mode: &'static str| AuthorMessage {
+        id: id.into(),
+        text: format!("Do {id}."),
+        mode,
+    };
+    desk.messages.lock().unwrap().extend([message("s1", "interrupt"), message("s2", "after_step")]);
+    let tools = tools(Some(desk.clone()));
+    let of = tools.definitions().into_iter().find(|d| d["name"] == READ_MESSAGES_TOOL).unwrap();
+    assert_eq!(of["description"], READ_MESSAGES_DESCRIPTION);
+    let ToolAnswer::Data(read) = block_on(tools.call("read_milestones", json!({})).unwrap()) else {
+        panic!("data")
+    };
+    assert_eq!(read[MESSAGES_WAITING_FIELD], 2, "a milestone answer counts the messages");
+    let call = tools.call(READ_MESSAGES_TOOL, json!({})).unwrap();
+    assert!(matches!(call, ToolCall::Ready(_)));
+    let ToolAnswer::Data(first) = block_on(call) else { panic!("data") };
+    assert_eq!(first["messages"][0], json!({ "id": "s1", "text": "Do s1.", "mode": "interrupt" }));
+    assert_eq!(first["messages"][1]["id"], "s2");
+    assert_eq!(first[MESSAGES_WAITING_FIELD], 0, "the count after the delivery");
+    let ToolAnswer::Data(second) = block_on(tools.call(READ_MESSAGES_TOOL, Value::Null).unwrap())
+    else {
+        panic!("data")
+    };
+    assert_eq!(second["messages"], json!([]));
+    let refused = block_on(tools.call(READ_MESSAGES_TOOL, json!({ "all": true })).unwrap());
+    let ToolAnswer::Refused(text) = refused else { panic!("refused") };
+    assert!(text.contains("`all`"));
+    let refused = block_on(tools.call(READ_MESSAGES_TOOL, json!(["x"])).unwrap());
+    let ToolAnswer::Refused(text) = refused else { panic!("refused") };
+    assert!(text.contains("`arguments`"), "{text}");
+    assert_eq!(*desk.refused.lock().unwrap(), [READ_MESSAGES_TOOL, READ_MESSAGES_TOOL]);
+    // A launch without a desk adds no count.
+    let ToolAnswer::Data(plain) =
+        block_on(super::tests::tools(None).call("read_milestones", json!({})).unwrap())
+    else {
+        panic!("data")
+    };
+    assert!(plain.get(MESSAGES_WAITING_FIELD).is_none());
+}
+
+// RAM-FR-QBZZ: a call that waits counts the messages when its answer arrives,
+// not when it starts.
+#[test]
+fn a_waiting_answer_counts_the_messages_at_its_end() {
+    let desk = Arc::new(FakeDesk::ending(EscalationEnd::WaitEnded));
+    let tools = tools(Some(desk.clone()));
+    let call = tools.call(ESCALATE_TOOL, question_args()).unwrap();
+    assert!(matches!(call, ToolCall::Waiting(_)));
+    desk.messages.lock().unwrap().push(AuthorMessage {
+        id: "s1".into(),
+        text: "Stop.".into(),
+        mode: "interrupt",
+    });
+    let ToolAnswer::Data(data) = block_on(call) else { panic!("data") };
+    assert_eq!(data[MESSAGES_WAITING_FIELD], 1);
 }

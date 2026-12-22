@@ -16,6 +16,9 @@
  *   GRU-FR-VNOS), and the inbox lists its warning and its proposed follow-up.
  *   With `?runNotesLong` the warning and the proposed follow-up carry a long
  *   text, a long title, and one long word, so the overflow of a row shows.
+ * - With `?steerCli=on_read` the work turn of `run-t7` is a live, steerable
+ *   CLI turn (one Send button, RSG-FR-MOJT); with `?steerCli=off` it is a live
+ *   CLI turn that takes no steering (RSG-FR-XAEI).
  */
 
 import { NOT_HANDLED } from "./mock-github-polling";
@@ -42,6 +45,18 @@ export const T7_RESTS = flag("factoryRestingQuestion");
 export const T7_LIVE_UNTIL = T7_RESTS ? null : new Date(Date.now() + 25 * 60_000).toISOString();
 
 type Run = Record<string, any>;
+
+/** RSG-FR-MOJT / RSG-FR-XAEI: the live CLI turn of `?steerCli=on_read|off`. */
+const steerCli = new URLSearchParams(location.search).get("steerCli");
+const cliTurn =
+  steerCli === "on_read" || steerCli === "off"
+    ? {
+        turnKind: "work",
+        backend: { kind: "cli", vendor: "claude_code" },
+        steerable: steerCli === "on_read",
+        delivery: steerCli === "on_read" ? "on_read" : "prompt",
+      }
+    : null;
 
 const input = (draftId: string, draftName: string) => ({
   draftId,
@@ -232,6 +247,9 @@ export function factoryRunSeeds(make: (over: Run) => Run): Run[] {
       passes: [pass(1, "failed", "revise", [finding("The window is not durable.")]), pass(2, "working", null)],
     },
     proof: { state: "pending" },
+    // RSG-FR-MOJT / RSG-FR-XAEI: `?steerCli=on_read` or `?steerCli=off` gives
+    // the work turn a live CLI turn (the same one as `g-21` in `mock-core.ts`).
+    ...(cliTurn ? { liveTurn: cliTurn } : {}),
     agentNotes: T7_NOTES(),
     followUps: T7_FOLLOW_UPS(),
     createdAt: minutesAgo(90),

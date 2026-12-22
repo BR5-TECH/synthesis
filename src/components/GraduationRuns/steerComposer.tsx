@@ -44,6 +44,11 @@ const codeOf = (error: unknown): string => String(error).split(":")[0].trim();
 
 interface SteerComposerProps {
   runId: string;
+  /**
+   * RSG-FR-MOJT: `on_read` gives one Send button, which sends `after_step`,
+   * because the agent reads every message at its next tool call.
+   */
+  delivery?: "prompt" | "on_read";
   /** The backend took the message, so the run is read again. */
   onSent: () => void;
 }
@@ -53,17 +58,32 @@ interface SteerComposerProps {
  * two buttons. Keyed by the run at its host, so the text stays while the
  * region re-renders after an event.
  */
-export function SteerComposer({ runId, onSent }: SteerComposerProps) {
+export function SteerComposer({ runId, onSent, delivery = "prompt" }: SteerComposerProps) {
+  const onRead = delivery === "on_read";
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const refusalId = useId();
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  // The field gets focus again after a send that took focus away.
+  const refocus = useRef(false);
   const mac = isMacPlatform();
   const ready = steeringSendable(text) && !sending;
   const rows = Math.min(MAX_ROWS, Math.max(MIN_ROWS, text.split("\n").length));
 
+  useEffect(() => {
+    if (sending || !refocus.current) return;
+    refocus.current = false;
+    // A Send button that the send disabled holds focus, or the browser
+    // dropped it to the body. Focus that the author moved elsewhere stays.
+    const active = document.activeElement;
+    const onDisabled = active instanceof HTMLButtonElement && active.disabled;
+    if (focusIsDropped() || onDisabled) fieldRef.current?.focus();
+  }, [sending]);
+
   const send = (mode: SteeringMode) => {
     if (!ready) return;
+    refocus.current = true;
     setSending(true);
     setRefusal(null);
     logInfo(["frontend"], "graduation steering sent", {
@@ -102,7 +122,8 @@ export function SteerComposer({ runId, onSent }: SteerComposerProps) {
     const command = mac ? event.metaKey : event.ctrlKey;
     if (!command || event.altKey) return;
     event.preventDefault();
-    send(event.shiftKey ? "after_step" : "interrupt");
+    // RSG-FR-MOJT: one mode where the agent reads the messages.
+    send(onRead || event.shiftKey ? "after_step" : "interrupt");
   };
 
   const length = steeringLength(text);
@@ -112,6 +133,7 @@ export function SteerComposer({ runId, onSent }: SteerComposerProps) {
   return (
     <div className="graduation__composer" data-testid="graduation-steer-composer">
       <textarea
+        ref={fieldRef}
         className="textarea graduation__composer-field"
         aria-label="Message to the agent"
         aria-describedby={refusal ? refusalId : undefined}
@@ -144,33 +166,59 @@ export function SteerComposer({ runId, onSent }: SteerComposerProps) {
             {length} / {STEERING_TEXT_LIMIT}
           </span>
         ) : null}
-        <button
-          type="button"
-          className="btn btn--sm btn--default"
-          disabled={!ready}
-          aria-keyshortcuts={mac ? "Shift+Meta+Enter" : "Shift+Control+Enter"}
-          title={laterKeys}
-          onClick={() => send("after_step")}
-        >
-          Send after current step
-        </button>
-        <button
-          type="button"
-          className="btn btn--sm btn--primary"
-          disabled={!ready}
-          aria-keyshortcuts={mac ? "Meta+Enter" : "Control+Enter"}
-          title={nowKeys}
-          onClick={() => send("interrupt")}
-        >
-          Send now
-          <kbd className="graduation__composer-keys" aria-hidden="true">
-            {nowKeys}
-          </kbd>
-        </button>
+        {onRead ? (
+          <button
+            type="button"
+            className="btn btn--sm btn--primary"
+            disabled={!ready}
+            aria-keyshortcuts={mac ? "Meta+Enter" : "Control+Enter"}
+            title={nowKeys}
+            onClick={() => send("after_step")}
+          >
+            Send
+            <kbd className="graduation__composer-keys" aria-hidden="true">
+              {nowKeys}
+            </kbd>
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="btn btn--sm btn--default"
+              disabled={!ready}
+              aria-keyshortcuts={mac ? "Shift+Meta+Enter" : "Shift+Control+Enter"}
+              title={laterKeys}
+              onClick={() => send("after_step")}
+            >
+              Send after current step
+            </button>
+            <button
+              type="button"
+              className="btn btn--sm btn--primary"
+              disabled={!ready}
+              aria-keyshortcuts={mac ? "Meta+Enter" : "Control+Enter"}
+              title={nowKeys}
+              onClick={() => send("interrupt")}
+            >
+              Send now
+              <kbd className="graduation__composer-keys" aria-hidden="true">
+                {nowKeys}
+              </kbd>
+            </button>
+          </>
+        )}
       </div>
+      {onRead ? (
+        <p className="graduation__composer-hint t-meta" data-testid="graduation-steer-on-read">
+          {ON_READ_HINT}
+        </p>
+      ) : null}
     </div>
   );
 }
+
+/** RSG-FR-MOJT: what a message to a CLI turn waits for. */
+export const ON_READ_HINT = "The agent reads the message at its next tool call.";
 
 /** RSG-FR-XAEI: the muted line a live CLI turn shows in the composer's place. */
 export function CliSteeringLine() {

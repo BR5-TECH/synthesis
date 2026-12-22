@@ -50,6 +50,8 @@ AuthorDesk {                                      // bound to one run by the cal
   read_decisions() → DecisionsView                // RDC-read-decisions-tool.md
   notify(level, text) → { id } | refusal          // NAT-notify-author-tool.md
   propose_follow_up(FollowUpArgs) → { id } | refusal   // PFU-propose-follow-up-tool.md
+  read_messages() → AuthorMessage[]                // RAM-read-author-messages-tool.md; delivers them
+  messages_waiting() → integer                     // RAM-FR-QBZZ
 }
 
 SandboxScope { queue_key: string }   // a stream id, or "worktree:<path>" for a direct run outside a stream
@@ -567,7 +569,7 @@ InteractiveProcess {   // owned by the caller until it ends
 54. **EAC-FR-MMBY** In a `target`, a path inside the execution directory stands relative to that directory.
 54. **EAC-FR-IACL** A protocol agent turn (EAC-FR-NBVE) delivers no `call`, no `detail`, and no `parent_call_id`.
 56. **EAC-FR-HRTK** Where the turn kind is `work`, `review`, `merge_work`, or `merge_review` and the launch is a Docker, dev container, or sandbox launch of a CLI vendor, the executor **attaches the served tools**: the milestone tools of `MLT-milestone-tool.md`, bound to one milestone state for this launch alone. A `semantic_rebase` turn, a `pr_maintenance` turn, and a protocol agent turn attach none.
-56. **EAC-FR-KQQR** Where such a launch's request also carries an `author_desk`, the served tools also hold the **author tools** `escalate_to_user` (`ESU-escalate-to-user-tool.md` ESU-FR-PPLP), `read_decisions` (`RDC-read-decisions-tool.md`), `notify_author` (`NAT-notify-author-tool.md`), and `propose_follow_up` (`PFU-propose-follow-up-tool.md`), bound to that desk.
+56. **EAC-FR-KQQR** Where such a launch's request also carries an `author_desk`, the served tools also hold the **author tools** `escalate_to_user` (`ESU-escalate-to-user-tool.md` ESU-FR-PPLP), `read_decisions` (`RDC-read-decisions-tool.md`), `notify_author` (`NAT-notify-author-tool.md`), `propose_follow_up` (`PFU-propose-follow-up-tool.md`), and `read_author_messages` (`RAM-read-author-messages-tool.md`), bound to that desk.
 56. **EAC-FR-MGZO** The milestone state of a launch starts as the request's `milestone_seed`, or as an empty list with no `now` where the seed is null. The executor stores no state between launches.
 56. **EAC-FR-SJWU** The milestone tools of a launch are bound to the request's `addressable_ids`, which the caller gives (per `../core/GXD-graduation-execution.md` GXD-FR-HAQW). The executor reads no meaning into an ID.
 56. **EAC-FR-QOWE** Before it creates the container or the process, the executor asks the agent MCP endpoint for a launch grant (per `../core/AME-agent-mcp-endpoint.md` AME-FR-XLJK). Where the endpoint is unavailable, the launch attaches no served tools and no milestone reminder, logs one `WARN` record, and otherwise runs as it would.

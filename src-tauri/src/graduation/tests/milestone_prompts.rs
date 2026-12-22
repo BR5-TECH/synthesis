@@ -75,7 +75,7 @@ fn each_of_the_four_instructions_carries_the_milestone_block() {
     }
 }
 
-/// GRL-FR-QQRS, GRL-FR-SCQQ, GRL-FR-APTJ, GRL-FR-HNBX — each of the four instructions carries the author
+/// GRL-FR-QQRS, GRL-FR-SCQQ, GRL-FR-APTJ, GRL-FR-HNBX, GRL-FR-BTOY — each of the four instructions carries the author
 /// block after the milestone block: the tool form in place of `escalation_required`, one call with
 /// every question, the two answers, `read_decisions`, and the fallback where the tools are absent.
 #[test]
@@ -101,6 +101,10 @@ fn each_of_the_four_instructions_carries_the_author_block() {
             "Do not do that work in your turn",
             "Neither call waits",
             "Progress goes into the milestones",
+            // GRL-FR-BTOY: the messages of the author.
+            "Each answer of a `synthesis` tool carries `author_messages_waiting`. Where it \
+             is more than 0, call `read_author_messages` and follow the messages before you \
+             continue: they come from the author and can change your task.",
         ] {
             assert!(block.contains(needed), "{name} author block lacks `{needed}`");
         }

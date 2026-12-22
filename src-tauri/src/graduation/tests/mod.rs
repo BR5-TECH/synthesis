@@ -41,6 +41,7 @@ mod check_folder;
 mod check_gate_continue;
 mod check_gate_contract;
 mod checkout_paths;
+mod cli_steering;
 mod collaborators;
 mod commit_retitle;
 mod decision_ledger;

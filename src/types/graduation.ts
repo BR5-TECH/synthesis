@@ -629,6 +629,12 @@ export interface LiveTurn {
   backend: LiveBackend;
   /** RSG-FR-CHUQ: true while the turn can take steering. */
   steerable: boolean;
+  /**
+   * GXD-FR-IOWL / RSG-FR-MOJT: `prompt` for a protocol agent backend, and
+   * `on_read` for a CLI whose agent reads the messages at its next tool call.
+   * A record of an earlier version holds none, which reads as `prompt`.
+   */
+  delivery?: "prompt" | "on_read";
 }
 
 /** GXD-FR-PQRM: one option of a pending permission, in the agent's order. */

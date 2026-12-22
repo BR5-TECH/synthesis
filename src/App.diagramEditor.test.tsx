@@ -9,6 +9,7 @@ import App from "./App";
 import { treeCommand } from "./test/treeCommands";
 import type { TreeNode } from "./types";
 import { resetDiagramEditorForTest } from "./components/DiagramEditor/store";
+import { openProofOverlay, resetProofOverlayForTest } from "./state/proofOverlay";
 import { resetMermaidForTest } from "./components/markdownMermaidRender";
 import { resetMermaidMock } from "./test/mermaidMock";
 import { resetLogBufferForTest } from "./logging";
@@ -210,6 +211,7 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
 
 
 beforeEach(() => {
+  resetProofOverlayForTest();
   busHandlers = {};
   refreshListeners();
   listenMock.mockClear();
@@ -283,6 +285,30 @@ describe("the diagram editor overlay in the main window", () => {
 
     await screen.findByRole("dialog", { name: "Edit Mermaid diagram" });
     expect(screen.queryByRole("dialog", { name: /new folder/i })).toBeNull();
+  });
+
+  it("GRU-FR-ROBY, SNV-FR-56: the proof overlay closes the open overlay, and another overlay and a closed project close it", async () => {
+    const show = () =>
+      act(() => openProofOverlay({ runId: "r1", runName: "Pay", html: "<p>x</p>", size: 8, opener: null }));
+    const proof = () => screen.queryByRole("dialog", { name: "Proof of delivery · Pay" });
+    render(<App />);
+    await enterIde();
+    await openDiagramEditor();
+
+    show();
+    expect(proof()).not.toBeNull();
+    expect(diagramEditor()).toBeNull();
+
+    await fireMenu("menu:about");
+    await screen.findByRole("dialog", { name: "About Synthesis" });
+    expect(proof()).toBeNull();
+
+    // The page of the closed project does not come back with the next project.
+    show();
+    await fireMenu("menu:close-project");
+    await screen.findByText("acme");
+    await enterIde();
+    expect(proof()).toBeNull();
   });
 
   it("EDT-FR-SJGJ: while it is open a Find activation does nothing to the Editor behind it", async () => {

@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proof of delivery: the proof stays with its change</title>
+<style>
+  :root { color-scheme: light dark; --fg:#1d2127; --muted:#59616d; --bg:#ffffff; --card:#f5f6f8; --line:#d5d9e0; --del:#fdecec; --add:#e7f5ea; --delb:#b3261e; --addb:#1e6b35; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6e8ec; --muted:#a3abb8; --bg:#15171b; --card:#1d2026; --line:#353a44; --del:#3a1f21; --add:#17301f; --delb:#ff9a92; --addb:#8ed7a2; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:32px 20px 64px; }
+  h1 { font-size:24px; line-height:1.25; margin:0 0 8px; }
+  h2 { font-size:18px; margin:34px 0 10px; padding-bottom:6px; border-bottom:1px solid var(--line); }
+  h3 { font-size:15px; margin:24px 0 6px; }
+  p, ul { margin:8px 0; }
+  li { margin:4px 0; }
+  code { font:13px ui-monospace, SFMono-Regular, Menlo, monospace; background:var(--card); padding:1px 4px; border-radius:4px; }
+  .meta { color:var(--muted); font-size:13px; }
+  .pair { display:grid; gap:8px; margin:8px 0; }
+  .side { border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  .label { display:block; background:var(--card); padding:4px 10px; font-size:12px; font-weight:700; letter-spacing:.04em; }
+  pre { margin:0; padding:8px 10px; white-space:pre-wrap; word-break:break-word; font:12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  del, ins { display:block; margin:0 -10px; padding:0 10px; }
+  del { background:var(--del); border-left:4px solid var(--delb); text-decoration:line-through; }
+  ins { background:var(--add); border-left:4px solid var(--addb); text-decoration:none; }
+  .box { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:10px 14px; }
+  svg { display:block; width:100%; height:auto; margin:10px 0; }
+  svg rect { fill:var(--card); stroke:var(--line); }
+  svg text { fill:var(--fg); font:13px system-ui, sans-serif; }
+  svg .small { fill:var(--muted); font-size:12px; }
+  svg path { stroke:var(--muted); stroke-width:1.5; fill:none; }
+  svg marker path { fill:var(--muted); stroke:none; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The proof of delivery now stays with its change, and you open it from the change</h1>
+<p class="meta">Run “Proof of delivery”. Work commit <code>b0d8b2bca</code>, base <code>5ec123bcb</code>. Last review: <strong>ready</strong>, no findings.</p>
+
+<h2>What you asked for</h2>
+<p>The proof must outlive the run branch, be stored beside its draft on the <code>synthesis</code> branch, and be shared with the draft. A button in the top row of the draft tab and of the OpenSpec change tab must open it. The page must be short: a 5 to 7 minute read.</p>
+
+<h2>What the work did</h2>
+<ul>
+  <li><strong>Storage:</strong> the application saves the page beside the draft and commits nothing on the run branch. You keep the proof after you delete the branch, and a second machine reads it from <code>synthesis</code>.</li>
+  <li><strong>Proof button:</strong> the draft tab and the change tab (also an archived change) have a <em>Proof</em> button. You open the proof without a search for the run.</li>
+  <li><strong>Button states:</strong> it says when the proof is being made, missing, or not yet on this machine. It updates without a reopen and tells assistive technology.</li>
+  <li><strong>One proof for each draft:</strong> a later saved proof replaces it. A failed, discarded, or page-less run leaves it in place.</li>
+  <li><strong>Fewer runs make a proof:</strong> direct runs, and apply runs with no source draft, make none.</li>
+  <li><strong>Short pages:</strong> the skill now asks for at most 2000 words, static SVG diagrams, and at most two screenshots.</li>
+  <li><strong>For you only:</strong> the Factory merge discussion and reconcile pass no longer read the page.</li>
+  <li><strong>Overlay:</strong> a click outside it now closes it.</li>
+</ul>
+
+<svg viewBox="0 0 800 210" role="img" aria-label="Before: the run committed the page on the run branch, so a deleted branch lost it. After: the application stores the page beside the draft on the synthesis branch, and tabs and other machines read it from there.">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
+  <text x="0" y="16">Before</text>
+  <rect x="0" y="26" width="150" height="46" rx="6"/><text x="16" y="54">Proof step</text>
+  <path d="M150 49H286" marker-end="url(#a)"/><text class="small" x="186" y="42">commit</text>
+  <rect x="290" y="26" width="200" height="46" rx="6"/><text x="306" y="54">Run branch</text>
+  <path d="M490 49H586" marker-end="url(#a)"/>
+  <rect x="590" y="26" width="209" height="46" rx="6"/><text x="602" y="54">Branch deleted: page lost</text>
+  <text x="0" y="116">After</text>
+  <rect x="0" y="126" width="150" height="46" rx="6"/><text x="16" y="154">Proof step</text>
+  <path d="M150 149H286" marker-end="url(#a)"/><text class="small" x="192" y="142">store</text>
+  <rect x="290" y="126" width="200" height="62" rx="6"/><text x="306" y="151">Draft folder on synthesis</text><text class="small" x="306" y="173">proof.html + proof.toml</text>
+  <path d="M490 157H586" marker-end="url(#a)"/><text class="small" x="522" y="150">read</text>
+  <rect x="590" y="126" width="209" height="62" rx="6"/><text x="602" y="151">Tabs, run view, merge tab</text><text class="small" x="602" y="173">also on a second machine</text>
+</svg>
+
+<h2>Before and after</h2>
+<p class="meta">Lines marked <strong>−</strong> and struck through were removed. Lines marked <strong>+</strong> were added. Long lines are shortened with “…”.</p>
+
+<h3>1. Where the page is kept</h3>
+<div class="pair">
+  <div class="side"><span class="label">SPECIFICATION: POD-proof-of-delivery.md</span>
+<pre><del>− POD-FR-JZRN The host commits the page alone, on the branch of the run …</del><ins>+ POD-FR-JZRN The step commits nothing on the branch of the run. After the host
++   reads the page, it removes the page from the working copy …</ins><ins>+ POD-FR-YQXC The stored proof of a draft is the page proof.html and its record
++   proof.toml in the folder of the draft … A draft holds at most one stored
++   proof: the proof of its final successful run.</ins></pre></div>
+  <div class="side"><span class="label">CODE: graduation/driver/proof_step.rs</span>
+<pre><del>− let commit = match proof_git::commit_page(worktree, &amp;path, &amp;bytes, …)
+− run.proof = ProofRecord::saved(&amp;path, &amp;commit, size);</del><ins>+ clean(app, run, changes);
++ if let Err(code) = store_page(app, run, &amp;draft_id, &amp;bytes) {
++     return end_missing(app, run, None, code, driver);
++ }
++ run.proof = ProofRecord::saved(&amp;draft_id, size);</ins></pre></div>
+</div>
+
+<h3>2. How it reaches others</h3>
+<p>An unfinished draft text is still committed only when you share it. The proof is an exception, and it takes no draft text with it.</p>
+<div class="pair">
+  <div class="side"><span class="label">SPECIFICATION: SBY-synthesis-branch-sync.md (new)</span>
+<pre><ins>+ SBY-FR-SCLF The stored proof of a draft … is written by the host and is no
++   unfinished text of the author. For a draft that the tip holds, a change of
++   the stored proof is committed without a share, also while the draft is held,
++   and it brings no other content of that draft.</ins></pre></div>
+</div>
+
+<h3>3. Which runs make a proof</h3>
+<div class="pair">
+  <div class="side"><span class="label">SPECIFICATION: POD-FR-LWJV</span>
+<pre><del>− The proof step applies to a draft run, a direct run, and an OpenSpec apply run …</del><ins>+ The proof step applies to a draft run on a work stream, and to an OpenSpec
++ apply run … that has a source draft. It does not apply to a direct run, …</ins></pre></div>
+</div>
+<p>For an apply run, the source draft is the draft of the newest propose run that wrote the change.</p>
+
+<h3>4. The proof button</h3>
+<div class="pair">
+  <div class="side"><span class="label">SPECIFICATION: GRU-graduation-runs.md (new)</span>
+<pre><ins>+ GRU-FR-RVPW … Its text label is Proof and its accessible name is Proof of
++   delivery. … none: the button is absent. making: it reads Making the proof and
++   has no action. missing: it is disabled, and states the reason … not_here: it
++   is disabled … saved: it is enabled.</ins></pre></div>
+  <div class="side"><span class="label">CODE: NewArtifactWorkspace/DraftChrome.tsx (the change tab gets the same control)</span>
+<pre>          &lt;Icon.Diff size={11} /&gt; Open OpenSpec change
+        &lt;/button&gt;
+      )}
+<ins>+ &lt;ProofButton target={{ draftId }} /&gt;</ins></pre></div>
+</div>
+<p>It stays usable while a run holds the draft. To fit it, the draft tab’s top row now wraps to a second line in a narrow window.</p>
+
+<h3>5. Closing the overlay</h3>
+<div class="pair">
+  <div class="side"><span class="label">SPECIFICATION: GRU-FR-OKZJ</span>
+<pre><del>− The Close control closes the proof overlay. Escape closes it while the focus
+−   is outside the page.</del><ins>+ The Close control and a click outside the proof overlay close it. Escape
++   closes it while the focus is outside the page.</ins></pre></div>
+</div>
+
+<h3>6. The run view and the merge tab</h3>
+<div class="pair">
+  <div class="side"><span class="label">SPECIFICATION: GRU-FR-GEAT</span>
+<pre><del>− A run whose proof is saved renders the line Proof of delivery with the size of
+−   the page and Open proof.</del><ins>+ It offers Open proof where the draft holds the stored proof of this run. Else
++   it offers no action and states why in words: a later run replaced the proof,
++   the proof is not yet on this machine, or the draft of this run holds no proof.</ins></pre></div>
+</div>
+<p>The merge tab gives its reason in words too, and no longer shows a file path. <em>Publish to Pages</em> now reads the stored page.</p>
+
+<h3>7. Agents do not receive the page</h3>
+<div class="pair">
+  <div class="side"><span class="label">AGENT INSTRUCTION: factory-reconcile.md</span>
+<pre><del>− … the answers of the decision ledger, the proof text, the changed paths, …</del><ins>+ … the answers of the decision ledger, the changed paths, …</ins></pre></div>
+  <div class="side"><span class="label">SPECIFICATION: FDS-FR-SOHD</span>
+<pre><del>− The Sees list of merge holds … and the proof of delivery as text with its
+−   markup removed.</del><ins>+ No Sees list holds a proof of delivery page or its text.</ins></pre></div>
+</div>
+
+<h3>8. Length of the page</h3>
+<div class="pair">
+  <div class="side"><span class="label">SKILL: proof-of-delivery (new section)</span>
+<pre><ins>+ - Write at most 2000 words. A person reads the whole page in 5 to 7 minutes.
++ - Draw a diagram as inline static SVG, and only where it says what text cannot
++   say as well.
++ - Add a screenshot only where the work changed the user interface: at most 2 …</ins></pre></div>
+</div>
+<p>As you asked, only the skill holds these limits. The application checks neither.</p>
+
+<p>The HLD (GR-7) and the related specifications were updated to match.</p>
+
+<h2>How it was checked</h2>
+<p><strong>Verdict: ready.</strong> Findings: none.</p>
+<div class="box">
+  <p>“Every requirement of the prompt is delivered. The host stores the proof beside its draft and commits nothing on the run branch. The sync commits the stored proof without a share, and takes no unfinished text with it. A read by draft needs no run and no branch. The proof button is in the draft tab and in the OpenSpec change tab, with each state in words. It follows the run, draft, and sync events. A direct run, or a run with no source draft, makes no proof step. As you decided, no agent receives the page.”</p>
+  <p>“The final round of the check record agrees with its logs, and every required check passed: specification check, Rust format, Clippy, nextest, the end-to-end module, test type check, build, and Vitest. I ran no check.”</p>
+</div>
+<p>I wrote this page from the diff and the review. I ran no check, and I did not try the running application. The review does not report a visual check of the new button, so this page has no screenshot.</p>
+
+<h3>Your decision during the work</h3>
+<p><strong>Question:</strong> the Factory merge discussion and reconcile pass read the proof as text. Must they keep it?</p>
+<p><strong>Your answer:</strong> “this proof of delivery was ment to be for the user! it wasn’t meant to be for the agents. reviewer pass should be generating his own verdict, by proof of delivery is for user.”</p>
+
+<h2>What was not done, and what to know</h2>
+<ul>
+  <li><strong>Escape does not always close the overlay.</strong> You asked for close on Escape. It works while focus is outside the page. After you click or scroll inside the page, use Close or click outside. The specification gives the reason: a frame with no scripts sends no key events to the window in WebKit. This limit existed before.</li>
+  <li><strong>“<code>synthesis</code> write failure leaves the proof saved” holds for commit and push only.</strong> If the application cannot write the page to disk at all, the run still completes, but the proof is <em>missing</em> (“could not save the page”).</li>
+  <li><strong>An older proof can stay on the button.</strong> If a later successful run makes no page, the button still opens the earlier proof. The overlay title names its run.</li>
+  <li><strong>Earlier proofs are not moved.</strong> Pages that earlier runs committed stay in Git, but the application no longer opens them.</li>
+  <li><strong>Possible sync conflict.</strong> If two machines each save a proof for the same draft before a fetch, the sync waits for you. The reviewer proposed a follow-up.</li>
+  <li><strong>One specification is partly out of date.</strong> <code>SBS-synthesis-branch-storage.md</code> still says files in <code>.synthesis/proofs/</code> are committed on your branch. That is now true only for pages of earlier runs.</li>
+  <li><strong>Out of scope, as you set it:</strong> older proofs, a run picker, restart or publish from the overlay, a size cap, and a retention policy. The <code>synthesis</code> branch grows with each stored page.</li>
+</ul>
+
+</main>
+</body>
+</html>

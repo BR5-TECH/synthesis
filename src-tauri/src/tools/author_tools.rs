@@ -25,6 +25,7 @@ use crate::tools::escalate_to_user::{
     self, EscalateToUserArgs, ProposedResponseArgs, QuestionArgs,
 };
 use crate::tools::milestone_tool::MilestoneTools;
+use crate::tools::pull_request_tools::PullRequestTools;
 
 /// ESU-FR-PPLP: the name of the tool form.
 pub const ESCALATE_TOOL: &str = "escalate_to_user";
@@ -507,10 +508,12 @@ impl Drop for EndOnDrop {
 }
 
 /// EAC-FR-HRTK / EAC-FR-KQQR: the served tools of one launch: the milestone
-/// tools, and the author tools where the launch has a desk.
+/// tools, the author tools where the launch has a desk, and the pull request
+/// tools where it has a desk for those (EAC-FR-RUZC).
 pub struct LaunchTools {
     pub milestones: Arc<MilestoneTools>,
     pub desk: Option<Arc<dyn AuthorDesk>>,
+    pub pull_requests: Option<PullRequestTools>,
 }
 
 impl LaunchTools {
@@ -598,6 +601,9 @@ impl ServedTools for LaunchTools {
                 "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
             }));
         }
+        if let Some(pull_requests) = &self.pull_requests {
+            definitions.extend(pull_requests.definitions());
+        }
         definitions
     }
 
@@ -642,7 +648,14 @@ impl LaunchTools {
                 FOLLOW_UP_TOOL,
                 read_follow_up(arguments).map(|follow_up| desk.propose_follow_up(follow_up)),
             )),
-            _ => self.milestones.call(name, arguments),
+            _ => {
+                if let Some(pull_requests) = &self.pull_requests {
+                    if pull_requests.serves(name) {
+                        return pull_requests.call(name, arguments);
+                    }
+                }
+                self.milestones.call(name, arguments)
+            }
         }
     }
 }

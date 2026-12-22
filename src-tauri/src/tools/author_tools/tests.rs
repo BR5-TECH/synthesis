@@ -91,6 +91,7 @@ fn tools(desk: Option<Arc<FakeDesk>>) -> LaunchTools {
     LaunchTools {
         milestones: Arc::new(MilestoneTools::new(None, Vec::new())),
         desk: desk.map(|desk| desk as Arc<dyn AuthorDesk>),
+        pull_requests: None,
     }
 }
 

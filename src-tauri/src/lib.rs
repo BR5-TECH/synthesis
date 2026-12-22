@@ -55,6 +55,7 @@ pub mod fonts;
 pub mod fs;
 pub mod git;
 pub mod git_exchange;
+pub mod github_apps;
 pub mod github_polling;
 pub mod github_publication;
 pub mod github_tokens;
@@ -158,6 +159,9 @@ pub fn run() {
         // The registry of descriptions is NOT here — it lives in the
         // user-global store above (GSS-FR-22).
         .manage(github_tokens::GithubTokens::default())
+        // GAC-FR-SNEK: the vault store of the GitHub App keys, and the kept
+        // installation tokens of this process.
+        .manage(github_apps::GithubApps::default())
         // GTC-FR-TTSV / GTC-FR-YWRZ: the session memory of the main branch
         // write guard. The background draft-event committer reads the same
         // memory (GTC-FR-TTSV).
@@ -758,6 +762,11 @@ pub fn run() {
             github_tokens::open_github_token_creation_page,
             github_tokens::get_project_github_token_binding,
             github_tokens::set_project_github_token_binding,
+            github_apps::commands::list_github_apps,
+            github_apps::commands::add_github_app,
+            github_apps::commands::verify_github_app,
+            github_apps::commands::rename_github_app,
+            github_apps::commands::remove_github_app,
             agentic::list_agentic_integrations,
             agentic::detect_agentic_cli_binary,
             agentic::verify_agentic_integration,

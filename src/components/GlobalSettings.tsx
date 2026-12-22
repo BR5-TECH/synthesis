@@ -24,6 +24,7 @@ import { IsolationSettings } from "./IsolationSettings";
 import { IndexingSettings } from "./IndexingSettings";
 import { RemoteConnectivitySettings } from "./RemoteConnectivitySettings";
 import { FontRoleControls } from "./FontRoleControls";
+import { GithubApps } from "./GithubApps";
 import { GithubTokens } from "./GithubTokens";
 import { TextEntryDialog } from "./TextEntryDialog";
 import { UninstallPluginConfirm } from "./UninstallPluginConfirm";
@@ -800,7 +801,12 @@ export function GlobalSettings({
       {/* GLS-FR-15: every action in this section applies immediately, so it
           reports no dirty state and never contributes to the window's
           save-before-close sweep (GLS-FR-13, SWN-FR-08). */}
-      {section === "github" && <GithubTokens />}
+      {section === "github" && (
+        <>
+          <GithubTokens />
+          <GithubApps />
+        </>
+      )}
 
       {/* GLS-FR-16: every action in either section applies immediately, so
           neither reports a dirty state nor contributes to the window's

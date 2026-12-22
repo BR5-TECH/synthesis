@@ -42,6 +42,7 @@ AgentExecutionRequest {
   steering:            SteeringInbox | null,      // the author's messages to a live turn (EAC-FR-KDWQ)
   permissions:         PermissionDesk | null,     // where an ACP permission request waits (EAC-FR-KDWQ)
   author_desk:         AuthorDesk | null,         // the author channel of the served author tools (EAC-FR-HRTK)
+  pull_request_desk:   PullRequestDesk | null,    // PRT-pull-request-tools.md (EAC-FR-RUZC)
 }
 
 AuthorDesk {                                      // bound to one run by the caller
@@ -570,6 +571,7 @@ InteractiveProcess {   // owned by the caller until it ends
 54. **EAC-FR-IACL** A protocol agent turn (EAC-FR-NBVE) delivers no `call`, no `detail`, and no `parent_call_id`.
 56. **EAC-FR-HRTK** Where the turn kind is `work`, `review`, `merge_work`, or `merge_review` and the launch is a Docker, dev container, or sandbox launch of a CLI vendor, the executor **attaches the served tools**: the milestone tools of `MLT-milestone-tool.md`, bound to one milestone state for this launch alone. A `semantic_rebase` turn, a `pr_maintenance` turn, and a protocol agent turn attach none.
 56. **EAC-FR-KQQR** Where such a launch's request also carries an `author_desk`, the served tools also hold the **author tools** `escalate_to_user` (`ESU-escalate-to-user-tool.md` ESU-FR-PPLP), `read_decisions` (`RDC-read-decisions-tool.md`), `notify_author` (`NAT-notify-author-tool.md`), `propose_follow_up` (`PFU-propose-follow-up-tool.md`), and `read_author_messages` (`RAM-read-author-messages-tool.md`), bound to that desk.
+56. **EAC-FR-RUZC** Where such a launch's request also carries a `pull_request_desk`, the served tools also hold the pull request tools of `PRT-pull-request-tools.md`, bound to that desk: the full set for the access `full`, and the read set for the access `read`.
 56. **EAC-FR-MGZO** The milestone state of a launch starts as the request's `milestone_seed`, or as an empty list with no `now` where the seed is null. The executor stores no state between launches.
 56. **EAC-FR-SJWU** The milestone tools of a launch are bound to the request's `addressable_ids`, which the caller gives (per `../core/GXD-graduation-execution.md` GXD-FR-HAQW). The executor reads no meaning into an ID.
 56. **EAC-FR-QOWE** Before it creates the container or the process, the executor asks the agent MCP endpoint for a launch grant (per `../core/AME-agent-mcp-endpoint.md` AME-FR-XLJK). Where the endpoint is unavailable, the launch attaches no served tools and no milestone reminder, logs one `WARN` record, and otherwise runs as it would.
@@ -588,6 +590,7 @@ InteractiveProcess {   // owned by the caller until it ends
     - *Why:* A reminder at each tool call teaches the agent to ignore it, and a subagent that does not know the tool reads the reminder as injected text.
 61. **EAC-FR-QFQT** A launch that attaches the author tools sets the vendor's MCP tool timeout of the server `synthesis` to the desk's `question_wait_ms` plus 120 seconds: the `timeout` of its `--mcp-config` entry for Claude Code (per `../infra/CCP-claude-code-cli-protocol.md` CCP-FR-XWPN), and `tool_timeout_sec` for Codex (per `../infra/CDX-codex-cli-protocol.md` CDX-FR-CNGP).
     - *Why:* At the pinned versions, Claude Code ends an MCP tool call after about 60 seconds by default, so an escalation call would end before the author can answer.
+61. **EAC-FR-WKZD** The timeout of EAC-FR-QFQT is at least 360 seconds where the launch attaches the pull request tools (EAC-FR-RUZC), so a push of 300 seconds ends inside the call.
 61. **EAC-FR-MSFR** The time while an escalation call waits for the author does not count against `execution.timeout_ms` (EAC-FR-24). The executor moves the deadline of the turn later by the time of each wait, when that wait ends.
 61. **EAC-FR-KZEA** A served tool call and a reminder never fail the turn and never change its outcome, its response, or its session. A launch whose agent never calls a served tool returns as it would without them.
 55. **EAC-FR-ZVRP** Where the durable sink fails, the call returns `DurableOutputFailed` after the container removal of EAC-FR-26 has been tried, whatever the process outcome was. The failure names a code and one message and carries no activity text. It also carries `container_removed`, with the meaning of EAC-FR-26.

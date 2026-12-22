@@ -107,6 +107,10 @@ pub(super) async fn execute<R: tauri::Runtime>(
         author_desk: desk
             .clone()
             .map(|desk| desk as Arc<dyn crate::tools::author_tools::AuthorDesk>),
+        // GXD-FR-XHRB: with an author desk, also a pull request desk.
+        pull_request_desk: desk
+            .as_ref()
+            .and_then(|_| crate::graduation::pull_request_desk::desk_for(app, run, turn_kind)),
         // GXD-FR-GBBC / RST: the author's messages to the live turn.
         steering: Some(crate::graduation::steering::inbox_for(app, run)),
         // GXD-FR-GBBC / GXD-FR-PQRM: where an ACP permission request waits.

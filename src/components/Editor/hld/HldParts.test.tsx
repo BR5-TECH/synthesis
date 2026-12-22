@@ -154,12 +154,22 @@ describe("HLD outline", () => {
     expect(within(screen.getByTestId("hld-feature-FA-1")).getByText("duplicate ID")).toHaveAttribute("title", "Also at server/HLD.md:9");
   });
 
-  it("HLE-FR-MJHZ, HLE-FR-RKBB: the footer holds the legend, the count with no plan item, and Decompose with the planner", async () => {
+  it("HLE-FR-RVOZ, HLE-FR-MJHZ: a specified feature shows a quiet badge and is not counted as unplanned", () => {
+    const base = hldEditor();
+    const specified = { ...gaps(), unplanned: [], specified: ["FA-3"] };
+    render(<HldDocumentLayout hld={{ ...base, gaps: { ...base.gaps, data: specified } }}>doc</HldDocumentLayout>);
+    const fa3 = within(screen.getByTestId("hld-feature-FA-3"));
+    expect(fa3.getByText("specified")).not.toHaveClass("badge--warn");
+    expect(fa3.queryByText("no plan")).toBeNull();
+    expect(outline()).toHaveTextContent("0 features are not planned");
+  });
+
+  it("HLE-FR-MJHZ, HLE-FR-RKBB: the footer holds the legend, the count of the unplanned features, and Decompose with the planner", async () => {
     const hld = hldEditor();
     render(<HldDocumentLayout hld={hld}>doc</HldDocumentLayout>);
     expect(outline()).toHaveTextContent("planned");
     expect(outline()).toHaveTextContent("in runs");
-    expect(outline()).toHaveTextContent("1 feature has no plan item");
+    expect(outline()).toHaveTextContent("1 feature is not planned");
     await userEvent.click(screen.getByRole("button", { name: "Decompose with @planner…" }));
     expect(hld.decompose).toHaveBeenCalledTimes(1);
   });

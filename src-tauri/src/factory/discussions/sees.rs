@@ -390,8 +390,9 @@ fn coverage_entry<R: Runtime>(reader: &Reader<'_, R>) -> Option<Assembled> {
     let changed: Vec<String> =
         gaps.changed_since_planned.iter().map(|g| g.feature_id.clone()).collect();
     let text = format!(
-        "Unplanned HLD features: {}.\nChanged since planned: {}.\nOff-HLD items: {}.\n",
+        "Unplanned HLD features (no plan item and no specification): {}.\nSpecified HLD features (a specification and no plan item): {}.\nChanged since planned: {}.\nOff-HLD items: {}.\n",
         list(&gaps.unplanned),
+        list(&gaps.specified),
         list(&changed),
         list(&gaps.off_hld)
     );

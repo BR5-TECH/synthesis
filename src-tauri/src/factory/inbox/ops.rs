@@ -36,7 +36,7 @@ struct InboxChanged {
 /// adapter did to make it.
 pub fn assembled_of<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Assembled {
     let mut read = Reads::default();
-    let (hunks, gap) = read.timed(adapters::HLD, || reads::hld(snapshot)).unwrap_or_default();
+    let (hunks, gap) = read.timed(adapters::HLD, || reads::hld(app, snapshot)).unwrap_or_default();
     let proposals =
         read.timed(adapters::APPROVALS, || reads::plan_proposals(app)).unwrap_or_default();
     let live = read

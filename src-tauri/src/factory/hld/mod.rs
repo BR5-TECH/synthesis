@@ -13,6 +13,7 @@ pub mod analysis;
 pub mod index;
 pub mod ops;
 pub mod parse;
+pub mod specs;
 pub mod watch;
 
 use serde::{Deserialize, Serialize};
@@ -151,3 +152,5 @@ mod tests_analysis;
 mod tests_ops;
 #[cfg(test)]
 mod tests_parse;
+#[cfg(test)]
+mod tests_specs;

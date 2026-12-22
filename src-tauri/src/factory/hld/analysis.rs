@@ -11,6 +11,7 @@ use serde::Serialize;
 use crate::flow_delivery::{ItemDeliveryState, ItemState};
 use crate::flow_validation::model::{FlowDocument, Item, Kind};
 
+use super::specs::SpecLink;
 use super::{ChangeRequestRef, FactoryFacts, HldIndex};
 use crate::factory::FactoryError;
 
@@ -96,14 +97,28 @@ pub struct FeatureItems {
     pub item_ids: Vec<String>,
 }
 
+/// HLI-FR-SQWE: a feature ID with the specifications that cite it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeaturePaths {
+    pub feature_id: String,
+    pub paths: Vec<String>,
+}
+
 /// HLI contract surface `HldGaps`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HldGaps {
+    /// HLI-FR-KMWT: no plan item and no specification.
     pub unplanned: Vec<String>,
+    /// HLI-FR-KMWT: no plan item, and a specification cites it.
+    pub specified: Vec<String>,
     pub changed_since_planned: Vec<FeatureItems>,
     pub off_hld: Vec<String>,
     pub unknown_citations: Vec<FeatureItems>,
+    pub specifications: Vec<FeaturePaths>,
+    pub off_hld_specifications: Vec<String>,
+    pub unknown_specification_citations: Vec<FeaturePaths>,
 }
 
 /// HLI-FR-YBBI: the trace of `feature_id`. An ID that is in no HLD file is
@@ -159,16 +174,32 @@ pub fn trace(
     Ok(out)
 }
 
-/// HLI-FR-KMWT, HLI-FR-XBRW: the gap analysis.
-pub fn gaps(index: &HldIndex, plan: &PlanView<'_>, facts: &dyn FactoryFacts) -> HldGaps {
+/// The specifications that cite the feature `id`.
+fn paths_of(links: &[SpecLink], id: &str) -> Vec<String> {
+    let cites = |l: &&SpecLink| l.hld.as_ref().is_some_and(|ids| ids.iter().any(|i| i == id));
+    links.iter().filter(cites).map(|l| l.path.clone()).collect()
+}
+
+/// HLI-FR-KMWT, HLI-FR-XBRW, HLI-FR-SQWE: the gap analysis.
+pub fn gaps(
+    index: &HldIndex,
+    plan: &PlanView<'_>,
+    facts: &dyn FactoryFacts,
+    links: &[SpecLink],
+) -> HldGaps {
     let items = plan.items();
     let mut out = HldGaps::default();
     for feature in index.features() {
         let citing: Vec<&(&Item, &ItemDeliveryState)> =
             items.iter().filter(|(_, s)| s.hld.contains(&feature.id)).collect();
+        let specs = paths_of(links, &feature.id);
         // HLI-FR-KMWT: no item cites it, or each item that cites it is dropped.
         if citing.iter().all(|(_, s)| s.state == ItemState::Dropped) {
-            out.unplanned.push(feature.id.clone());
+            let list = if specs.is_empty() { &mut out.unplanned } else { &mut out.specified };
+            list.push(feature.id.clone());
+        }
+        if !specs.is_empty() {
+            out.specifications.push(FeaturePaths { feature_id: feature.id.clone(), paths: specs });
         }
         let changed: Vec<String> = citing
             .iter()
@@ -198,6 +229,18 @@ pub fn gaps(index: &HldIndex, plan: &PlanView<'_>, facts: &dyn FactoryFacts) -> 
                     feature_id: cited.clone(),
                     item_ids: vec![item.id.clone()],
                 }),
+            }
+        }
+    }
+    for link in links {
+        let Some(ids) = &link.hld else {
+            out.off_hld_specifications.push(link.path.clone());
+            continue;
+        };
+        for id in ids.iter().filter(|id| index.feature(id).is_none()) {
+            let unknown = &mut out.unknown_specification_citations;
+            if !unknown.iter().any(|u| u.feature_id == *id) {
+                unknown.push(FeaturePaths { feature_id: id.clone(), paths: paths_of(links, id) });
             }
         }
     }

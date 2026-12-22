@@ -235,12 +235,12 @@ export function roadmapLabel(cards: readonly FeatureCard[]): string {
   return titles.size === 1 && only ? `Roadmap proposal · ${only}` : "Roadmap proposal";
 }
 
-/** RMP-FR-ZKNO: `N of M HLD features planned`. */
+/** RMP-FR-ZKNO: `N of M HLD features planned or specified`. */
 export function coverageLine(index: HldIndex | null, gaps: HldGaps | null): string | null {
   if (!index || !gaps) return null;
   const total = index.files.reduce((n, f) => n + f.features.length, 0);
   if (total === 0) return null;
-  return `${total - gaps.unplanned.length} of ${total} HLD features planned`;
+  return `${total - gaps.unplanned.length} of ${total} HLD features planned or specified`;
 }
 
 /** RMP-FR-ZKNO: `N of M decided`. */

@@ -482,11 +482,14 @@ describe("CIP-FR-11 ambient git config independence", () => {
 });
 
 describe("CIP-FR-12 backend lane checks", () => {
-  it("runs cargo check then cargo nextest run", () => {
-    const script = runScripts("backend");
-    expect(script.indexOf("cargo check")).toBeGreaterThanOrEqual(0);
-    expect(script.indexOf("cargo nextest run")).toBeGreaterThan(
-      script.indexOf("cargo check"),
+  it("runs cargo check then all test layers", () => {
+    // Complete lines, so a filter added to the command is a failure.
+    const lines = runScripts("backend")
+      .split("\n")
+      .map((line) => line.trim());
+    expect(lines.indexOf("cargo check")).toBeGreaterThanOrEqual(0);
+    expect(lines.indexOf("cargo nextest run --profile ci")).toBeGreaterThan(
+      lines.indexOf("cargo check"),
     );
   });
 

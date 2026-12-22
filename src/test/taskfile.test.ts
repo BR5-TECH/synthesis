@@ -40,11 +40,11 @@ describe("TSK-FR-24 tests:backend runs the backend lane", () => {
     expect(task.dir).toMatch(/\/src-tauri$/);
   });
 
-  it("runs lint:backend, then cargo check, then cargo nextest run", () => {
+  it("runs lint:backend, then cargo check, then all test layers", () => {
     const cmds = task.cmds ?? [];
     const lint = cmds.findIndex((cmd) => typeof cmd === "object" && cmd.task === "lint:backend");
     const check = cmds.indexOf("cargo check");
-    const test = cmds.indexOf("cargo nextest run");
+    const test = cmds.indexOf("cargo nextest run --profile ci");
     expect(lint).toBeGreaterThanOrEqual(0);
     expect(check).toBeGreaterThan(lint);
     expect(test).toBeGreaterThan(check);

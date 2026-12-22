@@ -199,8 +199,9 @@ jobs:
         with:
           tool: cargo-nextest@${{ env.CARGO_NEXTEST_VERSION }}
 
+      # The ci profile runs all three test layers (TLR-FR-NJUP).
       - name: Cargo nextest
-        run: cargo nextest run
+        run: cargo nextest run --profile ci
 
   # Verifies tools/agentic-cli-mock/** — format check, Clippy, cargo check,
   # then cargo nextest.

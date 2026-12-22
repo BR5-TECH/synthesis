@@ -264,7 +264,7 @@ tasks:
           cargo nextest run --locked
 
   tests:backend:
-    desc: 'Run the application backend verification lane: lint:backend, cargo check, then cargo nextest run, from src-tauri/.'
+    desc: 'Run the application backend verification lane: lint:backend, cargo check, then cargo nextest run --profile ci, from src-tauri/.'
     dir: '{{.ROOT_DIR}}/src-tauri'
     cmds:
       # A command exiting non-zero fails the task at once, and the commands
@@ -272,7 +272,8 @@ tasks:
       # lint:backend and are not restated here.
       - task: lint:backend
       - cargo check
-      - cargo nextest run
+      # The ci profile runs all three test layers (TLR-FR-NJUP).
+      - cargo nextest run --profile ci
 
   uat:dind:
     desc: 'Run the Docker-in-Docker acceptance test on this machine: one result for each launch shape. It needs a Docker daemon and is not part of tests.'

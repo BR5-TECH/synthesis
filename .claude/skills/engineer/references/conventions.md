@@ -90,6 +90,26 @@ log_error(&app, &BUFFER, &[Domain::Remote, Domain::Backend], "push rejected",
 When you are unsure whether a value is sensitive, log its **shape** rather than its value — a length,
 a boolean, a kind, a count. That is usually what helps debugging anyway, and it cannot leak.
 
+## Test layers and redundant tests
+
+`specifications/infra/TLR-test-layers.md` defines the layers and the rules. In practice:
+
+- **Rust, one rule with many cases (L1).** Use one test with a table, and put the name of the row in the message:
+
+  ```rust
+  for (name, input, expected) in [
+      ("empty", "", Err(Refusal::Empty)),
+      ("trailing slash", "a/", Ok("a")),
+  ] {
+      assert_eq!(parse(input), expected, "{name}");
+  }
+  ```
+
+- **TypeScript, one rule with many cases (L1).** Use `it.each` with a named row. A test of pure logic renders no component.
+- **A refusal that several commands share.** Test the shared validator at L1 one time. Each command has one L2 test that shows it calls the validator and maps the error.
+- **A rule on both sides.** Keep the cases in one JSON file that both tests read, as `src/text/spokenPart.cases.json` does.
+- **L3 modules.** The default nextest profile leaves them out, also when a filter names them. Use `--profile ci`.
+
 ## Tests that pass on a slow runner
 
 CI is always slower than the machine where you write the test. The `ui-tests` lane runs each Vitest area (`src/test/testAreas.ts`) as its own job, with 1 worker on a 2-vCPU runner. A test there can take 5 times longer than locally. So a green local run does not prove that a test is correct when its result depends on time.
@@ -121,6 +141,6 @@ While you work, run narrow checks (one test file, one `cargo nextest run <filter
 Step 3 is not optional: `pnpm build` excludes test files from typechecking, so type errors in tests (missing jest-dom matchers, wrong mock signatures, undeclared globals) slip past steps 1–2. This third check is the only thing that catches them, and the repo's definition-of-done lists all three.
 
 **Backend changes** (anything under `src-tauri/**`), from `src-tauri/`:
-1. `cargo nextest run` — colocated `#[cfg(test)] mod tests`. For `#[tauri::command]` fns that need the runtime, factor logic into a pure helper and test that.
+1. `cargo nextest run` — the L1 and L2 tests, in colocated `#[cfg(test)] mod tests`. When the change touches code that an L3 module drives, also `cargo nextest run --profile ci <L3 module>`. For `#[tauri::command]` fns that need the runtime, factor logic into a pure helper and test that.
 2. `cargo check` — clean.
 3. `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` — both clean, as CI runs them (`task lint` checks all three Rust crates). A Clippy finding that the code cannot avoid gets `#[allow(clippy::<lint>)]` on the smallest item, with a comment that gives the reason.

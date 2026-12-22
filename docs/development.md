@@ -316,7 +316,7 @@ silently. It is read-only and writes nothing. See
 
 | Property | Value |
 | --- | --- |
-| Commands | `task lint:backend`, then `cargo check`, then `cargo nextest run` |
+| Commands | `task lint:backend`, then `cargo check`, then `cargo nextest run --profile ci` |
 | Working directory | `src-tauri/` |
 | Output | none. It verifies the crate |
 | Supported hosts | any host that builds the application backend |

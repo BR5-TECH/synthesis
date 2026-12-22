@@ -5,3 +5,18 @@
 [profile.default]
 slow-timeout = { period = "30s", terminate-after = 2 }
 fail-fast = false
+# TLR-FR-XNOR: the default run holds the L1 and L2 tests. It leaves out the L3
+# modules (TLR-FR-RKGV), also when a filter on the command line names one of
+# them. `--profile ci` runs those. Each pattern holds the full module path.
+default-filter = '''
+not (
+  test(/^graduation::tests::e2e::/)
+  | test(/^tools::agent_exec::tests::mock_tests::/)
+  | test(/^terminals::tmux::real_tests::/)
+)
+'''
+
+# TLR-FR-NJUP: all three layers, for CI. This profile takes the time limits of
+# the default profile and sets none of its own (CIP-FR-QBZV).
+[profile.ci]
+default-filter = 'all()'

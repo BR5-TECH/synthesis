@@ -30,7 +30,7 @@ Package manager: **pnpm** (v10+). Install with `pnpm install`.
 - `pnpm test` — Vitest, jsdom environment. Setup file `src/test/setup.ts` registers `@testing-library/jest-dom/vitest` matchers (`toBeInTheDocument`, etc.). Test-side type augmentation reaches test files via `tsconfig.test.json`.
 - `pnpm tauri build` — produce a bundled native app (runs `pnpm build` first via `beforeBuildCommand`).
 - `cd src-tauri && cargo check` — quick Rust-side validation without launching the app.
-- `cd src-tauri && cargo nextest run` — run the Rust unit tests (colocated under `#[cfg(test)] mod tests`). nextest stops a test after 60 s and names it (`.config/nextest.toml`, CIP-FR-VITB). Install it once with `cargo install cargo-nextest --locked`, or from its prebuilt release. `cargo test` has no limit for one test: do not use it as a check.
+- `cd src-tauri && cargo nextest run` — run the L1 and L2 Rust tests (colocated under `#[cfg(test)] mod tests`). Add `--profile ci` to run the L3 tests too, as CI does; without it, a filter that names an L3 module finds no test. nextest stops a test after 60 s and names it (`.config/nextest.toml`, CIP-FR-VITB). Install it once with `cargo install cargo-nextest --locked`, or from its prebuilt release. `cargo test` has no limit for one test: do not use it as a check.
 - `cd src-tauri && cargo fmt --check` — check the Rust format against the root `rustfmt.toml`. Run `cargo fmt` to apply it.
 - `cd src-tauri && cargo clippy --all-targets -- -D warnings` — Clippy with every warning denied. A finding that the code cannot avoid gets `#[allow(clippy::<lint>)]` on the smallest item, with a comment that gives the reason; never a crate-level allow.
 - `task lint` — format check and Clippy for all three Rust crates (`src-tauri/`, `tools/agentic-cli-mock/`, `server/`).
@@ -40,6 +40,23 @@ Package manager: **pnpm** (v10+). Install with `pnpm install`.
 Run narrow checks while you work: one `cargo nextest run <filter>`, or `pnpm exec vitest related <changed source files> --run`, which runs only the test files that import those files. Run the full definition of done once at the end and record the results in a file. A review sub-agent runs no check command: it reads that file. Run long commands in the foreground; never poll a background job with `sleep` loops.
 
 Definition-of-done for any frontend change: `pnpm test` green, `pnpm build` green, AND `pnpm exec tsc -p tsconfig.test.json --noEmit` clean. For any backend change: `cargo fmt --check` clean, `cargo clippy --all-targets -- -D warnings` clean, `cargo check` clean, and `cargo nextest run` green. For any change that touches `specifications/`, and for any merge that brings in such a change: both commands of `task specs` green, run and recorded with the other checks.
+
+## Test layers
+
+Every test is in one of three layers (`specifications/infra/TLR-test-layers.md`):
+
+- **L1 unit** — one rule of pure logic. No file, repository, process, mock app, or rendered component.
+- **L2 integration** — one command, module, or component with its direct collaborators, and the contract between the frontend and the backend.
+- **L3 end-to-end** — a user journey, or a real external process. Few tests. In `src-tauri/`: `graduation::tests::e2e`, `tools::agent_exec::tests::mock_tests`, `terminals::tmux::real_tests`.
+
+Rules:
+
+- Before you write a test, look for a test that covers the behavior. Write a test only when it protects something that no other test protects. More tests is not a goal.
+- Prove a rule one time, at the lowest layer that can see it. A higher layer proves only that the rule is connected.
+- A new case of a tested rule is a new row in its table, not a new test function.
+- When a change replaces a behavior or makes a test redundant, remove or update the old test in the same change.
+- A frontend test uses fixed backend answers. It does not copy a backend algorithm or verify a backend rule. A rule that both sides apply has one case file that both sides read.
+- When a change touches code that an L3 module drives, run that module one time: `cargo nextest run --profile ci <L3 module>`.
 
 ## Tests must not depend on timing
 

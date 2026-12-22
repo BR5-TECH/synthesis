@@ -468,6 +468,8 @@ fn a_credential_split_across_a_delivery_boundary_is_still_masked() {
         milestones: None,
         vendor: "claude_code".to_string(),
         container: "synthesis-agent-test".to_string(),
+        turn: String::new(),
+        workspace: None,
         carry: StdMutex::new((Vec::new(), Vec::new())),
     };
 
@@ -529,6 +531,8 @@ fn a_credential_that_crosses_the_held_back_tail_is_held_whole() {
         milestones: None,
         vendor: "claude_code".to_string(),
         container: "synthesis-agent-test".to_string(),
+        turn: String::new(),
+        workspace: None,
         carry: StdMutex::new((Vec::new(), Vec::new())),
     };
 
@@ -598,6 +602,8 @@ fn a_piece_shorter_than_the_carry_is_held_until_the_rest_arrives() {
         milestones: None,
         vendor: "claude_code".to_string(),
         container: "synthesis-agent-test".to_string(),
+        turn: String::new(),
+        workspace: None,
         carry: StdMutex::new((Vec::new(), Vec::new())),
     };
 
@@ -638,6 +644,8 @@ fn a_whole_line_is_emitted_at_once_with_nothing_held_back() {
         milestones: None,
         vendor: "claude_code".to_string(),
         container: "synthesis-agent-test".to_string(),
+        turn: String::new(),
+        workspace: None,
         carry: StdMutex::new((Vec::new(), Vec::new())),
     };
 
@@ -768,4 +776,18 @@ fn a_run_that_times_out_ends_with_a_line_naming_the_limit_it_reached() {
         1,
         "the executor closes a run once"
     );
+}
+
+/// EAC-FR-29 — a secret with a line break in it stands in a JSON event with the
+/// two characters of the escape, and that spelling is masked too.
+#[test]
+fn a_secret_is_masked_in_the_spelling_that_json_gives_it() {
+    let key = "-----KEY-----\nMIIEsecretbody\n-----END-----".to_string();
+    let plain = "plain-secret-value".to_string();
+    let secrets = protocol::with_json_spellings([key.clone(), plain.clone()].into_iter());
+    assert_eq!(secrets.len(), 3, "a secret that JSON spells the same is held once");
+    let refs: Vec<&str> = secrets.iter().map(String::as_str).collect();
+    let event = json!({ "content": format!("key: {key} and {plain}") }).to_string();
+    let masked = protocol::mask_secrets(&event, &refs);
+    assert!(!masked.contains("MIIEsecretbody") && !masked.contains(&plain));
 }

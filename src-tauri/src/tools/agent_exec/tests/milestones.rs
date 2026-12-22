@@ -43,6 +43,8 @@ fn observer_for<'a>(
         milestones: tools,
         vendor: "test".to_string(),
         container: "synthesis-agent-test".to_string(),
+        turn: String::new(),
+        workspace: None,
         carry: StdMutex::new((Vec::new(), Vec::new())),
     }
 }

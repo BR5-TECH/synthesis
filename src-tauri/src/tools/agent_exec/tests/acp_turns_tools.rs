@@ -385,3 +385,44 @@ fn a_durable_failure_stops_the_turn() {
     assert_eq!(failure.code, "log_append_failed");
     assert!(agent.closed.load(Ordering::SeqCst));
 }
+
+/// A durable sink that keeps every record.
+#[derive(Default)]
+struct Keeping(StdMutex<Vec<DurableActivity>>);
+
+impl DurableOutputSink for Keeping {
+    fn record(&self, activity: DurableActivity) -> Result<(), DurableOutputFailure> {
+        self.0.lock().unwrap().push(activity);
+        Ok(())
+    }
+}
+
+// EAC-FR-IACL: a protocol agent turn delivers no fact and no detail of a call.
+// Its records carry one value for the whole turn.
+#[test]
+fn a_protocol_turn_delivers_no_fact_of_a_call() {
+    let harness = acp_harness(backend(Transport::AcpWebsocket));
+    let agent = FakeAgent::with(script(|mut agent| async move {
+        agent.initialize(json!({})).await;
+        agent.new_session("s").await;
+        let (id, _) = agent.prompt().await;
+        agent.say("s", "Reading the file.");
+        agent.say("s", "Done.");
+        agent.respond(&id, json!({ "stopReason": "end_turn" }));
+        agent.drain().await;
+    }));
+    let kept = Arc::new(Keeping::default());
+    let sink = kept.clone();
+    let _ = run_turn(&harness, &agent, None, task("go"), move |request| {
+        request.durable_output = Some(sink);
+    });
+    let kept = kept.0.lock().unwrap();
+    assert!(!kept.is_empty());
+    let turn = &kept[0].turn;
+    assert!(!turn.is_empty());
+    for activity in kept.iter() {
+        assert_eq!(&activity.turn, turn);
+        assert!(activity.call.is_none() && activity.detail.is_none());
+        assert!(activity.parent_call_id.is_none() && activity.text.is_none());
+    }
+}

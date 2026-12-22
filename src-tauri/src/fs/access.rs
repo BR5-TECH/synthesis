@@ -533,6 +533,18 @@ impl FsAccess {
         super::bounded_read::read_regular_at(&target, max_bytes)
     }
 
+    /// FSA-FR-LTYY: read the `length` bytes from `offset` of a regular file,
+    /// and nothing else of it. A range that the file does not hold is refused.
+    pub fn read_range(
+        &self,
+        path: impl AsRef<Path>,
+        offset: u64,
+        length: u64,
+    ) -> FsResult<Vec<u8>> {
+        let target = self.validate(path.as_ref())?;
+        super::bounded_read::read_range_at(&target, offset, length)
+    }
+
     /// FSA-FR-06: read as UTF-8 text.
     pub fn read_text(&self, path: impl AsRef<Path>) -> FsResult<String> {
         let target = self.validate(path.as_ref())?;

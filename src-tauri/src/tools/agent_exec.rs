@@ -146,11 +146,11 @@ pub trait AgentActivitySink: Send + Sync {
 
 /// One safe activity a durable sink must keep (EAC-FR-VSNM, EAC-FR-DWGS).
 ///
-/// It has **no payload field**: the verbatim event, the serialized task, the
-/// generated invocation, and every full tool argument and result stay out of
-/// it by shape (EAC-FR-IRKZ). Every text in it has been through
+/// It has **no payload field**: the verbatim event, the serialized task, and
+/// the generated invocation stay out of it by shape (EAC-FR-IRKZ). What a call
+/// ran and what came back stand in the bounded `detail` alone (EAC-FR-CNAK). Every text in it has been through
 /// [`protocol::mask_secrets`] (EAC-FR-FKCN).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DurableActivity {
     /// Assigned once by the executor (EAC-FR-VSNM).
     pub record_id: String,
@@ -161,6 +161,18 @@ pub struct DurableActivity {
     pub kind: &'static str,
     /// One masked line, bounded by [`descriptor::LIMIT_SUMMARY_LINE`].
     pub summary: String,
+    /// One opaque value for each call of this tool. A vendor can use the ID of
+    /// a call again in its next turn, so a reader joins inside one turn.
+    pub turn: String,
+    /// EAC-FR-BAQS: the text of a message, where the summary does not hold all
+    /// of it.
+    pub text: Option<String>,
+    /// The call that started the subagent the activity belongs to.
+    pub parent_call_id: Option<String>,
+    /// EAC-FR-XVPD.
+    pub call: Option<descriptor::call::CallFacts>,
+    /// EAC-FR-CNAK.
+    pub detail: Option<descriptor::call::CallDetail>,
 }
 
 /// EAC-FR-ZVRP: why a durable sink could not keep an activity.

@@ -1,6 +1,7 @@
 # Flow graph validation
 
 **Spec code:** `FGV`
+**HLD:** DL-1
 
 ## Intent
 The backend authority on what a Flow document is. A Flow is a **delivery plan**: a hierarchy of milestones, epics, features, tasks, and defects, the `blocks` and `relates` edges between them, and the drafts its tasks are worked in. This module owns the Flow document schema and the structural rules the plan obeys, and answers one question about a body of text: is this a Flow, and if not, exactly what is wrong with it. A Flow is a plain JSON file committed to the repository: an agent writes one, a merge resolves one, and a person edits one by hand. The same schema also carries a plan that is held on GitHub, which `GDP-github-delivery-plan.md` builds in memory. The canvas that enforces these rules while an author draws is present for none of that, so a document is checked on the way in and refused on the way out. The document holds the plan alone: where its items sit on a canvas is a per-machine preference (`DMS-delivery-machine-state.md`), so a Flow's Git history shows only changes to the plan. Out of scope: what a plan's state is, which `FDL-flow-delivery.md` derives; whether a reference, a draft link, or a footprint path points at something that still exists, which the editor shows rather than refuses (per `../ui/FLO-flow.md` FLO-FR-11); and which plan is the project's delivery, which `DSR-delivery-source.md` decides.

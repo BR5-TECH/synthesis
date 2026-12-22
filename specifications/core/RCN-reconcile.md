@@ -1,6 +1,7 @@
 # Reconcile
 
 **Spec code:** `RCN`
+**HLD:** FA-9, FA-15
 
 ## Intent
 The backend of the Reconcile stage of the Factory. The HLD states the target state, and merged work can move away from it: a run question gets an answer that is a design decision, a feature is built in a way that the HLD does not say, or an item is built that cites no HLD feature. After each merge of a Factory pull request, Reconcile compares the delivered work with the HLD and lists **findings**. An agent in the `reconcile` role slot proposes HLD hunks, and the author decides each one. Reconcile never changes the HLD or the plan itself. Out of scope: the HLD gap analysis of unplanned features, which `HLI-hld-index.md` owns, and the surface that shows the findings (`../ui/RCT-reconcile-tab.md`).

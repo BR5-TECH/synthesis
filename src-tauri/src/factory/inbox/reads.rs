@@ -55,7 +55,10 @@ pub(super) fn proposals_in(store: &RootFs) -> Result<Vec<PlanProposalFact>, &'st
 /// the count of hunks that wait, and the gap analysis. DIB-FR-FSBB: each
 /// hunk names the project-relative path of its HLD file, as the settings
 /// give it. An HLD file that is there and does not read is a fault.
-pub fn hld(snapshot: &Snapshot) -> Result<(Vec<HunkFact>, GapFact), &'static str> {
+pub fn hld<R: Runtime>(
+    app: &AppHandle<R>,
+    snapshot: &Snapshot,
+) -> Result<(Vec<HunkFact>, GapFact), &'static str> {
     let (index, unreadable) = read_index(&snapshot.root, &snapshot.settings);
     if !unreadable.is_empty() {
         return Err("unreadable");
@@ -65,6 +68,7 @@ pub fn hld(snapshot: &Snapshot) -> Result<(Vec<HunkFact>, GapFact), &'static str
         &index,
         &PlanView { document: &snapshot.plan.document, states: &snapshot.plan.states },
         &facts,
+        &crate::factory::hld::specs::list_specification_links(app, &snapshot.root),
     );
     let gap = GapFact {
         unplanned: found.unplanned,

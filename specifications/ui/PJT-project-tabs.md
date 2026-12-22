@@ -1,6 +1,7 @@
 # Project tabs
 
 **Spec code:** `PJT`
+**HLD:** WS-7, WS-8, WS-9
 
 ## Intent
 The user keeps several projects open at once, each as a **project tab**. Each project tab is one OS window with its own workspace. On macOS the project windows group as native window tabs. On Windows and Linux each window draws an in-app tab strip that lists them. This spec owns the project tab model, both tab bars, the New Tab, Close Project, and tab-switch commands, the This tab / New tab dialog and the remembered choice, the close flow, and the quit flow. Out of scope: file tabs of the main viewport (`TAB-tabs.md`), the content of a project window, and any saved set of open project tabs, because none is saved.

@@ -1,6 +1,7 @@
 # Commit message window
 
 **Spec code:** `CMW`
+**HLD:** ST-4
 
 ## Intent
 The modal surface where the author writes the message for a commit and confirms it. It refuses to commit until a message has been written, because a commit is the unit an external agent picks work up from and an unlabelled one is a hand-off nobody can read. It is the single place a commit message is authored in the application, so a commit is worded the same way whichever action started it and wherever it lands. Both routes into it settle their files first and open carrying that exact set — the ones the Commits panel has checked, or every uncommitted path a graduation's start preflight found in the stream — and show it, so the author can see what the message describes. Before the message, the Commits panel's route asks one question the author cannot ask themselves: whether the changed files their filters were hiding should go in too, because the lens that shows only artifacts hides exactly the code and tests those artifacts produced. Out of scope: choosing which files are committed one by one, which is settled before the window opens (`CHG-changes.md` CHG-FR-27); pushing, which belongs to the panel that opened the window; and amending, sign-off, message templates, and recalling a previous message, none of which this window offers.

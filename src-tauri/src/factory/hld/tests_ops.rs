@@ -192,8 +192,10 @@ fn a_change_of_the_hld_files_emits_the_event() {
 
     // A watcher batch with an HLD file emits too.
     let app = h.handle();
-    super::watch::note_changed_paths(&app, &h.root(), &["docs/HLD.md".to_string()]);
+    super::watch::note_changed_paths(&app, &h.root(), &["docs/HLD.md".to_string()], false);
     assert_eq!(seen.lock().unwrap().len(), 3);
-    super::watch::note_changed_paths(&app, &h.root(), &["README.md".to_string()]);
+    super::watch::note_changed_paths(&app, &h.root(), &["README.md".to_string()], false);
     assert_eq!(seen.lock().unwrap().len(), 3);
+    super::watch::note_changed_paths(&app, &h.root(), &[], true);
+    assert_eq!(seen.lock().unwrap().len(), 4, "the types of the files changed");
 }

@@ -1,6 +1,7 @@
 # Git branch exchange
 
 **Spec code:** `GBX`
+**HLD:** GR-3, GR-6
 
 ## Intent
 A remote agent cannot read or write the working copy of a run, because the working copy is on the author's machine. Git branch exchange moves code between the two through one branch on the project's GitHub remote. Before a turn, Synthesis pushes the exact state of the execution directory to the branch. The agent clones it, works, and pushes its commits to the same branch. After the turn, Synthesis fetches the branch and applies what the agent added to the execution directory as uncommitted changes, so the rest of the graduation loop reads the change set from the working copy exactly as it does after a container turn (per `GXD-graduation-execution.md` GXD-FR-LBYG). It serves every `a2a` backend and every `acp` backend in `git_branch` mode (per `PAB-protocol-agent-backends.md` PAB-FR-HBOP). Out of scope: the agent's own access to the remote, which the agent's operator supplies; and the commits that the run itself makes, which the graduation loop owns.

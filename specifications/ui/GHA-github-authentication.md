@@ -1,6 +1,7 @@
 # GitHub authentication
 
 **Spec code:** `GHA`
+**HLD:** GH-3
 
 ## Intent
 

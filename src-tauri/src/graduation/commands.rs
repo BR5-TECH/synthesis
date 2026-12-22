@@ -17,7 +17,7 @@ pub fn start_graduation<R: tauri::Runtime>(
     standing_work_message: Option<String>,
     openspec_change: Option<String>,
 ) -> Result<GraduationRun, crate::openspec::Refusal> {
-    write_check::prime_start_write(&app, &queue::project_key(&app), None);
+    change_runs::prime_stream_write(&app, &stream_id);
     let state = app.try_project_store::<GraduationState>();
     let _write = state.as_ref().map(|state| state.write_guard());
 
@@ -49,7 +49,7 @@ pub fn start_graduation<R: tauri::Runtime>(
         .open_project_state()
         .and_then(|state| state.require_root().ok())
         .ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())?;
-    write_check::require_start_write(&app, &project_key, None, "start_graduation")?;
+    write_check::require_stream_write(&app, &stream, "start_graduation")?;
     let record = crate::drafts::read_draft_prompt(&root, &draft_id).map_err(|reason| {
         if reason == crate::drafts::ERR_NOT_SINGLE_FILE {
             ERR_DRAFT_NOT_SINGLE_FILE.to_string()
@@ -619,7 +619,7 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
     standing_work: StandingWork,
     standing_work_message: Option<String>,
 ) -> Result<GraduationRun, String> {
-    write_check::prime_restart_write(&app, &run_id);
+    write_check::prime_restart_write(&app, &run_id, &stream_id);
     let state = app.try_project_store::<GraduationState>();
     let _write = state.as_ref().map(|state| state.write_guard());
 
@@ -641,11 +641,11 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
         return change_runs::restart_change_run(&app, &discarded);
     }
     queue::require_unlocked_draft(&app, &discarded.input.draft_id)?;
-    write_check::require_restart_write(&app, &discarded)?;
     // GSU-FR-NPFB / GRD-FR-PNMU: a discarded direct run restarts on the worktree
     // and branch it pinned. The stream, the standing-work choice and the message
     // the caller names belong to a stream run and are not read.
     if let Some(target) = discarded.direct_target.clone() {
+        write_check::require_direct_write(&app, &target, "restart_graduation_run")?;
         image_preflight(&app)?;
         // A pinned worktree can stand outside every root of the instance.
         if !fsa::probe_is_dir(std::path::Path::new(&target.worktree_path)) {
@@ -678,6 +678,7 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
         .ok_or_else(|| ERR_UNKNOWN_STREAM.to_string())?;
     // RPR-FR-TRNZ: a stream with no branch to target creates no run.
     require_target_branch(&stream)?;
+    write_check::require_stream_write(&app, &stream, "restart_graduation_run")?;
     // GSU-FR-QSNE: a restart of a propose run checks the mode and the name afresh.
     if let Some(data) = discarded.openspec.as_ref() {
         openspec_start::preflight(&app, &stream, &data.change, false)?;

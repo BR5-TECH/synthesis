@@ -1,6 +1,7 @@
 # CALM architecture diagrams
 
 **Spec code:** `CAD`
+**HLD:** DC-1
 
 ## Intent
 How the application shows a FINOS CALM architecture as a diagram. An author keeps an architecture as code, in a ```` ```calm ```` fence of a Markdown file or in a whole `*.calm.json` Architecture artifact, and reads it as a diagram next to the prose that explains it. The diagram is a read-only canvas: the JSON source is the only thing that an author edits, and the canvas shows the result of a read of `CLM-calm-model.md`. A CALM fence is a diagram fence of `EDT-editor.md` EDT-FR-MOYS, so it has the same view toggle, Edit button, View button, and overlays as a Mermaid fence, and this spec states only what is different for CALM. In a PDF or DOCX export, a CALM fence becomes a picture of the same diagram, drawn for a white page (per `../core/DXP-document-export.md` DXP-FR-WGLT). An agent proposes a change to a CALM diagram as a diagram hunk (per `../tools/PDM-propose-diagram-changes-tool.md`), and the review of the proposal draws it as a diagram, so the author judges a change of an architecture by its drawing and not by its JSON. Out of scope: editing on the canvas, and a flow highlight in an export.

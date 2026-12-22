@@ -1,6 +1,7 @@
 # Proof of delivery
 
 **Spec code:** `POD`
+**HLD:** GR-7
 
 ## Intent
 The backend step that gives the author evidence of what a run delivered. After a `ready` review, an implementation run makes one more agent turn: the **proof step**. The agent writes one self-contained HTML page, a brief of the change with the before and the after of the diff, and the host commits the page with the work, so the pull request that the run ends in carries it (per `RPR-run-pull-request.md` RPR-FR-SOHA). The author reads the page in the run region, in the merge decision of the Factory, and in a pull request, without reading the diff first. The proof is evidence, not a gate: the review alone decides whether work is ready, and a proof step that fails never takes committed work back. Out of scope: the viewer that shows the page (`../ui/MGD-merge-decision.md`, `../ui/GRU-graduation-runs.md`), the size of a page, and a policy that removes old proofs.

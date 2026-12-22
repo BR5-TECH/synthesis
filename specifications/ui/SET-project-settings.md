@@ -1,6 +1,7 @@
 # Project settings
 
 **Spec code:** `SET`
+**HLD:** FA-1, FA-5, FA-14, GR-5, GR-7
 
 ## Intent
 Project settings is the **Project group** of the Settings window (`SWN-settings-windows.md`), present only while a project is open, for configuration that belongs to the **currently open project**: project configuration, target repo bindings, agent-adapter configuration, MCP server connections, plugin enablement, and the Docker image each agentic CLI vendor's work runs in, together with whether that work may start containers of its own on this machine's Docker daemon. Installation of plugins and adapters and all user-global preferences (including the theme) live in Global settings (`GLS-global-settings.md`); this group manages only what travels with, or is local to, the project — the project's draft template among them, the one piece of project configuration the author writes rather than picks — together with the four project-scoped pointers into user-global registries — which GitHub token the project authenticates with, which agentic integration it hands work to, which AI API integration it calls — the embeddings mode that decides whether embeddings improve the search of this project, with its index status and its Reindex action, and the conversational agents the project defines for itself, which are committed with it and shared by every contributor. Plugin enablement is in v1 because the plugin system is architectural bedrock.

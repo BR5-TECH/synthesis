@@ -1,6 +1,7 @@
 # Read file tool
 
 **Spec code:** `RFT`
+**HLD:** KN-1
 
 ## Intent
 The tool an agent reaches for once it knows which file it wants and needs what is actually written in it. It takes a project-relative path and returns that file's text — the whole of it by default, or a range of lines when the agent asks for one — so that a search which named a file can be followed by reading it. It is the retrieval half of the pair whose other half is `SPS-specification-search-tool.md`: ranking tells an agent where a decision was written down and this tool tells it what the decision was, and an agent that can do both follows a topic from a description to the text governing it without a human relaying files. It reads any text file the project holds rather than specifications alone, because an agent reasoning about a specification routinely needs the source, skill, or note that specification talks about. Out of scope: writing, creating, renaming, or deleting anything, this tool being read-only; reading anything outside the open project, which is refused whatever the application's filesystem allowlist otherwise permits; interpreting, summarising, or reformatting what was read; and discovering which path to ask for, which `SPS-specification-search-tool.md` and the skill tools answer.

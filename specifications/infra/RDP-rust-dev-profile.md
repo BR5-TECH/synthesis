@@ -1,6 +1,7 @@
 # Rust dev profile
 
 **Spec code:** `RDP`
+**HLD:** none
 
 ## Intent
 The debug information that a development build of the desktop application crate carries. Every local check, every CI lane, and every check that an agent runs in a graduation sandbox builds the `dev` or the `test` profile of `src-tauri/`, and the `test` profile takes its settings from `dev`. Full debug information for the application crate and its whole dependency tree makes the test binary of `synthesis_lib` approximately 2 GB. The linker writes this binary again after each change, so its size sets the time of each check. A developer reads a panic or a backtrace much more frequently than they step through the code in a debugger, and a backtrace needs only the line tables. Thus the profile keeps the line tables for the workspace crates and no debug information for the dependencies. Out of scope: the `release` profile, the other Rust crates of the repository (`tools/agentic-cli-mock/`, `server/`), and the linker that a build uses, which `AVI-agent-vendor-images.md` AVI-FR-NFFO sets for the agent images.

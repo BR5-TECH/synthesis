@@ -1,6 +1,7 @@
 # Logs
 
 **Spec code:** `LOG`
+**HLD:** TR-4
 
 ## Intent
 Bottom-panel surface that shows the diagnostic records the application emitted during this session, so a user who hits something inexplicable can see what the application was actually doing and hand that account to whoever fixes it. It reads like the log view of an IDE: a dense list of one-line records the user narrows by level, by domain, and by text until only the interesting ones remain, with any single record expandable to the full structured object behind it. The records themselves and every act of narrowing them belong to `../core/LGC-logging.md`; this surface renders what that module returns and never filters a record itself. Out of scope: presenting a run as a stream — following it, expanding it, and scoping it to one run — which is `RUN-runs.md`'s, even though the same events are searchable here as records; it offers no control that clears the buffer, since a session's records live until the session, the project, or the worktree ends; and it neither redacts nor masks what a record holds, because keeping a secret out of a record is the obligation of whatever emitted it (LOG-FR-20).

@@ -1,6 +1,7 @@
 # Project settings storage
 
 **Spec code:** `PSS`
+**HLD:** DR-2, GR-5, GR-7
 
 ## Intent
 The persistence home for every **project-scoped** setting, partitioned into the two project storage scopes so the right fact lives in the right file: settings that are part of the project and committed to its `synthesis` branch, and settings that are per-machine state for the current checkout. The project-public store lives in the project's **synthesis root** (`SBS-synthesis-branch-storage.md`), so it is the same from every worktree. The project-local store lives inside the **active worktree**, so a fact that legitimately differs between checkouts — the comparison target a branch is reviewed against — differs with the checkout. Exposes typed Tauri commands per UI section so that the per-section dirty/save behaviour of `../ui/SET-project-settings.md` has a one-to-one backend counterpart. User-global (cross-project) settings, and the per-project facts that must stay stable across worktrees, live in the paired `GSS-global-settings-storage.md`.

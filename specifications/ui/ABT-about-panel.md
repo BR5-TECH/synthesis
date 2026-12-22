@@ -1,6 +1,7 @@
 # About panel
 
 **Spec code:** `ABT`
+**HLD:** none
 
 ## Intent
 The About panel tells the user what Synthesis is and where its project lives. The user opens it from the application menu at any time, before or after a project is open. It is informational only: it shows one description and one link, and it holds no setting and no state.

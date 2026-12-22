@@ -1,6 +1,7 @@
 # Project
 
 **Spec code:** `LIB`
+**HLD:** WS-3
 
 ## Intent
 Vertical-panel surface that renders the project's filesystem as a tree, mirroring the folders and files actually on disk. It is named for what it shows: the project itself, as it exists on disk right now. Every file Synthesis recognises is tagged with its artifact type (Skill, Agent, Prompt, Spec, Flow, Architecture, Instructions, Scenario, Scratchpad, Document); folders that contain no supported artifacts are hidden by default. Default vertical-panel selection on project open. Primary place to browse what exists and to curate artifact types; item-bound actions (Delete, Copy/Paste, Rename, type assignment, Notes) are offered through the Project context menu (`LCM-library-context-menu.md`). The scan, classification, attribution storage, and change-watching are owned by the backend (`../core/ASC-artifact-scanning.md`); this surface renders the tree and reacts to its change events. The panel loads a folder only when the author opens it, as other IDEs do, so a monorepo of any size opens and scrolls without delay. A git submodule shows its own content, with a marker on its folder.

@@ -1,6 +1,7 @@
 # HLD editor
 
 **Spec code:** `HLE`
+**HLD:** FA-1, FA-9
 
 ## Intent
 The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file opens in the Editor tab as each Markdown file does, and the tab adds an HLD outline, a trace band for the selected feature, and the gap marks of the HLD gap analysis. The author and agents edit the HLD in the discussion column of the file: an agent proposes hunks, and the author decides each hunk with the review of `PCR-prompt-change-review.md`. The outline shows which HLD features have plan items, which are in runs, and which have no plan item or changed after they were planned, so the author knows what to decompose next. Where the project has several HLD files, the outline is a tree of them. Out of scope: a separate HLD tab kind, a gate on an HLD edit, and any pause of the Factory on an HLD edit.
@@ -8,9 +9,9 @@ The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file open
 ## Functional requirements
 1. **HLE-FR-ATND** A file is an **HLD file** while `load_hld_index` lists its path. An HLD file opens in the Editor tab (per `EDT-editor.md`) with the parts of this spec. Its tab chip reads `HLD`. Every other Markdown file opens without them.
 2. **HLE-FR-WXMB** The Editor tab of an HLD file shows the **HLD outline** as a pane at its leading side, before the document column. The outline lists the capabilities of the file in file order, and under each capability its features, each with its ID in monospace and its title.
-3. **HLE-FR-RVOZ** Each feature in the outline shows one state dot: `--ok` where an approved plan item cites it, `--live` where a run of such an item is active, and none otherwise. A feature with no plan item shows the badge `no plan`, and a feature changed since planned shows `changed`, both from `load_hld_gaps`.
+3. **HLE-FR-RVOZ** Each feature in the outline shows one state dot: `--ok` where an approved plan item cites it, `--live` where a run of such an item is active, and none otherwise. An unplanned feature shows the badge `no plan`, a specified feature the quiet badge `specified`, and a feature changed since planned `changed`, all from `load_hld_gaps`.
 4. **HLE-FR-NYCS** A feature whose text a pending hunk of the file changes shows the badge `N hunks` in the outline. Activating the badge reveals the first such hunk in the document column (per `PCR-prompt-change-review.md`).
-5. **HLE-FR-MJHZ** The outline footer shows one muted legend line for the dots and the count `N features have no plan item`, and the action **Decompose with @<agent>…**, where `<agent>` is the agent that `roles` of `"get factory state"` names for the `planning` slot.
+5. **HLE-FR-MJHZ** The outline footer shows one muted legend line for the dots and the count `N features are not planned` of the unplanned features, and the action **Decompose with @<agent>…**, where `<agent>` is the agent that `roles` of `"get factory state"` names for the `planning` slot.
 6. **HLE-FR-PNUW** Activating a feature in the outline scrolls the document to its line and selects it. Moving the caret into the text of a feature also selects that feature in the outline.
 7. **HLE-FR-ESMW** The outline header holds a **Gaps** filter. While it is on, the outline shows only the features with a `no plan` or `changed` badge, and their capabilities. The HLD line of `FRG-factory-region.md` turns the filter on when it opens the file.
 8. **HLE-FR-ZQZR** While a feature is selected, a **trace band** shows above the editing surface: the breadcrumb `<file> › <capability>`, the feature ID and title, the counts of its roadmap items, change requests, runs, and merged items from `load_hld_trace`, and the count of off-HLD items in the milestones of its roadmap items.
@@ -48,7 +49,7 @@ The HLD editor is the Define stage of the Factory (FA-1, FA-9). An HLD file open
 │ ▸ server/HLD.md (server) 11 │ │ N plan items cite FA-16. After you accept…  │                │
 │ ─────────────────── │ └──────────────────────────────────────────────┘ │                     │
 │ ● planned ● in runs │                                                │                        │
-│ 3 have no plan item │                                                │ [Reply to @architect]  │
+│ 3 are not planned   │                                                │ [Reply to @architect]  │
 │ [Decompose with @planner…]                                           │                        │
 └─────────────────────┴────────────────────────────────────────────────┴────────────────────────┘
 ```

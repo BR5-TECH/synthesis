@@ -1,6 +1,7 @@
 # Export dialog
 
 **Spec code:** `EXD`
+**HLD:** DC-2
 
 ## Intent
 The modal dialog in which the author exports a DOC artifact to a `.pdf` or a `.docx` file, and the **export request card** that brings an agent's export request into it. An author who writes a document in the IDE must give it to people who do not use the IDE. The author reaches the dialog from the action control of the document's Markdown Editor tab, or from the card an agent posted in a conversation (`../tools/RDX-request-document-export-tool.md`). Out of scope: the conversion and the request records (`../core/DXP-document-export.md`), and the action control itself (`ACT-action-control.md`).

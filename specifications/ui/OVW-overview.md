@@ -1,6 +1,7 @@
 # UI overview
 
 **Spec code:** `OVW`
+**HLD:** none
 
 ## Intent
 Defines the scope of the Synthesis v1 UI and the navigation map between its surfaces. 

@@ -1,6 +1,7 @@
 # Create a PR window
 
 **Spec code:** `CPR`
+**HLD:** ST-5
 
 ## Intent
 The one window where the author defines a pull request and submits it to GitHub without leaving the application. Three surfaces open it: a row of the work stream selector, the footer of the Commits panel, and the PRs section of the Git panel. Each surface knows a different thing — a stream knows its own branch and base, the Commits panel knows the branch the author works on — so each opens the window with a **source**: the head branch, the base branch, and the title to start from. Everything after that is the same, so the window is one component with one set of rules rather than one window for each opener. A pull request needs its head branch on GitHub, and an author who submits one has already decided to publish that branch. So when GitHub cannot yet see the head branch, or all of its commits, **Submit** pushes the branch first and then creates the pull request. The window does not stop the author to ask for a push they have already asked for. It commits nothing and pulls nothing: a commit needs a message only the author can write, and a pull changes the author's work. Those states stay blocks that the window names, together with what the author must do about them.

@@ -1,6 +1,7 @@
 # Read decisions tool
 
 **Spec code:** `RDC`
+**HLD:** GR-2
 
 ## Intent
 The read decisions tool lets a graduation agent read what the author decided for its run at the moment it needs it. A turn gets the decision ledger and the delivered steering messages in its structured input when it starts (per `../core/GXD-graduation-execution.md` GXD-FR-BTIN and `../core/RST-run-steering.md` RST-FR-ADRQ). An answer that the author gives while the turn runs, for example to a live escalation, comes after that input. This tool returns the current ledger, so the agent does not ask a question that the author already answered. It changes nothing.

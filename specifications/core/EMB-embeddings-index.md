@@ -1,6 +1,7 @@
 # Embeddings index
 
 **Spec code:** `EMB`
+**HLD:** KN-1
 
 ## Intent
 The optional vector index that improves the ranking of specifications and documents. It keeps embeddings of their chunks in a per-project SQLite store, and it fuses vector ranks with the BM25 ranks of `BMI-bm25-indexing.md` by Reciprocal Rank Fusion. The `search_specifications` and `search_documents` agent tools and the Semantic mode of the universal search bar use this fusion. The vectors of specifications are branch-aware: a root layer from the Git objects of the default branch, plus the difference of the active branch, so a worktree switch embeds only what its branch changed. When embeddings are off or not ready, every search gets the BM25 result, as without this module. Out of scope: BM25 itself, which stays on at all times; embeddings of drafts, notes, skills, and other files; the settings surfaces, which are `../ui/GLS-global-settings.md`'s and `../ui/SET-project-settings.md`'s.

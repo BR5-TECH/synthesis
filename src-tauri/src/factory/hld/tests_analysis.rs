@@ -118,7 +118,7 @@ fn the_gap_analysis_lists_unplanned_changed_off_hld_and_unknown() {
     let st = states(&doc);
     let view = PlanView { document: &doc, states: &st };
     let index = index();
-    let found = gaps(&index, &view, &PlanFacts);
+    let found = gaps(&index, &view, &PlanFacts, &[]);
     assert_eq!(found.unplanned, ["A-3", "A-4"]);
     assert!(found.changed_since_planned.is_empty(), "nothing is recorded");
     assert_eq!(found.off_hld, ["f2", "t4"]);
@@ -134,7 +134,7 @@ fn the_gap_analysis_lists_unplanned_changed_off_hld_and_unknown() {
         (("t2".to_string(), "A-2".to_string()), "old-hash".to_string()),
         (("t3".to_string(), "A-2".to_string()), "old-hash".to_string()),
     ]));
-    let found = gaps(&index, &view, &recorded);
+    let found = gaps(&index, &view, &recorded, &[]);
     assert_eq!(
         found.changed_since_planned,
         [
@@ -155,7 +155,7 @@ fn a_gap_changes_nothing() {
     let st = states(&doc);
     let before = (doc.clone(), st.clone());
     let view = PlanView { document: &doc, states: &st };
-    let _ = gaps(&index(), &view, &PlanFacts);
+    let _ = gaps(&index(), &view, &PlanFacts, &[]);
     let _ = trace(&index(), &view, &PlanFacts, "A-1");
     assert_eq!((doc, st), before);
 }
@@ -165,7 +165,7 @@ fn a_gap_changes_nothing() {
 #[test]
 fn with_no_plan_every_feature_is_unplanned() {
     let doc = FlowDocument::default();
-    let found = gaps(&index(), &PlanView { document: &doc, states: &[] }, &PlanFacts);
+    let found = gaps(&index(), &PlanView { document: &doc, states: &[] }, &PlanFacts, &[]);
     assert_eq!(found.unplanned, ["A-1", "A-2", "A-3", "A-4"]);
     assert!(found.off_hld.is_empty() && found.unknown_citations.is_empty());
 }

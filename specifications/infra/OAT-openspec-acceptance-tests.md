@@ -1,6 +1,7 @@
 # OpenSpec acceptance tests
 
 **Spec code:** `OAT`
+**HLD:** none
 
 ## Intent
 The acceptance suite that runs the production OpenSpec seam against a real OpenSpec CLI and a real agent image. Every other OpenSpec test uses a fake CLI whose answers the tests themselves define, so a change in the CLI's JSON, exit statuses, or status codes stays invisible to them. This suite reads what the real CLI answers on a project that `openspec init` made, through the same code the application runs, and fails when the application reads it differently from what its specifications say. It also builds the Claude Code agent image and runs the production image probe against it. The suite runs on a developer machine by hand, through the task file, and never in the pull-request pipeline.

@@ -226,6 +226,8 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
         propose_prompt_changes::NAME,
         ask_discussion_questions::NAME,
         factory_tools::READ_HLD_FEATURE,
+        factory_tools::LIST_HLD_FEATURES,
+        factory_tools::LIST_SPECIFICATIONS,
         factory_tools::PROPOSE_QUEUE_CHANGE,
     ];
     // The gap kinds of the HLD index (per `HLI-hld-index.md` HLI-FR-KMWT,

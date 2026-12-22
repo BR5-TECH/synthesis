@@ -1,6 +1,7 @@
 # MCP server connections
 
 **Spec code:** `MCS`
+**HLD:** KN-5
 
 ## Intent
 A project can connect to **MCP servers** (Model Context Protocol), so that the agents in its conversations can use tools that live outside the application: an issue tracker, a database, a documentation index, an internal service. The author configures each server one time for the project, and every conversation agent of that project can then use its tools (per `../ai/CVL-conversation-loop.md` CVL-FR-TJZI). This module owns the server records, the secrets they need, the trust a local command needs before it runs, the OAuth sign-in a remote server can ask for, and the live connection to each server. A **team server** record is part of the project and is committed, so a team shares one list of servers. Not every collaborator has access to each team server, or wants to use it, so each team server has a switch on each computer that turns it on or off there alone. A **personal server** is a server that one author adds for themselves. It is never committed and never shared: it serves one project on this computer, or every project on this computer. A secret, a trust decision, a switch, a personal server, and a sign-in are facts of one machine, so they are never committed. Out of scope: MCP for the agentic CLIs of graduation (`../infra/CCP-claude-code-cli-protocol.md`, `../infra/CDX-codex-cli-protocol.md`), and the MCP resources, prompts, sampling, and elicitation features. This module uses the tools feature of MCP alone.

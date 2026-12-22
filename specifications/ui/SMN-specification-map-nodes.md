@@ -1,6 +1,7 @@
 # Specification map nodes
 
 **Spec code:** `SMN`
+**HLD:** DL-4
 
 ## Intent
 Every node of the specification map shows what it is, what it is for, and how complete it is, at the size its detail level allows. This spec owns the geometry and content of root cards, branch boxes, leaf-group boxes, and spec chips on the canvas of `SMZ-specification-map-zoom.md`, the completeness roll-ups and colours, selection and hover styles, the **gaps only** filter, and the hover card. The node vocabulary is the one of `SMP-specification-map.md` SMP-FR-FEJV.

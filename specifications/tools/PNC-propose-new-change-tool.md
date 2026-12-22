@@ -1,6 +1,7 @@
 # Propose new change tool
 
 **Spec code:** `PNC`
+**HLD:** OS-4
 
 ## Intent
 The tool an agent uses when the OpenSpec change under discussion is too big and the author has decided to **split** it: to move parts of it into two or more new changes on the same work stream. Each call proposes **one new change**: its name, every file of its folder, its position N, and the total M of new changes that the agent expects at that time. The proposal is recorded beside the original change and posted into the conversation as one comment of the agent, and the author accepts, rejects, or discusses it on its card (per `../core/NCP-new-change-proposals.md`). It is `PND-propose-new-draft-tool.md` for a change: nothing is created until the author accepts, the agent opens the next proposal only after the author decided the open one, and only the author ends the split. Out of scope: deciding a proposal, which is the author's or `DCE-decide-change-edits-tool.md`'s on the author's instruction; trimming the original change, which `PCE-propose-change-edits-tool.md` does; and ending the split.

@@ -1,6 +1,7 @@
 # Editor page width
 
 **Spec code:** `EPW`
+**HLD:** WS-4
 
 ## Intent
 The page width is the largest width of the text on the document page (`EDT-editor.md` EDT-FR-63). One width does not suit every screen: on a wide laptop or monitor, a narrow page leaves most of the tab empty. The author sets the width with a small ruler at the bottom of the document column, as in a word processor, or in the Documents section of Settings. One width applies to every document page in every project window, and it stays after a restart. Out of scope: the ruler sets no margin, indent, or tab stop, and the width is not kept per file.

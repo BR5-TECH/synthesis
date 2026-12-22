@@ -1,6 +1,7 @@
 # Work queue
 
 **Spec code:** `WQU`
+**HLD:** FA-13, FA-15
 
 ## Intent
 The work queue is the view of the delivery plan on the Dashboard (FA-13). It shows the features, tasks, and defects of one milestone in compact lanes, in the order that dependency edges and then priority set, with the state of each task. It also shows the ad-hoc items that the author added with no plan item. The author reads what runs, what waits, and on what. A feature that GitHub reports as done is not work: the queue counts it, and shows it only on request. The author also moves an item, adds an edge, or changes a priority, and sees the effect of the move before confirming it. The queue is a view of the plan, not a second list: each change goes to the plan through the Factory, and a stale change is refused. Out of scope: the full Flow graph, which the Map tab shows, and the phone lanes.

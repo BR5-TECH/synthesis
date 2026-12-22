@@ -1,12 +1,14 @@
 # Main branch write confirmation
 
 **Spec code:** `MBW`
+**HLD:** ST-6
 
 ## Intent
-The application writes to a main branch only when the author says so. A main branch is the default branch of the repository or a branch that GitHub protects (per `../core/GTC-git.md` GTC-FR-TTSV). Work on a large project goes to a branch and reaches main through a pull request, so a write to main is a decision, not a side effect of editing or of a run. For the first change of a file of the code branch, the author first chooses where the change goes (per `EDR-edit-redirect.md`). The confirmation of this surface shows only when the author chooses to write the branch directly. This surface asks for that decision once per branch and session, at the moment the author asks for a write and before anything is written. It never shows at a read: the author opens and reads drafts and artifacts on a main branch with no warning and no block. It never interrupts an autosave or a background commit. A branch that GitHub protects gets the same confirmation, with a line that GitHub may refuse a push. The author owns that choice, so the surface does not block the write. Out of scope: which branch is a main branch and how protection is read, which `../core/GTC-git.md` owns; the refusals of each write operation, which their own modules own; the pull of a branch, a rollback, and a discard, which never ask for the confirmation.
+The application writes to a main branch only when the author says so. A main branch is the default branch of the repository or a branch that GitHub protects (per `../core/GTC-git.md` GTC-FR-TTSV). Work on a large project goes to a branch and reaches main through a pull request, so a write to main is a decision, not a side effect of editing or of a run. For the first change of a file of the code branch, the author first chooses where the change goes (per `EDR-edit-redirect.md`). The confirmation of this surface shows only when the author chooses to write the branch directly. This surface asks for that decision once per branch and session, at the moment the author asks for a write and before anything is written. It never shows at a read: the author opens and reads drafts and artifacts on a main branch with no warning and no block. It never interrupts an autosave or a background commit. It never shows for a write that reaches only the `synthesis` branch, such as a write of a draft, because that write changes no main branch. A branch that GitHub protects gets the same confirmation, with a line that GitHub may refuse a push. The author owns that choice, so the surface does not block the write. Out of scope: which branch is a main branch and how protection is read, which `../core/GTC-git.md` owns; the refusals of each write operation, which their own modules own; the pull of a branch, a rollback, and a discard, which never ask for the confirmation.
 
 ## Functional requirements
-1. **MBW-FR-DBGA** The confirmation shows before a write that the author asks for: **+ Change** (per `DRP-drafts-panel.md` DRP-FR-MKCP), the first direct change of a file in an editor (per `EDT-editor.md` EDT-FR-QXEK), the accept of a change proposal (per `PCR-prompt-change-review.md` PCR-FR-AXPW), the creation, rename, or deletion of a draft or an artifact, a commit, a push, a proof of delivery (per `../core/POD-proof-of-delivery.md` POD-FR-DSXH), and the start of a direct run.
+1. **MBW-FR-DBGA** The confirmation shows before a write that the author asks for: the first direct change of a file in an editor (per `EDT-editor.md` EDT-FR-QXEK), the accept of a change proposal for a file of the code branch (per `PCR-prompt-change-review.md` PCR-FR-AXPW), the creation, copy, rename, or deletion of an artifact, a commit, a push, a proof of delivery (per `../core/POD-proof-of-delivery.md` POD-FR-DSXH), and the start of a direct run.
+1. **MBW-FR-QWNS** A write into the synthesis root (per `../core/SBS-synthesis-branch-storage.md` SBS-FR-NDTZ) reads no guard and shows no confirmation. This covers each action on a draft or a drafts folder, the accept of a change to a draft, the accept of a proposed new draft, an edit of a draft prompt, and an edit of the draft template.
 2. **MBW-FR-NKWT** At the first change of a file of the code branch on a main branch, the choice dialog of `EDR-edit-redirect.md` EDR-FR-JZVG shows before any confirmation. **Write to `<branch>`** leads to the confirmation of MBW-FR-RMCO. A stream choice shows no confirmation.
 3. **MBW-FR-FNDJ** A redirected save writes the working copy of a stream and no main branch, so it needs no confirmation (per `../core/ERS-edit-redirect-session.md` ERS-FR-ZQIO).
 2. **MBW-FR-KDCM** The confirmation never shows at an autosave, a draft-event commit, or any other write that the author did not ask for at that moment. A run that started past the confirmation makes its later writes with no confirmation (per `../core/GRD-graduation.md` GRD-FR-MOWZ).
@@ -33,8 +35,8 @@ The application writes to a main branch only when the author says so. A main bra
 ```
 ┌ Write to main? ────────────────────────────────────┐
 │ main is the default branch of this repository.     │
-│ You asked to create a change. The change is        │
-│ committed to main.                                 │
+│ You asked to create an artifact. The artifact is   │
+│ written to main.                                   │
 │                                                    │
 │ ⓘ The branch protection could not be read:         │
 │   GitHub unreachable.            [ Check again ]   │

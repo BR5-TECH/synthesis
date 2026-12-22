@@ -1,6 +1,7 @@
 # Delivery source
 
 **Spec code:** `DSR`
+**HLD:** FA-12, DL-1
 
 ## Intent
 The backend that decides where the project's one delivery plan lives, and that moves the plan from one home to the other. A project has one **delivery**: the plan of milestones, epics, features, tasks, and defects that the Map tab shows first, where a group of milestones makes a release, (per `../ui/MDL-map-delivery-lens.md`). Exactly one system holds it at a time. This is the **delivery source**: either the GitHub Project selected for the project (per `GPP-github-polling.md`), which `GDP-github-delivery-plan.md` reads and writes, or one Flow file of the project (per `FGV-flow-graph-validation.md`). With one source, no change needs a merge, and the architect, the agents, and the team read the same plan. The module also holds the mapping between GitHub issue Types and plan kinds, and the two moves between sources: publish a Flow file to GitHub, and export the GitHub plan to a Flow file. Out of scope: each request to GitHub, which belongs to `GDP-github-delivery-plan.md`; the per-machine layout and overlay, which belong to `DMS-delivery-machine-state.md`; the state of an item, which belongs to `FDL-flow-delivery.md`; and every Flow file that is not the delivery, which stays an ordinary planning document in a Flow tab.

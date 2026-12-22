@@ -1,6 +1,7 @@
 # Web search tool
 
 **Spec code:** `WST`
+**HLD:** KN-4
 
 ## Intent
 The tool an agent reaches for when the question turns on something outside everything the project holds — a library's current behaviour, a standard as it now reads, a product that did not exist when the model was trained — so that an author working on a draft or on any other artifact is answered from what is true today rather than from what the model last remembers. It is a **provider-native** tool and therefore unlike every other tool in this group: the application implements nothing of it, executes no search, and speaks to no search service. OpenRouter defines the tool the model sees, decides how a query is served, runs the search, and produces the results. What the application contributes is one entry in a request's tool array, added to a conversational turn that OpenRouter carries and to nothing else. Out of scope: reading the whole of a page a result names, which is `WFT-web-fetch-tool.md`'s separate tool; a search client, a crawler, or any other request the application makes for itself; choosing a search engine or bounding a result set, both of which are OpenRouter's own default behaviour rather than anything offered here; every configuration surface, since nothing about this tool is settable, stored, validated, or reported; and every loop but a conversation, since no graduation phase and no other agentic loop attaches it.

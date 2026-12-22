@@ -1,6 +1,7 @@
 # Repository machine storage
 
 **Spec code:** `RMS`
+**HLD:** DR-3
 
 ## Intent
 The per-machine home for the records this application keeps about a **repository** rather than about a checkout of one: the conversation logs of `CMS-comments-storage.md`, the draft statistics logs of `DSS-draft-statistics-storage.md`, the draft publication stores of `DRS-draft-storage.md`, the vector store of `EMB-embeddings-index.md`, the stack record of `GTC-git.md`, the delegation records of `DLG-agent-delegation.md`, and the delivery records of `DMS-delivery-machine-state.md` and `GDP-github-delivery-plan.md`. These records are the application's own account of work, not the author's material, so they stand outside every project worktree and reach Git by no route. The store is selected by the **repository identity**, so all worktrees of one repository read and write one set of records and a change of active worktree selects nothing new. Out of scope: what those logs hold, how they fold, and when they are written, each of which belongs to the module that owns the log; the drafts, the notes, and every other project file, which stay in the synthesis root or the active worktree; and the user-global settings store, which is `GSS-global-settings-storage.md`'s.

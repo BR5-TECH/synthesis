@@ -1,6 +1,7 @@
 # Font enumeration
 
 **Spec code:** `FNT`
+**HLD:** none
 
 ## Intent
 Backend facility that reports which font families the machine has available for rendering text, so the Appearance section of `../ui/GLS-global-settings.md` can offer the author the fonts they actually have rather than a list someone guessed at. It exists because a typographic choice the user cannot see the result of is not a choice: an author who has installed the coding face they read best expects to find it in the picker, and a curated list would never contain it. The report is a read of what the operating system already knows, so it costs nothing beyond the query and reflects the machine as it stands at the moment of the call. Out of scope: this module installs, downloads, validates, previews, and caches nothing across launches, and it holds no opinion about which family a role should use — it reports availability, and every choice, constraint, and fallback belongs to the surface that presents the controls.

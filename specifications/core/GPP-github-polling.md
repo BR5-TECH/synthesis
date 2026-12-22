@@ -1,6 +1,7 @@
 # GitHub polling
 
 **Spec code:** `GPP`
+**HLD:** GH-2
 
 ## Intent
 The backend that finds project work which is ready to start on GitHub and lets the author claim it. It polls the repository that GitHub publication resolves, keeps the open GitHub **Tasks** whose Status in one selected GitHub Project is the configured **Ready status**, and on a claim moves the issue to the configured **In Progress status**, records a pending claim on this machine, and creates an immutable **GitHub-shadow draft** that the existing graduation-start dialog then graduates. It reuses the project's GitHub token and the publication remote resolution, so it adds no token flow and no repository setting. Out of scope: a second publication flow, any edit of an issue's title, body, labels, or comments, closing an issue or setting it to Done, attachments, GitHub Features, and the final completion state, which the project's CI/CD owns.

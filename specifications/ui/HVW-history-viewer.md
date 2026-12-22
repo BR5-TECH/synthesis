@@ -1,6 +1,7 @@
 # History viewer
 
 **Spec code:** `HVW`
+**HLD:** ST-4
 
 ## Intent
 Per-artifact history with two surfaces: a version list in the bottom panel for the active tab's entity, and a read-only detail view as a main-viewport tab for a chosen revision. v1 supports read-only inspection, diff for Markdown artifacts, full read-only render at revision for Flow artifacts (project-time-travel model), and single-click restore-whole-version as a new forward commit.

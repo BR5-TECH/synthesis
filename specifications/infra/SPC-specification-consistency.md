@@ -1,6 +1,7 @@
 # Specification consistency
 
 **Spec code:** `SPC`
+**HLD:** none
 
 ## Intent
 The check that keeps the specification corpus referable. Every requirement in this project is named by identifier from Rust and TypeScript comments, from test names, and from other specifications, and that web of references is the only thing tying the code to the reasons it exists. A reference stops resolving the moment a spec is renamed, an identifier is retired, or a requirement moves to another spec — and because nothing reads those references, the break is silent and permanent. This check reads them. It is what makes the structural rules the `analyst` skill states — one well-formed spec code per spec, codes unique across the corpus, every identifier carrying its own spec's code, every citation resolving — enforceable rather than advisory. Out of scope: judging whether a requirement is well written, whether a test that names a requirement actually verifies it, or whether a citation names the *right* requirement; the check answers only whether the identifier exists. It edits nothing, and it proposes no correction for what it reports.
@@ -14,7 +15,7 @@ tools/spec-check/spec_check.py          the whole implementation, one file
 tools/spec-check/test_spec_check.py     its tests, standard library alone
 ```
 - **Language** — Python 3, standard library alone. It imports no third-party package, has no lock file, and needs no install step, so it runs on a checkout before `pnpm install` and without a Rust toolchain.
-- **Invocation** — `python3 tools/spec-check/spec_check.py [root] [--layers] [--coverage] [--concision]`, where `root` is the repository root and defaults to the working directory. Each flag adds a candidate list that the exit status ignores.
+- **Invocation** — `python3 tools/spec-check/spec_check.py [root] [--layers] [--coverage] [--concision] [--hld]`, where `root` is the repository root and defaults to the working directory. Each flag adds a candidate list that the exit status ignores.
 
 ### The violation classes
 ```text
@@ -28,6 +29,7 @@ unknown-code     a citation carries a code no spec declares
 unknown-id       a citation's code resolves, but that spec defines no such id
 ts-section       a spec carries a Test scenarios heading
 unclosed-fence   a spec opens a fenced block and never closes it
+unknown-hld      the HLD line of a spec names an ID that is not in the HLD
 ```
 
 ### The candidate lists
@@ -38,6 +40,8 @@ fr-uncited       --coverage: no file outside the corpus cites this requirement
 fr-too-long      --concision: a requirement's statement is over 60 words
 why-too-long     --concision: a reason is over 40 words or is more than one sentence
 why-orphaned     --concision: a reason stands under no requirement
+hld-missing      --hld: a spec has no HLD line
+hld-unspecified  --hld: no spec cites this HLD feature
 ```
 
 ### The reserved codes
@@ -76,6 +80,8 @@ ABC   THG
 28. **SPC-FR-VJQT** A spec carrying a test-scenarios heading is a `ts-section` violation naming the file and the line. The heading is matched at any level and in any case, a demoted or title-cased one being the same section under another spelling.
    - *Why:* The requirements are the acceptance criteria and the tests verify them, so a written scenario section states the same thing a third time.
 29. **SPC-FR-QXBM** Given `--coverage`, the check additionally reports every requirement that no file outside `specifications/` cites, as candidates rather than as violations, and the exit status ignores them.
+29. **SPC-FR-XDSR** An ID of the HLD line of a spec (per `../core/HLI-hld-index.md` HLI-FR-WWII) that names no feature of `docs/HLD.md` is an `unknown-hld` violation. A repository with no `docs/HLD.md` has none. A spec with no HLD line is no violation.
+29. **SPC-FR-JSJK** Given `--hld`, the check additionally reports each spec with no HLD line as an `hld-missing` line, and each HLD feature that no spec cites as an `hld-unspecified` line. Both are candidates, and the exit status ignores them.
    - *Why:* A requirement may be stated before it is built, so an uncited one is a list to read rather than a failure.
 30. **SPC-FR-WNZP** Given `--concision`, the check reports every requirement whose statement is over 60 words as an `fr-too-long` candidate, naming the definition's own line. The statement is the whole list item: a definition that wraps onto indented continuation lines is counted whole, and its `*Why:*` sub-bullet is no part of it.
    - *Why:* A requirement past the cap is two requirements, or one requirement with its argument still attached.

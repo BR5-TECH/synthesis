@@ -1,6 +1,7 @@
 # Editor source files
 
 **Spec code:** `ESH`
+**HLD:** WS-4
 
 ## Intent
 What the Editor does with a file that is not a Markdown document. Every file the Editor opens is one of two shapes and the file's **name alone** decides which: a name ending `.md` is a Markdown file and gets the rich document surface, and every other name is a **source file**, edited on one plain-text surface with no rich rendering and no mode to leave. A source file is read as the language it is written in — its tokens carry the colours the filename's extension resolves, or failing that the ones the text itself does — so a Rust file reads as Rust rather than as prose that happens to contain braces. That colouring is a layer over the text and never the text: it takes no keystroke, changes no byte, and gives way to plain text wherever no grammar fits or none arrives in time. This is also how the project's untyped **plain text files** get somewhere to open, so anything the Project panel or search can surface has a tab. Out of scope: the colouring of Markdown, which keeps the presentation it already has on both of its surfaces; any grammar of this project's own, since the schemes are the installed library's and are named by its own identifiers; and every other part of the editing session — the buffer, the undo history, the write schedule, the find panels — which a source file shares unchanged with a Markdown file and which `EDT-editor.md` owns.

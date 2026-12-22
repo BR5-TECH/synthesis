@@ -1,6 +1,7 @@
 # Change request approval
 
 **Spec code:** `CRA`
+**HLD:** FA-4, FA-17
 
 ## Intent
 The tab where the author approves the change requests of one feature (per `docs/HLD.md` FA-4). A planning agent splits an approved feature into tasks, and each task is a change request: a draft, or an OpenSpec change when OpenSpec mode is on. No run starts without an approved change request, so this tab is the gate between Plan and Build. The planning agent first writes a change request as a draft of the feature, and the author refines it with the agent in its draft tab. The author then publishes it, which makes it a task of the feature in the plan. The tab shows the change requests of the feature in one list, the dependency edges and the overlaps between them, and the full text of the selected change request, with the agents that will implement and review it. The planning agent discusses and proposes in the docked Factory discussion (per `FFL-factory-floor.md`), and only the author approves. Out of scope: the text editor of a draft or an OpenSpec change, which stays the one of `NAW-new-artifact.md` and `OCW-openspec-change-workspace.md`; the start of a run, which is `BTD-batch-decision.md`'s.

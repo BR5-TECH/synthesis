@@ -1,6 +1,7 @@
 # Edit redirect session
 
 **Spec code:** `ERS`
+**HLD:** ST-6
 
 ## Intent
 The backend of the protected-branch edit redirect. The author may edit a file of the code branch (a spec, an OpenSpec change, a source file) while the active branch is protected or is a main branch. The application then sends the edit to a work stream instead of the branch. This module keeps the author's choice for the open project in memory, resolves the stream the choice names, and writes a redirected save into the stream's working copy and onto the stream branch. The active branch and the active worktree never change. Drafts and notes live on the `synthesis` branch and are never redirected. Out of scope: the choice dialog and the tab (`../ui/EDR-edit-redirect.md`), the confirmation of a direct write (`../ui/MBW-main-branch-write.md`), and the storage of a stream (`WKS-work-streams.md`).

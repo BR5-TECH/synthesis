@@ -1,6 +1,7 @@
 # Web fetch tool
 
 **Spec code:** `WFT`
+**HLD:** KN-4
 
 ## Intent
 The tool an agent reaches for when it already knows the address of something on the web and needs what that address actually holds — the page a search result named, the document an author linked in a comment, the release notes a draft refers to — so that an answer rests on the text of the source rather than on a snippet about it. It is a **provider-native** tool and therefore unlike every other tool in this group: the application implements nothing of it, opens no connection, and parses no document. OpenRouter defines the tool the model sees, retrieves the address, extracts the text of a page or of a PDF, and returns it. What the application contributes is one entry in a request's tool array, added to a conversational turn that OpenRouter carries and to nothing else. Out of scope: finding an address in the first place, which is `WST-web-search-tool.md`'s separate tool; an HTTP client, a browser, a PDF reader, or any other request the application makes for itself; bounding, converting, or cleaning what comes back, all of which are the provider's; every configuration surface, since nothing about this tool is settable, stored, validated, or reported; and every loop but a conversation, since no graduation phase and no other agentic loop attaches it.

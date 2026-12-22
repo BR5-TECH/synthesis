@@ -14,7 +14,9 @@ The tab where the author follows the runs of the Factory and decides what happen
 6. **FRT-FR-MZIA** Selecting a rail row shows that run in the main column. The rail and the tab re-read on `"factory changed"`, `"graduation queue changed"`, and `"graduation run changed"`.
 7. **FRT-FR-GMSZ** The main column's header names the task's title, its HLD citation, its id, and its task branch, and holds **Pause**, **Restart**, and **Discard** for the run.
 8. **FRT-FR-AYNV** **Pause** invokes `pause_graduation_run`, and **Discard** invokes `discard_graduation_run` after the confirmation of `GRU-graduation-runs.md`.
-9. **FRT-FR-LVGG** **Restart** starts a new run of the same task on its task branch through `"start factory runs (item_ids, hold)"`, after a confirmation that says the branch stays and the change request stays the same.
+9. **FRT-FR-LVGG** **Restart** starts a new run of the same task on its task branch through `"restart factory item (item_id)"`, after a confirmation. The confirmation says that the branch with its work and the change request stay, and that the current run is discarded where it is not `completed` and not `discarded`.
+9. **FRT-FR-WPNA** A restart that is refused after the discard says that the earlier run is discarded.
+9. **FRT-FR-IJQX** **Restart** is disabled, with its reason, where the status of the task is not `ready`, `running`, `awaiting_author`, or `failed`.
 10. **FRT-FR-KFTA** The run region of the tab holds the pass strip of `RTL-run-timeline.md`. The tab gives it a **Merge** box as its end (RTL-FR-FDNN), which reads `no pull request yet`, `pull request open`, `pull request merged`, or `pull request closed`. Where the task waits for its merge, the box opens the merge decision (per `MGD-merge-decision.md`). The tab draws no strip of its own.
 11. **FRT-FR-LNLO** A run in `awaiting_author` with an escalation, and a run that holds an open tool-form escalation (per `GRU-graduation-runs.md` GRU-FR-TWVA), renders the answering surface of `GEA-graduation-escalation-answering.md` in the run timeline, at the step that asked (per `RTL-run-timeline.md` RTL-FR-HJEI).
 12. **FRT-FR-HBBT** The answering surface carries **Ask @agent**, which shows the docked discussion and posts nothing. The docked discussion then names the question in its "Sees" line (per `FFL-factory-floor.md`).
@@ -59,7 +61,7 @@ The tab where the author follows the runs of the Factory and decides what happen
 ## UI contract boundary
 - **Owned by the UI**: the rail, the Waiting group, the Merge box of the pass strip, the failure view and its wording, the cost-gate banner and its collapsed state, the option transfer from a message to the answering surface, button enablement, and focus.
 - **Delegated to backend (abstract)**:
-  - `"get factory state"`, `"start factory runs (item_ids, hold)"`, `"resume factory"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
+  - `"get factory state"`, `"restart factory item (item_id)"`, `"resume factory"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
   - `"load factory spend (scope)"` and `"set factory limit (scope, limit)"` — owned by `../core/SPL-spend-and-limits.md`.
   - `get_graduation_run`, `get_graduation_capacity`, `pause_graduation_run`, `discard_graduation_run`, `read_graduation_logs`, and the events `"graduation queue changed"` and `"graduation run changed"` — owned by `../core/GRD-graduation.md`, through `GRU-graduation-runs.md`.
   - `answer_graduation_escalation` — owned by `../core/GRD-graduation.md`, through `GEA-graduation-escalation-answering.md`.

@@ -9,14 +9,25 @@ use tauri::{AppHandle, Runtime};
 use crate::factory::error::{ERR_COST_GATE, ERR_PAUSED, ERR_UNKNOWN_ITEM};
 use crate::factory::hld::ChangeRequestRef;
 use crate::factory::FactoryError;
+use crate::graduation::GraduationRunState;
 use crate::logging::LogBuffer;
 
 use super::effects::FactoryEffects;
 use super::model::{Hold, ItemStatus, Refused, StartResult};
 use super::oplog::Op;
 use super::snapshot::Snapshot;
-use super::status::change_request_of;
-use super::store::{start_lock_for, update};
+use super::status::{change_request_of, latest_run};
+use super::store::{start_lock_for, update, StateFile};
+
+/// FOR-FR-BIPY: the task branch of the record of an item, where it still exists.
+fn kept_branch<R: Runtime>(
+    app: &AppHandle<R>,
+    effects: &dyn FactoryEffects<R>,
+    state: &StateFile,
+    item_id: &str,
+) -> Option<String> {
+    state.task(item_id).and_then(|r| r.stream_id.clone()).filter(|s| effects.stream_exists(app, s))
+}
 
 /// FOR-FR-EHHU, FOR-FR-XJBO, FOR-FR-BIPY: start one `ready` item. The task
 /// branch of its record is used again where it still exists; otherwise a new
@@ -45,10 +56,7 @@ pub fn start_one<R: Runtime>(
     })?;
     let adhoc_change = adhoc.and_then(|a| a.openspec_change.as_deref());
     let current = super::store::load(&snapshot.home)?;
-    let reuse = current
-        .task(item_id)
-        .and_then(|r| r.stream_id.clone())
-        .filter(|s| effects.stream_exists(app, s));
+    let reuse = kept_branch(app, effects, &current, item_id);
     let stream_id = match reuse {
         Some(stream_id) => stream_id,
         None => {
@@ -84,13 +92,30 @@ pub fn start_one<R: Runtime>(
 
 /// FOR-FR-OEMA: why an item does not start now, or `None` where it starts.
 fn refusal_of(snapshot: &Snapshot, item_id: &str) -> Option<String> {
+    refusal_unless(snapshot, item_id, |status| status == ItemStatus::Ready)
+}
+
+/// FOR-FR-EMCT: whether an item of this status can be restarted. The work of a
+/// completed run stands, so its item is not.
+fn restartable(status: ItemStatus) -> bool {
+    use ItemStatus as S;
+    matches!(status, S::Ready | S::Running | S::AwaitingAuthor | S::Failed)
+}
+
+/// FOR-FR-OEMA, FOR-FR-EMCT: the reason that keeps an item from a start: the
+/// pause, a status that `startable` does not take, or the cost gate.
+fn refusal_unless(
+    snapshot: &Snapshot,
+    item_id: &str,
+    startable: impl Fn(ItemStatus) -> bool,
+) -> Option<String> {
     if snapshot.store.pause.is_some() {
         return Some(ERR_PAUSED.to_string());
     }
     let Some(status) = snapshot.view.status(item_id) else {
         return Some(ERR_UNKNOWN_ITEM.to_string());
     };
-    if status != ItemStatus::Ready {
+    if !startable(status) {
         return Some(status.as_str().to_string());
     }
     if snapshot.gated.contains(item_id) {
@@ -117,6 +142,14 @@ fn start_in_order<R: Runtime>(
     let rank = |id: &str| snapshot.view.order.iter().position(|o| o == id).unwrap_or(usize::MAX);
     ordered.sort_by_key(|id| rank(id));
     ordered.dedup();
+    // FOR-FR-GKWB: one refresh of the base for all the branches of this start.
+    let makes_branch = |id: &str| {
+        refusal_of(snapshot, id).is_none()
+            && kept_branch(op.app, effects, &snapshot.store, id).is_none()
+    };
+    if ordered.iter().any(|id| makes_branch(id)) {
+        effects.refresh_base(op.app);
+    }
     for id in ordered {
         if let Some(reason) = refusal_of(snapshot, id) {
             result.refused.push(Refused { item_id: id.clone(), reason });
@@ -193,6 +226,44 @@ pub fn start_factory_runs_impl<R: Runtime>(
         "refused" => result.refused.len(),
     });
     Ok(result)
+}
+
+/// FOR-FR-EMCT, FOR-FR-AQZL: `restart_factory_item(item_id)`. The start lock is
+/// held over the discard and the start, so the orchestrator does not start the
+/// item in between. Answers the new run id.
+pub fn restart_item_impl<R: Runtime>(
+    app: &AppHandle<R>,
+    buffer: &'static LogBuffer,
+    effects: &dyn FactoryEffects<R>,
+    item_id: &str,
+) -> Result<String, FactoryError> {
+    let op = Op::start(app, buffer, "restart_factory_item");
+    let run = || {
+        let home = super::store::home(app)?;
+        let lock = start_lock_for(&home.project_key);
+        let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
+        let snapshot = Snapshot::take(app, effects)?;
+        if let Some(reason) = refusal_unless(&snapshot, item_id, restartable) {
+            return Err(FactoryError::passed_on(&reason));
+        }
+        if kept_branch(app, effects, &snapshot.store, item_id).is_none() {
+            effects.refresh_base(app);
+        }
+        let old = latest_run(&snapshot.store, item_id, &snapshot.runs)
+            .filter(|(_, run)| {
+                !matches!(run.state, GraduationRunState::Completed | GraduationRunState::Discarded)
+            })
+            .map(|(id, _)| id.to_string());
+        if let Some(run_id) = &old {
+            effects.discard_run(app, run_id)?;
+        }
+        start_one(app, effects, &snapshot, item_id).map(|run_id| (run_id, old.is_some()))
+    };
+    let (run_id, discarded) = run().map_err(|e| op.refuse(e))?;
+    op.done(crate::log_fields! {
+        "item_id" => item_id, "run_id" => &run_id, "discarded" => discarded
+    });
+    Ok(run_id)
 }
 
 /// FOR-FR-KOML, FOR-FR-RGWB: start what the orchestrator starts by itself:

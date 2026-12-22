@@ -61,6 +61,10 @@ export const setFactoryAutonomy = (scope: FactoryAutonomyScope, level: FactoryLe
 export const startFactoryRuns = (itemIds: string[], hold: FactoryHold[]) =>
   invoke<StartResult>("start_factory_runs", { itemIds, hold });
 
+/** FOR-FR-EMCT: start a new run of a task on its task branch, in place of its current run. */
+export const restartFactoryItem = (itemId: string): Promise<{ runId: string }> =>
+  invoke<{ runId: string }>("restart_factory_item", { itemId });
+
 /** FOR-FR-QJMR: `"pause factory (reason)"`. */
 export const pauseFactory = (reason: FactoryPauseReason) =>
   invoke<FactoryState>("pause_factory", { reason });

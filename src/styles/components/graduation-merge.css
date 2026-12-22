@@ -145,6 +145,8 @@
 }
 .graduation__composer-field[aria-invalid="true"] { border-color: var(--danger); }
 .graduation__composer-refusal { margin: 0; color: var(--danger); overflow-wrap: anywhere; }
+/* RSG-FR-MOJT: what a message to a CLI turn waits for. */
+.graduation__composer-hint { margin: 0; }
 .graduation__composer-actions {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
   gap: var(--sp-2);

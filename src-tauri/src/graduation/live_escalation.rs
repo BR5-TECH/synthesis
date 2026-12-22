@@ -574,6 +574,44 @@ impl<R: tauri::Runtime> AuthorDesk for GraduationAuthorDesk<R> {
         })
     }
 
+    fn read_messages(&self) -> Vec<crate::tools::author_tools::AuthorMessage> {
+        use crate::tools::agent_exec::{SteeringInbox, SteeringMode};
+        let inbox = super::steering::GraduationSteeringInbox {
+            app: self.app.clone(),
+            run_id: self.run_id.clone(),
+        };
+        // RAM-FR-XCUS / RAM-FR-HVHK: the interrupt entries first, then the
+        // after-step ones, each delivered as it is read.
+        let mut messages = Vec::new();
+        while let Some(message) = inbox.take(true) {
+            messages.push(crate::tools::author_tools::AuthorMessage {
+                id: message.id,
+                text: message.text,
+                mode: match message.mode {
+                    SteeringMode::Interrupt => "interrupt",
+                    SteeringMode::AfterStep => "after_step",
+                },
+            });
+        }
+        // RAM-FR-HFPG: the count alone, never a text.
+        logging::log_info(
+            &self.app,
+            &BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "graduation agent read the author's messages",
+            log_fields! {
+                "run_id" => self.run_id.clone(),
+                "tool" => "read_author_messages",
+                "delivered" => messages.len() as i64,
+            },
+        );
+        messages
+    }
+
+    fn messages_waiting(&self) -> usize {
+        super::steering::queued_count(&self.run_id)
+    }
+
     fn refused(&self, tool: &str) {
         logging::log_warn(
             &self.app,

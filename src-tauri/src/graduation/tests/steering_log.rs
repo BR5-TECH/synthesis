@@ -171,6 +171,7 @@ fn a_live_protocol_turn_keeps_a_steering_log() {
                 turn_kind: "review".into(),
                 backend: LiveBackend::Cli { vendor: "claude_code".into() },
                 steerable: false,
+                delivery: Default::default(),
             },
         );
         seen.lock().unwrap().review_refusal =

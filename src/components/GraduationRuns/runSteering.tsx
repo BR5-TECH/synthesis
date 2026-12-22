@@ -289,7 +289,9 @@ export function RunSteering({ run, onAnswered }: RunSteeringProps) {
       ) : null}
       {/* RSG-FR-CHUQ / RSG-FR-XAEI: the composer of a steerable turn, or the
           line of a CLI turn in its place. */}
-      {live?.steerable ? <SteerComposer runId={run.id} onSent={onAnswered} /> : null}
+      {live?.steerable ? (
+        <SteerComposer runId={run.id} onSent={onAnswered} delivery={live.delivery ?? "prompt"} />
+      ) : null}
       {live && !live.steerable && live.backend.kind === "cli" ? <CliSteeringLine /> : null}
       <PendingSteeringRows
         runId={run.id}

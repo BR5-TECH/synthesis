@@ -570,7 +570,9 @@ fn a_codex_run_escalates_resumes_its_thread_on_the_answer_and_graduates() {
     assert_eq!(
         replies[1],
         serde_json::json!({
-            "revision": 0, "plan_change": null, "milestones": [], "now": null
+            "revision": 0, "plan_change": null, "milestones": [], "now": null,
+            // RAM-FR-QBZZ: the launch has an author desk.
+            "author_messages_waiting": 0
         })
     );
     assert_eq!(replies[0]["milestones"][0]["title"], "Write the panel");

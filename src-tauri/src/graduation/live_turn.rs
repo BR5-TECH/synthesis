@@ -39,8 +39,35 @@ pub enum LiveBackend {
 pub struct LiveTurn {
     pub turn_kind: String,
     pub backend: LiveBackend,
-    /// RST: true for a protocol agent backend.
+    /// RST / GXD-FR-IOWL: true for a protocol agent backend, and for a CLI
+    /// turn whose dispatch carries an author desk.
     pub steerable: bool,
+    /// GXD-FR-IOWL: how a steering message reaches the agent.
+    #[serde(default)]
+    pub delivery: SteeringDelivery,
+}
+
+/// GXD-FR-IOWL: `prompt` for a protocol agent backend, which takes a new
+/// prompt, and `on_read` for a CLI, whose agent reads the messages with
+/// `read_author_messages` (RST-FR-PPUU).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SteeringDelivery {
+    #[default]
+    Prompt,
+    OnRead,
+}
+
+impl LiveTurn {
+    /// GXD-FR-IOWL / RST-FR-PPUU: a CLI turn with the author tools is
+    /// steerable, and its messages are delivered when the agent reads them.
+    pub fn with_author_desk(mut self) -> Self {
+        if matches!(self.backend, LiveBackend::Cli { .. }) {
+            self.steerable = true;
+            self.delivery = SteeringDelivery::OnRead;
+        }
+        self
+    }
 }
 
 /// GXD-FR-PQRM: one option of a pending permission.
@@ -318,5 +345,10 @@ pub fn live_turn_for<R: tauri::Runtime>(
         }
     };
     let steerable = matches!(backend, LiveBackend::Protocol { .. });
-    Some(LiveTurn { turn_kind: turn_kind.as_str().to_string(), backend, steerable })
+    Some(LiveTurn {
+        turn_kind: turn_kind.as_str().to_string(),
+        backend,
+        steerable,
+        delivery: SteeringDelivery::Prompt,
+    })
 }

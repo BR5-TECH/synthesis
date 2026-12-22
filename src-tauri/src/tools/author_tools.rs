@@ -30,6 +30,22 @@ use crate::tools::milestone_tool::MilestoneTools;
 pub const ESCALATE_TOOL: &str = "escalate_to_user";
 /// RDC-FR-CQJV: the name of the read decisions tool.
 pub const READ_DECISIONS_TOOL: &str = "read_decisions";
+/// RAM-FR-AYMX: the name of the read author messages tool.
+pub const READ_MESSAGES_TOOL: &str = "read_author_messages";
+/// RAM contract surface: the description of `read_author_messages`.
+pub const READ_MESSAGES_DESCRIPTION: &str = "Read the messages that the author sent to you while your turn runs. Every answer of a synthesis tool says in author_messages_waiting how many messages wait. When it is more than 0, read them, and follow them before you continue: they come from the author and can change your task. A message with the mode interrupt asks you to stop what you do now and change course.";
+/// RAM-FR-QBZZ: the field of every object answer that counts the messages.
+pub const MESSAGES_WAITING_FIELD: &str = "author_messages_waiting";
+
+/// RAM contract surface: one message of the author.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct AuthorMessage {
+    pub id: String,
+    pub text: String,
+    /// `interrupt` or `after_step`.
+    pub mode: &'static str,
+}
+
 /// NAT-FR-NERY: the name of the notify author tool.
 pub const NOTIFY_TOOL: &str = "notify_author";
 /// PFU-FR-WDYB: the name of the propose follow-up tool.
@@ -197,6 +213,13 @@ pub trait AuthorDesk: Send + Sync {
 
     /// PFU-FR-CIBH: record one follow-up. `Err` holds the refusal text.
     fn propose_follow_up(&self, follow_up: FollowUpArgs) -> Result<String, String>;
+
+    /// RAM-FR-XCUS / RAM-FR-HVHK: the queued messages of the author, which
+    /// are delivered by this read.
+    fn read_messages(&self) -> Vec<AuthorMessage>;
+
+    /// RAM-FR-QBZZ: how many messages of the author wait now.
+    fn messages_waiting(&self) -> usize;
 
     /// RDC-FR-PJGB / ESU-FR-JNMP: a call was refused before it reached the
     /// desk. The desk logs it with the run id.
@@ -434,6 +457,24 @@ pub fn escalation_answer(end: EscalationEnd) -> ToolAnswer {
     }
 }
 
+/// RAM-FR-XDDL, RAM-FR-XCUS, RAM-FR-QNOJ: the queued messages, delivered by
+/// this call, at once.
+fn read_messages(desk: &Arc<dyn AuthorDesk>, arguments: Value) -> ToolAnswer {
+    let empty =
+        arguments.as_object().is_some_and(|object| object.is_empty()) || arguments.is_null();
+    if !empty {
+        desk.refused(READ_MESSAGES_TOOL);
+        let field = arguments
+            .as_object()
+            .and_then(|object| object.keys().next().cloned())
+            .unwrap_or_else(|| "arguments".to_string());
+        return ToolAnswer::Refused(format!(
+            "read_author_messages takes no argument, and the call gave `{field}`. Call it with an empty object."
+        ));
+    }
+    ToolAnswer::Data(json!({ "messages": desk.read_messages() }))
+}
+
 /// NAT-FR-BZUF, PFU-FR-CIBH: the answer `{ id }` of a recorded entry, at
 /// once. A refusal of the arguments is logged by the desk; a refusal of the
 /// desk reaches the agent as it is.
@@ -543,6 +584,11 @@ impl ServedTools for LaunchTools {
                 },
             }));
             definitions.push(json!({
+                "name": READ_MESSAGES_TOOL,
+                "description": READ_MESSAGES_DESCRIPTION,
+                "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+            }));
+            definitions.push(json!({
                 "name": READ_DECISIONS_TOOL,
                 "description": READ_DECISIONS_DESCRIPTION,
                 "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
@@ -552,9 +598,36 @@ impl ServedTools for LaunchTools {
     }
 
     fn call(&self, name: &str, arguments: Value) -> Option<ToolCall> {
+        let call = self.answer_call(name, arguments)?;
+        // RAM-FR-QBZZ: every object answer says how many messages wait.
+        let Some(desk) = self.desk.clone() else { return Some(call) };
+        Some(match call {
+            ToolCall::Ready(answer) => ToolCall::Ready(with_waiting(answer, desk.as_ref())),
+            ToolCall::Waiting(wait) => {
+                ToolCall::Waiting(Box::pin(async move { with_waiting(wait.await, desk.as_ref()) }))
+            }
+        })
+    }
+}
+
+/// RAM-FR-QBZZ: the answer with the count of waiting messages, where its data
+/// is a JSON object.
+fn with_waiting(answer: ToolAnswer, desk: &dyn AuthorDesk) -> ToolAnswer {
+    match answer {
+        ToolAnswer::Data(Value::Object(mut object)) => {
+            object.insert(MESSAGES_WAITING_FIELD.into(), Value::from(desk.messages_waiting()));
+            ToolAnswer::Data(Value::Object(object))
+        }
+        other => other,
+    }
+}
+
+impl LaunchTools {
+    fn answer_call(&self, name: &str, arguments: Value) -> Option<ToolCall> {
         match (name, self.desk.as_ref()) {
             (ESCALATE_TOOL, Some(desk)) => Some(self.escalate(desk, arguments)),
             (READ_DECISIONS_TOOL, Some(desk)) => Some(self.read_decisions(desk, arguments).into()),
+            (READ_MESSAGES_TOOL, Some(desk)) => Some(read_messages(desk, arguments).into()),
             (NOTIFY_TOOL, Some(desk)) => Some(recorded(
                 desk,
                 NOTIFY_TOOL,

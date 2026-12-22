@@ -288,6 +288,43 @@ describe("a live CLI turn (RSG-FR-XAEI)", () => {
   });
 });
 
+describe("a CLI turn whose agent reads the messages (RSG-FR-MOJT)", () => {
+  const onRead: LiveTurn = { ...cliTurn, steerable: true, delivery: "on_read" };
+
+  it("RSG-FR-MOJT, RSG-FR-XAEI: the composer shows one Send button, the hint, and no muted CLI line", () => {
+    render(<RunSteering run={live({ liveTurn: onRead })} onAnswered={() => {}} />);
+    expect(screen.getByRole("textbox", { name: "Message to the agent" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Send/ })).toHaveClass("btn--primary");
+    expect(screen.queryByRole("button", { name: /Send now/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Send after current step/ })).toBeNull();
+    expect(screen.getByTestId("graduation-steer-on-read")).toHaveTextContent(
+      "The agent reads the message at its next tool call.",
+    );
+    expect(screen.queryByTestId("graduation-steering-cli")).toBeNull();
+  });
+
+  it("RSG-FR-MOJT: Send and Ctrl+Enter send the mode after_step", async () => {
+    render(<RunSteering run={live({ liveTurn: onRead })} onAnswered={() => {}} />);
+    const field = screen.getByRole("textbox", { name: "Message to the agent" });
+    await userEvent.type(field, "Use the new parser");
+    fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+    await waitFor(() => expect(steerCalls()).toHaveLength(1));
+    expect(steerCalls()[0][1]).toMatchObject({ mode: "after_step" });
+    await waitFor(() => expect(field).toHaveValue(""));
+    await userEvent.type(field, "Then the docs");
+    fireEvent.keyDown(field, { key: "Enter", ctrlKey: true, metaKey: true });
+    await waitFor(() => expect(steerCalls()).toHaveLength(2));
+    expect(steerCalls()[1][1]).toMatchObject({ mode: "after_step" });
+  });
+
+  it("RSG-FR-CHUQ, RSG-FR-MOJT: a protocol turn, and a record with no delivery, keep the two buttons", () => {
+    render(<RunSteering run={live()} onAnswered={() => {}} />);
+    expect(screen.getByRole("button", { name: /Send now/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Send after current step/ })).toBeInTheDocument();
+    expect(screen.queryByTestId("graduation-steer-on-read")).toBeNull();
+  });
+});
+
 describe("the pending rows (RSG-FR-FWUN)", () => {
   const log = [
     entry({ id: "st-1", mode: "after_step", text: "Also cover the empty case\nand the full one" }),

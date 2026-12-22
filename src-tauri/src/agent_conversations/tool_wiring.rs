@@ -256,7 +256,7 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
             roots.owned(),
             origin.clone(),
             author.clone(),
-            Arc::clone(asked),
+            Arc::clone(proposed),
         )));
         tools.push(erase_tool(ftl::PauseFactoryRunsTool::new(
             app.clone(),

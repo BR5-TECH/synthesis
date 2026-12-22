@@ -99,15 +99,15 @@ fn a_draft_row_of_a_feature_discussion_is_a_change_request_of_the_feature() {
     assert_eq!(recorded(&plan), expected, "the floor and a Map thread record nothing");
 }
 
-/// MPR-FR-HNNV, MPR-FR-FKSW, FOR-FR-IHWP: the item of the row decides, on the
-/// `floor` surface too: a feature records the draft, and a task takes it as its
+/// MPR-FR-HNNV, MPR-FR-FKSW, FOR-FR-IHWP: the item of the row decides, and not
+/// the subject `issue-2` of the discussion: a feature records the draft, and a task takes it as its
 /// change request. A task that has one keeps it, and the accept and the draft
 /// stay.
 #[test]
 fn a_draft_row_becomes_a_change_request_of_the_item_that_it_names() {
     use crate::comments::FactorySurface;
     let plan = setup();
-    let origin = factory_discussion(&plan, FactorySurface::Floor);
+    let origin = factory_discussion(&plan, FactorySurface::Feature);
     let named = |key: &str, id: &str| {
         let mut row = draft_row(key, key, "What the system must do.\n");
         let RowFields::NewDraft(fields) = &mut row.fields else { unreachable!() };
@@ -141,4 +141,16 @@ fn a_draft_row_becomes_a_change_request_of_the_item_that_it_names() {
     assert_eq!(linked(), link, "the task keeps its change request");
     assert!(crate::drafts::draft_record(&plan.h.root(), &extra).is_ok());
     assert_eq!(recorded(&plan).len(), 1);
+    for (id, code) in
+        [("issue-3", "not_approvable"), ("issue-1", "not_approvable"), ("issue-99", "unknown_item")]
+    {
+        let refused = crate::factory::orchestrator::ops_publish::attach_change_request(
+            &plan.app(),
+            &crate::logging::BUFFER,
+            &crate::factory::orchestrator::effects::LiveEffects,
+            id,
+            &extra,
+        );
+        assert_eq!(refused.unwrap_err().code, code, "{id}");
+    }
 }

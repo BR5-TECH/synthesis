@@ -66,10 +66,10 @@ fn no_frontend_route_can_put_a_proposal_reference_on_a_comment() {
 }
 
 // CMS-FR-42 / CMS-FR-QVZP / CMS-FR-OIUO / CMS-FR-RWQQ: a stored attachment is
-// one of exactly seventeen kinds, `change_action_request`, `agent_surface`, and
+// one of the listed kinds, `change_action_request`, `agent_surface`, and
 // the two Map kinds among them, and each has its wire kind.
 #[test]
-fn a_stored_attachment_is_one_of_seventeen_kinds() {
+fn a_stored_attachment_is_one_of_the_listed_kinds() {
     const MODEL: &str = include_str!("../model.rs");
     let body = MODEL
         .split_once("pub enum Attachment {")

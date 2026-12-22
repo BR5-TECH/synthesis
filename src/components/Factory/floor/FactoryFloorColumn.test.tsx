@@ -118,6 +118,8 @@ beforeEach(() => {
         return Promise.resolve([structuredClone(thread)]);
       case "list_project_agents":
         return Promise.resolve([projectAgent("foreman", "a1")]);
+      case "resolve_comment_author_identity":
+        return Promise.resolve({ kind: "human", login: "me" });
       case "list_agent_turns":
         return Promise.resolve([]);
       case "preview_queue_change":
@@ -272,18 +274,20 @@ describe("the column of the Factory Floor", () => {
   });
 
   it("FFL-FR-MFIK, FFL-FR-WXOM, FFL-FR-SBBE: a start proposal shows each status, and Review start opens the batch decision with the ready items and starts nothing", async () => {
-    state.items = [item("t2", "task", { status: "ready" }), item("t5", "task", { status: "merged" })];
+    state.items = [item("t2", "task", { status: "ready", hld: ["FA-1"] }), item("t5", "task", { status: "merged", hld: ["FA-2"] })];
     thread.comments.push({ id: "c3", author: AGENT, body: "Both can go.", quotes: [], attachments: [{ kind: "runStartProposal", itemIds: ["t2", "t5"] }], createdAt: AT } as never);
     renderFloor();
     const box = await screen.findByTestId("run-start-card");
     expect(box.closest("[data-comment-id]")).toHaveAttribute("data-comment-id", "c3");
     expect(box).toHaveTextContent("Start 2 change requests");
-    await waitFor(() => expect(box).toHaveTextContent(/· ready.*· merged/));
+    await waitFor(() => expect(box).toHaveTextContent(/FA-1 \S+ · ready.*FA-2 \S+ · merged/));
     await userEvent.click(within(box).getByRole("button", { name: "Review start…" }));
     expect(batchDecisionRequest()?.itemIds).toEqual(["t2"]);
     expect(calls("start_factory_runs")).toEqual([]);
+    await waitFor(() => expect(screen.getByRole("textbox")).toBeEnabled());
     await userEvent.click(within(box).getByRole("button", { name: "Discuss" }));
     await waitFor(() => expect(getDiscussionSession("floor-1").body).toBe("> Start 2 change requests\n\n"));
+    await waitFor(() => expect(screen.getByRole("textbox")).toHaveFocus());
   });
 
   it("FFL-FR-LGYS: a start proposal follows the Factory state, and offers no start while no item is ready", async () => {
@@ -293,6 +297,7 @@ describe("the column of the Factory Floor", () => {
     const box = await screen.findByTestId("run-start-card");
     const review = within(box).getByRole("button", { name: "Review start…" });
     await waitFor(() => expect(review).toBeEnabled());
+    expect(box).toHaveAccessibleName(/^Start proposal: Start (?!1 )\S/);
     state.items = [];
     emit("factory-changed", { revision: "rev-2" });
     expect(await within(box).findByText("No item of this proposal is ready.")).toBeInTheDocument();

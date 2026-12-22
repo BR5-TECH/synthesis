@@ -214,10 +214,12 @@ fn propose_run_start_names_ready_items_and_starts_nothing() {
     let h = decided_project();
     let app = h.handle();
     let fx = FakeEffects::default();
-    let change = crate::factory::hld::ChangeRequestRef::Openspec { change: "c-d1".into() };
-    link_change_request_impl(&app, &BUFFER, &fx, "d1", change).unwrap();
-    let revision = get_state_impl(&app, &BUFFER, &fx).unwrap().plan_revision;
-    approve_impl(&app, &BUFFER, &fx, "d1", &revision).unwrap();
+    for id in ["t1", "d1"] {
+        let change = crate::factory::hld::ChangeRequestRef::Openspec { change: format!("c-{id}") };
+        link_change_request_impl(&app, &BUFFER, &fx, id, change).unwrap();
+        let revision = get_state_impl(&app, &BUFFER, &fx).unwrap().plan_revision;
+        approve_impl(&app, &BUFFER, &fx, id, &revision).unwrap();
+    }
     let before = decided(&h);
     let origin = floor_origin(&h);
     let comments = || {
@@ -230,9 +232,9 @@ fn propose_run_start_names_ready_items_and_starts_nothing() {
         .comments
     };
     let count = comments().len();
-    let asked = Arc::new(AtomicBool::new(false));
+    let proposed = Arc::new(AtomicBool::new(false));
     let tool =
-        ProposeRunStartTool::new(app.clone(), roots(&h), origin.clone(), agent(), asked.clone());
+        ProposeRunStartTool::new(app.clone(), roots(&h), origin.clone(), agent(), proposed.clone());
     let run = |reason: &str, ids: &[&str]| {
         tool.run(args::<ProposeRunStartArgs>(
             serde_json::json!({ "reason": reason, "item_ids": ids, "start": true }),
@@ -253,16 +255,16 @@ fn propose_run_start_names_ready_items_and_starts_nothing() {
         assert!(refused.message.contains(words), "{name}: {}", refused.message);
     }
     assert_eq!(comments().len(), count);
-    assert!(!asked.load(Ordering::SeqCst));
+    assert!(!proposed.load(Ordering::SeqCst));
 
-    let out = run("The defect blocks the release.", &["d1", " d1 "]).unwrap();
-    assert_eq!(out.item_ids, ["d1"]);
-    assert!(asked.load(Ordering::SeqCst));
+    let out = run("The defect blocks the release.", &["d1", "t1", " d1 "]).unwrap();
+    assert_eq!(out.item_ids, ["t1", "d1"], "the queue order");
+    assert!(proposed.load(Ordering::SeqCst));
     let posted = comments();
     assert_eq!(posted.len(), count + 1);
     let card = posted.last().unwrap();
     assert_eq!(card.body, "The defect blocks the release.");
-    let item_ids = vec!["d1".to_string()];
+    let item_ids = vec!["t1".to_string(), "d1".to_string()];
     assert_eq!(card.attachments, [crate::comments::Attachment::RunStartProposal { item_ids }]);
     assert_eq!(decided(&h), before);
 }

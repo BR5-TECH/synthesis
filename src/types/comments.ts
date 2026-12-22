@@ -16,6 +16,7 @@ export { PROMPT_PROPOSAL_ERRORS } from "./promptProposalErrors";
 import type { ChangeProposalReference, ProposalHunkReference, ProposalUpdateCounts } from "./proposalReferences";
 export type { ChangeProposalReference, ProposalHunkReference, ProposalUpdateCounts } from "./proposalReferences";
 import type { ChangeActionRequestReference } from "./changeRuns";
+import type { RunStartProposalReference } from "./factory";
 import type { MapNodeAttachment, MapNodeRef, MapPlanProposalReference } from "./mapPlan";
 import type { FactoryDiscussionTarget } from "./factory";
 export type {
@@ -259,13 +260,6 @@ export interface AttachmentContent {
   filename: string;
   /** Base64 of the stored bytes. */
   data: string;
-}
-
-/** CMS-FR-WRGQ: the `run_start_proposal` attachment of an agent's comment. */
-export interface RunStartProposalReference {
-  kind: "runStartProposal";
-  /** The plan items and the ad-hoc items, in queue order. */
-  itemIds: string[];
 }
 
 /**

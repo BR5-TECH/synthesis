@@ -395,13 +395,24 @@ fn hld_findings_after_a_proposal_on(surface: FactorySurface) -> usize {
     }
     h.write(".synthesis/library.toml", "[assignments.\"docs/HLD.md\"]\ntype = \"doc\"\nscope = \"file\"\n\n[assignments.\"README.md\"]\ntype = \"doc\"\nscope = \"file\"\n");
     let thread = origin(&h, surface);
+    let count = comments_of(&h, &thread).len();
     let other =
         block_on(prompt_tool(&h, thread.clone()).call(hld_change("README.md"))).unwrap_err();
     assert_eq!(other.to_string(), NOT_AN_HLD_FILE);
+    assert_eq!(comments_of(&h, &thread).len(), count, "nothing is recorded");
+    assert!(crate::prompt_proposals::pending_for(&h.root(), "README.md").is_none());
     let out = block_on(prompt_tool(&h, thread.clone()).call(hld_change("docs/HLD.md"))).unwrap();
     assert!(out.proposed);
     assert!(comments_of(&h, &thread).iter().any(|c| c.body.contains("The run built passkeys")));
     let findings = crate::factory::reconcile::list_impl(&h.handle(), &BUFFER).unwrap();
+    let update = serde_json::from_value(serde_json::json!({
+        "path": "docs/HLD.md",
+        "updates": [{ "action": "add", "after_text": "# HLD", "after": "\n\nThe design." }],
+        "rationale": "It needs an introduction. <spoken>I added an introduction.</spoken>",
+    }))
+    .unwrap();
+    let updated = block_on(prompt_tool(&h, thread.clone()).call(update)).unwrap();
+    assert_eq!(updated.proposal_id, out.proposal_id);
     for finding in &findings {
         assert_eq!(finding.proposal_ref.as_ref().unwrap().proposal_id, out.proposal_id);
     }

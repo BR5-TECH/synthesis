@@ -39,9 +39,9 @@ fn names(request: &AgentRequest) -> Vec<String> {
 
 // AGC-FR-05, CVL-FR-HIBK, FDS-FR-FEAD: a floor turn works under the floor
 // prompt. CVL-FR-ETSC, CVL-FR-HDQY, FDS-FR-BCFZ, FTL-FR-OOUJ, CVL-FR-TJZI: it
-// has the gathering tools, `ask_discussion_questions`, the seven Factory tools
-// (the two HLD read tools among them), `read_file`, and `propose_new_change`,
-// and no other proposal tool, no decision tool, and no panel, export, or MCP
+// has the gathering tools, `ask_discussion_questions`, the Factory tools,
+// `read_file`, `propose_new_change`, and `propose_prompt_changes`, and no
+// draft or diagram proposal tool, no decision tool, and no panel, export, or MCP
 // tool.
 // AGC-FR-HFLM, FDS-FR-VZME, CVL-FR-06: its material is the Sees list in
 // `factory_context`, and the prompt describes the tags it gets.
@@ -88,15 +88,13 @@ fn a_floor_turn_uses_the_floor_prompt_tools_and_context() {
     }
 }
 
-// CVL-FR-PWEK, RCN-FR-HQEB: a reconcile turn has `propose_prompt_changes`,
-// under the reconcile prompt.
+// CVL-FR-HIBK, FDS-FR-FEAD: a reconcile turn works under the reconcile prompt.
 #[test]
-fn a_reconcile_turn_can_propose_hld_changes() {
+fn a_reconcile_turn_works_under_the_reconcile_prompt() {
     let h = Harness::new(vec![Ok("ok".into())]);
     let thread = thread_on(&h, FactorySurface::Reconcile, "@arch compare");
     let request = first_request(&h, &thread);
     assert!(request.instructions.contains("You are the **reconcile** agent"));
-    assert!(names(&request).iter().any(|t| t == crate::tools::propose_prompt_changes::NAME));
 }
 
 // AGC-FR-NNBD, FDS-FR-IWBN: a factory comment that addresses no agent starts
@@ -131,4 +129,18 @@ fn a_comment_that_addresses_no_agent_starts_the_slot_turn() {
     assert_eq!(of(&thread.id), 1, "{ended:?}");
     assert_eq!(of(&named.id), 0, "{ended:?}");
     assert!(ended.iter().all(|t| t.nickname == "arch"));
+}
+
+// CVL-FR-YNJS: a factory turn goes on after the twelfth model call, with no
+// plan tool too.
+#[test]
+fn a_factory_turn_goes_on_after_twelve_model_calls() {
+    let mut replies: Vec<Result<ScriptedReply, &'static str>> = (0..12)
+        .map(|_| Ok(ScriptedReply::calls(crate::tools::skill_list::NAME, serde_json::json!({}))))
+        .collect();
+    replies.push(Ok(ScriptedReply::answer(said("Two items wait."))));
+    let h = Harness::scripted(replies);
+    let thread = thread_on(&h, FactorySurface::Floor, "@arch what waits?");
+    first_request(&h, &thread);
+    assert_eq!(h.seam.call_count(), 13);
 }

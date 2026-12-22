@@ -20,7 +20,7 @@ import { identityBlockFor } from "../../../hooks/useComments";
 import { useDiscussions } from "../../../hooks/useDiscussions";
 import { logInfo, logWarn } from "../../../logging";
 import { useProjectAgents } from "../../../state/agentRegistry";
-import { requestPendingFocus } from "../../../state/discussionFocus";
+import { focusDiscussion, requestPendingFocus } from "../../../state/discussionFocus";
 import { setComposerBody } from "../../../state/discussionSession";
 import { useRailSelection, type ColumnKey } from "../../../state/discussionColumn";
 import { factoryErrorCode } from "../../../state/factoryErrors";
@@ -155,8 +155,9 @@ export function FactoryFloorColumn({
   const seedComposer = useCallback(
     (text: string) => {
       setComposerBody(shownThread ?? opening, text);
-      if (shownThread) requestPendingFocus(shownThread, "composer");
       setView("discussion");
+      // The column already shows the thread, so focus it at once; a column that mounts later takes the request.
+      if (shownThread && focusDiscussion(shownThread, "composer") === "closed") requestPendingFocus(shownThread, "composer");
     },
     [shownThread, opening],
   );

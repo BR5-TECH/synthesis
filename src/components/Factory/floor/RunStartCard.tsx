@@ -11,6 +11,7 @@ import { openBatchDecision } from "../../../state/batchDecision";
 import type { FactoryState, FactorySurface } from "../../../types";
 import { TypeChip } from "../../DraftDiscussion/stream/TypeChip";
 import { statusWord } from "../queueModel";
+import { citation } from "../tabs/tabModel";
 
 /** FFL-FR-LGYS: the line of a card with nothing to start. */
 export const NOTHING_READY = "No item of this proposal is ready.";
@@ -26,7 +27,12 @@ export interface RunStartCardProps {
 }
 
 export function RunStartCard({ itemIds, factory, label, surface, onDiscuss }: RunStartCardProps) {
-  const title = itemIds.length === 1 ? `Start ${label(itemIds[0])}` : `Start ${itemIds.length} change requests`;
+  // Two features can each hold a T1, so an item shows with its HLD citation, as in the batch decision.
+  const cited = (id: string) => {
+    const item = factory?.items.find((i) => i.itemId === id);
+    return item ? citation(item, label(id)) : label(id);
+  };
+  const title = itemIds.length === 1 ? `Start ${cited(itemIds[0])}` : `Start ${itemIds.length} change requests`;
   const items = itemIds.map((id) => ({ id, item: factory?.items.find((i) => i.itemId === id) ?? null }));
   const ready = items.filter(({ item }) => item?.status === "ready").map(({ id }) => id);
 
@@ -44,7 +50,7 @@ export function RunStartCard({ itemIds, factory, label, surface, onDiscuss }: Ru
       {factory &&
         items.map(({ id, item }) => (
           <p key={id} className="fac-qp__facts">
-            {label(id)} · {item ? statusWord(item, label) : "not in the plan"}
+            {cited(id)} · {item ? statusWord(item, cited) : "not in the plan"}
           </p>
         ))}
       {factory && ready.length === 0 && <p className="fac-qp__notice">{NOTHING_READY}</p>}

@@ -40,7 +40,7 @@ pub struct ProposeRunStartOutput {
 /// `propose_run_start` (FTL-FR-ESQL to FTL-FR-YRLM).
 pub struct ProposeRunStartTool<R: Runtime> {
     turn: Turn<R>,
-    asked: Arc<AtomicBool>,
+    proposed: Arc<AtomicBool>,
 }
 
 /// FTL-FR-PPBB, FTL-FR-OPKS: the named items in queue order, each one `ready`.
@@ -73,10 +73,10 @@ where
         roots: OwnedRoots,
         origin: ConversationOrigin,
         author: Participant,
-        asked: Arc<AtomicBool>,
+        proposed: Arc<AtomicBool>,
     ) -> Self {
         let turn = Turn { app, roots, origin, author, buffer: &BUFFER };
-        ProposeRunStartTool { turn, asked }
+        ProposeRunStartTool { turn, proposed }
     }
 
     pub fn run(
@@ -110,7 +110,7 @@ where
                 FactoryToolRefusal::failed(&crate::factory::FactoryError::state_unavailable())
             })?;
         // CVL-FR-15, FTL-FR-YRLM: the turn ends on the call that posted it.
-        self.asked.store(true, Ordering::SeqCst);
+        self.proposed.store(true, Ordering::SeqCst);
         Ok(ProposeRunStartOutput { proposed: true, item_ids })
     }
 }

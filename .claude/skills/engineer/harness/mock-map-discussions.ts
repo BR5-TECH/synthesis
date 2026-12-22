@@ -273,7 +273,8 @@ if (flag("manyMapDiscussions")) {
  * `disc-1` (New Artifact tab), the file discussion `disc-edt-1` (Editor tab of
  * EDT-editor.md), `disc-flow-1` (Flow tab of release.flow.md), and the
  * note conversation `disc-note-2`. Each has a
- * new issue with a Type, a change of #42, and a new draft. `mock-core.ts` adds
+ * new issue with a Type, a change of #42, a new draft, and a new draft that is
+ * a change request of an item. `mock-core.ts` adds
  * the agent comment of each (`planProposalComments`), and
  * `window.__planProposalArrive(discussionId)` appends one more (MPV-FR-UWQL).
  */
@@ -293,6 +294,12 @@ const planRows = (at: string) => [
     changes: [{ field: "status", before: "Todo", after: "In Progress" }],
   }),
   row("pdraft", "new_draft", { name: "Cleanup dry run", body: "Show what the cleanup would remove, and remove nothing." }),
+  // MPV-FR-LOYY: a change request of an item with a long name.
+  row("pcr", "new_draft", {
+    name: "Cleanup report",
+    body: "Write what the cleanup removed to a report.",
+    item: { id: "t4", name: "Keep a report of every worktree, branch and container that the cleanup command removed" },
+  }),
 ];
 const planComment = (discussionId: string, n: number, proposalId: string, createdAt: string) => ({
   id: `${discussionId}-pp${n}`,

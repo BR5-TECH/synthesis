@@ -59,6 +59,7 @@ A test that is absent is not a finding by itself. Whether the merge has the test
   - `input.merge.unresolved_paths` — the paths Git could not merge and the reconciliation had to settle.
   - `input.merge.conflicts` — what each side did to each unresolved path.
   - `input.merge.reconciled_paths` — the paths the reconciliation changed beyond the unresolved ones.
+  - `input.merge.restart` — present only where a branch got new commits after this merge started, and the merge continued on the new tips with its earlier work. `previous_base_tip` and `previous_stream_tip` are the old tips, and `redo_paths` are the paths whose earlier work was lost. Check with care that the earlier work still fits the commits between the old and the new tips.
 - `input.changed_paths` — everything the reconciliation changed against the snapshot, as the application read it from the working copy.
 - `input.hidden_paths` — what the repository's own ignore rules kept out of that set, with `input.hidden_paths_omitted` saying how many more there were. An ignored directory reads as one entry with a trailing separator.
 - `input.pass` — the number of this attempt. A number above the first means an earlier review asked for changes.

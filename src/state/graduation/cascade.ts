@@ -14,16 +14,17 @@ import { holdsQueue, runQueueKey } from "./runState";
 /**
  * GRD-FR-BNTC: whether this run holds its queue, at rest or at work.
  *
- * GRD-FR-CCHK: a `failed` PR summary run holds its queue no more.
+ * GRD-FR-CCHK, GRD-FR-PUFC: a `failed` PR summary run or merge run holds its
+ * queue no more.
  */
 export function holdsItsQueue(run: GraduationRun): boolean {
-  if (run.prSummary && run.state === "failed") return false;
+  if (run.state === "failed" && (run.prSummary || run.merge)) return false;
   return holdsQueue(run.state) || (run.state === "queued" && Boolean(run.dispatched));
 }
 
 /**
  * GRD-FR-QCZF: the runs queued behind this run in its own queue, in the
- * project's run order. A run that never held its queue takes none with it, and
+ * project's run order. A run that does not hold its queue takes none with it, and
  * a run ahead of it stays.
  */
 export function runsRemovedByDiscard(

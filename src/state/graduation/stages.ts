@@ -10,7 +10,7 @@ import type {
 } from "../../types/graduation";
 import { passBoundOf } from "../../types/graduation";
 import { blockerSentence } from "./blockers";
-import { failureStatement, isMergeRun } from "./merge";
+import { alreadyMergedSentence, failureStatement, isMergeRun } from "./merge";
 import { changeRunOutcome, changeRunStageWord, changeRunStages } from "./openspecRuns";
 import { isPrSummaryRun, PR_SUMMARY_STAGES } from "./prSummary";
 import {
@@ -412,7 +412,7 @@ export function outcomeStatement(run: GraduationRun): string | null {
   if (run.merge) {
     switch (run.state) {
       case "completed":
-        return `Merged into ${run.merge.baseBranch}.`;
+        return alreadyMergedSentence(run) ?? `Merged into ${run.merge.baseBranch}.`;
       case "discarded":
         return "Discarded. Nothing was written to either branch.";
       case "failed":

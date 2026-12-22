@@ -66,6 +66,10 @@ pub(super) enum Corrected {
     Settle(Box<Result<AgentExecution, AgentExecutionError>>, TurnBound),
     /// The run already rests, and nothing is settled.
     Stopped,
+    /// GRD-FR-XHSE: a tip of a merge run moved before the correction, so the
+    /// merge restarted. The answer was about a tree that is gone, and a work
+    /// turn follows.
+    Restarted,
 }
 
 /// GRL-FR-QKDC: dispatch a turn, and ask it once more where its answer was
@@ -137,8 +141,19 @@ pub(super) async fn execute_with_correction<R: tauri::Runtime>(
     }
 
     // GRD-FR-XHSE: a merge run checks its pinned tips before every dispatch.
-    if merge_drive::moved(app, run) {
-        return Corrected::Stopped;
+    // A review stands in a checkout of its own, so the worktree is read from the
+    // store.
+    if let Some(worktree) = merge_workspace::path_of(app, run) {
+        let phase = if part == phases::PART_REVIEW {
+            merge_restart::Phase::Review
+        } else {
+            merge_restart::Phase::Work
+        };
+        match merge_restart::check_tips(app, run, &worktree, phase) {
+            merge_restart::Tips::Stand => {}
+            merge_restart::Tips::Restarted => return Corrected::Restarted,
+            merge_restart::Tips::Stopped => return Corrected::Stopped,
+        }
     }
     let settings = settings_for_dispatch(app, run, part);
     if settings.remaining_total_ms(run.turn_time_used_ms) == 0 {

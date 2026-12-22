@@ -1,6 +1,7 @@
 //! One merge pass, the pass budget of a merge run, and what Continue and an
-//! answer do to a run whose pinned tips moved (`GRB-graduation-rebase.md`
-//! GRB-FR-SRNW, GRB-FR-QPLA, GRB-FR-TGAZ, GRB-FR-JQFO, GRB-FR-VNKX,
+//! answer do (`merge_restart_run.rs` holds a run whose pinned tips moved) (
+//! `GRB-graduation-rebase.md`
+//! GRB-FR-SRNW, GRB-FR-QPLA, GRB-FR-TGAZ, GRB-FR-JQFO,
 //! `GRL-graduation-loop.md` GRL-FR-MWPQ, GRL-FR-CZBT, GRL-FR-VBCL,
 //! `GXD-graduation-execution.md` GXD-FR-MKTZ, GXD-FR-BQLN, GXD-FR-HSQV).
 
@@ -160,85 +161,6 @@ fn a_spent_budget_rests_the_run_and_continue_adds_two_passes() {
         first_files.get("README.md"),
         "the saved work stands"
     );
-}
-
-// GRB-FR-VNKX, GRD-FR-XHSE, GXD-FR-BJYT: Continue against a merge run whose pinned
-// tip moved is refused with `merge_branch_moved`, changes nothing, and writes to
-// no branch and no worktree.
-#[test]
-fn continue_is_refused_when_a_pinned_tip_moved_and_changes_nothing() {
-    let fx = Fixture::new();
-    let (stream, run) = queued_merge_run(&fx);
-    let spent = fx.drive(
-        &run,
-        ScriptedDispatch::new(vec![
-            Turn::work().writing("README.md", "one\n"),
-            Turn::revise(ReviewSeverity::Major, "First."),
-            Turn::work().writing("README.md", "two\n"),
-            Turn::revise(ReviewSeverity::Major, "Second."),
-        ]),
-    );
-    assert_eq!(spent.state, GraduationRunState::AwaitingAuthor);
-    commit_file(&fx.repo(), "later.txt", "later\n", "the base moves");
-    let live_before = live(&fx, &stream);
-    let worktree_before = tree_under(&merge_worktree_of(&fx, &run.id));
-
-    let refusal = crate::graduation::continue_graduation_run(
-        fx.app.clone(),
-        run.id.clone(),
-        Default::default(),
-    )
-    .expect_err("refused");
-
-    assert_eq!(refusal, crate::streams::ERR_MERGE_BRANCH_MOVED);
-    assert_eq!(live(&fx, &stream), live_before);
-    assert_eq!(tree_under(&merge_worktree_of(&fx, &run.id)), worktree_before);
-    let after = fx.reload(&run.id);
-    assert_eq!(after.state, GraduationRunState::AwaitingAuthor);
-    assert_eq!(after.checkpoint.pass_limit, spent.checkpoint.pass_limit, "the window did not move");
-    assert!(after.failure.is_none(), "the request refuses; it does not fail the run");
-}
-
-// GRB-FR-VNKX, GRL-FR-VBCL, GXD-FR-HSQV, GXD-FR-BJYT: a merge turn that escalates
-// pauses the run in `awaiting_author` without a review; the answer goes into the
-// merge turn that asked and the pass does not advance; and an answer given after a
-// pinned tip moved is refused with `merge_branch_moved` and records nothing.
-#[test]
-fn an_escalating_merge_turn_pauses_the_run_and_an_answer_over_a_moved_tip_is_refused() {
-    let fx = Fixture::new();
-    let (stream, run) = queued_merge_run(&fx);
-    let paused = fx.drive(
-        &run,
-        ScriptedDispatch::new(vec![Turn::answering(Answer::Escalate(vec![
-            "Which limit stands?".to_string()
-        ]))]),
-    );
-    assert_eq!(paused.state, GraduationRunState::AwaitingAuthor);
-    assert_eq!(paused.pass(), 1);
-    assert!(paused.escalation.is_some());
-    let answers = vec![GraduationEscalationAnswer {
-        position: 1,
-        answer: "The first one.".to_string(),
-        summary: "The first one".to_string(),
-        note: None,
-    }];
-
-    // A tip moved: the answer is refused, and the escalation still stands.
-    commit_file(&fx.repo(), "later.txt", "later\n", "the base moves");
-    let live_before = live(&fx, &stream);
-    let refusal = crate::graduation::answer_graduation_escalation(
-        fx.app.clone(),
-        run.id.clone(),
-        answers.clone(),
-        Default::default(),
-    )
-    .expect_err("refused");
-    assert_eq!(refusal, crate::streams::ERR_MERGE_BRANCH_MOVED);
-    let after = fx.reload(&run.id);
-    assert_eq!(after.state, GraduationRunState::AwaitingAuthor);
-    assert!(after.escalation.is_some(), "nothing was recorded");
-    assert!(after.checkpoint.pending_escalation_answers.is_empty());
-    assert_eq!(live(&fx, &stream), live_before);
 }
 
 // GXD-FR-HSQV, GRL-FR-VBCL: where no tip moved the answer goes into the phase

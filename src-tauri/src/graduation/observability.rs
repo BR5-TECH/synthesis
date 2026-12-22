@@ -70,6 +70,9 @@ pub enum StageReason {
     /// GOB-FR-BTXN: the other backward move — the author continued a run that
     /// had come to rest, so it goes back to the queue.
     BlockedRetry,
+    /// GOB-FR-BTXN: the third backward move — a branch moved in the review or at
+    /// the apply of a merge run, so the merge restarted (GRD-FR-VVFL).
+    MergeRestarted,
     Finished,
     Ended,
 }
@@ -82,6 +85,7 @@ impl StageReason {
             Self::ReviewStarted => "review_started",
             Self::ReviewRevision => "review_revision",
             Self::BlockedRetry => "blocked_retry",
+            Self::MergeRestarted => "merge_restarted",
             Self::Finished => "finished",
             Self::Ended => "ended",
         }

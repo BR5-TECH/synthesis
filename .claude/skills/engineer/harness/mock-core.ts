@@ -7929,6 +7929,20 @@ graduationRuns.push(
     streamName: "spec-split",
     state: "working",
     workTurns: 1,
+    // GRU-FR-SUVY: `main` moved while the run worked, so the merge restarted.
+    merge: {
+      restarts: [
+        {
+          at: "2026-09-06T09:20:00Z",
+          pass: 1,
+          previousBaseTip: "9".repeat(40),
+          previousStreamTip: "c".repeat(40),
+          baseTip: "b".repeat(40),
+          streamTip: "c".repeat(40),
+          redoPaths: ["src/styles/components.css"],
+        },
+      ],
+    },
     checkpoint: {
       pass: 1,
       changedPaths: ["specifications/ui/TAB-tab-strip.md"],
@@ -8129,6 +8143,8 @@ function mergeRunHolds(streamId: string) {
 
 // WSS-FR-GBWE: with `?mergeRunFailed`, the newest merge run of docs-refresh
 // (s-4) is `failed`, so the row's failed-merge-run wording is reachable.
+// GRU-FR-QMWX: the failure is `merge_branch_moved`, or the code of the value:
+// `?mergeRunFailed=unsupported_conflict`.
 if (harnessFlag("mergeRunFailed")) {
   graduationRuns.push(
     makeMergeRunSeed({
@@ -8137,6 +8153,11 @@ if (harnessFlag("mergeRunFailed")) {
       streamName: "docs-refresh",
       state: "failed",
       workTurns: 1,
+      failure: {
+        code: harnessValue("mergeRunFailed") || "merge_branch_moved",
+        message: "The merge could not restart.",
+        retryable: false,
+      },
       merge: {
         name: "Merge docs-refresh",
         streamBranch: "synthesis/stream/docs-refresh",
@@ -10500,7 +10521,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      *                                             the call answers `conflicted`
      *   http://localhost:5199/?mergeDelay      -> the call stays out for 4s, so
      *                                             the running state is visible
-     *   http://localhost:5199/?mergeRefused=merge_branch_moved
+     *   http://localhost:5199/?mergeRefused=unsupported_conflict
      *   http://localhost:5199/?mergeArchives   -> a merged or conflicted answer
      *                                             names two archived OpenSpec
      *                                             changes (WSS-FR-BFJZ)

@@ -151,6 +151,19 @@ impl Outcome {
         self
     }
 
+    /// GRD-FR-KCZW: the branch stands on a merge commit of the tips the run
+    /// holds now, and the upstream one is the tip the pull was started with.
+    pub(crate) fn expect_the_pull_stands_on_the_pins(self) -> Self {
+        let (_, remote) = self.pulled_tips();
+        let data = self.merge_data();
+        let repo = self.fx.repo();
+        let head = repo.head().and_then(|h| h.peel_to_commit()).expect("a head");
+        let parents: Vec<String> = head.parent_ids().map(|id| id.to_string()).collect();
+        assert_eq!(parents, vec![data.base_tip, data.stream_tip.clone()], "[{}]", self.name);
+        assert_eq!(data.stream_tip, remote.to_string(), "[{}]", self.name);
+        self
+    }
+
     pub(crate) fn expect_project_file(self, path: &str, content: &str) -> Self {
         let root = self.fx.root();
         let held = super::settings::guard(&root).read_text(root.join(path)).unwrap_or_default();
@@ -253,15 +266,69 @@ fn a_worktree_that_left_the_branch_fails_the_pull_run() {
         .expect_failure_code("pull_target_changed");
 }
 
-// GRD-FR-XHSE, GRB-FR-BXEJ: a local branch that moved after the hand-off ends
-// the run `failed` with `merge_branch_moved` before any turn.
+// GRD-FR-XHSE, GRB-FR-BXEJ, GRD-FR-KCZW: a local branch that moved after the
+// hand-off restarts the merge of the pull run. The merge commit stands on the
+// new local tip and the upstream tip the pull was started with.
 #[test]
-fn a_local_branch_that_moved_fails_the_pull_run() {
+fn a_local_branch_that_moved_restarts_the_pull_run() {
     a_pull("pull run, local branch moved")
         .run()
         .pulling_a_conflict(PullStrategy::Merge)
         .committing_on_the_project_branch("later.md", "more\n")
+        .driving_the_merge(vec![settling(), Script::answers_ready("Both sides stand.")])
+        .expect_state(GraduationRunState::Completed)
+        .expect_merge_result("commit", true, &["pull.md"])
+        .expect_the_pull_stands_on_the_pins()
+        .expect_project_file("pull.md", "both sides\n")
+        .expect_project_file("later.md", "more\n");
+}
+
+// GRD-FR-KCZW, GRD-FR-PRBZ: a rebase pull run that restarted replays the new
+// local commit too.
+#[test]
+fn a_rebase_pull_run_replays_a_commit_made_after_the_hand_off() {
+    a_pull("pull run, rebase of a moved branch")
+        .run()
+        .pulling_a_conflict(PullStrategy::Rebase)
+        .committing_on_the_project_branch("later.md", "more\n")
+        .driving_the_merge(vec![settling(), Script::answers_ready("Both sides stand.")])
+        .expect_state(GraduationRunState::Completed)
+        .expect_merge_result("rebased", true, &["pull.md"])
+        .expect_project_file("pull.md", "both sides\n")
+        .expect_project_file("later.md", "more\n");
+}
+
+// GTE-FR-UGRN / GRD-FR-PUFC, GRD-FR-LXXH: a pull run that failed holds neither its
+// worktree's queue nor a slot, so the author pulls again.
+#[cfg(unix)]
+#[test]
+fn a_failed_pull_run_frees_its_worktree() {
+    let failed = a_pull("failed pull run")
+        .run()
+        .pulling_a_conflict(PullStrategy::Merge)
+        .turning_the_base_file_into_a_link("pull.md")
         .driving_the_merge(Vec::new())
         .expect_state(GraduationRunState::Failed)
-        .expect_failure_code("merge_branch_moved");
+        .expect_failure_code("unsupported_conflict")
+        .expect_slots_in_use(0);
+    let app = &failed.fx.app;
+    let root = crate::worktree::active_entry_for(&failed.fx.root()).expect("the worktree").path;
+    assert!(crate::graduation::live_run_on_worktree(app, &root).is_none());
+    let branch = failed.project_branch();
+    let hold = crate::streams::begin_pull(app, &failed.fx.root(), &branch);
+    assert!(hold.is_ok(), "a second pull is accepted");
+}
+
+// GTE-FR-UGRN / GRD-FR-YQXE: a local branch that got the upstream some other way
+// completes the pull run, and nothing is written.
+#[test]
+fn a_local_branch_that_holds_the_upstream_already_completes_the_pull_run() {
+    a_pull("pulled by hand")
+        .run()
+        .pulling_a_conflict(PullStrategy::Rebase)
+        .merging_the_stream_by_hand()
+        .driving_the_merge(Vec::new())
+        .expect_state(GraduationRunState::Completed)
+        .expect_merge_result("already_merged", false, &[])
+        .expect_project_file("pull.md", "local side\n");
 }

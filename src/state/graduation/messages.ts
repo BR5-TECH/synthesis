@@ -4,7 +4,7 @@
  */
 
 import type { GraduationRun, ReviewSeverity } from "../../types/graduation";
-import { MERGE_BRANCH_MOVED_STATEMENT } from "./merge";
+import { MERGE_BRANCH_GONE_STATEMENT } from "./merge";
 import { planContinueRefusal, planRestOf } from "./planRest";
 import { shortForm, toOpenSpecFailure } from "../openspec/failureNotice";
 
@@ -140,9 +140,8 @@ export function graduationErrorMessage(error: string): string {
     case "not_a_git_repository":
       return "This project is not in a Git repository, so it has no worktree to work in.";
     case "merge_branch_moved":
-      // GRU-FR-EMNV / GEA-FR-HBCF: a Continue or an answer refused because a
-      // branch moved says so, and says that nothing was written.
-      return MERGE_BRANCH_MOVED_STATEMENT;
+      // GRU-FR-QMWX: the short form of the failure, where no run is at hand.
+      return MERGE_BRANCH_GONE_STATEMENT;
     // GSU-FR-CZEP / GSU-FR-UIDE: the refusals of a propose start that are
     // not OpenSpec failures. An OpenSpec failure takes the sentence of its
     // notice (OFN-FR-RNWG), below.

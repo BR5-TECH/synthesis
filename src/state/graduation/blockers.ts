@@ -6,7 +6,7 @@
 import type { GraduationBlocker, GraduationRun } from "../../types/graduation";
 import type { OpenSpecFailure } from "../../types/openspec";
 import { hasNotice, shortForm } from "../openspec/failureNotice";
-import { MERGE_BLOCKER_SENTENCES, MERGE_BLOCKER_TAIL, mergeBlockerSentence } from "./merge";
+import { MERGE_BLOCKER_SENTENCES, mergeBlockerSentence, mergeBlockerTail } from "./merge";
 import { reworkBlockerSentence } from "./openspecRuns";
 
 /**
@@ -103,7 +103,7 @@ export function blockerStatement(run: GraduationRun): string | null {
   // GRU-FR-DBUS: an apply blocker says that nothing was written to either
   // branch, that no new pass is spent, and that Continue retries the apply.
   if (blocker.code in MERGE_BLOCKER_SENTENCES) {
-    return [sentence, attempt, MERGE_BLOCKER_TAIL].filter(Boolean).join(" ");
+    return [sentence, attempt, mergeBlockerTail(blocker.code)].filter(Boolean).join(" ");
   }
   return [sentence, attempt, "Nothing was committed.", clearsBy(run, blocker)]
     .filter(Boolean)

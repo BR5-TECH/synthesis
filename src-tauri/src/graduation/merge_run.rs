@@ -28,6 +28,26 @@ pub enum MergePublished {
     Commit,
     /// GRD-FR-PRBZ: the local commits of a pull run, replayed onto its upstream.
     Rebased,
+    /// GRD-FR-YQXE: a restart found the stream on the base branch, so the run
+    /// wrote nothing.
+    AlreadyMerged,
+}
+
+/// GRD-FR-SQXC: one restart of the merge on the tips that stood then.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeRestart {
+    /// RFC 3339 UTC.
+    pub at: String,
+    /// The pass that follows the restart.
+    pub pass: u32,
+    pub previous_base_tip: String,
+    pub previous_stream_tip: String,
+    pub base_tip: String,
+    pub stream_tip: String,
+    /// GRD-FR-BHHZ: the paths that lost the work of the run.
+    #[serde(default)]
+    pub redo_paths: Vec<String>,
 }
 
 /// GRD-FR-AQNW: what an applied merge wrote.
@@ -98,6 +118,13 @@ pub struct GraduationMergeData {
     pub unresolved_paths: Vec<String>,
     #[serde(default)]
     pub conflicts: Vec<StreamMergeConflict>,
+    /// GRD-FR-SQXC: the restarts of the merge, oldest first.
+    #[serde(default)]
+    pub restarts: Vec<MergeRestart>,
+    /// GRD-FR-PZPW: the commit of a carried tree that the merge worktree does
+    /// not hold yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carried_commit: Option<String>,
     /// Written when the merge is applied (GRD-FR-AQNW).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<GraduationMergeResult>,
@@ -229,6 +256,8 @@ pub fn enqueue_merge_run<R: tauri::Runtime>(
         changed_paths: request.changed_paths,
         unresolved_paths: request.unresolved_paths,
         conflicts: request.conflicts,
+        restarts: Vec::new(),
+        carried_commit: None,
         result: None,
         pull: request.pull.map(|(subject, _)| subject),
         // OFP-FR-AQDH: the mode at the creation of the run, read once.
@@ -267,12 +296,43 @@ impl GraduationRun {
     }
 }
 
+/// WKS-FR-BKBW: file away the `failed` merge runs of a stream whose merge landed
+/// after them, so the stream's row names no failure that is settled. The
+/// caller holds no store hold: each write takes it.
+pub fn archive_failed_merges<R: tauri::Runtime>(app: &tauri::AppHandle<R>, stream_id: &str) {
+    let Some(queue) = project_queue(app) else {
+        return;
+    };
+    let failed = queue.runs.iter().filter(|run| {
+        run.stream_id == stream_id
+            && run.is_merge()
+            && !run.is_pull()
+            && run.state == GraduationRunState::Failed
+            && !run.archived
+    });
+    for run in failed {
+        let (level, outcome) = match commands::set_archived(app, &run.id, true) {
+            Ok(_) => (crate::logging::LogLevel::Info, "archived".to_string()),
+            Err(reason) => (crate::logging::LogLevel::Warn, reason),
+        };
+        logging::log(
+            app,
+            &BUFFER,
+            level,
+            &[Domain::Backend],
+            "graduation filed away a failed merge run whose stream merged later",
+            log_fields! { "run_id" => run.id.clone(), "outcome" => outcome },
+        );
+    }
+}
+
 /// What one boundary record of a merge run says (GLG-FR-QNLC, GLG-FR-WYSP).
 pub(crate) struct MergeBoundary<'a> {
     pub level: crate::logging::LogLevel,
     pub domains: &'a [Domain],
     pub message: &'a str,
-    /// Which boundary: `dispatch`, `tip_check`, `apply` or `cleanup`.
+    /// Which boundary: `dispatch`, `tip_check`, `restart`, `apply` or
+    /// `cleanup`.
     pub boundary: &'a str,
     /// What the boundary found, in the words of GLG-FR-QNLC.
     pub outcome: &'a str,

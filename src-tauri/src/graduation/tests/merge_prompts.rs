@@ -29,7 +29,17 @@ fn context_fields_named(text: &str) -> Vec<String> {
 
 /// The fields of the merge context one part is given.
 fn context_fields(part: &str) -> Vec<String> {
-    let run = super::merge_input::bare_merge_run();
+    let mut run = super::merge_input::bare_merge_run();
+    // GRL-FR-TUOJ: a run that restarted is given every field.
+    run.merge.as_mut().unwrap().restarts.push(MergeRestart {
+        at: "t1".into(),
+        pass: 1,
+        previous_base_tip: "e".repeat(40),
+        previous_stream_tip: "b".repeat(40),
+        base_tip: "a".repeat(40),
+        stream_tip: "b".repeat(40),
+        redo_paths: vec!["src/queue.rs".into()],
+    });
     let input = driver::compose_input(&run, part, driver::PURPOSE_GENERATE);
     input
         .to_map()

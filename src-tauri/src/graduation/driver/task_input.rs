@@ -46,6 +46,19 @@ pub struct MergeTaskContext {
     /// unresolved ones.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reconciled_paths: Option<Vec<String>>,
+    /// GRL-FR-TUOJ: the latest restart of the merge, where a branch moved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart: Option<MergeTaskRestart>,
+}
+
+/// GRL-FR-TXEB: what a turn is told about the latest restart of the merge.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct MergeTaskRestart {
+    pub previous_base_tip: String,
+    pub previous_stream_tip: String,
+    /// The paths that lost their earlier work.
+    pub redo_paths: Vec<String>,
 }
 
 /// GRL-FR-SNHR: one captured run summary a `combine` turn is told about.
@@ -420,7 +433,7 @@ pub(crate) fn turn_kind_for_run(
 }
 
 /// GRL-FR-TDYL: the conflict IDs of a merge run, in the order of its conflicts,
-/// which never change.
+/// which change at a restart of the merge alone.
 fn conflict_ids(run: &GraduationRun) -> Vec<String> {
     let count = run.merge.as_ref().map_or(0, |data| data.conflicts.len());
     (1..=count).map(|n| format!("C{n}")).collect()
@@ -466,6 +479,11 @@ fn merge_context(run: &GraduationRun, part: &str) -> Option<MergeTaskContext> {
             })
             .collect(),
         reconciled_paths: reconciled,
+        restart: data.restarts.last().map(|restart| MergeTaskRestart {
+            previous_base_tip: restart.previous_base_tip.clone(),
+            previous_stream_tip: restart.previous_stream_tip.clone(),
+            redo_paths: restart.redo_paths.clone(),
+        }),
     })
 }
 

@@ -7,6 +7,7 @@ use crate::delivery::github::edits::GithubDeliveryEdit;
 use crate::factory::error::{
     ERR_LINK_FAILED, ERR_NOT_A_FEATURE, ERR_PUBLISH_UNSUPPORTED, ERR_UNKNOWN_DRAFT,
 };
+use crate::factory::hld::ChangeRequestRef;
 use crate::factory::FactoryError;
 use crate::flow_validation::model::Kind;
 use crate::logging::LogBuffer;
@@ -15,7 +16,7 @@ use super::effects::FactoryEffects;
 use super::events::emit_if_changed;
 use super::model::FactoryItem;
 use super::oplog::Op;
-use super::ops_items::{item_of, link_draft};
+use super::ops_items::{item_of, link_change_request_impl, link_draft, not_approvable};
 use super::plan::PlanSource;
 use super::snapshot::Snapshot;
 use super::store::{update, UnpublishedChangeRequest};
@@ -59,6 +60,39 @@ pub fn record_unpublished_change_request<R: Runtime>(
     };
     let added = run().map_err(|e| op.refuse(e))?;
     op.done(crate::log_fields! { "feature_id" => feature_id, "added" => added });
+    Ok(())
+}
+
+/// FOR-FR-IHWP: in-process `attach_change_request(item_id, draft_id)`: an
+/// unpublished change request of a feature, or the change request of a task or
+/// a defect that has none.
+pub fn attach_change_request<R: Runtime>(
+    app: &AppHandle<R>,
+    buffer: &'static LogBuffer,
+    effects: &dyn FactoryEffects<R>,
+    item_id: &str,
+    draft_id: &str,
+) -> Result<(), FactoryError> {
+    let op = Op::start(app, buffer, "attach_change_request");
+    let run = || {
+        let snapshot = Snapshot::take(app, effects)?;
+        let item = snapshot.plan.item(item_id).ok_or_else(FactoryError::unknown_item)?;
+        match item.kind {
+            Kind::Feature => {
+                record_unpublished_change_request(app, buffer, effects, item_id, draft_id)?
+            }
+            Kind::Task | Kind::Defect
+                if snapshot.view.item(item_id).is_some_and(|i| i.change_request.is_none()) =>
+            {
+                let change_request = ChangeRequestRef::Draft { draft_id: draft_id.to_string() };
+                link_change_request_impl(app, buffer, effects, item_id, change_request)?;
+            }
+            _ => return Err(not_approvable()),
+        }
+        Ok(item.kind)
+    };
+    let kind = run().map_err(|e| op.refuse(e))?;
+    op.done(crate::log_fields! { "item_id" => item_id, "kind" => format!("{kind:?}") });
     Ok(())
 }
 

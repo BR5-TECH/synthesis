@@ -114,15 +114,16 @@ fn a_second_call_after_a_refused_one_gets_the_one_at_a_time_refusal() {
     );
 }
 
-// CVL-FR-15: `request_change_action` ends the turn, and it is one of the
-// tools an advisor turn does not carry.
+// CVL-FR-15, FTL-FR-JQRI, FTL-FR-YRLM, CVL-FR-HNGB: `request_change_action` and
+// the two Factory proposals end the turn, and an advisor turn does not carry
+// them.
 #[test]
-fn the_request_tool_ends_the_turn_and_advisors_lack_it() {
-    assert!(crate::agent_conversations::turn_body::ends_turn(
-        crate::tools::request_change_action::NAME
-    ));
-    assert!(crate::agent_conversations::groups::ADVISOR_WITHHELD_TOOLS
-        .contains(&crate::tools::request_change_action::NAME));
+fn a_request_and_a_factory_proposal_end_the_turn_and_advisors_lack_them() {
+    for name in ["request_openspec_change_action", "propose_queue_change", "propose_run_start"] {
+        assert!(crate::agent_conversations::turn_body::ends_turn(name), "{name}");
+        let withheld = crate::agent_conversations::groups::ADVISOR_WITHHELD_TOOLS;
+        assert!(withheld.contains(&name), "{name}");
+    }
 }
 
 // RCA-FR-KZIJ / CVL-FR-XHKB: a turn whose target is not a change, a draft

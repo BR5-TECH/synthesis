@@ -62,11 +62,11 @@ fn steps(json: serde_json::Value) -> Vec<StepArg> {
     serde_json::from_value(json).unwrap()
 }
 
-// FTL-FR-VMCA, FTL-FR-OOUJ, FTL-FR-JCGI: the set is eight tools with the
+// FTL-FR-VMCA, FTL-FR-OOUJ, FTL-FR-JCGI: the set is nine tools with the
 // fixed descriptions and schemas of the contract surface, and none of them
 // approves, starts, resumes, merges, or sets a level or a limit.
 #[test]
-fn the_set_has_eight_tools_with_fixed_definitions() {
+fn the_set_has_nine_tools_with_fixed_definitions() {
     type M = tauri::test::MockRuntime;
     let h = harness();
     let app = h.handle();
@@ -78,6 +78,7 @@ fn the_set_has_eight_tools_with_fixed_definitions() {
         <ReadFactorySpendTool<M> as PortableTool>::NAME,
         <ReadRunFactsTool<M> as PortableTool>::NAME,
         <ProposeQueueChangeTool<M> as PortableTool>::NAME,
+        <ProposeRunStartTool<M> as PortableTool>::NAME,
         <PauseFactoryRunsTool<M> as PortableTool>::NAME,
     ];
     assert_eq!(names, NAMES);
@@ -372,12 +373,18 @@ fn hld_change(path: &str) -> ProposePromptChangesArgs {
     .unwrap()
 }
 
-// PPC-FR-07, PPC-FR-XQMG, PPC-FR-FVNI, RCN-FR-RXQO: on a reconcile turn the
-// tool takes an HLD file alone, records the proposal against it, posts into
-// the reconcile discussion, and the proposal is an `hld_hunk` finding. Any
-// other factory surface is refused as not retryable.
+// PPC-FR-07, PPC-FR-XQMG, PPC-FR-FVNI, RCN-FR-RXQO: on a factory turn the
+// tool takes an HLD file alone, records the proposal against it, and posts into
+// the discussion of the turn. The proposal of a reconcile turn is an
+// `hld_hunk` finding, and the proposal of another surface is none.
 #[test]
-fn propose_prompt_changes_on_a_reconcile_turn_takes_hld_files_only() {
+fn propose_prompt_changes_on_a_factory_turn_takes_hld_files_only() {
+    for (surface, findings) in [(FactorySurface::Reconcile, 1), (FactorySurface::Floor, 0)] {
+        assert_eq!(hld_findings_after_a_proposal_on(surface), findings, "{surface:?}");
+    }
+}
+
+fn hld_findings_after_a_proposal_on(surface: FactorySurface) -> usize {
     let h = harness();
     h.write("README.md", "# Readme\n");
     // TLC-FR-13: the tool answers from the mounted project.
@@ -387,18 +394,27 @@ fn propose_prompt_changes_on_a_reconcile_turn_takes_hld_files_only() {
         h.app.state::<crate::bm25_index::Bm25Indexer>().mount(&h.root());
     }
     h.write(".synthesis/library.toml", "[assignments.\"docs/HLD.md\"]\ntype = \"doc\"\nscope = \"file\"\n\n[assignments.\"README.md\"]\ntype = \"doc\"\nscope = \"file\"\n");
-    let reconcile = origin(&h, FactorySurface::Reconcile);
+    let thread = origin(&h, surface);
+    let count = comments_of(&h, &thread).len();
     let other =
-        block_on(prompt_tool(&h, reconcile.clone()).call(hld_change("README.md"))).unwrap_err();
+        block_on(prompt_tool(&h, thread.clone()).call(hld_change("README.md"))).unwrap_err();
     assert_eq!(other.to_string(), NOT_AN_HLD_FILE);
-    let out = block_on(prompt_tool(&h, reconcile.clone()).call(hld_change("docs/HLD.md"))).unwrap();
+    assert_eq!(comments_of(&h, &thread).len(), count, "nothing is recorded");
+    assert!(crate::prompt_proposals::pending_for(&h.root(), "README.md").is_none());
+    let out = block_on(prompt_tool(&h, thread.clone()).call(hld_change("docs/HLD.md"))).unwrap();
     assert!(out.proposed);
-    assert!(comments_of(&h, &reconcile).iter().any(|c| c.body.contains("The run built passkeys")));
+    assert!(comments_of(&h, &thread).iter().any(|c| c.body.contains("The run built passkeys")));
     let findings = crate::factory::reconcile::list_impl(&h.handle(), &BUFFER).unwrap();
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].proposal_ref.as_ref().unwrap().proposal_id, out.proposal_id);
-    let floor = origin(&h, FactorySurface::Floor);
-    let refused = block_on(prompt_tool(&h, floor).call(hld_change("docs/HLD.md"))).unwrap_err();
-    assert_eq!(refused.reason(), "not_an_artifact_conversation");
-    assert!(!refused.retryable());
+    let update = serde_json::from_value(serde_json::json!({
+        "path": "docs/HLD.md",
+        "updates": [{ "action": "add", "after_text": "# HLD", "after": "\n\nThe design." }],
+        "rationale": "It needs an introduction. <spoken>I added an introduction.</spoken>",
+    }))
+    .unwrap();
+    let updated = block_on(prompt_tool(&h, thread.clone()).call(update)).unwrap();
+    assert_eq!(updated.proposal_id, out.proposal_id);
+    for finding in &findings {
+        assert_eq!(finding.proposal_ref.as_ref().unwrap().proposal_id, out.proposal_id);
+    }
+    findings.len()
 }

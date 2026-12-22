@@ -181,3 +181,22 @@ fn an_update_of_a_flow_proposal_reads_the_flow() {
     })));
     assert_eq!(refusal.code, "source_changed");
 }
+
+/// PPT-FR-JCPZ: a `new_change` row of a Flow plan names its item by id.
+#[test]
+fn a_new_change_of_a_flow_names_an_item_by_its_id() {
+    let f = flow_fixture();
+    let named = |parent: &str| {
+        let mut row = draft("a");
+        row["parent_issue"] = json!(parent);
+        f.rows(json!([row]))
+    };
+    assert_eq!(refused(named("zz")).code, "not_a_plan_issue");
+    assert_eq!(refused(named("m1")).code, "no_change_request_here");
+    named("t1").unwrap();
+    let RowFields::NewDraft(fields) = &f.proposals()[0].rows[0].fields else { panic!("a draft") };
+    assert_eq!(
+        fields.item.as_ref().map(|i| (i.id.as_str(), i.name.as_str())),
+        Some(("t1", "Form"))
+    );
+}

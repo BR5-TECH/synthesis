@@ -335,6 +335,7 @@ function AttachmentView({
         | "exportRequest"
         | "agentSurface"
         | "changeActionRequest"
+        | "runStartProposal"
         | "synthesis"
         | "advisors"
         | "changeProposal"
@@ -510,7 +511,7 @@ export function CommentAttachmentList({
             ) : a.kind === "newChangeProposal" ? (
               // OCW-FR-BGDN: a reference control that opens the original change.
               <NewChangeReferenceControl key={i} attachment={a} />
-            ) : a.kind === "newDraftSubject" || a.kind === "newChangeSubject" ? null : a.kind === "synthesis" ? null : a.kind === "exportRequest" ? (
+            ) : a.kind === "newDraftSubject" || a.kind === "newChangeSubject" ? null : a.kind === "runStartProposal" ? null : a.kind === "synthesis" ? null : a.kind === "exportRequest" ? (
               // CMT-FR-HFXL / EXD-FR-UQUD: the export request card.
               <ExportRequestCard key={i} attachment={a} />
             ) : a.kind === "changeActionRequest" ? (

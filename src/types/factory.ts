@@ -398,3 +398,10 @@ export type FactoryTabTarget =
   | { kind: "merge"; itemId: string }
   /** RCT-reconcile-tab.md: the one Reconcile tab. */
   | { kind: "reconcile" };
+
+/** CMS-FR-WRGQ: the `run_start_proposal` attachment of an agent's comment. */
+export interface RunStartProposalReference {
+  kind: "runStartProposal";
+  /** The plan items and the ad-hoc items, in queue order. */
+  itemIds: string[];
+}

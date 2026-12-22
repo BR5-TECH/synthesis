@@ -3,7 +3,7 @@
 //! from disk (PPT-FR-UYZS), with the Type mapping and the ids of the HLD
 //! (PPT-FR-CKTB).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::delivery::github::plan_reads::PlanFacts;
 use crate::delivery::settings::DeliverySettings;
@@ -11,7 +11,7 @@ use crate::delivery::source::{load_settings, resolve_local, Resolved};
 use crate::delivery::DeliveryError;
 use crate::flow_validation::model::FlowDocument;
 use crate::fs::RootFs;
-use crate::map_plan::PlanSource;
+use crate::map_plan::{ChangeItem, PlanSource};
 
 /// The plan of the delivery source.
 #[derive(Debug)]
@@ -32,6 +32,33 @@ pub struct Basis {
     /// PIR-FR-ERTZ: the Flow items whose delivery state is `done` or
     /// `dropped`. Empty for GitHub.
     pub closed_items: HashSet<String>,
+    /// PPT-FR-JCPZ: the features, tasks, and defects of the plan. Read only
+    /// where a `new_change` row names one.
+    pub change_items: HashMap<String, ChangeTarget>,
+}
+
+/// PPT-FR-JCPZ: a feature, a task, or a defect, and whether it can take a new
+/// change request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangeTarget {
+    pub item: ChangeItem,
+    pub open: bool,
+}
+
+/// PPT-FR-JCPZ: the items of the plan as the Factory reads them. A feature
+/// takes each new change, and a task or a defect only while it has none.
+pub fn change_items<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> HashMap<String, ChangeTarget> {
+    use crate::factory::orchestrator::{effects::LiveEffects, model::FactoryItemKind, snapshot};
+    let Ok(snapshot) = snapshot::Snapshot::take(app, &LiveEffects) else { return HashMap::new() };
+    let items = snapshot.view.items.iter().filter(|i| i.kind != FactoryItemKind::Adhoc);
+    items
+        .filter_map(|i| {
+            let name = snapshot.plan.item(&i.item_id)?.name.clone();
+            let open = i.kind == FactoryItemKind::Feature || i.change_request.is_none();
+            let item = ChangeItem { id: i.item_id.clone(), name };
+            Some((i.item_id.clone(), ChangeTarget { item, open }))
+        })
+        .collect()
 }
 
 impl Basis {
@@ -42,6 +69,7 @@ impl Basis {
             settings: DeliverySettings::default(),
             hld_ids: HashSet::new(),
             closed_items: HashSet::new(),
+            change_items: HashMap::new(),
         }
     }
 

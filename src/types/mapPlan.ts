@@ -136,6 +136,8 @@ export interface ModifyMilestoneFields {
 export interface NewDraftFields {
   name: string;
   body: string;
+  /** PPT-FR-JCPZ: the plan item that the change is a change request of. */
+  item?: { id: string; name: string };
 }
 
 interface MapPlanRowBase {

@@ -20,6 +20,7 @@ The Factory orchestrator is the deterministic code in the core that decides when
 12. **FOR-FR-VZGN** The **change request** of a task or a defect is its draft, by the draft link of `FDL-flow-delivery.md` FDL-FR-TTZZ, or the OpenSpec change that the Factory state links to it. An OpenSpec change link takes the place of a draft link.
 13. **FOR-FR-SDXP** `link_change_request(item_id, change_request)` links a draft by the plan's own draft link: a `draftId` written to the Flow file through `PST-project-storage.md`, or the `link_draft` edit of `GDP-github-delivery-plan.md` GDP-FR-YBHD. It links an OpenSpec change in the Factory state. It refuses a container item and an ad-hoc item with `not_approvable`.
 13. **FOR-FR-KZHC** An **unpublished change request** is a draft that the Factory state records for one feature and that no plan item links yet. `record_unpublished_change_request(feature_id, draft_id)` records one, and records a pair only once.
+13. **FOR-FR-IHWP** In-process `attach_change_request(item_id, draft_id)` makes a draft a change request of one plan item. For a feature, it records the draft as unpublished (FOR-FR-KZHC). For a task or a defect with no change request, it links the draft on the terms of FOR-FR-SDXP. It refuses each other item with `not_approvable` and writes nothing.
 13. **FOR-FR-OBVS** `get_factory_state` returns the unpublished change requests as `unpublished`. It leaves out a record whose draft does not exist or is not `active`, and a record whose draft a plan item links as its change request.
 13. **FOR-FR-NVRM** `publish_change_request(feature_id, draft_id)` refuses with `unknown_item` where the plan has no such item, with `not_a_feature` where the item is not a feature, and with `unknown_draft` where the draft is not an unpublished change request of that feature. On a plan in a Flow file it refuses with `publish_unsupported`. A refusal writes nothing.
 13. **FOR-FR-EWIO** On a GitHub plan, `publish_change_request` creates a task through `create_item` of `GDP-github-delivery-plan.md` GDP-FR-UDOL: the draft name as the title, the prompt as the body, the feature as the parent, and the HLD ids that the feature cites. It then links the draft to the new task on the terms of FOR-FR-SDXP, removes the record, and returns the new `FactoryItem`.
@@ -102,7 +103,8 @@ The Factory orchestrator is the deterministic code in the core that decides when
 ### In-process
 - `record_queue_proposal(proposal)` → `proposal_id`: FOR-FR-STSU. Called by `../tools/FTL-factory-tools.md` only.
 - `record_hld_review(item_ids)` → `()`: FOR-FR-ZNDW. Called by `RCN-reconcile.md`.
-- `record_unpublished_change_request(feature_id, draft_id)` → `()`: FOR-FR-KZHC. Called by `MPR-map-plan-proposals.md` and `RNF-run-notes-and-follow-ups.md` alone.
+- `record_unpublished_change_request(feature_id, draft_id)` → `()`: FOR-FR-KZHC. Called by `RNF-run-notes-and-follow-ups.md` and by `attach_change_request`.
+- `attach_change_request(item_id, draft_id)` → `()`: FOR-FR-IHWP. Called by `MPR-map-plan-proposals.md` alone.
 
 ### Events
 - `"factory changed"` — payload `{ revision }` (FOR-FR-MDXF).

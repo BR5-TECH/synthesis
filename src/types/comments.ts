@@ -16,6 +16,7 @@ export { PROMPT_PROPOSAL_ERRORS } from "./promptProposalErrors";
 import type { ChangeProposalReference, ProposalHunkReference, ProposalUpdateCounts } from "./proposalReferences";
 export type { ChangeProposalReference, ProposalHunkReference, ProposalUpdateCounts } from "./proposalReferences";
 import type { ChangeActionRequestReference } from "./changeRuns";
+import type { RunStartProposalReference } from "./factory";
 import type { MapNodeAttachment, MapNodeRef, MapPlanProposalReference } from "./mapPlan";
 import type { FactoryDiscussionTarget } from "./factory";
 export type {
@@ -217,6 +218,8 @@ export type Attachment =
   | ExportRequestReference
   /** CMS-FR-QVZP: a run an agent asked the author to start on a change. */
   | ChangeActionRequestReference
+  /** CMS-FR-WRGQ: the Factory items an agent proposes to start. */
+  | RunStartProposalReference
   /** CMS-FR-RWQQ: a panel an agent showed the author. */
   | AgentSurfaceReference
   /** CMS-FR-TUHL: the comment is the Synthesis of an agent group. */
@@ -271,6 +274,7 @@ export function attachmentName(a: Attachment): string {
   if (a.kind === "newChangeProposal" || a.kind === "newChangeSubject") return "Proposed OpenSpec change";
   if (a.kind === "exportRequest") return a.path;
   if (a.kind === "changeActionRequest") return a.change;
+  if (a.kind === "runStartProposal") return "Start proposal";
   if (a.kind === "agentSurface") return "Panel";
   if (a.kind === "synthesis") return "Synthesis";
   if (a.kind === "advisors") return "Advisors";
@@ -299,6 +303,7 @@ export function isImageAttachment(a: Attachment): boolean {
     a.kind === "exportRequest" ||
     a.kind === "agentSurface" ||
     a.kind === "changeActionRequest" ||
+    a.kind === "runStartProposal" ||
     a.kind === "synthesis" ||
     a.kind === "advisors" ||
     a.kind === "mapNode" ||

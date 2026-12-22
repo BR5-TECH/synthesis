@@ -49,7 +49,7 @@ pub const NAME: &str = "propose_plan_changes";
 pub const MAX_ROWS: usize = 20;
 
 /// PPT-FR-FFML: the fixed description of the contract surface.
-pub const DESCRIPTION: &str = "Propose work on the delivery plan: new issues, edits to plan issues, milestones, and new changes. One call carries a batch of rows. Each row is `create_issue`, `modify_issue`, `create_milestone`, `modify_milestone`, or `new_change`. The author accepts or rejects each row on its own, and nothing is written to GitHub and no change is created until they accept. A new issue can set title, body, Type, milestone, parent, and labels. A change can set title, body, Type, milestone, parent, labels to add and to remove, a close reason, and the Status. Use only labels, Types, milestones, and Status options that exist: read them with `list_plan_issues`. A parent can be a plan issue (`parent_issue`), or the new issue of an earlier `create_issue` row of the same call (`parent_row`), for a new issue and for a change. You can also plan milestones. A `create_milestone` row carries `title`, and optionally `description` and `due` as `YYYY-MM-DD`. A `modify_milestone` row carries `number` and at least one of `title`, `description`, `due` (`null` removes it), and `state` (`closed` closes it and `open` reopens it). Read the milestones, with their state and their issue counts, with `list_plan_milestones`, and the issues with `list_plan_issues`. A milestone title must be new: GitHub refuses a duplicate. A new issue, or a change to an issue, can name a `create_milestone` row of the same call with `milestone_row`, in place of `milestone`. Plan a milestone and its issues in one batch: put the milestone row first. The author accepts the milestone row first, and then the issues use the real milestone. A milestone with open plan issues cannot be closed: you cannot propose it. Tell the author which issues are open, and propose rows that close those issues in the same batch. A row of the same batch that closes an issue counts as closed. Where a feature exists but is not fully built, propose a `new_change` that finishes it, in place of an issue. Keep the discussion on one topic. Propose one complete step in one call: every row that the step needs, up to 20. A step of 5 to 10 related rows is normal. Do not split one step into several calls of a few rows, and do not propose the work of later steps before the author decided this one. While a row of your proposal still waits and the discussion asks for a different change, send `updates` in place of `rows`. Each update gives `action`: `change` with the `key` of a row and the full new row, `add` with a new row and a new `key`, or `withdraw` with the `key` of a row you no longer offer. A rejected row can be changed, and the author decides it again. The author may edit the fields of a row before they accept it. You do not see that edit before the accept. An update of a row discards the edit of the author for that row. An accepted or failed row can not be updated. Say what you propose and why, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. A rationale with no tag is refused. Your turn continues after a successful call: you can read issues and send `updates` to the same proposal. Only the first successful call of a turn posts its rationale. End the turn with a short reply. It is posted only where you changed the proposal after its rationale. A row can also set `release`, `priority`, and `hld`. Where the plan is a Flow file, an issue is a Flow item, `number` is its item id, and labels, Status, close, and milestone state do not apply.";
+pub const DESCRIPTION: &str = "Propose work on the delivery plan: new issues, edits to plan issues, milestones, and new changes. One call carries a batch of rows. Each row is `create_issue`, `modify_issue`, `create_milestone`, `modify_milestone`, or `new_change`. The author accepts or rejects each row on its own, and nothing is written to GitHub and no change is created until they accept. A new issue can set title, body, Type, milestone, parent, and labels. A change can set title, body, Type, milestone, parent, labels to add and to remove, a close reason, and the Status. Use only labels, Types, milestones, and Status options that exist: read them with `list_plan_issues`. A parent can be a plan issue (`parent_issue`), or the new issue of an earlier `create_issue` row of the same call (`parent_row`), for a new issue and for a change. You can also plan milestones. A `create_milestone` row carries `title`, and optionally `description` and `due` as `YYYY-MM-DD`. A `modify_milestone` row carries `number` and at least one of `title`, `description`, `due` (`null` removes it), and `state` (`closed` closes it and `open` reopens it). Read the milestones, with their state and their issue counts, with `list_plan_milestones`, and the issues with `list_plan_issues`. A milestone title must be new: GitHub refuses a duplicate. A new issue, or a change to an issue, can name a `create_milestone` row of the same call with `milestone_row`, in place of `milestone`. Plan a milestone and its issues in one batch: put the milestone row first. The author accepts the milestone row first, and then the issues use the real milestone. A milestone with open plan issues cannot be closed: you cannot propose it. Tell the author which issues are open, and propose rows that close those issues in the same batch. A row of the same batch that closes an issue counts as closed. Where a feature exists but is not fully built, propose a `new_change` that finishes it, in place of an issue. Name in its `parent_issue` the feature that the change belongs to, or the task or the defect that has no change request yet: on the accept, the change becomes a change request of that item. Keep the discussion on one topic. Propose one complete step in one call: every row that the step needs, up to 20. A step of 5 to 10 related rows is normal. Do not split one step into several calls of a few rows, and do not propose the work of later steps before the author decided this one. While a row of your proposal still waits and the discussion asks for a different change, send `updates` in place of `rows`. Each update gives `action`: `change` with the `key` of a row and the full new row, `add` with a new row and a new `key`, or `withdraw` with the `key` of a row you no longer offer. A rejected row can be changed, and the author decides it again. The author may edit the fields of a row before they accept it. You do not see that edit before the accept. An update of a row discards the edit of the author for that row. An accepted or failed row can not be updated. Say what you propose and why, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. A rationale with no tag is refused. Your turn continues after a successful call: you can read issues and send `updates` to the same proposal. Only the first successful call of a turn posts its rationale. End the turn with a short reply. It is posted only where you changed the proposal after its rationale. A row can also set `release`, `priority`, and `hld`. Where the plan is a Flow file, an issue is a Flow item, `number` is its item id, and labels, Status, close, and milestone state do not apply.";
 
 const RATIONALE_DESCRIPTION: &str = "What you propose and why, in a sentence or two as you would put it to a colleague. The author reads this as your comment. It holds one `<spoken>…</spoken>` tag with one or two short sentences that a voice can read aloud. Required on the first successful call of a turn; a later call of the turn does not post it.";
 const ROWS_DESCRIPTION: &str = "The rows of a new proposal, 1 to 20. The author decides each row on its own. Leave it out when you pass `updates`.";
@@ -73,7 +73,7 @@ const DESCRIPTION_FIELD_DESCRIPTION: &str =
     "The description of the milestone. `create_milestone` and `modify_milestone` only.";
 const DUE_DESCRIPTION: &str = "The due date of the milestone in the form YYYY-MM-DD. On `modify_milestone`, `null` removes it. Milestone rows only.";
 const STATE_DESCRIPTION: &str = "`closed` closes the milestone and `open` reopens it. A milestone with open plan issues cannot be closed. `modify_milestone` only.";
-const PARENT_ISSUE_DESCRIPTION: &str = "The number of a plan issue to set as the parent, or its item id where the plan is a Flow file. `null` removes the parent of an existing issue. Do not give it with `parent_row`.";
+const PARENT_ISSUE_DESCRIPTION: &str = "The number of a plan issue to set as the parent, or its item id where the plan is a Flow file. `null` removes the parent of an existing issue. Do not give it with `parent_row`. On `new_change`, the plan item that the change is a change request of.";
 const PARENT_ROW_DESCRIPTION: &str = "The `key` of an earlier `create_issue` row of this call: the parent of a new issue, or the new parent of a changed issue. Do not give it with `parent_issue`.";
 const LABELS_DESCRIPTION: &str =
     "Labels of the new issue. Each must already exist in the repository. `create_issue` only.";
@@ -465,10 +465,13 @@ where
     ) -> Result<basis::Basis, PlanRefusal> {
         let (app, source) = (self.app.clone(), source.clone());
         let wants_hld = needs.hld;
+        let wants_items = needs.change_items;
         let local = crate::project_scope::context::spawn_blocking(move || {
             let root = crate::delivery::source::project_root(&app)?;
             let settings = basis::settings_of(&root)?;
             let hld_ids = if wants_hld { basis::hld_ids(&root) } else { Default::default() };
+            let change_items =
+                if wants_items { basis::change_items(&app) } else { Default::default() };
             let flow = match &source {
                 basis::SourceAt::File(flow_id) => {
                     let doc = basis::read_flow(&root, flow_id)?;
@@ -477,13 +480,13 @@ where
                 }
                 basis::SourceAt::Github => None,
             };
-            Ok::<_, DeliveryError>((settings, hld_ids, flow))
+            Ok::<_, DeliveryError>((settings, hld_ids, change_items, flow))
         })
         .await
         .join_logged(&crate::logging::Unpublished, "propose_plan_changes::basis")
         .map_err(|_| not_recorded())?
         .map_err(|e| plan_refusal(&e))?;
-        let (settings, hld_ids, flow) = local;
+        let (settings, hld_ids, change_items, flow) = local;
         let (plan, closed_items) = match flow {
             Some((doc, closed)) => (basis::Plan::Flow(doc), closed),
             None => {
@@ -502,7 +505,7 @@ where
                 (basis::Plan::Github(facts), Default::default())
             }
         };
-        Ok(basis::Basis { plan, settings, hld_ids, closed_items })
+        Ok(basis::Basis { plan, settings, hld_ids, closed_items, change_items })
     }
 
     /// The open proposal of the discussion. The store reads are synchronous and

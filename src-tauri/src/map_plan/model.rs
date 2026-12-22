@@ -242,6 +242,16 @@ pub struct ModifyMilestoneFields {
 pub struct NewDraftFields {
     pub name: String,
     pub body: String,
+    /// PPT-FR-JCPZ: the plan item that the change is a change request of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<ChangeItem>,
+}
+
+/// PPT-FR-JCPZ: a plan item with the name that it had at the proposal.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChangeItem {
+    pub id: String,
+    pub name: String,
 }
 
 /// The fields of a row, by kind. On the wire the kind is the `kind` of the row

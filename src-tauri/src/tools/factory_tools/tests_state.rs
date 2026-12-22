@@ -9,13 +9,14 @@ use super::reads::{
     ListHldFeaturesArgs, ReadFactoryInboxArgs, ReadFactorySpendArgs, ReadFactoryStateArgs,
     ReadHldFeatureArgs, ReadRunFactsArgs,
 };
+use super::run_start::ProposeRunStartArgs;
 use super::*;
 use crate::agent_conversations::{ConversationOrigin, OwnedRoots};
 use crate::comments::{DiscussionTarget, FactorySurface, Participant};
 use crate::delivery::github::tests::fake::Harness;
 use crate::factory::orchestrator::model::{AutonomyScope, PauseReason};
 use crate::factory::orchestrator::ops_control::{get_state_impl, set_autonomy_impl};
-use crate::factory::orchestrator::ops_items::approve_impl;
+use crate::factory::orchestrator::ops_items::{approve_impl, link_change_request_impl};
 use crate::factory::orchestrator::store::{home, load, update, StateFile};
 use crate::factory::orchestrator::tests_fake::{flow_harness, FakeEffects, FLOW};
 use crate::factory::spend::model::{SpendLimit, SpendScope};
@@ -200,4 +201,70 @@ fn pause_factory_runs_keeps_the_pause_of_the_author() {
     let after = decided(&h);
     assert_eq!(after.state.pause.as_ref().map(|p| p.reason), Some(PauseReason::Author));
     assert_eq!(after, before);
+}
+
+// FTL-FR-ESQL, FTL-FR-PPBB, FTL-FR-OPKS, FTL-FR-YRLM, FTL-FR-JCGI: a start
+// proposal names ready items in one comment with one attachment and ends the
+// turn. It starts nothing and changes nothing that the author decides. An item
+// that is not ready, an unknown id, no item, and a blank reason are refused
+// with no comment.
+#[test]
+fn propose_run_start_names_ready_items_and_starts_nothing() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let h = decided_project();
+    let app = h.handle();
+    let fx = FakeEffects::default();
+    for id in ["t1", "d1"] {
+        let change = crate::factory::hld::ChangeRequestRef::Openspec { change: format!("c-{id}") };
+        link_change_request_impl(&app, &BUFFER, &fx, id, change).unwrap();
+        let revision = get_state_impl(&app, &BUFFER, &fx).unwrap().plan_revision;
+        approve_impl(&app, &BUFFER, &fx, id, &revision).unwrap();
+    }
+    let before = decided(&h);
+    let origin = floor_origin(&h);
+    let comments = || {
+        crate::comments::locate_discussion_of(
+            &h.machine_store(),
+            &origin.target,
+            origin.discussion_id(),
+        )
+        .unwrap()
+        .comments
+    };
+    let count = comments().len();
+    let proposed = Arc::new(AtomicBool::new(false));
+    let tool =
+        ProposeRunStartTool::new(app.clone(), roots(&h), origin.clone(), agent(), proposed.clone());
+    let run = |reason: &str, ids: &[&str]| {
+        tool.run(args::<ProposeRunStartArgs>(
+            serde_json::json!({ "reason": reason, "item_ids": ids, "start": true }),
+        ))
+    };
+    let many: Vec<String> = (0..21).map(|n| format!("x{n}")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    for (name, reason, ids, code, words) in [
+        ("not ready", "Now.", &["d1", "t2"][..], "not_ready", "t2"),
+        ("a feature", "Now.", &["f1"][..], "not_ready", "f1"),
+        ("unknown", "Now.", &["zz"][..], "not_ready", "unknown"),
+        ("none", "Now.", &[][..], "bad_items", "1 to 20"),
+        ("too many", "Now.", &many[..], "bad_items", "1 to 20"),
+        ("no reason", " ", &["d1"][..], "blank_reason", "reason"),
+    ] {
+        let refused = run(reason, ids).unwrap_err();
+        assert_eq!(refused.code, code, "{name}");
+        assert!(refused.message.contains(words), "{name}: {}", refused.message);
+    }
+    assert_eq!(comments().len(), count);
+    assert!(!proposed.load(Ordering::SeqCst));
+
+    let out = run("The defect blocks the release.", &["d1", "t1", " d1 "]).unwrap();
+    assert_eq!(out.item_ids, ["t1", "d1"], "the queue order");
+    assert!(proposed.load(Ordering::SeqCst));
+    let posted = comments();
+    assert_eq!(posted.len(), count + 1);
+    let card = posted.last().unwrap();
+    assert_eq!(card.body, "The defect blocks the release.");
+    let item_ids = vec!["t1".to_string(), "d1".to_string()];
+    assert_eq!(card.attachments, [crate::comments::Attachment::RunStartProposal { item_ids }]);
+    assert_eq!(decided(&h), before);
 }

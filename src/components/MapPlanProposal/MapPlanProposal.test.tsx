@@ -270,11 +270,15 @@ describe("field changes (MPV-FR-CCDM .. MPV-FR-OCYF)", () => {
     expect(doc.querySelectorAll('.pp-b[data-m="add"]')).toHaveLength(2);
   });
 
-  it("MPV-FR-OCYF: a draft row shows its name as the title, no field change, and its prompt as new", async () => {
-    await renderReview(backend(invokeMock, proposal([draftRow("d", "Payout draft", "Write the payout flow.")])));
+  it("MPV-FR-OCYF, MPV-FR-LOYY: a draft row shows its name as the title, no field change, and its prompt as new", async () => {
+    const row = draftRow("d", "Payout draft", "Write the payout flow.");
+    // MPV-FR-LOYY: the item that the change is a change request of.
+    Object.assign(row.fields, { item: { id: "issue-2", name: "Payouts" } });
+    await renderReview(backend(invokeMock, proposal([row])));
     await screen.findByText("1 change");
     await openSheet();
     expect(within(detail()).getByRole("heading", { name: "Payout draft" })).toBeInTheDocument();
+    expect(detail()).toHaveTextContent("Change request of Payouts");
     expect(within(detail()).queryByTestId("pp-fields")).toBeNull();
     expect(within(detail()).getByTestId("pp-doc")).toHaveTextContent("Write the payout flow.");
   });

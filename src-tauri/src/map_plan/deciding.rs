@@ -411,8 +411,12 @@ fn apply_at<R: tauri::Runtime>(
             row.result = Some(*result);
             row.error = None;
             row.progress = None;
+            let named = match &row.fields {
+                RowFields::NewDraft(fields) => fields.item.as_ref().map(|i| i.id.clone()),
+                _ => None,
+            };
             if let Some(draft_id) = draft {
-                record_feature_draft(app, proposal.owner.as_ref(), &draft_id);
+                attach_draft(app, named, proposal.owner.as_ref(), &draft_id);
             }
         }
         Applied::Failed(failure, partial) => {
@@ -426,29 +430,30 @@ fn apply_at<R: tauri::Runtime>(
     Ok(())
 }
 
-/// MPR-FR-HNNV: the draft of an accepted `new_draft` row of a discussion of
-/// the Factory surface `feature` or `change_request` is an unpublished change
-/// request of the subject. A refusal of the record keeps the draft, and the
-/// Factory logs it.
-fn record_feature_draft<R: tauri::Runtime>(
+/// MPR-FR-HNNV, MPR-FR-FKSW: the draft of an accepted `new_draft` row becomes a
+/// change request of the item that the row names, or of the subject of a
+/// discussion of the Factory surface `feature` or `change_request`. A refusal
+/// keeps the draft and the accept, and the Factory logs it.
+fn attach_draft<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
+    named: Option<String>,
     owner: Option<&super::owner::ProposalOwner>,
     draft_id: &str,
 ) {
     use crate::comments::{DiscussionTarget, FactorySurface};
-    let Some(DiscussionTarget::Factory { surface, subject: Some(subject) }) =
-        owner.map(|o| &o.target)
-    else {
-        return;
+    let subject = || match owner.map(|o| &o.target) {
+        Some(DiscussionTarget::Factory {
+            surface: FactorySurface::Feature | FactorySurface::ChangeRequest,
+            subject,
+        }) => subject.clone(),
+        _ => None,
     };
-    if !matches!(surface, FactorySurface::Feature | FactorySurface::ChangeRequest) {
-        return;
-    }
-    let _ = crate::factory::orchestrator::ops_publish::record_unpublished_change_request(
+    let Some(item_id) = named.or_else(subject) else { return };
+    let _ = crate::factory::orchestrator::ops_publish::attach_change_request(
         app,
         &crate::logging::BUFFER,
         &crate::factory::orchestrator::effects::LiveEffects,
-        subject,
+        &item_id,
         draft_id,
     );
 }

@@ -196,8 +196,8 @@ sequenceDiagram
 The executor ([`specifications/tools/EAC-execute-agent-cli.md`](../specifications/tools/EAC-execute-agent-cli.md))
 is not a model tool. Only graduation runs and the semantic rebase of a stream
 update call it. It runs the image that
-the project names in `.synthesis/project.toml` under `[dockerImages.<vendor>]`.
-It has no fallback image. It runs only the `claude_code` and `codex` vendors.
+the project names in `.synthesis/project.toml` of the `synthesis` branch, under
+`[dockerImages.<vendor>]`. It has no fallback image. It runs only the `claude_code` and `codex` vendors.
 
 Owners: [`specifications/core/GRD-graduation.md`](../specifications/core/GRD-graduation.md),
 [`specifications/ai/GRL-graduation-loop.md`](../specifications/ai/GRL-graduation-loop.md),
@@ -211,6 +211,11 @@ frontend as events.
 
 ## Persistence
 
+The drafts, the notes, and the committed project settings are on one Git branch
+with the name `synthesis`, and not on the code branches. The application reads
+and writes that branch through a hidden worktree, commits each change, and pushes
+it. Thus every worktree and every stream shows the same drafts.
+
 | Location | Contents | Format |
 | --- | --- | --- |
 | `<data dir>/synthesis/synthesis.toml` | The global settings: preferences, recent projects, plugins and adapters, AI providers, agent integrations, agent personas, GitHub token records, the Docker backend, the relay endpoint, and the per-project layout. It holds no secrets. | TOML |
@@ -218,13 +223,14 @@ frontend as events.
 | `<data dir>/synthesis/agent-activity/` | The activity record of each agent CLI run. | JSONL |
 | `<data dir>/synthesis/agent-sessions/` | The session state of the vendor CLIs, so that a turn can continue an earlier session. | vendor format |
 | `~/.synthesis/` | The graduation store: queues, run records, run logs, stream update records, merge attempts, and the worktrees of work streams and merge runs. The path is short and has no spaces, because a container uses the same path and the agent types it in its commands. | TOML, JSONL |
+| `~/.synthesis/sy/<digest>/` | The hidden worktree of the `synthesis` branch, one for each repository. The rows below with "`synthesis` branch" are files of this worktree. | Git worktree |
 | OS keyring | One entry that holds all secrets as one JSON object. | JSON |
-| `<repository>/.synthesis/project.toml` | Committed project settings, for example the draft template and the agent images. | TOML |
-| `<repository>/.synthesis/library.toml` | Committed artifact-type overrides. | TOML |
+| `synthesis` branch, `.synthesis/project.toml` | Committed project settings, for example the draft template and the agent images. | TOML |
+| `synthesis` branch, `.synthesis/library.toml` | Committed artifact-type overrides. | TOML |
 | `<repository>/.synthesis/local.toml` | Panel state for this machine. Git ignores it. | TOML |
-| `<repository>/.synthesis/drafts/` | The drafts. Git ignores their history, proposals, publication records, and conversation logs. | TOML, Markdown, JSONL |
+| `synthesis` branch, `.synthesis/drafts/` | The drafts and their history. Git ignores their proposals, publication records, and conversation logs. | TOML, Markdown, JSONL |
 | `<repository>/.synthesis/proposals/` | Proposals for prompt files of the project. Git ignores them. | TOML, text |
-| `<repository>/.synthesis/notes/` | The notes. | TOML |
+| `synthesis` branch, `.synthesis/notes/` | The notes. | TOML |
 
 `<data dir>` is the data directory of the operating system, for example
 `~/Library/Application Support` on macOS. The session log stays in memory only.

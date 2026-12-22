@@ -23,11 +23,22 @@ export interface SynthesisMigrationBlocker {
   action: string;
 }
 
+/** SBM-FR-PVQN: what the code branch still tracks of the moved content. */
+export interface SynthesisOldCopies {
+  /** The short name of the ref that tracks them, for example `origin/main`. */
+  base: string;
+  /** How many files it tracks. */
+  count: number;
+  /** The local branch that removes them, when it exists. */
+  branch?: string;
+}
+
 export interface SynthesisMigrationState {
   state: SynthesisMigrationPhase;
   /** The step that runs now, in words. */
   step?: string;
   blocker?: SynthesisMigrationBlocker;
+  oldCopies?: SynthesisOldCopies;
 }
 
 /** SBY: where the background commit and push of the branch stands. */

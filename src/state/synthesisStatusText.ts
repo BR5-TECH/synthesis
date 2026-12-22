@@ -2,7 +2,7 @@
  * The words of the synthesis status control (`SSC-synthesis-status-chrome.md`).
  * Pure functions of the status, so the control and its tests share one source.
  */
-import type { SynthesisStatus } from "../types";
+import type { SynthesisOldCopies, SynthesisStatus } from "../types";
 
 /** SSC-FR-NBVE / SSC-FR-RJHO: the control text. Empty while nothing needs saying. */
 export function synthesisStatusText(status: SynthesisStatus | null): string {
@@ -28,7 +28,9 @@ export function synthesisStatusText(status: SynthesisStatus | null): string {
         ? "1 draft change not pushed"
         : `${sync.pendingCommits} draft changes not pushed`;
     default:
-      return "";
+      return migration.oldCopies
+        ? `Old draft copies on ${migration.oldCopies.base}`
+        : "";
   }
 }
 
@@ -53,6 +55,20 @@ export function synthesisReasonWords(reason: string): string {
 /** SSC-FR-NMZV: the sentence of the conflict state. */
 export const SYNTHESIS_CONFLICT_ACTION =
   "Resolve the merge in the worktree named synthesis-store with Git. Sync resumes when the merge ends.";
+
+/** SSC-FR-MJKT: where the drafts are, and what the code branch still tracks. */
+export function synthesisOldCopiesWords({ base, count }: SynthesisOldCopies): string {
+  const copies =
+    count === 1
+      ? "1 old copy that the application does not use"
+      : `${count} old copies that the application does not use`;
+  return `Your drafts are safe on the synthesis branch. ${base} still tracks ${copies}.`;
+}
+
+/** SSC-FR-KEGU: what to do with the branch that removes the old copies. */
+export function synthesisRemovalBranchWords(branch: string): string {
+  return `The branch ${branch} removes them. Open a pull request from it.`;
+}
 
 /** SSC-FR-WQAN: the migration state, in words. */
 export function synthesisMigrationWords(

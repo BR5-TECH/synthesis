@@ -40,3 +40,15 @@ pub fn start_synthesis_migration<R: tauri::Runtime>(
     super::mount::on_content_root_mounted(&app);
     Ok(state.status())
 }
+
+/// Make the local branch that removes the old copies of the moved content from
+/// the code branch (SBM-FR-TJXE). It moves no branch of the author and pushes
+/// nothing.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn remove_old_synthesis_copies<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<SynthesisStatus, String> {
+    super::old_copies::remove(&app)?;
+    Ok(app.project_store::<SynthesisState>().status())
+}

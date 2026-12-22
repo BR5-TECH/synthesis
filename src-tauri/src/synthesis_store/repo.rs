@@ -161,7 +161,7 @@ pub fn ensure_dir(fs: &fsa::FsAccess, dir: &Path) -> Result<(), String> {
     if fs.is_dir(dir) {
         return Ok(());
     }
-    fs.create_dir(dir).map_err(|e| e.to_string())
+    fs.create_dir(dir).map_err(|e| e.kind_name().to_string())
 }
 
 /// Open the hidden worktree as a repository.
@@ -175,18 +175,70 @@ pub fn open_store(dir: &Path) -> Result<Repository, String> {
 /// the code branch, so the folder (itself included) never shows as a change.
 pub const LOCAL_IGNORE: &str = "/*\n!/proofs/\n!/skills/\n";
 
-/// Ignore the local `.synthesis/` folder on the author's branch.
+/// The marker file that tells the project discovery that a folder is a project
+/// whose configuration lives on the `synthesis` branch.
+pub const MARKER_FILE: &str = ".synthesis/store.toml";
+
+/// The ignore file of the author's checkout.
+const IGNORE_FILE: &str = ".synthesis/.gitignore";
+
+/// What to do with an ignore file that holds other rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Settle {
+    /// Write the rules of the store over it.
+    Replace,
+    /// Leave it. A checkout writes a tracked file before the index names it, so
+    /// a file with other rules can be one that Git is about to track.
+    KeepOther,
+}
+
+/// The fixed code of a Git error. Its text can name a path, so no record and no
+/// answer to the window holds it.
+pub fn git_code(error: &git2::Error) -> String {
+    format!("git_{:?}", error.code()).to_lowercase()
+}
+
+/// Settle the ignore file and the marker of the checkout (SBS-FR-QEZD).
 ///
-/// The rules are a file inside that folder, so no tracked file of the
-/// author's repository changes and the rule holds in no other checkout.
-pub fn ensure_local_ignore(root: &fsa::RootFs) -> Result<(), String> {
-    let file = fsa::resolve_under(root, ".synthesis/.gitignore").map_err(|e| e.to_string())?;
-    match root.read_text(&file) {
-        Ok(text) if text == LOCAL_IGNORE => return Ok(()),
-        Ok(_) | Err(fsa::FsError::NotFound { .. }) => {}
-        Err(e) => return Err(e.to_string()),
+/// While the author's index holds the ignore file, a write to it would show as
+/// a change, and nothing would ignore the marker. So the ignore file stays as
+/// it is and the marker goes. Else both files are written. The error is a fixed
+/// code.
+pub fn settle_local_files(
+    root: &fsa::RootFs,
+    author: &Repository,
+    offset: &Path,
+    settle: Settle,
+) -> Result<(), String> {
+    let mut index = author.index().map_err(|e| git_code(&e))?;
+    index.read(false).map_err(|e| git_code(&e))?;
+    if index_holds(&index, &offset.join(IGNORE_FILE)) {
+        if root.exists(MARKER_FILE) {
+            let marker = root.path().join(MARKER_FILE);
+            root.access().delete_path(&marker, false).map_err(|e| e.kind_name().to_string())?;
+        }
+        return Ok(());
     }
-    root.write_text_atomic(&file, LOCAL_IGNORE).map_err(|e| e.to_string())
+    match root.read_text(IGNORE_FILE) {
+        Ok(text) if text == LOCAL_IGNORE => {}
+        Ok(_) if settle == Settle::KeepOther => return Ok(()),
+        Ok(_) | Err(fsa::FsError::NotFound { .. }) => {
+            root.write_text_atomic(IGNORE_FILE, LOCAL_IGNORE)
+                .map_err(|e| e.kind_name().to_string())?;
+        }
+        Err(e) => return Err(e.kind_name().to_string()),
+    }
+    if root.exists(MARKER_FILE) {
+        return Ok(());
+    }
+    root.write_text_atomic(MARKER_FILE, "branch = \"synthesis\"\n")
+        .map_err(|e| e.kind_name().to_string())
+}
+
+/// Whether the index holds a repository-relative path, a side of a conflict
+/// included.
+pub fn index_holds(index: &git2::Index, path: &Path) -> bool {
+    (0..=3).any(|stage| index.get_path(path, stage).is_some())
 }
 
 /// Whether the remote holds a `synthesis` branch, read from the remote itself.

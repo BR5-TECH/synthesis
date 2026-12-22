@@ -6,9 +6,9 @@
 import { useEffect, useRef } from "react";
 
 import { stageOf } from "../../../state/graduation";
-import { openingEntry } from "../../../state/graduation/logScopes";
+import { openingEntry, scopeOf } from "../../../state/graduation/logScopes";
 import type { GraduationRun } from "../../../types";
-import { LogRows } from "../../GraduationLogWindow/viewport";
+import { LogRows, useOpenCalls } from "../../GraduationLogWindow/logRows";
 import { useLogScope } from "../../GraduationLogWindow/useLogScope";
 
 /** FRT-FR-JAYF: the four ways on. */
@@ -67,17 +67,20 @@ export function FailureView({ headline, actions }: { headline: string; actions: 
   );
 }
 
-/** FRT-FR-QSTC: the newest page of the current stage of the run, through the log rendering of GRU. */
+/** FRT-FR-QSTC: the newest page of the current phase of the run, in the rows of the log window. */
 export function LiveOutput({ run, sandbox, branch }: { run: GraduationRun; sandbox: string | null; branch: string | null }) {
   const phaseId = stageOf(run) ?? "working";
   const entry = openingEntry(run, phaseId);
-  const { state } = useLogScope({ runId: run.id, phaseId, entry, query: "" });
+  const { state } = useLogScope({ runId: run.id, phaseId, entry, query: "", runState: run.state });
+  const calls = useOpenCalls();
   const body = useRef<HTMLDivElement>(null);
-  const count = state.entries.length;
+  const count = state.rows.length;
+  // The end stays in view as rows arrive, and as the last one changes.
+  const newest = state.rows[count - 1]?.updatedSequence ?? 0;
   useEffect(() => {
     const el = body.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [count]);
+  }, [newest]);
   const pass = Math.max(1, run.checkpoint?.pass ?? 1);
   return (
     <section className="fac-run__live" aria-label="Live output" data-testid="frt-live">
@@ -98,7 +101,11 @@ export function LiveOutput({ run, sandbox, branch }: { run: GraduationRun; sandb
         ) : count === 0 ? (
           <p className="fac-run__note">No output yet.</p>
         ) : (
-          <LogRows entries={state.entries} />
+          <LogRows
+            rows={state.rows}
+            scope={{ runId: run.id, phaseId, pass: entry ? scopeOf(entry) : { kind: "phase" } }}
+            open={calls}
+          />
         )}
       </div>
     </section>

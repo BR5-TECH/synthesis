@@ -24,7 +24,11 @@ import type {
   PrSummaryMode,
   StandingWork,
   GraduationLogCursor,
+  GraduationCallDetail,
+  GraduationLogOutline,
   GraduationLogPage,
+  GraduationLogRowFilter,
+  GraduationLogRowPage,
   GraduationLogPassScope,
   GraduationLogStream,
   SteeringEntry,
@@ -251,8 +255,8 @@ export const getGraduationRun = (runId: string) =>
 /**
  * GRS-FR-RZXA: one page of one stream for one run, phase, and pass scope.
  *
- * The only operation the graduation log window invokes (GLW-FR-LUQI). It is
- * read-only and bounded to one page (GLW-FR-ZPUH).
+ * The run timeline reads its steps through it. It is read-only and bounded to
+ * one page.
  */
 export const readGraduationLogs = (request: {
   runId: string;
@@ -274,6 +278,56 @@ export const readGraduationLogs = (request: {
     limit: request.limit ?? null,
     query: request.query ?? null,
     ...(request.kinds ? { kinds: request.kinds } : {}),
+  });
+
+/** The run, the phase and the pass scope that a read of the log window names. */
+export interface GraduationLogScopeRequest {
+  runId: string;
+  phaseId: string;
+  pass: GraduationLogPassScope;
+}
+
+/** GRS-FR-DZFW: one page of the rows of one scope (GLW-FR-LUQI, GLW-FR-ZPUH). */
+export const readGraduationLogRows = (
+  request: GraduationLogScopeRequest & {
+    cursor?: GraduationLogCursor | null;
+    limit?: number | null;
+    query?: string | null;
+    filter: GraduationLogRowFilter;
+    protocol: boolean;
+    /** GRS-FR-BZBG: the sequence of the call whose subagent is read. */
+    parent?: number | null;
+  },
+) =>
+  invoke<GraduationLogRowPage>("read_graduation_log_rows", {
+    runId: request.runId,
+    phaseId: request.phaseId,
+    pass: request.pass,
+    cursor: request.cursor ?? null,
+    limit: request.limit ?? null,
+    query: request.query ?? null,
+    filter: request.filter,
+    protocol: request.protocol,
+    parent: request.parent ?? null,
+  });
+
+/** GRS-FR-MOSR: the steps, the calls and the counts of one whole scope. */
+export const readGraduationLogOutline = (request: GraduationLogScopeRequest) =>
+  invoke<GraduationLogOutline>("read_graduation_log_outline", {
+    runId: request.runId,
+    phaseId: request.phaseId,
+    pass: request.pass,
+  });
+
+/** GRS-FR-XLMB: what one call ran and what came back. */
+export const readGraduationCallDetail = (
+  request: GraduationLogScopeRequest & { sequence: number },
+) =>
+  invoke<GraduationCallDetail>("read_graduation_call_detail", {
+    runId: request.runId,
+    phaseId: request.phaseId,
+    pass: request.pass,
+    sequence: request.sequence,
   });
 
 /** DRS-FR-18: the run a draft's row names, if it has one. */

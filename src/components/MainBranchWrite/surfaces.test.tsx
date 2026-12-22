@@ -1,8 +1,8 @@
 /**
- * The writes the author asks for outside an open overlay, which show the
- * standalone confirmation first (MBW-FR-DBGA): **+ Draft** and **New Draft**
- * on a folder, **Delete** of a draft (DRP-FR-MKCP), and **Push**
- * (CHG-FR-ATLJ).
+ * The writes the author asks for outside an open overlay. **Push** shows the
+ * standalone confirmation first (MBW-FR-DBGA, CHG-FR-ATLJ). The actions of the
+ * Changes panel write the `synthesis` branch alone and show none (MBW-FR-QWNS,
+ * DRP-FR-MKCP).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
@@ -31,7 +31,11 @@ beforeEach(() => {
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string) => {
     if (cmd === "create_draft") return Promise.resolve({ draft: DRAFT, file: "Untitled.md" });
-    if (cmd === "delete_draft") return Promise.resolve();
+    if (cmd === "delete_draft" || cmd === "set_draft_status" || cmd === "rename_draft")
+      return Promise.resolve(DRAFT);
+    if (cmd === "create_drafts_folder" || cmd === "rename_drafts_folder")
+      return Promise.resolve({ path: "Specs" });
+    if (cmd === "delete_drafts_folder") return Promise.resolve();
     if (cmd === "push_current_branch") return Promise.resolve();
     if (cmd === "commit_paths")
       return Promise.resolve({ commitId: "abc1234", committedPaths: ["a.md"] });
@@ -56,9 +60,11 @@ function draftTabActions() {
   });
 }
 
-function draftActions(onDraftDeleted = vi.fn()) {
+function draftActions(over: Partial<DraftActionDeps> = {}) {
   const deps = {
-    panel: { expandAll: vi.fn() },
+    panel: { expandAll: vi.fn(), reparentExpanded: vi.fn() },
+    inlineCommitting: { current: false },
+    setInlineCommitting: vi.fn(),
     drafts: [],
     childFolders: new Map(),
     inline: null,
@@ -77,65 +83,38 @@ function draftActions(onDraftDeleted = vi.fn()) {
     reload: async () => null,
     onOpenDraft: vi.fn(),
     onCreateDraft: vi.fn(),
-    onDraftDeleted,
+    onDraftDeleted: vi.fn(),
     onDraftRenamed: vi.fn(),
     onDraftChanged: vi.fn(),
+    ...over,
   } as unknown as DraftActionDeps;
-  return { actions: createDraftActions(deps), deps };
+  return createDraftActions(deps);
 }
 
-describe("the drafts panel (DRP-FR-MKCP)", () => {
-  it("DRP-FR-MKCP, MBW-FR-DBGA: + Draft and New Draft on a folder read the guard first, and create nothing until the author confirms", async () => {
+describe("the Changes panel on an unconfirmed main branch (DRP-FR-MKCP)", () => {
+  const draft = { id: "d-1", name: "Untitled", status: "active" } as DraftSummary;
+  const inline = (value: unknown) =>
+    draftActions({ drafts: [draft], inline: value, inlineText: "New" } as Partial<DraftActionDeps>);
+
+  it.each<[string, string, () => Promise<unknown>]>([
+    ["+ Change", "create_draft", () => draftTabActions().createDraft({ folder: "Specs" })],
+    ["Delete", "delete_draft", () => draftActions().doDeleteDraft(draft)],
+    ["Archive", "set_draft_status", () => draftActions().toggleArchived(draft)],
+    ["Restore", "set_draft_status", () => draftActions().toggleArchived({ ...draft, status: "archived" })],
+    ["Rename", "rename_draft", () => inline({ kind: "rename-draft", id: "d-1" }).commitInline()],
+    ["New Folder", "create_drafts_folder", () => inline({ kind: "new-folder", parent: "" }).commitInline()],
+    ["Rename a folder", "rename_drafts_folder", () => inline({ kind: "rename-folder", path: "Old" }).commitInline()],
+    ["Delete a folder", "delete_drafts_folder", () => draftActions().doDeleteFolder("Specs")],
+  ])("DRP-FR-MKCP, MBW-FR-QWNS: %s runs at once, reads no guard, and asks nothing", async (_name, cmd, act_) => {
     const reads = scriptedReads(mainGuard());
     render(<MainBranchWriteHost />);
-    const { createDraft } = draftTabActions();
 
-    const cancelled = createDraft({ folder: "Specs" });
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("You asked to create a change.");
-    expect(calls("create_draft")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await act(async () => {
-      await expect(cancelled).resolves.toBeNull();
+      await act_();
     });
-    expect(calls("create_draft")).toHaveLength(0);
-
-    const created = createDraft({});
-    await screen.findByRole("dialog");
-    fireEvent.click(screen.getByRole("button", { name: "Confirm write to main" }));
-    await act(async () => {
-      await expect(created).resolves.toEqual({ id: "d-1", name: "Untitled" });
-    });
-    expect(calls("create_draft")).toHaveLength(1);
-    expect(reads.confirms).toEqual(["main"]);
-  });
-
-  it("DRP-FR-MKCP: Delete of a draft deletes nothing until the author confirms", async () => {
-    scriptedReads(mainGuard());
-    render(<MainBranchWriteHost />);
-    const onDraftDeleted = vi.fn();
-    const { actions, deps } = draftActions(onDraftDeleted);
-    const draft = { id: "d-1", name: "Untitled" } as DraftSummary;
-
-    const first = actions.doDeleteDraft(draft);
-    await screen.findByRole("dialog");
-    expect(calls("delete_draft")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await act(async () => {
-      await first;
-    });
-    expect(calls("delete_draft")).toHaveLength(0);
-    expect(onDraftDeleted).not.toHaveBeenCalled();
-    expect(deps.setAnnouncement).not.toHaveBeenCalled();
-
-    const second = actions.doDeleteDraft(draft);
-    await screen.findByRole("dialog");
-    fireEvent.click(screen.getByRole("button", { name: "Confirm write to main" }));
-    await act(async () => {
-      await second;
-    });
-    expect(calls("delete_draft")).toHaveLength(1);
-    expect(onDraftDeleted).toHaveBeenCalledWith("d-1");
+    expect(calls(cmd)).toHaveLength(1);
+    expect(reads.reads).toEqual([]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
 

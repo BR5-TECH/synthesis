@@ -1,9 +1,10 @@
 /**
- * The writes of the New Artifact workspace that ask for the confirmation on a
- * main branch (`../../specifications/ui/MBW-main-branch-write.md` MBW-FR-DBGA,
- * MBW-FR-XBJS, MBW-FR-ILFN): the accept of a change of the draft's proposal,
- * Accept the rest of its changes (`DCR-draft-change-review.md` DCR-FR-CXZG), and the
- * rename of the draft from the title of its tab.
+ * The writes of the New Artifact workspace on an unconfirmed main branch. Each
+ * writes the `synthesis` branch alone, so none asks for the confirmation
+ * (`../../specifications/ui/MBW-main-branch-write.md` MBW-FR-QWNS): the accept
+ * of a change of the draft's proposal, Accept the rest of its changes
+ * (`DCR-draft-change-review.md` DCR-FR-CXZG), and the rename of the draft from
+ * the title of its tab.
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -46,7 +47,6 @@ import { PROMPT, draft, freshHistory, makeStubs, renderWorkspace } from "../test
 import { MainBranchWriteHost } from "./MainBranchWrite";
 import { otherCommand } from "../test/invokeMocks";
 import { mainGuard, scriptedReads } from "../test/mainBranchWriteFixtures";
-import { currentMainBranchWrite } from "../state/mainBranchWrite";
 import { hunkCandidateBuffers } from "../state/candidateBuffers";
 import { resetDraftProposals } from "../state/draftProposals";
 import { resetDraftDiscussions } from "../state/draftDiscussion";
@@ -145,103 +145,58 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe("the writes of the draft workspace on a main branch (MBW-FR-DBGA)", () => {
-  it("DCR-FR-13, MBW-FR-DBGA, MBW-FR-XBJS: Accept waits for the confirmation, a cancel invokes no accept, and a confirm invokes it once", async () => {
+describe("the writes of the draft workspace on a main branch (MBW-FR-QWNS)", () => {
+  it("DCR-FR-13, MBW-FR-QWNS: Accept invokes the accept at once and asks nothing", async () => {
     const reads = scriptedReads(mainGuard());
     proposalBackend();
     renderWorkspace();
     render(<MainBranchWriteHost />);
-    await screen.findByRole("region", { name: "Proposed edits" });
     await waitFor(() => expect(callsTo("load_draft_change_proposal_hunks")).toHaveLength(1));
-    // DCR-FR-13: the Accept of the chip decides the change under review alone.
-    // A cancelled decision ends after its confirmation closes, so the test
-    // waits until Accept is on again.
-    const accept = async () => {
-      const chip = await screen.findByRole("group", { name: "Actions for the change under review" });
-      const button = within(chip).getByRole("button", { name: "Accept" });
-      await waitFor(() => expect(button).toBeEnabled());
-      await userEvent.click(button);
-    };
+    const chip = await screen.findByRole("group", { name: "Actions for the change under review" });
+    const button = within(chip).getByRole("button", { name: "Accept" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await userEvent.click(button);
 
-    await accept();
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("You asked to accept a change.");
-    expect(callsTo("accept_draft_change_hunk")).toHaveLength(0);
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(currentMainBranchWrite()).toBeNull());
-    expect(callsTo("accept_draft_change_hunk")).toHaveLength(0);
-    expect(reads.confirms).toEqual([]);
-
-    await accept();
-    await userEvent.click(await screen.findByRole("button", { name: "Confirm write to main" }));
-    await waitFor(() => expect(callsTo("accept_draft_change_hunk")).toHaveLength(1));
-    expect(callsTo("accept_draft_change_hunk")[0]).toEqual({
-      proposalId: "p1",
-      hunkId: "h1",
-      feedback: null,
-    });
-    expect(reads.confirms).toEqual(["main"]);
+    await waitFor(() =>
+      expect(callsTo("accept_draft_change_hunk")).toEqual([
+        { proposalId: "p1", hunkId: "h1", feedback: null },
+      ]),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(reads.reads).toEqual([]);
   });
 
-  it("DCR-FR-CXZG, MBW-FR-DBGA, MBW-FR-XBJS: Accept the rest asks for the confirmation once for the whole batch, a cancel invokes no accept, and a confirm invokes the batch once", async () => {
+  it("DCR-FR-CXZG, MBW-FR-QWNS: Accept the rest invokes the batch at once and asks nothing", async () => {
     const reads = scriptedReads(mainGuard());
     proposalBackend();
     renderWorkspace();
     render(<MainBranchWriteHost />);
     const bar = await screen.findByRole("region", { name: "Proposed edits" });
     await waitFor(() => expect(callsTo("load_draft_change_proposal_hunks")).toHaveLength(1));
-
     await userEvent.click(within(bar).getByRole("button", { name: "Accept the rest" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("You asked to accept a change.");
-    expect(callsTo("accept_draft_change_hunks")).toHaveLength(0);
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(currentMainBranchWrite()).toBeNull());
-    expect(callsTo("accept_draft_change_hunks")).toHaveLength(0);
-    expect(reads.confirms).toEqual([]);
 
-    const acceptAll = within(bar).getByRole("button", { name: "Accept the rest" });
-    await waitFor(() => expect(acceptAll).toBeEnabled());
-    await userEvent.click(acceptAll);
-    await userEvent.click(await screen.findByRole("button", { name: "Confirm write to main" }));
-    await waitFor(() => expect(callsTo("accept_draft_change_hunks")).toHaveLength(1));
-    expect(callsTo("accept_draft_change_hunks")[0]).toEqual({
-      proposalId: "p1",
-      hunkIds: ["h1", "h2"],
-      feedback: null,
-    });
-    // MBW-FR-DBGA: two changes, one confirmation, and no accept of one change.
-    expect(reads.confirms).toEqual(["main"]);
+    await waitFor(() =>
+      expect(callsTo("accept_draft_change_hunks")).toEqual([
+        { proposalId: "p1", hunkIds: ["h1", "h2"], feedback: null },
+      ]),
+    );
     expect(callsTo("accept_draft_change_hunk")).toHaveLength(0);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(reads.reads).toEqual([]);
   });
 
-  it("NAW-FR-04, MBW-FR-DBGA, MBW-FR-XBJS: a rename from the title waits for the confirmation, a cancel invokes no rename, and a confirm invokes it once", async () => {
+  it("NAW-FR-04, MBW-FR-QWNS: a rename from the title invokes the rename at once and asks nothing", async () => {
     const reads = scriptedReads(mainGuard());
     const { onNameChanged } = renderWorkspace();
     render(<MainBranchWriteHost />);
+    await userEvent.click(await screen.findByRole("button", { name: /artifact-window/ }));
+    const field = screen.getByLabelText("Change name");
+    await userEvent.clear(field);
+    await userEvent.type(field, "agent personas{Enter}");
 
-    const rename = async () => {
-      await userEvent.click(await screen.findByRole("button", { name: /artifact-window/ }));
-      const field = screen.getByLabelText("Change name");
-      await userEvent.clear(field);
-      await userEvent.type(field, "agent personas{Enter}");
-    };
-
-    await rename();
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("You asked to rename an item.");
-    expect(callsTo("rename_draft")).toHaveLength(0);
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(currentMainBranchWrite()).toBeNull());
-    expect(callsTo("rename_draft")).toHaveLength(0);
-    expect(onNameChanged).not.toHaveBeenCalled();
-    expect(reads.confirms).toEqual([]);
-
-    // The field stays open with the typed text, so the author can press Enter again.
-    await userEvent.type(screen.getByLabelText("Change name"), "{Enter}");
-    await userEvent.click(await screen.findByRole("button", { name: "Confirm write to main" }));
-    await waitFor(() => expect(callsTo("rename_draft")).toHaveLength(1));
-    expect(reads.confirms).toEqual(["main"]);
     await waitFor(() => expect(onNameChanged).toHaveBeenCalledTimes(1));
+    expect(callsTo("rename_draft")).toHaveLength(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(reads.reads).toEqual([]);
   });
 });

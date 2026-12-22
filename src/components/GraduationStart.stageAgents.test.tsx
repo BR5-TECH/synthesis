@@ -13,6 +13,7 @@ import {
   backendStartRefusalMessage,
   parseBackendStartRefusal,
 } from "./protocolBackendText";
+import { chooseRunningStream } from "../test/graduationStartHarness";
 
 // GSD-FR-YDJG / GSD-FR-RMIL: the stage agent lines of the graduation start
 // dialog, and the refusal of a start for a protocol backend under its stage.
@@ -134,6 +135,7 @@ describe("a start refused for a protocol backend (GSD-FR-RMIL)", () => {
     refusal = "exchange_no_token:review:pab-18c2f-0";
     draw();
     await screen.findByTestId("graduation-start-agent-review");
+    await chooseRunningStream();
     await waitFor(() => expect(screen.getByTestId("graduation-start-confirm")).toBeEnabled());
     await userEvent.click(screen.getByTestId("graduation-start-confirm"));
 

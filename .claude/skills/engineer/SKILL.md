@@ -95,6 +95,8 @@ Give each agent the spec paths, the in-scope FR IDs, the base branch to diff aga
 
 Include it when the diff changes what a user can see or do in the window — new or altered components, overlays, panels, styles, keyboard handling, navigation. Skip it when nothing rendered changed: backend-only work under `src-tauri/**`, type-only edits, pure internal refactors with no visible effect. The test is whether a person looking at the app could notice the change; if they couldn't, a browser adds nothing.
 
+That is the only reason to skip it. A browser that seems to be missing is not one: the agent images carry Playwright and Chromium, but not in the places a developer machine has them. Follow "Find the browser" in `references/ui-verification.md` before you conclude anything. If the change touches UI and the browser still does not start, the environment has a fault: escalate to the author with the command and its error. In a graduation run, use the escalation that the work instructions give; in a session with the user, ask the user. Do not finish with a note that the screens were not checked.
+
 Before spawning it, start the harness yourself in the background and confirm it serves:
 
 ```
@@ -103,9 +105,9 @@ pnpm exec vite --config .claude/skills/engineer/harness/vite.config.ts   # http:
 
 It's a shared resource the agent shouldn't race over, and you own tearing it down afterward. If 5199 is already serving, reuse it.
 
-Point the agent at `references/ui-verification.md`, which carries the rest: what the harness mocks, how to get past the project picker into the seeded demo project, what to check, and — the part that matters most — how to tell a real defect from a gap in the mock. Tell it which in-scope FRs are user-visible so it verifies those rather than wandering the app. Its Playwright tools are `mcp__plugin_playwright_playwright__*`; if they aren't already in its tool list it can load them with `ToolSearch`.
+Point the agent at `references/ui-verification.md`, which carries the rest: what the harness mocks, how to get past the project picker into the seeded demo project, what to check, and — the part that matters most — how to tell a real defect from a gap in the mock. Tell it which in-scope FRs are user-visible so it verifies those rather than wandering the app. On a developer machine its Playwright tools are `mcp__plugin_playwright_playwright__*`; if they aren't already in its tool list it can load them with `ToolSearch`. An agent image has no such tools: there the agent drives the installed Playwright from a script, and the same reference has the recipe.
 
-**Run headless unless the user explicitly asks to watch.** A visible window steals focus from whoever is at the keyboard and buys the findings nothing. Headless is set by how the Playwright MCP server was launched, so an agent cannot switch it mid-run — check `~/.claude/plugins/cache/claude-plugins-official/playwright/*/.mcp.json` carries `--headless` **before** spawning, and if it does not and you need headless now, drive Playwright directly from a script instead of through the MCP server. `references/ui-verification.md` has both recipes.
+**Run headless unless the user explicitly asks to watch.** A visible window steals focus from whoever is at the keyboard and buys the findings nothing. A script sets headless itself. On a machine that uses the MCP tools, headless is set by how the Playwright MCP server was launched, so an agent cannot switch it mid-run — there, check `~/.claude/plugins/cache/claude-plugins-official/playwright/*/.mcp.json` carries `--headless` **before** spawning, and if it does not and you need headless now, drive Playwright directly from a script instead of through the MCP server. `references/ui-verification.md` has both recipes.
 
 If the feature calls a backend command the harness doesn't implement yet, the agent extends `harness/mock-core.ts` rather than working around it. That edit is part of the change — the harness only stays useful if it grows alongside `src/api.ts`.
 
@@ -121,6 +123,6 @@ Close with a short summary:
 
 - Specs implemented and mode, and whether the handoff came from the user or from `analyst` in this session.
 - The checks that passed (test/build/typecheck or cargo).
-- Review findings by severity and the fixes applied (and how many remediation loops it took). If the UI was verified in the browser, say which user-visible FRs were confirmed working there; if you skipped that verification, say why in one clause.
+- Review findings by severity and the fixes applied (and how many remediation loops it took). If the UI was verified in the browser, say which user-visible FRs were confirmed working there; if nothing rendered changed and you skipped that verification, say so in one clause.
 - Any spec amended mid-implementation, which requirement changed, and why.
 - Anything surfaced to the user — a spec contradiction, a blocker, or a deliberate deviation.

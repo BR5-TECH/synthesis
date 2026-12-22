@@ -513,3 +513,33 @@ fn a_missing_git_identity_blocks_the_commit_step_with_an_action_and_loses_nothin
         "the author's branch is not changed"
     );
 }
+
+// SBM-FR-TGYW: another project of the repository holds unfinished text in the
+// same worktree. The migration of this project does not commit it.
+#[test]
+fn a_migration_does_not_commit_the_held_draft_of_another_project() {
+    use crate::synthesis_store::sync::tests::write_in;
+    let world = World::new();
+    let draft = ".synthesis/drafts/1a0773af064-0000-5406e765";
+    world.write(&format!("apps/two/{draft}/draft.toml"), "two\n");
+    world.commit_all("the second project");
+    let primary = world.repo();
+    let (store_dir, journal) = (world.store_dir(), journal_path_in(&world.base, &world.repo_path));
+    repo::create_orphan_branch(&primary).unwrap();
+    repo::ensure_worktree(world.content.access(), &primary, &store_dir).unwrap();
+    let held = "apps/one/.synthesis/drafts/1a202e764bb-0000-f7386e1a/files/p.md";
+    write_in(&store_dir, held, "unfinished\n");
+    let content = world.content.rerooted(world.repo_path.join("apps/two"));
+    let noop = |_: &str| {};
+    let renamed = |_: &[(String, String)]| {};
+    let mut base = input(&world, &primary, &store_dir, &journal, &noop, &renamed);
+    base.content = &content;
+    base.offset = Path::new("apps/two");
+
+    migrate(&base).expect("migration");
+
+    let stored = tracked(&open_store(&store_dir).unwrap(), "apps/");
+    assert!(stored.contains(&format!("apps/two/{draft}/draft.toml")));
+    assert!(!stored.iter().any(|path| path.starts_with("apps/one")));
+    assert!(store_dir.join(held).exists());
+}

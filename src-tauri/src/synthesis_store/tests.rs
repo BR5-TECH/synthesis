@@ -138,10 +138,12 @@ impl ShareLog {
         ShareLog(messages)
     }
 
-    /// The ids that were shared since the last call.
+    /// The ids that were shared since the last call, with `*` for a share of
+    /// every draft.
     pub(crate) fn take(&self) -> Vec<String> {
         let ids = self.0.try_iter().filter_map(|message| match message {
             sync::Msg::Share(id) => Some(id),
+            sync::Msg::ShareAll => Some("*".to_string()),
             _ => None,
         });
         ids.collect()

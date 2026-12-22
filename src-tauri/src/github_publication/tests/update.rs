@@ -400,9 +400,9 @@ fn a_publication_and_an_update_share_the_draft() {
     assert!(shares.take().is_empty());
 
     published(&s);
-    assert_eq!(shares.take(), [s.id.clone()]);
+    assert_eq!(shares.take(), [s.id.as_str()]);
 
     save_prompt(&s.root(), &s.id, "Do the other thing.\n");
     updated(update(&s, false));
-    assert_eq!(shares.take(), [s.id.clone()]);
+    assert_eq!(shares.take(), [s.id.as_str()]);
 }

@@ -470,7 +470,20 @@ fn the_start_records_the_answers_and_touches_no_working_copy() {
     assert_eq!(head_of(&stream), before, "the start committed nothing");
     assert!(stream.worktree().join("authored.md").is_file());
     // SBY-FR-XOMT, GSU-FR-RNOM: the start shares its draft.
-    assert_eq!(shares.take(), [draft]);
+    assert_eq!(shares.take(), [draft.as_str()]);
+    crate::graduation::discard_graduation_run(fx.app.clone(), run.id.clone(), Default::default())
+        .expect("discarded");
+    assert!(shares.take().is_empty());
+    crate::graduation::restart_graduation_run(
+        fx.app.clone(),
+        run.id,
+        stream.id.clone(),
+        StandingWork::Keep,
+        None,
+        Default::default(),
+    )
+    .expect("restarted");
+    assert_eq!(shares.take(), [draft.as_str()]);
 }
 
 /// GSU-FR-ELZO, GRD-FR-FTBQ: the start captures the prompt whole and enqueues

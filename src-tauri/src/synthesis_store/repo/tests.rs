@@ -235,3 +235,31 @@ fn an_old_store_directory_that_cannot_be_committed_stays_on_disk() {
     assert!(open_store(&new_dir).is_ok());
     assert_eq!(repo.find_worktree(WORKTREE_NAME).unwrap().path(), new_dir.as_path());
 }
+
+// SBS-FR-GMXC, SBY-FR-VNAE: the move of a store publishes no unfinished text.
+// The held draft and a private file are readable in the new worktree.
+#[test]
+fn an_old_store_with_a_held_draft_commits_no_unfinished_text() {
+    use crate::synthesis_store::sync::tests::write_in;
+    let world = World::new();
+    let old = world_with_an_old_store(&world);
+    let draft = ".synthesis/drafts/1a0773af064-0000-5406e765";
+    write_in(&old, &format!("{draft}/draft.toml"), "x\n");
+    write_in(&old, &format!("{draft}/files/p.md"), "unfinished\n");
+    write_in(&old, ".synthesis/drafts/.gitignore", "conversation.jsonl\n");
+    write_in(&old, &format!("{draft}/conversation.jsonl"), "private\n");
+    let repo = world.repo();
+    let new_dir = world.base.join("new-store");
+
+    ensure_worktree(world.content.access(), &repo, &new_dir).unwrap();
+
+    let tip = repo.find_branch(BRANCH, BranchType::Local).unwrap().get().peel_to_tree().unwrap();
+    assert!(tip.get_path(Path::new(".synthesis/notes/late.md")).is_ok());
+    assert!(tip.get_path(Path::new(&format!("{draft}/files/p.md"))).is_err());
+    for (file, text) in [("files/p.md", "unfinished\n"), ("conversation.jsonl", "private\n")] {
+        let carried = std::fs::read_to_string(new_dir.join(draft).join(file));
+        assert_eq!(carried.as_deref().ok(), Some(text));
+    }
+    assert!(old.exists());
+    assert!(open_store(&new_dir).is_ok());
+}

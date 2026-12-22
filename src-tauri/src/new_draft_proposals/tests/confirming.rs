@@ -127,5 +127,5 @@ fn an_accepted_draft_and_a_superseded_draft_are_shared() {
     assert_eq!(shares.take(), [created.id]);
 
     f.confirm().unwrap();
-    assert_eq!(shares.take(), [f.draft_id.clone()]);
+    assert_eq!(shares.take(), [f.draft_id.as_str()]);
 }

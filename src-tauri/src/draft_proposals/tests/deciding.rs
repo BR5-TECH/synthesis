@@ -540,5 +540,5 @@ fn an_acceptance_shares_the_draft_and_a_rejection_does_not() {
     let accepted = f.pending();
     f.accept(&accepted.id).expect("accepted");
 
-    assert_eq!(shares.take(), [f.draft_id.clone()]);
+    assert_eq!(shares.take(), [f.draft_id.as_str()]);
 }

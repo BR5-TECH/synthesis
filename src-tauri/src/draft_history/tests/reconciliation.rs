@@ -83,6 +83,7 @@ fn a_committed_acceptance_is_rolled_forward_and_its_comment_folds_once() {
     let proposal = f.propose(PROPOSED);
     let journal = interrupt(&f, &proposal, Phase::Committed);
     let before = f.discussion().comments.len();
+    let shares = crate::synthesis_store::tests::ShareLog::install(f.app.handle());
 
     assert_eq!(
         f.reconcile().expect("rolled forward"),
@@ -92,6 +93,8 @@ fn a_committed_acceptance_is_rolled_forward_and_its_comment_folds_once() {
         },
     );
 
+    // SBY-FR-XOMT: the acceptance that ends here shares the draft.
+    assert_eq!(shares.take(), [f.draft_id.as_str()]);
     let after = f.discussion();
     assert_eq!(after.comments.len(), before + 1, "the comment was appended once");
     assert!(after.comments.last().expect("last").body.contains("Accepted"));

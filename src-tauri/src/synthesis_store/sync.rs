@@ -450,13 +450,20 @@ impl<H: Host> Board<H> {
         self.host.publish(self.last.clone());
     }
 
+    /// Whether the last state stands until an attempt succeeds (SBY-FR-FBSE).
+    fn waits(&self) -> bool {
+        matches!(self.last.state, SyncPhase::Failed | SyncPhase::Conflict | SyncPhase::Waiting)
+    }
+
     /// Publish after a pass that owes no push. A state that waits for something
     /// else stays, and every other state is `synced`.
     fn publish_idle(&mut self) {
-        let waits =
-            matches!(self.last.state, SyncPhase::Failed | SyncPhase::Conflict | SyncPhase::Waiting);
         let last = self.last.clone();
-        self.publish(if waits { last } else { state_of(SyncPhase::Synced, last.last_attempt_at) });
+        self.publish(if self.waits() {
+            last
+        } else {
+            state_of(SyncPhase::Synced, last.last_attempt_at)
+        });
     }
 }
 
@@ -507,6 +514,12 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
             match open_store(&store_dir).and_then(|repo| commit_shared(&repo, &shares)) {
                 Ok(pass) => {
                     shares = Shares::default();
+                    // A pass that commits shows that the merge state ended
+                    // (SBY-FR-NDLS), so the push that it stopped is owed.
+                    if std::mem::take(&mut halted_by_conflict) {
+                        first = true;
+                        board.last = SyncState::default();
+                    }
                     board.held = u32::try_from(pass.held.len()).unwrap_or(u32::MAX);
                     let committed = pass.outcome == CommitOutcome::Committed;
                     if committed {
@@ -517,14 +530,13 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
                         );
                     }
                     if let Some(remote) = remote_name.as_deref().filter(|_| !halted_by_conflict) {
-                        if committed {
-                            push_at = Some(Instant::now() + timing.push_debounce);
-                        } else if push_at.is_none() && (first || pending_of(&store_dir, remote) > 0)
-                        {
+                        let owed =
+                            push_at.is_none() && (first || pending_of(&store_dir, remote) > 0);
+                        if committed || owed {
                             push_at = Some(Instant::now() + timing.push_debounce);
                         }
                         first = false;
-                        if push_at.is_none() || board.last.state == SyncPhase::Waiting {
+                        if push_at.is_none() || board.waits() {
                             board.publish_idle();
                         }
                     }
@@ -611,7 +623,7 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
                     );
                 }
             }
-        } else if push_at.is_some() && board.last.state != SyncPhase::Waiting {
+        } else if push_at.is_some() && !board.waits() {
             let pending_commits = pending_of(&store_dir, remote);
             if pending_commits > 0 {
                 board.publish(SyncState { pending_commits, ..state_of(SyncPhase::Pending, None) });

@@ -366,3 +366,43 @@ fn the_mount_gives_the_library_and_the_mcp_servers_the_store_root() {
         "the reconcile read the team record of the store root"
     );
 }
+
+// SBY-FR-XOMT, SBY-FR-VNAE: `share_draft` and the command reach the thread of the
+// mounted store.
+#[test]
+fn a_share_reaches_the_thread_of_the_store() {
+    use crate::synthesis_store::sync::tests::write_in;
+    let world = legacy_world();
+    let opened = open(&world);
+    assert!(crate::synthesis_store::commands::share_drafts(
+        opened.app.handle().clone(),
+        Default::default()
+    )
+    .is_err());
+    opened.mount(&world);
+    let prompt = ".synthesis/drafts/Core/1a0773af064-0000-5406e765/files/Prompt.md";
+    let text_at_tip = || {
+        let repo = world.repo();
+        let tip = repo.find_commit(local_tip(&repo).unwrap()).unwrap();
+        let entry = tip.tree().unwrap().get_path(std::path::Path::new(prompt)).unwrap();
+        let blob = repo.find_blob(entry.id()).unwrap();
+        String::from_utf8(blob.content().to_vec()).unwrap()
+    };
+    let wait_for = |text: &str| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while text_at_tip() != text {
+            assert!(std::time::Instant::now() < deadline, "the share made no commit");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    };
+
+    write_in(&world.store_dir(), prompt, "one\n");
+    crate::synthesis_store::state::share_draft(opened.app.handle(), "1a0773af064-0000-5406e765");
+    wait_for("one\n");
+
+    write_in(&world.store_dir(), prompt, "two\n");
+    crate::synthesis_store::commands::share_drafts(opened.app.handle().clone(), Default::default())
+        .unwrap();
+    wait_for("two\n");
+    opened.stop();
+}

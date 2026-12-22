@@ -136,9 +136,10 @@ describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
     ["failed", "Drafts not pushed, will retry"],
     ["pushing", "Pushing drafts"],
     ["pending", "2 changes not pushed"],
+    ["waiting", "A newer draft waits"],
     ["local_only", "Old draft copies on origin/main"],
   ] as const)("SSC-FR-NBVE: with old copies, sync %s reads %s", async (state, words) => {
-    await renderWith({ ...withOldCopies(), sync: { state, pendingCommits: 2 } });
+    await renderWith({ ...withOldCopies(), sync: { state, pendingCommits: 2, heldDrafts: 1 } });
     expect((await screen.findByRole("status")).textContent).toBe(words);
   });
 });

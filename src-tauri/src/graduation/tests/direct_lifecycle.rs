@@ -175,7 +175,7 @@ fn a_start_and_a_restart_share_the_draft() {
     assert!(shares.take().is_empty());
 
     let run = fx.start_direct(&draft).expect("a direct run");
-    assert_eq!(shares.take(), [draft.clone()]);
+    assert_eq!(shares.take(), [draft.as_str()]);
 
     crate::graduation::discard_graduation_run(fx.app.clone(), run.id.clone(), Default::default())
         .unwrap();
@@ -188,7 +188,7 @@ fn a_start_and_a_restart_share_the_draft() {
         Default::default(),
     )
     .expect("restarted");
-    assert_eq!(shares.take(), [draft]);
+    assert_eq!(shares.take(), [draft.as_str()]);
 }
 
 // SBY-FR-XOMT, SBY-FR-VNAE: a change of the status shares the draft. A plain
@@ -208,7 +208,12 @@ fn a_status_change_shares_the_draft_and_a_save_does_not() {
         drafts::save_draft_file_contents(id.clone(), file, text, app.clone(), Default::default())
             .await
             .expect("saved");
-        drafts::rename_draft(id, "renamed".into(), app, Default::default()).await.expect("renamed");
+        drafts::rename_draft(id, "renamed".into(), app.clone(), Default::default())
+            .await
+            .expect("renamed");
+        drafts::create_draft(Some("new".into()), None, app, Default::default())
+            .await
+            .expect("created");
     });
     assert!(shares.take().is_empty());
 
@@ -218,5 +223,5 @@ fn a_status_change_shares_the_draft_and_a_save_does_not() {
             .await
             .expect("archived");
     });
-    assert_eq!(shares.take(), [draft]);
+    assert_eq!(shares.take(), [draft.as_str()]);
 }

@@ -17,7 +17,7 @@ fn accepting_a_draft_row_creates_the_draft() {
     assert_eq!(row.state, RowState::Accepted);
     let id = row.result.clone().unwrap().draft_id.unwrap();
     // SBY-FR-XOMT: the accepted draft is shared.
-    assert_eq!(shares.take(), [id.clone()]);
+    assert_eq!(shares.take(), [id.as_str()]);
     let root = plan.h.root();
     let record = crate::drafts::draft_record(&root, &id).unwrap();
     assert_eq!(record.name, "Finish the thing");

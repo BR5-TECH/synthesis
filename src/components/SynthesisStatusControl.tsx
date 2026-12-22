@@ -47,7 +47,7 @@ export function SynthesisStatusControl({
   onOpenChange,
   onOverlayOpening,
 }: SynthesisStatusControlProps) {
-  const { status, apply } = useSynthesisStatus();
+  const { status, begin } = useSynthesisStatus();
   const [ownOpen, setOwnOpen] = useState(false);
   const open = openProp ?? ownOpen;
   const setOpen = onOpenChange ?? setOwnOpen;
@@ -98,6 +98,7 @@ export function SynthesisStatusControl({
     failure: string,
   ) => {
     setBusy(action);
+    const apply = begin();
     try {
       apply(await call());
     } catch {
@@ -121,7 +122,10 @@ export function SynthesisStatusControl({
   const held = sync.heldDrafts ?? 0;
   const attempt = synthesisAttemptTime(sync.lastAttemptAt);
   const canRetry =
-    sync.state === "failed" || sync.state === "pending" || sync.state === "pushing";
+    sync.state === "failed" ||
+    sync.state === "pending" ||
+    sync.state === "pushing" ||
+    sync.state === "waiting";
 
   return (
     <div ref={rootRef} className="synthesis-status" data-testid="chrome-synthesis-status">

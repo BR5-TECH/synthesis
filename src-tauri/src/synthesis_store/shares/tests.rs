@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::synthesis_store::repo::{fetch_branch, open_store};
-use crate::synthesis_store::sync::tests::{colleague_pushes, with_store, write_in};
+use crate::synthesis_store::sync::tests::{colleague_does, colleague_pushes, with_store, write_in};
 use crate::synthesis_store::sync::{commit_all, join_remote, push_step, JoinOutcome, PushEnd};
 use crate::synthesis_store::tests::{add_bare_remote, World};
 use std::path::PathBuf;
@@ -275,4 +275,125 @@ fn a_remote_change_of_a_held_draft_moves_nothing() {
 
     assert_eq!(store.repo().head().unwrap().target(), before);
     assert_eq!(std::fs::read_to_string(store.dir.join(&prompt)).unwrap(), "mine\n");
+}
+
+// SBY-FR-EAIK: a fast-forward brings the work of others and keeps the held text.
+#[test]
+fn a_fast_forward_keeps_the_text_of_a_held_draft() {
+    let store = Store::with_draft();
+    let bare = add_bare_remote(&store.world.repo(), store.world.dir.path());
+    assert_eq!(push_step(&store.dir, "origin", None), PushEnd::Synced);
+    let theirs = format!(".synthesis/drafts/{OTHER}/draft.toml");
+    colleague_pushes(&bare, store.world.dir.path(), &theirs, "theirs\n");
+    store.write(&format!("Core/{ID}"), "unfinished\n");
+    fetch_branch(&store.repo(), "origin", None).unwrap();
+
+    assert_eq!(join_remote(&store.repo(), "origin").unwrap(), JoinOutcome::FastForwarded);
+
+    assert!(store.dir.join(&theirs).exists());
+    let prompt = format!("Core/{ID}/files/Prompt.md");
+    assert_eq!(std::fs::read_to_string(store.path(&prompt)).unwrap(), "unfinished\n");
+    assert_eq!(store.text(&prompt).as_deref(), Some("base\n"));
+    assert_eq!(ids(&store.pass(&Shares::default())), [ID]);
+}
+
+// SBY-FR-LEGR: a deletion and a move by the remote are changes of the draft too.
+#[test]
+fn a_remote_deletion_or_move_of_a_held_draft_moves_nothing() {
+    for moved in [false, true] {
+        let store = Store::with_draft();
+        let bare = add_bare_remote(&store.world.repo(), store.world.dir.path());
+        assert_eq!(push_step(&store.dir, "origin", None), PushEnd::Synced);
+        colleague_does(&bare, store.world.dir.path(), |clone| {
+            let drafts = clone.join(".synthesis/drafts");
+            if moved {
+                std::fs::create_dir_all(drafts.join("Server")).unwrap();
+                std::fs::rename(drafts.join("Core").join(ID), drafts.join("Server").join(ID))
+                    .unwrap();
+            } else {
+                std::fs::remove_dir_all(drafts.join("Core").join(ID)).unwrap();
+            }
+        });
+        store.write(&format!("Core/{ID}"), "mine\n");
+        fetch_branch(&store.repo(), "origin", None).unwrap();
+
+        assert_eq!(join_remote(&store.repo(), "origin").unwrap(), JoinOutcome::Waiting);
+
+        let prompt = store.path(&format!("Core/{ID}/files/Prompt.md"));
+        assert_eq!(std::fs::read_to_string(prompt).unwrap(), "mine\n");
+    }
+}
+
+// SBY-FR-VCTH: another machine stops tracking the history. The join keeps the
+// history files of this machine.
+#[test]
+fn a_remote_that_stops_tracking_the_history_does_not_delete_it_here() {
+    let store = Store::with_draft();
+    let entry = format!("Core/{ID}/history/1.snapshot");
+    store.file(&format!(".synthesis/drafts/{entry}"), "old\n");
+    commit_all(&store.repo()).unwrap();
+    let bare = add_bare_remote(&store.world.repo(), store.world.dir.path());
+    assert_eq!(push_step(&store.dir, "origin", None), PushEnd::Synced);
+    colleague_does(&bare, store.world.dir.path(), |clone| {
+        std::fs::remove_file(clone.join(".synthesis/drafts").join(&entry)).unwrap();
+    });
+    fetch_branch(&store.repo(), "origin", None).unwrap();
+
+    assert_ne!(join_remote(&store.repo(), "origin").unwrap(), JoinOutcome::Conflict);
+
+    assert!(store.path(&entry).exists());
+    assert_eq!(store.text(&entry), None);
+}
+
+// SBY-FR-PJNA: a move with no edit is shared, and so is the deletion of an image.
+#[test]
+fn a_plain_move_and_the_deletion_of_an_image_need_no_share() {
+    let store = Store::with_draft();
+    store.file(&format!(".synthesis/drafts/Core/{ID}/assets/a.png"), "image\n");
+    store.pass(&all());
+    std::fs::remove_file(store.path(&format!("Core/{ID}/assets/a.png"))).unwrap();
+    assert!(store.pass(&Shares::default()).held.is_empty());
+    assert_eq!(store.text(&format!("Core/{ID}/assets/a.png")), None);
+
+    std::fs::create_dir_all(store.path("Server")).unwrap();
+    std::fs::rename(store.path(&format!("Core/{ID}")), store.path(&format!("Server/{ID}")))
+        .unwrap();
+    assert!(store.pass(&Shares::default()).held.is_empty());
+    assert!(store.text(&format!("Server/{ID}/files/Prompt.md")).is_some());
+    assert_eq!(store.text(&format!("Core/{ID}/files/Prompt.md")), None);
+}
+
+// SBY-FR-ZNHC: the author types between the status and the stage. The new text
+// does not go in with a change that needs no share.
+#[test]
+fn text_that_lands_while_the_pass_runs_is_held() {
+    let store = Store::with_draft();
+    let repo = store.repo();
+    let mut index = repo.index().unwrap();
+    let dir = format!(".synthesis/drafts/Core/{ID}");
+    let mut tip = Tip { dir: dir.clone(), files: BTreeMap::new() };
+    for rel in [RECORD, "files/Prompt.md"] {
+        let entry = index.get_path(Path::new(&format!("{dir}/{rel}")), 0).unwrap();
+        tip.files.insert(rel.to_string(), entry);
+    }
+    let changes = BTreeMap::from([(dir.clone(), vec![(RECORD.to_string(), false)])]);
+    let step = step_of(&repo, Some(&tip), &changes, false);
+    assert!(!step.holds, "the change needs no share when the status is read");
+    store.write(&format!("Core/{ID}"), "typed now\n");
+
+    assert!(apply(&mut index, Some(&tip), &step).unwrap());
+
+    let entry = index.get_path(Path::new(&format!("{dir}/files/Prompt.md")), 0).unwrap();
+    assert_eq!(entry.id, tip.files["files/Prompt.md"].id);
+}
+
+// SBY-FR-ZNHC: the file of an atomic write that is about to be renamed is not
+// committed.
+#[test]
+fn a_temporary_file_of_a_save_is_not_committed() {
+    let store = Store::new();
+    let name = ".n.toml.tmp.123.456";
+    assert!(crate::scanning::is_atomic_tmp_name(name));
+    store.file(&format!(".synthesis/notes/{name}"), "half\n");
+    assert_eq!(store.pass(&all()).outcome, CommitOutcome::Nothing);
 }

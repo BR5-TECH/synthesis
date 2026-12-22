@@ -26,6 +26,8 @@ const DRAFTS_ROOT: &str = ".synthesis/drafts/";
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Shares {
     ids: BTreeSet<String>,
+    /// The drafts roots of the projects whose every draft is shared.
+    roots: BTreeSet<String>,
     all: bool,
 }
 
@@ -40,8 +42,14 @@ impl Shares {
         self.all = true;
     }
 
-    fn holds(&self, id: &str) -> bool {
-        self.all || self.ids.contains(id)
+    /// Share every draft of the project at `offset` in the repository.
+    pub fn of_project(offset: &Path) -> Shares {
+        let root = offset.join(DRAFTS_ROOT).to_string_lossy().replace('\\', "/");
+        Shares { roots: BTreeSet::from([root]), ..Shares::default() }
+    }
+
+    fn holds(&self, id: &str, dir: &str) -> bool {
+        self.all || self.ids.contains(id) || self.roots.iter().any(|root| dir.starts_with(root))
     }
 }
 
@@ -101,6 +109,20 @@ fn is_generated_id(name: &str) -> bool {
         && parts.iter().all(|part| part.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }
 
+/// Whether a path is a file that an atomic write is about to rename.
+fn is_temporary(path: &str) -> bool {
+    crate::scanning::is_atomic_tmp_name(path.rsplit('/').next().unwrap_or(path))
+}
+
+/// Stage a file, unless it went away since the status was read. The next pass
+/// then sees the deletion.
+fn add_present(index: &mut git2::Index, path: &str) -> Result<(), git2::Error> {
+    match index.add_path(Path::new(path)) {
+        Err(e) if e.code() == git2::ErrorCode::NotFound => Ok(()),
+        other => other,
+    }
+}
+
 /// Whether a file inside a draft's folder is committed draft storage.
 fn is_public(id: &str, rel: &str) -> bool {
     is_draft_event_rel(&format!("{id}/{rel}"), id, false)
@@ -130,11 +152,17 @@ pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String>
     let parent = repo.head().and_then(|head| head.peel_to_commit()).map_err(text("tip"))?;
     let parent_tree = parent.tree().map_err(text("tip"))?;
     let mut index = repo.index().map_err(text("index"))?;
-    index.read_tree(&parent_tree).map_err(text("index"))?;
-    index.write().map_err(text("index"))?;
+    index.read(false).map_err(text("index"))?;
+    // The index usually equals the tip. Then its file times stay, and the
+    // status below reads only the files that changed.
+    if index.write_tree().ok() != Some(parent_tree.id()) {
+        index.read_tree(&parent_tree).map_err(text("index"))?;
+        index.write().map_err(text("index"))?;
+    }
 
     let mut options = git2::StatusOptions::new();
     options.include_untracked(true).recurse_untracked_dirs(true).include_ignored(false);
+    options.update_index(true);
     let statuses = repo.statuses(Some(&mut options)).map_err(text("status"))?;
     let changed: Vec<(String, bool)> = statuses
         .iter()
@@ -170,10 +198,13 @@ pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String>
     let mut drafts: BTreeMap<String, Changes> = BTreeMap::new();
     for (path, deleted) in &changed {
         match place(path) {
+            Place::Free if is_temporary(path) => {}
             Place::Free if *deleted => {
                 index.remove_path(Path::new(path)).map_err(text("stage"))?;
             }
-            Place::Free => index.add_path(Path::new(path)).map_err(text("stage"))?,
+            Place::Free => {
+                add_present(&mut index, path).map_err(text("stage"))?;
+            }
             Place::Draft { id, dir, rel } if is_public(id, rel) => {
                 let changes = drafts.entry(id.to_string()).or_default();
                 changes.entry(dir.to_string()).or_default().push((rel.to_string(), *deleted));
@@ -184,11 +215,11 @@ pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String>
 
     let mut held = BTreeSet::new();
     for (id, changes) in &drafts {
-        let step = step_of(repo, tips.get(id), changes, shares.holds(id));
-        if step.holds {
+        let shared = changes.keys().any(|dir| shares.holds(id, dir));
+        let step = step_of(repo, tips.get(id), changes, shared);
+        if apply(&mut index, tips.get(id), &step).map_err(text("stage"))? {
             held.insert(id.clone());
         }
-        apply(&mut index, tips.get(id), &step).map_err(text("stage"))?;
     }
 
     index.write().map_err(text("index"))?;
@@ -214,6 +245,8 @@ struct Step {
     drop_tip: bool,
     /// The files that go in from disk, with their folder.
     from_disk: Option<(String, Vec<String>)>,
+    /// Whether the author shared the draft, so that new content may go in.
+    shared: bool,
     /// The folder that takes the content of the tip.
     tip_to: Option<String>,
     /// The draft differs from the branch after the commit.
@@ -253,6 +286,7 @@ fn step_of(repo: &Repository, tip: Option<&Tip>, changes: &Changes, shared: bool
     let take_disk = Step {
         drop_tip: true,
         from_disk: Some((dir.to_string(), files.iter().map(|rel| rel.to_string()).collect())),
+        shared,
         ..Step::default()
     };
     if shared {
@@ -293,23 +327,53 @@ fn holds_content(repo: &Repository, path: &str, known: &BTreeSet<Oid>) -> bool {
     Oid::hash_file(ObjectType::Blob, workdir.join(path)).is_ok_and(|id| known.contains(&id))
 }
 
-fn apply(index: &mut git2::Index, tip: Option<&Tip>, step: &Step) -> Result<(), git2::Error> {
-    if let Some(tip) = tip.filter(|_| step.drop_tip) {
+/// Bring the entries of one draft to what the step says. Returns whether the
+/// draft is held after it.
+///
+/// The author can type between the status and this moment. So for a draft that
+/// is not shared, each staged file is compared with the tip once more, and new
+/// content puts the entries of the tip back.
+fn apply(index: &mut git2::Index, tip: Option<&Tip>, step: &Step) -> Result<bool, git2::Error> {
+    let none = Tip::default();
+    let tip = tip.unwrap_or(&none);
+    if step.drop_tip {
         for rel in tip.files.keys() {
             index.remove_path(Path::new(&format!("{}/{rel}", tip.dir)))?;
         }
-        if let Some(dir) = &step.tip_to {
-            for (rel, entry) in &tip.files {
-                let mut moved = copy_of(entry);
-                moved.path = format!("{dir}/{rel}").into_bytes();
-                index.add(&moved)?;
-            }
-        }
     }
-    if let Some((dir, files)) = &step.from_disk {
-        for rel in files {
-            index.add_path(Path::new(&format!("{dir}/{rel}")))?;
-        }
+    if let Some(dir) = &step.tip_to {
+        put_tip(index, tip, dir)?;
+    }
+    let Some((dir, files)) = &step.from_disk else {
+        return Ok(step.holds);
+    };
+    for rel in files {
+        add_present(index, &format!("{dir}/{rel}"))?;
+    }
+    if step.shared {
+        return Ok(false);
+    }
+    let known: BTreeSet<Oid> = tip.files.values().map(|entry| entry.id).collect();
+    let is_new = |rel: &String| {
+        let entry = index.get_path(Path::new(&format!("{dir}/{rel}")), 0);
+        rel != RECORD && entry.is_some_and(|entry| !known.contains(&entry.id))
+    };
+    if !files.iter().any(is_new) {
+        return Ok(false);
+    }
+    for rel in files {
+        index.remove_path(Path::new(&format!("{dir}/{rel}")))?;
+    }
+    put_tip(index, tip, dir)?;
+    Ok(true)
+}
+
+/// Put the content of the tip in `dir`.
+fn put_tip(index: &mut git2::Index, tip: &Tip, dir: &str) -> Result<(), git2::Error> {
+    for (rel, entry) in &tip.files {
+        let mut moved = copy_of(entry);
+        moved.path = format!("{dir}/{rel}").into_bytes();
+        index.add(&moved)?;
     }
     Ok(())
 }

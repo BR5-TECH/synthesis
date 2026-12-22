@@ -331,3 +331,35 @@ describe("SynthesisStatusControl held drafts (SSC-FR-BDZN, SSC-FR-OQXL)", () => 
     expect(within(panel).getByRole("button", { name: "Share drafts" })).toBeEnabled();
   });
 });
+
+describe("SynthesisStatusControl answers and events (SSC-FR-HYVR, SSC-FR-BDZN)", () => {
+  it("SSC-FR-BDZN, SSC-FR-HYVR: the button waits for its call, and a newer event wins over the answer", async () => {
+    let finish: (status: SynthesisStatus) => void = () => {};
+    backend = createInvoke(withSync({ state: "synced", heldDrafts: 1 }));
+    backend.answer(
+      "share_drafts",
+      () => new Promise<SynthesisStatus>((resolve) => (finish = resolve)),
+    );
+    render(<SynthesisStatusControl />);
+    await userEvent.click(await screen.findByRole("button"));
+    expect(
+      screen.getByText("1 draft has changes that are only on this machine."),
+    ).toBeInTheDocument();
+    const share = screen.getByRole("button", { name: "Share drafts" });
+    await userEvent.click(share);
+    await waitFor(() => expect(share).toBeDisabled());
+
+    act(() => bus.emit("synthesis-status-changed", withSync({ state: "pushing", heldDrafts: 0 })));
+    expect(await screen.findByRole("status")).toHaveTextContent("Pushing drafts");
+    await act(async () => finish(withSync({ state: "synced", heldDrafts: 1 })));
+
+    expect(screen.getByRole("status")).toHaveTextContent("Pushing drafts");
+    expect(screen.queryByRole("button", { name: "Share drafts" })).not.toBeInTheDocument();
+  });
+
+  it("SSC-FR-BOHS: waiting offers a retry", async () => {
+    const { panel } = await renderOpen(withSync({ state: "waiting", heldDrafts: 0 }));
+    expect(within(panel).getByRole("button", { name: "Retry now" })).toBeEnabled();
+    expect(within(panel).queryByRole("button", { name: "Share drafts" })).not.toBeInTheDocument();
+  });
+});

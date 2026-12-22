@@ -231,6 +231,8 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
     // The gap kinds of the HLD index (per `HLI-hld-index.md` HLI-FR-KMWT,
     // HLI-FR-XBRW).
     let gap_kinds = ["changed_since_planned", "off_hld", "unknown_citations"];
+    // PPT-FR-JCPZ: the field of a `new_change` row that names its item.
+    let row_fields = ["parent_issue"];
     let all: String =
         SKILLS.iter().flat_map(|(name, _)| skill_texts(name)).map(|(_, t)| t).collect();
     for tool in tools {
@@ -249,6 +251,7 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
         let known = tools.contains(&token)
             || rows::OPS.contains(&token)
             || gap_kinds.contains(&token)
+            || row_fields.contains(&token)
             || serde_json::from_value::<ItemStatus>(serde_json::json!(token)).is_ok();
         assert!(known, "`{token}` is no tool, row kind, status, or gap kind");
     }

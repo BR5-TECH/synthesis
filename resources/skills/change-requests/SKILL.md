@@ -15,11 +15,13 @@ Write each change request as one `new_change` row of `propose_plan_changes`: the
 
 Do not propose a `create_issue` row for the task of a change request. The publication creates that task, and a second task would have no change request.
 
-Propose the rows in the discussion of the feature, or of one of its change requests. Only there does an accepted row become a change of that feature. On another surface, for example the Factory Floor or the roadmap, an accepted row is a change that belongs to no feature, and the author cannot publish it as a task. There, name the feature and ask the author to open its discussion.
+Each row must belong to its feature. In the discussion of the feature, or of one of its change requests, an accepted row becomes a change of that feature. In every other conversation, for example on the Factory Floor or on the roadmap, name the feature in the `parent_issue` of the row. A row with no feature makes a change that the author cannot publish as a task.
+
+A defect, or a task that has no change request, takes the change itself: name it in `parent_issue`. The accept then links the change to that item, and there is nothing to publish.
 
 ## Procedure
 
-1. **Check the feature.** The feature must be approved: a feature that is not approved gets no tasks and no runs. Read its approval in the Factory state. Check also that you are in the discussion of this feature (see the main rule). Read its stories and scenarios, and the HLD features that it cites. Read its existing tasks and the changes that wait to be published, so that you do not plan the same work twice.
+1. **Check the feature.** The feature must be approved: a feature that is not approved gets no tasks and no runs. Read its approval in the Factory state. Where this conversation is not about the feature, each row names it (see the main rule). Read its stories and scenarios, and the HLD features that it cites. Read its existing tasks and the changes that wait to be published, so that you do not plan the same work twice.
 2. **Split.** Divide the feature into change requests. Read `references/splitting.md`. Each change request delivers whole scenarios, can be reviewed and merged alone, and leaves the project in a working state.
 3. **Write each prompt.** Use the template of `references/change-request-writing.md`. State what the system must do and which qualities it must have. Cite the story and the scenarios that the change request delivers. Leave the low-level design to the implementation agent.
 4. **Check the overlap.** Two change requests that change the same area cannot run in parallel without a conflict. Make them one change request, or give them an order.

@@ -80,6 +80,20 @@ impl FactoryToolRefusal {
         Self::invalid("invalid_change", "The change has no step. Give at least one step.")
     }
 
+    /// FTL-FR-PPBB: **bad items**.
+    pub fn bad_items() -> Self {
+        Self::invalid("bad_items", "Give 1 to 20 item ids.")
+    }
+
+    /// FTL-FR-PPBB: **not ready**, with the item and its status.
+    pub fn not_ready(item_id: &str, status: &str) -> Self {
+        let item = crate::tools::bounded_argument(item_id, 80);
+        Self::invalid(
+            "not_ready",
+            format!("The item {item} cannot start: its status is {status}. Name only items with the status `ready`, and tell the author what the other items wait for."),
+        )
+    }
+
     /// A Factory operation that could not be done. The code of the operation
     /// is kept, and a further call can succeed.
     pub fn failed(error: &crate::factory::FactoryError) -> Self {

@@ -115,6 +115,7 @@ fn the_state_of_a_file_discussion_holds_the_rows_of_its_proposals() {
         fields: crate::map_plan::RowFields::NewDraft(crate::map_plan::NewDraftFields {
             name: "Payments".into(),
             body: "Build it.".into(),
+            item: None,
         }),
         state: crate::map_plan::RowState::Waiting,
         blocked_by: None,
@@ -213,6 +214,7 @@ fn the_estimate_of_a_file_discussion_counts_the_rows_of_its_proposals() {
         fields: crate::map_plan::RowFields::NewDraft(crate::map_plan::NewDraftFields {
             name: "Payments for every region of the plan".into(),
             body: "Build it.".into(),
+            item: None,
         }),
         state: crate::map_plan::RowState::Waiting,
         blocked_by: None,

@@ -112,6 +112,26 @@ pub fn start_factory_runs(
     Ok(result)
 }
 
+/// FOR-FR-EMCT: what a restart answers.
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestartedItem {
+    pub run_id: String,
+}
+
+/// FOR-FR-EMCT: `"restart factory item (item_id)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn restart_factory_item(
+    app: AppHandle,
+    item_id: String,
+) -> Result<RestartedItem, FactoryError> {
+    let restarted = start::restart_item_impl(&app, &BUFFER, &LiveEffects, &item_id);
+    // FOR-FR-AQZL: a refused start can leave a discarded run.
+    super::orchestrator::recompute::schedule(&app);
+    restarted.map(|run_id| RestartedItem { run_id })
+}
+
 /// FOR-FR-QJMR: `"pause factory (reason)"`.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]

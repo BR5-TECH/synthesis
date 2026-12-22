@@ -315,15 +315,15 @@ fn hunk_properties() -> serde_json::Value {
 /// checked anyway — a tool's refusals are its own contract, and a set selected
 /// elsewhere is not a guarantee this tool may rest on.
 fn thread_of(origin: &ConversationOrigin) -> Result<&str, ToolRefusal> {
-    if origin.is_artifact() || is_reconcile(origin) {
+    if origin.is_artifact() || origin.is_factory() {
         Ok(origin.discussion_id())
     } else {
         Err(ToolRefusal::NotAnArtifactConversation)
     }
 }
 
-/// PPC-FR-07, PPC-FR-XQMG: whether the turn is a factory `reconcile` turn,
-/// which proposes changes to the HLD files alone.
+/// PPC-FR-FVNI: whether the turn is a factory `reconcile` turn, whose proposal
+/// is a finding too.
 fn is_reconcile(origin: &ConversationOrigin) -> bool {
     origin
         .factory_target()
@@ -331,7 +331,7 @@ fn is_reconcile(origin: &ConversationOrigin) -> bool {
 }
 
 /// PPC-FR-XQMG: the retryable refusal of a path that is not an HLD file.
-pub const NOT_AN_HLD_FILE: &str = "This path is not an HLD file of the project. On a reconcile turn, propose changes to an HLD file only. Read the Factory state or the HLD for the paths.";
+pub const NOT_AN_HLD_FILE: &str = "This path is not an HLD file of the project. In a Factory discussion, propose changes to an HLD file only. Read `list_hld_features` for the paths.";
 
 /// PPC-FR-05: whether `path` is a project-relative path this tool will act on at
 /// all.
@@ -526,7 +526,7 @@ impl<R: tauri::Runtime> ProposePromptChangesTool<R> {
         }
 
         let artifact_id = args.path.trim();
-        // PPC-FR-XQMG: a reconcile turn proposes to the HLD files alone.
+        // PPC-FR-XQMG: a factory turn proposes to the HLD files alone.
         self.refuse_non_hld_file(artifact_id)?;
         // PPC-FR-RSDW: an Architecture file is one CALM diagram, so its changes
         // go to the diagram tool.
@@ -574,10 +574,10 @@ impl<R: tauri::Runtime> ProposePromptChangesTool<R> {
         Ok(ProposePromptChangesOutput { proposed: true, proposal_id: recorded.id })
     }
 
-    /// PPC-FR-XQMG: on a reconcile turn, the **not an HLD file** refusal for a
+    /// PPC-FR-XQMG: on a factory turn, the **not an HLD file** refusal for a
     /// path that names no HLD file of the project. Nothing is recorded.
     fn refuse_non_hld_file(&self, artifact_id: &str) -> Result<(), ToolRefusal> {
-        if !is_reconcile(&self.origin) {
+        if !self.origin.is_factory() {
             return Ok(());
         }
         if crate::factory::hld_text::hld_files(&self.app).iter().any(|p| p == artifact_id) {
@@ -613,7 +613,7 @@ impl<R: tauri::Runtime> ProposePromptChangesTool<R> {
             return Err(ToolRefusal::PromptProposalPathMissing);
         }
         let artifact_id = args.path.trim();
-        // PPC-FR-XQMG, PPC-FR-FVNI: an update of a reconcile turn changes the
+        // PPC-FR-XQMG, PPC-FR-FVNI: an update of a factory turn changes the
         // open proposal of an HLD file.
         self.refuse_non_hld_file(artifact_id)?;
         // PPC-FR-RSDW: as for a new proposal.

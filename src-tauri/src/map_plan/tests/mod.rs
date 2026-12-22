@@ -132,7 +132,10 @@ pub(super) fn create_row(key: &str, fields: CreateIssueFields) -> MapPlanRow {
 }
 
 pub(super) fn draft_row(key: &str, name: &str, body: &str) -> MapPlanRow {
-    row(key, RowFields::NewDraft(NewDraftFields { name: name.into(), body: body.into() }))
+    row(
+        key,
+        RowFields::NewDraft(NewDraftFields { name: name.into(), body: body.into(), item: None }),
+    )
 }
 
 pub(super) fn change(field: &str, after: Value) -> RowChange {

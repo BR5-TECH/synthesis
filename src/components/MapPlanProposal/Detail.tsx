@@ -76,6 +76,10 @@ export function Detail({
             {edited && <EditedMark field="row" />}
           </div>
           <HeadingEdit row={row} />
+          {/* MPV-FR-LOYY: the item that the change is a change request of. */}
+          {row.kind === "new_draft" && row.fields.item && (
+            <p className="pp-detail__item">Change request of {row.fields.item.name}</p>
+          )}
         </div>
         {discard && (
           <div className="pp-note" role="status" data-testid="pp-discarded">

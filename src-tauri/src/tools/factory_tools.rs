@@ -4,7 +4,8 @@
 //!
 //! The six read tools change nothing (FTL-FR-NCWT). `propose_queue_change`
 //! records one queue proposal and appends one comment, and ends the turn
-//! (FTL-FR-MLYJ, FTL-FR-JQRI). `pause_factory_runs` pauses new runs and
+//! (FTL-FR-MLYJ, FTL-FR-JQRI). `propose_run_start` appends one comment that names
+//! ready items for the author to start, and ends the turn (FTL-FR-ESQL). `pause_factory_runs` pauses new runs and
 //! appends one comment (FTL-FR-YNUZ). No tool of the set approves, starts,
 //! resumes, sets a level or a limit, answers a run question, merges,
 //! publishes a proof, or writes to a main branch (FTL-FR-JCGI).
@@ -12,6 +13,7 @@
 mod queue;
 mod reads;
 mod refusal;
+mod run_start;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -27,6 +29,7 @@ pub use reads::{
     ReadHldFeatureTool, ReadRunFactsTool,
 };
 pub use refusal::FactoryToolRefusal;
+pub use run_start::ProposeRunStartTool;
 
 /// FTL-FR-VMCA: the names of the set.
 pub const READ_FACTORY_STATE: &str = "read_factory_state";
@@ -36,10 +39,11 @@ pub const LIST_HLD_FEATURES: &str = "list_hld_features";
 pub const READ_FACTORY_SPEND: &str = "read_factory_spend";
 pub const READ_RUN_FACTS: &str = "read_run_facts";
 pub const PROPOSE_QUEUE_CHANGE: &str = "propose_queue_change";
+pub const PROPOSE_RUN_START: &str = "propose_run_start";
 pub const PAUSE_FACTORY_RUNS: &str = "pause_factory_runs";
 
 /// FTL-FR-VMCA: each name of the set, in contract order.
-pub const NAMES: [&str; 8] = [
+pub const NAMES: [&str; 9] = [
     READ_FACTORY_STATE,
     READ_FACTORY_INBOX,
     READ_HLD_FEATURE,
@@ -47,6 +51,7 @@ pub const NAMES: [&str; 8] = [
     READ_FACTORY_SPEND,
     READ_RUN_FACTS,
     PROPOSE_QUEUE_CHANGE,
+    PROPOSE_RUN_START,
     PAUSE_FACTORY_RUNS,
 ];
 
@@ -59,6 +64,7 @@ pub const LIST_HLD_FEATURES_DESCRIPTION: &str = "List every feature of the HLD w
 pub const READ_FACTORY_SPEND_DESCRIPTION: &str = "Read the spend of the project, a milestone, or a release: tokens, money where the vendor reports it, and the limit that the author set. There is no forecast.";
 pub const READ_RUN_FACTS_DESCRIPTION: &str = "Read the facts of one run: its state, its passes, the review verdicts, the questions and answers, and the changed paths with their line counts. It gives no source code and no diff.";
 pub const PROPOSE_QUEUE_CHANGE_DESCRIPTION: &str = "Propose a change to the work queue: move an item, add or remove a dependency edge, or set a priority or a release. To propose a new feature, task, defect, or milestone, use `propose_plan_changes`. The author decides the proposal. Your turn ends after this call.";
+pub const PROPOSE_RUN_START_DESCRIPTION: &str = "Propose that the author starts items that are ready. It starts nothing: the author reviews the start and confirms it. Read the Factory state first, because each item must have the status `ready`. Your turn ends after this call.";
 pub const PAUSE_FACTORY_RUNS_DESCRIPTION: &str = "Pause new runs of the Factory. Runs in flight continue. Only the author can resume. Use it when new runs would add risk.";
 
 /// FTL-FR-CWOF: the record of one call: the tool name, the outcome, and the

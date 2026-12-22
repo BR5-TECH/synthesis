@@ -27,7 +27,7 @@ use super::snapshot::Snapshot;
 use super::status::change_request_of;
 use super::store::{update, Approval, ChangeLink, HldReview, ProfileOverride};
 
-fn not_approvable() -> FactoryError {
+pub(super) fn not_approvable() -> FactoryError {
     FactoryError::new(ERR_NOT_APPROVABLE, "This kind of item takes no approval.")
 }
 

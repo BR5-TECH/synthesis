@@ -20,7 +20,7 @@ use crate::flow_validation::model::{FlowDocument, Item, Kind};
 use crate::map_plan::flow_rows::{field_value, item, kind_of_type, mapped_types};
 use crate::map_plan::{
     CreateIssueFields, CreateMilestoneFields, MapPlanRow, MilestoneRef, ModifyIssueFields,
-    ModifyMilestoneFields, NewDraftFields, ParentRef, RowChange, RowFields,
+    ModifyMilestoneFields, ParentRef, RowChange, RowFields,
 };
 use crate::tools::plan_refusals::PlanRefusal;
 
@@ -81,10 +81,7 @@ pub fn build_flow_row(
             release: release_of(row, at, true)?.flatten(),
         }),
         OP_MODIFY_MILESTONE => RowFields::ModifyMilestone(modify_milestone(row, at, basis, doc)?),
-        _ => RowFields::NewDraft(NewDraftFields {
-            name: given(&row.name).unwrap_or_default().to_string(),
-            body: row.body.clone().unwrap_or_default(),
-        }),
+        _ => RowFields::NewDraft(super::rows::draft_fields(row, at, basis)?),
     };
     Ok(waiting(&row.key, fields))
 }

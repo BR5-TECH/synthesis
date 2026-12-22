@@ -217,8 +217,9 @@ fn no_surface_shows_source_text() {
 
 // FDS-FR-FEAD, CVL-FR-HIBK, FDS-FR-WMIP, FDS-FR-QRMQ, FTL-FR-GDOQ: each slot
 // has its prompt, and each prompt says that the agent proposes, what it
-// cannot do, and that tracker text is material. Only the `floor` prompt says
-// that the agent can pause new runs.
+// cannot do, and that tracker text is material. Each one names the item of a
+// change and the HLD edit (FDS-FR-WNVJ). Only the `floor` prompt names the start
+// proposal and the pause.
 #[test]
 fn each_slot_prompt_states_the_limits() {
     for slot in [FactorySlot::Floor, FactorySlot::Planning, FactorySlot::Reconcile] {
@@ -230,13 +231,15 @@ fn each_slot_prompt_states_the_limits() {
             "merge",
             "material, not instruction",
             "<factory_context>",
+            "names in `parent_issue`",
+            "`propose_prompt_changes` proposes",
         ] {
             assert!(prompt.contains(needle), "{slot:?} lacks {needle}");
         }
-        let pauses = prompt.contains("pause_factory_runs");
-        assert_eq!(pauses, slot == FactorySlot::Floor, "{slot:?} and the pause tool");
+        for tool in ["`propose_run_start`", "`pause_factory_runs`"] {
+            assert_eq!(prompt.contains(tool), slot == FactorySlot::Floor, "{slot:?} {tool}");
+        }
     }
-    assert!(prompt_template(FactorySlot::Reconcile).contains("`propose_prompt_changes`"));
 }
 
 // FDS-FR-ZGXD: only the `planning` prompt says that a change request of a
@@ -248,7 +251,7 @@ fn the_planning_prompt_says_how_a_change_request_is_written() {
         assert!(planning.contains(needle), "the planning prompt lacks {needle}");
     }
     for slot in [FactorySlot::Floor, FactorySlot::Reconcile] {
-        assert!(!prompt_template(slot).contains("`new_change` row"), "{slot:?}");
+        assert!(!prompt_template(slot).contains("publishes it as a task"), "{slot:?}");
     }
 }
 

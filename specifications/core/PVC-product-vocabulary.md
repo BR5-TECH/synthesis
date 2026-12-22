@@ -1,6 +1,7 @@
 # Product vocabulary
 
 **Spec code:** `PVC`
+**HLD:** none
 
 ## Intent
 The application uses the vocabulary of OpenSpec. The author works on a **change** in a conversation, and then starts its **implementation**. This spec gives the one word that every user-visible text and every agent-facing text uses for each concept, and the names of the agent tools. It also keeps the internal names that code, storage, and the specifications use, so that stored data and the corpus citations stay valid.

@@ -1,6 +1,7 @@
 # Editor find and replace
 
 **Spec code:** `EFR`
+**HLD:** WS-4
 
 ## Intent
 The Editor's in-tab search. A Find panel and a Find & Replace panel take over the band directly above the editing surface for as long as they are open, so an author revising a long artifact renames a term or corrects a wording without leaving the tab and without a modal standing over the text they are changing. The panels match the **in-memory buffer** the author is actually editing rather than the bytes on disk, so an edit made a moment ago is searchable at once — which is what separates this from the universal project search of `SCH-search.md`, which walks the project on disk and cannot see an unsaved edit. Each artifact carries its own panel state, so a query entered against one file is never visible against another. A read-only view of a document carries the same Find panel without its replacement row, so an author finds a word in every document the application shows, whether or not the text can be edited. Out of scope: capture-group substitution, so a replacement inserts its text literally in every match mode; searching any artifact other than the open one, which is the universal search's; and any persistence of the panel's state, which lives in memory with the rest of the artifact's editing session and is discarded with it.

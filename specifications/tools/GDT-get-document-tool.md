@@ -1,6 +1,7 @@
 # Get document tool
 
 **Spec code:** `GDT`
+**HLD:** KN-3
 
 ## Intent
 The tool an agent reaches for once it knows which reference document it wants and needs the text of that document. It takes the stable document id that `SDT-search-documents-tool.md` returned and gives back the text of the document: all of it by default, or a byte range or a line range. It reads only documents that are in the Documents collection of `../core/DCL-documents-collection.md`, and it reads them through the read-only grant for selected Documents paths. It never accepts a path, so it gives an agent no way to read any other file. For a PDF it returns the extracted text and never the PDF bytes. Out of scope: finding a document, which `SDT-search-documents-tool.md` does; reading a project file, which `RFT-read-file-tool.md` does; changing any document; and OCR of scanned PDFs.

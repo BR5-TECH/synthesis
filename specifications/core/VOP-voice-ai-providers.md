@@ -1,6 +1,7 @@
 # Voice AI providers
 
 **Spec code:** `VOP`
+**HLD:** VO-3
 
 ## Intent
 The backend home for the speech endpoints that Synthesis calls. It holds one record per Voice AI provider, finds which routes each provider offers, and does the speech-to-text and text-to-speech work of `../ui/VOM-voice-mode.md`. Realtime is the first-class transport: a provider that offers a Realtime route uses it by default, and the application finds that route by testing the server, not from a list of server names. HTTP routes serve the servers that have no Realtime route. Voice AI keys are separate from AI API keys, because a speech endpoint and a conversational endpoint are different services. The module also runs the local detector of a VAD session, which finds each utterance with no provider call and works offline. A capture can split its audio into chunks of one or two sentences and transcribe each chunk in the background, so the agent gets the author's speech while the author still speaks. On a live route the author also sees the text of the open chunk while they speak. Out of scope: conversational calls, which belong to `AAP-ai-api-integrations.md`; voice activity detection on a server or a provider; native microphone capture; an OS-wide hotkey; and any storage of audio or of a transcript outside the discussion the transcript posts to.

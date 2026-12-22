@@ -1,6 +1,7 @@
 # Dashboard
 
 **Spec code:** `DSH`
+**HLD:** FA-11, WS-6
 
 ## Intent
 Project home tab; the initial tab on project open. Its first content is the Factory region (per `FRG-factory-region.md`): the state of the Factory, the decision inbox, and the work queue. It is the project's looking glass: every widget shows real data about the project as it stands now, so the author reads the state of the work from one surface instead of opening four. A full-width Delivery timeline in the Factory region shows the project's milestones, grouped by release, and the one the project is working on now. The milestone that the author selects there sets the scope of the work queue. Optimized for "resume what I was doing," not "browse what exists" (browsing belongs in the Project panel). Closable while other work is open, and reopenable from the Home affordance that stands in its place at the head of the tab strip. It is also what the strip falls back to — closing the last remaining tab brings it back — so the main viewport is never empty and the author always lands somewhere that offers a way onward.

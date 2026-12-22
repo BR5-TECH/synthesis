@@ -300,10 +300,17 @@ export interface HldTrace {
 
 /** HLI contract surface: `HldGaps`. */
 export interface HldGaps {
+  /** HLI-FR-KMWT: no plan item and no specification. */
   unplanned: string[];
+  /** HLI-FR-KMWT: no plan item, and a specification cites it. */
+  specified: string[];
   changedSincePlanned: { featureId: string; itemIds: string[] }[];
   offHld: string[];
   unknownCitations: { featureId: string; itemIds: string[] }[];
+  /** HLI-FR-SQWE: the specifications of each feature, and the ones that name none. */
+  specifications: { featureId: string; paths: string[] }[];
+  offHldSpecifications: string[];
+  unknownSpecificationCitations: { featureId: string; paths: string[] }[];
 }
 
 /** The typed error of the Factory operations. `key` names a settings key (PSS-FR-YIKN). */

@@ -1,6 +1,7 @@
 # Exchange replay
 
 **Spec code:** `ERP`
+**HLD:** DR-3
 
 ## Intent
 

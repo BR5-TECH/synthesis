@@ -1,6 +1,7 @@
 # Test layers
 
 **Spec code:** `TLR`
+**HLD:** none
 
 ## Intent
 The three layers of the project's automated tests, and the rules that decide where a test belongs and when a new one is worth its cost. Each layer proves a different thing, so a fault has one place where a test finds it, and the suite grows with the behavior of the application instead of with the number of changes. The layers also decide what a developer runs on each change and what only CI runs. Out of scope: the harness of the graduation end-to-end suite, which `GTE-graduation-end-to-end-tests.md` owns, the CI lanes, which `CIP-ci-pipeline.md` owns, and the browser verification of a UI change.

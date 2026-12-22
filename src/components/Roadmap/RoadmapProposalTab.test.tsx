@@ -179,7 +179,7 @@ describe("roadmap proposal tab", () => {
     const tab = screen.getByTestId("roadmap-proposal-tab");
     expect(within(tab).getByRole("heading", { name: "Roadmap proposal" })).toBeInTheDocument();
     expect(tab).toHaveTextContent("read HLD, specs, plan · no source code");
-    expect(await within(tab).findByText("3 of 4 HLD features planned")).toBeInTheDocument();
+    expect(await within(tab).findByText("3 of 4 HLD features planned or specified")).toBeInTheDocument();
     expect(within(tab).getByText("2 of 4 decided")).toBeInTheDocument();
   });
 

@@ -1,6 +1,7 @@
 # Request document export tool
 
 **Spec code:** `RDX`
+**HLD:** DC-2
 
 ## Intent
 The tool an agent uses when the author asks it to export a document, for example "export this document to pdf". The agent cannot choose where a file goes on the author's machine, so the tool does not export. It **records an export request** and posts it into the conversation as one comment of the agent with a card. The author opens the card when they want, chooses the destination in the Export dialog, and confirms (`../ui/EXD-export-dialog.md`). The outcome comes back into the conversation and brings the agent back. Out of scope: the conversion (`../core/DXP-document-export.md`) and the dialog and the card (`../ui/EXD-export-dialog.md`).

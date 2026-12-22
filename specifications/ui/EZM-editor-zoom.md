@@ -1,6 +1,7 @@
 # Editor zoom
 
 **Spec code:** `EZM`
+**HLD:** WS-4
 
 ## Intent
 Editor zoom makes the text of the tabs that show a document larger or smaller, so the author can read and edit at a comfortable size without a change to the typographic roles of Settings. One level applies to every such tab, in every project window, and the level stays after a restart. The author changes it with a trackpad or touchscreen pinch, with the wheel and Ctrl or Cmd, with the status bar control (`STB-status-bar.md` STB-FR-VRUS), and with the Zoom submenu of the Window menu (`SNV-shell-navigation.md` SNV-FR-LVDP). Out of scope: the zoom does not change the discussion columns, the panels, the chrome, or the status bar; PDF, Flow, and Map tabs keep their own canvas zoom; and nothing zooms the whole window.

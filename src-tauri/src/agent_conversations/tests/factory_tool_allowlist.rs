@@ -38,8 +38,13 @@ const FACTORY: [&str; 5] = [
 
 /// CVL-FR-HDQY, FTL-FR-VMCA: the tools of the plan-work set that no other rule
 /// attaches. Every turn on every target has them.
-const PLAN_WORK: [&str; 4] =
-    ["read_file", "read_hld_feature", "list_hld_features", "propose_new_change"];
+const PLAN_WORK: [&str; 5] = [
+    "read_file",
+    "read_hld_feature",
+    "list_hld_features",
+    "list_specifications",
+    "propose_new_change",
+];
 
 /// FTL-FR-GDOQ: the Factory tools that only a surface of the `floor` slot takes.
 const PAUSE: [&str; 2] = ["propose_run_start", "pause_factory_runs"];

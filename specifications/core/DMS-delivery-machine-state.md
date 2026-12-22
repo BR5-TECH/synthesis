@@ -1,6 +1,7 @@
 # Delivery machine state
 
 **Spec code:** `DMS`
+**HLD:** DL-1, DL-3
 
 ## Intent
 The per-machine home for how the author arranges a delivery canvas, and for the plan data that a GitHub plan has no field for. The **layout** of a plan — where each item sits, how large each container is, and which containers are collapsed — and its **view** — which statuses the board shows — are preferences of one person on one screen, so they are kept on that machine and never committed. The **overlay** of a GitHub plan holds what GitHub cannot: each item's references, footprint, and draft link, the `relates` edges, and the plan's references. Both are kept in the repository store (`RMS-repository-machine-storage.md`), outside every worktree, so every worktree of the repository reads the same records and Git never sees them. Each machine has its own overlay, so two people, and the agents on their two machines, can read different footprints and links for the same issue. Out of scope: the plan itself, which its source holds (`DSR-delivery-source.md`); the read cache of a GitHub plan, which `GDP-github-delivery-plan.md` owns; and the auto-layout, which the canvas computes (per `../ui/FLO-flow.md` FLO-FR-PLUZ).

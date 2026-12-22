@@ -389,11 +389,16 @@ fn coverage_entry<R: Runtime>(reader: &Reader<'_, R>) -> Option<Assembled> {
     let gaps = crate::factory::hld::ops::load_gaps_impl(reader.app, &BUFFER, &facts).ok()?;
     let changed: Vec<String> =
         gaps.changed_since_planned.iter().map(|g| g.feature_id.clone()).collect();
+    let unknown: Vec<String> =
+        gaps.unknown_specification_citations.iter().map(|u| u.feature_id.clone()).collect();
     let text = format!(
-        "Unplanned HLD features: {}.\nChanged since planned: {}.\nOff-HLD items: {}.\n",
+        "Unplanned HLD features (no plan item and no specification): {}.\nSpecified HLD features (a specification and no plan item): {}.\nChanged since planned: {}.\nOff-HLD items: {}.\nSpecifications with no HLD line: {}.\nHLD ids that a specification cites and the HLD does not hold: {}.\n",
         list(&gaps.unplanned),
+        list(&gaps.specified),
         list(&changed),
-        list(&gaps.off_hld)
+        list(&gaps.off_hld),
+        gaps.off_hld_specifications.len(),
+        list(&unknown)
     );
     Some(entry(
         "coverage",

@@ -54,9 +54,10 @@ class CorpusCase(unittest.TestCase):
         return result.stdout, result.returncode
 
     CANDIDATE_KINDS = ("unmatched-op", "orphaned-op", "fr-uncited",
-                       "fr-too-long", "why-too-long", "why-orphaned")
+                       "fr-too-long", "why-too-long", "why-orphaned",
+                       "hld-missing", "hld-unspecified")
     SUMMARY_PREFIXES = ("specs ", "layer alignment", "requirement coverage",
-                        "concision:")
+                        "concision:", "hld links:")
 
     def kinds(self, out):
         """The violation kind of every reported line, in order.
@@ -503,6 +504,38 @@ class TestCorpusShapesThatMustNotCrash(CorpusCase):
         self.assertIn("is 61 words", out)
         self.assertIn("is 41 words", out)
         self.assertEqual(code, 1)
+
+
+class HldLineCase(CorpusCase):
+    """SPC-FR-XDSR, SPC-FR-JSJK: the HLD line of a spec against docs/HLD.md."""
+
+    def linked(self, code, hld):
+        line = "" if hld is None else "**HLD:** %s\n" % hld
+        self.write("specifications/ui/%s-thing.md" % code,
+                   "# %s\n\n**Spec code:** `%s`\n%s\n## Intent\nWords.\n" % (code, code, line))
+
+    def test_an_unknown_feature_is_a_violation_and_a_missing_line_is_a_candidate(self):
+        self.write("docs/HLD.md", "### Area\n\n- **FA-1 One.** x\n  - **FA-2 Two.** y\n\n"
+                                  "```\n- **FA-3 Shown.** z\n```\n"
+                                  "- **FA-4 Not closed.\n### FA-5\n### F6-A Heading\n")
+        self.linked("ZQA", "FA-1, `FA-1`, F6-A")
+        self.linked("ZQB", "none")
+        self.linked("ZQC", None)
+        out, code = self.run_check("--hld")
+        self.assertEqual(code, 0)
+        self.assertIn("ZQC-thing.md: has no HLD line", out)
+        self.assertIn("no spec cites FA-2", out)
+        self.assertIn("hld links: 1 specs with no HLD line, 1 of 3 HLD features", out)
+        self.linked("ZQB", "FA-3")
+        out, code = self.run_check()
+        self.assertEqual(self.kinds(out), ["unknown-hld"])
+        self.assertEqual(code, 1)
+
+    def test_a_repository_with_no_hld_has_no_unknown_feature(self):
+        self.linked("ZQA", "FA-1")
+        out, code = self.run_check()
+        self.assertEqual(self.kinds(out), [])
+        self.assertEqual(code, 0)
 
 
 if __name__ == "__main__":

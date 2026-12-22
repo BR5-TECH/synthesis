@@ -1,6 +1,7 @@
 # Decide prompt changes tool
 
 **Spec code:** `DPC`
+**HLD:** DR-4, VO-2
 
 ## Intent
 The tool an agent uses when the author tells it to decide a change of the open proposal of the published prompt or the project document under discussion. It **accepts**, **rejects**, or **discusses** one or more hunks of that proposal, so the author can decide a proposal to a file by voice, or in a typed comment, as they decide one to a draft (`DDC-decide-draft-changes-tool.md`). Each entry runs the same operation as the matching chip of `../ui/PCR-prompt-change-review.md`, on the same terms, so a decision by tool is the author's decision and not the agent's (`../core/PCP-prompt-change-proposals.md` PCP-FR-VCBX). The agent calls it only on an explicit instruction of the author in the latest comment, and it does not read the decision back and wait for a confirmation. The backend holds the agent to that rule on the terms of `DDC-decide-draft-changes-tool.md`: the newest comment the turn received must be one the author typed or spoke, the call quotes the author's words from it, and one comment authorizes one decision. The call returns what happened to each entry, and the turn continues. Out of scope: deciding on the agent's own judgement; creating, updating, or withdrawing a hunk, which is `PPC-propose-prompt-changes-tool.md`'s; editing a hunk's text; deciding a proposal of a draft, which is `DDC-decide-draft-changes-tool.md`'s; deciding a proposal of any file but the turn's own; and rendering the decision, which is `../ui/PCR-prompt-change-review.md`'s.

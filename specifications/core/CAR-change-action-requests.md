@@ -1,6 +1,7 @@
 # Change action requests
 
 **Spec code:** `CAR`
+**HLD:** OS-3
 
 ## Intent
 The persistence home for the requests an agent makes in an OpenSpec change discussion to **apply** the change or to **rework** it. A run costs time and tokens and writes the stream, so an agent never starts one: it asks, and the author decides. A request is posted into the conversation as one comment of the agent with a card, and the author confirms or declines it on the card, or tells an agent to decide it, in a comment or by voice. A confirmation starts the run through `OCR-openspec-change-runs.md`, and the request then names its run. Out of scope: composing a request, which is `../tools/RCA-request-change-action-tool.md`'s; the card, which is `../ui/OCW-openspec-change-workspace.md`'s; deciding by tool, which is `../tools/DCE-decide-change-edits-tool.md`'s; and the runs themselves.

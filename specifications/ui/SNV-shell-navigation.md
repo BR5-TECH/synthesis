@@ -1,6 +1,7 @@
 # Shell & navigation
 
 **Spec code:** `SNV`
+**HLD:** none
 
 ## Intent
 Defines the chrome and zones of the main window: where content lives, how zones resize and collapse, where the universal search bar and activity bar are anchored, and the rule that decides which zone a new surface belongs in.

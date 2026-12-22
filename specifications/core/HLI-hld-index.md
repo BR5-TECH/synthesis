@@ -1,9 +1,10 @@
 # HLD index
 
 **Spec code:** `HLI`
+**HLD:** FA-1, FA-9
 
 ## Intent
-The backend that reads the HLD of a project and links it to the delivered work. The HLD is one or more Markdown files in the repository that state the target state of the system. Each feature of the HLD has a stable ID that the author chooses. This module finds the features in the HLD files, traces each feature to the plan items that cite it and to their change requests, runs, and commits, and keeps a **gap analysis** up to date: the features with no plan item, and the features whose text changed after their plan items were approved. The HLD changes often, so the gap analysis is a reminder for the author. It never pauses the work and never blocks an item. Out of scope: the editing of the HLD, which is an ordinary discussion with hunks (`../tools/PPC-propose-prompt-changes-tool.md`), and the plan, which `DSR-delivery-source.md` owns.
+The backend that reads the HLD of a project and links it to the delivered work. The HLD is one or more Markdown files in the repository that state the target state of the system. Each feature of the HLD has a stable ID that the author chooses. This module finds the features in the HLD files, traces each feature to the plan items that cite it and to their change requests, runs, and commits, and keeps a **gap analysis** up to date: the features with no plan item and no specification, the features whose text changed after their plan items were approved, and the specifications that name no HLD feature. The HLD changes often, so the gap analysis is a reminder for the author. It never pauses the work and never blocks an item. Out of scope: the editing of the HLD, which is an ordinary discussion with hunks (`../tools/PPC-propose-prompt-changes-tool.md`), and the plan, which `DSR-delivery-source.md` owns.
 
 ## Functional requirements
 1. **HLI-FR-MNWL** The **HLD files** of a project are the paths of the Factory settings (per `PSS-project-settings-storage.md` PSS-FR-MOQI). Where the setting is unset, the HLD files are `docs/HLD.md` where that file exists, and none otherwise. The author decides how many files there are and how they divide the work.
@@ -16,10 +17,16 @@ The backend that reads the HLD of a project and links it to the delivered work. 
 8. **HLI-FR-WQSZ** `load_hld_index()` returns each HLD file in the order of the settings with its path, its component, and its features in line order. A file that does not exist is returned with `missing` true and no feature. The call writes nothing.
 9. **HLI-FR-RIGY** A plan item **cites** the HLD features of its HLD citation (per `FGV-flow-graph-validation.md` FGV-FR-PHDV and `GDP-github-delivery-plan.md` GDP-FR-YFYS). A task or a defect with no citation of its own cites what its nearest feature ancestor cites.
 10. **HLI-FR-YBBI** `load_hld_trace(feature_id)` returns the feature, each plan item that cites it in plan order, the change request of each task and defect, their runs in start order with their states, and the pull request of each merged task (per `FOR-factory-orchestrator.md` FOR-FR-BIPY). It refuses an ID that is in no HLD file with `unknown_feature`.
-11. **HLI-FR-KMWT** `load_hld_gaps()` returns the gap analysis: `unplanned`, the IDs of the features that no item cites, except where each item that cites it is `dropped`; and `changed_since_planned`, each feature whose text hash differs from the latest hash recorded for an item that cites it, by approval or by review (per `FOR-factory-orchestrator.md` FOR-FR-NYEM, FOR-FR-ZNDW), with those items.
+11. **HLI-FR-KMWT** `load_hld_gaps()` returns the gap analysis: `unplanned`, `specified`, and `changed_since_planned`. A feature has no plan item where no item cites it, or where each item that cites it is `dropped`. Such a feature is `specified` where a specification cites it (HLI-FR-WWII), and `unplanned` otherwise.
+11. **HLI-FR-MCKV** `changed_since_planned` holds each feature whose text hash differs from the latest hash recorded for an item that cites it, by approval or by review (per `FOR-factory-orchestrator.md` FOR-FR-NYEM, FOR-FR-ZNDW), with those items.
+11. **HLI-FR-WWII** A specification **cites** the HLD features of its **HLD line**: the line `**HLD:** <ID>, <ID>` that stands before its first heading of level 2. The value `none` says that the specification needs no HLD feature. The line is optional.
+11. **HLI-FR-QDVN** A specification is a Markdown file whose resolved type is `spec` (per `ASC-artifact-scanning.md` ASC-FR-06). A file under `openspec/changes/` is none, because a change is a proposal and states nothing yet.
+11. **HLI-FR-SQWE** `load_hld_gaps()` also returns `specifications`, each feature that a specification cites with the paths of those files; `off_hld_specifications`, the path of each specification with no HLD line; and `unknown_specification_citations`, each cited ID that is in no HLD file with the paths that cite it.
+11. **HLI-FR-RAUK** A specified feature is not a claim that the feature is built. A specification that cites a feature can state a part of it. The gap analysis of an agent reads the text to decide that (per `DSL-dynamic-skills-loading.md` DSL-FR-ZVAS).
+11. **HLI-FR-WOLK** `list_specification_links(root)`, in-process, returns each specification in path order with its path, its title, the IDs of its HLD line, and whether it has one. Called by `../tools/FTL-factory-tools.md`.
 12. **HLI-FR-XBRW** The gap analysis also returns `off_hld`, the features, tasks, and defects that cite no feature, and `unknown_citations`, each cited ID that is in no HLD file with the items that cite it.
 13. **HLI-FR-VICT** A gap changes nothing in the plan and in the Factory state. It stops no run, resets no approval, and changes no status of `FOR-factory-orchestrator.md`.
-14. **HLI-FR-LDDU** `"hld index changed"` is emitted when an HLD file is written, created, or removed, by the application or by another process (per `ASC-artifact-scanning.md` ASC-FR-15), and when the HLD files of the settings change.
+14. **HLI-FR-LDDU** `"hld index changed"` is emitted when an HLD file or a specification is written, created, or removed, by the application or by another process (per `ASC-artifact-scanning.md` ASC-FR-15), when the assigned types of the project change, and when the HLD files of the settings change.
 15. **HLI-FR-KCYB** Each operation logs its start, its outcome, the counts of files and features, and every error, handled ones included, through `LGC-logging.md`. No record carries a feature title or HLD text.
 16. **HLI-FR-XVSQ** Each operation refuses with `no_project_open` when no project is open, and logs the refusal.
 16. **HLI-FR-TICP** `load_hld_trace` and `load_hld_gaps` refuse with the error of the plan read of `DSR-delivery-source.md`, for example `flow_invalid` with its report.
@@ -53,10 +60,14 @@ HldTrace {
 }
 
 HldGaps {
-  unplanned: feature_id[],
+  unplanned: feature_id[],              // no plan item and no specification
+  specified: feature_id[],              // no plan item, and a specification cites it
   changed_since_planned: { feature_id, item_ids }[],
   off_hld: item_id[],
-  unknown_citations: { feature_id, item_ids }[]
+  unknown_citations: { feature_id, item_ids }[],
+  specifications: { feature_id, paths }[],
+  off_hld_specifications: path[],
+  unknown_specification_citations: { feature_id, paths }[]
 }
 ```
 

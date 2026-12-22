@@ -1,6 +1,7 @@
 # Delivery board
 
 **Spec code:** `DBR`
+**HLD:** DL-1, DL-2
 
 ## Intent
 The delivery board is the layout of the canvas in the Delivery lens of the Map tab (`MDL-map-delivery-lens.md`). It shows the project's delivery the way a team reads a kanban board: each milestone is a column, the epics and features in it are groups, and each task and defect is a compact card of three lines: what it is, its name, and where it stands and who has it. The board puts every card in an exact slot of a stack, so cards line up and the plan reads at a glance. The board follows the Synthesis design system: quiet surfaces, 1px borders, a kind chip and a status dot in place of glyphs, and colour only where it carries a meaning. The architect plans by moving cards: a drag takes a card or a group from one stack to another stack, in the same milestone or in another, and the stacks open and close around it as it moves, so the architect sees where it lands before the drop. A drop that changes the container is an edit of the plan, which for a GitHub plan goes to GitHub at once (`MDL-map-delivery-lens.md` MDL-FR-PUCM). The order of the cards in one stack is the architect's own arrangement, and it is kept on that machine with the rest of the layout (`../core/DMS-delivery-machine-state.md`). The board applies to a delivery from a GitHub Project and to a delivery from a Flow file. Out of scope: a Flow file that is not the delivery, which keeps the free canvas of `FLO-flow.md` in its Flow tab; swimlanes across milestones; and moving an item with the keyboard.

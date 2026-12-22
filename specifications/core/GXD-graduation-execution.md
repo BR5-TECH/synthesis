@@ -1,6 +1,7 @@
 # Graduation execution
 
 **Spec code:** `GXD`
+**HLD:** GR-2, GR-5, GR-6
 
 ## Intent
 The single seam through which a graduation run reaches an execution agent, and the durable checkpoint that lets a stopped run be continued. Every turn a graduation run makes is one call through this seam: the `work` and `review` turns of a draft run and of an OpenSpec change run, the `proof` turn that follows a `ready` review, and the `merge_work` and `merge_review` turns of a pull run. The `semantic_rebase` turn of a stream update is one call through the same seam. So there is one place where a turn is composed, bounded, logged, attributed and cancelled. It also owns the escalation path: what happens when an agent stops to ask the author something, how a turn waits for the author while it still runs, and how the answer reaches the turn that asked. Out of scope: the container, which is `../tools/EAC-execute-agent-cli.md`'s; the loop that decides which turn comes next, which is `../ai/GRL-graduation-loop.md`'s.

@@ -1,6 +1,7 @@
 # List OpenSpec changes tool
 
 **Spec code:** `LOC`
+**HLD:** OS-1
 
 ## Intent
 The tool an agent uses to see which changes an OpenSpec project has in progress. It takes no argument and returns each active change of `openspec/changes/` with the state of each of its artifacts, its task progress, and the capabilities it holds deltas for. An agent that helps to shape a draft must know which planned work already touches the same capabilities, so that it can point the author to that work instead of advising a second change that collides with it. It also lets an agent answer how far a change has got, by text or by voice, from the state OpenSpec itself reports and not from a guess. Out of scope: an archived change, which this tool never lists; the text of a change's artifacts, which `RFT-read-file-tool.md` reads by path; and any write.

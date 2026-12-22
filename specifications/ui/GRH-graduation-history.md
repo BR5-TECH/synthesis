@@ -1,6 +1,7 @@
 # Graduation history
 
 **Spec code:** `GRH`
+**HLD:** GR-4
 
 ## Intent
 The rail down the side of the graduation section that lists the project's runs and lets the author find one. It opens on the work that has not ended, narrows the listing by text and by view, files runs by the archive state their author set, and keeps the run the author was last looking at selected across a reopen. It is a way into a run and never a way to change one: nothing here starts, stops, reorders or ends a run. Out of scope: the run region beside it and the row actions on its rows, which are `GRU-graduation-runs.md`'s.

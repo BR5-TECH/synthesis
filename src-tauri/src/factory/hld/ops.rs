@@ -170,7 +170,9 @@ pub fn load_gaps_impl<R: Runtime>(
         Some((d, s)) => (d, s.as_slice()),
         None => (&empty, &[][..]),
     };
-    let found = gaps(&index, &PlanView { document, states }, facts);
+    let root = project_root(app).map_err(fail)?;
+    let links = super::specs::list_specification_links(app, &root);
+    let found = gaps(&index, &PlanView { document, states }, facts, &links);
     log_info(
         app,
         buffer,
@@ -180,6 +182,9 @@ pub fn load_gaps_impl<R: Runtime>(
             "files" => index.files.len(),
             "features" => index.feature_count(),
             "unplanned" => found.unplanned.len(),
+            "specified" => found.specified.len(),
+            "specifications" => links.len(),
+            "off_hld_specifications" => found.off_hld_specifications.len(),
             "changed_since_planned" => found.changed_since_planned.len(),
             "off_hld" => found.off_hld.len(),
             "unknown_citations" => found.unknown_citations.len(),

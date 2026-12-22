@@ -1,6 +1,7 @@
 # OpenSpec archive
 
 **Spec code:** `OAR`
+**HLD:** OS-5
 
 ## Intent
 When a run of a work stream ends in a pull request, the OpenSpec changes that the stream built must leave the active changes and become part of the live specifications. OpenSpec does this with `openspec archive`: it merges the deltas of a change into `openspec/specs/` and moves the change folder to `openspec/changes/archive/<YYYY-MM-DD>-<name>/`. This module runs that archive on the stream branch as the first step of the pull request end of `RPR-run-pull-request.md` RPR-FR-SOHA, with one commit for each change, so the pull request carries the built code, the updated live specifications, and the archived change together. The application runs the archive, not an agent, and only for a change whose tasks are all done and whose discussion holds nothing that the author did not decide. An archive commit stays on the stream also when a later step of the end fails, and the next end carries it. The records that the application keeps about a change move with it, so a later change of the same name starts with none. Out of scope: the push and the pull request, which are `RPR-run-pull-request.md`'s; the reads of OpenSpec, which are `OSM-openspec-mode.md`'s; the classes of a failure, the retry of an archive, and the notice that a refused archive gives, which are `OFP-openspec-failure-policy.md`'s; the archive of a change that a direct run built, because no direct apply run exists (per `OCR-openspec-change-runs.md` OCR-FR-RYKA); an archive outside a pull request end; and a lifecycle view of a change.

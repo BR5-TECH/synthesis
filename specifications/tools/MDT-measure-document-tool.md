@@ -1,6 +1,7 @@
 # Measure document tool
 
 **Spec code:** `MDT`
+**HLD:** KN-1
 
 ## Intent
 The tool an agent reaches for before it decides to read a whole document. It takes a project file or a draft and returns the size of its text — lines, characters, and an estimate of tokens — together with the size limit for documents in this conversation and whether the document is above it. A document can be far larger than an agent's context, for example a design description of fifty pages, and an agent that reads such a document whole leaves no room for the conversation. With this tool the agent learns the size first and then reads only the chunks it needs, with the line ranges of `RFT-read-file-tool.md` and `RDT-read-draft-tool.md`. Out of scope: reading any text of the document, which those two tools do; splitting or shortening a document, which is the author's work; and the limit itself, whose percent is a Global setting (`../core/GSS-global-settings-storage.md` GSS-FR-PCTL) and whose context window is the model's (`../core/AAP-ai-api-integrations.md` AAP-FR-RANS).

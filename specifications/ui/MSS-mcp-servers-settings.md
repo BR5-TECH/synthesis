@@ -1,6 +1,7 @@
 # MCP servers settings
 
 **Spec code:** `MSS`
+**HLD:** KN-5
 
 ## Intent
 The **MCP servers** section of the Project group of the Settings window (per `SET-project-settings.md` SET-FR-06). Here the author adds the MCP servers whose tools the agents of this project can use, gives each server the secrets it needs on this machine, trusts a local command before it runs, signs in to a remote server that asks for OAuth, and sees at a glance which servers are connected. The team servers are committed with the project, so the section also tells the author clearly what a teammate's server needs on this machine before it can work, and lets the author turn off on this computer a team server they cannot use or do not want. The author can also add servers of their own, which nobody else sees. The records, connections, and sign-in are `../core/MCS-mcp-server-connections.md`'s.

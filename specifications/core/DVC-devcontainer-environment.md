@@ -1,6 +1,7 @@
 # Dev container environment
 
 **Spec code:** `DVC`
+**HLD:** GR-3
 
 ## Intent
 A project can name a dev container — a `devcontainer.json` file — as the environment its agentic CLI work runs in, in place of one Docker image for each vendor. The author defines the whole environment once, with its base image, Features, compose services and lifecycle commands, and the agents run inside it as the author's own editor would. Whether the agents use the dev container is each developer's own choice and is never committed; the `devcontainer.json` it names is an ordinary project file. The application builds the dev container when the author asks, starts it once for each graduation queue, and runs each agent turn in it. It also starts one for each terminal session that asks for a shell or an agent CLI in the dev container (per `TRS-terminal-sessions.md`). The Dev Containers CLI (`@devcontainers/cli`) on the host builds and starts the container; the application reads `devcontainer.json` only for what this spec names. Out of scope: Microsandbox isolation of a dev container, the Docker-in-Docker settings of `PSS-project-settings-storage.md` PSS-FR-DIND for a dev container, and conversations and draft discussions, which run no agentic CLI.

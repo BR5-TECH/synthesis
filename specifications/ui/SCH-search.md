@@ -1,6 +1,7 @@
 # Search
 
 **Spec code:** `SCH`
+**HLD:** WS-5
 
 ## Intent
 A single, universal search box available from every screen at all times. Two presentation levels: a lightweight overlay below the search input for fast jump-to-result, and a full results tab in the main viewport for the complete result set. One input, no separate command palette. A small cluster of toggles inside the input decides how the query text is interpreted. The default **Semantic** mode ranks specifications, documents, and drafts by relevance through the project's indexes. The three literal modes match the text of every project file, and their results stream in as the backend finds them, in the order the project is walked. Results never rearrange under the cursor. Out of scope: filters over the streamed result set in the overlay — those belong to the full results page.

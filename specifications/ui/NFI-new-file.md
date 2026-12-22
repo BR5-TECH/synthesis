@@ -1,6 +1,7 @@
 # New File
 
 **Spec code:** `NFI`
+**HLD:** WS-3
 
 ## Intent
 The modal surface for creating a plain file in the open project: the user picks a location, types the file's complete name — extension and all — and confirms to write it to disk. It exists because a project is more than its artifacts: a `.ts` module, a `tsconfig.json`, a `.gitignore`, a bare `Makefile` are all part of the material a user shapes, and creating one should not mean leaving Synthesis for a terminal or a file manager. It is the single creation experience behind both the File menu's **New File** item (`SNV-shell-navigation.md` SNV-FR-24) and the Project context menu's folder-scoped **New File** entry (`LCM-library-context-menu.md` LCM-FR-10), so a file is born the same way regardless of where the user started, and the new file opens in its editing surface the moment it exists so creating it and writing in it are one motion. Out of scope: choosing an artifact type — a regular file is created untyped, and whatever type it later resolves to comes from the project's own path inference and folder-scope inheritance (`../core/ASC-artifact-scanning.md` ASC-FR-06) rather than from this window, a file whose type the author wants to settle at creation being created in the New Artifact window instead (`NTA-new-typed-artifact.md`); starting content and templates, so the file is always born empty; and creating the folders on the way to the file, which belongs to `NFW-new-folder.md`.

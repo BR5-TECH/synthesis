@@ -1,6 +1,7 @@
 # Search documents tool
 
 **Spec code:** `SDT`
+**HLD:** KN-3
 
 ## Intent
 The tool an agent reaches for when it needs to know which of the user's reference documents bear on a topic. A reference document is a PDF, Markdown, or text file that the user selected for the project, and it may live outside the project checkout. This tool takes the agent's description of a topic, ranks the Documents collection against it, and returns each match with a stable document id and enough identifying text to choose between matches. The id is then passed to `GDT-get-document-tool.md`, which reads the document. Everything the tool knows comes from the `documents` index of `../core/BMI-bm25-indexing.md`, ranked through `../core/EMB-embeddings-index.md`'s `hybrid_search`, and every document it names is resolved through `../core/DCL-documents-collection.md`. Out of scope: reading a document, which `GDT-get-document-tool.md` does; searching specifications, drafts, notes, skills, or project files; adding or removing a document; and OCR of scanned PDFs.

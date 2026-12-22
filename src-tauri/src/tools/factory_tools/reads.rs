@@ -1,4 +1,4 @@
-//! FTL-FR-ZVSR to FTL-FR-LIFX: the six read tools. Each one calls the
+//! FTL-FR-ZVSR to FTL-FR-LIFX: the seven read tools. Each one calls the
 //! operation that the desktop calls, so an agent and the author see the same
 //! answer. A call changes no file, no plan, no run, and no store
 //! (FTL-FR-NCWT).
@@ -10,7 +10,7 @@ use tauri::{AppHandle, Runtime};
 
 use super::refusal::FactoryToolRefusal;
 use super::*;
-use crate::factory::hld::analysis::{FeatureItems, HldTrace};
+use crate::factory::hld::analysis::{FeatureItems, HldGaps, HldTrace};
 use crate::factory::inbox::model::InboxItem;
 use crate::factory::orchestrator::effects::LiveEffects;
 use crate::factory::orchestrator::facts::OrchestratorFacts;
@@ -194,7 +194,9 @@ pub struct HldFeatureOutput {
     pub path: String,
     pub text: String,
     pub trace: HldTrace,
+    pub specifications: Vec<String>,
     pub unplanned: bool,
+    pub specified: bool,
     pub changed_since_planned: bool,
 }
 
@@ -212,7 +214,9 @@ fn read_feature<R: Runtime>(
     let gaps = crate::factory::hld::ops::load_gaps_impl(app, &BUFFER, &facts)
         .map_err(|e| FactoryToolRefusal::failed(&e))?;
     Ok(HldFeatureOutput {
+        specifications: cited_by(&gaps, id),
         unplanned: gaps.unplanned.iter().any(|f| f == id),
+        specified: gaps.specified.iter().any(|f| f == id),
         changed_since_planned: gaps.changed_since_planned.iter().any(|g| g.feature_id == id),
         id: feature.id,
         title: feature.title,
@@ -239,6 +243,12 @@ read_tool!(
     read_feature
 );
 
+/// The specifications that cite the feature `id`.
+fn cited_by(gaps: &HldGaps, id: &str) -> Vec<String> {
+    let found = gaps.specifications.iter().find(|s| s.feature_id == id);
+    found.map(|s| s.paths.clone()).unwrap_or_default()
+}
+
 /// FTL contract surface: `list_hld_features` takes no argument.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct ListHldFeaturesArgs {}
@@ -252,7 +262,9 @@ pub struct HldFeatureRow {
     pub capability: Option<String>,
     pub path: String,
     pub line: usize,
+    pub specifications: Vec<String>,
     pub unplanned: bool,
+    pub specified: bool,
     pub changed_since_planned: bool,
 }
 
@@ -287,7 +299,9 @@ fn list_features<R: Runtime>(
                 capability: f.capability.clone(),
                 path: file.path.clone(),
                 line: f.line,
+                specifications: cited_by(gaps, &f.id),
                 unplanned: gaps.unplanned.contains(&f.id),
+                specified: gaps.specified.contains(&f.id),
                 changed_since_planned: gaps
                     .changed_since_planned
                     .iter()
@@ -310,6 +324,64 @@ read_tool!(
     HldFeatureList,
     serde_json::json!({ "type": "object", "properties": {} }),
     list_features
+);
+
+/// FTL contract surface: `list_specifications` arguments.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ListSpecificationsArgs {
+    #[serde(default)]
+    pub off_hld: Option<bool>,
+}
+
+/// FTL-FR-HEZJ: one specification with the HLD features of its HLD line.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpecificationRow {
+    pub path: String,
+    pub title: String,
+    pub hld: Vec<String>,
+    pub has_hld_line: bool,
+}
+
+/// FTL-FR-HEZJ: under a named field (TLC-FR-08).
+#[derive(Debug, Clone, Serialize)]
+pub struct SpecificationList {
+    pub specifications: Vec<SpecificationRow>,
+}
+
+fn list_specifications<R: Runtime>(
+    app: &AppHandle<R>,
+    args: ListSpecificationsArgs,
+) -> Result<SpecificationList, FactoryToolRefusal> {
+    let root = crate::factory::settings::project_root(app)
+        .map_err(|_| FactoryToolRefusal::no_project())?;
+    let off_hld = args.off_hld.unwrap_or(false);
+    let specifications = crate::factory::hld::specs::list_specification_links(app, &root)
+        .into_iter()
+        .filter(|link| !off_hld || link.hld.is_none())
+        .map(|link| SpecificationRow {
+            path: link.path,
+            title: link.title,
+            has_hld_line: link.hld.is_some(),
+            hld: link.hld.unwrap_or_default(),
+        })
+        .collect();
+    Ok(SpecificationList { specifications })
+}
+
+read_tool!(
+    ListSpecificationsTool,
+    LIST_SPECIFICATIONS,
+    LIST_SPECIFICATIONS_DESCRIPTION,
+    ListSpecificationsArgs,
+    SpecificationList,
+    serde_json::json!({
+        "type": "object",
+        "properties": {
+            "off_hld": { "type": "boolean", "description": "True to list only the specifications with no HLD line." },
+        },
+    }),
+    list_specifications
 );
 
 /// FTL contract surface: the scope of `read_factory_spend`.

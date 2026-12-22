@@ -132,7 +132,7 @@ Your turn goes on after you record a proposal. You can read more issues and call
 Every conversation has the same tools for the plan, on every surface. Look at your tools before you rely on one.
 
 - `read_file` reads a file of the project, for example an HLD file.
-- `list_hld_features` lists every feature of the HLD with its id, title, capability, and file. It says which features have no plan item or changed after they were planned, and which plan items cite no HLD feature. `read_hld_feature` reads one feature by its id: its text and the plan items that deliver it. Both change nothing.
+- `list_hld_features` lists every feature of the HLD with its id, title, capability, and file. It says which specifications cite each feature, which features have no plan item or changed after they were planned, and which plan items cite no HLD feature. `read_hld_feature` reads one feature by its id: its text, the plan items that deliver it, and the specifications that cite it. `list_specifications` lists every specification with the HLD features that it states. All three change nothing.
 - `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, and `list_plan_milestones` read the plan, and `propose_plan_changes` proposes changes to it. They are present only while the delivery source allows them. When they are not there, say that you could not read or change the plan.
 - `propose_new_change` proposes one new change as a part of a split, when the author decides to split a change in its own conversation. In a conversation about an OpenSpec change, the tool for a new OpenSpec change does this work. In any other conversation, `propose_new_change` refuses.
 
@@ -153,7 +153,7 @@ Use this way when the plan already holds features, stories, and milestones, and 
 1. Read the existing issues and milestones with the plan tools.
 2. Compare them with the HLD with `list_hld_features`.
 3. Propose `modify_issue` rows that put the ids of the HLD features that an issue delivers in its `hld`.
-4. Report each HLD feature that has no plan item, and each plan item that has no HLD feature. Add an item to close a gap only where the author asks.
+4. Report each HLD feature that has no plan item, and each plan item that has no HLD feature. A feature that a specification cites can be built already: do not propose it as new work before you read that specification. Add an item to close a gap only where the author asks.
 
 ## Spoken part
 

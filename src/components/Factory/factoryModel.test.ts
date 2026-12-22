@@ -24,7 +24,8 @@ import { tabLabel } from "./tabs/frtModel";
 import { citation, isAdhoc, itemName, taskLabels } from "./tabs/tabModel";
 import { adhocRoute, adhocRows, chipRoute, lanesOf, movedPriority, queueMilestone, statusWord, toneOf } from "./queueModel";
 
-const NO_GAPS = { unplanned: [], changedSincePlanned: [], offHld: [], unknownCitations: [] };
+const NO_GAPS = { ...gaps(), unplanned: [], changedSincePlanned: [], offHld: [] };
+
 
 describe("factoryModel", () => {
   it("FRG-FR-PMVX: an HLD file counts only where it is not missing", () => {
@@ -63,7 +64,7 @@ describe("factoryModel", () => {
       "Merged",
     ]);
     const byKey = Object.fromEntries(steps.map((s) => [s.key, s]));
-    expect(byKey.features).toMatchObject({ count: 4, waiting: "1 with no plan item · 1 changed", warn: true });
+    expect(byKey.features).toMatchObject({ count: 4, waiting: "1 not planned · 1 changed", warn: true });
     expect(byKey.approved).toMatchObject({ count: 2, waiting: "1 to approve" });
     expect(byKey.change_requests).toMatchObject({ count: 6, waiting: "1 to approve" });
     expect(byKey.in_runs).toMatchObject({ count: 3, waiting: "1 ask · 1 failed" });

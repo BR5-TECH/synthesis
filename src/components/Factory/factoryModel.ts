@@ -120,7 +120,7 @@ export function hldSteps(
   const unplanned = (gaps?.unplanned ?? []).filter(shown).length;
   const changed = (gaps?.changedSincePlanned ?? []).filter((c) => shown(c.featureId)).length;
   const featureWaiting = [
-    unplanned > 0 ? `${unplanned} with no plan item` : null,
+    unplanned > 0 ? `${unplanned} not planned` : null,
     changed > 0 ? `${changed} changed` : null,
   ]
     .filter(Boolean)

@@ -1,6 +1,7 @@
 # Edit redirect
 
 **Spec code:** `EDR`
+**HLD:** ST-6
 
 ## Intent
 The author works on a protected branch or a main branch and keeps working there. When the author makes the first change to a file of the code branch (a spec, an OpenSpec change, a source file), this surface asks where the change goes: a **new stream**, an **in-flight stream**, or a **direct write** to the branch. A stream choice sends the edit to the working copy of that stream. The editor tab opens the file from the stream and names the stream in words. The author stays on the active branch and worktree. Drafts and notes are not code-branch files and never ask. Out of scope: the stream storage and the save path (`../core/ERS-edit-redirect-session.md`), and the confirmation of a direct write (`MBW-main-branch-write.md`).

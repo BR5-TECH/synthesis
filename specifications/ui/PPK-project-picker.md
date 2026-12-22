@@ -1,6 +1,7 @@
 # Project picker
 
 **Spec code:** `PPK`
+**HLD:** WS-1
 
 ## Intent
 The pre-project entry surface, shown before any project is open. The only surface that exists before a project window opens. It is also presented as a modal over a project window, so the user can open another project while the open projects stay open. Lets the user reopen a recent project, open one from disk, open one from a Git URL, or create a new one (standalone or co-located). Each recent entry also has a context menu to pin, unpin, or hide it, so that the user can keep the list useful without a trip to Global settings.

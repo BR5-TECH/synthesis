@@ -1,6 +1,7 @@
 # Propose prompt changes tool
 
 **Spec code:** `PPC`
+**HLD:** DR-4
 
 ## Intent
 This tool proposes changes to a prompt artifact or a project document the project already holds, as anchored changes or as its complete new text. A project document is a file whose resolved type is `doc` (`../core/ASC-artifact-scanning.md` ASC-FR-JWPH). The changes let an agent propose to a document far larger than its own context, because it reads and names only the passages it changes. The author decides each change separately, as the author of a draft does (per `../ui/DCR-draft-change-review.md` DCR-FR-20), and a complete new text is converted into changes before the author reads it.

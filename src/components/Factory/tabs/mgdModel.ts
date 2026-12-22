@@ -6,7 +6,6 @@
  * `MBW-main-branch-write.md` MBW-FR-OMDO).
  */
 import type { FactoryItem, GraduationRun, MergeOutcome, MergePublication, MergeWrite } from "../../../types";
-import { verdictRows } from "./frtModel";
 
 /** MGD-FR-CPMO: the label of the tab. */
 export function mergeTabLabel(cite: string): string {
@@ -20,7 +19,7 @@ export function mergeQuestion(title: string, base: string): string {
 
 /** MGD-FR-EYSK: the review verdicts as `review N of M ready`. */
 export function reviewWords(run: GraduationRun | null): string {
-  const rows = run ? verdictRows(run) : [];
+  const rows = (run?.observability?.passes ?? []).filter((pass) => pass.verdict);
   if (rows.length === 0) return "no review verdict";
   const ready = rows.filter((r) => r.verdict === "ready").length;
   return `review ${ready} of ${rows.length} ready`;

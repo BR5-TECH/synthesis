@@ -124,4 +124,4 @@ PassRecord {
 ## Non-functional requirements
 - The record is read by surfaces alone. No dispatch, preflight, gate or publication in any module reads a field of it.
 - A merge run adds no field to the record.
-- A run whose observability record cannot be read is still a run: its state, its queue place and its commits are unaffected, and the surface renders the run without a stage row.
+- A run whose observability record cannot be read is still a run: its state, its queue place and its commits are unaffected, and the surface renders the run without its timeline.

@@ -219,7 +219,7 @@ describe("the permission cards (RSG-FR-YKGB, RSG-FR-VQDN, RSG-FR-GTLH)", () => {
 });
 
 describe("the run steering part in the run region (GRU-FR-UEYS)", () => {
-  it("GRU-FR-UEYS, RSG-FR-GTLH: the part stands under the progress line, and the condition line says the run waits", async () => {
+  it("GRU-FR-UEYS, RSG-FR-GTLH: the part stands between the pass strip and the timeline, and the condition line says the run waits", async () => {
     const turn = {
       logs: makeLogs({ activity: [{ phaseId: "working", pass: 1 }] }),
       checkpoint: { pass: 1 } as never,
@@ -228,9 +228,11 @@ describe("the run steering part in the run region (GRU-FR-UEYS)", () => {
     render(<GraduationRuns />);
     const region = await screen.findByRole("region", { name: "The selected run" });
     await waitFor(() => expect(region.dataset.run).toBe("r1"));
-    const line = await screen.findByText("Editing the parser");
     const part = await within(region).findByTestId("graduation-run-steering");
-    expect(line.compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const strip = within(region).getByTestId("run-pass-strip");
+    const timeline = within(region).getByTestId("run-timeline");
+    expect(strip.compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(part.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(part).getByTestId("graduation-backend-chip")).toBeInTheDocument();
     expect(within(part).getByTestId("graduation-permission")).toBeInTheDocument();
     expect(region).toHaveTextContent("waiting for your permission");

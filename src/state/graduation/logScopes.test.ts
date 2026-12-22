@@ -144,6 +144,15 @@ describe("the opening selection", () => {
     expect(openingEntry(target, "working")?.key).toBe("pass-2");
   });
 
+  it("GLW-FR-ELJO: the pass that the opener names, where it is listed", () => {
+    const target = run({
+      logs: makeLogs({ activity: [{ phaseId: "working", pass: 2 }] }),
+    });
+    // Also where it holds no record: the author asked for that pass.
+    expect(openingEntry(target, "working", 1)?.key).toBe("pass-1");
+    expect(openingEntry(target, "working", 9)?.key).toBe("pass-2");
+  });
+
   it("GLW-FR-ELJO: an older pass wins where the newest one printed nothing", () => {
     const target = run({
       logs: makeLogs({ activity: [{ phaseId: "working", pass: 1 }] }),

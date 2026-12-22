@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 
 import { invoke } from "@tauri-apps/api/core";
 
+import { resetLogBufferForTest } from "../../logging";
 import { resetAppPreferencesCache } from "../../state/appPreferences";
 import { forgetEveryDraft } from "../../state/escalationDrafts";
 import { forgetEverything } from "../../state/graduationSelection";
@@ -23,7 +24,7 @@ import {
   runQueueKey,
   targetHoldStatement,
 } from "../../state/graduation";
-import { makeQueue, makeRun } from "../../test/graduationFixtures";
+import { makeLogPage, makeQueue, makeRun } from "../../test/graduationFixtures";
 import type { GraduationQueue, GraduationRun } from "../../types";
 import { GraduationRuns } from ".";
 import { RestartRegionControl } from "./restart";
@@ -66,11 +67,14 @@ beforeEach(() => {
         return [];
       case "continue_graduation_run":
         return queue.runs[0];
+      case "read_graduation_logs":
+        return makeLogPage();
       default:
         return undefined;
     }
   });
   resetAppPreferencesCache();
+  resetLogBufferForTest();
   forgetEverything();
   forgetEveryDraft();
 });
@@ -131,7 +135,7 @@ describe("a direct run in its queue", () => {
     ]);
     await open();
     await userEvent.click(await screen.findByRole("button", { name: "Run r2" }));
-    const row = await screen.findByTestId("run-progress");
+    const row = await screen.findByTestId("graduation-condition");
     expect(row).toHaveTextContent("1 ahead of it in the worktree's queue");
   });
 

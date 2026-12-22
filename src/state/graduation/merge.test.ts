@@ -177,8 +177,8 @@ describe("what a merge run offers (GRU-FR-ELFZ, GRU-FR-WDWB, GRU-FR-DVWY, GRU-FR
   });
 });
 
-describe("paths, results and failures (GRU-FR-AJGM, GRU-FR-JRMA, GRU-FR-DBUS, GRU-FR-QMWX)", () => {
-  it("GRU-FR-AJGM: what each side did to a path reads from the run, with the base branch named", () => {
+describe("paths, results and failures (RTL-FR-BOGV, GRU-FR-JRMA, GRU-FR-DBUS, GRU-FR-QMWX)", () => {
+  it("RTL-FR-BOGV: what each side did to a path reads from the run, with the base branch named", () => {
     const run = makeMergeRun("m1", "working", {
       merge: {
         baseBranch: "dev",

@@ -156,6 +156,7 @@ export function GraduationRuns({
   const [openLog, setOpenLog] = useState<{
     runId: string;
     stageId: string;
+    pass: number | null;
     opener: HTMLElement | null;
   } | null>(null);
   const announceRef = useRef<HTMLParagraphElement>(null);
@@ -795,13 +796,14 @@ export function GraduationRuns({
             act={act}
             onOpenDraft={onOpenDraft}
             onOpenSettings={onOpenSettings}
-            onActivateStage={(stageId) => {
+            onActivateStage={(stageId, pass = null) => {
               // GLW-FR-ALZI: the log window is one of the window's floating
               // overlays, so opening it closes any other.
               onOverlayOpening?.();
               setOpenLog({
                 runId: run.id,
                 stageId,
+                pass,
                 opener: document.activeElement as HTMLElement | null,
               });
             }}
@@ -841,6 +843,7 @@ export function GraduationRuns({
           key={`${logWindow.run.id}-${logWindow.stage.id}`}
           run={logWindow.run}
           stage={logWindow.stage}
+          pass={openLog?.pass ?? null}
           returnFocus={openLog?.opener ?? null}
           onClose={() => setOpenLog(null)}
         />

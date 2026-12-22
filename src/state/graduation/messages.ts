@@ -221,8 +221,3 @@ export function severityLabel(severity: ReviewSeverity): string {
       return "Minor";
   }
 }
-
-/** GRU-FR-YYXN: the heading one pass's row carries. */
-export function passHeading(pass: number): string {
-  return pass === 1 ? "First pass" : `Pass ${pass}`;
-}

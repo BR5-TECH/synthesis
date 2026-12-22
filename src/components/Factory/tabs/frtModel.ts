@@ -1,6 +1,6 @@
 /**
  * The pure parts of the run tab (`FRT-factory-run-tab.md`): the rows of the
- * runs rail and of the Waiting group, the pass strip, the failure view, and
+ * runs rail and of the Waiting group, the failure view, and
  * the words of the cost gate. The tab adds no state to a run: each word here
  * comes from the run record or the Factory state.
  */
@@ -175,65 +175,6 @@ export function tabLabel(cite: string, run: GraduationRun | null): string {
   return run && showsFailure(run) ? `${base} · failed` : base;
 }
 
-/** One step of the pass strip. */
-export interface StripStep {
-  key: string;
-  name: string;
-  words: string;
-  state: "done" | "current" | "waiting" | "later" | "failed";
-}
-
-/** FRT-FR-KFTA: one step for each pass, then Review, Proof, and Merge. */
-export function passStrip(run: GraduationRun): StripStep[] {
-  const passes = run.observability?.passes ?? [];
-  const current = Math.max(1, run.checkpoint?.pass ?? 1);
-  const steps: StripStep[] = passes.map((p) => {
-    const isCurrent = p.pass === current && p.status === "working";
-    const phase = run.state === "reviewing" ? "review" : "work";
-    const words =
-      p.status === "working"
-        ? run.state === "awaiting_author"
-          ? "awaiting author"
-          : run.state === "reviewing"
-            ? "in review"
-            : "working"
-        : `work done · review: ${p.verdict ?? (p.status === "passed" ? "ready" : "revise")}`;
-    return {
-      key: `pass-${p.pass}`,
-      name: isCurrent ? `Pass ${p.pass} · ${phase}` : `Pass ${p.pass}`,
-      words,
-      state: isCurrent ? (run.state === "awaiting_author" ? "waiting" : "current") : p.status === "failed" ? "failed" : "done",
-    };
-  });
-  if (steps.length === 0) steps.push({ key: "pass-1", name: "Pass 1", words: run.state === "queued" ? "queued" : "working", state: "current" });
-  const reviewed = passes.some((p) => p.verdict === "ready");
-  steps.push({
-    key: "review",
-    name: "Review",
-    words: run.state === "reviewing" ? "in review" : reviewed ? "ready" : "after the work",
-    state: run.state === "reviewing" ? "current" : reviewed ? "done" : "later",
-  });
-  const proof = run.proof?.state ?? "off";
-  const proofWords =
-    run.state === "proving" || proof === "running"
-      ? "making the proof"
-      : proof === "saved"
-        ? "saved"
-        : proof === "missing"
-          ? "missing"
-          : proof === "off"
-            ? "off"
-            : "after the review";
-  steps.push({
-    key: "proof",
-    name: "Proof",
-    words: proofWords,
-    state: run.state === "proving" ? "current" : proof === "saved" ? "done" : proof === "missing" ? "failed" : "later",
-  });
-  steps.push({ key: "merge", name: "Merge", words: "you decide", state: run.state === "completed" ? "waiting" : "later" });
-  return steps;
-}
-
 /** FRT-FR-PZXM: the headline of the failure view. */
 export function failureHeadline(run: GraduationRun, waiting: readonly string[]): string {
   const why =
@@ -248,26 +189,6 @@ export function failureHeadline(run: GraduationRun, waiting: readonly string[]):
 /** FRT-FR-PZXM: the tasks that wait for an item. */
 export function waitersOf(state: FactoryState, itemId: string): string[] {
   return state.items.filter((i) => i.waitsOn.includes(itemId) || i.heldFor.includes(itemId)).map((i) => i.itemId);
-}
-
-/** One row of the review verdicts. */
-export interface VerdictRow {
-  pass: number;
-  verdict: string;
-  findings: number;
-  first: string | null;
-}
-
-/** FRT-FR-XAWL: the review verdicts of each pass. */
-export function verdictRows(run: GraduationRun): VerdictRow[] {
-  return (run.observability?.passes ?? [])
-    .filter((p) => p.verdict)
-    .map((p) => ({
-      pass: p.pass,
-      verdict: p.verdict as string,
-      findings: p.findings.length,
-      first: p.findings[0]?.description ?? null,
-    }));
 }
 
 /** FRT-FR-HQHM: the words of the cost gate. */

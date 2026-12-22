@@ -83,7 +83,7 @@ pub(super) struct Turn {
     /// while it ran, as an agent that finished at the same moment does.
     pub(super) ignores_cancellation: bool,
     /// GRD-FR-PDNY: whether the executor could not confirm the turn's
-    /// container removed once the turn was stopped.
+    /// container removed when the turn ended.
     pub(super) leaves_container: bool,
     /// GRD-FR-UTTX: the execution time the executor reports for a turn that
     /// completed, so a scenario can spend the run's total time.

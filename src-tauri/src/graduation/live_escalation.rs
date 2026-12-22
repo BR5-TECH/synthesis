@@ -50,6 +50,13 @@ static ASKS: LazyLock<Mutex<HashMap<String, Ask>>> = LazyLock::new(|| Mutex::new
 static LATE: LazyLock<Mutex<HashMap<String, Vec<GraduationEscalationAnswer>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+/// GXD-FR-SDJY: hold `answers` for the loop to take. No answers hold nothing.
+pub fn keep_late_answers(run_id: &str, answers: Vec<GraduationEscalationAnswer>) {
+    if !answers.is_empty() {
+        LATE.lock().unwrap_or_else(|e| e.into_inner()).insert(run_id.to_string(), answers);
+    }
+}
+
 /// GXD-FR-SDJY: take the answers that the author gave after the wait of the
 /// turn of `run_id` that returned last. Empty where there are none.
 pub fn take_late_answers(run_id: &str) -> Vec<GraduationEscalationAnswer> {
@@ -145,9 +152,7 @@ pub fn end_turn(run: &mut GraduationRun, generation: u64) -> TurnEscalation {
         open.live_until = None;
         open
     });
-    if !ask.pending.is_empty() {
-        LATE.lock().unwrap_or_else(|e| e.into_inner()).insert(run.id.clone(), ask.pending);
-    }
+    keep_late_answers(&run.id, ask.pending);
     TurnEscalation { open }
 }
 

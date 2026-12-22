@@ -2,6 +2,7 @@
 
 use super::*;
 
+mod answers;
 mod checks;
 mod escalation;
 mod ledger;
@@ -10,6 +11,7 @@ mod proof;
 mod rest;
 mod review;
 mod route;
+pub use answers::*;
 pub use checks::*;
 pub use escalation::*;
 pub use ledger::*;
@@ -362,6 +364,10 @@ pub struct GraduationCheckpoint {
     /// correction turn is dispatched, and cleared when that turn has ended.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer_correction: Option<GraduationAnswerCorrection>,
+    /// GRD-FR-HWKB: the answer of a completed work turn whose container could
+    /// not be confirmed removed. Settled first after Continue (GRD-FR-VTQS).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_answer: Option<KeptAnswer>,
     /// GRL-FR-BVTS / GXD-FR-UREF: the open check gate, saved before the step it
     /// names is dispatched.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -388,21 +394,6 @@ pub struct GraduationCheckpoint {
         skip_serializing_if = "crate::graduation::plan_updates::PlanCheckpoint::is_empty"
     )]
     pub plan: crate::graduation::plan_updates::PlanCheckpoint,
-}
-
-/// GRL-FR-QKDC / GRL-FR-HWLD: one refused answer that is asked again.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GraduationAnswerCorrection {
-    /// The part of the loop whose turn was refused: `work` or `review`.
-    pub part: String,
-    /// The closed refusal of `EAC-execute-agent-cli.md` EAC-FR-22.
-    pub reason: String,
-    /// The session the refused turn ran in.
-    pub resume: GraduationResumeRef,
-    /// GRL-FR-OFRC: what was wrong with the `prior_findings` of the answer.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub prior_findings: Option<PriorFindingsRefusal>,
 }
 
 // ---------------------------------------------------------------------------

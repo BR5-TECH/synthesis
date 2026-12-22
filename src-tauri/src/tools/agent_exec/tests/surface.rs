@@ -94,6 +94,8 @@ fn claude_codes_generated_invocation_is_exactly_the_descriptor() {
     let mut expected: Vec<String> = vec![
         "run".to_string(),
         "--rm".into(),
+        // EAC-FR-JXRC: the init process that reaps orphans.
+        "--init".into(),
         "--interactive".into(),
         "--name".into(),
         name,

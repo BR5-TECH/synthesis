@@ -228,6 +228,84 @@ fn an_answer_after_the_wait_continues_the_phase_that_asked() {
     assert_eq!(ended.state, GraduationRunState::Completed);
 }
 
+/// A work turn that asks through the tool, whose wait ends at once, and whose
+/// container is left. `late` answers after the wait, while the turn still runs.
+fn asking_with_its_container_left(fx: &Fixture, run: &GraduationRun, late: bool) -> Turn {
+    let (app, run_id) = (fx.app.clone(), run.id.clone());
+    Turn::work()
+        .with_session("session-5")
+        .with_desk(move |desk: Arc<dyn AuthorDesk>| {
+            let (app, run_id) = (app.clone(), run_id.clone());
+            Box::pin(async move {
+                let wait = desk
+                    .escalate("Two stores.".into(), vec![question("Which store?")])
+                    .expect("recorded");
+                assert_eq!(wait.await, EscalationEnd::WaitEnded);
+                if late {
+                    answer(&app, &run_id, "The file store").expect("accepted");
+                }
+            })
+        })
+        .leaving_the_container()
+}
+
+// GRD-FR-HWKB, GRD-FR-VTQS, GXD-FR-WWDL, GRD-FR-ZJHD: the open question of the
+// tool form is kept with the answer of its turn, and Continue does not drop it.
+#[test]
+fn a_kept_answer_holds_the_open_question_of_the_tool() {
+    let fx = Fixture::new();
+    set_question_wait(&fx, 0);
+    let stream = fx.stream("editor");
+    let run = fx.enqueue(&stream, "Write the panel.");
+    let asking = asking_with_its_container_left(&fx, &run, false);
+    let blocked = fx.drive(&run, ScriptedDispatch::new(vec![asking]));
+    assert_eq!(blocked.state, GraduationRunState::Blocked);
+    assert!(blocked.escalation.is_none(), "no surface offers a question of a blocked run");
+    let kept = blocked.checkpoint.kept_answer.as_ref().expect("a kept answer");
+    assert_eq!(kept.escalation.as_ref().expect("kept").questions[0].question, "Which store?");
+
+    let continued = fx.continue_run(&blocked);
+    let dispatch = ScriptedDispatch::new(vec![]);
+    let rested = fx.drive(&continued, dispatch.clone());
+    assert_eq!(dispatch.turns_taken(), 0);
+    assert_eq!(rested.state, GraduationRunState::AwaitingAuthor);
+    let escalation = rested.escalation.as_ref().expect("the question");
+    assert_eq!(escalation.route, GraduationEscalationRoute::Tool);
+    assert_eq!(escalation.questions[0].question, "Which store?");
+    assert_eq!(escalation.resume.as_ref().and_then(|r| r.session_id.as_deref()), Some("session-5"));
+}
+
+// GRD-FR-HWKB, GRD-FR-VTQS, GXD-FR-SDJY: the answers given after the wait are
+// on the record while the run is blocked, and go into the phase that asked.
+#[test]
+fn a_kept_answer_holds_the_answers_given_after_the_wait() {
+    let fx = Fixture::new();
+    // The queue is offered the run again; the test drives it.
+    fx.app.manage(driver::drive::SpawnTripwire::default());
+    set_question_wait(&fx, 0);
+    let stream = fx.stream("editor");
+    let run = fx.enqueue(&stream, "Write the panel.");
+    let asking = asking_with_its_container_left(&fx, &run, true);
+    let blocked = fx.drive(&run, ScriptedDispatch::new(vec![asking]));
+    assert_eq!(blocked.state, GraduationRunState::Blocked);
+    let kept = blocked.checkpoint.kept_answer.as_ref().expect("a kept answer");
+    assert_eq!(kept.late_answers.len(), 1);
+    assert!(crate::graduation::live_escalation::take_late_answers(&run.id).is_empty());
+
+    let continued = fx.continue_run(&blocked);
+    let dispatch = ScriptedDispatch::new(vec![]);
+    let queued = fx.drive(&continued, dispatch.clone());
+    assert_eq!(dispatch.turns_taken(), 0);
+    assert_eq!(queued.state, GraduationRunState::Queued, "no rest for the author");
+    assert_eq!(queued.checkpoint.pending_escalation_answers.len(), 1);
+    assert_eq!(queued.checkpoint.decisions.len(), 1, "the ledger takes the answer once");
+
+    let dispatch = ScriptedDispatch::new(vec![Turn::work(), Turn::ready()]);
+    let ended = fx.drive(&queued, dispatch.clone());
+    assert_eq!(dispatch.seen()[0].resume_session.as_deref(), Some("session-5"));
+    assert_eq!(ended.state, GraduationRunState::Completed);
+}
+
 // GXD-FR-FFJU: a turn that does not complete withdraws its open tool-form
 // escalation; nothing enters the ledger, and the run rests as the outcome says.
 #[test]

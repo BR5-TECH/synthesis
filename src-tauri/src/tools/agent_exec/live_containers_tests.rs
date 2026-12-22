@@ -54,12 +54,15 @@ impl DockerRuntime for Removing {
     ) -> BoxFuture<'a, Result<RuntimeOutcome, RuntimeError>> {
         Box::pin(async { Err(RuntimeError::Unavailable) })
     }
-    fn remove_container<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
+    fn remove_container<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<runtime::ContainerRemoval, RuntimeError>> {
         self.asked.lock().unwrap().push(name.to_string());
         let answer = self.answers.get(name).copied().unwrap_or(Answer::Removed);
         Box::pin(async move {
             match answer {
-                Answer::Removed => Ok(()),
+                Answer::Removed => Ok(runtime::ContainerRemoval::Gone),
                 Answer::Refused => Err(RuntimeError::LaunchFailed("refused".to_string())),
                 Answer::NeverAnswers => std::future::pending().await,
             }

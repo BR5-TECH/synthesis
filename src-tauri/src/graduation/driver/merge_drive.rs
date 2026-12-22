@@ -122,6 +122,11 @@ pub(super) fn prepare<R: tauri::Runtime>(
         merge_restart::stop(app, run, Phase::Work, failure);
         return None;
     }
+    // GRD-FR-VTQS: a kept answer is settled before any dispatch, on the merge
+    // that its turn worked on. The dispatch that follows makes the check.
+    if run.checkpoint.kept_answer.is_some() {
+        return Some(worktree);
+    }
     // GRD-FR-XHSE: the check before the dispatch.
     match merge_restart::check_tips(app, run, &worktree, phase) {
         Tips::Stand | Tips::Restarted => Some(worktree),

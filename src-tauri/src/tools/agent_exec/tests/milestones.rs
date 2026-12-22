@@ -457,8 +457,11 @@ impl DockerRuntime for CallingRuntime {
         })
     }
 
-    fn remove_container<'a>(&'a self, _name: &'a str) -> BoxFuture<'a, Result<(), RuntimeError>> {
-        Box::pin(async { Ok(()) })
+    fn remove_container<'a>(
+        &'a self,
+        _name: &'a str,
+    ) -> BoxFuture<'a, Result<ContainerRemoval, RuntimeError>> {
+        Box::pin(async { Ok(ContainerRemoval::Gone) })
     }
 }
 

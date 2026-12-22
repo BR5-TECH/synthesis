@@ -90,7 +90,8 @@ pub(super) fn settle_execution_with<R: tauri::Runtime>(
         if let Err(AgentExecutionError::DurableOutputFailed(failure)) = &outcome {
             logs::note_durable_failure(app, run, failure);
         }
-        super::moved_on::rest_on_running_container(app, run);
+        let answer = super::kept_answer::of_turn(app, run, worktree, &outcome, origin);
+        super::moved_on::rest_on_running_container(app, run, answer);
         return None;
     }
     // GRD-FR-HRXA: a run a later command moved on takes nothing of what the

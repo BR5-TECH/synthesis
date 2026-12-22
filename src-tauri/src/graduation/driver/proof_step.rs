@@ -144,7 +144,7 @@ async fn dispatch_proof<R: tauri::Runtime>(
         if driver == ProofDriver::Restart {
             return Ended::MissingUntouched(crate::graduation::PROOF_TURN_FAILED);
         }
-        super::moved_on::rest_on_running_container(app, run);
+        super::moved_on::rest_on_running_container(app, run, None);
         return Ended::Gone;
     }
     // POD-FR-HERX: a stop that the author or the application made stands,

@@ -199,7 +199,7 @@ fn a_status_change_shares_the_draft_and_a_save_does_not() {
     let fx = Fixture::new();
     let shares = crate::synthesis_store::tests::ShareLog::install(&fx.app);
     let draft = fx.draft("plain");
-    let root = crate::fs::RootFs::for_root(&fx.root());
+    let root = crate::fs::RootFs::for_root(fx.root());
     let prompt = drafts::read_draft_prompt(&root, &draft).unwrap().prompt_path;
     let file = prompt.rsplit('/').next().unwrap().to_string();
     let (app, id) = (fx.app.clone(), draft.clone());

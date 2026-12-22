@@ -27,11 +27,19 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-1-5);
 }
-.run-strip__item { min-width: 0; display: flex; }
+.run-strip__item { flex: 1 1 148px; min-width: 0; display: flex; }
+/* RTL-FR-GVKW: words between the boxes, and no box of its own. */
+.run-strip__left {
+  align-self: center;
+  padding: 0 var(--sp-2);
+  color: var(--fg-2);
+  font-size: var(--fs-ui-sm);
+  white-space: nowrap;
+}
 .run-strip__box {
   flex: 1;
   min-width: 0;

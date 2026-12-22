@@ -230,29 +230,35 @@ export function hasBegun(view: PassView): boolean {
   return view.record !== null || view.work !== "waiting" || view.review !== "waiting";
 }
 
-/** RTL-FR-OREM: one place of the budget window. */
+/** RTL-FR-OREM: one box of the strip. */
 export interface StripPass {
   pass: number;
-  /** Null for a pass that has not started. */
+  /** Null before the first dispatch. */
   view: PassView | null;
   /** The last pass of a window of two or more. */
   last: boolean;
 }
 
-/** RTL-FR-OREM: the passes of the budget window, and the pass the run is on. */
+/** RTL-FR-OREM: the passes from the floor of the budget window to the present one. */
 export function stripPasses(run: GraduationRun, views: readonly PassView[]): StripPass[] {
   const floor = Math.max(1, run.checkpoint?.passFloor ?? 1);
   const limit = Math.max(floor, run.checkpoint?.passLimit ?? 0);
   const now = views[views.length - 1]?.pass ?? floor;
   const first = Math.min(floor, now);
-  // A run that ended makes no other pass.
-  const ended = ["completed", "failed", "discarded"].includes(run.state);
-  const end = ended ? now : Math.max(limit, now);
-  return Array.from({ length: end - first + 1 }, (_, at) => first + at).map((pass) => ({
+  return Array.from({ length: now - first + 1 }, (_, at) => first + at).map((pass) => ({
     pass,
     view: views.find((view) => view.pass === pass) ?? null,
     last: pass === limit && limit > floor,
   }));
+}
+
+/** RTL-FR-GVKW: how many passes the run can still make after the present one. */
+export function passesLeft(run: GraduationRun, views: readonly PassView[]): number {
+  const view = views[views.length - 1];
+  if (!view || ["completed", "failed", "discarded"].includes(run.state)) return 0;
+  // Such a review sends the run to its end.
+  if (view.verdict === "ready" || view.verdict === "advisory") return 0;
+  return Math.max(0, (run.checkpoint?.passLimit ?? 0) - view.pass);
 }
 
 /** RTL-FR-SFJU: whether the budget holds no pass after `pass`. */

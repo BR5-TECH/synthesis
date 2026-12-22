@@ -3,7 +3,7 @@
 **Spec code:** `RTL`
 
 ## Intent
-The part of the run region that shows how one pass of an implementation run leads to the next. A **pass strip** gives the whole budget at a glance. The **timeline** under it opens the current pass into its steps and shows its review as the review works. The **findings ledger** beside it says where each review finding stands, from the review that raised it to the review that found it fixed. In a merge run, a **conflicts ledger** does the same for the paths that Git could not merge. The author reads one account of the run in the Runs panel (per `GRU-graduation-runs.md`) and in the Factory run tab (per `FRT-factory-run-tab.md`). Out of scope: the state and the actions of a run, the answers to its questions, the logs, and the wording of a stop, which other specs own; and a PR summary run, which has no pass.
+The part of the run region that shows how one pass of an implementation run leads to the next. A **pass strip** gives the passes of the run, and what is left of its budget, at a glance. The **timeline** under it opens the current pass into its steps and shows its review as the review works. The **findings ledger** beside it says where each review finding stands, from the review that raised it to the review that found it fixed. In a merge run, a **conflicts ledger** does the same for the paths that Git could not merge. The author reads one account of the run in the Runs panel (per `GRU-graduation-runs.md`) and in the Factory run tab (per `FRT-factory-run-tab.md`). Out of scope: the state and the actions of a run, the answers to its questions, the logs, and the wording of a stop, which other specs own; and a PR summary run, which has no pass.
 
 ## Functional requirements
 
@@ -22,7 +22,9 @@ The part of the run region that shows how one pass of an implementation run lead
 9. **RTL-FR-AALI** The end of a run has the `done` label of the same stage labels. A merge run that is a pull run ends as **Pulled**, or as **Updated** where its source is the default branch. A run that ended without its result reads the label of those stage labels for it, for example **Not merged**, and a pull run **Not pulled** or **Not updated**. Where the label is **Done**, a run that failed or was discarded reads **Ended**.
 
 ### Pass strip
-10. **RTL-FR-OREM** The pass strip shows one box for each pass of the run's budget window, from its floor to its limit, and always the pass the run is on. For a run that has ended, it shows no pass after the last one that the run made. Before the first dispatch it shows one box for pass 1. The last pass of a window of two or more says that it is the last.
+10. **RTL-FR-OREM** The pass strip shows one box for each pass from the floor of the run's budget window to the pass the run is on, and always that pass. It shows no box for a later pass. Before the first dispatch it shows one box for pass 1. The last pass of a window of two or more says that it is the last.
+    - *Why:* A pass that the run may never make is no part of the run, so it has no box.
+11. **RTL-FR-GVKW** After the pass boxes, the strip states in words how many passes the budget still holds after the pass the run is on, for example "3 passes left". It states nothing where none is left, before the first dispatch, after a `ready` review or an advisory end, and for a run that has ended.
 11. **RTL-FR-FDNN** After the passes, the strip shows a **Proof** box where the run's proof step is not off, and one end box. The end box has the label of RTL-FR-AALI. A host can give a **Merge** box in its place for a run that is not a merge run and that did not end as failed or discarded (per `FRT-factory-run-tab.md` FRT-FR-KFTA).
 12. **RTL-FR-FZHV** The box of a pass that has started shows the pass number, its duration, a bar with a work part and a review part, and one line under the bar. A pass that has not started, a proof, and an end that is not reached are dashed boxes with no bar.
 13. **RTL-FR-FWCT** The work part of the bar is complete where the work turn ended, live while it works, and stopped where the run stopped in it. While the pass is the current one and its steps are known, that part is divided by the done, the active, and the waiting steps.
@@ -94,10 +96,10 @@ The part of the run region that shows how one pass of an implementation run lead
 
 ## Wireframes
 ```
-┌ Pass 1 ──── 14 min ┐ ┌ Pass 2 ───── 9 min ┐ ┌ Pass 3 · last ┄┄┄┄┄┐ ┌ Done ┄┄┄┄┄┄┐
-│ ━━━━━━━━━━━ ━━━━━  │ │ ━━━━ ━━ ┄┄┄ ┄┄┄┄┄  │ ┆ if the review     ┆ ┆ after a    ┆
-│ work done  4 findings│ │ work 4/15     next │ ┆ asks again        ┆ ┆ ready      ┆
-└────────────────────┘ └────────────────────┘ └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘ └┄┄┄┄┄┄┄┄┄┄┄┄┘
+┌ Pass 1 ────── 14 min ┐ ┌ Pass 2 ───── 9 min ┐               ┌ Done ┄┄┄┄┄┄┐
+│ ━━━━━━━━━━━ ━━━━━    │ │ ━━━━ ━━ ┄┄┄ ┄┄┄┄┄  │  1 pass left  ┆ after a    ┆
+│ work done 4 findings │ │ work 4/15     next │               ┆ ready      ┆
+└──────────────────────┘ └────────────────────┘               └┄┄┄┄┄┄┄┄┄┄┄┄┘
 ┌ Passes and steps ───────────────────────────────┐ ┌ Findings ── 4 from 1 review ┐
 │ ✓ Queued                                  [Log] │ │ ━━━━━━ ━━ ━━━━━━━━          │
 │ ↻ Pass 1  asked for a revision           14 min │ │ 1 fixing · 3 in plan        │

@@ -39,8 +39,11 @@ fn is_application_page(url: &Url, dev_url: Option<&Url>) -> bool {
     match url.scheme() {
         // The bundled pages on macOS and Linux.
         "tauri" => url.host_str() == Some("localhost"),
-        // An empty document carries no page of anybody else.
-        "about" => url.path() == "blank",
+        // An empty document carries no page of anybody else. The inline document
+        // of a frame (`srcdoc`) is text that the application gives the frame,
+        // such as the restricted proof viewer. The webview sends the
+        // navigations of its frames here too.
+        "about" => matches!(url.path(), "blank" | "srcdoc"),
         // The bundled pages on Windows, which carry no port, and the
         // development server.
         "http" | "https" => {
@@ -118,7 +121,8 @@ mod tests {
     }
 
     // SNV-FR-GLBN: the pages of the application are allowed: the bundled
-    // pages on each platform, the development server, and an empty document.
+    // pages on each platform, the development server, an empty document, and
+    // the inline document of a frame.
     #[test]
     fn the_pages_of_the_application_are_allowed() {
         let dev = url("http://localhost:1420");
@@ -130,6 +134,7 @@ mod tests {
             "http://localhost:1420/",
             "http://localhost:1420/src/main.tsx?window=settings",
             "about:blank",
+            "about:srcdoc",
         ] {
             assert_eq!(decide(&url(page), Some(&dev)), Navigation::Allow, "{page}");
         }
@@ -197,10 +202,6 @@ mod tests {
         assert_eq!(
             decide(&url("https://tauri.localhost:8443/"), None),
             Navigation::Refuse { open_externally: true }
-        );
-        assert_eq!(
-            decide(&url("about:srcdoc"), None),
-            Navigation::Refuse { open_externally: false }
         );
     }
 

@@ -67,18 +67,21 @@ pub fn start_send_back_run<R: tauri::Runtime>(
             run.sent_back_from_run_id = Some(completed.id.clone());
         })
     };
-    start().inspect_err(|reason| {
-        logging::log_warn(
-            app,
-            &BUFFER,
-            &[Domain::Backend],
-            "graduation refused a send-back run",
-            log_fields! {
-                "run_id" => run_id.to_string(),
-                "code" => reason.split(':').next().unwrap_or_default().to_string(),
-            },
-        );
-    })
+    start().inspect_err(|reason| log_refusal(app, run_id, reason))
+}
+
+/// The code alone: a refusal of the write check carries more after it.
+fn log_refusal<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run_id: &str, reason: &str) {
+    logging::log_warn(
+        app,
+        &BUFFER,
+        &[Domain::Backend],
+        "graduation refused a send-back run",
+        log_fields! {
+            "run_id" => run_id.to_string(),
+            "code" => reason.split(':').next().unwrap_or_default().to_string(),
+        },
+    );
 }
 
 /// GRD-FR-UPGC: a discarded send-back run again, over its captured input and on
@@ -91,6 +94,7 @@ pub(super) fn restart_send_back_run<R: tauri::Runtime>(
         run.sent_back_from_run_id = discarded.sent_back_from_run_id.clone();
         run.restarted_from_run_id = Some(discarded.id.clone());
     })
+    .inspect_err(|reason| log_refusal(app, &discarded.id, reason))
 }
 
 /// GRD-FR-BWZO, GRD-FR-RHXD: the checks of a start, then the run, on the stream
@@ -122,7 +126,12 @@ fn enqueue<R: tauri::Runtime>(
         &BUFFER,
         &[Domain::Backend],
         "graduation enqueued a send-back run",
-        log_fields! { "run_id" => run.id.clone(), "stream_id" => run.stream_id.clone() },
+        log_fields! {
+            "run_id" => run.id.clone(),
+            "stream_id" => run.stream_id.clone(),
+            "of_run_id" => of.id.clone(),
+            "operation" => operation,
+        },
     );
     events::announce_queue(app, &run);
     if has_draft {

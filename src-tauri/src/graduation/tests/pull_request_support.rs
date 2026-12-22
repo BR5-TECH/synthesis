@@ -54,6 +54,10 @@ impl Remote {
         self.created.lock().unwrap().clone()
     }
 
+    pub(super) fn heal_push(&self) {
+        *self.push_error.lock().unwrap() = None;
+    }
+
     pub(super) fn fail_push(&self, error: &str) {
         *self.push_error.lock().unwrap() = Some(error.to_string());
     }

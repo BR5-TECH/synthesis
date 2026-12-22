@@ -2,7 +2,7 @@
 //! (`GRD-graduation.md` GRD-FR-VKEN, GRD-FR-JYQT, GRD-FR-BWZO, GRD-FR-RHXD,
 //! GRD-FR-UPGC).
 
-use super::change_runs::CHANGE;
+use super::change_runs::{on_the_main_branch, CHANGE};
 use super::*;
 use crate::graduation::{start_send_back_run, RunOpenSpec, PHASE_APPLY, PHASE_REWORK};
 
@@ -33,7 +33,7 @@ fn restart(fx: &Fixture, run_id: &str) -> Result<GraduationRun, String> {
     )
 }
 
-// GRD-FR-VKEN, GRD-FR-RHXD, GRD-FR-UPGC: the correction runs on the stream of
+// GRD-FR-VKEN, GRD-FR-RHXD, GRD-FR-UPGC, FOR-FR-NZEI: the correction runs on the stream of
 // the completed run over its prompt and the text, although that run keeps the
 // draft `graduated`. A second one is refused while the first is not terminal. A
 // restart keeps the text, the stream, and the link, and reads no argument.
@@ -53,6 +53,8 @@ fn a_correction_carries_the_text_and_so_does_its_restart() {
     assert_eq!(run.target_branch.as_deref(), Some(stream.base_branch.as_str()));
     assert_eq!(run.sent_back_from_run_id.as_deref(), Some(done.id.as_str()));
     assert_eq!(run.input.draft_id, draft);
+    let sent_back = |run| crate::factory::orchestrator::effects::fact_of(run).sent_back;
+    assert!(sent_back(&run) && !sent_back(&done), "FOR-FR-NZEI: the Factory knows a correction");
     let prompt = &run.input.prompt;
     assert!(prompt.starts_with("Add the empty state.\n\n# Sent back by the author\n"));
     assert!(prompt.ends_with("\n\nThe label is wrong.\n"));
@@ -68,8 +70,10 @@ fn a_correction_carries_the_text_and_so_does_its_restart() {
     assert_eq!(fresh.input.prompt, run.input.prompt);
     assert_eq!(fresh.stream_id, stream.id);
     assert_eq!(fresh.standing_work, StandingWork::Keep);
+    assert_eq!(fresh.standing_work_message, None);
     assert_eq!(fresh.sent_back_from_run_id.as_deref(), Some(done.id.as_str()));
     assert_eq!(fresh.restarted_from_run_id.as_deref(), Some(run.id.as_str()));
+    assert_eq!(restart(&fx, &run.id).unwrap_err(), crate::graduation::ERR_DRAFT_LOCKED);
 }
 
 // GRD-FR-JYQT, GRD-FR-VKEN: the pull request end archived the change, so the
@@ -106,18 +110,36 @@ fn a_refused_send_back_makes_no_run() {
     let mut gone = ended(&fx, &stream, "", GraduationRunState::Completed);
     gone.stream_id = "no-such-stream".into();
     crate::graduation::save_run(&fx.app, &mut gone).unwrap();
+    let mut direct = ended(&fx, &stream, "", GraduationRunState::Completed);
+    direct.direct_target = Some(crate::graduation::DirectTarget {
+        worktree_path: stream.worktree_path.clone(),
+        worktree_name: "editor".into(),
+        branch: stream.branch.clone(),
+    });
+    crate::graduation::save_run(&fx.app, &mut direct).unwrap();
+    let untargeted = fx.stream("untargeted");
+    let no_base = ended(&fx, &untargeted, "", GraduationRunState::Completed);
+    crate::streams::set_base_branch_for_test(&fx.app, &untargeted.id, "");
+    let guarded = fx.stream("guarded");
+    let on_main = ended(&fx, &guarded, "", GraduationRunState::Completed);
+    on_the_main_branch(&fx, &guarded);
     let count = || crate::graduation::project_queue(&fx.app).unwrap().runs.len();
     let before = count();
 
     let image = crate::graduation::image_preflight(&fx.app).expect_err("no image is configured");
-    for (run_id, text, code) in [
-        (&done.id, " \n", "blank_instruction"),
-        (&failed.id, "Wrong", "run_state_not_permitted: failed"),
-        (&rework.id, "Wrong", "run_state_not_permitted: completed"),
-        (&gone.id, "Wrong", "unknown_stream"),
-        (&done.id, "Wrong", image.as_str()),
+    for (case, run_id, text, code) in [
+        ("a blank text", &done.id, " \n", "blank_instruction"),
+        ("a failed run", &failed.id, "Wrong", "run_state_not_permitted: failed"),
+        ("a rework run", &rework.id, "Wrong", "run_state_not_permitted: completed"),
+        ("a direct run", &direct.id, "Wrong", "run_state_not_permitted: completed"),
+        ("no stream", &gone.id, "Wrong", "unknown_stream"),
+        ("no target branch", &no_base.id, "Wrong", "target_branch_required"),
+        ("the main branch", &on_main.id, "Wrong", crate::git::ERR_MAIN_BRANCH_WRITE_UNCONFIRMED),
+        ("no image", &done.id, "Wrong", image.as_str()),
     ] {
-        assert_eq!(start_send_back_run(&fx.app, run_id, text).unwrap_err(), code);
+        // The refusal of the write check carries its guard after the code.
+        let refusal = start_send_back_run(&fx.app, run_id, text).unwrap_err();
+        assert!(refusal.starts_with(code), "{case}: {refusal}");
     }
     assert_eq!(count(), before);
 }

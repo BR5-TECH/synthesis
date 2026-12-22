@@ -77,8 +77,8 @@ pub(super) fn prime_restart_write<R: tauri::Runtime>(
     let Ok(run) = runs::load_run(app, run_id) else {
         return;
     };
-    // OCR-FR-SAVO: a run with no draft restarts on its own stream.
-    if run.is_change_run() {
+    // OCR-FR-SAVO, GRD-FR-UPGC: these runs restart on their own stream.
+    if run.is_change_run() || run.sent_back_from_run_id.is_some() {
         change_runs::prime_stream_write(app, &run.stream_id);
     } else if let Some(target) = run.direct_target.as_ref() {
         prime_direct_write(app, &target.worktree_path, &target.branch);

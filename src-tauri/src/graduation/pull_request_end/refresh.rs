@@ -144,10 +144,42 @@ fn write_state<R: tauri::Runtime>(
     changed
 }
 
+/// RPR-FR-LQTB: a run of the stream that has not ended, or a completed one whose
+/// own pull request does not read `merged`: its end can still be at work, or can
+/// have failed before the push. The runs that have not ended are read first, so
+/// a run that completes during this read is found by one of the two.
+fn run_after_merge<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    stream_id: &str,
+) -> Option<String> {
+    let working = queue::project_queue(app).and_then(|queue| {
+        queue.runs.into_iter().find(|run| run.stream_id == stream_id && !run.state.is_terminal())
+    });
+    if let Some(run) = working {
+        return Some(run.id);
+    }
+    records::stream_runs(app, stream_id)
+        .into_iter()
+        .find(|run| {
+            run.pull_request.as_ref().is_none_or(|held| held.state != PullRequestState::Merged)
+        })
+        .map(|run| run.id)
+}
+
 /// RPR-FR-SRPD: remove the stream of a merged pull request, with no check of
 /// unmerged commits. A refusal is logged, and the removal tries again at the
 /// next read.
 pub(super) fn remove_merged_stream<R: tauri::Runtime>(app: &tauri::AppHandle<R>, stream_id: &str) {
+    if let Some(run_id) = run_after_merge(app, stream_id) {
+        logging::log_debug(
+            app,
+            &BUFFER,
+            &[Domain::Backend],
+            "stream kept after its pull request merged: a later run is not merged",
+            log_fields! { "stream_id" => stream_id.to_string(), "run_id" => run_id },
+        );
+        return;
+    }
     match crate::streams::delete_stream_now(app, stream_id, false, false) {
         Ok(()) => logging::log_info(
             app,

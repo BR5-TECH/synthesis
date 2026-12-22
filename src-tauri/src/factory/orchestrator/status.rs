@@ -26,6 +26,8 @@ pub struct RunFact {
     pub updated_at: String,
     /// GRD-FR-ZAMI: the discarded run this one was restarted from.
     pub restarted_from: Option<String>,
+    /// GRD-FR-VKEN: a send-back run.
+    pub sent_back: bool,
     /// GRD-FR-PZAK: the stream the run runs in.
     pub stream_id: String,
     /// GRD-FR-MRNQ: a merge run.

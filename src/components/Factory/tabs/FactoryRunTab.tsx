@@ -214,7 +214,10 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
       const code = factoryErrorCode(e);
       logWarn(["frontend"], "factory run restart refused", { runId: selectedRunId, outcome: code });
       // FRT-FR-WPNA: these are decided before the discard; every other refusal comes after it.
-      const message = replaces && !REFUSED_BEFORE_DISCARD.has(code) ? `${refusalWords(code)} The earlier run is discarded. Start the task again from the work queue.` : refusalWords(code);
+      // FOR-FR-NZEI: a task whose correction is gone waits for its merge again, so the work queue does not start it.
+      const correction = Boolean(data.runs.get(item.latestRun?.runId ?? "")?.sentBackFromRunId);
+      const next = correction ? "Send the task back again from its merge tab." : "Start the task again from the work queue.";
+      const message = replaces && !REFUSED_BEFORE_DISCARD.has(code) ? `${refusalWords(code)} The earlier run is discarded. ${next}` : refusalWords(code);
       showFactoryRefusal("Run not restarted", { code, message });
     } finally {
       setBusy(false);

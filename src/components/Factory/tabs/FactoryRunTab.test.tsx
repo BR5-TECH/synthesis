@@ -250,17 +250,19 @@ describe("the main column", () => {
   });
 
   it.each([
-    ["paused", "New runs are paused.", false],
-    ["base_diverged", "Your branch and its remote branch both have new commits.", true],
-  ])("FRT-FR-WPNA: a restart refused with %s says why, and says when the run is gone", async (code, words, gone) => {
+    ["paused", "New runs are paused.", null, null],
+    ["base_diverged", "Your branch and its remote branch both have new commits.", null, "Start the task again from the work queue."],
+    ["vendor_image_unconfigured", "This project has no agent image configured", "r1", "Send the task back again from its merge tab."],
+  ])("FRT-FR-WPNA, FOR-FR-NZEI: a restart refused with %s says why, and says when the run is gone and what comes next", async (code, words, sentBackFromRunId, next) => {
     restartError = code;
     state.items = state.items.map((i) => (i.itemId === "t2" ? { ...i, status: "failed", latestRun: { runId: "r2", state: "failed", pass: 1, phase: "work", proof: null, pullRequest: null } } : i));
-    runs[1] = makeRun("r2", "failed");
+    runs[1] = makeRun("r2", "failed", { sentBackFromRunId });
     renderTab("r2");
     await userEvent.click(within(await screen.findByTestId("frt-head")).getByRole("button", { name: "Restart" }));
     await userEvent.click(within(screen.getByTestId("frt-confirm")).getByRole("button", { name: "Restart" }));
     await waitFor(() => expect(JSON.stringify(visibleToasts())).toContain(words));
-    expect(JSON.stringify(visibleToasts()).includes("The earlier run is discarded.")).toBe(gone);
+    expect(JSON.stringify(visibleToasts()).includes("The earlier run is discarded.")).toBe(next !== null);
+    if (next) expect(JSON.stringify(visibleToasts())).toContain(next);
   });
 
   it("FRT-FR-IJQX: a task whose work waits for its merge takes no restart, and the control says why", async () => {

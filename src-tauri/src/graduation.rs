@@ -81,6 +81,7 @@ mod run_notes_commands;
 mod run_progress;
 mod runs;
 mod scheduler;
+mod send_back;
 mod socket_preflight;
 mod stage_backends;
 mod standing;
@@ -137,6 +138,7 @@ pub use runs::{
     validate_escalation_request,
 };
 pub use scheduler::*;
+pub use send_back::start_send_back_run;
 pub use state::GraduationState;
 pub(crate) use steering::undeliver_queued;
 pub use steering::*;

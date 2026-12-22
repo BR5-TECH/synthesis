@@ -640,6 +640,10 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
     if discarded.is_change_run() {
         return change_runs::restart_change_run(&app, &discarded);
     }
+    // GRD-FR-UPGC: so does a send-back run, whose draft the run it corrects holds.
+    if discarded.sent_back_from_run_id.is_some() {
+        return send_back::restart_send_back_run(&app, &discarded);
+    }
     queue::require_unlocked_draft(&app, &discarded.input.draft_id)?;
     // GSU-FR-NPFB / GRD-FR-PNMU: a discarded direct run restarts on the worktree
     // and branch it pinned. The stream, the standing-work choice and the message
@@ -811,6 +815,7 @@ pub(crate) fn build_run(
         blocker: None,
         interruption: None,
         restarted_from_run_id: None,
+        sent_back_from_run_id: None,
         failure: None,
         merge: None,
         pr_summary: None,

@@ -57,6 +57,7 @@ let run: Record<string, unknown>;
 let current: RunPullRequestStatus;
 let refreshAnswer: () => Promise<unknown>;
 let createAnswer: () => Promise<unknown>;
+let sendBackAnswer: () => Promise<unknown>;
 let routes: { [K in keyof FactoryShellRoutes]: ReturnType<typeof vi.fn> };
 
 const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1] as Record<string, unknown>);
@@ -91,6 +92,7 @@ beforeEach(() => {
   current = status("open");
   refreshAnswer = () => Promise.resolve(current);
   createAnswer = () => Promise.resolve(status("open"));
+  sendBackAnswer = () => Promise.resolve({ runId: "r-2" });
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string) => {
     switch (cmd) {
@@ -112,8 +114,8 @@ beforeEach(() => {
         return createAnswer();
       case "read_proof":
         return Promise.resolve({ path: ".synthesis/proofs/r-t1.html", html: "<html><head></head><body><a href='https://example.com/a'>a</a></body></html>", size: 2048 });
-      case "start_factory_runs":
-        return Promise.resolve({ started: ["t1"], held: [], refused: [] });
+      case "send_back_factory_item":
+        return sendBackAnswer();
       case "publish_proof":
         return Promise.resolve({ url: "https://org.github.io/proofs/r-t1.html" });
       case "restart_proof_step":
@@ -309,15 +311,39 @@ describe("the pull request bar", () => {
     expect(await statement()).toBe("Pull request #7 is open");
   });
 
-  it("MGD-FR-MWJB: Send back asks first, says the branch stays, and starts a new run of the task", async () => {
+  it("MGD-FR-MWJB, MGD-FR-QHTL: Send back asks what is wrong and starts a run with the text; a refusal keeps the text, and Cancel starts nothing", async () => {
     renderTab();
     const b = await bar();
-    await userEvent.click(await within(b).findByRole("button", { name: "Send back" }));
-    const confirm = screen.getByTestId("mgd-send-back-confirm");
-    expect(confirm).toHaveTextContent("The task branch stays, and a new run of the task starts.");
-    expect(calls("start_factory_runs")).toEqual([]);
-    await userEvent.click(within(confirm).getByRole("button", { name: "Send back" }));
-    await waitFor(() => expect(calls("start_factory_runs")).toEqual([{ itemIds: ["t1"], hold: [] }]));
+    const open = async () => {
+      await userEvent.click(await within(b).findByRole("button", { name: "Send back" }));
+      return screen.getByTestId("mgd-send-back-form");
+    };
+    let form = await open();
+    expect(within(form).getByLabelText("What is wrong?")).toHaveFocus();
+    expect(form).toHaveTextContent("The task branch stays. A new run corrects the work with this text.");
+    await userEvent.type(within(form).getByLabelText("What is wrong?"), "  ");
+    expect(within(form).getByRole("button", { name: "Send back" })).toBeDisabled();
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(within(b).getByRole("button", { name: "Send back" })).toHaveFocus();
+    expect(calls("send_back_factory_item")).toEqual([]);
+
+    form = await open();
+    sendBackAnswer = () => Promise.reject({ code: "vendor_image_unconfigured", message: "vendor_image_unconfigured" });
+    await userEvent.type(within(form).getByLabelText("What is wrong?"), "The label is wrong. ");
+    await userEvent.click(within(form).getByRole("button", { name: "Send back" }));
+    await waitFor(() => expect(within(form).getByRole("button", { name: "Send back" })).toBeEnabled());
+    expect(within(form).getByLabelText("What is wrong?")).toHaveValue("The label is wrong. ");
+    await waitFor(() => expect(within(form).getByLabelText("What is wrong?")).toHaveFocus());
+    expect(visibleToasts()[0]).toMatchObject({
+      level: "Error",
+      title: "Not sent back",
+      body: "This project has no agent image configured for the active agent.",
+    });
+    sendBackAnswer = () => Promise.resolve({ runId: "r-2" });
+    await userEvent.click(within(form).getByRole("button", { name: "Send back" }));
+    await waitFor(() => expect(screen.queryByTestId("mgd-send-back-form")).toBeNull());
+    const sent = { itemId: "t1", instruction: "The label is wrong." };
+    expect(calls("send_back_factory_item")).toEqual([sent, sent]);
   });
 
   it("MGD-FR-MSOM: Publish proof to Pages publishes and shows the address", async () => {

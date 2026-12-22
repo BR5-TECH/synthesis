@@ -4,10 +4,11 @@
  * MGD-FR-EKHS, MGD-FR-EAYS, MGD-FR-MWJB): the state of the pull request in
  * words, the fact line, and the actions. No control of the bar merges a branch.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { PullRequestNote, RunPullRequest } from "../../../types";
-import { barStatement, CLOSED_LINE, noteWords, NO_PULL_REQUEST_REASON, SEND_BACK_LINE } from "./mgdModel";
+import { barStatement, CLOSED_LINE, noteWords, NO_PULL_REQUEST_REASON } from "./mgdModel";
+import { SendBackForm } from "./SendBackForm";
 
 export interface MergeDecisionBarProps {
   pullRequest: RunPullRequest | null;
@@ -25,7 +26,8 @@ export interface MergeDecisionBarProps {
   onOpenPullRequest: (url: string) => void;
   onCreate: () => void;
   onRefresh: () => void;
-  onSendBack: () => void;
+  /** MGD-FR-MWJB: send the task back with the text of the author. Answers whether a run started. */
+  onSendBack: (instruction: string) => Promise<boolean>;
   onPublish: () => void;
 }
 
@@ -44,7 +46,13 @@ export function MergeDecisionBar({
   onSendBack,
   onPublish,
 }: MergeDecisionBarProps) {
-  const [confirmSendBack, setConfirmSendBack] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const sendBackRef = useRef<HTMLButtonElement>(null);
+  // MGD-FR-QHTL: Cancel gives the focus back to Send back, which stands again after the render.
+  const [cancelled, setCancelled] = useState(0);
+  useEffect(() => {
+    if (cancelled > 0) sendBackRef.current?.focus();
+  }, [cancelled]);
   const state = pullRequest?.state ?? null;
   // MGD-FR-EKHS: a pull request that closed offers Create pull request as its primary action.
   const createPrimary = state === "closed";
@@ -105,24 +113,19 @@ export function MergeDecisionBar({
           {NO_PULL_REQUEST_REASON}
         </p>
       )}
-      {confirmSendBack ? (
-        <div className="fac-mgd__confirm" role="group" aria-label="Send back" data-testid="mgd-send-back-confirm">
-          <p className="fac-mgd__confirm-line">{SEND_BACK_LINE}</p>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setConfirmSendBack(false)}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="btn btn--primary btn--sm"
-            disabled={busy}
-            onClick={() => {
-              setConfirmSendBack(false);
-              onSendBack();
-            }}
-          >
-            Send back
-          </button>
-        </div>
+      {asking && canSendBack && state !== "merged" ? (
+        <SendBackForm
+          busy={busy}
+          onSend={async (instruction) => {
+            const started = await onSendBack(instruction);
+            if (started) setAsking(false);
+            return started;
+          }}
+          onCancel={() => {
+            setAsking(false);
+            setCancelled((n) => n + 1);
+          }}
+        />
       ) : (
         <div className="fac-mgd__actions">
           <button type="button" className="btn btn--ghost btn--sm" disabled={busy || !canPublish} onClick={onPublish}>
@@ -130,7 +133,7 @@ export function MergeDecisionBar({
           </button>
           {/* MGD-FR-EAYS: a merged pull request leaves Open pull request and Publish proof alone. */}
           {state !== "merged" && canSendBack && (
-            <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setConfirmSendBack(true)}>
+            <button type="button" className="btn btn--ghost btn--sm" ref={sendBackRef} disabled={busy} onClick={() => setAsking(true)}>
               Send back
             </button>
           )}

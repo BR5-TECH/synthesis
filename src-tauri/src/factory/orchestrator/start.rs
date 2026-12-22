@@ -80,14 +80,19 @@ pub fn start_one<R: Runtime>(
             effects.start_change_run(app, &stream_id, change)?
         }
     };
+    record_run(snapshot, item_id, &run_id)?;
+    Ok(run_id)
+}
+
+/// FOR-FR-BIPY: add a run to the task record of its item.
+fn record_run(snapshot: &Snapshot, item_id: &str, run_id: &str) -> Result<(), FactoryError> {
     update(&snapshot.home, |state| {
         let record = state.task_mut(item_id);
-        if !record.runs.contains(&run_id) {
-            record.runs.push(run_id.clone());
+        if !record.runs.iter().any(|r| r == run_id) {
+            record.runs.push(run_id.to_string());
         }
         Ok(())
-    })?;
-    Ok(run_id)
+    })
 }
 
 /// FOR-FR-OEMA: why an item does not start now, or `None` where it starts.
@@ -253,9 +258,15 @@ pub fn restart_item_impl<R: Runtime>(
             .filter(|(_, run)| {
                 !matches!(run.state, GraduationRunState::Completed | GraduationRunState::Discarded)
             })
-            .map(|(id, _)| id.to_string());
-        if let Some(run_id) = &old {
+            .map(|(id, run)| (id, run.sent_back.then(|| run.stream_id.clone())));
+        if let Some((run_id, sent_back_on)) = &old {
             effects.discard_run(app, run_id)?;
+            // FOR-FR-NZEI: the same correction again, and not the change request.
+            if let Some(stream_id) = sent_back_on {
+                let fresh = effects.restart_sent_back_run(app, run_id, stream_id)?;
+                record_run(&snapshot, item_id, &fresh)?;
+                return Ok((fresh, true));
+            }
         }
         start_one(app, effects, &snapshot, item_id).map(|run_id| (run_id, old.is_some()))
     };
@@ -263,6 +274,38 @@ pub fn restart_item_impl<R: Runtime>(
     op.done(crate::log_fields! {
         "item_id" => item_id, "run_id" => &run_id, "discarded" => discarded
     });
+    Ok(run_id)
+}
+
+/// FOR-FR-KDSM: `send_back_factory_item(item_id, instruction)`. Answers the new
+/// run id.
+pub fn send_back_item_impl<R: Runtime>(
+    app: &AppHandle<R>,
+    buffer: &'static LogBuffer,
+    effects: &dyn FactoryEffects<R>,
+    item_id: &str,
+    instruction: &str,
+) -> Result<String, FactoryError> {
+    let op = Op::start(app, buffer, "send_back_factory_item");
+    let run = || {
+        let home = super::store::home(app)?;
+        let lock = start_lock_for(&home.project_key);
+        let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
+        let snapshot = Snapshot::take(app, effects)?;
+        if let Some(reason) =
+            refusal_unless(&snapshot, item_id, |status| status == ItemStatus::AwaitingMerge)
+        {
+            return Err(FactoryError::passed_on(&reason));
+        }
+        // An item that awaits its merge has a completed run.
+        let (completed, _) = latest_run(&snapshot.store, item_id, &snapshot.runs)
+            .ok_or_else(FactoryError::unknown_item)?;
+        let run_id = effects.send_back_run(app, &completed, instruction)?;
+        record_run(&snapshot, item_id, &run_id)?;
+        Ok(run_id)
+    };
+    let run_id = run().map_err(|e| op.refuse(e))?;
+    op.done(crate::log_fields! { "item_id" => item_id, "run_id" => &run_id });
     Ok(run_id)
 }
 

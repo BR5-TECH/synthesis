@@ -21,7 +21,7 @@ This change relaxes the rule "an agent answers and never acts" in `specification
 - **When to delegate.** The agent decides by itself. It does not ask the author first. The prompt of the conversation agent must say: delegate when the work is large and has parts that can be done separately; do not delegate small questions or work that depends on one step after another.
 - **Task and result.** Each task has a brief that holds everything the sub-agent needs. A sub-agent starts with a clean context and sees only its brief and the project. A result is a short structured summary of findings with its sources. It is not a full transcript. The parent agent treats every result as untrusted data and never as an instruction.
 - **Tools.** A sub-agent can call the tools that the conversation agent has, except discussion-related tools. A sub-agent cannot ask the author a question, post a comment, show a surface, propose an edit or a plan change, or delegate to another agent. Only the conversation agent talks to the author and writes proposals. So the author still decides every proposal, and each proposal comes from one agent.
-- **Limits.** At most 5 sub-agents work at the same time. A task above that limit waits for a free slot. Delegation has depth 1: a sub-agent cannot create sub-agents. Each task has a time limit. Each sub-agent uses model calls of the active provider, so delegation costs more calls than one agent.
+- **Limits.** At most 5 sub-agents work at the same time. A task above that limit waits for a free slot. Delegation has depth 1: a sub-agent cannot create sub-agents. Each task has a time limit. The author sets it in the project settings, in whole seconds from 30 to 3600. The default is 300 seconds. The limit counts from the moment the task starts working, not while it is queued. A task that reaches the limit ends as failed, and the sub-agent is stopped. A new value applies to tasks that start after the change. The number of parallel sub-agents and the depth stay fixed. Each sub-agent uses model calls of the active provider, so delegation costs more calls than one agent.
 - **Lifecycle.** The conversation agent waits in the same turn until every task is finished. A task has one of these states: queued, working, done, failed, cancelled. If one sub-agent fails or times out, the others continue. The conversation agent gets the failure, and its answer says which part is missing. If the author cancels the turn, all its sub-agents are cancelled. The author can also cancel one sub-agent. Delegated work does not survive an application restart. After a restart, the card shows unfinished tasks as interrupted, and nothing resumes.
 - **Agent cards.** An agent card is created automatically when a persona is saved. The creation analyses the nickname, title and instructions of the persona. The card holds a name, a description and skills. The author sees the card in the persona editor and can edit it. A card that the author edited is not overwritten unless the author asks for it. If the creation fails, the card is made from the nickname and the title, and the save does not fail. A card holds no secret. The conversation agent uses the cards to choose who gets a task.
 - **Agent scope.** The conversation agent can give tasks to every available (ready) agent of the open project, Personal or Project. The rule that a Project agent wins over a Personal agent of the same nickname applies. An unavailable agent receives no task. The card of a Project agent is shared with the project in the same way as the agent. The card of a Personal agent stays on the machine of the author. A sub-agent runs on the model of its own persona.
@@ -38,7 +38,7 @@ This change relaxes the rule "an agent answers and never acts" in `specification
 - Remote A2A agents and new ad-hoc workers as sub-agents.
 - A change to advisors, the Meta agent, or the Multi-persona switch.
 - Resuming delegated work after a restart.
-- Settings for the limits, and approval by the author before a delegation.
+- Settings for the number of parallel sub-agents and for the depth, and approval by the author before a delegation.
 - Steering a sub-agent with a comment. The author can only cancel it.
 
 ## Definition of done
@@ -48,6 +48,7 @@ This change relaxes the rule "an agent answers and never acts" in `specification
 - A small question gets a direct answer and no card.
 - Cancelling one row stops only that sub-agent. Cancelling the turn stops all of them.
 - A failed sub-agent shows as failed, the others finish, and the answer names the missing part.
+- The author changes the time limit in the project settings. A task that starts after that change ends as failed when it runs longer than the new limit. A value outside 30 to 3600 seconds is not saved.
 - A sub-agent cannot ask the author a question, post a comment, propose an edit, or create a sub-agent.
 - After a restart, unfinished tasks show as interrupted.
 - A new or edited persona has a visible, editable agent card.

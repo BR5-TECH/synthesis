@@ -611,6 +611,7 @@ pub fn run() {
             factory::commands_orchestrator::set_factory_autonomy,
             factory::commands_orchestrator::start_factory_runs,
             factory::commands_orchestrator::restart_factory_item,
+            factory::commands_orchestrator::send_back_factory_item,
             factory::commands_orchestrator::pause_factory,
             factory::commands_orchestrator::resume_factory,
             factory::commands_orchestrator::set_factory_item_profile,

@@ -112,7 +112,7 @@ pub fn start_factory_runs(
     Ok(result)
 }
 
-/// FOR-FR-EMCT: what a restart answers.
+/// FOR-FR-EMCT, FOR-FR-KDSM: what a restart and a send back answer.
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RestartedItem {
@@ -130,6 +130,19 @@ pub fn restart_factory_item(
     // FOR-FR-AQZL: a refused start can leave a discarded run.
     super::orchestrator::recompute::schedule(&app);
     restarted.map(|run_id| RestartedItem { run_id })
+}
+
+/// FOR-FR-KDSM: `"send back factory item (item_id, instruction)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn send_back_factory_item(
+    app: AppHandle,
+    item_id: String,
+    instruction: String,
+) -> Result<RestartedItem, FactoryError> {
+    let run_id = start::send_back_item_impl(&app, &BUFFER, &LiveEffects, &item_id, &instruction)?;
+    super::orchestrator::recompute::schedule(&app);
+    Ok(RestartedItem { run_id })
 }
 
 /// FOR-FR-QJMR: `"pause factory (reason)"`.

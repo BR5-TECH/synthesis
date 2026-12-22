@@ -65,6 +65,10 @@ export const startFactoryRuns = (itemIds: string[], hold: FactoryHold[]) =>
 export const restartFactoryItem = (itemId: string): Promise<{ runId: string }> =>
   invoke<{ runId: string }>("restart_factory_item", { itemId });
 
+/** FOR-FR-KDSM: start a run that corrects the completed work of a task with the text of the author. */
+export const sendBackFactoryItem = (itemId: string, instruction: string): Promise<{ runId: string }> =>
+  invoke<{ runId: string }>("send_back_factory_item", { itemId, instruction });
+
 /** FOR-FR-QJMR: `"pause factory (reason)"`. */
 export const pauseFactory = (reason: FactoryPauseReason) =>
   invoke<FactoryState>("pause_factory", { reason });

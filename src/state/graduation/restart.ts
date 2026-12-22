@@ -52,6 +52,14 @@ export function restartConfirmation(run: GraduationRun): string {
       "The discarded run stays discarded and unchanged."
     );
   }
+  // GRT-FR-XCAF: a send-back run corrects the same work on its own stream.
+  if (run.sentBackFromRunId) {
+    return (
+      `Start a new run of “${runTitle(run)}” on the work stream “${run.streamName}”. ` +
+      "It corrects the same work there, with the same text that you wrote. " +
+      "The discarded run stays discarded and unchanged."
+    );
+  }
   return (
     `Start a new run over the prompt “${run.input.draftName}” was captured from. ` +
     "The discarded run stays discarded and unchanged."

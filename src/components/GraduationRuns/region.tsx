@@ -488,18 +488,10 @@ export function RunRegion({
           onActivateStage={onActivateStage}
           mergeStep={mergeStep}
           reviewProfile={reviewProfile}
-          between={
-            <>
-              {steering}
-              {escalation}
-            </>
-          }
-          side={
-            <>
-              <RunPathLists run={run} />
-              {decisions}
-            </>
-          }
+          between={steering}
+          question={escalation}
+          side={<RunPathLists run={run} />}
+          escalations={decisions}
           // GRU-FR-PXCW / GRU-FR-HZLV: the tasks and the checks of an apply run.
           workDetail={
             phase === "apply" ? (

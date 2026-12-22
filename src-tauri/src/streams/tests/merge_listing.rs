@@ -189,6 +189,49 @@ fn a_stream_with_a_live_merge_run_cannot_be_deleted() {
         .expect("deleted once it ended");
 }
 
+// WKS-FR-OVLQ, WKS-FR-CYAG, GRD-FR-PUFC: a `failed` merge run holds no stream, so
+// the stream is deleted while the run stands.
+#[test]
+fn a_stream_whose_merge_run_failed_can_be_deleted() {
+    let fx = Fixture::new();
+    let stream = fx.create("failed", None).expect("created");
+    let mut run = merge_run_of(&fx, &stream);
+    resave(&fx, &mut run, |run| run.dispatched = true);
+    claim_stream(&fx.app, &stream.id, &run.id).expect("claimed");
+    crate::graduation::transition(&fx.app, &mut run, State::Failed).expect("moved");
+
+    delete_work_stream(fx.app.clone(), stream.id.clone(), false, false, Default::default())
+        .expect("deleted");
+}
+
+// WKS-FR-BKBW, WKS-FR-KHJS: a merge that lands files away the failed merge runs
+// of its stream, so the summary names no failure. A failed run of another stream
+// and a merge run that waits stay as they are.
+#[test]
+fn a_merge_that_lands_files_away_the_failed_merge_runs_of_its_stream() {
+    let fx = Fixture::new();
+    let stream = stream_ahead(&fx, "landed");
+    let other = fx.create("other", None).expect("created");
+    let mut failed = merge_run_of(&fx, &stream);
+    let mut elsewhere = merge_run_of(&fx, &other);
+    resave(&fx, &mut failed, |run| run.state = State::Failed);
+    resave(&fx, &mut elsewhere, |run| run.state = State::Failed);
+    assert_eq!(summary_of(&fx, &stream.id).merge_run.expect("a link").run_id, failed.id);
+
+    let merged = merge_work_stream_blocking(
+        &fx.app,
+        &stream.id,
+        StreamMergePublication::Commit { message: "Land it".into() },
+    )
+    .expect("merged");
+
+    assert!(matches!(merged, StreamMergeResult::Merged { .. }), "{merged:?}");
+    assert!(summary_of(&fx, &stream.id).merge_run.is_none());
+    let filed = crate::graduation::load_run(&fx.app, &failed.id).expect("the run is history");
+    assert!(filed.archived && filed.state == State::Failed);
+    assert_eq!(summary_of(&fx, &other.id).merge_run.expect("a link").run_id, elsewhere.id);
+}
+
 // WKS-FR-WULF, GRD-FR-DLWB: a state change of a merge run is a change of the
 // streams listing, and the event names the project alone.
 #[test]

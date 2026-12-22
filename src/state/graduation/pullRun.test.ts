@@ -13,9 +13,11 @@ import {
   failureStatement,
   isPullRun,
   mergeProvenanceLine,
+  mergeRestartSentence,
   mergeResultSentence,
-  MERGE_BRANCH_MOVED_STATEMENT,
-  PULL_BRANCH_MOVED_STATEMENT,
+  MERGE_BRANCH_GONE_STATEMENT,
+  PULL_BRANCH_GONE_STATEMENT,
+  PULL_NEEDS_GIT_STATEMENT,
   PULL_TARGET_CHANGED_STATEMENT,
   pullStrategySentence,
   runTitle,
@@ -77,12 +79,34 @@ describe("a pull run (GRU-FR-HDPQ, GRU-FR-PRNW)", () => {
 });
 
 describe("a pull run that stopped (GRU-FR-PLFW)", () => {
-  it("GRU-FR-PLFW: a moved local branch and a changed target say to pull again", () => {
+  it("GRU-FR-PLFW, GRU-FR-SUVY: a new conflict that needs Git says to pull again, and a restart speaks of the pull", () => {
+    const failed = pullRun("failed", "merge", {
+      failure: { code: "unsupported_conflict", message: "backend text", retryable: false },
+    });
+    expect(failureStatement(failed)).toBe(PULL_NEEDS_GIT_STATEMENT);
+    const run = pullRun("working", "merge");
+    run.merge!.restarts = [
+      {
+        at: "2026-09-06T10:00:00Z",
+        pass: 1,
+        previousBaseTip: "a",
+        previousStreamTip: "b",
+        baseTip: "c",
+        streamTip: "b",
+        redoPaths: [],
+      },
+    ];
+    expect(mergeRestartSentence(run)).toBe(
+      "“main” got new commits, so the pull restarted on them and kept its earlier work.",
+    );
+  });
+
+  it("GRU-FR-PLFW: a local branch that is gone and a changed target say to pull again", () => {
     const moved = pullRun("failed", "merge", {
       failure: { code: "merge_branch_moved", message: "backend text", retryable: false },
     });
-    expect(failureStatement(moved)).toBe(PULL_BRANCH_MOVED_STATEMENT);
-    expect(failureStatement(moved)).not.toBe(MERGE_BRANCH_MOVED_STATEMENT);
+    expect(failureStatement(moved)).toBe(PULL_BRANCH_GONE_STATEMENT);
+    expect(failureStatement(moved)).not.toBe(MERGE_BRANCH_GONE_STATEMENT);
     const target = pullRun("failed", "merge", {
       failure: { code: "pull_target_changed", message: "backend text", retryable: false },
     });
@@ -133,7 +157,10 @@ describe("a pull run from the default branch (GRU-FR-PLFW, GRU-FR-PRNW)", () => 
   it("GRU-FR-PLFW: a moved branch and a changed worktree say to update again", () => {
     expect(
       failureStatement(updateRun({ failure: { code: "merge_branch_moved", message: "" } } as Partial<GraduationRun>)),
-    ).toBe("The local branch moved after the update was handed off. Nothing was written. Update again.");
+    ).toBe("The local branch can no longer be read. Nothing was written. Update again.");
+    expect(
+      failureStatement(updateRun({ failure: { code: "unsupported_conflict", message: "" } } as Partial<GraduationRun>)),
+    ).toMatch(/Settle that conflict with Git\. Nothing was written\. Update again\.$/);
     expect(
       failureStatement(updateRun({ failure: { code: "pull_target_changed", message: "" } } as Partial<GraduationRun>)),
     ).toBe("The worktree no longer holds the branch this update was for. Nothing was written. Update again.");
@@ -142,7 +169,7 @@ describe("a pull run from the default branch (GRU-FR-PLFW, GRU-FR-PRNW)", () => 
   it("GRU-FR-PLFW: a pull run from the upstream still says to pull again", () => {
     expect(
       failureStatement(pullRun("failed", "merge", { failure: { code: "merge_branch_moved", message: "" } } as Partial<GraduationRun>)),
-    ).toBe(PULL_BRANCH_MOVED_STATEMENT);
+    ).toBe(PULL_BRANCH_GONE_STATEMENT);
     expect(PULL_TARGET_CHANGED_STATEMENT).toContain("Pull again.");
   });
 

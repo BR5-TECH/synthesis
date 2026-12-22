@@ -134,7 +134,8 @@ fn stored_holds<R: tauri::Runtime>(
 /// `blocked`, `awaiting_author`, `interrupted` and `failed` alike. The work it
 /// left standing in the working copy is what the author clears the stop against,
 /// so the queue waits rather than starting the run behind it on top of that
-/// work. Only a run that is `completed` or `discarded` gives the stream back.
+/// work. A run that is `completed` or `discarded` gives the stream back, and so
+/// does a `failed` merge run (GRD-FR-PUFC).
 /// A run whose record is not there holds nothing. A run whose record cannot be
 /// read is taken to hold its queue: what it holds is not known, so nothing is
 /// freed under it.

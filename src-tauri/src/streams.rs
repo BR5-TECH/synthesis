@@ -24,6 +24,7 @@ mod lookup;
 mod member_merge;
 mod merge;
 mod merge_apply;
+mod merge_carry;
 mod merge_handoff;
 mod merge_progress;
 mod merge_snapshot;
@@ -50,6 +51,7 @@ pub use member_merge::{
     check_stream_merge_writes, merge_stream_member, plan_stream_merge, MemberPointer, MemberWrite,
 };
 pub use merge_apply::{apply_merge_run, merge_tips_moved, MergeApplied, MergeApplyFailure};
+pub use merge_carry::{restart_merge, CarriedMerge, MergeRestartFailure, MergeRestarted};
 pub use merge_handoff::*;
 pub(crate) use merge_snapshot::{has_ref as has_snapshot_ref, release_ref as release_snapshot_ref};
 pub use pull_apply::apply_pull_run;
@@ -98,8 +100,8 @@ pub const ERR_MERGE_IN_PROGRESS: &str = "merge_in_progress";
 /// path that is a file on one side and a directory on the other. The merge is
 /// refused at the check, and nothing is written.
 pub const ERR_UNSUPPORTED_CONFLICT: &str = "unsupported_conflict";
-/// A merge run's pinned tip is not the tip of its branch any more. The run does
-/// not resume and does not apply, and nothing was written.
+/// GRD-FR-LXXH: a branch of a merge run moved and can no longer be read, so the
+/// merge cannot restart on it. Nothing was written.
 pub const ERR_MERGE_BRANCH_MOVED: &str = "merge_branch_moved";
 /// GRB-FR-YPEX: the bundle a semantic turn reads could not be written.
 pub const ERR_ARTIFACT_GENERATION_FAILED: &str = "artifact_generation_failed";
@@ -433,6 +435,38 @@ pub fn release_stream<R: tauri::Runtime>(
     }
     stream.busy_run_id = None;
     store::write_stream(&fs, &store, &stream)
+}
+
+/// GRD-FR-XAUK: release each stream that names one of `run_ids` as its holder.
+/// Answers how many streams were released.
+pub fn release_streams_of<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_ids: &std::collections::BTreeSet<&str>,
+) -> usize {
+    if run_ids.is_empty() {
+        return 0;
+    }
+    let mut released = 0;
+    for stream in live_streams(app) {
+        let Some(run_id) = stream.busy_run_id.as_deref().filter(|id| run_ids.contains(id)) else {
+            continue;
+        };
+        match release_stream(app, &stream.id, run_id) {
+            Ok(()) => released += 1,
+            Err(reason) => crate::logging::log_warn(
+                app,
+                &crate::logging::BUFFER,
+                &[crate::logging::Domain::Backend],
+                "work stream could not be released from an ended run",
+                crate::log_fields! {
+                    "stream_id" => stream.id.clone(),
+                    "run_id" => run_id.to_string(),
+                    "reason" => reason,
+                },
+            ),
+        }
+    }
+    released
 }
 
 /// WKS-FR-JGCA: the working copy a stream owns.

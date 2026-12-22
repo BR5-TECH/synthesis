@@ -396,6 +396,7 @@ mod deletion_events;
 mod deletion_guards;
 mod listing;
 mod merge_apply_tests;
+mod merge_carry_tests;
 mod merge_clean;
 mod merge_listing;
 mod merge_refusals;

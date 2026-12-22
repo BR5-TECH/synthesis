@@ -5,8 +5,9 @@
  * `../../../specifications/ui/GEA-graduation-escalation-answering.md`
  * GEA-FR-WQZH).
  *
- * Two small parts: the publication choice the run holds, and — once the run is
- * `completed` — the result that landed. The conflicts stand in the conflicts
+ * Three small parts: the publication choice the run holds, the line that says
+ * the merge restarted, and — once the run is `completed` — the result that
+ * landed. The conflicts stand in the conflicts
  * ledger (`conflictsLedger.tsx`). Every text here is read text: a path
  * opens nothing, and the author's commit message renders as escaped text
  * (GRU-FR-MRPE).
@@ -14,6 +15,7 @@
 
 import {
   fateByPath,
+  mergeRestartSentence,
   mergeResultSentence,
   publicationSentence,
   pullStrategySentence,
@@ -54,6 +56,21 @@ export function MergePublication({
           Message: <q>{publication.message}</q>
         </>
       )}
+    </p>
+  );
+}
+
+/** GRU-FR-SUVY: a branch moved, and the merge restarted on its new commits. */
+export function MergeRestartLine({ run }: { run: GraduationRun }) {
+  const sentence = mergeRestartSentence(run);
+  if (!sentence) return null;
+  return (
+    <p
+      className="t-meta graduation__merge-publication"
+      role="status"
+      data-testid="graduation-merge-restart"
+    >
+      {sentence}
     </p>
   );
 }

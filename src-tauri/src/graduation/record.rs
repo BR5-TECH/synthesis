@@ -70,7 +70,8 @@ impl GraduationRunState {
 
     /// GRD-FR-BNTC: a run holds its queue from its first dispatch until it is
     /// `completed` or `discarded`. It holds it while it works, and while it
-    /// rests in `blocked`, `awaiting_author`, `interrupted` and `failed`.
+    /// rests in `blocked`, `awaiting_author`, `interrupted` and `failed`. The
+    /// kinds of run that a failure frees are in [`holds_queue_in`].
     ///
     /// A `queued` run is not listed: it holds the queue only after a first
     /// dispatch, which the run itself records (`GraduationRun::holds_queue`).
@@ -707,18 +708,19 @@ fn yes() -> bool {
 
 /// GRD-FR-BNTC / GRD-FR-CCHK: whether a run in `state` holds its queue.
 ///
-/// A `queued` run holds it when it was dispatched before. A `failed` PR summary
-/// run holds it no more, so a new one for the same head can start at once.
-pub fn holds_queue_in(state: GraduationRunState, dispatched: bool, pr_summary: bool) -> bool {
-    if pr_summary && state == GraduationRunState::Failed {
+/// A `queued` run holds it when it was dispatched before. `failure_frees` is a
+/// PR summary run or a merge run (GRD-FR-PUFC): a `failed` one holds nothing, so
+/// a new one can start at once.
+pub fn holds_queue_in(state: GraduationRunState, dispatched: bool, failure_frees: bool) -> bool {
+    if failure_frees && state == GraduationRunState::Failed {
         return false;
     }
     state.holds_queue() || (state == GraduationRunState::Queued && dispatched)
 }
 
 /// GRD-FR-KKKN / GRD-FR-CCHK: whether a run in `state` holds a project slot.
-pub fn holds_slot_in(state: GraduationRunState, dispatched: bool, pr_summary: bool) -> bool {
-    if pr_summary && state == GraduationRunState::Failed {
+pub fn holds_slot_in(state: GraduationRunState, dispatched: bool, failure_frees: bool) -> bool {
+    if failure_frees && state == GraduationRunState::Failed {
         return false;
     }
     state.holds_slot() || (state == GraduationRunState::Queued && dispatched)
@@ -860,15 +862,15 @@ impl GraduationRun {
     /// A `queued` run holds it when it was dispatched before and waits to be
     /// dispatched again, which is what Continue and an answer leave it as.
     ///
-    /// GRD-FR-CCHK: a `failed` PR summary run holds neither its queue nor a
-    /// project slot.
+    /// GRD-FR-CCHK, GRD-FR-PUFC: a `failed` PR summary run or merge run holds
+    /// neither its queue nor a project slot.
     pub fn holds_queue(&self) -> bool {
-        holds_queue_in(self.state, self.dispatched, self.is_pr_summary())
+        holds_queue_in(self.state, self.dispatched, self.is_pr_summary() || self.is_merge())
     }
 
     /// GRD-FR-KKKN: whether this run is holding a project slot right now.
     pub fn holds_slot(&self) -> bool {
-        holds_slot_in(self.state, self.dispatched, self.is_pr_summary())
+        holds_slot_in(self.state, self.dispatched, self.is_pr_summary() || self.is_merge())
     }
 
     /// GRD-FR-BSNI: whether this run works directly in a worktree.

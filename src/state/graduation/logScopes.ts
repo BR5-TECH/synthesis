@@ -192,14 +192,18 @@ export function scopeEntries(
  *
  * The newest listed pass whose own records the activity index holds;
  * where no listed pass holds one, the run-level entry where it stands, and the
- * newest listed pass otherwise. It reads the index the run record already
+ * newest listed pass otherwise. A pass that the opener names is the entry where
+ * it is listed, whatever it holds. It reads the index the run record already
  * carries and makes no read of its own.
  */
 export function openingEntry(
   run: GraduationRun,
   phaseId: string,
+  asked: number | null = null,
 ): LogScopeEntry | null {
   const entries = scopeEntries(run, phaseId);
+  const named = entries.find((entry) => entry.kind === "pass" && entry.pass === asked);
+  if (named) return named;
   const passes = entries.filter((entry) => entry.kind === "pass");
   const runLevel = entries.find((entry) => entry.kind === "run_level") ?? null;
 

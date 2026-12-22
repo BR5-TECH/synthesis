@@ -228,12 +228,27 @@ describe("the main column", () => {
     await waitFor(() => expect(logInfo).toHaveBeenCalledWith(["frontend"], "factory run restarted", { runId: "r2", outcome: "started" }));
   });
 
-  it("FRT-FR-KFTA: the pass strip names each pass, then Review, Proof, and Merge", async () => {
+  it("FRT-FR-KFTA, RTL-FR-FDNN: the strip of the run region ends with Merge, which opens nothing before the task waits for its merge", async () => {
     renderTab();
-    const strip = await screen.findByTestId("frt-strip");
-    const names = within(strip).getAllByRole("listitem").map((li) => li.firstChild?.textContent);
-    expect(names.slice(-3)).toEqual(["Review", "Proof", "Merge"]);
-    expect(strip).toHaveTextContent("you decide");
+    const strip = await screen.findByTestId("run-pass-strip");
+    const boxes = within(strip).getAllByRole("listitem");
+    expect(boxes[0]).toHaveTextContent("Pass 1");
+    expect(boxes[boxes.length - 1]).toHaveTextContent("Merge");
+    expect(boxes[boxes.length - 1]).toHaveTextContent("you decide");
+    expect(within(boxes[boxes.length - 1]).queryByRole("button")).toBeNull();
+    // The Merge box stands in the place of the end box, and there is one strip.
+    expect(within(strip).queryByTestId("run-strip-end")).toBeNull();
+    expect(screen.getAllByTestId("run-pass-strip")).toHaveLength(1);
+  });
+
+  it("FRT-FR-KFTA: the Merge box opens the merge decision where the task waits for its merge", async () => {
+    state.items = state.items.map((i) => (i.itemId === "t2" ? { ...i, status: "awaiting_merge" } : i));
+    runs[1] = makeRun("r2", "completed");
+    renderTab("r2");
+    const box = await screen.findByTestId("run-strip-merge");
+    await waitFor(() => expect(box.tagName).toBe("BUTTON"));
+    await userEvent.click(box);
+    await waitFor(() => expect(routes.openTab.mock.calls[0]?.[0]).toEqual({ kind: "merge", itemId: "t2" }));
   });
 
   it("FRT-FR-LNLO, FRT-FR-HBBT, FRT-FR-ZYLZ: a question renders the answering surface with Ask @agent and the checkpoint line", async () => {
@@ -264,7 +279,7 @@ describe("the main column", () => {
     renderTab("r2");
     const escalation = await screen.findByTestId("graduation-escalation");
     expect(escalation).toHaveTextContent("Where does the state live?");
-    const strip = screen.getByTestId("frt-strip");
+    const strip = screen.getByTestId("run-pass-strip");
     expect(strip.compareDocumentPosition(escalation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // FRT-FR-HBBT / FRT-FR-ZYLZ: the aside follows it, as for a run at rest.
     expect(screen.getByTestId("frt-answer-aside")).toHaveTextContent(
@@ -307,8 +322,13 @@ describe("the main column", () => {
     expect(screen.queryByTestId("frt-live")).toBeNull();
     expect(view).toHaveTextContent("The work stays on its branch. Nothing is merged.");
     expect(view).toHaveTextContent("Other runs continue.");
-    expect(screen.getByTestId("frt-verdict-1")).toHaveTextContent("revise · 1 finding · Order of equal items is not stable");
-    await waitFor(() => expect(screen.getByTestId("frt-verdict-1")).toHaveTextContent("Codex"));
+    // FRT-FR-XAWL: the timeline under the view holds the verdict, with the
+    // review profile of the item, and the view repeats none of it.
+    const review = screen.getByTestId("run-timeline-review");
+    expect(review).toHaveTextContent("asked for a revision");
+    expect(review).toHaveTextContent("Order of equal items is not stable");
+    await waitFor(() => expect(screen.getByTestId("run-timeline-review-profile")).toHaveTextContent("Codex"));
+    expect(view).not.toHaveTextContent("Order of equal items is not stable");
     for (const name of ["Answer and continue", "Restart the run", "Re-plan the task", "Amend the HLD"]) {
       expect(view).toHaveTextContent(name);
     }

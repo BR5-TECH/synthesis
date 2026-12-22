@@ -139,6 +139,8 @@ export type ReviewSeverity = "critical" | "major" | "minor";
 
 /** GRL-FR-VIAT: one problem, stated once. */
 export interface ReviewFinding {
+  /** GRL-FR-FZAB: `R<pass>.<n>`; absent on a finding recorded before it had one. */
+  id?: string | null;
   severity: ReviewSeverity;
   description: string;
   /** Project-relative; may name a path that does not exist yet. */
@@ -146,6 +148,28 @@ export interface ReviewFinding {
   correction: string;
   /** OPU-FR-EPXL: `work` or `plan`; `work` where it is absent. */
   kind?: ReviewFindingKind | null;
+}
+
+/** GRL-FR-AXSN: what a review says about one finding that was open. */
+export interface PriorCheck {
+  id: string;
+  status: "resolved" | "unresolved";
+  /** What is still wrong, where the finding is unresolved. */
+  note?: string | null;
+}
+
+/** GRL-FR-ADGD: where one finding of a run stands. */
+export type FindingStatus = "open" | "resolved" | "advisory";
+
+/** GXD-FR-MCKO: one entry of a run's findings ledger. */
+export interface FindingRecord {
+  /** The pass of the review that found it. */
+  pass: number;
+  finding: ReviewFinding;
+  status: FindingStatus;
+  unresolvedCount: number;
+  /** The note of the latest unresolved answer. */
+  note?: string | null;
 }
 
 /** GRL-FR-VIAT: the two verdicts. */
@@ -328,9 +352,11 @@ export interface GraduationCheckpoint {
    * answers. Absent on a record written before the ledger existed.
    */
   decisions?: GraduationDecision[];
+  /** GXD-FR-MCKO: the findings ledger. Absent on a record written before it. */
+  findings?: FindingRecord[];
   verdictRefusals: number;
   /** GXD-FR-TJRV: the phase the run resumes at. */
-  resumePart?: "work" | "review" | null;
+  resumePart?: "work" | "review" | "proof" | null;
   /** GRL-FR-QZFB: the code of the blocker last raised. */
   blockedCode?: string | null;
   /** GRL-FR-QZFB: how many times in a row that code was raised. */

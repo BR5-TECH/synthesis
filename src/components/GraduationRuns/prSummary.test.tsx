@@ -112,6 +112,9 @@ describe("a PR summary run in the rail and the region (GRU-FR-WEBM, GRU-FR-AQKZ)
     expect(text("queued")).toContain("Queued");
     expect(text("working")).toContain("Summarizing");
     expect(text("done")).toContain("Done");
+    // RTL-FR-GIHW: it has the stage row and no part of the run timeline.
+    expect(screen.queryByTestId("run-pass-strip")).toBeNull();
+    expect(screen.queryByTestId("run-timeline")).toBeNull();
     expect(region().textContent).not.toMatch(/Review/);
     expect(region().textContent).not.toMatch(/pass \d/);
     expect(region().textContent).not.toMatch(/src\/a\.ts/);

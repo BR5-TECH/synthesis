@@ -1,7 +1,7 @@
 /**
- * The parts of the main column of the run tab (`FRT-factory-run-tab.md`): the
- * pass strip (FRT-FR-KFTA), the failure view (FRT-FR-PZXM through
- * FRT-FR-TEHT), and the live output (FRT-FR-QSTC).
+ * The parts of the main column of the run tab (`FRT-factory-run-tab.md`) that
+ * stand around the run region: the failure view (FRT-FR-PZXM through
+ * FRT-FR-TEHT) and the live output (FRT-FR-QSTC).
  */
 import { useEffect, useRef } from "react";
 
@@ -10,34 +10,6 @@ import { openingEntry } from "../../../state/graduation/logScopes";
 import type { GraduationRun } from "../../../types";
 import { LogRows } from "../../GraduationLogWindow/viewport";
 import { useLogScope } from "../../GraduationLogWindow/useLogScope";
-import { passStrip, verdictRows } from "./frtModel";
-
-/**
- * FRT-FR-KFTA: one step for each pass, then Review, Proof, and Merge, each in
- * words. MGD-FR-WNWC: where the task waits for a merge, the Merge step opens
- * the merge decision tab.
- */
-export function PassStrip({ run, onMerge }: { run: GraduationRun; onMerge?: () => void }) {
-  return (
-    <ol className="fac-run__strip" aria-label="Passes" data-testid="frt-strip">
-      {passStrip(run).map((step) =>
-        step.key === "merge" && onMerge ? (
-          <li key={step.key} className="fac-run__step" data-state={step.state}>
-            <button type="button" className="fac-run__step-open" onClick={onMerge} data-testid="frt-merge-step">
-              <span className="fac-run__step-name">{step.name}</span>
-              <span className="fac-run__step-words">{step.words}</span>
-            </button>
-          </li>
-        ) : (
-          <li key={step.key} className="fac-run__step" data-state={step.state}>
-            <span className="fac-run__step-name">{step.name}</span>
-            <span className="fac-run__step-words">{step.words}</span>
-          </li>
-        ),
-      )}
-    </ol>
-  );
-}
 
 /** FRT-FR-JAYF: the four ways on. */
 export interface FailureActions {
@@ -48,41 +20,16 @@ export interface FailureActions {
   onAmend: (() => void) | null;
 }
 
-/** FRT-FR-PZXM / FRT-FR-XAWL / FRT-FR-JAYF: the failure view. */
-export function FailureView({
-  run,
-  headline,
-  reviewProfile,
-  actions,
-}: {
-  run: GraduationRun;
-  headline: string;
-  reviewProfile: string;
-  actions: FailureActions;
-}) {
-  const verdicts = verdictRows(run);
+/**
+ * FRT-FR-PZXM / FRT-FR-JAYF: the failure view. FRT-FR-XAWL: the verdicts stand in
+ * the run timeline under it, so it repeats none.
+ */
+export function FailureView({ headline, actions }: { headline: string; actions: FailureActions }) {
   return (
     <section className="fac-run__failure" aria-label="Why the run stopped" data-testid="frt-failure">
       <p className="fac-run__headline" role="status">
         {headline}
       </p>
-      <p className="t-eyebrow">Review verdicts</p>
-      {verdicts.length === 0 ? (
-        <p className="fac-run__note">No review gave a verdict.</p>
-      ) : (
-        <ul className="fac-run__verdicts">
-          {verdicts.map((v) => (
-            <li key={v.pass} className="fac-run__verdict" data-testid={`frt-verdict-${v.pass}`}>
-              <span className="badge">pass {v.pass}</span>
-              <span className="fac-run__verdict-text">
-                {v.verdict} · {v.findings} {v.findings === 1 ? "finding" : "findings"}
-                {v.first ? ` · ${v.first}` : ""}
-              </span>
-              <span className="fac-run__verdict-profile">{reviewProfile}</span>
-            </li>
-          ))}
-        </ul>
-      )}
       <p className="t-eyebrow">What next</p>
       <div className="fac-run__next">
         <div className="fac-run__way">

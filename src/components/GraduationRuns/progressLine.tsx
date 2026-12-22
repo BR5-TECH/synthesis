@@ -7,7 +7,9 @@
  * While the run's current turn works, the line shows what the agent does now:
  * the `now` line of its newest milestone snapshot, or its newest `message`
  * summary where that is newer, so the author sees the work also where the
- * agent keeps no milestone list. A step of the git branch exchange that is
+ * agent keeps no steps. It stands in the run timeline, at the step that is
+ * active (`../../../specifications/ui/RTL-run-timeline.md` RTL-FR-BEPU), and
+ * under the stage row of a PR summary run. A step of the git branch exchange that is
  * newer than every `message` shows in its place. It adds no control.
  */
 
@@ -78,11 +80,25 @@ function sameText(a: string, b: string): boolean {
   return a === b;
 }
 
-/** The line of a turn that works, which reads and follows the stream. */
-function LiveProgressLine({ run }: { run: GraduationRun }) {
-  const summary = useTurnRead(run, readNewestMessage, sameText, "progress line");
+/**
+ * GRU-FR-NPQY: the text of the progress line, or null. A turn that has ended
+ * has none, and reads nothing.
+ */
+export function useProgressText(run: GraduationRun): string | null {
+  const text = useTurnRead(
+    run,
+    readNewestMessage,
+    sameText,
+    "progress line",
+    turnHasEnded(run) ? null : undefined,
+  );
+  return text || null;
+}
+
+/** The line itself, for a host that holds the text. */
+export function ProgressText({ text }: { text: string | null }) {
   // GRU-FR-NPQY: a turn with neither text shows no line.
-  if (!summary) return null;
+  if (!text) return null;
   return (
     <p
       className="graduation__progress"
@@ -92,15 +108,13 @@ function LiveProgressLine({ run }: { run: GraduationRun }) {
       <span className="graduation__progress-label">Now</span>
       {/* GRU-FR-SOIJ: a model wrote the summary, so it is plain text, cut to
           one line, with the full text as the tooltip. */}
-      <span className="graduation__progress-text" title={summary}>
-        {summary}
+      <span className="graduation__progress-text" title={text}>
+        {text}
       </span>
     </p>
   );
 }
 
 export function ProgressLine({ run }: { run: GraduationRun }) {
-  // GRU-FR-NPQY: a turn that has ended shows no line, and reads nothing.
-  if (turnHasEnded(run)) return null;
-  return <LiveProgressLine run={run} />;
+  return <ProgressText text={useProgressText(run)} />;
 }

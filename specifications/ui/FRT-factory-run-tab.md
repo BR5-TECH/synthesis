@@ -15,15 +15,15 @@ The tab where the author follows the runs of the Factory and decides what happen
 7. **FRT-FR-GMSZ** The main column's header names the task's title, its HLD citation, its id, and its task branch, and holds **Pause**, **Restart**, and **Discard** for the run.
 8. **FRT-FR-AYNV** **Pause** invokes `pause_graduation_run`, and **Discard** invokes `discard_graduation_run` after the confirmation of `GRU-graduation-runs.md`.
 9. **FRT-FR-LVGG** **Restart** starts a new run of the same task on its task branch through `"start factory runs (item_ids, hold)"`, after a confirmation that says the branch stays and the change request stays the same.
-10. **FRT-FR-KFTA** Under the header, a **pass strip** shows one step for each pass and then the steps **Review**, **Proof**, and **Merge**. Each step names its state in words. The **Merge** step reads `you decide`.
-11. **FRT-FR-LNLO** A run in `awaiting_author` with an escalation, and a run that holds an open tool-form escalation (per `GRU-graduation-runs.md` GRU-FR-TWVA), renders the answering surface of `GEA-graduation-escalation-answering.md` in the main column, under the pass strip.
+10. **FRT-FR-KFTA** The run region of the tab holds the pass strip of `RTL-run-timeline.md`. The tab gives it a **Merge** box as its end (RTL-FR-FDNN), which reads `you decide`. Where the task waits for its merge, the box opens the merge decision (per `MGD-merge-decision.md`). The tab draws no strip of its own.
+11. **FRT-FR-LNLO** A run in `awaiting_author` with an escalation, and a run that holds an open tool-form escalation (per `GRU-graduation-runs.md` GRU-FR-TWVA), renders the answering surface of `GEA-graduation-escalation-answering.md` in the run region, under the pass strip.
 12. **FRT-FR-HBBT** The answering surface carries **Ask @agent**, which shows the docked discussion and posts nothing. The docked discussion then names the question in its "Sees" line (per `FFL-factory-floor.md`).
 13. **FRT-FR-BJLJ** Where the newest agent message of the docked discussion names an option of the open question, the composer shows **Put option N in my answer**. It selects that option in the answering surface and adds the message as the note of the question. It submits nothing.
 14. **FRT-FR-ZYLZ** Under the answering surface, a line says that the run continues from its checkpoint and that the answer is saved in the run record.
 15. **FRT-FR-QSTC** The main column shows the **live output** of the run with the sandbox kind of the project (from `load_isolation_settings`) and the task branch it writes, through the log rendering of `GRU-graduation-runs.md`.
-16. **FRT-FR-VESF** A run that is `failed`, or that rests in `awaiting_author` because the pass budget was spent, shows the **failure view** in place of the live output.
+16. **FRT-FR-VESF** A run that is `failed`, or that rests in `awaiting_author` because the pass budget was spent, shows the **failure view** above the run region, in place of the live output.
 17. **FRT-FR-PZXM** The failure view's headline states in words why the run stopped, that the work stays on its branch, that nothing is merged, and which tasks wait for it. It states that other runs continue.
-18. **FRT-FR-XAWL** The failure view lists the **review verdicts** of each pass: the pass number, the verdict, the count of findings, the first finding's summary, and the review profile.
+18. **FRT-FR-XAWL** The review verdicts of a stopped run are those of the run timeline under the failure view: each pass with its verdict, its findings, and where each one stands (per `RTL-run-timeline.md`). The tab gives the timeline the review profile of the item (RTL-FR-MHOG), and the failure view repeats no verdict.
 19. **FRT-FR-JAYF** The failure view offers four actions, each with one line that says what it does: **Answer and continue**, **Restart the run**, **Re-plan the task**, and **Amend the HLD**.
 20. **FRT-FR-BAOS** **Answer and continue** opens the answering surface of the run where the run rests in `awaiting_author`. It is disabled with a reason for a run in `failed`.
 21. **FRT-FR-TEHT** **Restart the run** is the **Restart** of FRT-FR-LVGG. **Re-plan the task** opens the change request in `CRA-change-request-approval.md` and says that an edit of its text resets its approval. **Amend the HLD** opens the cited HLD feature in `HLE-hld-editor.md`.
@@ -50,14 +50,13 @@ The tab where the author follows the runs of the Factory and decides what happen
 ┌ ⚠ Cost gate: M2 has spent <money> of its <limit> limit. <tokens>. New runs are paused. 2 runs continue. [Keep paused][Raise limit…] ┐
 │ failed  <task title> · FA-7 · T2 · task/<branch> · 3 of 3 passes                                                                     │
 │ The review did not end inside the pass budget. The work stays on its branch. Nothing is merged. 2 tasks wait. Other runs continue.   │
-│ Review verdicts   pass 1 revise · 3 findings · <summary> · <profile>  …                                                              │
 │ What next   [Answer and continue] [Restart the run] [Re-plan the task] [Amend the HLD]                                               │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 - Layout notes: the rail has the fixed rail width of the design system. The main column and the discussion column use the split of `DDS-draft-discussion.md` DDS-FR-PNXR. The cost-gate banner spans the tab's full width in the `--warn` tone and states the gate in words. State badges use the `badge` and `dot` classes in the tones of `GRU-graduation-runs.md`. The answering block keeps the measure of `GEA-graduation-escalation-answering.md` GEA-FR-DPTT.
 
 ## UI contract boundary
-- **Owned by the UI**: the rail, the Waiting group, the pass strip, the failure view and its wording, the cost-gate banner and its collapsed state, the option transfer from a message to the answering surface, button enablement, and focus.
+- **Owned by the UI**: the rail, the Waiting group, the Merge box of the pass strip, the failure view and its wording, the cost-gate banner and its collapsed state, the option transfer from a message to the answering surface, button enablement, and focus.
 - **Delegated to backend (abstract)**:
   - `"get factory state"`, `"start factory runs (item_ids, hold)"`, `"resume factory"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
   - `"load factory spend (scope)"` and `"set factory limit (scope, limit)"` — owned by `../core/SPL-spend-and-limits.md`.

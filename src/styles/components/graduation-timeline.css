@@ -1,0 +1,434 @@
+/* ---------------------------------------------------------------------------
+   Run timeline (RTL-run-timeline.md)
+   The pass strip, the timeline, and the two ledgers beside it.
+
+   State colour stands in marks, dots and bars alone. Every state is also a word
+   in a text tone (RTL-FR-UEBR), because the live, ok and warn tones are under
+   the contrast that small text needs.
+   --------------------------------------------------------------------------- */
+
+.run-timeline { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+
+/* RTL-FR-YTEV: the timeline takes what the side column leaves, and the side
+   column goes below it where both do not fit. */
+.run-timeline__columns { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-3); }
+.run-timeline__columns > .run-tl { flex: 999 1 min(600px, 100%); min-width: 0; }
+.run-timeline__side {
+  flex: 1 1 min(340px, 100%);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.run-timeline__side:empty { display: none; }
+
+/* ---------- Pass strip (RTL-FR-OREM through RTL-FR-PEZC) ---------- */
+.run-strip {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr));
+  gap: var(--sp-1-5);
+}
+.run-strip__item { min-width: 0; display: flex; }
+.run-strip__box {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1-5);
+  padding: var(--sp-2);
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-canvas);
+  color: var(--fg-1);
+  font: inherit;
+  font-size: var(--fs-ui-sm);
+  text-align: left;
+}
+.run-strip__box[data-started="false"] {
+  border-style: dashed;
+  background: none;
+  color: var(--fg-2);
+}
+button.run-strip__box { cursor: pointer; }
+button.run-strip__box:hover { background: var(--bg-hover); }
+button.run-strip__box:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.run-strip__box[data-current="true"] { border-color: var(--accent); }
+.run-strip__box[data-state="blocked"],
+.run-strip__box[data-state="failed"] { border-color: var(--danger); }
+.run-strip__box[data-state="question"] { border-color: var(--warn); }
+.run-strip__top,
+.run-strip__line { display: flex; justify-content: space-between; gap: var(--sp-2); min-width: 0; }
+.run-strip__name { font-weight: var(--fw-semi); }
+.run-strip__time { color: var(--fg-2); white-space: nowrap; }
+.run-strip__words { color: var(--fg-2); }
+.run-strip__line { flex-wrap: wrap; color: var(--fg-2); font-size: var(--fs-ui-xs); }
+.run-strip__phase { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.run-strip__phase svg { color: var(--warn); }
+.run-strip__bar { display: flex; gap: var(--sp-1); height: 3px; }
+.run-strip__part { display: flex; gap: 1px; min-width: 0; }
+.run-strip__part[data-part="work"] { flex: 5; }
+.run-strip__part[data-part="review"] { flex: 3; }
+.run-strip__segment { flex: 1 1 0; background: var(--border-2); border-radius: var(--r-full); }
+.run-strip__segment[data-state="done"] { background: var(--ok); }
+.run-strip__segment[data-state="working"] { background: var(--live); }
+.run-strip__segment[data-state="revise"],
+.run-strip__segment[data-state="question"] { background: var(--warn); }
+.run-strip__segment[data-state="stopped"] { background: var(--fg-4); }
+.run-strip__segment[data-state="blocked"],
+.run-strip__segment[data-state="failed"] { background: var(--danger); }
+
+/* ---------- Timeline (RTL-FR-LPTR) ---------- */
+.run-tl,
+.run-ledger {
+  box-sizing: border-box;
+  padding: var(--sp-3);
+  border: 1px solid var(--border-1);
+  border-radius: var(--r-md);
+  background: var(--bg-canvas);
+  font-size: var(--fs-ui-sm);
+  color: var(--fg-2);
+}
+.run-tl__heading { margin: 0 0 var(--sp-2); }
+/* With no weight of their own, so a class of a part that stands in the timeline,
+   such as the merge result, keeps its margins. */
+:where(.run-tl) p,
+:where(.run-ledger) p { margin: 0; }
+:where(.run-tl) ol,
+:where(.run-tl) ul,
+:where(.run-ledger) ul { list-style: none; margin: 0; padding: 0; }
+
+.run-tl__entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  column-gap: var(--sp-2);
+  padding-bottom: var(--sp-3);
+}
+.run-tl__entry:last-child { padding-bottom: 0; }
+/* One line joins the marks. It starts under a mark and ends above the next. */
+.run-tl__entry:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 8.5px;
+  top: 22px;
+  bottom: 0;
+  width: 1px;
+  background: var(--border-2);
+}
+.run-tl__mark {
+  grid-column: 1;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+.run-tl__mark[data-state="waiting"] { border: 1px solid var(--border-3); }
+.run-tl__mark[data-state="done"] { background: var(--ok); color: var(--fg-on-accent); }
+.run-tl__mark[data-state="working"] { background: var(--live-soft); }
+.run-tl__mark[data-state="revise"] { background: var(--warn-soft); color: var(--log-warn); }
+.run-tl__mark[data-state="question"] { color: var(--warn); }
+.run-tl__mark[data-state="stopped"],
+.run-tl__mark[data-state="blocked"] { color: var(--fg-2); }
+.run-tl__mark[data-state="failed"] { color: var(--danger); }
+
+.run-tl__head,
+.run-tl__body { grid-column: 2; min-width: 0; }
+.run-tl__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-2);
+  min-height: 22px;
+}
+.run-tl__title { color: var(--fg-1); font-weight: var(--fw-semi); }
+.run-tl__words { color: var(--fg-2); }
+.run-tl__words[data-state="revise"],
+.run-tl__words[data-state="question"] { color: var(--log-warn); }
+.run-tl__words[data-state="failed"] { color: var(--danger); }
+.run-tl__meta { margin-left: auto; color: var(--fg-2); }
+.run-tl__toggle {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-2);
+  margin-left: calc(-1 * var(--sp-1));
+  padding: 0 var(--sp-1);
+  border: none;
+  border-radius: var(--r-xs);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.run-tl__toggle:hover { background: var(--bg-hover); }
+.run-tl__toggle:focus-visible,
+.run-tl__fold:focus-visible,
+.run-tl__step-row--control:focus-visible,
+.run-ledger__row:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.run-tl__log[aria-disabled="true"] { color: var(--fg-4); cursor: default; }
+.run-tl__body { display: flex; flex-direction: column; gap: var(--sp-1-5); }
+.run-tl__body:empty { display: none; }
+.run-tl__note { color: var(--fg-2); overflow-wrap: anywhere; }
+
+/* RTL-FR-NVFD: what an open earlier pass holds. */
+.run-tl__opened {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1-5);
+  padding-top: var(--sp-1-5);
+  border-top: 1px solid var(--border-1);
+}
+.run-tl__opened[hidden] { display: none; }
+.run-tl__phase { display: flex; align-items: center; justify-content: space-between; }
+.run-tl__phase-name { color: var(--fg-1); font-weight: var(--fw-medium); }
+.run-tl__phase-name::first-letter { text-transform: uppercase; }
+
+/* RTL-FR-MVQK, RTL-FR-QPWG: a whole text behind a disclosure. */
+.run-tl__disclosure > summary { width: fit-content; color: var(--fg-2); cursor: pointer; }
+.run-tl__disclosure > summary:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.run-tl p.run-tl__prose {
+  margin-top: var(--sp-1);
+  padding-left: var(--sp-3);
+  color: var(--fg-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* RTL-FR-PDYN: what the review before this pass left open. */
+.run-tl__carried {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-1-5);
+  padding: var(--sp-1-5) var(--sp-2);
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+  color: var(--fg-1);
+}
+.run-tl__tags { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1); }
+.run-tl__tag {
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-xs);
+  background: var(--bg-sunken);
+  color: var(--fg-2);
+  white-space: nowrap;
+}
+.run-tl__carried .run-tl__tag { background: var(--bg-canvas); }
+.run-tl__tag svg { margin-left: 2px; vertical-align: -1px; }
+.run-tl__tag[data-resolved="true"] { background: var(--ok-soft); color: var(--diff-add-fg); }
+
+/* ---------- Steps (RTL-FR-GJOL through RTL-FR-MMTM) ---------- */
+.run-tl__steps,
+.run-tl__items { display: flex; flex-direction: column; }
+.run-tl ol.run-tl__items { padding-left: var(--sp-5); }
+.run-tl__step-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-1-5);
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 24px;
+  padding: 2px var(--sp-1);
+  border: none;
+  border-radius: var(--r-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.run-tl__step-row--control { cursor: pointer; }
+.run-tl__step-row--control:hover { background: var(--bg-hover); }
+.run-tl__step[data-state="dropped"] {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+  min-height: 24px;
+  padding: 2px var(--sp-1);
+  color: var(--fg-2);
+}
+/* The title takes the width that is left, so what follows it stays at the end
+   of the row and a long title wraps in its own column. */
+.run-tl__step-title { flex: 1 1 12ch; min-width: 0; overflow-wrap: anywhere; }
+.run-tl__milestone > .run-tl__step-row .run-tl__step-title { color: var(--fg-1); }
+.run-tl__milestone[data-state="active"] > .run-tl__step-row .run-tl__step-title { font-weight: var(--fw-semi); }
+.run-tl__step[data-state="active"] { border-radius: var(--r-sm); background: var(--bg-active); }
+.run-tl__step[data-state="active"] .run-tl__step-title { color: var(--fg-1); }
+[data-state="skipped"] > .run-tl__step-row .run-tl__step-title { color: var(--fg-2); text-decoration: line-through; }
+.run-tl__step-mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-2);
+}
+.run-tl__step-mark[data-state="done"] { color: var(--ok); }
+.run-tl__step-mark[data-state="unresolved"] { color: var(--log-warn); }
+.run-tl__step-mark[data-state="waiting"]::before,
+.run-tl__step-mark[data-state="not_started"]::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  box-sizing: border-box;
+  border: 1px solid var(--border-3);
+  border-radius: 50%;
+}
+.run-tl__step-meta,
+.run-tl__step-count { flex: none; color: var(--fg-2); }
+.run-tl__step-count { font-variant-numeric: tabular-nums; }
+.run-tl__new {
+  flex: none;
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-xs);
+  background: var(--accent-soft);
+  color: var(--fg-1);
+  font-size: var(--fs-ui-xs);
+}
+.run-tl__fold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  align-self: flex-start;
+  min-height: 24px;
+  padding: 0 var(--sp-1);
+  border: none;
+  border-radius: var(--r-xs);
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
+  cursor: pointer;
+}
+.run-tl__fold:hover { background: var(--bg-hover); }
+/* RTL-FR-BEPU: the progress line under the step that is active. */
+/* The active row has a tone of its own, on which the third text tone is too weak. */
+.run-tl .graduation__progress-label { color: var(--fg-2); }
+.run-tl__recheck .graduation__progress { flex-basis: 100%; }
+.run-tl .graduation__progress { padding: 0 var(--sp-1) var(--sp-1) calc(14px + var(--sp-2-5)); }
+
+/* ---------- Review (RTL-FR-UUFI through RTL-FR-MHOG) ---------- */
+.run-tl__recheck {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-1-5);
+  min-height: 24px;
+  padding: 0 var(--sp-1);
+}
+.run-tl__line-text {
+  flex: 1 1 0;
+  min-width: 12ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-1);
+}
+.run-tl__recheck[data-state="unresolved"] .run-tl__step-meta { color: var(--log-warn); }
+.run-tl p.run-tl__recheck-note {
+  flex-basis: 100%;
+  padding-left: calc(14px + var(--sp-1-5));
+  color: var(--fg-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.run-tl__pending {
+  padding: var(--sp-2) var(--sp-2-5);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+}
+.run-tl p.run-tl__pending-head { color: var(--fg-1); font-weight: var(--fw-medium); }
+.run-tl__cards { display: flex; flex-direction: column; gap: var(--sp-1-5); }
+.run-tl__card {
+  padding: var(--sp-2-5) var(--sp-3);
+  border: 1px solid var(--border-1);
+  border-radius: var(--r-sm);
+}
+.run-tl__card-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); }
+.run-tl__card-title { flex: 1 1 24ch; min-width: 0; color: var(--fg-1); font-weight: var(--fw-semi); overflow-wrap: anywhere; }
+.run-tl__severity {
+  padding: 0 var(--sp-1-5);
+  border-radius: var(--r-xs);
+  background: var(--bg-sunken);
+  color: var(--fg-1);
+  font-size: var(--fs-ui-xs);
+}
+.run-tl__severity[data-severity="critical"],
+.run-tl__severity[data-severity="major"] { background: var(--warn-soft); }
+.run-tl__card-path { max-width: 100%; color: var(--fg-2); overflow-wrap: anywhere; }
+.run-tl p.run-tl__correction { margin-top: var(--sp-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.run-tl__correction-label { color: var(--fg-2); }
+
+/* ---------- Ledgers (RTL-FR-KNAT through RTL-FR-XUCR) ---------- */
+.run-ledger { display: flex; flex-direction: column; gap: var(--sp-2); }
+.run-ledger__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+.run-ledger__head h4 { margin: 0; }
+.run-ledger__meta { color: var(--fg-2); }
+.run-ledger__bar { display: flex; gap: 2px; height: 6px; }
+.run-ledger__bar > span { flex: 1 1 0; border-radius: var(--r-full); background: var(--border-3); }
+.run-ledger__bar > [data-state="verified"] { background: var(--ok); }
+.run-ledger__bar > [data-state="fixed"] { background: var(--ok-soft); box-shadow: inset 0 0 0 1px var(--ok); }
+.run-ledger__bar > [data-state="fixing"] { background: var(--live); }
+.run-ledger__bar > [data-state="open"] { background: var(--warn); }
+.run-ledger__bar > [data-state="advisory"] { background: var(--fg-4); }
+.run-ledger p.run-ledger__counts { color: var(--fg-1); }
+.run-ledger p.run-ledger__foot { color: var(--fg-2); }
+.run-ledger__group { display: flex; flex-direction: column; }
+.run-ledger__row,
+.run-ledger__conflict {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-2);
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 26px;
+  padding: 2px var(--sp-1);
+}
+.run-ledger__row {
+  border: none;
+  border-radius: var(--r-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.run-ledger__row:hover { background: var(--bg-hover); }
+.run-ledger__text,
+.run-ledger__path {
+  flex: 1 1 0;
+  min-width: 10ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-1);
+}
+/* A path is cut at its start: the file name is what tells two paths apart. */
+.run-ledger__path { direction: rtl; text-align: left; }
+.run-ledger__id { min-width: 4ch; }
+.run-ledger__state { display: inline-flex; align-items: center; gap: var(--sp-1-5); color: var(--fg-2); white-space: nowrap; }
+.run-ledger__still,
+.run-ledger__fate { flex-basis: 100%; padding-left: 4.5ch; }
+.run-ledger__still { color: var(--log-warn); }
+.run-ledger__fate { color: var(--fg-2); overflow-wrap: anywhere; }
+.run-ledger__dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--border-3); }
+.run-ledger__dot[data-state="verified"],
+.run-ledger__dot[data-state="reviewed"] { background: var(--ok); }
+.run-ledger__dot[data-state="fixed"],
+.run-ledger__dot[data-state="settled"] { background: var(--ok-soft); box-shadow: 0 0 0 1px var(--ok); }
+.run-ledger__dot[data-state="fixing"],
+.run-ledger__dot[data-state="settling"] { background: var(--live); }
+.run-ledger__dot[data-state="advisory"] { background: var(--fg-4); }
+.run-ledger__dot[data-state="open"],
+.run-ledger__dot[data-state="unresolved"] { background: var(--warn); }

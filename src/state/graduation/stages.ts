@@ -277,8 +277,8 @@ function interruptionSentence(run: GraduationRun): string {
 }
 
 /**
- * GRU-FR-BHJO / GRU-FR-JAEY / GRU-FR-FJZD: the short cause of a stop, read in
- * the headline, the pass row and the notification alike, so the three never
+ * GRU-FR-BHJO / RTL-FR-YXWK / GRU-FR-FJZD: the short cause of a stop, read in
+ * the headline, the timeline and the notification alike, so the three never
  * name one stop in two ways.
  */
 export function interruptionCause(reason: GraduationInterruptionReason): string {

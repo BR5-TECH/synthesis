@@ -270,166 +270,71 @@ describe("the stage row is one continuous track (RPV-FR-19, RPV-FR-20)", () => {
   });
 });
 
-describe("the pass timeline is one line (GRU-FR-YYXN)", () => {
-  /** Every block holding `selector`, in source order, joined — see `track`. */
-  const rule = (selector: string) =>
-    blocksFor(sheet("components.css"), selector).join(";");
+describe("the run timeline is one line", () => {
+  // With `css: false` the component tests cannot see that the line that joins
+  // the entries runs anywhere near their marks. A line beside the marks is a
+  // defect that no assertion about the DOM can catch.
 
-  // With `css: false` the component tests cannot see that the rule joining the
-  // passes runs anywhere near their marks. The first draft put it at 13px while
-  // the marks sat at 26px, which drew a line straight through the carets — a
-  // defect no assertion about the DOM could have caught.
-
-  it("GRU-FR-YYXN: the rule, the marks, and the account sit on one x", () => {
+  it("RTL-FR-LPTR: the line runs through the centre of the marks, and ends on the last one", () => {
     const css = sheet("components.css");
-    const lead = rule(".graduation__pass-row::before");
-    const [account] = blocksFor(css, ".graduation__account");
-    // The mark's centre is the row's leading padding, the caret, the gap
-    // between them, and the mark's own radius. Both the rule and the open
-    // account's edge are placed from that one expression, so neither can drift
-    // off the marks while the other stays on them.
-    const x = "calc(var(--sp-1) + 10px + var(--sp-2) + 3px)";
-    expect(decl(lead, "left")).toBe(x);
-    expect(decl(rule(".graduation__pass-row::after"), "left")).toBe(x);
-    expect(decl(account, "margin")).toContain(x);
-    expect(decl(lead, "width")).toBe("2px");
-    expect(decl(account, "border-left")).toBe("2px solid var(--border-2)");
-    expect(decl(lead, "background")).toBe("var(--border-2)");
+    const [mark] = blocksFor(css, ".run-tl__mark");
+    const [line] = blocksFor(css, ".run-tl__entry:not(:last-child)::before");
+    expect(mark, "no rule for .run-tl__mark").toBeDefined();
+    expect(line, "no rule for the line").toBeDefined();
+    const px = (block: string, prop: string) => Number.parseFloat(decl(block, prop) ?? "NaN");
+    // The mark stands at the left edge of the entry, so its centre is half its
+    // width from there, and so is the centre of the line.
+    expect(px(line, "left") + px(line, "width") / 2).toBe(px(mark, "width") / 2);
+    // It starts under the mark of its own entry.
+    expect(px(line, "top")).toBeGreaterThanOrEqual(px(mark, "margin-top") + px(mark, "height"));
+    expect(decl(line, "bottom")).toBe("0");
+    expect(decl(line, "background")).toMatch(/^var\(--/);
+    // No other rule draws a line, so the last entry has none under it.
+    expect(blocksFor(css, ".run-tl__entry::before")).toHaveLength(0);
   });
 
-  it("GRU-FR-YYXN: the sequence begins and ends on a mark", () => {
+  it("GRU-FR-NBRO, RTL-FR-UEBR: each control of the strip, the timeline and the ledgers keeps a visible focus ring", () => {
     const css = sheet("components.css");
-    // `50%` of the row rather than a measured offset: the mark is centred in
-    // the row, so 50% is where it sits however the row's text is set. A literal
-    // would be right at one font size and wrong at the next.
-    const [first] = blocksFor(
-      css,
-      ".graduation__pass:first-child .graduation__pass-row::before",
-    );
-    expect(decl(first, "content")).toBe("none");
-    const [last] = blocksFor(
-      css,
-      '.graduation__pass:last-child:not([data-open="true"]) .graduation__pass-row::after',
-    );
-    expect(decl(last, "content")).toBe("none");
-  });
-
-  it("GRU-FR-YYXN: the rule runs unbroken past an open account", () => {
-    const css = sheet("components.css");
-    const [account] = blocksFor(css, ".graduation__account");
-    // The room above and below an account's text is **padding** rather than
-    // margin, so its rule runs the whole height of the box and meets the row's
-    // own at each end. As margin it left a gap of that much at both ends, and
-    // the timeline read as coming apart at whichever pass the author had
-    // opened — a break invisible while every row was closed, which is why no
-    // assertion about the closed list could catch it.
-    const margin = decl(account, "margin")!.split(/\s+/);
-    expect(margin.slice(0, 3)).toEqual(["0", "0", "0"]);
-    expect(decl(account, "margin-top")).toBeNull();
-    expect(decl(account, "margin-bottom")).toBeNull();
-    const padding = decl(account, "padding")!.split(/\s+/);
-    expect(padding[0]).not.toBe("0");
-    expect(padding[2]).not.toBe("0");
-  });
-
-  it("GRU-FR-YYXN: the account's second heading brings no treatment of its own", () => {
-    const css = sheet("components.css");
-    const [next] = blocksFor(css, ".graduation__revision-head--next");
-    // The modifier gives the second heading the room a paragraph break would
-    // give it and nothing else: a tone, an inset, or a rule on it would take
-    // the two headings off one left edge, which is the defect it exists after.
-    expect(decl(next, "margin-top")).toBeTruthy();
-    for (const prop of ["color", "padding-left", "border-left", "margin-left"]) {
-      expect(decl(next, prop), prop).toBeNull();
+    for (const selector of [
+      "button.run-strip__box",
+      ".run-tl__toggle",
+      ".run-tl__fold",
+      ".run-tl__step-row--control",
+      ".run-tl__disclosure > summary",
+      ".run-ledger__row",
+    ]) {
+      const [focus] = blocksFor(css, `${selector}:focus-visible`);
+      expect(focus, `no focus rule for ${selector}`).toBeDefined();
+      expect(decl(focus, "box-shadow"), selector).toBe("var(--shadow-focus)");
     }
-    // And the rules that used to indent, rule, and dim the correction are gone
-    // rather than left as dead CSS a later class name could pick up again.
-    expect(blocksFor(css, ".graduation__revision-correction")).toHaveLength(0);
-    expect(blocksFor(css, ".graduation__revision-disclosure")).toHaveLength(0);
   });
 
-  it("GRU-FR-YYXN: the open row takes the queue rail's own selected tone", () => {
+  it("RPV-FR-17: the mark of the stage row takes its fill from the ground that the panel names", () => {
     const css = sheet("components.css");
-    const [open] = blocksFor(
-      css,
-      '.graduation__pass[data-open="true"] .graduation__pass-row',
-    );
-    const [railRow] = blocksFor(css, ".graduation__row--selected");
-    // "The rows take the same selected treatment the queue rail's own rows
-    // take" is the whole of GRU-FR-YYXN here, and it is a claim about two rules
-    // agreeing — which no assertion about either one alone can hold.
-    expect(decl(open, "background")).toBe(decl(railRow, "background"));
-    expect(decl(open, "background")!.startsWith("var(--")).toBe(true);
-  });
-
-  it("GRU-FR-NBRO: a row keeps a visible focus ring", () => {
-    const css = sheet("components.css");
-    const [focus] = blocksFor(css, ".graduation__pass-row:focus-visible");
-    expect(focus).toBeDefined();
-    // Reachable from the keyboard is worth nothing if the author cannot see
-    // where they are.
-    expect(decl(focus, "outline")).toContain("var(--accent)");
-    expect(decl(focus, "outline")).not.toBe("none");
-  });
-
-  it("GRU-FR-YYXN: the mark on a row with a new account is visible and is a token", () => {
-    const css = sheet("components.css");
-    const [dot] = blocksFor(
-      css,
-      '.graduation__pass-row[data-new="true"] .graduation__pass-name::after',
-    );
-    expect(dot).toBeDefined();
-    // The dot is the only thing that makes "new" visible at a glance; an empty
-    // `content` removes it without failing a single component test.
-    expect(decl(dot, "content")).toBe('"•"');
-    expect(decl(dot, "color")).toBe("var(--accent)");
-  });
-
-  it("GRU-FR-YYXN: a hollow mark is a hole in its line, in every state", () => {
-    const css = sheet("components.css");
-
-    // The stage row runs its track behind the mark, so the mark's own fill is
-    // what makes the hole — and which surface that fill has to match is the
-    // host's to name (RPV-FR-17). `--bg-canvas` is the document page rather
-    // than the panel, and a mark drawn in it reads as an off-colour dot.
-    const [stageMark] = blocksFor(css, ".run-progress__mark");
-    expect(decl(stageMark, "z-index")).toBe("1");
-    expect(decl(stageMark, "background")).toContain("var(--progress-ground");
+    const [mark] = blocksFor(css, ".run-progress__mark");
+    expect(decl(mark, "background")).toContain("var(--progress-ground");
     const [section] = blocksFor(css, ".graduation");
     expect(decl(section, "--progress-ground")).toBe("var(--bg-panel)");
-
-    // The timeline breaks its rule around the mark instead, which is why that
-    // mark carries no fill: the row tints itself on hover, and a fill matching
-    // the untinted panel turns the mark into a pale dot for as long as the
-    // pointer is on the row. Nothing to hide, nothing to match.
-    const [rowMark] = blocksFor(css, ".graduation__pass-mark");
-    expect(decl(rowMark, "background")).toBe("transparent");
-    const above = rule(".graduation__pass-row::before");
-    const below = rule(".graduation__pass-row::after");
-    // Stopping a mark's radius plus a hair short on either side is the whole of
-    // it; run to `50%` instead and the rule reappears behind the mark.
-    expect(decl(above, "height")).toBe("calc(50% - 5px)");
-    expect(decl(below, "top")).toBe("calc(50% + 5px)");
   });
 
-  it("GRU-FR-YYXN, GRU-FR-GXQE: the list grows with its rows and scrolls with the region", () => {
+  it("RTL-FR-BJWX: what an agent wrote wraps rather than widening the panel", () => {
     const css = sheet("components.css");
-    const [list] = blocksFor(css, ".graduation__pass-list");
-    expect(decl(list, "max-height")).toBeNull();
-    expect(decl(list, "overflow-y")).toBeNull();
-    // The region is the scroller the list moves with.
-    const [region] = blocksFor(css, ".graduation__run");
-    expect(decl(region, "overflow")).toBe("auto");
-  });
-
-  it("GRU-FR-YYXN: an account's text wraps rather than widening the panel", () => {
-    const css = sheet("components.css");
-    const [text] = blocksFor(css, ".graduation__revision-text");
-    // Line breaks kept by the box rather than by a parser, and an unbroken
-    // token — a URL a model wrote — wrapped rather than allowed to stretch the
-    // panel it is in.
-    expect(decl(text, "white-space")).toBe("pre-wrap");
-    expect(decl(text, "overflow-wrap")).toBe("anywhere");
+    // An unbroken token, for example a URL, wraps in each of these.
+    for (const selector of [
+      ".run-tl__note",
+      ".run-tl p.run-tl__prose",
+      ".run-tl__step-title",
+      ".run-tl p.run-tl__recheck-note",
+      ".run-tl__card-title",
+      ".run-tl p.run-tl__correction",
+    ]) {
+      const [text] = blocksFor(css, selector);
+      expect(text, `no rule for ${selector}`).toBeDefined();
+      expect(decl(text, "overflow-wrap"), selector).toBe("anywhere");
+    }
+    // The line breaks of a whole text are kept by the box, not by a parser.
+    const [prose] = blocksFor(css, ".run-tl p.run-tl__prose");
+    expect(decl(prose, "white-space")).toBe("pre-wrap");
   });
 });
 

@@ -91,7 +91,8 @@ function region(run: GraduationRun, aside?: ReactNode) {
   );
 }
 
-const progress = () => screen.getByTestId("run-progress");
+// GRU-FR-APOD: the state sentence of the run, under the pass strip.
+const progress = () => screen.getByTestId("graduation-condition");
 const liveNote = () => screen.queryByTestId("graduation-escalation-live");
 
 describe("a turn that waits for the author's answer", () => {

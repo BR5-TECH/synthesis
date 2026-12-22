@@ -1,3 +1,6 @@
+# TLR-FR-GDWK: setup scripts are an experimental feature of nextest.
+experimental = ["setup-scripts"]
+
 # CIP-FR-VITB: every test runs under a time limit. nextest marks a test slow
 # after 30 s and stops it after 60 s. The stopped test fails under its own name,
 # and the other tests still run. An override may give one named test a longer
@@ -20,3 +23,15 @@ not (
 # the default profile and sets none of its own (CIP-FR-QBZV).
 [profile.ci]
 default-filter = 'all()'
+
+# TLR-FR-GDWK: build the mock CLI one time, before the tests that launch it. The
+# script does not run when the run selects none of these tests.
+[scripts.setup.agentic-cli-mock]
+command = 'cargo build --locked --manifest-path ../tools/agentic-cli-mock/Cargo.toml'
+
+[[profile.default.scripts]]
+filter = '''
+test(/^graduation::tests::e2e::(binary_protocol|protocol_runs)::/)
+| test(/^tools::agent_exec::tests::mock_tests::/)
+'''
+setup = 'agentic-cli-mock'

@@ -9,6 +9,8 @@ The three layers of the project's automated tests, and the rules that decide whe
 1. **TLR-FR-RKGV** The L3 modules of `src-tauri/` are `graduation::tests::e2e`, `tools::agent_exec::tests::mock_tests`, and `terminals::tmux::real_tests`. Each of them exists in the crate and holds at least one test. Every Rust test outside them is an L1 or L2 test.
 2. **TLR-FR-XNOR** The default nextest profile of `src-tauri/` runs every test that is not ignored, except the tests of the L3 modules (TLR-FR-RKGV). It names each L3 module by its full path, so a module with a similar name is not excluded.
 3. **TLR-FR-NJUP** The `ci` nextest profile of `src-tauri/` runs every test that is not ignored, in all three layers.
+4. **TLR-FR-GDWK** A nextest setup script builds the `agentic-cli-mock` executable one time before the tests that launch it, and does not run when the run selects none of them. A test never starts a build. It fails with the build command in its message when the executable is absent.
+   - *Why:* Each test is its own process, so each of these tests would start a build and wait for the same lock.
 
 ## Contract surface
 

@@ -167,9 +167,7 @@ fn a_content_change_of_the_same_size_gives_a_new_revision() {
     docs.add_file("a.md");
     docs.refresh();
     let before = docs.snapshot().documents[0].revision.clone();
-    // The modification time must move for the cheap check to notice.
-    std::thread::sleep(std::time::Duration::from_millis(1100));
-    std::fs::write(&file, "bbbb").unwrap();
+    docs.rewrite(&file, "bbbb");
     docs.refresh();
     let after = docs.snapshot().documents[0].revision.clone();
     assert_ne!(before, after);

@@ -92,7 +92,7 @@ jobs:
       - name: Typecheck test files
         run: pnpm exec tsc -p tsconfig.test.json --noEmit
 
-  # Verifies src-tauri/** — format check, Clippy, cargo check, then cargo nextest.
+  # Verifies src-tauri/** — format check, Clippy, then cargo nextest.
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -188,9 +188,6 @@ jobs:
       - name: Cargo clippy
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: Cargo check
-        run: cargo check
-
       # CIP-FR-IGUE: the prebuilt cargo-nextest release at the version the
       # workflow names. nextest stops a test that runs past its limit, so a
       # test that never ends fails under its own name (CIP-FR-VITB).
@@ -203,7 +200,7 @@ jobs:
       - name: Cargo nextest
         run: cargo nextest run --profile ci
 
-  # Verifies tools/agentic-cli-mock/** — format check, Clippy, cargo check,
+  # Verifies tools/agentic-cli-mock/** — format check, Clippy,
   # then cargo nextest.
   mock:
     runs-on: ubuntu-latest
@@ -264,9 +261,6 @@ jobs:
 
       - name: Cargo clippy
         run: cargo clippy --locked --all-targets -- -D warnings
-
-      - name: Cargo check
-        run: cargo check --locked
 
       # CIP-FR-IGUE: the prebuilt cargo-nextest release at the version the
       # workflow names. nextest stops a test that runs past its limit, so a

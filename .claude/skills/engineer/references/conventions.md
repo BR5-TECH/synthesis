@@ -142,5 +142,4 @@ Step 3 is not optional: `pnpm build` excludes test files from typechecking, so t
 
 **Backend changes** (anything under `src-tauri/**`), from `src-tauri/`:
 1. `cargo nextest run` — the L1 and L2 tests, in colocated `#[cfg(test)] mod tests`. When the change touches code that an L3 module drives, also `cargo nextest run --profile ci <L3 module>`. For `#[tauri::command]` fns that need the runtime, factor logic into a pure helper and test that.
-2. `cargo check` — clean.
-3. `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` — both clean, as CI runs them (`task lint` checks all three Rust crates). A Clippy finding that the code cannot avoid gets `#[allow(clippy::<lint>)]` on the smallest item, with a comment that gives the reason.
+2. `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` — both clean, as CI runs them (`task lint` checks all three Rust crates). A Clippy finding that the code cannot avoid gets `#[allow(clippy::<lint>)]` on the smallest item, with a comment that gives the reason.

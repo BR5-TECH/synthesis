@@ -245,7 +245,7 @@ theirs.
 | specification | `task specs` | see below |
 | frontend | `pnpm test`, `pnpm build`, `pnpm exec tsc -p tsconfig.test.json --noEmit` | the repository root |
 | application backend | `task tests:backend` | see below |
-| agentic CLI mock | `task lint:mock`, `cargo check`, `cargo nextest run` | `tools/agentic-cli-mock/` |
+| agentic CLI mock | `task lint:mock`, `cargo nextest run` | `tools/agentic-cli-mock/` |
 | server | `task lint:server`, `cargo build --locked`, `cargo nextest run --locked` | `server/` |
 
 The specification lane and the application backend lane are reached through
@@ -316,7 +316,7 @@ silently. It is read-only and writes nothing. See
 
 | Property | Value |
 | --- | --- |
-| Commands | `task lint:backend`, then `cargo check`, then `cargo nextest run --profile ci` |
+| Commands | `task lint:backend`, then `cargo nextest run --profile ci` |
 | Working directory | `src-tauri/` |
 | Output | none. It verifies the crate |
 | Supported hosts | any host that builds the application backend |

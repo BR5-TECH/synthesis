@@ -21,7 +21,6 @@ use serde_json::{json, Value};
 use tauri::Manager;
 
 use super::super::{Fixture, Runtime};
-use super::binary_protocol::mock_binary;
 use crate::agent_protocols::{
     A2aCardSummary, CardInterface, CardSkill, PermissionPolicy, Protocol, ProtocolBackendRecord,
     StageBinding, Stages, Transport,
@@ -29,6 +28,7 @@ use crate::agent_protocols::{
 use crate::graduation::{GraduationRun, GraduationRunState};
 use crate::tools::agent_exec::acp_turn::ProtocolCollaborators;
 use crate::tools::agent_exec::exchange_turn::ExchangeScope;
+use crate::tools::agent_exec::mock_binary::mock_binary;
 use crate::tools::agent_exec::{
     AgentActivityEvent, AgentActivitySink, AgentCliExecutor, AgentExecutionRequest, LaunchContext,
     PermissionAnswer, PermissionAsk, PermissionDesk, SteeringMode, VendorImageSource,

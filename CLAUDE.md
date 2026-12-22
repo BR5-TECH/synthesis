@@ -29,7 +29,7 @@ Package manager: **pnpm** (v10+). Install with `pnpm install`.
 - `pnpm exec tsc -p tsconfig.test.json --noEmit` — **required** typecheck for test files (`src/**/*.test.ts(x)` and `src/test/**`). Must pass with 0 errors before any change touching tests or test infrastructure is considered done. `pnpm build` will not catch type errors in tests; this command is the only thing that does.
 - `pnpm test` — Vitest, jsdom environment. Setup file `src/test/setup.ts` registers `@testing-library/jest-dom/vitest` matchers (`toBeInTheDocument`, etc.). Test-side type augmentation reaches test files via `tsconfig.test.json`.
 - `pnpm tauri build` — produce a bundled native app (runs `pnpm build` first via `beforeBuildCommand`).
-- `cd src-tauri && cargo check` — quick Rust-side validation without launching the app.
+- `cd src-tauri && cargo check` — quick Rust-side validation while you work. It is not a final check: Clippy with `--all-targets` finds each error that it finds.
 - `cd src-tauri && cargo nextest run` — run the L1 and L2 Rust tests (colocated under `#[cfg(test)] mod tests`). Add `--profile ci` to run the L3 tests too, as CI does; without it, a filter that names an L3 module finds no test. nextest stops a test after 60 s and names it (`.config/nextest.toml`, CIP-FR-VITB). Install it once with `cargo install cargo-nextest --locked`, or from its prebuilt release. `cargo test` has no limit for one test: do not use it as a check.
 - `cd src-tauri && cargo fmt --check` — check the Rust format against the root `rustfmt.toml`. Run `cargo fmt` to apply it.
 - `cd src-tauri && cargo clippy --all-targets -- -D warnings` — Clippy with every warning denied. A finding that the code cannot avoid gets `#[allow(clippy::<lint>)]` on the smallest item, with a comment that gives the reason; never a crate-level allow.
@@ -39,7 +39,7 @@ Package manager: **pnpm** (v10+). Install with `pnpm install`.
 
 Run narrow checks while you work: one `cargo nextest run <filter>`, or `pnpm exec vitest related <changed source files> --run`, which runs only the test files that import those files. Run the full definition of done once at the end and record the results in a file. A review sub-agent runs no check command: it reads that file. Run long commands in the foreground; never poll a background job with `sleep` loops.
 
-Definition-of-done for any frontend change: `pnpm test` green, `pnpm build` green, AND `pnpm exec tsc -p tsconfig.test.json --noEmit` clean. For any backend change: `cargo fmt --check` clean, `cargo clippy --all-targets -- -D warnings` clean, `cargo check` clean, and `cargo nextest run` green. For any change that touches `specifications/`, and for any merge that brings in such a change: both commands of `task specs` green, run and recorded with the other checks.
+Definition-of-done for any frontend change: `pnpm test` green, `pnpm build` green, AND `pnpm exec tsc -p tsconfig.test.json --noEmit` clean. For any backend change: `cargo fmt --check` clean, `cargo clippy --all-targets -- -D warnings` clean, and `cargo nextest run` green. For any change that touches `specifications/`, and for any merge that brings in such a change: both commands of `task specs` green, run and recorded with the other checks.
 
 ## Test layers
 

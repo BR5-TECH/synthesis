@@ -288,9 +288,7 @@ describe("CIP-FR-09 backend system dependencies", () => {
 
   it("installs them before any cargo invocation", () => {
     const script = runScripts("backend");
-    expect(script.indexOf("apt-get install")).toBeLessThan(
-      script.indexOf("cargo check"),
-    );
+    expect(script.indexOf("apt-get install")).toBeLessThan(script.search(/^\s*cargo /m));
   });
 });
 
@@ -483,15 +481,14 @@ describe("CIP-FR-11 ambient git config independence", () => {
 });
 
 describe("CIP-FR-12 backend lane checks", () => {
-  it("runs cargo check then all test layers", () => {
+  it("runs all test layers after Clippy", () => {
     // Complete lines, so a filter added to the command is a failure.
     const lines = runScripts("backend")
       .split("\n")
       .map((line) => line.trim());
-    expect(lines.indexOf("cargo check")).toBeGreaterThanOrEqual(0);
-    expect(lines.indexOf("cargo nextest run --profile ci")).toBeGreaterThan(
-      lines.indexOf("cargo check"),
-    );
+    const clippy = lines.indexOf("cargo clippy --all-targets -- -D warnings");
+    expect(clippy).toBeGreaterThanOrEqual(0);
+    expect(lines.indexOf("cargo nextest run --profile ci")).toBeGreaterThan(clippy);
   });
 
   // Normalised, so rewriting the value as `./src-tauri` — semantically
@@ -623,19 +620,18 @@ describe("CIP-FR-MRCZ microsandbox runtime cache", () => {
 });
 
 describe("CIP-FR-19 mock lane checks", () => {
-  it("runs cargo check then cargo nextest run from the mock crate", () => {
+  it("runs cargo nextest run after Clippy from the mock crate", () => {
     const script = runScripts("mock");
-    expect(script.indexOf("cargo check")).toBeGreaterThanOrEqual(0);
-    expect(script.indexOf("cargo nextest run")).toBeGreaterThan(
-      script.indexOf("cargo check"),
-    );
+    const clippy = script.indexOf("cargo clippy");
+    expect(clippy).toBeGreaterThanOrEqual(0);
+    expect(script.indexOf("cargo nextest run")).toBeGreaterThan(clippy);
     expect(workingDirOf("mock")).toBe("tools/agentic-cli-mock");
   });
 
   // The committed lock file is the sole source of dependency versions; without
   // --locked a lock that disagrees with Cargo.toml is regenerated on the runner
   // instead of failing the lane.
-  it.each(["cargo check", "cargo nextest run"])("passes --locked to %s", (command) => {
+  it.each(["cargo clippy", "cargo nextest run"])("passes --locked to %s", (command) => {
     expect(runScripts("mock")).toContain(`${command} --locked`);
   });
 

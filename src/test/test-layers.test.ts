@@ -55,6 +55,12 @@ describe("the nextest profiles of src-tauri", () => {
     expect(filter?.replace(/\s/g, "")).toBe(`not(${excluded})`);
   });
 
+  it("TLR-FR-GDWK: a setup script builds the mock CLI, and no test does", () => {
+    expect(ciProfile).toMatch(/^command = 'cargo build --locked --manifest-path \S*agentic-cli-mock\/Cargo.toml'$/m);
+    expect(ciProfile).toMatch(/^\[\[profile\.default\.scripts\]\]$/m);
+    expect(read("src/tools/agent_exec/mock_binary.rs")).not.toContain("Command::new");
+  });
+
   it("TLR-FR-NJUP, GTE-FR-OYTZ: the ci profile runs every test", () => {
     expect(ciProfile).toMatch(/^default-filter = 'all\(\)'$/m);
   });

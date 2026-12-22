@@ -40,22 +40,20 @@ describe("TSK-FR-24 tests:backend runs the backend lane", () => {
     expect(task.dir).toMatch(/\/src-tauri$/);
   });
 
-  it("runs lint:backend, then cargo check, then all test layers", () => {
+  it("runs lint:backend, then all test layers", () => {
     const cmds = task.cmds ?? [];
     const lint = cmds.findIndex((cmd) => typeof cmd === "object" && cmd.task === "lint:backend");
-    const check = cmds.indexOf("cargo check");
     const test = cmds.indexOf("cargo nextest run --profile ci");
     expect(lint).toBeGreaterThanOrEqual(0);
-    expect(check).toBeGreaterThan(lint);
-    expect(test).toBeGreaterThan(check);
+    expect(test).toBeGreaterThan(lint);
   });
 });
 
 describe("TSK-FR-25 tests runs every lane", () => {
   const lines = linesOf(taskfile.tasks.tests);
 
-  it("runs cargo check, then cargo nextest run, in the mock crate", () => {
-    expect(blockAfterCd(lines, "MOCK_LANE_DIR")).toEqual(["cargo check", "cargo nextest run"]);
+  it("runs cargo nextest run in the mock crate", () => {
+    expect(blockAfterCd(lines, "MOCK_LANE_DIR")).toEqual(["cargo nextest run"]);
   });
 
   it("runs cargo build, then cargo nextest run, with --locked in the server crate", () => {

@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 
 import { ExternalAgentsSettings } from "./ExternalAgentsSettings";
-import { freeName } from "./externalAgentsText";
+import { freeName, stdioConfig } from "./externalAgentsText";
 import { flushLogs, resetLogBufferForTest } from "../logging";
 import type { ExternalConnections } from "../types";
 
@@ -69,7 +69,7 @@ afterEach(cleanup);
 const logged = () => JSON.stringify(calls("append_log_records"));
 
 describe("External agents section", () => {
-  it("EXU-FR-JAJW, EXU-FR-UQTF, EXU-FR-FOSH, EXU-FR-CTXY, EXU-FR-PMYY, EXU-FR-ATLD, EXU-FR-ODPT: connects an agent and shows its token one time", async () => {
+  it("EXU-FR-JAJW, EXU-FR-UQTF, EXU-FR-FOSH, EXU-FR-CTXY, EXU-FR-GPRM, EXU-FR-AMTG, EXU-FR-PMYY, EXU-FR-ATLD, EXU-FR-ODPT: connects an agent and shows its token one time", async () => {
     const user = userEvent.setup();
     const copied = vi.spyOn(navigator.clipboard, "writeText");
     render(<ExternalAgentsSettings />);
@@ -86,23 +86,38 @@ describe("External agents section", () => {
     const command = `claude mcp add --transport http synthesis ${URL} --header "Authorization: Bearer ${TOKEN}"`;
     expect(await within(dialog).findByText(command)).toBeVisible();
     expect(within(dialog).getByText(/does not show the token again/)).toBeVisible();
-    expect(within(dialog).getByRole("button", { name: "Copy Claude Code" })).toHaveFocus();
+    expect(within(dialog).getByRole("button", { name: "Copy Command" })).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(within(dialog).getByText(command)).toBeVisible();
     expect(calls("create_external_connection")).toHaveLength(1);
-    for (const [label, value] of [
-      ["Claude Code", command],
-      ["URL", URL],
-      ["Token", TOKEN],
-    ]) {
+    const copy = async (label: string, value: string) => {
       await user.click(within(dialog).getByRole("button", { name: `Copy ${label}` }));
       await waitFor(() => expect(copied).toHaveBeenLastCalledWith(value));
-    }
+    };
+    const choice = (name: string) => within(dialog).getByRole("radio", { name });
+    expect(choice("Claude Code")).toBeChecked();
+    await copy("Command", command);
+    await user.click(choice("Local command"));
+    expect(
+      within(dialog).getByText(
+        "For an app that starts its MCP servers with a command, such as Claude Desktop. Add this to the MCP configuration of the app. It uses mcp-proxy, which needs uv on this computer.",
+      ),
+    ).toBeVisible();
+    await copy("Configuration", stdioConfig({ connection: connection("claude"), token: TOKEN, url: URL }));
+    await user.click(choice("Other"));
+    expect(
+      within(dialog).getByText("For an app that connects to an MCP server over HTTP."),
+    ).toBeVisible();
+    await copy("URL", URL);
+    await copy("Token", TOKEN);
+    // Back at the first choice, the focus stays on the choice.
+    await user.click(choice("Claude Code"));
+    expect(choice("Claude Code")).toHaveFocus();
     // A click outside keeps the token on the screen.
     await user.click(dialog.parentElement as HTMLElement);
     expect(dialog).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Done" }));
-    expect(screen.queryByText(command)).toBeNull();
+    expect(document.body.textContent).not.toContain(TOKEN);
     expect(opener).toHaveFocus();
     expect(await screen.findByRole("listitem", { name: "claude" })).toHaveTextContent("Not used yet");
     flushLogs();
@@ -125,6 +140,19 @@ describe("External agents section", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("button", { name: "Connect an agent" })).toHaveFocus();
+  });
+
+  it("EXU-FR-AUQG: the token is in the environment of the bridge, and not in its arguments", () => {
+    const made = { connection: connection("claude"), token: TOKEN, url: URL };
+    expect(JSON.parse(stdioConfig(made))).toEqual({
+      mcpServers: {
+        synthesis: {
+          command: "uvx",
+          args: ["mcp-proxy@0.15.3", "--transport", "streamablehttp", URL],
+          env: { API_ACCESS_TOKEN: TOKEN },
+        },
+      },
+    });
   });
 
   it("EXU-FR-FOSH: the first name that no connection has is the default", () => {

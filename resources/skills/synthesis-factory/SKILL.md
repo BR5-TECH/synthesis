@@ -15,7 +15,7 @@ You can pause new runs with `pause_factory_runs`. Runs that work now continue, a
 
 ## The words
 
-- A **specification** is an accepted document of the project.
+- A **specification** is an accepted document of the project. Its requirements state what is built.
 - A **change** is a requested change that is not implemented yet. It has a prompt and files.
 - The **plan** holds the milestones, features, tasks, and defects. The **Map** shows it.
 - The **Factory** takes approved plan items in the order of the work queue and runs them.
@@ -30,6 +30,7 @@ Read before you propose. The project changes while you work.
 - For what is decided: `search_specifications` and then `read_file`.
 - For what is planned: `search_changes`, `read_change`, and `search_notes`.
 - For the high-level design: `list_hld_features` and `read_hld_feature`.
+- For the links between the design and the specifications: `list_specifications`. With `off_hld`, it gives only the specifications that name no HLD feature.
 
 ## Propose in a discussion
 
@@ -53,6 +54,16 @@ Each propose tool needs a `discussion_id`. The discussion tells the tool what it
 | The files of an OpenSpec change | `openspec_change` | `propose_openspec_change_edits` |
 | Split an OpenSpec change | `openspec_change` | `propose_new_openspec_change` |
 | Apply or rework an OpenSpec change | `openspec_change` | `request_openspec_change_action` |
+
+## Compare the design with the specifications
+
+When the author asks what is missing, what is not built, or if the plan is correct, load the skill `gap-analysis` with `load_skill` and follow it. You have no `delegate_tasks` tool: divide a large scope between sub-agents of your own, or do one capability at a time. Give the report in your own conversation.
+
+Put each proposal that follows from the report in the discussion that takes it:
+
+- a new feature, or a plan item to close or to reduce: `factory`, surface `roadmap`, with `propose_plan_changes`;
+- the change requests of one feature: `factory`, surface `feature`, with the feature as the `subject`, and `propose_plan_changes`;
+- a correction of the high-level design: `factory`, surface `reconcile`, with `propose_prompt_changes`.
 
 ## Read the decision
 

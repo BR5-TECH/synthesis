@@ -11,7 +11,8 @@ use super::*;
 use crate::factory::orchestrator::model::ItemStatus;
 use crate::tools::propose_plan_changes::rows::{self, OP_CREATE, OP_DRAFT, OP_DRAFT_ALIAS};
 use crate::tools::{
-    ask_discussion_questions, factory_tools, propose_plan_changes, propose_prompt_changes,
+    ask_discussion_questions, factory_tools, plan_issue_read, propose_plan_changes,
+    propose_prompt_changes,
 };
 
 /// Each Factory skill and the reference files that its `SKILL.md` names.
@@ -239,6 +240,9 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
         factory_tools::LIST_HLD_FEATURES,
         factory_tools::LIST_SPECIFICATIONS,
         factory_tools::PROPOSE_QUEUE_CHANGE,
+        "delegate_tasks",
+        plan_issue_read::LIST_NAME,
+        plan_issue_read::READ_NAME,
     ];
     // The gap kinds of the HLD index (per `HLI-hld-index.md` HLI-FR-KMWT,
     // HLI-FR-XBRW).
@@ -293,6 +297,20 @@ fn the_gap_report_example_gives_each_feature_a_status_and_evidence() {
         assert!(statuses.contains(&row[1]), "{row:?}");
         assert!(!row[2].is_empty() && !row[3].is_empty(), "{row:?}");
     }
+}
+
+// DSL-FR-PLRM, DSL-FR-GWZT, HLI-FR-RAUK: a requirement states what is built,
+// the open plan items are compared with the requirements, and a large scope is
+// divided between other agents inside the limits of their results.
+#[test]
+fn the_gap_analysis_skill_reads_specifications_as_what_is_built() {
+    let text = skill("gap-analysis");
+    assert!(text.contains("**A requirement states what is built.**"));
+    assert!(text.contains("**Compare the open plan items.**"));
+    assert!(text.contains("Call `delegate_tasks` one time"));
+    assert!(text.contains("do one capability in each turn"));
+    let cut = format!("cut at {} characters", crate::agent_conversations::SUB_AGENT_RESULT_CHARS);
+    assert!(text.contains(&cut), "{cut}");
 }
 
 // FDS-FR-QHYG, FDS-FR-PSNM, FDS-FR-OZIK, CVL-FR-VYNF, CVL-FR-PDXW: each

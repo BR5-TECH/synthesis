@@ -300,6 +300,8 @@ fn each_prompt_describes_the_plan_work_and_the_ten_agree_on_the_words() {
             "{name} does not say what to tell the author where the plan tools are absent",
         );
         assert!(section.contains("`modify_issue`"), "{name} does not name modify_issue");
+        // CVL-FR-XVTC: the open items are compared with what is built.
+        assert!(section.contains("Compare each open issue with the specifications"), "{name}");
         assert_eq!(section, reference, "{name}: the section differs from comment.md");
     }
 }

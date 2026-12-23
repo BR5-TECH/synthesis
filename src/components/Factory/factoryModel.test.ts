@@ -107,6 +107,15 @@ describe("factoryModel", () => {
     expect(steps[0].warn).toBe(false);
   });
 
+  it("FRG-FR-KQVD: specifications with no HLD line make a muted line with no warning tone, and none under a component", () => {
+    const step = (paths: string[], component: string | null) =>
+      hldSteps(factoryState(), hldIndex(), { ...NO_GAPS, offHldSpecifications: paths }, component)[0];
+    expect(step(["a.md", "b.md"], null)).toMatchObject({ waiting: null, note: "2 specs not in the HLD", warn: false });
+    expect(step(["a.md"], null).note).toBe("1 spec not in the HLD");
+    expect(step([], null).note).toBeUndefined();
+    expect(step(["a.md"], "desktop").note).toBeUndefined();
+  });
+
   it("FRG-FR-NNAN: a changed feature alone takes the warning tone", () => {
     const steps = hldSteps(factoryState(), hldIndex(), { ...gaps(), unplanned: [] }, null);
     expect(steps[0]).toMatchObject({ waiting: "1 changed", warn: true });

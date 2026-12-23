@@ -98,6 +98,7 @@
   text-transform: uppercase; letter-spacing: var(--ls-caps);
 }
 .hld-outline__features { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 1px; }
+.hld-outline__off-hld { margin-top: var(--sp-3); }
 .hld-outline__foot {
   flex: none; display: flex; flex-direction: column; gap: var(--sp-2);
   padding: var(--sp-3); border-top: 1px solid var(--border-1);

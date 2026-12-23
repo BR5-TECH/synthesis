@@ -67,6 +67,11 @@ fn the_gaps_name_both_directions() {
     assert_eq!(found.specifications, [paths("A-1", &["a.md"]), paths("A-2", &["a.md", "b.md"])]);
     assert_eq!(found.off_hld_specifications, ["old.md"]);
     assert_eq!(found.unknown_specification_citations, [paths("Z-9", &["b.md"])]);
+    // HLI-FR-OQWN: with no citation, the project does not use the HLD line.
+    let plan = PlanView { document: &doc, states: &states };
+    let unused = [link("ci.md", Some(&[])), link("old.md", None)];
+    let found = gaps(&index, &plan, &PlanFacts, &unused);
+    assert!(found.off_hld_specifications.is_empty());
 }
 
 // HLI-FR-WOLK, HLI-FR-SQWE, HLI-FR-LDDU: the links come from the files that the

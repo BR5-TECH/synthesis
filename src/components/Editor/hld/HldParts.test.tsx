@@ -56,6 +56,8 @@ function hldEditor(over: Partial<HldEditor> = {}): HldEditor {
     planner: "planner",
     architect: "architect",
     decompose: vi.fn(),
+    analyzeGaps: vi.fn(),
+    openSpecification: vi.fn(),
     chipNote: () => null,
     ...over,
   };
@@ -164,7 +166,7 @@ describe("HLD outline", () => {
     expect(outline()).toHaveTextContent("0 features are not planned");
   });
 
-  it("HLE-FR-MJHZ, HLE-FR-RKBB: the footer holds the legend, the count of the unplanned features, and Decompose with the planner", async () => {
+  it("HLE-FR-MJHZ, HLE-FR-RKBB, HLE-FR-UDGS: the footer holds the legend, the count of the unplanned features, Decompose, and Analyze gaps", async () => {
     const hld = hldEditor();
     render(<HldDocumentLayout hld={hld}>doc</HldDocumentLayout>);
     expect(outline()).toHaveTextContent("planned");
@@ -172,6 +174,25 @@ describe("HLD outline", () => {
     expect(outline()).toHaveTextContent("1 feature is not planned");
     await userEvent.click(screen.getByRole("button", { name: "Decompose with @planner…" }));
     expect(hld.decompose).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "Analyze gaps with @planner…" }));
+    expect(hld.analyzeGaps).toHaveBeenCalledTimes(1);
+  });
+
+  it("HLE-FR-JWKE, HLE-FR-BNYR: the specifications with no HLD line are one closed group that the Gaps filter keeps; a row opens its file", async () => {
+    const base = hldEditor({ gapsOnly: true });
+    const withSpecs = { ...gaps(), offHldSpecifications: ["specs/ui/TRM-terminals.md", "specs/core/PLG-plugins.md"] };
+    const { rerender } = render(<HldDocumentLayout hld={{ ...base, gaps: load(withSpecs) }}>doc</HldDocumentLayout>);
+    const head = screen.getByRole("button", { name: /Not in the HLD/ });
+    expect(head).toHaveAttribute("aria-expanded", "false");
+    expect(head).toHaveTextContent("Not in the HLD2");
+    expect(screen.queryByText("TRM-terminals.md")).toBeNull();
+    await userEvent.click(head);
+    const row = screen.getByRole("button", { name: "TRM-terminals.md" });
+    expect(row).toHaveAttribute("title", "specs/ui/TRM-terminals.md");
+    await userEvent.click(row);
+    expect(base.openSpecification).toHaveBeenCalledWith("specs/ui/TRM-terminals.md");
+    rerender(<HldDocumentLayout hld={base}>doc</HldDocumentLayout>);
+    expect(screen.queryByTestId("hld-off-hld")).toBeNull();
   });
 
   it("HLE-FR-WLMF: the toolbar control hides and shows the outline", async () => {

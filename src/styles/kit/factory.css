@@ -61,7 +61,7 @@
   max-width: 100%; overflow-wrap: anywhere;
 }
 .fac-step__count { font-size: var(--fs-ui-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
-.fac-step__waiting {
+.fac-step__waiting, .fac-step__note {
   font-size: var(--fs-ui-sm); color: var(--fg-3);
   min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }

@@ -1,6 +1,6 @@
 /**
  * The HLD line of the Factory region (`FRG-factory-region.md` FRG-FR-LYUU,
- * FRG-FR-LJNN, FRG-FR-NNAN, FRG-FR-SMQR): six steps from the HLD to merged
+ * FRG-FR-LJNN, FRG-FR-NNAN, FRG-FR-KQVD, FRG-FR-SMQR): six steps from the HLD to merged
  * work, joined by connectors. Each step opens its place.
  */
 import type { HldStep } from "./factoryModel";
@@ -35,6 +35,7 @@ export function HldLine({ steps, onActivate, error, loading }: Props) {
               <span className="fac-step__label">{step.label}</span>
               <span className="fac-step__count">{loading ? "–" : step.count}</span>
               {step.waiting && <span className="fac-step__waiting">{step.waiting}</span>}
+              {step.note && <span className="fac-step__note">{step.note}</span>}
             </button>
           </li>
         ))}

@@ -1,9 +1,11 @@
 /**
  * The HLD outline of an HLD file (`HLE-hld-editor.md` HLE-FR-WXMB through
- * HLE-FR-MJHZ, HLE-FR-ESMW, HLE-FR-UTAO, HLE-FR-MKCV, HLE-FR-NKEA): the
+ * HLE-FR-MJHZ, HLE-FR-ESMW, HLE-FR-UTAO, HLE-FR-MKCV, HLE-FR-NKEA,
+ * HLE-FR-UDGS, HLE-FR-JWKE, HLE-FR-BNYR): the
  * capabilities and features of the file, or the HLD tree where the project has
  * several HLD files, with the state dots, the gap and hunk badges, the Gaps
- * filter, and the Decompose action.
+ * filter, the specifications that are not in the HLD, and the Decompose and
+ * Analyze gaps actions.
  */
 import { useState } from "react";
 
@@ -112,6 +114,35 @@ function TreeNode({ hld, file }: { hld: HldEditor; file: HldFile }) {
   );
 }
 
+/** HLE-FR-JWKE: the specifications with no HLD line, in one closed group. */
+function OffHldSpecifications({ hld }: { hld: HldEditor }) {
+  const [open, setOpen] = useState(false);
+  const paths = hld.gaps.data?.offHldSpecifications ?? [];
+  if (paths.length === 0) return null;
+  return (
+    <section className="hld-outline__off-hld" data-testid="hld-off-hld">
+      <button type="button" className="hld-tree__head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="hld-tree__caret" aria-hidden="true">
+          {open ? "▾" : "▸"}
+        </span>
+        <span className="hld-tree__name">Not in the HLD</span>
+        <span className="hld-tree__count">{paths.length}</span>
+      </button>
+      {open && (
+        <ul className="hld-outline__features" aria-label="Specifications that are not in the HLD">
+          {paths.map((path) => (
+            <li key={path} className="hld-feature">
+              <button type="button" className="hld-feature__main" title={path} onClick={() => hld.openSpecification(path)}>
+                <span className="hld-feature__title">{fileName(path)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function HldOutline({ hld }: { hld: HldEditor }) {
   const files = hld.index.files;
   const unplanned = unplannedCount(hld.gaps.data);
@@ -138,6 +169,7 @@ export function HldOutline({ hld }: { hld: HldEditor }) {
         ) : (
           <FileFeatures hld={hld} file={hld.file} />
         )}
+        <OffHldSpecifications hld={hld} />
       </div>
       <div className="hld-outline__foot">
         <p className="hld-outline__legend">
@@ -150,6 +182,10 @@ export function HldOutline({ hld }: { hld: HldEditor }) {
         <button type="button" className="btn btn--primary btn--sm hld-outline__decompose" onClick={hld.decompose}>
           <Icon.Boxes size={12} />
           Decompose with @{hld.planner ?? "planner"}…
+        </button>
+        <button type="button" className="btn btn--sm hld-outline__decompose" onClick={hld.analyzeGaps}>
+          <Icon.Search size={12} />
+          Analyze gaps with @{hld.planner ?? "planner"}…
         </button>
       </div>
     </aside>

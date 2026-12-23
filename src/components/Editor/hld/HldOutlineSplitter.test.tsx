@@ -43,6 +43,8 @@ function hldEditor(over: Partial<HldEditor> = {}): HldEditor {
     planner: "planner",
     architect: "architect",
     decompose: vi.fn(),
+    analyzeGaps: vi.fn(),
+    openSpecification: vi.fn(),
     chipNote: () => null,
     ...over,
   };

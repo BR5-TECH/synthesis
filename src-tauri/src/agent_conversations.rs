@@ -167,6 +167,8 @@ pub use progress_update::*;
 use prose_tool_calls::*;
 use slots::*;
 pub(crate) use sub_agent::is_read_only_tool;
+#[cfg(test)]
+pub(crate) use sub_agent::RESULT_MAX_CHARS as SUB_AGENT_RESULT_CHARS;
 pub use sub_agent::SUB_AGENT_PROMPT_TEMPLATE;
 use sub_agent::*;
 use tool_server::*;

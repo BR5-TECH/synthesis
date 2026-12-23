@@ -72,6 +72,7 @@ pub fn hld<R: Runtime>(
     );
     let gap = GapFact {
         unplanned: found.unplanned,
+        off_hld_specifications: found.off_hld_specifications.len(),
         changed: found.changed_since_planned.into_iter().map(|c| c.feature_id).collect(),
     };
     let hunks = index

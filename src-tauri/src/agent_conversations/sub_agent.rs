@@ -15,7 +15,7 @@ pub const SUB_AGENT_PROMPT_TEMPLATE: &str = include_str!("../../../resources/pro
 pub(super) const MAX_SUB_AGENT_MODEL_CALLS: usize = 12;
 
 /// DLG-FR-APWG: the longest result, in characters.
-pub(super) const RESULT_MAX_CHARS: usize = 6000;
+pub(crate) const RESULT_MAX_CHARS: usize = 6000;
 const CUT_LINE: &str = "\n[The result was cut at 6000 characters.]";
 
 /// DLG-FR-WRDE, DLG-FR-LTNE: the only tools, besides MCP tools, that a

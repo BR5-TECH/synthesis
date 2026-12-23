@@ -22,11 +22,32 @@ fn a_launch_gets_the_full_set_or_the_read_set() {
     }
     assert!(read.call(CREATE_TOOL, json!({ "title": "a", "body": "" })).is_none());
     assert!(full.call("read_pull_request_comments", json!({})).is_none());
-    let titled = |tools| match answer(tools, GET_TOOL, json!({})) {
-        ToolAnswer::Data(data) => data.get("title").is_some(),
+    // Every field of the answer is named, so no free text can join it unseen.
+    let fields = |tools| match answer(tools, GET_TOOL, json!({})) {
+        ToolAnswer::Data(data) => data.as_object().unwrap().keys().cloned().collect::<Vec<_>>(),
         ToolAnswer::Refused(text) => panic!("refused: {text}"),
     };
-    assert!(titled(&full) && !titled(&read));
+    let mut state = vec![
+        "acting_as",
+        "base",
+        "checks",
+        "draft",
+        "head",
+        "head_commit",
+        "mergeable",
+        "number",
+        "reviews",
+        "state",
+        "title",
+        "url",
+    ];
+    let sorted = |mut found: Vec<String>| {
+        found.sort();
+        found
+    };
+    assert_eq!(sorted(fields(&full)), state);
+    state.retain(|field| *field != "title");
+    assert_eq!(sorted(fields(&read)), state);
     assert!(world.changes().is_empty());
 }
 
@@ -141,7 +162,8 @@ fn writes_run_in_order_and_to_their_end() {
     // PRT-FR-QWIU: a read does not wait for the write that is held. It reads a pull
     // request that is not there, so the order of the reads below stays the one of
     // the writes.
-    assert!(matches!(answer(&tools, GET_TOOL, json!({ "number": 99 })), ToolAnswer::Refused(_)));
+    let read = answer(&tools, GET_TOOL, json!({ "number": 99 }));
+    assert!(matches!(read, ToolAnswer::Refused(text) if text.contains("no pull request")));
     // The end of a turn drops the tools while the writes still wait.
     drop(tools);
     open.send(()).unwrap();

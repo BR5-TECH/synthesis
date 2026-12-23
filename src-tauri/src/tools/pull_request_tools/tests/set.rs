@@ -6,10 +6,10 @@ fn names(tools: &PullRequestTools) -> Vec<String> {
     tools.definitions().iter().map(|d| d["name"].as_str().unwrap().to_string()).collect()
 }
 
-// PRT-FR-KPBF, PRT-FR-JWFL: the full set and the read set, and a tool outside
-// the set is not served.
+// PRT-FR-KPBF, PRT-FR-JWFL, AWK-FR-QRUZ: the full set, the read set and the
+// state set, and a tool outside the set is not served.
 #[test]
-fn a_launch_gets_the_full_set_or_the_read_set() {
+fn a_launch_gets_the_set_of_its_access() {
     let world = world();
     let full = tools_with(&world, binding(Access::Full));
     let read = tools_with(&world, binding(Access::Read));
@@ -20,6 +20,9 @@ fn a_launch_gets_the_full_set_or_the_read_set() {
         assert_eq!(read.serves(&name), names(&read).contains(&name), "{name}");
     }
     assert!(read.call(CREATE_TOOL, json!({ "title": "a", "body": "" })).is_none());
+    let state = tools_with(&world, binding(Access::State));
+    assert_eq!(names(&state), [GET_TOOL]);
+    assert!(state.call(COMMENTS_TOOL, json!({})).is_none());
     assert!(world.changes().is_empty());
 }
 

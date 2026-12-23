@@ -60,6 +60,11 @@ fn a_direct_run_and_a_pull_run_have_their_own_branch() {
     ] {
         assert_eq!(binding_for(&fx.app, &pull, kind).unwrap().access, access);
     }
+    // AWK-FR-VFLD: no turn of an attempt reads a comment or writes.
+    pull.assist.get_or_insert_default().attempt = Some(Default::default());
+    for kind in [TurnKind::Work, TurnKind::MergeWork, TurnKind::Review, TurnKind::MergeReview] {
+        assert_eq!(binding_for(&fx.app, &pull, kind).unwrap().access, Access::State);
+    }
 }
 
 // GXD-FR-WOVQ: a run whose branch cannot be read carries no desk.

@@ -20,10 +20,11 @@ const WAIT_WORDS: Record<AssistWaitReason, string> = {
   agent_fixing_check: "agent fixing a failed check",
   agent_fixing_conflict: "agent resolving a merge conflict",
   agent_updating_branch: "agent updating the branch",
-  agent_fixing_review: "agent addressing the review",
   check_failed: "a check failed",
   has_conflict: "the pull request has a merge conflict",
   changes_requested: "a reviewer asks for changes",
+  check_needs_author: "a check was cancelled or needs your approval",
+  checks_unreadable: "GitHub does not let the token read the checks",
   waits_for_checks: "waits for checks",
   waits_for_review: "waits for review",
   waits_for_merge: "waits for the merge",
@@ -36,13 +37,13 @@ const ACTION_WORDS: Record<AssistActionKind, string> = {
   no_change: "the agent changed nothing",
   author_pushed: "you pushed to the branch",
   stopped: "assistance stopped",
+  postponed: "GitHub did not answer, so the attempt starts later",
 };
 
 const TRIGGER_WORDS: Record<AssistTriggerKind, string> = {
   failed_check: "a failed check",
   conflict: "a merge conflict",
   base_moved: "a moved target branch",
-  changes_requested: "a review that asks for changes",
 };
 
 const REST_HEADLINES: Record<AssistRestReason, string> = {

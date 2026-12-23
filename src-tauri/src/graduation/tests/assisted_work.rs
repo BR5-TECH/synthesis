@@ -3,10 +3,9 @@
 
 use super::pull_request_support::*;
 use super::*;
-use crate::graduation::pull_request_end::gateway::MaintenanceTexts;
 use crate::graduation::{
-    AssistActionKind, AssistMode, AssistWaitReason, FailedCheck, MaintenanceReview,
-    PullRequestState, RequestedChange, REST_ASSIST_ATTEMPT_LIMIT, REST_ASSIST_REPEATED_FAILURE,
+    AssistActionKind, AssistMode, AssistTrigger, AssistTriggerKind, AssistWaitReason, FailedCheck,
+    PullRequestState, REST_ASSIST_ATTEMPT_LIMIT, REST_ASSIST_REPEATED_FAILURE,
     REST_ASSIST_STREAM_DIRTY,
 };
 use crate::project_settings::ProjectConfig;
@@ -119,17 +118,14 @@ fn move_target(w: &Waiting, path: &str, content: &str) {
 // is reviewed, pushes a commit that holds the remote head, and waits again.
 #[test]
 fn each_trigger_gives_one_attempt_that_pushes_and_waits() {
-    for case in ["failed_check", "conflict", "base_moved", "changes_requested"] {
+    for case in ["failed_check", "conflict", "base_moved"] {
         let w = Waiting::new();
         let old = w.head();
         let mut work = Turn::work().writing(WORK_FILE, "2\n");
         match case {
             "failed_check" => {
                 w.fail_check("ci");
-                *w.remote.texts.lock().unwrap() = Ok(MaintenanceTexts {
-                    logs: vec!["assertion failed".to_string()],
-                    ..Default::default()
-                });
+                *w.remote.logs.lock().unwrap() = Ok(vec!["assertion failed".to_string()]);
             }
             "conflict" => {
                 move_target(&w, WORK_FILE, "theirs\n");
@@ -138,21 +134,10 @@ fn each_trigger_gives_one_attempt_that_pushes_and_waits() {
                 read.behind = true;
                 work = Turn::work().writing(WORK_FILE, "both\n");
             }
-            "base_moved" => {
+            _ => {
                 move_target(&w, "src/other.ts", "1\n");
                 w.remote.watch.lock().unwrap().behind = true;
                 work = Turn::work();
-            }
-            _ => {
-                w.remote.watch.lock().unwrap().requested_changes =
-                    vec![RequestedChange { review_id: 7, author: "kim".to_string() }];
-                *w.remote.texts.lock().unwrap() = Ok(MaintenanceTexts {
-                    reviews: vec![MaintenanceReview {
-                        author: "kim".to_string(),
-                        body: "Rename it.".to_string(),
-                    }],
-                    ..Default::default()
-                });
             }
         }
 
@@ -188,11 +173,10 @@ fn each_trigger_gives_one_attempt_that_pushes_and_waits() {
         if case == "failed_check" {
             assert_eq!(input["failed_checks"][0]["log_excerpt"], "assertion failed");
         }
-        if case == "changes_requested" {
-            assert_eq!(input["reviews"][0]["body"], "Rename it.");
+        for turn in &seen {
+            let desk = turn.pull_requests.as_ref().expect("the pull request desk");
+            assert_eq!(desk.access, crate::tools::pull_request_tools::Access::State, "{case}");
         }
-        let desk = seen[0].pull_requests.as_ref().expect("the pull request desk");
-        assert_eq!(desk.access, crate::tools::pull_request_tools::Access::Read, "{case}");
     }
 }
 
@@ -265,6 +249,9 @@ fn a_read_that_asks_for_no_work_starts_no_agent() {
         read.blocked = true;
     }
     assert_eq!(reason(&idle(w.watch())), Some(AssistWaitReason::WaitsForReview));
+    // AWK-FR-QRUZ: a review that requests changes is shown, and starts nothing.
+    w.remote.watch.lock().unwrap().changes_requested = true;
+    assert_eq!(reason(&idle(w.watch())), Some(AssistWaitReason::ChangesRequested));
 
     w.fail_check("ci");
     settings(&w.fx, false, 3);
@@ -443,6 +430,129 @@ fn a_merged_or_closed_pull_request_completes_the_run() {
     }
 }
 
+// AWK-FR-BKVP: a preparation that GitHub does not answer lets the run wait, and
+// counts no attempt. The third in a row blocks the run.
+#[test]
+fn a_github_that_does_not_answer_postpones_the_attempt() {
+    let w = Waiting::new();
+    w.fail_check("ci");
+    let down = ["github_rate_limited: 2030-01-01T00:00:00Z", "github_unreachable"];
+    for error in down {
+        *w.remote.logs.lock().unwrap() = Err(error.to_string());
+        assert_eq!(w.watch().state, GraduationRunState::Queued, "{error}: a later read starts it");
+        let (run, dispatch) = w.attempt(Vec::new());
+        assert_eq!(run.state, GraduationRunState::Waiting, "{error}");
+        assert_eq!((attempts(&run), last_action(&run)), (0, Some(AssistActionKind::Postponed)));
+        assert!(run.attempt().is_none() && dispatch.seen().is_empty(), "{error}");
+        assert_eq!(w.worktree_status(), 0, "{error}");
+    }
+    w.watch();
+    let (blocked, _) = w.attempt(Vec::new());
+    assert_eq!(blocked.state, GraduationRunState::Blocked);
+
+    *w.remote.logs.lock().unwrap() = Ok(Vec::new());
+    w.fx.continue_run(&blocked);
+    let (done, _) = w.attempt(vec![Turn::work().writing(WORK_FILE, "2\n"), Turn::ready()]);
+    assert_eq!(last_action(&done), Some(AssistActionKind::Pushed));
+    assert_eq!((attempts(&done), done.assist.as_ref().map(|a| a.postponed)), (1, Some(0)));
+}
+
+// AWK-FR-EDVC, RPR-FR-SRXY: the attempt merges the base that the pull request has
+// now, and the target that the run recorded stays.
+#[test]
+fn an_attempt_merges_the_present_base_of_the_pull_request() {
+    let w = Waiting::new();
+    let release = {
+        let repo = w.fx.repo();
+        let head = repo.head().unwrap().peel_to_commit().unwrap();
+        let mut tree = repo.treebuilder(Some(&head.tree().unwrap())).unwrap();
+        tree.insert("release.txt", repo.blob(b"r\n").unwrap(), 0o100644).unwrap();
+        let tree = repo.find_tree(tree.write().unwrap()).unwrap();
+        let signature = repo.signature().unwrap();
+        let id = repo
+            .commit(Some("refs/heads/release"), &signature, &signature, "R", &tree, &[&head])
+            .unwrap();
+        id.to_string()
+    };
+    {
+        let mut read = w.remote.watch.lock().unwrap();
+        read.behind = true;
+        read.target_branch = "release".to_string();
+    }
+    w.watch();
+
+    let (done, dispatch) = w.attempt(vec![Turn::work(), Turn::ready()]);
+
+    assert_eq!(last_action(&done), Some(AssistActionKind::Pushed));
+    assert!(holds(&w, &w.head(), &release));
+    assert_eq!(dispatch.seen()[0].input["maintenance"]["target_branch"], "release");
+    assert_eq!(done.target_branch, w.run.target_branch);
+}
+
+// AWK-FR-GVMY: an application that stopped between the commit and the push makes
+// no second merge commit, and pushes the one that stands.
+#[test]
+fn a_commit_that_stands_is_pushed_and_not_made_again() {
+    let w = Waiting::new();
+    let old = w.head();
+    move_target(&w, "src/other.ts", "1\n");
+    w.remote.watch.lock().unwrap().behind = true;
+    w.watch();
+    let stored = Arc::new(Mutex::new(None));
+    let (app, id, keep) = (w.fx.app.clone(), w.run.id.clone(), stored.clone());
+    w.remote.during(PUSH, move || {
+        *keep.lock().unwrap() = crate::graduation::load_run(&app, &id).ok();
+    });
+    w.attempt(vec![Turn::work(), Turn::ready()]);
+    let made = w.head();
+    assert_ne!(made, old);
+
+    // The record and the remote as they were when the application stopped.
+    let mut run = stored.lock().unwrap().take().expect("the record of the push");
+    assert!(run.attempt().is_some());
+    run.state = GraduationRunState::Queued;
+    crate::graduation::save_run(&w.fx.app, &mut run).expect("saved");
+    w.remote.set_head(&w.stream.branch, &old);
+    let (done, _) = w.attempt(vec![Turn::work(), Turn::ready()]);
+
+    assert_eq!(last_action(&done), Some(AssistActionKind::Pushed));
+    assert_eq!(w.head(), made, "the same commit");
+}
+
+// AWK-FR-QRUZ: a record of an earlier build still loads, without the text of its
+// reviews, and an attempt that a review started ends with no turn.
+#[test]
+fn an_attempt_that_a_review_started_ends() {
+    let old = serde_json::json!({
+        "waitReason": "agent_fixing_review",
+        "read": { "requestedChanges": [{ "reviewId": 7, "author": "kim" }] },
+        "attempt": {
+            "triggers": [{ "kind": "changes_requested", "key": "review:7" }],
+            "context": { "triggers": ["changes_requested"], "target_branch": "main",
+                         "target_tip": "t", "reviews": [{ "author": "kim", "body": "Run it." }] },
+        },
+    });
+    let old: crate::graduation::RunAssist = serde_json::from_value(old).expect("it loads");
+    assert_eq!(old.wait_reason, Some(AssistWaitReason::ChangesRequested));
+    assert!(!serde_json::to_string(&old).unwrap().contains("Run it."));
+
+    let w = Waiting::new();
+    w.fail_check("ci");
+    let mut run = w.watch();
+    let attempt = run.assist.as_mut().and_then(|a| a.attempt.as_mut()).expect("an attempt");
+    let kind = AssistTriggerKind::ChangesRequested;
+    attempt.triggers.push(AssistTrigger { kind, key: "review:7".to_string() });
+    crate::graduation::save_run(&w.fx.app, &mut run).expect("saved");
+
+    let (ended, dispatch) = w.attempt(vec![Turn::work(), Turn::ready()]);
+
+    assert_eq!(ended.state, GraduationRunState::Waiting);
+    assert!(ended.attempt().is_none() && dispatch.seen().is_empty());
+    assert!(!ended.assist.as_ref().is_some_and(|a| a.stopped));
+    let again = w.watch();
+    assert_eq!(again.state, GraduationRunState::Queued, "the failed check starts its own");
+}
+
 // AWK-FR-HWSB: a preparation that fails blocks the run with a clean working
 // copy, and Continue prepares again without a new attempt.
 #[test]
@@ -450,7 +560,7 @@ fn a_failed_preparation_blocks_the_run_and_continue_repeats_it() {
     let w = Waiting::new();
     move_target(&w, "src/other.ts", "1\n");
     w.remote.watch.lock().unwrap().behind = true;
-    *w.remote.texts.lock().unwrap() = Err("network_unreachable".to_string());
+    *w.remote.logs.lock().unwrap() = Err("network_unreachable".to_string());
     w.watch();
 
     let (blocked, _) = w.attempt(Vec::new());
@@ -459,7 +569,7 @@ fn a_failed_preparation_blocks_the_run_and_continue_repeats_it() {
     assert_eq!(blocked.blocker.as_ref().map(|b| b.code.as_str()), Some("assist_prepare_failed"));
     assert_eq!(w.worktree_status(), 0);
 
-    *w.remote.texts.lock().unwrap() = Ok(Default::default());
+    *w.remote.logs.lock().unwrap() = Ok(Default::default());
     w.fx.continue_run(&blocked);
     let (done, _) = w.attempt(vec![Turn::work(), Turn::ready()]);
     assert_eq!(done.state, GraduationRunState::Waiting);
@@ -529,7 +639,7 @@ fn an_attempt_writes_nothing_on_another_branch() {
         match when {
             "before" => check_out(&worktree, other.as_deref()),
             "in the read" => {
-                w.remote.during("texts", move || check_out(&worktree, other.as_deref()))
+                w.remote.during("logs", move || check_out(&worktree, other.as_deref()))
             }
             _ => work = work.doing(move || switch_head(&worktree, other.as_deref())),
         }
@@ -601,14 +711,14 @@ fn a_cut_preparation_is_restored_one_time() {
     w.watch();
     cut_preparation(&w);
     std::fs::write(w.stream.worktree().join("half.txt"), "half\n").unwrap();
-    *w.remote.texts.lock().unwrap() = Err("network_unreachable".to_string());
+    *w.remote.logs.lock().unwrap() = Err("network_unreachable".to_string());
     let (blocked, _) = w.attempt(Vec::new());
     assert_eq!(blocked.state, GraduationRunState::Blocked);
     assert_eq!(w.worktree_status(), 0);
 
     let mine = w.stream.worktree().join("notes.txt");
     std::fs::write(&mine, "mine\n").unwrap();
-    *w.remote.texts.lock().unwrap() = Ok(Default::default());
+    *w.remote.logs.lock().unwrap() = Ok(Default::default());
     w.fx.continue_run(&blocked);
     let (rested, _) = w.attempt(Vec::new());
 
@@ -620,13 +730,13 @@ fn a_cut_preparation_is_restored_one_time() {
 // GitHub or pushes holds. The loop writes nothing over it.
 #[test]
 fn a_stop_holds_against_the_preparation_and_the_push() {
-    for (call, fails) in [("texts", false), ("texts", true), (PUSH, false)] {
+    for (call, fails) in [("logs", false), ("logs", true), (PUSH, false)] {
         let w = Waiting::new();
         move_target(&w, "src/other.ts", "1\n");
         w.remote.watch.lock().unwrap().behind = true;
         w.watch();
         if fails {
-            *w.remote.texts.lock().unwrap() = Err("network_unreachable".to_string());
+            *w.remote.logs.lock().unwrap() = Err("network_unreachable".to_string());
         }
         let (app, id) = (w.fx.app.clone(), w.run.id.clone());
         w.remote.during(call, move || {
@@ -639,7 +749,7 @@ fn a_stop_holds_against_the_preparation_and_the_push() {
         assert!(run.assist.as_ref().is_some_and(|a| a.stopped), "{call} {fails}");
         assert!(run.attempt().is_none(), "{call} {fails}");
         assert_eq!(w.worktree_status(), 0, "{call} {fails}");
-        if call == "texts" {
+        if call == "logs" {
             assert!(dispatch.seen().is_empty(), "no turn starts");
         }
     }

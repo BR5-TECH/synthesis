@@ -158,3 +158,31 @@ fn a_bad_rework_is_refused() {
         assert_eq!(refused(f.rows(rows)).code, code, "{name}");
     }
 }
+
+// PPT-FR-NSTR: in a discussion of a feature, a `new_change` row with no
+// `parent_issue` records the feature of the discussion.
+#[test]
+fn a_new_change_in_a_discussion_of_a_feature_belongs_to_it() {
+    use crate::comments::{DiscussionTarget, FactorySurface};
+    let f = Fixture::new();
+    for surface in [FactorySurface::Feature, FactorySurface::ChangeRequest] {
+        let target = DiscussionTarget::Factory { surface, subject: Some("issue-2".into()) };
+        let thread = crate::comments::open_discussion_unchecked(
+            &f.plan.store(),
+            &target,
+            None,
+            "@planner plan it".into(),
+            Vec::new(),
+            &Participant::synthesis(),
+            "2026-01-01T00:00:00Z",
+        )
+        .unwrap();
+        let origin = crate::agent_conversations::ConversationOrigin::of(&thread);
+        let id = origin.discussion_id().to_string();
+        run(&f.tool_for(origin), json!({ "rationale": RATIONALE, "rows": [draft("a")] })).unwrap();
+        let proposals = crate::map_plan::proposals_in(&f.plan.store(), &id);
+        let RowFields::NewDraft(fields) = &proposals[0].rows[0].fields else { panic!("a draft") };
+        let item = fields.item.clone().unwrap();
+        assert_eq!((item.id.as_str(), item.kind.as_deref()), ("issue-2", Some("feature")));
+    }
+}

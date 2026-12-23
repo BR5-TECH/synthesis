@@ -153,7 +153,7 @@ RowChange { field: "title" | "body" | "type" | "milestone" | "parent" | "labels"
 // A modify_milestone row changes title, description, due, and state. `state` has `before` and `after` of `open` or `closed`.
 CreateMilestoneFields { title, description?, due?, release? }
 ModifyMilestoneFields { number, title, baseUpdatedAt, openIssues, closedIssues, changes: RowChange[] }
-NewDraftFields { name, body, item?, after?: OrderRef[] }   // item: { id, name } of the plan item that the change is a change request of (PPT-FR-JCPZ)
+NewDraftFields { name, body, item?, after?: OrderRef[] }   // item: { id, name, kind } of the plan item that the change is a change request of (PPT-FR-JCPZ); kind: "feature" | "task" | "defect", absent in an older row
 ModifyDraftFields { draftId, name, item, changes: RowChange[] }   // the fields "name", "body", and "after" (OrderRef[])
 DropDraftFields { draftId, name, item }
 OrderRef = { row: key } | { draft: id, name } | { item: id, name }

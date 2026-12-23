@@ -47,8 +47,14 @@ pub struct CreateTasks<'a> {
     pub approve: bool,
 }
 
-/// A failure of one step, with the change request that it is about.
-type StepError = (FactoryError, Option<String>);
+/// A failure of one step, with the change request that it is about. Boxed, so
+/// the steps return a small value.
+type StepError = Box<(FactoryError, Option<String>)>;
+
+/// A failure that is about no one change request.
+fn step(error: FactoryError) -> StepError {
+    Box::new((error, None))
+}
 
 fn unknown_draft() -> FactoryError {
     FactoryError::new(ERR_UNKNOWN_DRAFT, "This draft is not a change request of this feature.")
@@ -163,14 +169,14 @@ struct Action<'a, R: Runtime> {
 
 impl<R: Runtime> Action<'_, R> {
     fn snapshot(&self) -> Result<Snapshot, StepError> {
-        Snapshot::take(self.app, self.effects).map_err(|e| (e, None))
+        Snapshot::take(self.app, self.effects).map_err(step)
     }
 
     /// FOR-FR-EWIO, FOR-FR-JWAH: the task of the change request at `at` on
     /// GitHub, and then its draft link.
     fn create_on_github(&mut self, at: usize, hld: &[String]) -> Result<(), StepError> {
         let draft_id = self.set[at].draft_id.clone();
-        let fail = |e: FactoryError| (e, Some(draft_id.clone()));
+        let fail = |e: FactoryError| StepError::new((e, Some(draft_id.clone())));
         if self.set[at].item_id.is_none() {
             let root = self.snapshot()?.root;
             let prompt = crate::drafts::read_draft_prompt(&root, &draft_id)
@@ -261,7 +267,7 @@ impl<R: Runtime> Action<'_, R> {
         let mut set = self.set.clone();
         for change in set.iter_mut().filter(|u| u.item_id.is_none()) {
             let prompt = crate::drafts::read_draft_prompt(&snapshot.root, &change.draft_id)
-                .map_err(|_| (unknown_draft(), Some(change.draft_id.clone())))?;
+                .map_err(|_| StepError::new((unknown_draft(), Some(change.draft_id.clone()))))?;
             let id = crate::map_plan::flow_rows::new_item_id(&plan.document, Kind::Task);
             let description = crate::map_plan::flow_rows::first_paragraph(&prompt.content);
             plan.document.items.push(Item {
@@ -281,11 +287,11 @@ impl<R: Runtime> Action<'_, R> {
             change.item_id = Some(id);
         }
         let steps = missing_edges(&set, &plan);
-        let after = apply_change(&plan.document, &steps).map_err(|e| (e, None))?;
+        let after = apply_change(&plan.document, &steps).map_err(step)?;
         if after == snapshot.plan.document {
             return Ok(());
         }
-        write_flow(self.app, flow_id, &after).map_err(|e| (e, None))?;
+        write_flow(self.app, flow_id, &after).map_err(step)?;
         let ids: Vec<(String, Option<String>)> =
             set.iter().map(|u| (u.draft_id.clone(), u.item_id.clone())).collect();
         update(self.home, |state| {
@@ -296,7 +302,7 @@ impl<R: Runtime> Action<'_, R> {
             }
             Ok(())
         })
-        .map_err(|e| (e, None))?;
+        .map_err(step)?;
         self.set = set;
         for (draft_id, _) in &ids {
             crate::synthesis_store::state::share_draft(self.app, draft_id);
@@ -321,10 +327,10 @@ impl<R: Runtime> Action<'_, R> {
                 let plan = self.snapshot()?.plan;
                 let steps = missing_edges(&self.set, &plan);
                 if !steps.is_empty() {
-                    write_change(self.app, &plan, &steps).map_err(|e| (e, None))?;
+                    write_change(self.app, &plan, &steps).map_err(step)?;
                 }
             }
-            PlanSource::None => return Err((FactoryError::unknown_item(), None)),
+            PlanSource::None => return Err(step(FactoryError::unknown_item())),
         }
         let mut status_error = None;
         if approve {
@@ -345,7 +351,7 @@ impl<R: Runtime> Action<'_, R> {
                 }
                 let answer =
                     approve_at_and_mark(self.app, self.buffer, self.effects, &item_id, None)
-                        .map_err(|e| (e, draft_id))?;
+                        .map_err(|e| StepError::new((e, draft_id)))?;
                 status_error = status_error.or(answer.status_error);
             }
         }
@@ -354,7 +360,7 @@ impl<R: Runtime> Action<'_, R> {
             state.unpublished.retain(|u| !done.contains(u.draft_id.as_str()));
             Ok(())
         })
-        .map_err(|e| (e, None))?;
+        .map_err(step)?;
         Ok(status_error)
     }
 }
@@ -408,7 +414,7 @@ pub fn create_feature_tasks_impl<R: Runtime>(
         })?;
         let mut action =
             Action { app, buffer, effects, feature_id: args.feature_id, home: &snapshot.home, set };
-        let outcome = action.run(args.approve);
+        let outcome = action.run(args.approve).map_err(|e| *e);
         let tasks: Vec<FeatureTask> = action
             .set
             .iter()

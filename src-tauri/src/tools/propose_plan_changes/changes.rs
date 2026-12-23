@@ -117,7 +117,7 @@ pub fn build(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<RowFields, Pl
 
 /// PPT-FR-QCTM, PPT-FR-JCPZ: a new change, with the plan item that it is a
 /// change request of. A row that names none takes the feature of the
-/// discussion (MPR-FR-HNNV).
+/// discussion (PPT-FR-NSTR, MPR-FR-HNNV).
 fn new_change(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<NewDraftFields, PlanRefusal> {
     let item = match &row.parent_issue {
         Some(Some(named)) => Some(change_item(named, at, basis)?),

@@ -16,9 +16,10 @@
  * code (`unknown_draft`, `unknown_change`, `not_approvable`), and
  * `?factoryStoriesFlow` serves the stories of a feature from a Flow
  * description (RMP-FR-WOTA). `set_factory_limit` keeps the limits it is given
- * (FRG-FR-DEIV) and refuses as SPL-FR-OPOU says. `publish_change_request`
- * refuses with `publish_unsupported` unless the plan is on GitHub
- * (`?deliveryGithub`); there it creates the task under the feature.
+ * (FRG-FR-DEIV) and refuses as SPL-FR-OPOU says. `create_feature_tasks`
+ * creates the tasks under the feature with `?deliveryGithub`, and in the state
+ * alone without it. `?factoryCreatePartial` stops its first call after the
+ * first task. The feature f5 has no change request, for the planning entry.
  */
 
 import { deliveryIsGithub } from "./mock-delivery";
@@ -26,8 +27,11 @@ import { NOT_HANDLED } from "./mock-github-polling";
 import { createGithubTask } from "./mock-github-plan";
 import { T7_LIVE_UNTIL, T7_RESTS, runNoteInboxRows } from "./mock-factory-runs";
 
-/** The names of the drafts of `mock-core.ts` that a change request can publish. */
-const DRAFT_NAMES: Record<string, string> = { "d-2": "Comments export" };
+/** The names of the drafts of `mock-core.ts` that are change requests with no task. */
+const DRAFT_NAMES: Record<string, string> = { "d-1": "NAW-new-artifact", "d-2": "Comments export" };
+
+/** `?factoryCreatePartial`: whether the first call of `create_feature_tasks` still stops. */
+let createStops = new URLSearchParams(location.search).has("factoryCreatePartial");
 
 const flag = (name: string) => new URLSearchParams(location.search).has(name);
 
@@ -127,8 +131,11 @@ let state: Item = {
   queueProposals: [
     { id: "qp-1", change: [{ kind: "add_edge", from: "t2", to: "t3" }], agentId: "planner", commentRef: "c-1", planRevision: "rev-1", at: minutesAgo(20) },
   ],
-  // FOR-FR-OBVS: one draft of Card capture that is not a task yet.
-  unpublished: [{ featureId: "f1", draftId: "d-2" }],
+  // FOR-FR-OBVS: two drafts of Card capture that have no task yet, in an order.
+  unpublished: [
+    { featureId: "f1", draftId: "d-2", after: [], itemId: null },
+    { featureId: "f1", draftId: "d-1", after: ["d-2"], itemId: null },
+  ],
   roles: { planning: null, floor: null, reconcile: null, architecture: null },
 };
 
@@ -475,27 +482,38 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       changed();
       return done;
     }
-    case "publish_change_request": {
-      // FOR-FR-NVRM / FOR-FR-EWIO: the draft becomes a new task of the feature, linked to it.
-      const known = state.unpublished.some((u: Item) => u.featureId === a.featureId && u.draftId === a.draftId);
-      if (!known) return Promise.reject({ code: "unknown_draft", message: "Not a change request of this feature." });
-      // FOR-FR-NVRM: only a plan on GitHub takes a published change request; run with `?deliveryGithub`.
-      if (!deliveryIsGithub()) {
-        return Promise.reject({ code: "publish_unsupported", message: "Only a plan on GitHub takes a published change request." });
+    case "create_feature_tasks": {
+      // FOR-FR-NVRM to FOR-FR-FDHE: a task for each change request of the feature, approved last.
+      const set = state.unpublished.filter((u: Item) => u.featureId === a.featureId);
+      if (set.length === 0) return Promise.reject({ code: "nothing_to_create", message: "Nothing to create." });
+      if (a.planRevision !== state.planRevision) return Promise.reject({ code: "stale_plan", message: "The plan changed." });
+      const after = (id: string): string[] => a.order.find((o: Item) => o.draftId === id)?.after ?? [];
+      if (set.some((u: Item) => after(u.draftId).some((id) => after(id).includes(u.draftId)))) {
+        return Promise.reject({ code: "order_cycle", message: "The change requests wait for each other." });
       }
-      // FOR-FR-EWIO: the task is created in the feature, so the plan shows it under the feature.
       const feature = state.items.find((i: Item) => i.itemId === a.featureId);
-      const taskId = createGithubTask(DRAFT_NAMES[a.draftId] ?? a.draftId, a.featureId, "", a.draftId);
-      const task = item(taskId, "task", "not_approved", {
-        approval: "proposed",
-        hld: feature?.hld ?? [],
-        changeRequest: draft(a.draftId),
-      });
-      state.unpublished = state.unpublished.filter((u: Item) => u.draftId !== a.draftId);
-      state.items.push(task);
-      state.order.push(task.itemId);
+      const stop = createStops;
+      createStops = false;
+      for (const u of set) {
+        if (u.itemId) continue;
+        const name = DRAFT_NAMES[u.draftId] ?? u.draftId;
+        u.itemId = deliveryIsGithub() ? createGithubTask(name, a.featureId, "", u.draftId) : `new-${u.draftId}`;
+        state.items.push(item(u.itemId, "task", "not_approved", { approval: "proposed", hld: feature?.hld ?? [], changeRequest: draft(u.draftId) }));
+        state.order.push(u.itemId);
+        if (stop) break;
+      }
+      const tasks = set.map((u: Item) => ({ draftId: u.draftId, itemId: u.itemId }));
+      if (stop) {
+        changed();
+        const error = { code: "github_unreachable", message: "GitHub did not answer.", draftId: null };
+        return { tasks, complete: false, error, statusError: null };
+      }
+      if (a.approve) {
+        for (const id of [a.featureId, ...tasks.map((t: Item) => t.itemId)]) setItem(id, { approval: "approved" });
+      }
+      state.unpublished = state.unpublished.filter((u: Item) => u.featureId !== a.featureId);
       changed();
-      return task;
+      return { tasks, complete: true, error: null, statusError: null };
     }
     case "set_factory_item_profile": {
       // FOR-FR-TFKN: a profile change keeps the approval and adds no marker.

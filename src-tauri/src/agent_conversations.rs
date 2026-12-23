@@ -151,6 +151,8 @@ use citation_markers::strip_reply_citation_markers;
 pub use context_figures::*;
 pub use delegate_tool::DELEGATION_PROMPT_TEMPLATE;
 use delegate_tool::*;
+#[cfg(test)]
+pub(crate) use delegate_tool::{DELEGATE_TOOL_NAME, MAX_TASKS as DELEGATE_MAX_TASKS};
 use delivery::*;
 pub use dispatch::*;
 pub use estimate::*;

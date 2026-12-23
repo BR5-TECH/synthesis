@@ -412,6 +412,7 @@ fn a_closed_project_keeps_its_tools_and_refuses_their_calls() {
     assert!(capabilities["resources"].is_object(), "AME-FR-OLKK");
     let instructions = reply["result"]["instructions"].as_str().unwrap();
     assert!(instructions.contains("`synthesis-factory`"));
+    assert!(instructions.contains("compare the HLD with the specifications"));
     let name = w.h.dir.path().file_name().unwrap().to_str().unwrap();
     assert!(refused.contains(name) && instructions.contains(name));
 }

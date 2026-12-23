@@ -240,7 +240,7 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
         factory_tools::LIST_HLD_FEATURES,
         factory_tools::LIST_SPECIFICATIONS,
         factory_tools::PROPOSE_QUEUE_CHANGE,
-        "delegate_tasks",
+        crate::agent_conversations::DELEGATE_TOOL_NAME,
         plan_issue_read::LIST_NAME,
         plan_issue_read::READ_NAME,
     ];
@@ -307,10 +307,20 @@ fn the_gap_analysis_skill_reads_specifications_as_what_is_built() {
     let text = skill("gap-analysis");
     assert!(text.contains("**A requirement states what is built.**"));
     assert!(text.contains("**Compare the open plan items.**"));
-    assert!(text.contains("Call `delegate_tasks` one time"));
-    assert!(text.contains("do one capability in each turn"));
-    let cut = format!("cut at {} characters", crate::agent_conversations::SUB_AGENT_RESULT_CHARS);
-    assert!(text.contains(&cut), "{cut}");
+    use crate::agent_conversations::{
+        DELEGATE_MAX_TASKS, DELEGATE_TOOL_NAME, SUB_AGENT_RESULT_CHARS,
+    };
+    for part in [
+        format!("Call `{DELEGATE_TOOL_NAME}` with one task for each group"),
+        format!("at most {DELEGATE_MAX_TASKS} tasks"),
+        format!("cut at {SUB_AGENT_RESULT_CHARS} characters"),
+        format!("to read with `{}`", factory_tools::READ_HLD_FEATURE),
+        "the path of each specification to read".to_string(),
+        "the definitions of the statuses".to_string(),
+        "do one capability in each turn".to_string(),
+    ] {
+        assert!(text.contains(&part), "{part}");
+    }
 }
 
 // FDS-FR-QHYG, FDS-FR-PSNM, FDS-FR-OZIK, CVL-FR-VYNF, CVL-FR-PDXW: each
@@ -320,7 +330,7 @@ fn the_gap_analysis_skill_reads_specifications_as_what_is_built() {
 fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
     let (skills, _) = enumerate_builtin();
     let names: BTreeSet<&str> = skills.iter().map(|s| s.name.as_str()).collect();
-    let texts: [(&str, &str, &[&str]); 9] = [
+    let texts: [(&str, &str, &[&str]); 10] = [
         (
             "discuss-artifact.md",
             include_str!("../../../resources/prompts/discuss-artifact.md"),
@@ -360,8 +370,10 @@ fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
         (
             "gap-analysis/references/follow-up.md",
             reference("gap-analysis", "references/follow-up.md"),
-            &["feature-decomposition", "change-requests", "hld-design"],
+            &["feature-decomposition", "change-requests", "hld-design", "roadmap"],
         ),
+        // EXA-FR-VFGQ: the skill for external agents names the gap analysis.
+        ("synthesis-factory/SKILL.md", skill("synthesis-factory"), &["gap-analysis"]),
     ];
     for (file, text, named) in texts {
         for name in named {

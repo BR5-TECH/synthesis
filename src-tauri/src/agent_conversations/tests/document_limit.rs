@@ -439,15 +439,17 @@ fn a_turn_holds_the_context_figures_of_its_latest_call() {
     assert_eq!(reports[0].context.as_ref().unwrap().split.tool_results, 0);
 }
 
+/// A small window that keeps the prompt and the tool definitions below the
+/// compaction budget (CVL-FR-EBJG), with room for a longer prompt. It holds
+/// the plan-work tools of CVL-FR-HDQY and the plan-work section (CVL-FR-NPZB).
+const PROMPT_WINDOW: u64 = 24_000;
+
 // CVL-FR-OPTI: a failed attempt reports nothing.
 #[test]
 fn a_failed_attempt_reports_no_context() {
     let h = window_harness(
         vec![Err(FAIL_UNREACHABLE), Ok(ScriptedReply::answer("Done."))],
-        // The window keeps the tool definitions below the compaction budget
-        // (CVL-FR-EBJG). It holds the plan-work tools of CVL-FR-HDQY and the
-        // plan-work section of the prompt (CVL-FR-NPZB).
-        Some(20_630),
+        Some(PROMPT_WINDOW),
         30,
     );
     let (terminal, _) = run_one(&h, "arch");
@@ -482,7 +484,7 @@ fn a_note_turn_has_no_document_and_the_default_window() {
 // nowhere.
 #[test]
 fn the_context_figures_are_numbers_and_never_reach_disk() {
-    let h = window_harness(vec![Ok(ScriptedReply::answer("Done."))], Some(20_630), 30);
+    let h = window_harness(vec![Ok(ScriptedReply::answer("Done."))], Some(PROMPT_WINDOW), 30);
     let (terminal, _) = run_one(&h, "arch");
     let json = serde_json::to_value(terminal.context.unwrap()).unwrap();
     fn leaves_are_numbers(value: &serde_json::Value) -> bool {

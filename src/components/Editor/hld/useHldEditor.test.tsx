@@ -149,11 +149,13 @@ describe("useHldEditor", () => {
     expect(textarea.selectionStart).toBe(SOURCE.indexOf("- **FA-3"));
   });
 
-  it("HLE-FR-MKCV: a feature of another file opens that file with the feature to select", async () => {
+  it("HLE-FR-MKCV, HLE-FR-BNYR: a feature of another file, and a specification that is not in the HLD, open their file", async () => {
     const { result } = useHld("docs/HLD.md");
     await waitFor(() => expect(result.current).toBeTruthy());
     act(() => result.current!.activate("server/HLD.md", "SV-1"));
     expect(routes.openFile).toHaveBeenCalledWith("server/HLD.md");
+    act(() => result.current!.openSpecification("specs/a.md"));
+    expect(routes.openFile).toHaveBeenLastCalledWith("specs/a.md");
   });
 
   it("HLE-FR-ESMW, HLE-FR-MKCV: the request of the opening turns the Gaps filter on and selects its feature", async () => {

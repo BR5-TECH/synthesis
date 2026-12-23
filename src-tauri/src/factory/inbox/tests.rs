@@ -439,11 +439,15 @@ fn list_reads_the_project_and_logs_counts() {
         ..Default::default()
     });
     h.write("docs/HLD.md", "- **A-1 Cited.** x\n- **A-9 Free.** y\n");
+    h.write("specifications/core/A-a.md", "# Alpha\n**HLD:** A-1\n");
+    h.write("specifications/core/B-b.md", "# Beta\n");
     let fx = FakeEffects::default();
     let items = list_impl(&h.handle(), &LOG, &fx).unwrap();
     let feature = items.iter().find(|i| i.kind == InboxKind::Feature).unwrap();
     assert_eq!(feature.item_ids, ["f1"]);
-    assert!(items.iter().any(|i| i.kind == InboxKind::HldGaps), "A-9 is unplanned");
+    // DIB-FR-VTNS: A-9 is unplanned, and B-b.md has no HLD line.
+    let gaps = items.iter().find(|i| i.kind == InboxKind::HldGaps).unwrap();
+    assert!(gaps.title.ends_with(", 1 specification not in the HLD"), "{}", gaps.title);
     let page = LOG
         .query(&LogFilter { min_level: LogLevel::Debug, ..LogFilter::default() }, None, 1000)
         .unwrap();

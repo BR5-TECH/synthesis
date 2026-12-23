@@ -7,7 +7,7 @@
  * filter, the specifications that are not in the HLD, and the Decompose and
  * Analyze gaps actions.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { HldFeature, HldFile } from "../../../types";
 import { Icon } from "../../icons";
@@ -143,9 +143,20 @@ function OffHldSpecifications({ hld }: { hld: HldEditor }) {
   );
 }
 
+/** HLE-FR-MJHZ: one action of the footer. A narrow outline cuts the label, so the tooltip holds it. */
+function FootAction({ variant, icon, label, onClick }: { variant: string; icon: ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button type="button" className={`btn btn--sm hld-outline__action ${variant}`} title={label} onClick={onClick}>
+      {icon}
+      <span className="hld-outline__action-label">{label}</span>
+    </button>
+  );
+}
+
 export function HldOutline({ hld }: { hld: HldEditor }) {
   const files = hld.index.files;
   const unplanned = unplannedCount(hld.gaps.data);
+  const planner = hld.planner ?? "planner";
   return (
     <aside className="hld-outline" aria-label="HLD outline" data-testid="hld-outline">
       <div className="hld-outline__head">
@@ -179,14 +190,10 @@ export function HldOutline({ hld }: { hld: HldEditor }) {
             {unplanned} {unplanned === 1 ? "feature is" : "features are"} not planned
           </span>
         </p>
-        <button type="button" className="btn btn--primary btn--sm hld-outline__decompose" onClick={hld.decompose}>
-          <Icon.Boxes size={12} />
-          Decompose with @{hld.planner ?? "planner"}…
-        </button>
-        <button type="button" className="btn btn--sm hld-outline__decompose" onClick={hld.analyzeGaps}>
-          <Icon.Search size={12} />
-          Analyze gaps with @{hld.planner ?? "planner"}…
-        </button>
+        <div className="hld-outline__actions">
+          <FootAction variant="btn--primary" icon={<Icon.Boxes size={12} />} label={`Decompose with @${planner}…`} onClick={hld.decompose} />
+          <FootAction variant="btn--default" icon={<Icon.Search size={12} />} label={`Analyze gaps with @${planner}…`} onClick={hld.analyzeGaps} />
+        </div>
       </div>
     </aside>
   );

@@ -53,9 +53,9 @@ pub struct Answer {
     /// The headers by lower-case name.
     pub headers: Vec<(String, String)>,
     pub body: String,
-    /// GTC-FR-ZYFG: the Unix second at which the hold of a limit answer ends,
-    /// as the gate keeps it.
-    pub held_until: Option<u64>,
+    /// GTC-FR-ZYFG: the wait until the hold of a limit answer ends, as the gate
+    /// keeps it.
+    pub held_for: Option<Duration>,
 }
 
 impl Answer {
@@ -68,13 +68,10 @@ impl Answer {
         self.headers.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
     }
 
-    /// GDP-FR-CJVB: the wait until the hold of this limit answer ends.
-    fn wait_of(&self, limit: Limit, now: u64) -> Duration {
-        match self.held_until {
-            Some(until) => Duration::from_secs(until.saturating_sub(now).max(1)),
-            // GTC-FR-ZYFG: a limit that names no time is held for one minute.
-            None => limit.named.unwrap_or(FIRST_HOLD),
-        }
+    /// GDP-FR-CJVB: the wait until the hold of this limit answer ends. A limit
+    /// that names no time is held for one minute (GTC-FR-ZYFG).
+    fn wait_of(&self, limit: Limit) -> Duration {
+        self.held_for.or(limit.named).unwrap_or(FIRST_HOLD)
     }
 }
 
@@ -126,7 +123,7 @@ pub fn status_fault(answer: &Answer, now: u64) -> Fault {
         ERR_REQUEST_FAILED
     };
     let named_wait = match limit {
-        Some(limit) => Some(answer.wait_of(limit, now)),
+        Some(limit) => Some(answer.wait_of(limit)),
         None if code == ERR_UNAVAILABLE => answer
             .header("retry-after")
             .and_then(|v| v.trim().parse::<u64>().ok())
@@ -157,7 +154,7 @@ pub fn graphql_fault(value: &Value, answer: &Answer, now: u64) -> Option<Fault> 
         code: ERR_RATE_LIMITED.to_string(),
         status: Some(200),
         graphql_type: Some("RATE_LIMITED".to_string()),
-        named_wait: Some(answer.wait_of(limit_of_graphql(|name| answer.header(name), now), now)),
+        named_wait: Some(answer.wait_of(limit_of_graphql(|name| answer.header(name), now))),
     })
 }
 

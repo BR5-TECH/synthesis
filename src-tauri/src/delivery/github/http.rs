@@ -128,13 +128,13 @@ impl GithubTracker {
         if let Some(transport) = &self.transport {
             return transport.lock().unwrap_or_else(|e| e.into_inner()).answer(request.test_view());
         }
-        let (response, held_until) = crate::github_gate::exchange(request.statuses_as_responses())?;
+        let (response, held_for) = crate::github_gate::exchange(request.statuses_as_responses())?;
         let headers = retry::READ_HEADERS
             .iter()
             .filter_map(|name| response.header(name).map(|v| (name.to_string(), v.to_string())))
             .collect();
         let body = response.text()?.to_string();
-        Ok(Answer { status: response.status, headers, body, held_until })
+        Ok(Answer { status: response.status, headers, body, held_for })
     }
 
     /// GDP-FR-MHKY: one attempt. A 4xx or 5xx answer is a typed failure.

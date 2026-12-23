@@ -7,6 +7,7 @@ import { stackCauseWords } from "./components/CreatePullRequest/stackMessages";
 import { rejectionMessage } from "./components/Git/errors";
 import { identityBlockFor } from "./hooks/useComments";
 import { rateLimitMessage } from "./rateLimitError";
+import { factoryErrorMessage } from "./state/factoryErrors";
 import { githubPollingErrorMessage } from "./state/githubPolling";
 import { protectionCause } from "./state/mainBranchWrite/wording";
 import { publicationErrorText, updateErrorText } from "./state/publicationChoice";
@@ -36,6 +37,8 @@ describe("a GitHub rate limit in words (GTC-FR-HZXW)", () => {
     ["the update of an issue", (e) => updateErrorText(e)],
     ["the tokens", (e) => tokenErrorMessage(e)],
     ["the Apps", (e) => appErrorMessage(e)],
+    ["the Factory", (e) => factoryErrorMessage(e)],
+    ["a Factory object", (e) => factoryErrorMessage({ code: "write", message: e })],
     ["a decision", (e) => newDraftMessage(e, "fallback")],
     ["the comments", (e) => identityBlockFor(e)?.message],
   ])("GTC-FR-HZXW: %s says that GitHub limits the requests, and until when", (_name, words) => {

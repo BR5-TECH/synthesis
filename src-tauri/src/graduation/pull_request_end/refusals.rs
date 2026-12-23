@@ -87,6 +87,11 @@ pub(crate) fn clear_project(project_key: &str) {
     refusals().0.retain(|(key, _, _), _| key != project_key);
 }
 
+/// The tokens changed, so each pull request is read again.
+pub fn forget_pull_request_refusals() {
+    refusals().0.clear();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

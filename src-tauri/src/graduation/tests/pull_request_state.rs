@@ -253,10 +253,14 @@ fn a_refused_pull_request_waits_in_the_background_until_the_author_asks() {
     background();
     assert_eq!(reads() - start, 2, "the author asked, and the refusal stands");
 
+    crate::graduation::forget_pull_request_refusals();
+    background();
+    assert_eq!(reads() - start, 3, "the tokens changed");
+
     remote.set_state(101, "open");
     refresh(&fx, &run).expect("a status");
     background();
-    assert_eq!(reads() - start, 4, "an answer ends the wait");
+    assert_eq!(reads() - start, 5, "an answer ends the wait");
 }
 
 // RPR-FR-ONCM, AWK-FR-BVSO: the poll of GitHub reads each open pull request in

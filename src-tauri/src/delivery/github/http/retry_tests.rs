@@ -80,7 +80,7 @@ fn status(code: u16, headers: &[(&str, &str)], body: &str) -> Result<Answer, Htt
         status: code,
         headers: headers.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect(),
         body: body.into(),
-        held_until: None,
+        held_for: None,
     })
 }
 
@@ -373,7 +373,8 @@ fn a_long_limit_stops_the_request_and_a_held_one_waits_for_its_end() {
     };
     let spent = [("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", "1700003000")];
     // A second limit in a row: the gate doubled its hold.
-    let doubled = status(429, &[], "").map(|a| Answer { held_until: Some(1_700_000_120), ..a });
+    let doubled =
+        status(429, &[], "").map(|a| Answer { held_for: Some(Duration::from_secs(120)), ..a });
     for (name, first, waits) in [
         ("named", status(429, &[("retry-after", "61")], ""), None),
         ("held long", held(3000), None),
@@ -393,6 +394,27 @@ fn a_long_limit_stops_the_request_and_a_held_one_waits_for_its_end() {
     let error = crate::delivery::github::github_error("github_rate_limited#3000");
     assert_eq!(error.code, ERR_RATE_LIMITED);
     assert!(error.message.contains("in 50 minutes"), "{}", error.message);
+}
+
+// GDP-FR-CJVB, GTC-FR-ZYFG: a limit of one minute, named or not, is waited for
+// with the hold of the real gate, and not refused as a longer one.
+#[test]
+fn a_limit_of_one_minute_at_the_real_gate_is_waited_for() {
+    use crate::http::tests::{reply, Loopback};
+    let named: &[(&str, &str)] = &[("retry-after", "60")];
+    for headers in [named, &[]] {
+        let mut h = harness(vec![], vec![]);
+        let server = Loopback::serve(vec![reply(429, headers, b"{}")]);
+        h.tracker.transport = None;
+        h.tracker.api = server.url("");
+        h.tracker.graphql = server.url("/graphql");
+
+        let read = h.tracker.rest("GET", "/user", None);
+
+        assert!(read.is_err(), "the pacer does not sleep, so the gate still holds");
+        assert_eq!(h.waits().first(), Some(&Duration::from_secs(60)), "{headers:?}");
+        assert_eq!(server.requests().len(), 1, "{headers:?}");
+    }
 }
 
 // GDP-FR-FQSA: the waits of one request add up to 90 s at most. A request

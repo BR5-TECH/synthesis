@@ -56,6 +56,7 @@ pub(crate) fn read_at(api: &str, secret: &str) -> Result<Value, String> {
         secret.into(),
     );
     tracker.api = api.to_string();
+    tracker.graphql = format!("{api}/graphql");
     tracker.rest("GET", "/user", None)
 }
 

@@ -130,6 +130,8 @@ struct Holds {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Started {
     until: u64,
+    /// The wait until then. It is exact, so a caller can compare it with a limit.
+    wait: Duration,
     spent: bool,
 }
 
@@ -178,7 +180,7 @@ impl Gate {
             } else {
                 holds.all = until;
             }
-            Started { until, spent: limit.spent }
+            Started { until, wait: Duration::from_millis(until - now), spent: limit.spent }
         })
     }
 
@@ -197,9 +199,10 @@ impl Gate {
         }
         let holds = holds.entry(key.clone()).or_default();
         holds.unnamed = 0;
-        let until = now + window?.as_millis() as u64;
+        let wait = window?;
+        let until = now + wait.as_millis() as u64;
         holds.lanes[lane as usize] = until;
-        Some(Started { until, spent: true })
+        Some(Started { until, wait, spent: true })
     }
 }
 
@@ -247,11 +250,11 @@ pub(crate) fn send_marked(request: Request, mark: u64) -> Result<Response, HttpE
 
 /// Send `request` through the gate and give the answer with any status, for a
 /// caller that types and resends a failure itself. A limit answer comes with the
-/// Unix second at which its hold ends.
-pub(crate) fn exchange(request: Request) -> Result<(Response, Option<u64>), HttpError> {
+/// wait until its hold ends.
+pub(crate) fn exchange(request: Request) -> Result<(Response, Option<Duration>), HttpError> {
     let mark = mark_of(request.authorization());
     exchange_marked(request, mark)
-        .map(|(response, started)| (response, started.map(|started| seconds(started.until))))
+        .map(|(response, started)| (response, started.map(|started| started.wait)))
 }
 
 fn exchange_marked(request: Request, mark: u64) -> Result<(Response, Option<Started>), HttpError> {
